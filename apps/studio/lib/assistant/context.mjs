@@ -1,5 +1,5 @@
-import { createOpenClawAdminApi } from './openclaw-admin.mjs';
-import { assistantJson, assistantFailure as fail } from './assistant-model.mjs';
+import { createOpenClawAdminApi } from '../openclaw-admin.mjs';
+import { assistantJson, assistantFailure as fail } from './response.mjs';
 
 export function assistantRequest(request,runtime,path,method='GET',body){
   const url=new URL(request.url);url.pathname=(runtime.config.apiBase==='/api/admin'?'/api':'/studio/api')+path;url.search='';
