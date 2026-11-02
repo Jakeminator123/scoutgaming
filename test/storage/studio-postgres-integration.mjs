@@ -1,5 +1,6 @@
 import {runLayerAssetLockOrderChecks} from '../fixtures/layer-lock-sql-checks.mjs';
 import {runRuntimeObjectFenceSqlChecks} from '../fixtures/runtime-object-fence-sql-checks.mjs';
+import {runRuntimeRetirementSqlChecks} from '../fixtures/runtime-retirement-sql-checks.mjs';
 import { runMovingBudgetSqlChecks,runMovingBudgetMigrationSqlChecks,runMovingDriftMigrationAfterBudgetSqlChecks } from '../fixtures/moving-budget-sql-checks.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,6 +49,9 @@ export async function runStudioPostgresChecks({ pool, restart } = {}) {
     assert.equal((await pool.query('SELECT count(*)::int AS count FROM croupier_studio.storage_migrations')).rows[0].count, migrations.length);
   });
   const runtimeRegistry=await runRuntimeRegistrySqlChecks({pool});checks.push(...runtimeRegistry.checks);
+  await check('one-off runtime retirement rechecks consumers under PostgreSQL locks, commits audited CAS and resumes after provider deletion',async()=>{
+    await runRuntimeRetirementSqlChecks({pool});
+  });
 
   await check('013 moving admission shares deletion fence, durable exact references and a nonrefundable total cap',async()=>{
     const scope={environment:`qa_moving_${suffix()}`,workspaceId:'integration'},repo=createStudioRepository({pool,scope});
