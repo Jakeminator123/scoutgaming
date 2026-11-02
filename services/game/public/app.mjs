@@ -15,7 +15,6 @@ import { dealerVersionPath } from './dealer-version-switcher.mjs';
 import { createNativeObservation } from './native-observation.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { createSpeechQueue } from './speech-queue.mjs';
-import { createProbeClient, probePresentationQuiet } from './probe-client.mjs';
 import { createDealerChatVisibility, mountDealerVoiceControl } from './dealer-chat-controls.mjs';
 import { createSpeechPoseGate } from '../../../packages/presentation/runtime/speech-pose-gate.mjs';
 import { chatFailureMessage } from '../../../packages/presentation/contracts/chat-response.mjs';
@@ -53,7 +52,6 @@ const clientState = {
   get tableVersion(){return tableVersion;},set tableVersion(value){tableVersion=value;},
   get nextDealChat(){return nextDealChat;},set nextDealChat(value){nextDealChat=value;},
   get movingSpeechAvailable(){return movingSpeechAvailable;},set movingSpeechAvailable(value){movingSpeechAvailable=value;},
-  get probeClient(){return probeClient;},set probeClient(value){probeClient=value;},
   get observedTableView(){return observedTableView;},set observedTableView(value){observedTableView=value;},
   get activeDealSpeech(){return activeDealSpeech;},set activeDealSpeech(value){activeDealSpeech=value;},
   get nextDealControls(){return nextDealControls;},set nextDealControls(value){nextDealControls=value;},
@@ -108,7 +106,6 @@ const clientSessionRevision = crypto.randomUUID();
 let tableVersion = 0;
 let movingSpeechAvailable=false, nextDealChat=null, nextDealControls=null, activeDealSpeech=null;
 let speechPoseGate = null;
-let probeClient = null;
 let idlePresentationSequence = 0;
 const nativeObservation = createNativeObservation(studioPreview?{}:{href:location.href,opener:window.opener});
 nativeObservation.emit('status', { state: 'attached', dealer: DEALER.key, route: 'published', presentationOwner: localPresentationEnabled ? 'web-local' : 'indexed' });
@@ -1386,7 +1383,6 @@ const astridCamera = mountDealerVoiceControl({ document, studioPreview, dealer: 
   identity: () => ({ ...poseIdentity(), playerId: player?.id }),
   presentationContext: () => chatPresentationContext(entrySelection, DEALER.key),
   getChatState: () => ({ busy: chatBusy, speaking }),
-  onActivity: () => probeClient?.activity(),
   onPlaybackToggle: () => setMuted(!voice.muted),
   onPlaybackEnable: () => setMuted(false),
   getPlaybackEnabled: () => !voice.muted,
@@ -1398,7 +1394,7 @@ chatMemory.id = 'chat-memory';
 const memorySummary = document.createElement('summary'); memorySummary.textContent = 'Minne';
 const memoryPanel = document.createElement('div');
 const memoryInfo = document.createElement('p');
-memoryInfo.textContent = 'Upp till 30 chattinlägg, totalt 8 000 tecken per spelare och dealer, högst 30 dagar utan nya meddelanden. Sparade chattsvar kan ha genererats utan att spelas upp. Probes sparas först efter uppspelning. Belagda fakta har en separat livslängd på högst 30 dagar.';
+memoryInfo.textContent = 'Upp till 30 chattinlägg, totalt 8 000 tecken per spelare och dealer, högst 30 dagar utan nya meddelanden. Sparade chattsvar kan ha genererats utan att spelas upp. Belagda fakta har en separat livslängd på högst 30 dagar.';
 const memoryStatus = document.createElement('p'); memoryStatus.setAttribute('role', 'status');
 const memoryForget = document.createElement('button'); memoryForget.type = 'button'; memoryForget.textContent = 'Radera mitt minne hos denna dealer';
 const memoryLimit = document.createElement('small'); memoryLimit.textContent = 'Raderar lokalt spelarchattminne, inte leverantörernas loggar. Stoppar ett pågående svar.';
@@ -1418,7 +1414,6 @@ chatMemory.addEventListener('toggle', async () => {
 });
 memoryForget.onclick = async () => {
   if(studioPreview)return;
-  probeClient?.cancel('memory_forgotten');
   memoryForget.disabled = true;
   try {
     const response = await apiFetch('/api/chat/memory/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dealer: DEALER.key, ...(chatPresentationContext(entrySelection,DEALER.key)?{presentationContext:chatPresentationContext(entrySelection,DEALER.key)}:{}) }) });
@@ -1511,43 +1506,3 @@ const labSpeechBridge = studioPreview?null:createNativeSpeechBridge({ href: loca
 });
 window.addEventListener('message', event => labSpeechBridge?.accept(event));
 window.addEventListener('pagehide', () => labSpeechBridge?.close(), { once: true });
-
-if (!studioPreview && DEALER.key === 'astrid') {
-  await tableReady;
-  probeClient = createProbeClient({
-    identity: poseIdentity,
-    flags: ownJobId => ({ present: !document.hidden, sound: !voice.muted,
-      // Focus already starts a fresh inactivity period. An empty field must
-      // not veto every later initiative just because focus remained after Send.
-      typing: Boolean($('#chat-input').value.trim()) || Boolean(astridCamera?.busy),
-      quiet: probePresentationQuiet({busy,round,chatBusy,speaking,pending:speechQueue.pending,gate:speechPoseGate,ownJobId,idleBackground:localPresentation?.idleBackground}) }),
-    mount: memoryPanel,
-    report: ({state,...entry}) => nativeObservation.emit('status', { ...entry, state:'probe', stage:state }),
-    cancelDelivery: (id,reason) => speechPoseGate.cancel(id,reason),
-    deliver: async (decision, options) => {
-      const id=decision.requestId;
-      const received=speechPoseGate.receive({jobId:id,...poseIdentity(),requestFingerprint:id});
-      const pending={...options,probe:true,correlation:nativeObservation.context(),requestedAt:performance.now(),playbackReceipt:null};
-      pendingChatReplies.set(id,pending);
-      try {
-        localPresentation?.state({ ready: true });
-        speechPoseGate.responseReady(id,decision);
-        const result=await received.completion;
-        return {...result,playback:pending.playbackReceipt};
-      }finally{pendingChatReplies.delete(id);if(!pendingChatReplies.size)localPresentation?.state({ready:false});}
-    },
-  });
-  $('#chat-input').addEventListener('input',()=>probeClient.activity());
-  $('#chat-input').addEventListener('focus',()=>probeClient.activity());
-  $('#chat-input').addEventListener('blur',()=>void probeClient.refresh());
-  window.addEventListener('pagehide',()=>probeClient.close(),{once:true});
-  const params=new URLSearchParams(location.search);
-  if(params.has('probeCase') && ['127.0.0.1','localhost','[::1]'].includes(location.hostname)) {
-    const trial=document.createElement('details');trial.open=true;
-    const title=document.createElement('summary');title.textContent='Probe · syntetiskt talprov';
-    const description=document.createElement('p');description.textContent='Provet använder en påhittad spelare och skapar Victoria-ljud och läppsynkvideo. Inga provminnen sparas hos din profil. Avsluta handen och aktivera ljudet först.';
-    const play=document.createElement('button');play.type='button';play.textContent='Generera och spela ett talprov';
-    play.onclick=async()=>{play.disabled=true;try{await probeClient.test({caseId:params.get('probeCase'),model:params.get('probeModel')??'gateway-default'});}finally{play.disabled=false;}};
-    trial.append(title,description,play);memoryPanel.append(trial);chatMemory.open=true;
-  }
-}

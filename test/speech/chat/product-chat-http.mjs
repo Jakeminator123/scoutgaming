@@ -576,14 +576,18 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
   });
   assert.equal(poisonRequests, 0, 'parent relay, Gateway and provider settings never reach the child fixture');
 
-  await t.test('Probe uses authenticated scope, rejects cross-origin writes and stays idle when off', async () => {
+  await t.test('retired Probe rejects generation while legacy memory stays authenticated and origin-bound', async () => {
     const a=await guest(), b=await guest();
     const before=captured.length, tab=crypto.randomUUID();
     const view=await a.client.get('/api/probe');
     assert.equal(view.policy.mode,'off');assert.deepEqual(view.facts,[]);
     await a.client.post('/api/probe/presence',{tab,flags:{present:true,quiet:true,typing:false,enabled:true,sound:true},playerId:b.player.id});
-    const result=await a.client.post('/api/probe/decide',{tab,requestId:crypto.randomUUID(),sessionRevision:'test-session',roundRevision:String(a.state.version),playerId:b.player.id});
-    assert.equal(result.reason,'off');assert.equal(captured.length,before);
+    const context={tab,requestId:crypto.randomUUID(),sessionRevision:'test-session',roundRevision:String(a.state.version),playerId:b.player.id};
+    for(const endpoint of ['decide','receipt']) {
+      const result=await a.client.post('/api/probe/'+endpoint,context,410);
+      assert.equal(result.error,'probe_retired');
+    }
+    assert.equal(captured.length,before);
     assert.equal((await b.client.get('/api/probe')).latest,null);
     const otherOrigin=await fetch(origin+'/api/probe/forget',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://attacker.invalid',Cookie:a.client.cookie()},body:'{}'});
     assert.equal(otherOrigin.status,403);await otherOrigin.text();

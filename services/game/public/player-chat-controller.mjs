@@ -31,7 +31,6 @@ export function createPlayerChatController({state, studioPreview, $, DEALER, cli
       state.nextDealChat={message,dealerId:DEALER.key,sessionRevision:clientSessionRevision};refreshNextDealChat();
       setChatStatus('Frågan sparad för nästa utdelning. Du kan avbryta.');return true;
     }
-    state.probeClient?.activity();
     if (reviewedMessage === undefined) input.value = '';
     state.chatBusy = true;
     $('#chat-send').disabled = true;

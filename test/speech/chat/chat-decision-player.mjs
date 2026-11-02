@@ -185,13 +185,13 @@ test('display promotes the same provisional text and records only the committed 
   assert.equal(f.events.at(-1).speechKind, 'generatedText');
 });
 
-test('revised text replaces the displayed reply while probe and synthetic replies do not enter history', async () => {
-  for (const flags of [{}, { probe: true }, { synthetic: true }]) {
+test('revised text replaces the displayed reply while synthetic replies do not enter history', async () => {
+  for (const flags of [{}, { synthetic: true }]) {
     const f = playbackFixture();
     Object.assign(f.pending, flags, { previewRow: provisionalRow('Old text'), previewText: 'Old text' });
     await displayChatDecision(f.context, generated, { jobId: 'reply-1' });
     assert.deepEqual(f.logs, [{ role: 'vera', text: generated.exactText }]);
-    assert.equal(f.context.chatHistory.length, flags.probe || flags.synthetic ? 0 : 1);
+    assert.equal(f.context.chatHistory.length, flags.synthetic ? 0 : 1);
   }
 });
 
