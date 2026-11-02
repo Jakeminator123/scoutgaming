@@ -37,6 +37,13 @@ konfiguration, så ändrad `OPENCLAW_MODEL_ID` bevisar inget modellbyte. Läs de
 effektiva konfigurationen före ett byte. Nycklar och diskdata följer inte med
 en Git-push eller en Vercel-deploy.
 
+Starten tar bort den pensionerade `croupier-social` endast när rollen exakt
+matchar den tidigare generatorns form och isolerade sökvägar, utan kvarvarande
+referenser. Kandidaten valideras före byte och originalet sparas privat som
+`pre-social-retirement`-backup; arbetsfiler och sessioner ligger kvar på disk.
+En ändrad roll, delad state eller social routingreferens stoppar starten med
+konflikt och lämnar konfigurationen orörd för ett uttryckligt driftbeslut.
+
 ## Ändra och deploya
 
 1. Öppna rätt tjänst i Render → **Environment** och jämför bara dess
