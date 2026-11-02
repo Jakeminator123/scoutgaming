@@ -77,9 +77,9 @@ export function checkRepoLimits({ files, allowlist, complete = false }) {
       if (!entry) errors.push(`${file.path}: ${mb(file.bytes)}, över gränsen 1 MB och utan undantag. `
         + (file.path.startsWith('media/') || MEDIA_EXTENSIONS.has(posix.extname(file.path).toLowerCase())
           ? 'Lägg mediet i Blob via Admin; Git lagrar inte media.'
-          : 'Dela upp filen, generera den vid bygget eller lägg den i Blob; ett godkänt undantag kräver en post i ' + ALLOWLIST + '.'));
+          : 'Granska filens innehåll och ansvar; dela den bara om det förbättrar strukturen. Ett motiverat undantag kräver exakt storlek och skäl i ' + ALLOWLIST + '.'));
       else if (Number.isSafeInteger(entry.maxBytes) && file.bytes > entry.maxBytes) errors.push(`${file.path}: växer från ${entry.maxBytes} till ${file.bytes} byte. `
-        + 'Allowlistade filer får inte växa; lägg ny version i Blob via Admin i stället.');
+        + 'Granska tillväxten och uppdatera undantagets exakta storlek och motivering om filen ska behållas. Medier hanteras via Blob/Admin.');
       else if (Number.isSafeInteger(entry.maxBytes) && file.bytes < entry.maxBytes) errors.push(`${file.path}: har krympt till ${file.bytes} byte; sänk maxBytes till ${file.bytes} i ${ALLOWLIST}`);
     } else if (entry) {
       errors.push(`${file.path}: är nu ${file.bytes} byte, under gränsen 1 MB; ta bort posten ur ${ALLOWLIST}`);

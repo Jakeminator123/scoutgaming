@@ -15,7 +15,7 @@ const errorsFor = (files, allowlist = [], complete = false) => checkRepoLimits({
 
 test('files over 1 MB need an exact, shrinking allowlist entry', () => {
   assert.equal(errorsFor([{ path: 'a.bin', bytes: big }], [entry('a.bin', big)], true), '');
-  assert.match(errorsFor([{ path: 'tools/data.json', bytes: big }]), /tools\/data\.json: 1\.00 MB, över gränsen 1 MB och utan undantag\. Dela upp filen/);
+  assert.match(errorsFor([{ path: 'tools/data.json', bytes: big }]), /tools\/data\.json: 1\.00 MB, över gränsen 1 MB och utan undantag\./);
   assert.match(errorsFor([{ path: 'apps/web/public/hero.png', bytes: big }]), /Lägg mediet i Blob via Admin; Git lagrar inte media/);
   assert.match(errorsFor([{ path: 'a.bin', bytes: big + 1 }], [entry('a.bin', big)]), /a\.bin: växer från \d+ till \d+ byte/);
   assert.match(errorsFor([{ path: 'a.bin', bytes: big - 1 }], [entry('a.bin', big)]), /har krympt till \d+ byte; sänk maxBytes/);
