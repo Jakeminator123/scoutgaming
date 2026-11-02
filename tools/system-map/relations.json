@@ -501,7 +501,7 @@
           "explanation": "Urvalsprovet anropar regressionLegs för varje scope och verifierar sviternas stegflaggor. Partitionsprovet jämför full CI med hookens svitregister. Det är provkod, inte bevis för ett faktiskt godkänt CI-resultat.",
           "evidence": [
             { "path": "test/delivery/ci-changes.mjs", "match": "const legs = regressionLegs(scope);" },
-            { "path": "test/delivery/ci-changes.mjs", "match": "assert.deepEqual([...matrixSuites, 'container', 'engine'].sort(), [...hookSuites].sort(), 'every suite runs exactly once');" }
+            { "path": "test/delivery/ci-changes.mjs", "match": "assert.deepEqual([...matrixSuites, 'container', 'engine', 'repository'].sort(), [...hookSuites].sort(), 'every suite runs exactly once');" }
           ]
         },
         {

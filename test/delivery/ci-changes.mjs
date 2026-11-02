@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
@@ -309,7 +309,9 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   const container = yaml.split('\n  gateway-container:\n')[1]?.split('\n  migration-readiness:\n')[0];
   assert.match(container, /run: sh \.githooks\/pre-commit-full container\n/);
   // engine skips without PostgreSQL; CI runs exactly its list through the TLS harness.
-  assert.deepEqual([...matrixSuites, 'container', 'engine'].sort(), [...hookSuites].sort(), 'every suite runs exactly once');
+  const changesJob = yaml.split('\n  changes:\n')[1]?.split('\n  documentation:\n')[0];
+  assert.match(changesJob, /sh \.githooks\/pre-commit-full repository\n/);
+  assert.deepEqual([...matrixSuites, 'container', 'engine', 'repository'].sort(), [...hookSuites].sort(), 'every suite runs exactly once');
   assert.equal(new Set(matrixSuites).size, matrixSuites.length);
   const suitesStep = dealer.split('      - name: Regression suites\n')[1]?.split('\n      - name: ')[0];
   assert.match(suitesStep, /sh \.githooks\/pre-commit-full "\$suite" \|\| failed=1/);
@@ -412,6 +414,48 @@ test('documentation and contract checks run Atlas tests and strict anchors once 
   }
 });
 
+test('repository limits tests execute once across changes and regression, and once in local all', () => {
+  const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const changesJob = yaml.split('\n  changes:\n')[1]?.split('\n  documentation:\n')[0];
+  const limitsStep = changesJob.split('      - name: Repository size limits (shrinking allowlist)\n')[1];
+  const body = limitsStep.match(/(?:^|\n)        run: \|\n((?:          .*(?:\n|$))+)/)?.[1]
+    .split('\n').map(line => line.slice(10)).join('\n');
+  assert.ok(body);
+  const gate = yaml.split('\n  ci:\n')[1];
+  assert.match(gate, /needs: \[[^\]\n]*\bchanges\b/);
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
+  const fixture = mkdtempSync(join(tmpdir(), 'ci-repository-registration-'));
+  const wrapper = ['set -eu',
+    'node() { printf "%s\\n" "$*"; case "$*" in *test/delivery/check-repo-limits.mjs*) return "$LIMITS_TEST_EXIT" ;; esac; }',
+    // Source the real registry with a fake node: record scheduling without running suites.
+    'sh() { ( script=$1; shift; . "$script" ); }', ''].join('\n');
+  try {
+    mkdirSync(join(fixture, '.githooks'));
+    writeFileSync(join(fixture, '.githooks/pre-commit-full'), readFileSync(new URL('../../.githooks/pre-commit-full', import.meta.url)));
+    const scenarios = Object.keys(SCOPE_LEGS).map(scope => {
+      const suites = regressionLegs(scope).flatMap(({ suites }) => suites.split(' ').filter(Boolean));
+      return [scope, body + '\n' + suites.map(suite => `sh .githooks/pre-commit-full ${suite}`).join('\n')];
+    });
+    for (const [name, scheduled] of [...scenarios, ['local all', 'sh .githooks/pre-commit-full']]) {
+      const result = spawnSync(bash, ['-c', wrapper + scheduled], {
+        cwd: fixture, encoding: 'utf8', timeout: 10000, env: { ...process.env, LIMITS_TEST_EXIT: '0' },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.split(/\r?\n/).filter(line => line.includes('test/delivery/check-repo-limits.mjs')).length, 1, name);
+      if (name === 'local all') assert.match(result.stdout, /tools\/check-repo-limits\.mjs\r?\n/, 'local Git-object gate remains');
+      else assert.match(result.stdout, /tools\/check-repo-limits\.mjs --ci\r?\n/, 'CI Git-object gate remains');
+    }
+    const failed = spawnSync(bash, ['-c', wrapper + body], {
+      cwd: fixture, encoding: 'utf8', timeout: 10000, env: { ...process.env, LIMITS_TEST_EXIT: '7' },
+    });
+    assert.ifError(failed.error);
+    assert.equal(failed.status, 7, 'a failed repository test fails changes');
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
 test('the shared package-tree cache is keyed on every installed lockfile and manifest and saves only a clean install', () => {
   const action = readFileSync(new URL('../../.github/actions/install-dependencies/action.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }))
@@ -429,10 +473,10 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
     assert.ok(paths[0].includes(`${dir}/node_modules`), `cache holds ${dir}/node_modules`);
   }
   // A file: dependency is a copy inside the cached tree; its sources must change the key.
-  // The changes job checks out only CI files (sparse); there the manifests are absent and full checkouts enforce this.
+  // The changes job includes every installed manifest in its sparse checkout.
+  // Missing input is a broken check, never permission to skip cache validation.
   for (const { dir } of installs) {
     const manifestUrl = new URL(`../../${dir}/package.json`, import.meta.url);
-    if (!existsSync(manifestUrl)) continue;
     const manifest = JSON.parse(readFileSync(manifestUrl, 'utf8'));
     for (const spec of Object.values({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies })) {
       if (!String(spec).startsWith('file:')) continue;
@@ -448,6 +492,46 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
     assert.match(step, /\n\s+if: steps\.cache\.outputs\.cache-hit != 'true'\n/, 'install and save run only on a miss');
   }
   assert.match(action, /lookup-only: \$\{\{ inputs\.warm == 'true' \}\}/);
+});
+
+test('the sparse changes checkout enforces manifests and newly copied dependencies', () => {
+  const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const sparse = yaml.match(/sparse-checkout: \|\n((?:            .+\n)+)/)?.[1].trim().split('\n').map(line => line.trim());
+  assert.ok(sparse?.length);
+  const fixture = mkdtempSync(join(tmpdir(), 'ci-sparse-cache-'));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const cacheCheck = () => spawnSync(process.execPath, ['--test', '--test-concurrency=1',
+    '--test-name-pattern=^the shared package-tree cache is keyed', 'test/delivery/ci-changes.mjs'], {
+    cwd: fixture, encoding: 'utf8', timeout: 15000, env,
+  });
+  try {
+    for (const path of sparse) {
+      const target = join(fixture, path);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, readFileSync(new URL(`../../${path}`, import.meta.url)));
+    }
+    const valid = cacheCheck();
+    assert.ifError(valid.error);
+    assert.equal(valid.status, 0, valid.stdout + valid.stderr);
+    assert.match(valid.stdout, /the shared package-tree cache is keyed/, 'the child must execute the cache check');
+    const manifestPath = join(fixture, 'apps/web/package.json');
+    const original = readFileSync(manifestPath, 'utf8');
+    rmSync(manifestPath);
+    const missing = cacheCheck();
+    assert.ifError(missing.error);
+    assert.notEqual(missing.status, 0, `an absent installed manifest must fail: ${missing.stdout}${missing.stderr}`);
+    assert.match(missing.stdout + missing.stderr, /ENOENT/);
+    const manifest = JSON.parse(original);
+    manifest.dependencies = { ...manifest.dependencies, 'cache-fixture': 'file:../../packages/cache-fixture' };
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const unhashed = cacheCheck();
+    assert.ifError(unhashed.error);
+    assert.notEqual(unhashed.status, 0, 'a newly copied dependency outside the source hash must fail');
+    assert.match(unhashed.stdout + unhashed.stderr, /key hashes the copied packages\/cache-fixture of apps\/web/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
 });
 
 test('real PR merge diff detects an earlier code commit even when the final commit is documentation', () => {
@@ -601,6 +685,10 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
     'dealer-regression':{result:'success',outputs:{lipsync_verified:'true'}}, 'browser-regression':{result:'skipped'}, 'gateway-container':{result:'success'},
     'migration-readiness':{result:'success'}, 'moving-worker':{result:'skipped'} };
   assert.equal(run(full),0);
+  for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
+    const broken = structuredClone(full); broken.changes.result = result;
+    assert.notEqual(run(broken), 0, `changes owns mandatory repository/cache checks: ${result}`);
+  }
   const styles = structuredClone(full);
   Object.assign(styles.changes.outputs, ciOutputs({scope:'admin-styles',migration:false,moving:false,gateway:false,draft:false,browser:'required'}));
   styles['browser-regression'].result='success'; styles['gateway-container'].result='skipped'; styles['migration-readiness'].result='skipped';
