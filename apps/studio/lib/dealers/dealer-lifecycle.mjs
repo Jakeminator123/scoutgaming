@@ -7,6 +7,17 @@ import {dealerArchiveCompositionIds,readDealerArchiveImpact,applyDealerArchiveIm
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const contains=(value,id)=>value===id||Boolean(value&&typeof value==='object'&&Object.values(value).some(item=>contains(item,id)));
+function containsPublishedDealer(presentation,id){
+  // These validated proofs name the person who verified/reviewed the clip.
+  // Their bound identity still contains the dealerId and must remain searchable.
+  const actorProofs=new Set((presentation?.playback?.media??[]).flatMap(row=>{
+    const speech=row.classification?.recordedSpeech;
+    return speech?[speech.recording,speech.source,speech.review].filter(Boolean):[];
+  }));
+  const visit=value=>value===id||Boolean(value&&typeof value==='object'&&Object.entries(value)
+    .some(([key,item])=>!(key==='by'&&actorProofs.has(value))&&visit(item)));
+  return visit(presentation);
+}
 const speechOff=dealer=>dealer.speechProfile?{...dealer,speechProfile:{...dealer.speechProfile,state:'preparation'}}:dealer;
 export function lifecycleProject(project,{dealerId,archived,records,now=new Date().toISOString()}) {
   validateProject(project,{allowIncompatibleAnimations:true});
@@ -78,7 +89,7 @@ export function assertLifecyclePackages(rows,{dealerId,mediaIds=[]}){
       if(!Array.isArray(pack.lanes)||!pack.branding||typeof pack.branding!=='object'||Array.isArray(pack.branding))throw Error();
       presentation=readPackagePresentation(pack);
     }catch{fail('studio_media_delete_coverage_incomplete',503);}
-    if(dealerId&&(contains(pack,dealerId)||contains(presentation,dealerId)))fail('studio_dealer_published');
+    if(dealerId&&(contains(pack,dealerId)||containsPublishedDealer(presentation,dealerId)))fail('studio_dealer_published');
     if(mediaIds.some(id=>contains(pack,id)||contains(presentation,id)))fail('studio_media_published');
   }
 }
