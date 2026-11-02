@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
-import { OPERATOR_LIFECYCLE_KEY } from '../contracts/operator-lifecycle-key.mjs';
+import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { validatePresentationPackage } from '../contracts/presentation-layers.mjs';
 import { canonicalStudioJson, StudioStorageError } from '../../studio-registry/server/document-contract.mjs';
