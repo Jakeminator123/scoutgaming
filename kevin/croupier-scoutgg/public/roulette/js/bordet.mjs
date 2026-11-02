@@ -7,14 +7,16 @@
 //   lage            senaste svaret: { nu, period, lead, rundor: [förra, aktuella], historik }
 //   runda(nr)       en runda ur senaste svaret
 //   skicka(lista, stanger)   insatserna till den öppna rundan (efter 150 ms utan ny ändring)
-export function skapaBordet({ table = "", namn = () => null, vidLage = () => {} } = {}) {
+// buffert(): extra försprång (ms) den här spelarens läppsynk behöver (segt internet), följer med varje fråga
+export function skapaBordet({ table = "", namn = () => null, vidLage = () => {}, buffert = () => 0 } = {}) {
   const prov = [];                                                   // [rtt, offset] för de senaste svaren
   let offset = 0, lage = null, timer = null, stoppad = false, fel = 0;
   const nu = () => Date.now() + offset;
 
   async function hamta() {
     const t0 = Date.now();
-    const r = await fetch(`/api/roulette/round?table=${encodeURIComponent(table)}`, { cache: "no-store", credentials: "same-origin" });
+    const b = Math.round(buffert() || 0);
+    const r = await fetch(`/api/roulette/round?table=${encodeURIComponent(table)}${b ? `&buffert=${b}` : ""}`, { cache: "no-store", credentials: "same-origin" });
     if (!r.ok) throw Error(`round ${r.status}`);
     const s = await r.json(), t1 = Date.now();
     prov.push([t1 - t0, s.nu - (t0 + t1) / 2]); if (prov.length > 10) prov.shift();

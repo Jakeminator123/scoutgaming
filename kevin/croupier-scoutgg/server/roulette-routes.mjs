@@ -77,7 +77,9 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       const g = guestOf(req, res), s = rounds.lage(key, g, opt);
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // a reply's chain assumed the other decision: remapped
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
-      if (prat) { prat.sedd(key, g); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
+      // buffert: the page's extra lead for its lip sync (slow internet, measured by the page), for her lines to the table
+      const buf = Math.max(0, Math.min(3000, Number(new URL(req.url, "http://x").searchParams.get("buffert")) || 0));
+      if (prat) { prat.sedd(key, g, buf); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
       // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then)
       json(res, 200, lip ? { ...s, tal: lip.bordTal(key) } : s); return true;
     }
@@ -127,7 +129,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
         const [rkey, ropt] = roomOf(input?.table), cur = rounds.lage(rkey, g, ropt).rundor.at(-1);
         const v = input.vila, sn = Number(v.startAt);
         talk = await lip.svar({ text: r.text, lang: t?.lang ?? "en", key: rkey, round: cur,
-          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) } });
+          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) },
+          extra: Math.max(0, Math.min(3000, Number(v.buffert) || 0)) });
       } catch (e) { console.error("roulette läppsynk:", e.message); talk = null; }
     }
     json(res, 200, talk ? { text: r.text, talk } : { text: r.text });
@@ -151,9 +154,9 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       if (!i) json(res, 404, { error: "No such talk" }); else json(res, 200, i); return true;
     }
     if (del === "ljud") {
-      const w = lip.wav(id);
-      if (!w) { json(res, 404, { error: "No voice" }); return true; }
-      res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": w.length, "Cache-Control": "private, max-age=600" }); res.end(w); return true;
+      const r = lip.rost(id);                                              // AAC when made (slow internet), else WAV
+      if (!r) { json(res, 404, { error: "No voice" }); return true; }
+      res.writeHead(200, { "Content-Type": r.type, "Content-Length": r.data.length, "Cache-Control": "private, max-age=600" }); res.end(r.data); return true;
     }
     const p = lip.piece(id, +del, +(new URL(req.url, "http://x").searchParams.get("v") ?? 0) || 0);
     if (!p) { json(res, 404, { error: "No such piece" }); return true; }

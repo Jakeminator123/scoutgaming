@@ -13,12 +13,40 @@
 // gets a new version of the map from that frame (as the blackjack remaps an answer when the cards change).
 // No worker, no voice, or anything slow: the reply is text only (the page shows it at once).
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { RorligLipsync, LJUD_FORE } from "./rorlig-lipsync.mjs";
 import { laggKedja, kartaAv, rutaVid, langd, FPS } from "../public/roulette/js/kedja.mjs";
 
 export const AVATAR = "astrid2r";
+export { aac as _aac };   // (prov: verktyg/aac-prov.mjs)
+
+// Emil 3 Nov (slow internet: the voice came, the mouth later): the voice as AAC 48 kb/s (~6 kB/s) instead of WAV (48 kB/s),
+// so it no longer takes the bandwidth the mouth's pieces need. Made with ffmpeg next to the lip sync; null on any failure
+// (the page then gets the WAV, as before).
+function aac(pcm) {
+  return new Promise((ok) => {
+    const ut = path.join(os.tmpdir(), `rost-${randomUUID()}.m4a`);
+    let p;
+    try {
+      p = spawn("ffmpeg", ["-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart", ut],
+        { stdio: ["pipe", "ignore", "ignore"] });
+    } catch { ok(null); return; }
+    const t = setTimeout(() => { p.kill(); ok(null); }, 5000);
+    p.on("error", () => { clearTimeout(t); ok(null); });
+    p.on("close", (kod) => {
+      clearTimeout(t);
+      let b = null;
+      try { if (kod === 0) b = readFileSync(ut); } catch {}
+      try { unlinkSync(ut); } catch {}
+      ok(b?.length ? b : null);
+    });
+    p.stdin.on("error", () => {});
+    p.stdin.end(pcm);
+  });
+}
 // ms from the reply to the voice: the worker's first patch comes ~0.4–0.7 s after the job. ROULETTE_LIP_LEAD_MS only for
 // the local bridge (verktyg/lapp-brygga.mjs), whose test jobs deliver the whole reply at once after ~4 s
 // Emil 2 Nov: 1.8 s gave the voice a start before the page had the first second of mouth (the mouth caught up after a
@@ -80,13 +108,15 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * A reply with lip sync, or null (text only). vila: what the page shows now, { fil, startAt (server ms), lugn }
      * (lugn: during the spin only calm clips); round: the table's current round (roulette-rounds.mjs, public form).
      */
-    async svar({ text, lang = "en", vila, round, key }) {
+    // extra: the asker's own extra lead (its page measured slow internet, 0–3000 ms): the voice waits for its mouth
+    async svar({ text, lang = "en", vila, round, key, extra = 0 }) {
       if (!on() || !rorlig.ready(AVATAR) || !vila?.fil || !/^(idle|kast|reak)_[a-z0-9_]+\.mp4$/.test(vila.fil)) return null;
       rorlig.activity(AVATAR);
       let pcm;
       try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
-      const dur = pcm.length / 48000, now = Date.now(), startAt = Math.max(now + LEAD, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const lead = LEAD + Math.max(0, Math.min(3000, +extra || 0));
+      const dur = pcm.length / 48000, now = Date.now(), startAt = Math.max(now + lead, ledig(key) + 400), endAt = startAt + dur * 1000;
       if (startAt - now > 15_000) return null;                          // she is busy talking to the table: text only
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
@@ -100,6 +130,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       talks.set(id, { talk, kedja, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
       for (const [k, v] of talks) if (now - v.at > 600_000) talks.delete(k);
       rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
+        aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
       return { ...talk, kedja };
     },
 
@@ -108,7 +139,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * the chain from a calm clip at startAt (every page cuts its calm clip there, or lets a gesture end and catches up).
      * Without a worker or a voice: a talk without lip sync (the pages show the text at startAt). → the talk, or null.
      */
-    async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null }) {
+    // extra: the slowest active player's extra lead (their pages measured slow internet, 0–3000 ms)
+    async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null, extra = 0 }) {
       if (!on()) return null;
       const now0 = Date.now();
       if (ledig(key) > now0 + 20_000) return null;
@@ -118,7 +150,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
         catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); pcm = null; }
       }
       const now = Date.now(), dur = pcm ? pcm.length / 48000 : Math.max(2, text.split(/\s+/).length / 2.6);
-      const startAt = Math.max(now + (pcm ? LEAD + 700 : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const startAt = Math.max(now + (pcm ? LEAD + 700 + Math.max(0, Math.min(3000, +extra || 0)) : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
       if (startAt - now > 25_000) return null;
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
@@ -131,6 +163,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       if (pcm) {
         talks.set(id, { talk, kedja, idle: "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
         rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
+        aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
       }
       log(`roulette prat [${key}] ${kind}${pcm ? "" : " (text)"} om ${Math.round((startAt - now) / 1000)} s: ${text}`);
       return talk;
@@ -169,6 +202,13 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     },
     piece: (id, del, ver) => rorlig.piece(id, del, ver),
     wav: (id) => rorlig.wav(id),
+    /** The voice for the pages: AAC when it is made (~8x smaller), else the WAV. → {data, type} or null */
+    rost(id) {
+      const a = talks.get(id)?.aac;
+      if (a) return { data: a, type: "audio/mp4" };
+      const w = rorlig.wav(id);
+      return w ? { data: w, type: "audio/wav" } : null;
+    },
     _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid,
   };
 }

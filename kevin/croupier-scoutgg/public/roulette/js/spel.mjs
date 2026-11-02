@@ -84,7 +84,8 @@ document.title = `${BORD.namn} · ${BORD.dealer.namn}`;
 console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)");
 // det delade bordet: läget hämtas medan resten laddas; svarar inte servern spelar sidan ensam (SPELA-knappen)
 const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
-const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => nyttLage(s) });
+const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => nyttLage(s),
+  buffert: () => { try { return lips?.buffert() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
 const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
 const KASTFILER = Q.has("kast") ? [Q.get("kast")] : [].concat(BORD.dealer.kast);
@@ -320,11 +321,12 @@ function bordetsTal(lista) {
 function vilaNu() {
   if (!DELAD) return null;
   const sn = bordet.nu();
-  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true };
+  const buffert = lips?.buffert() ?? 0;                               // segt internet: större försprång för den här spelaren
+  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true, buffert };
   if (!vila.fil || vila.startTid === null) return null;
   // var i klippet hon faktiskt är (videons tid, inte när det startade: en långsam avkodare halkar efter)
   const pos = vila.cur?.video ? vila.cur.video.currentTime * 1000 : performance.now() - vila.startTid;
-  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna };
+  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna, buffert };
 }
 async function medTal(j, visa) {
   const t = j.talk, vanta = (ms) => new Promise((ok) => setTimeout(ok, Math.max(0, ms)));

@@ -77,11 +77,16 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
   let places = null;
   const placeOf = (take, frame) => { const ids = places?.takes[take]; const i = ids?.[Math.min(frame, ids.length - 1)]; return i == null ? null : places.pool[i]; };
 
+  // rouletten (Emil 3 nov, segt internet): hur lång tid en bit tar att hämta och avkoda här (glidande medel och spridning),
+  // så att servern kan ge den här spelaren större försprång (buffert())
+  let lat = null, latDev = 0;
+  const matt = (ms) => { if (lat === null) { lat = ms; return; } latDev = 0.8 * latDev + 0.2 * Math.abs(ms - lat); lat = 0.8 * lat + 0.2 * ms; };
   // A new map for a talk (the plan changed under it) is a new version: its patches replace older ones, never the reverse.
   async function piece(t, meta, bytes = null) {
     const ver = meta.ver ?? 1, seen = `${ver}:${meta.del}`;
     if (t.seen.has(seen) || !supported || ver < t.ver) return;
     t.seen.add(seen); t.ver = Math.max(t.ver, ver);
+    const start = performance.now();
     try {
       if (!bytes) {   // catching up (joined mid-line, missed a push): fetch it
         const r = await fetch(`${base}/${t.id}/${meta.del}?v=${ver}`);
@@ -89,6 +94,7 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         bytes = new Uint8Array(await r.arrayBuffer());
       }
       const bitmaps = await decode(bytes);
+      matt(performance.now() - start);
       trace?.push(`${Math.round(time() - t.kartaStart)} bit ${meta.del} v${ver} klar`);
       if (!talks.has(t.id)) { bitmaps.forEach(b => b.close()); return; }
       bitmaps.forEach((bitmap, i) => {
@@ -210,6 +216,8 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     },
     /** Rouletten: how many patches of a talk are here (decoded), and dropping a talk (its text was shown without voice). */
     has(id) { const t = talks.get(id); return t ? t.frames.filter(Boolean).length : 0; },
+    /** Extra lead this viewer needs (ms, 0–3000): its pieces' fetch and decode time, measured, with margin. */
+    buffert() { return lat === null ? 0 : Math.max(0, Math.min(3000, Math.round(2 * lat + 3 * latDev - 300))); },
     /** How far from the talk's start the mouth is ready without a gap (map frames, silent frames count as ready). */
     ready(id) { const t = talks.get(id); if (!t) return 0; let k = 0; while (t.frames[k] || t.silent.has(k)) k++; return k; },
     drop(id) { const t = talks.get(id); if (t) { t.frames.forEach(e => e?.bitmap.close()); talks.delete(id); } },

@@ -42,17 +42,19 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
     B.igang = true;
     try {
       const r = await chat.prat({ tableId: key, kind, facts, lang: opt.lang ?? "en" });
-      if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null });
+      // the slowest active player's extra lead (slow internet): everyone hears it a little later, all with the mouth in time
+      const extra = Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.buffert ?? 0));
+      if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null, extra });
     } catch (e) { log(`roulette prat: ${e.message}`); }
     finally { B.igang = false; }
   }
 
   return {
     /** A guest has the game open (a round poll). Not activity: a page left open for days never makes her talk. */
-    sedd(key, guest) {
+    sedd(key, guest, buffert = 0) {
       if (!guest) return;
       const B = tab(key), g = B.sedda.get(guest) ?? { aktiv: 0, namn: null };
-      B.sedda.set(guest, { ...g, at: now() });
+      B.sedda.set(guest, { ...g, at: now(), buffert });
     },
     /** A guest did something (a bet, a chat message), with the name they play under: active for 5 min (Emil 2 Nov). */
     aktiv(key, guest, namn = null) {
@@ -89,8 +91,11 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       if (cur && cur.kastAt - t < LUGN_FORE + 4_000 && cur.spelare > 0) return;   // a throw is coming: not now
       B.nasta = t + 45_000 + random() * 35_000;
       const namn = [...new Set(aktiva.filter((v) => v.namn).map((v) => v.namn))];
-      const fraga = namn.length && random() < 0.55 ? namn[Math.floor(random() * namn.length)] : null;
-      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga }, { ...opt, round: cur });
+      // a question to one of them: her memory of that guest goes with it (roulette-chat.mjs prat), so she never asks again
+      // what they already told her
+      const medNamn = [...B.sedda.entries()].filter(([, v]) => t - v.at < 12_000 && t - (v.aktiv ?? 0) < AKTIV_MS && v.namn);
+      const vald = medNamn.length && random() < 0.55 ? medNamn[Math.floor(random() * medNamn.length)] : null;
+      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null }, { ...opt, round: cur });
     },
   };
 }

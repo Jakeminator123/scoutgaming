@@ -160,6 +160,13 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
   async function prat({ dealer = 'astrid2', tableId = 'default', lang = 'en', kind, facts = {} }) {
     const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`);
     const spelare = (facts.spelare ?? []).filter((n) => n && !DEFAULT_NAME.test(n)).slice(0, 6);
+    // Emil 3 Nov: she asked Rickard twice where he plays from, though he had answered in the chat. A question to a player
+    // now sees what she remembers about them and their last exchanges with her, as a chat reply does
+    const fragad = facts.fragaGast ? player(memory.key(facts.fragaGast), dealer) : null;
+    const omFragad = fragad && (fragad.notes.length || fragad.lines.length)
+      ? `\nWHAT YOU KNOW ABOUT ${facts.fraga}: ${fragad.notes.length ? `you remember: ${fragad.notes.slice(-6).join('; ')}.` : ''}` +
+        (fragad.lines.length ? `\nYour last exchanges with ${facts.fraga}:\n${fragad.lines.slice(-8).map((l) => `${l.who === 'player' ? facts.fraga : p.name}: ${l.text}`).join('\n')}` : '')
+      : '';
     const uppdrag = kind === 'resultat'
       ? [`THE ROUND WAS JUST SETTLED: ${facts.nummer} ${facts.farg}.`,
          facts.vinnare?.length ? `Winners at the table: ${facts.vinnare.slice(0, 4).join(', ')}${facts.antalVinnare > 4 ? ` and ${facts.antalVinnare - 4} more` : ''}. Congratulate them warmly by name (never amounts).`
@@ -168,11 +175,12 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
          'One or two short sentences, at most 22 words, spoken out loud. No question this time.'].filter(Boolean).join('\n')
       : [`THE TABLE IS QUIET: ${spelare.length ? `players at the table: ${spelare.join(', ')}` : 'players at the table, names unknown'}. Nobody is chatting.`,
          facts.sista?.length ? `Last numbers (newest first): ${facts.sista.join(', ')}.` : '',
-         facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, where they play from, what brings them to the table, a small fun question; never about their bets or money). Use their name.`
+         facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, what brings them to the table, a small fun question; never about their bets or money). Use their name. Never ask something they already told you or that was already asked at this table (see below): follow up on what they said instead, or ask something new. Do not greet them again if you already did.${omFragad}`
            : 'Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the wheel, your evening or something light from your life. Not a question.',
          'One or two short sentences, at most 20 words, spoken out loud.'].filter(Boolean).join('\n');
+    // the table's recent chat, both sides (her own lines included): never repeat herself, never ask what was answered
     const prompt = [`Language: ${LANGS[lang] ?? 'English'}.`, uppdrag,
-      `WHAT YOU SAID TO THIS TABLE LATELY (never repeat it, vary the wording):\n${t.history.filter((h) => h.who === p.name).slice(-6).map((h) => h.text).join('\n') || '(nothing yet)'}`].join('\n\n');
+      `RECENT CHAT AND YOUR OWN LINES AT THIS TABLE (never repeat yourself, vary the wording, never ask what was already asked or answered):\n${t.history.slice(-12).map((h) => `${h.who}: ${h.text}`).join('\n') || '(nothing yet)'}`].join('\n\n');
     for (const retry of [false, true]) {
       const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },
         contents: [{ role: 'user', parts: [{ text: prompt + (retry ? '\n\nSay it differently: no betting talk at all, warm and light.' : '') }] }],
