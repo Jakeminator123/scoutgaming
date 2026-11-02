@@ -33,7 +33,7 @@ test('only four exact marketing URLs select the scoped media reader, leaving doc
     assert.equal(platformRoute(new URL(path,config.publicOrigin),config).kind,'frontend');
 });
 
-test('web media preserves public URLs and only an explicit verified absence permits existing Git bytes', async () => {
+test('web media preserves public URLs and only an explicit verified absence continues to static routing', async () => {
   const require = createRequire(new URL('../package.json',import.meta.url));
   const {transpileModule,ModuleKind,ScriptTarget} = require('typescript');
   const middlewareUrl = new URL('../middleware.ts',import.meta.url), localRequire = createRequire(middlewareUrl);
@@ -44,8 +44,6 @@ test('web media preserves public URLs and only an explicit verified absence perm
   Object.assign(process.env,env);
   try {
     for (const path of webMediaUrls) {
-      const bytes = await readFile(new URL('../public'+path,import.meta.url));
-      assert.ok(bytes.length > 0,'the original static file actually remains present');
       for (const method of ['GET','HEAD']) {
         for (const headers of [{},{'if-none-match':'*'},{'if-none-match':'*',range:'bytes=0-15'}]) {
           const request = new Request(config.publicOrigin+path,{method,headers});
@@ -65,9 +63,10 @@ test('web media preserves public URLs and only an explicit verified absence perm
 });
 
 test('web media forwards bounded read headers, streams anonymous OG bytes and revalidates verified identities', async () => {
-  const path=webMediaUrls[0], bytes=await readFile(new URL('../public'+path,import.meta.url));
+  // A tiny valid PNG proves transport without requiring a retired Git copy.
+  // The real OG image's SHA/size/1536x864 dimensions are a separate live gate.
+  const path=webMediaUrls[0], bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY1sAAAAASUVORK5CYII=','base64');
   const sha=createHash('sha256').update(bytes).digest('hex'), etag=`"sha256-${sha}"`;
-  assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[1536,864],'existing OG image dimensions');
   let cancelled=false, sent;
   const request=(method='GET',headers={})=>new Request(config.publicOrigin+path,{method,headers});
   const upstream=(method='GET',status=200)=>new Response(method==='HEAD'||status===304?null:new ReadableStream({start(c){c.enqueue(bytes);},cancel(){cancelled=true;}}),
