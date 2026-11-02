@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { surfaceBundleOptions } from './surface-bundle.mjs';
 import { themeModeBootstrap } from '../lib/theme-mode.mjs';
+import { copyLobbyPublicAssets } from './lobby-public-assets.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const output = resolve(root, '../design-preview-build');
@@ -32,8 +33,10 @@ for (const surface of ['admin', 'lobby', 'public-lobby']) {
   const result = await postcss([tailwind({ base: source })]).process(css, { from: resolve(source, 'app/globals.css') });
   await writeFile(resolve(outdir, 'theme.css'), result.css + '\n' + (publicLobby
     ? commonCss.replaceAll('/admin/_assets/fonts/', '/lobby/_assets/fonts/') : commonCss));
-  // Admin has no static files of its own; the lobby ships its portraits and hero media and must have them.
-  if (surface !== 'admin' || existsSync(resolve(source, 'public'))) await cp(resolve(source, 'public'), resolve(outdir), { recursive: true });
+  // Registered lobby media comes from Neon/Blob. Mirror only the remaining
+  // repository-backed portraits, removing stale media from earlier builds.
+  if (surface !== 'admin') await copyLobbyPublicAssets(resolve(source, 'public'), outdir);
+  else if (existsSync(resolve(source, 'public'))) await cp(resolve(source, 'public'), outdir, { recursive: true });
   const title = surface === 'admin' ? 'Scoutgaming Admin' : 'Spellobby · Arbetsversion · Scoutgaming';
   const extra = surface === 'admin' ? '<link rel="stylesheet" href="/admin/_assets/admin/app.css">' : '';
   await writeFile(resolve(outdir, 'index.html'), `<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${title}</title>${extra}<link rel="stylesheet" href="${assetBase}/_assets/${assetSurface}/theme.css"></head><body class="preview-${assetSurface} font-sans antialiased"><div id="root"></div><script src="${assetBase}/_assets/${assetSurface}/app.js" defer></script><script src="/studio/assistant-widget.js" defer></script></body></html>`);
