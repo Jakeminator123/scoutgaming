@@ -19,11 +19,13 @@ test('v1 bytes and hashes stay exact without fences, including an explicitly emp
  const fenced=retiredCatalog();assert.deepEqual(validateRuntimeMediaCatalog(fenced.value),fenced.value);assert.notEqual(fenced.revision,hash);
  assert.deepEqual(runtimeCatalogBindings(fenced.value),{...old,legacy:[]});
 });
-test('strict retirement identity, state, dates, size and unique pathname; source and runtime are supported',()=>{
+test('strict retirement identity, state, dates, size and unique pathname; source, runtime and staging are supported',()=>{
  const deleted=retiredObject({state:'deleted',deletedAt:'2026-11-02T01:00:00.000Z'});
  assert.deepEqual(validateRuntimeObjectRetirements([deleted]),[deleted]);
- const source=structuredClone(entry);source.object.pathname=source.object.pathname.replace('/runtime/','/source/');
- assert.deepEqual(validateRuntimeObjectRetirements([source]),[source]);
+ for(const kind of ['source','runtime','staging']){
+  const source=structuredClone(entry);source.object.pathname=source.object.pathname.replace('/runtime/',`/${kind}/`);
+  assert.deepEqual(validateRuntimeObjectRetirements([source]),[source]);
+ }
  for(const mutate of [e=>e.extra=true,e=>e.state='ready',e=>e.deletedAt=e.requestedAt,e=>e.object.size=0,
   e=>e.object.sha256='d'.repeat(64),e=>e.id='00000000-0000-0000-0000-000000000000',e=>e.logicalPaths=['../escape'],
   e=>e.requestedAt='2026-02-30T00:00:00.000Z',e=>e.actor='',e=>e.storeId='',e=>e.aliases=null,

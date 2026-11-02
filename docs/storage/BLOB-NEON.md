@@ -240,7 +240,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 Radera inte tester för aktiva kontrakt för att deras namn innehåller Astrid eller Kevin. Medieoriginal, kalibrering och privata checkpoints är aldrig genererbara byggrester.
 ## Beständiga spärrar för katalogobjekt
 
-Katalogens v1-kontrakt kan bära den valfria serverägda listan `runtimeObjectRetirements` för exakt identifierade `source`-/`runtime`-objekt. Tom lista utelämnas och ändrar inte äldre revisioner. `pending` och `deleted` blockerar samma exakta id, pathname, logiska sökvägar och alias i alla databasens scopes; tombstones räknas inte som aktiva mediareferenser.
+Katalogens v1-kontrakt kan bära den valfria serverägda listan `runtimeObjectRetirements` för exakt identifierade `source`-, `runtime`- och `staging`-objekt. Tom lista utelämnas och ändrar inte äldre revisioner. `pending` och `deleted` blockerar samma exakta id, pathname, logiska sökvägar och alias i alla databasens scopes; tombstones räknas inte som aktiva mediareferenser.
 
 Ordinarie katalogimport tar bara de fyra aktiva källdokumenten, bevarar målets spärrar och binder den effektiva revisionen i granskad CAS-plan. Register-, dokument-, paket- och utkastskrivning tar scope → gemensamt writerlås → sorterade objektlås och kontrollerar spärren även vid identisk import/replay. Komprimerad presentation/livscykel och legacy-JSON avkodas före kontrollen.
 

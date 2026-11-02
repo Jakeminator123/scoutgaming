@@ -39,7 +39,7 @@ export function validateRuntimeObjectRetirements(input){
   if(!exact(entry,keys)||!['pending','deleted'].includes(entry.state))fail();
   try{validatePrivateMedia(entry.object);}catch{fail();}
   if(!uuid.test(entry.id)||entry.object.pathname.split('/').at(-2)!==entry.id||paths.has(entry.object.pathname)
-   ||!/^croupier\/media\/(?:dealers\/[^/]+|game|site)\/(?:source|runtime)\//.test(entry.object.pathname))fail();
+   ||!/^croupier\/media\/(?:dealers\/[^/]+|game|site)\/(?:source|runtime|staging)\//.test(entry.object.pathname))fail();
   paths.add(entry.object.pathname);
   if(!Array.isArray(entry.logicalPaths)||!entry.logicalPaths.length||entry.logicalPaths.length>256||entry.logicalPaths.some(value=>!path(value))
    ||new Set(entry.logicalPaths).size!==entry.logicalPaths.length)fail();

@@ -19,7 +19,7 @@ export async function assertRuntimeObjectsAvailable(query,scope,value){
   let catalog;try{catalog=validateRuntimeCatalogRecord(row).value;}catch{coverage();}
   for(const entry of catalog.runtimeObjectRetirements??[])if(runtimeObjectRetirementMatches(entry,refs))matches.push(entry.object.pathname);
  }
- const paths=[...refs].filter(value=>/^croupier\/media\/(?:dealers\/[^/]+|game|site)\/(?:source|runtime)\/(?:[^/]+\/)*[a-f0-9-]{36}\/[a-f0-9]{64}\.[a-z0-9]+$/.test(value));
+ const paths=[...refs].filter(value=>/^croupier\/media\/(?:dealers\/[^/]+|game|site)\/(?:source|runtime|staging)\/(?:[^/]+\/)*[a-f0-9-]{36}\/[a-f0-9]{64}\.[a-z0-9]+$/.test(value));
  const keys=[...new Set([...paths,...matches])].sort().map(pathname=>'croupier:managed-media:'+pathname);
  if(keys.length){
   await query(`/* studio:runtime-object-locks */ SELECT pg_advisory_xact_lock(hashtextextended(key,0))
