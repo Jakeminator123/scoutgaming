@@ -108,6 +108,9 @@ jobs:
       # Env checks parse executable reads with Next's locked Babel parser.
       - name: Install the locked environment-check parser
         run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
+      # Atlas's SQL projection fixture resolves PGlite from the game package.
+      - name: Install the locked Atlas SQL test dependencies
+        run: npm --prefix services/game ci --ignore-scripts --include=dev
       - name: Environment registry and documentation contracts
         run: |
           node tools/check-environment-variables.mjs

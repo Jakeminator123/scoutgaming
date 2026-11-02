@@ -5,6 +5,13 @@ Kör från repot med Python 3.10+ och Git:
 ```text
 python tools/system-map.py
 python tools/system-map.py --strict-anchors
+```
+
+Provsviten behöver även repots pinnade Node och spelpaketets låsta
+dev-beroenden. SQL-provet använder PGlite med syntetiska data:
+
+```text
+npm --prefix services/game ci --ignore-scripts --include=dev
 python -m unittest discover -s test/system-map -v
 ```
 
