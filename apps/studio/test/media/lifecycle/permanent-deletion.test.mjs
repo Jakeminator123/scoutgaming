@@ -206,7 +206,8 @@ test('global roulette history blocks check and apply before game-014, including 
  assert.equal(allowed.status,200);assert.equal(allowed.body.allowed,true);
  // No API key or players.operator_id; roulette's global identity is the only link.
  await f.pool.query(`INSERT INTO croupier_game.roulette_tables(player_id,operator_id,room_id,state)
-  VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}'),('p-roulette','north','other-room','{"receipt":"other"}')`);
+  VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}'),('p-roulette','empty','second-room','{"receipt":"second"}'),
+   ('p-roulette','north','other-room','{"receipt":"other"}')`);
  const history=await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY operator_id,room_id');
  const company=await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='empty'`);
  const late=await f.send('resource-delete',{...target,confirmName:allowed.body.name,token:allowed.body.token});

@@ -167,9 +167,9 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
    (!await column(client,'croupier_game','roulette_tables','operator_id')||!await column(client,'croupier_game','roulette_tables','player_id')))
    unreadable.push({id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'});
   else if(rouletteTable==='readable')sources.push(playerTable==='readable'
-   ?`SELECT r.player_id AS id,coalesce(p.name,r.player_id) AS name FROM croupier_game.roulette_tables r
+   ?`SELECT DISTINCT r.player_id AS id,coalesce(p.name,r.player_id) AS name FROM croupier_game.roulette_tables r
     LEFT JOIN croupier_game.players p ON p.id=r.player_id WHERE r.operator_id=$3`
-   :'SELECT player_id AS id,player_id AS name FROM croupier_game.roulette_tables WHERE operator_id=$3');
+   :'SELECT DISTINCT player_id AS id,player_id AS name FROM croupier_game.roulette_tables WHERE operator_id=$3');
   if(sources.length){
    const players=rows(await client.query(`SELECT id,name,(count(*) OVER ())::integer AS total FROM (${sources.join(' UNION ')}) s
     WHERE ${scoped} ORDER BY id LIMIT 20`,[...params,operator.id]));
