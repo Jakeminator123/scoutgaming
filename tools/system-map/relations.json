@@ -128,8 +128,8 @@
     {
       "id": "layer-image-lifecycle",
       "category": "code",
-      "title": "Bakgrunds- och bordslagers permanenta livscykel",
-      "note": "Serverkedja för arkiverade bakgrunds-/bordslager; godkända mediatyper följer lagerkontraktet och berörd konsuments typgrind. Ingen pil betyder deploy, utförd Blob-radering eller generell tömning av papperskorgar.",
+      "title": "Lagers livscykel och delad skrivgrind",
+      "note": "Serverkedja för arkiverade bakgrunds-/bordslager och skrivarnas gemensamma kontroll av pensionerade runtimeobjekt. Runtimegrinden läser serverägda spärrar men skapar ingen radering. Ingen pil betyder deploy, utförd Blob-radering eller generell tömning av papperskorgar.",
       "nodes": [
         {
           "id": "api",
@@ -164,6 +164,20 @@
           "label": "Paket-/utkastwriter",
           "place": "operator-store.mjs",
           "col": 2,
+          "row": 1
+        },
+        {
+          "id": "runtime-fence",
+          "label": "Neka pensionerade runtimeobjekt",
+          "place": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+          "col": 3,
+          "row": 1
+        },
+        {
+          "id": "runtime-catalog",
+          "label": "Serverägda katalogspärrar",
+          "place": "packages/studio-registry/server/runtime-catalog.mjs",
+          "col": 4,
           "row": 1
         },
         {
@@ -226,12 +240,42 @@
           "target": "locks",
           "kind": "Anrop",
           "label": "Neka tombstonade referenser",
-          "explanation": "Paketpubliceringen skickar både branding och presentation till tillgänglighetskontrollen; även utkast går genom samma låskontrakt.",
+          "explanation": "Paketpubliceringen kontrollerar branding, avkodad presentation/livscykel, rum och konfigurationer; även utkast går genom samma låskontrakt.",
           "conditional": true,
           "evidence": [
             {
               "path": "packages/operators/server/operator-store.mjs",
-              "match": "{branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)})});"
+              "match": "lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]});"
+            }
+          ]
+        },
+        {
+          "id": "runtime-writer-check",
+          "source": "locks",
+          "target": "runtime-fence",
+          "kind": "Anrop",
+          "label": "Kontrollera före lagerurval",
+          "explanation": "Alla berörda skrivningar kontrollerar runtimeidentiteter innan lagergrindens möjliga tidiga retur.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+              "match": "await assertRuntimeObjectsAvailable(query,scope,value);"
+            }
+          ]
+        },
+        {
+          "id": "runtime-catalog-check",
+          "source": "runtime-fence",
+          "target": "runtime-catalog",
+          "kind": "SQL",
+          "label": "Läs spärrar under writerlåset",
+          "explanation": "Färska katalogposter valideras över samtliga scopes. Exakta id/path/alias och sorterade objektlås hindrar återinförande; ofullständig täckning stoppar skrivningen.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "packages/studio-registry/server/runtime-object-lifecycle.mjs",
+              "match": "FROM croupier_studio.runtime_media_catalogs WHERE value ? 'runtimeObjectRetirements'"
             }
           ]
         },

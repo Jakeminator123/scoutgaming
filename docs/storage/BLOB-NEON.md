@@ -24,6 +24,8 @@ Webbläsarens `/lobby/_assets/lobby/{images|videos}/...` och den behörighetskon
 
 Den toleranta kodvägen är förberedelse, inte en genomförd mediaflytt. Endast en faktiskt frånvarande logisk registrering får använda den befintliga byggfilen. En registrering med `private` eller `source` ger 404 och `private, no-store`, även om gamla byggbytes finns kvar eller anropet är villkorat. Åtkomst och bytes avgörs från samma katalogversion. Katalogfel eller ett registrerat publikt objekt med saknade/felaktiga bytes ger 503 och `private, no-store`. Verifierade svar behåller samma CSP, `Vary: Cookie`, same-origin-policy och `private, max-age=3600`, med SHA-256-ETag, HEAD, villkorade svar och enskilda byteintervall. Blob-ETag har annan form än byggfilens gamla ETag; en gammal `If-Range` hämtar därför hela filen.
 
+Ett matchande `If-None-Match` ska ge 304 före behandling av Range, även för ett ogiltigt intervall. Vercels steg mellan Studio-proxy och route kan ta bort standardheadern. Därför överför proxyn dess värde i `x-croupier-lobby-if-none-match` för dessa medieanrop; en klientinskickad kopia rensas alltid först. Läsaren återställer standardheadern efter sökvägsvalidering och, för Admin, efter behörighetskontroll. Den interna headern är bara en cachevalidator och ger ingen åtkomst.
+
 Framtida flytt sker i ordningen: driftsätt tolerant läsare → ladda upp och läs tillbaka exakta bytes → registrera alias och Blob-pekare med revisionskontroll i respektive miljö → verifiera de befintliga webbadresserna → ta bort motsvarande Git-bytes och allowlistposter i en separat leverans. Denna kodändring skriver inga katalogposter och tar inte bort byggfiler.
 
 ## Roulettebild under övergången
@@ -56,9 +58,11 @@ inte den äldre Gitfilens `public, max-age=0, must-revalidate`. Felsvar sparas i
 Kall Blob-cache hämtar och verifierar hela objektet även för HEAD/liten Range;
 detta är inget löfte om lägre latens eller färre hämtade byte.
 
-Leverera backendens frånvarokontrakt före webbens växling. Behåll alla fyra
-Gitfiler och allowlistposter tills separat godkänd import av identiska bytes,
-Neon-registrering och verklig HTTP-readback i respektive miljö har passerat.
+De fyra tidigare Gitkopiorna och deras storleksundantag är borttagna efter
+import av identiska bytes, scoped Neon-registrering och verifierad HTTP-readback
+i produktion och preview på `d9788bb7d4fcca1eef5d45e18cb0a47e40597ad2`.
+URL:er, OpenGraph-bildens mått och uppspelningens konsumenter är oförändrade.
+Transportproven använder syntetiska bytes; de kräver inga lokala produktoriginal.
 Återgång återställer kompatibel kod/Gitbytes före selektiv katalogändring;
 den raderar inga Blobobjekt. [Beteendeproven](../../apps/web/test/platform-ui.mjs)
 skiljer kodkontrakt från efterföljande moln- och uppspelningsacceptans.
