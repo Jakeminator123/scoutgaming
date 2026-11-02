@@ -1756,9 +1756,27 @@ test('configuration requires explicit identity and each dealer uses only its sav
   assert.equal((await get('')).status,400);
   const astridLine=project.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready');
   astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=project.idlePolicy.base[0].videoId;
-  assert.deepEqual((await get('?dealerId=astrid')).body.idlePolicy,project.idlePolicy,'Astrid exposes its saved global policy');
+  const legacy=await get('?dealerId=astrid');
+  assert.equal(legacy.status,200);
+  assert.equal(legacy.body.idlePolicy,null,'a matching global baseline cannot reactivate the retired policy or borrow Linnea\'s');
+  assert.equal(legacy.body.idleInventory,undefined);
+  assert.deepEqual(Object.keys(legacy.body.dealerIdle),['astrid']);
+  const astridId='00000000-0000-4000-8000-000000000095';
+  const astridPolicy={...structuredClone(policy),familyId:'astrid/idle.ready/ready',base:[{...policy.base[0],videoId:astridId}]};
+  astridLine.variants.find(row=>row.id===astridLine.baselineVariantId).videoGenerationId=astridId;
+  project.dealerIdlePolicies.push({dealerId:'astrid',policy:astridPolicy});
+  inventory.videos.push({...structuredClone(inventory.videos[0]),id:astridId,dealer:'astrid',fileName:astridId+'.mp4',
+    classification:{...inventory.videos[0].classification,dealerId:'astrid'}});
+  for(const [dealerId,expectedPolicy,videoId] of [['astrid',astridPolicy,astridId],['linnea',policy,id]]) {
+    const response=await get('?dealerId='+dealerId);
+    assert.equal(response.status,200);assert.deepEqual(response.body.idlePolicy,expectedPolicy);
+    assert.deepEqual(Object.keys(response.body.dealerIdle),[dealerId]);
+    assert.deepEqual(response.body.idleInventory.families.map(row=>row.dealerId),[dealerId]);
+    assert.deepEqual(response.body.idleInventory.videos.map(row=>row.id),[videoId],'the other dealer\'s saved media cannot leak');
+  }
   assert.equal((await get('?dealerId=unknown')).status,400);
   assert.equal((await get('?dealerId=linnea&dealerId=linnea')).status,400);
+  assert.equal((await get('?dealerId=linnea&dealerId=astrid')).status,400);
 });
 
 test('saved idle rules cross the API with committed event and exact package ownership',async()=>{
