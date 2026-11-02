@@ -77,8 +77,15 @@ jobs:
             tools/precommit-checks.mjs
             tools/check-push-target.mjs
             tools/check-repo-limits.mjs
+            tools/regression-group.mjs
             tools/repo-limits-allowlist.json
             test/delivery/check-repo-limits.mjs
+            apps/studio/package.json
+            apps/studio/client/package.json
+            services/game/package.json
+            services/astrid-gpu-worker/gateway/package.json
+            apps/speech/package.json
+            apps/web/package.json
       - name: Verify preinstalled Node 24
         run: node -e "if (process.versions.node.split('.')[0] !== '24') throw new Error('Preinstalled Node 24 is required')"
       - name: Verify CI selection and final gate
@@ -89,7 +96,7 @@ jobs:
       # Repo growth: files over 1 MiB only via the shrinking allowlist, no new media binaries.
       - name: Repository size limits (shrinking allowlist)
         run: |
-          node --test --test-concurrency=2 test/delivery/check-repo-limits.mjs
+          sh .githooks/pre-commit-full repository
           node tools/check-repo-limits.mjs --ci
 
   # Prose-only PRs and every push to main (integration scope).

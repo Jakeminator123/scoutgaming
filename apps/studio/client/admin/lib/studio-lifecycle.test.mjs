@@ -5,6 +5,65 @@ import { createLifecycleClient, lifecycleBank, lifecycleClipReferences, lifecycl
 import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 const a = '11111111-1111-4111-8111-111111111111', b = '22222222-2222-4222-8222-222222222222';
 const sha256 = 'a'.repeat(64), token = 'b'.repeat(64);
+const retirementImpact = (patch = {}) => ({ dealerId:'paow-v2',token,mediaCount:1,rooms:[],operators:[],compositions:[],restoreRooms:[],drafts:[],replacements:[],replacementRequired:false,blockers:[],retainedWindows:0,physicalDeletion:false,...patch });
+const retiredProject = () => ({...createEmptyProject(),revision:'studio.project.retired',dealerTrash:[{schemaVersion:2,dealer:{id:'paow-v2',label:'PAOW'},lines:addDealer(createEmptyProject(),'paow-v2','PAOW').lines,compositions:[],idlePolicy:null,activeMediaIds:[],archivedAt:'2026-11-02T12:00:00.000Z'}]});
+
+test('retirement checks and applies an explicit null replacement with exact revision and retained media', async () => {
+  const f=fixture(),calls=[],impact=retirementImpact(),project=retiredProject();
+  const client=createLifecycleClient({fetchImpl:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return Response.json(url.endsWith('retire-check')?{impact}:{project,inventory:f.inventory,impact});}});
+  const checked=await client.checkDealerRetirement(f.project,'paow-v2');
+  const result=await client.retireDealer(f.project,'paow-v2',null,checked,false);
+  assert.deepEqual(calls,[{url:'/studio/api/dealers/retire-check',body:{dealerId:'paow-v2',expectedRevision:f.project.revision,replacementDealerId:null}},
+    {url:'/studio/api/dealers/retire',body:{dealerId:'paow-v2',expectedRevision:f.project.revision,replacementDealerId:null,impactToken:token,discardRestore:false}}]);
+  assert.deepEqual(result.inventory,f.inventory,'media records remain available');
+  await assert.rejects(client.retireDealer(f.project,'paow-v2',null,checked,false),/studio_invalid_request/,'a review cannot replay its write');
+  assert.equal(calls.length,2);
+});
+
+test('retirement binds the reviewed choice and revision and requires restore acknowledgement', async () => {
+  const f=fixture(),calls=[],room={id:'room-a',name:'Bord A',operatorId:'operator-a'};
+  const impact=retirementImpact({rooms:[room],restoreRooms:[{...room,id:'restore-a'}],replacementRequired:true,replacements:[{id:'paow-alternate',label:'PAOW',compatible:true,blockers:[]},{id:'paow-other',label:'PAOW',compatible:true,blockers:[]}]});
+  const client=createLifecycleClient({fetchImpl:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return Response.json(url.endsWith('retire-check')?{impact}:{project:retiredProject(),inventory:f.inventory,impact});}});
+  const checked=await client.checkDealerRetirement(f.project,'paow-v2','paow-alternate');
+  await assert.rejects(client.retireDealer(f.project,'paow-v2','paow-other',checked,true),/studio_invalid_request/);
+  await assert.rejects(client.retireDealer({...f.project,revision:'studio.project.new'},'paow-v2','paow-alternate',checked,true),/studio_invalid_request/);
+  await assert.rejects(client.retireDealer(f.project,'paow-v2','paow-alternate',checked,false),/studio_dealer_retirement_restore_confirmation/);
+  await assert.rejects(client.retireDealer(f.project,'paow-v2','paow-alternate',checked,true,()=>false),/studio_conflict/);
+  assert.equal(calls.length,1,'invalid choices and stale confirmations submit no mutation');
+  await client.retireDealer(f.project,'paow-v2','paow-alternate',checked,true);
+  assert.equal(calls[1].body.replacementDealerId,'paow-alternate');assert.equal(calls[1].body.discardRestore,true);
+});
+
+test('malformed retirement checks and server blockers never authorize a write', async () => {
+  const f=fixture();
+  for(const patch of [{dealerId:'other'},{physicalDeletion:true},{retainedWindows:-1},{restoreRooms:null},{replacementRequired:true},{replacements:[{id:'other',label:'Other',compatible:true,blockers:['incompatible']}]}]){
+    let calls=0;const client=createLifecycleClient({fetchImpl:async()=>{calls++;return Response.json({impact:retirementImpact(patch)});}});
+    await assert.rejects(client.checkDealerRetirement(f.project,'paow-v2'),/studio_lifecycle_response_invalid/);assert.equal(calls,1);
+  }
+  let calls=0;const client=createLifecycleClient({fetchImpl:async()=>{calls++;return Response.json({impact:retirementImpact({retainedWindows:1,blockers:['studio_dealer_retirement_active_window']})});}});
+  const checked=await client.checkDealerRetirement(f.project,'paow-v2');
+  await assert.rejects(client.retireDealer(f.project,'paow-v2',null,checked,false),/studio_dealer_retirement_active_window/);assert.equal(calls,1);
+});
+
+test('lost retirement response consumes the confirmation and never retries', async () => {
+  const f=fixture();let calls=0;
+  const client=createLifecycleClient({fetchImpl:async url=>{calls++;if(url.endsWith('retire-check'))return Response.json({impact:retirementImpact()});throw Error('connection lost');}});
+  const checked=await client.checkDealerRetirement(f.project,'paow-v2');
+  await assert.rejects(client.retireDealer(f.project,'paow-v2',null,checked,false),/connection lost/);
+  await assert.rejects(client.retireDealer(f.project,'paow-v2',null,checked,false),/studio_invalid_request/);
+  assert.equal(calls,2);
+});
+
+test('retirement refuses an unconfirmed success response', async () => {
+  const f=fixture();
+  for(const response of [{project:f.project,inventory:f.inventory,impact:retirementImpact()},
+    {project:retiredProject(),inventory:f.inventory,impact:retirementImpact({physicalDeletion:true})},
+    {project:{...createEmptyProject(),revision:'studio.project.retired'},inventory:f.inventory,impact:retirementImpact()}]){
+    const client=createLifecycleClient({fetchImpl:async url=>Response.json(url.endsWith('retire-check')?{impact:retirementImpact()}:response)});
+    const checked=await client.checkDealerRetirement(f.project,'paow-v2');
+    await assert.rejects(client.retireDealer(f.project,'paow-v2',null,checked,false),/studio_lifecycle_response_invalid/);
+  }
+});
 function fixture() {
   const project = addDealer(createEmptyProject(), 'paow-v2', 'PAOW');
   const video = { id: a, label: 'POW3 is a label', sha256, revision: 'studio.clip.1', available: true, integrity: 'verified',

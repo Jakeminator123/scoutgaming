@@ -49,6 +49,9 @@ export function createStudioMemoryPool() {
           }
           if (!working) throw new Error('fixture operation outside transaction');
           switch (marker) {
+            case 'presentation-project': return result([...working.documents.values()].filter(row=>scoped(row,values)&&row.kind==='project'));
+            case 'presentation-media': return result([...working.media.values()].filter(row=>scoped(row,values)
+              &&(values[2].includes(row.id)||values[3].includes(row.record.pathname))).slice(0,5001));
             case 'runtime-retirements': return result([...working.catalogs.values()].filter(row=>Object.hasOwn(row.value,'runtimeObjectRetirements')).slice(0,101));
             case 'layer-tombstones': return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
               .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
@@ -74,8 +77,10 @@ export function createStudioMemoryPool() {
             case 'media-registered-at': return result([{registered_at:working.audits.filter(row=>scoped(row,values)&&row.subject===values[2]&&row.action==='register_media').map(row=>row.at).sort()[0]??null}]);
             case 'media-aliases': return result([...working.media.values()].filter(row=>!(scoped(row,values)&&row.id===values[2])&&(row.id===values[2]||row.record.pathname===values[3])).slice(0,2));
             case 'media-current-owners': return result([...working.documents.values()].filter(row=>references(row.value,values[2])||JSON.stringify(row.value).includes(values[3])).slice(0,101));
-            case 'media-all-packages': return result(pool.packages??[]);
-            case 'lifecycle-packages': return result(pool.packages ?? []);
+            case 'media-package-scopes': return result([...new Map((pool.packages??[]).map(row=>[row.environment_id+'/'+row.workspace_id,
+              {environment_id:row.environment_id,workspace_id:row.workspace_id}])).values()]);
+            case 'reachable-packages': return result((pool.packages??[]).filter(row=>scoped(row,values)));
+            case 'reachable-drafts': case 'reachable-heads': case 'reachable-pins': return result([]);
             case 'current-package-rooms': {
               const latest = new Map();
               for (const row of pool.packages ?? []) if (scoped(row, values) && (!latest.has(row.operator_id) || latest.get(row.operator_id).package_revision < row.package_revision)) latest.set(row.operator_id, row);

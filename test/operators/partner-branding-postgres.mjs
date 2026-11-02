@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
+import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 import { publicEditableBranding } from '../../packages/operators/contracts/branding.mjs';
 import { handlePartnerAuth } from '../../apps/studio/lib/partner-session.mjs';
@@ -48,7 +49,8 @@ export function presentationFixture() {
       room('draft-room-first', lanes[0].id), room('draft-room-vip', lanes[1].id),
       room('draft-room-foreign', lanes[0].id, 'draft-south'), room('draft-room-hidden', lanes[0].id, 'draft-north', 'preview'),
     ] };
-  return { assets, lanes, administration, presentation: cloudPresentationFixture({lanes,assets}).presentation };
+  const { project, mediaRows, presentation } = cloudPresentationFixture({lanes,assets});
+  return { assets, lanes, administration, project, mediaRows, presentation };
 }
 
 // Called after the empty-database team suite has installed the production schemas.
@@ -67,6 +69,11 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
   assert.ok((await operatorPool.query("SELECT to_regclass('croupier_studio.operator_branding_drafts') AS present")).rows[0].present, 'production draft migration must already be installed');
   assert.equal((await operatorPool.query('SELECT count(*)::int AS count FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2', [scope.environment, scope.workspaceId])).rows[0].count, 0, 'branding fixture scope must start empty');
   const fixture = presentationFixture();
+  // Publication validates the frozen package against today's scoped register.
+  // Persist its synthetic source records through the same production writers.
+  const repository = createStudioRepository({ pool: operatorPool, scope });
+  await repository.initializeDocument('project', { value: fixture.project, revision: fixture.project.revision, actor: 'fixture' });
+  for (const { revision, ...record } of fixture.mediaRows) await repository.registerMedia(record, { actor: 'fixture' });
   const pass = randomBytes(16).toString('hex');
   for (const [id, username] of [['242', 'draft-admin'], ['243', 'draft-editor'], ['244', 'draft-viewer'], ['245', 'draft-outsider']]) {
     const salt = randomBytes(16).toString('hex');

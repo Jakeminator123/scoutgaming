@@ -211,7 +211,7 @@ test('retained single-media purge keeps authorization, CAS, aliases and exact re
   const other=createStudioRepository({pool:f.pool,scope:{...scope,workspaceId:'other'}});
   if(guard==='alias')await other.registerMedia(original,{actor:'other-import'});
   if(guard.startsWith('document-'))await other.initializeDocument('administration',{value:{genLandings:{file:guard==='document-id'?row.id:row.pathname}},actor:'other'});
-  if(guard==='package')f.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
+  if(guard==='package')f.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',operator_id:'foreign',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
   if(guard==='journal')f.pool.journalOwners=[{source:'forge-profile',environment_id:'other',workspace_id:'elsewhere',value:{referenceMediaId:row.id}}];
   if(guard.startsWith('catalog-'))f.pool.seedRuntimeCatalog(other.scope,runtimeCatalogJsonFixture({media:guard==='catalog-id'?row.id:row.pathname}));
   if(guard==='coverage')f.pool.speechActivity={live_lease:true};
@@ -294,7 +294,7 @@ test('any current document or published package in another scope blocks purge',a
  const other=createStudioRepository({pool:f.pool,scope:{...scope,workspaceId:'other'}}),foreign=addDealer(createSeedProject(),'paow','PAOW');foreign.lines.find(line=>line.dealerId==='paow'&&line.eventId==='idle.ready').variants[0].videoGenerationId=oldId;
  await other.initializeDocument('project',{value:foreign,actor:'Admin'});
  assert.deepEqual(await service.check(deletionInput(row)),{allowed:false,reason:'studio_media_in_use'});
- const g=await fixture(),grow=await g.repository.getMedia(oldId);g.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',lanes:'[]',branding:JSON.stringify({logo:grow.pathname})}];
+ const g=await fixture(),grow=await g.repository.getMedia(oldId);g.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',operator_id:'foreign',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:grow.pathname})}];
  assert.deepEqual(await deletionFixture(g).check(deletionInput(grow)),{allowed:false,reason:'studio_media_published'});
 });
 test('cross-scope registration cannot create another owner or resurrect a tombstone',async()=>{

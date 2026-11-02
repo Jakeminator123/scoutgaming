@@ -76,11 +76,14 @@ async function reservationLockCheck(pool) {
 
 async function publicationPoolChecks(pool) {
   const scope={environment:'roulette-pool-qa',workspaceId:randomUUID()};
-  const {presentation}=cloudPresentationFixture({lanes:[defaultPresentationLane('astrid')]});
+  const {project,mediaRows,presentation}=cloudPresentationFixture({lanes:[defaultPresentationLane('astrid')]});
   const room={schemaVersion:2,id:'roulette-one',name:'Pool QA',operatorId:'north',presentationLaneId:'mobile-phone',gameLaneId:'mobile-phone',state:'live',game:'roulette'};
   const administration={gameLane:'mobile-phone',gameLanes:[{schemaVersion:1,id:'mobile-phone',label:'Portrait',renderer:'portrait-video',dealer:'astrid',mediaCollection:'astrid-presentation'}],
     tiers:{classic:'vera',high:'astrid',vip:'amira'},tournaments:[],pitboss:{payout10x:true,streak5:true,randomWalkMin:45}};
   const repository=createStudioRepository({pool,scope});
+  // The frozen publication must have live scoped project/media records too.
+  await repository.initializeDocument('project',{value:project,revision:project.revision,actor:'qa'});
+  for(const {revision,...record} of mediaRows)await repository.registerMedia(record,{actor:'qa'});
   await repository.initializeDocument('administration',{value:administration,actor:'qa'});
   const operators=await createOperatorStore({sql:pool,scope});
   await operators.createOperator({operatorId:'north',slug:'north',name:'North',actor:'qa'});

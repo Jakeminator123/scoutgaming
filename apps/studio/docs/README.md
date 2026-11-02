@@ -99,7 +99,16 @@ eller **Klipp saknas**, och vilka bolag som använder den. **Ny dealer** ber
 bara om ett namn; därefter leder **Lägg till klipp** vidare. Under listan
 ligger **Papperskorg** (se [Ta bort och återställa](#ta-bort-och-återställa)).
 
-Astrid är en märkt äldre referens; hennes egna verktyg gäller bara henne.
+**Avveckla** flyttar en dealer till papperskorgen och visar vilka spelbord, bolag och miljöer
+som påverkas. För spelbord som använder dealern väljer du uttryckligen en
+kompatibel ersättare; PAOW eller någon annan dealer väljs aldrig automatiskt.
+Dealers med samma namn kan ha olika identiteter och filmprofiler. Utan berörda
+spelbord behövs ingen ersättare. Gamla återställningskopplingar visas och
+släpps bara när du bekräftar det. Pågående spel måste först lämna den gamla
+konfigurationen. Klipp och andra lagrade original bevaras; avvecklingen
+raderar inga Blob-filer. Papperskorgen erbjuder sedan separat permanent
+radering med färsk beroendekontroll. Återställning efter avveckling ger en
+tom dealeridentitet; gamla spelbord, klippkopplingar och tal återaktiveras inte.
 
 ### Klippkarta
 

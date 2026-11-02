@@ -8,7 +8,8 @@
 // A missing/unwritable journal rejects the mutation; server logging is not durability.
 // Branding is package data. It is not a permission boundary.
 import { createHash, randomUUID } from 'node:crypto';
-import {assertLayerAssetsAvailable,lockLayerAssetScope} from '../../studio-registry/server/layer-asset-lifecycle.mjs';
+import {lockLayerAssetScope} from '../../studio-registry/server/layer-asset-lifecycle.mjs';
+import {assertPresentationAvailable} from '../../studio-registry/server/presentation-availability.mjs';
 import { validatePresentationBranding, isExtendedPresentationEnvelope, PRESENTATION_STORAGE_KEY, assertExtendedPresentationStorage } from '../../presentation/server/presentation-storage.mjs';
 import { publicEditableBranding } from '../contracts/branding.mjs';
 import { PACKAGE_ROOMS_MAX_TEXT, checkPackageRooms, validatePackageRooms } from '../../presentation/contracts/package-rooms.mjs';
@@ -645,7 +646,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       ...(['partner','internal-admin','system'].includes(audit?.accessClass)?{audit}:{}),
       ...(before.action==='draft.restore'?{sourcePackageRevision:before.sourcePackageRevision}:{})},{before,branding:before.branding});
   }
-  async function publishWithin(txQuery,input,replacement=null,{rebaseDraft=true}={}) {
+  async function publishWithin(txQuery,input,replacement=null,{rebaseDraft=true,retiringDealer=null}={}) {
       // Validation is part of the transaction callback, so a caught local error
       // poisons a shared repository mutation just like an SQL/CAS failure.
       actorOf(input);
@@ -702,10 +703,10 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       const roomWriter=replacement||Object.hasOwn(current?.branding??{},'roomGameConfigVersions')||Object.hasOwn(nextBranding,'roomGameConfigVersions')
         ?await import('../../presentation/server/room-game-publication.mjs'):null;
       const roomPublication=roomWriter?await roomWriter.prepareRoomGamePublication({query:txQuery,decodePackage:packageRow,current,
-        next:{operatorId,revision:(current?.revision??0)+1,lanes:JSON.parse(lanes),games:JSON.parse(games),tables:JSON.parse(tables),rooms:JSON.parse(rooms),branding:nextBranding},replacement}):null;
+        next:{operatorId,revision:(current?.revision??0)+1,lanes:JSON.parse(lanes),games:JSON.parse(games),tables:JSON.parse(tables),rooms:JSON.parse(rooms),branding:nextBranding},replacement,retiringDealer}):null;
       if(roomPublication)branding=canonicalBranding(roomPublication.branding);
       if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
-      await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
+      await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
         {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)}),
           lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]});
       const row = (await txQuery(`/* operator-store:publish-package */
@@ -810,6 +811,12 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     });
   }
   async function publishPackage(input={}) { return withOperatorLock(txQuery=>publishWithin(txQuery,input)); }
+  // Server-only retirement entry point. No ordinary package payload can opt
+  // into rebuilding a paused room; its saved state remains pending.
+  async function publishDealerRetirementPackage(input={},dealerId) {
+    const retiringDealer=idText(dealerId),captured=cloneStudioJson(input);
+    return withOperatorLock(txQuery=>publishWithin(txQuery,captured,null,{retiringDealer}));
+  }
   // Only the trusted J08 writer supplies a complete validated replacement. A
   // branding payload cannot turn itself into this method or choose its ID.
   // brandingDraft: {expectedDraftRevision} tar bolagets öppna utseendeutkast med i samma
@@ -908,8 +915,16 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     }
     if(changes.length>10000)fail('studio_invalid_data',422);
     if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
-    await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
+    await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
       {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null,lifecycle:readOperatorLifecycle(branding)});
+    if(source!==null){
+      const rows=await txQuery(`/* operator-store:package-by-revision */ SELECT ${packageColumns}
+        FROM croupier_studio.operator_packages p WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND package_revision=$4`,[operatorId,source]);
+      if(rows.length!==1)fail('studio_conflict',409);
+      const restored=packageRow(rows[0]);
+      await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
+        {branding:restored.branding,presentation:readPackagePresentation(restored)});
+    }
     const row=(await txQuery(`/* operator-store:write-branding-draft */ INSERT INTO croupier_studio.operator_branding_drafts
       (environment_id,workspace_id,operator_id,draft_revision,base_package_revision,branding,source_package_revision,published_package_revision,action,event_id,actor_id,access_class,occurred_at_ms,request_id,changes)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING ${draftColumns}`,
@@ -952,7 +967,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
 
   return Object.freeze({
     scope, assertExtendedPresentationReady, listAuditEvents, listOperators, getOperatorBySlug, getOperatorById, listRoles, getRole, getMembership, listMemberships,
-    getCurrentPackage, getPublishedRoomLimitPresets, getPublishedRoomConfigHeads, getCurrentPresentationContext, getPackage, listPackages, getBrandingDraft, saveBrandingDraft, publishBrandingDraft, resolvePartnerContext, createOperator, changeOperatorStatus, upsertRole, upsertMembership, publishPackage, publishRoomGameConfig,
+    getCurrentPackage, getPublishedRoomLimitPresets, getPublishedRoomConfigHeads, getCurrentPresentationContext, getPackage, listPackages, getBrandingDraft, saveBrandingDraft, publishBrandingDraft, resolvePartnerContext, createOperator, changeOperatorStatus, upsertRole, upsertMembership, publishPackage, publishDealerRetirementPackage, publishRoomGameConfig,
     assertPartnerJournalReady, recordPartnerTableEvent, isRoomPausedByPartner, recordPartnerRequest,
   });
 }

@@ -622,10 +622,12 @@ test('a room material choice publishes against the frozen package when full publ
   pack=await f.direct.getCurrentPackage('north');
   await f.direct.saveBrandingDraft({actor:designer.user,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,
     branding:{...publicEditableBranding(pack.branding),roomOverrides:{[a]:{background:blue}}}});
-  // Saving an unassigned environment advances the project without touching either published room.
+  // An unpublished shared background change would affect the paused neighbour.
+  // Full publication must refuse it; the narrow material writer keeps the frozen scene.
   project=await f.raw.readDocument('project');
   await f.raw.saveDocument('project',{expectedRevision:project.revision,actor:'fixture',value:{...project.value,
-    lanes:[...project.value.lanes,{...structuredClone(project.value.lanes[0]),id:'unrelated-material-draft',label:'Unrelated draft'}]}});
+    lanes:project.value.lanes.map(lane=>lane.id!==f.lane?lane:{...lane,layers:{...lane.layers,
+      background:{...lane.layers.background,default:blue}}})}});
   const view=await f.read('north-a','north',{actor:designer}),before=await f.persisted();
   assert.equal(view.ready,true,JSON.stringify(view.blockers));
   await assert.rejects(f.post(f.bodyOf(view),{actor:designer}),code('studio_conflict',409,{step:'room_config_head'}));

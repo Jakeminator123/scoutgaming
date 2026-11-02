@@ -4,13 +4,26 @@ import type { Catalog, VideoEntry, VideoInventory } from './connected-studio.mjs
 export type LifecycleVideo = VideoEntry & { sha256?: string; revision?: string; dealer?: string; retainedBank?: boolean; bindingScope?: string; deletion?: { state: 'pending'|'deleted'; requestedAt: string } };
 export type LifecycleBank = { dealer: StudioProject['dealers'][number]; archived: boolean; deletionPending: boolean; videos: LifecycleVideo[]; compositions: NonNullable<StudioProject['lanes']>; rooms: Catalog['administration']['rooms'] };
 export type DeletionPlan = { allowed: boolean; reason?: string; count?: number; retryAfterMs?: number };
+export type DealerRetirementImpact = {
+  token: string; dealerId: string; mediaCount: number;
+  rooms: { id: string; name: string; operatorId: string }[];
+  operators: { id: string; name: string }[];
+  compositions: { id: string; label: string }[];
+  restoreRooms: { id: string; name: string; operatorId: string }[];
+  drafts: { operatorId: string }[];
+  replacements: { id: string; label: string; compatible: boolean; blockers: string[] }[];
+  replacementRequired: boolean; blockers: string[]; retainedWindows: number; physicalDeletion: false;
+};
 export function lifecycleBank(project: StudioProject, inventory: VideoInventory, catalog: Catalog, dealerId: string): LifecycleBank|null;
 export function lifecycleClipReferences(project: StudioProject, videoId: string, options?: { includeArchive?: boolean }): { kind: string; label: string }[];
 export function lifecycleFingerprint(project: StudioProject, inventory: VideoInventory, dealerId: string, ids: string[]): string;
 export function clipLifecycleBlocker(project: StudioProject, video: LifecycleVideo|undefined, dealerId: string, operation: 'archive'|'restore'|'delete'): string;
 export function validArchiveImpact(value: unknown, dealerId: string): value is DealerArchiveImpact;
+export function validDealerRetirementImpact(value: unknown, dealerId: string): value is DealerRetirementImpact;
 export function lifecycleMessage(cause: unknown): string;
 export function createLifecycleClient(options?: { fetchImpl?: typeof fetch }): {
+  checkDealerRetirement(project: StudioProject, dealerId: string, replacementDealerId?: string|null): Promise<DealerRetirementImpact>;
+  retireDealer(project: StudioProject, dealerId: string, replacementDealerId: string|null, impact: DealerRetirementImpact, discardRestore: boolean, stillCurrent?: () => boolean): Promise<{ project: StudioProject; inventory: VideoInventory; impact: DealerRetirementImpact }>;
   checkDealerArchive(project: StudioProject, dealerId: string): Promise<DealerArchiveImpact>;
   dealerLifecycle(project: StudioProject, dealerId: string, archived: boolean, impact?: DealerArchiveImpact, stillCurrent?: () => boolean): Promise<{ project: StudioProject; inventory: VideoInventory }>;
   archiveClips(input: { project: StudioProject; inventory: VideoInventory; dealerId: string; ids: string[]; archived: boolean; stillCurrent?: () => boolean }): Promise<string[]>;

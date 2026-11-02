@@ -4,7 +4,7 @@ import {nativeRoomMaterialFixture,measuredFixtureRecord} from '../../../../test/
 import {filmedPresentationFixture} from '../../../../test/fixtures/filmed-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wrapNativePresentationRepository, NATIVE_FILMED_PLANNING_MUTATION, nativeFilmedPlanningMutations, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED as CODE } from '../../lib/presentation-runtime-readiness.mjs';
+import { wrapNativePresentationRepository, NATIVE_FILMED_PLANNING_MUTATION, DEALER_RETIREMENT_MUTATION, ROOM_SCOPED_PUBLICATION_MUTATION, nativeFilmedPlanningMutations, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED as CODE } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction, nativeStudioErrorResponse } from '../../lib/studio-native-runtime.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -1492,10 +1492,10 @@ test('legacy preflight cannot add native filmed topology after SQL starts or ret
 
 test('native package preflight discovers shared bindings before SQL while unbound packages keep legacy admission',async()=>{
   const scope={environment:'test',workspaceId:'studio'};
-  for(const bound of [false,true])for(const version of [30,31]){
+  for(const bound of [false,true])for(const version of [38,39]){
     let locks=0,reads=0,admitted=0,inSql=false;
     const f=fixture({fetcher:async(_url,{headers})=>{
-      assert.equal(inSql,false);assert.equal(headers['X-Presentation-Capability-Version'],'31');
+      assert.equal(inSql,false);assert.equal(headers['X-Presentation-Capability-Version'],'39');
       return Response.json(presentationCapabilitiesForVersion(version));
     }});
     const branding=bound?{roomGameConfigVersions:{'room-1':'config-frozen'}}:{};
@@ -1509,11 +1509,31 @@ test('native package preflight discovers shared bindings before SQL while unboun
       boDb:{async transaction(work){locks++;inSql=true;try{return await work();}finally{inSql=false;}}}});
     const write=()=>mutate(()=>{if(bound)assertNativeFilmedPlanningReady();else assert.throws(assertNativeFilmedPlanningReady,blocked);admitted++;},
       {presentationOperatorIds:['north']});
-    if(bound&&version===30)await assert.rejects(write,blocked);else await write();
-    assert.equal(locks,bound&&version===30?0:1);assert.equal(admitted,locks);assert.equal(reads,1);
+    if(bound&&version===38)await assert.rejects(write,blocked);else await write();
+    assert.equal(locks,bound&&version===38?0:1);assert.equal(admitted,locks);assert.equal(reads,1);
     assert.equal(f.fetches.length,bound?1:0);
-    assert.deepEqual(nativeFilmedPlanningMutations({branding}),bound?[NATIVE_FILMED_PLANNING_MUTATION]:[]);
+    assert.deepEqual(nativeFilmedPlanningMutations({branding}),bound?[NATIVE_FILMED_PLANNING_MUTATION,ROOM_SCOPED_PUBLICATION_MUTATION]:[]);
   }
+});
+
+test('dealer retirement and ordinary room-scoped publication require v39 before mutation work',async()=>{
+ for(const descriptor of [DEALER_RETIREMENT_MUTATION,ROOM_SCOPED_PUBLICATION_MUTATION])for(const version of [38,39]){
+  let work=0;const f=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'39');return Response.json(presentationCapabilitiesForVersion(version));}});
+  const apply=()=>f.wrapped.withMutationContext(()=>{work++;},descriptor);
+  if(version===38)await assert.rejects(apply,blocked);else await apply();
+  assert.equal(work,version===39?1:0);
+ }
+});
+
+test('direct dealer retirement persistence requires v39 even without an outer mutation context',async()=>{
+ let version=38;const calls=[],value={dealers:[],dealerTrash:[]};
+ const repository={async saveDealerRetirement(...args){calls.push(args);return 'saved';}};
+ const wrapped=wrapNativePresentationRepository(repository,{env,fetchImpl:async(_url,{headers})=>{
+  assert.equal(headers['X-Presentation-Capability-Version'],'39');return Response.json(presentationCapabilitiesForVersion(version));
+ }});
+ await assert.rejects(()=>wrapped.saveDealerRetirement(value,{actor:'fixture'}),blocked);assert.equal(calls.length,0);
+ version=39;assert.equal(await wrapped.saveDealerRetirement(value,{actor:'fixture'}),'saved');
+ assert.deepEqual(calls,[[value,{actor:'fixture'}]]);
 });
 
 test('v35 gates explicit footage sources in projects, archives and frozen packages',async()=>{

@@ -55,7 +55,7 @@ export function usersDb(users) {
 // the Neon pool: query() for reads and connect() for the store's locked writes.
 // BEGIN/ROLLBACK restore a snapshot so a refused guard leaves no partial row.
 export function operatorMemoryPool({ apiKeyColumn = true } = {}) {
-  const tables = { operators: [], operator_roles: [], operator_memberships: [], operator_packages: [], operator_audit_events: [], operator_branding_drafts: [], api_keys: [] };
+  const tables = { operators: [], operator_roles: [], operator_memberships: [], operator_packages: [], operator_audit_events: [], operator_branding_drafts: [], api_keys: [], documents: [], media_records: [] };
   const trace = [];
   const hooks = new Map();
   let lockTail = Promise.resolve();
@@ -69,6 +69,10 @@ export function operatorMemoryPool({ apiKeyColumn = true } = {}) {
     }
   }
   async function dispatch(text, values, client) {
+    const inScope = row => row.environment_id === values[0] && row.workspace_id === values[1];
+    if (text.includes('/* studio:presentation-project */')) return tables.documents.filter(row => inScope(row) && row.kind === 'project').map(copy);
+    if (text.includes('/* studio:presentation-media */')) return tables.media_records.filter(row => inScope(row)
+      && (values[2].includes(row.id) || values[3].includes(row.record.pathname))).map(copy);
     // This schema has no migration 021: company material is not installed.
     if (text.includes('/* operator-materials:materials-ready */')) return [{ ledgered: 0, present: false }];
     // croupier_auth.api_keys as Partnerportalen reads it (lib/partner-api-keys.mjs). With game
@@ -213,6 +217,13 @@ export function operatorMemoryPool({ apiKeyColumn = true } = {}) {
     connect,
     tables,
     trace,
+    // Register the same synthetic source used to capture a frozen package.
+    // No implicit dealers/media: absent or foreign-scope rows stay absent.
+    seedStudio(scope, {project, mediaRows = []}) {
+      const scoped = {environment_id: scope.environment, workspace_id: scope.workspaceId};
+      tables.documents.push({...scoped, kind: 'project', value: copy(project)});
+      tables.media_records.push(...mediaRows.map(record => ({...scoped, id: record.id, record: copy(record)})));
+    },
     // Runs once, inside the transaction, right before the next query with this tag.
     before(tag, work) { hooks.set(tag, work); },
   };

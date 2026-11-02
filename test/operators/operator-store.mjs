@@ -75,6 +75,9 @@ function memorySql() {
     };
   }
   async function dispatch(text, values = [], tx = null) {
+    if(text.includes('/* studio:presentation-project */'))return tables.documents.filter(row=>row.kind==='project'&&row.environment_id===values[0]&&row.workspace_id===values[1]).map(copy);
+    if(text.includes('/* studio:presentation-media */'))return tables.media_records.filter(row=>row.environment_id===values[0]&&row.workspace_id===values[1]
+      &&(values[2].includes(row.id)||values[3].includes(row.record.pathname))).map(copy);
     if(text.includes('/* studio:runtime-retirements */'))return sql.runtimeRetirements??[];
     if(text.includes('/* studio:runtime-object-locks */'))return [];
     if(text.includes('/* studio:layer-tombstones */'))return tables.documents.filter(row=>row.kind==='project'&&row.value?.layerAssetDeletions)
@@ -244,6 +247,8 @@ async function seed(store, { operatorId = 'operator-unibet', slug = 'unibet', na
 test('compressed immutable package is decoded before runtime identity fence and cannot be republished',async()=>{
  const sql=memorySql(),store=await open(north,sql);await seed(store);
  const fixture=cloudPresentationFixture({lanes:[defaultPresentationLane('nora')]}),media=fixture.presentation.playback.media[0];
+ sql.tables.documents.push({environment_id:north.environment,workspace_id:north.workspaceId,kind:'project',value:fixture.project});
+ sql.tables.media_records.push(...fixture.mediaRows.map(record=>({environment_id:north.environment,workspace_id:north.workspaceId,id:record.id,record})));
  const branding=withPackagePresentation({name:'North'},fixture.presentation);
  assert.equal(JSON.stringify(branding).includes(media.id),false,'the reference exists only inside the compressed presentation');
  const input={operatorId:'operator-unibet',actor,lanes:['mobile-phone'],games:['blackjack'],tables:[],rooms:[],branding,expectedRevision:null};
@@ -646,7 +651,9 @@ test('all package publishers share the operator lock and CAS prevents lost table
 
 test('extended immutable packages read safely but publication requires exact optional020 proof',async()=>{
   const sql=memorySql(),store=await open(north,sql);await seed(store);
-  const {input}=nativeRoomMaterialFixture({allSpeechSlots:true});
+  const {input,project,records}=nativeRoomMaterialFixture({allSpeechSlots:true});
+  sql.tables.documents.push({environment_id:north.environment,workspace_id:north.workspaceId,kind:'project',value:project});
+  sql.tables.media_records.push(...records.map(record=>({environment_id:north.environment,workspace_id:north.workspaceId,id:record.id,record})));
   const branding=input.package.branding,request={operatorId:'operator-unibet',lanes:['mobile-phone'],games:['blackjack'],tables:['room-first'],rooms:[packageRoom('room-first')],branding,actor,expectedRevision:null};
   const before=structuredClone(sql.tables);
   await assert.rejects(store.assertExtendedPresentationReady(),refusal('studio_extended_presentation_storage_unavailable'));
@@ -676,7 +683,7 @@ let cachedRoomPublicationSource;
 async function roomPublicationFixture({ imported = false, twoRooms = false } = {}) {
   if (!cachedRoomPublicationSource) {
     const source = nativeRoomMaterialChoicesFixture({ allSpeechSlots: true });
-    cachedRoomPublicationSource = structuredClone({ input: source.input, records: source.records });
+    cachedRoomPublicationSource = structuredClone({ input: source.input, records: source.records, project:source.project });
   }
   const source = structuredClone(cachedRoomPublicationSource), sql = memorySql(), store = await open(north, sql);
   const room = source.input.room, operatorId = room.operatorId;
@@ -694,6 +701,7 @@ async function roomPublicationFixture({ imported = false, twoRooms = false } = {
     rooms: structuredClone(rooms), gameLane: room.gameLaneId,
     gameLanes: [{ schemaVersion: 1, id: room.gameLaneId, label: 'Fixture', renderer: 'portrait-video', dealer: 'dragan', mediaCollection: 'dragan-presentation' }],
   } });
+  sql.tables.documents.push({...scoped,kind:'project',value:source.project});
   sql.tables.media_records.push(...source.records.map(record => ({ ...scoped, id: record.id, record: structuredClone(record) })));
   sql.tables.operator_packages.push({ ...scoped, operator_id: operatorId, package_revision: 1,
     lanes: canonicalStudioJson(pack.lanes), games: canonicalStudioJson(pack.games), tables: canonicalStudioJson(pack.tables), rooms: canonicalStudioJson(pack.rooms),
@@ -1049,6 +1057,10 @@ test('package writers require explicit complete rooms, retain them across appear
   const pool = await createPglitePool(); t.after(() => pool.end());
   await applyStudioMigrations({ pool, expectedTarget: (await planStudioMigrations({ pool })).target, confirm: true });
   const source = nativeRoomMaterialFixture(), first = source.input.room, operatorId = first.operatorId;
+  await pool.query('INSERT INTO croupier_studio.documents(environment_id,workspace_id,kind,revision,value) VALUES($1,$2,$3,$4,$5::jsonb)',
+    [north.environment,north.workspaceId,'project',source.project.revision,canonicalStudioJson(source.project)]);
+  for(const {revision,updatedAt,...record} of source.records)await pool.query('INSERT INTO croupier_studio.media_records(environment_id,workspace_id,id,revision,record) VALUES($1,$2,$3::uuid,$4,$5::jsonb)',
+    [north.environment,north.workspaceId,record.id,'fixture-media',canonicalStudioJson(record)]);
   const second = { ...first, id: 'room-a-second', name: 'Second', state: 'pending' };
   const gameLanes = [{ schemaVersion: 1, id: first.gameLaneId, label: 'Fixture', renderer: 'portrait-video', dealer: 'dragan', mediaCollection: 'dragan-presentation' }];
   const store = await createOperatorStore({ sql: pool, scope: north, now: clock });

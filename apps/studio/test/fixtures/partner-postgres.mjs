@@ -23,6 +23,7 @@ import { createOperatorPackageApi } from '../../lib/operator-package-api.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
 import { STANDARD_OPERATOR_ROLES } from '../../lib/operator-admin-api.mjs';
 import { handlePartnerAuth, partnerSessionDigest } from '../../lib/partner-session.mjs';
+import { seedSyntheticMedia } from './synthetic-media-seed.mjs';
 
 export const PARTNER_ORIGIN = 'https://partner.fixture.invalid';
 const host = 'partner.fixture.invalid';
@@ -61,10 +62,7 @@ export async function partnerPostgresFixture(t, { deferOptional = [] } = {}) {
   await raw.initializeDocument('project', { value: source.project, revision: source.project.revision, actor: 'fixture' });
   await raw.initializeDocument('administration', { value: { rooms: [], gameLane: 'fixture-lane', gameLanes: [{ schemaVersion: 1, id: 'fixture-lane', label: 'Fixture',
     renderer: 'portrait-video', dealer: 'dragan', mediaCollection: 'dragan-presentation' }] }, revision: 'admin-initial', actor: 'fixture' });
-  for (const { revision, updatedAt, mediaTiming, ...record } of structuredClone(source.records)) {
-    const { media } = await raw.registerMedia(record, { actor: 'fixture' });
-    await raw.saveMediaTiming(record.id, { sha256: record.sha256, expectedRevision: media.revision, mediaTiming, actor: 'fixture' });
-  }
+  await seedSyntheticMedia({ pool, scope, records: source.records });
   const direct = await createOperatorStore({ sql: pool, scope });
   for (const operatorId of ['north', 'south']) {
     await direct.createOperator({ actor: 'fixture', operatorId, slug: operatorId, name: operatorId });

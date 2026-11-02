@@ -62,7 +62,9 @@ async function fixture(poolOptions) {
     await store.upsertMembership({ actor: 'fixture', operatorId: john.id, userId, roleId, status: 'active' });
   }
   const lane = { ...defaultPresentationLane('astrid'), id: 'john-lane', composition: defaultCompositionSettings(), operatorAdjustable: ['dealer', 'branding'] };
-  const presentation = cloudPresentationFixture({ lanes: [lane] }).presentation;
+  const cloud = cloudPresentationFixture({ lanes: [lane] });
+  const { presentation } = cloud;
+  pool.seedStudio(scope, cloud);
   const readAdministration = async () => ({ gameLane: 'actual-portrait',
     gameLanes: [{ schemaVersion: 1, id: 'actual-portrait', label: 'Runtime', renderer: 'portrait-video', dealer: 'astrid', mediaCollection: 'astrid-presentation' }],
     rooms: [

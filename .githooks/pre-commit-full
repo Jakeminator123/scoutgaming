@@ -5,7 +5,7 @@ set -eu
 suite=${1:-all}
 if [ "$#" -gt 1 ]; then echo 'Usage: pre-commit-full [suite]' >&2; exit 2; fi
 case "$suite" in
-  all|studio|admin|contracts|database|presentation|access|speech|gameplay|engine|container) ;;
+  all|studio|admin|repository|contracts|database|presentation|access|speech|gameplay|engine|container) ;;
   *) echo "Unknown regression suite: $suite" >&2; exit 2 ;;
 esac
 run_check() {
@@ -49,6 +49,8 @@ run_node_tests admin workspace-tools apps/studio/client/admin/lib/workspace-tool
 run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/lifecycle-actions.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs
 run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/room-settings-warning.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
 run_node_tests admin environment apps/studio/client/admin/lib/scenes/scene-cover.test.mjs apps/studio/client/admin/lib/scenes/scene-export.test.mjs apps/studio/client/admin/lib/scenes/scenes-page.test.mjs
+# The prerequisite changes job owns these tests in CI; local all still runs them.
+run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs
 run_node_tests contracts documentation-link-tests test/delivery/check-documentation.mjs
 run_node_tests contracts portable-workflows test/delivery/portable-workflows.mjs
@@ -59,7 +61,7 @@ run_node_tests contracts shared-room-qa-entry test/rooms/shared-room-qa-context.
 run_node_tests contracts merge-pr test/delivery/merge-pr.mjs
 run_check contracts no-sqlite 60 node tools/check-no-sqlite.mjs
 run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
-run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/check-repo-limits.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
+run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
 run_node_tests contracts material-catalog test/media/material-catalog.mjs test/presentation/runtime/presentation-material-game.mjs apps/studio/client/admin/lib/studio-context.test.mjs
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
@@ -71,6 +73,7 @@ run_node_tests database studio-game-policy test/rooms/studio-game-policy.mjs tes
 run_node_tests database speech-journal-runtime test/speech/generated/speech-journal-runtime.mjs test/speech/generated/speech-blob-artifacts.mjs test/access/studio-partner-epoch.mjs test/rooms/studio-lab-session.mjs
 run_node_tests database pglite-pool test/storage/pglite-pool.mjs test/storage/db-snapshot.mjs test/storage/api-key-operator-migration.mjs test/storage/player-operator-migration.mjs test/operators/operator-materials-postgres.mjs test/operators/republish-rooms.mjs
 run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
+run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation registered-cloud-idle test/presentation/runtime/registered-cloud-idle.mjs test/presentation/runtime/registered-cloud-playback.mjs
 run_node_tests presentation managed-media-contract test/media/managed-media-contract.mjs test/presentation/filmed/frozen-dealer-idle.mjs test/presentation/runtime/native-room-game-material.mjs test/presentation/filmed/frozen-presentation-capture.mjs test/presentation/filmed/frozen-dealer-events.mjs test/presentation/filmed/frozen-dealer-presentation.mjs test/media/private-media-revalidation.mjs test/presentation/runtime/presentation-capability-contract.mjs test/presentation/runtime/presentation-capabilities.mjs test/presentation/runtime/presentation-package-compression.mjs test/presentation/filmed/studio-filmed-profile.mjs
 run_node_tests presentation shared-room-channel test/rooms/shared-room-channel.mjs test/rooms/shared-room-upgrade.mjs test/rooms/shared-room-access.mjs test/rooms/shared-room-service.mjs test/rooms/shared-room-origins.mjs test/rooms/shared-room-client.mjs test/rooms/shared-room-command-contract.mjs test/rooms/shared-room-command.mjs test/rooms/shared-room-chat.mjs test/rooms/shared-room-http.mjs test/rooms/shared-room-command-service.mjs test/rooms/shared-room-entry.mjs test/rooms/shared-room-command-client.mjs test/rooms/shared-room-app.mjs test/rooms/shared-room-layout.mjs test/rooms/shared-room-shortcuts.mjs test/rooms/shared-room-browser.mjs test/rooms/shared-room-layout-browser.mjs test/rooms/shared-room-shortcuts-browser.mjs test/rooms/shared-room-presentation-access.mjs test/rooms/shared-room-presentation-api.mjs test/rooms/shared-room-filmed-steps.mjs test/rooms/shared-command-auth.mjs test/rooms/game-upgrade-dispatcher.mjs test/rooms/shared-room-presentation-speech.mjs

@@ -17,6 +17,7 @@ import {defaultCompositionSettings} from '../../packages/presentation/contracts/
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../apps/studio/lib/material-trash.mjs';
 import {replacePresentationMaterial,replaceMaterialBranding} from '../../apps/studio/lib/material-replacement.mjs';
+import {withoutPresentationLanes} from '../../packages/presentation/contracts/retained-presentation.mjs';
 
 const scope={environment:'room-access-test',workspaceId:'isolated'},clone=structuredClone;
 const token='a'.repeat(64),sessionId='player-'+createHash('sha256').update(token).digest('hex');
@@ -240,9 +241,83 @@ test('editorial media and layer labels cannot revoke or rewrite an active frozen
 test('native access recomputes the complete frozen material and preserves branding-only publication',async()=>{
   const h=nativeFixture(),before=clone(h.state),binding=await h.read();
   assert.deepEqual(await h.access.revalidate(binding),binding);assert.deepEqual(h.state,before);
-  h.state.pack.package_revision=2;h.state.pack.branding.title='Another title';
+  h.state.packageHistory.push(clone(h.state.pack));h.state.pack.package_revision=2;h.state.pack.branding.title='Another title';
   assert.equal((await h.read()).packageRevision,2);
   await assert.rejects(h.access.revalidate(binding),denied);h.assertReleased();
+});
+
+function retiredNeighbourFixture(){
+  const h=nativeFixture({choices:true,branding:{roomOverrides:{'room-a':{dealer:'paow'}}}});
+  const original=clone(h.state.configs['room-a']);h.state.packageHistory.push(clone(h.state.pack));
+  const narrowed=clone(h.native.presentation),lane=narrowed.lanes[0];
+  lane.dealers=['paow'];lane.layers.dealer={...lane.layers.dealer,default:'paow',allowed:['paow']};
+  const presentation=withoutPresentationLanes(narrowed,[]);
+  h.state.pack.package_revision=2;h.state.pack.branding=capturePackagePresentation(h.state.pack.branding,presentation,{allowExtended:true});
+  h.state.administration.gameLanes=[{...h.state.administration.gameLanes[0],id:'paow-lane',dealer:'paow',mediaCollection:'paow-presentation'}];
+  h.state.administration.gameLane='paow-lane';
+  for(const room of [...h.state.pack.rooms,...h.state.administration.rooms])room.gameLaneId='paow-lane';
+  h.state.project.dealers=h.state.project.dealers.filter(row=>row.id!=='dragan');
+  h.state.project.lines=h.state.project.lines.filter(row=>row.dealerId!=='dragan');h.state.project.lanes=clone(presentation.lanes);
+  for(const record of h.state.media)if(record.classification.dealerId==='dragan')record.classification.archived=true;
+  validateDocumentValue('project',h.state.project,h.state.project.revision);
+  return {...h,original,presentation};
+}
+
+test('new launch after another dealer retires keeps the neighbour config bound to its exact source',async()=>{
+  const h=retiredNeighbourFixture(),before=clone(h.state);
+  const binding=await h.read();
+  assert.equal(binding.packageRevision,2);assert.deepEqual(h.state.configs['room-a'],h.original);
+  const captured=await h.readLocked(binding,null);
+  assert.equal(captured.context.packageRevision,1);assert.equal(captured.context.dealerId,'paow');
+  assert.deepEqual(captured.config,h.original);
+  const view=createActiveRoomPresentationContext({...captured,privateMedia:()=>assert.fail('metadata must not fetch bytes')});
+  assert.equal((await view.selection()).dealer,'paow');
+  assert.equal((await view.configuration(captured.context)).dealer.id,'paow');
+  assert.equal(captured.saved.administration.gameLanes.find(row=>row.id==='room-lane').dealer,'paow');
+  assert.ok(!h.state.administration.gameLanes.some(row=>row.id==='room-lane'));
+  assert.deepEqual(h.state,before);h.assertReleased();
+});
+
+test('request-local source adapter binding rejects absent or conflicting current adapters and never applies to another old window',async()=>{
+  for(const change of [h=>{h.state.administration.gameLanes=[];},
+    h=>{h.state.administration.gameLanes[0].dealer='linnea';h.state.administration.gameLanes[0].mediaCollection='linnea-presentation';},
+    h=>{h.state.administration.gameLanes.push({...h.state.administration.gameLanes[0],id:'room-lane',dealer:'dragan',mediaCollection:'dragan-presentation'});},
+  ]){
+    const h=retiredNeighbourFixture(),binding=await h.read();change(h);
+    await assert.rejects(h.readLocked(binding,null),error=>[403,503].includes(error.statusCode));h.assertReleased();
+  }
+  const h=activeHistoryFixture();
+  h.state.administration.gameLanes=[{...h.state.administration.gameLanes[0],id:'paow-lane',dealer:'paow',mediaCollection:'paow-presentation'}];
+  h.state.administration.gameLane='paow-lane';
+  for(const room of [...h.state.pack.rooms,...h.state.administration.rooms])room.gameLaneId='paow-lane';
+  h.rebind();const binding=await h.read(),captured=await h.readLocked(binding,h.original.configVersion);
+  assert.ok(!captured.saved.administration.gameLanes.some(row=>row.id==='room-lane'));
+  const view=createActiveRoomPresentationContext({...captured,privateMedia:()=>assert.fail('metadata must not fetch bytes')});
+  await assert.rejects(view.selection(),{code:'shared_room_presentation_stale'});h.assertReleased();
+});
+
+test('an old config cannot admit a changed room or an unresolved historical source after retirement',async()=>{
+  const target=retiredNeighbourFixture();await assert.rejects(target.read('room-b'),denied);target.assertReleased();
+  for(const change of [
+    h=>{h.presentation.lanes[0].composition=defaultCompositionSettings();h.presentation.lanes[0].composition.mobile.dealer.scale=1.3;
+      h.state.pack.branding=capturePackagePresentation(h.state.pack.branding,h.presentation,{allowExtended:true});},
+    h=>{h.state.pack.branding.roomOverrides['room-a'].color='#445566';},
+    h=>{h.state.packageHistory=[];},
+    h=>{delete h.state.packageHistory[0].branding.roomGameConfigVersions['room-a'];},
+    h=>{h.state.packageHistory[0].operator_id='foreign';},
+  ]){
+    const h=retiredNeighbourFixture();change(h);await assert.rejects(h.read(),denied);h.assertReleased();
+  }
+});
+
+test('retained neighbour sources cannot revive a paused room, revoked session, foreign company or archived media',async()=>{
+  for(const change of [h=>{h.state.pack.rooms[0].state='pending';},h=>{h.state.operator.status='suspended';},
+    h=>{h.state.session=null;},h=>{h.state.session.partnerKeyId='foreign-key';h.state.session.operatorId='south';}]){
+    const h=retiredNeighbourFixture();change(h);await assert.rejects(h.read(),error=>error.statusCode===403);h.assertReleased();
+  }
+  const h=retiredNeighbourFixture(),binding=await h.read();
+  h.state.media.find(row=>row.classification.dealerId==='paow').classification.archived=true;
+  await assert.rejects(h.readLocked(binding,null),denied);h.assertReleased();
 });
 
 test('room override authorizes only its published dealer and leaves the sibling room on its own material',async()=>{
@@ -328,7 +403,7 @@ test('an open room without published game settings is refused with room_config_m
 });
 
 test('branding-only publication keeps original config valid but invalidates an older connection binding',async()=>{
-  const h=fixture(),binding=await h.read();h.state.pack.package_revision=2;h.state.pack.branding.title='New title';
+  const h=fixture(),binding=await h.read();h.state.packageHistory.push(clone(h.state.pack));h.state.pack.package_revision=2;h.state.pack.branding.title='New title';
   const next=await h.read();assert.equal(next.packageRevision,2);assert.equal(h.state.configs['room-a'].packageRevision,1);
   await assert.rejects(h.access.revalidate(binding),denied);assert.deepEqual(await h.access.revalidate(next),next);h.assertReleased();
 });

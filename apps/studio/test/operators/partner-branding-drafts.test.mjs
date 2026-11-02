@@ -35,7 +35,9 @@ async function fixture(operatorAdjustable=['table.color','dealer'],{large=false,
   lane.tablePlayback={schemaVersion:1,rules:[{id:'living',assetId:assets[1].id,trigger:{everyMs:25000},maxDurationMs:10000,cooldownMs:25000,maxPerMinute:2,maxSecondsPerMinute:20}]};
  }
  const tables=large?Array.from({length:28},(_,i)=>'room-'+String(i).padStart(2,'0')+'x'.repeat(50)):['room-a','room-b'];
- const {playback:_playback,...captured}=cloudPresentationFixture({lanes:[lane],assets}).presentation;
+ const cloud=cloudPresentationFixture({lanes:[lane],assets});
+ pool.seedStudio(scope,cloud);
+ const {playback:_playback,...captured}=cloud.presentation;
  const presentation={...captured,schemaVersion:2};
  const initial=withPackagePresentation({lane:lane.id,color:'#112233'},presentation);
  if(metadataBytes)initial.n1Note='x'.repeat(metadataBytes);

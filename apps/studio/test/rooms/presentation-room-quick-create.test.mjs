@@ -29,7 +29,7 @@ async function quickFixture(t,{dealerId='dragan'}={}) {
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   const source=nativeRoomMaterialFixture({capture:false,dealerId}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
   // Körtiden svarar med den version som förhandlas fram (inget förenklat kapacitetssvar).
-  let runtimeVersion=37;
+  let runtimeVersion=39;
   const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},
     fetchImpl:async(_url,init)=>Response.json(presentationCapabilitiesForVersion(Math.min(runtimeVersion,Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER]??3))))});
   const catalog=readRuntimeCatalogFixture();
@@ -141,7 +141,7 @@ test('one revision-bound published standard creates new games without changing e
   assert.equal(waiting.status,200,JSON.stringify(waiting.json));assert.equal(waiting.json.writeReady,false);
   assert.equal((await f.request('standard-appearance',{reference:waiting.json.reference,expectedRevision:waiting.json.expectedRevision,previewToken:waiting.json.previewToken})).status,503);
   assert.equal((await f.raw.readDocument('project')).revision,waiting.json.expectedRevision,'old runtime cannot persist the new field');
-  f.setRuntimeVersion(37);
+  f.setRuntimeVersion(39);
   const preview=await f.request('standard-appearance?'+new URLSearchParams({operatorId:'north',roomId}));
   assert.equal(preview.status,200,JSON.stringify(preview.json));
   assert.equal(preview.json.writeReady,true);

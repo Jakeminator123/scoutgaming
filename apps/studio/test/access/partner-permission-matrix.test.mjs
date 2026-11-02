@@ -128,7 +128,9 @@ async function fixture() {
   const pool = operatorMemoryPool();
   const store = await createOperatorStore({ sql: pool, scope, now: () => now });
   const lane = { ...defaultPresentationLane('astrid'), id: LANE, composition: defaultCompositionSettings(), operatorAdjustable: ['dealer', 'branding'] };
-  const presentation = cloudPresentationFixture({ lanes: [lane] }).presentation;
+  const cloud = cloudPresentationFixture({ lanes: [lane] });
+  const { presentation } = cloud;
+  pool.seedStudio(scope, cloud);
   await store.createOperator({ actor: 'fixture', operatorId: A.id, slug: A.slug, name: A.name });
   for (const role of [...ROLES, { id: 'mal', permissions: TARGET_PERMISSIONS, delegable: true }, { id: 'mal-nasta', permissions: TARGET_PERMISSIONS, delegable: true }]) {
     await store.upsertRole({ actor: 'fixture', operatorId: A.id, roleId: role.id, label: role.id, permissions: [...role.permissions], delegable: role.delegable });
