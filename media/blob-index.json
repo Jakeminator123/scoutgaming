@@ -71,23 +71,6 @@
       }
     },
     {
-      "logicalPath": "game/runtime/speech-media.json",
-      "id": "f8104ae9-538a-82e0-482e-8bff77da5c02",
-      "sha256": "f8104ae9538a82e0482e8bff77da5c021f20a0e48532c59e746fc8b404b47829",
-      "size": 623,
-      "access": "public",
-      "legacyUrls": [
-        "/speech-media.json"
-      ],
-      "storage": {
-        "provider": "vercel-blob",
-        "pathname": "croupier/media/game/runtime/f8104ae9-538a-82e0-482e-8bff77da5c02/f8104ae9538a82e0482e8bff77da5c021f20a0e48532c59e746fc8b404b47829.json",
-        "sha256": "f8104ae9538a82e0482e8bff77da5c021f20a0e48532c59e746fc8b404b47829",
-        "size": 623,
-        "contentType": "application/json"
-      }
-    },
-    {
       "logicalPath": "game/source/pipeline/encoded/background-zones/astrid-zones-manual-snapshot-2026-09-29.json",
       "id": "05c6a056-f0fd-13d9-84fe-cc20d2c2c571",
       "sha256": "05c6a056f0fd13d984fecc20d2c2c57136b1bdba0c518c757981257e2dd6265c",

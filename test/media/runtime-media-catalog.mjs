@@ -21,20 +21,28 @@ test('historical catalog remains readable while only an explicitly saved cloud i
   const scope={environment:'catalog_test',workspaceId:'croupier'},pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
   // A historical catalogue still carries a bank; the repository's own catalogue no longer does.
   pool.seedRuntimeCatalog(scope,withSyntheticBank(readRuntimeCatalogFixture()));
-  const project=addDealer(createSeedProject(),'paow','PAOW');
-  const id='11111111-1111-4111-8111-111111111111',sha256='b'.repeat(64);
-  const line=project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='idle.ready');
-  line.variants.find(row=>row.id===line.baselineVariantId).videoGenerationId=id;
+  const dealers=['paow','jakob-2','dragge'],sha256='b'.repeat(64);
+  let project=createSeedProject();
+  for(const dealer of dealers)project=addDealer(project,dealer,dealer);
+  const clips=dealers.map((dealer,index)=>({dealer,id:`11111111-1111-4111-8111-11111111111${index}`}));
+  for(const {dealer,id}of clips){
+    const line=project.lines.find(row=>row.dealerId===dealer&&row.eventId==='idle.ready');
+    line.variants.find(row=>row.id===line.baselineVariantId).videoGenerationId=id;
+  }
   await repository.initializeDocument('project',{value:project,revision:'catalog-project',actor:'fixture'});
   await repository.initializeDocument('administration',{value:{rooms:[],legacyClipReview:{sourceSha256:'a'.repeat(64),neverAgain:{}}},revision:'catalog-admin',actor:'fixture'});
-  await repository.registerMedia({id,sha256,size:32,contentType:'video/mp4',pathname:'croupier/media/dealers/paow/review/uploads/'+id+'/'+sha256+'.mp4',classification:{dealerId:'paow',eventId:'idle.ready',kind:'idle',role:'standard',situation:'',label:'PAOW idle',notes:''}},{actor:'fixture'});
+  for(const {dealer,id}of clips)await repository.registerMedia({id,sha256,size:32,contentType:'video/mp4',pathname:'croupier/media/dealers/'+dealer+'/review/uploads/'+id+'/'+sha256+'.mp4',classification:{dealerId:dealer,eventId:'idle.ready',kind:'idle',role:'standard',situation:'',label:dealer+' idle',notes:''}},{actor:'fixture'});
   const env={BLOB_READ_WRITE_TOKEN:'fixture'};
   const media=createStudioMediaRuntime({repository,scope,repositoryRoot:root,env});
   const idle=createRegisteredDealerIdle({registryLoader:media.videoRegistry});
   for(const dealer of ['astrid','vera','amira','mei'])assert.equal(await idle(dealer,project),null,'catalog metadata cannot supply a missing saved baseline');
-  assert.deepEqual(await idle('paow',project),{dealerId:'paow',mediaId:id,sha256,available:true});
-  assert.equal(await idle('paow',{...project,lines:[]}),null,'registered identity alone cannot supply an idle');
-  const inventory=await media.videoRegistry();assert.equal(inventory.videos.find(row=>row.id===id).dealer,'paow');assert.ok(inventory.families.length>0);
+  const inventory=await media.videoRegistry();
+  for(const {dealer,id}of clips){
+    assert.deepEqual(await idle(dealer,project),{dealerId:dealer,mediaId:id,sha256,available:true});
+    assert.equal(await idle(dealer,{...project,lines:[]}),null,'registered identity alone cannot supply an idle');
+    assert.equal(inventory.videos.find(row=>row.id===id).dealer,dealer);
+  }
+  assert.ok(inventory.families.length>0);
 });
 
 test('deployment catalog rebuilds from the layout alone and matches the committed documents',async t=>{
@@ -55,16 +63,16 @@ test('deployment catalog without a presentation bank keeps game metadata and wri
  const {createEmptyRuntimeMediaCatalog,validateRuntimeMediaCatalog}=await import('../../packages/studio-registry/server/runtime-catalog.mjs');
  const root=await mkdtemp(join(tmpdir(),'croupier-bankless-catalog-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const put=async(path,content)=>{const file=join(root,path);await mkdir(dirname(file),{recursive:true});await writeFile(file,content);};
- const speech=JSON.stringify({fixture:{win:{src:'fixture.mp4'}}}),bytes=Buffer.from(speech),sha256=createHash('sha256').update(bytes).digest('hex');
+ const metadata=JSON.stringify({fixture:{label:'game configuration'}}),bytes=Buffer.from(metadata),sha256=createHash('sha256').update(bytes).digest('hex');
  const layout={schemaVersion:1,roots:{},files:[
-  {path:'game/runtime/speech-media.json',legacyPath:'web/public/speech-media.json',access:'public',sha256,size:bytes.length,publicUrl:'/speech-media.json'},
+  {path:'game/runtime/assets/fixture-config.json',legacyPath:'web/public/assets/fixture-config.json',access:'public',sha256,size:bytes.length,publicUrl:'/assets/fixture-config.json'},
   {path:'game/runtime/assets/fixture-table.png',legacyPath:'web/public/assets/fixture-table.png',access:'public',sha256:'c'.repeat(64),size:12,publicUrl:'/assets/fixture-table.png'}]};
- await put('media/layout.json',JSON.stringify(layout));await put('media/game/runtime/speech-media.json',speech);
+ await put('media/layout.json',JSON.stringify(layout));await put('media/game/runtime/assets/fixture-config.json',metadata);
  assert.deepEqual(await buildRuntimeMediaCatalog(root),{files:2,metadataSources:1});
  const presentation=JSON.parse(await readFile(join(root,'media/catalog/presentation.json'),'utf8'));
  assert.deepEqual(presentation,createEmptyRuntimeMediaCatalog().presentation);
  const legacy=JSON.parse(await readFile(join(root,'media/catalog/legacy.json'),'utf8'));
- assert.deepEqual(legacy,{schemaVersion:2,entries:{'media/game/runtime/speech-media.json':speech}});
+ assert.deepEqual(legacy,{schemaVersion:2,entries:{'media/game/runtime/assets/fixture-config.json':metadata}});
  await buildRuntimeMediaCatalog(root,{check:true});
  // The generated documents form a valid catalogue with an indexed public asset.
  const blobIndex={schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files:layout.files.map(row=>{
@@ -92,8 +100,9 @@ test('retired dealer media, public aliases and Blob pointers are gone from the c
   for(const url of [`/lab/${dealer}-pilot.mp4`,`/lab/${dealer}-pilot-debug.mp4`,`/bo/img/${dealer}-portrait.jpg`])assert.equal(resolvePublicMedia(url),null);
  }
  assert.equal(resolvePublicMedia('/dealer-hands/streams/index.json'),null);
+ assert.equal(resolvePublicMedia('/speech-media.json'),null);
  // The game's remaining public assets still resolve.
- for(const url of ['/assets/cardback.png','/speech-media.json'])assert.ok(resolvePublicMedia(url),url);
+ for(const url of ['/assets/cardback.png','/assets/chip-gold.png','/assets/shoe.png','/sfx/ambience.mp3'])assert.ok(resolvePublicMedia(url),url);
 });
 test('the retired layered preview cannot return through a registry entry',async t=>{
  const {dealerVersionPath}=await import('../../services/game/public/dealer-version-switcher.mjs');

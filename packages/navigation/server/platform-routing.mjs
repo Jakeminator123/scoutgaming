@@ -72,8 +72,7 @@ export function backendPlatformPath(value) {
     || /^\/api\/presentation\/videos\/[a-zA-Z0-9_-]+$/.test(path)
     || /^\/bo\/(?:gen|thumbs|img)\//.test(path)
     || ['/speech-stream', '/lipsync-worker', '/moving-speech-stream'].includes(path) || movingWorkerSocketPath(path)
-    || PUBLIC_MEDIA.test(path)
-    || path === '/speech-media.json';
+    || PUBLIC_MEDIA.test(path);
 }
 
 // A bare game start is a lobby entry, not a global dealer choice. Explicit

@@ -81,8 +81,7 @@ function createStudioMediaRuntime({ repository, scope, env = process.env, reposi
     let path;
     try { path = decodeURIComponent(pathname); } catch { return null; }
     if (/\.(?:m?js|css|html?|woff2?|ttf|map)$/i.test(path)) return null;
-    if (!/^\/(?:media|dealers|assets|bo|kevin-cards|lab|review|sfx)\//.test(path)
-      && path !== '/speech-media.json') return null;
+    if (!/^\/(?:media|dealers|assets|bo|kevin-cards|lab|review|sfx)\//.test(path)) return null;
     const current = { ...options, runtimeCatalog: await readRuntimeCatalog(repository) };
     const row = resolvePublicMedia(pathname, current);
     // Build-file fallback must distinguish a missing registration from a

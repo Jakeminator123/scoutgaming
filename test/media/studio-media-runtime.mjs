@@ -172,7 +172,7 @@ test('ordinary pages and renderer code never read Neon; every imported public me
   const unavailable=Object.assign(Error('catalog unavailable'),{code:'catalog_unavailable'});
   const repository={scope,listMedia:async()=>[],readRuntimeCatalog:async()=>{reads++;throw unavailable;}};
   const media=createStudioMediaRuntime({repository,scope,env,repositoryRoot});
-  for(const path of ['/', '/index.html', '/app.js', '/styles.css', '/missing', '/bo/app.js', '/lab/style.css', '/assets/fonts/font.woff2', '/composition-runtime/compositor.js', '/%broken']){
+  for(const path of ['/', '/index.html', '/app.js', '/styles.css', '/missing', '/bo/app.js', '/lab/style.css', '/assets/fonts/font.woff2', '/composition-runtime/compositor.js', '/speech-media.json', '/%broken']){
     assert.equal(await media.publicMediaResponse(path,new Request('https://metadata.qa.invalid'+path)),null,path);
   }
   assert.equal(reads,0,'ordinary static requests remain independent of Neon availability');
