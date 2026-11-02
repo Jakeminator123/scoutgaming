@@ -166,6 +166,43 @@ class CatalogueVersionsTests(support.Fixture):
         self.assertIn(self.command("rev-parse", "HEAD"), proof["url"])
         self.assertTrue(proof["url"].endswith("#L1"))
 
+    def test_indented_code_cannot_create_document_edges_or_placement_exceptions(self):
+        self.placement_fixture()
+        example, real = "[Example only](example.json)", "[Registry](registry.json)"
+        cases = [
+            ("spaces", "    " + example, []),
+            ("tab", "\t" + example, []),
+            ("mixed tab stop", " \t" + example, []),
+            ("continued chunks", "    first chunk\n\n\t" + example + "\n\t\n        " + example, []),
+            ("indented definition", "    [example]: example.json", []),
+            ("after heading", "# Heading\n    " + example, []),
+            ("after setext heading", "Heading\n-------\n    " + example, []),
+            ("after definition", "[registry]: registry.json\n    " + example, [1]),
+            ("dedented prose", "    " + example + "\n" + real, [2]),
+            ("fence inside indented code", "    ```\n    " + example + "\n    ```\n" + real, [4]),
+            ("paragraph continuation", "Paragraph\n    " + real, [2]),
+            ("tabbed paragraph continuation", "Paragraph\n\t" + real, [2]),
+            ("list paragraph", "1.  Description\n\n    " + real, [3]),
+            ("lazy list continuation", "1.  Description\ncontinued paragraph\n\n    " + real, [4]),
+            ("nested list paragraph", "- Outer\n  - Inner\n\n    " + real, [4]),
+            ("list code and following prose", "- Example\n\n      " + example + "\n\n  " + real, [5]),
+            ("tabbed list code", "- Example\n\n\t  " + example, []),
+            ("list starting with code", "1.     " + example + "\n\n   " + real, [3]),
+            ("quoted code", ">     " + example + "\n>\n> " + real, [3]),
+            ("quoted list code", "> - Example\n>\n>       " + example + "\n>\n>   " + real, [5]),
+            ("list fence", "- Example\n\n  ```md\n  " + example + "\n  ```\n\n  " + real, [7]),
+            ("fence ends with container", "- ```md\n  " + example + "\n" + real, [3]),
+        ]
+        for label, text, lines in cases:
+            with self.subTest(label=label):
+                self.add({"docs/README.md": text + "\n", "docs/example.json": "{}"})
+                data = self.build()
+                edges = [e for e in data["catalogue"]["edges"] if e["source"] == "docs/README.md"]
+                self.assertEqual([(e["target"], e["line"]) for e in edges], [("docs/registry.json", line) for line in lines])
+                files = {f["id"]: f for f in data["organization"]["files"]}
+                self.assertEqual(files["docs/example.json"]["status"], "deviation")
+                self.assertEqual(files["docs/registry.json"]["status"], "exception" if lines else "deviation")
+
     def test_versions_come_from_declarations_not_comments_names_or_hidden_packages(self):
         self.add({"apps/ui/main.mjs": "/*\nexport const FAKE_SCHEMA_VERSION = 99;\n*/\nexport const ROOM_SCHEMA_VERSION = 2;\nexport const UNKNOWN_SCHEMA_VERSION = compute();\n",
                   "apps/ui/package.json": '{"name":"person-v99","version":"0.2.0"}',

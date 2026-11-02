@@ -8,23 +8,73 @@ from urllib.parse import unquote, urlsplit
 MARKDOWN = {".md", ".mdx", ".markdown"}
 LINK = re.compile(r"!?\[[^\]\n]*\]\((<[^>\n]+>|[^\s)]+)(?:\s+[\"'][^\n]*?[\"'])?\)")
 DEFINITION = re.compile(r"^\s{0,3}\[[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+THEMATIC = re.compile(r"^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$")
 
 
 def markdown_links(text):
-    fence = None
+    fence, paragraph, containers = None, False, []
     for number, raw in enumerate(text.splitlines(), 1):
-        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", raw)
-        if marker:
-            token = marker[1]
-            if fence is None:
-                fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence):
+        # CommonMark indentation uses four-column tab stops. Keep the original
+        # source line number while removing list/quote container indentation.
+        line = raw.expandtabs(4)
+        if not line.strip():
+            paragraph = False
+            continue
+        continued = []
+        for kind, width in containers:
+            prefix = re.match(r"^ {0,3}> ?", line) if kind == "quote" else None
+            if prefix:
+                line = line[prefix.end():]
+            elif kind == "list" and line.startswith(" " * width):
+                line = line[width:]
+            else:
+                break
+            continued.append((kind, width))
+        interrupt = THEMATIC.fullmatch(line) or re.match(r"^ {0,3}(?:>|#{1,6}(?: |$)|[-+*](?: +|$)|1[.)](?: +|$)|`{3,}|~{3,})", line)
+        if len(continued) != len(containers) and paragraph and not interrupt:
+            # A lazily continued list/quote paragraph keeps its containers for
+            # the following properly indented lines.
+            continued = containers
+        if len(continued) != len(containers):
+            fence = None
+        containers = continued
+        if fence is not None:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",} *", line):
                 fence = None
             continue
-        if fence is not None:
+        while not THEMATIC.fullmatch(line):
+            quote = re.match(r"^ {0,3}> ?", line)
+            item = re.match(r"^( {0,3})([-+*]|[0-9]{1,9}[.)])( +|$)", line)
+            if item and paragraph and item[2][0].isdigit() and item[2][:-1] != "1":
+                item = None
+            if quote:
+                containers.append(("quote", 0))
+                line = line[quote.end():]
+            elif item:
+                # Five spaces after a marker start code within the item; only
+                # one belongs to the list marker in that case.
+                padding = len(item[3]) if 0 < len(item[3]) <= 4 else 1
+                width = len(item[1]) + len(item[2]) + padding
+                containers.append(("list", width))
+                line = line[width:]
+            else:
+                break
+            paragraph = False
+        if not line.strip():
+            paragraph = False
             continue
-        line = re.sub(r"(`+).*?\1", "", raw)
+        # Indented chunks may continue across blank lines, but cannot interrupt
+        # a prose paragraph. Dedentation ends code without requiring a blank.
+        if line.startswith("    ") and not paragraph:
+            continue
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if marker and (marker[1][0] != "`" or "`" not in marker[2]):
+            fence, paragraph = marker[1], False
+            continue
+        block_end = THEMATIC.fullmatch(line) or re.match(r"^ {0,3}(?:#{1,6}(?: |$)|[=-]+ *$)", line)
+        line = re.sub(r"(`+).*?\1", "", line)
         definition = DEFINITION.match(line)
+        paragraph = not (block_end or definition)
         targets = [definition[1]] if definition else [match[1] for match in LINK.finditer(line)]
         for target in targets:
             yield number, target.removeprefix("<").removesuffix(">")
