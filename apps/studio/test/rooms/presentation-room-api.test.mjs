@@ -63,12 +63,33 @@ function combinedPool() {
       if (sql.startsWith('BEGIN')) { pool.active++; if(requestScope)requestScope.active++; readOnly = sql.includes('READ ONLY'); working = readOnly ? clone(state) : undefined; return result([], 'BEGIN'); }
       if (sql.startsWith('SET LOCAL')) return result([], 'SET');
       if (sql.includes('pg_advisory_xact_lock')) {
+        if(marker.startsWith('layer-')) {
+          assert.deepEqual(values.slice(0,2),[scope.environment,scope.workspaceId]);
+          if(marker==='layer-scope-lock') {
+            assert.equal(sql,'/* studio:layer-scope-lock */ SELECT pg_advisory_xact_lock($3::integer,$4::integer) WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL');
+            assert.equal(values.length,4);assert.ok(values.slice(2).every(Number.isInteger));
+          } else if(marker==='layer-write-lock') {
+            assert.match(sql,/SELECT pg_advisory_xact_lock\(hashtextextended\('croupier:layer-assets',0\)\)/);assert.equal(values.length,2);
+          } else if(marker==='layer-object-locks') {
+            assert.match(sql,/SELECT unnest\(\$3::text\[\]\) AS key ORDER BY key/);assert.equal(values.length,3);
+            assert.ok(values[2].length>0);assert.deepEqual(values[2],[...new Set(values[2])].sort());
+            for(const key of values[2])assert.match(key,/^croupier:(?:layer-id:|managed-media:croupier\/media\/(?:backgrounds|tables|illustrations)\/)/);
+          } else assert.fail(`unknown fixture lock ${marker}`);
+        }
+        // One synthetic write fence represents this transaction's SQL locks.
+        // Later scope/writer/object locks retain its snapshot and cannot await it.
+        if (unlock) return result();
         const previous = tail; tail = new Promise(resolve => { unlock = resolve; }); await previous; working = clone(state); return result();
       }
       if (sql === 'COMMIT' || sql === 'ROLLBACK') {
         pool.active--; if(requestScope)requestScope.active--; if (sql === 'COMMIT' && !readOnly) state = working; working = undefined; unlock?.(); unlock = null; return result([], sql);
       }
       assert.ok(working, 'all domain queries use the repository transaction');
+      if(marker==='layer-tombstones') {
+        assert.match(sql,/FROM croupier_studio\.documents WHERE kind='project' AND value \? 'layerAssetDeletions'/);assert.match(sql,/LIMIT 101$/);assert.deepEqual(values,[scope.environment,scope.workspaceId]);
+        return result([...working.documents.values()].filter(row=>row.kind==='project'&&Object.hasOwn(row.value,'layerAssetDeletions'))
+          .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
+      }
       if(marker==='extended-presentation-ready')return result(extendedReady?[{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}]:[]);
       if(marker==='read-runtime-catalog')return result(working.catalogs.has(JSON.stringify(values.slice(0,2)))?[working.catalogs.get(JSON.stringify(values.slice(0,2)))]:[]);
       const packages = () => working.packages.filter(row => sameScope(row, values) && row.operator_id === values[2]);

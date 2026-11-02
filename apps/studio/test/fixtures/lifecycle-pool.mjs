@@ -26,6 +26,8 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         pool.active--; if (sql === 'COMMIT' && !readOnly) state = working; working = undefined; unlock?.(); unlock = null; return result([], sql);
       }
       assert.ok(working, 'all domain queries use the repository transaction');
+      if(marker==='layer-tombstones')return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
+        .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
       if (marker === 'extended-presentation-ready') return result(extendedPresentationReady ? [{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}] : []);
       const packages = () => working.packages.filter(row => sameScope(row, values) && row.operator_id === values[2]);
       if (marker === 'lock-operator' || marker === 'operator-by-id') return result(working.operators.filter(row => sameScope(row, values) && row.operator_id === values[2]));

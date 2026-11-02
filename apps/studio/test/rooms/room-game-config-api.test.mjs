@@ -47,7 +47,23 @@ function fixture({resolver=true,speech=false,native=false,branding={}}={}) {
     const marker=/\/\* ([^ ]+) \*\//.exec(sql)?.[1];trace.push(marker);
     if(failure===marker){failure=null;throw Error('injected SQL failure');}
     let rows=[];
-    if(marker==='operator-store:operator-by-id'||marker==='operator-store:lock-operator')rows=values[2]===operator.operator_id?[operator]:[];
+    if(marker==='studio:layer-scope-lock') {
+      assert.equal(sql,'/* studio:layer-scope-lock */ SELECT pg_advisory_xact_lock($3::integer,$4::integer) WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL');
+      assert.equal(values.length,4);assert.ok(values.slice(2).every(Number.isInteger));
+    }
+    else if(marker==='studio:layer-write-lock') {
+      assert.match(sql,/SELECT pg_advisory_xact_lock\(hashtextextended\('croupier:layer-assets',0\)\)/);assert.equal(values.length,2);
+    }
+    else if(marker==='studio:layer-object-locks') {
+      assert.match(sql,/SELECT unnest\(\$3::text\[\]\) AS key ORDER BY key/);assert.equal(values.length,3);
+      assert.ok(values[2].length>0);assert.deepEqual(values[2],[...new Set(values[2])].sort());
+      for(const key of values[2])assert.match(key,/^croupier:(?:layer-id:|managed-media:croupier\/media\/(?:backgrounds|tables|illustrations)\/)/);
+    }
+    else if(marker==='studio:layer-tombstones') {
+      assert.match(sql,/FROM croupier_studio\.documents WHERE kind='project' AND value \? 'layerAssetDeletions'/);assert.match(sql,/LIMIT 101$/);assert.equal(values.length,2);
+      rows=Object.hasOwn(cloud.project,'layerAssetDeletions')?[{environment_id:scope.environment,workspace_id:scope.workspaceId,deletions:clone(cloud.project.layerAssetDeletions)}]:[];
+    }
+    else if(marker==='operator-store:operator-by-id'||marker==='operator-store:lock-operator')rows=values[2]===operator.operator_id?[operator]:[];
     else if(marker==='operator-store:extended-presentation-ready')rows=[{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}];
     else if(marker==='operator-store:current-package')rows=work.packages.filter(row=>row.operator_id===values[2]).slice(-1);
     else if(marker==='operator-store:publish-package') {const row={...work.packages.at(-1),package_revision:work.packages.at(-1).package_revision+1,lanes:values[3],games:values[4],tables:values[5],branding:values[6],published_at_ms:values[7],rooms:values[8]};work.packages.push(row);rows=[row];}

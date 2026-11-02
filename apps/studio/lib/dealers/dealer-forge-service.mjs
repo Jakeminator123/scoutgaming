@@ -266,6 +266,13 @@ export function createDealerForgeService({ repository, scope, env = process.env,
     const draft = { schemaVersion: 1, id, role: slot.role, label: `Forge · ${slot.kind === 'table' ? 'bord' : 'bakgrund'} · ${job.dealerId} · ${new Date(job.createdAt ?? now()).toISOString().slice(0, 10)}`.slice(0, 80),
       sha256: layer.sha256, size: layer.size, contentType: layer.contentType, width: layer.width, height: layer.height };
     const record = validateLayerAsset({ ...draft, pathname: layerAssetPath(draft) });
+    // A reclaimed/stale commit cannot recreate retired bytes. The active job
+    // remains an owner until its normal terminal transition; deletion checks
+    // its deterministic layer ID even before result metadata exists.
+    await withCommit(job,async()=>{
+      if(now()-job.updatedAt>=COMMIT_LEASE_MS)throw new StudioStorageError('studio_forge_conflict',409);
+      await repository.assertLayerAssetsAvailable(record);
+    });
     await putImmutable(record.pathname, layer.bytes, { sha256: record.sha256, size: record.size, contentType: record.contentType });
     const captured = await repository.readDocument('project');
     if (!captured) fail('Projektdokumentet saknas.', 503, 'studio_document_missing');

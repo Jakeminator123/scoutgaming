@@ -8,10 +8,11 @@
 // A missing/unwritable journal rejects the mutation; server logging is not durability.
 // Branding is package data. It is not a permission boundary.
 import { createHash, randomUUID } from 'node:crypto';
+import {assertLayerAssetsAvailable,lockLayerAssetScope} from '../../studio-registry/server/layer-asset-lifecycle.mjs';
 import { validatePresentationBranding, isExtendedPresentationEnvelope, PRESENTATION_STORAGE_KEY, assertExtendedPresentationStorage } from '../../presentation/server/presentation-storage.mjs';
 import { publicEditableBranding } from '../contracts/branding.mjs';
 import { PACKAGE_ROOMS_MAX_TEXT, checkPackageRooms, validatePackageRooms } from '../../presentation/contracts/package-rooms.mjs';
-import { readPackagePresentation } from '../../presentation/server/presentation-package.mjs';
+import { readPackagePresentation,decodePresentationPackage } from '../../presentation/server/presentation-package.mjs';
 import { OPERATOR_LIFECYCLE_KEY, readOperatorLifecycle } from './operator-lifecycle.mjs';
 // Samma nyckel som PARTNER_ASSIGNMENT_KEY (packages/presentation/server/presentation-package.mjs).
 const ASSIGNMENT_KEY = 'assignment';
@@ -373,13 +374,15 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
   async function withOperatorLock(work) {
     if (transaction) return transaction(async client => {
       const run = queryRunner(client);
-      return work(async (text, values = []) => {
+      const txQuery=async (text, values = []) => {
         let result;
         try { result = await run(text, [...parameters, ...values]); } catch (error) { throw studioStorageFailure(error); }
         if (Array.isArray(result)) return result;
         if (Array.isArray(result?.rows)) return result.rows;
         fail('studio_storage_unavailable');
-      });
+      };
+      await lockLayerAssetScope((text,values)=>txQuery(text,values.slice(2)),scope);
+      return work(txQuery);
     });
     if (typeof sql?.connect !== 'function') fail('studio_invalid_configuration', 503);
     let client, begun = false;
@@ -397,6 +400,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         if (result && Array.isArray(result.rows)) return result.rows;
         fail('studio_storage_unavailable');
       }
+      await lockLayerAssetScope((text,values)=>txQuery(text,values.slice(2)),scope);
       const result = await work(txQuery);
       const committed = await client.query('COMMIT');
       begun = false;
@@ -701,6 +705,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         next:{operatorId,revision:(current?.revision??0)+1,lanes:JSON.parse(lanes),games:JSON.parse(games),tables:JSON.parse(tables),rooms:JSON.parse(rooms),branding:nextBranding},replacement}):null;
       if(roomPublication)branding=canonicalBranding(roomPublication.branding);
       if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
+      await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
+        {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)})});
       const row = (await txQuery(`/* operator-store:publish-package */
       INSERT INTO croupier_studio.operator_packages
         (environment_id, workspace_id, operator_id, package_revision, lanes, games, tables, branding, published_at_ms, rooms)
@@ -901,6 +907,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     }
     if(changes.length>10000)fail('studio_invalid_data',422);
     if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
+    await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
+      {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null});
     const row=(await txQuery(`/* operator-store:write-branding-draft */ INSERT INTO croupier_studio.operator_branding_drafts
       (environment_id,workspace_id,operator_id,draft_revision,base_package_revision,branding,source_package_revision,published_package_revision,action,event_id,actor_id,access_class,occurred_at_ms,request_id,changes)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING ${draftColumns}`,

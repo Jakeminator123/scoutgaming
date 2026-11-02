@@ -48,6 +48,7 @@ export function fixture({ runway: runwayOverrides = {}, project } = {}) {
   const media = new Map(), blobs = new Map(), registered = [];
   const repository = {
     scope,
+    async assertLayerAssetsAvailable() {},
     async readDocument(kind) { const doc = documents.get(kind); return doc ? structuredClone(doc) : null; },
     async saveDocument(kind, { expectedRevision, value: next }) { const doc = documents.get(kind); if (doc.revision !== expectedRevision) throw Object.assign(new Error('studio_conflict'), { statusCode: 409 }); const saved = { revision: `rev-${documents.size + Math.random()}`, value: structuredClone(next) }; documents.set(kind, saved); return structuredClone(saved); },
     async getMedia(id) { return media.get(id) ? structuredClone(media.get(id)) : null; },
