@@ -65,7 +65,7 @@ function createStudioMediaRuntime({ repository, scope, env = process.env, reposi
   const options = { env: Object.freeze({ ...env }), repositoryRoot: repositoryRoot ?? defaultRoot,
     trustedProxyOrigin:env.CROUPIER_VERCEL_FRONTEND_ORIGIN };
   const videos = createNeonVideoRegistry({ repository, scope, env, options: { repositoryRoot } });
-  const publicMediaResponse = async (pathname, request) => {
+  const publicMediaResponse = async (pathname, request, { rejectNonPublic = false } = {}) => {
     // Immutable media aliases occupy these namespaces. Ordinary code, pages and
     // unrelated 404s must not fetch/validate the entire Neon media catalog.
     let path;
@@ -75,6 +75,15 @@ function createStudioMediaRuntime({ repository, scope, env = process.env, reposi
       && path !== '/speech-media.json') return null;
     const current = { ...options, runtimeCatalog: await readRuntimeCatalog(repository) };
     const row = resolvePublicMedia(pathname, current);
+    // Build-file fallback must distinguish a missing registration from a
+    // non-public one. Check the same catalog snapshot used to resolve bytes;
+    // a public alias cannot override the exact logical path's access policy.
+    if (rejectNonPublic === true && path.startsWith('/media/')) {
+      const registered = current.runtimeCatalog.layout.files.find(entry => entry.path === path.slice('/media/'.length));
+      if (registered && registered.access !== 'public') return new Response(null, { status: 404,
+        headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' } });
+      if (registered && !row) throw new StudioStorageError('studio_media_registry_unavailable');
+    }
     if (!row) return null;
     if (row.path.endsWith('.json')) return metadataResponse(row, metadataBytes(row, current.runtimeCatalog), request,current);
     return getPublicMediaBlobResponse(pathname, request, current);

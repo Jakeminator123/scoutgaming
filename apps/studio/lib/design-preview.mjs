@@ -77,7 +77,8 @@ function mediaValidators(file, info) {
 const noneMatch = (header, tag) => header?.split(',').some(value => ['*', tag].includes(value.trim().replace(/^W\//, ''))) ?? false;
 
 // Called only for an already validated file and, on Admin, after authorization.
-// null means unregistered; a registered but unreadable object must never revive
+// The reader must reject non-public registrations: null means unregistered.
+// A registered but unreadable object must never revive
 // the old build's bytes. Keep the browser URL and the original origin checks.
 async function readLobbyMedia(request, path, readMedia) {
   if (!lobbyMediaFile(path) || !readMedia) return null;

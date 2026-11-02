@@ -17,7 +17,7 @@ async function respond(request: Request, context: { params: Promise<{ path?: str
     });
     return await serveDesignPreview(request, path, {
       authorize: authorizeUiPage,
-      readMedia: async (alias, mediaRequest) => (await studioNativeRuntime()).publicMediaResponse(alias, mediaRequest),
+      readMedia: async (alias, mediaRequest) => (await studioNativeRuntime()).publicMediaResponse(alias, mediaRequest, { rejectNonPublic: true }),
     });
   } catch (error) {
     if (isRedirectError(error)) {

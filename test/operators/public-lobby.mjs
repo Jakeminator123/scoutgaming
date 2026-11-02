@@ -76,7 +76,8 @@ test('native lobby and Admin routes bind media lazily and keep anonymous Admin a
       nativeStudioAdminConfiguration: () => ({ allowedOrigins: ['https://studio.test'] }),
       studioNativeRuntime: async () => {
         state.initializations++;
-        return { publicMediaResponse: async (alias, request) => {
+        return { publicMediaResponse: async (alias, request, options) => {
+          assert.deepEqual(options, { rejectNonPublic: true }, 'non-public registrations must not permit build fallback');
           state.aliases.push(alias);
           assert.equal(request.headers.get('cookie'), 'fixture=session');
           assert.equal(new URL(request.url).origin, 'https://studio.test');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -79,6 +79,7 @@ async function lobbyBlobFixture(t, mode = 'ok') {
     { logicalPath, access, sha256, size: body.length, storage },
   ] }, presentation: {}, legacy: {} };
   if (mode === 'index-mismatch') catalog.blobIndex.files[0].size++;
+  if (mode === 'unregistered') { catalog.layout.files = []; catalog.blobIndex.files = []; }
   let reads = 0, downloads = 0;
   const scope = { environment: 'test-lobby', workspaceId: 'isolated' };
   const repository = { scope, readRuntimeCatalog: async () => {
@@ -102,7 +103,10 @@ async function lobbyBlobFixture(t, mode = 'ok') {
   const { createStudioMediaRuntime } = createMediaRuntimeServices({ repositoryRoot: root,
     createNeonVideoRegistry: () => ({ load: async () => { throw Error('video registry is unrelated'); } }), resolvePublicMedia, ...index });
   const runtime = createStudioMediaRuntime({ repository, scope, env: { BLOB_READ_WRITE_TOKEN: 'synthetic-only' } });
-  return { root, body, sha256, catalog, readMedia: runtime.publicMediaResponse, counts: () => ({ reads, downloads }) };
+  return { root, body, sha256, catalog,
+    publicMediaResponse: runtime.publicMediaResponse,
+    readMedia: (path, request) => runtime.publicMediaResponse(path, request, { rejectNonPublic: true }),
+    counts: () => ({ reads, downloads }) };
 }
 
 test('registered lobby media keeps range, HEAD, validators and isolation on both browser URLs', async t => {
@@ -163,21 +167,65 @@ test('registered failures never revive build bytes or validators; private/source
   const segments = ['_assets', 'lobby', 'videos', 'sample.mp4'];
   for (const mode of ['catalog-error', 'index-mismatch', 'missing', 'provider-error', 'corrupt', 'private', 'source']) {
     const fixture = await lobbyBlobFixture(t, mode);
+    if (['private', 'source'].includes(mode)) assert.equal(await fixture.publicMediaResponse(
+      '/media/site/runtime/lobby/videos/sample.mp4', new Request('https://studio.test/media/site/runtime/lobby/videos/sample.mp4')), null,
+    'callers without opt-in retain the existing routing signal');
     for (const surface of ['admin', 'lobby']) {
       const directory = surface === 'admin' ? 'lobby' : 'public-lobby';
-      if (!['private', 'source'].includes(mode)) {
-        await mkdir(join(fixture.root, directory, 'videos'), { recursive: true });
-        await writeFile(join(fixture.root, directory, 'videos', 'sample.mp4'), 'old build bytes');
+      await mkdir(join(fixture.root, directory, 'videos'), { recursive: true });
+      await writeFile(join(fixture.root, directory, 'videos', 'sample.mp4'), 'old build bytes');
+      for (const method of ['GET', 'HEAD']) for (const headers of [{}, { 'if-none-match': '*' }, { range: 'bytes=0-2', 'if-none-match': '*' }]) {
+        const response = await (surface === 'admin' ? serveDesignPreview : servePublicLobby)(
+          new Request('https://studio.test/' + surface + '/' + segments.join('/'), { method, headers }), segments,
+          { ...fixture, authorize: async () => {} });
+        assert.equal(response.status, ['private', 'source'].includes(mode) ? 404 : 503, `${mode} ${surface} ${method}`);
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+        assert.equal(response.headers.get('etag'), null); assert.doesNotMatch(await response.text(), /old build bytes/);
       }
-      const response = await (surface === 'admin' ? serveDesignPreview : servePublicLobby)(
-        new Request('https://studio.test/' + surface + '/' + segments.join('/'), { headers: { 'if-none-match': '*' } }), segments,
-        { ...fixture, authorize: async () => {} });
-      assert.equal(response.status, ['private', 'source'].includes(mode) ? 404 : 503, mode);
-      assert.equal(response.headers.get('cache-control'), 'private, no-store');
-      assert.equal(response.headers.get('etag'), null); assert.doesNotMatch(await response.text(), /old build bytes/);
     }
     if (['private', 'source', 'catalog-error', 'index-mismatch'].includes(mode)) assert.equal(fixture.counts().downloads, 0);
   }
+});
+
+test('only an absent logical registration permits old build bytes and conditional fallback', async t => {
+  const fixture = await lobbyBlobFixture(t, 'unregistered');
+  const segments = ['_assets', 'lobby', 'videos', 'sample.mp4'];
+  for (const surface of ['admin', 'lobby']) {
+    const directory = surface === 'admin' ? 'lobby' : 'public-lobby';
+    await mkdir(join(fixture.root, directory, 'videos'), { recursive: true });
+    await writeFile(join(fixture.root, directory, 'videos', 'sample.mp4'), 'old build bytes');
+    for (const method of ['GET', 'HEAD']) for (const conditional of [false, true]) {
+      const response = await (surface === 'admin' ? serveDesignPreview : servePublicLobby)(
+        new Request('https://studio.test/' + surface + '/' + segments.join('/'), { method,
+          headers: conditional ? { 'if-none-match': '*' } : {} }), segments, { ...fixture, authorize: async () => {} });
+      assert.equal(response.status, conditional ? 304 : 200);
+      assert.equal(await response.text(), method === 'HEAD' || conditional ? '' : 'old build bytes');
+      assert.equal(response.headers.get('cache-control'), 'private, max-age=3600');
+    }
+  }
+  assert.equal(fixture.counts().reads, 8); assert.equal(fixture.counts().downloads, 0);
+});
+
+test('a conditional lobby response closes the verified descriptor when its unread body is cancelled', async t => {
+  const fixture = await lobbyBlobFixture(t);
+  const probe = await open(join(fixture.root, 'descriptor-probe'), 'w+');
+  const prototype = Object.getPrototypeOf(probe); await probe.close();
+  const createStream = prototype.createReadStream, handles = [];
+  t.mock.method(prototype, 'createReadStream', function (options) {
+    if (options.autoClose === false && options.end !== undefined) handles.push(this);
+    return createStream.call(this, options);
+  });
+  try {
+    const segments = ['_assets', 'lobby', 'videos', 'sample.mp4'];
+    const response = await servePublicLobby(new Request('https://studio.test/lobby/' + segments.join('/'), {
+      headers: { 'if-none-match': `W/"sha256-${fixture.sha256}"` },
+    }), segments, fixture);
+    assert.equal(response.status, 304); assert.equal(handles.length, 1);
+    // Stream destruction closes asynchronously; it must not depend on GC.
+    for (let attempt = 0; attempt < 20 && handles.some(handle => handle.fd !== -1); attempt++)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    assert.ok(handles.every(handle => handle.fd === -1), 'the discarded verified body must close its descriptor');
+  } finally { await Promise.all(handles.map(handle => handle.close())); }
 });
 
 test('login returns only to known preview documents; never assets, queries or another origin', () => {
