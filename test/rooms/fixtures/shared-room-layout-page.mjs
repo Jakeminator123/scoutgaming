@@ -33,15 +33,33 @@ const pageScript = `
   const mode=new URLSearchParams(location.search).get('plane'),plane=mode==='film';
   // ?plane=table: the composed canvas (1920x1080, a phone 1080x1920) contain-fitted to the scene, as the compositor
   // draws it; the dealer plane is that canvas's 1080x1920 stage, which places the cards and the seats.
-  const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=matchMedia('(max-width: 860px)').matches;
+  const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=scene.width<scene.height;
     const dims=phone?[1080,1920]:[1920,1080],fit=Math.min(scene.width/dims[0],scene.height/dims[1]),s=Math.min(dims[0]/1080,dims[1]/1920);
     return {layout:phone?'mobile':'desktop',x:(scene.width-dims[0]*fit)/2+(dims[0]-1080*s)/2*fit,y:(scene.height-dims[1]*fit)/2+(dims[1]-1920*s)/2*fit,scale:s*fit};};
   const tableGeometry=${JSON.stringify(tableGeometry)};
-  const composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
+  let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
     :mode==='table'?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
       onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}:null;
+  // Rotation coverage uses the real scene selector and reference plane. Only
+  // drawing/media bytes are synthetic; stage/table geometry is production code.
+  if(mode==='composed'){
+    const {createLayerComposition}=await import('/packages/presentation/runtime/presentation-composition.mjs');
+    const {defaultCompositionSettings}=await import('/packages/presentation/contracts/composition-settings.mjs');
+    const {stageGeometry,tableRect}=await import('/packages/presentation/compositor/geometry.js');
+    const settings=defaultCompositionSettings();settings.blackjackTables=[tableGeometry];
+    const tableId=tableGeometry.tableId;
+    class Compositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}
+      tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}render(){}dispose(){}}
+    composition=createLayerComposition(document,{schemaVersion:1,settings,dealer:{enabled:true,compatibility:'per-clip'},
+      background:{enabled:false,mode:'baked',default:null,allowed:[]},table:{enabled:true,default:tableId,allowed:[tableId]},
+      assets:[{id:tableId,role:'table',label:'Synthetic table',contentType:'image/png',src:'/api/presentation/layers/fixture/'+tableId}]},
+      {loadRuntime:async()=>({Compositor})});
+    await composition.prepareClip({mode:'alpha'},undefined,{kind:'idle'});
+    const frame=document.createElement('canvas');frame.width=1080;frame.height=1920;frame.videoWidth=1080;frame.videoHeight=1920;
+    composition.renderFrame(frame);
+  }
   const app=await mountSharedRoomApp({
     fetchImpl:async url=>{const query=new URL(url,location.origin).searchParams;
       return Response.json({owner:'web',roomId:selection.roomId,configVersion:query.get('configVersion'),windowId:query.get('windowId'),
@@ -50,7 +68,7 @@ const pageScript = `
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
     createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
       loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay}]})});
-  window.fixture={app,sent,stage,push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},ready:true};
+  window.fixture={app,sent,stage,referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -82,7 +100,7 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
       const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
       if (pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); return; }
       if (pathname === '/fixture.mjs') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(pageScript); return; }
-      if (/\.(?:png|jpg|webp)$/.test(pathname)) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')); return; }
+      if (/\.(?:png|jpg|webp)$/.test(pathname)||pathname===`/api/presentation/layers/fixture/${tableGeometry.tableId}`) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')); return; }
       const file = resolve(outputRoot, '.' + pathname);
       if (!file.startsWith(outputRoot + sep)) throw Error('Outside temporary layout fixture');
       const content = await readFile(file);

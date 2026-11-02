@@ -168,6 +168,50 @@ test('Chrome mobile controls: one closed toolbar row, keyboard menu, view choice
   assert.deepEqual(fixture.unexpected,[]);assert.deepEqual(fixture.pageErrors,[]);
 });
 
+test('Chrome saved board: phone rotation keeps real composition anchors and compact controls in every seat window', { skip, timeout: 180000 }, async t => {
+  const fixture=await openLayoutFixture(browserModule,{channel});t.after(()=>fixture.close());
+  for(const portrait of [{width:390,height:844},{width:412,height:915},{width:414,height:736},{width:375,height:812}]){
+    const {page,context,show}=await fixture.open(portrait,{plane:'composed'});
+    let version=2;
+    for(const viewport of [portrait,{width:portrait.height,height:portrait.width},portrait]){
+      await page.setViewportSize(viewport);
+      const compact=viewport.width<=860,where=`${viewport.width}x${viewport.height}`;
+      for(const focus of compact?[0,3,6]:[3]){
+        const snapshot=decision([0,1,2,3,4,5,6],++version);snapshot.round.active=focus;await show(snapshot);
+        const result=await page.evaluate(async focus=>{
+          window.fixture.app.controller.focusSeat(focus);
+          await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          const {layoutGameOverlay}=await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+          const {frozenFilmedProfile}=await import('/dealer-filmed-profiles.mjs');
+          const scene=document.getElementById('scene').getBoundingClientRect(),plane=window.fixture.referencePlane();
+          const boxes=[...document.querySelectorAll('.seat:not([hidden])')].map(node=>Number(node.dataset.seat));
+          const compact=matchMedia('(max-width: 860px)').matches;
+          const expected=layoutGameOverlay(plane,boxes,{left:12,right:scene.width-12,top:80,bottom:scene.height-12},
+            {compact,filmedProfile:frozenFilmedProfile('paow'),seatHalf:22});
+          const centre=node=>{const r=node.getBoundingClientRect();return r.left+r.width/2;};
+          return {layout:plane.tableLayout,boxes,anchors:boxes.map((box,index)=>({box,
+            card:centre(document.querySelector('#local-card-overlay .card-totals [data-seat="'+(box+1)+'"]')),
+            expectedCard:scene.left+expected.x+expected.positions[String(box+1)].cx*expected.scale,
+            bet:centre(document.querySelector('.seat[data-seat="'+box+'"] .seat-shared-join')),
+            expectedBet:scene.left+expected.seats[index].x}))};
+        },focus);
+        assert.equal(result.layout,viewport.width<viewport.height?'mobile':'desktop',where);
+        assert.deepEqual(result.boxes,compact?(focus===0?[0,1,2]:focus===3?[2,3,4]:[4,5,6]):[0,1,2,3,4,5,6]);
+        for(const anchor of result.anchors){
+          assert.ok(Math.abs(anchor.card-anchor.expectedCard)<1,`${where} box ${anchor.box}: card anchor`);
+          assert.ok(Math.abs(anchor.bet-anchor.expectedBet)<1,`${where} box ${anchor.box}: bet anchor`);
+        }
+        // Wide landscape retains the existing seven-seat desktop UI. Its
+        // spacing is independent of this scene fix; compact rotations must
+        // keep every control visible and clickable in both directions.
+        if(compact)assert.deepEqual(await page.evaluate(measureLayout),[],`${where} focus ${focus}: controls after rotation`);
+      }
+    }
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected,[]);assert.deepEqual(fixture.pageErrors,[]);
+});
+
 test('Chrome seat badges: join and chips wait for the server; selection and competing ownership stay distinct', { skip, timeout: 90000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
