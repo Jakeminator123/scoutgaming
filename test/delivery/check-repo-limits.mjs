@@ -158,8 +158,9 @@ test('the classifier job runs the exact event guard with its files in the sparse
   const changes = yaml.split('  changes:\n')[1]?.split('  documentation:\n')[0];
   assert.ok(changes);
   const sparse = changes.match(/sparse-checkout: \|\n((?:            [^\n]+\n)+)/)?.[1].split('\n').map(line => line.trim());
-  for (const file of ['tools/check-repo-limits.mjs', ALLOWLIST, 'test/delivery/check-repo-limits.mjs']) assert.ok(sparse.includes(file), file);
-  assert.match(changes, /node --test --test-concurrency=2 test\/delivery\/check-repo-limits\.mjs\n\s+node tools\/check-repo-limits\.mjs --ci/);
+  for (const file of ['tools/check-repo-limits.mjs', ALLOWLIST, 'test/delivery/check-repo-limits.mjs',
+    '.githooks/pre-commit-full', 'tools/regression-group.mjs']) assert.ok(sparse.includes(file), file);
+  assert.match(changes, /sh \.githooks\/pre-commit-full repository\n\s+node tools\/check-repo-limits\.mjs --ci/);
   // The full-hook behavior and test registration are checked by regression-group
   // and check-orphan-tests; this sparse classifier job needs no duplicate registry.
   // The committed allowlist itself is well-formed (sizes are judged by the Git modes above).
