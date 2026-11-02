@@ -71,6 +71,10 @@ test('isolated SQL evidence binds the actual draft suite imports and immutable m
   const runtimeFixture = new URL('../fixtures/studio-runtime-sql-checks.mjs', import.meta.url);
   const runtimeImporter = new URL('../../ops/neon-studio/runtime-media-import.mjs', import.meta.url);
   const required = ['ops/neon-studio/007-partner-branding-drafts.sql', 'test/operators/partner-branding-postgres.mjs',
+    'ops/neon-studio/runtime-speech-provenance.mjs','test/fixtures/runtime-speech-provenance.mjs',
+    'test/fixtures/runtime-speech-provenance-sql-checks.mjs','services/moving-gpu-worker/release.json',
+    'services/game/moving-speech-bank.mjs','services/game/moving-speech-bank-artifacts.mjs',
+    'packages/presentation/contracts/dealer-speech-profile.mjs',
     'ops/neon-studio/runtime-object-retirement.mjs','test/fixtures/runtime-retirement-sql-checks.mjs','test/fixtures/runtime-retirement-runner.mjs',
     'ops/neon-studio/020-extended-presentation.sql', 'packages/presentation/server/presentation-storage.mjs',
     'packages/presentation/contracts/media-timing.mjs',
