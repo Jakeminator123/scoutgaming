@@ -165,6 +165,13 @@ generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad
 
 ## Housekeeping
 
+Ny `.cache`-utdata ska vara regenererbart arbetsmaterial. Verkliga nya
+återställningskopior och icke återskapbara bevis hör till befintliga kanoniska
+`arkiv/<datum>/<ursprunglig-sökväg>` enligt
+[resursreglerna](../../AGENTS.md#lokala-resurser-och-privat-material), med hänvisning
+från befintlig uppdragshandoff. Äldre förseglade cachebackuper skyddas tills en
+separat granskad flytt eller avveckling; förbrukade rapporter gallras.
+
 `portable-workflows` registrerar uppdragsmetadata och ägd cache i samma privata
 handoff. `record --status done` självsanerar endast registrerade förbrukade
 temporära artefakter; `cache-clean` ger en läsande förhandsvisning och `--apply`

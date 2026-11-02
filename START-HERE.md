@@ -104,7 +104,7 @@ Ignoreringsfilerna har olika uppgifter: `.gitignore` håller ospårade lokala fi
 
 | Plats och skapare | Livslängd och ansvar |
 | --- | --- |
-| `.cache`: verktyg, tester och uppdragets agent | Genererad karta/provutdata kan återskapas; handoffs och fel-/driftbevis kan vara unika. Registrerade förbrukade temporära artefakter självsaneras vid uppdragsavslut enligt rutinen nedan. Aktiva, okända och skyddade underlag bevaras. |
+| `.cache`: verktyg, tester och uppdragets agent | Regenererbart arbetsmaterial, exempelvis karta, provutdata och temporära loggar. Registrerade förbrukade temporära artefakter självsaneras vid uppdragsavslut enligt rutinen nedan. Äldre skyddade återställningsunderlag bevaras tills separat granskad flytt eller avveckling. |
 | `.pnpm-store`, om pnpm konfigurerats dit | Återanvändbar paketcache, skild från appens installerade `node_modules`. Behåll mellan uppdrag; rutinradering behövs inte. Samordna eventuell städning med aktiva användare. |
 | `.worktrees/<uppdrag>`: uppdragets agent/verktyg | Arbetskopian behålls tills ägare, HEAD, merge och osparade ändringar kontrollerats enligt [AGENTS](AGENTS.md#lokala-resurser-och-privat-material). Följ inte junctions till delade beroenden vid städning. |
 | `.worktrees/.handoffs`: `portable-workflows record` | Privat uppdragsstatus med ägare, scope och nästa steg. Uppdatera samma överlämning; behåll den medan uppdraget behöver återupptas eller lämnas över. Ospårat innehåll återställs inte av Git. |
@@ -113,7 +113,9 @@ Ange resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-
 
 ### Självsanering av uppdragscache
 
-Registrera utdata under `.cache/<uppdrag>/` i uppdragets befintliga privata handoff. Välj `temporary` för ersättbara provfiler/loggar; `evidence`, `backup` och `decision` bevaras även när uppdraget är klart. Ägare och syfte är obligatoriska. Exempel efter vanlig `record` för uppdraget `admin-edit`:
+Nya verkliga återställningskopior och bevis som inte kan återskapas ska inte skapas i `.cache`. Använd den befintliga kanoniska, Git-ignorerade platsen `arkiv/<datum>/<ursprunglig-sökväg>` enligt [lokala resursreglerna](AGENTS.md#lokala-resurser-och-privat-material), med hänvisning från uppdragets befintliga handoff. Förbrukade rapporter gallras när deras aktiva syfte är avslutat. En flytt av äldre förseglat underlag granskas separat med bevarade bytes och manifest.
+
+Registrera regenererbar utdata under `.cache/<uppdrag>/` i uppdragets befintliga privata handoff. Välj `temporary` för ersättbara provfiler/loggar. Typerna `evidence`, `backup` och `decision` skyddar redan befintliga äldre cacheposter även när uppdraget är klart; de är ingen anvisning att skapa nya återställningskopior där. Ägare och syfte är obligatoriska. Exempel efter vanlig `record` för uppdraget `admin-edit`:
 
 ```powershell
 node tools/portable-workflows.mjs cache-artifact --repo C:/Users/jakob/dev/scoutgaming --task admin-edit --owner 'Jakob / Codex' --path .cache/admin-edit/prov --purpose 'Genererad provutdata' --kind temporary --state active
