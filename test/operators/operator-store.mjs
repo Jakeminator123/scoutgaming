@@ -13,6 +13,9 @@ import { readPackagePresentation, withPackagePresentation } from '../../packages
 import { withNativeFilmedPlanningReadiness } from '../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
 import { ROOM_GAME_TIMERS, ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
+import {retiredObject,retiredCatalog} from '../fixtures/runtime-object-retirement.mjs';
+import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 
 const north = { environment: 'qa', workspaceId: 'workspace-north' };
 const south = { environment: 'qa', workspaceId: 'workspace-south' };
@@ -72,6 +75,8 @@ function memorySql() {
     };
   }
   async function dispatch(text, values = [], tx = null) {
+    if(text.includes('/* studio:runtime-retirements */'))return sql.runtimeRetirements??[];
+    if(text.includes('/* studio:runtime-object-locks */'))return [];
     if(text.includes('/* studio:layer-tombstones */'))return tables.documents.filter(row=>row.kind==='project'&&row.value?.layerAssetDeletions)
       .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions}));
     if(text.includes('/* studio:layer-'))return [];
@@ -235,6 +240,19 @@ async function seed(store, { operatorId = 'operator-unibet', slug = 'unibet', na
   const membership = await store.upsertMembership({ operatorId, userId, roleId: 'manager', status, actor });
   return { operator, membership };
 }
+
+test('compressed immutable package is decoded before runtime identity fence and cannot be republished',async()=>{
+ const sql=memorySql(),store=await open(north,sql);await seed(store);
+ const fixture=cloudPresentationFixture({lanes:[defaultPresentationLane('nora')]}),media=fixture.presentation.playback.media[0];
+ const branding=withPackagePresentation({name:'North'},fixture.presentation);
+ assert.equal(JSON.stringify(branding).includes(media.id),false,'the reference exists only inside the compressed presentation');
+ const input={operatorId:'operator-unibet',actor,lanes:['mobile-phone'],games:['blackjack'],tables:[],rooms:[],branding,expectedRevision:null};
+ await store.publishPackage(input);
+ const entry=retiredObject({id:media.id,object:{provider:'vercel-blob',pathname:media.pathname.replace('/review/uploads/','/runtime/bank/'),sha256:media.sha256,size:media.size,contentType:media.contentType}});
+ sql.runtimeRetirements=[retiredCatalog([entry])];const before=structuredClone(sql.tables);
+ await assert.rejects(store.publishPackage({...input,expectedRevision:1}),refusal('studio_runtime_object_retired'));
+ assert.deepEqual(sql.tables,before);
+});
 
 test('two workspaces and two environments never see each other, and slug lookup is not ownership', async () => {
   const sql = memorySql();

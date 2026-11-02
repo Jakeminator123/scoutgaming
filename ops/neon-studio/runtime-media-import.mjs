@@ -8,7 +8,8 @@ import {validateRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogJ
 import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
 import {validateMediaLayout} from '../../tools/media-layout.mjs';
 import {validatePrivateMedia} from '../../apps/studio/lib/cloud-media-store.mjs';
-import {assertLayerAssetsAvailable} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
+import {assertLayerAssetsAvailable,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
+import {runtimeCatalogBindings} from '../../packages/studio-registry/server/runtime-object-contract.mjs';
 
 const sources=Object.freeze({layout:'media/layout.json',blobIndex:'media/blob-index.json',presentation:'media/catalog/presentation.json',legacy:'media/catalog/legacy.json'});
 const sha=/^[a-f0-9]{64}$/;
@@ -76,6 +77,7 @@ export async function prepareRuntimeMediaImport({scope,sourceRoot,readMetadataBy
 
 function checkedPrepared(input) {
   if(!exact(input,['schemaVersion','scope','value','revision','sourceHashes','sourceIndexCount'])||input.schemaVersion!==1||!sha.test(input.revision??''))fail('prepared_invalid',422);
+  if(Object.hasOwn(input.value??{},'runtimeObjectRetirements'))fail('server_owned_retirements',422);
   const scope=validateStudioScope(input.scope),value=validateRuntimeMediaCatalog(input.value);
   if(runtimeCatalogRevision(value)!==input.revision||!exact(input.sourceHashes,Object.values(sources))
     ||!Number.isSafeInteger(input.sourceIndexCount)||input.sourceIndexCount<value.blobIndex.files.length||input.sourceIndexCount>20000)fail('prepared_invalid',422);
@@ -110,6 +112,7 @@ async function transaction({pool,scope,write=false},work) {
       await client.query('/* runtime-media-import:migration-lock */ SELECT pg_advisory_xact_lock($1::integer,$2::integer)',[1129467987,1398035778]);
       const digest=createHash('sha256').update(`croupier-studio\0${canonicalStudioJson(scope)}`).digest();
       await client.query('/* runtime-media-import:scope-lock */ SELECT pg_advisory_xact_lock($1::integer,$2::integer)',[digest.readInt32BE(0),digest.readInt32BE(4)]);
+      await lockLayerAssetWriter((text,values)=>client.query(text,values),scope);
     }
     const result=await work(client);
     const committed=await client.query('COMMIT');begun=false;
@@ -132,16 +135,19 @@ async function currentPlan(client,prepared,schema,{lock=false}={}) {
   const current=rows.length?validateRuntimeCatalogRecord(rows[0]):null;
   // Checked during planning AND again under both apply locks. Initialization
   // cannot erase an existing bank, including one imported after plan review.
-  if(isEmptyRuntimeMediaCatalog(prepared.value)&&current&&!isEmptyRuntimeMediaCatalog(current.value))fail('empty_target_required');
-  const value={schemaVersion:1,scope:prepared.scope,target,expectedRevision:current?.revision??null,...summary(prepared),
-    operation:current?.revision===prepared.revision?'unchanged':current?'replace':'insert'};
-  return freeze({...value,planHash:hash(canonicalStudioJson(value))});
+  const {runtimeObjectRetirements,...currentActive}=current?.value??{};
+  if(isEmptyRuntimeMediaCatalog(prepared.value)&&current&&!isEmptyRuntimeMediaCatalog(currentActive))fail('empty_target_required');
+  const effectiveValue=validateRuntimeMediaCatalog({...prepared.value,...(runtimeObjectRetirements?{runtimeObjectRetirements}:{})});
+  const effective={...prepared,value:effectiveValue,revision:runtimeCatalogRevision(effectiveValue)};
+  const value={schemaVersion:1,scope:prepared.scope,target,expectedRevision:current?.revision??null,...summary(effective),
+    operation:current?.revision===effective.revision?'unchanged':current?'replace':'insert'};
+  return {plan:freeze({...value,planHash:hash(canonicalStudioJson(value))}),effective};
 }
 
 /** Read-only: returns a reviewable hash binding exact source, target and current revision. */
 export async function planRuntimeMediaImport({pool,prepared,schemaCheck=planStudioMigrations}={}) {
   const source=checkedPrepared(prepared),schema=await verifiedSchema({pool,schemaCheck});
-  return transaction({pool,scope:source.scope},client=>currentPlan(client,source,schema));
+  return transaction({pool,scope:source.scope},async client=>(await currentPlan(client,source,schema)).plan);
 }
 
 /** Explicit apply only; the reviewed plan must still match under both advisory locks. */
@@ -150,25 +156,25 @@ export async function applyRuntimeMediaImport({pool,prepared,expectedPlan,confir
   actor=validateActor(actor);
   const source=checkedPrepared(prepared),reviewed=structuredClone(expectedPlan),schema=await verifiedSchema({pool,schemaCheck});
   return transaction({pool,scope:source.scope,write:true},async client=>{
-    const actual=await currentPlan(client,source,schema,{lock:true});
+    const {plan:actual,effective}=await currentPlan(client,source,schema,{lock:true});
     if(!same(actual,reviewed))fail('plan_changed');
     const parameters=[source.scope.environment,source.scope.workspaceId];
     await assertLayerAssetsAvailable((text,values)=>client.query(text,values),source.scope,
-      {...source.value,legacy:Object.values(source.value.legacy.entries).map(text=>JSON.parse(text))});
-    if(actual.operation==='unchanged')return {scope:source.scope,revision:source.revision,changed:false,planHash:actual.planHash};
-    const json=runtimeCatalogJson(source.value);
+      runtimeCatalogBindings(effective.value));
+    if(actual.operation==='unchanged')return {scope:source.scope,revision:effective.revision,changed:false,planHash:actual.planHash};
+    const json=runtimeCatalogJson(effective.value);
     const sql=actual.expectedRevision===null
       ? `/* runtime-media-import:insert */ INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value)
         VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(environment_id,workspace_id) DO NOTHING RETURNING revision,value`
       : `/* runtime-media-import:update */ UPDATE croupier_studio.runtime_media_catalogs SET revision=$3,value=$4::jsonb,updated_at=now()
         WHERE environment_id=$1 AND workspace_id=$2 AND revision=$5 RETURNING revision,value`;
-    const saved=(await client.query(sql,[...parameters,source.revision,json,...(actual.expectedRevision===null?[]:[actual.expectedRevision])])).rows;
+    const saved=(await client.query(sql,[...parameters,effective.revision,json,...(actual.expectedRevision===null?[]:[actual.expectedRevision])])).rows;
     if(saved.length!==1)fail('conflict');
     const checked=validateRuntimeCatalogRecord(saved[0]);
-    if(checked.revision!==source.revision||runtimeCatalogJson(checked.value)!==json)fail('write_mismatch');
+    if(checked.revision!==effective.revision||runtimeCatalogJson(checked.value)!==json)fail('write_mismatch');
     await client.query(`/* runtime-media-import:audit */ INSERT INTO croupier_studio.audit_events
       (environment_id,workspace_id,event_id,action,subject,revision,actor) VALUES($1,$2,$3::uuid,$4,$5,$6,$7)`,
-      [...parameters,randomUUID(),'import_document','runtime-media-catalog',source.revision,actor]);
-    return {scope:source.scope,revision:source.revision,previousRevision:actual.expectedRevision,changed:true,planHash:actual.planHash};
+      [...parameters,randomUUID(),'import_document','runtime-media-catalog',effective.revision,actor]);
+    return {scope:source.scope,revision:effective.revision,previousRevision:actual.expectedRevision,changed:true,planHash:actual.planHash};
   });
 }

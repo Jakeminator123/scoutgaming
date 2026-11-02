@@ -192,6 +192,7 @@ function nativePool(){
           const row={environment_id:values[0],workspace_id:values[1],operator_id:values[2],package_revision:Math.max(0,...packages().map(row=>row.package_revision))+1,lanes:values[3],games:values[4],tables:values[5],branding:values[6],published_at_ms:values[7],rooms:values[8]};
           working.packages.push(row);return result([row]);
         }
+        if(marker==='runtime-retirements')return result([]);
         if(marker==='layer-tombstones')return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
           .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
         if(marker==='read-document')return result(working.documents.has(key(values))?[working.documents.get(key(values))]:[]);

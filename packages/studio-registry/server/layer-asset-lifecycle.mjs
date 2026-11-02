@@ -1,6 +1,7 @@
 import {StudioStorageError} from '../../studio-access/studio-scope.mjs';
 import {createHash} from 'node:crypto';
 import {validateLayerAssetDeletion} from '../../presentation/contracts/layer-asset-contract.mjs';
+import {assertRuntimeObjectsAvailable} from './runtime-object-lifecycle.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_layer_asset_deletion_pending',409);};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -41,6 +42,7 @@ export async function lockLayerAssetScope(query,scope){
   [scope.environment,scope.workspaceId,digest.readInt32BE(0),digest.readInt32BE(4)]);
 }
 export async function assertLayerAssetsAvailable(query,scope,value){
+ await assertRuntimeObjectsAvailable(query,scope,value);
  const refs=await lockLayerAssets(query,scope,value);
  if(!refs.ids.length&&!refs.paths.length)return;
  const result=await query(`/* studio:layer-tombstones */ SELECT environment_id,workspace_id,value->'layerAssetDeletions' AS deletions
