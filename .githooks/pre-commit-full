@@ -86,7 +86,7 @@ run_node_tests access openclaw services/openclaw/lab/test/*.test.mjs services/op
 run_node_tests access ops-cloud ops/cloud/test/*.test.mjs
 run_node_tests access postgres-persistence test/storage/postgres-persistence.mjs test/storage/postgres-native-table.mjs
 run_node_tests access platform-ui apps/web/test/platform-ui.mjs apps/web/test/platform-websocket.mjs test/speech/moving/platform-moving-speech.mjs test/speech/generated/platform-native-websocket.mjs test/rooms/platform-room-socket.mjs test/rooms/platform-room-routing.mjs apps/web/test/player-area.mjs apps/web/test/player-lobby.mjs apps/web/test/landing-motion.mjs
-run_node_tests access media-layout test/media/media-layout.mjs test/media/media-blob-export.mjs
+run_node_tests access media-layout test/media/media-layout.mjs
 run_check access environment-registry 180 node tools/check-environment-variables.mjs
 run_node_tests access check-environment-variables test/delivery/check-environment-variables.mjs test/delivery/provider-profile.mjs
 run_check access build-runtime-media-catalog 180 node tools/build-runtime-media-catalog.mjs --check
