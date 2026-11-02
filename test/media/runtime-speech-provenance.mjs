@@ -5,6 +5,7 @@ import {loadRuntimeSpeechInputs} from '../../ops/neon-studio/runtime-speech-prov
 import {planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
 import {retirementHarness} from '../fixtures/runtime-retirement-runner.mjs';
 import {addBoundSpeech,boundSpeechFixture} from '../fixtures/runtime-speech-provenance.mjs';
+import {canonicalStudioJson} from '../../packages/studio-registry/server/storage-contract.mjs';
 const incomplete={code:'studio_runtime_retirement_speech_provenance_incomplete'},changed={code:'studio_runtime_retirement_plan_changed'};
 async function planned(){const h=await retirementHarness(),f=addBoundSpeech(h);h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;return {h,f};}
 test('closed bank bytes and pinned profile bind inputs without interpreting reserved as terminal',async()=>{
@@ -116,6 +117,40 @@ test('released sessions need explicit fresh input coverage before a pending batc
  h.options.boundSpeechBanks=[];h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
  assert.deepEqual(h.options.expectedPlan.speech.sessions,[]);await markRuntimeObjectsPending(h.options);
  assert.equal(h.catalog.value.runtimeObjectRetirements[0].planHash,h.options.expectedPlan.planHash);
+});
+test('partial batch recovery preserves exact deletion proof, full batch, fresh cutover and rejects old or subset tokens',async()=>{
+ const h=await retirementHarness({twoObjects:true}),f=addBoundSpeech(h);
+ const original=h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;await markRuntimeObjectsPending(h.options);
+ const present=new Set(h.options.objects.map(object=>object.pathname)),deleted=[];let stages=0,providerCalls=0;
+ const provider={verifyStore:async()=>{providerCalls++;return h.options.storeId;},head:async object=>{providerCalls++;return present.has(object.pathname)?object:null;},
+  delete:async object=>{deleted.push(object.pathname);present.delete(object.pathname);}};
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider,assertCutover:async input=>{
+  if(input.stage==='provider'&&++stages===2)f.session.lease_fence++;
+  return h.options.assertCutover(input);
+ }}),changed);
+ const partial=h.catalog,completed=partial.value.runtimeObjectRetirements.find(entry=>entry.state==='deleted');
+ assert.ok(completed);assert.equal(deleted.length,1);assert.equal(partial.value.runtimeObjectRetirements.filter(entry=>entry.state==='pending').length,1);
+ // Even the completed member stays in the full fresh consumer inventory.
+ h.source.documents=[{value:{clip:completed.object.pathname}}];
+ await assert.rejects(replanPendingRuntimeObjectRetirement(h.options),{code:'studio_runtime_retirement_active_consumer'});h.source.documents=[];
+ h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;assert.deepEqual(h.catalog,partial);
+ await assert.rejects(markRuntimeObjectsPending({...h.options,assertCutover:null}),{code:'studio_runtime_retirement_cutover_required'});
+ h.faults.set('audit',Error('partial rebind audit failure'));await assert.rejects(markRuntimeObjectsPending(h.options));assert.deepEqual(h.catalog,partial);
+ await markRuntimeObjectsPending(h.options);
+ for(let iteration=0;iteration<2;iteration++){
+  const rebound=h.catalog.value.runtimeObjectRetirements.find(entry=>entry.object.pathname===completed.object.pathname);
+  assert.deepEqual(rebound,{...completed,planHash:h.options.expectedPlan.planHash,deletedPlanHash:original.planHash});
+  const count=providerCalls;await assert.rejects(resumeRuntimeObjectRetirement({...h.options,expectedPlan:original,provider}),changed);assert.equal(providerCalls,count);
+  const proposal=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+  const {planHash,...body}=proposal,candidates=proposal.candidates.filter(candidate=>candidate.object.pathname!==completed.object.pathname),subset={...body,candidates};
+  const expectedPlan={...subset,planHash:createHash('sha256').update(canonicalStudioJson(subset)).digest('hex')};
+  await assert.rejects(markRuntimeObjectsPending({...h.options,objects:h.options.objects.filter(object=>object.pathname!==completed.object.pathname),expectedPlan}),{code:'studio_runtime_retirement_pending_mismatch'});
+  h.options.expectedPlan=proposal;await markRuntimeObjectsPending(h.options);
+ }
+ const before=h.catalog.value.runtimeObjectRetirements.find(entry=>entry.object.pathname===completed.object.pathname);
+ assert.equal((await resumeRuntimeObjectRetirement({...h.options,provider})).completed,2);assert.equal(deleted.length,2);
+ assert.deepEqual(h.catalog.value.runtimeObjectRetirements.find(entry=>entry.object.pathname===completed.object.pathname),before);
+ assert.ok(h.catalog.value.runtimeObjectRetirements.every(entry=>entry.state==='deleted'));
 });
 test('SQL joins, pinned profile, plan/pending/resume and fence drift on PGlite (no contention claim)',async t=>{
  const [{createPglitePool},{planStudioMigrations,applyStudioMigrations},{runRuntimeSpeechProvenanceSqlChecks}]=await Promise.all([

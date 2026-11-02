@@ -42,7 +42,7 @@
       "note":"Plan och writerfence med explicit driftkvitto och provider-only-port. Kodkedjan bevisar ingen live-dränering eller utförd radering.",
       "nodes":[
         {"id":"plan","label":"Förbild och exakt lista","place":"runtime-object-retirement.mjs","col":0,"row":0},
-        {"id":"replan","label":"Ny bedömning av samma pending-batch","place":"Färsk plan, bevarade tombstones","col":0,"row":1},
+        {"id":"replan","label":"Ny bedömning av hela ofärdiga batchen","place":"Färsk plan, bevarade raderingsbevis","col":0,"row":1},
         {"id":"pending","label":"Full konsumentkontroll och pending","place":"runtime_media_catalogs + audit","col":1,"row":0},
         {"id":"provider","label":"Granskat cutover och provider-only","place":"Injicerad drift-/providerport","col":2,"row":0}
       ],
@@ -51,13 +51,13 @@
           "explanation":"Alla scopes och avkodade paket inventeras under gemensamt writerlås innan katalogens pendinglista och audit committar. Valfria 021 hoppas bara över när ledgerpost och alla tre materialtabeller saknas; partiell täckning nekas.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","symbol":"markRuntimeObjectsPending","match":"export async function markRuntimeObjectsPending(options={}){"}]},
         {"id":"pending-replan","source":"pending","target":"replan","kind":"Anrop","label":"Samma hela batch, ny full kontroll","conditional":true,
-          "explanation":"En ändrad sessionssnapshot kräver uttrycklig ombedömning under writer-, objekt- och speech-lås. Alla poster måste fortfarande vara pending med tidigare planHash; tombstones ändras inte av planförslaget.",
+          "explanation":"En ändrad sessionssnapshot kräver uttrycklig ombedömning under operations-, writer-, objekt- och speech-lås. Hela batchen måste ha tidigare planHash och minst en pending-post; redan deleted ingår fortsatt. Tombstones ändras inte av förslaget.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","symbol":"replanPendingRuntimeObjectRetirement","match":"pendingBatch(catalog,previous);"}]},
         {"id":"replan-pending","source":"replan","target":"pending","kind":"Anrop","label":"Färskt cutover och atomisk ombindning","conditional":true,
-          "explanation":"Det nya planHash kräver eget cutoverkvitto och en ny konsumentkontroll. Katalogrevision, föregående hash och hela batchen valideras före CAS/audit; gamla tokens kan inte återuppta raderingen.",
+          "explanation":"Det nya planHash kräver eget cutoverkvitto och en ny konsumentkontroll. Katalogrevision, föregående hash och hela batchen valideras före CAS/audit; ursprungliga deletedPlanHash och datum bevaras. Gamla tokens kan inte återuppta raderingen.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","symbol":"markRuntimeObjectsPending","match":"pendingBatch(catalog,plan,plan.previousPlanHash);"}]},
         {"id":"pending-provider","source":"pending","target":"provider","kind":"Anrop","label":"Committed identitet före delete","conditional":true,
-          "explanation":"Färsk pending/store/plan kontrolleras före provider-only-delete; frånvaro verifieras innan deleted-CAS. Ingen cacheunlink.",
+          "explanation":"Stabila sorterade operationslås hålls genom providerfasen och serialiserar ombindning/resume. Färsk pending/store/plan kontrolleras före delete; frånvaro verifieras innan deleted-CAS. Writer-/speech-lås hålls bara under korta SQL-transaktioner. Ingen cacheunlink.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"if(head!==null)await provider.delete(object,{signal:options.signal});"}]}
       ],
       "defaultEdge":"plan-pending"

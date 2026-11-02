@@ -22,6 +22,9 @@ test('v1 bytes and hashes stay exact without fences, including an explicitly emp
 test('strict retirement identity, state, dates, size and unique pathname; source, runtime and staging are supported',()=>{
  const deleted=retiredObject({state:'deleted',deletedAt:'2026-11-02T01:00:00.000Z'});
  assert.deepEqual(validateRuntimeObjectRetirements([deleted]),[deleted]);
+ const rebound={...deleted,deletedPlanHash:'d'.repeat(64)};assert.deepEqual(validateRuntimeObjectRetirements([rebound]),[rebound]);
+ assert.throws(()=>validateRuntimeObjectRetirements([{...rebound,deletedPlanHash:'invalid'}]));
+ assert.throws(()=>validateRuntimeObjectRetirements([{...entry,deletedPlanHash:'d'.repeat(64)}]));
  for(const kind of ['source','runtime','staging']){
   const source=structuredClone(entry);source.object.pathname=source.object.pathname.replace('/runtime/',`/${kind}/`);
   assert.deepEqual(validateRuntimeObjectRetirements([source]),[source]);

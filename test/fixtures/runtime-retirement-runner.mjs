@@ -2,16 +2,22 @@ import {retiredObject} from './runtime-object-retirement.mjs';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {loadStudioMigrations} from '../../ops/neon-studio/migrations.mjs';
 
-export function runtimeRetirementInput(){
+export function runtimeRetirementInput({twoObjects=false}={}){
  const entry=retiredObject(),value=createEmptyRuntimeMediaCatalog(),logicalPath=entry.logicalPaths[0];
  value.layout.files.push({path:logicalPath,legacyPath:'idle.mp4',access:'source',sha256:entry.object.sha256,size:entry.object.size});
  value.blobIndex.files.push({id:entry.id,logicalPath,legacyUrls:entry.aliases,access:'source',sha256:entry.object.sha256,size:entry.object.size,storage:entry.object});
- return {scope:{environment:'retirement_test',workspaceId:'owner'},preimage:{value,revision:runtimeCatalogRevision(value)},objects:[entry.object],storeId:entry.storeId};
+ const objects=[entry.object];
+ if(twoObjects){
+  const id='87654321-4321-4321-4321-210987654321',object={...entry.object,pathname:entry.object.pathname.replace(entry.id,id)},path=logicalPath.replace('idle.mp4','action.mp4');
+  value.layout.files.push({...value.layout.files[0],path,legacyPath:'action.mp4'});
+  value.blobIndex.files.push({...value.blobIndex.files[0],id,logicalPath:path,legacyUrls:['action.mp4'],storage:object});objects.push(object);
+ }
+ return {scope:{environment:'retirement_test',workspaceId:'owner'},preimage:{value,revision:runtimeCatalogRevision(value)},objects,storeId:entry.storeId};
 }
 
 // Transaction/port fault model only; PostgreSQL locking is tested separately.
-export async function retirementHarness(){
- const input=runtimeRetirementInput(),value=createEmptyRuntimeMediaCatalog();
+export async function retirementHarness(inputOptions){
+ const input=runtimeRetirementInput(inputOptions),value=createEmptyRuntimeMediaCatalog();
  let catalog={revision:runtimeCatalogRevision(value),value},audit=[],snapshot;
  const source={},calls=[],target={database:'isolated',role:'qa',address:'127.0.0.1',port:5432};
  const applied=(await loadStudioMigrations()).map(row=>({version:row.version,checksum:row.checksum,structureChecksum:'a'.repeat(64)}));
@@ -34,6 +40,7 @@ export async function retirementHarness(){
    catalog={revision:args[2],value:JSON.parse(args[3])};return {rows:[structuredClone(catalog)]};
   }
   if(name==='audit'){audit.push(args);return {rows:[]};}
+  if(name==='operation-unlock')return {rows:[{unlocked:true}]};
   return {rows:structuredClone(source[name]??[])};
  }};
  const options={...input,pool:{connect:async()=>client},schemaCheck:async()=>schema,actor:'qa',confirm:true,

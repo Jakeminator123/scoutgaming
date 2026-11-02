@@ -166,7 +166,7 @@ test('replan repeats the complete consumer inventory and rebind refuses late con
  const changed=h.catalog;await assert.rejects(markRuntimeObjectsPending(h.options),error('plan_changed'));assert.deepEqual(h.catalog,changed);
 });
 
-test('replan never adopts another identity, a subset, a missing tombstone or a partially deleted batch',async()=>{
+test('replan never adopts another identity, a subset, a missing tombstone or a completed batch',async()=>{
  const h=await retirementHarness(),value=h.options.preimage.value,first=value.blobIndex.files[0],id='87654321-4321-4321-4321-210987654321';
  const object={...first.storage,pathname:first.storage.pathname.replace(first.id,id)},logicalPath=first.logicalPath.replace('idle.mp4','action.mp4');
  value.layout.files.push({...value.layout.files[0],path:logicalPath,legacyPath:'action.mp4'});
@@ -176,7 +176,6 @@ test('replan never adopts another identity, a subset, a missing tombstone or a p
  await assert.rejects(replanPendingRuntimeObjectRetirement(h.options),error('pending_mismatch'));
  await markRuntimeObjectsPending(h.options);const pending=h.catalog;
  for(const mutate of [v=>v.runtimeObjectRetirements.pop(),v=>v.runtimeObjectRetirements[0].object.size++,
-  v=>{v.runtimeObjectRetirements[0].state='deleted';v.runtimeObjectRetirements[0].deletedAt=new Date().toISOString();},
   v=>{for(const entry of v.runtimeObjectRetirements){entry.state='deleted';entry.deletedAt=new Date().toISOString();}}]){
   for(const stage of ['proposal','rebind']){
    h.changeCatalog(pending.value);const options=stage==='proposal'?h.options:{...h.options,expectedPlan:(await replanPendingRuntimeObjectRetirement(h.options)).plan};
@@ -192,6 +191,34 @@ test('replan never adopts another identity, a subset, a missing tombstone or a p
  // Even a self-consistent hash and subset of the preimage cannot replace the batch token.
  await assert.rejects(replanPendingRuntimeObjectRetirement({...h.options,objects:h.options.objects.slice(0,1),expectedPlan}),error('pending_mismatch'));
  assert.deepEqual(h.catalog,pending);
+});
+test('operations reuse a single pooled client and release every lock after provider failure, abort and CAS failure',async()=>{
+ for(const fault of ['provider','abort','cas']){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const provider=providerFor(h),controller=new AbortController();
+  let connections=0,active=0,inTransaction=false,held=0;const pool={async connect(){assert.equal(active++,0,'max=1 must not request a nested client');connections++;
+   return {release(discard){assert.equal(discard,false);assert.equal(inTransaction,false);assert.equal(held,0);active--;},async query(sql,args){
+    if(sql.startsWith('BEGIN'))inTransaction=true;
+    if(sql==='COMMIT'||sql==='ROLLBACK')inTransaction=false;
+    const result=await h.client.query(sql,args);
+    if(sql.includes('runtime-retirement:operation-lock'))held++;
+    if(sql.includes('runtime-retirement:operation-unlock'))held--;
+    return result;
+   }};
+  }};
+  const guarded={...provider,head:async(...args)=>{assert.equal(inTransaction,false);assert.equal(held,1);return provider.head(...args);},
+   delete:async(...args)=>{assert.equal(inTransaction,false);assert.equal(held,1);await provider.delete(...args);
+    if(fault==='provider')throw Error('provider failed');if(fault==='abort')controller.abort();if(fault==='cas')h.source.conflict=true;}};
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,pool,provider:guarded,signal:controller.signal}));
+  assert.equal(connections,1);assert.equal(active,0);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');
+  h.source.conflict=false;await resumeRuntimeObjectRetirement({...h.options,pool,provider});assert.equal(active,0);
+ }
+});
+test('an uncertain operations lock acquisition or failed unlock destroys the pooled connection',async()=>{
+ for(const fault of ['operation-lock','operation-unlock']){
+  const h=await planned();let destroyed=false;
+  const pool={async connect(){return {release(discard){destroyed=discard;},async query(sql,args){if(sql.includes('runtime-retirement:'+fault+' '))throw Error('connection failure');return h.client.query(sql,args);}};}};
+  await assert.rejects(markRuntimeObjectsPending({...h.options,pool}));assert.equal(destroyed,true);
+ }
 });
 test('provider is unreachable before committed pending, mismatched store/identity refuse',async()=>{
  const h=await planned(),provider=providerFor(h);h.options.provider=provider;
