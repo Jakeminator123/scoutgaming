@@ -41,3 +41,7 @@ media
 docs
 test
 apps
+
+# Colocated verification belongs to CI, not the game runtime image.
+ops/cloud/test
+services/astrid-gpu-worker/gateway/test
