@@ -151,11 +151,11 @@ test('rule offers expire, obey speech gates and are invalidated by scene revisio
 });
 
 
-test('Astrid legacy idle policy resolves through the same accessor without leaking to another dealer',()=>{
+test('only an explicit dealer policy is used, even if a legacy global policy matches its baseline',()=>{
   const f=fixture();f.project.idlePolicy={...structuredClone(f.policy),familyId:'astrid/idle.ready/ready'};
   assert.equal(registeredIdlePolicy(f.project,'astrid'),null,'no unrelated default policy without its bound base');
   f.project.lines.push({...structuredClone(f.line),dealerId:'astrid'});
-  assert.equal(registeredIdlePolicy(f.project,'astrid'),f.project.idlePolicy);
+  assert.equal(registeredIdlePolicy(f.project,'astrid'),null,'a matching legacy baseline cannot reactivate the retired global policy');
   assert.equal(registeredIdlePolicy(f.project,'linnea'),f.policy);
   assert.equal(registeredIdlePolicy(f.project,'nora'),null);
   const own={...structuredClone(f.project.idlePolicy),variants:[]};

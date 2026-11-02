@@ -1,6 +1,6 @@
 # Produktens integrations- och beteendeprov
 
-Alla produktprov och deras SQL-hjälpmoduler grupperas efter funktion:
+Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-hjälpmoduler efter funktion:
 
 - `blackjack/`: regler, sko, sidospel, serverauktoritet, delade bord och pengar.
 - `roulette/`: regler, publicerade rum, klient och PostgreSQL-avräkning.
@@ -16,6 +16,14 @@ Alla produktprov och deras SQL-hjälpmoduler grupperas efter funktion:
 - `delivery/`: Git-/CI-kontroller, hookar, säkerhetsstatus, dokumentation och driftverktyg.
 - `system-map/`: Atlas funktion och källankare (Python).
 - `fixtures/`: hjälpmoduler som delas mellan grupper. Rummens egen browserlayoutfixtur finns i `rooms/fixtures/`.
+
+Komponentnära prov finns även i egna `*.test.mjs`-filer bredvid källmodulen,
+exempelvis i `apps/studio/components/` och Admins `client/admin/lib/`.
+De är testkod, inte del av komponentens vanliga körning. Båda placeringarna
+använder samma krav på upptäckt och relevant beteendetäckning. Vid flytt följer
+importer, runner/glob, fixturer och dokumentlänkar med i samma ändring.
+Produktens bygg- och kopieringsvägar behöver hålla testfiler utanför levererade
+klientresurser; var filen ligger är inte ensamt bevis för vad bygget skickar med.
 
 Endast den här gemensamma guiden ligger i testroten. SQL-hjälpmoduler som körs
 av isolerade harness ligger i respektive funktionsgrupp och klassas uttryckligen

@@ -113,7 +113,7 @@ jobs:
           node tools/check-environment-variables.mjs
           node tools/check-documentation.mjs
           python -m unittest discover -s test/system-map -v
-          python tools/system-map.py
+          python tools/system-map.py --strict-anchors
           node --test --test-concurrency=2 test/delivery/check-environment-variables.mjs test/delivery/check-documentation.mjs test/delivery/github-workflow.mjs test/delivery/precommit-checks.mjs test/delivery/inbox.mjs
           git diff --check HEAD^1 HEAD
       # PR caches are scoped to their own merge ref; only main-scoped entries are shared by

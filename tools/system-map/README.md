@@ -20,8 +20,8 @@ i läget `--strict-anchors`; 2 betyder ogiltiga indata och ingen ny karta.
 Olösta automatiska referenser redovisas i kartan och är inte i sig ett exitfel.
 
 De befintliga kontrakts- och dokumentationsjobben i CI kör Pythonproven och
-generatorn i vanligt läge. Använd `--strict-anchors` vid explicit kartgranskning;
-inaktuella ankare ska inte blockera vanlig CI. Ändrade ansvar eller kodankare uppdateras i samma PR som koden;
+generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrollen.
+Ändrade ansvar eller kodankare uppdateras i samma PR som koden;
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
 
@@ -131,6 +131,9 @@ normal uppdatering från main och ny CI vid paketöverlapp; en utebliven grafkan
   läggs före den. Noll eller flera träffar ger **behöver översyn**, inget
   påhittat radnummer, commitlänk eller aktuellt bevis. Vanlig generering ger en
   tydlig varning och exit 0 om inga andra fel finns; `--strict-anchors` ger exit 1.
+  Dokumentations-CI och fullsvitens kontraktskontroll använder `--strict-anchors`:
+  brutna kodankare ska rättas eller pensioneras tillsammans med ändringen.
+  Återinför inte borttagen produktkod för att bevara en förbrukad relation.
   Även beteendeneutrala citatteckensändringar kan bryta den exakta matchningen.
   Granska innebörden innan ankaret uppdateras.
   Nod- och kant-id är unika inom grafen; kanter måste peka på dess noder.

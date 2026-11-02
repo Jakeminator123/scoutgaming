@@ -371,13 +371,13 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   assert.doesNotMatch(push, /system-map/);
 });
 
-test('documentation and contract checks run Atlas tests and anchors once and propagate failure', () => {
+test('documentation and contract checks run Atlas tests and strict anchors once and propagate failure', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const job = yaml.split('\n  documentation:\n')[1]?.split('\n  dealer-regression:')[0];
   const body = job?.match(/\n        run: \|\n((?:          .*(?:\n|$))+)/)?.[1]
     .split('\n').map(line => line.slice(10)).join('\n');
   assert.ok(body);
-  const commands = ['-m unittest discover -s test/system-map -v', 'tools/system-map.py'];
+  const commands = ['-m unittest discover -s test/system-map -v', 'tools/system-map.py --strict-anchors'];
   const wrapper = ['set -eu', 'python() {', '  printf "%s\\n" "$*"',
     '  if [ "$*" = "$MAP_TEST_FAIL" ]; then return 7; fi', '}',
     'node() { if [ "$1" = tools/regression-group.mjs ]; then shift 3; if [ "$1" = python ]; then shift; python "$@"; fi; fi; }',
