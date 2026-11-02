@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +47,52 @@ function collectTree(relDir, root) {
   const found = [];
   walk(join(root, relDir), found, root);
   return found;
+}
+
+function indexSource(root, env) {
+  const git = args => {
+    const result = spawnSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    if (result.error || result.status !== 0) {
+      throw Error('Cannot inspect test registrations in index: ' + (result.error?.message || result.stderr || result.signal || result.status));
+    }
+    return result.stdout;
+  };
+  const entries = new Map();
+  for (const entry of git(['ls-files', '--stage', '-z']).split('\0').filter(Boolean)) {
+    const match = entry.match(/^(\d{6}) ([a-f0-9]{40,64}) ([0-3])\t([\s\S]+)$/);
+    if (!match || match[3] !== '0') throw Error('Cannot inspect test registrations in index: invalid or unmerged entry');
+    entries.set(match[4], { mode: match[1], oid: match[2] });
+  }
+  const regularFiles = [...entries].filter(([, entry]) => /^100(?:644|755)$/.test(entry.mode)).map(([path]) => path);
+  const texts = new Map();
+  return {
+    hasFile: path => /^100(?:644|755)$/.test(entries.get(path)?.mode ?? ''),
+    read(path) {
+      const entry = entries.get(path);
+      if (!entry) return null;
+      if (!/^100(?:644|755)$/.test(entry.mode)) throw Error(`${path}: runner input is not a regular file in index`);
+      if (!texts.has(entry.oid)) texts.set(entry.oid, git(['cat-file', 'blob', entry.oid]));
+      return texts.get(entry.oid);
+    },
+    workflows: [...entries.keys()].filter(path => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)),
+    files: regularFiles.filter(file => discoveryRoots.some(directory => {
+      if (!file.startsWith(`${directory}/`)) return false;
+      const parts = file.slice(directory.length + 1).split('/');
+      // Match walk's exclusions without consulting the working tree or following links.
+      return parts.every((part, index) => !part.startsWith('.') && (!skippedDirectories.has(part)
+        || (part === 'media' && `${directory}/${parts.slice(0, index).join('/')}`.split('/').some(name => name === 'test' || name === 'tests'))));
+    })),
+  };
+}
+
+function workingSource(root) {
+  const workflowDir = join(root, '.github/workflows');
+  return {
+    hasFile: path => existsSync(join(root, path)) && lstatSync(join(root, path)).isFile(),
+    read: path => existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null,
+    workflows: existsSync(workflowDir) ? readdirSync(workflowDir).filter(name => /\.ya?ml$/.test(name)).map(name => `.github/workflows/${name}`) : [],
+    files: [...new Set(discoveryRoots.flatMap(directory => collectTree(directory, root)))],
+  };
 }
 
 function isPathArg(token) {
@@ -171,25 +218,26 @@ function npmRunsTest(argv) {
   return filtered[0] === 'test' || (filtered[0] === 'run' && filtered[1] === 'test');
 }
 
-function readTestScript(prefix, root) {
+function readTestScript(prefix, read) {
   const pkgPath = prefix && prefix !== '.'
-    ? join(root, prefix, 'package.json')
-    : join(root, 'package.json');
-  if (!existsSync(pkgPath)) return null;
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+    ? posix.join(prefix.replaceAll('\\', '/'), 'package.json')
+    : 'package.json';
+  const text = read(pkgPath);
+  if (text === null) return null;
+  const pkg = JSON.parse(text);
   const script = pkg.scripts && pkg.scripts.test;
   return typeof script === 'string' ? script : null;
 }
 
-function commandPatterns({ argv, literalGlobs }, cwd, followNpm, root) {
+function commandPatterns({ argv, literalGlobs }, cwd, followNpm, read) {
   if (argv.length === 0) return [];
   if (followNpm && argv[0] === 'npm' && npmRunsTest(argv)) {
     const prefix = npmPrefix(argv) || cwd || '.';
-    const script = readTestScript(prefix, root);
+    const script = readTestScript(prefix, read);
     if (!script) return [];
     const patterns = [];
     for (const part of splitShell(script)) {
-      patterns.push(...commandPatterns(tokenize(part), prefix, false, root));
+      patterns.push(...commandPatterns(tokenize(part), prefix, false, read));
     }
     return patterns;
   }
@@ -200,7 +248,8 @@ function commandPatterns({ argv, literalGlobs }, cwd, followNpm, root) {
   const rest = argv.slice(nodeAt + 1);
   if (rest.some(token => ['--check', '-c', '--eval', '-e', '--print', '-p'].includes(token))) return [];
   const selected = [];
-  if (argv[nodeAt] === 'run_node_tests' || rest.includes('--test')) {
+  const testCommand = argv[nodeAt] === 'run_node_tests' || rest.includes('--test');
+  if (testCommand) {
     for (let index = nodeAt + 1; index < argv.length; index++) {
       const token = argv[index];
       if (isPathArg(token)) selected.push({ token, literalGlob: literalGlobs.has(index) });
@@ -209,43 +258,36 @@ function commandPatterns({ argv, literalGlobs }, cwd, followNpm, root) {
     const file = rest.find(token => !token.startsWith('-') && isPathArg(token));
     if (file) selected.push({ token: file, literalGlob: false });
   }
-  return selected.map(({ token, literalGlob }) => ({ pattern: withCwd(token, cwd), literalGlob }))
+  return selected.map(({ token, literalGlob }) => ({ pattern: withCwd(token, cwd), literalGlob, testCommand }))
     .filter(item => coverageRoots.test(item.pattern));
 }
 
-function patternsFromShell(text, cwd, followNpm, root) {
+function patternsFromShell(text, cwd, followNpm, read) {
   const patterns = [];
   for (const line of shellLines(text)) {
     for (const part of splitShell(line)) {
-      patterns.push(...commandPatterns(tokenize(part), cwd, followNpm, root));
+      patterns.push(...commandPatterns(tokenize(part), cwd, followNpm, read));
     }
   }
   return patterns;
 }
 
-function loadRunnerPatterns(root) {
+function loadRunnerPatterns({ read, workflows }) {
   const found = [];
   const add = (runner, patterns) => {
     for (const pattern of patterns) found.push({ runner, ...pattern });
   };
-  const workflowDir = join(root, '.github/workflows');
-  if (existsSync(workflowDir)) {
-    for (const name of readdirSync(workflowDir)) {
-      if (!/\.ya?ml$/.test(name)) continue;
-      const runner = `.github/workflows/${name}`;
-      add(runner, patternsFromShell(readFileSync(join(workflowDir, name), 'utf8'), '', true, root));
-    }
-  }
+  for (const runner of workflows) add(runner, patternsFromShell(read(runner), '', true, read));
   for (const name of ['pre-commit', 'pre-commit-full']) {
     const rel = `.githooks/${name}`;
-    const abs = join(root, rel);
-    if (existsSync(abs)) add(rel, patternsFromShell(readFileSync(abs, 'utf8'), '', true, root));
+    const text = read(rel);
+    if (text !== null) add(rel, patternsFromShell(text, '', true, read));
   }
   for (const prefix of ['.', 'apps/studio']) {
-    const script = readTestScript(prefix, root);
+    const script = readTestScript(prefix, read);
     if (!script) continue;
     const runner = prefix === '.' ? 'package.json' : 'apps/studio/package.json';
-    add(runner, patternsFromShell(script, prefix === '.' ? '' : prefix, false, root));
+    add(runner, patternsFromShell(script, prefix === '.' ? '' : prefix, false, read));
   }
   return found;
 }
@@ -254,13 +296,13 @@ function patternHits(pattern, file) {
   return /[*?]/.test(pattern.pattern) ? posix.matchesGlob(file, pattern.pattern) : pattern.pattern === file;
 }
 
-function loadExceptions(root) {
+function loadExceptions(read) {
   const rel = 'tools/orphan-tests-exceptions.json';
-  const abs = join(root, rel);
-  if (!existsSync(abs)) return { entries: [], errors: [] };
+  const text = read(rel);
+  if (text === null) return { entries: [], errors: [] };
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(abs, 'utf8'));
+    parsed = JSON.parse(text);
   } catch (error) {
     return { entries: [], errors: [`${rel}: ${error.message}`] };
   }
@@ -293,16 +335,25 @@ function loadExceptions(root) {
   return { entries, errors };
 }
 
-export function auditOrphanTests({ root = repositoryRoot } = {}) {
-  const items = loadRunnerPatterns(root);
+export function auditOrphanTests({ root = repositoryRoot, cached = false, env = process.env } = {}) {
+  const source = cached ? indexSource(root, env) : workingSource(root);
+  const items = loadRunnerPatterns(source);
   // Quoted globs reach Node unchanged. Unquoted ** depends on shell expansion.
   const unsupported = items.filter(item => item.pattern.includes('**') && !item.literalGlob);
   const patterns = items.filter(item => !unsupported.includes(item));
-  const files = [...new Set(discoveryRoots.flatMap(directory => collectTree(directory, root)))].sort();
+  const files = source.files.sort();
   const unique = files.filter(isTestFile);
   const pythonFiles = files.filter(file => file.startsWith('services/') && /\/tests?\/test_[^/]+\.py$/.test(file));
-  const { entries, errors } = loadExceptions(root);
+  const { entries, errors } = loadExceptions(source.read);
   for (const item of unsupported) errors.push(`${item.runner}: unsupported recursive glob ${item.pattern}; coverage needs an explicit runner pattern`);
+  // Reverse the same known registrations, not arbitrary executable source paths.
+  // Supported globs use the existing discovery scope, not a general shell resolver.
+  for (const item of patterns.filter(item => item.testCommand || isTestFile(item.pattern))) {
+    const glob = /[*?]/.test(item.pattern);
+    if (!(glob ? files.some(file => patternHits(item, file)) : source.hasFile(item.pattern))) {
+      errors.push(`${item.runner}: ${glob ? 'test glob has no matches' : 'registered test file is missing'}: ${item.pattern}`);
+    }
+  }
   const known = new Set(unique);
   for (const entry of entries) {
     if (!known.has(entry.path)) errors.push(`tools/orphan-tests-exceptions.json: ${entry.path} is not a discovered test file`);
@@ -324,8 +375,9 @@ export function auditOrphanTests({ root = repositoryRoot } = {}) {
         + 'Python tests elsewhere are not inventoried; Python runner coverage is outside this JavaScript audit.' } };
 }
 
-function main() {
-  const result = auditOrphanTests();
+function main(args = process.argv.slice(2)) {
+  if (args.some(arg => arg !== '--cached')) throw Error('Usage: node tools/check-orphan-tests.mjs [--cached]');
+  const result = auditOrphanTests({ cached: args.includes('--cached') });
   for (const error of result.errors) console.error(error);
   if (result.orphans.length > 0) {
     console.error('Orphan JavaScript/TypeScript tests:');
@@ -338,5 +390,6 @@ function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
+  try { process.exitCode = main(); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
 }

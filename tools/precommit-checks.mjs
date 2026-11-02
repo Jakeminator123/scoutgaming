@@ -105,22 +105,25 @@ export function readCommittedChanges(root, { env = isolatedGitEnvironment(), ran
   return parseStagedChanges(result.stdout);
 }
 
-// A new test file that no runner lists fails CI's orphan audit (admin-contracts leg);
-// the same audit runs here as soon as a commit adds one. Mirrors isTestFile in
-// tools/check-orphan-tests.mjs for the discovery roots it walks.
-export function addsTestFile(changes) {
-  return changes.some(({ status, path }) => status === 'A'
+// Check both directions when tests are added, removed (including a rename's old
+// path), or a known source of registrations changes. Deleted/type-changed source
+// files also qualify: node --test may explicitly register a nonstandard filename.
+export function changesTestRegistration(changes) {
+  return changes.some(({ status, path }) => /^(?:\.githooks\/|\.github\/workflows\/.*\.ya?ml$|tools\/(?:check-orphan-tests\.mjs|orphan-tests-exceptions\.json)$)/.test(path)
+    || /(?:^|\/)package\.json$/.test(path)
+    || (status !== 'M'
     && /^(?:test|apps|services|packages|ops|tools\/media)\//.test(path)
     && !path.split('/').some(part => ['fixtures', '__fixtures__', 'node_modules'].includes(part))
     && /\.(?:mjs|js|cjs|ts|mts|cts)$/.test(path)
-    && (/\.(?:test|spec)\.[^.]+$/.test(path) || path.split('/').slice(0, -1).some(part => part === 'test' || part === 'tests')
-      || (path.startsWith('tools/media/') && basename(path).startsWith('test-'))));
+    && (status !== 'A' || /\.(?:test|spec)\.[^.]+$/.test(path) || path.split('/').slice(0, -1).some(part => part === 'test' || part === 'tests')
+      || (path.startsWith('tools/media/') && basename(path).startsWith('test-')))));
 }
 
 // Printed after a failed check whose plain output does not say what to do.
 const CHECK_HINTS = Object.freeze({
   'tools/check-orphan-tests.mjs': 'Orphan tests: register each listed file in an executable test command or glob '
     + 'in .githooks/pre-commit-full, a CI workflow or its invoked package test script; '
+    + 'remove or update registrations for deleted/moved tests in the same commit; '
     + 'classify only actual helpers/opt-in modules in tools/orphan-tests-exceptions.json.',
 });
 
@@ -375,8 +378,8 @@ export function checkPlan(mode, { changes = [], root = repositoryRoot, testWorke
   if (changes.length && existsSync(resolve(root, 'tools/check-repo-limits.mjs'))) {
     commands.push([process.execPath, 'tools/check-repo-limits.mjs', ...(committed ? ['--tree', 'HEAD', '--changed-since', 'HEAD^1'] : ['--cached'])]);
   }
-  if (mode === 'focused' && addsTestFile(changes) && existsSync(resolve(root, 'tools/check-orphan-tests.mjs'))) {
-    commands.push([process.execPath, 'tools/check-orphan-tests.mjs']);
+  if (mode === 'focused' && changesTestRegistration(changes) && existsSync(resolve(root, 'tools/check-orphan-tests.mjs'))) {
+    commands.push([process.execPath, 'tools/check-orphan-tests.mjs', ...(committed ? [] : ['--cached'])]);
   }
   // A deleted code target or renamed heading can break an otherwise unchanged guide.
   if (changes.length && existsSync(resolve(root, 'tools/check-documentation.mjs'))) {
@@ -408,7 +411,7 @@ export function runChecks(commands, { cwd = repositoryRoot, run = spawnSync } = 
   for (const [command, ...args] of commands) {
     const env = isolatedGitEnvironment();
     // Index readers keep the commit's own index (for example git commit --only); other checks stay isolated.
-    const readsIndex = args.includes('--cached') && (command === 'git' || ['tools/check-repo-limits.mjs', 'tools/check-documentation.mjs'].includes(args[0]));
+    const readsIndex = args.includes('--cached') && (command === 'git' || ['tools/check-repo-limits.mjs', 'tools/check-documentation.mjs', 'tools/check-orphan-tests.mjs'].includes(args[0]));
     if (readsIndex && process.env.GIT_INDEX_FILE) env.GIT_INDEX_FILE = process.env.GIT_INDEX_FILE;
     const result = run(command, args, { cwd, stdio: 'inherit', env });
     if (result.error) {
