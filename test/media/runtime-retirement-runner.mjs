@@ -60,12 +60,32 @@ test('plan read-only; stale revision, forged plan and missing cutover refuse pen
  const value=runtimeCatalogJsonFixture({kept:true});h.changeCatalog(value);
  await assert.rejects(markRuntimeObjectsPending(h.options),error('plan_changed'));assert.equal(h.audit.length,0);
 });
-test('fresh bulk inventory under scope/writer/object locks catches a late cross-scope decoded legacy reference',async()=>{
+test('fresh read-only inventory catches a late cross-scope decoded legacy reference before taking writer locks',async()=>{
  const h=await planned(),value=runtimeCatalogJsonFixture({clip:h.options.objects[0].pathname});
  h.source.catalogs=[{value,revision:runtimeCatalogRevision(value)}];h.calls.length=0;
  await assert.rejects(markRuntimeObjectsPending(h.options),error('active_consumer'));
- const writer=h.calls.findIndex(x=>x.includes('studio:layer-write-lock')),objects=h.calls.indexOf('object-locks'),scan=h.calls.indexOf('catalogs');
- assert.ok(writer>=0&&writer<objects&&objects<scan);assert.equal(h.calls.filter(x=>x==='packages').length,1);assert.equal(h.audit.length,0);
+ assert.ok(h.calls.includes('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'));
+ assert.ok(!h.calls.some(x=>x.includes('studio:layer-write-lock')));assert.equal(h.audit.length,0);
+});
+test('changed inspection versions are retried outside writer locks and sustained churn fails closed',async()=>{
+ for(const churn of [false,true]){
+  const h=await planned();let readOnly=false,scans=0,checks=0;
+  const query=h.client.query.bind(h.client);h.client.query=async(sql,args)=>{
+   if(sql.startsWith('BEGIN'))readOnly=sql.includes('READ ONLY');
+   if(sql.includes('runtime-retirement:catalogs ')){assert.equal(readOnly,true);scans++;}
+   if(sql.includes('runtime-retirement:consumer-versions')&&!readOnly){checks++;if(churn||checks===1)h.source.documents=[{value:{changed:checks}}];}
+   return query(sql,args);
+  };
+  if(churn){await assert.rejects(markRuntimeObjectsPending(h.options),error('consumers_changed'));assert.equal(h.audit.length,0);assert.equal(scans,3);}
+  else{await markRuntimeObjectsPending(h.options);assert.equal(h.audit.length,1);assert.equal(scans,2);}
+ }
+});
+test('missing, invalid or failed version checks never reach provider or CAS',async()=>{
+ for(const result of [{rows:[]},{rows:[{fingerprint:'bad'}]},null]){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const provider=providerFor(h),query=h.client.query.bind(h.client);
+  h.client.query=async(sql,args)=>{if(sql.includes('runtime-retirement:consumer-versions')){if(result===null)throw Error('SQL unavailable');return result;}return query(sql,args);};
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider}));assert.deepEqual(provider.calls,[]);assert.equal(h.audit.length,1);
+ }
 });
 test('each persisted owner class, frozen config and unknown speech coverage blocks deletion',async()=>{
  for(const source of ['documents','media','materials','journals']){
