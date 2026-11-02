@@ -18,7 +18,7 @@ export function catalogueEventId(event) {
 }
 
 // Stable line id: the same committed row (talkId, ver are kept on replay) gives the same id; it
-// does not change when the media for the line is re-planned (that is mediaRevision, see line-identity.mjs).
+// stays tied to the committed line when the presentation is delivered again.
 export const lineIdOf = (roomId, talkId, index, line) =>
   createHash('sha256').update(JSON.stringify([roomId, talkId, index, line])).digest('hex').slice(0, 32);
 

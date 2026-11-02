@@ -45,14 +45,9 @@ test('room document preserves login context and serves only explicit public asse
   assert.doesNotMatch(page.headers.get('content-security-policy'),/d-id|blob:/);
   assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
   assert.equal(page.headers.get('cache-control'),'private, no-store');
-  for(const asset of ['/roulette/app.mjs','/roulette/round-controller.mjs','/roulette/style.css','/roulette/scene.mjs','/roulette/media.mjs','/roulette/table-layout.mjs','/roulette/wheel.mjs','/roulette/wheel-motion.mjs','/roulette/assets/roulette-bord.png','/roulette-rules.mjs']) {
+  for(const asset of ['/roulette/app.mjs','/roulette/round-controller.mjs','/roulette/style.css','/roulette/scene.mjs','/roulette/media.mjs','/roulette/table-layout.mjs','/roulette/wheel.mjs','/roulette/wheel-motion.mjs','/roulette-rules.mjs']) {
     assert.equal(backendPlatformPath(asset),true);assert.equal((await get(asset)).status,200);
   }
-  const image=await get('/roulette/assets/roulette-bord.png');
-  assert.doesNotMatch(image.headers.get('content-security-policy'),/d-id\.com/);
-  assert.equal(image.headers.get('content-type'),'image/png');
-  assert.deepEqual([...new Uint8Array(await image.arrayBuffer()).slice(0,8)],[137,80,78,71,13,10,26,10]);
-  const head=await get('/roulette/assets/roulette-bord.png',{method:'HEAD'});assert.equal((await head.arrayBuffer()).byteLength,0);
   assert.equal((await get('/roulette/assets/private.png')).status,404);
   assert.equal(backendPlatformPath('/api/roulette/table'),true);assert.equal(backendPlatformPath('/roulette/app.mjs'),true);
   // /game?game=roulette sends the player to this document address; /roulette is only a public alias.
@@ -78,6 +73,7 @@ async function artworkFixture(t,{access='public',provider='ok',registered=true,b
   const storage={provider:'vercel-blob',pathname:`croupier/media/site/runtime/roulette/${id}/${sha256}.png`,sha256,size:bytes.length,contentType:'image/png'};
   const catalog=createEmptyRuntimeMediaCatalog();
   if(registered){
+    // Keep the existing catalogue provenance identity; it is not a filesystem fallback.
     catalog.layout.files.push({path:artworkLogical,legacyPath:'services/game/public/roulette/assets/roulette-bord.png',sha256,size:bytes.length,access});
     catalog.blobIndex.files.push({logicalPath:artworkLogical,sha256,size:bytes.length,access,storage});
   }
@@ -225,16 +221,18 @@ test('roulette validators precede valid and unsatisfiable ranges through the ver
   assert.equal(f.downloads,1,'conditional probes retain the verified byte cache');
 });
 
-test('roulette falls back to the exact Git PNG only for an absent registration',async t=>{
-  const f=await artworkFixture(t,{registered:false});
-  const response=await f.get();assert.equal(response.status,200);
-  const bytes=Buffer.from(await response.arrayBuffer());
-  assert.equal(bytes.length,2229281);assert.equal(digest(bytes),'dcf2fe0eb5332bce7d599f3e41bc210b14a3bc9605444acc41634a2c2e28976b');
-  const head=await f.get(artworkUrl,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
-  assert.equal(f.reads,2);assert.equal(f.downloads,0);
+test('absent roulette artwork registration fails closed for cached validators and ranges',async t=>{
+  const f=await artworkFixture(t,{registered:false}),etag=`"sha256-${digest(f.bytes)}"`;
+  for(const method of ['GET','HEAD'])for(const validator of [null,etag,'W/'+etag,'"old", '+etag,'*'])for(const range of [null,'bytes=2-8','bytes=9999-']){
+    const response=await f.get(artworkUrl,{method,headers:{...(validator?{'if-none-match':validator}:{}),...(range?{range}:{})}});
+    assert.equal(response.status,404);assert.equal(response.headers.get('cache-control'),'private, no-store');
+    assert.equal(response.headers.get('etag'),null);assert.equal(response.headers.get('content-range'),null);
+    assert.equal(await response.text(),'');
+  }
+  assert.equal(f.downloads,0);
 });
 
-test('roulette range retry cannot revive Git bytes after registration removal or access revocation',async t=>{
+test('roulette range retry fails closed after registration removal or access revocation',async t=>{
   for(const revoked of ['absent','private','source']){
     await t.test(revoked,async t=>{
       const f=await artworkFixture(t,{beforeRead:(catalog,count)=>{
@@ -270,7 +268,7 @@ test('roulette cancels the unused conditional probe before a 304 or range retry'
   }
 });
 
-test('private/source registrations and unavailable or corrupt roulette sources never revive Git bytes or cached validators',async t=>{
+test('private/source registrations and unavailable or corrupt roulette sources never serve artwork or revive cached validators',async t=>{
   for(const options of [{access:'private'},{access:'source'},{provider:'missing'},{provider:'unavailable'},{provider:'corrupt'},{provider:'catalog-unavailable'}]){
     await t.test(JSON.stringify(options),async t=>{
       const f=await artworkFixture(t,options);
