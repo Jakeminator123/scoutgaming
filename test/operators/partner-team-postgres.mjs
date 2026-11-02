@@ -120,7 +120,10 @@ export async function runPartnerTeamPostgresChecks({ operatorPool, authPool, res
     const wrapped = { query: (...args) => operatorPool.query(...args), async connect() {
       const client = await operatorPool.connect();
       return { release: () => client.release(), async query(sql, values) {
-        if (!intercepted && typeof sql === 'string' && sql.includes('operator-store:lock-operator')) {
+        // Revoke after session validation but before the first writer lock.
+        // Waiting for a second writer after taking the scope lock would deadlock
+        // the fixture rather than exercise the in-transaction reauthorization.
+        if (!intercepted && typeof sql === 'string' && sql.includes('studio:layer-scope-lock')) {
           intercepted = true;
           await store.upsertMembership({ actor: 'fixture-admin', operatorId: 'north', userId: '42', roleId: 'partner-viewer', status: 'active', expectedRevision: 1 });
         }
