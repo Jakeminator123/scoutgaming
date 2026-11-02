@@ -4,29 +4,35 @@
  "dealers": {
   "astrid2": {
    "namn": "Astrid",
-   "vila": { "fil": "/media/dealers/astrid2/roulette/vila.png", "hojd": 1080, "beskarTopp": 0, "skarm": [34, 202, 68],
-    "underlag": { "fil": "/media/dealers/astrid2/roulette/glapp_s3.png", "ruta": [764, 688, 1318, 880], "skarm": [34, 202, 68] } },
+   "vila": { "fil": "/media/dealers/astrid2/roulette/vila_s3.png", "hojd": 1080, "beskarTopp": 0, "skarm": [34, 202, 68] },
    "kast": ["/media/dealers/astrid2/roulette/kast/kast_v13_s13104.json", "/media/dealers/astrid2/roulette/kast/kast_v13_s13108.json", "/media/dealers/astrid2/roulette/kast/kast_v7_s7204.json"],
    "idle": {
     "mapp": "/media/dealers/astrid2/roulette/idle/",
     "skarm": [33, 201, 68],
     "klipp": [
-     "idle_blick_hjul_f73_s8402_gron.mp4",
-     "idle_blick_sida_f73_s8401_gron.mp4", "idle_blick_sida_f73_s8402_gron.mp4",
-     "idle_blinka_f73_s8401_gron.mp4", "idle_blinka_f73_s8402_gron.mp4",
-     "idle_djupt_andetag_f73_s8401_gron.mp4", "idle_djupt_andetag_f73_s8402_gron.mp4",
-     "idle_kavaj_f73_s8401_gron.mp4", "idle_kavaj_f73_s8402_gron.mp4",
-     "idle_le_valkommen_f73_s8401_gron.mp4", "idle_le_valkommen_f73_s8402_gron.mp4",
-     "idle_nick_f73_s8401_gron.mp4", "idle_nick_f73_s8402_gron.mp4",
-     "idle_orhange_f73_s8401_gron.mp4", "idle_orhange_f73_s8402_gron.mp4",
-     "idle_smickrad_f73_s8401_gron.mp4", "idle_smickrad_f73_s8402_gron.mp4"
-    ],
-    "uteslutna": {
-     "idle_f73_s7301_gron.mp4": "ett färgat hjul över det gröna mitt i klippet",
-     "idle_f73_s7302_gron.mp4": "ett färgat hjul över det gröna mitt i klippet",
-     "idle_andas_f73_s8402_gron.mp4": "en bit av axeln blir ett grönt hål i ruta 44–56",
-     "idle_andas_f73_s8401_gron.mp4": "vita streck vid axeln i ruta 48–56",
-     "idle_blick_hjul_f73_s8401_gron.mp4": "armen sticker ner i det gröna hjulet"
+     "idle_haret_f124_s31001_gron.mp4",
+     "idle_kavaj_f124_s31001_gron.mp4",
+     "idle_kollar_f107_s31002_gron.mp4",
+     "idle_lugn_f141_s33001_gron.mp4",
+     "idle_stol_f107_s31002_gron.mp4",
+     "idle_stol_f141_s35001_gron.mp4",
+     "idle_stol_f141_s36001_gron.mp4",
+     "idle_stol_f141_s36003_gron.mp4",
+     "idle_tillratta_f141_s36003_gron.mp4",
+     "idle_vantar_f141_s36003_gron.mp4",
+     "idle_vantar_f90_s31001_gron.mp4",
+     "idle_vantar_f90_s31002_gron.mp4"
+    ]
+   },
+   "reaktioner": {
+    "mapp": "/media/dealers/astrid2/roulette/reak/",
+    "skarm": [33, 201, 68],
+    "klipp": {
+     "arg": "reak_arg_f73_s31001_gron.mp4",
+     "fniss": "reak_fniss_f56_s31001_gron.mp4",
+     "lyssnar": "reak_lyssnar_f107_s31002_gron.mp4",
+     "skratt": "reak_skratt_f90_s31001_gron.mp4",
+     "smickrad": "reak_smickrad_f73_s31001_gron.mp4"
     }
    },
    "thumb": "/media/roulette/dealers/astrid2.jpg"

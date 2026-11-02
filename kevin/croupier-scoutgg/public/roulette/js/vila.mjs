@@ -1,15 +1,18 @@
-// Vilan mellan rundorna: idle-klipp i följd (gröna, pixellåsta, alla börjar och slutar i samma vilopose).
-// Mest andas/blinka, ibland en gest, aldrig samma klipp två gånger i rad. Klippen byts bara vid klippets slut (samma pose),
-// så det syns ingen skarv. koa(["le_valkommen", "nick"]) gör att ett av dem spelas härnäst (efter en vinst).
-// Finns inga klipp används stillbilden. I inspelningsläget styrs klippen av den egna klockan (ruta = tid · 24).
-//   klippnamn: idle_<handling>_f73_s84xx_gron.mp4 → handlingen styr vikten
+// Vilan mellan rundorna: idle-klipp i följd (gröna, pixellåsta, alla börjar och slutar i samma vilopose, startbilden s3).
+// Emil 2 nov: tolv klipp på 3,75–5,9 s, flödet domineras av klipp där hon nästan inget gör (väntar, lugn), sedan små
+// stolsvridningar, ibland en gest (håret, kavajen, kollar runt, sätter sig tillrätta). Aldrig samma klipp två gånger i rad.
+// Klippen byts bara vid klippets slut (samma pose), så det syns ingen skarv. koa(["vantar"]) gör att ett av dem spelas härnäst.
+// Reaktionerna (skratt, fniss, smickrad, arg, lyssnar) spelas aldrig av sig själva: reagera("skratt") spelar den som nästa
+// klipp, när det pågående slutar (samma pose). Finns inga klipp används stillbilden. I inspelningsläget styrs klippen av
+// den egna klockan (ruta = tid · 24).
+//   klippnamn: idle_<handling>_f<rutor>_s<seed>_gron.mp4 / reak_<namn>_f<rutor>_s<seed>_gron.mp4 → handlingen styr vikten
 import { videoKalla } from "./dealer.mjs";
 
-const VIKT = { andas: 6, blinka: 5, djupt_andetag: 3 };   // övriga handlingar (gester) väger 1
-const LUGN = new Set(["andas", "blinka", "djupt_andetag"]);   // kan brytas för kastet (posen ändras knappt)
-export const handling = (fil) => (/idle_(.+?)_f\d+/.exec(fil) ?? [, "andas"])[1];
+const VIKT = { vantar: 5, lugn: 5, stol: 3 };              // övriga handlingar (gester) väger 1
+const LUGN = new Set(["vantar", "lugn"]);                   // kan brytas för kastet (posen ändras knappt)
+export const handling = (fil) => (/(?:idle|reak)_(.+?)_f\d+/.exec(fil) ?? [, "vantar"])[1];
 
-export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump = Math.random, skarm = [33, 201, 68] }) {
+export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump = Math.random, skarm = [33, 201, 68], reaktioner = {} }) {
   const fps = 24;
   let cur = null, nasta = null, ko = null, start = 0, senaste = null;
   const ladda = (fil) => {
@@ -24,7 +27,9 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
   };
   const slapp = (k) => { if (!k) return; k.slappt = true; k.video.pause(); k.video.removeAttribute("src"); k.video.load(); k.tex.dispose(); };
   let bara = null;                                       // t.ex. bara lugna klipp medan rundan pågår
+  let reak = null;                                       // en begärd reaktion (fil), spelas härnäst utom under rundan
   function valj() {
+    if (reak && !bara) { const f = reak; reak = null; return f; }
     let kand = filer.filter((f) => f !== senaste && (!bara || bara.includes(handling(f))));
     if (ko) { const k = kand.filter((f) => ko.includes(handling(f))); ko = null; if (k.length) kand = k; }
     if (!kand.length) kand = filer;
@@ -36,7 +41,8 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
   const forbered = () => { slapp(nasta); senaste = valj(); nasta = ladda(senaste); };
   // spelar klippet? Webbläsaren kan avvisa eller stoppa play() (sparläge, avkodaren, en annan flik); då försöker vi igen
   let forsokt = 0;
-  const spela = (k) => k.video.play().catch((e) => console.error("idle-klippet startar inte:", k.fil, e.name, e.message));
+  // AbortError = vår egen paus (kastet) avbröt play() innan klippet startat: inget fel
+  const spela = (k) => k.video.play().catch((e) => { if (e.name !== "AbortError") console.error("idle-klippet startar inte:", k.fil, e.name, e.message); });
   const vakta = (nu) => {
     if (inspelning || !cur || cur.video.ended || nu - forsokt < 700) return;
     if (cur.video.paused) { forsokt = nu; spela(cur); }
@@ -84,6 +90,13 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     kvarMs(nu) { return cur ? (inspelning ? start + cur.rutor * 1000 / fps - nu : (cur.video.duration - cur.video.currentTime) * 1000) : 0; },
     kanBrytas() { return !cur || LUGN.has(cur.handling); },
     koa(h) { ko = h; if (nasta && !h.includes(nasta.handling)) forbered(); },
+    // reaktionen som nästa klipp (när det pågående slutar); false om den inte finns eller rundan pågår
+    reagera(namn) {
+      const f = reaktioner[namn]; if (!f || bara) return false;
+      reak = f; if (nasta?.fil !== f) forbered();
+      return true;
+    },
+    get reaktioner() { return Object.keys(reaktioner); },
     // under rundan (kastet till vinsten) bara andas och blinka, så att hon inte ler eller nickar före resultatet
     lugn(pa) { bara = pa ? [...LUGN] : null; if (pa && nasta && !LUGN.has(nasta.handling)) forbered(); },
     pausa() { this.pausad = true; cur?.video.pause(); this.koa([...LUGN]); },

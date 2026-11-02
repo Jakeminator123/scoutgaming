@@ -84,12 +84,19 @@ const kastCfgs = await Promise.all(KASTFILER.map(async (fil) => {
 console.log("kastklipp:", kastCfgs.map((c) => c.namn).join(", "), "format:", FORMAT);
 const IDLE = BORD.dealer.idle, idleBas = new URL(IDLE.mapp, location.href);
 const idleFiler = Q.has("stilla") ? [] : IDLE.klipp.filter((f) => !Object.hasOwn(IDLE.uteslutna ?? {}, f));   // ?stilla=1: bara startbilden (studions förhandsbilder)
+// reaktionerna (Emil 2 nov): namn -> klippets adress; de spelas bara när spelet ber om en (vila.reagera), aldrig som idle
+const REAK = BORD.dealer.reaktioner;
+const reakFiler = REAK && !Q.has("stilla") ? Object.fromEntries(Object.entries(REAK.klipp).map(([n, f]) => [n, new URL(f, new URL(REAK.mapp, location.href)).href])) : {};
+const orig = (f) => new URL(f, idleBas).href;                          // idle: filnamn i idle-mappen; reaktion: hel adress
+let formatOk = true;                                                   // falskt när besökets format inte avkodas (kastklippen visar det)
+const klippAdress = (f) => (formatOk ? formatAdress(orig(f), FORMAT) : orig(f));
 const klippUrl = {};
 const klippen = (async () => {                                         // parallellt med hjulets texturer
-  const lista = [...kastCfgs.map((c) => [c.url, formatAdress(c.url, FORMAT)]), ...idleFiler.map((f) => [f, new URL(f, idleBas).href])];
+  // [nyckel, formatets adress, originalet]: kast- och idle-klippen i besökets format (js/format.mjs), annars originalet
+  const lista = [...kastCfgs.map((c) => [c.url, formatAdress(c.url, FORMAT), c.url]), ...idleFiler.map((f) => [f, klippAdress(f), orig(f)])];
   let klara = 0;
-  await Promise.all(lista.map(async ([f, url]) => {
-    klippUrl[f] = await hamta(url).catch(() => (url !== f ? hamta(f) : Promise.reject())).catch(() => f);   // formatet saknas: originalet
+  await Promise.all(lista.map(async ([f, url, o]) => {
+    klippUrl[f] = await hamta(url).catch(() => (url !== o ? hamta(o) : Promise.reject())).catch(() => o);   // formatet saknas: originalet
     steg("klipp", ++klara / lista.length);
   }));
 })();
@@ -106,7 +113,7 @@ const dealer = skapaDealer(H, BORD.room.grad, BORD.dealer.vila.underlag);
 const kastKallor = await Promise.all(kastCfgs.map(async (c) => {
   const opt = { hojd: c.hojd, beskarTopp: c.beskarTopp, skarm: c.skarm };
   let k = videoKalla(H, klippUrl[c.url], opt);
-  try { await k.klar; } catch { formatFel(); console.warn("kastklippet avkodas inte i", FORMAT, "– originalet:", c.klipp); k = videoKalla(H, c.url, opt); }
+  try { await k.klar; } catch { formatFel(); formatOk = false; console.warn("kastklippet avkodas inte i", FORMAT, "– originalet:", c.klipp); k = videoKalla(H, c.url, opt); }
   k.utanUnderlag = true;                                               // kastklippen bär själva kroppen i glappet vid hjulets bakkant
   return k;
 }));
@@ -125,11 +132,15 @@ valjKast(0);
 // vilan: dealerns idle-klipp i följd, annars stillbilden
 const stillbild = bildKalla(H, new URL(BORD.dealer.vila.fil, location.href).href, BORD.dealer.vila);
 const slump = Q.has("seed") ? (() => { let a = +Q.get("seed") * 7919 >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })() : Math.random;
-const vila = skapaVila(H, { filer: idleFiler, bas: idleBas, adress: (f) => klippUrl[f], stillbild, inspelning: INSPELNING, slump, skarm: IDLE.skarm });
+// avkodas inte formatet spelas idle-klippen ur originalen (de förladdade är i formatet)
+const vila = skapaVila(H, { filer: idleFiler, bas: idleBas, adress: (f) => (formatOk && klippUrl[f]) || klippAdress(f), stillbild, inspelning: INSPELNING, slump,
+  skarm: IDLE.skarm, reaktioner: reakFiler });
 await Promise.all([...kastKallor.map((k) => k.klar), stillbild.klar]);
 if (vila.finns) await vila.borja(klocka());
 dealer.visa(vila.kalla);
-console.log("idle-klipp:", idleFiler.length);
+console.log("idle-klipp:", idleFiler.length, "reaktioner:", Object.keys(reakFiler).join(", ") || "-");
+// reaktionerna hämtas i bakgrunden när spelet är igång (de behövs inte för första rundan)
+for (const f of Object.values(reakFiler)) hamta(klippAdress(f)).then((b) => { klippUrl[f] = b; }, () => {});
 addEventListener("pointerdown", () => vila.vacka(), { capture: true });
 if (LOGGA) setInterval(() => { try { logga("status", { vila: vila.status(), visar: dealer.a?.typ ?? null, runda: R ? { t: Math.round(R.t), t0: R.t0 !== null } : null,
   kast: { t: +kast.video.currentTime.toFixed(2), paus: kast.video.paused, rs: kast.video.readyState, fel: kast.video.error?.code ?? null }, dold: document.hidden }); } catch {} }, 5000);
@@ -292,7 +303,7 @@ async function starta(insatser) {
   console.log("kastklipp", kastCfg.namn);
   R = { mal: runda.mal, plan, insatser, T: tider(plan), gjort: new Set(), t0: null, t: 0, studsar: studsar(plan), ljudT: -1 };
   ljud.spela("stopp");
-  // Astrid avslutar en pågående gest (klippet slutar i vilan) innan hon kastar; andas/blinka bryts med en kort övertoning
+  // Astrid avslutar en pågående gest (klippet slutar i vilan) innan hon kastar; väntar/lugn bryts med en kort övertoning
   const nu = klocka();
   R.lugn = vila.kanBrytas();
   R.startVid = R.lugn ? nu : nu + Math.max(0, vila.kvarMs(nu) - 20);
@@ -335,7 +346,7 @@ function handelser(t) {
   en("klonk", R.plan.info.vilaMs, () => ljud.spela("klonk"));
   en("vinst", T.tVinst, () => {
     const r = ui.vinst(R.mal); console.log("avräkning", r); vila.lugn(false);
-    if (r.vinst > 0) { vila.koa(["le_valkommen", "nick"]); ljud.spela("vinst"); }
+    if (r.vinst > 0) ljud.spela("vinst");                               // reaktion på vinsten: vila.reagera(...) när Emil valt vilken
   });
   en("klar", T.tKlar, () => {
     ui.klar();
