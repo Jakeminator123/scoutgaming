@@ -71,6 +71,9 @@ test('server-rendered landing exposes lobby actions without decorative playback'
   for (const [,attrs] of entries) assert.match(attrs, /href="\/lobby"/);
   assert.doesNotMatch(html, /href="\/play"/);
   assert.doesNotMatch(html, /<video\b|<canvas\b/);
+  assert.match(html, /Hitta ditt bord/);
+  assert.match(html, /Blackjack &amp; roulette/);
+  assert.doesNotMatch(html, /Sätt på ljudet|Spela videon igen/);
 });
 
 test('late hydration requires actual visibility before creating decorative playback', () => {
@@ -126,30 +129,74 @@ test('history pagehide stops playback and pageshow rechecks current media before
 });
 
 
-test('hydrated landing actions enter the public lobby', { skip: !process.env.CROUPIER_BROWSER_FIXTURE_MODULE }, async () => {
+test('hydrated landing keeps casino navigation, fantasy playback and still mobile/reduced-motion modes', { skip: !process.env.CROUPIER_BROWSER_FIXTURE_MODULE }, async () => {
   const { build } = createRequire(new URL('../../studio/package.json', import.meta.url))('esbuild');
   const { outputFiles } = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
-    import {createRoot} from 'react-dom/client';import Home from './app/page';
-    createRoot(document.getElementById('root')).render(<Home/>);
+    import {createRoot} from 'react-dom/client';import {useEffect} from 'react';import Home from './app/page';
+    function Fixture(){useEffect(()=>{document.documentElement.dataset.fixtureReady='true'},[]);return <Home/>}
+    createRoot(document.getElementById('root')).render(<Fixture/>);
   ` }, bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
     alias: { '@': root }, define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' }, logLevel: 'silent' });
   const { chromium } = await import(pathToFileURL(process.env.CROUPIER_BROWSER_FIXTURE_MODULE).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1080 }, reducedMotion: 'no-preference' }), errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: outputFiles[0].text });
-      if (url.pathname !== '/') return route.fulfill({ status: 404, body: '' });
-      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/fixture.js"></script>' });
-    });
-    await page.goto('https://landing.fixture.invalid/');
-    // Wait for the animated CTA itself, rather than another decoration's video.
-    const animatedActions = page.locator('a').filter({ has: page.locator('video') });
-    await animatedActions.first().waitFor({ state: 'attached', timeout: 10000 });
-    for (const action of await animatedActions.all()) assert.equal(await action.getAttribute('href'), '/lobby');
-    assert.deepEqual(errors, []);
-    assert.equal(await page.locator('a[href="/play"]').count(), 0);
+    for (const profile of [
+      { viewport: { width: 1440, height: 1080 }, reducedMotion: 'no-preference', desktop: true },
+      { viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference', hasTouch: true, desktop: false },
+      { viewport: { width: 1440, height: 1080 }, reducedMotion: 'reduce', desktop: false },
+    ]) {
+      const { desktop, ...options } = profile;
+      const page = await browser.newPage(options), errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      // Exercise playback ownership and controls without fetching or decoding a marketing film.
+      await page.addInitScript(() => {
+        HTMLMediaElement.prototype.play = function () { this.dataset.playing = 'true'; return Promise.resolve(); };
+        HTMLMediaElement.prototype.pause = function () { this.dataset.playing = 'false'; };
+      });
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: outputFiles[0].text });
+        if (url.pathname === '/lobby') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><h1>Välj spelbolag</h1>' });
+        if (url.pathname !== '/') return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/fixture.js"></script>' });
+      });
+      if (desktop) await page.clock.install();
+      await page.goto('https://landing.fixture.invalid/');
+      await page.locator('html[data-fixture-ready="true"]').waitFor();
+      await page.locator(`[data-landing-motion="${desktop ? 'desktop' : 'static'}"]`).waitFor();
+      const casino = page.getByRole('link', { name: 'Välj bolag, spelrum och dealer', exact: true });
+      assert.equal(await casino.getAttribute('href'), '/lobby');
+      assert.match(await casino.innerText(), /Hitta ditt bord/);
+      assert.equal(await page.getByRole('button', { name: 'Sätt på ljudet i videon' }).count(), 0);
+      if (desktop) {
+        await page.clock.fastForward(12001);
+        const fantasy = page.getByRole('link', { name: 'Besök Scout Gaming Group', exact: true });
+        await fantasy.waitFor();
+        assert.equal(await fantasy.getAttribute('href'), 'https://scoutgaminggroup.com/');
+        const film = page.locator('video[src="/videos/fantasy-card.mp4"]');
+        assert.equal(await film.getAttribute('src'), '/videos/fantasy-card.mp4');
+        assert.equal(await film.getAttribute('data-playing'), 'true');
+        await page.getByRole('button', { name: 'Sätt på ljudet i videon' }).click();
+        assert.equal(await film.evaluate(video => video.muted), false);
+        await film.dispatchEvent('ended');
+        await page.getByRole('button', { name: 'Spela videon igen' }).click();
+        assert.equal(await film.getAttribute('data-playing'), 'true');
+        await film.dispatchEvent('ended');
+        await page.mouse.move(0, 0);
+        await page.locator('h1').click(); // Release keyboard focus so the card may turn automatically.
+        await page.clock.runFor(4100);
+        await casino.waitFor();
+        assert.equal(await film.getAttribute('data-playing'), 'false');
+        assert.equal(await page.getByRole('button', { name: 'Stäng av ljudet i videon' }).count(), 0);
+      } else {
+        assert.equal(await page.locator('video, canvas').count(), 0);
+      }
+      await casino.click();
+      await page.waitForURL('**/lobby');
+      await page.getByRole('heading', { name: 'Välj spelbolag' }).waitFor();
+      assert.equal(await page.getByRole('heading', { name: 'Välj spelbolag' }).count(), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
   } finally { await browser.close(); }
 });

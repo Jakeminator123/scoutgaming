@@ -194,13 +194,14 @@ test('a teaser cannot become a choice or launch link in a room that does not pub
   }
 });
 
-test('registered Dragan shows the Dragge portrait under the published ID, by exact ID only', () => {
+test('retired artwork adds no teaser or portrait while publication remains authoritative', () => {
   const catalog = parseLobbyCatalog(payload([publication('alpha', 'dragan', 'Dragan')]));
   const chosen = lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'dragan' });
-  assert.equal(portraitFor(chosen.dealer).id, 'dragge');
+  assert.equal(portraitFor(chosen.dealer), undefined);
   assert.equal(playUrlFor(chosen), '/game?game=blackjack&operator=alpha&table=shared-table&dealer=dragan');
   assert.deepEqual(dealerCards(chosen.availableDealers).map(row => [row.id, row.available]),
     [['dragan', true], ['marten', false], ['anna', false], ['paow', false]], 'no second, locked Dragge card');
+  assert.equal(portraitFor({ id: 'dragge', name: 'Dragge' }), undefined);
   assert.equal(portraitFor({ id: 'dragan-2', name: 'Dragan' }), undefined);
   assert.equal(portraitFor({ id: 'nora', name: 'Dragge' }), undefined);
   assert.equal(lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'dragge' }).dealer, null);
@@ -231,7 +232,8 @@ test('registered choices come first in publication order, then only the unpublis
   assert.equal(portraitFor(cards[0]), undefined);
   assert.equal(portraitFor(cards[1]).id, 'anna');
   assert.equal(portraitFor(cards[2]).id, 'paow');
-  assert.equal(portraitFor(cards[3]), portraitFor(cards[4]), 'both registered Dragge IDs keep their own card');
+  assert.equal(portraitFor(cards[3]), undefined, 'a registered identity without artwork keeps the generic presentation');
+  assert.equal(portraitFor(cards[4]), undefined);
   assert.equal(new Set(cards.map(row => row.id)).size, cards.length);
 });
 

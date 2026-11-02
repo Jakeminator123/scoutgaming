@@ -22,8 +22,8 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 
 | Yta | Konsument och bindning |
 | --- | --- |
-| Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) och [intro](../../apps/web/components/intro/curtain-intro.tsx) använder uttryckligt valda marknadsföringstillgångar. Astrids kvarvarande film/poster hör till det separata avvecklingsarbetet; de är inte en spelprofil. |
-| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer stillbild och kort profilfilm. Alias som `dragan`/`dragge` och PAOW-varianternas gemensamma artwork ändrar inte det publicerade rummets dealer-ID. |
+| Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
+| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer tillgänglig stillbild och kort profilfilm; annars visas generisk presentation. PAOW-varianternas gemensamma artwork ändrar inte det publicerade rummets dealer-ID. |
 | Admin: porträtt | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar dekorativt porträtt eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
 | Admin: scen och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
 | Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder rummets frysta filmprofil/paket, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
