@@ -37,6 +37,7 @@ mediematerial och den aktiva `dealerVersionPath`-adaptern behålls.
   eller begärd visuell kontroll. Upprepade spelningar behövs när beteendet
   beror på upprepning. Filhash och provresultat godkänner inte läppsynk eller kortkontakt.
 
-Kvarvarande audit av `runtime/hands` och äldre byggare följs i den befintliga
-[molnplanen](../../docs/operations/CLOUD-DELIVERY.md), punkt SL-10. Verktygens existens
-betyder inte att den punkten är klar.
+Kvarvarande audit av `runtime/hands` och äldre byggare följs i
+[körplanens återstående områden](../../docs/plans/organisation/KORPLAN-v2.md#återstående-områden-och-tydliga-gränser)
+och [aktuellt restarbete](../../docs/NEXT-AGENT.md#verkligt-restarbete).
+Verktygens existens betyder inte att granskningen är klar.
