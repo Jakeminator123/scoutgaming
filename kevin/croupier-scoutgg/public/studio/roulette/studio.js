@@ -22,15 +22,18 @@ function chipEl(v) {
 const opt = (k, val, inner, cls) => `<button class="opt ${cls}" type="button" role="radio" data-k="${k}" data-val="${val}" aria-checked="false">${inner}</button>`;
 
 // ---------- valen ur katalogen ----------
-$("#dealerGrid").innerHTML = Object.entries(K.dealers).map(([id, d]) => opt("dealer", id, `<img src="${d.thumb}" alt=""><div class="meta"><strong>${d.namn}</strong><span>AI dealer · Roulette</span></div>`, "dealer-opt")).join("");
-$("#wheelGrid").innerHTML = Object.entries(K.wheels).map(([id, w]) => opt("wheel", id, `<img src="${w.thumb}" alt=""><span>${w.namn}<small>${w.beskrivning}</small></span>`, "room-opt")).join("");
-$("#roomGrid").innerHTML = Object.entries(K.rooms).map(([id, r]) => opt("room", id, `<img src="${r.thumb}" alt=""><span>${r.namn}</span>`, "room-opt")).join("");
+// bildernas version: media sparas ett dygn i webbläsaren, så en ny bild under samma namn behöver ny adress
+// (Emil 2 nov: förhandsbilderna med nya startbilden s3 syntes inte för den som öppnat studion förut)
+const V = "?v=s3";
+$("#dealerGrid").innerHTML = Object.entries(K.dealers).map(([id, d]) => opt("dealer", id, `<img src="${d.thumb}${V}" alt=""><div class="meta"><strong>${d.namn}</strong><span>AI dealer · Roulette</span></div>`, "dealer-opt")).join("");
+$("#wheelGrid").innerHTML = Object.entries(K.wheels).map(([id, w]) => opt("wheel", id, `<img src="${w.thumb}${V}" alt=""><span>${w.namn}<small>${w.beskrivning}</small></span>`, "room-opt")).join("");
+$("#roomGrid").innerHTML = Object.entries(K.rooms).map(([id, r]) => opt("room", id, `<img src="${r.thumb}${V}" alt=""><span>${r.namn}</span>`, "room-opt")).join("");
 $("#limitList").innerHTML = Object.entries(LIMITS).map(([id, L]) => opt("limit", id, `<span class="lt">${L.namn}<span class="tag">${id === "rl-high" ? "VIP" : "Standard"}</span></span>
   <span class="range">${range(L)}</span><span class="ld">Per bet · max ${sek(L.maxTotal)} per round · balance ${sek(L.balance)}</span><span class="mini" data-chips="${id}"></span>`, "limit-opt")).join("");
 $$("[data-chips]").forEach((m) => LIMITS[m.dataset.chips].chips.forEach((v) => m.append(chipEl(v))));
 
 // ---------- förhandsvisningen: spelets egen bild för valt hjul och rum (verktyg/miniatyrer.mjs), byts med en övertoning ----------
-const forhand = (w, r) => `/media/roulette/preview/${w}_${r}.jpg`;
+const forhand = (w, r) => `/media/roulette/preview/${w}_${r}.jpg${V}`;
 function swapImg(img, src) {
   if (img.getAttribute("src") === src) return;
   if (!img.getAttribute("src")) { img.src = src; return; }
@@ -78,7 +81,7 @@ $("#createBtn").onclick = async () => {
     t = await r.json(); if (r.status === 401) { L.classList.remove("on"); return go("login"); } if (!r.ok) return fel(t.error || "Could not create the table");
   } catch { return fel("Could not reach the server"); }
   st.slug = t.slug; save(); sp[0].classList.add("done");
-  await loaded(K.dealers[st.dealer].thumb); sp[1].classList.add("done");
+  await loaded(K.dealers[st.dealer].thumb + V); sp[1].classList.add("done");
   await loaded(K.rooms[st.room].s1); sp[2].classList.add("done");
   setTimeout(() => { render(); go("ready"); L.classList.remove("on"); }, 350);
 };
