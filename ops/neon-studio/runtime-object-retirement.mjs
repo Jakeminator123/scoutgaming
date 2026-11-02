@@ -9,6 +9,7 @@ import {readPackagePresentation,decodePresentationPackage,PRESENTATION_PACKAGE_K
 import {readOperatorLifecycle} from '../../packages/operators/server/operator-lifecycle.mjs';
 import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
 import {loadRuntimeSpeechInputs,inspectRuntimeSpeechInputs,lockRuntimeSpeechEnvironments} from './runtime-speech-provenance.mjs';
+import {runtimeRetirementSnapshot} from './runtime-object-retirement-snapshot.mjs';
 
 const hash=value=>createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
@@ -226,6 +227,26 @@ async function current(client,prepared,schema){
  const rows=(await client.query('/* runtime-retirement:catalog */ SELECT revision,value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[prepared.scope.environment,prepared.scope.workspaceId])).rows;
  if(rows?.length!==1)fail('catalog_required');return {target,catalog:validateRuntimeCatalogRecord(rows[0])};
 }
+// Inspect one consistent committed snapshot without excluding runtime readers.
+// Reacquire the existing writer/object/speech fences, then accept that inspection
+// only if every inspected input still has exactly the same version. A writer
+// that won the race is observed on a NEW snapshot; no scan runs under these locks.
+// Reuse the operation connection (including max=1 pools), never a second backend.
+async function withInspectedConsumers(options,schema,speechInputs,work){
+ for(let attempt=0;attempt<3;attempt++){
+  const inspected=await transaction(options,false,async client=>{
+   const state=await current(client,options.prepared,schema);
+   const proof=await inspectRuntimeObjectConsumers(client,options.prepared.candidates,speechInputs);
+   return {...state,proof,fingerprint:await runtimeRetirementSnapshot(client,schema)};
+  });
+  const result=await transaction(options,true,async client=>{
+   if(inspected.fingerprint!==await runtimeRetirementSnapshot(client,schema))return {retry:true};
+   return {value:await work(client,inspected)};
+  });
+  if(!result.retry)return result.value;
+ }
+ fail('consumers_changed');
+}
 function preparedFor(options){
  // Re-derive from the caller's preimage rather than trusting a serialized plan.
  return prepareRuntimeObjectRetirement(options);
@@ -284,14 +305,13 @@ export async function planRuntimeObjectRetirement(options={}){
  });
 }
 /** Explicit proposal only: keep the entire original unfinished batch fenced while
- * reassessing every consumer and bound input under the same writer locks. The
+ * reassessing every consumer and validating its snapshot under writer locks. The
  * proposal needs its own cutover receipt and CAS before resume can use it. */
 export async function replanPendingRuntimeObjectRetirement(options={}){
  const prepared=preparedFor(options),previous=checkedPlan(options,prepared),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
- return withOperationLocks(options,prepared,locked=>transaction(locked,true,async client=>{
-  const {target,catalog}=await current(client,prepared,schema);if(!same(target,previous.target))fail('target_changed');
+ return withOperationLocks(options,prepared,locked=>withInspectedConsumers(locked,schema,speechInputs,async(client,{target,catalog,proof})=>{
+  if(!same(target,previous.target))fail('target_changed');
   pendingBatch(catalog,previous);
-  const proof=await inspectRuntimeObjectConsumers(client,prepared.candidates,speechInputs);
   return {plan:planFor(prepared,target,catalog,proof.speech,previous.planHash),proof};
  }));
 }
@@ -300,9 +320,8 @@ export async function markRuntimeObjectsPending(options={}){
  const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
  return withOperationLocks(options,prepared,async locked=>{
  await cutover(locked,plan,plan.previousPlanHash?'replan':'pending');
- return transaction(locked,true,async client=>{
-  const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
-  const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+ return withInspectedConsumers(locked,schema,speechInputs,async(client,{target,catalog,proof})=>{
+  if(!same(target,plan.target))fail('target_changed');
   if(!same(proof.speech,plan.speech))fail('plan_changed');
   if(plan.previousPlanHash){
    const existing=catalog.value.runtimeObjectRetirements??[];
@@ -333,18 +352,17 @@ export async function resumeRuntimeObjectRetirement(options={}){
  const speechInputs=await loadRuntimeSpeechInputs(options);
  return withOperationLocks(options,prepared,async locked=>{
  await cutover(locked,plan,'resume');
- const read=()=>transaction(locked,true,async client=>{
-  const state=await current(client,prepared,schema);if(!same(state.target,plan.target))fail('target_changed');
-  const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+ const read=()=>withInspectedConsumers(locked,schema,speechInputs,async(client,{target,catalog,proof})=>{
+  if(!same(target,plan.target))fail('target_changed');
   if(!same(proof.speech,plan.speech))fail('plan_changed');
-  return selectedEntries(state.catalog,plan);
+  return selectedEntries(catalog,plan);
  });
  // Committed pending is read in a fresh transaction before any provider I/O.
- await read();let completed=0;
+ let completed=0;
  for(const candidate of prepared.candidates){
   await cutover(locked,plan,'provider');
-  if(await provider.verifyStore({signal:locked.signal})!==plan.storeId)fail('store_changed');
   const entry=(await read()).find(item=>item.object.pathname===candidate.object.pathname);
+  if(await provider.verifyStore({signal:locked.signal})!==plan.storeId)fail('store_changed');
   const object=freeze(structuredClone(entry.object)),head=await provider.head(object,{signal:locked.signal});
   checkAbort(locked.signal);
   if(head!==null&&!same(head,object))fail('provider_identity_changed');
@@ -355,9 +373,8 @@ export async function resumeRuntimeObjectRetirement(options={}){
   checkAbort(locked.signal);
   if(await provider.head(object,{signal:locked.signal})!==null)fail('provider_not_absent');
   await cutover(locked,plan,'complete');
-  await transaction(locked,true,async client=>{
-   const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
-   const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+  await withInspectedConsumers(locked,schema,speechInputs,async(client,{target,catalog,proof})=>{
+   if(!same(target,plan.target))fail('target_changed');
    if(!same(proof.speech,plan.speech))fail('plan_changed');
    const selected=selectedEntries(catalog,plan).find(item=>item.object.pathname===object.pathname);
    if(selected.state==='deleted')return;

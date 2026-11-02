@@ -1,5 +1,6 @@
 import {retiredObject} from './runtime-object-retirement.mjs';
 import {EventEmitter} from 'node:events';
+import {createHash} from 'node:crypto';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {loadStudioMigrations} from '../../ops/neon-studio/migrations.mjs';
 
@@ -35,6 +36,7 @@ export async function retirementHarness(inputOptions){
   if(name==='ledger')return {rows:applied.map(row=>({version:row.version,checksum:row.checksum,structure_checksum:row.structureChecksum}))};
   if(name==='catalog')return {rows:[structuredClone(catalog)]};
   if(name==='catalogs')return {rows:[structuredClone(catalog),...(source.catalogs??[])]};
+  if(name==='consumer-versions')return {rows:[{fingerprint:createHash('sha256').update(JSON.stringify({catalog,source})).digest('hex')}]};
   if(name==='material-schema')return {rows:source.materialSchemaRows??[{installed:true,materials:true,policies:true,attempts:true}]};
   if(name==='speech-coverage')return {rows:[source.coverage??{open_session:false,live_lease:false,unresolved_fullfile:false}]};
   if(name==='cas'){

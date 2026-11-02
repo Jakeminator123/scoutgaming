@@ -14,7 +14,6 @@ test('closed bank bytes and pinned profile bind inputs without interpreting rese
  assert.deepEqual(snapshot.bound.binding,f.bound.binding);assert.equal(snapshot.records.length,1);assert.equal(f.reads.length,2);
  await markRuntimeObjectsPending(h.options);assert.equal(f.reads.length,4);
  assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');
- const objects=h.calls.indexOf('object-locks'),speech=h.calls.indexOf('speech-lock'),scan=h.calls.lastIndexOf('speech-sessions');assert.ok(objects<speech&&speech<scan);
  f.session.lease_fence++;await assert.rejects(markRuntimeObjectsPending(h.options),changed);
 });
 test('boolean or serialized proof cannot substitute for measured bank bytes',async()=>{
@@ -81,7 +80,6 @@ test('explicit replan after recovery or terminal change keeps tombstones and req
   h.calls.length=0;const {plan,proof}=await replanPendingRuntimeObjectRetirement(h.options);
   assert.equal(proof.complete,true);assert.equal(plan.previousPlanHash,oldPlan.planHash);assert.notEqual(plan.planHash,oldPlan.planHash);
   assert.equal(plan.speech.sessions[0].session.lease_fence,f.session.lease_fence);assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
-  assert.ok(h.calls.indexOf('object-locks')<h.calls.indexOf('speech-lock'));assert.ok(h.calls.indexOf('speech-lock')<h.calls.indexOf('speech-sessions'));
   h.options.expectedPlan=plan;
   await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider}),{code:'studio_runtime_retirement_pending_mismatch'});assert.equal(providerCalls,0);
   await assert.rejects(markRuntimeObjectsPending({...h.options,assertCutover:async()=>({...oldPlan,receiptHash:'f'.repeat(64)})}),{code:'studio_runtime_retirement_cutover_required'});
@@ -156,5 +154,7 @@ test('SQL joins, pinned profile, plan/pending/resume and fence drift on PGlite (
  const [{createPglitePool},{planStudioMigrations,applyStudioMigrations},{runRuntimeSpeechProvenanceSqlChecks}]=await Promise.all([
   import('../fixtures/pglite-pool.mjs'),import('../../ops/neon-studio/migrations.mjs'),import('../fixtures/runtime-speech-provenance-sql-checks.mjs')]);
  const pool=await createPglitePool();t.after(()=>pool.end());await applyStudioMigrations({pool,expectedTarget:(await planStudioMigrations({pool})).target,confirm:true});
+ const {runRuntimeRetirementSnapshotSqlChecks}=await import('../fixtures/runtime-retirement-lock-sql-checks.mjs');
+ await runRuntimeRetirementSnapshotSqlChecks({pool});
  await runRuntimeSpeechProvenanceSqlChecks({pool,concurrency:false});
 });

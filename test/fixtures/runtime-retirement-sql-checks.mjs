@@ -8,6 +8,7 @@ import {createEmptyProject,addDealer} from '../../packages/presentation/contract
 import {lockLayerAssetScope,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 import {runRuntimeSpeechProvenanceSqlChecks} from './runtime-speech-provenance-sql-checks.mjs';
 import {StudioStorageError} from '../../packages/studio-registry/server/storage-contract.mjs';
+import {runRuntimeRetirementLockSqlChecks,runRuntimeRetirementSnapshotSqlChecks} from './runtime-retirement-lock-sql-checks.mjs';
 
 async function checkOperationLockBatch({pool,options}){
  const batch={...options,...runtimeRetirementInput({twoObjects:true}),scope:options.scope};
@@ -116,6 +117,7 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   const pending=(await pool.query('SELECT value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[scope.environment,scope.workspaceId])).rows[0].value.runtimeObjectRetirements[0];assert.equal(pending.state,'pending');
   assert.equal((await resumeRuntimeObjectRetirement({...options,provider})).completed,1);assert.equal(deletes,1);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM croupier_studio.audit_events WHERE environment_id=$1 AND workspace_id=$2 AND subject='runtime-object-retirement'",[scope.environment,scope.workspaceId])).rows[0].n,2);
+  await runRuntimeRetirementSnapshotSqlChecks({pool});await runRuntimeRetirementLockSqlChecks({pool});
   await runRuntimeSpeechProvenanceSqlChecks({pool});
  }finally{
   if(client){await client.query('ROLLBACK');client.release();}
