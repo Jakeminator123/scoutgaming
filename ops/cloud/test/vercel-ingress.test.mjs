@@ -59,13 +59,15 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   assert.equal(vercelIngressRequest(direct('/studio/activity'),ingress).redirect,'https://preview.example.test/studio/activity');
   assert.equal(vercelIngressRequest(direct('/v2?dealer=amira&rehearsal=1'),ingress).redirect,'https://preview.example.test/v2?dealer=amira&rehearsal=1');
   assert.equal(vercelIngressRequest(direct('/casino.html?dealer=astrid&rehearsal=1&operator=sg-test'),ingress).redirect,'https://preview.example.test/play?dealer=astrid&rehearsal=1');
-  assert.equal(vercelIngressRequest(direct('/bo?token=secret'),ingress).redirect,'https://preview.example.test/control/administration');
+  for(const path of ['/bo','/bo/','/bo/index.html'])assert.equal(vercelIngressRequest(direct(`${path}?token=secret`),ingress).redirect,'https://preview.example.test/admin/system?flik=drift');
+  for(const path of ['/lab','/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira&token=secret`),ingress).redirect,'https://preview.example.test/admin?dealer=amira');
   const state='a'.repeat(64),token='b'.repeat(43);
-  assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/lab-login?state=${state}`)}&token=secret`),ingress).redirect,
-    `https://preview.example.test/control/login?returnTo=${encodeURIComponent(`/api/bo/lab-login?state=${state}`)}`);
+  for(const kind of ['game','lab'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/${kind}-login?state=${state}`)}&token=secret`),ingress).redirect,'https://preview.example.test/admin/login');
+  for(const path of ['/studio','/studio/administration','/control','/control/administration'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(path)}`);
   assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${token}&next=https://evil.invalid`),ingress).redirect,
-    `https://preview.example.test/control/set-password?t=${token}`);
-  assert.equal(vercelIngressRequest(direct('/bo/login.html?returnTo=https://evil.invalid'),ingress).redirect,'https://preview.example.test/control/login');
+    `https://preview.example.test/admin/set-password?t=${token}`);
+  for(const token of ['short','a'.repeat(129),'a/b'])assert.equal(vercelIngressRequest(direct(`/bo/set-password.html?t=${encodeURIComponent(token)}`),ingress).redirect,'https://preview.example.test/admin/set-password');
+  assert.equal(vercelIngressRequest(direct('/bo/login.html?returnTo=https://evil.invalid'),ingress).redirect,'https://preview.example.test/admin/login');
   for(const path of ['/api/table','/studio/api/project','/speech-stream','/lipsync-worker','/%62o','//evil.test','/api/auth/bo/callback?code=secret'])assert.equal(vercelIngressRequest(direct(path),ingress).accepted,false,path);
   assert.equal(vercelIngressRequest({...direct('/bo'),method:'POST'},ingress).accepted,false);
   assert.equal(vercelIngressRequest({...direct('/bo'),headers:{host:'evil.test'}},ingress).accepted,false);

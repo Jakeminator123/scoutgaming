@@ -13,8 +13,9 @@ const close = server => new Promise(resolve => server.close(resolve));
 test('old Studio bookmarks preserve queries on a single canonical document route', () => {
   for (const alias of ['/lab', '/studio-astrid', '/studio-lissabon']) {
     for (const method of ['GET', 'HEAD']) {
-      assert.equal(studioAliasRedirect(incoming(alias, method), config), '/control');
-      assert.equal(studioAliasRedirect(incoming(`${alias}/?family=deal_pos1&next=%2Fbo%2F`, method), config), '/control?family=deal_pos1&next=%2Fbo%2F');
+      assert.equal(studioAliasRedirect(incoming(alias, method), config), '/admin');
+      assert.equal(studioAliasRedirect(incoming(`${alias}/?family=deal_pos1&next=%2Fbo%2F`, method), config), '/admin?family=deal_pos1&next=%2Fbo%2F');
+      assert.equal(studioAliasRedirect(incoming(`${alias}?lane=table-v1&dealerId=amira`, method), config), '/admin?composition=table-v1&dealer=amira');
     }
   }
 });
@@ -43,7 +44,7 @@ test('every /studio request is misdirected before any session check; aliases and
     assert.equal(upstreamForRequest(incoming(url), gameOnly), 4173, url);
   }
   assert.equal(upstreamForRequest(incoming('/api/auth/lab/check'), gameOnly), null);
-  assert.equal(studioAliasRedirect(incoming('/lab?view=clips'), gameOnly), '/control?view=clips');
+  assert.equal(studioAliasRedirect(incoming('/lab?view=clips'), gameOnly), '/admin?view=clips');
   let sessionChecks = 0, labCalls = 0, webCalls = 0;
   const lab = createServer((_req, res) => { labCalls++; res.writeHead(200); res.end(); });
   const web = createServer((_req, res) => { webCalls++; res.writeHead(401); res.end(); });
@@ -54,14 +55,15 @@ test('every /studio request is misdirected before any session check; aliases and
   const read = url => new Promise((resolve, reject) => {
     const req = request({ hostname: '127.0.0.1', port: gatewayPort, path: url,
       headers: { host, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }, response => {
-      response.resume(); response.on('end', () => resolve(response.statusCode));
+      response.resume(); response.on('end', () => resolve({status:response.statusCode,location:response.headers.location}));
     });
     req.on('error', reject); req.end();
   });
   try {
-    for (const url of ['/studio', '/studio/api/project', '/studio/_next/static/chunk.js']) assert.equal(await read(url), 421, url);
+    for (const url of ['/studio', '/studio/api/project', '/studio/_next/static/chunk.js']) assert.equal((await read(url)).status, 421, url);
+    for (const url of ['/lab','/studio-astrid','/studio-lissabon']) assert.deepEqual(await read(`${url}?dealerId=amira`),{status:307,location:'/admin?dealer=amira'},url);
     assert.equal(sessionChecks, 0); assert.equal(labCalls, 0); assert.equal(webCalls, 0);
-    assert.equal(await read('/api/auth/lab/start?next=%2Fstudio'), 401);
+    assert.equal((await read('/api/auth/lab/start?next=%2Fstudio')).status, 401);
     assert.equal(webCalls, 1); assert.equal(labCalls, 0);
   } finally { await close(gateway); await close(lab); await close(web); }
 });
