@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import {randomBytes,randomUUID} from 'node:crypto';
-import {fileURLToPath} from 'node:url';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createSpeechReplyRepository} from '../../packages/presentation/server/speech-reply-repository.mjs';
 import {createSpeechReplyLibrary,speechReplyScopeHash} from '../../packages/presentation/server/speech-reply-library.mjs';
@@ -12,6 +14,38 @@ import {readRuntimeCatalogFixture} from './runtime-media-catalog.mjs';
 import {prepareRuntimeMediaImport,planRuntimeMediaImport,applyRuntimeMediaImport} from '../../ops/neon-studio/runtime-media-import.mjs';
 
 const hasCode=code=>error=>error?.code===code;
+// Own the JSON bytes under test even when the product catalogue contains none.
+async function prepareSqlRuntimeCatalog(scope){
+  const catalog=structuredClone(readRuntimeCatalogFixture()),path='game/runtime/assets/sql-fixture-config.json';
+  const bytes=Buffer.from('{ "caption": "Exact SQL åäö", "version": 1 }\n'),size=bytes.length;
+  const sha256=createHash('sha256').update(bytes).digest('hex');
+  const id=`${sha256.slice(0,8)}-${sha256.slice(8,12)}-${sha256.slice(12,16)}-${sha256.slice(16,20)}-${sha256.slice(20,32)}`;
+  catalog.layout.files.push({path,legacyPath:'web/public/assets/sql-fixture-config.json',publicUrl:'/assets/sql-fixture-config.json',access:'public',sha256,size});
+  catalog.blobIndex.files.push({logicalPath:path,id,sha256,size,access:'public',legacyUrls:['/assets/sql-fixture-config.json'],
+    storage:{provider:'vercel-blob',pathname:mediaBlobPath(dirname(path),id,sha256,'json'),sha256,size,contentType:'application/json'}});
+  catalog.legacy.entries['media/'+path]=bytes.toString('utf8');
+  const sourceRoot=await mkdtemp(join(tmpdir(),'croupier-sql-runtime-json-'));
+  try{
+    const files=[['media/layout.json',JSON.stringify(catalog.layout)],['media/blob-index.json',JSON.stringify(catalog.blobIndex)],
+      ['media/catalog/presentation.json',JSON.stringify(catalog.presentation)],['media/catalog/legacy.json',JSON.stringify(catalog.legacy)]];
+    for(const row of catalog.blobIndex.files.filter(row=>row.access!=='source'&&row.storage.contentType==='application/json')){
+      const entry=catalog.layout.files.find(entry=>entry.path===row.logicalPath);
+      files.push(['media/'+(entry.canonicalPath??entry.path),catalog.legacy.entries['media/'+row.logicalPath]]);
+    }
+    for(const [file,content]of files){await mkdir(dirname(join(sourceRoot,file)),{recursive:true});await writeFile(join(sourceRoot,file),content);}
+    return {catalog:readRuntimeCatalogFixture(sourceRoot),prepared:await prepareRuntimeMediaImport({scope,sourceRoot})};
+  }finally{await rm(sourceRoot,{recursive:true,force:true});}
+}
+
+function assertEmbeddedJson(catalog,expected){
+  const jsonRows=expected.blobIndex.files.filter(row=>row.access!=='source'&&row.storage.contentType==='application/json');assert.ok(jsonRows.length>0);
+  for(const row of jsonRows){
+    const key='media/'+row.logicalPath,text=catalog.legacy.entries[key];assert.equal(typeof text,'string');assert.doesNotThrow(()=>JSON.parse(text));
+    assert.equal(text,expected.legacy.entries[key]);assert.equal(Buffer.byteLength(text),row.size);
+    assert.equal(createHash('sha256').update(text).digest('hex'),row.sha256);
+  }
+}
+
 function reply(scope,dealerId='astrid'){
   const id=randomUUID(),directory=`dealers/${dealerId}/runtime/conversation-replies/${speechReplyScopeHash(scope)}`;
   return {schemaVersion:1,id,dealerId,exactText:'Exact isolated SQL reference.',language:'en',createdAt:'2026-10-16T00:00:00.000Z',profileRevision:'c'.repeat(64),revision:1,categories:[],reviewStatus:'pending',
@@ -25,7 +59,7 @@ export async function runRuntimeRegistrySqlChecks({pool}={}){
   const scope={environment:`qa_runtime_${randomBytes(8).toString('hex')}`,workspaceId:'integration'};
   const repository=createStudioRepository({pool,scope}),replies=createSpeechReplyRepository({sql:pool,scope});
   const library=createSpeechReplyLibrary({mediaStore,repository:replies,...scope,env:{}});
-  const catalog=readRuntimeCatalogFixture(),catalogRevision=runtimeCatalogRevision(catalog);
+  const {catalog,prepared}=await prepareSqlRuntimeCatalog(scope),catalogRevision=runtimeCatalogRevision(catalog);
   const checks=[];async function check(name,work){await work();checks.push(name);}
   let project,savedReply,historicalReply,catalogAudit;
   const readCatalogAudit=async sql=>(await sql.query('SELECT event_id,action,subject,revision,actor FROM croupier_studio.audit_events WHERE environment_id=$1 AND workspace_id=$2 AND subject=$3',[scope.environment,scope.workspaceId,'runtime-media-catalog'])).rows;
@@ -34,7 +68,6 @@ export async function runRuntimeRegistrySqlChecks({pool}={}){
     project=await repository.initializeDocument('project',{value:addDealer(addDealer(createEmptyProject(),'astrid','Astrid'),'dragan','Dragan'),revision:'runtime-project.1',actor:'isolated-qa'});
     await repository.initializeDocument('administration',{value:{rooms:[]},revision:'runtime-admin.1',actor:'isolated-qa'});
     await assert.rejects(repository.readPresentationSnapshot(),hasCode('studio_runtime_catalog_missing'));
-    const prepared=await prepareRuntimeMediaImport({scope,sourceRoot:fileURLToPath(new URL('../../',import.meta.url))});
     assert.equal(prepared.revision,catalogRevision);assert.equal(runtimeCatalogJson(prepared.value),runtimeCatalogJson(catalog));
     const plan=await planRuntimeMediaImport({pool,prepared});assert.equal(plan.operation,'insert');assert.equal(plan.expectedRevision,null);assert.deepEqual(plan.scope,scope);
     await assert.rejects(repository.readRuntimeCatalog(),hasCode('studio_runtime_catalog_missing'));assert.deepEqual(await readCatalogAudit(pool),[]);
@@ -48,8 +81,7 @@ export async function runRuntimeRegistrySqlChecks({pool}={}){
     assert.equal((await applyRuntimeMediaImport({pool,prepared,expectedPlan:replay,confirm:true,actor:'isolated-qa'})).changed,false);
     assert.deepEqual(await readCatalogAudit(pool),catalogAudit);assert.deepEqual(await repository.readRuntimeCatalog(),expected);
     const snapshot=await repository.readPresentationSnapshot();assert.deepEqual(snapshot.runtimeCatalog,expected);assert.deepEqual(snapshot.projectDocument,project);assert.deepEqual(snapshot.mediaRows,[]);assert.ok(Object.isFrozen(snapshot.runtimeCatalog.value.legacy.entries));
-    const jsonRows=catalog.blobIndex.files.filter(row=>row.access!=='source'&&row.storage.contentType==='application/json');assert.ok(jsonRows.length>0);
-    for(const row of jsonRows){const text=snapshot.runtimeCatalog.value.legacy.entries['media/'+row.logicalPath];assert.equal(typeof text,'string');assert.doesNotThrow(()=>JSON.parse(text));}
+    assertEmbeddedJson(snapshot.runtimeCatalog.value,catalog);
     for(const otherScope of [{...scope,environment:scope.environment+'_other'},{...scope,workspaceId:'other'}]){
       await assert.rejects(createStudioRepository({pool,scope:otherScope}).readRuntimeCatalog(),hasCode('studio_runtime_catalog_missing'));
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[otherScope.environment,otherScope.workspaceId])).rows[0].count,0);
@@ -104,6 +136,7 @@ export async function runRuntimeRegistrySqlChecks({pool}={}){
   return {checks,async assertPersisted(nextPool){
     const nextRepository=createStudioRepository({pool:nextPool,scope}),nextReplies=createSpeechReplyRepository({sql:nextPool,scope});
     assert.deepEqual(await nextRepository.readRuntimeCatalog(),{revision:catalogRevision,value:catalog});
+    assertEmbeddedJson((await nextRepository.readPresentationSnapshot()).runtimeCatalog.value,catalog);
     assert.deepEqual(await readCatalogAudit(nextPool),catalogAudit);
     assert.deepEqual(await nextRepository.readDocument('project'),project);assert.deepEqual(await nextReplies.read(savedReply.dealerId,savedReply.id),savedReply);
     assert.deepEqual(await nextReplies.read(historicalReply.dealerId,historicalReply.id),historicalReply);

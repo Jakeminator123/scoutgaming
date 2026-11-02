@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareRuntimeMediaImport,prepareEmptyRuntimeMediaImport,planRuntimeMediaImport,applyRuntimeMediaImport} from '../../ops/neon-studio/runtime-media-import.mjs';
-import {runtimeCatalogJson,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
+import {runtimeCatalogJson,runtimeCatalogRevision,createEmptyRuntimeMediaCatalog} from '../../packages/studio-registry/server/runtime-catalog.mjs';
+import {mediaBlobPath} from '../../packages/studio-registry/server/private-media-contract.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
 import {focusedTests,checkPlan} from '../../tools/precommit-checks.mjs';
 import {retiredObject,retiredCatalog} from '../fixtures/runtime-object-retirement.mjs';
@@ -99,7 +102,7 @@ test('prepare preserves exact four-file metadata and filters only index paths ab
   assert.deepEqual(prepared.value.layout,layout);
   for(const [path,text] of Object.entries(legacy.entries))assert.equal(prepared.value.legacy.entries[path],text);
   const jsonRows=index.files.filter(row=>paths.has(row.logicalPath)&&['public','private'].includes(row.access)&&row.storage?.contentType==='application/json');
-  assert.ok(jsonRows.length>0);assert.equal(jsonRows.length,Object.keys(legacy.entries).length);
+  assert.equal(jsonRows.length,Object.keys(legacy.entries).length);
   for(const row of jsonRows){
     const text=prepared.value.legacy.entries['media/'+row.logicalPath];assert.equal(Buffer.byteLength(text),row.size);assert.equal(hash(Buffer.from(text)),row.sha256);
   }
@@ -113,15 +116,30 @@ test('prepare preserves exact four-file metadata and filters only index paths ab
   await assert.rejects(prepareRuntimeMediaImport({scope}),{code:'studio_runtime_import_source_required'});
 });
 
-test('provided metadata reader is used for every exact JSON tuple and corrupt bytes never become catalogue metadata',async()=>{
+test('provided metadata reader is used for every exact JSON tuple and corrupt bytes never become catalogue metadata',async t=>{
+  const sourceRoot=await mkdtemp(join(tmpdir(),'croupier-import-json-'));
+  t.after(()=>rm(sourceRoot,{recursive:true,force:true}));
+  const value=createEmptyRuntimeMediaCatalog(),path='game/runtime/assets/fixture-config.json';
+  const bytes=Buffer.from('{ "caption": "Exakt åäö" }\n'),sha256=hash(bytes),size=bytes.length;
+  const id=`${sha256.slice(0,8)}-${sha256.slice(8,12)}-${sha256.slice(12,16)}-${sha256.slice(16,20)}-${sha256.slice(20,32)}`;
+  value.layout.files.push({path,legacyPath:'web/public/assets/fixture-config.json',publicUrl:'/assets/fixture-config.json',access:'public',sha256,size});
+  value.blobIndex.files.push({logicalPath:path,id,sha256,size,access:'public',legacyUrls:['/assets/fixture-config.json'],
+    storage:{provider:'vercel-blob',pathname:mediaBlobPath(dirname(path),id,sha256,'json'),sha256,size,contentType:'application/json'}});
+  value.legacy.entries['media/'+path]=bytes.toString('utf8');
+  for(const [file,content]of [['media/layout.json',value.layout],['media/blob-index.json',value.blobIndex],
+    ['media/catalog/presentation.json',value.presentation],['media/catalog/legacy.json',value.legacy]]){
+    await mkdir(dirname(join(sourceRoot,file)),{recursive:true});await writeFile(join(sourceRoot,file),JSON.stringify(content));
+  }
+  await mkdir(dirname(join(sourceRoot,'media',path)),{recursive:true});await writeFile(join(sourceRoot,'media',path),bytes);
+  const expected=await prepareRuntimeMediaImport({scope,sourceRoot});
   const seen=[];
-  const reader=async row=>{seen.push(row.logicalPath);assert.equal(Object.isFrozen(row),true);return readFile(new URL('../../media/'+row.logicalPath,import.meta.url));};
-  const imported=await prepareRuntimeMediaImport({scope,sourceRoot:root,readMetadataBytes:reader});
-  const served=Object.keys(prepared.value.legacy.entries).length;assert.ok(served>0);
-  assert.equal(seen.length,served);assert.equal(new Set(seen).size,served);assert.equal(imported.revision,prepared.revision);
+  const reader=async row=>{seen.push(row.logicalPath);assert.equal(Object.isFrozen(row),true);return readFile(join(sourceRoot,'media',row.logicalPath));};
+  const imported=await prepareRuntimeMediaImport({scope,sourceRoot,readMetadataBytes:reader});
+  assert.deepEqual(seen,[path]);assert.equal(imported.revision,expected.revision);
+  assert.equal(imported.value.legacy.entries['media/'+path],bytes.toString('utf8'));
   for(const readMetadataBytes of [async()=>Buffer.from('{}'),async()=>new Uint8Array(),async()=>'{"not":"bytes"}'])
-    await assert.rejects(prepareRuntimeMediaImport({scope,sourceRoot:root,readMetadataBytes}),error=>['studio_runtime_import_metadata_identity_invalid','studio_runtime_import_metadata_bytes_required'].includes(error.code));
-  await assert.rejects(prepareRuntimeMediaImport({scope,sourceRoot:root,readMetadataBytes:async()=>{throw Error('PRIVATE credential');}}),
+    await assert.rejects(prepareRuntimeMediaImport({scope,sourceRoot,readMetadataBytes}),error=>['studio_runtime_import_metadata_identity_invalid','studio_runtime_import_metadata_bytes_required'].includes(error.code));
+  await assert.rejects(prepareRuntimeMediaImport({scope,sourceRoot,readMetadataBytes:async()=>{throw Error('PRIVATE credential');}}),
     error=>error.code==='studio_runtime_import_metadata_unavailable'&&!JSON.stringify(error).includes('credential'));
 });
 

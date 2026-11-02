@@ -23,15 +23,15 @@ import {runLayerAssetLockOrderChecks} from '../../../../../test/fixtures/layer-l
 
 const origin='https://layer.fixture.invalid',actor='layer-admin';
 const env={BLOB_READ_WRITE_TOKEN:'synthetic-private-blob'};
-function asset(id='eb000000-0000-4000-8000-000000000001'){
- const value={schemaVersion:1,id,role:'background',label:'Synthetic background',sha256:'b'.repeat(64),size:128,contentType:'image/png',width:1920,height:1080};
+function asset(id='eb000000-0000-4000-8000-000000000001',overrides={}){
+ const value={schemaVersion:1,id,role:'background',label:'Synthetic background',sha256:'b'.repeat(64),size:128,contentType:'image/png',width:1920,height:1080,...overrides};
  return {...value,pathname:layerAssetPath(value)};
 }
 function withAsset(presentation,target){
  const next=structuredClone(presentation);next.assets.push(target);
- const layer=next.lanes[0].layers.background;layer.allowed.push(target.id);layer.enabled=true;layer.default=target.id;layer.mode='image';return next;
+ const layer=next.lanes[0].layers.background;layer.allowed.push(target.id);layer.enabled=true;layer.default=target.id;layer.mode=target.contentType.startsWith('video/')?'video':'image';return next;
 }
-async function fixture(t,{active=false,target=asset()}={}){
+async function fixture(t,{active=false,target=asset(),purge=async()=>{}}={}){
  const f=await partnerPostgresFixture(t),clock=f.config.now(),saved=await f.raw.readDocument('project');
  await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...(saved.value.layerAssets??[]),target]},expectedRevision:saved.revision,actor});
  if(!active){const current=await f.raw.readDocument('project');await f.raw.saveDealerLifecycle(changeMaterialTrash(current.value,{id:target.id,archived:true,now:()=>clock-16*60*1000}),{expectedRevision:current.revision,actor});}
@@ -45,6 +45,7 @@ async function fixture(t,{active=false,target=asset()}={}){
   purges.push(structuredClone(entry));
   const persisted=await f.raw.readDocument('project');assert.equal(persisted.value.layerAssetDeletions[0].state,'pending','pending commits before provider');
   if(fault.before)await fault.before();if(fault.provider)throw Error('synthetic provider failure');
+  await purge(entry);
  }});
  const body=async()=>({id:target.id,pathname:target.pathname,sha256:target.sha256,size:target.size,expectedRevision:(await f.raw.readDocument('project')).revision});
  const apply=async()=>{const input=await body(),plan=await service.check(input);return service.remove({...input,planHash:plan.planHash},{stillAuthorized:async()=>actor});};
@@ -99,8 +100,22 @@ test('safe layer deletion persists pending, fences stale and foreign writers, re
  assert.deepEqual(await f.raw.listLifecyclePackages(),await f.repository.listLifecyclePackages());
 });
 
+test('archived MP4 and WebM backgrounds and tables use the typed pending lifecycle and exact Blob delete',async t=>{
+ for(const role of ['background','table'])for(const contentType of ['video/mp4','video/webm'])await t.test(`${role} ${contentType}`,async t=>{
+  const target=asset(undefined,{role,contentType}),paths=[];
+  const f=await fixture(t,{target,purge:entry=>purgeLayerAsset(entry,{env,blobClient:{del:async path=>paths.push(path)}})});
+  const input=await f.body(),plan=await f.service.check(input);assert.equal(plan.allowed,true);assert.equal(plan.state,'archived');
+  assert.deepEqual(plan.asset,target);assert.deepEqual(await f.apply(),{deleted:true,id:target.id});
+  assert.deepEqual(paths,[target.pathname]);assert.equal(f.purges.length,1);assert.deepEqual(f.purges[0].asset,target);
+  const saved=await f.raw.readDocument('project'),entry=saved.value.layerAssetDeletions[0];
+  assert.equal(entry.state,'deleted');assert.deepEqual(entry.asset,target);assert.equal(saved.value.layerAssetTrash.length,0);
+  await assert.rejects(f.raw.assertLayerAssetsAvailable(target),{code:'studio_layer_asset_deletion_pending'});
+  await f.apply();assert.deepEqual(paths,[target.pathname],'completed retries do not delete again');
+ });
+});
+
 test('active assets, stale revisions and exact identity mismatches never reach the provider; ordinary clients cannot mint tombstones',async t=>{
- const f=await fixture(t,{active:true}),input=await f.body();assert.ok((await f.service.check(input)).blockers.includes('studio_media_archive_required'));
+ const f=await fixture(t,{active:true,target:asset(undefined,{contentType:'video/mp4'})}),input=await f.body();assert.ok((await f.service.check(input)).blockers.includes('studio_media_archive_required'));
  await assert.rejects(f.apply(),{code:'studio_media_archive_required'});
  for(const change of [{pathname:f.target.pathname+'x'},{sha256:'a'.repeat(64)},{size:129}])await assert.rejects(f.service.check({...input,...change}),{code:'studio_conflict'});
  const saved=await f.raw.readDocument('project'),next={...saved.value,layerAssetDeletions:[{asset:asset('eb000000-0000-4000-8000-000000000099'),state:'pending',requestedAt:new Date(f.config.now()).toISOString()}]};
@@ -133,6 +148,31 @@ test('surviving frozen packages, restore drafts, foreign current documents, alia
  const materials=createOperatorMaterialStore({sql:f.pool,scope:ownerScope});
  await materials.appendMaterial({actor,operatorId:'north',materialId:f.target.id,expectedRevision:0,state:'pending',source:'upload',asset:f.target});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_owned_elsewhere'),'all company material revisions are owners');
+});
+
+test('archived video backgrounds retained by restore drafts and frozen packages never reach Blob',async t=>{
+ const f=await fixture(t,{target:asset(undefined,{contentType:'video/mp4'})}),pack=await f.direct.getCurrentPackage('north');
+ await f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,branding:{...pack.branding,background:f.target.id}});
+ assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'));
+ await assert.rejects(f.apply(),{code:'studio_media_in_use'});assert.equal(f.purges.length,0);
+ await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
+  branding:withPackagePresentation(pack.branding,withAsset(readPackagePresentation(pack),f.target),{allowExtended:true})});
+ assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
+ await assert.rejects(f.apply());assert.equal(f.purges.length,0);
+});
+
+test('non-layer roles and malformed persisted video MIME references fail closed before pending or provider IO',async t=>{
+ const f=await fixture(t,{target:asset(undefined,{role:'illustration'})}),input=await f.body();
+ assert.deepEqual((await f.service.check(input)).blockers,['studio_invalid_media']);
+ await assert.rejects(f.apply(),{code:'studio_invalid_media'});
+ const saved=await f.raw.readDocument('project');
+ for(const contentType of ['video/quicktime','application/octet-stream','video/mp4']){
+  // A MIME/path mismatch is invalid even for an otherwise supported video type.
+  const value=structuredClone(saved.value);value.layerAssetTrash[0].asset={...asset(),contentType};
+  const service=createLayerAssetDeletion({repository:{...f.repository,readDocument:async()=>({...saved,value})},mutationTransaction:f.config.presentationTransaction,env,purge:async()=>{assert.fail('invalid media reached provider');}});
+  await assert.rejects(service.check(input),{code:'studio_storage_unavailable'});
+ }
+ assert.equal((await f.raw.readDocument('project')).revision,saved.revision);assert.equal(f.purges.length,0);
 });
 
 test('layer Blob adapter accepts only pending lifecycle records and deletes exactly the immutable pathname',async()=>{
