@@ -1,11 +1,12 @@
-import {readAssistantData,assistantNavigation} from './assistant-reads.mjs';
+import {readAssistantData,assistantNavigation} from './reads.mjs';
 import {createHmac,timingSafeEqual} from 'node:crypto';
-import {canonicalStudioJson,validateStudioScope} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {assistantRequestConfiguration,normalizeNativeStudioRequest} from './studio-native-request.mjs';
-import {assertNativeStudioRequest,studioNativeRuntime} from './studio-native-runtime.mjs';
-import {assistantConfiguration,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE,assistantJson,askAssistant,assistantFailure as fail} from './assistant-model.mjs';
-import {readAssistantContext} from './assistant-context.mjs';
-import {assistantDigest,prepareAssistantAction,executeAssistantAction} from './assistant-actions.mjs';
+import {canonicalStudioJson,validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {assistantRequestConfiguration,normalizeNativeStudioRequest} from '../studio-native-request.mjs';
+import {assertNativeStudioRequest,studioNativeRuntime} from '../studio-native-runtime.mjs';
+import {assistantConfiguration,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE,askAssistant} from './model.mjs';
+import {assistantJson,assistantFailure as fail} from './response.mjs';
+import {readAssistantContext} from './context.mjs';
+import {assistantDigest,prepareAssistantAction,executeAssistantAction} from './actions.mjs';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(value,status=200)=>Response.json(value,{status,headers});

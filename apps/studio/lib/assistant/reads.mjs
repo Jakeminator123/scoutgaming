@@ -1,5 +1,5 @@
-import {assistantFailure as fail} from './assistant-model.mjs';
-import {assistantServices} from './assistant-context.mjs';
+import {assistantFailure as fail} from './response.mjs';
+import {assistantServices} from './context.mjs';
 
 export const ASSISTANT_SOURCES = ['dealers','materials','compositions','media','companies','rooms'];
 export const ASSISTANT_PAGES = {studio:'/admin/clips',import:'/admin/clips?panel=intake',materials:'/admin/assets',structure:'/admin/structure',operations:'/admin/drift',models:'/admin/ai/models',companies:'/admin/companies',audit:'/admin/companies'};
