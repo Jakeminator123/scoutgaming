@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {createAssistantApi,createAssistantLimiter} from '../../lib/assistant-api.mjs';
-import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant-actions.mjs';
-import {readAssistantContext} from '../../lib/assistant-context.mjs';
-import {askAssistant,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE} from '../../lib/assistant-model.mjs';
+import {createAssistantApi,createAssistantLimiter} from '../../lib/assistant/api.mjs';
+import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant/actions.mjs';
+import {readAssistantContext} from '../../lib/assistant/context.mjs';
+import {askAssistant,ASSISTANT_MODELS,PUBLIC_KNOWLEDGE} from '../../lib/assistant/model.mjs';
 
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'robot-test'};
 const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};

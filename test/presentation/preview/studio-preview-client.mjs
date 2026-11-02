@@ -1,7 +1,9 @@
 import {initializePreviewControls,mountPlayerReturn} from '../../../services/game/public/player-entry-controls.mjs';
-import {createBlackjackBetControls} from '../../../services/game/public/blackjack-bet-controls.mjs';
+import {createBlackjackBetControls,LIMITS} from '../../../services/game/public/blackjack-bet-controls.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import { STUDIO_PREVIEW_NOTICE, createStudioPreviewClient, studioPreviewFromDocument, validateStudioPreviewSession, requestEmbeddedStudioPreviewClose } from '../../../services/game/public/studio-preview-client.mjs';
 import { decorateGameEntryHtml, validateStudioPreview } from '../../../services/game/public/game-entry-contract.mjs';
 import { validateComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
@@ -10,6 +12,29 @@ import { dealerVersionPath } from '../../../services/game/public/dealer-version-
 import { createLocalPresentation } from '../../../services/game/public/local-presentation.mjs';
 const id='11111111-1111-4111-8111-111111111111', other='22222222-2222-4222-8222-222222222222', asset='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const context={sessionId:id,presentationLaneId:'evening',projectRevision:'revision:7',expiresAt:'2030-01-01T00:00:00.000Z'};
+
+const {parse}=createRequire(new URL('../../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
+const appSource=await readFile(new URL('../../../services/game/public/app.mjs',import.meta.url),'utf8');
+const appTree=parse(appSource,{ecmaVersion:'latest',sourceType:'module'});
+function clickHandler(selector){
+ const statement=appTree.body.find(node=>node.type==='ExpressionStatement'&&node.expression.type==='AssignmentExpression'
+  &&node.expression.left.type==='MemberExpression'&&node.expression.left.property.name==='onclick'
+  &&node.expression.left.object.type==='CallExpression'&&node.expression.left.object.callee.name==='$'
+  &&node.expression.left.object.arguments[0]?.value===selector);
+ assert.ok(statement,`actual ${selector} handler must exist`);
+ const node=statement.expression.right;return appSource.slice(node.start,node.end);
+}
+function bettingButtons({bets=[{main:0,pp:0,tp:0}],balance=10000,selected=5,undoStack=[],round=null,busy=false}={}){
+ const renders=[],sounds=[],hints=[];
+ const runtime=Function('initial','LIMITS','sfx','hint','fmt','renderBets',`
+  let {bets,balance,selected,undoStack,round,busy}=initial;
+  const betTotal=()=>bets.reduce((sum,b)=>sum+b.main+b.pp+b.tp,0);
+  const playedBoxes=()=>bets.map((_,i)=>i);
+  return {max:${clickHandler('#max-btn')},undo:${clickHandler('#undo-btn')},clear:${clickHandler('#clear-btn')},
+   state:()=>({bets,undoStack,balance,round,busy})};
+ `)(structuredClone({bets,balance,selected,undoStack,round,busy}),LIMITS,{play:sound=>sounds.push(sound)},(...args)=>hints.push(args),String,()=>renders.push(true));
+ return {...runtime,renders,sounds,hints};
+}
 test('embedded preview requests only its own closure at the current origin; standalone return stays unchanged',()=>{
  const calls=[],target={location:{origin:'https://studio.test'},parent:{postMessage:(...args)=>calls.push(args)}};
  assert.equal(requestEmbeddedStudioPreviewClose(context,target),true);
@@ -158,6 +183,40 @@ test('doubling respects existing Classic side caps as well as main cap and balan
  }
  f.state.bets[0]={main:2000,pp:0,tp:0};f.render();assert.equal(f.node('#double-btn').disabled,true);
  f.state.bets[0]={main:100,pp:0,tp:0};f.state.balance=199;f.render();assert.equal(f.node('#double-btn').disabled,true);
+});
+
+test('MAX preserves main and side bets when the selected chip cannot fit the remaining balance',()=>{
+ for(const selected of [1000,500]){
+  const bets=[{main:5,pp:100,tp:25}],undoStack=[{box:0,field:'main',value:5},{box:0,field:'pp',value:100},{box:0,field:'tp',value:25}];
+  const f=bettingButtons({bets,balance:1000,selected,undoStack});
+  f.max();
+  const added=selected===500?500:0;
+  assert.deepEqual(f.state().bets,[{main:5+added,pp:100,tp:25}]);
+  assert.deepEqual(f.state().undoStack,added?[...undoStack,{box:0,field:'main',value:added}]:undoStack);
+  if(added){f.undo();assert.deepEqual(f.state().bets,bets,'undo removes only the MAX addition');}
+  assert.equal(f.sounds.length,added?1:0);
+ }
+});
+
+test('MAX adds whole selected chips round-robin within Classic caps and keeps undo and clear consistent',()=>{
+ const bets=[{main:5,pp:10,tp:0},{main:10,pp:0,tp:25},{main:0,pp:0,tp:0}];
+ const f=bettingButtons({bets,balance:250,selected:100});f.max();
+ assert.deepEqual(f.state().bets,[{main:105,pp:10,tp:0},{main:110,pp:0,tp:25},{main:0,pp:0,tp:0}]);
+ f.undo();assert.deepEqual(f.state().bets[1],bets[1]);
+ f.undo();assert.deepEqual(f.state().bets,bets);
+ f.clear();assert.deepEqual(f.state().bets,bets.map(()=>({main:0,pp:0,tp:0})));assert.deepEqual(f.state().undoStack,[]);
+ const capped=bettingButtons({bets:[{main:1900,pp:1000,tp:1000}],selected:100,balance:10000});capped.max();
+ assert.deepEqual(capped.state().bets,[{main:2000,pp:1000,tp:1000}]);
+ const before=structuredClone(capped.state());capped.max();assert.deepEqual(capped.state(),before,'a capped MAX is a no-op');
+ const empty=bettingButtons({bets:Array.from({length:7},()=>({main:0,pp:0,tp:0})),balance:1000,selected:500});empty.max();
+ assert.deepEqual(empty.state().bets.map(b=>b.main),[0,0,0,1000,0,0,0]);
+});
+
+test('MAX, undo and clear stay locked during a round or an uncertain command',()=>{
+ for(const lock of [{round:{phase:'decisions'}},{busy:true}]){
+  const f=bettingButtons({bets:[{main:5,pp:5,tp:0}],undoStack:[{box:0,field:'main',value:5}],...lock});
+  const before=structuredClone(f.state());f.max();f.undo();f.clear();assert.deepEqual(f.state(),before);assert.equal(f.renders.length,0);
+ }
 });
 
 test('closing one preview addresses only its owner-bound session',async()=>{
