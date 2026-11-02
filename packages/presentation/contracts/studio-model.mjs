@@ -1,6 +1,6 @@
 import { normalizeDealerSpeechProfile } from './dealer-speech-profile.mjs';
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
-import { validateLayerAsset } from './layer-asset-contract.mjs';
+import { validateLayerAsset, validateLayerAssetDeletion } from './layer-asset-contract.mjs';
 import { isDealerId, isActiveDealerId, MAX_DEALERS } from './dealer-identity.mjs';
 import { validateCompositionSettings } from './composition-settings.mjs';
 import { validateBackgroundPlayback, validateLayerPlayback } from './background-playback-policy.mjs';
@@ -396,7 +396,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const label = (value, at, max = LABEL_MAX) => { if (typeof value !== 'string' || !value.trim() || value.length > max) error(at, `ska vara text med 1–${max} tecken`); };
   const array = (value, at, min, max) => { if (!Array.isArray(value) || value.length < min || value.length > max) { error(at, `ska ha ${min}–${max} poster`); return false; } return true; };
   const duplicate = (set, value, at) => { if (set.has(value)) error(at, `dubblerat ID ${value}`); set.add(value); };
-  if (!keys(project, ['schemaVersion', 'revision', 'gameId', 'dealers', 'events', 'triggers', 'lines', 'assets'], 'project', ['idlePolicy', 'dealerIdlePolicies', 'mediaPolicy', 'probePolicy', 'legacyClipPolicy', 'lanes', 'clipLabels', 'layerAssets', 'dealerTrash', 'layerAssetTrash', 'dealerSets'])) throw new StudioValidationError(errors);
+  if (!keys(project, ['schemaVersion', 'revision', 'gameId', 'dealers', 'events', 'triggers', 'lines', 'assets'], 'project', ['idlePolicy', 'dealerIdlePolicies', 'mediaPolicy', 'probePolicy', 'legacyClipPolicy', 'lanes', 'clipLabels', 'layerAssets', 'dealerTrash', 'layerAssetTrash', 'layerAssetDeletions', 'dealerSets'])) throw new StudioValidationError(errors);
   if (Object.hasOwn(project, 'legacyClipPolicy')) {
     try { validateRetiredClipPolicy(project.legacyClipPolicy); }
     catch (cause) { error('legacyClipPolicy', cause.message); }
@@ -575,6 +575,17 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
           if(['table','background'].some(role=>lane.layers[role].default===entry.asset.id||lane.layers[role].allowed.includes(entry.asset.id))||lane.illustration===entry.asset.id)throw Error();
         }
       }catch{error('layerAssetTrash','ogiltig, dubblerad eller fortfarande ansluten lagerfil');}
+    }
+  }
+  if(Object.hasOwn(project,'layerAssetDeletions')){
+    const seen=new Set([...(project.layerAssets??[]),...(project.layerAssetTrash??[]).map(row=>row.asset)].map(asset=>asset.id));
+    if(array(project.layerAssetDeletions,'layerAssetDeletions',0,10000))for(const entry of project.layerAssetDeletions){
+      try{
+        validateLayerAssetDeletion(entry);
+        if(seen.has(entry.asset.id))throw Error();seen.add(entry.asset.id);
+        const contains=value=>value===entry.asset.id||typeof value==='string'&&value.includes(entry.asset.pathname)||value&&typeof value==='object'&&Object.values(value).some(contains);
+        if(contains(project.lanes??[])||contains(project.dealerTrash??[]))throw Error();
+      }catch{error('layerAssetDeletions','ogiltig eller fortfarande ansluten radering');}
     }
   }
   if (Object.hasOwn(project, 'dealerTrash')) {

@@ -142,6 +142,36 @@ till spelbara familjevarianter; deleted-poster ger inga bytes.
 
 "Inte vald i utkastet" är inget raderingsbevis. Blob och SQL är ingen gemensam transaktion: avbrutna uppladdningar och pending-raderingar måste kunna återupptas. Regressionsprov finns i `apps/studio/test/dealers/dealer-lifecycle.test.mjs`, `apps/studio/test/dealers/dealer-forge.test.mjs`, `test/storage/studio-repository.mjs` och `test/speech/chat/speech-reply-repository.mjs`.
 
+Bakgrunds- och bordsbilder i materialpapperskorgen har en egen permanent väg:
+`POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,
+pathname, sha256, size}`. `POST /studio/api/layer-assets/delete` tar samma tuple
+och checksvarets `planHash`. Bara redan arkiverade bilder tillåts. Check binder
+projektets revision och alla lästa referenser; en ändrad plan kräver ny check.
+Första tombstoneskrivningen kräver Render-kapabilitet v36; äldre läsare
+spärrar apply före SQL och Blob. Leverera läsaren och verifiera readiness först.
+Arkiveringens 15 minuter måste först löpa ut så gamla uppladdningsgrants dräneras.
+
+Apply flyttar bilden från återställbar `layerAssetTrash` till serverägda
+`layerAssetDeletions` med `pending`, committar och kontrollerar referenser och
+behörighet igen före exakt Blob-delete. Därefter sparas `deleted`; id, sökväg,
+hash och storlek består som spärr mot återimport. Provider- eller slutföringsfel
+lämnar pending: läs ny projektrevision, kör ny check och återuppta samma objekt.
+Vanlig projektsparning, dealerrestore och snapshotimport får inte förfalska,
+radera eller återställa dessa tombstones. Materialrestore återöppnar inga rum.
+
+Referenskontrollen omfattar aktuella dokument i alla scopes, samtliga frysta
+paket och återställbara bolagsutkast, bolagsmaterialets alla revisioner,
+runtimekataloger, mediaalias och befintliga Forge-/talägare. Aktiva Forge-jobbs
+framtida lager-ID härleds även före sparad resultatmetadata; terminaliserade
+jobb behåller spärren i 15 minuter för att dränera pågående byteskrivningar. Projekt-, paket-,
+utkast-, bolagsmaterial-, Forge- och runtimeimportskrivarna kontrollerar samma
+beständiga tombstones under scopelås och gemensamma ID-/objektlås. En smal
+lagerfence serialiserar transaktioner som utökar sin objektmängd över flera
+sparningar, så objektlås aldrig behöver bytas mot ett annat scopes lås.
+Historiska projektdokument är läshistorik; återaktivering går genom dessa
+skrivarskydd. Okänd eller ofullständig täckning stoppar radering.
+SQL-/fel-/resumeproven finns i `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
+
 ## Avveckling av produktdata och original
 
 Uttryckligt beställd avveckling kan även omfatta original. Uppdragets aktuella

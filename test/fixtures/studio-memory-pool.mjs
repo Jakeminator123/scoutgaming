@@ -49,6 +49,8 @@ export function createStudioMemoryPool() {
           }
           if (!working) throw new Error('fixture operation outside transaction');
           switch (marker) {
+            case 'layer-tombstones': return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
+              .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
             case 'job': return result(working.forgeJobs.has(key(values)) ? [working.forgeJobs.get(key(values))] : []);
             case 'job-insert': {
               if (working.forgeJobs.has(key(values))) return result();

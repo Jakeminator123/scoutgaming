@@ -8,6 +8,7 @@ import {validateRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogJ
 import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
 import {validateMediaLayout} from '../../tools/media-layout.mjs';
 import {validatePrivateMedia} from '../../apps/studio/lib/cloud-media-store.mjs';
+import {assertLayerAssetsAvailable} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 
 const sources=Object.freeze({layout:'media/layout.json',blobIndex:'media/blob-index.json',presentation:'media/catalog/presentation.json',legacy:'media/catalog/legacy.json'});
 const sha=/^[a-f0-9]{64}$/;
@@ -152,6 +153,8 @@ export async function applyRuntimeMediaImport({pool,prepared,expectedPlan,confir
     const actual=await currentPlan(client,source,schema,{lock:true});
     if(!same(actual,reviewed))fail('plan_changed');
     const parameters=[source.scope.environment,source.scope.workspaceId];
+    await assertLayerAssetsAvailable((text,values)=>client.query(text,values),source.scope,
+      {...source.value,legacy:Object.values(source.value.legacy.entries).map(text=>JSON.parse(text))});
     if(actual.operation==='unchanged')return {scope:source.scope,revision:source.revision,changed:false,planHash:actual.planHash};
     const json=runtimeCatalogJson(source.value);
     const sql=actual.expectedRevision===null

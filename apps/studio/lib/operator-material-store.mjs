@@ -9,6 +9,7 @@
 // A row this code cannot read is returned as state 'corrupt' (skipped by the
 // merge with a warning), so one bad row does not stop the company's publications.
 import { createHash, randomUUID } from 'node:crypto';
+import {assertLayerAssetsAvailable,lockLayerAssetScope} from '../../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 import { validateLayerAsset } from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { LANE_ID, RESERVED_LANE_IDS } from '../../../packages/presentation/contracts/studio-model.mjs';
 import {
@@ -172,6 +173,7 @@ export function createOperatorMaterialStore({ sql, scope, now = Date.now, transa
   async function withLock(operatorId, work) {
     const locked = async runner => {
       const txQuery = bind(runner);
+      await lockLayerAssetScope((text,values)=>txQuery(text,values.slice(2)),scope);
       if (!await availableWith(txQuery)) unavailable();
       const rows = await txQuery(`/* operator-materials:lock-operator */ SELECT operator_id FROM croupier_studio.operators
         WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 FOR UPDATE`, [operatorId]);
@@ -232,6 +234,7 @@ export function createOperatorMaterialStore({ sql, scope, now = Date.now, transa
           || all.length >= MAX_OPERATOR_MATERIAL_IDS) fail('operator_materials_limit_reached', 409);
         if (await adminAssetId(txQuery, materialId)) fail('studio_conflict', 409);
       }
+      await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,asset);
       // Another company's id fails on UNIQUE (workspace, material_id, revision): 409.
       const rows = await txQuery(`/* operator-materials:append */ INSERT INTO croupier_studio.operator_materials
         (environment_id,workspace_id,operator_id,material_id,revision,state,source,role,asset,table_binding,event_id,actor_id,access_class,occurred_at_ms,request_id,first_revision)

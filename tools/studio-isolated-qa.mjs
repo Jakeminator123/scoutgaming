@@ -113,6 +113,8 @@ export const STUDIO_ISOLATED_QA_SOURCES = Object.freeze([
       'packages/studio-access/display-name.mjs',
       'packages/storage/server/postgres-store.mjs', 'packages/operators/server/operator-lifecycle.mjs', 'packages/presentation/contracts/game-lanes.mjs',
       'packages/studio-registry/server/repository.mjs',
+      'packages/studio-registry/server/layer-asset-lifecycle.mjs',
+      'packages/presentation/contracts/layer-asset-contract.mjs', 'packages/presentation/contracts/material-catalog.mjs',
       'services/game/storage/postgres-store.mjs', 'packages/studio-registry/server/document-contract.mjs', 'packages/studio-registry/server/stored-media-types.mjs', 'packages/shared/media-file-types.mjs', 'packages/studio-registry/server/document-repository.mjs', 'packages/presentation/server/saved-game-policy.mjs', 'services/game/storage/studio-runtime.mjs',
       'ops/neon-studio/retained-bank.mjs', 'test/media/studio-retained-bank.mjs',
       'packages/storage/server/player-administration.mjs', 'services/game/studio-game-commands.mjs', 'packages/shared/studio-game-command.mjs', 'apps/studio/lib/studio-game-authority.mjs',
