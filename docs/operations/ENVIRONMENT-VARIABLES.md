@@ -297,6 +297,17 @@ Previews ska peka på Neon `scoutgaming-preview` `red-violet-36066351`, branch `
 
 Sensitive-värden kan inte läsas tillbaka i Vercel. Verifiera därför readiness och tjänstens databasidentitet mot Neon-endpointen; ett gammalt ändringsdatum räcker inte. Backup- och restoregrenar har egna endpoints och ska aldrig vara tjänsternas mål. Kvarvarande kandidater för gallring finns i [återställningsguiden](ENVIRONMENT-RESTORATION.md#kvar-att-bedöma-för-gallring).
 
+## Lokalt engångsverktyg för Blob-radering
+
+Registerposten `local-blob-retirement` beskriver den privata, granskade
+engångskörningen och har därför inga spårade källfiler. Verktyget sätter
+`VERCEL_BLOB_RETRIES` tillfälligt i sin egen process för att stänga av
+Blob-SDK:ns automatiska återförsök vid radering. Varje sekventiellt
+raderingsanrop får en separat kontroll och journalpost; ett nätfel lämnar
+utfallet osäkert och kräver granskning innan återhämtning. Föregående
+processvärde återställs i `finally`. Variabeln sätts inte i `.env.local`,
+Vercel, Render eller CI. Detta ändrar ingen produkttjänsts återförsök.
+
 ## Databasadresser i tester
 
 Tester med injicerad pool eller schemafunktion använder `fixtureDatabaseUrl()` i `test/fixtures/database-url.mjs`: adressen saknar inloggning och lösenordet skapas slumpmässigt vid körningen. `test/delivery/test-credential-fixtures.mjs` stoppar incheckade Neon-adresser med användare och lösenord i `test/` och `apps/studio/test/`. Lägg inte till scannerundantag för att dölja en sådan fixture.

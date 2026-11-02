@@ -690,6 +690,17 @@
       "managed": [],
       "blocked": []
     },
+    "local-blob-retirement": {
+      "sources": [],
+      "note": "Private, reviewed one-off retirement tool only; not a tracked runtime or CI source. VERCEL_BLOB_RETRIES disables SDK-internal delete retries for the duration of each sequential call and is restored in finally. No persistent environment or provider setting is changed.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "VERCEL_BLOB_RETRIES"
+      ],
+      "managed": [],
+      "blocked": []
+    },
     "local-runtime-media-import": {
       "sources": [
         "ops/neon-studio/runtime-media-import-run.mjs"
