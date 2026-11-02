@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { platformConfiguration, platformRoute, platformBackendHeaders } from '../../packages/navigation/server/platform-routing.mjs';
 import { studioDocumentNavigationHeaders, studioDocumentNavigationMetadata } from './lib/studio-native-request.mjs';
 import { legacyStudioDocumentHref } from './lib/legacy-studio-document.mjs';
+import { lobbyConditionalTrace, lobbyConditionalFields } from './lib/lobby-conditional-trace.mjs';
 
 // Studio is mounted under the fixed basePath /studio on the one public origin;
 // no variable selects either (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
@@ -25,6 +26,7 @@ export function proxy(request: NextRequest) {
   });
   const config = platformConfiguration();
   if (!config?.unifiedUi) return new NextResponse(null, { status: 503 });
+  const conditionalTrace = lobbyConditionalTrace(request, config.publicOrigin);
   // These retired top-level documents precede the generic frontend rejection.
   if (/^\/(?:studio\/)?(?:events|tree|compositions|rehearsal|preview|zones|activity|openclaw|operator-chat|clips)$/.test(new URL(request.url).pathname)) {
     const legacyRedirect = legacyDocumentRedirect(request, config.publicOrigin);
@@ -50,6 +52,10 @@ export function proxy(request: NextRequest) {
     : NextResponse.rewrite(new URL(destination.pathname + destination.search, request.url), { request: { headers } });
   response.headers.set('x-vercel-enable-rewrite-caching', '0');
   response.headers.set('CDN-Cache-Control', 'no-store');
+  if (conditionalTrace) {
+    response.headers.set('X-Scout-Lobby-Proxy', conditionalTrace);
+    response.headers.set('X-Scout-Lobby-Forward', lobbyConditionalFields(headers));
+  }
   return response;
 }
 
