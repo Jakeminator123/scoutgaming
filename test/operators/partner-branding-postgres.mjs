@@ -424,9 +424,9 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
       assert.deepEqual(await f.snapshot(), legacy);
     }
   });
-  // Plan L3 PR 3: whether the company has a draft is read after the operator lock, in its own statement. A
-  // company's first draft, committed while a package publication waits for that lock, is carried over too.
-  await check('a first draft committed while a publication waits for the operator lock is carried over', async () => {
+  // Read the company's draft after the writer locks. A first draft committed
+  // while publication waits for its scope fence or operator lock is carried over.
+  await check('a first draft committed while a publication waits for the writer lock is carried over', async () => {
     const operatorId = 'draft-east', input = { actor: 'fixture', operatorId, lanes: [], games: ['blackjack'], tables: [], rooms: [], branding: { name: operatorId } };
     await store.createOperator({ actor: 'fixture', operatorId, slug: operatorId, name: operatorId });
     const first = await store.publishPackage(input), holder = await operatorPool.connect();
@@ -435,12 +435,13 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
       await holder.query('BEGIN');
       const held = await createOperatorStore({ sql: holder, scope, transaction: work => work(holder) });
       saved = await held.saveBrandingDraft({ actor: 'fixture', operatorId, expectedDraftRevision: 0, expectedPackageRevision: first.revision, branding: { color: '#112233' } });
+      const holderPid = (await holder.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
       pending = store.publishPackage({ ...input, expectedRevision: first.revision });
       for (let tries = 0; ; tries++) {
         const { count } = (await operatorPool.query(`SELECT count(*)::int AS count FROM pg_stat_activity WHERE pid<>pg_backend_pid()
-          AND wait_event_type='Lock' AND query LIKE '%operator-store:lock-operator%'`)).rows[0];
+          AND wait_event_type='Lock' AND $1=ANY(pg_blocking_pids(pid))`, [holderPid])).rows[0];
         if (count === 1) break;
-        assert.ok(tries < 300, 'the publication waits for the operator lock');
+        assert.ok(tries < 300, 'the publication waits for the draft writer before its commit');
         await new Promise(resolve => setTimeout(resolve, 10));
       }
       await holder.query('COMMIT');
