@@ -248,6 +248,11 @@ sökning). Dashboard-handoff har sitt separata behörighetskontrakt.
 | `OPENCLAW_DASHBOARD_ALLOW_LOOPBACK` | valfri | Bara lokalt |
 | `CROUPIER_SPEECH_VISION` | valfri, sätts i panelen | Bildstöd i talet, opt-in; Blueprint deklarerar den med `sync: false` och värdet sätts i panelen |
 
+`OPENCLAW_STATE_DIR` sätts vid behov i Gatewayns Render-panel och är annars
+`/data/openclaw`. Starten använder även denna rot för att känna igen den
+pensionerade socialrollens kanoniska sökvägar; arbetsfiler och sessioner
+bevaras på disk. Se [OpenClaw-drift](../AI/openclaw/DEPLOYMENT.md).
+
 ## Preview: skillnader mot produktionen
 
 Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), använder samma namn som produktionen men egna värden. Den behålls efter O03.

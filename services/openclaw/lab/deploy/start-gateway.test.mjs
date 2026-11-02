@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, readdir, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, readdir, rm, mkdir, stat } from 'node:fs/promises';
+import { readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { gatewayConfig } from './gateway-config.mjs';
-import { gatewayEnvironment, parseGatewayConfig, prepareGatewayConfig } from './start-gateway.mjs';
+import { gatewayEnvironment, parseGatewayConfig, prepareGatewayConfig, prepareGatewayRuntime } from './start-gateway.mjs';
 
 const example = { OPENCLAW_API_KEY: 'test-only-gateway-secret', OPENCLAW_MODEL_API_KEY: 'test-only-provider-secret' };
 
@@ -23,6 +24,140 @@ async function validateFixture(configPath, env) {
   assert.equal(env.OPENCLAW_GATEWAY_TOKEN, undefined);
   assert.equal(env.OPENCLAW_CONFIG_READONLY, undefined);
 }
+
+function withGeneratedSocialRole(env) {
+  const config = gatewayConfig(env);
+  config.agents.entries['croupier-social'] = {
+    name: 'Astrid social lab chat',
+    workspace: path.join(env.OPENCLAW_STATE_DIR, 'workspaces', 'croupier-social'),
+    agentDir: path.join(env.OPENCLAW_STATE_DIR, 'agents', 'croupier-social', 'agent'),
+    model: { primary: 'lab-provider/gpt-6.1-sol', fallbacks: [] }, skills: [],
+    memory: { search: { enabled: false } }, heartbeat: { every: '0m' },
+    tools: { profile: 'minimal', deny: ['*'], elevated: { enabled: false } },
+    thinkingDefault: 'low',
+  };
+  return config;
+}
+
+test('social retirement validates, backs up before replacing and preserves workspace/session files', async (t) => {
+  const env = await fixture(t);
+  const existing = withGeneratedSocialRole(env);
+  existing.bindings = [{ agentId: 'croupier-chat', match: { channel: 'slack' } }];
+  const social = existing.agents.entries['croupier-social'];
+  const retainedFiles = [path.join(social.workspace, 'AGENTS.md'),
+    path.join(social.agentDir, 'auth-profiles.json'),
+    path.join(path.dirname(social.agentDir), 'sessions', 'test-session.json')];
+  for (const file of retainedFiles) {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, 'retained-social-state');
+  }
+  const original = `${JSON.stringify(existing)}\n`;
+  await writeFile(env.OPENCLAW_CONFIG_PATH, original);
+  const backupPath = `${env.OPENCLAW_CONFIG_PATH}.pre-social-retirement.bak`;
+  const expected = structuredClone(existing);
+  delete expected.agents.entries['croupier-social'];
+  let validated = false, checkedBackup = false;
+  const result = await prepareGatewayRuntime(env, {
+    validateConfig: async (candidate, childEnv) => {
+      await validateFixture(candidate, childEnv);
+      assert.notEqual(candidate, env.OPENCLAW_CONFIG_PATH);
+      assert.deepEqual(JSON.parse(await readFile(candidate, 'utf8')), expected);
+      assert.equal(await readFile(env.OPENCLAW_CONFIG_PATH, 'utf8'), original);
+      await assert.rejects(readFile(backupPath), { code: 'ENOENT' });
+      validated = true;
+    },
+    onPhase: phase => {
+      if (phase !== 'config-replace') return;
+      assert.equal(validated, true);
+      assert.equal(readFileSync(backupPath, 'utf8'), original);
+      assert.equal(readFileSync(env.OPENCLAW_CONFIG_PATH, 'utf8'), original);
+      checkedBackup = true;
+    },
+  });
+  assert.equal(checkedBackup, true);
+  assert.equal(result.action, 'retire-social');
+  assert.equal(result.backupPath, backupPath);
+  assert.deepEqual(JSON.parse(await readFile(result.configPath, 'utf8')), expected);
+  if (process.platform !== 'win32') assert.equal((await stat(backupPath)).mode & 0o777, 0o600);
+  for (const file of retainedFiles) assert.equal(await readFile(file, 'utf8'), 'retained-social-state');
+  const filesBefore = await readdir(env.OPENCLAW_STATE_DIR);
+  const bytes = await readFile(result.configPath, 'utf8');
+  const retry = await prepareGatewayRuntime(env, { validateConfig: validateFixture });
+  assert.equal(retry.action, 'reuse');
+  assert.equal(retry.backupPath, null);
+  assert.equal(await readFile(result.configPath, 'utf8'), bytes);
+  assert.deepEqual(await readdir(env.OPENCLAW_STATE_DIR), filesBefore);
+  assert.equal(filesBefore.some(name => name.endsWith('.tmp')), false);
+});
+
+test('retirement still initializes a missing speech workspace through the existing reconciliation', async (t) => {
+  const env = await fixture(t);
+  const existing = withGeneratedSocialRole(env);
+  delete existing.agents.entries['croupier-speech'];
+  await writeFile(env.OPENCLAW_CONFIG_PATH, JSON.stringify(existing));
+  const result = await prepareGatewayConfig(env, { validateConfig: validateFixture });
+  assert.equal(result.action, 'retire-social');
+  const speech = result.config.agents.entries['croupier-speech'];
+  assert.equal((await stat(speech.workspace)).isDirectory(), true);
+  assert.equal((await stat(speech.agentDir)).isDirectory(), true);
+  await assert.rejects(stat(existing.agents.entries['croupier-social'].workspace), { code: 'ENOENT' });
+});
+
+test('custom social roles and routing conflicts never reach validation or change disk config', async (t) => {
+  const env = await fixture(t);
+  for (const edit of [
+    config => { config.agents.entries['croupier-social'].name = 'Human role'; },
+    config => { config.bindings = [{ agentId: 'croupier-social', match: { channel: 'slack' } }]; },
+  ]) {
+    const config = withGeneratedSocialRole(env);
+    edit(config);
+    const original = JSON.stringify(config);
+    await writeFile(env.OPENCLAW_CONFIG_PATH, original);
+    await assert.rejects(prepareGatewayConfig(env, {
+      validateConfig: async () => assert.fail('Conflicting config must not reach validation'),
+    }), /social retirement conflict/);
+    assert.equal(await readFile(env.OPENCLAW_CONFIG_PATH, 'utf8'), original);
+    assert.deepEqual(await readdir(env.OPENCLAW_STATE_DIR), ['openclaw.json']);
+  }
+});
+
+test('social retirement preserves the original on validation or backup failure', async (t) => {
+  const env = await fixture(t);
+  const original = JSON.stringify(withGeneratedSocialRole(env));
+  await writeFile(env.OPENCLAW_CONFIG_PATH, original);
+  await assert.rejects(prepareGatewayConfig(env, {
+    validateConfig: async () => { throw new Error('test validation rejected'); },
+  }), /validation rejected/);
+  assert.equal(await readFile(env.OPENCLAW_CONFIG_PATH, 'utf8'), original);
+  assert.deepEqual(await readdir(env.OPENCLAW_STATE_DIR), ['openclaw.json']);
+  await mkdir(`${env.OPENCLAW_CONFIG_PATH}.pre-social-retirement.bak`);
+  await assert.rejects(prepareGatewayConfig(env, { validateConfig: validateFixture }), /No configuration was replaced/);
+  assert.equal(await readFile(env.OPENCLAW_CONFIG_PATH, 'utf8'), original);
+  assert.equal((await readdir(env.OPENCLAW_STATE_DIR)).some(name => name.endsWith('.tmp')), false);
+});
+
+test('social retirement refuses competing writes during validation and after backup', async (t) => {
+  for (const phase of ['validation', 'replacement']) {
+    const env = await fixture(t);
+    const original = JSON.stringify(withGeneratedSocialRole(env));
+    const concurrent = JSON.stringify({ ...JSON.parse(original), customSetting: 'concurrent writer' });
+    await writeFile(env.OPENCLAW_CONFIG_PATH, original);
+    await assert.rejects(prepareGatewayConfig(env, {
+      validateConfig: async (candidate, childEnv) => {
+        await validateFixture(candidate, childEnv);
+        if (phase === 'validation') await writeFile(env.OPENCLAW_CONFIG_PATH, concurrent);
+      },
+      onPhase: current => {
+        if (phase === 'replacement' && current === 'config-replace') {
+          assert.equal(readFileSync(`${env.OPENCLAW_CONFIG_PATH}.pre-social-retirement.bak`, 'utf8'), original);
+          writeFileSync(env.OPENCLAW_CONFIG_PATH, concurrent);
+        }
+      },
+    }), /configuration changed during startup/);
+    assert.equal(await readFile(env.OPENCLAW_CONFIG_PATH, 'utf8'), concurrent);
+    assert.equal((await readdir(env.OPENCLAW_STATE_DIR)).some(name => name.endsWith('.tmp')), false);
+  }
+});
 
 test('startup maps the one secret to native password auth and removes retired read-only/token defaults', async (t) => {
   const env = await fixture(t);
