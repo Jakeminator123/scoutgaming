@@ -32,7 +32,7 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
   if(['pathname','sha256','size'].some(key=>asset[key]!==body[key]))fail('studio_conflict');
   const blockers=[];
   if(live)blockers.push('studio_media_archive_required');
-  if(!asset.contentType.startsWith('image/')||!['background','table'].includes(asset.role))blockers.push('studio_invalid_media');
+  if(!['background','table'].includes(asset.role))blockers.push('studio_invalid_media');
   if(trash){
    const remaining=Date.parse(trash.archivedAt)+15*60*1000-now();
    if(!Number.isFinite(remaining))fail('studio_media_delete_coverage_incomplete',503);
