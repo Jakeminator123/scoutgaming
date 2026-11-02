@@ -7,6 +7,7 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseByteRange } from './preview-files.mjs';
 import { isDesignPreviewPage, designPreviewReturnTo } from './design-preview-paths.mjs';
 import { adminDocumentHref } from '../../../packages/navigation/admin-workspace-routes.mjs';
+import { revalidatePrivateMedia } from '../../../packages/studio-registry/server/private-media-revalidation.mjs';
 
 const labRoot = studioRoots().appRoot;
 export const designPreviewDirectory = resolve(labRoot, 'design-preview-build');
@@ -75,6 +76,50 @@ function mediaValidators(file, info) {
 }
 const noneMatch = (header, tag) => header?.split(',').some(value => ['*', tag].includes(value.trim().replace(/^W\//, ''))) ?? false;
 
+// Called only for an already validated file and, on Admin, after authorization.
+// The reader must reject non-public registrations: null means unregistered.
+// A registered but unreadable object must never revive
+// the old build's bytes. Keep the browser URL and the original origin checks.
+async function readLobbyMedia(request, path, readMedia) {
+  if (!lobbyMediaFile(path) || !readMedia) return null;
+  const alias = '/media/site/runtime/' + path.replace(/^public-/, '');
+  const unavailable = () => new Response(null, { status: 503, headers: designPreviewHeaders });
+  try {
+    // If-None-Match precedes Range, including an unsatisfiable range. Verify the
+    // whole object first; only a changed representation needs the range lookup.
+    let lookup = request;
+    if (request.headers.has('if-none-match') && request.headers.has('range')) {
+      const headers = new Headers(request.headers);
+      headers.delete('range'); headers.delete('if-range');
+      lookup = new Request(request, { headers });
+    }
+    let response = await readMedia(alias, lookup);
+    if (response === null) return null;
+    const sha256 = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
+    if ([200, 206, 304].includes(response.status) && !sha256) {
+      await response.body?.cancel();
+      return unavailable();
+    }
+    response = await revalidatePrivateMedia(response, request, sha256);
+    if (lookup !== request && response.status === 200) {
+      await response.body?.cancel();
+      response = await readMedia(alias, request);
+      // The registration changed during the read: retry later, never disk.
+      if (response === null) return unavailable();
+      const currentSha = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
+      if ([200, 206, 304].includes(response.status) && !currentSha) {
+        await response.body?.cancel();
+        return unavailable();
+      }
+      response = await revalidatePrivateMedia(response, request, currentSha);
+    }
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(designPreviewHeaders)) headers.set(name, value);
+    if ([200, 206, 304].includes(response.status)) headers.set('Cache-Control', lobbyMediaHeaders['Cache-Control']);
+    return new Response(response.body, { status: response.status, headers });
+  } catch { return unavailable(); }
+}
+
 // Only the native Admin login redirect is translated. Absolute destinations
 // must match the configured public origin; remote handoffs stay intact.
 export function designPreviewAuthRedirect(destination, { publicOrigin = '', resource = false } = {}) {
@@ -94,8 +139,8 @@ export function designPreviewAuthRedirect(destination, { publicOrigin = '', reso
 // Static serving accepts no mutations. Dealer import calls the native Studio APIs.
 /** @param {Request} request
  * @param {string[]} segments
- * @param {{ authorize: (request: Request) => Promise<void>, root?: string }} options */
-export async function serveDesignPreview(request, segments, { authorize, root = designPreviewDirectory }) {
+ * @param {{ authorize: (request: Request) => Promise<void>, root?: string, readMedia?: (path: string, request: Request) => Promise<Response | null> }} options */
+export async function serveDesignPreview(request, segments, { authorize, root = designPreviewDirectory, readMedia }) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...designPreviewHeaders, Allow: 'GET, HEAD' } });
   if (typeof authorize !== 'function') throw new Error('design_preview_authorization_required');
   await authorize(new Request(request.url, { method: 'GET', headers: request.headers, signal: request.signal }));
@@ -106,13 +151,20 @@ export async function serveDesignPreview(request, segments, { authorize, root = 
     return new Response(null, { status: 307, headers: { ...designPreviewHeaders, Location: target } });
   }
   const path = designPreviewFile(segments);
+  const media = await readLobbyMedia(request, path, readMedia);
+  if (media) return media;
   return servePreviewFile(request, path, root, path === 'admin/index.html' ? adminDocumentHeaders
     : lobbyMediaFile(path) ? lobbyMediaHeaders : designPreviewHeaders);
 }
 
-export async function servePublicLobby(request, segments = [], { root = designPreviewDirectory } = {}) {
+/** @param {Request} request
+ * @param {string[]} segments
+ * @param {{ root?: string, readMedia?: (path: string, request: Request) => Promise<Response | null> }} options */
+export async function servePublicLobby(request, segments = [], { root = designPreviewDirectory, readMedia } = {}) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...designPreviewHeaders, Allow: 'GET, HEAD' } });
   const path = publicLobbyFile(segments);
+  const media = await readLobbyMedia(request, path, readMedia);
+  if (media) return media;
   const directory = path?.startsWith('fonts/') ? 'fonts' : 'public-lobby';
   return servePreviewFile(request, path ? path.slice(directory.length + 1) : null, resolve(root, directory), path === 'public-lobby/index.html'
     ? publicLobbyDocumentHeaders : lobbyMediaFile(path) ? lobbyMediaHeaders : designPreviewHeaders);

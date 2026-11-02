@@ -1,5 +1,6 @@
 import type { NativeStudioSession } from '../../../packages/studio-access/studio-native-auth.mjs';
 import type { MediaTiming } from '../../../packages/presentation/contracts/media-timing.mjs';
+import type { PublicMediaResponse } from '../../../packages/studio-registry/server/media-runtime.mjs';
 export interface NativeStudioConfiguration {
   scope: Readonly<{environment: string; workspaceId: string}>;
   connectionString: string; allowedOrigins: string[]; publicHosts: string[];
@@ -17,6 +18,7 @@ export interface NativeStudioRuntime {
   repository: any; gamePolicy: any;
   replyRepository: any;
   readDesignCatalog(): Promise<unknown>;
+  publicMediaResponse: PublicMediaResponse;
   /** Dealers with a moving bank here (movingDriftDealerIds); the project save refuses a new motion reference for others. */
   movingSpeechDealers(): string[];
   assistantDatabaseInventory(): Promise<{source:string;partial:boolean;tables:{schema:string;name:string}[]}>;

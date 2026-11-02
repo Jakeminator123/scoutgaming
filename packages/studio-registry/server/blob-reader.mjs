@@ -276,13 +276,18 @@ export function createBlobMediaStore({clientFactory,defaultCacheDir}) {
       if(request.headers.get('if-none-match')===etag){await handle.close();handle=null;delete headers['Content-Length'];delete headers['Content-Range'];return new Response(null,{status:304,headers});}
       if (request.method === 'HEAD') { await handle.close(); handle = null; return new Response(null, { status, headers }); }
       const served=handle,fileStream=served.createReadStream({start:range.start,end:range.end,autoClose:false});
+      let closing;
+      const close=()=>closing??=(async()=>{fileStream.destroy();await served.close().catch(()=>{});})();
       const stream=Readable.from((async function*(){
         try{
           for await(const chunk of fileStream)yield chunk;
           await assertCurrentFile(served,path,verifiedStamp);
         }catch(error){verifiedFiles.delete(path);throw error;}
-        finally{fileStream.destroy();await served.close().catch(()=>{});}
+        finally{await close();}
       })(),{objectMode:false});handle=null;
+      // Immediate cancellation can close Readable.from before its generator
+      // starts, so that generator's finally alone cannot own this descriptor.
+      stream.once('close',()=>{void close();});
       return new Response(Readable.toWeb(stream), { status, headers });
     } catch (error) {
       if(path)verifiedFiles.delete(path);
