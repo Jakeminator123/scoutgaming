@@ -41,7 +41,7 @@
 //     two deliverers can both read it before either acks.
 //   sink(row) -> 'applied' | 'stale'  the presentation receiver. Ordering is guaranteed there:
 //     it applies a row only if row.ver > the last ver it accepted for row.roomId, as one atomic
-//     check-and-set at the moment of applying (see createPresentationGate). It answers 'applied'
+//     check-and-set at the moment of applying (presentation/postgres-receiver.mjs). It answers 'applied'
 //     for that and for a redelivery of exactly the last accepted ver (ack lost; not applied
 //     twice), and 'stale' for any older ver. So an older plan that arrives after a newer one
 //     (parallel or retried delivery) is never applied. Anything else (throw, other value) is a
@@ -83,24 +83,5 @@ export const ledgerKey = ({ namespace, roomId, actorId, identity, playerId, effe
 // same tickId.
 export const tickAnchor = parts => parts.map(p => encodeURIComponent(String(p))).join(',');
 export const tickIdOf = (roomId, kind, anchor, scheduledAt) => `${roomId}:${kind}:${tickAnchor(anchor)}:${scheduledAt}`;
-
-// Reference receiver-side guard for the presentation sink (contract above). The check and the
-// update of the last accepted ver happen in one synchronous step, so concurrent deliveries
-// cannot interleave between them. A real receiver keeps lastAccepted durable and does the same
-// as one compare-and-set.
-// accept(row) -> 'new' (apply it now) | 'duplicate' (already applied) | 'stale' (never apply).
-export function createPresentationGate() {
-  const last = new Map();
-  return {
-    accept(row) {
-      const prev = last.get(row.roomId) ?? 0;
-      if (row.ver === prev) return 'duplicate';
-      if (!(row.ver > prev)) return 'stale';
-      last.set(row.roomId, row.ver);
-      return 'new';
-    },
-    lastAccepted: roomId => last.get(roomId) ?? 0,
-  };
-}
 
 export const TICK_OUTCOMES = Object.freeze(['applied', 'superseded', 'rejected', 'blocked']);
