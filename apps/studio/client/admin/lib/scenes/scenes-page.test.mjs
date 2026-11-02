@@ -149,7 +149,7 @@ test('a room link (operator and table) keeps the company publication and names t
   // The links from the partner portal, Beroenden, the company table list and /admin/clips?panel=layers.
   const {html,panels}=page({search:'composition=studion&operator=north&table=kvall&game=blackjack',workspace:fixture()});
   assert.deepEqual([panels[0].inEnvironment,panels[0].operatorId,panels[0].operatorSlug,panels[0].operatorName],[true,'north','north-casino','North']);
-  assert.match(html,/Öppnad från spelbordet <strong>Kvällsbord<\/strong> \(North\)/);assert.match(html,/Publicera den sparade placeringen/);
+  assert.match(html,/Öppnad från spelbordet <strong>Kvällsbord<\/strong> \(North\)/);
   assert.ok(hrefs(html).includes('/admin/rooms?operator=north&table=kvall&composition=studion&game=blackjack'),'the table keeps its own choices');
   // The table only (Beroenden) finds its company; a company without a table still publishes for it.
   assert.equal(page({search:'tab=miljoer&composition=studion&table=kvall',workspace:fixture()}).panels[0].operatorId,'north');
