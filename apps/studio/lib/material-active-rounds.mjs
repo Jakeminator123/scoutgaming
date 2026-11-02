@@ -11,9 +11,11 @@ const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}c
 // apply holds them until its surrounding lifecycle transaction commits.
 export async function activeMaterialPins({repository,entries,assetId}){
  const params=[repository.scope.environment,repository.scope.workspaceId];
- if(entries.some(({operator,pack})=>operator.status==='active'&&pack?.games.includes('blackjack')&&pack.tables.length&&!Array.isArray(pack.rooms)))fail();
- const rooms=entries.filter(({operator})=>operator.status==='active').flatMap(({operator,pack})=>(pack?.rooms??[])
-  .filter(room=>room.state==='live'&&(room.game??'blackjack')==='blackjack').map(room=>({room,operator,pack})))
+ if(entries.some(({pack})=>pack?.games.includes('blackjack')&&pack.tables.length&&!Array.isArray(pack.rooms)))fail();
+ // Pausing a room/company does not drain its locked game state. Preserve the
+ // original for resumption until the actual state has advanced to new material.
+ const rooms=entries.flatMap(({operator,pack})=>(pack?.rooms??[])
+  .filter(room=>(room.game??'blackjack')==='blackjack').map(room=>({room,operator,pack})))
   .sort((a,b)=>a.room.id.localeCompare(b.room.id));
  return repository.transaction(()=>repository.withTransactionClient(async client=>{
   const operators=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)}),pins=[];

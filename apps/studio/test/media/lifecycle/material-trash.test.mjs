@@ -223,6 +223,17 @@ test('isolated PostgreSQL verifies replacement rollback, real active pins, drain
  assert.equal((await f.post('material-trash',{...archive,impactToken:unlocked.body.impact.token})).status,409,'pin arriving after confirmation is checked again');
  assert.equal((await f.post('material-trash',{...archive,impactToken:pinned.body.impact.token})).status,409,'even a matching pinned plan cannot archive');
  assert.deepEqual(await snapshot(),unchanged);
+ for(const state of ['pending','preview']){
+  await pool.query("UPDATE croupier_studio.operator_packages SET rooms=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
+   [scope.environment,scope.workspaceId,current.revision,canonicalStudioJson(current.rooms.map(room=>room.id===roomId?{...room,state}:room))]);
+  const paused=await f.post('material-trash-check',archive);assert.equal(paused.status,200);assert.equal(paused.body.impact.archiveBlocked,true,'paused room keeps its real pin for resumption');
+  assert.equal((await f.post('material-trash',{...archive,impactToken:paused.body.impact.token})).status,409);
+ }
+ await pool.query("UPDATE croupier_studio.operator_packages SET rooms=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
+  [scope.environment,scope.workspaceId,current.revision,canonicalStudioJson(current.rooms)]);
+ await pool.query("UPDATE croupier_studio.operators SET status='suspended' WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north'",[scope.environment,scope.workspaceId]);
+ const suspended=await f.post('material-trash-check',archive);assert.equal(suspended.status,200);assert.equal(suspended.body.impact.archiveBlocked,true,'company status is not proof that a window drained');
+ await pool.query("UPDATE croupier_studio.operators SET status='active' WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north'",[scope.environment,scope.workspaceId]);
  await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:'missing'})]);
  assert.equal((await f.post('material-trash-check',archive)).status,503,'unknown runtime config fails closed');
  await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:oldVersion})]);
