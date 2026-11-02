@@ -10,11 +10,12 @@ import {packageRoomsFor} from '../../../packages/presentation/server/package-roo
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 import {withoutPresentationLanes} from './dealers/dealer-archive-impact.mjs';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMaterialBranding} from './material-replacement.mjs';
+import {activeMaterialPins} from './material-active-rounds.mjs';
 
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
-export const materialUsedBy=(lane,id)=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id)
-  ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id);
+export const materialUsedBy=usesMaterial;
 function detach(lane,id){
  for(const role of ['background','table']){
   const layer=lane.layers[role];layer.allowed=layer.allowed.filter(value=>value!==id);
@@ -26,10 +27,19 @@ function detach(lane,id){
  // A lane's miljöbild is cosmetic: archiving it clears the saved choice, never a room or a published package.
  if(lane.illustration===id)delete lane.illustration;
 }
-export function changeMaterialTrash(project,{id,archived,now=Date.now}){
+export function changeMaterialTrash(project,{id,archived,replacementId,now=Date.now}){
  const next=structuredClone(project),trash=next.layerAssetTrash??[];
+ if(replacementId!==undefined&&!archived)fail('studio_material_replacement_incompatible');
  if(archived){
   const asset=next.layerAssets?.find(row=>row.id===id);if(!asset)fail();
+  if(replacementId!==undefined){
+   const replacement=next.layerAssets.find(row=>row.id===replacementId);
+   if(!replacement||replacement.id===id||replacement.role!==asset.role||!['background','table'].includes(asset.role))fail('studio_material_replacement_incompatible');
+   for(const lane of next.lanes??[])replaceLaneMaterial(lane,asset,replacement);
+   // Keep the original available to locked game windows. Archiving is a
+   // separate request after the authoritative runtime pins have drained.
+   return validateProject(next);
+  }
   if(trash.some(row=>row.asset.id===id))fail('studio_conflict');
   next.layerAssetTrash=[...trash,{asset,archivedAt:new Date(now()).toISOString()}];
   next.layerAssets=next.layerAssets.filter(row=>row.id!==id);
@@ -44,13 +54,14 @@ export function changeMaterialTrash(project,{id,archived,now=Date.now}){
 
 // Read and apply use the same transaction and fresh revisions. The preview
 // token binds every publication so a new use cannot slip past confirmation.
-export async function materialTrashPlan({repository,operators,id,archived,expectedRevision,now=Date.now}){
+export async function materialTrashPlan({repository,operators,id,archived,replacementId,expectedRevision,now=Date.now}){
  const project=await repository.readDocument('project'),administrationDocument=await repository.readDocument('administration');
  if(!project||!administrationDocument)fail('studio_document_missing');
  if(project.revision!==expectedRevision)fail('studio_conflict');
  const asset=archived?project.value.layerAssets?.find(row=>row.id===id):project.value.layerAssetTrash?.find(row=>row.asset.id===id)?.asset;
  if(!asset)fail();
- const next=changeMaterialTrash(project.value,{id,archived,now});
+ const next=changeMaterialTrash(project.value,{id,archived,replacementId,now});
+ const replacement=replacementId===undefined?null:project.value.layerAssets.find(row=>row.id===replacementId);
  const compositions=[...(project.value.lanes??[]),...(project.value.dealerTrash??[]).flatMap(entry=>entry.compositions??[])];
  const affected=archived?compositions.filter(lane=>materialUsedBy(lane,id)||lane.illustration===id):[];
  const entries=[];
@@ -59,11 +70,22 @@ export async function materialTrashPlan({repository,operators,id,archived,expect
   const removed=new Set(archived?(presentation?.lanes??[]).filter(lane=>materialUsedBy(lane,id)).map(lane=>lane.id):[]);
   entries.push({operator,pack,presentation,removed});
  }
+ const pins=archived&&!replacement?await activeMaterialPins({repository,entries,assetId:id}):[];
  const administration=structuredClone(administrationDocument.value),config=gameLaneConfiguration(administration);
  const roomIds=new Set(),rooms=[],changes=[];
  for(const {operator,pack,presentation,removed} of entries){
   if(!pack||!removed.size)continue;
   const selected=administration.rooms.filter(room=>isPresentationRoom(room)&&room.operatorId===operator.id&&removed.has(room.presentationLaneId));
+  if(replacement){
+   // Only blackjack's immutable per-window config has a verified cutover.
+   // Other games need their own boundary before shared material can be replaced.
+   if(selected.some(room=>(room.game??'blackjack')!=='blackjack'))fail('studio_material_replacement_incompatible');
+   const replaced=replacePresentationMaterial(presentation,asset,replacement);
+   const branding=withPackagePresentation(replaceMaterialBranding(pack.branding,asset,replacement),replaced,{allowExtended:pack.branding[PRESENTATION_PACKAGE_KEY]?.format===EXTENDED_PRESENTATION_FORMAT});
+   changes.push({operatorId:operator.id,expectedRevision:pack.revision,lanes:[...pack.lanes],games:[...pack.games],tables:[...pack.tables],branding});
+   rooms.push(...selected.map(({id,name})=>({id,name,operatorId:operator.id})));
+   continue;
+  }
   const lifecycle=readOperatorLifecycle(pack.branding);
   for(const room of selected){
    const gameLane=config.gameLanes.find(lane=>lane.id===room.gameLaneId);
@@ -81,14 +103,16 @@ export async function materialTrashPlan({repository,operators,id,archived,expect
   changes.push({operatorId:operator.id,expectedRevision:pack.revision,lanes:pack.lanes.filter(lane=>!removed.has(lane)),games:[...pack.games],
    tables:pack.tables.filter(room=>!roomIds.has(room)),branding,...(selected.length?{lifecycle:{resourceType:'room',resourceId:selected[0].id,archived:true}}:{})});
  }
- administration.rooms=administration.rooms.filter(room=>!roomIds.has(room.id));
- const removedAdapters=new Set(administrationDocument.value.rooms.filter(room=>roomIds.has(room.id)).map(room=>room.gameLaneId));
- administration.gameLanes=config.gameLanes.filter(lane=>!removedAdapters.has(lane.id)||!lane.id.startsWith('room-lane-')||administration.rooms.some(room=>room.gameLaneId===lane.id));
- administration.gameLane=administration.gameLanes.some(lane=>lane.id===config.gameLane)?config.gameLane:administration.gameLanes[0]?.id??null;
+ if(!replacement){
+  administration.rooms=administration.rooms.filter(room=>!roomIds.has(room.id));
+  const removedAdapters=new Set(administrationDocument.value.rooms.filter(room=>roomIds.has(room.id)).map(room=>room.gameLaneId));
+  administration.gameLanes=config.gameLanes.filter(lane=>!removedAdapters.has(lane.id)||!lane.id.startsWith('room-lane-')||administration.rooms.some(room=>room.gameLaneId===lane.id));
+  administration.gameLane=administration.gameLanes.some(lane=>lane.id===config.gameLane)?config.gameLane:administration.gameLanes[0]?.id??null;
+ }
  for(const change of changes)change.rooms=packageRoomsFor(administration,change);
- const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
-  packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
- const impact={token,id,archived,label:asset.label,role:asset.role,compositions:affected.map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
+ const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived,replacementId:replacementId??null,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
+  pins,packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
+ const impact={token,id,archived:replacement?false:archived,archiveBlocked:pins.length>0,label:asset.label,role:asset.role,...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.filter(lane=>!replacement||(project.value.lanes??[]).includes(lane)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
   operators:entries.filter(entry=>changes.some(change=>change.operatorId===entry.operator.id)).map(({operator})=>({id:operator.id,name:operator.name}))};
  return {impact,project:next,administration,administrationDocument,changes};
 }
