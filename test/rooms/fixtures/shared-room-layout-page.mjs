@@ -27,7 +27,7 @@ const pageScript = `
   root.dataset.sharedRoom='1';
   const selection=${JSON.stringify(selection)};
   // sendDelay: milliseconds before a command's reply, so a test sees the pending state (every control closed) in frames.
-  let restore,sendDelay=0;const connection=new AbortController(),sent=[];
+  let restore,sendDelay=0,replyVersion=0;const connection=new AbortController(),sent=[];
   class Player{dispose(){}}
   // ?plane=film: a composition plane without table geometry, the film contain-fitted to the scene (no Admin boxes).
   const mode=new URLSearchParams(location.search).get('plane'),plane=mode==='film';
@@ -46,11 +46,11 @@ const pageScript = `
     fetchImpl:async url=>{const query=new URL(url,location.origin).searchParams;
       return Response.json({owner:'web',roomId:selection.roomId,configVersion:query.get('configVersion'),windowId:query.get('windowId'),
         presentationContext:{operatorSlug:selection.operator,roomId:selection.roomId,packageRevision:selection.packageRevision,dealerId:selection.dealer},selection});},
-    createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:0,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
+    createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:replyVersion,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
     createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
       loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay}]})});
-  window.fixture={app,sent,stage,push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},ready:true};
+  window.fixture={app,sent,stage,push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -107,6 +107,7 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
     return { page, context,
       // Replies to commands wait this long from now on (0 answers at once).
       delay: ms => page.evaluate(value => window.fixture.delay(value), ms),
+      replyVersion: version => page.evaluate(value => window.fixture.replyVersion(value), version),
       async show(snapshot) {
         await page.evaluate(value => window.fixture.push(value), snapshot);
         await page.waitForFunction(version => window.fixture.app.controller.state.snapshot?.version === version
@@ -126,7 +127,7 @@ export function measureLayout() {
   const shown = node => { for (let el = node; el; el = el.parentElement) { const style = getComputedStyle(el);
     if (el.hidden || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false; } return true; };
   const name = node => node.getAttribute('aria-label') || node.textContent.trim().replace(/\s+/g, ' ') || node.id || node.tagName;
-  const controls = [...document.querySelectorAll('#scene button, #scene select, #scene a[href], #dealer-picker a[href]')]
+  const controls = [...document.querySelectorAll('#scene button, #scene select, #scene summary, #scene a[href], #dealer-picker a[href]')]
     .filter(node => shown(node)).map(node => ({ node, rect: node.getBoundingClientRect(), label: name(node) }))
     .filter(item => item.rect.width > 0 && item.rect.height > 0);
   const findings = [];

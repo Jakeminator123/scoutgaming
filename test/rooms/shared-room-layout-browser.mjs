@@ -92,6 +92,7 @@ test('Chrome shared-table layout: no control covers another at 1440, 1920, 390 a
       const { page, context, show } = await fixture.open(viewport, { plane });
       await show(snapshot);
       assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}x${viewport.height}, ${label}`);
+      if(phone)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
       const state = await page.evaluate(() => ({
         leave: [...document.querySelectorAll('#shared-room-controls button')].find(node => node.textContent === 'Sluta spela')?.checkVisibility() ?? false,
         windows: document.getElementById('shared-room-window').checkVisibility(),
@@ -109,6 +110,7 @@ test('Chrome shared-table layout: no control covers another at 1440, 1920, 390 a
       if (phone) assert.match(state.windowText, /^Bordsvy \d–\d$/);
       assert.equal(state.leave, snapshot.me.seats.length > 0, `${viewport.width}, ${label}: Sluta spela`);
       assert.equal(state.pause, true, `${viewport.width}, ${label}: Ta paus is reachable in every phase`);
+      if(phone)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
       assert.equal(state.heading, 'Privé Blackjack');
       // K04 F15: one decision panel, never the native mini bar beside it.
       assert.equal(state.nativeBar, false);
@@ -127,6 +129,110 @@ test('Chrome shared-table layout: no control covers another at 1440, 1920, 390 a
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
+test('Chrome mobile controls: one closed toolbar row, keyboard menu, view choice, pause focus and resize', { skip, timeout: 90000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });t.after(() => fixture.close());
+  for(const viewport of [viewports[2],viewports[3]]){
+    const {page,context,show}=await fixture.open(viewport,{plane:'table'});
+    await show(tableSnapshot({own:[3],bets:{3:{main:25}}}));
+    const toggle=page.getByLabel('Fler bordskontroller',{exact:true}),menu=page.locator('#shared-room-menu');
+    const open=()=>menu.evaluate(node=>node.open);
+    assert.equal(await open(),false);
+    assert.equal(await page.locator('#pitboss').isVisible(),false);
+    const row=await page.locator('#shared-room-controls').boundingBox();
+    assert.ok(row.height<=46,`${viewport.width}: secondary controls cannot occupy rows over the dealer`);
+    await toggle.focus();await page.keyboard.press('Enter');assert.equal(await open(),true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('casino-return')),true,'Tab enters the native disclosure');
+    const panel=await page.locator('.shared-room-menu-panel').boundingBox();
+    assert.ok(panel.x>=0&&panel.x+panel.width<=viewport.width&&panel.y+panel.height<=viewport.height,`${viewport.width}: opened menu fits the viewport`);
+    await page.getByLabel('Bordsvy, visa satsningsrutor',{exact:true}).selectOption('0');
+    assert.equal(await open(),false);
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'shared-room-menu-toggle');
+    assert.deepEqual(await page.locator('.seat:not([hidden])').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.seat))),[0,1,2]);
+    await toggle.click();await page.getByRole('button',{name:'Ta paus i 24 timmar',exact:true}).click();
+    await page.getByRole('dialog',{name:'Pausa spelet i 24 timmar?'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'pitboss','the modal returns focus to its still open menu');
+    await page.keyboard.press('Escape');assert.equal(await open(),false);
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'shared-room-menu-toggle');
+    await toggle.click();await page.getByRole('button',{name:'25 USD',exact:true}).click();
+    assert.equal(await open(),false,'a pointer press outside dismisses the menu');
+    await page.setViewportSize({width:1440,height:900});
+    await page.waitForFunction(()=>document.getElementById('shared-room-menu').hidden);
+    assert.equal(await menu.isVisible(),false);assert.equal(await page.locator('#pitboss').isVisible(),true);
+    await page.setViewportSize(viewport);await page.waitForFunction(()=>!document.getElementById('shared-room-menu').hidden);assert.equal(await open(),false);
+    assert.equal(await page.locator('#pitboss').isVisible(),false);
+    assert.deepEqual(await page.evaluate(measureLayout),[],`${viewport.width}: controls after resize`);
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected,[]);assert.deepEqual(fixture.pageErrors,[]);
+});
+
+test('Chrome seat badges: join and chips wait for the server; selection and competing ownership stay distinct', { skip, timeout: 90000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const viewport of [viewports[0], viewports[2], viewports[3]]) {
+    const { page, context, show, replyVersion } = await fixture.open(viewport, { plane: 'table' });
+    await show(tableSnapshot());
+    const seat = index => page.locator(`.seat[data-seat="${index}"] .seat-shared-join`);
+    const commandCount = () => page.evaluate(() => window.fixture.sent.length);
+    const membership = () => page.evaluate(() => window.fixture.app.controller.state.snapshot.me.active);
+    await replyVersion(2);
+    await seat(3).click();
+    await page.waitForFunction(() => window.fixture.sent.length === 1);
+    assert.equal(await membership(), false, 'a successful join reply alone cannot invent membership');
+    assert.equal(await seat(3).getAttribute('aria-busy'), 'true');
+    assert.equal(await seat(3).getAttribute('aria-pressed'), 'false');
+    assert.match(await seat(3).textContent(), /Väntar/);
+    assert.equal(await page.locator('#shared-room-dock').isVisible(), false);
+    assert.equal(await page.locator('#total-bet').textContent(), '0 USD');
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: waiting for join confirmation`);
+
+    await show(tableSnapshot({ version: 2, own: [3] }));
+    assert.equal(await membership(), true);
+    assert.equal(await seat(3).getAttribute('aria-busy'), 'false');
+    assert.match(await seat(3).textContent(), /Vald/);
+    assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 4');
+    await page.getByRole('button', { name: '25 USD', exact: true }).click();
+    await replyVersion(3);
+    await page.getByRole('button', { name: 'Satsningsruta 4, huvudinsats, 0 USD', exact: true }).click();
+    await page.waitForFunction(() => window.fixture.sent.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat: 3, field: 'main', chip: 25 });
+    assert.equal(await seat(3).locator('.seat-shared-amount').textContent(), '0', 'pending chips are never shown as a confirmed stake');
+    assert.equal(await page.locator('#total-bet').textContent(), '0 USD');
+    const accepted = tableSnapshot({ version: 3, own: [3], bets: { 3: { main: 25 } } });
+    accepted.me.available = 975;
+    await show(accepted);
+    assert.equal(await seat(3).locator('.seat-shared-amount').textContent(), '25');
+    assert.equal(await page.locator('#total-bet').textContent(), '25 USD');
+    assert.match(await page.locator('#balance').textContent(), /975 USD/);
+
+    await seat(4).click();
+    assert.equal(await commandCount(), 2, 'choosing a free box sends no command');
+    assert.match(await seat(4).textContent(), /Vald/);
+    assert.match(await seat(3).textContent(), /Din/);
+    assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 5');
+    await show(tableSnapshot({ version: 4, own: [3], others: { 4: 'bob' }, bets: { 3: { main: 25 }, 4: { main: 50 } } }));
+    assert.match(await seat(4).textContent(), /Upptagen/);
+    assert.equal(await seat(4).isDisabled(), true);
+    assert.match(await seat(3).textContent(), /Vald/);
+    assert.equal(await commandCount(), 2);
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: confirmed amounts and competing owner`);
+    await show(tableSnapshot({ version: 5, own: [3], bets: { 3: { main: 25000 } }, settings: {
+      limitPreset: 'high', limits: { min: 100, max: 25000, sideMax: 1000 }, chips: [100, 500, 1000, 5000, 10000, 25000], refill: 50000,
+    } }));
+    const clipped = await page.locator('#chips .chip, .seat-shared.staked .seat-shared-amount').evaluateAll(nodes => nodes.flatMap(node => {
+      const range = document.createRange(); range.selectNodeContents(node);
+      const text = range.getBoundingClientRect(), box = node.getBoundingClientRect(), style = getComputedStyle(node);
+      return text.left < box.left + parseFloat(style.borderLeftWidth) - .5 || text.right > box.right - parseFloat(style.borderRightWidth) + .5 ? [node.textContent] : [];
+    }));
+    assert.deepEqual(clipped, [], `${viewport.width}: every digit of large server stakes and denominations remains visible`);
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: high-limit chips`);
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
 // Review of #536: sit, bet, get ready, decide, insure and settle through real clicks (Playwright refuses a click that
 // lands on another element), the 24-hour pause in every phase, and cards that stay put between phases on a plane.
 test('Chrome shared-table play path: every phase\'s controls take a real click and the confirmed 24-hour pause works mid-round', { skip, timeout: 300000 }, async t => {
@@ -140,6 +246,7 @@ test('Chrome shared-table play path: every phase\'s controls take a real click a
       // The 24-hour pause asks first: Avbryt and Escape send nothing and give focus back, Ja, pausa sends it.
       const pauses = async phase => {
         const before = await page.evaluate(() => window.fixture.sent.length), dialog = page.getByRole('dialog', { name: 'Pausa spelet i 24 timmar?' });
+        if(viewport.width<860)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
         await button('Ta paus i 24 timmar').click(); await dialog.waitFor();
         assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Avbryt', `${viewport.width} ${phase}: focus starts on Avbryt`);
         assert.match(await dialog.textContent(), /Du kan inte spela vid bordet förrän pausen gått ut./);
@@ -149,6 +256,7 @@ test('Chrome shared-table play path: every phase\'s controls take a real click a
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'pitboss', `${viewport.width} ${phase}: focus returns to the pause`);
         await button('Ta paus i 24 timmar').click(); await button('Ja, pausa').click();
         assert.equal((await last()).op, 'pause', `${viewport.width} ${phase}: pause`);
+        if(viewport.width<860)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
       };
       const where = `${viewport.width}${plane ? ' plane' : ''}`;
       await show(tableSnapshot({ version: 1, others: { 1: 'bob' } }));
@@ -255,7 +363,9 @@ test('Chrome betting boxes: selection never bets or moves the view; the dock bet
     await page.getByRole('button', { name: 'Satsningsruta 6, huvudinsats, 0 USD', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat: 5, field: 'main', chip: 5 });
     assert.deepEqual((await state()).own, [], 'the lost last box does not require another join');
+    if(viewport.width<860)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
     assert.equal(await page.getByRole('button', { name: 'Sluta spela', exact: true }).isEnabled(), true);
+    if(viewport.width<860)await page.getByLabel('Fler bordskontroller',{exact:true}).click();
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: active member without boxes`);
     await context.close();
   }

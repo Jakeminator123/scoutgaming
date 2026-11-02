@@ -257,12 +257,13 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
     const windows = page.getByLabel('Bordsvy, visa satsningsrutor', { exact: true });
     if (viewport.width < 860) {
       for (const [start, seats] of [['0', [0, 1, 2]], ['4', [4, 5, 6]]]) {
+        await page.getByLabel('Fler bordskontroller', { exact: true }).click();
         await windows.selectOption(start);
         const visible = await page.locator('.seat').evaluateAll(nodes => nodes.filter(node => !node.hidden).map(node => Number(node.dataset.seat)));
         assert.deepEqual(visible, seats);
         assert.equal(await page.locator(`.seat[data-seat="${seats.at(start === '0' ? 0 : -1)}"] .spot`).isVisible(), true);
       }
-      await windows.selectOption('0');
+      await page.getByLabel('Fler bordskontroller', { exact: true }).click();await windows.selectOption('0');
     } else {
       assert.equal(await windows.isVisible(), false);
       const visible = await page.locator('.seat').evaluateAll(nodes => nodes.filter(node => !node.hidden).map(node => Number(node.dataset.seat)));
