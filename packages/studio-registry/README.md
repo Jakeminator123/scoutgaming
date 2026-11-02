@@ -37,3 +37,8 @@ explicit valda lokala authoring-/fixturefiler. De skapar inga mappar och
 ändrar inga register. Studio behåller projektets writer, lås, historik samt
 uppladdnings-/klassificeringsskrivare. Produktionens Neonkrav och felbeteende
 ändras inte; läsarna skapar ingen lokal reservväg vid molnfel.
+`server/runtime-object-contract.mjs` validerar katalogens valfria serverägda
+`runtimeObjectRetirements`; `server/runtime-object-lifecycle.mjs` nekar exakta
+återbindningar över alla scopes via den gemensamma writergrinden. Katalogimport
+bevarar målserverns lista och snapshot-replay kontrolleras på nytt. Ingen API för
+att skapa spärrar, dränera läsare eller radera objekt ingår i detta första steg.

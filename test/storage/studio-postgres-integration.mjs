@@ -1,4 +1,5 @@
 import {runLayerAssetLockOrderChecks} from '../fixtures/layer-lock-sql-checks.mjs';
+import {runRuntimeObjectFenceSqlChecks} from '../fixtures/runtime-object-fence-sql-checks.mjs';
 import { runMovingBudgetSqlChecks,runMovingBudgetMigrationSqlChecks,runMovingDriftMigrationAfterBudgetSqlChecks } from '../fixtures/moving-budget-sql-checks.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -299,6 +300,9 @@ export async function runStudioPostgresChecks({ pool, restart } = {}) {
   });
   await check('cross-scope registration and deletion take writer fence before pathname in both SQL arrival orders',async()=>{
     await runLayerAssetLockOrderChecks({pool});
+  });
+  await check('runtime fences block cross-scope writers and replay in both SQL arrival orders',async()=>{
+    await runRuntimeObjectFenceSqlChecks({pool});
   });
   let clock = Date.UTC(2026, 9, 3, 23, 58);
   const environmentId = `qa_${suffix()}`;
