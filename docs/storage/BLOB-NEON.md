@@ -26,25 +26,36 @@ Den toleranta kodvägen är förberedelse, inte en genomförd mediaflytt. Endast
 
 Framtida flytt sker i ordningen: driftsätt tolerant läsare → ladda upp och läs tillbaka exakta bytes → registrera alias och Blob-pekare med revisionskontroll i respektive miljö → verifiera de befintliga webbadresserna → ta bort motsvarande Git-bytes och allowlistposter i en separat leverans. Denna kodändring skriver inga katalogposter och tar inte bort byggfiler.
 
-## Webbmedier: förberedd övergång från Git till Blob
+## Webbmedier med oförändrade URL:er
 
-Fyra befintliga webbadresser har avgränsade [kanoniska medievägar](../../packages/studio-registry/web-media-aliases.mjs)
-under `/media/site/runtime/web`: Om-sidans PNG/MP4 samt demo- och fantasyfilmen.
-[Backendadaptern](../../services/game/web-media.mjs) använder registerläsarens
-`rejectNonPublic: true`: accessbeslut och bytesval kommer från samma katalogsnapshot.
-Endast verklig frånvaro ger 404 med `x-croupier-web-media: unregistered`.
-En registrerad `private`-/`source`-post ger ingen sådan signal; register- och
-Blobfel förblir fel. Anonym GET/HEAD behåller befintlig signerad ingress och
-Blob-läsarens origin-, hash- och storlekskontroller.
+Startsidan och Om-sidan använder fyra exakta [webbalias](../../packages/studio-registry/web-media-aliases.mjs):
+`/about/scout-lounge.png`, `/about/scout-lounge.mp4`, `/videos/ai-casino-demo.mp4`
+och `/videos/fantasy-card.mp4`. [Plattformsroutingen](../../packages/navigation/server/platform-routing.mjs)
+väljer deras signerade backendväg under `/media/site/runtime/web` utan att ändra
+webbläsarens URL. Bildens OpenGraph-URL, mått och Om-sidans klickytor är kvar.
+Det finns ingen generell `/about`- eller `/videos`-proxy och ingen publik Blob-URL.
 
-[Webbens förberedda läsare](../../apps/web/lib/web-media.mjs) används ännu inte av
-middleware. De gamla URL:erna fortsätter därför läsa Gitfiler. Aktivera deras
-fyra exakta alias först efter verifierad backenddeploy. Bevara Gitbytes och
-allowlistposter tills separat godkänd import av identiska bytes, scoped
-Neon-registrering och HTTP-readback i respektive miljö passerat. Ingen upload,
-schema-, miljövariabel- eller produktdataändring ingår i kodförberedelsen.
-[Beteendeproven](../../test/media/studio-media-runtime.mjs) skiljer frånvaro från
-privat/source, korrupt/saknad Blob och revisionsbyte med gamla Gitbytes kvar.
+[Webbens medieläsare](../../apps/web/lib/web-media.mjs) släpper igenom Nexts
+befintliga Gitfil endast när backend uttryckligen har verifierat att den aktuella
+scopade Neon-katalogen saknar posten. En registrerad `private`-/`source`-post
+nekas; registerfel, felaktiga bytes, otillgänglig Blob och en vanlig 404 ger aldrig
+lokal reserv. Beslut och bytesval måste använda samma katalogsnapshot.
+Anonyma crawlers kan läsa den publika PNG-bilden utan session; Blob-läsarens
+befintliga origin- och bytekontroller gäller fortfarande.
+
+Registrerade svar behåller MIME, Content-Length, ETag och Content-Range.
+GET/HEAD, enkla byteintervall, 416 och stark/svag/list-/stjärnrevalidering stöds.
+Verifierade svar använder `private, no-cache, must-revalidate` och CDN `no-store`,
+inte den äldre Gitfilens `public, max-age=0, must-revalidate`. Felsvar sparas inte.
+Kall Blob-cache hämtar och verifierar hela objektet även för HEAD/liten Range;
+detta är inget löfte om lägre latens eller färre hämtade byte.
+
+Leverera backendens frånvarokontrakt före webbens växling. Behåll alla fyra
+Gitfiler och allowlistposter tills separat godkänd import av identiska bytes,
+Neon-registrering och verklig HTTP-readback i respektive miljö har passerat.
+Återgång återställer kompatibel kod/Gitbytes före selektiv katalogändring;
+den raderar inga Blobobjekt. [Beteendeproven](../../apps/web/test/platform-ui.mjs)
+skiljer kodkontrakt från efterföljande moln- och uppspelningsacceptans.
 
 ## Scheman och skrivare
 

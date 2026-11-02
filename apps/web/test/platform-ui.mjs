@@ -11,12 +11,131 @@ import {platformConfiguration, platformRoute, backendPlatformPath, platformBacke
 import {platformUiDocument} from '../lib/server-ui.mjs';
 import {preparePlatformUi} from '../tools/prepare-platform-ui.mjs';
 import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
+import {webMediaResponse} from '../lib/web-media.mjs';
+import {WEB_MEDIA_ABSENCE_HEADER} from '../../../packages/studio-registry/web-media-aliases.mjs';
 
 // One public origin, native Admin and the canonical game entry are fixed in code; the
 // environment only supplies origins and the ingress secret.
 const env = {CROUPIER_PUBLIC_ORIGIN: 'https://preview.example.test',
   CROUPIER_BACKEND_ORIGIN: 'https://isolated.onrender.com', CROUPIER_VERCEL_INGRESS_SECRET: 'isolated-unit-secret-'.repeat(3)};
 const config = platformConfiguration(env);
+const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
+
+test('only four exact marketing URLs select the scoped media reader, leaving documents and other assets alone', () => {
+  for (const path of webMediaUrls) {
+    assert.deepEqual(platformRoute(new URL(path+'?v=old&url=https://foreign.invalid',config.publicOrigin),config),
+      {kind:'web-media',destination:config.backendOrigin+'/media/site/runtime/web'+path});
+    for (const suffix of ['/','/extra','.map']) assert.equal(platformRoute(new URL(path+suffix,config.publicOrigin),config).kind,'frontend');
+    assert.equal(platformRoute(new URL(path.replace('/scout-','/%73cout-').replace('/fantasy-','/%66antasy-').replace('/ai-','/%61i-'),config.publicOrigin),config).kind,'reject');
+  }
+  for (const path of ['/about','/videos/croupiers-matte.mp4','/videos/other.mp4','/about/other.png','/images/fantasy-card-poster.jpg'])
+    assert.equal(platformRoute(new URL(path,config.publicOrigin),config).kind,'frontend');
+});
+
+test('web media preserves public URLs and only an explicit verified absence permits existing Git bytes', async () => {
+  const require = createRequire(new URL('../package.json',import.meta.url));
+  const {transpileModule,ModuleKind,ScriptTarget} = require('typescript');
+  const middlewareUrl = new URL('../middleware.ts',import.meta.url), localRequire = createRequire(middlewareUrl);
+  const compiled = transpileModule(await readFile(middlewareUrl,'utf8'),{compilerOptions:{module:ModuleKind.CommonJS,target:ScriptTarget.ES2022}}).outputText;
+  const module = {exports:{}};
+  new Function('require','module','exports',compiled)(localRequire,module,module.exports);
+  const before = Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]])), originalFetch = globalThis.fetch;
+  Object.assign(process.env,env);
+  try {
+    for (const path of webMediaUrls) {
+      const bytes = await readFile(new URL('../public'+path,import.meta.url));
+      assert.ok(bytes.length > 0,'the original static file actually remains present');
+      for (const method of ['GET','HEAD']) {
+        for (const headers of [{},{'if-none-match':'*'},{'if-none-match':'*',range:'bytes=0-15'}]) {
+          const request = new Request(config.publicOrigin+path,{method,headers});
+          for (const [status,marker,expected] of [[404,'unregistered','static'],[404,null,503],[403,null,403],[503,null,503],[302,null,503]]) {
+            globalThis.fetch = async () => new Response(null,{status,headers:{...(marker?{[WEB_MEDIA_ABSENCE_HEADER]:marker}:{}),location:'https://foreign.invalid'}});
+            const response = await module.exports.middleware(request);
+            if (expected === 'static') assert.equal(response.headers.get('x-middleware-next'),'1');
+            else { assert.equal(response.status,expected); assert.equal(response.headers.get('x-middleware-next'),null); assert.match(response.headers.get('cache-control'),/no-store/); }
+          }
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key,value] of Object.entries(before)) if(value===undefined)delete process.env[key]; else process.env[key]=value;
+  }
+});
+
+test('web media forwards bounded read headers, streams anonymous OG bytes and revalidates verified identities', async () => {
+  const path=webMediaUrls[0], bytes=await readFile(new URL('../public'+path,import.meta.url));
+  const sha=createHash('sha256').update(bytes).digest('hex'), etag=`"sha256-${sha}"`;
+  assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[1536,864],'existing OG image dimensions');
+  let cancelled=false, sent;
+  const request=(method='GET',headers={})=>new Request(config.publicOrigin+path,{method,headers});
+  const upstream=(method='GET',status=200)=>new Response(method==='HEAD'||status===304?null:new ReadableStream({start(c){c.enqueue(bytes);},cancel(){cancelled=true;}}),
+    {status,headers:{'content-type':'image/png','content-length':String(bytes.length),etag,'accept-ranges':'bytes','set-cookie':'private=never', [WEB_MEDIA_ABSENCE_HEADER]:'never-forward'}});
+  const fetchImpl=async(url,init)=>{sent={url,init};return new Response(bytes,{headers:upstream('HEAD').headers});};
+  let response=await webMediaResponse(request('GET',{'user-agent':'crawler','cookie':'private=session','authorization':'Bearer private','x-croupier-vercel-secret':'spoof'}),config,{fetchImpl});
+  assert.equal(sent.url,config.backendOrigin+'/media/site/runtime/web'+path);
+  assert.equal(sent.init.redirect,'manual'); assert.equal(sent.init.cache,'no-store');
+  assert.equal(sent.init.headers.get('x-croupier-vercel-secret'),config.secret);
+  for(const name of ['cookie','authorization'])assert.equal(sent.init.headers.get(name),null);
+  assert.equal(sent.init.headers.get('user-agent'),'crawler');
+  assert.equal(response.status,200); assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+  assert.equal(response.headers.get('cache-control'),'private, no-cache, must-revalidate');
+  assert.equal(response.headers.get('cdn-cache-control'),'no-store');
+  for(const name of ['set-cookie',WEB_MEDIA_ABSENCE_HEADER])assert.equal(response.headers.get(name),null);
+  for(const method of ['GET','HEAD'])for(const match of [etag,`W/${etag}`,`"other", W/${etag}`,'*']) {
+    cancelled=false;
+    response=await webMediaResponse(request(method,{'if-none-match':match}),config,{fetchImpl:async()=>upstream(method)});
+    assert.equal(response.status,304); assert.equal(response.body,null); assert.equal(response.headers.get('content-length'),null);
+    if(method==='GET')assert.equal(cancelled,true,'conditional response cancels the backend body');
+  }
+  response=await webMediaResponse(request('HEAD'),config,{fetchImpl:async()=>upstream('HEAD')});
+  assert.equal(response.body,null); assert.equal(response.headers.get('content-length'),String(bytes.length));
+  const rangeHeaders={range:'bytes=0-15','if-range':etag};
+  response=await webMediaResponse(request('GET',rangeHeaders),config,{fetchImpl:async(_url,init)=>{
+    assert.equal(init.headers.get('range'),rangeHeaders.range); assert.equal(init.headers.get('if-range'),etag);
+    return new Response(bytes.subarray(0,16),{status:206,headers:{'content-type':'image/png','content-length':'16','content-range':`bytes 0-15/${bytes.length}`,etag}});
+  }});
+  assert.equal(response.status,206); assert.equal(response.headers.get('content-range'),`bytes 0-15/${bytes.length}`); assert.equal((await response.arrayBuffer()).byteLength,16);
+  for(const match of [etag,`W/${etag}`,`"other", W/${etag}`,'*','"other"']) {
+    let released=false;
+    response=await webMediaResponse(request('GET',{range:'bytes=0-15','if-none-match':match}),config,{fetchImpl:async(_url,init)=>{
+      assert.equal(init.headers.get('range'),'bytes=0-15');assert.equal(init.headers.get('if-none-match'),match);
+      return new Response(new ReadableStream({start(c){c.enqueue(bytes.subarray(0,16));},cancel(){released=true;}}),
+        {status:206,headers:{'content-type':'image/png','content-length':'16','content-range':`bytes 0-15/${bytes.length}`,etag}});
+    }});
+    if(match==='"other"') {
+      assert.equal(response.status,206);assert.equal(response.headers.get('content-range'),`bytes 0-15/${bytes.length}`);
+      const reader=response.body.getReader();assert.equal((await reader.read()).value.byteLength,16);await reader.cancel();
+    } else {
+      assert.equal(response.status,304);assert.equal(response.body,null);assert.equal(response.headers.get('content-range'),null);
+      assert.equal(response.headers.get('content-length'),null);assert.equal(released,true);
+    }
+  }
+  response=await webMediaResponse(request('GET',{'if-none-match':'*',range:'bytes=0-15'}),config,
+    {fetchImpl:async()=>new Response(null,{status:304,headers:{'content-type':'image/png',etag:'"unverified"'}})});
+  assert.equal(response.status,503,'an unverified upstream 304 never revives cached bytes');
+  response=await webMediaResponse(request('GET',{range:'bytes=999999999-'}),config,{fetchImpl:async()=>new Response(null,{status:416,headers:{'content-range':`bytes */${bytes.length}`}})});
+  assert.equal(response.status,416); assert.equal(response.headers.get('content-range'),`bytes */${bytes.length}`); assert.match(response.headers.get('cache-control'),/no-store/);
+  for(const headers of [{etag,'content-type':'text/html'},{'content-type':'image/png'}, {etag:'W/'+etag,'content-type':'image/png'}]) {
+    response=await webMediaResponse(request(),config,{fetchImpl:async()=>new Response(null,{status:200,headers})});
+    assert.equal(response.status,503);
+  }
+  response=await webMediaResponse(request('POST'),config,{fetchImpl:async()=>assert.fail('mutations never reach the backend')});
+  assert.equal(response.status,405);
+  response=await webMediaResponse(request(),config,{fetchImpl:async()=>{throw Error('network unavailable');}});
+  assert.equal(response.status,503);
+  cancelled=false;
+  response=await webMediaResponse(request(),config,{fetchImpl:async()=>upstream()});
+  await response.body.cancel();
+  assert.equal(cancelled,true,'client cancellation releases the upstream stream');
+  const abort=new AbortController();
+  const pending=webMediaResponse(new Request(config.publicOrigin+path,{signal:abort.signal}),config,{fetchImpl:async(_url,init)=>{
+    return new Promise((_resolve,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+  }});
+  abort.abort();
+  assert.equal((await pending).status,503,'aborted reads never select static fallback');
+});
 const roomMediaId='00000000-0000-4000-8000-000000000083';
 const roomPresentationRequests=[
   ['/api/presentation/shared-room/room_a-2/binding?configVersion=cfg-1&windowId=unopened','GET'],
