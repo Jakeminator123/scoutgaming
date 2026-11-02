@@ -28,9 +28,8 @@ function familyIds(policy, inventory, dealerId) {
   return ids;
 }
 
-/** Explicit 'server-chain' mode: a shared room's idle chain is laid by the server, the same for
- * every viewer (K04 services/game/games/blackjack/presentation/room-idle.mjs serverChainEntry); this
- * controller only follows it. No random pick, no automatic variants, no offers. Every available
+/** Explicit 'server-chain' mode follows caller-supplied entries.
+ * No random pick, no automatic variants, no offers. Every available
  * take of the dealer's idle family may be followed: the policy's 1-4 base loops are not a limit here
  * (the policy names the family only). Entries are ordered by (presentation ver, startAt); an older
  * or repeated one is refused, so a late or reconnect delivery never steps the chain back. */

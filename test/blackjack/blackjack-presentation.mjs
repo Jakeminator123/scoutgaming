@@ -1,11 +1,11 @@
-// Committed shared-table outbox rows -> presentation instructions, stable line identity
-// and the room idle chain. The durable receiver is tested separately on PostgreSQL.
+// Committed shared-table outbox rows -> presentation instructions, stable line IDs and replay.
+// The durable receiver is tested separately on PostgreSQL.
 // No database, media bytes or network are used here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, step, publicView } from '../../services/game/games/blackjack/core.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
-import { createPresentationGate } from '../../services/game/games/blackjack/table/ports.mjs';
+import { createPresentationGate } from '../fixtures/blackjack/presentation-gate.mjs';
 import { presentationEvents } from '../../services/game/partner-presentation.mjs';
 import { orderFilmedPresentationEvents } from '../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { presentationForRow, lineIdOf } from '../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
@@ -13,8 +13,6 @@ import { reconnectPresentation } from '../../packages/presentation/contracts/sha
 import { createLiveIdleController } from '../../packages/presentation/runtime/live-idle.mjs';
 import { createMovingSpeechFrameLayer } from '../../packages/presentation/runtime/moving-speech-frame-layer.mjs';
 import { prepareMovingSpeechPlan } from '../../services/game/moving-speech-plan.mjs';
-import { LINE_GRACE_MS, bindMovingSpeech, createLineMediaTracker } from '../../services/game/games/blackjack/presentation/line-identity.mjs';
-import { endWait, layChain, roomWait, serverChainEntry, waitClipAt, waitClips } from '../../services/game/games/blackjack/presentation/room-idle.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 
@@ -184,145 +182,10 @@ test('without a sink the outbox stays pending; delivery and replay keep talkId/v
   assert.equal(presentationForRow({ roomId: 'party', ver: 1, talkId: 'x', payload: { events: [] } }).status, 'legacy');
 });
 
-test('line identity is stable per committed row; media re-plans are revisions; stale mouths are dropped', () => {
+test('line identity is stable per committed row', () => {
   assert.equal(lineIdOf('party', 'plan-1', 0, 'goodluck'), lineIdOf('party', 'plan-1', 0, 'goodluck'));
   assert.notEqual(lineIdOf('party', 'plan-1', 0, 'goodluck'), lineIdOf('party', 'plan-2', 0, 'goodluck'));
   assert.match(lineIdOf('party', 'plan-1', 0, 'goodluck'), /^[a-f0-9]{32}$/);
-  const tracker = createLineMediaTracker(), calls = [], closed = [];
-  const composition = { setMovingSpeechLayer: layer => calls.push(layer?.id ?? null) };
-  const layer = id => ({ id, paint() {}, close() { closed.push(id); } });
-  const speech = bindMovingSpeech({ composition, tracker });
-  const id = lineIdOf('party', 'plan-1', 0, 'goodluck');
-  assert.deepEqual(tracker.open(id), { lineId: id, revision: 0, ended: false });
-  assert.deepEqual(tracker.open(id), { lineId: id, revision: 0, ended: false }, 'redelivery does not re-plan');
-  assert.equal(speech.offer({ lineId: id, revision: 0, layer: layer('r0') }), true);
-  assert.deepEqual(tracker.replan(id), { lineId: id, revision: 1 });
-  assert.equal(speech.offer({ lineId: id, revision: 0, layer: layer('late-r0') }), false, 'a late patch of the old revision');
-  assert.equal(speech.offer({ lineId: id, revision: 1, layer: layer('r1') }), true);
-  assert.equal(speech.end(id), true); assert.equal(speech.end(id), false);
-  assert.deepEqual(calls, ['r0', 'r1', null]); assert.deepEqual(closed, ['late-r0']);
-  assert.equal(tracker.check({ lineId: 'missing', revision: 0 }), 'unknown');
-});
-
-// Review 6328762858 finding 1: open(A) > offer(A,0) > end(A) > late offer(A,0) returned true; after
-// offer(B,0) a late A replaced B; close/open(A) made revision 0 current again.
-test('a late mouth patch never draws after its line ended, after the next line, or after re-delivery/re-open', () => {
-  const rig = () => {
-    const tracker = createLineMediaTracker(), calls = [], closed = [];
-    const speech = bindMovingSpeech({ composition: { setMovingSpeechLayer: layer => calls.push(layer?.id ?? null) }, tracker });
-    return { tracker, speech, calls, closed, layer: id => ({ id, paint() {}, close() { closed.push(id); } }) };
-  };
-  const A = lineIdOf('party', 'plan-1', 0, 'goodluck'), B = lineIdOf('party', 'plan-2', 0, 'bust'), C = lineIdOf('party', 'plan-3', 0, 'win');
-  // End: a late patch of the ended line is closed, not drawn.
-  { const { tracker, speech, calls, closed, layer } = rig();
-    tracker.open(A); assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('A0') }), true);
-    assert.equal(speech.end(A), true);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('late-A0') }), false);
-    assert.equal(tracker.check({ lineId: A, revision: 0 }), 'ended');
-    assert.throws(() => tracker.replan(A), /ended/);
-    assert.deepEqual(calls, ['A0', null]); assert.deepEqual(closed, ['late-A0']); assert.equal(speech.owner(), null); }
-  // New line: B takes over from A without end(A); a late A can never replace B, before or after end(B).
-  { const { tracker, speech, calls, closed, layer } = rig();
-    tracker.open(A); tracker.open(B);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('A0') }), true);
-    assert.equal(speech.offer({ lineId: B, revision: 0, layer: layer('B0') }), true);
-    assert.equal(tracker.check({ lineId: A, revision: 0 }), 'ended', 'the next line ends the previous generation');
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('late-A0') }), false);
-    assert.deepEqual(speech.owner(), { lineId: B, revision: 0 });
-    assert.equal(speech.end(B), true);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('later-A0') }), false);
-    // An earlier line that never drew cannot displace a later active one either.
-    tracker.open(C); const D = lineIdOf('party', 'plan-4', 0, 'push'); tracker.open(D);
-    assert.equal(speech.offer({ lineId: D, revision: 0, layer: layer('D0') }), true);
-    assert.equal(speech.offer({ lineId: C, revision: 0, layer: layer('late-C0') }), false);
-    assert.equal(tracker.check({ lineId: C, revision: 0 }), 'ended');
-    assert.deepEqual(calls, ['A0', 'B0', null, 'D0']); assert.deepEqual(closed, ['late-A0', 'later-A0', 'late-C0']); }
-  // Root's sequence: B drew and ended (or expired); an earlier A that never drew may not start on the empty screen.
-  { const { tracker, speech, calls, closed, layer } = rig();
-    tracker.open(A); tracker.open(B);
-    assert.equal(speech.offer({ lineId: B, revision: 0, layer: layer('B0') }), true);
-    assert.equal(speech.end(B), true); assert.equal(speech.owner(), null);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('late-A0') }), false);
-    assert.equal(tracker.check({ lineId: A, revision: 0 }), 'ended');
-    assert.deepEqual(calls, ['B0', null]); assert.deepEqual(closed, ['late-A0']); }
-  { let clock = 0; const tracker = createLineMediaTracker(), calls = [], closed = [];
-    const speech = bindMovingSpeech({ composition: { setMovingSpeechLayer: layer => calls.push(layer?.id ?? null) }, tracker, now: () => clock });
-    const layer = id => ({ id, paint() {}, close() { closed.push(id); } });
-    tracker.open(A, { startAt: 0, endAt: 9000 }); tracker.open(B, { startAt: 0, endAt: 1000 });
-    clock = 500; assert.equal(speech.offer({ lineId: B, revision: 0, layer: layer('B0') }), true);
-    clock = 1000 + LINE_GRACE_MS; assert.equal(speech.expire(), true); assert.equal(speech.owner(), null);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('late-A0') }), false, 'A is inside its own window, still earlier than B');
-    assert.equal(tracker.check({ lineId: A, revision: 0 }, clock), 'ended');
-    // A later line still takes over after the expiry.
-    const E = lineIdOf('party', 'plan-5', 0, 'win'); tracker.open(E, { startAt: 0, endAt: 9000 });
-    assert.equal(speech.offer({ lineId: E, revision: 0, layer: layer('E0') }), true);
-    assert.deepEqual(calls, ['B0', null, 'E0']); assert.deepEqual(closed, ['late-A0']); }
-  // Re-delivery and re-open: the same patch twice draws once; a redelivered row after end, or a
-  // close/open, keeps the line ended (no revision 0 again); replay of an active line stays idempotent.
-  { const { tracker, speech, calls, closed, layer } = rig();
-    tracker.open(A); const a0 = layer('A0');
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: a0 }), true);
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: a0 }), true, 'the same layer again is a no-op');
-    assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('dup-A0') }), true, 'a re-delivered patch is acknowledged');
-    assert.deepEqual(tracker.open(A), { lineId: A, revision: 0, ended: false }, 'replay of the row while active');
-    tracker.replan(A); assert.equal(speech.offer({ lineId: A, revision: 1, layer: layer('A1') }), true);
-    speech.end(A);
-    assert.deepEqual(tracker.open(A), { lineId: A, revision: 1, ended: true }, 'a redelivered row does not revive the line');
-    tracker.close(A); tracker.open(A);
-    for (const revision of [0, 1, 2]) assert.equal(speech.offer({ lineId: A, revision, layer: layer(`re-A${revision}`) }), false);
-    assert.deepEqual(calls, ['A0', 'A1', null]); assert.deepEqual(closed, ['dup-A0', 're-A0', 're-A1', 're-A2']); }
-});
-
-// Root input (Kevin public/lip-layer.js @ 5aa7ed10 :144-146, :159-161): a patch draws only inside
-// its line's window [map start, endAt + 600 ms), whenever it arrives.
-test('a line opened with its window draws only inside [startAt, endAt + 600 ms); late patches and held mouths expire', () => {
-  let clock = 0;
-  const tracker = createLineMediaTracker(), calls = [], closed = [];
-  const speech = bindMovingSpeech({ composition: { setMovingSpeechLayer: layer => calls.push(layer?.id ?? null) }, tracker, now: () => clock });
-  const layer = id => ({ id, paint() {}, close() { closed.push(id); } });
-  const A = lineIdOf('party', 'plan-1', 0, 'goodluck'), B = lineIdOf('party', 'plan-2', 0, 'bust');
-  tracker.open(A, { startAt: 1000, endAt: 3000 });
-  assert.throws(() => tracker.open(B, { startAt: 5, endAt: 1 }), /window/);
-  clock = 900; assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('early-A0') }), false, 'before its map starts');
-  clock = 1000; assert.equal(speech.offer({ lineId: A, revision: 0, layer: layer('A0') }), true);
-  assert.deepEqual(tracker.open(A, { startAt: 9000, endAt: 9999 }), { lineId: A, revision: 0, ended: false }, 'a redelivery keeps the first window');
-  clock = 3000 + LINE_GRACE_MS - 1; assert.equal(speech.expire(), false, 'the held last frame keeps its grace');
-  clock = 3000 + LINE_GRACE_MS; assert.equal(speech.expire(), true);
-  assert.equal(tracker.check({ lineId: A, revision: 0 }, 1500), 'ended', 'an expired line stays over, even back inside its window');
-  // A patch that arrives after the window, without any end() call, is refused and closed.
-  tracker.open(B, { startAt: 4000, endAt: 5000 });
-  clock = 5000 + LINE_GRACE_MS; assert.equal(speech.offer({ lineId: B, revision: 0, layer: layer('late-B0') }), false);
-  assert.equal(tracker.check({ lineId: B, revision: 0 }), 'outside', 'a windowed line needs the clock');
-  assert.deepEqual(calls, ['A0', null]); assert.deepEqual(closed, ['early-A0', 'late-B0']);
-});
-
-test('room idle chain is deterministic and is laid from the accepted plan row', async () => {
-  const takes = [{ take: 'andas', frames: 39, vikt: 20, calm: true }, { take: 'andasb', frames: 39, vikt: 20, calm: true },
-    { take: 'fingrar', frames: 39, vikt: 4, calm: true }, { take: 'nick6101', frames: 39, vikt: 6, calm: false }];
-  for (const seed of ['a', 'plan-1', '3f2c']) {
-    const chain = layChain(takes, 1000, 60000, seed);
-    assert.deepEqual(chain, layChain(takes, 1000, 60000, seed));
-    assert.equal(chain[0].startAt, 1000);
-    assert.ok(chain.at(-1).endAt >= 60000);
-    for (let i = 1; i < chain.length; i++) {
-      assert.equal(chain[i].startAt, chain[i - 1].endAt);
-      assert.notEqual(chain[i].take, chain[i - 1].take);
-    }
-    const wait = { from: 500, until: 30000, seed, takes };
-    const clips = waitClips(wait, 0, 40000);
-    assert.ok(clips.length > 0 && clips.every(c => c.startAt >= wait.from && c.startAt < wait.until));
-  }
-  const t = setup();
-  await startRound(t, ['10', '6', '9', '10', '5']);
-  const row = t.rows().at(-1), wait = roomWait(row, takes);
-  assert.deepEqual(wait.takes.map(x => x.take), ['andas', 'andasb', 'fingrar'], 'only calm takes while waiting');
-  assert.equal(wait.from, row.payload.endAt); assert.equal(wait.seed, row.payload.planId);
-  const clip = waitClipAt(wait, wait.from + 2000).clip;
-  assert.equal(takes.find(take => take.take === clip.take)?.calm, true);
-  const ended = endWait(wait, wait.from + 2000);
-  assert.ok(ended.until >= wait.from + 2000 && waitClipAt(ended, ended.until) === null);
-  await t.act('kevin', 'stand');
-  assert.equal(roomWait(t.rows().at(-1), takes), null, 'a settled plan opens no wait');
 });
 
 // Decision (#312 / review 6328762858): current(roomId) + root's snapshot + version check.
@@ -354,42 +217,35 @@ test('reconnect never applies an older presentation over newer game state', asyn
   assert.equal(reconnectPresentation({ ...later, presentationVer: undefined }, current('party')).apply, false);
 });
 
-test("main's live-idle 'server-chain' mode follows the room chain over the whole calm pool; 'own' mode unchanged", async () => {
-  // A synthetic calm pool larger than the policy's four base loops, plus excluded active takes.
-  const takes = Array.from({ length: 9 }, (_, i) => ({ take: `idle-${i}`, frames: 39, vikt: 6, calm: i < 7 }));
-  const uuid = i => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-  const idOf = new Map(takes.map((x, i) => [x.take, uuid(i + 1)]));
+test("live-idle server-chain follows supplied family entries beyond four base loops; own mode unchanged", () => {
+  const uuid = i => '00000000-0000-4000-8000-' + String(i).padStart(12, '0');
+  const ids = Array.from({ length: 7 }, (_, i) => uuid(i + 1));
   const familyId = 'astrid/idle.ready/ready';
   const policy = { schemaVersion: 1, familyId, base: [{ videoId: uuid(1), weight: 100, durationMs: 1625 }], variants: [] };
-  const inventory = { families: [{ id: familyId, dealerId: 'astrid', playbackType: 'idle-pool', standardIds: [uuid(1)], variantIds: [...idOf.values()].slice(1) }],
-    videos: [...idOf.values()].map((id, i) => ({ id, familyId, role: i ? 'variant' : 'standard', available: true })) };
+  const inventory = { families: [{ id: familyId, dealerId: 'astrid', playbackType: 'idle-pool', standardIds: [ids[0]], variantIds: ids.slice(1) }],
+    videos: ids.map((id, i) => ({ id, familyId, role: i ? 'variant' : 'standard', available: true })) };
   let clock = 0;
   const own = createLiveIdleController({ policy, inventory, now: () => clock, initialScene: { active: true } });
   assert.equal(own.follow, undefined); assert.equal(own.snapshot().clip.kind, 'base');
   assert.throws(() => createLiveIdleController({ policy, inventory, mode: 'random' }), /mode/);
   const idle = createLiveIdleController({ policy, inventory, mode: 'server-chain', now: () => clock, initialScene: { active: true } });
-  assert.equal(idle.snapshot().state, 'unavailable', 'nothing of its own until the server chain says');
+  assert.equal(idle.snapshot().state, 'unavailable', 'no clip before a supplied entry');
   assert.equal(idle.offerVariant({ videoId: uuid(2), requestId: 'r1', expiresAt: 1000 }), false);
-  const t = setup();
-  await startRound(t, ['10', '6', '9', '10', '5']);
-  const row = t.rows().at(-1), wait = roomWait(row, takes), seen = new Set();
-  for (let now = wait.from; now < wait.from + 60000; now += 250) {
-    const entry = serverChainEntry(row.ver, wait, now, take => idOf.get(take));
-    if (!entry) continue;
-    const before = idle.snapshot().clip;
-    const took = idle.follow(entry);
-    if (took) { const c = idle.snapshot().clip; assert.equal(c.videoId, entry.videoId); assert.equal(c.reason, 'server-chain'); seen.add(entry.videoId); idle.presented(c.playId); assert.equal(idle.snapshot().idleReady, true); }
-    else assert.equal(before?.startAt, entry.startAt, 'only the same clip again is refused');
+  const ver = 7, seen = new Set();
+  for (const [i, videoId] of ids.entries()) {
+    clock = 1000 + i * 1625;
+    const entry = { ver, startAt: clock, endAt: clock + 1625, videoId };
+    assert.equal(idle.follow(entry), true);
+    const clip = idle.snapshot().clip;
+    assert.equal(clip.videoId, videoId); assert.equal(clip.reason, 'server-chain');
+    seen.add(clip.videoId); idle.presented(clip.playId); assert.equal(idle.snapshot().idleReady, true);
+    assert.equal(idle.follow({ ...entry }), false, 'the same entry is not applied twice');
   }
-  const calmIds = new Set(takes.filter(x => x.calm).map(x => idOf.get(x.take)));
-  assert.ok(seen.size > 4, `followed ${seen.size} distinct takes, not trimmed to four`);
-  assert.ok([...seen].every(id => calmIds.has(id)), 'only calm takes while waiting');
-  // An older presentation's chain or an earlier clip is never followed after a newer one.
+  assert.deepEqual([...seen], ids, 'all supplied family entries are followed, including beyond four');
   const latest = idle.snapshot().clip;
-  assert.equal(idle.follow({ ver: row.ver - 1, startAt: latest.startAt + 5000, endAt: latest.startAt + 6625, videoId: latest.videoId }), false);
-  assert.equal(idle.follow({ ver: row.ver, startAt: latest.startAt - 1625, endAt: latest.startAt, videoId: latest.videoId }), false);
-  assert.equal(idle.follow({ ver: row.ver + 1, startAt: 1, endAt: 2, videoId: 'not-in-family' }), false);
-  assert.throws(() => serverChainEntry(row.ver, wait, wait.from + 100, () => undefined), /No inventory video/);
+  assert.equal(idle.follow({ ver: ver - 1, startAt: latest.startAt + 5000, endAt: latest.startAt + 6625, videoId: latest.videoId }), false);
+  assert.equal(idle.follow({ ver, startAt: latest.startAt - 1625, endAt: latest.startAt, videoId: latest.videoId }), false);
+  assert.equal(idle.follow({ ver: ver + 1, startAt: latest.endAt, endAt: latest.endAt + 1625, videoId: 'not-in-family' }), false);
 });
 
 test("server-chain: a block (hidden, speech, action) takes the clip; the same current entry re-attaches, older or changed ones do not", () => {
@@ -502,39 +358,20 @@ test('presentation failures and replay never change balance, shoe, ledger, audit
   assert.deepEqual(reconnectPresentation(snap, late.seen.at(-1)).apply, true);
 });
 
-// Missing/late worker and decoder failure: the adapter's only
-// effect is main's setMovingSpeechLayer; body video and recorded audio are never touched. With
-// main's real frame layer and a failing decoder the body frame is painted unchanged.
-test('no worker, a late patch or a failed decoder: only the mouth layer is affected, the body frame stays', async () => {
-  const touched = [], set = [];
-  const composition = new Proxy({ setMovingSpeechLayer: layer => set.push(layer) }, { get(target, key) { touched.push(key); return target[key]; } });
-  const tracker = createLineMediaTracker(), speech = bindMovingSpeech({ composition, tracker });
-  touched.length = 0; // the constructor's own contract check
-  const A = lineIdOf('party', 'plan-1', 0, 'goodluck'), B = lineIdOf('party', 'plan-2', 3, 'bust');
-  // No worker: the line opens and ends without any patch; the composition is not touched at all.
-  tracker.open(A); assert.equal(speech.end(A), false); assert.deepEqual(touched, []);
-  // A failing decoder inside main's real moving-speech frame layer for line B.
+test('a failed moving-speech decoder leaves the presented body frame unchanged', async () => {
+  const talkId = lineIdOf('party', 'plan-1', 0, 'goodluck');
   const hash = 'a'.repeat(64);
   const p = prepareMovingSpeechPlan({
-    binding: { dealerId: 'dragge', workerAvatar: 'dragge', sessionId: 'session-1', talkId: B, revision: 1, profileRevision: hash, textSha256: hash, audioSha256: hash, avatarSha256: hash },
+    binding: { dealerId: 'dragge', workerAvatar: 'dragge', sessionId: 'session-1', talkId, revision: 1, profileRevision: hash, textSha256: hash, audioSha256: hash, avatarSha256: hash },
     clips: [{ dealerId: 'dragge', take: 'pos1', sha256: hash, fps: 24, frameCount: 60, kind: 'video' }],
     frames: Array.from({ length: 60 }, (_, frame) => ({ take: 'pos1', frame })) });
   const document = { createElement() { throw new Error('a failed decoder must not paint'); } };
   const layer = await createMovingSpeechFrameLayer({ plan: p, document, decode: async () => { throw new Error('moving_speech_decoder_unavailable'); } });
-  tracker.open(B);
-  assert.equal(speech.offer({ lineId: B, revision: 0, layer }), true);
   const chunk = { t: 'lapp', id: p.start.id, del: 0, fran: 0, rutor: Array.from({ length: 12 }, (_, i) => ({ tagning: 'pos1', ruta: i, rect: [10, 20, 40, 60] })) };
   await assert.rejects(layer.push(chunk, Uint8Array.of(0, 0, 0, 1, 9, 0xF0, 0, 0, 1, 0x65, 1)), /decoder_unavailable/);
   const video = { videoWidth: 320, videoHeight: 240 };
   const shown = { binding: { ...p.binding }, planSha256: p.planSha256, take: 'pos1', frame: 5, sourceSha256: hash, audioPlaying: true, audioTimeSeconds: 5.5 / 24 - .22 };
   assert.equal(layer.hasFrame(5), false);
   assert.equal(layer.paint(video, shown), video, 'the presented body frame is returned unchanged');
-  // Speech ends; a late patch for B afterwards is refused and closed, and draws nothing.
-  assert.equal(speech.end(B), true);
-  let lateClosed = 0;
-  assert.equal(speech.offer({ lineId: B, revision: 0, layer: { paint() {}, close() { lateClosed++; } } }), false);
-  assert.equal(lateClosed, 1);
-  assert.deepEqual(set, [layer, null]);
-  assert.deepEqual([...new Set(touched)], ['setMovingSpeechLayer'], 'no body, audio, clip or frame call');
   layer.close();
 });
