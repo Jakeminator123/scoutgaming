@@ -23,6 +23,8 @@ run_node_tests() {
   shift 2
   seconds=180
   if [ "$selected" = studio ]; then seconds=360; fi
+  # The full Studio discovery takes 337-360s in CI with four workers.
+  if [ "$selected/$name" = studio/studio-tests ]; then seconds=420; fi
   # The pinned-image Docker build and real process regression (900s test).
   if [ "$selected" = container ]; then seconds=960; fi
   run_check "$selected" "$name" "$seconds" node --test --test-concurrency=4 --test-reporter=spec "$@"
