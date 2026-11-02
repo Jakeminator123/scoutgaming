@@ -37,12 +37,17 @@ konfiguration, så ändrad `OPENCLAW_MODEL_ID` bevisar inget modellbyte. Läs de
 effektiva konfigurationen före ett byte. Nycklar och diskdata följer inte med
 en Git-push eller en Vercel-deploy.
 
-Starten tar bort den pensionerade `croupier-social` endast när rollen exakt
-matchar den tidigare generatorns form och isolerade sökvägar, utan kvarvarande
-referenser. Kandidaten valideras före byte och originalet sparas privat som
+Starten tar bort den pensionerade `croupier-social` när rollens struktur och
+isolerade sökvägar matchar den tidigare generatorn, utan kvarvarande referenser.
+Ett eget modellval hindrar inte pensioneringen: generatorn kunde använda valfri
+befintlig modell, så modellnamnet bevisar inte rollens ursprung. Kandidaten
+valideras före byte och hela originalet, inklusive modellval, sparas privat som
 `pre-social-retirement`-backup; arbetsfiler och sessioner ligger kvar på disk.
-En ändrad roll, delad state eller social routingreferens stoppar starten med
+Annan ändrad rollstruktur, delad state eller social routingreferens stoppar starten med
 konflikt och lämnar konfigurationen orörd för ett uttryckligt driftbeslut.
+Starten kontrollerar originalet före filbytet men låser inte externa filskrivare.
+Ändra därför inte konfigurationsfilen parallellt med denna startmigrering;
+Gateway-processen själv startas först när migreringen är klar.
 
 ## Ändra och deploya
 
