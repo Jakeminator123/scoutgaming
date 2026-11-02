@@ -16,6 +16,29 @@ Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/con
 
 Presentationen påverkar aldrig kort, regler eller saldo. Ett klipp som saknas, inte laddar eller avbryts ger en synlig reserv (2D-kort, stillbild eller fast feltext), aldrig en annan dealers klipp eller en gissad ersättning. Ett valt klipp räknas inte som spelat förrän spelaren har kvitterat start, visad bildruta och slut.
 
+## Mediaroller och versioner
+
+Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklipp bestämmer inte vilket klipp, bord eller vilken bakgrund spelet spelar upp.
+
+| Yta | Konsument och bindning |
+| --- | --- |
+| Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) och [intro](../../apps/web/components/intro/curtain-intro.tsx) använder uttryckligt valda marknadsföringstillgångar. Astrids kvarvarande film/poster hör till det separata avvecklingsarbetet; de är inte en spelprofil. |
+| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer stillbild och kort profilfilm. Alias som `dragan`/`dragge` och PAOW-varianternas gemensamma artwork ändrar inte det publicerade rummets dealer-ID. |
+| Admin: porträtt | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar dekorativt porträtt eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
+| Admin: scen och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
+| Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder rummets frysta filmprofil/paket, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
+| Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Paketet fryser den publicerade kombinationen. |
+
+Håll dessa versionsbegrepp åtskilda: **dealer-ID** identifierar dealern; **profil-ID och profilens formatversion** beskriver filmkalibreringens kontrakt; **medie-ID och hash** identifierar en tagning; **projekt-, paket- och spelkonfigurationsrevision** binder en sparad eller publicerad kombination. Dragan och PAOW har till exempel olika profiler men båda använder profilformat version 1. Personnamn eller suffixet `paow-v2` är ingen allmän kapabilitetsversion.
+
+Kompositionsförmåga beskrivs av [kompositionskontraktet](../../packages/presentation/contracts/dealer-compositing.mjs), exempelvis alfa eller grönnyckling, och av separata lager. En historisk beskrivning som fullbildsfilm eller frilagd dealer är inte en ny personversion och återinför inte pensionerade dealers. Nya godkända porträtt eller spelklipp kräver ett uttryckligt materialval; det ena ersätter inte det andra automatiskt.
+
+## Kort, marker och placering
+
+I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
+
+[Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
+
 ## Medieidentitet
 
 Varje klipp är en medieport i `croupier_studio.media_records`, validerad av `validateStudioMedia` (`packages/studio-registry/server/storage-contract.mjs`):
