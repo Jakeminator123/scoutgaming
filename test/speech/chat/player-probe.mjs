@@ -9,7 +9,6 @@ import { normalizeProbeRequest, validateProbeChoice, decideProductProbe, createP
 import { probeFixtures } from '../../../packages/presentation/contracts/probe-fixtures.mjs';
 import { createSeedProject, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { rebaseProjectDraft } from '../../../apps/studio/lib/project-rebase.mjs';
-import { probePresentationQuiet } from '../../../services/game/public/probe-client.mjs';
 import { projectConversationMemory, normalizeConversationMemory, CONVERSATION_MEMORY_LIMITS } from '../../../packages/director/conversation-memory.mjs';
 
 test('new Astrid policies explicitly select Terra without enabling proactive speech',()=>{
@@ -19,36 +18,11 @@ test('new Astrid policies explicitly select Terra without enabling proactive spe
   assert.equal(createSeedProject().probePolicy.model,'gpt-5.6-terra');
 });
 
-test('background idle does not cancel preparation, but cannot authorize a new probe or mask gameplay',()=>{
-  const input={busy:false,round:null,chatBusy:false,speaking:false,pending:0,ownJobId:'preparing',idleBackground:true,
-    gate:{state:{actionOwner:'none',dealerPose:'action'},get:()=>null}};
-  assert.equal(probePresentationQuiet(input),true);
-  assert.equal(probePresentationQuiet({...input,ownJobId:null}),false);
-  assert.equal(probePresentationQuiet({...input,idleBackground:false}),false);
-  assert.equal(probePresentationQuiet({...input,busy:true}),false);
-  assert.equal(probePresentationQuiet({...input,round:{phase:'dealing'}}),false);
-  assert.equal(probePresentationQuiet({...input,chatBusy:true}),false);
-  assert.equal(probePresentationQuiet({...input,pending:1}),false);
-  assert.equal(probePresentationQuiet({...input,speaking:true}),false);
-  input.gate.get=()=>({status:'held'});assert.equal(probePresentationQuiet(input),true);
-  input.gate.state.actionOwner='deal';assert.equal(probePresentationQuiet(input),false);
-});
 
 const DAY=86400000,scope={playerId:'synthetic-anna',dealerId:'astrid'};
 const present={present:true,quiet:true,typing:false,enabled:true,sound:true};
 const choice={speak:true,text:'Are you still there, Anna?',memoryIds:[],topicId:'name-check',reason:'generated'};
 
-test('the queued initiative can authorize itself while other speech, actions and chat still veto it',()=>{
-  let state='displaying';const input={busy:false,round:null,chatBusy:false,speaking:false,pending:1,ownJobId:'probe',
-    gate:{state:{actionOwner:'none',dealerPose:'standard-idle'},get:id=>id==='probe'?{status:state}:null}};
-  assert.equal(probePresentationQuiet(input),true);
-  assert.equal(probePresentationQuiet({...input,ownJobId:'other'}),false);
-  assert.equal(probePresentationQuiet({...input,pending:2}),false);
-  assert.equal(probePresentationQuiet({...input,chatBusy:true}),false);
-  assert.equal(probePresentationQuiet({...input,round:{phase:'decisions'}}),false);
-  state='speaking';input.speaking=true;input.gate.state.dealerPose='speech';assert.equal(probePresentationQuiet(input),true);
-  input.gate.state.actionOwner='deal';assert.equal(probePresentationQuiet(input),false);
-});
 // The production asynchronous stores on PGlite with the engine's own game DDL.
 // One session: this proves the PostgreSQL statements and transaction outcomes,
 // not cross-process locking (CI PostgreSQL covers that).
@@ -287,32 +261,18 @@ test('model override stays on the no-tools speech role; retries do not charge tw
   const input=request();const [a,b]=await Promise.all([service.handle(input),service.handle(input)]);assert.deepEqual(a,b);assert.equal(calls,1);
   await assert.rejects(service.handle({...request(),model:'gpt-5.6-terra'}),/conflict/);
 });
-test('off/text perform no automatic model or TTS work; changed policy during model skips voice',async t=>{
-  const f=await fixture(t);let modelCalls=0,voiceCalls=0,resolveDecision;
-  const runtime=createProbeRuntime({store:f.store,memory:f.memory,projectStore:{load:async()=>({revision:f.options.revision,probePolicy:f.policy})},settingsProvider:()=>({}),
-    serviceProvider:()=>({generate:async()=>{voiceCalls++;return {};}}),now:f.now,
-    decide:async()=>{modelCalls++;return new Promise(resolve=>resolveDecision=resolve);}});
-  const body={requestId:'runtime',tab:f.options.tab,sessionRevision:'session',roundRevision:'1'},ctx={owner:f.options.owner,readOwner:()=>f.options.owner,readState:()=>({playerId:scope.playerId,round:null,displayName:'Anna'})};
-  for(const mode of ['off','text']){f.policy.mode=mode;assert.equal((await runtime.run(scope,body,ctx)).reason,mode);}
-  f.policy.mode='off';assert.equal((await runtime.test(scope,{...body,caseId:'name',model:'gateway-default'},ctx)).reason,'off');
-  assert.equal(modelCalls,0);assert.equal(voiceCalls,0);
-  f.policy.mode='automatic';await f.observe();f.advance(1100);const work=runtime.run(scope,body,ctx);
-  while(!resolveDecision)await new Promise(resolve=>setImmediate(resolve));
-  f.options.revision='changed';resolveDecision({choice,metrics:{}});await assert.rejects(work,/stale_probe/);assert.equal(voiceCalls,0);
+test('retired initiative requests reject before policy, memory, model or voice work', async () => {
+  const unavailable = new Proxy({}, { get() { assert.fail('retired request must not reach a dependency'); } });
+  const runtime = createProbeRuntime({ store: unavailable, memory: unavailable, projectStore: unavailable,
+    settingsProvider: () => assert.fail('no settings'), serviceProvider: () => assert.fail('no voice'),
+    decide: () => assert.fail('no model') });
+  for (const method of ['run', 'test', 'receipt']) {
+    await assert.rejects(runtime[method](scope, { requestId: 'old-tab' }, {}), { code: 'probe_retired', statusCode: 410 });
+  }
 });
 
-test('requested chat can await cancellation until the low-priority voice job releases its resources',async t=>{
-  const f=await fixture(t);let voiceBusy=false;
-  const runtime=createProbeRuntime({store:f.store,memory:f.memory,projectStore:{load:async()=>({revision:f.options.revision,probePolicy:f.policy})},
-    settingsProvider:()=>({}),now:f.now,decide:async()=>({choice,metrics:{}}),serviceProvider:()=>({generate:({signal})=>new Promise((_resolve,reject)=>{
-      voiceBusy=true;signal.addEventListener('abort',()=>setImmediate(()=>{voiceBusy=false;reject(new Error('cancelled'));}),{once:true});
-    })})});
-  f.advance(1100);
-  const work=runtime.run(scope,{requestId:'cancel-for-chat',tab:f.options.tab,sessionRevision:'s',roundRevision:'1'},
-    {owner:f.options.owner,readOwner:()=>f.options.owner,readState:()=>({playerId:scope.playerId,round:null,displayName:'Anna'})});
-  const rejected=assert.rejects(work,/cancelled/);
-  while(!voiceBusy)await new Promise(resolve=>setImmediate(resolve));
-  await runtime.cancel(scope,'chat');await rejected;
-  assert.equal(voiceBusy,false);assert.equal((await f.memory.profile(scope)).history.length,0);
-  assert.equal((await f.store.inspect(scope,f.policy)).latest.state,'cancelled');
+test('shared camera and chat policy remains readable without starting an initiative', async () => {
+  const policy = createDefaultProbePolicy();
+  const runtime = createProbeRuntime({ projectStore: { load: async () => ({ revision: 'saved-1', probePolicy: policy }) } });
+  assert.deepEqual(await runtime.config(), { revision: 'saved-1', policy });
 });
