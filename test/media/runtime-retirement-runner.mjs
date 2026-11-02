@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareRuntimeObjectRetirement,planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {prepareRuntimeObjectRetirement,planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
 import {retirementHarness} from '../fixtures/runtime-retirement-runner.mjs';
 import {runtimeCatalogJsonFixture} from '../fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
@@ -132,6 +132,66 @@ test('pending CAS + audit atomicity, exact idempotent resume and preservation of
  const provider=providerFor(h);h.options.provider=provider;
  await resumeRuntimeObjectRetirement(h.options);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');assert.equal(h.audit.length,2);
  await resumeRuntimeObjectRetirement(h.options);assert.equal(provider.calls.filter(x=>x==='delete').length,1);assert.equal(h.audit.length,2);
+});
+
+test('replan is a proposal; rebind CAS and audit roll back together and reject superseded tokens',async()=>{
+ const h=await planned(),oldPlan=h.options.expectedPlan;await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+ h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ h.source.conflict=true;await assert.rejects(markRuntimeObjectsPending(h.options),error('conflict'));assert.deepEqual(h.catalog,pending);
+ h.source.conflict=false;h.faults.set('audit',Error('injected rebind audit failure'));
+ await assert.rejects(markRuntimeObjectsPending(h.options));assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ await markRuntimeObjectsPending(h.options);assert.equal(h.audit.length,2);
+ await assert.rejects(markRuntimeObjectsPending({...h.options,expectedPlan:oldPlan}),error('pending_mismatch'));
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,expectedPlan:oldPlan,provider:providerFor(h)}),error('pending_mismatch'));
+ const first=h.options.expectedPlan;h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ await markRuntimeObjectsPending(h.options);
+ await assert.rejects(markRuntimeObjectsPending({...h.options,expectedPlan:first}),error('pending_mismatch'));
+ assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');assert.equal(h.audit.length,3);
+});
+
+test('replan repeats the complete consumer inventory and rebind refuses late consumers or catalog drift',async()=>{
+ for(const stage of ['proposal','rebind'])for(const source of ['catalogs','documents','media','materials','journals']){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+  if(stage==='rebind')h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+  const ref=h.options.preimage.value.blobIndex.files[0].legacyUrls[0];
+  if(source==='catalogs'){
+   const value=runtimeCatalogJsonFixture({lateConsumer:ref});h.source.catalogs=[{value,revision:runtimeCatalogRevision(value)}];
+  }else h.source[source]=[{[{documents:'value',media:'record',materials:'asset',journals:'value'}[source]]:{lateConsumer:ref}}];
+  await assert.rejects(stage==='proposal'?replanPendingRuntimeObjectRetirement(h.options):markRuntimeObjectsPending(h.options),error('active_consumer'));
+  assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ }
+ const h=await planned();await markRuntimeObjectsPending(h.options);h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ const value=runtimeCatalogJsonFixture({unrelated:true});value.runtimeObjectRetirements=h.catalog.value.runtimeObjectRetirements;h.changeCatalog(value);
+ const changed=h.catalog;await assert.rejects(markRuntimeObjectsPending(h.options),error('plan_changed'));assert.deepEqual(h.catalog,changed);
+});
+
+test('replan never adopts another identity, a subset, a missing tombstone or a partially deleted batch',async()=>{
+ const h=await retirementHarness(),value=h.options.preimage.value,first=value.blobIndex.files[0],id='87654321-4321-4321-4321-210987654321';
+ const object={...first.storage,pathname:first.storage.pathname.replace(first.id,id)},logicalPath=first.logicalPath.replace('idle.mp4','action.mp4');
+ value.layout.files.push({...value.layout.files[0],path:logicalPath,legacyPath:'action.mp4'});
+ value.blobIndex.files.push({...first,id,logicalPath,legacyUrls:['action.mp4'],storage:object});
+ h.options.objects.push(object);h.options.preimage.revision=runtimeCatalogRevision(value);
+ h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;
+ await assert.rejects(replanPendingRuntimeObjectRetirement(h.options),error('pending_mismatch'));
+ await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+ for(const mutate of [v=>v.runtimeObjectRetirements.pop(),v=>v.runtimeObjectRetirements[0].object.size++,
+  v=>{v.runtimeObjectRetirements[0].state='deleted';v.runtimeObjectRetirements[0].deletedAt=new Date().toISOString();},
+  v=>{for(const entry of v.runtimeObjectRetirements){entry.state='deleted';entry.deletedAt=new Date().toISOString();}}]){
+  for(const stage of ['proposal','rebind']){
+   h.changeCatalog(pending.value);const options=stage==='proposal'?h.options:{...h.options,expectedPlan:(await replanPendingRuntimeObjectRetirement(h.options)).plan};
+   const next=h.catalog.value;mutate(next);h.changeCatalog(next);const before=h.catalog;
+   await assert.rejects(stage==='proposal'?replanPendingRuntimeObjectRetirement(options):markRuntimeObjectsPending(options),
+    error(next.runtimeObjectRetirements.some(entry=>entry.state==='deleted')?'pending_state_changed':'pending_mismatch'));
+   assert.deepEqual(h.catalog,before);assert.equal(h.audit.length,1);
+  }
+ }
+ h.changeCatalog(pending.value);
+ const candidates=h.options.expectedPlan.candidates.slice(0,1),{planHash,...body}=h.options.expectedPlan;
+ const subset={...body,candidates},expectedPlan={...subset,planHash:createHash('sha256').update(canonicalStudioJson(subset)).digest('hex')};
+ // Even a self-consistent hash and subset of the preimage cannot replace the batch token.
+ await assert.rejects(replanPendingRuntimeObjectRetirement({...h.options,objects:h.options.objects.slice(0,1),expectedPlan}),error('pending_mismatch'));
+ assert.deepEqual(h.catalog,pending);
 });
 test('provider is unreachable before committed pending, mismatched store/identity refuse',async()=>{
  const h=await planned(),provider=providerFor(h);h.options.provider=provider;

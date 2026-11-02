@@ -3,75 +3,110 @@ import {randomBytes} from 'node:crypto';
 import {boundSpeechFixture} from './runtime-speech-provenance.mjs';
 import {runtimeRetirementInput} from './runtime-retirement-runner.mjs';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
-import {planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
-import {lockLayerAssetScope} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
+import {planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {createSpeechJournal} from '../../services/game/postgres-speech-journal.mjs';
+
+const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
 
 // Existing verified loopback fixture only. Two real PostgreSQL connections and
 // pg_locks establish waiting; PGlite does not prove advisory-lock contention.
 export async function runRuntimeSpeechProvenanceSqlChecks({pool,concurrency=true}){
- for(const [operation,first] of concurrency?[['admission','speech'],['admission','retirement'],['recovery','speech'],['recovery','retirement']]:[['recovery','sql']]){
+ const cases=concurrency?['pending','replan','rebind'].flatMap(stage=>['admission','recovery'].flatMap(operation=>['speech','retirement'].map(first=>[stage,operation,first])))
+  :[['rebind','admission','sql'],['rebind','recovery','sql']];
+ for(const [stage,operation,first] of cases){
   const environment='qa_bound_'+randomBytes(5).toString('hex'),scope={environment,workspaceId:'owner'},f=boundSpeechFixture();
   for(const value of [f.session,f.request,f.bound,f.media,f.profileRow])value.environment_id=environment;
   f.options.boundSpeechBanks[0].environment=environment;
   const empty=createEmptyRuntimeMediaCatalog(),revision=runtimeCatalogRevision(empty);
   const options={...runtimeRetirementInput(),scope,pool,...(operation==='recovery'?f.options:{}),actor:'qa',confirm:true,
    assertCutover:async({plan})=>({planHash:plan.planHash,storeId:plan.storeId,target:plan.target,receiptHash:'f'.repeat(64)})};
-  let client,releasePending;const observed=[];
+  const observed=[],gates=[],speechReached=deferred(),speechHold=deferred();let observeSpeech=false;
+  gates.push(speechHold);
+  const speechPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){
+   if(observeSpeech&&sql.includes('/* speech:lock */')){
+    const pid=(await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    if(first==='retirement')speechReached.resolve(pid);
+    const result=await c.query(sql,args);
+    if(first==='speech'){speechReached.resolve();await speechHold.promise;}return result;
+   }return c.query(sql,args);
+  }};}};
+  // Historical test clock keeps the real journal's leases valid for admission
+  // but expired against retirement's database clock. No paid/provider port exists.
+  const journal=await createSpeechJournal({pool:speechPool,environmentId:environment,now:()=>1});
   const insert=async(query,table,row)=>{const entries=Object.entries(row);await query(`INSERT INTO croupier_studio.${table}(${entries.map(([key])=>key).join(',')}) VALUES(${entries.map((_,i)=>'$'+(i+1)).join(',')})`,entries.map(([,value])=>value!==null&&typeof value==='object'?JSON.stringify(value):value));};
   try{
    await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',[environment,scope.workspaceId,revision,JSON.stringify(empty)]);
-   await insert(pool.query.bind(pool),'speech_execution_leases',{environment_id:environment,resource:'stream-session',holder_id:'test-holder',fence:1,expires_at_ms:0,recovery_only:false});
+   await insert(pool.query.bind(pool),'documents',{environment_id:environment,workspace_id:f.bound.workspace_id,kind:'project',revision:f.bound.project_revision,value:f.profileRow.value});
+   await insert(pool.query.bind(pool),'media_records',f.media);
+   let lease;
    if(operation==='recovery'){
-    await insert(pool.query.bind(pool),'documents',{environment_id:environment,workspace_id:f.bound.workspace_id,kind:'project',revision:f.bound.project_revision,value:f.profileRow.value});
-    await insert(pool.query.bind(pool),'media_records',f.media);
+    await insert(pool.query.bind(pool),'speech_execution_leases',{environment_id:environment,resource:'stream-session',holder_id:'test-holder',fence:1,expires_at_ms:0,recovery_only:false});
     for(const [table,row]of [['speech_requests',f.request],['gpu_sessions',f.session],['moving_speech_bindings',f.bound]])await insert(pool.query.bind(pool),table,row);
+   }else{
+    await journal.initializeBudgetPolicy({dailyBudgetMicroUsd:100,confirmation:'verified-new-empty-cost-journal'});
+    lease=await journal.acquireLease({resource:'stream-session',holderId:'test-holder'});
    }
-   options.expectedPlan=(await planRuntimeObjectRetirement(options)).plan;
-   if(!concurrency){
-    assert.equal(options.expectedPlan.speech.sessions.length,1);
-    await markRuntimeObjectsPending(options);
-    await pool.query('UPDATE croupier_studio.gpu_sessions SET lease_fence=lease_fence+1 WHERE environment_id=$1',[environment]);
-    let providerCalls=0;const provider={verifyStore:async()=>{providerCalls++;},head:async()=>{providerCalls++;},delete:async()=>{providerCalls++;}};
-    await assert.rejects(resumeRuntimeObjectRetirement({...options,provider}),{code:'studio_runtime_retirement_plan_changed'});assert.equal(providerCalls,0);
-    continue;
-   }
-   const write=async connection=>{
-    if(operation==='recovery'){
-     await connection.query('UPDATE croupier_studio.gpu_sessions SET holder_id=$2,lease_fence=lease_fence+1 WHERE environment_id=$1',[environment,'recovered-holder']);
-     await connection.query('UPDATE croupier_studio.speech_execution_leases SET holder_id=$2,fence=fence+1 WHERE environment_id=$1',[environment,'recovered-holder']);
-    }else await insert(connection.query.bind(connection),'gpu_sessions',f.session);
-   };
+   const oldPlan=options.expectedPlan=(await planRuntimeObjectRetirement(options)).plan;
+   if(stage!=='pending')await markRuntimeObjectsPending(options);
+   if(stage==='rebind')options.expectedPlan=(await replanPendingRuntimeObjectRetirement(options)).plan;
+   const write=()=>operation==='recovery'?journal.acquireLease({resource:'stream-session',holderId:'recovered-holder',recoveryOnly:true})
+    :journal.reserveMovingSession({scope:{environment,workspaceId:f.bound.workspace_id},ownerHash:f.request.owner_hash,requestId:f.request.request_id,
+     fingerprint:f.request.fingerprint,binding:f.bound.binding,mediaReferences:f.bound.media_references,projectRevision:f.bound.project_revision,
+     budgetId:f.bound.budget_id,totalBudgetMicroUsd:100,reserveMicroUsd:10,currentBudgetMicroUsd:100,
+     sessionId:f.session.session_id,endpointId:f.session.endpoint_id,lease,workerState:{workers:0,busy:0,available:0}});
+   const retire=pool=>stage==='replan'?replanPendingRuntimeObjectRetirement({...options,pool}):markRuntimeObjectsPending({...options,pool});
+   const rejection={code:operation==='admission'?'studio_runtime_retirement_speech_provenance_incomplete':'studio_runtime_retirement_plan_changed'};
+   const catalog=async()=>(await pool.query('SELECT revision,value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[environment,scope.workspaceId])).rows[0];
+   const before=await catalog();
+   let providerCalls=0;const provider={verifyStore:async()=>{providerCalls++;return options.storeId;},head:async()=>{providerCalls++;return null;},delete:async()=>assert.fail('verified absent object must not be deleted')};
    async function waiting(pid){
     const deadline=Date.now()+2000;
     while(Date.now()<deadline){if((await pool.query("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND pid=$1) AS waiting",[pid])).rows[0].waiting)return;await new Promise(resolve=>setTimeout(resolve,10));}
-    assert.fail(operation+'/'+first+' must actually wait on the other PostgreSQL session');
+    assert.fail(stage+'/'+operation+'/'+first+' must actually wait on the other PostgreSQL session');
    }
-   client=await pool.connect();await client.query('BEGIN');
-   if(operation==='admission')await lockLayerAssetScope((sql,args)=>client.query(sql,args),{environment,workspaceId:f.bound.workspace_id});
-   const lock=()=>client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['croupier:speech:'+environment]);
-   let pending;
-   if(first==='speech'){
-    await lock();await write(client);
-    let entered;const reached=new Promise(resolve=>{entered=resolve;});
-    const observedPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment)entered((await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return c.query(sql,args);}};}};
-    pending=assert.rejects(markRuntimeObjectsPending({...options,pool:observedPool}),operation==='admission'?{code:'studio_runtime_retirement_speech_provenance_incomplete'}:{code:'studio_runtime_retirement_plan_changed'});
-    observed.push(pending);const pid=await Promise.race([reached,pending.then(()=>assert.fail('pending did not acquire speech fence'))]);await waiting(pid);
-    await client.query('COMMIT');await pending;
-    assert.equal((await pool.query('SELECT value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1',[environment])).rows[0].value.runtimeObjectRetirements,undefined);
+   observeSpeech=concurrency;
+   if(!concurrency){
+    await write();await assert.rejects(resumeRuntimeObjectRetirement({...options,expectedPlan:oldPlan,provider}),rejection);
+   }else if(first==='speech'){
+    const speech=write();observed.push(speech);await Promise.race([speechReached.promise,speech.then(()=>assert.fail('journal must hold speech fence'))]);
+    const reached=deferred();
+    const observedPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment)reached.resolve((await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return c.query(sql,args);}};}};
+    const pending=stage==='replan'&&operation==='recovery'?retire(observedPool):assert.rejects(retire(observedPool),rejection);
+    observed.push(pending);const pid=await Promise.race([reached.promise,pending.then(()=>assert.fail('retirement did not acquire speech fence'))]);await waiting(pid);
+    speechHold.resolve();await speech;const result=await pending;
+    if(result?.plan)assert.equal(result.plan.speech.sessions[0].session.lease_fence,2,'replan inspects committed recovery after waiting');
+    assert.deepEqual(await catalog(),before,'failed admission/rebind or a proposal never removes or changes tombstones');
    }else{
-    let entered;const reached=new Promise(resolve=>{entered=resolve;}),hold=new Promise(resolve=>{releasePending=resolve;});
-    const heldPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){const result=await c.query(sql,args);if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment){entered();await hold;}return result;}};}};
-    pending=markRuntimeObjectsPending({...options,pool:heldPool});observed.push(pending);await Promise.race([reached,pending.then(()=>assert.fail('pending must hold speech fence'))]);
-    const pid=(await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,contender=lock();observed.push(contender);await waiting(pid);
-    releasePending();await pending;await contender;await write(client);await client.query('COMMIT');
-    let providerCalls=0;
-    const provider={verifyStore:async()=>{providerCalls++;return options.storeId;},head:async()=>{providerCalls++;return null;},delete:async()=>{providerCalls++;}};
-    await assert.rejects(resumeRuntimeObjectRetirement({...options,provider}),operation==='admission'?{code:'studio_runtime_retirement_speech_provenance_incomplete'}:{code:'studio_runtime_retirement_plan_changed'});assert.equal(providerCalls,0);
+    const reached=deferred(),hold=deferred();gates.push(hold);
+    const heldPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){const result=await c.query(sql,args);if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment){reached.resolve();await hold.promise;}return result;}};}};
+    const pending=retire(heldPool);observed.push(pending);await Promise.race([reached.promise,pending.then(()=>assert.fail('retirement must hold speech fence'))]);
+    const speech=write();observed.push(speech);const pid=await Promise.race([speechReached.promise,speech.then(()=>assert.fail('journal must wait for retirement'))]);await waiting(pid);
+    hold.resolve();const result=await pending;await speech;
+    if(result?.plan)await assert.rejects(markRuntimeObjectsPending({...options,expectedPlan:result.plan}),rejection);
+    await assert.rejects(resumeRuntimeObjectRetirement({...options,provider}),rejection);
    }
+   observeSpeech=false;assert.equal(providerCalls,0);
+   // The actual admission is now fully attributed only through fresh measured
+   // bank inputs. Unknown sessions/inputs above could never bypass the fence.
+   Object.assign(options,f.options);const saved=await catalog();
+   if(!saved.value.runtimeObjectRetirements){options.expectedPlan=(await planRuntimeObjectRetirement(options)).plan;await markRuntimeObjectsPending(options);}
+   else if(saved.value.runtimeObjectRetirements[0].planHash!==options.expectedPlan.planHash)options.expectedPlan=oldPlan;
+   const prior=options.expectedPlan,pending=await catalog(),proposal=await replanPendingRuntimeObjectRetirement(options);
+   assert.deepEqual(await catalog(),pending);options.expectedPlan=proposal.plan;
+   await assert.rejects(resumeRuntimeObjectRetirement({...options,provider}),{code:'studio_runtime_retirement_pending_mismatch'});assert.equal(providerCalls,0);
+   const audits=async()=>(await pool.query("SELECT count(*)::int AS n FROM croupier_studio.audit_events WHERE environment_id=$1 AND workspace_id=$2 AND subject='runtime-object-retirement'",[environment,scope.workspaceId])).rows[0].n;
+   const beforeAudit=await audits();
+   await markRuntimeObjectsPending(options);const rebound=await catalog();
+   assert.notEqual(rebound.revision,pending.revision);assert.equal(await audits(),beforeAudit+1);
+   assert.deepEqual(rebound.value.runtimeObjectRetirements,pending.value.runtimeObjectRetirements.map(entry=>({...entry,planHash:proposal.plan.planHash})));
+   assert.equal((await markRuntimeObjectsPending(options)).changed,false);assert.equal(await audits(),beforeAudit+1);
+   await assert.rejects(replanPendingRuntimeObjectRetirement({...options,expectedPlan:prior}),{code:'studio_runtime_retirement_pending_mismatch'});
+   await resumeRuntimeObjectRetirement({...options,provider});assert.equal((await catalog()).value.runtimeObjectRetirements[0].state,'deleted');
+   await assert.rejects(replanPendingRuntimeObjectRetirement(options),{code:'studio_runtime_retirement_pending_state_changed'});
   }finally{
-   releasePending?.();if(client){await client.query('ROLLBACK');client.release();}
+   for(const gate of gates)gate.resolve();
    await Promise.allSettled(observed);
-   for(const table of ['moving_speech_bindings','gpu_sessions','speech_requests','speech_execution_leases','media_records','document_history','documents','audit_events','runtime_media_catalogs'])await pool.query(`DELETE FROM croupier_studio.${table} WHERE environment_id=$1`,[environment]);
+   for(const table of ['moving_speech_bindings','gpu_reservations','gpu_sessions','gpu_budget_policies','speech_requests','speech_execution_leases','media_records','document_history','documents','audit_events','runtime_media_catalogs'])await pool.query(`DELETE FROM croupier_studio.${table} WHERE environment_id=$1`,[environment]);
   }
  }
 }

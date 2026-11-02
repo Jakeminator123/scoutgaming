@@ -177,8 +177,8 @@ function preparedFor(options){
  // Re-derive from the caller's preimage rather than trusting a serialized plan.
  return prepareRuntimeObjectRetirement(options);
 }
-function planFor(prepared,target,catalog,speech){
- const body={schemaVersion:1,...prepared,target,expectedRevision:catalog.revision,speech};return freeze({...body,planHash:hash(body)});
+function planFor(prepared,target,catalog,speech,previousPlanHash){
+ const body={schemaVersion:1,...prepared,target,expectedRevision:catalog.revision,speech,...(previousPlanHash?{previousPlanHash}:{})};return freeze({...body,planHash:hash(body)});
 }
 function checkedPlan(options,prepared){
  const plan=structuredClone(options.expectedPlan),{planHash,...body}=plan??{};
@@ -203,13 +203,19 @@ async function save(client,prepared,catalog,entries,actor){
   VALUES($1,$2,$3::uuid,'import_document','runtime-object-retirement',$4,$5)`,[prepared.scope.environment,prepared.scope.workspaceId,randomUUID(),revision,actor]);
  return revision;
 }
-function selectedEntries(catalog,plan){
+function selectedEntries(catalog,plan,planHash=plan.planHash){
  const entries=catalog.value.runtimeObjectRetirements??[];
  return plan.candidates.map(candidate=>{
   const entry=entries.find(item=>item.object.pathname===candidate.object.pathname);
-  if(!entry||!same(Object.fromEntries(Object.keys(candidate).map(key=>[key,entry[key]])),candidate)||entry.planHash!==plan.planHash)fail('pending_mismatch');
+  if(!entry||!same(Object.fromEntries(Object.keys(candidate).map(key=>[key,entry[key]])),candidate)||entry.planHash!==planHash)fail('pending_mismatch');
   return entry;
  });
+}
+function pendingBatch(catalog,plan,planHash=plan.planHash){
+ const selected=selectedEntries(catalog,plan,planHash);
+ if(catalog.value.runtimeObjectRetirements.filter(entry=>entry.planHash===planHash).length!==selected.length)fail('pending_mismatch');
+ if(selected.some(entry=>entry.state!=='pending'))fail('pending_state_changed');
+ return selected;
 }
 
 export async function planRuntimeObjectRetirement(options={}){
@@ -221,14 +227,34 @@ export async function planRuntimeObjectRetirement(options={}){
   return {plan:planFor(prepared,target,catalog,proof.speech),proof};
  });
 }
+/** Explicit proposal only: keep the entire original pending batch fenced while
+ * reassessing every consumer and bound input under the same writer locks. The
+ * proposal needs its own cutover receipt and CAS before resume can use it. */
+export async function replanPendingRuntimeObjectRetirement(options={}){
+ const prepared=preparedFor(options),previous=checkedPlan(options,prepared),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
+ return transaction({...options,prepared},true,async client=>{
+  const {target,catalog}=await current(client,prepared,schema);if(!same(target,previous.target))fail('target_changed');
+  pendingBatch(catalog,previous);
+  const proof=await inspectRuntimeObjectConsumers(client,prepared.candidates,speechInputs);
+  return {plan:planFor(prepared,target,catalog,proof.speech,previous.planHash),proof};
+ });
+}
 /** CAS and audit commit together. Repeated calls accept only the exact same fences. */
 export async function markRuntimeObjectsPending(options={}){
  const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
- await cutover(options,plan,'pending');
+ await cutover(options,plan,plan.previousPlanHash?'replan':'pending');
  return transaction({...options,prepared},true,async client=>{
   const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
   const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
   if(!same(proof.speech,plan.speech))fail('plan_changed');
+  if(plan.previousPlanHash){
+   const existing=catalog.value.runtimeObjectRetirements??[];
+   if(existing.some(entry=>entry.planHash===plan.planHash)){selectedEntries(catalog,plan);return {revision:catalog.revision,changed:false};}
+   pendingBatch(catalog,plan,plan.previousPlanHash);
+   if(!same(planFor(prepared,target,catalog,proof.speech,plan.previousPlanHash),plan))fail('plan_changed');
+   const entries=existing.map(entry=>entry.planHash===plan.previousPlanHash?{...entry,planHash:plan.planHash}:entry);
+   return {revision:await save(client,prepared,catalog,entries,actor),changed:true};
+  }
   if((catalog.value.runtimeObjectRetirements??[]).some(entry=>prepared.candidates.some(candidate=>entry.object.pathname===candidate.object.pathname))){selectedEntries(catalog,plan);return {revision:catalog.revision,changed:false};}
   if(!same(planFor(prepared,target,catalog,proof.speech),plan))fail('plan_changed');
   checkAbort(options.signal);const requestedAt=new Date().toISOString();

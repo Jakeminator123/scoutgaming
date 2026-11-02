@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {loadRuntimeSpeechInputs} from '../../ops/neon-studio/runtime-speech-provenance.mjs';
-import {planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
 import {retirementHarness} from '../fixtures/runtime-retirement-runner.mjs';
 import {addBoundSpeech,boundSpeechFixture} from '../fixtures/runtime-speech-provenance.mjs';
 const incomplete={code:'studio_runtime_retirement_speech_provenance_incomplete'},changed={code:'studio_runtime_retirement_plan_changed'};
@@ -65,6 +65,57 @@ test('resume revalidates before marking deleted when recovery changes fence afte
  const {h,f}=await planned();await markRuntimeObjectsPending(h.options);let deletes=0,present=true;
  const provider={verifyStore:async()=>h.options.storeId,head:async()=>present?h.options.objects[0]:null,delete:async()=>{deletes++;present=false;f.session.lease_fence++;}};
  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider}),changed);assert.equal(deletes,1);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');
+ h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ await markRuntimeObjectsPending(h.options);await resumeRuntimeObjectRetirement({...h.options,provider});
+ assert.equal(deletes,1);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');
+});
+
+test('explicit replan after recovery or terminal change keeps tombstones and requires a new committed token',async()=>{
+ for(const mutate of [f=>f.session.lease_fence++,f=>{f.session.state='terminal';f.session.terminal_status='COMPLETED';f.request.state='completed';}]){
+  const {h,f}=await planned(),oldPlan=h.options.expectedPlan;await markRuntimeObjectsPending(h.options);
+  const pending=h.catalog;mutate(f);let providerCalls=0;
+  const provider={verifyStore:async()=>{providerCalls++;return h.options.storeId;},head:async()=>{providerCalls++;return null;},delete:async()=>{throw Error('absent object must not be deleted');}};
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider}),changed);assert.equal(providerCalls,0);
+  await assert.rejects(planRuntimeObjectRetirement(h.options),{code:'studio_runtime_retirement_already_planned'});
+  h.calls.length=0;const {plan,proof}=await replanPendingRuntimeObjectRetirement(h.options);
+  assert.equal(proof.complete,true);assert.equal(plan.previousPlanHash,oldPlan.planHash);assert.notEqual(plan.planHash,oldPlan.planHash);
+  assert.equal(plan.speech.sessions[0].session.lease_fence,f.session.lease_fence);assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+  assert.ok(h.calls.indexOf('object-locks')<h.calls.indexOf('speech-lock'));assert.ok(h.calls.indexOf('speech-lock')<h.calls.indexOf('speech-sessions'));
+  h.options.expectedPlan=plan;
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider}),{code:'studio_runtime_retirement_pending_mismatch'});assert.equal(providerCalls,0);
+  await assert.rejects(markRuntimeObjectsPending({...h.options,assertCutover:async()=>({...oldPlan,receiptHash:'f'.repeat(64)})}),{code:'studio_runtime_retirement_cutover_required'});
+  const stages=[];await markRuntimeObjectsPending({...h.options,assertCutover:async input=>{stages.push(input.stage);return h.options.assertCutover(input);}});
+  assert.deepEqual(stages,['replan']);assert.equal(h.audit.length,2);
+  assert.deepEqual(h.catalog.value.runtimeObjectRetirements,pending.value.runtimeObjectRetirements.map(entry=>({...entry,planHash:plan.planHash})));
+  await assert.rejects(replanPendingRuntimeObjectRetirement({...h.options,expectedPlan:oldPlan}),{code:'studio_runtime_retirement_pending_mismatch'});
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,expectedPlan:oldPlan,provider}),changed);assert.equal(providerCalls,0);
+  assert.equal((await markRuntimeObjectsPending(h.options)).changed,false);assert.equal(h.audit.length,2);
+  await resumeRuntimeObjectRetirement({...h.options,provider});assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');
+ }
+});
+
+test('replan and rebind reject unknown sessions, incomplete banks and fresh drift without weakening pending',async()=>{
+ const mutations=[h=>h.source['speech-sessions'].push({session:{environment_id:'unknown'}}),h=>h.options.boundSpeechBanks=[],
+  h=>h.options.readSpeechBankObject=async()=>new Uint8Array(0),(_,f)=>f.bound.media_references=[],
+  (_,f)=>f.bound.binding.releaseSha256='0'.repeat(64),h=>h.source.coverage={live_lease:true,unresolved_fullfile:false}];
+ for(const stage of ['proposal','rebind'])for(const mutate of mutations){
+  const {h,f}=await planned();await markRuntimeObjectsPending(h.options);f.session.lease_fence++;
+  if(stage==='rebind')h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+  const pending=h.catalog;mutate(h,f);
+  await assert.rejects(stage==='proposal'?replanPendingRuntimeObjectRetirement(h.options):markRuntimeObjectsPending(h.options),incomplete);
+  assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ }
+ const {h,f}=await planned();await markRuntimeObjectsPending(h.options);f.session.lease_fence++;
+ h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;const pending=h.catalog;f.session.lease_fence++;
+ await assert.rejects(markRuntimeObjectsPending(h.options),changed);assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+});
+
+test('released sessions need explicit fresh input coverage before a pending batch can be rebound',async()=>{
+ const {h}=await planned();await markRuntimeObjectsPending(h.options);h.source['speech-sessions']=[];
+ await assert.rejects(replanPendingRuntimeObjectRetirement(h.options),incomplete);
+ h.options.boundSpeechBanks=[];h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ assert.deepEqual(h.options.expectedPlan.speech.sessions,[]);await markRuntimeObjectsPending(h.options);
+ assert.equal(h.catalog.value.runtimeObjectRetirements[0].planHash,h.options.expectedPlan.planHash);
 });
 test('SQL joins, pinned profile, plan/pending/resume and fence drift on PGlite (no contention claim)',async t=>{
  const [{createPglitePool},{planStudioMigrations,applyStudioMigrations},{runRuntimeSpeechProvenanceSqlChecks}]=await Promise.all([
