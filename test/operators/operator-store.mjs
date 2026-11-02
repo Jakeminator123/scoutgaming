@@ -72,6 +72,9 @@ function memorySql() {
     };
   }
   async function dispatch(text, values = [], tx = null) {
+    if(text.includes('/* studio:layer-tombstones */'))return tables.documents.filter(row=>row.kind==='project'&&row.value?.layerAssetDeletions)
+      .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions}));
+    if(text.includes('/* studio:layer-'))return [];
     calls.push({ text, values: [...values] });
     const tag = /\/\* operator-store:([a-z-]+) \*\//.exec(text)?.[1];
     if (!tag) throw new Error(`untagged query: ${text}`);

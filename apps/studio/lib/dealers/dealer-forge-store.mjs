@@ -75,6 +75,7 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
       if (typeof actor !== 'string' || !actor) fail('Aktör saknas.', 403, 'studio_forge_actor_required');
       return run(async client => {
         await requireDealer(dealerId);
+        await repository.assertLayerAssetsAvailable(profile);
         const json = canonicalStudioJson(profile);
         if (expectedRevision === null) {
           const inserted = await query(client, `/* forge:profile-insert */ INSERT INTO croupier_studio.forge_dealers
@@ -97,6 +98,7 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
       return run(async client => {
         await requireDealer(dealerId);
         await requireMedia(dealerId, request);
+        if(ACTIVE_STATUSES.includes(status))await repository.assertLayerAssetsAvailable({request,result});
         const inserted = await query(client, `/* forge:job-insert */ INSERT INTO croupier_studio.forge_jobs
           (environment_id,workspace_id,job_id,dealer_id,slot_id,kind,status,provider,task_id,request,result,error,actor_id,created_at_ms,updated_at_ms)
           VALUES ($1,$2,$3::uuid,$4,$5,$6,$7,'runway',$8,$9::jsonb,$10::jsonb,$11,$12,$13,$13) ON CONFLICT DO NOTHING RETURNING *`,
@@ -128,6 +130,7 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
           // Recording an ambiguous provider response must remain possible even
           // after retirement. Only submission/commit/reopening consumes media.
           if (acquiring || ['submitting', 'committing'].includes(status)) await requireMedia(previous.dealer_id, previous.request, { acquiring });
+          await repository.assertLayerAssetsAvailable({request:previous.request,result:result??previous.result});
         }
         const updated = await query(client, `/* forge:job-update */ UPDATE croupier_studio.forge_jobs
           SET status=$4,task_id=COALESCE($5,task_id),result=COALESCE($6::jsonb,result),error=$7,updated_at_ms=$8

@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { StudioStorageError } from '../../studio-access/studio-scope.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../../presentation/contracts/media-timing.mjs';
 import { normalizeRecordedSpeech, recordedSpeechIdentity } from '../../presentation/contracts/recorded-speech.mjs';
+import {assertLayerAssetsAvailable,lockLayerAssets,lockLayerAssetWriter} from './layer-asset-lifecycle.mjs';
 
 function requiredAdapter(name, value, functions) {
   if (!value || functions.some(key => typeof value[key] !== 'function')) {
@@ -42,6 +43,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
   scope = validateStudioScope(scope);
   const scopeKey = canonicalStudioJson(scope);
   const lifecycleAuthority = Symbol('dealer-lifecycle');
+  const layerDeletionAuthority = Symbol('layer-deletion');
+  const layerQuery=(sql,values)=>query(sql,values.slice(2));
   const contains = (value, id) => value === id || value && typeof value === 'object' && Object.values(value).some(item => contains(item,id));
   const parameters = [scope.environment, scope.workspaceId];
   // One scope lock before any row lock: a stable, ordered scope tuple avoids
@@ -134,6 +137,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     [randomUUID(), action, subject, revision, actor]);
   }
   async function insertDocument(kind, { value, revision, actor, updatedAt }, action = 'initialize_document') {
+    if(kind==='project'&&value.layerAssetDeletions?.length)fail('studio_layer_asset_lifecycle_required');
+    await assertLayerAssetsAvailable(layerQuery,scope,value);
     const row = (await query(`/* studio:insert-document */ INSERT INTO croupier_studio.documents
       (environment_id,workspace_id,kind,revision,value,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,COALESCE($6::timestamptz,now()))
       ON CONFLICT (environment_id,workspace_id,kind) DO NOTHING RETURNING kind,revision,value,updated_at`,
@@ -152,6 +157,9 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     } catch { fail('studio_corrupt_media', 503); }
   };
   async function lockMediaObject(pathname) {
+    // Every managed-object owner, including standalone video deletion, takes
+    // the same writer fence before a pathname; later project saves are reentrant.
+    await lockLayerAssetWriter(layerQuery,scope);
     // Scope lock is always first; object lock second; neither path takes another
     // scope lock. Imports/register/purge share this pathname lock across scopes.
     await query(`/* studio:media-object-lock */ SELECT pg_advisory_xact_lock(hashtextextended($3::text,0))
@@ -235,6 +243,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           prepared.value = administrationRooms.store(prepared.value);
         }
         if (kind === 'project') {
+          const before=previous.value.layerAssetDeletions??[],after=prepared.value.layerAssetDeletions??[];
+          if(options.layerDeletionAuthority!==layerDeletionAuthority&&canonicalStudioJson(before)!==canonicalStudioJson(after))fail('studio_layer_asset_lifecycle_required');
           // Retired profiles stay readable, but project PUT cannot register or restore one as new.
           if (prepared.value.dealers.some(dealer => !isActiveDealerId(dealer.id)
             && !previous.value.dealers.some(existing => existing.id === dealer.id))) fail('studio_dealer_inactive');
@@ -259,6 +269,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           for (const row of rows) if ((row.deletion || row.classification.archived) && contains(activeProject,row.id)) fail('studio_media_in_use');
         }
         if(kind!=='project')for(const row of await api.listMedia({limit:5000}))if(row.deletion&&contains(prepared.value,row.id))fail('studio_media_in_use');
+        const {layerAssetDeletions,...playable}=prepared.value;
+        await assertLayerAssetsAvailable(layerQuery,scope,playable);
         await query(`/* studio:history */ INSERT INTO croupier_studio.document_history
           (environment_id,workspace_id,kind,revision,value,original_updated_at,replaced_by,actor)
           VALUES ($1,$2,$3,$4,$5::jsonb,$6::timestamptz,$7,$8)`,
@@ -275,6 +287,13 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     saveDealerLifecycle(value, {expectedRevision,actor} = {}) {
       return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority});
     },
+    saveLayerAssetDeletion(value,{expectedRevision,actor}={}){
+      return api.saveDocument('project',{value,expectedRevision,actor,lifecycleAuthority,layerDeletionAuthority});
+    },
+    withLayerAssetLock(asset,work){
+      return transaction(async()=>{await lockLayerAssets(layerQuery,scope,asset);return work();});
+    },
+    assertLayerAssetsAvailable(value){return transaction(()=>assertLayerAssetsAvailable(layerQuery,scope,value));},
     listDocumentHistory(kind, { limit = 100 } = {}) {
       return operation(() => {
         validateDocumentKind(kind);
@@ -312,6 +331,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         return {record:validated,actor:validateActor(actor)};
       }, async prepared => {
         if (prepared.record.deletion) fail('studio_media_deletion_pending');
+        await assertLayerAssetsAvailable(layerQuery,scope,prepared.record);
         await lockMediaObject(prepared.record.pathname);
         const aliases = await mediaAliases(prepared.record);
         // Existing exact originals may be shared, but no scope may reimport an
@@ -568,6 +588,35 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           coverage:{complete:!Object.values(speech).some(Boolean),boundary:'persisted-exact-media-references',
             unresolved:Object.keys(speech).filter(key=>speech[key])}};
       },true);
+    },
+    inspectLayerAssetDeletion(asset,{now=Date.now()}={}){
+      return transaction(async()=>{
+        if(!Number.isSafeInteger(now)||now<0)fail('studio_invalid_data',422);
+        const dependencies=await api.inspectMediaDeletion(asset);
+        const present=(await query(`/* studio:layer-materials-present */ SELECT to_regclass('croupier_studio.operator_materials') IS NOT NULL AS present
+          WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL`)).rows[0]?.present;
+        if(typeof present!=='boolean')fail('studio_media_delete_coverage_incomplete',503);
+        const materials=present?(await query(`/* studio:layer-material-owners */ SELECT environment_id,workspace_id,operator_id,material_id,revision,asset
+          FROM croupier_studio.operator_materials WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
+          AND (material_id=$3::text OR jsonb_path_exists(asset::jsonb,'$.** ? (@ == $id || @ == $pathname)',jsonb_build_object('id',$3::text,'pathname',$4::text)))
+          LIMIT 101`,[asset.id,asset.pathname])).rows:[];
+        // Every draft revision can be restored; compressed presentations must
+        // be decoded by the caller just like immutable package revisions.
+        const drafts=(await query(`/* studio:layer-draft-owners */ SELECT environment_id,workspace_id,operator_id,draft_revision,branding
+          FROM croupier_studio.operator_branding_drafts WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL LIMIT 1001`)).rows;
+        const jobs=(await query(`/* studio:layer-forge-output-owners */ SELECT environment_id,workspace_id,job_id,status,updated_at_ms
+          FROM croupier_studio.forge_jobs WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
+          AND (status NOT IN ('succeeded','failed','cancelled') OR updated_at_ms>$3::bigint) LIMIT 1001`,[now-15*60*1000])).rows;
+        if(materials.length>100||drafts.length>1000||jobs.length>1000)fail('studio_media_delete_coverage_incomplete',503);
+        for(const job of jobs){
+          // Same immutable ID as Dealer Forge's job/purpose contract, including
+          // jobs which have not yet persisted their first output metadata.
+          const hex=createHash('sha256').update(`dealer-forge:${job.job_id}:layer`).digest('hex');
+          const id=`${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-${((Number.parseInt(hex[16],16)&3)|8).toString(16)}${hex.slice(17,20)}-${hex.slice(20,32)}`;
+          if(id===asset.id)dependencies.references.push({source:'forge-layer-output',environment_id:job.environment_id,workspace_id:job.workspace_id,owner_id:job.job_id});
+        }
+        return {...dependencies,materials,drafts};
+      },{readOnly:true});
     },
     setMediaDeletion(id,{expectedRevision,sha256,deletion,actor}={}) {
       return operation(()=>({id:validateMediaId(id),expectedRevision:validateRevision(expectedRevision),actor:validateActor(actor)}),async checked=>{

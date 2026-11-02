@@ -109,6 +109,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 33 | `laneIllustration: 'environment-image-v1'` (miljöbild `lane.illustration` och materialrollen `illustration`) |
 | 34 | `filmedProfiles: 'frozen-studio-profile-v1'` (v33 + dealerns egna landningar `dealers[].filmedProfile`, frysta i paketets dealerrad och i rummets material som `film` schemaVersion 2; kodprofilerna dragan/paow är frö och fallback) |
 | 35 | `filmedTakeSources: 'registered-take-source-v1'` (v34 + explicit `sourceTakeKey` på kopierade tagningar med påhängd återgång; skrivning spärras tills Render kan läsa formatet) |
+| 36 | `layerAssetDeletion: 'project-tombstones-v1'` (v35 + serverägda `project.layerAssetDeletions`; första pending-skrivningen kräver verifierad v36-läsare på Render) |
 
 ## Fryst paket och presentationskuvert
 

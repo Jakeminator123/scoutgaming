@@ -15,7 +15,7 @@ function writeMetadata(value) {
   try { return validateVideoMetadata(value,{forWrite:true}); }
   catch (error) { fail(error.code==='dealer_background_required'?'studio_dealer_background_required':'studio_invalid_media',422); }
 }
-export function createStudioMediaApi({repository, authorize, config, videoRegistry, videoResponse, uploads, mediaDeletion, inspectMediaTiming, mutationTransaction, baseOverride} = {}) {
+export function createStudioMediaApi({repository, authorize, config, videoRegistry, videoResponse, uploads, mediaDeletion, layerDeletion, inspectMediaTiming, mutationTransaction, baseOverride} = {}) {
   if (typeof authorize !== 'function' || !config || !['/api/admin','/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
   const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/studio/api';
   if (baseOverride !== undefined && baseOverride !== `${prefix}/layer-assets`) fail('studio_invalid_configuration');
@@ -139,6 +139,15 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         // A verdict records what a person saw and heard. It is not a lip-sync
         // measurement and does not publish a package or room by itself.
         return json({review:saved.classification.recordedSpeech.review,attestation:'human-av-review',inventory:await videoRegistry()});
+      }
+      if (baseOverride !== undefined && [`${base}/delete-check`,`${base}/delete`].includes(path) && request.method === 'POST') {
+        if(request.headers.get('origin')!==new URL(request.url).origin||!['same-origin','none'].includes(request.headers.get('sec-fetch-site')))fail('studio_request_rejected',403);
+        if(!layerDeletion)fail('studio_media_delete_coverage_incomplete',503);
+        const body=await readStudioDocumentJson(request);await refresh();
+        if(path===`${base}/delete-check`)return json(await layerDeletion.check(body));
+        const result=await layerDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});
+        const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
+        return json({...result,project:saved.value});
       }
       if (baseOverride === undefined && [`${base}/delete-check`,`${base}/delete`].includes(path) && request.method === 'POST') {
         if (request.headers.get('origin') !== new URL(request.url).origin || !['same-origin','none'].includes(request.headers.get('sec-fetch-site'))) fail('studio_request_rejected',403);
