@@ -1,9 +1,9 @@
-import { GAME_LANES, isGameLane, validateGameLanes } from '../../../packages/presentation/contracts/game-lanes.mjs';
+import { GAME_LANES, isGameLane, validateGameLanes } from './game-lanes.mjs';
 
-import { isGameLaneId } from '../../../packages/presentation/contracts/game-lane-id.mjs';
-import {isOperatorSlug} from '../../../packages/navigation/operator-slug.mjs';
-import { isDealerId, isActiveDealerId, validatePublicRegisteredDealers } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import {validateComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
+import { isGameLaneId } from './game-lane-id.mjs';
+import {isOperatorSlug} from '../../navigation/operator-slug.mjs';
+import { isDealerId, isActiveDealerId, validatePublicRegisteredDealers } from './dealer-identity.mjs';
+import {validateComposition} from '../runtime/presentation-composition.mjs';
 // A lane selects a presentation adapter and media collection. Game rules,
 // card projection and playback primitives remain shared, independently of lanes.
 export function gamePresentationForDealer(dealerId, renderer) {
@@ -43,7 +43,7 @@ const packageRevisionPattern = /^[1-9][0-9]{0,15}$/;
 const CHOICE_DEALERS = Object.freeze(['dragge']);
 const TABLE_COLOR = /^#[0-9a-f]{6}$/;
 const CHOICE_BACKGROUND_MODES = new Set(['baked', 'image', 'video']);
-// Same layers as lab/lib/studio-model.mjs defaultPresentationLane. web does not import lab.
+// Empty player-choice fallback when the saved project has no layer configuration.
 const STANDARD_PRESENTATION_LAYERS = Object.freeze({
   background: Object.freeze({ enabled: true, mode: 'baked', default: null, allowed: Object.freeze([]) }),
   table: Object.freeze({ enabled: true, default: null, allowed: Object.freeze([]) }),
@@ -96,8 +96,9 @@ function keptStrings(list, accept, max) {
   return out;
 }
 
-// Missing project lane → the standard lane. Portrait lanes can only offer the
-// dealer that lane already renders; an indexed lane can offer any of the four.
+// Missing project layers use the empty fallback. Portrait lanes can offer the
+// rendered dealer and allowed portrait alternatives; historical indexed lanes
+// offer no selectable dealer.
 export function gameChoicesForLane(projectLanes, laneId, serverLane, { portraitDealerIds = [] } = {}) {
   const found = Array.isArray(projectLanes) ? projectLanes.find(row => row && row.id === laneId) : undefined;
   const layers = found?.layers && typeof found.layers === 'object' ? found.layers : STANDARD_PRESENTATION_LAYERS;
