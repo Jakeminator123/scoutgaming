@@ -40,5 +40,11 @@ uppladdnings-/klassificeringsskrivare. Produktionens Neonkrav och felbeteende
 `server/runtime-object-contract.mjs` validerar katalogens valfria serverägda
 `runtimeObjectRetirements`; `server/runtime-object-lifecycle.mjs` nekar exakta
 återbindningar över alla scopes via den gemensamma writergrinden. Katalogimport
-bevarar målserverns lista och snapshot-replay kontrolleras på nytt. Ingen API för
-att skapa spärrar, dränera läsare eller radera objekt ingår i detta första steg.
+bevarar målserverns lista och snapshot-replay kontrolleras på nytt.
+Engångsverktyget [runtime-object-retirement](../../ops/neon-studio/runtime-object-retirement.mjs)
+planerar från validerad katalogförbild och explicit objektlista. Det upprepar en
+samlad konsumentkontroll under scope-, writer- och objektlåsen före atomisk
+pending/CAS/audit. Provider-only-porten kan därefter återuppta exakt radering och
+markera deleted. Ingen readerlease, cacheunlink eller implicit molnkonfiguration
+ingår; [driftgrinden](../../docs/storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt)
+måste verifieras separat.

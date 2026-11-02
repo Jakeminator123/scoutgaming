@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import {sharedRoomSocketPath} from '../../packages/server-transport/paths.mjs';
 import {approvedGameQuery} from '../../packages/navigation/game-entry.mjs';
 import { isOperatorSlug } from '../../packages/navigation/operator-slug.mjs';
-import { exactPlatformOrigin, backendPlatformPath, canonicalPlatformPath } from '../../packages/navigation/server/platform-routing.mjs';
+import { exactPlatformOrigin, backendPlatformPath, canonicalPlatformPath, restoreRouletteConditional } from '../../packages/navigation/server/platform-routing.mjs';
 
 export function readVercelIngressConfig(env = process.env) {
   if (!env.CROUPIER_VERCEL_TRANSPORT_ORIGIN) return null;
@@ -119,6 +119,7 @@ export function vercelIngressRequest(request, ingress) {
       || !(backendPlatformPath(request.url) || room || launch || operatorDocument || session)
       || (session && request.method !== 'GET')) return { accepted: false, transported: false };
   const headers = {...request.headers, host: publicHost};
+  restoreRouletteConditional(request, headers);
   delete headers['x-croupier-vercel-secret']; delete headers['x-croupier-public-origin'];
   delete headers['x-croupier-lab-authorized']; delete headers.forwarded;
   if (room) for (const name of Object.keys(headers)) if (name.startsWith('x-croupier-') || name === 'x-forwarded-for') delete headers[name];
