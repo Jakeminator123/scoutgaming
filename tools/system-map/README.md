@@ -165,14 +165,20 @@ generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad
 
 ## Housekeeping
 
-`portable-workflows` läser eller registrerar uppdragsmetadata; det städar inga
-worktrees eller processer. Följ [START-HERE](../../START-HERE.md#byta-ide-eller-återuppta-arbete)
-för ägar-, merge-, renhets- och länkkontroller före manuell resursstädning.
+`portable-workflows` registrerar uppdragsmetadata och ägd cache i samma privata
+handoff. `record --status done` självsanerar endast registrerade förbrukade
+temporära artefakter; `cache-clean` ger en läsande förhandsvisning och `--apply`
+verkställer. Äldre oregistrerade filer granskas med `cache-inspect` och kan bara
+tas över fil för fil med `cache-artifact --legacy-file`. Backup, beslutsunderlag,
+aktiva/okända resurser och hänvisningar från andra handoffs bevaras. Se
+[rutinen](../../START-HERE.md#självsanering-av-uppdragscache). Verktyget städar inga
+worktrees eller processer; deras ägar-, merge-, renhets- och länkkontroller i
+[START-HERE](../../START-HERE.md#byta-ide-eller-återuppta-arbete) gäller fortsatt.
 
 `retention-archive.mjs` kräver en uttrycklig checkout-relativ `--data-dir` och
 begränsar urvalet till dess `history`/`observations`. Utan `--apply` visar det
 förslaget; arkivering och återställning kräver ett aktivt val. Policyn gäller inte
-hela `.cache`, alla handoffs eller produktens Neon-/Blob-data. Hookens
+oregistrerad cache, alla handoffs eller produktens Neon-/Blob-data. Hookens
 `retention-archive`-registrering kör verktygets prov, inte automatisk arkivering.
 Ingen allmän åldersbaserad radering följer av att dessa kontroller är gröna.
 

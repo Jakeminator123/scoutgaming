@@ -104,12 +104,26 @@ Ignoreringsfilerna har olika uppgifter: `.gitignore` håller ospårade lokala fi
 
 | Plats och skapare | Livslängd och ansvar |
 | --- | --- |
-| `.cache`: verktyg, tester och uppdragets agent | Genererad karta/provutdata kan återskapas; handoffs och fel-/driftbevis kan vara unika. Uppdragsägaren städar egna förbrukade arbetsfiler och byggen vid avslut, men behåller underlag som fortfarande behövs. |
+| `.cache`: verktyg, tester och uppdragets agent | Genererad karta/provutdata kan återskapas; handoffs och fel-/driftbevis kan vara unika. Registrerade förbrukade temporära artefakter självsaneras vid uppdragsavslut enligt rutinen nedan. Aktiva, okända och skyddade underlag bevaras. |
 | `.pnpm-store`, om pnpm konfigurerats dit | Återanvändbar paketcache, skild från appens installerade `node_modules`. Behåll mellan uppdrag; rutinradering behövs inte. Samordna eventuell städning med aktiva användare. |
 | `.worktrees/<uppdrag>`: uppdragets agent/verktyg | Arbetskopian behålls tills ägare, HEAD, merge och osparade ändringar kontrollerats enligt [AGENTS](AGENTS.md#lokala-resurser-och-privat-material). Följ inte junctions till delade beroenden vid städning. |
 | `.worktrees/.handoffs`: `portable-workflows record` | Privat uppdragsstatus med ägare, scope och nästa steg. Uppdatera samma överlämning; behåll den medan uppdraget behöver återupptas eller lämnas över. Ospårat innehåll återställs inte av Git. |
 
-Ange särskilda resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-policy.json) används av [arkivverktyget](tools/retention-archive.mjs) för uttryckligen angivna `history`/`observations`; den städar inte dessa tre mappar automatiskt. Inget mappnamn eller en viss ålder visar i sig att innehållet är förbrukat.
+Ange resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-policy.json) styr både uttryckligen valda `history`/`observations` i [arkivverktyget](tools/retention-archive.mjs) och agentens registrerade temporära cache via `portable-workflows`. Den ger ingen generell åldersradering av `.cache`, handoffs eller worktrees. Inget mappnamn eller en viss ålder visar i sig att innehållet är förbrukat.
+
+### Självsanering av uppdragscache
+
+Registrera utdata under `.cache/<uppdrag>/` i uppdragets befintliga privata handoff. Välj `temporary` för ersättbara provfiler/loggar; `evidence`, `backup` och `decision` bevaras även när uppdraget är klart. Ägare och syfte är obligatoriska. Exempel efter vanlig `record` för uppdraget `admin-edit`:
+
+```powershell
+node tools/portable-workflows.mjs cache-artifact --repo C:/Users/jakob/dev/scoutgaming --task admin-edit --owner 'Jakob / Codex' --path .cache/admin-edit/prov --purpose 'Genererad provutdata' --kind temporary --state active
+# När filerna är verifierat förbrukade; läser bara metadata och förseglar exakt urval:
+node tools/portable-workflows.mjs cache-artifact --repo C:/Users/jakob/dev/scoutgaming --task admin-edit --owner 'Jakob / Codex' --path .cache/admin-edit/prov --purpose 'Förbrukad provutdata' --kind temporary --state consumed
+```
+
+Nästa vanliga `record --status done` städar automatiskt just dessa ägda, förbrukade temporära artefakter. Ingen bakgrundsloop behövs. En uttrycklig housekeeping kör `cache-clean --repo <repo> --owner <ägare>` som läsande förhandsvisning; `--apply` verkställer samma avgränsning. Aktiva/pausade uppdrag, annan ägare, ändrad/dirty worktree, ändrade cachemetadata, andra överlämningars hänvisningar, länkar/junctions/hardlinks, spårade filer och backup-/hemlighetsnamn stoppar radering. Varken cachepayloads, processer, moln eller produktdata hanteras. Filer tas bort exakt och kataloger endast när de är tomma; inget nytt arkiv eller separat register skapas.
+
+Gamla oregistrerade filer kan först granskas med `cache-inspect --repo <repo> --path .cache/<fil>`. Efter konkret ägar-/konsumentgranskning får `cache-artifact ... --legacy-file --path .cache/<fil>` registrera **en vanlig fil** med samma ägare/syfte/skyddstyp. En hel gammal mapp kan inte tas över så; okända filer importeras inte automatiskt som raderbara. Befintliga aktiva kvitton och återgångsunderlag måste fortsatt skyddas uttryckligen. Dessa uppgifter är arbetsunderlag, inte behörighetsbevis mot andra användare på datorn.
 
 En ren `git status` visar inte ignorerade arbetsfiler eller att en worktree är
 förbrukad. Före städning: kontrollera ägare, aktuell HEAD, merge, ändringar,
