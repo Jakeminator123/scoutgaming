@@ -26,6 +26,26 @@ Den toleranta kodvägen är förberedelse, inte en genomförd mediaflytt. Endast
 
 Framtida flytt sker i ordningen: driftsätt tolerant läsare → ladda upp och läs tillbaka exakta bytes → registrera alias och Blob-pekare med revisionskontroll i respektive miljö → verifiera de befintliga webbadresserna → ta bort motsvarande Git-bytes och allowlistposter i en separat leverans. Denna kodändring skriver inga katalogposter och tar inte bort byggfiler.
 
+## Webbmedier: förberedd övergång från Git till Blob
+
+Fyra befintliga webbadresser har avgränsade [kanoniska medievägar](../../packages/studio-registry/web-media-aliases.mjs)
+under `/media/site/runtime/web`: Om-sidans PNG/MP4 samt demo- och fantasyfilmen.
+[Backendadaptern](../../services/game/web-media.mjs) använder registerläsarens
+`rejectNonPublic: true`: accessbeslut och bytesval kommer från samma katalogsnapshot.
+Endast verklig frånvaro ger 404 med `x-croupier-web-media: unregistered`.
+En registrerad `private`-/`source`-post ger ingen sådan signal; register- och
+Blobfel förblir fel. Anonym GET/HEAD behåller befintlig signerad ingress och
+Blob-läsarens origin-, hash- och storlekskontroller.
+
+[Webbens förberedda läsare](../../apps/web/lib/web-media.mjs) används ännu inte av
+middleware. De gamla URL:erna fortsätter därför läsa Gitfiler. Aktivera deras
+fyra exakta alias först efter verifierad backenddeploy. Bevara Gitbytes och
+allowlistposter tills separat godkänd import av identiska bytes, scoped
+Neon-registrering och HTTP-readback i respektive miljö passerat. Ingen upload,
+schema-, miljövariabel- eller produktdataändring ingår i kodförberedelsen.
+[Beteendeproven](../../test/media/studio-media-runtime.mjs) skiljer frånvaro från
+privat/source, korrupt/saknad Blob och revisionsbyte med gamla Gitbytes kvar.
+
 ## Scheman och skrivare
 
 Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och databasen i det `croupier_game`; någon databas `croupier_production` finns inte. All produktdata ligger i den databasen, uppdelad i scheman. Läst 2026-10-29, 74 tabeller:

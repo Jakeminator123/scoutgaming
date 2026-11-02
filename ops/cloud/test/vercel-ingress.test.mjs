@@ -53,6 +53,22 @@ test('canonical blackjack launch (always on) crosses exact authenticated ingress
   assert.equal(vercelIngressRequest({...request('/game?launch=fixture.claim.signature'),method:'GET'},ingress).transported,true);
 });
 
+test('the four public web media reads allow anonymous crawlers only through authenticated ingress', () => {
+  for(const suffix of ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4']) {
+    const path='/media/site/runtime/web'+suffix;
+    for(const method of ['GET','HEAD']) {
+      const input={...request(path),method};
+      delete input.headers.cookie;delete input.headers.origin;delete input.headers['sec-fetch-site'];
+      input.headers.range='bytes=0-15';input.headers['if-none-match']='"known-sha"';
+      const accepted=vercelIngressRequest(input,ingress);
+      assert.equal(accepted.accepted,true);assert.equal(accepted.transported,true);
+      assert.equal(accepted.headers.cookie,undefined);assert.equal(accepted.headers.range,'bytes=0-15');
+      assert.equal(accepted.headers['if-none-match'],'"known-sha"');
+      assert.equal(vercelIngressRequest({...input,headers:{...input.headers,'x-croupier-vercel-secret':'wrong'}},ingress).accepted,false);
+    }
+  }
+});
+
 test('old Render document bookmarks redirect to canonical UI without forwarding credentials or accepting APIs', () => {
   const direct=url=>({url,method:'GET',headers:{host:'isolated.onrender.com'}});
   assert.equal(vercelIngressRequest(direct('/blackjack?dealer=astrid&presentation=local&launch=private&token=secret'),ingress).redirect,'https://preview.example.test/game?dealer=astrid&presentation=local');
