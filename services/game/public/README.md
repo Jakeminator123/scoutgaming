@@ -1,7 +1,10 @@
 # Spelklientens publika resurser
 
-`index.html` och `app.mjs` bygger blackjackklienten som `services/game/server.mjs`
-serverar. Presentationen läser serverns spelstatus; kort, saldo och utbetalningar
+`index.html` och `app.mjs` bygger den individuella blackjackklienten och Provspel.
+För delade rum väljer `services/game/shared-room-entry.mjs` i stället exakt en
+`shared-room-app.mjs`-entré. Dess vy och kontroller skickar avsikter över HTTP
+och visar serverns WebSocket-snapshot. Det är två alternativa klientflöden.
+Presentationerna läser serverns spelstatus; kort, saldo och utbetalningar
 ägs av servern. `material-catalog.mjs`, `game-lanes.mjs` och de gemensamma
 presentationsmodulerna används även från andra produktdelar.
 
@@ -16,7 +19,7 @@ presentationsmodulerna används även från andra produktdelar.
 | [filmed-action-controls.mjs](filmed-action-controls.mjs), [moving-speech-sequence.mjs](moving-speech-sequence.mjs) | Filmens actionägare och kortvisning enligt serverns draw-id, rundversion och exakta källframes. |
 | [player-chat-controller.mjs](player-chat-controller.mjs), [blackjack-feedback.mjs](blackjack-feedback.mjs) | Köad utdelningschatt, begärans livscykel och tal/ljud/markering utifrån serverns avräkning. |
 | [roulette/round-controller.mjs](roulette/round-controller.mjs), [roulette/wheel.mjs](roulette/wheel.mjs) | Sparat insatskommando och bekräftat kvitto; bildfel får inte skicka en ny insats. Hjulet får serverns utfall och den europeiska fickordningen från scenen. |
-| `performance-player.mjs`, `local-film-player.mjs`, `speech-*`, `astrid-*` | Filmuppspelning, tal, kamerafunktioner och Astrids presentation. |
+| `performance-player.mjs`, `local-film-player.mjs`, `speech-*`, `astrid-*` | Filmuppspelning, tal och generiska kamerafunktioner för vald dealer. Astrid förekommer i äldre namn och ett fortfarande konsumerat headerkontrakt; namnet gör inte funktionerna dealerspecifika. |
 | `vendor/three/` | Versionsbundna Three.js-resurser som speluppspelning och kompositorer importerar direkt. De behövs i leveransen. |
 | `roulette/` | Spelklienten för roulette. |
 
@@ -57,6 +60,12 @@ av diskjournaler är också avvecklad. Historiska SQL-migreringar samt tidigare
 försök och importkvitton i Neon bevaras.
 
 ## Bevara verifierad presentation
+
+Betreglage, marker, sittplatser och kortöverlägg har aktiva konsumenter i båda
+blackjackflödena. Följ entry, kontroll, transport och rendering när de grupperas;
+storlek, gamla namn eller en ensam testimport avgör inte vad som ska raderas.
+En gemensam ändringsägare samordnar `app.mjs`, dokumentet och CSS. Delade rummets
+vy/kontroller kan granskas separat när gemensamma filer hålls hos samma ägare.
 
 Kalibrering hör ihop med exakta videohashar, positioner och serverkort.
 Ta inte bort `card-presentation/`, `local-card-overlay.mjs` eller vendorresurser
