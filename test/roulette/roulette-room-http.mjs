@@ -13,7 +13,8 @@ import {createMediaBlobIndex} from '../../packages/studio-registry/server/media-
 import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
 import {createMediaLayout} from '../../packages/studio-registry/server/media-layout.mjs';
 import {createEmptyRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
-import {backendPlatformPath} from '../../packages/navigation/server/platform-routing.mjs';
+import {backendPlatformPath,platformBackendHeaders,forwardRouletteConditional,ROULETTE_CONDITIONAL_HEADER} from '../../packages/navigation/server/platform-routing.mjs';
+import {vercelIngressRequest} from '../../ops/cloud/vercel-ingress.mjs';
 import {BETS,BET_BY_ID,WHEEL,pocketColor} from '../../services/game/games/roulette/rules.mjs';
 import {tableBetGeometry,chipBreakdown,TABLE_ARTWORK} from '../../services/game/public/roulette/table-layout.mjs';
 import {readFileSync} from 'node:fs';
@@ -68,7 +69,7 @@ test('room document preserves login context and serves only explicit public asse
 const artworkUrl='/roulette/assets/roulette-bord.png';
 const artworkLogical='site/runtime/roulette/assets/roulette-bord.png';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
-async function artworkFixture(t,{access='public',provider='ok',registered=true,beforeRead=()=>{}}={}) {
+async function artworkFixture(t,{access='public',provider='ok',registered=true,beforeRead=()=>{},transport=false}={}) {
   const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
   const cacheDir=await mkdtemp(join(tmpdir(),'croupier-roulette-artwork-'));
   t.after(()=>{assert.equal(dirname(resolve(cacheDir)),resolve(tmpdir()));assert.match(basename(cacheDir),/^croupier-roulette-artwork-/);return rm(cacheDir,{recursive:true,force:true});});
@@ -99,18 +100,61 @@ async function artworkFixture(t,{access='public',provider='ok',registered=true,b
     verifiedMediaBlobStorage:index.verifiedMediaBlobStorage,getPublicMediaBlobResponse:index.getPublicMediaBlobResponse,resolvePublicMedia:layout.resolvePublicMedia});
   const media=services.createStudioMediaRuntime({repository,env:{BLOB_READ_WRITE_TOKEN:'isolated-fixture'}});
   let mediaOrigin,mediaReads=0;
-  const server=createServer((req,res)=>void rouletteDocument(req,res,{authenticated:false,guestPreview:false,mediaOrigin,
+  const server=createServer((req,res)=>{
+    if(transport){
+      const config={publicOrigin:mediaOrigin,transportOrigin:'https://transport.example.invalid',secret:'isolated-roulette-transport-'.repeat(2)};
+      const original=new Request(mediaOrigin+req.url,{method:req.method,headers:req.headers});
+      const forwarded=platformBackendHeaders(original.headers,config);forwardRouletteConditional(original,forwarded);
+      // Reproduce the observed external-rewrite hop losing the standard field.
+      forwarded.delete('if-none-match');forwarded.set('host','transport.example.invalid');
+      const admitted=vercelIngressRequest({url:req.url,method:req.method,headers:Object.fromEntries(forwarded)},config);
+      if(!admitted.accepted){res.writeHead(403);res.end();return;}
+      assert.equal(admitted.headers[ROULETTE_CONDITIONAL_HEADER],undefined);
+      req.headers=admitted.headers;
+    }
+    void rouletteDocument(req,res,{authenticated:false,guestPreview:false,mediaOrigin,
     publicMediaResponse:(pathname,request,options)=>{
       assert.equal(pathname,'/media/'+artworkLogical);assert.deepEqual(options,{rejectNonPublic:true});
       beforeRead(catalog,++mediaReads);
       return media.publicMediaResponse(pathname,request,options);
-    }}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}).catch(()=>{res.writeHead(500);res.end();}));
+    }}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}).catch(()=>{res.writeHead(500);res.end();});
+  });
   await new Promise(done=>server.listen(0,'127.0.0.2',done));
   mediaOrigin=`http://127.0.0.2:${server.address().port}`;
   t.after(()=>new Promise(done=>{server.close(done);server.closeAllConnections();}));
   return {bytes,catalog,get reads(){return catalogReads;},get downloads(){return downloads;},
     get:(path=artworkUrl,options={})=>fetch(mediaOrigin+path,{redirect:'manual',...options})};
 }
+
+test('roulette authenticated transport preserves validator precedence when the rewrite drops the standard header',async t=>{
+  const f=await artworkFixture(t,{transport:true}),etag=`"sha256-${digest(f.bytes)}"`;
+  for(const method of ['GET','HEAD'])for(const validator of [etag,'W/'+etag,'"old", '+etag,'*'])for(const range of ['bytes=2-8','bytes=9999-','bytes=0-1,4-5']){
+    const response=await f.get(artworkUrl,{method,headers:{'if-none-match':validator,range}});
+    assert.equal(response.status,304,`${method} ${validator} ${range}`);assert.equal(await response.text(),'');
+    assert.equal(response.headers.get('etag'),etag);assert.equal(response.headers.has(ROULETTE_CONDITIONAL_HEADER),false);
+  }
+  for(const headers of [{[ROULETTE_CONDITIONAL_HEADER]:'*'},{[ROULETTE_CONDITIONAL_HEADER]:'*','if-none-match':'"old"'}]){
+    const response=await f.get(artworkUrl,{headers:{...headers,range:'bytes=2-8'}});
+    assert.equal(response.status,206);assert.deepEqual(Buffer.from(await response.arrayBuffer()),f.bytes.subarray(2,9));
+  }
+  for(const method of ['GET','HEAD']){
+    const denied=await f.get(artworkUrl,{method,headers:{origin:'https://foreign.invalid','if-none-match':'*',range:'bytes=9999-'}});
+    assert.equal(denied.status,403);await denied.arrayBuffer();
+    const full=await f.get(artworkUrl,{method,headers:{'if-none-match':'"old"','if-range':'"old"',range:'bytes=9999-'}});
+    assert.equal(full.status,200);assert.deepEqual(Buffer.from(await full.arrayBuffer()),method==='HEAD'?Buffer.alloc(0):f.bytes);
+  }
+});
+
+test('restored roulette validators cannot expose private or source registrations',async t=>{
+  for(const access of ['private','source'])await t.test(access,async t=>{
+    const f=await artworkFixture(t,{transport:true,access});
+    for(const method of ['GET','HEAD']){
+      const response=await f.get(artworkUrl,{method,headers:{'if-none-match':'*',range:'bytes=9999-'}});
+      assert.equal(response.status,404);await response.arrayBuffer();
+    }
+    assert.equal(f.downloads,0);
+  });
+});
 
 test('exact roulette artwork URL uses the verified public reader with HEAD, validators, ranges and same-origin security',async t=>{
   const f=await artworkFixture(t),first=await f.get();

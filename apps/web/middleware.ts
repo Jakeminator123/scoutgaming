@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { platformConfiguration, platformRoute, platformBackendHeaders, canonicalPlatformPath } from '../../packages/navigation/server/platform-routing.mjs';
+import { platformConfiguration, platformRoute, platformBackendHeaders, canonicalPlatformPath, forwardRouletteConditional } from '../../packages/navigation/server/platform-routing.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { webMediaResponse } from './lib/web-media.mjs';
 
@@ -29,6 +29,7 @@ export function middleware(request: NextRequest) {
     return response;
   }
   const headers = route.kind === 'backend' ? platformBackendHeaders(request.headers, config) : new Headers(request.headers);
+  if (route.kind === 'backend') forwardRouletteConditional(request, headers);
   if (route.kind === 'studio') {
     // Neither a browser nor the UI zone receives the backend ingress credential.
     for (const name of [...headers.keys()]) if (name.startsWith('x-croupier-')) headers.delete(name);

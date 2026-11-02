@@ -7,7 +7,7 @@ import {mkdtemp, mkdir, readFile, readdir, writeFile, rm} from 'node:fs/promises
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {platformConfiguration, platformRoute, backendPlatformPath, platformBackendHeaders, PLATFORM_SOCKET_ENDPOINTS} from '../../../packages/navigation/server/platform-routing.mjs';
+import {platformConfiguration, platformRoute, backendPlatformPath, platformBackendHeaders, PLATFORM_SOCKET_ENDPOINTS, ROULETTE_CONDITIONAL_HEADER} from '../../../packages/navigation/server/platform-routing.mjs';
 import {platformUiDocument} from '../lib/server-ui.mjs';
 import {preparePlatformUi} from '../tools/prepare-platform-ui.mjs';
 import {createRequire} from 'node:module';
@@ -21,6 +21,25 @@ const env = {CROUPIER_PUBLIC_ORIGIN: 'https://preview.example.test',
   CROUPIER_BACKEND_ORIGIN: 'https://isolated.onrender.com', CROUPIER_VERCEL_INGRESS_SECRET: 'isolated-unit-secret-'.repeat(3)};
 const config = platformConfiguration(env);
 const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
+
+test('both real Next ingress functions forward only the original roulette validator',async()=>{
+  const require=createRequire(new URL('../package.json',import.meta.url));
+  const {transpileModule,ModuleKind,ScriptTarget}=require('typescript');
+  const before=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));Object.assign(process.env,env);
+  try{
+    for(const [file,entry] of [['../middleware.ts','middleware'],['../../studio/proxy.ts','proxy']]){
+      const url=new URL(file,import.meta.url),module={exports:{}};
+      const compiled=transpileModule(await readFile(url,'utf8'),{compilerOptions:{module:ModuleKind.CommonJS,target:ScriptTarget.ES2022}}).outputText;
+      new Function('require','module','exports',compiled)(createRequire(url),module,module.exports);
+      for(const method of ['GET','HEAD'])for(const validator of [null,'"hash"','W/"hash"','"old", "hash"','*']){
+        const response=await module.exports[entry](new Request(config.publicOrigin+'/roulette/assets/roulette-bord.png',{method,headers:{[ROULETTE_CONDITIONAL_HEADER]:'forged',range:'bytes=9999-',...(validator===null?{}:{'if-none-match':validator})}}));
+        assert.equal(response.headers.get('x-middleware-request-'+ROULETTE_CONDITIONAL_HEADER),validator,file);
+        assert.equal(response.headers.get('x-middleware-request-range'),'bytes=9999-',file);
+        assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'),'0');
+      }
+    }
+  }finally{for(const [key,value]of Object.entries(before))if(value===undefined)delete process.env[key];else process.env[key]=value;}
+});
 
 test('only four exact marketing URLs select the scoped media reader, leaving documents and other assets alone', () => {
   for (const path of webMediaUrls) {

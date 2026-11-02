@@ -6,12 +6,35 @@ import {createCloudGateway} from '../gateway.mjs';
 import {createServer, request as httpRequest} from 'node:http';
 import {once} from 'node:events';
 import {presentationCapabilitiesResponse} from '../../../services/game/presentation-capabilities.mjs';
+import {platformBackendHeaders,forwardRouletteConditional,ROULETTE_CONDITIONAL_HEADER} from '../../../packages/navigation/server/platform-routing.mjs';
 
 const env = {CROUPIER_VERCEL_TRANSPORT_ORIGIN: 'https://isolated.onrender.com', CROUPIER_PUBLIC_ORIGIN: 'https://preview.example.test', CROUPIER_VERCEL_INGRESS_SECRET: 'isolated-ingress-fixture-'.repeat(3)};
 const ingress = readVercelIngressConfig(env);
 const request = (url = '/api/table', extra = {}) => ({url, method: 'POST', headers: {host: 'isolated.onrender.com', origin: ingress.publicOrigin,
   cookie: 'player_session=isolated', 'x-croupier-vercel-secret': ingress.secret, 'x-croupier-public-origin': ingress.publicOrigin,
   'x-forwarded-host': 'preview.example.test', 'x-forwarded-proto': 'https', 'sec-fetch-site': 'same-origin', ...extra}});
+
+test('roulette validator bridge strips spoofed values and restores only after exact authenticated ingress',()=>{
+  const path='/roulette/assets/roulette-bord.png';
+  for(const method of ['GET','HEAD'])for(const validator of ['"hash"','W/"hash"','"old", "hash"','*']){
+    const original=new Request(ingress.publicOrigin+path,{method,headers:{'if-none-match':validator,[ROULETTE_CONDITIONAL_HEADER]:'forged',range:'bytes=9999-'}});
+    const headers=platformBackendHeaders(original.headers,ingress);forwardRouletteConditional(original,headers);
+    assert.equal(headers.get(ROULETTE_CONDITIONAL_HEADER),validator);headers.delete('if-none-match');headers.set('host','isolated.onrender.com');
+    const req={url:path,method,headers:Object.fromEntries(headers)},result=vercelIngressRequest(req,ingress);
+    assert.equal(result.accepted,true);assert.equal(result.headers['if-none-match'],validator);assert.equal(result.headers.range,'bytes=9999-');
+    assert.equal(result.headers[ROULETTE_CONDITIONAL_HEADER],undefined);
+    assert.equal(vercelIngressRequest({...req,headers:{...req.headers,'x-croupier-vercel-secret':'wrong'}},ingress).accepted,false);
+    const standard=vercelIngressRequest({...req,headers:{...req.headers,'if-none-match':'"actual"'}},ingress);
+    assert.equal(standard.headers['if-none-match'],'"actual"');
+  }
+  for(const [route,method] of [[path,'GET'],['/api/table','GET'],['/roulette/assets/%72oulette-bord.png','GET'],[path,'POST']]){
+    const original=new Request(ingress.publicOrigin+route,{method,headers:{[ROULETTE_CONDITIONAL_HEADER]:'*'}});
+    const headers=platformBackendHeaders(original.headers,ingress);forwardRouletteConditional(original,headers);
+    assert.equal(headers.has(ROULETTE_CONDITIONAL_HEADER),false);
+  }
+  const other=vercelIngressRequest(request('/api/table',{[ROULETTE_CONDITIONAL_HEADER]:'*'}),ingress);
+  assert.equal(other.accepted,true);assert.equal(other.headers['if-none-match'],undefined);assert.equal(other.headers[ROULETTE_CONDITIONAL_HEADER],undefined);
+});
 
 test('only a secret-authenticated exact Vercel origin can cross the backend transport boundary', () => {
   assert.equal(readVercelIngressConfig({}), null);
