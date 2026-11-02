@@ -7,6 +7,50 @@ import {createStudioRepository} from '../../packages/studio-registry/server/docu
 import {createEmptyProject,addDealer} from '../../packages/presentation/contracts/studio-model.mjs';
 import {lockLayerAssetScope,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 import {runRuntimeSpeechProvenanceSqlChecks} from './runtime-speech-provenance-sql-checks.mjs';
+import {StudioStorageError} from '../../packages/studio-registry/server/storage-contract.mjs';
+
+async function checkOperationLockBatch({pool,options}){
+ const batch={...options,...runtimeRetirementInput({twoObjects:true}),scope:options.scope};
+ batch.objects.reverse();batch.expectedPlan=(await planRuntimeObjectRetirement(batch)).plan;
+ const keys=batch.objects.map(object=>'croupier:runtime-retirement-operation:'+object.pathname).sort();
+ for(const timeout of [false,true]){
+  const blocker=await pool.connect(),entered=Promise.withResolvers(),releases=[],stop=new StudioStorageError('qa_cutover_stop');
+  let rejected,cutovers=0;
+  const observedPool={async connect(){const connection=await pool.connect();let operation=false;
+   return {on:connection.on.bind(connection),removeListener:connection.removeListener.bind(connection),
+    release(discard){if(operation)releases.push(discard);return connection.release(discard);},async query(sql,args){
+     if(sql.includes('runtime-retirement:operation-lock ')){operation=true;entered.resolve((await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);}
+     return connection.query(sql,args);
+    }};
+  }};
+  try{
+   await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[keys[1]]);
+   rejected=assert.rejects(markRuntimeObjectsPending({...batch,pool:observedPool,assertCutover:async()=>{
+    cutovers++;await blocker.query('BEGIN');
+    for(const key of keys)assert.equal((await blocker.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked',[key])).rows[0].locked,false);
+    await blocker.query('ROLLBACK');throw stop;
+   }}),timeout?{code:'studio_busy'}:failure=>failure===stop);
+   const pid=await Promise.race([entered.promise,rejected.then(()=>assert.fail('must start the operation lock batch'))]);
+   const deadline=Date.now()+2000;let waiting=false;
+   while(Date.now()<deadline){
+    waiting=(await pool.query("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND pid=$1) AS waiting",[pid])).rows[0].waiting;
+    if(waiting)break;await new Promise(resolve=>setTimeout(resolve,10));
+   }
+   assert.equal(waiting,true,'second operation lock must block');
+   assert.equal((await blocker.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked',[keys[0]])).rows[0].locked,false,'first sorted lock is already held');
+   if(!timeout)await blocker.query('ROLLBACK');
+   await rejected;assert.equal(cutovers,timeout?0:1);assert.deepEqual(releases,[timeout]);
+   await blocker.query('ROLLBACK');await blocker.query('BEGIN');
+   // Destroying a pooled client closes its backend asynchronously.
+   const releasedBy=Date.now()+2000;let available=false;
+   while(Date.now()<releasedBy){
+    available=(await blocker.query('SELECT pg_try_advisory_xact_lock(hashtextextended(key,0)) AS locked FROM unnest($1::text[]) AS keys(key)',[keys])).rows.every(row=>row.locked);
+    if(available)break;await new Promise(resolve=>setTimeout(resolve,10));
+   }
+   assert.equal(available,true,'success and partial acquisition failure must release every operation lock');
+  }finally{await blocker.query('ROLLBACK');await rejected?.catch(()=>{});blocker.release();}
+ }
+}
 
 // Called only by the existing verified localhost studio_qa PostgreSQL fixture.
 // The standalone Studio fixture has no game schema; supply its empty config
@@ -25,6 +69,7 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',[scope.environment,scope.workspaceId,revision,JSON.stringify(empty)]);
   const repo=createStudioRepository({pool,scope:writerScope});
   await repo.initializeDocument('project',{value:createEmptyProject(),actor:'qa'});
+  await checkOperationLockBatch({pool,options});
   // Exercise PostgreSQL's actual to_regclass/ledger values. These schema probes
   // are rolled back on this verified isolated fixture; no migration is applied.
   for(let mask=0;mask<16;mask++){

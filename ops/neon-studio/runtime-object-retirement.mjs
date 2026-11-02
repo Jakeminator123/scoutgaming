@@ -181,7 +181,8 @@ async function transaction(options,write,work){
 // same. Loss aborts subsequent work, not a delete already sent to the provider;
 // assertCutover must fence recovery until those requests are verified terminal.
 async function withOperationLocks(options,prepared,work){
- const client=await options.pool.connect(),operation={client,discard:false},locked=[],controller=new AbortController();let begun=false,failure;
+ const client=await options.pool.connect(),operation={client,discard:false},controller=new AbortController();let begun=false,locked=false,failure;
+ const keys=prepared.candidates.map(entry=>'croupier:runtime-retirement-operation:'+entry.object.pathname).sort();
  const connectionLost=()=>{operation.discard=true;controller.abort(new StudioStorageError('studio_runtime_retirement_operation_connection_lost',503));};
  const userAborted=()=>controller.abort(options.signal.reason),signal=controller.signal;
  try{
@@ -191,12 +192,12 @@ async function withOperationLocks(options,prepared,work){
   checkAbort(signal);
   await client.query('BEGIN');begun=true;
   await client.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='3000ms'; SET LOCAL idle_in_transaction_session_timeout='60000ms'");
-  for(const key of prepared.candidates.map(entry=>'croupier:runtime-retirement-operation:'+entry.object.pathname).sort()){
-   checkAbort(signal);
-   try{await client.query('/* runtime-retirement:operation-lock */ SELECT pg_advisory_lock(hashtextextended($1,0))',[key]);}
-   catch(error){operation.discard=true;throw error;} // An uncertain acquisition must never return to the pool.
-   locked.push(key);checkAbort(signal);
-  }
+  checkAbort(signal);
+  // Ordinality preserves the existing JS key order independently of DB collation.
+  try{await client.query(`/* runtime-retirement:operation-lock */ SELECT pg_advisory_lock(hashtextextended(key,0))
+   FROM unnest($1::text[]) WITH ORDINALITY AS keys(key,position) ORDER BY position`,[keys]);}
+  catch(error){operation.discard=true;throw error;} // A partially acquired batch must never return to the pool.
+  locked=true;checkAbort(signal);
   const committed=await client.query('COMMIT');begun=false;if(committed?.command==='ROLLBACK')fail('rolled_back',503);
   checkAbort(signal);
   const result=await work({...options,prepared,signal,[operationConnection]:operation});checkAbort(signal);return result;
@@ -204,11 +205,11 @@ async function withOperationLocks(options,prepared,work){
  finally{
   let cleanupError;
   if(begun&&!operation.discard)try{await client.query('ROLLBACK');}catch(error){operation.discard=true;cleanupError=error;}
-  if(!operation.discard)for(const key of locked.reverse()){
-   try{const result=await client.query('/* runtime-retirement:operation-unlock */ SELECT pg_advisory_unlock(hashtextextended($1,0)) AS unlocked',[key]);
-    if(result.rows?.[0]?.unlocked!==true)throw Error('operation_unlock_failed');
-   }catch{operation.discard=true;cleanupError=new StudioStorageError('studio_runtime_retirement_operation_unlock_failed',503);break;}
-   if(operation.discard)break;
+  if(!operation.discard&&locked){
+   try{const result=await client.query(`/* runtime-retirement:operation-unlock */ SELECT pg_advisory_unlock(hashtextextended(key,0)) AS unlocked
+    FROM unnest($1::text[]) WITH ORDINALITY AS keys(key,position) ORDER BY position`,[[...keys].reverse()]);
+    if(result.rows?.length!==keys.length||result.rows.some(row=>row.unlocked!==true))throw Error('operation_unlock_failed');
+   }catch{operation.discard=true;cleanupError=new StudioStorageError('studio_runtime_retirement_operation_unlock_failed',503);}
   }
   try{await client.release(operation.discard);}catch(error){cleanupError??=error;}
   for(const cleanup of [()=>options.signal?.removeEventListener('abort',userAborted),()=>client.removeListener?.('error',connectionLost),()=>client.removeListener?.('end',connectionLost)]){
