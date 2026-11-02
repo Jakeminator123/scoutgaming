@@ -35,16 +35,16 @@ export function ScenePublication({project,savedProject,compositionId,operatorId,
     }catch(cause){if(mounted.current&&live.current===captured){setCurrent(null);setError((cause as Error).message);}}
     finally{lock.current=false;if(mounted.current)setBusy(false);onBusyChange(false);}
   }
-  return <section className="studio-scene-publication" aria-label="Publicera scenens placering">
-    <h3>Publicera placeringen</h3>
-    <p>{operatorId?`${operatorName??operatorId} · ${rooms.map(room=>room.label).join(', ')||'ingen publicerad koppling till miljön'}`:'Välj bolag under Bolag och spelbord för att uppdatera dess spelbord.'}</p>
+  return <section className="studio-scene-publication" aria-label="Publicering av miljöns placering">
+    <h3>Publicering</h3>
+    <p>{operatorId?`${operatorName??operatorId} · öppna spelbord i miljön: ${rooms.map(room=>room.label).join(', ')||'inga'}`:'Välj bolag under Bolag och spelbord för att uppdatera dess spelbord.'}</p>
     <p>Spara miljön och publicera i spelbordet: placeringen följer med där, tillsammans med tal, klipp och vila.</p>
     {dirty&&<p role="status">Spara projektutkastet före publicering.</p>}
     <div className="flex flex-wrap gap-2">
       <button className="studio-button" disabled={blocked||busy||loading||!operatorId} onClick={()=>setAttempt(value=>value+1)}>Läs in publicerad version</button>
     </div>
-    <details><summary>Avancerat</summary><p>Publicera bara placeringen i alla bolagets spelbord som använder miljön. Materialval, klipp och sparade materialutkast behålls.</p>
-      <button className="studio-button" disabled={disabled||!changed||!rooms.length} onClick={()=>void publish()}>Publicera sparad placering</button>
+    <details><summary>Avancerat: placering för bolaget</summary><p>Publicera bara placeringen i alla bolagets spelbord som använder miljön, även pausade. Materialval, klipp och sparade materialutkast behålls.</p>
+      <button className="studio-button" disabled={disabled||!changed||!rooms.length} onClick={()=>void publish()}>Publicera placering för bolaget</button>
     </details>
     {snapshot?.presentation?.lanes.some(lane=>lane.id===compositionId)&&<details><summary>Återanvänd publicerad placering</summary><p>Läs in bolagets publicerade placering som utgångspunkt i den gemensamma miljön. Materialval och andra miljöer ändras inte.</p>
       <button className="studio-button" disabled={disabled} onClick={()=>{if(disabled||!snapshot?.presentation)return;try{onEdit(importPublishedSceneLayout(project,compositionId,snapshot.presentation));setNotice('Placeringen är inläst i projektutkastet. Spara miljön för att behålla den.');}catch(cause){setError((cause as Error).message);}}}>Läs in placering i miljön</button>
