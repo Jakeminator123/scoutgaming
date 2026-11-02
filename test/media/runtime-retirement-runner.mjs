@@ -18,7 +18,7 @@ import {canonicalStudioJson,StudioStorageError} from '../../packages/studio-regi
 const error=code=>({code:'studio_runtime_retirement_'+code});
 const packageRow=(revision,branding={},extra={})=>({environment_id:'retirement_test',workspace_id:'other',operator_id:'company',package_revision:revision,published_at_ms:1,
  lanes:'[]',games:'["blackjack"]',tables:'["room"]',rooms:null,branding:canonicalStudioJson(branding),...extra});
-async function planned(){const h=await retirementHarness();h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;return h;}
+async function planned(input){const h=await retirementHarness(input);h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;return h;}
 function providerFor(h){
  let present=true;const calls=[];
  return {calls,get present(){return present;},verifyStore:async()=>h.options.storeId,
@@ -36,8 +36,8 @@ function sessionPool(h,{max=Infinity,afterQuery=()=>{}}={}){
    async query(sql,args){
     if(!this.alive)throw Error('backend is no longer queryable');
     const name=sql.match(/runtime-retirement:([^ *]+)/)?.[1]??sql;this.calls.push(name);
-    if(name==='operation-lock'){assert.ok(!locks.has(args[0]));locks.set(args[0],this);}
-    if(name==='operation-unlock'){assert.equal(locks.get(args[0]),this);locks.delete(args[0]);}
+    if(name==='operation-lock')for(const key of args[0]){assert.ok(!locks.has(key));locks.set(key,this);}
+    if(name==='operation-unlock')for(const key of args[0]){assert.equal(locks.get(key),this);locks.delete(key);}
     const result=await h.client.query(sql,args);await afterQuery(this,name);return result;
    }});
   clients.push(client);return client;
@@ -242,6 +242,41 @@ test('an uncertain operations lock acquisition or failed unlock destroys the poo
   const h=await planned();let destroyed=false;
   const pool={async connect(){return Object.assign(new EventEmitter(),{release(discard){destroyed=discard;},async query(sql,args){if(sql.includes('runtime-retirement:'+fault+' '))throw Error('connection failure');return h.client.query(sql,args);}});}};
   await assert.rejects(markRuntimeObjectsPending({...h.options,pool}));assert.equal(destroyed,true);
+ }
+});
+
+test('499 objects use one sorted lock request and one reverse unlock request on the same backend',async()=>{
+ const h=await planned({objectCount:499}),sessions=sessionPool(h,{max:1}),requests=[];
+ const pool={async connect(){const client=await sessions.pool.connect(),query=client.query.bind(client);
+  client.query=(sql,args)=>{if(/runtime-retirement:operation-(?:lock|unlock) /.test(sql))requests.push({sql,keys:args[0]});return query(sql,args);};return client;
+ }};
+ await markRuntimeObjectsPending({...h.options,pool,assertCutover:async input=>{
+  assert.equal(sessions.locks.size,499);return h.options.assertCutover(input);
+ }});
+ const keys=h.options.objects.map(object=>'croupier:runtime-retirement-operation:'+object.pathname).sort();
+ assert.equal(requests.length,2);assert.deepEqual(requests[0].keys,keys);assert.deepEqual(requests[1].keys,[...keys].reverse());
+ assert.equal(sessions.clients.length,1);assert.equal(sessions.locks.size,0);assert.deepEqual(sessions.clients[0].releases,[false]);
+ assert.equal(h.catalog.value.runtimeObjectRetirements.length,499);listenersRemoved(sessions.clients[0]);
+});
+
+test('partial batch acquisition is discarded before cutover, CAS or provider access',async()=>{
+ const h=await planned({twoObjects:true}),held=new Set(),before=h.catalog;let discarded,cutovers=0;
+ const client=Object.assign(new EventEmitter(),{release(discard){discarded=discard;if(discard)held.clear();},async query(sql,args){
+  if(sql.includes('runtime-retirement:operation-lock ')){held.add(args[0][0]);throw Error('second lock timed out');}
+  return h.client.query(sql,args);
+ }});
+ await assert.rejects(markRuntimeObjectsPending({...h.options,pool:{connect:async()=>client},assertCutover:async()=>{cutovers++;}}));
+ assert.equal(discarded,true);assert.equal(held.size,0);assert.equal(cutovers,0);assert.deepEqual(h.catalog,before);assert.equal(h.audit.length,0);listenersRemoved(client);
+});
+
+test('every batch unlock must return true, with exactly one result per object',async()=>{
+ for(const rows of [[],[{unlocked:true}],[{unlocked:true},{unlocked:false}],[{unlocked:true},{unlocked:null}],Array(3).fill({unlocked:true})]){
+  const h=await planned({twoObjects:true}),sessions=sessionPool(h,{max:1});
+  const pool={async connect(){const client=await sessions.pool.connect(),query=client.query.bind(client);
+   client.query=(sql,args)=>sql.includes('runtime-retirement:operation-unlock ')?{rows}:query(sql,args);return client;
+  }};
+  await assert.rejects(markRuntimeObjectsPending({...h.options,pool}),error('operation_unlock_failed'));
+  assert.deepEqual(sessions.clients[0].releases,[true]);assert.equal(sessions.locks.size,0);listenersRemoved(sessions.clients[0]);
  }
 });
 

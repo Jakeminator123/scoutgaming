@@ -588,7 +588,7 @@
               "CROUPIER_LAB_BASE_PATH"
             ],
             "verifiedReadySha": "abb7ad800fa2b7dac0d033ad87386842cbc5f7bc",
-            "backup": "arkiv/2026-10-30/vercel-env-cleanup/scoutgaming.before.json",
+            "backup": "C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/vercel-env-cleanup/scoutgaming.before.json",
             "beforeCount": 41,
             "afterCleanupCount": 35,
             "currentProductionCount": 38,
@@ -606,7 +606,7 @@
               "CROUPIER_STUDIO_NEON_POLICY"
             ],
             "verifiedReadySha": "989858d39be31081f87f05ac6bee33d24f8f105f",
-            "backup": "arkiv/2026-10-30/vercel-env-cleanup/scoutgaming-preview.before.json",
+            "backup": "C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/vercel-env-cleanup/scoutgaming-preview.before.json",
             "beforeCount": 16,
             "afterCleanupCount": 10,
             "currentProductionCount": 10,
@@ -626,7 +626,7 @@
             "deployId": "dep-dbhvjkd9el5s738kdak0",
             "beforeCount": 46,
             "afterCleanupCount": 42,
-            "backup": "arkiv/2026-10-30/nattarbete/render-retired-flags-2026-10-30T01-58-29-986Z.json",
+            "backup": "C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/nattarbete/render-retired-flags-2026-10-30T01-58-29-986Z.json",
             "verification": "Four retired plain service flags removed through the per-key REST endpoint after a compatible deployment and an empty-table check. Immediate readback confirms all four absent and every unrelated environment value unchanged. Deployment dep-dbhvjkd9el5s738kdak0 is live; health returned HTTP 200 and version returned the exact fbc473c642 SHA. No provider credentials or speech activation flags changed."
           },
           {
@@ -645,7 +645,7 @@
             "deployId": "dep-dbi03cafngtc73bskotg",
             "beforeCount": 29,
             "afterCleanupCount": 26,
-            "backup": "arkiv/2026-10-30/nattarbete/render-preview-retired-flags-2026-10-30T02-32-01-715Z.json",
+            "backup": "C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/nattarbete/render-preview-retired-flags-2026-10-30T02-32-01-715Z.json",
             "verification": "Three retired plain service flags removed after the UI reviewer released preview and an empty-table check. Every unrelated value remained unchanged. Pinned redeployment is live; health and exact version returned HTTP 200, and post-deploy readback confirms all four retired names absent. No provider credentials or speech activation flags changed."
           },
           {
@@ -686,6 +686,17 @@
       "conditional": [
         "CROUPIER_GAME_DATABASE_URL",
         "CROUPIER_PREVIEW_DATABASE_URL"
+      ],
+      "managed": [],
+      "blocked": []
+    },
+    "local-blob-retirement": {
+      "sources": [],
+      "note": "Private, reviewed one-off retirement tool only; not a tracked runtime or CI source. VERCEL_BLOB_RETRIES disables SDK-internal delete retries for the duration of each sequential call and is restored in finally. No persistent environment or provider setting is changed.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "VERCEL_BLOB_RETRIES"
       ],
       "managed": [],
       "blocked": []

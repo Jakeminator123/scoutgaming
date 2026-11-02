@@ -242,8 +242,8 @@ generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad
 ## Housekeeping
 
 Ny `.cache`-utdata ska vara regenererbart arbetsmaterial. Verkliga nya
-återställningskopior och icke återskapbara bevis hör till befintliga kanoniska
-`arkiv/<datum>/<ursprunglig-sökväg>` enligt
+återställningskopior och icke återskapbara bevis hör till den externa platsen
+`C:/Users/jakob/dev/scoutgaming-recovery/<datum>/<ursprunglig-sökväg>` enligt
 [resursreglerna](../../AGENTS.md#lokala-resurser-och-privat-material), med hänvisning
 från befintlig uppdragshandoff. Äldre förseglade cachebackuper skyddas tills en
 separat granskad flytt eller avveckling; förbrukade rapporter gallras.

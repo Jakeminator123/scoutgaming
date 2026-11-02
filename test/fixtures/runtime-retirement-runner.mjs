@@ -3,15 +3,16 @@ import {EventEmitter} from 'node:events';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {loadStudioMigrations} from '../../ops/neon-studio/migrations.mjs';
 
-export function runtimeRetirementInput({twoObjects=false}={}){
+export function runtimeRetirementInput({twoObjects=false,objectCount=twoObjects?2:1}={}){
  const entry=retiredObject(),value=createEmptyRuntimeMediaCatalog(),logicalPath=entry.logicalPaths[0];
  value.layout.files.push({path:logicalPath,legacyPath:'idle.mp4',access:'source',sha256:entry.object.sha256,size:entry.object.size});
  value.blobIndex.files.push({id:entry.id,logicalPath,legacyUrls:entry.aliases,access:'source',sha256:entry.object.sha256,size:entry.object.size,storage:entry.object});
  const objects=[entry.object];
- if(twoObjects){
-  const id='87654321-4321-4321-4321-210987654321',object={...entry.object,pathname:entry.object.pathname.replace(entry.id,id)},path=logicalPath.replace('idle.mp4','action.mp4');
-  value.layout.files.push({...value.layout.files[0],path,legacyPath:'action.mp4'});
-  value.blobIndex.files.push({...value.blobIndex.files[0],id,logicalPath:path,legacyUrls:['action.mp4'],storage:object});objects.push(object);
+ for(let index=1;index<objectCount;index++){
+  const id='87654321-4321-4321-4321-'+(index===1?'210987654321':String(index).padStart(12,'0'));
+  const name=index===1?'action.mp4':`action-${index}.mp4`,object={...entry.object,pathname:entry.object.pathname.replace(entry.id,id)},path=logicalPath.replace('idle.mp4',name);
+  value.layout.files.push({...value.layout.files[0],path,legacyPath:name});
+  value.blobIndex.files.push({...value.blobIndex.files[0],id,logicalPath:path,legacyUrls:[name],storage:object});objects.push(object);
  }
  return {scope:{environment:'retirement_test',workspaceId:'owner'},preimage:{value,revision:runtimeCatalogRevision(value)},objects,storeId:entry.storeId};
 }
@@ -41,7 +42,7 @@ export async function retirementHarness(inputOptions){
    catalog={revision:args[2],value:JSON.parse(args[3])};return {rows:[structuredClone(catalog)]};
   }
   if(name==='audit'){audit.push(args);return {rows:[]};}
-  if(name==='operation-unlock')return {rows:[{unlocked:true}]};
+  if(name==='operation-unlock')return {rows:args[0].map(()=>({unlocked:true}))};
   return {rows:structuredClone(source[name]??[])};
  }});
  const options={...input,pool:{connect:async()=>client},schemaCheck:async()=>schema,actor:'qa',confirm:true,

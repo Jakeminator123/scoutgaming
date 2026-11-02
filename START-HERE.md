@@ -113,7 +113,7 @@ Ange resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-
 
 ### Självsanering av uppdragscache
 
-Nya verkliga återställningskopior och bevis som inte kan återskapas ska inte skapas i `.cache`. Använd den befintliga kanoniska, Git-ignorerade platsen `arkiv/<datum>/<ursprunglig-sökväg>` enligt [lokala resursreglerna](AGENTS.md#lokala-resurser-och-privat-material), med hänvisning från uppdragets befintliga handoff. Förbrukade rapporter gallras när deras aktiva syfte är avslutat. En flytt av äldre förseglat underlag granskas separat med bevarade bytes och manifest.
+Nya verkliga återställningskopior och bevis som inte kan återskapas ska inte skapas i `.cache`. Använd den externa återställningsplatsen `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/<ursprunglig-sökväg>` med ägare, aktivt syfte och gallringsvillkor enligt [lokala resursreglerna](AGENTS.md#lokala-resurser-och-privat-material), med hänvisning från uppdragets befintliga handoff. Förbrukade rapporter gallras när deras aktiva syfte är avslutat. En flytt av äldre förseglat underlag granskas separat med bevarade bytes och manifest.
 
 Registrera regenererbar utdata under `.cache/<uppdrag>/` i uppdragets befintliga privata handoff. Välj `temporary` för ersättbara provfiler/loggar. Typerna `evidence`, `backup` och `decision` skyddar redan befintliga äldre cacheposter även när uppdraget är klart; de är ingen anvisning att skapa nya återställningskopior där. Ägare och syfte är obligatoriska. Exempel efter vanlig `record` för uppdraget `admin-edit`:
 

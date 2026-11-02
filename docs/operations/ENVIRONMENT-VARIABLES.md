@@ -117,7 +117,7 @@ Följder: `CROUPIER_LAB_UI_ORIGIN` (bara utan unified-läget), `CROUPIER_PUBLIC_
 
 Ordningen är kompatibel kod → grön PR → verifierad deploy → borttagning av den olästa posten. En env-ändring på Render startar en deploy; kontrollera tomma bord och inga saldoreservationer före en produktionsändring. Behåll ett privat återställningsunderlag för den beställda ändringen.
 
-**Slutfört 30 oktober 2026:** de pensionerade Vercel-flaggorna togs bort i båda projekten, de fasta databas-/medieflaggorna togs bort i båda Render-motorerna och produktionens två olästa movingnamn togs bort. Återläsningen bekräftade oförändrade övriga värden. Återställningsunderlagen finns privat under `arkiv/2026-10-30/vercel-env-cleanup/`, `arkiv/2026-10-30/nattarbete/` och taluppdragets privata underlag. Inga talaktiveringar ingick.
+**Slutfört 30 oktober 2026:** de pensionerade Vercel-flaggorna togs bort i båda projekten, de fasta databas-/medieflaggorna togs bort i båda Render-motorerna och produktionens två olästa movingnamn togs bort. Återläsningen bekräftade oförändrade övriga värden. Återställningsunderlagen finns privat under `C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/vercel-env-cleanup/`, `C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/nattarbete/` och taluppdragets privata underlag. Inga talaktiveringar ingick.
 
 Följande identifierades i inventeringen den 29 oktober och måste återläsas innan en separat ändring:
 
@@ -296,6 +296,17 @@ Produktionens `CROUPIER_GAME_DATABASE_URL` (Vercel, Render, GitHub-secret) ska p
 Previews ska peka på Neon `scoutgaming-preview` `red-violet-36066351`, branch `main` `br-plain-voice-b9yu49xi`, endpoint `ep-billowing-surf-b93x7p3c`, databas `croupier_staging`, roll `croupier_staging_app`. GitHub-secreten `CROUPIER_PREVIEW_DATABASE_URL` använder samma databas och approll; den rättades från `neondb` den 30 oktober efter verifierad readiness. Kontrollverktyget använder lästransaktioner, men approllen är inte i sig en begränsad läsroll; en separat CI-roll kräver ett eget behörighetsbeslut.
 
 Sensitive-värden kan inte läsas tillbaka i Vercel. Verifiera därför readiness och tjänstens databasidentitet mot Neon-endpointen; ett gammalt ändringsdatum räcker inte. Backup- och restoregrenar har egna endpoints och ska aldrig vara tjänsternas mål. Kvarvarande kandidater för gallring finns i [återställningsguiden](ENVIRONMENT-RESTORATION.md#kvar-att-bedöma-för-gallring).
+
+## Lokalt engångsverktyg för Blob-radering
+
+Registerposten `local-blob-retirement` beskriver den privata, granskade
+engångskörningen och har därför inga spårade källfiler. Verktyget sätter
+`VERCEL_BLOB_RETRIES` tillfälligt i sin egen process för att stänga av
+Blob-SDK:ns automatiska återförsök vid radering. Varje sekventiellt
+raderingsanrop får en separat kontroll och journalpost; ett nätfel lämnar
+utfallet osäkert och kräver granskning innan återhämtning. Föregående
+processvärde återställs i `finally`. Variabeln sätts inte i `.env.local`,
+Vercel, Render eller CI. Detta ändrar ingen produkttjänsts återförsök.
 
 ## Databasadresser i tester
 

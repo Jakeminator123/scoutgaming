@@ -147,8 +147,8 @@
           "explanation":"Det nya planHash kräver eget cutoverkvitto och en ny konsumentkontroll. Katalogrevision, föregående hash och hela batchen valideras före CAS/audit; ursprungliga deletedPlanHash och datum bevaras. Gamla tokens kan inte återuppta raderingen.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","symbol":"markRuntimeObjectsPending","match":"pendingBatch(catalog,plan,plan.previousPlanHash);"}]},
         {"id":"pending-provider","source":"pending","target":"provider","kind":"Anrop","label":"Committed identitet före delete","conditional":true,
-          "explanation":"Stabila sorterade operationslås hålls genom providerfasen och serialiserar ombindning/resume. Färsk pending/store/plan kontrolleras före delete; frånvaro verifieras innan deleted-CAS. Writer-/speech-lås hålls bara under korta SQL-transaktioner. Ingen cacheunlink.",
-          "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"if(head!==null)await provider.delete(object,{signal:locked.signal});"}]}
+          "explanation":"Stabila sorterade operationslås hämtas i en SQL-batch på samma backend och släpps i omvänd ordning i en andra batch; osäkert förvärv eller ofullständig upplåsning kasserar anslutningen. Låsen hålls genom providerfasen och serialiserar ombindning/resume. Färsk pending/store/plan kontrolleras före delete; frånvaro verifieras innan deleted-CAS. Writer-/speech-lås hålls bara under korta SQL-transaktioner. Ingen cacheunlink.",
+          "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","symbol":"withOperationLocks","match":"async function withOperationLocks(options,prepared,work){"},{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"if(head!==null)await provider.delete(object,{signal:locked.signal});"}]}
       ],
       "defaultEdge":"plan-pending"
     },
