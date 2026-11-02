@@ -225,6 +225,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             if args.environment:
                 command += " --environment " + args.environment
         report_data = {}
+        if args.open:
+            print("Uppdaterar Atlas från arbetskopian. Vänta tills webbläsaren öppnas...", flush=True)
         html, errors, warnings = render(root, strict_anchors=args.strict_anchors, media_observation=args.media_observation,
             expected_environment=args.environment, report_data=report_data, regenerate_command=command)
         output.parent.mkdir(parents=True, exist_ok=True)
