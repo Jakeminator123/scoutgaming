@@ -68,7 +68,7 @@ test('room document preserves login context and serves only explicit public asse
 const artworkUrl='/roulette/assets/roulette-bord.png';
 const artworkLogical='site/runtime/roulette/assets/roulette-bord.png';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
-async function artworkFixture(t,{access='public',provider='ok',registered=true}={}) {
+async function artworkFixture(t,{access='public',provider='ok',registered=true,beforeRead=()=>{}}={}) {
   const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
   const cacheDir=await mkdtemp(join(tmpdir(),'croupier-roulette-artwork-'));
   t.after(()=>{assert.equal(dirname(resolve(cacheDir)),resolve(tmpdir()));assert.match(basename(cacheDir),/^croupier-roulette-artwork-/);return rm(cacheDir,{recursive:true,force:true});});
@@ -98,10 +98,11 @@ async function artworkFixture(t,{access='public',provider='ok',registered=true}=
   const services=createMediaRuntimeServices({repositoryRoot,createNeonVideoRegistry:()=>({load:async()=>assert.fail('Roulette artwork must not read dealer videos.')}),
     verifiedMediaBlobStorage:index.verifiedMediaBlobStorage,getPublicMediaBlobResponse:index.getPublicMediaBlobResponse,resolvePublicMedia:layout.resolvePublicMedia});
   const media=services.createStudioMediaRuntime({repository,env:{BLOB_READ_WRITE_TOKEN:'isolated-fixture'}});
-  let mediaOrigin;
+  let mediaOrigin,mediaReads=0;
   const server=createServer((req,res)=>void rouletteDocument(req,res,{authenticated:false,guestPreview:false,mediaOrigin,
     publicMediaResponse:(pathname,request,options)=>{
       assert.equal(pathname,'/media/'+artworkLogical);assert.deepEqual(options,{rejectNonPublic:true});
+      beforeRead(catalog,++mediaReads);
       return media.publicMediaResponse(pathname,request,options);
     }}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}).catch(()=>{res.writeHead(500);res.end();}));
   await new Promise(done=>server.listen(0,'127.0.0.2',done));
@@ -154,6 +155,32 @@ test('exact roulette artwork URL uses the verified public reader with HEAD, vali
   assert.equal(f.reads,reads,'invalid aliases, methods, selectors and unauthenticated room entry do not open the catalogue');
 });
 
+test('roulette validators precede valid and unsatisfiable ranges through the verified HTTP reader',async t=>{
+  const f=await artworkFixture(t),etag=`"sha256-${digest(f.bytes)}"`;
+  for(const method of ['GET','HEAD']){
+    for(const validator of [etag,'W/'+etag,'"old", '+etag,'*']){
+      for(const range of ['bytes=2-8','bytes=9999-','bytes=0-1,4-5']){
+        const cached=await f.get(artworkUrl,{method,headers:{'if-none-match':validator,range}});
+        assert.equal(cached.status,304,`${method} ${validator} ${range}`);
+        assert.equal(await cached.text(),'');assert.equal(cached.headers.get('etag'),etag);
+        assert.equal(cached.headers.has('content-range'),false);assert.equal(cached.headers.has('content-length'),false);
+      }
+    }
+    for(const [range,status] of [['bytes=2-8',206],['bytes=9999-',416]]){
+      const changed=await f.get(artworkUrl,{method,headers:{'if-none-match':'"old"',range}});
+      assert.equal(changed.status,method==='HEAD'?200:status,`${method} changed ${range}`);
+      const bytes=Buffer.from(await changed.arrayBuffer());
+      if(method==='HEAD')assert.equal(bytes.length,0);
+      else if(status===206)assert.deepEqual(bytes,f.bytes.subarray(2,9));
+    }
+    const full=await f.get(artworkUrl,{method,headers:{'if-none-match':'"old"',range:'bytes=9999-','if-range':'"old"'}});
+    assert.equal(full.status,200);assert.deepEqual(Buffer.from(await full.arrayBuffer()),method==='HEAD'?Buffer.alloc(0):f.bytes);
+    const denied=await f.get(artworkUrl,{method,headers:{'sec-fetch-site':'cross-site','if-none-match':etag,range:'bytes=9999-'}});
+    assert.equal(denied.status,403);await denied.arrayBuffer();
+  }
+  assert.equal(f.downloads,1,'conditional probes retain the verified byte cache');
+});
+
 test('roulette falls back to the exact Git PNG only for an absent registration',async t=>{
   const f=await artworkFixture(t,{registered:false});
   const response=await f.get();assert.equal(response.status,200);
@@ -163,12 +190,48 @@ test('roulette falls back to the exact Git PNG only for an absent registration',
   assert.equal(f.reads,2);assert.equal(f.downloads,0);
 });
 
+test('roulette range retry cannot revive Git bytes after registration removal or access revocation',async t=>{
+  for(const revoked of ['absent','private','source']){
+    await t.test(revoked,async t=>{
+      const f=await artworkFixture(t,{beforeRead:(catalog,count)=>{
+        if(count!==2)return;
+        if(revoked==='absent'){catalog.layout.files=[];catalog.blobIndex.files=[];}
+        else {catalog.layout.files[0].access=revoked;catalog.blobIndex.files[0].access=revoked;}
+      }});
+      const changed=await f.get(artworkUrl,{headers:{'if-none-match':'"old"',range:'bytes=2-8'}});
+      assert.equal(changed.status,revoked==='absent'?503:404);
+      assert.equal(changed.headers.get('cache-control'),'private, no-store');
+      assert.equal(changed.headers.has('content-range'),false);
+      assert.ok((await changed.arrayBuffer()).byteLength<2229281);
+    });
+  }
+});
+
+test('roulette cancels the unused conditional probe before a 304 or range retry',async()=>{
+  const etag=`"sha256-${'a'.repeat(64)}"`;
+  for(const validator of [etag,'"old"']){
+    let reads=0,cancelled=0;
+    const res={writeHead(status){this.status=status;this.headersSent=true;},end(){},once(){},removeListener(){}};
+    await rouletteDocument({url:artworkUrl,method:'GET',headers:{'if-none-match':validator,range:'bytes=9999-'}},res,{
+      publicMediaResponse:async(_path,request)=>{
+        if(++reads===1){
+          assert.equal(request.headers.has('range'),false);
+          return new Response(new ReadableStream({cancel(){cancelled++;}}),{headers:{etag}});
+        }
+        assert.equal(cancelled,1);assert.equal(request.headers.get('range'),'bytes=9999-');
+        return null;
+      },
+    });
+    assert.equal(cancelled,1);assert.equal(reads,validator===etag?1:2);assert.equal(res.status,validator===etag?304:503);
+  }
+});
+
 test('private/source registrations and unavailable or corrupt roulette sources never revive Git bytes or cached validators',async t=>{
   for(const options of [{access:'private'},{access:'source'},{provider:'missing'},{provider:'unavailable'},{provider:'corrupt'},{provider:'catalog-unavailable'}]){
     await t.test(JSON.stringify(options),async t=>{
       const f=await artworkFixture(t,options);
       for(const method of ['GET','HEAD']){
-        const response=await f.get(artworkUrl,{method,headers:{'if-none-match':'*'}});
+        const response=await f.get(artworkUrl,{method,headers:{'if-none-match':'*',range:'bytes=9999-'}});
         assert.equal(response.status,options.access?404:503);
         assert.equal(response.headers.get('cache-control'),'private, no-store');
         assert.ok((await response.arrayBuffer()).byteLength<2229281);

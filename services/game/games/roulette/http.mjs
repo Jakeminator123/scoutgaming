@@ -33,12 +33,27 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
     try {
       if (typeof publicMediaResponse !== 'function') throw Error('Media reader unavailable.');
       const request = new Request(new URL(req.url,mediaOrigin),{method:req.method,headers:req.headers,signal:controller.signal});
-      let response = await publicMediaResponse(tableArtworkMediaPath,request,{rejectNonPublic:true});
+      // Revalidate verified bytes before Range can turn a cache hit into 416.
+      let lookup = request;
+      if (request.headers.has('if-none-match') && request.headers.has('range')) {
+        const probeHeaders = new Headers(request.headers);
+        probeHeaders.delete('range'); probeHeaders.delete('if-range');
+        lookup = new Request(request,{headers:probeHeaders});
+      }
+      let response = await publicMediaResponse(tableArtworkMediaPath,lookup,{rejectNonPublic:true});
       // Only an absent registration permits the existing Git artwork below.
       if (response !== null) {
         if (!(response instanceof Response)) throw Error('Invalid media response.');
         const sha256 = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
         response = await revalidatePrivateMedia(response,request,sha256);
+        if (lookup !== request && response.status === 200) {
+          await response.body?.cancel();
+          response = await publicMediaResponse(tableArtworkMediaPath,request,{rejectNonPublic:true});
+          // A disappeared registration during the retry is not Git fallback.
+          if (!(response instanceof Response)) throw Error('Media registration changed.');
+          const currentSha = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
+          response = await revalidatePrivateMedia(response,request,currentSha);
+        }
         const merged = new Headers(response.headers);
         for (const [key,value] of Object.entries(headers)) merged.set(key,value);
         res.writeHead(response.status,Object.fromEntries(merged));
