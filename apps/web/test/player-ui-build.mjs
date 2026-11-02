@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -47,6 +47,7 @@ test('default build keeps the exact two-file landing and game link', async () =>
 
 test('opt-in preview includes game/login text dependencies, internal navigation, and no media or BO', async () => {
   await fixture(async (directory, output) => {
+    await writeFile(join(directory, 'speech-media.json'), '{"retired":true}');
     await build({ origin, frontendPreview: true, output });
     const names = await files(directory);
     for (const required of [
@@ -58,6 +59,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
       'packages/presentation/contracts/game-lane-id.mjs', 'packages/navigation/game-entry.mjs',
     ]) assert.ok(names.includes(required), `missing ${required}`);
     assert.ok(!names.includes('dealer-version-switcher.css'));
+    assert.ok(!names.includes('speech-media.json'));
     assert.ok(!names.includes('packages/navigation/server/platform-routing.mjs'));
     assert.ok(!names.includes('vendor/three/GLTFLoader.js'));
     const total = (await Promise.all(names.map(async name => (await stat(join(directory, name))).size)))

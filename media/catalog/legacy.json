@@ -1,6 +1,4 @@
 {
   "schemaVersion": 2,
-  "entries": {
-    "media/game/runtime/speech-media.json": "{\r\n  \"astrid\": {\r\n    \"win\": {\r\n      \"src\": \"dealers/astrid/speech/win.mp4\",\r\n      \"text\": \"Well played. Your winnings exactly as earned.\",\r\n      \"review\": \"2026-09-09: exact transcript; mouth opens through speech and returns to rest; native audio/video clock. Voice likeness needs user review.\"\r\n    },\r\n    \"goodluck\": {\r\n      \"src\": \"dealers/astrid/speech/goodluck.mp4\",\r\n      \"text\": \"Bets are closed. Good luck at my table.\",\r\n      \"review\": \"2026-09-09: exact transcript, speech 0.8\\u20133.2s, mouth returns to rest, fixed framing. Embedded audio/video clock. Voice likeness needs user review.\"\r\n    }\r\n  }\r\n}\r\n"
-  }
+  "entries": {}
 }

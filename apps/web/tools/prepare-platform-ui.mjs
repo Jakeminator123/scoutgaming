@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from './player-ui-build.mjs';
@@ -14,6 +14,7 @@ export async function preparePlatformUi({ env = process.env, output = app } = {}
   const generated = join(runtime, 'assets');
   await mkdir(runtime, {recursive: true});
   await build({origin: configuration.backendOrigin, frontendPreview: true, output: pathToFileURL(generated + '/')});
+  await rm(join(output, 'public', 'speech-media.json'), {force:true});
   const files = [];
   async function publish(directory, prefix = '') {
     for (const entry of await readdir(directory, {withFileTypes: true})) {

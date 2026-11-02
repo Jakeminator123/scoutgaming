@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, readdir, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, readdir, writeFile, rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -593,10 +593,10 @@ test('platform routes preserve exact backend boundaries, public origin and query
 test('retired QA and unknown presentation paths have no backend ingress', () => {
   const path = '/api/presentation/native-p6-playback-context';
   for (const extra of [path, path + '/', path + '/owner', path + 's', '/api/presentation/native-p6',
-    '/api/presentation/unknown', '/api/presentation/native-p6-%70layback-context', path + '\\owner']) {
+    '/api/presentation/unknown', '/api/presentation/native-p6-%70layback-context', '/speech-media.json', path + '\\owner']) {
     assert.equal(backendPlatformPath(extra), false, extra);
   }
-  for (const extra of [path, path + '/', path + '/owner', path + 's', '/api/presentation/native-p6', '/api/presentation/unknown']) {
+  for (const extra of [path, path + '/', path + '/owner', path + 's', '/api/presentation/native-p6', '/api/presentation/unknown', '/speech-media.json']) {
     assert.equal(platformRoute(new URL(extra, config.publicOrigin), config).kind, 'frontend', extra);
   }
 });
@@ -604,8 +604,14 @@ test('retired QA and unknown presentation paths have no backend ingress', () => 
 test('prepared player uses the actual shared player and redirects retired BO documents to native Studio', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'croupier-vercel-ui-'));
   try {
+    for(const path of ['public', 'runtime-ui/assets']){
+      await mkdir(join(directory, path), {recursive:true});
+      await writeFile(join(directory, path, 'speech-media.json'), '{"retired":true}');
+    }
     const prepared = await preparePlatformUi({env, output: directory});
     assert.ok(prepared.files.includes('/app.mjs'));
+    assert.ok(!prepared.files.includes('/speech-media.json'));
+    await assert.rejects(readFile(join(directory, 'public/speech-media.json')), {code:'ENOENT'});
       assert.ok(prepared.files.includes('/dealer-identity.mjs'));
       assert.equal(await readFile(join(directory,'public','dealer-identity.mjs'),'utf8'),await readFile(new URL('../../../packages/presentation/contracts/dealer-identity.mjs',import.meta.url),'utf8'));
     assert.ok(prepared.files.includes('/web/public/dealer-identity.mjs'));
