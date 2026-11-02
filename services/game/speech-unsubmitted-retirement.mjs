@@ -43,8 +43,18 @@ const validPlan = plan => {
  * {schemaVersion:1,planHash,source:'moving-drift-observer',evidenceSha256,
  *  scope,endpointId,binding,observation}. It must not echo caller identities
  * instead of resolving them. No production provenance resolver is provided here.
+ *
+ * resolveTarget({client}) MUST attest the CURRENT physical transaction connection:
+ * {schemaVersion:1,source:'connection-target-attestation',authority,clusterId,
+ *  branchId,databaseId}. IDs must be stable and distinguish cloned branches.
+ * Connection provenance plus an independently verified provider binding may be
+ * used; a configured hostname/ID, a copied database marker or the plan itself is
+ * not proof. Never cache one identity for a pool that can switch targets. This
+ * runs under SQL locks: no network/provider calls. No production resolver is
+ * supplied; missing/unverifiable connection identity closes even planning.
  */
-export function createUnsubmittedReservationRetirement({ environment, transaction, evidence } = {}) {
+export function createUnsubmittedReservationRetirement({ environment, transaction, evidence, resolveTarget } = {}) {
+  if (resolveTarget !== undefined && typeof resolveTarget !== 'function') fail('configuration', 422);
   if (evidence !== undefined && (!evidence || typeof evidence.verifyWriterHistory !== 'function'
     || typeof evidence.observeDrain !== 'function')) fail('configuration', 422);
   const verifyWriterHistory = evidence?.verifyWriterHistory.bind(evidence);
@@ -66,11 +76,20 @@ export function createUnsubmittedReservationRetirement({ environment, transactio
     && time - stamp <= MOVING_DRIFT_OBSERVATION_MAX_AGE_MS;
 
   async function snapshot(client, time, scope, sessionId) {
+    if (!resolveTarget) fail('target_unavailable', 503);
+    let identity;
+    try { identity = freeze(clone(await resolveTarget({ client }))); }
+    catch { fail('target_unverified', 503); }
+    if (!keys(identity, 'schemaVersion,source,authority,clusterId,branchId,databaseId')
+      || identity.schemaVersion !== 1 || identity.source !== 'connection-target-attestation'
+      || ['authority', 'clusterId', 'branchId', 'databaseId'].some(key => typeof identity[key] !== 'string' || !ID.test(identity[key]))) fail('target_unverified', 503);
     const readiness = await query(client, 'ready', `SELECT
       to_regclass('croupier_studio.moving_speech_bindings') IS NOT NULL AS binding,
       to_regclass('croupier_studio.moving_drift_control') IS NOT NULL AS drift`);
     if (!readiness[0]?.binding || !readiness[0]?.drift) fail('schema_required', 503);
-    const target = await one(client, 'target', 'SELECT current_database() AS database, current_user AS role, inet_server_addr()::text AS address, inet_server_port() AS port');
+    // Coordinates aid review, but collide across independent/cloned targets.
+    const coordinates = await one(client, 'target', 'SELECT current_database() AS database, current_user AS role, inet_server_addr()::text AS address, inet_server_port() AS port');
+    const target = { identity, coordinates };
     const admission = await one(client, 'admission', 'SELECT revision,state FROM croupier_studio.moving_drift_control WHERE environment_id=$1 FOR UPDATE', [environment]);
     const session = await one(client, 'session', 'SELECT * FROM croupier_studio.gpu_sessions WHERE environment_id=$1 AND session_id=$2 FOR UPDATE', [environment, sessionId]);
     const moving = await one(client, 'binding', 'SELECT * FROM croupier_studio.moving_speech_bindings WHERE environment_id=$1 AND session_id=$2 FOR UPDATE', [environment, sessionId]);
@@ -175,7 +194,7 @@ export function createUnsubmittedReservationRetirement({ environment, transactio
           AND lease_resource='stream-session' AND holder_id=$4 AND lease_fence=$5 AND created_at_ms=$6 AND updated_at_ms=$6
           AND package_id IS NULL AND package_metadata IS NULL AND safe_error IS NULL RETURNING *`,
         [environment, request.request_key, time, request.holder_id, request.lease_fence, request.created_at_ms]);
-        const retainedEvidence = { schemaVersion: 1, planHash: plan.planHash, originalLease: lease,
+        const retainedEvidence = { schemaVersion: 1, planHash: plan.planHash, target: tuple.target, originalLease: lease,
           writer: receipt.writer, drain: receipt.drain };
         await one(client, 'session_cas', `UPDATE croupier_studio.gpu_sessions SET holder_id=$3,lease_fence=$4,state='terminal',
           terminal_status='CANCELLED',terminal_reason='unsubmitted_reservation',released_at_ms=$5,retirement_evidence=$9::jsonb

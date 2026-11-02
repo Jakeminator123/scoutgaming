@@ -88,7 +88,7 @@ export function speechRequestKey(ownerHash, requestId) {
 // the existing streaming-only policy and separate operator speech-QA gate stay.
 // Production uses the database clock; `now` is only an isolated-test injection.
 // `pool` is pg.Pool, or a query-only wrapper around an ALREADY connected client.
-export async function createSpeechJournal({ pool, environmentId, now, driftControl, retirementEvidence } = {}) {
+export async function createSpeechJournal({ pool, environmentId, now, driftControl, retirementEvidence, retirementTargetResolver } = {}) {
   const environment = validateStudioEnvironmentId(environmentId);
   if (!pool || (typeof pool.connect !== 'function' && typeof pool.query !== 'function') || (now !== undefined && typeof now !== 'function')) fail('invalid_generated_speech_journal_input', 422);
 
@@ -318,7 +318,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
   }
 
   return Object.freeze({
-    ...createUnsubmittedReservationRetirement({ environment, transaction, evidence: retirementEvidence }),
+    ...createUnsubmittedReservationRetirement({ environment, transaction, evidence: retirementEvidence, resolveTarget: retirementTargetResolver }),
     environmentId: environment,
     async findRequest({ ownerHash, requestId, fingerprint, capability } = {}) {
       const key = speechRequestKey(ownerHash, requestId); check(fingerprint, hash);

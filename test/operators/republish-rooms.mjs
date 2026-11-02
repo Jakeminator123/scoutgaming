@@ -26,7 +26,7 @@ const administration = (rooms, extra = {}) => ({ rooms, gameLane: 'game-a', game
 
 async function fixture(t, rooms) {
   const pool = await createPglitePool(); t.after(() => pool.end());
-  await applyStudioMigrations({ pool, expectedTarget: (await planStudioMigrations({ pool })).target, confirm: true });
+  await applyStudioMigrations({ pool, expectedTarget: (await planStudioMigrations({ pool })).target, confirm: true, deferOptional: ['024'] });
   await pool.query('ALTER TABLE croupier_studio.operator_packages DROP COLUMN rooms');
   await pool.query("DELETE FROM croupier_studio.storage_migrations WHERE version='023'");
   let installed=false;
@@ -44,7 +44,7 @@ async function fixture(t, rooms) {
   };
   const installRooms = async () => {
     const plan = await planStudioMigrations({ pool });
-    assert.deepEqual((await applyStudioMigrations({ pool, expectedTarget: plan.target, confirm: true })).appliedNow, ['023']);installed=true;
+    assert.deepEqual((await applyStudioMigrations({ pool, expectedTarget: plan.target, confirm: true, deferOptional: ['024'] })).appliedNow, ['023']);installed=true;
   };
   const rows = async () => (await pool.query(`SELECT operator_id, package_revision, to_jsonb(p)->>'rooms' AS rooms FROM croupier_studio.operator_packages p
     ORDER BY operator_id, package_revision`)).rows.map(row => [row.operator_id, Number(row.package_revision), row.rooms === null ? null : JSON.parse(row.rooms)]);

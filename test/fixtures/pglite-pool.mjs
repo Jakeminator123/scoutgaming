@@ -70,8 +70,8 @@ const shape = result => ({ command: result.command ?? null, rowCount: result.row
 
 // Each pool is an independent database loaded from the per-process schema template.
 // Call end(): an open PGlite that has written keeps the process alive for ~10s.
-export async function createPglitePool({ migrations = GAME_MIGRATIONS, waitMs = 5000 } = {}) {
-  const db = await (await loadPGlite()).create({ loadDataDir: await template(migrations) });
+export async function createPglitePool({ migrations = GAME_MIGRATIONS, waitMs = 5000, loadDataDir } = {}) {
+  const db = await (await loadPGlite()).create({ loadDataDir: loadDataDir ?? await template(migrations) });
   let tail = Promise.resolve(), closed = false;
   async function run(sql, values) {
     if (closed) throw new Error('pglite_pool_closed');

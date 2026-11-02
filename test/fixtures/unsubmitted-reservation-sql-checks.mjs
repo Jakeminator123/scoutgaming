@@ -9,11 +9,17 @@ const hashes = value => value.repeat(64);
 
 /** Real SQL on isolated PGlite AND CI's localhost PostgreSQL. PGlite serializes
  * clients; only the latter proves cross-session locks. No provider is connected. */
-export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = true }) {
+export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = true, clonePool }) {
   const checks = [];
   const check = async (name, run) => { await run(); checks.push(name); };
-  async function fixture({ expire = true, evidence = true } = {}) {
-    let time = Date.parse('2026-11-01T12:00:00Z'), active = 0, fault, rollbackCommit = false, writerPatch, drainPatch, duringRead;
+  // Test-only connection provenance: this harness owns the distinct pool objects
+  // and records which one actually issued each transaction client. IDs are NOT
+  // rows copied with database contents or a production/provider attestation.
+  const targets = new WeakMap([[pool, randomUUID()]]);
+  async function fixture({ expire = true, evidence = true, target = true } = {}) {
+    let time = Date.parse('2026-11-01T12:00:00Z'), active = 0, fault, rollbackCommit = false, loseCommitAck = false, writerPatch, drainPatch, targetPatch, duringRead;
+    let currentPool = pool;
+    const connections = new WeakMap();
     const trace = [], reads = { writer: 0, drain: 0, submit: 0 };
     const scope = { environment: `qa_retire_${randomBytes(8).toString('hex')}`, workspaceId: 'retirement' };
     const sessionId = randomBytes(16).toString('hex'), mediaId = randomUUID();
@@ -21,17 +27,30 @@ export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = t
       profileRevision: hashes('5'), sourceSetSha256: hashes('6'), avatarSha256: hashes('7'), bankReceiptSha256: hashes('8'),
       sessionId, attemptId: 'attempt-one', nonce: hashes('9') };
     const wrapped = { async connect() {
-      const client = await pool.connect(); let began = false;
-      return { async query(sql, values) {
+      const connectedPool = currentPool, client = await connectedPool.connect(); let began = false;
+      const connection = { async query(sql, values) {
         trace.push(sql);
         if (fault && sql.includes(fault)) { fault = undefined; throw Error('fixture SQL failure'); }
         const result = await client.query(sql === 'COMMIT' && rollbackCommit ? 'ROLLBACK' : sql, values);
         if (sql === 'COMMIT') rollbackCommit = false;
         if (sql.startsWith('BEGIN')) { began = true; active++; }
         if (['COMMIT', 'ROLLBACK'].includes(sql) && began) { began = false; active--; }
+        // The SQL engine has really committed; only its acknowledgement is lost.
+        if (sql === 'COMMIT' && loseCommitAck) { loseCommitAck = false; throw Error('fixture lost committed acknowledgement'); }
         return result;
       }, release: () => client.release() };
+      connections.set(connection, connectedPool);
+      return connection;
     } };
+    async function retirementTargetResolver({ client }) {
+      assert.ok(active > 0, 'target attestation uses the active transaction client');
+      const connectedPool = connections.get(client), id = targets.get(connectedPool);
+      assert.ok(id, 'unregistered connections are never attested');
+      const [{ database }] = (await client.query('SELECT current_database() AS database')).rows;
+      const result = { schemaVersion: 1, source: 'connection-target-attestation', authority: 'isolated-fixture',
+        clusterId: id, branchId: id, databaseId: database };
+      return targetPatch ? targetPatch(result) : result;
+    }
     const retirementEvidence = {
       submit() { reads.submit++; throw Error('retirement must never submit'); },
       ensure() { reads.submit++; throw Error('retirement must never ensure'); },
@@ -53,6 +72,7 @@ export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = t
       },
     };
     const options = { pool: wrapped, environmentId: scope.environment, now: () => time,
+      ...(target ? { retirementTargetResolver } : {}),
       ...(evidence ? { retirementEvidence } : {}) };
     const journal = await createSpeechJournal(options);
     const media = { id: mediaId, sha256: hashes('3'), contentType: 'video/mp4', pathname: `fixture/${mediaId}.mp4`,
@@ -77,6 +97,9 @@ export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = t
     return { journal, options, lease, reserved, scope, sessionId, trace, reads, plan, verify, apply, read, costs, mutate,
       advance: ms => { time += ms; }, failAt: tag => { fault = tag; },
       rollbackCommit: () => { rollbackCommit = true; },
+      loseCommitAck: () => { loseCommitAck = true; },
+      target: patch => { targetPatch = patch; },
+      switchPool: next => { currentPool = next; },
       writer: patch => { writerPatch = patch; }, drain: patch => { drainPatch = patch; }, onRead: callback => { duringRead = callback; } };
   }
 
@@ -176,6 +199,45 @@ export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = t
       f.writer(patch); await assert.rejects(f.verify(p), code('writer_unverified'));
     }
   });
+  await check('target attestation is mandatory, strict and freshly resolved in plan, verify and apply', async () => {
+    const missing = await fixture({ target: false });
+    await assert.rejects(missing.plan(), code('target_unavailable'));
+    const f = await fixture(), plan = await f.plan();
+    const withoutTarget = await createSpeechJournal({ ...f.options, retirementTargetResolver: undefined });
+    await assert.rejects(withoutTarget.verifyUnsubmittedReservation({ plan, evidenceRef: 'fixture-attestation' }), code('target_unavailable'));
+    for (const patch of [() => true, r => ({ ...r, source: 'operator-claim' }), r => ({ ...r, branchId: '' }), r => ({ ...r, branchId: ['claimed-id'] }), () => { throw Error('unverified'); }]) {
+      f.target(undefined); const proof = await f.verify(plan);
+      f.target(patch); await assert.rejects(f.plan(), code('target_unverified'));
+      await assert.rejects(f.verify(plan), code('target_unverified'));
+      await assert.rejects(f.apply(plan, proof), code('target_unverified'));
+    }
+    for (const field of ['authority', 'clusterId', 'branchId', 'databaseId']) {
+      f.target(undefined); const proof = await f.verify(plan);
+      f.target(r => ({ ...r, [field]: 'different-target' }));
+      await assert.rejects(f.verify(plan), code('plan_changed'));
+      await assert.rejects(f.apply(plan, proof), code('plan_changed'));
+      assert.equal((await f.read('gpu_sessions'))[0].released_at_ms, null);
+    }
+  });
+  if (clonePool) await check('same journal pool rejects an identical database clone between plan, verify and apply', async () => {
+    const f = await fixture(), plan = await f.plan(), proof = await f.verify(plan);
+    const clone = await clonePool(pool); targets.set(clone, randomUUID());
+    try {
+      f.switchPool(clone);
+      const clonedPlan = await f.plan();
+      assert.deepEqual(clonedPlan.tuple.target.coordinates, plan.tuple.target.coordinates);
+      assert.deepEqual({ ...clonedPlan.tuple, target: undefined }, { ...plan.tuple, target: undefined }, 'all journal rows are cloned unchanged');
+      assert.notDeepEqual(clonedPlan.tuple.target.identity, plan.tuple.target.identity);
+      await assert.rejects(f.verify(plan), code('plan_changed'));
+      await assert.rejects(f.apply(plan, proof), code('plan_changed'));
+      // Swap during the unlocked external reads too: the second comparison must
+      // resolve its newly acquired connection, not reuse the first identity.
+      f.switchPool(pool); f.onRead(() => f.switchPool(clone));
+      await assert.rejects(f.verify(plan), code('plan_changed'));
+      assert.equal((await clone.query('SELECT released_at_ms FROM croupier_studio.gpu_sessions WHERE environment_id=$1', [f.scope.environment])).rows[0].released_at_ms, null);
+      assert.equal((await f.read('gpu_sessions'))[0].released_at_ms, null);
+    } finally { f.switchPool(pool); await clone.end(); }
+  });
   await check('unknown, busy, stale, future and mismatched drain evidence refuses', async () => {
     const f = await fixture(), plan = await f.plan();
     for (const patch of [r => ({ ...r, endpointId: 'foreign' }), r => ({ ...r, binding: { ...r.binding, nonce: hashes('0') } }),
@@ -210,6 +272,31 @@ export async function runUnsubmittedReservationSqlChecks({ pool, schemaReady = t
     await assert.rejects(f.apply(plan, next), error => error.code === 'generated_speech_journal_unavailable');
     assert.deepEqual({ session: await f.read('gpu_sessions'), request: await f.read('speech_requests'), lease: await f.read('speech_execution_leases') }, before);
     await f.apply(plan);
+  });
+  await check('lost acknowledgement after real COMMIT retains terminal evidence, consumed key and budgets without retrying mutations', async () => {
+    const f = await fixture(), plan = await f.plan(), proof = await f.verify(plan), otherProof = await f.verify(plan), costs = await f.costs();
+    f.loseCommitAck();
+    await assert.rejects(f.apply(plan, proof), error => error.code === 'generated_speech_journal_unavailable');
+    const committed = { session: await f.read('gpu_sessions'), request: await f.read('speech_requests'), lease: await f.read('speech_execution_leases') };
+    const [session] = committed.session, [request] = committed.request, [lease] = committed.lease;
+    assert.equal(session.state, 'terminal'); assert.equal(session.terminal_reason, 'unsubmitted_reservation');
+    assert.equal(session.retirement_evidence.planHash, plan.planHash);
+    assert.deepEqual(session.retirement_evidence.target, plan.tuple.target);
+    assert.deepEqual(session.retirement_evidence.originalLease, plan.tuple.lease);
+    assert.equal(session.retirement_evidence.writer.evidenceSha256, proof.writerEvidenceSha256);
+    assert.equal(session.retirement_evidence.drain.evidenceSha256, proof.drainEvidenceSha256);
+    assert.equal(request.state, 'failed'); assert.equal(request.request_key, f.reserved.key);
+    assert.equal(Number(lease.fence), f.lease.fence + 1); assert.equal(lease.recovery_only, true);
+    assert.deepEqual(await f.costs(), costs);
+    await assert.rejects(f.apply(plan, proof), code('verification_required'));
+    await assert.rejects(f.apply(plan, otherProof), code('not_unsubmitted'));
+    await assert.rejects(f.verify(plan), code('not_unsubmitted'));
+    await assert.rejects(f.plan(), code('not_unsubmitted'));
+    assert.equal((await f.journal.claimRequest({ ownerHash: hashes('a'), requestId: 'original-request', fingerprint: hashes('b'), capability: 'stream' })).status, 'alreadyAttempted');
+    assert.deepEqual({ session: await f.read('gpu_sessions'), request: await f.read('speech_requests'), lease: await f.read('speech_execution_leases') }, committed);
+    assert.deepEqual(await f.costs(), costs);
+    for (const tag of ['fence_cas', 'request_cas', 'session_cas']) assert.equal(f.trace.filter(sql => sql.includes(`speech:retirement_${tag}`)).length, 1);
+    assert.equal(f.reads.submit, 0);
   });
   return checks;
 }
