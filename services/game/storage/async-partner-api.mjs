@@ -3,13 +3,13 @@
 // Auth: X-Api-Key + X-Timestamp + X-Signature (HMAC-SHA256 hex of `${ts}.${method}.${path}.${body}` with the key's secret).
 // PostgreSQL preserves internal demo wallets; external wallet commands fail explicitly until recovery is verified.
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { buildAssetsManifest, presentationEvents } from '../partner-presentation.mjs';
+import { presentationEvents } from '../partner-presentation.mjs';
 
 import { normalizeDisplayName } from '../../../packages/studio-access/display-name.mjs';
 import { activeKeyOperator, keyOperator } from '../partner-operator.mjs';
 import { depositAmount } from './deposit-amount.mjs';
 
-export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl, root, publicGamePath = '/', readMetadata, hasPublicMedia, operatorById,
+export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl, publicGamePath = '/', operatorById,
   // Neon is the one registry on every deployment; legacy partner sessions are off.
   allowLegacyPartnerSessions = false }) {
   if (!['/', '/game','/blackjack'].includes(publicGamePath)) throw Error('Invalid public game path');
@@ -151,7 +151,7 @@ export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, l
     try {
       if (pathname === '/api/v1/ping') return send(200, { ok: true, key: k.name, scopes: k.scopes, serverTime: new Date().toISOString() });
       if (pathname === '/api/v1/assets') { const e = need(k, 'lobby'); if (e) return send(e.status, e);
-        try { return send(200, await buildAssetsManifest(root, input.dealer ?? 'astrid', publicUrl,{readMetadata,hasPublicMedia})); } catch (err) { return send(err.statusCode===400?400:readMetadata?503:400, { error: err.statusCode===400?'unknown dealer':readMetadata?'assets unavailable':err.message }); } }
+        return send(410, { error: 'legacy_assets_retired' }); }
       if (pathname === '/api/v1/lobby') { const e = need(k, 'lobby'); if (e) return send(e.status, e);
         return send(410,{error:'legacy_lobby_retired',url:'/lobby'}); }
       if (pathname === '/api/v1/launch') { const e = need(k, 'launch'); if (e) return send(e.status, e);

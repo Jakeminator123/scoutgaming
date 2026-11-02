@@ -32,7 +32,7 @@ async function call(path, payload) {
 console.log(await call('/api/v1/ping'));
 ```
 
-Errors are JSON `{ "error": "…" }` with HTTP 400/401/403/404/503. Key scopes: `launch`, `play`, `events`, `wallet`, `history`, `lobby`.
+Errors are JSON `{ "error": "…" }` with HTTP 400/401/403/404/410/503. Key scopes: `launch`, `play`, `events`, `wallet`, `history`, `lobby`.
 
 ### Company binding
 
@@ -105,36 +105,27 @@ Response: `{ version, shoe:{ id, total, remaining, dealt, cutAfter, cutReached, 
 
 
 ### POST /api/v1/assets (scope: lobby)
-Describes a dealer for a partner-built client. `{ dealer:"astrid" }` (also `vera`, `amira`, `mei`).
+The legacy Astrid manifest is retired. A valid signed request with the `lobby` scope receives **410** `{ "error": "legacy_assets_retired" }`. Authentication and scope checks still run first (401/403); the optional `dealer` value no longer selects a manifest. The endpoint reads no dealer metadata or media.
 
-The live response has empty `streams`, `deals` and `speech`. Scene URLs are still filled. `GET` of `/dealer/…` and `/dealers/{astrid,vera,amira,mei}/…` answers **410** `{ "error": "local_dealer_retired" }` before any file is sent, so those scene URLs are not playable media. The published game uses the registered presentation package, not this list.
+Partner clients must handle this retirement response instead of expecting scene URLs, camera geometry or stream/deal/speech catalogues. The published game uses its registered presentation package.
 
-```json
-{ "version": 1,
-  "dealer": { "key":"astrid", "name":"Astrid", "room":"Dark Hall" },
-  "scene": { "room":"…/dealers/astrid/scene.png", "table":"…/dealers/astrid/table.png", "poster":"…/dealers/astrid/poster.jpg", "cardBack":"…/assets/cardback.png", "shoe":"…/assets/shoe.png", "chip":"…/assets/chip-gold.png" },
-  "camera": { "width":1920, "height":1080, "boxCentres":[[434.77,693.12],[590.57,742.89],[751.41,774.96],[930.97,783.72],[1144.64,777.83],[1287.43,763.51],[1431.24,720.3]], "note":"Dealer-camera pixel space. Scale uniformly to your viewport; card at box N lands at boxCentres[N]." },
-  "streams": [],
-  "deals": [],
-  "speech": [],
-  "formats": { "h264":"Raw Annex-B H.264 elementary stream (no container).", "packedAtlas":"rgb-over-masks: video frame stacked vertically as RGB tile, then mask tiles." } }
-```
-
-Vera's scene paths use the `/dealer/…` prefix. Astrid, Amira and Mei use `/dealers/{name}/…`. Both prefixes answer 410. `presentation[]` on table responses is still built from the game state and does not read these files.
+Existing public media aliases are a separate contract: the engine checks registered media before the retired local-dealer route guard. A registered alias can therefore be served before that guard. When no registered media response is returned, the guard answers **410** `local_dealer_retired` for retired local-dealer paths. Retiring this manifest endpoint does not remove Neon records, Blob objects or registered aliases, and does not establish that every old media URL returns 410.
 
 ### Presentation events (on every `table` response and on the event stream)
 Each non-`state` `table` response includes `presentation`: an ordered list of what our dealer does for that state change. Play them in order.
 
 | type | fields | meaning |
 |---|---|---|
-| `speak` | `line`, `blocking?` | speech cue `line`. `assets.speech` is empty, so this is not a playable file. `blocking` = wait before dealing |
-| `deal` | `to` (`box`/`dealer`), `box`, `handIndex`, `card` (`{r,s}` or null), `faceDown`, `shoeDraw`, `clip.action` | deal cue `clip.action`. `deals` is empty, so reveal `card` from the game state at `boxCentres[box]`. `faceDown` = show card back |
+| `speak` | `line`, `blocking?` | speech cue `line`, not a playable file URL. `blocking` = wait before dealing |
+| `deal` | `to` (`box`/`dealer`), `box`, `handIndex`, `card` (`{r,s}` or null), `faceDown`, `shoeDraw`, `clip.action`, `clip.fallback` | deal direction `clip.action`, with `slide` as the rendering fallback. Place the server's card at `to`/`box` using the client's table layout. `faceDown` = show card back |
 | `reveal` | `to:"dealer"`, `card`, `shoeDraw` | flip the dealer's hole card |
 | `turn` | `box`, `handIndex`, `legalActions` | highlight the active hand, show its buttons |
 | `settle` | `dealerTotal`, `dealerBlackjack`, `hands[{box,stake,returned,outcome}]` | pay out. `outcome`: win / blackjack / push / lose |
 | `idle` | | return dealer to idle loop |
 
 Cards are ordered by `shoeDraw` (server draw order), so the sequence is exactly what a real table would do.
+
+New events omit the retired Astrid-specific `clip.prefer` filename hints. `clip.action`, `clip.fallback`, card facts and event order are unchanged. Stored responses may still contain old hints when an idempotent request is replayed; clients must not require them or treat them as a media binding.
 
 ### GET /api/v1/events (scope: events or play) — server-sent events
 Live stream of presentation events for one player, for clients that render in real time (bots, second screens, or your own UI driven by another process).
