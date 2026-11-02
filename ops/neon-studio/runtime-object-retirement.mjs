@@ -8,6 +8,7 @@ import {createOperatorStore} from '../../packages/operators/server/operator-stor
 import {readPackagePresentation,decodePresentationPackage,PRESENTATION_PACKAGE_KEY} from '../../packages/presentation/server/presentation-package.mjs';
 import {readOperatorLifecycle} from '../../packages/operators/server/operator-lifecycle.mjs';
 import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
+import {loadRuntimeSpeechInputs,inspectRuntimeSpeechInputs,lockRuntimeSpeechEnvironments} from './runtime-speech-provenance.mjs';
 
 const hash=value=>createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
@@ -43,7 +44,7 @@ export function prepareRuntimeObjectRetirement({scope,preimage,objects,storeId}=
 
 /** Bulk-read each class once across all scopes; historical rows become consumers
  * only through a current package/draft, archived-room restore or frozen config. */
-export async function inspectRuntimeObjectConsumers(client,candidates){
+export async function inspectRuntimeObjectConsumers(client,candidates,speechInputs=[]){
  const counts={},refs=new Set(),packagesByKey=new Map(),latestPackages=new Map(),roomOwners=new Map();
  function add(value){
   for(const ref of runtimeObjectReferences(value))refs.add(ref);
@@ -115,7 +116,8 @@ export async function inspectRuntimeObjectConsumers(client,candidates){
   const body=decode(row.body);if(body?.configVersion)await activateConfig(row.room_id,body.configVersion);
  }
  counts.activePackages=activePackages.size;counts.activeConfigs=activeConfigs.size;counts.currentDrafts=draftHeads.size;
- for(const row of await rows('media','SELECT record FROM croupier_studio.media_records'))if(row.record?.deletion?.state!=='deleted')add(decode(row.record));
+ const media=await rows('media','SELECT environment_id,workspace_id,id,revision,record FROM croupier_studio.media_records');
+ for(const row of media)if(row.record?.deletion?.state!=='deleted')add(decode(row.record));
  // 021 is deployment-optional. Absence is complete only when its whole schema
  // and ledger entry are absent in this same transaction, never after a SQL error.
  const materialSchema=(await client.query(`/* runtime-retirement:material-schema */ SELECT
@@ -136,14 +138,9 @@ export async function inspectRuntimeObjectConsumers(client,candidates){
   UNION ALL SELECT b.media_references FROM croupier_studio.moving_speech_bindings b JOIN croupier_studio.gpu_sessions s
     ON s.environment_id=b.environment_id AND s.session_id=b.session_id WHERE s.released_at_ms IS NULL
  ) owners`))add(decode(row.value));
- // No unattributed in-flight generator can be accepted as complete coverage.
- const coverage=(await client.query(`/* runtime-retirement:speech-coverage */ SELECT
-  EXISTS(SELECT 1 FROM croupier_studio.gpu_sessions WHERE released_at_ms IS NULL) AS open_session,
-  EXISTS(SELECT 1 FROM croupier_studio.speech_execution_leases WHERE expires_at_ms>(extract(epoch FROM clock_timestamp())*1000)::bigint) AS live_lease,
-  EXISTS(SELECT 1 FROM croupier_studio.speech_requests WHERE capability='fullfile' AND state NOT IN ('completed','failed')) AS unresolved_fullfile`)).rows?.[0];
- if(!coverage||['open_session','live_lease','unresolved_fullfile'].some(key=>coverage[key]!==false))fail('coverage_incomplete',503);
+ const speech=await inspectRuntimeSpeechInputs(client,speechInputs,media,add);
  if(candidates.some(entry=>runtimeObjectRetirementMatches(entry,refs)))fail('active_consumer');
- return {counts,complete:true};
+ return {counts,complete:true,speech};
 }
 
 async function schemaFor(options){
@@ -161,6 +158,7 @@ async function transaction(options,write,work){
    await lockLayerAssetWriter((sql,args)=>client.query(sql,args),options.prepared.scope);
    await client.query(`/* runtime-retirement:object-locks */ SELECT pg_advisory_xact_lock(hashtextextended(key,0))
     FROM (SELECT unnest($1::text[]) AS key ORDER BY key) ordered`,[options.prepared.candidates.map(entry=>'croupier:managed-media:'+entry.object.pathname).sort()]);
+   await lockRuntimeSpeechEnvironments(client,options.prepared.scope);
   }
   const result=await work(client);checkAbort(options.signal);
   const committed=await client.query('COMMIT');begun=false;if(committed?.command==='ROLLBACK')fail('rolled_back',503);return result;
@@ -179,8 +177,8 @@ function preparedFor(options){
  // Re-derive from the caller's preimage rather than trusting a serialized plan.
  return prepareRuntimeObjectRetirement(options);
 }
-function planFor(prepared,target,catalog){
- const body={schemaVersion:1,...prepared,target,expectedRevision:catalog.revision};return freeze({...body,planHash:hash(body)});
+function planFor(prepared,target,catalog,speech){
+ const body={schemaVersion:1,...prepared,target,expectedRevision:catalog.revision,speech};return freeze({...body,planHash:hash(body)});
 }
 function checkedPlan(options,prepared){
  const plan=structuredClone(options.expectedPlan),{planHash,...body}=plan??{};
@@ -215,23 +213,24 @@ function selectedEntries(catalog,plan){
 }
 
 export async function planRuntimeObjectRetirement(options={}){
- const prepared=preparedFor(options),schema=await schemaFor(options);
+ const prepared=preparedFor(options),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
  return transaction({...options,prepared},false,async client=>{
   const {target,catalog}=await current(client,prepared,schema);
   if((catalog.value.runtimeObjectRetirements??[]).some(entry=>prepared.candidates.some(candidate=>entry.object.pathname===candidate.object.pathname)))fail('already_planned');
-  const proof=await inspectRuntimeObjectConsumers(client,prepared.candidates);
-  return {plan:planFor(prepared,target,catalog),proof};
+  const proof=await inspectRuntimeObjectConsumers(client,prepared.candidates,speechInputs);
+  return {plan:planFor(prepared,target,catalog,proof.speech),proof};
  });
 }
 /** CAS and audit commit together. Repeated calls accept only the exact same fences. */
 export async function markRuntimeObjectsPending(options={}){
- const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options);
+ const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options),speechInputs=await loadRuntimeSpeechInputs(options);
  await cutover(options,plan,'pending');
  return transaction({...options,prepared},true,async client=>{
   const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
+  const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+  if(!same(proof.speech,plan.speech))fail('plan_changed');
   if((catalog.value.runtimeObjectRetirements??[]).some(entry=>prepared.candidates.some(candidate=>entry.object.pathname===candidate.object.pathname))){selectedEntries(catalog,plan);return {revision:catalog.revision,changed:false};}
-  if(!same(planFor(prepared,target,catalog),plan))fail('plan_changed');
-  await inspectRuntimeObjectConsumers(client,plan.candidates);
+  if(!same(planFor(prepared,target,catalog,proof.speech),plan))fail('plan_changed');
   checkAbort(options.signal);const requestedAt=new Date().toISOString();
   const entries=[...(catalog.value.runtimeObjectRetirements??[]),...prepared.candidates.map(candidate=>({...candidate,planHash:plan.planHash,actor,requestedAt,state:'pending'}))];
   return {revision:await save(client,prepared,catalog,entries,actor),changed:true};
@@ -244,9 +243,12 @@ export async function markRuntimeObjectsPending(options={}){
 export async function resumeRuntimeObjectRetirement(options={}){
  const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options),provider=options.provider;
  if(!provider||['verifyStore','head','delete'].some(key=>typeof provider[key]!=='function'))fail('provider_required');
+ const speechInputs=await loadRuntimeSpeechInputs(options);
  await cutover(options,plan,'resume');
- const read=()=>transaction({...options,prepared},false,async client=>{
+ const read=()=>transaction({...options,prepared},true,async client=>{
   const state=await current(client,prepared,schema);if(!same(state.target,plan.target))fail('target_changed');
+  const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+  if(!same(proof.speech,plan.speech))fail('plan_changed');
   return selectedEntries(state.catalog,plan);
  });
  // Committed pending must be read on a fresh connection before any provider I/O.
@@ -267,6 +269,8 @@ export async function resumeRuntimeObjectRetirement(options={}){
   await cutover(options,plan,'complete');
   await transaction({...options,prepared},true,async client=>{
    const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
+   const proof=await inspectRuntimeObjectConsumers(client,plan.candidates,speechInputs);
+   if(!same(proof.speech,plan.speech))fail('plan_changed');
    const selected=selectedEntries(catalog,plan).find(item=>item.object.pathname===object.pathname);
    if(selected.state==='deleted')return;
    const entries=catalog.value.runtimeObjectRetirements.map(item=>item.object.pathname===object.pathname?{...item,state:'deleted',deletedAt:new Date().toISOString()}:item);

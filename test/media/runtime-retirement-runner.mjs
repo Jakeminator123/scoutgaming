@@ -49,9 +49,10 @@ test('each persisted owner class, frozen config and unknown speech coverage bloc
   h.source[source]=[{[{documents:'value',configs:'body',media:'record',materials:'asset',journals:'value'}[source]]:{clip:ref}}];
   await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
  }
- const h=await retirementHarness();h.source.coverage={open_session:false,live_lease:false};
- await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
- h.source.coverage={open_session:true,live_lease:false,unresolved_fullfile:false};await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ const h=await retirementHarness();h.source.coverage={live_lease:false};
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('speech_provenance_incomplete'));
+ h.source['speech-sessions']=[{session:{environment_id:'unknown'}}];
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('speech_provenance_incomplete'));
 });
 test('optional 021 absence passes only with all three tables and ledger absent; partial or unknown coverage fails',async()=>{
  for(let mask=0;mask<16;mask++){

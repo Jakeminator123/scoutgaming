@@ -6,6 +6,7 @@ import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packa
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createEmptyProject,addDealer} from '../../packages/presentation/contracts/studio-model.mjs';
 import {lockLayerAssetScope,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
+import {runRuntimeSpeechProvenanceSqlChecks} from './runtime-speech-provenance-sql-checks.mjs';
 
 // Called only by the existing verified localhost studio_qa PostgreSQL fixture.
 // The standalone Studio fixture has no game schema; supply its empty config
@@ -70,6 +71,7 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   const pending=(await pool.query('SELECT value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[scope.environment,scope.workspaceId])).rows[0].value.runtimeObjectRetirements[0];assert.equal(pending.state,'pending');
   assert.equal((await resumeRuntimeObjectRetirement({...options,provider})).completed,1);assert.equal(deletes,1);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM croupier_studio.audit_events WHERE environment_id=$1 AND workspace_id=$2 AND subject='runtime-object-retirement'",[scope.environment,scope.workspaceId])).rows[0].n,2);
+  await runRuntimeSpeechProvenanceSqlChecks({pool});
  }finally{
   if(client){await client.query('ROLLBACK');client.release();}
   for(const table of ['audit_events','document_history','documents','runtime_media_catalogs'])await pool.query(`DELETE FROM croupier_studio.${table} WHERE environment_id=$1`,[scope.environment]);
