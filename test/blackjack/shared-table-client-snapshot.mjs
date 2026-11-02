@@ -9,6 +9,7 @@ import { createStudioRepository } from '../../packages/studio-registry/server/do
 import { createMemoryTableStore, DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { projectSharedRoomSnapshot } from '../../services/game/shared-room-channel.mjs';
 
 const roomId = 'party', actorId = 'alice';
 const clock = { now: () => 100000 };
@@ -252,6 +253,52 @@ async function spotsSetup(t, sql = false, funds = { alice: 1000, bob: 1000, caro
   };
   return h;
 }
+
+for (const sql of [false, true]) test(`${sql ? 'SQL' : 'memory'}: client members stay bounded by owners plus self through takeovers, restart and reclaim`, async t => {
+  const actors = Array.from({ length: 12 }, (_, i) => `player-${i}`);
+  const h = await spotsSetup(t, sql, Object.fromEntries([...actors, 'observer'].map(id => [id, 1000])));
+  for (const actor of actors) await h.join(actor, [0]);
+  for (let seat = 1; seat < 7; seat++) await h.join(actors[seat], [seat]);
+  const before = { room: await h.store.read.room('spots'), members: await h.store.read.members('spots') };
+  assert.equal(before.members.filter(m => m.active).length, 12);
+  const client = async actor => projectSharedRoomSnapshot(await h.table.snapshot('spots', actor, { client: true }), { roomId: 'spots', actorId: actor });
+  const ownerIds = [...new Set(before.room.owners)];
+  const viewer = await client(actors[0]);
+  assert.equal(viewer.players.length, 8);
+  assert.deepEqual(viewer.players.map(p => p.id).sort(), [...ownerIds, actors[0]].sort());
+  assert.deepEqual(viewer.players.find(p => p.id === actors[0]), { id: actors[0], seats: [], ready: false, leaving: false, online: true });
+  assert.equal(viewer.me.active, true);
+  for (const actor of [actors[1], 'observer']) {
+    const s = await client(actor);
+    assert.deepEqual(s.players.map(p => p.id).sort(), ownerIds.slice().sort());
+    assert.equal(s.me.active, actor !== 'observer');
+  }
+  assert.equal((await h.table.snapshot('spots', null, { client: true })).players.length, 7);
+  assert.equal((await h.snap(actors[0])).players.length, 12, 'raw scheduler/internal reads retain every active member');
+  assert.equal((await h.table.snapshot('spots', actors[0], { client: 'true' })).players.length, 12);
+  assert.deepEqual({ room: await h.store.read.room('spots'), members: await h.store.read.members('spots') }, before, 'projection does not change membership or room state');
+
+  // Old/defensive room state must still preserve the viewer flags consumed by the client.
+  await h.editRoom(room => { room.ready = [actors[0]]; room.leaving = [actors[0]]; });
+  h.time += 30000;
+  h.restart();
+  const reconnected = await client(actors[0]);
+  assert.deepEqual(reconnected.players.find(p => p.id === actors[0]), { id: actors[0], seats: [], ready: true, leaving: true, online: false });
+  assert.equal(reconnected.me.memberGen, viewer.me.memberGen);
+  await h.editRoom(room => { room.ready = []; room.leaving = []; });
+  await h.table.seen('spots', actors[0]);
+  await h.bet(actors[0], 0);
+  const reclaimed = await client(actors[0]);
+  assert.equal(reclaimed.players.length, 7);
+  assert.deepEqual(reclaimed.me.seats, [0]);
+  assert.equal(reclaimed.me.memberGen, viewer.me.memberGen, 'reclaim uses the original active membership');
+  assert.equal((await client(actors[11])).players.length, 8, 'displaced owner can still reconnect as self');
+  await h.leave(actors[11]);
+  const inactive = await client(actors[11]);
+  assert.equal(inactive.me.active, false);
+  assert.equal(inactive.players.length, 7);
+  assert.equal(inactive.players.some(p => p.id === actors[11]), false);
+});
 
 for (const sql of [false, true]) test(`${sql ? 'SQL' : 'memory'}: taking an empty box preserves membership, reconnect and betting without another join`, async t => {
   const h = await spotsSetup(t, sql);
