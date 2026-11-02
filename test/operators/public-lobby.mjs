@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, symlink, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publicLobbyFile, servePublicLobby, serveDesignPreview } from '../../apps/studio/lib/design-preview.mjs';
+import { publicLobbyFile, servePublicLobby, serveDesignPreview, designPreviewHeaders, designPreviewAuthRedirect } from '../../apps/studio/lib/design-preview.mjs';
 import {playerAreaModel, renderPlayerAreaHtml} from '../../apps/web/lib/player-area.mjs';
 import { platformConfiguration, platformRoute, backendPlatformPath, platformBackendHeaders } from '../../packages/navigation/server/platform-routing.mjs';
 import { loadLobbyCatalog, lobbySelection, lobbyQuerySelection, playUrlFor } from '../../apps/studio/client/runtime/public-lobby-catalog.mjs';
@@ -56,6 +56,76 @@ test('public file selection rejects admin, data, traversal and unrelated documen
   for (const path of [null, ['admin'], ['_data', 'catalog'], ['_assets', 'admin', 'app.js'],
     ['_assets', 'lobby', 'index.html'], ['_assets', 'lobby', '..', 'admin', 'app.js'], ['_assets', 'fonts', '..\\admin\\app.js']])
     assert.equal(publicLobbyFile(path), null);
+});
+
+test('native lobby and Admin routes bind media lazily and keep anonymous Admin assets at 401', async () => {
+  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const state = { authorized: false, initializations: 0, aliases: [] };
+  const guard = { errorResponse: error => new Response(null, { status: error.statusCode ?? 500 }) };
+  const dependencies = {
+    '../../../lib/design-preview.mjs': { servePublicLobby, serveDesignPreview, designPreviewHeaders, designPreviewAuthRedirect },
+    '../../../lib/design-preview-catalog.mjs': { serveDesignCatalog: () => { throw Error('unrelated catalog route'); } },
+    '../../../lib/http-guard.mjs': guard,
+    '../../../lib/ui-server': { authorizeUiPage: async () => {
+      if (!state.authorized) throw { digest: 'fixture-login-redirect' };
+    } },
+    'next/dist/client/components/redirect-error': { isRedirectError: error => error.digest === 'fixture-login-redirect' },
+    'next/dist/client/components/redirect': { getURLFromRedirectError: () => '/admin/login?returnTo=%2Fadmin' },
+    '../../../lib/studio-native-runtime.mjs': {
+      nativeStudioErrorResponse: guard.errorResponse,
+      nativeStudioAdminConfiguration: () => ({ allowedOrigins: ['https://studio.test'] }),
+      studioNativeRuntime: async () => {
+        state.initializations++;
+        return { publicMediaResponse: async (alias, request, options) => {
+          assert.deepEqual(options, { rejectNonPublic: true }, 'non-public registrations must not permit build fallback');
+          state.aliases.push(alias);
+          assert.equal(request.headers.get('cookie'), 'fixture=session');
+          assert.equal(new URL(request.url).origin, 'https://studio.test');
+          return new Response(request.method === 'HEAD' ? null : 'blob bytes', { headers: {
+            ETag: `"sha256-${'a'.repeat(64)}"`, 'Content-Type': 'image/jpeg', 'Content-Length': '10',
+          } });
+        } };
+      },
+    },
+  };
+  for (const surface of ['admin', 'lobby']) {
+    const { outputFiles } = await require('esbuild').build({
+      entryPoints: [fileURLToPath(new URL(`../../apps/studio/app/${surface}/[[...path]]/route.ts`, import.meta.url))],
+      bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', external: Object.keys(dependencies),
+    });
+    const module = { exports: {} };
+    new Function('require', 'module', 'exports', outputFiles[0].text)(name => {
+      assert.ok(Object.hasOwn(dependencies, name), name); return dependencies[name];
+    }, module, module.exports);
+    const route = module.exports;
+    const path = ['_assets', 'lobby', 'images', 'dealers', 'fixture.jpg'];
+    const request = (method, segments = path, headers = {}) => route[method](
+      new Request('https://studio.test/' + surface + '/' + segments.join('/'), { method, headers: { cookie: 'fixture=session', ...headers } }),
+      { params: Promise.resolve({ path: segments }) });
+    if (surface === 'admin') for (const method of ['GET', 'HEAD']) {
+      const denied = await request(method, path, { 'if-none-match': '*' });
+      assert.equal(denied.status, 401); assert.equal(await denied.text(), '');
+      assert.equal(denied.headers.get('location'), null); assert.equal(denied.headers.get('etag'), null);
+      assert.equal(denied.headers.get('cache-control'), 'private, no-store');
+      assert.equal(state.initializations, 0);
+    }
+    state.authorized = true;
+    const before = state.initializations;
+    for (const segments of [[], ['_assets', 'lobby', 'app.js'], ['_assets', 'lobby', 'theme.css'],
+      ['_assets', 'fonts', 'inter.woff2'], ['_assets', 'lobby', 'images', '%2e%2e', 'fixture.jpg']]) {
+      const response = await request('GET', segments); await response.body?.cancel();
+    }
+    assert.equal(state.initializations, before, 'non-media never initializes the native runtime');
+    // The public route needs no staff session even for registered media.
+    if (surface === 'lobby') state.authorized = false;
+    for (const method of ['GET', 'HEAD']) {
+      const response = await request(method);
+      assert.equal(response.status, 200); assert.equal(await response.text(), method === 'HEAD' ? '' : 'blob bytes');
+      assert.equal(response.headers.get('cache-control'), 'private, max-age=3600');
+    }
+    assert.equal(state.initializations, before + 2);
+  }
+  assert.deepEqual(state.aliases, Array(4).fill('/media/site/runtime/lobby/images/dealers/fixture.jpg'));
 });
 
 test('anonymous lobby serves only its public build; private previews still require authorization', async () => {
