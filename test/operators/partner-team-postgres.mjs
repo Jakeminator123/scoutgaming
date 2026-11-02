@@ -116,16 +116,23 @@ export async function runPartnerTeamPostgresChecks({ operatorPool, authPool, res
   });
   await check('operator-lock reauthorization rejects privileges revoked after session validation', async () => {
     const beforeTarget = await store.getMembership('north', '44');
-    let intercepted = false;
-    const wrapped = { query: (...args) => operatorPool.query(...args), async connect() {
+    const beforeAudit = await countAudit();
+    let intercepted = false, sessionMembershipRead = false;
+    const wrapped = { async query(sql, values) {
+      const result = await operatorPool.query(sql, values);
+      if (sql.includes('operator-store:get-membership') && values[2] === 'north' && values[3] === '42') sessionMembershipRead = true;
+      return result;
+    }, async connect() {
       const client = await operatorPool.connect();
       return { release: () => client.release(), async query(sql, values) {
         // Revoke after session validation but before the first writer lock.
         // Waiting for a second writer after taking the scope lock would deadlock
         // the fixture rather than exercise the in-transaction reauthorization.
-        if (!intercepted && typeof sql === 'string' && sql.includes('studio:layer-scope-lock')) {
+        if (!intercepted && sql === 'BEGIN') {
+          assert.equal(sessionMembershipRead, true, 'the request has validated the session membership before starting its write');
           intercepted = true;
           await store.upsertMembership({ actor: 'fixture-admin', operatorId: 'north', userId: '42', roleId: 'partner-viewer', status: 'active', expectedRevision: 1 });
+          assert.equal((await store.getMembership('north', '42')).roleId, 'partner-viewer', 'revocation commits before the request can take writer locks');
         }
         return client.query(sql, values);
       } };
@@ -133,6 +140,7 @@ export async function runPartnerTeamPostgresChecks({ operatorPool, authPool, res
     const response = await call('team?operator=north', { cookie: admin, body: { action: 'role', userId: '44', roleId: 'partner-viewer', expectedRevision: beforeTarget.revision } }, { ...config, pool: wrapped });
     assert.equal(intercepted, true); assert.equal(response.status, 403);
     assert.deepEqual(await store.getMembership('north', '44'), beforeTarget);
+    assert.equal(await countAudit(), beforeAudit + 1, 'only the independent revocation writes an audit event');
     assert.equal((await call('journal?operator=north', { cookie: admin })).status, 403);
   });
   const second = await cookieFor('north-second-admin');
