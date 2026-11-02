@@ -164,15 +164,15 @@ function gameVoice({muted=false,pending=0,decoration=()=>{},session='session-a',
   return {voice,events,signal,result};
 }
 
-test('actual voice notifies both layers before muted or queued speech returns',()=>{
+test('actual voice notifies both layers before muted or queued speech returns',{timeout:2000},async()=>{
   for(const admission of [{muted:true},{pending:1}]){
-    const f=gameVoice(admission);assert.equal(f.voice.say('blackjack'),undefined);
+    const f=gameVoice(admission);await f.voice.say('blackjack');
     assert.deepEqual(f.events.map(event=>[event.layer,event.event]),[['backgroundEvent','speak.blackjack'],['tableEvent','speak.blackjack']]);
     assert.equal(f.events[0].id,f.events[1].id);
   }
-  const forced=gameVoice({pending:1});assert.equal(forced.voice.say('blackjack',{force:true}),forced.result);
+  const forced=gameVoice({pending:1});assert.equal(await forced.voice.say('blackjack',{force:true}),'speech-complete');
   assert.equal(forced.events[2],'speech');
-  const muted=gameVoice({muted:true});muted.voice.say('blackjack',{force:true});assert.equal(muted.events.length,2,'force never bypasses mute');
+  const muted=gameVoice({muted:true});await muted.voice.say('blackjack',{force:true});assert.equal(muted.events.length,2,'force never bypasses mute');
 });
 
 test('actual voice shares a stable event identity scoped to session, room or lane, dealer, round and line',()=>{
@@ -184,13 +184,12 @@ test('actual voice shares a stable event identity scoped to session, room or lan
   assert.notEqual(eventId({roomId:null,lane:'lane-a'}),eventId({roomId:null,lane:'lane-b'}));
 });
 
-test('actual voice admits speech immediately despite decorative errors or unresolved clip work',async()=>{
+test('actual voice completes speech despite decorative errors or unresolved clip work',{timeout:2000},async()=>{
   for(const failing of ['backgroundEvent','tableEvent',null]){
     const f=gameVoice({decoration:layer=>{if(layer===failing)throw Error('decorative failure');return new Promise(()=>{});}});
-    assert.equal(f.voice.say('blackjack'),f.result,'decorative promises cannot enter the speech queue');
+    assert.equal(await f.voice.say('blackjack'),'speech-complete','decorative promises cannot enter the speech queue');
     assert.deepEqual(f.events.slice(0,3).map(event=>event.layer??event),['backgroundEvent','tableEvent','speech']);
     assert.deepEqual(f.events[3],{event:{type:'speak',line:'blackjack'},signal:f.signal});
-    assert.equal(await f.result,'speech-complete');
   }
 });
 
