@@ -48,7 +48,7 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   const value=addDealer(createEmptyProject(),'nora',input.preimage.value.blobIndex.files[0].id);
   await client.query("UPDATE croupier_studio.documents SET value=$3::jsonb,revision=$4 WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,writerScope.workspaceId,JSON.stringify(value),value.revision]);
   let started;const entered=new Promise(resolve=>{started=resolve;});
-  const observedPool={async connect(){const connection=await pool.connect();return {release:()=>connection.release(),async query(sql,args){if(sql.includes('studio:layer-write-lock'))started((await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return connection.query(sql,args);}};}};
+  const observedPool={async connect(){const connection=await pool.connect();return {on:connection.on.bind(connection),removeListener:connection.removeListener.bind(connection),release:discard=>connection.release(discard),async query(sql,args){if(sql.includes('studio:layer-write-lock'))started((await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return connection.query(sql,args);}};}};
   const contender=assert.rejects(markRuntimeObjectsPending({...options,pool:observedPool}),{code:'studio_runtime_retirement_active_consumer'});
   const pid=await Promise.race([entered,contender.then(()=>assert.fail('must reach the shared writer lock'))]);
   const deadline=Date.now()+2000;let waiting=false;

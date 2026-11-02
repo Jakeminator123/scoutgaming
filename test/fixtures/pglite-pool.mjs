@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -13,7 +14,7 @@ import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs'
 // installed and marked ready the way tools/studio-isolated-qa.mjs does on a real cluster.
 //
 // The pool mimics `pg.Pool` for postgres-store.mjs: query(sql, values), connect() ->
-// client {query, release}, end(). Parameters and rows use pg's own prepareValue/type
+// client {query, release, on, removeListener}, end(). Parameters and rows use pg's own prepareValue/type
 // parsers, so int8/numeric arrive as strings and normalizeRow is exercised as in prod.
 //
 // Limits (keep these tests honest):
@@ -101,14 +102,14 @@ export async function createPglitePool({ migrations = GAME_MIGRATIONS, waitMs = 
     async connect() {
       const release = await acquire();
       let released = false;
-      return {
+      return Object.assign(new EventEmitter(), {
         query: (sql, values) => released ? Promise.reject(new Error('pglite_client_released')) : run(sql, values),
         async release() {
           if (released) return; released = true;
           // A real pool would hand the open transaction to the next caller; isolate tests instead.
           try { if (!closed && db.isInTransaction()) await db.exec('ROLLBACK'); } finally { release(); }
         },
-      };
+      });
     },
     async end() {
       if (closed) return; closed = true;

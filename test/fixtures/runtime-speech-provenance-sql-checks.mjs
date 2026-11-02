@@ -70,7 +70,7 @@ export async function runRuntimeSpeechProvenanceSqlChecks({pool,concurrency=true
    }else if(first==='speech'){
     const speech=write();observed.push(speech);await Promise.race([speechReached.promise,speech.then(()=>assert.fail('journal must hold speech fence'))]);
     const reached=deferred();
-    const observedPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment)reached.resolve((await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return c.query(sql,args);}};}};
+    const observedPool={async connect(){const c=await pool.connect();return {on:c.on.bind(c),removeListener:c.removeListener.bind(c),release:discard=>c.release(discard),async query(sql,args){if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment)reached.resolve((await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return c.query(sql,args);}};}};
     const pending=stage==='replan'&&operation==='recovery'?retire(observedPool):assert.rejects(retire(observedPool),rejection);
     observed.push(pending);const pid=await Promise.race([reached.promise,pending.then(()=>assert.fail('retirement did not acquire speech fence'))]);await waiting(pid);
     speechHold.resolve();await speech;const result=await pending;
@@ -78,7 +78,7 @@ export async function runRuntimeSpeechProvenanceSqlChecks({pool,concurrency=true
     assert.deepEqual(await catalog(),before,'failed admission/rebind or a proposal never removes or changes tombstones');
    }else{
     const reached=deferred(),hold=deferred();gates.push(hold);
-    const heldPool={async connect(){const c=await pool.connect();return {release:()=>c.release(),async query(sql,args){const result=await c.query(sql,args);if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment){reached.resolve();await hold.promise;}return result;}};}};
+    const heldPool={async connect(){const c=await pool.connect();return {on:c.on.bind(c),removeListener:c.removeListener.bind(c),release:discard=>c.release(discard),async query(sql,args){const result=await c.query(sql,args);if(sql.includes('runtime-retirement:speech-lock')&&args[0]==='croupier:speech:'+environment){reached.resolve();await hold.promise;}return result;}};}};
     const pending=retire(heldPool);observed.push(pending);await Promise.race([reached.promise,pending.then(()=>assert.fail('retirement must hold speech fence'))]);
     const speech=write();observed.push(speech);const pid=await Promise.race([speechReached.promise,speech.then(()=>assert.fail('journal must wait for retirement'))]);await waiting(pid);
     hold.resolve();const result=await pending;await speech;
@@ -128,7 +128,7 @@ async function runOperationChecks({pool,concurrency}){
   },delete:async object=>{deletes.push(object.pathname);present.delete(object.pathname);}};
   const insert=async(table,row)=>{const entries=Object.entries(row);await pool.query(`INSERT INTO croupier_studio.${table}(${entries.map(([key])=>key).join(',')}) VALUES(${entries.map((_,i)=>'$'+(i+1)).join(',')})`,entries.map(([,value])=>value!==null&&typeof value==='object'?JSON.stringify(value):value));};
   const catalog=async()=>(await pool.query('SELECT revision,value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[environment,scope.workspaceId])).rows[0];
-  const observe=(block=false)=>({async connect(){const c=await pool.connect();let first=true;return {release:discard=>c.release(discard),async query(sql,args){
+  const observe=(block=false)=>({async connect(){const c=await pool.connect();let first=true;return {on:c.on.bind(c),removeListener:c.removeListener.bind(c),release:discard=>c.release(discard),async query(sql,args){
    if(first&&sql.includes('runtime-retirement:operation-lock')){
     first=false;const pid=(await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
     if(!block)waitingForLock.resolve(pid);

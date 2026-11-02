@@ -1,4 +1,5 @@
 import {retiredObject} from './runtime-object-retirement.mjs';
+import {EventEmitter} from 'node:events';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {loadStudioMigrations} from '../../ops/neon-studio/migrations.mjs';
 
@@ -23,7 +24,7 @@ export async function retirementHarness(inputOptions){
  const applied=(await loadStudioMigrations()).map(row=>({version:row.version,checksum:row.checksum,structureChecksum:'a'.repeat(64)}));
  const schema={schemaPresent:true,toApply:[],applied,target};
  const faults=new Map();
- const client={release(){},async query(sql,args){
+ const client=Object.assign(new EventEmitter(),{release(){},async query(sql,args){
   const name=sql.match(/runtime-retirement:([^ *]+)/)?.[1];calls.push(name??sql);
   if(faults.has(name)){const error=faults.get(name);faults.delete(name);throw error;}
   if(sql.startsWith('BEGIN'))snapshot=structuredClone({catalog,audit});
@@ -42,7 +43,7 @@ export async function retirementHarness(inputOptions){
   if(name==='audit'){audit.push(args);return {rows:[]};}
   if(name==='operation-unlock')return {rows:[{unlocked:true}]};
   return {rows:structuredClone(source[name]??[])};
- }};
+ }});
  const options={...input,pool:{connect:async()=>client},schemaCheck:async()=>schema,actor:'qa',confirm:true,
   assertCutover:async({plan})=>({planHash:plan.planHash,storeId:plan.storeId,target:plan.target,receiptHash:'f'.repeat(64)})};
  return {options,source,calls,client,faults,get catalog(){return structuredClone(catalog);},get audit(){return structuredClone(audit);},
