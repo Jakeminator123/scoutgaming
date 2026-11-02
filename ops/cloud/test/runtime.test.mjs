@@ -347,7 +347,7 @@ test('read-only bootstrap preflight requires credentials until CRAIG has an acco
   assert.deepEqual(calls, []);
 });
 
-test('game Host cannot reach BO routes except the exact public config GET', () => {
+test('game Host cannot reach retired BO routes, including public config', () => {
   const config = validateCloudConfig(fixture());
   const route = (method, url, headers = {}) => upstreamForRequest({
     method, url, headers: { host: 'game.example.test', ...headers },
@@ -355,9 +355,9 @@ test('game Host cannot reach BO routes except the exact public config GET', () =
   for (const url of ['/', '/v2/', '/api/table', '/api/auth/bo/start']) {
     assert.equal(route('GET', url), 4173, url);
   }
-  assert.equal(route('GET', '/api/bo/config'), 4173);
   for (const [method, url] of [
-    ['HEAD', '/api/bo/config'], ['POST', '/api/bo/config'],
+    ['GET', '/api/bo/config'], ['HEAD', '/api/bo/config'], ['POST', '/api/bo/config'],
+    ['GET', '/api/%62o/config'], ['GET', '/api/BO/config'], ['GET', '/api/bo./config'],
     ['GET', '/api/bo/config?extra=1'], ['GET', '/api/bo/me'],
     ['GET', '/bo'], ['GET', '/bo/'], ['GET', '/bo/login.html'],
     ['POST', '/api/bo/login'], ['GET', '/api/auth/lab/check'],

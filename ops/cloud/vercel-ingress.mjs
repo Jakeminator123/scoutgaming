@@ -63,9 +63,9 @@ export function vercelIngressRequest(request, ingress) {
     const documents=new Map([['/','/game'],['/game','/game'],['/blackjack','/game'],['/v2','/v2'],['/v2/','/v2'],['/casino.html','/play'],
       ['/roulette-test','/roulette-test'],['/roulette-test/','/roulette-test'],
       ['/roulette','/play/roulette'],['/play/roulette','/play/roulette'],
-      ['/bo','/control/administration'],['/bo/','/control/administration'],['/bo/index.html','/control/administration'],
-      ['/bo/login.html','/control/login'],['/bo/set-password.html','/control/set-password'],
-      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/control'],['/studio-astrid','/control'],['/studio-lissabon','/control']]);
+      ['/bo','/admin/system?flik=drift'],['/bo/','/admin/system?flik=drift'],['/bo/index.html','/admin/system?flik=drift'],
+      ['/bo/login.html','/admin/login'],['/bo/set-password.html','/admin/set-password'],
+      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/admin'],['/studio-astrid','/admin'],['/studio-lissabon','/admin']]);
     const destination=documents.get(rawPath);
     if(destination){
       const target=new URL(destination,ingress.publicOrigin),source=new URL(request.url,ingress.transportOrigin);
@@ -73,7 +73,7 @@ export function vercelIngressRequest(request, ingress) {
       if (rawPath === '/blackjack' && source.searchParams.has('operator') && !source.searchParams.has('launch')) return {accepted:false,transported:false};
       if(rawPath==='/bo/login.html'){
         const value=source.searchParams.get('returnTo');
-        if(value && (['/studio','/studio/administration','/control','/control/administration'].includes(value) || /^\/api\/bo\/(?:game|lab)-login\?state=[a-f0-9]{64}$/.test(value)))target.searchParams.set('returnTo',value);
+        if(value && ['/studio','/studio/administration','/control','/control/administration'].includes(value))target.searchParams.set('returnTo',value);
       }else if(rawPath==='/bo/set-password.html'){
         const value=source.searchParams.get('t');
         if(value && /^[A-Za-z0-9_-]{32,128}$/.test(value))target.searchParams.set('t',value);
