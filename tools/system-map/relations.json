@@ -3,6 +3,54 @@
   "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
     {
+      "id":"standard-appearance", "category":"code", "title":"Bolagets spel och gemensamt standardutseende",
+      "note":"En projektpekare till en verifierad publicerad konfiguration. Inget bulkbyte eller raderingsfallback; befintliga pins behåller sina konfigurationer.",
+      "nodes":[
+        {"id":"choice","label":"Kontrollera och välj standard","place":"StandardAppearanceChoice","col":0,"row":0},
+        {"id":"check","label":"Verifiera källa och revision","place":"readStandardAppearance","col":1,"row":0},
+        {"id":"pointer","label":"Serverägd projektpekare","place":"saveStandardAppearance","col":2,"row":0},
+        {"id":"new-game","label":"Nytt spel återanvänder fryst utseende","place":"presentation-room-api","col":1,"row":1}
+      ],
+      "edges":[
+        {"id":"choice-check","source":"choice","target":"check","kind":"HTTP","label":"GET kontroll, POST med CAS","conditional":true,
+          "explanation":"Admins val skickar referens, projektrevision och previewToken. Behörighet, aktuell källa, native-v2-material och v37-readiness kontrolleras på servern.",
+          "evidence":[{"path":"apps/studio/client/admin/components/studio/standard-appearance.tsx","match":"method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reference:preview?.reference,expectedRevision:preview?.expectedRevision,previewToken:preview?.previewToken}),"},{"path":"apps/studio/lib/standard-appearance.mjs","symbol":"readStandardAppearance","match":"assertPublishedRoomGameConfig(config,{version,pack:source,room:sourceRoom});"}]},
+        {"id":"check-pointer","source":"check","target":"pointer","kind":"Anrop","label":"Endast godkänt serverval","conditional":true,
+          "explanation":"Källan läses igen under scope- och bolagslås före CAS. Vanlig projekt-PUT får inte ändra referensen. Ingen package/config eller mediabyte skrivs av standardvalet.",
+          "evidence":[{"path":"apps/studio/lib/standard-appearance.mjs","match":"const saved=await repository.saveStandardAppearance(reference,{expectedRevision:body.expectedRevision,actor:context.actor.user});"},{"path":"packages/studio-registry/server/repository.mjs","match":"fail('studio_standard_appearance_action_required');"}]},
+        {"id":"pointer-new-game","source":"pointer","target":"new-game","kind":"Anrop","label":"Frys samma publicerade innehåll","conditional":true,
+          "explanation":"Nytt blackjackspel återanvänder källans frysta presentation och kontrollerar aktuella medieposter och källa igen före skrivning. Ändrad, arkiverad eller saknad källa ger konflikt utan automatisk kopia.",
+          "evidence":[{"path":"apps/studio/lib/rooms/presentation-room-api.mjs","match":"const standard=await readStandardAppearance({repository,client,scope,reference:prepared.standardAppearance,project:saved.project});"}]}
+      ],
+      "defaultEdge":"choice-check"
+    },
+    {
+      "id":"material-replacement", "category":"code", "title":"Byt material före separat pensionering",
+      "note":"Byte av aktiva val lämnar källan kvar. Papperskorgen har en separat kontroll av verkliga aktiva och återupptagbara pins.",
+      "nodes":[
+        {"id":"ui","label":"Kontrollera byte och genomför","place":"layer-asset-manager","col":0,"row":0},
+        {"id":"api","label":"Behörighet, readiness och CAS","place":"studio-admin-api / resource-lifecycle-api","col":1,"row":0},
+        {"id":"plan","label":"Planera berörda konsumenter","place":"materialTrashPlan","col":2,"row":0},
+        {"id":"replace","label":"Byt kompatibla tillåtna val","place":"material-replacement","col":1,"row":1},
+        {"id":"publish","label":"Publicera nya paketrevisioner","place":"operators.publishPackage","col":2,"row":1}
+      ],
+      "edges":[
+        {"id":"ui-api","source":"ui","target":"api","kind":"HTTP","label":"material-replace-check / material-replace","conditional":true,
+          "explanation":"Materialvyn skiljer byte från papperskorg. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
+          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const action=chosen?'material-replace':'material-trash';"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
+        {"id":"api-plan","source":"api","target":"plan","kind":"Anrop","label":"Färsk konsumentplan","conditional":true,
+          "explanation":"Handlern anropar samma konsumentplan med explicit replacementId för kontroll och genomförande.",
+          "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,expectedRevision:body.expectedRevision,now});"}]},
+        {"id":"plan-replace","source":"plan","target":"replace","kind":"Anrop","label":"Lane, fryst presentation och rumsval","conditional":true,
+          "explanation":"Ersättaren måste passa rollen och befintlig bordskalibrering. Layer-default och tillåtna val samt bolagets roomOverrides uppdateras tillsammans.",
+          "evidence":[{"path":"apps/studio/lib/material-trash.mjs","match":"const replaced=replacePresentationMaterial(presentation,asset,replacement);"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceLaneMaterial","match":"layer.default=replacement.id;"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceMaterialBranding","match":"for(const override of Object.values(next.roomOverrides??{}))if(override[source.role]===source.id)override[source.role]=replacement.id;"}]},
+        {"id":"replace-publish","source":"replace","target":"publish","kind":"Anrop","label":"Ny revision inom samma transaktion","conditional":true,
+          "explanation":"Endast planerade bolag får nya paket. Den gamla källan och frysta konfigurationer finns kvar för äldre pins tills separat pensionering tillåts.",
+          "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"for(const change of plan.changes)await operators.publishPackage({...change,actor:context.actor.user,audit:operatorAuditContext(context.actor)});"}]}
+      ],
+      "defaultEdge":"ui-api"
+    },
+    {
       "id": "version-readers", "category": "code", "title": "Versioner: följ konsumentens läsning",
       "note": "Statiska läsarvägar i aktuell kod. Paketrevision, schema/kapabilitet, mediehash och identitet är olika värden. Faktisk vald revision och deploystatus kräver daterat underlag.",
       "nodes": [

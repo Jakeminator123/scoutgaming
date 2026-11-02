@@ -31,11 +31,11 @@ export const materialHref = (filter, extra={}) => sceneHref({tab:'material', fil
 export const adminCompanyListTabs = [{id:'bolag',label:'Bolag'},{id:'spelbord',label:'Alla spelbord'},{id:'papperskorg',label:'Papperskorg'}];
 // Spelbord first (the default tab). Spelare och ekonomi and Integration return when step F gives data per company.
 export const adminCompanyTabs = [
-  {id:'spelbord',label:'Spelbord'},{id:'tilldelning',label:'Tilldelning'},{id:'team',label:'Team'},{id:'installningar',label:'Inställningar'},
+  {id:'utseende',label:'Spelets utseende'},{id:'spelbord',label:'Spel'},{id:'team',label:'Team'},{id:'installningar',label:'Inställningar'},
 ];
 // Retired tab ids land on the nearest tab, so old bookmarks keep working: start addresses moved to Spelbord,
 // the journal to Inställningar.
-export const adminTabAliases = {company:{spelare:'spelbord',integration:'spelbord',journal:'installningar'}};
+export const adminTabAliases = {company:{tilldelning:'installningar',spelare:'spelbord',integration:'spelbord',journal:'installningar'}};
 export const adminRoomTabs = [
   {id:'utseende',label:'Utseende'},{id:'dealer',label:'Dealer'},{id:'spel',label:'Spelinställningar'},
   {id:'tillganglighet',label:'Tillgänglighet'},{id:'bolagets-val',label:'Bolagets val'},{id:'historik',label:'Historik'},

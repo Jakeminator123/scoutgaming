@@ -12,6 +12,7 @@ const packageRevision = value => Number.isSafeInteger(value) && value > 0;
 const roomName = (value, maximum = 100) => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= maximum && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 const reasons = new Set(['studio_presentation_runtime_update_required', 'presentation_lane_incompatible', 'presentation_package_conflict', 'presentation_package_too_large', 'presentation_room_environment_required']);
 const conflictMessages = Object.freeze({
+  standard_appearance_unavailable:'Standardutseendet saknas eller är ändrat. Välj ett aktuellt publicerat standardutseende under Bolag.',
   presentation_shared_dealer_conflict: 'En dealer har olika sparade definitioner i paketets presentationer, till exempel klipp eller automatik. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
   presentation_shared_layer_conflict: 'Ett bord eller en bakgrund skiljer sig från paketets frysta definition. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
   presentation_legacy_package_conflict: 'Paketets äldre format kan inte uppdateras en presentation i taget. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
@@ -68,7 +69,13 @@ function preflight(value, context, game) {
       playUrl: presentationRoomPlayUrl(room.playUrl, { operatorSlug: context.operator.slug, roomId: room.id }) });
   });
   if (rooms.length && !packageRevision(value.packageRevision)) invalid();
+  let standardAppearance;
+  if(Object.hasOwn(value,'standardAppearance')) {
+    try{standardAppearance=validateStandardAppearance(value.standardAppearance);}catch{invalid();}
+    if(standardAppearance.presentationLaneId!==value.presentationLaneId||game!=='blackjack')invalid();
+  }
   return Object.freeze({ ok: true, operator: Object.freeze({ id: value.operator.id, slug: value.operator.slug, name: value.operator.name }),
+    ...(standardAppearance?{standardAppearance:Object.freeze(standardAppearance)}:{}),
     presentationLaneId: value.presentationLaneId, projectRevision: value.projectRevision, administrationRevision: value.administrationRevision,
     packageRevision: value.packageRevision, ready: value.ready, reason: value.reason, conflictCode, capabilities,
     environment: environment && Object.freeze({ ...environment }), rooms: Object.freeze(rooms) });
@@ -233,3 +240,4 @@ export function createPresentationRoomController({ client = createPresentationRo
     },
   });
 }
+import {validateStandardAppearance} from '../../../../packages/presentation/contracts/standard-appearance.mjs';

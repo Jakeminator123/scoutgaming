@@ -23,8 +23,9 @@ type CategoryRoomCapability = Omit<RouletteRoomCapability, 'schemaVersion'> & {
 export type PresentationRoomCapability = LegacyPresentationRoomCapability | RouletteRoomCapability | CategoryRoomCapability
   | (Omit<CategoryRoomCapability, 'schemaVersion'> & { schemaVersion: 15; rouletteIdle: 'explicit-game-idle-v1'; rouletteStart: 'explicit-game-start-v1' });
 export type PresentationRoomConflictCode = 'presentation_shared_dealer_conflict' | 'presentation_shared_layer_conflict'
-  | 'presentation_room_binding_conflict' | 'presentation_game_lane_conflict' | 'presentation_legacy_package_conflict' | 'presentation_room_environment_conflict';
+  | 'presentation_room_binding_conflict' | 'presentation_game_lane_conflict' | 'presentation_legacy_package_conflict' | 'presentation_room_environment_conflict' | 'standard_appearance_unavailable';
 export interface PresentationRoomPreflight {
+  standardAppearance?:import('../../../../packages/presentation/contracts/standard-appearance.mjs').StandardAppearance;
   ok: true; operator: PresentationRoomOperator; presentationLaneId: string;
   projectRevision: string; administrationRevision: string; packageRevision: number | null;
   ready: boolean; reason: null | 'studio_presentation_runtime_update_required' | 'presentation_lane_incompatible' | 'presentation_package_conflict' | 'presentation_package_too_large' | 'presentation_room_environment_required';

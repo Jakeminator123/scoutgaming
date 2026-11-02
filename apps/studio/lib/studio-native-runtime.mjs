@@ -36,7 +36,7 @@ import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/se
 import { createSharedTableProofReadout } from './shared-table-proof-readout.mjs';
 import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
 import { isStudioRepliesReadQuery } from './studio-replies-query.mjs';
-import { isCompanyTeamReadQuery, isPresentationRoomReadQuery } from './studio-admin-contract.mjs';
+import { isCompanyTeamReadQuery, isPresentationRoomReadQuery, isStandardAppearanceReadQuery } from './studio-admin-contract.mjs';
 import { createOperatorPackageApi } from './operator-package-api.mjs';
 import { createOperatorMaterialStore } from './operator-material-store.mjs';
 import { createDesignCatalogReader } from './design-preview-catalog.mjs';
@@ -47,6 +47,7 @@ import { createPermanentDeletionApi } from './permanent-deletion-api.mjs';
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {materialTrashPlan} from './material-trash.mjs';
+import {createStandardAppearanceApi} from './standard-appearance.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -91,7 +92,7 @@ export function assertNativeStudioRequest(request, config) {
   request = normalizeNativeStudioRequest(request, config);
   const url = new URL(request.url);
   if (!config.allowedOrigins.includes(url.origin) || !config.publicHosts.includes(url.host)
-    || url.username || url.password || url.pathname.includes('%') || url.search && !isPresentationRoomReadQuery(request.method, url) && !isStudioRepliesReadQuery(request.method, url) && !isCompanyTeamReadQuery(request.method, url) || url.hash) denied();
+    || url.username || url.password || url.pathname.includes('%') || url.search && !isPresentationRoomReadQuery(request.method, url) && !isStandardAppearanceReadQuery(request.method,url) && !isStudioRepliesReadQuery(request.method, url) && !isCompanyTeamReadQuery(request.method, url) || url.hash) denied();
   for (const header of ['host','x-forwarded-host']) {
     const host = request.headers.get(header); if (host !== null && host !== url.host) denied();
   }
@@ -240,7 +241,7 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
       pool, boDb: store.boDb, gameDb: store.db, scope: config.scope, mail, publicOrigin: env.CROUPIER_PUBLIC_ORIGIN,
     });
     for (const [key, handler] of operatorAdmin.handlers) { if (handlers.has(key)) unavailable(); handlers.set(key, handler); }
-    for (const [key, handler] of [...createResourceLifecycleApi({ repository, scope: config.scope }).handlers, ...createPermanentDeletionApi({ repository, scope: config.scope }).handlers]) {
+    for (const [key, handler] of [...createStandardAppearanceApi({repository,scope:config.scope}).handlers,...createResourceLifecycleApi({ repository, scope: config.scope }).handlers, ...createPermanentDeletionApi({ repository, scope: config.scope }).handlers]) {
       if (handlers.has(key)) unavailable(); handlers.set(key, handler);
     }
     const drift = createMovingDriftAdminApi({pool,boDb:store.boDb,scope:config.scope,env});

@@ -5,12 +5,13 @@ import {presentationCapabilitiesForVersion} from '../../../../../packages/presen
 import {defaultLanguage,planEnvironment,quickCreateDefaults,roomName,runQuickCreate,stopView} from './room-quick-create.mjs';
 
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const standardReference={operatorId:'source',roomId:'source-room',packageRevision:1,configVersion:'room-config-'+uuid(80),presentationLaneId:'dragan-delad'};
 const keys = () => { let n = 0; return () => uuid(++n); };
 const lane = (id, dealerId, extra = {}) => { const row = defaultPresentationLane(dealerId); row.id = id; row.label = id; return {...row, ...extra}; };
 function workspace() {
   let project = addDealer(addDealer(addDealer(createEmptyProject(), 'paow', 'Paow'), 'dragan', 'Dragan'), 'astrid', 'Astrid');
   const shared = lane('dragan-delad', 'dragan'); shared.dealers = ['dragan', 'astrid']; shared.layers.dealer.allowed = ['dragan', 'astrid'];
-  project = {...project, revision:'p1', lanes:[lane('paow-bord', 'paow'), lane('dragan-gammal', 'dragan'), shared]};
+  project = {...project, standardAppearance:standardReference, revision:'p1', lanes:[lane('paow-bord', 'paow'), lane('dragan-gammal', 'dragan'), shared]};
   const room = (id, compositionId, extra = {}) => ({id, name:id, operatorId:'north', game:'blackjack', compositionId, laneId:'g', state:'live', published:true, playable:true,
     dealerIds:[], dealers:[], dealerSource:'published', playUrl:null, ...extra});
   const catalog = {source:'registered', readAt:'', administration:{revisions:{project:'p1', administration:'a1'},
@@ -20,33 +21,19 @@ function workspace() {
   return {catalog, project, inventory:{videos:[]}};
 }
 
-test('standardval per fält: senast använda dealer med hela klippbanken, annars PAOW, annars första kompletta', async () => {
-  const w = workspace(), base = {...w, operatorId:'north'};
-  const picked = quickCreateDefaults({...base, isComplete:id => id === 'paow'});
-  assert.deepEqual(picked, {game:'blackjack', dealerId:'paow', laneId:'paow-bord', language:'en', limitPreset:'prive', name:'Paow Blackjack 2'});
-  // Senaste spelbordet hos bolaget har Paow; Dragan senast före det.
-  w.catalog.administration.rooms.push(w.catalog.administration.rooms.shift());
-  const last = quickCreateDefaults({...base, isComplete:() => true});
-  assert.equal(last.dealerId, 'dragan'); assert.equal(last.laneId, 'dragan-gammal', 'miljön bolaget senast använde med dealern');
-  assert.equal(last.name, 'Dragan Blackjack 2', 'N räknar bolagets öppna spelbord med samma dealer och hoppar över ett namn som finns');
-  assert.equal(quickCreateDefaults({...base, isComplete:id => id === 'paow'}).dealerId, 'paow', 'ofullständig senaste dealer ger PAOW');
-  const noPaow = {...w, project:{...w.project, dealers:w.project.dealers.filter(row => row.id !== 'paow')}};
-  noPaow.catalog = structuredClone(w.catalog); noPaow.catalog.administration.rooms = [];
-  const first = quickCreateDefaults({...noPaow, operatorId:'north', isComplete:id => id === 'astrid'});
-  assert.equal(first.dealerId, 'astrid'); assert.equal(first.laneId, '', 'ingen miljö har Astrid som standard: kedjan skapar en');
-  // Standardvalet kräver hela klippbanken: PAOW utan den förväljs inte, och utan komplett dealer förväljs ingen.
-  assert.equal(quickCreateDefaults({...base, isComplete:id => id === 'astrid'}).dealerId, 'astrid', 'ofullständig PAOW förväljs inte');
-  const none = quickCreateDefaults({...base, isComplete:() => false});
-  assert.deepEqual([none.dealerId, none.name], ['', ''], 'ingen komplett dealer: inget förval (dialogen visar QUICK_CREATE_NO_DEALER)');
-  assert.equal(roomName({catalog:w.catalog, operatorId:'north', dealerId:'paow', dealerLabel:'Paow', game:'roulette'}), 'Paow Roulette 1');
-  const read = [];
-  const gameClient = {read:async context => { read.push(context.roomId); return {published:{gameConfig:{language:'sv', limitPreset:'high'}}, draft:null}; }};
-  assert.equal(await defaultLanguage({catalog:w.catalog, operatorId:'north'}, {gameClient}), 'sv');
-  assert.deepEqual(read, ['Dragan Blackjack 1'], 'bolagets senaste publicerade blackjackbord');
-  assert.equal(await defaultLanguage({catalog:w.catalog, operatorId:'south-utan-bord'}, {gameClient}), 'en');
-  assert.equal(await defaultLanguage({catalog:w.catalog, operatorId:'north'}, {gameClient:{read:async () => { throw Error('nere'); }}}), 'en');
+test('one explicit standard replaces last-company and array-order defaults',async()=>{
+  const w=workspace();w.project.standardAppearance={...standardReference,presentationLaneId:'paow-bord'};
+  const base={...w,operatorId:'north'},picked=quickCreateDefaults(base);
+  assert.deepEqual(picked,{game:'blackjack',dealerId:'paow',laneId:'paow-bord',standardAppearance:w.project.standardAppearance,language:'en',limitPreset:'prive',name:'Paow Blackjack 2'});
+  w.catalog.administration.rooms.reverse();w.project.lanes.reverse();
+  assert.deepEqual(quickCreateDefaults(base),picked);
+  delete w.project.standardAppearance;
+  assert.equal(quickCreateDefaults(base).dealerId,'','no heuristic replacement without a standard');
+  assert.equal(roomName({catalog:w.catalog,operatorId:'north',dealerId:'paow',dealerLabel:'Paow',game:'roulette'}),'Paow Roulette 1');
+  const gameClient={read:async()=>({published:{gameConfig:{language:'sv'}},draft:null})};
+  assert.equal(await defaultLanguage({catalog:w.catalog,operatorId:'north'},{gameClient}),'sv');
+  assert.equal(await defaultLanguage({catalog:w.catalog,operatorId:'empty'},{gameClient}),'en');
 });
-
 test('miljösteget: fast används, olåst låses, delad kopieras, saknad skapas, flera bakgrunder utan standard stannar', () => {
   const w = workspace(), base = {catalog:w.catalog, project:w.project, newKey:keys()};
   assert.deepEqual(planEnvironment({...base, dealerId:'paow', laneId:'paow-bord'}), {action:'use', laneId:'paow-bord', project:null});
@@ -81,7 +68,7 @@ function server(w, overrides = {}) {
     'PUT /studio/api/project':body => { project = {...body.project, revision:'p2'}; return {project}; },
     'POST /studio/api/videos/measure-timing':body => ({media:{id:body.id, revision:'r2', mediaTiming:{ok:true}}}),
     'GET /api/admin/presentation-room':(_, url) => ({ok:true, operator:{id:'north', slug:'north', name:'North'}, presentationLaneId:url.searchParams.get('presentationLaneId'),
-      projectRevision:project.revision, administrationRevision:'a1', packageRevision:1, ready:true, reason:null, capabilities, rooms:[]}),
+      projectRevision:project.revision, administrationRevision:'a1', packageRevision:1, ready:true, reason:null, capabilities, rooms:[],...(url.searchParams.get('game')==='roulette'?{}:{standardAppearance:project.standardAppearance})}),
     'POST /api/admin/presentation-room':body => createdRoom(body),
     ...overrides,
   };
@@ -102,15 +89,15 @@ const refused = (status, code, extra = {}) => () => Response.json({error:code, c
 const posts = s => s.calls.map((call, index) => call === 'POST /api/admin/presentation-room' ? s.bodies[index] : null).filter(Boolean);
 const puts = s => s.calls.filter(call => call === 'PUT /studio/api/project').length;
 const operator = {id:'north', slug:'north', name:'North'};
-const choice = {game:'blackjack', dealerId:'dragan', laneId:'dragan-delad', language:'sv', limitPreset:'prive', name:'Dragan Blackjack 2'};
+const choice = {standardAppearance:standardReference,game:'blackjack', dealerId:'dragan', laneId:'dragan-delad', language:'sv', limitPreset:'prive', name:'Dragan Blackjack 2'};
 
-test('kedjan: lås miljön → mät omätta klipp → spelbord, tilldelning och spelinställningar i en POST', async () => {
+test('kedjan återanvänder publicerat standardutseende och klipp utan projektskrivning', async () => {
   const w = workspace();
   w.inventory.videos = [{id:'v1', label:'Giv 1', available:true, integrity:'verified', previewUrl:'', revision:'r1', sha256:'a'.repeat(64), contentType:'video/mp4', classification:{dealerId:'dragan', archived:false}}];
   const s = server(w), steps = [];
   const result = await runQuickCreate(choice, {operator, fetchImpl:s.fetchImpl, newKey:keys(), onStep:(id, status, text) => steps.push(`${id}:${status}`)});
   assert.equal(result.ok, true, result.text); assert.equal(result.playUrl, `/play/blackjack?operator=north&table=${ROOM}`);
-  assert.deepEqual(s.calls, ['GET /admin/_data/catalog', 'GET /studio/api/project', 'GET /studio/api/videos', 'PUT /studio/api/project', 'POST /studio/api/videos/measure-timing',
+  assert.deepEqual(s.calls, ['GET /admin/_data/catalog', 'GET /studio/api/project', 'GET /studio/api/videos',
     'GET /api/admin/presentation-room', 'POST /api/admin/presentation-room']);
   assert.deepEqual(posts(s)[0].gameConfig, {language:'sv', limitPreset:'prive'}, 'spelinställningarna i samma begäran');
   assert.deepEqual(steps.filter(row => row.endsWith(':done')), ['miljo:done', 'matning:done', 'spelbord:done']);
@@ -129,7 +116,7 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   const reasonless = server(w, {'POST /api/admin/presentation-room':refused(422, 'studio_room_game_material_unavailable')});
   assert.equal((await runQuickCreate(choice, {operator, fetchImpl:reasonless.fetchImpl, newKey:keys()})).href, '/admin/dealers/dragan?flik=klipp');
   const shared = server(w, {'GET /api/admin/presentation-room':(_, url) => ({ok:true, operator:{id:'north', slug:'north', name:'North'}, presentationLaneId:url.searchParams.get('presentationLaneId'),
-    projectRevision:'p2', administrationRevision:'a1', packageRevision:1, ready:false, reason:'presentation_package_conflict', conflictCode:'presentation_shared_dealer_conflict', capabilities, rooms:[]})});
+    projectRevision:'p2', administrationRevision:'a1', packageRevision:1, ready:false, reason:'presentation_package_conflict', conflictCode:'presentation_shared_dealer_conflict', capabilities, rooms:[],standardAppearance:standardReference})});
   const conflict = await runQuickCreate(choice, {operator, fetchImpl:shared.fetchImpl, newKey:keys()});
   assert.deepEqual([conflict.step, conflict.href, conflict.label], ['spelbord', '/admin/companies/north?flik=tilldelning', 'Öppna tilldelningen']);
   let lost = true;
@@ -137,11 +124,14 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   const memo = {}, newKey = keys();
   const first = await runQuickCreate(choice, {operator, fetchImpl:flaky.fetchImpl, memo, newKey});
   assert.deepEqual([first.step, first.action, first.label, memo.uncertain], ['spelbord', 'retry', 'Försök igen', true]);
+  w.project.standardAppearance={...standardReference,configVersion:'room-config-'+uuid(82)};
   const again = await runQuickCreate(choice, {operator, fetchImpl:flaky.fetchImpl, memo, newKey});
   assert.equal(again.ok, true, again.text);
   const [a, b] = posts(flaky);
   assert.equal(a.idempotencyKey, b.idempotencyKey, 'samma idempotensnyckel'); assert.deepEqual(a.gameConfig, b.gameConfig, 'samma spelinställningar');
-  assert.equal(puts(flaky), 1, 'den låsta miljön används igen, inget nytt sparas');
+  assert.deepEqual(a,b,'lost response replays the original request even after the standard changes');
+  assert.equal(flaky.calls.filter(call=>call==='GET /api/admin/presentation-room').length,1,'an existing game can be recovered without preparing a new default');
+  assert.equal(puts(flaky), 0, 'standarden används igen, inget nytt sparas');
   assert.deepEqual(stopView('native_material_measurement_missing', {dealerId:'paow'}), {text:'Klippen saknar aktuell tidsmätning.', href:'/admin/dealers/paow?flik=klipp', label:'Mät omätta klipp'});
   // Spärrarna har sin text i blocker-view.mjs; miljön öppnas under Miljöer.
   assert.deepEqual(stopView('presentation_lane_incompatible', {laneId:'dragan-delad'}), {text:'Miljön saknar en spelbar dealer eller bakgrund.', href:'/admin/scenes?tab=miljoer&composition=dragan-delad', label:'Öppna miljön'});
@@ -156,40 +146,32 @@ test('efter ett stopp (material eller konflikt, även efter Läs in igen) använ
     ? Response.json({error:'studio_room_game_material_unavailable', code:'studio_room_game_material_unavailable', materialReason:'native_material_speech_slot_missing'}, {status:422}) : createdRoom(body)});
   const memo = {}, newKey = keys();
   const first = await runQuickCreate({...choice, language:'en'}, {operator, fetchImpl:s.fetchImpl, memo, newKey});
-  assert.equal(first.step, 'spelbord'); assert.ok(memo.laneId?.startsWith('dragan-delad-'), 'miljön kopierades'); assert.equal(memo.uncertain, false);
+  assert.equal(first.step, 'spelbord'); assert.equal(memo.laneId,'dragan-delad','standardens identitet behålls'); assert.equal(memo.uncertain, false);
   // Dialogen behåller minnet när språket ändras (change) och vid Läs in igen.
   const second = await runQuickCreate({...choice, language:'sv'}, {operator, fetchImpl:s.fetchImpl, memo, newKey});
   assert.equal(second.ok, true, second.text);
-  assert.equal(puts(s), 1, 'en kopia, inte två');
+  assert.equal(puts(s), 0, 'standarden kopieras inte');
   const [a, b] = posts(s);
   assert.equal(a.presentationLaneId, b.presentationLaneId, 'samma miljö'); assert.notEqual(a.idempotencyKey, b.idempotencyKey, 'bekräftat nej: ny nyckel');
   assert.equal(s.calls.filter(call => call === 'POST /studio/api/videos/measure-timing').length, 0);
   const busy = server(w, {'POST /api/admin/presentation-room':() => new Response('{}', {status:409})});
-  const conflictMemo = {};
-  const stale = await runQuickCreate(choice, {operator, fetchImpl:busy.fetchImpl, memo:conflictMemo, newKey:keys()});
+  const conflictMemo = {}, conflictKeys=keys();
+  const stale = await runQuickCreate(choice, {operator, fetchImpl:busy.fetchImpl, memo:conflictMemo, newKey:conflictKeys});
   assert.deepEqual([stale.step, stale.action], ['spelbord', 'reload']);
-  await runQuickCreate(choice, {operator, fetchImpl:busy.fetchImpl, memo:conflictMemo, newKey:keys()});
-  assert.equal(puts(busy), 1, 'Läs in igen och nytt försök: samma kopia');
+  await runQuickCreate(choice, {operator, fetchImpl:busy.fetchImpl, memo:conflictMemo, newKey:conflictKeys});
+  assert.equal(puts(busy), 0, 'Läs in igen och nytt försök: samma kopia');
   const [c, d] = posts(busy); assert.equal(c.presentationLaneId, d.presentationLaneId);
   assert.notEqual(c.idempotencyKey, d.idempotencyKey, 'en bekräftad konflikt skapade inget: ny nyckel, även med samma val');
 });
 
-test('en publicerad miljö med annan bakgrund kopieras en gång; ett klipp som inte kan mätas stoppar före spelbordet', async () => {
-  const w = workspace();
-  let conflicts = 0;
-  const s = server(w, {'GET /api/admin/presentation-room':(_, url) => {
-    const laneId = url.searchParams.get('presentationLaneId'), conflict = laneId === 'dragan-gammal';
-    if (conflict) conflicts++;
-    return {ok:true, operator:{id:'north', slug:'north', name:'North'}, presentationLaneId:laneId, projectRevision:'p2', administrationRevision:'a1', packageRevision:1,
-      ready:!conflict, reason:conflict ? 'presentation_package_conflict' : null, conflictCode:conflict ? 'presentation_room_environment_conflict' : null, capabilities, rooms:[]};
-  }});
-  const result = await runQuickCreate({...choice, laneId:'dragan-gammal'}, {operator, fetchImpl:s.fetchImpl, newKey:keys()});
-  assert.equal(result.ok, true, result.text); assert.equal(conflicts, 1);
-  const [post] = posts(s);
-  assert.ok(post.presentationLaneId.startsWith('dragan-gammal-'), 'spelbordet får kopian'); assert.equal(puts(s), 1, 'den fasta miljön används, och vid konflikten kopieras den');
-  w.inventory.videos = [{id:'v1', label:'Giv 1', available:true, integrity:'verified', previewUrl:'', revision:'r1', sha256:'a'.repeat(64), contentType:'video/mp4', classification:{dealerId:'dragan', archived:false}}];
-  const broken = server(w, {'POST /studio/api/videos/measure-timing':() => Response.json({error:'Mätningen misslyckades.'}, {status:422})});
-  const stopped = await runQuickCreate(choice, {operator, fetchImpl:broken.fetchImpl, newKey:keys()});
-  assert.deepEqual([stopped.ok, stopped.step, stopped.href], [false, 'matning', '/admin/dealers/dragan?flik=klipp']); assert.match(stopped.text, /Giv 1/);
-  assert.equal(posts(broken).length, 0, 'inget spelbord skapas när mätningen stannar');
+test('an unavailable or changed standard stops without copying or measuring any material',async()=>{
+  const w=workspace(),missing=server(w);
+  assert.equal((await runQuickCreate({...choice,standardAppearance:undefined},{operator,fetchImpl:missing.fetchImpl})).ok,false);
+  assert.equal(missing.calls.length,0);
+  const conflict=server(w,{'GET /api/admin/presentation-room':(_,url)=>({ok:true,operator,presentationLaneId:url.searchParams.get('presentationLaneId'),projectRevision:'p1',administrationRevision:'a1',packageRevision:1,ready:false,reason:'presentation_package_conflict',conflictCode:'presentation_room_environment_conflict',capabilities,rooms:[],standardAppearance:standardReference})});
+  const result=await runQuickCreate(choice,{operator,fetchImpl:conflict.fetchImpl,newKey:keys()});
+  assert.equal(result.ok,false);assert.equal(puts(conflict),0);assert.equal(posts(conflict).length,0);
+  const changed=workspace();changed.project.standardAppearance={...standardReference,configVersion:'room-config-'+uuid(81)};
+  const stale=server(changed);assert.equal((await runQuickCreate(choice,{operator,fetchImpl:stale.fetchImpl})).action,'reload');
+  assert.equal(puts(stale),0);assert.equal(posts(stale).length,0);
 });

@@ -192,6 +192,7 @@ function fixture({ config = env, fetcher = async () => Response.json(capability)
     marker: 'original',
     async saveDocument(...args) { assert.equal(this, repository); writes.push(['saveDocument', ...args]); return 'document-result'; },
     async saveLayerAssetDeletion(...args) { assert.equal(this,repository);writes.push(['saveLayerAssetDeletion',...args]);return 'layer-result'; },
+    async saveStandardAppearance(...args){assert.equal(this,repository);writes.push(['saveStandardAppearance',...args]);return 'standard-result';},
     async registerMedia(...args) { assert.equal(this, repository); writes.push(['registerMedia', ...args]); return 'register-result'; },
     async saveMediaTiming(...args) { assert.equal(this, repository); writes.push(['saveMediaTiming',...args]); return 'timing-result'; },
     async getMedia(id) { assert.equal(this,repository); return structuredClone(media.get(id)??null); },
@@ -213,6 +214,18 @@ const writesForNewFeatures = [
   repo => repo.classifyMedia('id', { metadata: { dealerId: 'nora' } }),
   repo => repo.classifyMedia('id', { metadata: { dealerId: 'astrid', compositing: { mode: 'green-screen' } } }),
 ];
+
+test('the standard pointer requires v37 before a project or dedicated writer can persist it',async()=>{
+  for(const version of [36,37])for(const writer of ['project','standard']){
+    const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
+    const work=()=>writer==='project'?f.wrapped.saveDocument('project',{value:{standardAppearance:{}}}):f.wrapped.saveStandardAppearance({});
+    if(version===36)await assert.rejects(work,blocked);else await work();
+    assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'37');assert.equal(f.writes.length,version===37?1:0);
+  }
+  const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(36))});
+  await f.wrapped.withMutationContext(async()=>{await assert.rejects(f.wrapped.saveStandardAppearance({}),blocked);},{kind:'project',value:{layerAssetDeletions:[]}});
+  assert.equal(f.writes.length,0,'a v36 transaction cannot gain the new field while holding SQL locks');
+});
 
 test('permanent layer metadata requires v36 before the first pending marker, including empty fields and lifecycle saves',async()=>{
  for(const value of [{layerAssetDeletions:[]},{layerAssetDeletions:[{state:'pending'}]},{layerAssetDeletions:[{state:'deleted'}]}]){

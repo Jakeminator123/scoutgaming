@@ -1,9 +1,10 @@
 import {NATIVE_FILMED_PLANNING_MUTATION} from './presentation-runtime-readiness.mjs';
+import {STANDARD_APPEARANCE_MUTATION} from './standard-appearance.mjs';
 import {ROOM_RELEASE_ACTION,roomReleaseErrorBody} from './rooms/room-release.mjs';
 import {AI_ADOPT_ACTION} from './ai-material-adoption.mjs';
 import {presentationRoomMutationOptions} from './rooms/presentation-room-api.mjs';
 import {isRoomGameMaterialReason} from './rooms/room-game-config-api.mjs';
-import { STUDIO_ADMIN_ENDPOINTS, studioAdminEndpoint, isPresentationRoomReadQuery } from './studio-admin-contract.mjs';
+import { STUDIO_ADMIN_ENDPOINTS, studioAdminEndpoint, isPresentationRoomReadQuery, isStandardAppearanceReadQuery } from './studio-admin-contract.mjs';
 import { normalizeStudioRole, studioRoleMeetsMinimum } from './studio-access-policy.mjs';
 import { validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
@@ -92,7 +93,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       const url = new URL(request.url);
       if (!hosts.has(url.host) || !origins.has(url.origin) || url.username || url.password) throw failure(403);
       for (const header of ['host', 'x-forwarded-host']) { const value = request.headers.get(header); if (value !== null && value !== url.host) throw failure(403); }
-      if (url.pathname.includes('%') || url.pathname.includes('\\') || url.search && !isPresentationRoomReadQuery(request.method, url) || url.hash) throw failure(404);
+      if (url.pathname.includes('%') || url.pathname.includes('\\') || url.search && !isPresentationRoomReadQuery(request.method, url)&&!isStandardAppearanceReadQuery(request.method,url) || url.hash) throw failure(404);
       if (!url.pathname.startsWith(`${apiBase}/`)) throw failure(404);
       const canonicalPath = `/studio/api/admin${url.pathname.slice(apiBase.length)}`;
       const matches = STUDIO_ADMIN_ENDPOINTS.filter(endpoint => endpoint.path === canonicalPath);
@@ -161,7 +162,9 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       };
       // Render revalidates inside its own product transaction. Local mutations
       // hold that same product lock while validating current identity and writing.
-      const presentationOptions = ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)
+      const presentationOptions = endpoint.action==='standard-appearance'
+        ? {presentationDocuments:['project'],presentationMutation:STANDARD_APPEARANCE_MUTATION}
+        : ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)
         ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:endpoint.action.startsWith('material-replace')?true:body.archived,...(endpoint.action.startsWith('material-replace')?{replacementId:body.replacementId}:{}),expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
         // Radera permanent: both documents, and for a room its company's frozen package (the new version keeps it).
         : ['resource-delete-check','resource-delete'].includes(endpoint.action)

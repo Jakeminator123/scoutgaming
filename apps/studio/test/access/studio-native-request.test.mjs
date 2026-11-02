@@ -16,6 +16,16 @@ const environment={
   CROUPIER_GAME_DATABASE_URL:fixtureDatabaseUrl('postgres://fixture.neon.tech/fixture?sslmode=require', 'fixture')};
 // Configuration is always unified (one public origin); a panel Lab alias is ignored.
 const unifiedConfig=()=>nativeStudioAdminConfiguration(environment);
+test('standard appearance read crosses both native request guards only with its exact scoped query',()=>{
+  const config=unifiedConfig(),path=publicOrigin+'/studio/api/admin/standard-appearance';
+  const request=new Request(path+'?operatorId=north&roomId=room-source');
+  assert.equal(normalizeNativeStudioRequest(request,config).url,request.url);
+  assert.doesNotThrow(()=>assertNativeStudioRequest(request,config));
+  for(const query of ['operatorId=north','operatorId=north&roomId=a&roomId=b','operatorId=north&roomId=a&extra=x']) {
+    const invalid=new Request(path+'?'+query);
+    assert.throws(()=>normalizeNativeStudioRequest(invalid,config));assert.throws(()=>assertNativeStudioRequest(invalid,config));
+  }
+});
 // The retired two-origin shape (public frontend rewrite to a separate Lab origin) can no
 // longer come from configuration; normalizeNativeStudioRequest still reconciles it, so the
 // tests below build it explicitly until that branch is removed.
