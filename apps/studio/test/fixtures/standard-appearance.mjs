@@ -50,7 +50,7 @@ export async function fixture(t,role='background',{neighbour=false,uncalibrated=
  const store=await createOperatorStore({sql:pool,scope});
  for(const operatorId of ['target','source'])await store.createOperator({actor:'fixture',operatorId,slug:operatorId,name:operatorId});
  const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
-  fetchImpl:async(_url,init)=>Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER])>(runtimeVersion??38)?Response.json({}, {status:406}):Response.json(presentationCapabilitiesForVersion(Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
+  fetchImpl:async(_url,init)=>Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER])>(runtimeVersion??39)?Response.json({}, {status:406}):Response.json(presentationCapabilitiesForVersion(Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
  const videoRegistry={loadCaptured:async snapshot=>({videos:snapshot.mediaRows.map(row=>({...row,dealer:row.classification.dealerId,bytes:row.size,available:true,integrity:'verified'})),families:[],summary:{readable:true,snapshotReadable:true}}),verifyCapturedMedia:async()=>{}};
  const {rooms}=createNativeRoomApis({repository,scope,videoRegistry});
  let actor={user:'fixture',role:'admin',scope};

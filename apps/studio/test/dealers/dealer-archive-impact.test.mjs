@@ -101,9 +101,9 @@ test('ordinary dealer archive and restore preserve another room imported bank wi
     body:{dealerId:'paow',archived:true,expectedRevision:f.project.revision,impactToken:plan.impact.token}});
   const after=f.pool.snapshot(),pack=await f.pack('north'),project=await f.repository.readDocument('project');
   assert.deepEqual(pack.tables,['dragan-table']);assert.deepEqual(Object.keys(pack.branding.roomGameConfigVersions),['dragan-table']);
-  assert.deepEqual(after.roomConfigs[0].body,old);assert.equal(after.roomConfigs.length,2);
+  assert.deepEqual(after.roomConfigs[0].body,old);assert.equal(after.roomConfigs.length,1);
   const next=after.roomConfigs.find(row=>row.version===pack.branding.roomGameConfigVersions['dragan-table']).body;
-  assert.notEqual(next.configVersion,old.configVersion);assert.equal(next.packageRevision,pack.revision);assert.deepEqual(next.material,old.material);
+  assert.equal(next.configVersion,old.configVersion);assert.equal(next.packageRevision,old.packageRevision);assert.deepEqual(next.material,old.material);
   assert.ok(project.value.dealerTrash.some(entry=>entry.dealer.id==='paow'));
   assert.ok([...after.media.values()].filter(row=>row.record.classification.dealerId==='paow').every(row=>row.record.classification.archived===true));
   await changeDealerLifecycle({repository:f.repository,mutationTransaction:work=>work(),stillAuthorized:async()=>'Admin',
@@ -144,6 +144,7 @@ test('archive removes only wholly assigned legacy tiers from modern or empty roo
     const pool=combinedPool(scope),repository=createStudioRepository({pool,scope});
     const cloud=cloudPresentationFixture({lanes:[lane('astrid'),lane('linnea')]});
     const project=await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
+    for(const {revision,...record} of cloud.mediaRows)pool.setMedia(record,revision);
     const original={rooms,tiers,gameLanes:[adapter('linnea')],gameLane:'room-lane-linnea',
       pitboss:{payout10x:true,streak5:false,randomWalkMin:30},tournaments:[],voiceReview:{astrid:{}}};
     validateStudioGameAdministration(original);

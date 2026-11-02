@@ -6,6 +6,8 @@ import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../../presentat
 import { normalizeRecordedSpeech, recordedSpeechIdentity } from '../../presentation/contracts/recorded-speech.mjs';
 import {assertLayerAssetsAvailable,lockLayerAssets,lockLayerAssetWriter} from './layer-asset-lifecycle.mjs';
 import {runtimeCatalogBindings} from './runtime-object-contract.mjs';
+import {readReachablePackageReferences} from './reachable-package-references.mjs';
+import {assertPresentationAvailable} from './presentation-availability.mjs';
 
 function requiredAdapter(name, value, functions) {
   if (!value || functions.some(key => typeof value[key] !== 'function')) {
@@ -140,7 +142,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
   }
   async function insertDocument(kind, { value, revision, actor, updatedAt }, action = 'initialize_document') {
     if(kind==='project'&&value.layerAssetDeletions?.length)fail('studio_layer_asset_lifecycle_required');
-    await assertLayerAssetsAvailable(layerQuery,scope,value);
+    const {dealerTrash,layerAssetTrash,...active}=value;
+    await assertPresentationAvailable(layerQuery,scope,{document:active},{allowMissingMedia:action==='initialize_document'});
     const row = (await query(`/* studio:insert-document */ INSERT INTO croupier_studio.documents
       (environment_id,workspace_id,kind,revision,value,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,COALESCE($6::timestamptz,now()))
       ON CONFLICT (environment_id,workspace_id,kind) DO NOTHING RETURNING kind,revision,value,updated_at`,
@@ -291,6 +294,11 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     // Server-only lifecycle entry point. HTTP project PUT cannot mint this authority.
     saveDealerLifecycle(value, {expectedRevision,actor} = {}) {
       return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority});
+    },
+    // The planned retirement alone can move a standard-room pointer to the
+    // exact package/config it just published in this same transaction.
+    saveDealerRetirement(value, {expectedRevision,actor} = {}) {
+      return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority,standardAppearanceAuthority});
     },
     async saveStandardAppearance(reference,{expectedRevision,actor}={}) {
       const previous=await api.readDocument('project');
@@ -530,8 +538,20 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           FROM croupier_studio.documents WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
           AND (jsonb_path_exists(value,'$.** ? (@ == $id)',jsonb_build_object('id',$3::text)) OR position($4::text in value::text)>0)
           LIMIT 101`, [record.id,record.pathname])).rows;
-        const packages = (await query(`/* studio:media-all-packages */ SELECT operator_id,package_revision,lanes,branding
-          FROM croupier_studio.operator_packages WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL LIMIT 1001`)).rows;
+        // Bytes can be shared across workspaces. Enumerate scopes, then perform
+        // the same explicitly scoped reachability proof in each one. An old,
+        // unbound revision cannot acquire deletion authority merely by existing.
+        const scopes=(await query(`/* studio:media-package-scopes */ SELECT DISTINCT environment_id,workspace_id
+          FROM (SELECT environment_id,workspace_id FROM croupier_studio.operator_packages
+            UNION SELECT environment_id,workspace_id FROM croupier_studio.operator_branding_drafts) scopes
+          WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL LIMIT 101`)).rows;
+        if(scopes.length>100)fail('studio_media_delete_coverage_incomplete',503);
+        const packages=[];
+        for(const row of scopes){
+          const found=await readReachablePackageReferences((sql,values)=>context.getStore().client.query(sql,values),
+            {environment:row.environment_id,workspaceId:row.workspace_id});
+          packages.push(...found.packages);
+        }
         // Match complete IDs/pathnames, not dealer names, file labels, hashes
         // alone or prose. Terminal Forge inputs are provenance, not owners;
         // an unknown status remains nonterminal. Saved reply/package outputs
@@ -595,7 +615,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           EXISTS(SELECT 1 FROM croupier_studio.speech_requests WHERE environment_id=$1 AND capability='fullfile'
             AND state NOT IN ('completed','failed')) AS unresolved_fullfile
           WHERE $2::text IS NOT NULL`)).rows[0];
-        if(documents.length>100 || packages.length>1000 || references.length>100
+        if(documents.length>100 || packages.length>10000 || references.length>100
           || !speech || ['open_session','live_lease','unresolved_fullfile'].some(key=>typeof speech[key]!=='boolean'))fail('studio_media_delete_coverage_incomplete',503);
         return {documents,packages,references,aliases:await mediaAliases(record),
           coverage:{complete:!Object.values(speech).some(Boolean),boundary:'persisted-exact-media-references',
@@ -613,10 +633,12 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           FROM croupier_studio.operator_materials WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
           AND (material_id=$3::text OR jsonb_path_exists(asset::jsonb,'$.** ? (@ == $id || @ == $pathname)',jsonb_build_object('id',$3::text,'pathname',$4::text)))
           LIMIT 101`,[asset.id,asset.pathname])).rows:[];
-        // Every draft revision can be restored; compressed presentations must
-        // be decoded by the caller just like immutable package revisions.
-        const drafts=(await query(`/* studio:layer-draft-owners */ SELECT environment_id,workspace_id,operator_id,draft_revision,branding
-          FROM croupier_studio.operator_branding_drafts WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL LIMIT 1001`)).rows;
+        // Historical drafts are revalidated before restore/publication. Only
+        // today's head remains an owner (its explicit sources are in packages).
+        const drafts=(await query(`/* studio:layer-draft-owners */ SELECT DISTINCT ON (environment_id,workspace_id,operator_id)
+          environment_id,workspace_id,operator_id,draft_revision,branding FROM croupier_studio.operator_branding_drafts
+          WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
+          ORDER BY environment_id,workspace_id,operator_id,draft_revision DESC LIMIT 1001`)).rows;
         const jobs=(await query(`/* studio:layer-forge-output-owners */ SELECT environment_id,workspace_id,job_id,status,updated_at_ms
           FROM croupier_studio.forge_jobs WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL
           AND (status NOT IN ('succeeded','failed','cancelled') OR updated_at_ms>$3::bigint) LIMIT 1001`,[now-15*60*1000])).rows;
@@ -651,11 +673,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     },
     listLifecyclePackages() {
       return operation(() => null, async () => {
-        const rows = (await query(`/* studio:lifecycle-packages */ SELECT operator_id,package_revision,lanes,branding
-          FROM croupier_studio.operator_packages WHERE environment_id=$1 AND workspace_id=$2
-          ORDER BY operator_id,package_revision LIMIT 1001`)).rows;
-        if (rows.length > 1000) fail('studio_media_delete_coverage_incomplete',503);
-        return rows;
+        const found=await readReachablePackageReferences(layerQuery,scope);
+        return found.packages;
       }, true);
     },
     findMediaReferences(id) {

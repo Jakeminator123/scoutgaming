@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
 const clone=value=>structuredClone(value);
 export function combinedPool(scope,{extendedPresentationReady=false}={}) {
-  let state = { documents: new Map(), media: new Map(), history: [], audits: [], operatorAudits: [], packages: [], roomConfigs: [], roomConfigHeads: [], operators: [
+  let state = { documents: new Map(), media: new Map(), history: [], audits: [], operatorAudits: [], packages: [], drafts: [], roomConfigs: [], roomConfigHeads: [], roomStates: [], operators: [
     { environment_id: scope.environment, workspace_id: scope.workspaceId, operator_id: 'north', slug: 'north', name: 'North', status: 'active', created_at_ms: 1 },
     { environment_id: scope.environment, workspace_id: scope.workspaceId, operator_id: 'other', slug: 'other', name: 'Other', status: 'active', created_at_ms: 1 },
   ] }, tail = Promise.resolve(), clientId = 0, tick = 0;
@@ -13,7 +13,7 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
   const pool = { trace, active: 0, setExtendedPresentationReady(value) { assert.equal(typeof value,'boolean'); extendedPresentationReady=value; }, setMedia(record, revision = 'media-1') { state.media.set(record.id, { environment_id: scope.environment, workspace_id: scope.workspaceId, id: record.id, revision, record: clone(record), updated_at: '2026-10-09T00:00:00.000Z' }); }, snapshot: () => clone(state), fail: marker => faults.add(marker), async connect() {
     const id = ++clientId; let working, unlock, readOnly = false;
     return { async query(sql, values = []) {
-      const marker = /\/\* (?:studio|operator-store|presentation-room):([a-z-]+) \*\//.exec(sql)?.[1] ?? sql.split(/\s/)[0];
+      const marker = /\/\* (?:studio|operator-store|presentation-room|standard-appearance):([a-z-]+) \*\//.exec(sql)?.[1] ?? sql.split(/\s/)[0];
       trace.push({ client: id, marker, values: clone(values) });
       if (faults.delete(marker)) throw Error('private forced failure');
       if (sql.startsWith('BEGIN')) { pool.active++; readOnly = sql.includes('READ ONLY'); working = readOnly ? clone(state) : undefined; return result([], 'BEGIN'); }
@@ -40,11 +40,26 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         for (const row of working.packages.filter(row => sameScope(row, values))) if (!latest.has(row.operator_id) || latest.get(row.operator_id).package_revision < row.package_revision) latest.set(row.operator_id,row);
         return result([...latest.values()].sort((a,b)=>a.operator_id.localeCompare(b.operator_id)));
       }
-      if (marker === 'current-package') return result(packages().sort((a, b) => b.package_revision - a.package_revision).slice(0, 1));
-      if (marker === 'material-round-state') return result([]);
+      if (marker === 'current-package') return result(packages().sort((a, b) => b.package_revision - a.package_revision).slice(0, 1).map(row=>({...row,branding_draft:working.drafts.some(draft=>sameScope(draft,values)&&draft.operator_id===values[2])})));
+      if (marker === 'current-branding-draft') return result(working.drafts.filter(row=>sameScope(row,values)&&row.operator_id===values[2]).sort((a,b)=>b.draft_revision-a.draft_revision).slice(0,1));
+      if (marker === 'write-branding-draft') {
+        const names=['environment_id','workspace_id','operator_id','draft_revision','base_package_revision','branding','source_package_revision','published_package_revision','action','event_id','actor_id','access_class','occurred_at_ms','request_id','changes'];
+        const row=Object.fromEntries(names.map((name,index)=>[name,values[index]]));working.drafts.push(row);return result([row]);
+      }
+      if (marker === 'material-round-state') return result(working.roomStates.filter(row=>row.room_id===values[2]).map(row=>({room_body:row.body,config_body:working.roomConfigs.find(config=>config.room_id===row.room_id&&config.version===row.body.configVersion)?.body})));
+      if (marker === 'presentation-project') return result([...working.documents.values()].filter(row=>sameScope(row,values)&&row.kind==='project'));
+      if (marker === 'presentation-media') return result([...working.media.values()].filter(row=>sameScope(row,values)&&(values[2].includes(row.id)||values[3]?.includes(row.record.pathname))));
+      if (marker === 'reachable-packages') return result(working.packages.filter(row=>!values.length||sameScope(row,values)));
+      if (marker === 'reachable-drafts') {
+        const latest=new Map();for(const row of working.drafts.filter(row=>!values.length||sameScope(row,values)))if(!latest.has(row.operator_id)||latest.get(row.operator_id).draft_revision<row.draft_revision)latest.set(row.operator_id,row);
+        return result([...latest.values()]);
+      }
+      if (marker === 'reachable-heads') return result(working.roomConfigHeads.filter(row=>values[2].includes(row.room_id)));
+      if (marker === 'reachable-pins') return result(working.roomStates.filter(row=>values[2].includes(row.room_id)));
+      if (marker === 'reachable-config') return result(working.roomConfigs.filter(row=>row.room_id===values[2]&&row.version===values[3]));
       if (marker === 'package-by-revision') return result(packages().filter(row=>row.package_revision===values[3]));
       if (marker === 'room-config-administration') return result(working.documents.has(documentKey(values)) ? [working.documents.get(documentKey(values))] : []);
-      if (marker === 'room-config-current') {
+      if (marker === 'room-config-current'||marker==='dealer-retirement-head'||marker==='config') {
         const head=working.roomConfigHeads.find(row=>row.room_id===values[2]);
         return result(head?[{version:head.version,body:working.roomConfigs.find(row=>row.room_id===head.room_id&&row.version===head.version)?.body}]:[]);
       }
@@ -92,5 +107,8 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
       throw Error(`unknown fixture query ${marker}`);
     }, release() { unlock?.(); } };
   } };
+  pool.setRoomState=(roomId,body)=>{state.roomStates=state.roomStates.filter(row=>row.room_id!==roomId);if(body)state.roomStates.push({room_id:roomId,body:clone(body)});};
+  pool.setRoomConfig=row=>{state.roomConfigs=state.roomConfigs.filter(existing=>existing.room_id!==row.room_id||existing.version!==row.version);state.roomConfigs.push(clone(row));};
+  pool.setDraft=row=>{state.drafts=state.drafts.filter(existing=>existing.operator_id!==row.operator_id||existing.draft_revision!==row.draft_revision);state.drafts.push(clone(row));};
   return pool;
 }

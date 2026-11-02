@@ -10,6 +10,7 @@ import { dealerIdFromName } from '../../lib/dealers/dealer-directory.mjs';
 import Link, { navigate, useSearchParams } from '../../../runtime/navigation';
 import { ConfirmAcknowledgement, ConfirmDialog, Dialog, DialogSteps } from '../ui/dialog';
 import { DealerAvatar } from './dealer-identity-portrait';
+import { DealerRetirementDialog, type DealerRetirementReview } from './dealer-retirement-dialog';
 import { HubPage, Card, Chip, ActionMenu, Empty } from '../ui/hub';
 import { Button, cn, focusRing, plural } from '../ui/kit';
 import { toast } from '../ui/toast';
@@ -26,8 +27,10 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
   const [error,setError] = useState(''), [notice,setNotice] = useState('');
   const [name,setName] = useState(''), [created,setCreated] = useState<{id:string;name:string}|null>(null);
   const [creating,setCreating] = useState(false), [review,setReview] = useState<Review|null>(null);
+  const [retirement,setRetirement] = useState<DealerRetirementReview|null>(null);
   const [refresh,setRefresh] = useState(0);
   const reviewSequence = useRef(0);
+  const retirementSequence = useRef(0);
   const lock = useRef(false), current = useRef(workspace), createButton = useRef<HTMLButtonElement>(null);
   current.current = workspace;
   const query = useSearchParams();
@@ -36,7 +39,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
   useEffect(()=>{if(active&&createRequested)setCreating(true);},[active,createRequested]);
   useEffect(() => {
     if(!active)return;
-    const abort = new AbortController(); setLoading(true); setReview(null); setError('');
+    const abort = new AbortController(); setLoading(true); setReview(null); setRetirement(null); ++retirementSequence.current; setError('');
     void client.load(abort.signal).then(value=>{if(!abort.signal.aborted)setWorkspace(value);})
       .catch(cause=>{if(!abort.signal.aborted){setWorkspace(null);setError(cause.message);}})
       .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
@@ -107,6 +110,37 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     lock.current=false;setBusy(false);setReview(null);onChanged();
     if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} och dealerns egna filer är permanent raderade.`);}
   }
+  async function checkRetirement(dealerId:string,label:string,replacementDealerId:string|null=null) {
+    if(disabled||lock.current||!workspace||!active)return;
+    const request=++retirementSequence.current, revision=workspace.project.revision;
+    setError('');setNotice('');setReview(null);
+    setRetirement({request,id:dealerId,name:label,revision,replacementDealerId,checking:true,discardRestore:false,error:''});
+    try {
+      const impact=await lifecycle.checkDealerRetirement(workspace.project,dealerId,replacementDealerId);
+      setRetirement(value=>value?.request===request?{...value,checking:false,impact}:value);
+    } catch(cause){setRetirement(value=>value?.request===request?{...value,checking:false,error:lifecycleMessage(cause)}:value);}
+  }
+  async function applyRetirement() {
+    if(disabled||lock.current||!active||!workspace||!retirement||retirement.checking||retirement.error||retirement.request!==retirementSequence.current||retirement.revision!==workspace.project.revision)return;
+    const target=retirement, impact=target.impact;
+    if(!impact||impact.blockers.length||impact.replacementRequired&&!impact.replacements.some(row=>row.id===target.replacementDealerId&&row.compatible)||impact.restoreRooms.length&&!target.discardRestore)return;
+    lock.current=true;setBusy(true);setError('');setNotice('');
+    let confirmed=false, accepted=false;
+    try {
+      await lifecycle.retireDealer(workspace.project,target.id,target.replacementDealerId,impact,target.discardRestore,()=>current.current?.project.revision===target.revision&&retirementSequence.current===target.request);
+      accepted=true;
+    } catch(cause){setError(lifecycleMessage(cause));}
+    // Read back once after both success and an uncertain response. Never repeat the write.
+    try {
+      const fresh=await client.load();setWorkspace(fresh);
+      // An old trash entry is not a retirement receipt. Without the validated
+      // apply response, keep the outcome uncertain even if the dealer is absent.
+      confirmed=accepted&&fresh.project.revision!==target.revision&&!fresh.project.dealers.some(row=>row.id===target.id)&&Boolean(fresh.project.dealerTrash?.some(row=>row.dealer.id===target.id));
+      if(!confirmed)setError(value=>value||'Avvecklingen kunde inte bekräftas. Registret har lästs om; granska läget innan du fortsätter.');
+    } catch {setWorkspace(null);setError('Registret kunde inte läsas om. Avvecklingen upprepas inte automatiskt; läs om för att se resultatet.');}
+    lock.current=false;setBusy(false);++retirementSequence.current;setRetirement(null);onChanged();
+    if(confirmed){setError('');setNotice(`${target.name} är avvecklad och finns i papperskorgen. Mediefilerna bevaras tills du väljer separat permanent radering.`);}
+  }
   const dealers=workspace?.project.dealers??[], trash=workspace?.project.dealerTrash??[];
   const trashEntry=review?trash.find(row=>row.dealer.id===review.id):undefined;
   const mediaCount=review?(workspace?.inventory.videos.filter(video=>(video.classification?.dealerId??(video as {dealer?:string}).dealer)===review.id&&(video as {deletion?:{state?:string}}).deletion?.state!=='deleted').length??0):0;
@@ -136,6 +170,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
           <span className="relative z-10"><ActionMenu small name={dealer.label} actions={[
             {id:'open',label:'Öppna dealern',onSelect:()=>navigate(dealerHref(dealer.id))},
             {id:'intake',label:'Lägg till klipp',onSelect:()=>navigate(dealerHref(dealer.id,'klipp',{panel:'intake'}))},
+            {id:'retire',label:'Avveckla',tone:'danger',disabled:disabled?'Vänta tills registret är läst':undefined,onSelect:()=>void checkRetirement(dealer.id,dealer.label)},
             {id:'archive',label:'Arkivera',tone:'danger',disabled:disabled?'Vänta tills registret är läst':undefined,onSelect:()=>void openReview(dealer.id,dealer.label,'archive')},
           ]}/></span>
         </div>
@@ -152,6 +187,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     {workspace&&<Card title={<span className="inline-flex items-center gap-2">Papperskorg<span className="rounded-full bg-sg-hover px-1.5 text-[11px] font-semibold tabular-nums text-sg-muted">{trash.length}</span></span>} className="mt-8" aside="Återställ, eller radera permanent efter serverns kontroll">
       {!trash.length?<p className="m-0 text-[12.5px] text-sg-muted">Papperskorgen är tom.</p>:<ul className="m-0 grid list-none p-0">{trash.map(row=><li className="flex flex-wrap items-center gap-3 border-t border-sg-line-2 py-3 first:border-t-0 first:pt-0" key={row.dealer.id}><div className="min-w-0 flex-1"><div className="font-semibold">{row.dealer.label}</div>{row.deletion&&<div className="text-[13px] text-sg-muted">radering påbörjad</div>}</div>
         <div className="flex flex-wrap gap-2"><Button size="sm" data-action="restore" disabled={disabled||Boolean(row.deletion)} aria-haspopup="dialog" onClick={()=>void openReview(row.dealer.id,row.dealer.label,'restore')}>Återställ</Button>
+        <Button size="sm" variant="danger" data-action="retire" disabled={disabled||Boolean(row.deletion)} aria-haspopup="dialog" onClick={()=>void checkRetirement(row.dealer.id,row.dealer.label)}>Avveckla</Button>
         <Button size="sm" variant="danger" data-action="delete" disabled={disabled} aria-haspopup="dialog" onClick={()=>void openReview(row.dealer.id,row.dealer.label,'delete')}>{row.deletion?'Slutför radering':'Radera permanent'}</Button></div>
       </li>)}</ul>}
     </Card>}
@@ -179,5 +215,9 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
       cancelLabel={stale||review?.error?'Stäng':plan?.cancelLabel} onConfirm={()=>void applyReview()} onCancel={()=>{if(!busy||review?.checking)setReview(null);}}>
       {deletePlan?.requiresAcknowledgement&&review&&!reviewError&&<ConfirmAcknowledgement checked={review.acknowledged} label={deletePlan.acknowledgement} disabled={busy} onChange={checked=>setReview(value=>value?{...value,acknowledged:checked}:value)}/>}
     </ConfirmDialog>
+    <DealerRetirementDialog review={retirement} busy={busy&&retirement!==null} disabled={disabled} stale={Boolean(retirement&&workspace&&retirement.revision!==workspace.project.revision)}
+      onReplacement={id=>{if(retirement&&!retirement.checking)void checkRetirement(retirement.id,retirement.name,id);}}
+      onDiscardRestore={checked=>setRetirement(value=>value&&!busy&&!value.checking?{...value,discardRestore:checked}:value)}
+      onConfirm={()=>void applyRetirement()} onCancel={()=>{if(!busy){++retirementSequence.current;setRetirement(null);}}}/>
   </HubPage>;
 }

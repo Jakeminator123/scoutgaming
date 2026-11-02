@@ -32,6 +32,7 @@ const testRoom=(id,operatorId,presentationLaneId='mobile-phone')=>({schemaVersio
 const withoutRooms=({rooms,...fields})=>fields;
 
 function apiFor(pool, project = createSeedProject(), storeFactory) {
+  pool.seedStudio?.(scope,{project});
   const lane = createOperatorPackageApi({ pool, scope, project, now: clock, storeFactory });
   const api = createStudioAdminApi({
     authorize: async () => session,
@@ -182,6 +183,9 @@ function nativePool(){
         if(sql.includes('pg_advisory_xact_lock')){if(unlock)return result();const previous=tail;tail=new Promise(resolve=>unlock=resolve);await previous;working=clone(state);return result();}
         if(sql==='COMMIT'||sql==='ROLLBACK'){if(sql==='COMMIT'&&!readOnly)state=working;working=undefined;unlock?.();unlock=null;return result([],sql);}
         assert.ok(working,'domain reads/writes use a live scoped client');
+        if(marker==='presentation-project')return result([...working.documents.values()].filter(row=>row.environment_id===values[0]&&row.workspace_id===values[1]&&row.kind==='project'));
+        if(marker==='presentation-media')return result([...working.media.values()].filter(row=>row.environment_id===values[0]&&row.workspace_id===values[1]
+          &&(values[2].includes(row.id)||values[3].includes(row.record.pathname))).slice(0,5001));
         if(marker==='extended-presentation-ready')return result(extendedReady?[{checksum:EXTENDED_PRESENTATION_STORAGE_CHECKSUM,structure_checksum:'a'.repeat(64),matching_checks:2}]:[]);
         if(marker==='read-runtime-catalog')return result(working.catalogs.has(JSON.stringify(values.slice(0,2)))?[working.catalogs.get(JSON.stringify(values.slice(0,2)))]:[]);
         const packages=()=>working.packages.filter(row=>row.environment_id===values[0]&&row.workspace_id===values[1]&&row.operator_id===values[2]);

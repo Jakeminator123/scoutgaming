@@ -31,9 +31,13 @@ function withAsset(presentation,target){
  const next=structuredClone(presentation);next.assets.push(target);
  const layer=next.lanes[0].layers.background;layer.allowed.push(target.id);layer.enabled=true;layer.default=target.id;layer.mode=target.contentType.startsWith('video/')?'video':'image';return next;
 }
-async function fixture(t,{active=false,target=asset(),purge=async()=>{}}={}){
- const f=await partnerPostgresFixture(t),clock=f.config.now(),saved=await f.raw.readDocument('project');
+async function fixture(t,{active=false,published=false,target=asset(),purge=async()=>{}}={}){
+ const f=await partnerPostgresFixture(t),clock=f.config.now(),saved=await f.raw.readDocument('project'),initialBranding=(await f.direct.getCurrentPackage('north')).branding;
  await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...(saved.value.layerAssets??[]),target]},expectedRevision:saved.revision,actor});
+ // Capture the package and its exact restore source before archival; new writes must then fail closed.
+ if(published){const pack=await f.direct.getCurrentPackage('north');await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
+  branding:withPackagePresentation(pack.branding,withAsset(readPackagePresentation(pack),target),{allowExtended:true})});
+  const current=await f.direct.getCurrentPackage('north');await f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:current.revision,expectedDraftRevision:0,sourcePackageRevision:current.revision,branding:current.branding});}
  if(!active){const current=await f.raw.readDocument('project');await f.raw.saveDealerLifecycle(changeMaterialTrash(current.value,{id:target.id,archived:true,now:()=>clock-16*60*1000}),{expectedRevision:current.revision,actor});}
  const purges=[],fault={provider:false,pending:false,final:false,before:null};
  const repository={...f.repository,saveLayerAssetDeletion:async(value,options)=>{
@@ -49,7 +53,7 @@ async function fixture(t,{active=false,target=asset(),purge=async()=>{}}={}){
  }});
  const body=async()=>({id:target.id,pathname:target.pathname,sha256:target.sha256,size:target.size,expectedRevision:(await f.raw.readDocument('project')).revision});
  const apply=async()=>{const input=await body(),plan=await service.check(input);return service.remove({...input,planHash:plan.planHash},{stillAuthorized:async()=>actor});};
- return {...f,service,target,purges,fault,body,apply,repository};
+ return {...f,service,target,purges,fault,body,apply,repository,initialBranding};
 }
 
 test('safe layer deletion persists pending, fences stale and foreign writers, resumes provider/final failures and retains an immutable tombstone',async t=>{
@@ -124,17 +128,18 @@ test('active assets, stale revisions and exact identity mismatches never reach t
 });
 
 test('surviving frozen packages, restore drafts, foreign current documents, aliases and decoded runtime JSON block layers',async t=>{
- const f=await fixture(t),pack=await f.direct.getCurrentPackage('north'),presentation=readPackagePresentation(pack);
+ const f=await fixture(t,{published:true}),pack=await f.direct.getCurrentPackage('north'),presentation=readPackagePresentation(pack);
  const allowed=await f.service.check(await f.body()),staleInput=await f.body();
- await f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,branding:{...pack.branding,background:f.target.id}});
+ await assert.rejects(f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:1,branding:{...pack.branding,background:f.target.id}}),{code:'studio_presentation_resource_unavailable'});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'),'restore draft retains its material');
+ const changed=await f.raw.readDocument('project');await f.raw.saveDocument('project',{value:changed.value,expectedRevision:changed.revision,actor});
  await assert.rejects(f.service.remove({...staleInput,planHash:allowed.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
- await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
-  branding:withPackagePresentation(pack.branding,withAsset(presentation,f.target),{allowExtended:true})});
+ await assert.rejects(f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
+  branding:withPackagePresentation(pack.branding,presentation,{allowExtended:true})}),{code:'studio_presentation_resource_unavailable'});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
  await assert.rejects(f.apply(),{code:'studio_media_published'});assert.equal(f.purges.length,0);
- // The package is immutable history even after a newer head drops its asset.
- const current=await f.direct.getCurrentPackage('north');await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:current.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding});
+ // The historical package remains reachable through the saved restore source after a newer head drops its asset.
+ const current=await f.direct.getCurrentPackage('north');await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:current.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:f.initialBranding});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
  const foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-live',workspaceId:'other'}});
  await foreign.initializeDocument('project',{value:{...createSeedProject(),layerAssets:[f.target]},actor});
@@ -151,12 +156,12 @@ test('surviving frozen packages, restore drafts, foreign current documents, alia
 });
 
 test('archived video backgrounds retained by restore drafts and frozen packages never reach Blob',async t=>{
- const f=await fixture(t,{target:asset(undefined,{contentType:'video/mp4'})}),pack=await f.direct.getCurrentPackage('north');
- await f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,branding:{...pack.branding,background:f.target.id}});
+ const f=await fixture(t,{published:true,target:asset(undefined,{contentType:'video/mp4'})}),pack=await f.direct.getCurrentPackage('north');
+ await assert.rejects(f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:1,branding:{...pack.branding,background:f.target.id}}),{code:'studio_presentation_resource_unavailable'});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'));
- await assert.rejects(f.apply(),{code:'studio_media_in_use'});assert.equal(f.purges.length,0);
- await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
-  branding:withPackagePresentation(pack.branding,withAsset(readPackagePresentation(pack),f.target),{allowExtended:true})});
+ await assert.rejects(f.apply(),{code:'studio_media_published'});assert.equal(f.purges.length,0);
+ await assert.rejects(f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
+  branding:pack.branding}),{code:'studio_presentation_resource_unavailable'});
  assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
  await assert.rejects(f.apply());assert.equal(f.purges.length,0);
 });

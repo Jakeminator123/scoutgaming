@@ -249,8 +249,13 @@ lämnar pending: läs ny projektrevision, kör ny check och återuppta samma obj
 Vanlig projektsparning, dealerrestore och snapshotimport får inte förfalska,
 radera eller återställa dessa tombstones. Materialrestore återöppnar inga rum.
 
-Referenskontrollen omfattar aktuella dokument i alla scopes, samtliga frysta
-paket och återställbara bolagsutkast, bolagsmaterialets alla revisioner,
+Referenskontrollen omfattar aktuella dokument i alla scopes, senaste paket och
+bolagsutkast samt äldre paket som dessa uttryckligen behöver för återställning
+eller låsta spel. Aktuella konfigurationshuvuden och motorns kvarvarande
+rumsfönster kontrolleras mot sina fullständiga frysta källor; deras medieägande
+gäller rummets valda dealer och material, inte alla tillåtna dealers i paketet.
+Obunden paket- och utkasthistorik är inte ett permanent raderingsveto.
+Kontrollen omfattar även bolagsmaterialets alla revisioner,
 runtimekataloger, mediaalias och befintliga Forge-/talägare. Aktiva Forge-jobbs
 framtida lager-ID härleds även före sparad resultatmetadata; terminaliserade
 jobb behåller spärren i 15 minuter för att dränera pågående byteskrivningar. Projekt-, paket-,
@@ -261,6 +266,31 @@ sparningar, så objektlås aldrig behöver bytas mot ett annat scopes lås.
 Historiska projektdokument är läshistorik; återaktivering går genom dessa
 skrivarskydd. Okänd eller ofullständig täckning stoppar radering.
 SQL-/fel-/resumeproven finns i `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
+
+### Avveckla en dealer i Admin
+
+`POST /studio/api/dealers/retire-check` kontrollerar det valda dealer-id:t,
+projektrevisionen och en uttryckligen vald ersättare (eller `null` när inga
+aktuella spelbord använder dealern). Svaret visar rum, bolag, miljöer,
+återställningskopplingar och konkreta hinder. `retire` kräver samma urval,
+kontrollens token och uttrycklig bekräftelse innan återställningskopplingar
+släpps. Behörighet, revisioner och berörda rum kontrolleras igen i transaktionen.
+Avvecklingen kräver motorns kapabilitet v39 (`dealerRetirement`:
+`room-scoped-bindings-v1`) innan någon skrivning. Samma versionskontroll gäller
+publicering som kan bevara ett rums konfiguration från ett äldre källpaket.
+
+Aktuella paket och utkast frikopplas atomiskt; berörda spelbord får den valda
+kompatibla dealern med sina spelinställningar bevarade. Pågående spel med den
+gamla dealern måste först dräneras. Grannrummens oförändrade konfigurationer
+och frysta källpaket behålls. Avvecklingen lämnar en tom dealeridentitet i
+papperskorgen så originalen fortfarande kan hanteras i Admin. Ingen Blob-fil,
+pengajournal eller talreservation raderas. Permanent mediaradering är en
+separat åtgärd med färsk referenskontroll.
+
+Historisk återställning och publicering måste verifiera dealers, medier och
+lagerspärrar mot dagens scoped register. Ett gammalt paket får därför inte
+återinföra en avvecklad dealer eller redan borttaget innehåll. Riktade SQL-prov
+finns i `test/storage/reachable-package-references.mjs`.
 
 ## Avveckling av produktdata och original
 

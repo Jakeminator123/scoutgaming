@@ -11,6 +11,7 @@ import { defaultPresentationLane } from '../../../../packages/presentation/contr
 import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import { withPackagePresentation } from '../../../../packages/presentation/server/presentation-package.mjs';
 import { operatorMemoryPool, usersDb } from '../fixtures/operator-memory-pool.mjs';
+import { cloudPresentationFixture } from '../fixtures/cloud-presentation.mjs';
 
 const origin = 'https://public.example.invalid';
 const host = 'public.example.invalid';
@@ -296,6 +297,7 @@ test('N1 invitation delivery and journal happen only after membership commit', a
 async function seedBranding(f) {
   const lane={...defaultPresentationLane('astrid'),id:'john-lane',composition:defaultCompositionSettings(),operatorAdjustable:['table.color']};
   lane.layers.table={...lane.layers.table,enabled:true,colors:['#112233','#445566','#778899']};
+  f.pool.seedStudio(scope,cloudPresentationFixture({lanes:[lane]}));
   const presentation={schemaVersion:1,projectRevision:'john-branding',lanes:[lane],assets:[]};
   f.config.readProject=async()=>assert.fail('frozen package must not use the live project');
   f.config.readAdministration=async()=>({rooms:[{schemaVersion:2,id:'john-room',name:'John',operatorId:john.id,presentationLaneId:lane.id,gameLaneId:'indexed',state:'live'}],

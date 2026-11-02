@@ -96,6 +96,8 @@ test('SQL-backed draft restore cannot revive a retired alias from an older packa
   import('../fixtures/pglite-pool.mjs'),import('../../ops/neon-studio/migrations.mjs'),import('../../packages/operators/server/operator-store.mjs')]);
  const pool=await createPglitePool();t.after(()=>pool.end());
  await applyStudioMigrations({pool,expectedTarget:(await planStudioMigrations({pool})).target,confirm:true});
+ const repository=createStudioRepository({pool,scope});
+ await repository.initializeDocument('project',{value:createEmptyProject(),actor:'qa'});
  const store=await createOperatorStore({sql:pool,scope}),operatorId='runtime-test';
  await store.createOperator({operatorId,slug:operatorId,name:'Runtime test',status:'active',actor:'qa'});
  const base={operatorId,actor:'qa',lanes:[],games:['blackjack'],tables:[],rooms:[]};

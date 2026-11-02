@@ -37,6 +37,7 @@ async function fixture({shared=false,nativeVersion,frozenAnchors=false}={}){
  const administration={tiers:{classic:'vera',high:'astrid',vip:'amira'},rooms:[room,...(shared?[{...room,id:'room-other',operatorId:'other',name:'Other room'}]:[])],
   gameLanes:[base,gameLane],gameLane:base.id,tournaments:[],pitboss:{payout10x:true,streak5:true,randomWalkMin:45}};
  await repository.initializeDocument('project',{value:project,actor:'fixture'});
+ for(const {revision,...record} of cloud.mediaRows)pool.setMedia(record,revision);
  await repository.initializeDocument('administration',{value:{...administration,rooms:[]},actor:'fixture'});
  const stored=work=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,now:clock,transaction:fn=>repository.withTransactionClient(fn)}))));
  await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:['mobile-phone'],games:['blackjack'],tables:[room.id],rooms:[room],branding:withPackagePresentation({},frozenAnchors?withFrozenAnchors(cloud.presentation):cloud.presentation)}));

@@ -37,7 +37,7 @@ export function assertPublishedRoomGameConfig(value,{version,pack,room,presentat
   const preset=ROOM_LIMIT_PRESETS[selected.limitPreset];
   const material=validateRoomGameMaterial(value.material,{language:selected.language,dealerId});
   if(isNativeRoomMaterial(material)
-    &&!same(material,resolveNativeRoomGameMaterial({package:pack,room,language:selected.language},{version:nativeRoomMaterialVersion(material)})))fail();
+    &&!same(material,resolveNativeRoomGameMaterial({package:pack,room:{...room,state:'live'},language:selected.language},{version:nativeRoomMaterialVersion(material)})))fail();
   const captured=[...(presentation.playback?.media??[]),...(presentation.registeredDealers??[]).flatMap(row=>row.idle?[row.idle]:[])];
   for(const ref of material.media) {
     const record=captured.find(row=>row.id===ref.id&&row.sha256===ref.sha256&&row.classification?.dealerId===dealerId);
@@ -56,17 +56,40 @@ function bindings(branding) {
   if(!plain(value)||Object.keys(value).length>256||Object.entries(value).some(([id,version])=>!roomId(id)||!configId(version)))fail('studio_invalid_data',422);
   return structuredClone(value);
 }
+// Exact selected-dealer projection shared by publication and standard reuse.
+// The original config still validates against its complete frozen source.
+export function selectedRoomPresentation(pack,room,presentation=readPackagePresentation(pack)){
+  const dealerId=resolvePackageRoomDealer(pack,room,presentation),selected=structuredClone(presentation);
+  const lane=selected?.lanes.find(row=>row.id===room?.presentationLaneId);if(!lane||!dealerId)fail();
+  lane.dealers=[dealerId];lane.layers.dealer.allowed=[dealerId];lane.layers.dealer.default=dealerId;
+  if(lane.idle?.variants){
+    const ids=new Set((selected.playback?.media??[]).filter(row=>row.classification.dealerId===dealerId).map(row=>row.id));
+    lane.idle.variants=lane.idle.variants.filter(id=>ids.has(id));
+  }
+  return withoutPresentationLanes(selected,selected.lanes.filter(row=>row.id!==lane.id).map(row=>row.id));
+}
 // Keep the same per-room resolution as launch. Other rooms' overrides and the
 // server-owned config map cannot make an unchanged room rotate its head.
-function effect(pack,room,presentation) {
+export function roomPresentationEffect(pack,room,presentation=readPackagePresentation(pack)) {
   const lane=presentation?.lanes.find(row=>row.id===room.presentationLaneId);
   if(!lane)fail();
   const saved=publicPackageBranding(pack.branding),branding={...saved};
   for(const key of ['lane','dealer','table','background','color','roomOverrides',bindingKey])delete branding[key];
   if((saved.lane??presentation.lanes[0].id)!==lane.id)delete branding.tableColor;
   Object.assign(branding,resolveRoomBranding({lane:presentation.lanes[0].id,...saved},room.id,lane.id));
-  return {presentationHash:hash(presentation),dealerId:resolvePackageRoomDealer(pack,room,presentation),branding};
+  const dealerId=resolvePackageRoomDealer(pack,room,presentation);
+  // An explicit override equal to the existing default preserves the same
+  // effect, including when retirement pins that already selected choice.
+  branding.dealer=dealerId;
+  for(const role of ['table','background'])branding[role]??=lane.layers[role].default;
+  // A neighbour's dealer/lane retirement cannot rotate this room's immutable
+  // config. Its old config continues to validate against its own full source
+  // package; only this room's selected frozen content determines a new effect.
+  const local=selectedRoomPresentation(pack,room,presentation);
+  delete local.projectRevision;
+  return {presentationHash:hash(local),dealerId,branding};
 }
+const effect=roomPresentationEffect;
 function unchangedRetainedPresentation(previous,next,room) {
   if(!next?.lanes.some(lane=>lane.id===room.presentationLaneId))return false;
   const kept=new Set(next.lanes.map(lane=>lane.id)),removed=previous.lanes.filter(lane=>!kept.has(lane.id)).map(lane=>lane.id);
@@ -87,7 +110,7 @@ function configBody({room,pack,presentation,gameConfig,material}) {
 /** Runs only on the operator publication's existing scoped transaction/client.
  * No game window, history, provider or ledger is changed. An explicit J08
  * replacement is a separate server method, never a flag in package input. */
-export async function prepareRoomGamePublication({query,decodePackage,current,next,replacement=null}={}) {
+export async function prepareRoomGamePublication({query,decodePackage,current,next,replacement=null,retiringDealer=null}={}) {
   if(typeof query!=='function'||typeof decodePackage!=='function')throw new TypeError('Scoped publication ports required');
   const previous=bindings(current?.branding),incoming=bindings(next.branding);
   // Detach the server method's already validated payload before SQL awaits.
@@ -142,15 +165,12 @@ export async function prepareRoomGamePublication({query,decodePackage,current,ne
       const sourceRoom=source.rooms?.find(row=>row.id===id)??(source.rooms==null?(current.rooms?.find(row=>row.id===id)??room):null);
       if(!sourceRoom)conflict();
       const oldPresentation=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,oldPresentation);
-      // Before assertPublishedRoomGameConfig: native material resolves only for a live room.
-      if(paused) {
-        if(!same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))conflict();
-        map[id]=expectedVersion;continue;
-      }
       assertPublishedRoomGameConfig(existing,{version:expectedVersion,pack:source,room:sourceRoom,presentation:oldPresentation,dealerId});
       if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}
+      if(paused&&(retiringDealer===null||dealerId!==retiringDealer))conflict();
       let material=existing.material;
-      if(isNativeRoomMaterial(material))material=resolveNativeRoomGameMaterial({package:next,room,language:existing.language},{version:nativeRoomMaterialVersion(material)});
+      if(isNativeRoomMaterial(material))material=resolveNativeRoomGameMaterial({package:next,room:paused?{...room,state:'live'}:room,language:existing.language},{version:
+        presentation.registeredDealers?.find(row=>row.id===resolvePackageRoomDealer(next,room,presentation))?.filmedProfile?2:nativeRoomMaterialVersion(material)});
       else if(dealerId!==resolvePackageRoomDealer(next,room,presentation)
         ||hash(oldPresentation)!==hash(presentation)&&!unchangedRetainedPresentation(oldPresentation,presentation,room))fail();
       body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});

@@ -468,7 +468,7 @@ test('current-document snapshot import preserves revisions/times/hash, is exact-
 
 test('snapshots reject scope/hash/date tampering and a later insert failure rolls back the whole import', async () => {
   const source = repository(createStudioMemoryPool()); await initialize(source);
-  await source.initializeDocument('project', { value: createSeedProject(), actor: 'tester' });
+  await source.initializeDocument('project', { value: addDealer(createEmptyProject(),'nora','Nora'), actor: 'tester' });
   const snapshot = await source.exportSnapshot(), pool = createStudioMemoryPool(), target = repository(pool);
   for (const change of [copy => { copy.scope.workspaceId = 'other'; }, copy => { copy.documents[0].checksum = '0'.repeat(64); },
     copy => { copy.documents[0].updatedAt = '2024-01-01'; }]) {
@@ -485,7 +485,7 @@ test('snapshots reject scope/hash/date tampering and a later insert failure roll
 test('the bounded snapshot envelope accepts multiple individually bounded documents', async () => {
   const source = repository(createStudioMemoryPool()), large = 'x'.repeat(STUDIO_JSON_LIMIT - 2048);
   await source.initializeDocument('administration', { value: { voiceReview: [large] }, actor: 'tester' });
-  await source.initializeDocument('project', { value: createSeedProject(), actor: 'tester' });
+  await source.initializeDocument('project', { value: addDealer(createEmptyProject(),'nora','Nora'), actor: 'tester' });
   const snapshot = await source.exportSnapshot();
   assert.ok(Buffer.byteLength(JSON.stringify(snapshot)) > STUDIO_JSON_LIMIT);
   const target = repository(createStudioMemoryPool());

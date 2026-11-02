@@ -2,7 +2,7 @@ import {StudioStorageError} from '../../../packages/studio-registry/server/docum
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {readOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
-import {roomGameLockKeys} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {roomGameLockKeys,assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_material_pin_coverage_incomplete',503);};
 const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}catch{fail();}};
@@ -10,7 +10,7 @@ const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}c
 // Only the actual room state pins a config. Merely saved historical configs do
 // not count. Room locks are the same ones used by the engine and publication;
 // apply holds them until its surrounding lifecycle transaction commits.
-export async function activeMaterialPins({repository,entries,assetId,compositionId}){
+export async function activeMaterialPins({repository,entries,assetId,compositionId,dealerId}){
  const params=[repository.scope.environment,repository.scope.workspaceId];
  if(entries.some(({pack})=>pack?.games.includes('blackjack')&&pack.tables.length&&!Array.isArray(pack.rooms)))fail();
  // Pausing a room/company does not drain its locked game state. Preserve the
@@ -65,7 +65,11 @@ export async function activeMaterialPins({repository,entries,assetId,composition
      ||(sourceRoom.game??'blackjack')!=='blackjack'))fail();
    const presentation=readPackagePresentation(source),lane=presentation?.lanes.find(row=>row.id===config.presentationLaneId);
    if(!lane)fail();
-   if(compositionId===lane.id||presentation.assets.some(asset=>asset.id===assetId&&lane.layers[asset.role]?.allowed.includes(asset.id)))
+   if(dealerId!==undefined){
+    if(!sourceRoom)fail();
+    try{assertPublishedRoomGameConfig(config,{version:state.configVersion,pack:source,room:sourceRoom,presentation});}catch{fail();}
+   }
+   if(dealerId!==undefined&&config.material?.dealerId===dealerId||compositionId===lane.id||presentation.assets.some(asset=>asset.id===assetId&&lane.layers[asset.role]?.allowed.includes(asset.id)))
     pins.push({operatorId:operator.id,roomId:room.id,configVersion:state.configVersion,packageRevision:source.revision});
   }
   return pins;

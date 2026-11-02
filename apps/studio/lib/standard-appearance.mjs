@@ -2,8 +2,8 @@ import {createHash} from 'node:crypto';
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {resolveRoomBranding} from '../../../packages/operators/contracts/branding.mjs';
 import {readPackagePresentation,publicPackageBranding} from '../../../packages/presentation/server/presentation-package.mjs';
-import {withoutPresentationLanes} from '../../../packages/presentation/contracts/retained-presentation.mjs';
-import {assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {assertPublishedRoomGameConfig,selectedRoomPresentation,roomPresentationEffect} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {filmedProfileFor} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {nativeRoomMaterialVersion} from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateStandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope,validateRevision} from '../../../packages/studio-registry/server/document-contract.mjs';
@@ -47,8 +47,10 @@ export async function readStandardAppearance({repository,client,scope,reference,
   if(!sourceRoom||sourceRoom.operatorId!==operator.id||sourceRoom.presentationLaneId!==room.presentationLaneId||!source.tables.includes(room.id)
     ||!source.lanes.includes(room.presentationLaneId)||!source.games.includes('blackjack')||source.branding?.roomGameConfigVersions?.[room.id]!==version)fail();
   assertPublishedRoomGameConfig(config,{version,pack:source,room:sourceRoom});
-  if(nativeRoomMaterialVersion(config.material)!==2||!['paow','jakob-2'].includes(config.material.dealerId))fail();
-  const full=readPackagePresentation(source),presentation=withoutPresentationLanes(full,full.lanes.filter(row=>row.id!==room.presentationLaneId).map(row=>row.id));
+  if(nativeRoomMaterialVersion(config.material)!==2)fail();
+  const full=readPackagePresentation(source);
+  if(!filmedProfileFor(config.material.dealerId,{registeredDealers:full?.registeredDealers}))fail();
+  const presentation=selectedRoomPresentation(source,sourceRoom,full);
   const lane=presentation?.lanes[0];
   if(!lane||lane.id!==room.presentationLaneId)fail();
   // The first standard uses a published configuration whose effective choices
@@ -57,11 +59,12 @@ export async function readStandardAppearance({repository,client,scope,reference,
   for(const key of ['dealer','table','background'])if((branding[key]??lane.layers[key].default)!==lane.layers[key].default)fail();
   if(branding.color||source.branding?.tableColor||config.material.dealerId!==lane.layers.dealer.default)fail();
   const currentFull=readPackagePresentation(pack),currentLane=currentFull?.lanes.find(row=>row.id===lane.id);
-  if(!currentLane||!same(currentLane,lane)
-    ||!same(resolveRoomBranding({lane:currentFull.lanes[0].id,...publicPackageBranding(pack.branding)},room.id,lane.id),branding))fail();
+  if(!currentLane||!same(roomPresentationEffect(source,sourceRoom,full),roomPresentationEffect(pack,room,currentFull)))fail();
   project??=(await repository.readDocument('project'))?.value;
   const savedLane=project?.lanes?.find(row=>row.id===lane.id),runtimeLane=value=>{const {label,illustration,...rest}=value;return rest;};
-  if(!savedLane||!same(runtimeLane(savedLane),runtimeLane(lane))||[...lane.dealers,...lane.layers.dealer.allowed].some(id=>!project.dealers.some(row=>row.id===id)))fail();
+  if(!savedLane||!savedLane.layers.dealer.allowed.includes(config.material.dealerId))fail();
+  const saved=selectedRoomPresentation(pack,room,{...currentFull,lanes:[savedLane]}).lanes[0];
+  if(!same(runtimeLane(saved),runtimeLane(lane))||!project.dealers.some(row=>row.id===config.material.dealerId))fail();
   for(const asset of presentation.assets) {
     const active=project.layerAssets?.find(row=>row.id===asset.id);
     if(!active||!same(identity(asset),identity(active)))fail();

@@ -76,6 +76,20 @@ export function validArchiveImpact(value, dealerId) {
     && Array.isArray(value.operators) && value.operators.every(row => row && text(row.id) && text(row.name)));
 }
 
+export function validDealerRetirementImpact(value, dealerId) {
+  const rooms = rows => Array.isArray(rows) && rows.every(row => row && text(row.id) && text(row.name) && text(row.operatorId));
+  const blockers = rows => Array.isArray(rows) && rows.every(text);
+  return Boolean(value && value.dealerId === dealerId && hash(value.token) && Number.isSafeInteger(value.mediaCount) && value.mediaCount >= 0
+    && rooms(value.rooms) && rooms(value.restoreRooms)
+    && Array.isArray(value.operators) && value.operators.every(row => row && text(row.id) && text(row.name))
+    && Array.isArray(value.compositions) && value.compositions.every(row => row && text(row.id) && text(row.label))
+    && Array.isArray(value.drafts) && value.drafts.every(row => row && text(row.operatorId))
+    && Array.isArray(value.replacements) && value.replacements.every(row => row && text(row.id) && row.id !== dealerId && text(row.label) && typeof row.compatible === 'boolean' && blockers(row.blockers) && row.compatible === (row.blockers.length === 0))
+    && new Set(value.replacements.map(row => row.id)).size === value.replacements.length
+    && typeof value.replacementRequired === 'boolean' && value.replacementRequired === (value.rooms.length > 0) && blockers(value.blockers)
+    && Number.isSafeInteger(value.retainedWindows) && value.retainedWindows >= 0 && value.physicalDeletion === false);
+}
+
 export function lifecycleMessage(cause) {
   const code = typeof cause === 'string' ? cause : cause?.code ?? cause?.message;
   return ({
@@ -100,6 +114,18 @@ export function lifecycleMessage(cause) {
     studio_media_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Permanent radering är spärrad.',
     studio_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Permanent radering är spärrad.',
     studio_dealer_archive_coverage_incomplete: 'Servern kunde inte kontrollera alla spelbord och publiceringar. Arkivering är spärrad.',
+    studio_dealer_replacement_required: 'Välj en kompatibel ersättare för de berörda spelborden.',
+    studio_dealer_replacement_profile_missing: 'Ersättaren saknar en registrerad filmprofil.',
+    studio_dealer_replacement_incompatible: 'Ersättarens klipp täcker inte de berörda spelbordens behov.',
+    studio_dealer_replacement_calibration_missing: 'Ersättaren saknar kalibrering för de berörda spelborden.',
+    studio_dealer_replacement_material_incompatible: 'Ersättaren passar inte spelbordens material.',
+    studio_dealer_replacement_frozen_conflict: 'Ersättaren kan inte användas med spelbordets låsta inställningar.',
+    studio_dealer_replacement_room_incompatible: 'Ersättaren passar inte de berörda spelborden.',
+    studio_dealer_retirement_active_window: 'Dealern behövs fortfarande av ett pågående spel eller en återleverans. Kontrollera igen när det är avslutat.',
+    studio_dealer_retirement_restore_confirmation: 'Bekräfta att de angivna spelbordens sparade återställning får släppas.',
+    studio_dealer_retirement_scope_conflict: 'En delad koppling kunde inte ändras säkert. Avvecklingen stoppades.',
+    studio_dealer_retirement_config_missing: 'Ett berört spelbord saknar den konfiguration som behövs för bytet.',
+    studio_dealer_retirement_standard_in_use: 'Dealern används som standard. Byt standard innan du avvecklar den.',
     studio_conflict: 'Registret eller urvalet har ändrats. Läs om och granska åtgärden igen.',
     studio_lifecycle_response_invalid: 'Resultatet kunde inte bekräftas. Läs om innan du fortsätter.',
     studio_request_rejected: 'N1-behörigheten saknas eller har gått ut. Logga in igen.',
@@ -108,6 +134,7 @@ export function lifecycleMessage(cause) {
 }
 
 export function createLifecycleClient({ fetchImpl = fetch } = {}) {
+  const retirementChecks = new WeakMap();
   async function json(path, body) {
     const response = await fetchImpl('/studio/api/' + path, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
@@ -130,6 +157,30 @@ export function createLifecycleClient({ fetchImpl = fetch } = {}) {
     });
   }
   return {
+    async checkDealerRetirement(project, dealerId, replacementDealerId = null) {
+      if (!project.dealers.some(row => row.id === dealerId) && !project.dealerTrash?.some(row => row.dealer.id === dealerId && !row.deletion)) fail('studio_dealer_missing');
+      if (replacementDealerId !== null && (!text(replacementDealerId) || replacementDealerId === dealerId)) fail('studio_invalid_request');
+      const result = await json('dealers/retire-check', { dealerId, expectedRevision: project.revision, replacementDealerId });
+      if (!validDealerRetirementImpact(result.impact, dealerId)) fail('studio_lifecycle_response_invalid');
+      retirementChecks.set(result.impact, { dealerId, revision: project.revision, replacementDealerId });
+      return result.impact;
+    },
+    async retireDealer(project, dealerId, replacementDealerId, impact, discardRestore, stillCurrent = () => true) {
+      if (!stillCurrent()) fail('studio_conflict');
+      const checked = impact && retirementChecks.get(impact);
+      if (!checked || checked.dealerId !== dealerId || checked.revision !== project.revision || checked.replacementDealerId !== replacementDealerId || !validDealerRetirementImpact(impact, dealerId) || typeof discardRestore !== 'boolean') fail('studio_invalid_request');
+      if (impact.blockers.length) fail(impact.blockers[0]);
+      if (impact.replacementRequired && !replacementDealerId) fail('studio_dealer_replacement_required');
+      if (replacementDealerId && !impact.replacements.some(row => row.id === replacementDealerId && row.compatible)) fail('studio_dealer_replacement_incompatible');
+      if (impact.restoreRooms.length && !discardRestore) fail('studio_dealer_retirement_restore_confirmation');
+      // Each review authorizes one attempt. A lost response must be reconciled by a read, never replayed.
+      retirementChecks.delete(impact);
+      const result = await json('dealers/retire', { dealerId, expectedRevision: project.revision, replacementDealerId, impactToken: impact.token, discardRestore });
+      validateProject(result.project, { allowIncompatibleAnimations: true });
+      if (!Array.isArray(result.inventory?.videos) || result.project.revision === project.revision || result.project.dealers.some(row => row.id === dealerId) || !result.project.dealerTrash?.some(row => row.dealer.id === dealerId)
+        || !validDealerRetirementImpact(result.impact, dealerId) || result.impact.token !== impact.token) fail('studio_lifecycle_response_invalid');
+      return result;
+    },
     async checkDealerArchive(project, dealerId) {
       if (!project.dealers.some(row => row.id === dealerId)) fail('studio_dealer_missing');
       const result = await json('dealers/archive-check', { dealerId, expectedRevision: project.revision });

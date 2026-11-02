@@ -4,7 +4,9 @@ import {readPackagePresentation,resolvePackageRoomDealer} from '../../packages/p
 import {packageRoomAuthority} from '../../packages/presentation/server/package-rooms.mjs';
 import {isPresentationRoom,roomGame} from '../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../packages/presentation/contracts/game-lane-id.mjs';
-import {assertPublishedRoomGameConfig} from '../../packages/presentation/server/room-game-publication.mjs';
+import {gameLaneConfiguration} from '../../packages/presentation/contracts/game-lanes.mjs';
+import {isPresentationRoomLaneCompatible} from '../../packages/presentation/server/frozen-presentation-capture.mjs';
+import {assertPublishedRoomGameConfig,roomPresentationEffect} from '../../packages/presentation/server/room-game-publication.mjs';
 import {canonicalStudioJson,validateStudioScope,validateStudioMedia,StudioStorageError} from '../../packages/studio-registry/server/document-contract.mjs';
 import {PARTNER_KEY_UNBOUND,PARTNER_OPERATOR_MISMATCH} from './partner-operator.mjs';
 
@@ -97,7 +99,20 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       if(!result.rows.length)configMissing();
       if(result.rows.length!==1||result.rows[0].version!==version)deny();
       let config;try{config=typeof result.rows[0].body==='string'?JSON.parse(result.rows[0].body):result.rows[0].body;}catch{unavailable();}
-      configMatches(config,{version,pack,room,presentation,dealerId});
+      if(!Number.isSafeInteger(config?.packageRevision)||config.packageRevision<1||config.packageRevision>pack.revision)deny();
+      const source=config.packageRevision===pack.revision?pack:await operators.getPackage(operator.id,config.packageRevision);aborted(signal);
+      const sourceRoom=source?packageRoomAuthority(source,pack).find(row=>row.id===room.id):null;
+      if(!sourceRoom||source.operatorId!==operator.id||source.revision!==config.packageRevision
+        ||source.branding?.roomGameConfigVersions?.[room.id]!==version||!source.games.includes('blackjack')
+        ||!source.tables.includes(room.id)||!source.lanes.includes(sourceRoom.presentationLaneId))deny();
+      const frozen=readPackagePresentation(source);
+      configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen});
+      // Removing a different dealer can leave this room's exact config in use.
+      // Its source still owns the hash; today's room must retain the same effect.
+      // Identical full presentations retain the existing current-config checks,
+      // including harmless branding-only publications.
+      if(same(frozen,presentation))configMatches(config,{version,pack,room,presentation,dealerId});
+      else if(!same(roomPresentationEffect(source,sourceRoom,frozen),roomPresentationEffect(pack,room,presentation)))deny();
       aborted(signal);
       const publication={operatorId:operator.id,roomId,packageRevision:pack.revision};
       return details?{publication,operator,pack,room,presentation,config,administration,administrationRevision:document.revision}:publication;
@@ -191,9 +206,22 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       }
       const assets=frozen.assets.filter(asset=>lane.layers[asset.role]?.allowed.includes(asset.id));
       for(const asset of assets)if(!project.value.layerAssets?.some(row=>row.id===asset.id&&same(layerIdentity(row),layerIdentity(asset))))deny();
+      let presentationAdministration=administration;
+      const adapters=gameLaneConfiguration(administration).gameLanes;
+      if(sourceRoom.gameLaneId!==room.gameLaneId&&version===saved.config.configVersion
+        &&same(roomPresentationEffect(source,sourceRoom,frozen),roomPresentationEffect(pack,room,presentation))){
+        const currentAdapter=adapters.find(row=>row.id===room.gameLaneId);
+        if(currentAdapter?.dealer!==dealerId||!isPresentationRoomLaneCompatible(currentAdapter,lane,frozen,'blackjack'))deny();
+        const existing=adapters.find(row=>row.id===sourceRoom.gameLaneId);
+        if(existing&&['schemaVersion','renderer','dealer','mediaCollection'].some(key=>existing[key]!==currentAdapter[key]))deny();
+        // The immutable source retains its adapter ID in the material hash.
+        // Bind today's compatible adapter to that ID in this request's view
+        // only; no retired dealer or adapter returns to the stored register.
+        if(!existing)presentationAdministration={...administration,gameLanes:[...adapters,{...currentAdapter,id:sourceRoom.gameLaneId}]};
+      }
       aborted(signal);
       return {config,context:{operatorSlug:operator.slug,roomId:room.id,packageRevision:source.revision,dealerId},
-        saved:{operator,package:source,roomAuthorityPackage:pack,administration},
+        saved:{operator,package:source,roomAuthorityPackage:pack,administration:presentationAdministration},
         authority:{administrationRevision:saved.administrationRevision,projectRevision:project.revision,
           media:[...expected.values()],assets}};
     }));

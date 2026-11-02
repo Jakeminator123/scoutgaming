@@ -115,7 +115,7 @@
          "evidence":[{"path":"packages/presentation/server/game-entry-selector.mjs","symbol":"createGameEntrySelector","match":"const frozen = readPackagePresentation(current);"},{"path":"packages/presentation/server/presentation-package.mjs","symbol":"readPackagePresentation","match":"const presentation = decodePresentationPackage(pack.branding[PRESENTATION_PACKAGE_KEY]);"}]},
         {"id":"locked-package","source":"locked-room","target":"package","kind":"Anrop","label":"Läs exakt låst paketrevision","conditional":true,
          "explanation":"Rummets config.packageRevision kan peka på ett äldre paket än bolagets senaste. Läsaren hämtar just den revisionen och kontrollerar rummets versionsbindning. Senaste paketet eller dagens dealerdata får inte ersätta denna observation.",
-         "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"const source=config.packageRevision===pack.revision?pack:await operators.getPackage(operator.id,config.packageRevision);aborted(signal);"}]},
+         "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"const sourceRoom=source?packageRoomAuthority(source,pack).find(row=>row.id===room.id):null;"},{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});"}]},
         {"id":"material-snapshot","source":"material","target":"snapshot","kind":"Anrop","label":"Läs material ur det valda paketet","conditional":true,
          "explanation":"Materialupplösaren läser den valda paketpresentationen och dess kontrakt. Det är en statisk konsumentväg, inte ett bevis för aktuellt rum eller godkänd klippsekvens.",
          "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const presentation = readPackagePresentation(pack);"}]},
@@ -618,7 +618,7 @@
           "evidence": [
             {"path": "packages/operators/server/operator-store.mjs", "match": "const saved=await publishWithin(txQuery,{...input,expectedRevision:expectedPackage,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding},null,{rebaseDraft:false});"},
             {"path": "packages/operators/server/operator-store.mjs", "match": "const draft=await markDraftPublished(txQuery,input,before,saved.revision);"},
-            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(!same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))conflict();"}
+            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}"}
           ]
         }
       ],

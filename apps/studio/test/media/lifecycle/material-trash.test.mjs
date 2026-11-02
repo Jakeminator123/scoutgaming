@@ -51,12 +51,18 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
   const bank=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
   cloud.project={...bank.project,lanes:cloud.project.lanes,layerAssets:cloud.project.layerAssets};
   cloud.presentation={...bank.presentation,lanes:cloud.presentation.lanes,assets:cloud.presentation.assets};
+  cloud.mediaRows=bank.records;
  }
  const gameLane={schemaVersion:1,id:'room-lane-trash',label:'Fixture',renderer:'portrait-video',dealer:dealerId,mediaCollection:dealerId+'-presentation'};
  const rooms=[{schemaVersion:2,id:'room-affected',name:'Berört rum',operatorId:'north',presentationLaneId:lane.id,gameLaneId:gameLane.id,state:'live'},
   {schemaVersion:2,id:'room-kept',name:'Behållet rum',operatorId:'north',presentationLaneId:retained.id,gameLaneId:gameLane.id,state:'live'}];
  if(game!=='blackjack')for(const room of rooms)room.game=game;
  await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
+ for(const {revision,updatedAt,mediaTiming,...record} of cloud.mediaRows){
+  if(!sqlPool){pool.setMedia({...record,...(mediaTiming?{mediaTiming}:{})});continue;}
+  const {media}=await repository.registerMedia(record,{actor:'fixture'});
+  if(mediaTiming)await repository.saveMediaTiming(record.id,{sha256:record.sha256,expectedRevision:media.revision,mediaTiming,actor:'fixture'});
+ }
  await repository.initializeDocument('administration',{value:{tiers:{classic:'vera',high:'astrid',vip:'amira'},rooms:[],gameLanes:[gameLane],gameLane:gameLane.id,tournaments:[],pitboss:{payout10x:true,streak5:true,randomWalkMin:45}},actor:'fixture'});
  const stored=work=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,now,transaction:fn=>repository.withTransactionClient(fn)}))));
  await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:[lane.id,retained.id],games:[game],tables:rooms.map(row=>row.id),rooms,branding:withPackagePresentation({},frozenAnchors?withRetainedAnchors(cloud.presentation):cloud.presentation,{allowExtended:measuredBank})}));
@@ -158,6 +164,7 @@ test('replacement publishes new native configs with unchanged game settings and 
  const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs);
  for(const head of after.roomConfigHeads){
   const priorVersion=before.roomConfigHeads.find(row=>row.room_id===head.room_id).version;
+  if(head.room_id==='room-kept'){assert.equal(head.version,priorVersion,'unaffected neighbour keeps its configuration');continue;}
   assert.notEqual(head.version,priorVersion);
   const old=before.roomConfigs.find(row=>row.version===priorVersion).body,current=after.roomConfigs.find(row=>row.version===head.version).body;
   for(const key of ['operatorId','roomId','language','limitPreset','betMs','actionMs','limits','chips','refill'])assert.deepEqual(current[key],old[key]);
@@ -259,12 +266,7 @@ test('normal company and room archive retain real window pins through replacemen
   const pool=await createPglitePool();t.after(()=>pool.end());
   const migrations=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:migrations.target,confirm:true});
   const f=await fixture({sqlPool:pool,measuredBank:true}),roomId='room-affected';
-  const initial=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(initial);
-  const records=new Map([...presentation.playback.media,...presentation.registeredDealers.flatMap(row=>row.idle?[row.idle]:[])].map(record=>[record.id,record]));
-  for(const {mediaTiming,...record} of records.values()){
-   const {media}=await f.repository.registerMedia(record,{actor:'fixture'});
-   if(mediaTiming)await f.repository.saveMediaTiming(record.id,{sha256:record.sha256,expectedRevision:media.revision,mediaTiming,actor:'fixture'});
-  }
+  const initial=await f.stored(store=>store.getCurrentPackage('north'));
   const publishConfig=async room=>f.stored(async store=>{
    const pack=await store.getCurrentPackage('north'),material=resolveNativeRoomGameMaterial({package:pack,room,language:'sv'});
    return store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
@@ -448,11 +450,11 @@ test('material trash preserves an imported surviving room bank and cannot reacti
  const after=f.pool.snapshot(),pack=await f.stored(store=>store.getCurrentPackage('north'));
  assert.deepEqual(pack.tables,['room-kept']);assert.deepEqual(Object.keys(pack.branding.roomGameConfigVersions),['room-kept']);
  assert.equal(after.roomConfigHeads.find(row=>row.room_id==='room-affected').version,removedVersion,'retired head is retained only as history');
- assert.notEqual(pack.branding.roomGameConfigVersions['room-kept'],keptVersion);
+ assert.equal(pack.branding.roomGameConfigVersions['room-kept'],keptVersion,'unaffected surviving room keeps its configuration');
  const next=after.roomConfigs.find(row=>row.version===pack.branding.roomGameConfigVersions['room-kept']).body;
- assert.equal(next.packageRevision,pack.revision);assert.deepEqual(next.material,oldKept.material);
+ assert.deepEqual(next,oldKept,'surviving room keeps its exact frozen source package and material');
  assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs,'old active and retired config bodies are immutable');
- assert.equal(after.roomConfigs.length,before.roomConfigs.length+1,'only the surviving room gets a new config');
+ assert.equal(after.roomConfigs.length,before.roomConfigs.length,'retirement does not republish an unaffected room');
  const restoreBody=await f.body(false),restorePreview=await f.post('material-trash-check',restoreBody);
  assert.equal((await f.post('material-trash',{...restoreBody,impactToken:restorePreview.body.impact.token})).status,200);
  const restored=f.pool.snapshot();assert.deepEqual(restored.roomConfigs,after.roomConfigs);assert.deepEqual(restored.roomConfigHeads,after.roomConfigHeads);

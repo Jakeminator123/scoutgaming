@@ -59,6 +59,8 @@ function fixture({resolver=true,speech=false,native=false,branding={}}={}) {
       assert.ok(values[2].length>0);assert.deepEqual(values[2],[...new Set(values[2])].sort());
       for(const key of values[2])assert.match(key,/^croupier:(?:layer-id:|managed-media:croupier\/media\/(?:backgrounds|tables|illustrations)\/)/);
     }
+    else if(marker==='studio:presentation-project')rows=[{value:clone(cloud.project)}];
+    else if(marker==='studio:presentation-media')rows=work.mediaRows.filter(row=>values[2].includes(row.id)||values[3].includes(row.pathname)).map(({revision,updatedAt,...record})=>({id:record.id,record}));
     else if(marker==='studio:runtime-retirements')rows=[];
     else if(marker==='studio:runtime-object-locks')rows=[];
     else if(marker==='studio:layer-tombstones') {
