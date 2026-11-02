@@ -11,6 +11,7 @@ import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/serve
 import {withoutPresentationLanes} from './dealers/dealer-archive-impact.mjs';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMaterialBranding} from './material-replacement.mjs';
+import {activeMaterialPins} from './material-active-rounds.mjs';
 
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
@@ -35,6 +36,9 @@ export function changeMaterialTrash(project,{id,archived,replacementId,now=Date.
    const replacement=next.layerAssets.find(row=>row.id===replacementId);
    if(!replacement||replacement.id===id||replacement.role!==asset.role||!['background','table'].includes(asset.role))fail('studio_material_replacement_incompatible');
    for(const lane of next.lanes??[])replaceLaneMaterial(lane,asset,replacement);
+   // Keep the original available to locked game windows. Archiving is a
+   // separate request after the authoritative runtime pins have drained.
+   return validateProject(next);
   }
   if(trash.some(row=>row.asset.id===id))fail('studio_conflict');
   next.layerAssetTrash=[...trash,{asset,archivedAt:new Date(now()).toISOString()}];
@@ -66,6 +70,7 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
   const removed=new Set(archived?(presentation?.lanes??[]).filter(lane=>materialUsedBy(lane,id)).map(lane=>lane.id):[]);
   entries.push({operator,pack,presentation,removed});
  }
+ const pins=archived&&!replacement?await activeMaterialPins({repository,entries,assetId:id}):[];
  const administration=structuredClone(administrationDocument.value),config=gameLaneConfiguration(administration);
  const roomIds=new Set(),rooms=[],changes=[];
  for(const {operator,pack,presentation,removed} of entries){
@@ -106,8 +111,8 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
  }
  for(const change of changes)change.rooms=packageRoomsFor(administration,change);
  const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived,replacementId:replacementId??null,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
-  packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
- const impact={token,id,archived,label:asset.label,role:asset.role,...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
+  pins,packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
+ const impact={token,id,archived:replacement?false:archived,archiveBlocked:pins.length>0,label:asset.label,role:asset.role,...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.filter(lane=>!replacement||(project.value.lanes??[]).includes(lane)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
   operators:entries.filter(entry=>changes.some(change=>change.operatorId===entry.operator.id)).map(({operator})=>({id:operator.id,name:operator.name}))};
  return {impact,project:next,administration,administrationDocument,changes};
 }

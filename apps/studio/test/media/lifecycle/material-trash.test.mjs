@@ -20,7 +20,8 @@ import {createNativePresentationMutationTransaction} from '../../../lib/studio-n
 import {presentationCapabilitiesForVersion} from '../../../../../packages/presentation/capability-contract.mjs';
 import {withoutPresentationLanes} from '../../../lib/dealers/dealer-archive-impact.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../../packages/presentation/server/native-room-game-material.mjs';
-import {replaceLaneMaterial} from '../../../lib/material-replacement.mjs';
+import {replaceLaneMaterial,replacePresentationMaterial} from '../../../lib/material-replacement.mjs';
+import {canonicalStudioJson} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 
 const scope={environment:'material-trash-test',workspaceId:'isolated'},origin='https://trash.example.invalid';
 const actor={user:'fixture-admin',role:'admin',scope},now=()=>1791753600000;
@@ -69,17 +70,18 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
  const api=createStudioAdminApi({handlers:service.handlers,authorize:async()=>authorizedActor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],mutationTransaction});
  const post=async(action,body,headers={})=>{const response=await api.handle(new Request(origin+'/studio/api/admin/'+action,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
  const body=async(archived=true)=>({id:target.id,archived,expectedRevision:(await repository.readDocument('project')).revision});
- return {pool,repository,target,kept,lane,retained,cloud,stored,post,body,gates};
+ const replacementBody=async(replacementId=kept.id)=>({id:target.id,replacementId,expectedRevision:(await repository.readDocument('project')).revision});
+ return {pool,repository,target,kept,lane,retained,cloud,stored,post,body,replacementBody,gates};
 }
 
-test('replacement preserves active rooms and frozen history and only archives the source',async()=>{
- const f=await fixture(),body={...await f.body(),replacementId:f.kept.id},before=f.pool.snapshot();
+test('replacement preserves active rooms, source material and frozen history until separate archival',async()=>{
+ const f=await fixture(),body=await f.replacementBody(),before=f.pool.snapshot();
  const beforeAdministration=await f.repository.readDocument('administration');
- const check=await f.post('material-trash-check',body);assert.equal(check.status,200);
+ const check=await f.post('material-replace-check',body);assert.equal(check.status,200);
  assert.deepEqual(check.body.impact.replacement,{id:f.kept.id,label:f.kept.label});assert.deepEqual(f.pool.snapshot(),before);
  const ordinary=await f.post('material-trash-check',await f.body());
- assert.equal((await f.post('material-trash',{...body,impactToken:ordinary.body.impact.token})).status,409,'token binds the selected replacement');
- const result=await f.post('material-trash',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200);
+ assert.equal((await f.post('material-replace',{...body,impactToken:ordinary.body.impact.token})).status,409,'token binds the selected replacement');
+ const result=await f.post('material-replace',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200);
  const pack=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(pack),after=f.pool.snapshot();
  assert.deepEqual(pack.tables,['room-affected','room-kept']);assert.deepEqual(presentation.assets,[f.kept]);
  assert.ok(presentation.lanes.every(lane=>lane.layers.background.default===f.kept.id));
@@ -87,7 +89,9 @@ test('replacement preserves active rooms and frozen history and only archives th
  assert.deepEqual(await f.repository.readDocument('administration'),beforeAdministration,'replacement does not rewrite playback adapters or room state');
  assert.deepEqual((await f.repository.readDocument('administration')).value.rooms.map(row=>[row.id,row.state]),[['room-affected','live'],['room-kept','live']]);
  const project=(await f.repository.readDocument('project')).value;
- assert.equal(project.layerAssetTrash[0].asset.id,f.target.id);assert.equal(project.lanes[0].layers.background.default,f.kept.id);
+ assert.ok(project.layerAssets.some(row=>row.id===f.target.id));assert.equal(project.layerAssetTrash?.length??0,0);assert.equal(project.lanes[0].layers.background.default,f.kept.id);
+ const archive=await f.body(),archiveCheck=await f.post('material-trash-check',archive);
+ assert.equal((await f.post('material-trash',{...archive,impactToken:archiveCheck.body.impact.token})).status,200);
  const restore=await f.body(false),preview=await f.post('material-trash-check',restore);
  assert.equal((await f.post('material-trash',{...restore,impactToken:preview.body.impact.token})).status,200);
  assert.deepEqual(await f.stored(store=>store.getCurrentPackage('north')),pack,'restore does not undo the replacement');
@@ -95,17 +99,46 @@ test('replacement preserves active rooms and frozen history and only archives th
 
 test('replacement rolls back all writes and rejects stale or simultaneous confirmations',async()=>{
  for(const fault of ['publish-package','audit-write']){
-  const f=await fixture(),body={...await f.body(),replacementId:f.kept.id},check=await f.post('material-trash-check',body),before=f.pool.snapshot();
-  f.pool.fail(fault);assert.equal((await f.post('material-trash',{...body,impactToken:check.body.impact.token})).status,503);assert.deepEqual(f.pool.snapshot(),before);
+  const f=await fixture(),body=await f.replacementBody(),check=await f.post('material-replace-check',body),before=f.pool.snapshot();
+  f.pool.fail(fault);assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,503);assert.deepEqual(f.pool.snapshot(),before);
  }
  for(const changed of ['project','administration','package']){
-  const f=await fixture(),body={...await f.body(),replacementId:f.kept.id},check=await f.post('material-trash-check',body);
+  const f=await fixture(),body=await f.replacementBody(),check=await f.post('material-replace-check',body);
   if(changed==='package')await f.stored(async store=>{const pack=await store.getCurrentPackage('north');await store.publishPackage({...pack,actor:'fixture',expectedRevision:pack.revision});});
   else{const doc=await f.repository.readDocument(changed);await f.repository.saveDocument(changed,{value:doc.value,expectedRevision:doc.revision,actor:'fixture'});}
-  const before=f.pool.snapshot();assert.equal((await f.post('material-trash',{...body,impactToken:check.body.impact.token})).status,409);assert.deepEqual(f.pool.snapshot(),before);
+  const before=f.pool.snapshot();assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,409);assert.deepEqual(f.pool.snapshot(),before);
  }
- const f=await fixture(),body={...await f.body(),replacementId:f.kept.id},check=await f.post('material-trash-check',body),request={...body,impactToken:check.body.impact.token};
- const results=await Promise.all([f.post('material-trash',request),f.post('material-trash',request)]);assert.deepEqual(results.map(row=>row.status).sort(),[200,409]);
+ const f=await fixture(),body=await f.replacementBody(),check=await f.post('material-replace-check',body),request={...body,impactToken:check.body.impact.token};
+ const results=await Promise.all([f.post('material-replace',request),f.post('material-replace',request)]);assert.deepEqual(results.map(row=>row.status).sort(),[200,409]);
+});
+
+test('replacement accepts renamed original and substitute without changing frozen display labels or bytes',async()=>{
+ for(const renamed of ['original','replacement','both']){
+  const f=await fixture(),before=f.pool.snapshot(),document=await f.repository.readDocument('project');
+  for(const row of document.value.layerAssets)if(renamed==='both'||row.id===(renamed==='original'?f.target.id:f.kept.id))row.label+=' nytt namn';
+  await f.repository.saveDocument('project',{value:document.value,expectedRevision:document.revision,actor:'fixture'});
+  const body=await f.replacementBody(),check=await f.post('material-replace-check',body);
+  assert.equal(check.status,200,renamed);
+  const result=await f.post('material-replace',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200,renamed);
+  const pack=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(pack);
+  assert.deepEqual(presentation.assets,[f.kept],'the existing frozen substitute record keeps its captured label and exact byte identity');
+  assert.deepEqual(f.pool.snapshot().packages.slice(0,before.packages.length),before.packages);
+  const project=(await f.repository.readDocument('project')).value;
+  assert.equal(project.layerAssetTrash?.length??0,0);
+  assert.equal(project.layerAssets.find(row=>row.id===f.target.id).label,f.target.label+(renamed!=='replacement'?' nytt namn':''));
+  assert.equal(project.layerAssets.find(row=>row.id===f.kept.id).label,f.kept.label+(renamed!=='original'?' nytt namn':''));
+ }
+});
+
+test('replacement still refuses changed frozen bytes, storage, role, game or rendering dimensions',async()=>{
+ const f=await fixture();
+ for(const field of ['id','sha256','size','contentType','pathname','role','game','width','height']){
+  const values={id:'00000000-0000-4000-8000-000000000099',sha256:'f'.repeat(64),size:129,contentType:'image/webp',pathname:'different',role:'table',game:'roulette',width:1280,height:720};
+  for(const changed of ['original','replacement']){
+   const source={...f.target},replacement={...f.kept};(changed==='original'?source:replacement)[field]=values[field];
+   assert.throws(()=>replacePresentationMaterial(f.cloud.presentation,source,replacement),error=>error.code==='studio_material_replacement_incompatible'||error.message==='studio_invalid_presentation',`${changed}.${field}`);
+  }
+ }
 });
 
 test('replacement publishes new native configs with unchanged game settings and immutable old configs',async()=>{
@@ -116,9 +149,9 @@ test('replacement publishes new native configs with unchanged game settings and 
   await store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
    {roomId:room.id,gameConfig:{language:'sv',limitPreset:'prive'},material});
  });
- const before=f.pool.snapshot(),body={...await f.body(),replacementId:f.kept.id},check=await f.post('material-trash-check',body);
+ const before=f.pool.snapshot(),body=await f.replacementBody(),check=await f.post('material-replace-check',body);
  assert.equal(check.status,200);
- assert.equal((await f.post('material-trash',{...body,impactToken:check.body.impact.token})).status,200);
+ assert.equal((await f.post('material-replace',{...body,impactToken:check.body.impact.token})).status,200);
  const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs);
  for(const head of after.roomConfigHeads){
   const priorVersion=before.roomConfigHeads.find(row=>row.room_id===head.room_id).version;
@@ -131,24 +164,24 @@ test('replacement publishes new native configs with unchanged game settings and 
 
 test('replacement requires Studio authority and the matching workspace scope',async()=>{
  for(const authorizedActor of [{...actor,role:'viewer'},{...actor,scope:{...scope,workspaceId:'foreign'}}]){
-  const f=await fixture({authorizedActor}),before=f.pool.snapshot(),body={...await f.body(),replacementId:f.kept.id};
-  assert.equal((await f.post('material-trash-check',body)).status,403);
-  assert.equal((await f.post('material-trash',{...body,impactToken:'a'.repeat(64)})).status,403);assert.deepEqual(f.pool.snapshot(),before);
+  const f=await fixture({authorizedActor}),before=f.pool.snapshot(),body=await f.replacementBody();
+  assert.equal((await f.post('material-replace-check',body)).status,403);
+  assert.equal((await f.post('material-replace',{...body,impactToken:'a'.repeat(64)})).status,403);assert.deepEqual(f.pool.snapshot(),before);
  }
 });
 test('replacement refuses roulette until its own safe round boundary is supported',async()=>{
- const f=await fixture({game:'roulette'}),before=f.pool.snapshot(),body={...await f.body(),replacementId:f.kept.id};
- assert.equal((await f.post('material-trash-check',body)).status,409);assert.deepEqual(f.pool.snapshot(),before);
+ const f=await fixture({game:'roulette'}),before=f.pool.snapshot(),body=await f.replacementBody();
+ assert.equal((await f.post('material-replace-check',body)).status,409);assert.deepEqual(f.pool.snapshot(),before);
 });
 
-test('replacement and rollback execute against isolated PostgreSQL SQL without changing another workspace',async t=>{
+test('isolated PostgreSQL verifies replacement rollback, real active pins, drain, stale confirmation and workspace isolation',async t=>{
  const {createPglitePool}=await import('../../../../../test/fixtures/pglite-pool.mjs');
  const {planStudioMigrations,applyStudioMigrations}=await import('../../../../../ops/neon-studio/migrations.mjs');
  const pool=await createPglitePool();t.after(()=>pool.end());
  const migrations=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:migrations.target,confirm:true});
- let failAudit=false;
+ let failAudit=false;const trace=[];
  const injected={query:(...args)=>pool.query(...args),async connect(){const client=await pool.connect();return {release:()=>client.release(),query:(sql,values)=>{
-  if(failAudit&&sql.includes('operator-store:audit-write')){failAudit=false;throw Error('isolated audit failure');}return client.query(sql,values);
+  trace.push(sql);if(failAudit&&sql.includes('operator-store:audit-write')){failAudit=false;throw Error('isolated audit failure');}return client.query(sql,values);
  }}}};
  const f=await fixture({sqlPool:injected}),foreignScope={...scope,workspaceId:'other-workspace'};
  const foreign=await createOperatorStore({sql:pool,scope:foreignScope,now});
@@ -156,21 +189,64 @@ test('replacement and rollback execute against isolated PostgreSQL SQL without c
  const snapshot=async()=>({project:await f.repository.readDocument('project'),administration:await f.repository.readDocument('administration'),
   packages:(await pool.query('SELECT * FROM croupier_studio.operator_packages ORDER BY environment_id,workspace_id,operator_id,package_revision')).rows,
   audit:(await pool.query('SELECT * FROM croupier_studio.operator_audit_events ORDER BY event_id')).rows});
- const body={...await f.body(),replacementId:f.kept.id},check=await f.post('material-trash-check',body);assert.equal(check.status,200);
+ const body=await f.replacementBody(),check=await f.post('material-replace-check',body);assert.equal(check.status,200);
  const before=await snapshot(),request={...body,impactToken:check.body.impact.token};
- failAudit=true;assert.equal((await f.post('material-trash',request)).status,503);assert.deepEqual(await snapshot(),before,'SQL transaction rolls back project, package and audit together');
- assert.equal((await f.post('material-trash',request)).status,200);
- assert.equal((await f.post('material-trash',request)).status,409,'same token cannot be replayed');
+ failAudit=true;assert.equal((await f.post('material-replace',request)).status,503);assert.deepEqual(await snapshot(),before,'SQL transaction rolls back project, package and audit together');
+ assert.equal((await f.post('material-replace',request)).status,200);
+ assert.equal((await f.post('material-replace',request)).status,409,'same token cannot be replayed');
  assert.equal(await foreign.getCurrentPackage('north'),null);assert.equal((await foreign.getOperatorById('north')).name,'Unrelated');
  const after=await snapshot();assert.deepEqual(after.packages.slice(0,before.packages.length),before.packages);
  assert.equal((await f.stored(store=>store.getCurrentPackage('north'))).tables.length,2);
+ // Synthetic saved configs use the real engine tables. Only a room-state row
+ // pins one; saved history and unrelated rooms must not become active uses.
+ const roomId='room-affected',oldVersion='fixture-old',newVersion='fixture-new';
+ const current=await f.stored(store=>store.getCurrentPackage('north'));
+ for(const [version,packageRevision] of [[oldVersion,1],[newVersion,current.revision]]){
+  const config={roomId,operatorId:'north',configVersion:version,packageRevision,presentationLaneId:f.lane.id};
+  await pool.query('INSERT INTO croupier_game.shared_table_configs(room_id,version,body) VALUES($1,$2,$3)',[roomId,version,JSON.stringify(config)]);
+  const source=await f.stored(store=>store.getPackage('north',packageRevision));
+  await pool.query("UPDATE croupier_studio.operator_packages SET branding=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
+   [scope.environment,scope.workspaceId,packageRevision,canonicalStudioJson({...source.branding,roomGameConfigVersions:{[roomId]:version}})]);
+ }
+ await pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',['foreign-room','not our state']);
+ const archive=await f.body(),unlocked=await f.post('material-trash-check',archive);
+ assert.equal(unlocked.status,200);assert.equal(unlocked.body.impact.archiveBlocked,false,'saved historical configs are not pins');
+ await pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[roomId,JSON.stringify({roomId,configVersion:oldVersion})]);
+ trace.length=0;
+ const pinned=await f.post('material-trash-check',archive);assert.equal(pinned.status,200);assert.equal(pinned.body.impact.archiveBlocked,true);
+ const scopeLock=trace.findIndex(sql=>sql.startsWith('SELECT pg_advisory_xact_lock'));
+ const operatorLocks=trace.flatMap((sql,index)=>sql.includes('operator-store:lock-operator')?[index]:[]);
+ const roomLocks=trace.flatMap((sql,index)=>sql.includes('studio:material-round-lock')?[index]:[]);
+ assert.ok(scopeLock>=0&&operatorLocks.length===2&&Math.min(...operatorLocks)>scopeLock&&Math.max(...operatorLocks)<Math.min(...roomLocks));
+ assert.ok(trace.findIndex(sql=>sql==='COMMIT')>trace.findIndex(sql=>sql.includes('studio:material-round-state')));
+ const unchanged=await snapshot();
+ assert.equal((await f.post('material-trash',{...archive,impactToken:unlocked.body.impact.token})).status,409,'pin arriving after confirmation is checked again');
+ assert.equal((await f.post('material-trash',{...archive,impactToken:pinned.body.impact.token})).status,409,'even a matching pinned plan cannot archive');
+ assert.deepEqual(await snapshot(),unchanged);
+ await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:'missing'})]);
+ assert.equal((await f.post('material-trash-check',archive)).status,503,'unknown runtime config fails closed');
+ await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:oldVersion})]);
+ const originalConfig=(await pool.query('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[roomId,oldVersion])).rows[0].body;
+ for(const change of [{operatorId:'foreign'},{packageRevision:current.revision+1},{presentationLaneId:'missing'}]){
+  await pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[roomId,oldVersion,JSON.stringify({...JSON.parse(originalConfig),...change})]);
+  assert.equal((await f.post('material-trash-check',archive)).status,503,'unknown or foreign source fails closed');
+ }
+ await pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[roomId,oldVersion,originalConfig]);
+ await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:newVersion})]);
+ const drained=await f.post('material-trash-check',archive);assert.equal(drained.status,200);assert.equal(drained.body.impact.archiveBlocked,false);
+ trace.length=0;
+ assert.equal((await f.post('material-trash',{...archive,impactToken:drained.body.impact.token})).status,200,'actual new room pin permits old material archival');
+ const pinRead=trace.findIndex(sql=>sql.includes('studio:material-round-state')),commit=trace.findIndex(sql=>sql==='COMMIT');
+ assert.ok(pinRead>0&&commit>pinRead&&trace.slice(pinRead,commit).some(sql=>sql.includes('studio:save-document')),'pin locks span the project write through commit');
+ assert.equal(await foreign.getCurrentPackage('north'),null);
 });
 
 test('replacement refuses missing, identical and cross-role assets and forged requests',async()=>{
  const f=await fixture(),before=f.pool.snapshot();
- for(const replacementId of [f.target.id,'missing'])assert.equal((await f.post('material-trash-check',{...await f.body(),replacementId})).status,409);
- assert.equal((await f.post('material-trash-check',{...await f.body(),replacementId:f.kept.id},{origin:'https://foreign.invalid'})).status,403);
- assert.equal((await f.post('material-trash-check',{...await f.body(false),replacementId:f.kept.id})).status,400);
+ for(const replacementId of [f.target.id,'missing'])assert.equal((await f.post('material-replace-check',await f.replacementBody(replacementId))).status,409);
+ assert.equal((await f.post('material-replace-check',await f.replacementBody(),{origin:'https://foreign.invalid'})).status,403);
+ assert.equal((await f.post('material-replace-check',{...await f.body(false),replacementId:f.kept.id})).status,400);
+ assert.equal((await f.post('material-trash-check',{...await f.body(),replacementId:f.kept.id})).status,400,'legacy archive action never accepts a replacement');
  assert.deepEqual(f.pool.snapshot(),before);
  const lane=defaultPresentationLane('dragan');lane.layers.background={enabled:true,mode:'image',default:f.target.id,allowed:[f.target.id]};
  assert.throws(()=>replaceLaneMaterial(lane,f.target,asset(3,'table')),{code:'studio_material_replacement_incompatible'});

@@ -4,6 +4,10 @@ import {validatePresentationPackage} from '../../../packages/presentation/contra
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_material_replacement_incompatible',409);};
+// resource.rename changes only this display field. Bytes, storage identity,
+// role, game and rendering dimensions must still match the frozen capture.
+const materialIdentity=({label,...identity})=>identity;
+const sameMaterial=(left,right)=>canonicalStudioJson(materialIdentity(left))===canonicalStudioJson(materialIdentity(right));
 export const usesMaterial=(lane,id)=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id)
   ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id);
 
@@ -29,8 +33,8 @@ export function replaceLaneMaterial(lane,source,replacement){
 export function replacePresentationMaterial(presentation,source,replacement){
  const next=structuredClone(presentation),existing=next.assets.find(asset=>asset.id===replacement.id);
  const original=next.assets.find(asset=>asset.id===source.id);
- if(!original||canonicalStudioJson(original)!==canonicalStudioJson(source))fail();
- if(existing&&canonicalStudioJson(existing)!==canonicalStudioJson(replacement))fail();
+ if(!original||!sameMaterial(original,source))fail();
+ if(existing&&!sameMaterial(existing,replacement))fail();
  for(const lane of next.lanes)replaceLaneMaterial(lane,source,replacement);
  next.assets=next.assets.filter(asset=>asset.id!==source.id);
  if(!existing)next.assets.push(structuredClone(replacement));

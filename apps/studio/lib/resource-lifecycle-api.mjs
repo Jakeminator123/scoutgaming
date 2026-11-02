@@ -125,16 +125,18 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
    status:body.archived?'suspended':'active',expectedStatus:operator.status});
   return {ok:true,operator:{id:operator.id,slug:operator.slug,name:operator.name,status:changed.operator.status,archivedAt:lifecycle.operator?.archivedAt??null},administrationRevision,packageRevision:changed.package.revision};
  });
- for(const action of ['material-trash-check','material-trash'])endpoint('POST',action,async(context,operators)=>{
-  const body=context.body;exact(body,['id','archived','expectedRevision',...(Object.hasOwn(body??{},'replacementId')?['replacementId']:[]),...(action==='material-trash'?['impactToken']:[])]);
-  if(!id(body.id)||typeof body.archived!=='boolean'||Object.hasOwn(body,'replacementId')&&(!body.archived||!id(body.replacementId)))fail('studio_invalid_request',400);
+ for(const action of ['material-trash-check','material-trash','material-replace-check','material-replace'])endpoint('POST',action,async(context,operators)=>{
+  const replacing=action.startsWith('material-replace'),checking=action.endsWith('-check'),body=context.body;
+  exact(body,['id',replacing?'replacementId':'archived','expectedRevision',...(!checking?['impactToken']:[])]);
+  if(!id(body.id)||(replacing?!id(body.replacementId):typeof body.archived!=='boolean'))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:body.archived,replacementId:body.replacementId,expectedRevision:body.expectedRevision,now});
+  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,expectedRevision:body.expectedRevision,now});
   if(repository.withMutationContext){
    const retained=plan.changes.map(change=>readPackagePresentation(change)).filter(Boolean);
    await repository.withMutationContext(async()=>{},[...retained.map(value=>({kind:'presentation-package',value})),...plan.changes.flatMap(nativeFilmedPlanningMutations)]);
   }
-  if(action==='material-trash-check')return {impact:plan.impact};
+  if(checking)return {impact:plan.impact};
+  if(plan.impact.archiveBlocked)fail('studio_material_in_active_round');
   if(typeof body.impactToken!=='string'||body.impactToken!==plan.impact.token)fail('studio_conflict');
   const saved=await repository.saveDealerLifecycle(plan.project,{expectedRevision:body.expectedRevision,actor:context.actor.user});
   if(!same(plan.administration,plan.administrationDocument.value))await repository.saveDocument('administration',{

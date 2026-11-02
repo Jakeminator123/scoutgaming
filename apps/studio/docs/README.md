@@ -408,13 +408,17 @@ Arkiverade miljöer visas utan editorlänk.
 **Flytta till papperskorgen** visar serverns kontroll av berörda miljöer,
 spelbord och bolag. Välj **Ersätt materialet med** för att byta aktiva val och
 behålla spelborden. Servern kontrollerar valet på nytt före bekräftelse och
-publicerar ändringarna tillsammans med arkiveringen. Bordsgrafiken måste
+publicerar ändringarna när du väljer **Ersätt**. Originalet finns kvar i
+biblioteket för pågående spel. Arkivera det separat när det inte längre används.
+Bordsgrafiken måste
 passa samma spel och redan vara tillåten i varje berörd miljö, med egen
 kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
-tas bort; de ersätts inte med andra filmer. Arkiverade dealerutkast kopplas
-loss utan ersättning.
+tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
+dealerutkast behålls.
 
-Utan ersättare stängs, avpubliceras och arkiveras berörda spelbord.
+Utan ersättare stängs, avpubliceras och arkiveras berörda spelbord. Arkivering
+spärras medan ett aktivt spelfönster fortfarande refererar till originalet;
+kontrollen görs igen under lås innan ändringen sparas.
 Originalfilen och historiken behålls i båda fallen. Pågående blackjackspel
 behåller sin låsta konfiguration till nästa spelfönster. Ett pausat spelbord
 med låsta inställningar eller en äldre importerad materialkonfiguration kan

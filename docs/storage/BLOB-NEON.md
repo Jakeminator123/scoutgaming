@@ -183,22 +183,29 @@ till spelbara familjevarianter; deleted-poster ger inga bytes.
 
 "Inte vald i utkastet" är inget raderingsbevis. Blob och SQL är ingen gemensam transaktion: avbrutna uppladdningar och pending-raderingar måste kunna återupptas. Regressionsprov finns i `apps/studio/test/dealers/dealer-lifecycle.test.mjs`, `apps/studio/test/dealers/dealer-forge.test.mjs`, `test/storage/studio-repository.mjs` och `test/speech/chat/speech-reply-repository.mjs`.
 
-Materialets ordinarie `material-trash-check`/`material-trash` kan ta ett explicit
+Materialets `material-replace-check`/`material-replace` tar ett explicit
 `replacementId`. Planens token binder ersättaren, projektet, administrationen och
 alla aktuella bolagspaket. `material-replacement.mjs` ersätter bara aktiva val;
 `resource-lifecycle-api.mjs` sparar projekt, nya paket och nya spelkonfigurationer
-i samma transaktion som arkiveringen. Ett bord får inte ärva originalets
+i samma transaktion. Originalet förblir aktivt i biblioteket för låsta spel;
+arkiverade dealerutkast behålls. Ett bord får inte ärva originalets
 kalibrering: dess egna tillåtna val och geometri måste redan finnas. Paketens
 oförändrade dealer-/mediebank återanvänds. Tidigare paket, spelkonfigurationer,
 betalningshistorik och Blobobjekt skrivs aldrig om. Nästa spelfönster hämtar
-den nya konfigurationen; en pågående runda behåller sin låsta version.
+den nya konfigurationen; en pågående runda behåller sin låsta version och åtkomst
+till originalet. Separat `material-trash-check`/`material-trash` läser motorns
+faktiska `shared_table_rooms.configVersion` i JSON-fältet `body` och följer dess
+frysta källpaket. Under scope-, bolags- och rumslås spärras arkivering så länge
+originalet ingår i fönstrets tillåtna material. Historiska konfigurationer utan
+aktuell rumspinning blockerar inte. Okänd konfiguration eller källpaket stoppar
+kontrollen. Kontrollen upprepas vid bekräftelse och låsen hålls till commit.
 Pausade eller äldre importerade inställningar kan neka publiceringen och rullar
 då tillbaka hela ändringen. Permanent radering använder fortfarande sina
 vanliga referenskontroller; ersättning är inget generellt raderingstillstånd.
 Ersättning nekar berörda publicerade rouletterum tills deras säkra bytesgräns
 har ett eget verifierat kontrakt.
 Prov: `apps/studio/test/media/lifecycle/material-trash.test.mjs` och
-`test/blackjack/blackjack-table.mjs`.
+`test/rooms/shared-room-access.mjs` och `test/blackjack/blackjack-table.mjs`.
 
 Bakgrunds- och bordsbilder i materialpapperskorgen har en egen permanent väg:
 `POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,

@@ -55,14 +55,15 @@ export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,on
     if(!remote.layerAssets?.some(asset=>asset.id===id&&asset.role===role&&layerAssetFitsGame(asset,game))){setError('Registreringen kunde inte bekräftas för valt spel. Läs om innan du fortsätter.');return;}saved(remote);
   }
   const planDialog=(plan:MaterialTrashPlanView)=>{const impact=plan.impact,rooms=impact.rooms.map(room=>`${room.name} · ${impact.operators.find(operator=>operator.id===room.operatorId)?.name??'okänt bolag'}`);
-    return <ConfirmDialog open title={impact.archived?`Flytta ${impact.label} till papperskorgen?`:`Återställ ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
-      description={impact.archived?impact.replacement?`Aktiva val ersätts med ${impact.replacement.label}. Originalfilen arkiveras. Pågående spel fortsätter med sin låsta version till nästa spelfönster. Historiken behålls.`:'Filen kopplas loss där den används. Berörda publicerade spelbord stängs och flyttas till papperskorgen. Originalfilen och historiken behålls.':'Filen blir valbar igen. Miljöer och spelbord förblir oförändrade.'}
-      consequences={impact.archived?[`${impact.replacement?'Ersätts i':'Kopplas loss från'} ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
+    return <ConfirmDialog open title={impact.replacement?`Ersätt ${impact.label}?`:impact.archived?`Flytta ${impact.label} till papperskorgen?`:`Återställ ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
+      description={impact.replacement?`Aktiva val ersätts med ${impact.replacement.label}. Originalet finns kvar för pågående spel och kan arkiveras separat när det inte längre används. Historiken behålls.`:impact.archived?'Filen kopplas loss där den används. Berörda publicerade spelbord stängs och flyttas till papperskorgen. Originalfilen och historiken behålls.':'Filen blir valbar igen. Miljöer och spelbord förblir oförändrade.'}
+      consequences={impact.archived||impact.replacement?[`${impact.replacement?'Ersätts i':'Kopplas loss från'} ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
         rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} ${impact.replacement?'får nytt material och behålls':'avpubliceras och flyttas till papperskorgen'}: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
-        ...(impact.replacement?['Händelsestyrda klipp för den gamla filen tas bort. Arkiverade dealerutkast kopplas loss utan ersättning.']:[]),
+        ...(impact.replacement?['Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.']:[]),
         ...(impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]:[]}
-      confirmLabel={impact.archived?'Flytta till papperskorgen':'Återställ'} danger={impact.archived} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
+      confirmLabel={impact.replacement?'Ersätt':impact.archived?'Flytta till papperskorgen':'Återställ'} confirmDisabled={impact.archiveBlocked} danger={impact.archived} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
       {plan.replacementControl}
+      {impact.archiveBlocked&&<p role="status">Originalet används av ett pågående spelfönster. Välj en ersättare eller försök arkivera igen när spelet har bytt material.</p>}
       {impact.archived&&!plan.busy&&impact.compositions.length>0&&<div className="grid gap-2"><p className="m-0">Välj en ersättare ovan. Bordsgrafiken måste redan vara tillåten och ha sin egen kalibrering där den behövs. Du kan förbereda det via länkarna.</p>
         <div className="grid max-h-40 gap-2 overflow-y-auto">{impact.compositions.map(reference).filter(row=>row.href).map(row=><Link key={row.id} href={row.href!} className="font-semibold text-inherit underline">Byt material i {row.label}</Link>)}</div>
       </div>}

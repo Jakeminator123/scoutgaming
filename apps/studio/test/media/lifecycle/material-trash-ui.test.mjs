@@ -56,10 +56,22 @@ test('choosing a replacement obtains a new impact and submits only that confirme
  const select=h.find(node=>node.type==='select');select.props.onChange({target:{value:replacement.id}});
  assert.equal(JSON.parse(h.requests[1].options.body).replacementId,replacement.id);
  h.button('confirm').props.onClick();assert.equal(h.requests.length,2,'confirmation is blocked during replanning');
- const impact={...h.impact,token:'b'.repeat(64),replacement:{id:replacement.id,label:replacement.label}};
+ assert.equal(h.requests[1].path,'/api/admin/material-replace-check');assert.equal(JSON.parse(h.requests[1].options.body).archived,undefined);
+ const impact={...h.impact,archived:false,token:'b'.repeat(64),replacement:{id:replacement.id,label:replacement.label}};
  await h.reply(1,{impact});assert.match(h.html(),/Spelborden behålls/);
  h.button('confirm').props.onClick();
  assert.equal(JSON.parse(h.requests[2].options.body).replacementId,replacement.id);assert.equal(JSON.parse(h.requests[2].options.body).impactToken,impact.token);
+ assert.equal(h.requests[2].path,'/api/admin/material-replace');
+ const project=changeMaterialTrash(h.input.project,{id:h.asset.id,archived:true,replacementId:replacement.id});project.revision='replaced';
+ await h.reply(2,{ok:true,impact,project});await h.reply(3,{project});
+ assert.equal(h.saved[0].layerAssets.length,2);assert.match(h.html(),/Originalet finns kvar/);
+});
+
+test('an active window blocks archival but still permits selecting a replacement',async()=>{
+ const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,archiveBlocked:true}});
+ assert.equal(h.button('confirm').props.disabled,true);h.button('confirm').props.onClick();assert.equal(h.requests.length,1);
+ const select=h.find(node=>node.type==='select');assert.equal(select.props.disabled,false);assert.match(h.html(),/pågående spelfönster/);
+ select.props.onChange({target:{value:'22222222-2222-4222-8222-222222222222'}});assert.equal(h.requests[1].path,'/api/admin/material-replace-check');
 });
 test('a receipt for another replacement is rejected before confirmation',async()=>{
  const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,replacement:{id:'unexpected',label:'Oväntad'}}});
