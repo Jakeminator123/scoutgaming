@@ -197,8 +197,10 @@ till originalet. Separat `material-trash-check`/`material-trash` läser motorns
 faktiska `shared_table_rooms.configVersion` i JSON-fältet `body` och följer dess
 frysta källpaket. Under scope-, bolags- och rumslås spärras arkivering så länge
 originalet ingår i fönstrets tillåtna material. Historiska konfigurationer utan
-aktuell rumspinning blockerar inte. Pausat rum eller bolag räknas fortfarande
-när dess faktiska spelfönster har kvar referensen. Okänd konfiguration eller källpaket stoppar
+aktuell rumspinning blockerar inte. Kontrollen följer både aktuella `pack.rooms`
+och arkiverade `lifecycle.rooms` med verifierad bolagsägare och `sourcePackageRevision`.
+Pausat eller arkiverat rum/bolag räknas när dess faktiska spelfönster har kvar
+referensen; enbart ett arkiverat rum skapar ingen pin. Okänd konfiguration eller källpaket stoppar
 kontrollen. Kontrollen upprepas vid bekräftelse och låsen hålls till commit.
 Pausade eller äldre importerade inställningar kan neka publiceringen och rullar
 då tillbaka hela ändringen. Permanent radering använder fortfarande sina

@@ -22,6 +22,9 @@ import {withoutPresentationLanes} from '../../../lib/dealers/dealer-archive-impa
 import {resolveNativeRoomGameMaterial} from '../../../../../packages/presentation/server/native-room-game-material.mjs';
 import {replaceLaneMaterial,replacePresentationMaterial} from '../../../lib/material-replacement.mjs';
 import {canonicalStudioJson} from '../../../../../packages/studio-registry/server/document-contract.mjs';
+import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
+import {createSharedRoomAccess} from '../../../../../services/game/shared-room-access.mjs';
+import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room-presentation-context.mjs';
 
 const scope={environment:'material-trash-test',workspaceId:'isolated'},origin='https://trash.example.invalid';
 const actor={user:'fixture-admin',role:'admin',scope},now=()=>1791753600000;
@@ -231,9 +234,6 @@ test('isolated PostgreSQL verifies replacement rollback, real active pins, drain
  }
  await pool.query("UPDATE croupier_studio.operator_packages SET rooms=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
   [scope.environment,scope.workspaceId,current.revision,canonicalStudioJson(current.rooms)]);
- await pool.query("UPDATE croupier_studio.operators SET status='suspended' WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north'",[scope.environment,scope.workspaceId]);
- const suspended=await f.post('material-trash-check',archive);assert.equal(suspended.status,200);assert.equal(suspended.body.impact.archiveBlocked,true,'company status is not proof that a window drained');
- await pool.query("UPDATE croupier_studio.operators SET status='active' WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north'",[scope.environment,scope.workspaceId]);
  await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:'missing'})]);
  assert.equal((await f.post('material-trash-check',archive)).status,503,'unknown runtime config fails closed');
  await pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[roomId,JSON.stringify({roomId,configVersion:oldVersion})]);
@@ -250,6 +250,83 @@ test('isolated PostgreSQL verifies replacement rollback, real active pins, drain
  const pinRead=trace.findIndex(sql=>sql.includes('studio:material-round-state')),commit=trace.findIndex(sql=>sql==='COMMIT');
  assert.ok(pinRead>0&&commit>pinRead&&trace.slice(pinRead,commit).some(sql=>sql.includes('studio:save-document')),'pin locks span the project write through commit');
  assert.equal(await foreign.getCurrentPackage('north'),null);
+});
+
+test('normal company and room archive retain real window pins through replacement and restoration',async t=>{
+ const {createPglitePool}=await import('../../../../../test/fixtures/pglite-pool.mjs');
+ const {planStudioMigrations,applyStudioMigrations}=await import('../../../../../ops/neon-studio/migrations.mjs');
+ for(const kind of ['operator','room'])await t.test(kind,async t=>{
+  const pool=await createPglitePool();t.after(()=>pool.end());
+  const migrations=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:migrations.target,confirm:true});
+  const f=await fixture({sqlPool:pool,measuredBank:true}),roomId='room-affected';
+  const initial=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(initial);
+  const records=new Map([...presentation.playback.media,...presentation.registeredDealers.flatMap(row=>row.idle?[row.idle]:[])].map(record=>[record.id,record]));
+  for(const {mediaTiming,...record} of records.values()){
+   const {media}=await f.repository.registerMedia(record,{actor:'fixture'});
+   if(mediaTiming)await f.repository.saveMediaTiming(record.id,{sha256:record.sha256,expectedRevision:media.revision,mediaTiming,actor:'fixture'});
+  }
+  const publishConfig=async room=>f.stored(async store=>{
+   const pack=await store.getCurrentPackage('north'),material=resolveNativeRoomGameMaterial({package:pack,room,language:'sv'});
+   return store.publishRoomGameConfig({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:pack.branding},
+    {roomId:room.id,gameConfig:{language:'sv',limitPreset:'prive'},material});
+  });
+  for(const room of initial.rooms)await publishConfig(room);
+  const original=(await pool.query('SELECT c.body FROM croupier_game.shared_table_config_heads h JOIN croupier_game.shared_table_configs c ON c.room_id=h.room_id AND c.version=h.version WHERE h.room_id=$1',[roomId])).rows[0].body;
+  const version=JSON.parse(original).configVersion,state=JSON.stringify({roomId,configVersion:version});
+  await pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[roomId,state]);
+  const session={actorId:'fixture-player',sessionId:'player-'+'a'.repeat(64),partnerKeyId:null,expiresAt:now()+60000};
+  const auth={binding:async()=>session,bindingById:async()=>session};
+  const access=createSharedRoomAccess({repository:f.repository,scope,now,auth,commandAuth:auth});
+  const oldContext=async()=>{
+   const binding=await access.authorize(new Request('https://engine.invalid/shared-room/'+roomId),{roomId});
+   return f.repository.transaction(()=>access.readPresentationContextLocked(binding,{configVersion:version}));
+  };
+  const old=await oldContext();assert.equal(old.config.configVersion,version);
+  const lifecycle=async(action,values)=>{
+   const administration=await f.repository.readDocument('administration'),pack=await f.stored(store=>store.getCurrentPackage('north'));
+   return f.post(action,{operatorId:'north',...values,expectedPackageRevision:pack.revision,expectedAdministrationRevision:administration.revision});
+  };
+  const check=async()=>f.post('material-trash-check',await f.body());
+  assert.equal((await check()).body.impact.archiveBlocked,true);
+  const archived=await lifecycle(kind+'-lifecycle',{archived:true,...(kind==='room'?{roomId}:{})});assert.equal(archived.status,200);
+  const archivedPack=await f.stored(store=>store.getCurrentPackage('north'));
+  assert.equal(archivedPack.rooms.length,kind==='operator'?0:1);
+  assert.ok(!archivedPack.rooms.some(room=>room.id===roomId));assert.ok(readOperatorLifecycle(archivedPack.branding).rooms.some(entry=>entry.room.id===roomId));
+  const replacement=await f.replacementBody(),prepared=await f.post('material-replace-check',replacement);assert.equal(prepared.status,200);
+  assert.equal((await f.post('material-replace',{...replacement,impactToken:prepared.body.impact.token})).status,200);
+  const blocked=await check();assert.equal(blocked.status,200);assert.equal(blocked.body.impact.archiveBlocked,true,'normal lifecycle archive must not hide the actual pin');
+  const before=await f.repository.readDocument('project');
+  assert.equal((await f.post('material-trash',{...await f.body(),impactToken:blocked.body.impact.token})).status,409);
+  assert.deepEqual(await f.repository.readDocument('project'),before);
+  // The archived snapshot is scoped provenance, not a pin by itself.
+  await pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[roomId]);
+  const unpinned=await check();assert.equal(unpinned.body.impact.archiveBlocked,false);
+  await pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[roomId,state]);
+  assert.equal((await f.post('material-trash',{...await f.body(),impactToken:unpinned.body.impact.token})).status,409,'archived pin is rechecked when applying a previously clear plan');
+  const pack=await f.stored(store=>store.getCurrentPackage('north'));
+  for(const corrupt of ['owner','source','game']){
+   const life=readOperatorLifecycle(pack.branding),entry=life.rooms.find(row=>row.room.id===roomId);
+   if(corrupt==='owner')entry.room.operatorId='other';else if(corrupt==='game')entry.room.game='roulette';else entry.sourcePackageRevision=pack.revision;
+   await pool.query("UPDATE croupier_studio.operator_packages SET branding=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
+    [scope.environment,scope.workspaceId,pack.revision,canonicalStudioJson(withOperatorLifecycle(pack.branding,life))]);
+   assert.equal((await check()).status,503,'foreign or contradictory archived provenance fails closed');
+  }
+  await pool.query("UPDATE croupier_studio.operator_packages SET branding=$4 WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND package_revision=$3",
+   [scope.environment,scope.workspaceId,pack.revision,canonicalStudioJson(pack.branding)]);
+  if(kind==='operator')assert.equal((await lifecycle('operator-lifecycle',{archived:false})).status,200);
+  assert.equal((await lifecycle('room-lifecycle',{roomId,archived:false})).status,200);
+  assert.equal((await check()).body.impact.archiveBlocked,true,'pending restoration retains the old window');
+  assert.equal((await lifecycle('room-state',{roomId,state:'live'})).status,200);
+  const restored=(await f.repository.readDocument('administration')).value.rooms.find(room=>room.id===roomId);
+  await publishConfig(restored);
+  const after=await oldContext(),served=[];
+  assert.deepEqual(after.config,old.config);
+  const view=createActiveRoomPresentationContext({...after,privateMedia:async record=>{served.push(record);return new Response('original bytes',{headers:{etag:'"sha256-'+record.sha256+'"'}});}});
+  const response=await view.layerResponse(new Request('https://engine.invalid/api/presentation/room-layers/north/'+roomId+'/'+after.context.packageRevision+'/'+f.target.id));
+  assert.equal(response.status,200);assert.equal(await response.text(),'original bytes');assert.equal(served[0].sha256,f.target.sha256);assert.equal(served[0].pathname,f.target.pathname);
+  assert.equal((await pool.query('SELECT body FROM croupier_game.shared_table_rooms WHERE room_id=$1',[roomId])).rows[0].body,state,'lifecycle does not advance the game');
+  assert.equal((await pool.query('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[roomId,version])).rows[0].body,original);
+ });
 });
 
 test('replacement refuses missing, identical and cross-role assets and forged requests',async()=>{
