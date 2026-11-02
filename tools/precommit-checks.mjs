@@ -333,6 +333,8 @@ export function focusedTests(changes, root = repositoryRoot) {
     // Moved shared contracts keep their existing behavioral regression suites.
     const registryTests = {
       'runtime-catalog': ['test/media/runtime-media-catalog.mjs'],
+      'runtime-object-contract': ['test/media/runtime-object-retirement.mjs','test/media/runtime-media-import.mjs'],
+      'runtime-object-lifecycle': ['test/media/runtime-object-retirement.mjs','test/operators/operator-store.mjs'],
       'registry-core': ['apps/studio/test/media/registry/video-registry.test.mjs', 'apps/studio/test/media/registry/blob-source-routing.test.mjs'],
       'registry-reader': ['apps/studio/test/media/registry/neon-video-registry.test.mjs'],
       'blob-reader': ['apps/studio/test/media/registry/cloud-media-store.test.mjs'],

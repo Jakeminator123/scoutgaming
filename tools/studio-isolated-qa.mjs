@@ -27,6 +27,8 @@ async function port() {
 // databases are deliberately created without IF NOT EXISTS or reuse/cleanup SQL.
 // A stale database fails CREATE DATABASE instead of becoming a test target.
 export const STUDIO_ISOLATED_QA_SOURCES = Object.freeze([
+  'test/fixtures/runtime-object-fence-sql-checks.mjs','test/fixtures/runtime-object-retirement.mjs',
+  'packages/studio-registry/server/runtime-object-contract.mjs','packages/studio-registry/server/runtime-object-lifecycle.mjs',
   'services/game/moving-drift-executor.mjs','services/game/moving-drift-observer.mjs',
   'services/game/moving-drift-diagnostics.mjs',
   'test/fixtures/moving-drift-executor-sql-checks.mjs',
