@@ -69,7 +69,7 @@ def build_organization(root, catalogue, allowed, texts, controls, bounded_text, 
         category = next((c["id"] for c in categories
                          if (not c.get("extensions") or PurePosixPath(path).suffix.lower() in c["extensions"])
                          and (not c.get("patterns") or any(matches(path, pattern) for pattern in c["patterns"]))), None)
-        evidence, status = [], "unruled"
+        evidence, status, uncertainty = [], "unruled", None
         if path in helpers:
             category = "test-support"
             evidence.append(helpers[path])
@@ -85,13 +85,20 @@ def build_organization(root, catalogue, allowed, texts, controls, bounded_text, 
                     status = "uncertain"
                     break
                 if category not in rule["allow"]:
-                    if rule["id"] == exception["rule"] and category == exception["category"] and path in documented:
-                        evidence.append(documented[path])
-                        status = "exception"
+                    if rule["id"] == exception["rule"] and category == exception["category"]:
+                        if exception["source"] not in texts:
+                            status = "uncertain"
+                            uncertainty = "Undantagens dokumentkälla saknas eller är undantagen; ingen avvikelse kan fastställas."
+                        elif path in documented:
+                            evidence.append(documented[path])
+                            status = "exception"
+                        else:
+                            status = "deviation"
                     else:
                         status = "deviation"
+                    if status in {"uncertain", "deviation"}:
                         break
-        files.append({"id": path, "category": category, "status": status, "rules": [r["id"] for r in applied], "evidence": evidence})
+        files.append({"id": path, "category": category, "status": status, "rules": [r["id"] for r in applied], "evidence": evidence, "uncertainty": uncertainty})
     return {"status": "available", "modelProof": proof(MODEL, 1), "rules": rules, "categories": categories,
             "files": files, "issues": issues, "counts": dict(Counter(f["status"] for f in files)),
             "limits": "Ändringsbar läsmodell, inget globalt mapplås. Filnamn/ändelse och spårade registreringar klassar förekomst, inte filens semantik. Källankare belägger den tolkade placeringsregeln; en avvikelse kräver granskning, aldrig automatisk flytt/radering. Oklassificerade filer och filer utan deklarerad placeringsregel redovisas separat. Undantag återläses från dokumentindex och befintligt testundantagsregister."}

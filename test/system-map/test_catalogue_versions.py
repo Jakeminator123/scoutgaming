@@ -105,6 +105,19 @@ class CatalogueVersionsTests(support.Fixture):
         self.assertEqual(files["apps/ui/helpers/product.mjs"]["category"], "code")
         self.assertEqual(files["test/deep/fixtures/data.mjs"]["category"], "test-support")
 
+    def test_filtered_exception_source_leaves_placement_uncertain_without_reading_it(self):
+        self.placement_fixture()
+        self.add({".ignore": "/docs/README.md\n"})
+        original = Path.read_text
+        def checked(path, *args, **kwargs):
+            self.assertNotEqual(path, self.root / "docs/README.md")
+            return original(path, *args, **kwargs)
+        with patch.object(Path, "read_text", checked):
+            files = {f["id"]: f for f in self.build()["organization"]["files"]}
+        self.assertEqual(files["docs/registry.json"]["status"], "uncertain")
+        self.assertIn("undantagen", files["docs/registry.json"]["uncertainty"])
+        self.assertEqual(files["docs/deep/accidental.sqlite"]["status"], "deviation")
+
     def test_recursive_inventory_accounts_for_every_tracked_file_without_reading_exclusions(self):
         self.add({"docs/README.md": "[Deep](guides/deep/guide.md)\n",
                   "docs/guides/deep/guide.md": "[Code](../../../apps/ui/main.mjs#L1)\n[space](../../with%20space.md)\n",

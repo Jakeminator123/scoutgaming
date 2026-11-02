@@ -297,7 +297,8 @@
   function renderInventory(){
     const c=$('#coverage');c.replaceChildren();
     const total=data.catalogue.files.length;
-    c.append(note(total+' synliga + '+data.stats.excluded+' dolda = '+data.stats.tracked+' Git-spårade filer. '+Math.round(total/data.stats.tracked*100)+' % av sökvägarna visas. Detta är filinventering, inte analyserad kod eller produkttäckning.'));
+    const percent=(Math.floor(total/data.stats.tracked*10000)/100).toLocaleString('sv');
+    c.append(note(total+' synliga + '+data.stats.excluded+' dolda = '+data.stats.tracked+' Git-spårade filer. '+percent+' % av sökvägarna visas. Detta är filinventering, inte analyserad kod eller produkttäckning.'));
     for(const [reason,count] of Object.entries(data.stats.exclusions))c.append(badge(count+' '+reason,'warn'));
     c.append(el('p','',data.catalogue.limits),note('Ospårade filer inventeras inte. Privata/Git-ignorerade sökvägar redovisas bara som antal. .ignore visar tillåtna sökvägar men undantar deras innehåll.'));
     c.append(el('h2','','Avsedd organisation och faktisk förekomst'),el('p','',data.organization.limits),exportReportLink());
@@ -331,6 +332,7 @@
     const file=catalogueFiles.get(path),org=organizationFiles.get(path),category=data.organization.categories.find(c=>c.id===org.category);
     const d=showDetail(path,'FÖREKOMST / PLACERING',placementNames[org.status]);
     d.append(badge(category?.label||'Okänd filkategori'),note(file.status),button('Öppna fil och källrelationer',()=>openPath(path)));
+    if(org.uncertainty)d.append(note(org.uncertainty,'warn'));
     if(data.organization.modelProof)d.append(el('h3','','Ändringsbar klassningsmodell'),proofBox(data.organization.modelProof));
     for(const id of org.rules){const rule=data.organization.rules.find(r=>r.id===id);d.append(el('h3','',rule.label),el('p','','Förväntade kategorier: '+rule.allow.join(', ')),note(rule.consequence));if(rule.proof)d.append(proofBox(rule.proof));else d.append(note('Regelkällan kunde inte återfinnas entydigt. Placeringen är osäker.','warn'));}
     for(const proof of org.evidence)d.append(el('h3','','Befintlig registrering / undantagskälla'),proofBox(proof));
