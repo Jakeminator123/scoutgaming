@@ -100,9 +100,10 @@ test('web media forwards bounded read headers, streams anonymous OG bytes and re
   for(const match of [etag,`W/${etag}`,`"other", W/${etag}`,'*','"other"']) {
     let released=false;
     response=await webMediaResponse(request('GET',{range:'bytes=0-15','if-none-match':match}),config,{fetchImpl:async(_url,init)=>{
-      assert.equal(init.headers.get('range'),'bytes=0-15');assert.equal(init.headers.get('if-none-match'),match);
+      assert.equal(init.headers.get('if-none-match'),match);
+      const ranged=init.headers.has('range');
       return new Response(new ReadableStream({start(c){c.enqueue(bytes.subarray(0,16));},cancel(){released=true;}}),
-        {status:206,headers:{'content-type':'image/png','content-length':'16','content-range':`bytes 0-15/${bytes.length}`,etag}});
+        {status:ranged?206:200,headers:{'content-type':'image/png','content-length':'16',...(ranged?{'content-range':`bytes 0-15/${bytes.length}`} : {}),etag}});
     }});
     if(match==='"other"') {
       assert.equal(response.status,206);assert.equal(response.headers.get('content-range'),`bytes 0-15/${bytes.length}`);
@@ -135,6 +136,36 @@ test('web media forwards bounded read headers, streams anonymous OG bytes and re
   }});
   abort.abort();
   assert.equal((await pending).status,503,'aborted reads never select static fallback');
+});
+test('conditional web reads precede unsatisfiable Range and a retry can never revive Git fallback',async()=>{
+  const url=config.publicOrigin+'/videos/fantasy-card.mp4',etag='"sha256-'+ 'a'.repeat(64)+'"';
+  const identity={'content-type':'video/mp4',etag,'content-length':'16'};
+  for(const method of ['GET','HEAD'])for(const match of [etag,`W/${etag}`,`"other", W/${etag}`,'*']) {
+    let calls=0,cancelled=false;
+    const response=await webMediaResponse(new Request(url,{method,headers:{range:'bytes=999999999-','if-none-match':match}}),config,{fetchImpl:async(_url,init)=>{
+      calls++;
+      if(init.headers.has('range'))return new Response(null,{status:416,headers:{'content-range':'bytes */16'}});
+      return new Response(method==='HEAD'?null:new ReadableStream({cancel(){cancelled=true;}}),{headers:identity});
+    }});
+    assert.equal(response.status,304);assert.equal(calls,1);assert.equal(response.headers.get('content-range'),null);
+    if(method==='GET')assert.equal(cancelled,true);
+  }
+  for(const second of ['range','stale-if-range','absent','private','source','unavailable']) {
+    let calls=0,cancelled=false;
+    const request=new Request(url,{headers:{range:'bytes=2-7','if-range':second==='stale-if-range'?'"old"':etag,'if-none-match':'"different"',origin:config.publicOrigin}});
+    const response=await webMediaResponse(request,config,{fetchImpl:async(_url,init)=>{
+      calls++;assert.equal(init.headers.get('origin'),config.publicOrigin);
+      if(calls===1){assert.equal(init.headers.has('range'),false);assert.equal(init.headers.has('if-range'),false);
+        return new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers:identity});}
+      assert.equal(cancelled,true,'probe must be released before retry');
+      assert.equal(init.headers.get('range'),'bytes=2-7');assert.equal(init.headers.get('if-range'),request.headers.get('if-range'));
+      if(second==='absent')return new Response(null,{status:404,headers:{[WEB_MEDIA_ABSENCE_HEADER]:'unregistered'}});
+      if(['private','source','unavailable'].includes(second))return new Response(null,{status:second==='unavailable'?503:404});
+      return new Response('range bytes',{status:second==='range'?206:200,headers:identity});
+    }});
+    assert.equal(calls,2);assert.equal(response?.status,second==='range'?206:second==='stale-if-range'?200:503);
+    await response.body?.cancel();
+  }
 });
 const roomMediaId='00000000-0000-4000-8000-000000000083';
 const roomPresentationRequests=[

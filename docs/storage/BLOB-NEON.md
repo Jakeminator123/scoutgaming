@@ -26,6 +26,12 @@ Den toleranta kodvägen är förberedelse, inte en genomförd mediaflytt. Endast
 
 Framtida flytt sker i ordningen: driftsätt tolerant läsare → ladda upp och läs tillbaka exakta bytes → registrera alias och Blob-pekare med revisionskontroll i respektive miljö → verifiera de befintliga webbadresserna → ta bort motsvarande Git-bytes och allowlistposter i en separat leverans. Denna kodändring skriver inga katalogposter och tar inte bort byggfiler.
 
+## Roulettebild under övergången
+
+Roulettens befintliga `/roulette/assets/roulette-bord.png` läses först via exakt `/media/site/runtime/roulette/assets/roulette-bord.png`, samma scoped katalog och privata Blob-läsare som övriga publika medier. Den särskilda roulettehandlern kör före den generiska mediarouten och injiceras därför med den gemensamma läsaren. Bara en faktiskt frånvarande registrering får använda Gitbilden; `private` och `source` ger 404, medan saknad reader, katalogfel och korrupta eller otillgängliga publika bytes ger 503. Ingen sådan källa får falla tillbaka till Git.
+
+Bildens stabila adress, roulette-CSP, `private, no-store` och same-origin-kontroll behålls. Registrerade publika bytes får SHA-256-ETag, GET/HEAD, villkorade svar och enskilda byteintervall från den verifierande läsaren. Rumsval, inloggning, spelregler och pengaadaptrar ändras inte. Gitbilden och dess allowlistpost ligger kvar tills separat uppladdning, exakt readback, scoped registrering och verifiering via den verkliga bildadressen är klara. Readerleveransen skriver inga Blobobjekt eller katalogposter.
+
 ## Webbmedier med oförändrade URL:er
 
 Startsidan och Om-sidan använder fyra exakta [webbalias](../../packages/studio-registry/web-media-aliases.mjs):
