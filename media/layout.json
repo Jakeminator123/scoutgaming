@@ -91,15 +91,6 @@
       "publicUrl": "/sfx/ambience.mp3"
     },
     {
-      "legacyPath": "web/public/speech-media.json",
-      "path": "game/runtime/speech-media.json",
-      "size": 623,
-      "sha256": "f8104ae9538a82e0482e8bff77da5c021f20a0e48532c59e746fc8b404b47829",
-      "tracked": true,
-      "access": "public",
-      "publicUrl": "/speech-media.json"
-    },
-    {
       "legacyPath": "content/encoded/background-zones/astrid-zones-manual-snapshot-2026-09-29.json",
       "path": "game/source/pipeline/encoded/background-zones/astrid-zones-manual-snapshot-2026-09-29.json",
       "size": 1040,

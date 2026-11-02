@@ -1,8 +1,7 @@
-import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, relative, dirname, join, sep } from 'node:path';
-import { resolveMediaPath } from '../../../tools/media-layout.mjs';
 import { presentationPublicModules, presentationPublicSource } from '../../../packages/presentation/public-modules.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -23,7 +22,6 @@ function canonicalSource(candidate) {
 }
 
 function outputName(source) {
-  if (source === resolveMediaPath('web/public/speech-media.json', {repositoryRoot: repo})) return 'speech-media.json';
   const path = relative(repo, source).split(sep).join('/');
   if (path.startsWith('services/game/public/')) return path.slice('services/game/public/'.length);
   if (presentationPublicModules.some(row => row.source === path)) return path;
@@ -53,6 +51,8 @@ function moduleImports(source) {
 }
 
 async function writePreview(output) {
+  // Reused build output must not retain the retired dealer speech manifest.
+  await rm(new URL('speech-media.json', output), {force:true});
   const queue = [join(publicRoot, 'app.mjs'), join(publicRoot, 'shared-room-app.mjs'), join(publicRoot, 'blackjack-entry.mjs'),
     join(publicRoot, 'astrid-camera-audio-worklet.mjs'),
     // Middleware serves every exact public registry URL, including modules not
@@ -60,7 +60,6 @@ async function writePreview(output) {
     ...presentationPublicModules.map(({source}) => join(repo, source))];
   const seen = new Set();
   for (const style of styles) queue.push(join(publicRoot, style));
-  queue.push(resolveMediaPath('web/public/speech-media.json', {repositoryRoot: repo}));
   while (queue.length) {
     const sourcePath = canonicalSource(queue.shift());
     if (seen.has(sourcePath)) continue;

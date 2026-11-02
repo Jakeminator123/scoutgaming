@@ -6,6 +6,7 @@
 // när filerna saknas, utan att ens försöka läsa dem.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -48,7 +49,19 @@ test('native Studio media paths serve from the Neon catalogue when the bundle ha
   const { readRuntimeCatalogFixture } = await import('../../../../../test/fixtures/runtime-media-catalog.mjs');
   const { createStudioMediaRuntime } = await import('../../../lib/studio-media-runtime.mjs');
   const { createStudioMediaDeletion } = await import('../../../lib/studio-media-deletion.mjs');
+  const { mediaBlobPath } = await import('../../../../../packages/studio-registry/server/private-media-contract.mjs');
+  const { validateRuntimeMediaCatalog } = await import('../../../../../packages/studio-registry/server/runtime-catalog.mjs');
   const catalog = readRuntimeCatalogFixture(repository); // Testets eget underlag, läst före provet.
+  // Provet äger sina exakta JSON-bytes även när produktkatalogen saknar publik JSON.
+  const jsonPath = 'game/runtime/assets/bundle-fixture-config.json', publicUrl = '/assets/bundle-fixture-config.json';
+  const jsonText = '{ "caption": "Bundle åäö", "version": 1 }\n';
+  const sha256 = createHash('sha256').update(jsonText).digest('hex'), size = Buffer.byteLength(jsonText);
+  const id = `${sha256.slice(0, 8)}-${sha256.slice(8, 12)}-${sha256.slice(12, 16)}-${sha256.slice(16, 20)}-${sha256.slice(20, 32)}`;
+  catalog.layout.files.push({ path: jsonPath, legacyPath: 'web/public/assets/bundle-fixture-config.json', publicUrl, access: 'public', sha256, size });
+  catalog.blobIndex.files.push({ logicalPath: jsonPath, id, sha256, size, access: 'public', legacyUrls: [publicUrl],
+    storage: { provider: 'vercel-blob', pathname: mediaBlobPath('game/runtime/assets', id, sha256, 'json'), sha256, size, contentType: 'application/json' } });
+  catalog.legacy.entries['media/' + jsonPath] = jsonText;
+  validateRuntimeMediaCatalog(catalog);
   touched.length = 0; missing = true;
   try {
     const scope = { environment: 'media_layout_bundle_qa', workspaceId: 'croupier' };
@@ -60,12 +73,13 @@ test('native Studio media paths serve from the Neon catalogue when the bundle ha
     const env = { BLOB_READ_WRITE_TOKEN: 'fixture-no-network', CROUPIER_MEDIA_BLOB_INDEX: '/var/task/media/blob-index.json' };
     const media = createStudioMediaRuntime({ repository: neon, scope, env, repositoryRoot: repository });
     const blobRows = new Map(catalog.blobIndex.files.map(row => [row.logicalPath, row]));
-    const json = catalog.layout.files.find(row => row.access === 'public' && row.publicUrl && row.path.endsWith('.json') && blobRows.has(row.path));
+    const json = catalog.layout.files.find(row => row.path === jsonPath);
     const video = catalog.layout.files.find(row => row.access === 'public' && !row.path.endsWith('.json') && blobRows.get(row.path)?.access === 'public');
     assert.ok(json && video, 'the catalogue fixture has public metadata and public media');
     assert.deepEqual(await media.readMetadata(json.publicUrl.slice(1)), JSON.parse(catalog.legacy.entries['media/' + json.path]));
     const response = await media.publicMediaResponse(json.publicUrl, new Request('https://metadata.qa.invalid' + json.publicUrl));
     assert.equal(response.status, 200);
+    assert.equal(await response.text(), jsonText, 'public metadata preserves the exact UTF-8 JSON bytes');
     assert.equal(await media.hasPublicMedia('media/' + video.path), true);
     assert.equal(await media.hasPublicMedia('media/unregistered/clip.mp4'), false);
     // Borttagningen verifierar Blob-indexet ur katalogen innan planen läser projektet (saknas här).
