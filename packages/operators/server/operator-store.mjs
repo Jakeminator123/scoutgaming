@@ -706,7 +706,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       if(roomPublication)branding=canonicalBranding(roomPublication.branding);
       if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
       await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
-        {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)})});
+        {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)}),
+          lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]});
       const row = (await txQuery(`/* operator-store:publish-package */
       INSERT INTO croupier_studio.operator_packages
         (environment_id, workspace_id, operator_id, package_revision, lanes, games, tables, branding, published_at_ms, rooms)
@@ -908,7 +909,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     if(changes.length>10000)fail('studio_invalid_data',422);
     if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
     await assertLayerAssetsAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
-      {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null});
+      {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null,lifecycle:readOperatorLifecycle(branding)});
     const row=(await txQuery(`/* operator-store:write-branding-draft */ INSERT INTO croupier_studio.operator_branding_drafts
       (environment_id,workspace_id,operator_id,draft_revision,base_package_revision,branding,source_package_revision,published_package_revision,action,event_id,actor_id,access_class,occurred_at_ms,request_id,changes)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING ${draftColumns}`,

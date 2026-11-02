@@ -59,6 +59,8 @@ function fixture({resolver=true,speech=false,native=false,branding={}}={}) {
       assert.ok(values[2].length>0);assert.deepEqual(values[2],[...new Set(values[2])].sort());
       for(const key of values[2])assert.match(key,/^croupier:(?:layer-id:|managed-media:croupier\/media\/(?:backgrounds|tables|illustrations)\/)/);
     }
+    else if(marker==='studio:runtime-retirements')rows=[];
+    else if(marker==='studio:runtime-object-locks')rows=[];
     else if(marker==='studio:layer-tombstones') {
       assert.match(sql,/FROM croupier_studio\.documents WHERE kind='project' AND value \? 'layerAssetDeletions'/);assert.match(sql,/LIMIT 101$/);assert.equal(values.length,2);
       rows=Object.hasOwn(cloud.project,'layerAssetDeletions')?[{environment_id:scope.environment,workspace_id:scope.workspaceId,deletions:clone(cloud.project.layerAssetDeletions)}]:[];

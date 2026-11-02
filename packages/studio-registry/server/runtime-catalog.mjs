@@ -3,12 +3,17 @@ import {cloneStudioJson, StudioStorageError} from './storage-contract.mjs';
 import {validateMediaLayout,PRESENTATION_BANK_PATH} from './media-layout.mjs';
 import {createEmptyPresentationManifest,isEmptyPresentationManifest,validatePresentationManifest} from './video-manifest.mjs';
 import {validatePrivateMedia} from './private-media-contract.mjs';
+import {validateRuntimeObjectRetirements,runtimeCatalogBindings,runtimeObjectReferences,runtimeObjectRetirementMatches} from './runtime-object-contract.mjs';
 
 const limits={maxBytes:16*1024*1024,maxNodes:200000,maxDepth:32};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const fail=()=>{throw new StudioStorageError('studio_runtime_catalog_invalid',503);};
 const safe=path=>typeof path==='string'&&path.length>0&&!/[\\\u0000:]/.test(path)&&!path.startsWith('/')&&path.split('/').every(part=>part&&part!=='.'&&part!=='..');
-export const runtimeCatalogJson=value=>JSON.stringify(cloneStudioJson(value,limits));
+export const runtimeCatalogJson=value=>{
+  const copy=cloneStudioJson(value,limits);
+  if(Array.isArray(copy?.runtimeObjectRetirements)&&copy.runtimeObjectRetirements.length===0)delete copy.runtimeObjectRetirements;
+  return JSON.stringify(copy);
+};
 export const runtimeCatalogRevision=value=>hash(runtimeCatalogJson(value));
 
 // Explicit absence of an immutable bank, never a fallback for missing/corrupt SQL.
@@ -29,8 +34,11 @@ export function isEmptyRuntimeMediaCatalog(value){
 export function validateRuntimeMediaCatalog(source) {
   try {
     const value=cloneStudioJson(source,limits);
-    if(isEmptyRuntimeMediaCatalog(value))return value;
-    if(value.schemaVersion!==1||Object.keys(value).sort().join(',')!=='blobIndex,layout,legacy,presentation,schemaVersion')fail();
+    const retirements=Object.hasOwn(value,'runtimeObjectRetirements')?validateRuntimeObjectRetirements(value.runtimeObjectRetirements):[];
+    if(!retirements.length)delete value.runtimeObjectRetirements;
+    const {runtimeObjectRetirements,...active}=value;
+    if(isEmptyRuntimeMediaCatalog(active))return value;
+    if(value.schemaVersion!==1||Object.keys(active).sort().join(',')!=='blobIndex,layout,legacy,presentation,schemaVersion')fail();
     validateMediaLayout(value.layout);
     validatePresentationManifest(value.presentation);
     // Only the exact empty catalogue may carry no media at all.
@@ -60,6 +68,8 @@ export function validateRuntimeMediaCatalog(source) {
     }
     for(const row of index.files)if(row.access!=='source'&&row.storage.contentType==='application/json'
       &&!Object.hasOwn(value.legacy.entries,'media/'+row.logicalPath))fail();
+    const refs=runtimeObjectReferences(runtimeCatalogBindings(value));
+    if(retirements.some(entry=>runtimeObjectRetirementMatches(entry,refs)))fail();
     return value;
   }catch{fail();}
 }

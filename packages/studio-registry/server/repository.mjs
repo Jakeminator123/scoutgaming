@@ -5,6 +5,7 @@ import { StudioStorageError } from '../../studio-access/studio-scope.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../../presentation/contracts/media-timing.mjs';
 import { normalizeRecordedSpeech, recordedSpeechIdentity } from '../../presentation/contracts/recorded-speech.mjs';
 import {assertLayerAssetsAvailable,lockLayerAssets,lockLayerAssetWriter} from './layer-asset-lifecycle.mjs';
+import {runtimeCatalogBindings} from './runtime-object-contract.mjs';
 
 function requiredAdapter(name, value, functions) {
   if (!value || functions.some(key => typeof value[key] !== 'function')) {
@@ -401,6 +402,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         // A verified v2 record must keep its measurement during final validation,
         // including harmless label/review updates to the same speech identity.
         const next = validateStudioMedia({ ...withoutTiming, classification: metadata, ...(keepTiming ? { mediaTiming } : {}) });
+        await assertLayerAssetsAvailable(layerQuery,scope,next);
         const revision = newRevision('media');
         const row = (await query(`/* studio:classify-media */ UPDATE croupier_studio.media_records SET revision=$4,record=$5::jsonb,updated_at=now()
           WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid AND revision=$6 RETURNING id,revision,record,updated_at`,
@@ -440,6 +442,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           const source = { status: 'verified-embedded-av', by: prepared.actor, at: new Date().toISOString(), identity: recordedSpeechIdentity(speech) };
           next = validateStudioMedia({ ...next, classification: { ...next.classification, recordedSpeech: { ...speech, source } } });
         }
+        await assertLayerAssetsAvailable(layerQuery,scope,next);
         const revision = newRevision('media');
         const row = (await query(`/* studio:save-media-timing */ UPDATE croupier_studio.media_records SET revision=$4,record=$5::jsonb,updated_at=now()
           WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid AND revision=$6 RETURNING id,revision,record,updated_at`,
@@ -480,6 +483,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           : { status: prepared.verdict, by: prepared.actor, at: new Date().toISOString(), identity };
         const { revision: oldRevision, updatedAt, ...record } = previous;
         const next = validateStudioMedia({ ...record, classification: { ...record.classification, recordedSpeech: { ...speech, review } } });
+        await assertLayerAssetsAvailable(layerQuery,scope,next);
         const revision = newRevision('media');
         const row = (await query(`/* studio:review-recorded-speech */ UPDATE croupier_studio.media_records SET revision=$4,record=$5::jsonb,updated_at=now()
           WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid AND revision=$6 RETURNING id,revision,record,updated_at`,
@@ -546,7 +550,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         if(catalogs.length>100)fail('studio_media_delete_coverage_incomplete',503);
         for(const catalog of catalogs){
           let value;try{value=validateRuntimeCatalogRecord(catalog).value;}catch{fail('studio_media_delete_coverage_incomplete',503);}
-          const bindings={...value,legacy:Object.values(value.legacy.entries).map(text=>JSON.parse(text))};
+          const bindings=runtimeCatalogBindings(value);
           if(contains(bindings,record.id)||contains(bindings,record.pathname))references.push({source:'runtime-catalog',
             environment_id:catalog.environment_id,workspace_id:catalog.workspace_id,owner_id:catalog.revision});
         }
@@ -682,6 +686,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           const value = administrationRooms.store(item.value);
           return {...item,value,checksum:studioContentHash(value)};
         }).sort((a, b) => a.kind.localeCompare(b.kind));
+        await assertLayerAssetsAvailable(layerQuery,scope,incoming.map(item=>item.value));
         if (existing.length) {
           if (existing.length !== incoming.length || existing.some((item, index) => item.kind !== incoming[index].kind
             || item.revision !== incoming[index].revision || item.updatedAt !== incoming[index].updatedAt

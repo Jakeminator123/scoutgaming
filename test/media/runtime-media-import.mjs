@@ -7,6 +7,7 @@ import {prepareRuntimeMediaImport,prepareEmptyRuntimeMediaImport,planRuntimeMedi
 import {runtimeCatalogJson,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {readRuntimeCatalogFixture} from '../fixtures/runtime-media-catalog.mjs';
 import {focusedTests,checkPlan} from '../../tools/precommit-checks.mjs';
+import {retiredObject,retiredCatalog} from '../fixtures/runtime-object-retirement.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const scope={environment:'test',workspaceId:'runtime-import'};
@@ -29,6 +30,8 @@ function memoryPool(){
     async connect(){let working,write=false,unlock;
       return {release(){unlock?.();},async query(sql,values=[]){
         if(sql.includes('/* studio:layer-'))return {rows:[]};
+        if(sql.includes('/* studio:runtime-object-locks */'))return {rows:[]};
+        if(sql.includes('/* studio:runtime-retirements */'))return {rows:[...working.catalogs.values()].filter(row=>Object.hasOwn(row.value,'runtimeObjectRetirements'))};
         const tag=/\/\* runtime-media-import:([^*]+) \*\//.exec(sql)?.[1]??sql.split(/\s/)[0];calls.push({tag,sql,values:structuredClone(values)});
         if(failure===tag){failure=null;throw Error('PRIVATE postgres://credential@host');}
         const result=(rows=[],command='SELECT')=>({rows:structuredClone(rows),command});
@@ -58,6 +61,35 @@ function memoryPool(){
 }
 const plan=(pool,source=prepared)=>planRuntimeMediaImport({pool,prepared:source,schemaCheck});
 const apply=(pool,expectedPlan,overrides={})=>applyRuntimeMediaImport({pool,prepared,expectedPlan,confirm:true,actor:'isolated-admin',schemaCheck,...overrides});
+
+test('imports preserve server pending/deleted fences and bind their effective revision under CAS',async()=>{
+ for(const state of ['pending','deleted']){
+  const fence=retiredObject({state,...(state==='deleted'?{deletedAt:'2026-11-02T01:00:00.000Z'}:{})});
+  const pool=memoryPool(),current={value:{...prepared.value,runtimeObjectRetirements:[fence]}};
+  current.revision=runtimeCatalogRevision(current.value);pool.seed(scope,current);
+  const unchanged=await plan(pool);assert.equal(unchanged.operation,'unchanged');assert.equal(unchanged.revision,current.revision);
+  assert.equal((await apply(pool,unchanged)).changed,false);
+  const source=changed(),review=await plan(pool,source);
+  assert.notEqual(review.revision,source.revision);
+  const result=await apply(pool,review,{prepared:source}),saved=pool.snapshot().catalogs.get(key(scope));
+  assert.equal(result.revision,review.revision);assert.deepEqual(saved.value.runtimeObjectRetirements,[fence]);
+  assert.deepEqual(saved.value.layout,source.value.layout);
+  await assert.rejects(apply(pool,review,{prepared:source}),{code:'studio_runtime_import_plan_changed'});
+  for(const runtimeObjectRetirements of [[],[fence],[{...fence,actor:'forged'}]]){
+   const forged={...source,value:{...source.value,runtimeObjectRetirements}};forged.revision=runtimeCatalogRevision(forged.value);
+   await assert.rejects(plan(pool,forged),{code:'studio_runtime_import_server_owned_retirements'});
+  }
+ }
+});
+test('unchanged import still checks a retired alias from another scope and writes nothing',async()=>{
+ const source=changed(),entry=retiredObject();source.value.layout.provenance.retiredAlias=entry.aliases[0];source.revision=runtimeCatalogRevision(source.value);
+ const pool=memoryPool();pool.seed(scope,{value:source.value,revision:source.revision});
+ const review=await plan(pool,source);assert.equal(review.operation,'unchanged');
+ pool.seed({...scope,workspaceId:'fence-owner'},retiredCatalog());
+ const before=pool.snapshot();
+ await assert.rejects(apply(pool,review,{prepared:source}),{code:'studio_runtime_object_retired'});
+ assert.deepEqual(pool.snapshot(),before);
+});
 
 test('prepare preserves exact four-file metadata and filters only index paths absent from layout',async()=>{
   const layout=JSON.parse(await readFile(new URL('../../media/layout.json',import.meta.url),'utf8'));
