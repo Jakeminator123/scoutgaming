@@ -223,7 +223,7 @@
         "GEMINI_API_KEY",
         "ELEVENLABS_API_KEY"
       ],
-      "storedProviderCredentialNote": "Current Production state after the 14 Oct 2026 profile cleanup: only CARTESIA_API_KEY remains from the temporary Emil provider copy, for Studio voice verification. RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID, GEMINI_API_KEY and ELEVENLABS_API_KEY test copies were removed. Provider jobs remain on Render; no alias or automatic worker activation."
+      "storedProviderCredentialNote": "Studio no longer reads CARTESIA_API_KEY after retirement of its fullfile speech builder. The previously inventoried credential remains listed until a separate provider-settings review; this code cleanup does not change live values. Provider jobs remain on Render; no alias or automatic worker activation."
     },
     "vercel-zones-qa": {
       "sources": [],
@@ -427,7 +427,6 @@
         "apps/studio/lib/studio-game-authority.mjs",
         "apps/studio/lib/neon-video-registry.mjs",
         "apps/studio/lib/cloud-media-store.mjs",
-        "apps/studio/lib/studio-speech-build-service.mjs",
         "apps/studio/lib/openclaw-admin.mjs",
         "apps/studio/lib/runway-client.mjs",
         "apps/studio/lib/dealers/dealer-import-model.mjs",
@@ -540,7 +539,7 @@
         ],
         "note": "Explicit owner-requested reference values only; no runtime reader, profile update, provider credential copy or automatic activation. The separate scoutgaming-preview project is outside this request. Paow and Dragan already have entries in packages/presentation/contracts/dealer-voice-catalog.json. The current Render croupier-v3 ElevenLabs key lists Jakob and ABYDM but returns voice_not_found for Paow and missing_permissions for the account profile. Jakob relayed Kevin's confirmation on 2026-10-30: the tested account is Impactwin (Jakob and Adebayor/ABYDM); Paow and Dragan remain in Kevin's regular ElevenLabs account. Account attribution is human-reported, not verified through the profile API. Runtime still uses one ElevenLabs key; no key replacement or multi-account implementation is included."
       },
-      "storedProviderCredentialNote": "Current Production state after the 14 Oct 2026 profile cleanup: only CARTESIA_API_KEY remains from the temporary Emil provider copy, for Studio voice verification. RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID, GEMINI_API_KEY and ELEVENLABS_API_KEY test copies were removed. Provider jobs remain on Render; no alias or automatic worker activation.",
+      "storedProviderCredentialNote": "Studio no longer reads CARTESIA_API_KEY after retirement of its fullfile speech builder. The previously inventoried credential remains listed until a separate provider-settings review; this code cleanup does not change live values. Provider jobs remain on Render; no alias or automatic worker activation.",
       "panelRemovals": {
         "audit": "2026-10-29: Vercel names read 16:10; Render names from the 2026-10-28 REST read. Order: code stops reading, merge, deploy, then Jakob removes the panel entry. The previous Vercel list (speech flags, DEMO_GUEST_ACCESS, CROUPIER_LAB_REMOTE_UI, CROUPIER_MEDIA_BLOB_INDEX, CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_LAB_UI_ORIGIN) is done: none is in the panel.",
         "afterDeployOfThisChange": [],

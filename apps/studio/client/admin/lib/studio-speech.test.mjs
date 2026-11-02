@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {recordedSpeechIdentity} from '../../../../../packages/presentation/contracts/recorded-speech.mjs';
-import {SPEECH_LINES} from '../../../../../packages/presentation/contracts/speech-lines.mjs';
-import {STUDIO_SPEECH_LINES,STUDIO_ASTRID_VOICE,studioSpeechLineIds,studioSpeechLines,studioSpeechBuildCompatibility,applyStudioSpeechProfile,studioSpeechMediaUrl,studioRecordedSpeech,studioRecordedSpeechGroups,studioRecordedSpeechGameLineIds,studioRecordedSpeechStatus,studioRecordedSpeechPreferredTake,studioGeneratedSpeechAvailable} from '../../../../../packages/presentation/contracts/studio-speech.mjs';
+import {applyStudioSpeechProfile,studioSpeechMediaUrl,studioRecordedSpeech,studioRecordedSpeechGroups,studioRecordedSpeechGameLineIds,studioRecordedSpeechStatus,studioRecordedSpeechPreferredTake,studioGeneratedSpeechAvailable} from '../../../../../packages/presentation/contracts/studio-speech.mjs';
 import {NATIVE_ROOM_SPEECH_SLOTS} from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import {addDealer,createEmptyProject} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {speechSlotStandard} from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
@@ -18,16 +17,14 @@ test('confirmed original voice defaults preserve saved choices and refuse ambigu
   for(const dealer of [undefined,{id:'astrid'},{id:'paow',label:'Dragge'},{id:'body-7',label:'Paow copy'},{id:'unknown'}])assert.deepEqual(initialDealerVoiceDraft(dealer,null),dealerVoiceDraft(null));
 });
 
-test('17 explicit SV/EN generation templates preserve authoritative English captions',()=>{
-  assert.equal(STUDIO_SPEECH_LINES.length,17);assert.deepEqual(Object.fromEntries(studioSpeechLines('en').map(row=>[row.id,row.exactText])),SPEECH_LINES);
-  const sv=studioSpeechLines('sv');assert.equal(sv.length,17);for(const row of sv){assert.ok(row.exactText);assert.notEqual(row.exactText,SPEECH_LINES[row.id]);}
-  for(const [language,ids]of [['de',['goodluck']],['sv',['missing']],['sv',[]],['sv',['goodluck','goodluck']]])assert.throws(()=>studioSpeechLines(language,ids));
-});
-test('no dealer alias or foreign voice inherits Astrid Victoria fullfile identity',()=>{
-  assert.equal(STUDIO_ASTRID_VOICE.name,'Victoria');assert.equal(STUDIO_ASTRID_VOICE.voiceId,'dc30854e-e398-4579-9dc8-16f6cb2c19b9');
-  const project={dealers:[{id:'astrid'},{id:'viktoria'},{id:'paow'}]};assert.equal(studioSpeechBuildCompatibility(project,'astrid').supported,true);
-  for(const id of ['viktoria','paow','unknown'])assert.equal(studioSpeechBuildCompatibility(project,id).supported,false);
-  for(const speechProfile of [{voice:{provider:'elevenlabs',voiceId:'foreign',modelId:'eleven_v3'}},{voice:{provider:'cartesia',voiceId:STUDIO_ASTRID_VOICE.voiceId,modelId:STUDIO_ASTRID_VOICE.modelId},reference:{videoId:'custom'}}])assert.equal(studioSpeechBuildCompatibility({dealers:[{id:'astrid',speechProfile}]},'astrid').supported,false);
+
+test('generated speech availability requires the saved enabled profile for every dealer',()=>{
+  for(const id of ['astrid','viktoria','paow','dragan']){
+    assert.equal(studioGeneratedSpeechAvailable({dealers:[{id}]},id),false);
+    assert.equal(studioGeneratedSpeechAvailable({dealers:[{id,speechProfile:{state:'preparation'}}]},id),false);
+    assert.equal(studioGeneratedSpeechAvailable({dealers:[{id,speechProfile:{state:'enabled'}}]},id),true);
+  }
+  assert.equal(studioGeneratedSpeechAvailable({dealers:[]},'missing'),false);
 });
 test('profile edit keeps exact dealer-bound source hash and excludes credentials',()=>{
   const project={dealers:[{id:'astrid'},{id:'paow'}]},video={id:'own-idle',dealer:'paow',available:true,integrity:'verified',bytes:100,sha256:'a'.repeat(64),duration:3};
@@ -37,7 +34,8 @@ test('profile edit keeps exact dealer-bound source hash and excludes credentials
   assert.throws(()=>applyStudioSpeechProfile(project,{videos:[video]},'paow',{...profile,voice:{...profile.voice,apiKey:'secret'}}));
 });
 test('media previews reject arbitrary providers, cross-origin and credential links',()=>{
-  assert.equal(studioSpeechMediaUrl('/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video'),'/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video');
+  for(const value of ['/studio/api/videos/own-take','/api/videos/own-take','/studio/api/replies/ab-12/video?dealer=paow'])assert.equal(studioSpeechMediaUrl(value),value);
+  assert.equal(studioSpeechMediaUrl('/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video'),null);
   for(const value of ['https://provider.invalid/file','//outside.invalid','/api/voice/private','/studio/api/videos/id?token=secret','javascript:alert(1)','/studio/api/speech-build?media='+'a'.repeat(32)+'&kind=video&token=secret'])assert.equal(studioSpeechMediaUrl(value),null);
 });
 
@@ -57,7 +55,7 @@ async function panelHarness(respond){
   const output={code:compiled.panel},slots=[],effects=[];
   let cursor=0,queue=[],calls=[];const module={exports:{}};
   const fakeReact={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next}]},useRef(initial){const index=cursor++;return slots[index]??={current:initial}},useEffect(effect,deps){const index=cursor++,previous=effects[index];if(!previous||deps.some((value,i)=>!Object.is(value,previous.deps[i])))queue.push({index,effect,deps})}};
-  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);return {ok:true,json:async()=>({plan:{dealerId:'astrid',revision:'r2',configured:false,lines:[],voice:STUDIO_ASTRID_VOICE}})}}});
+  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);throw Error('Unexpected panel request: '+url)}});
   const props={project:{schemaVersion:1,revision:'r1',dealers:[{id:'astrid',label:'Astrid'}]},inventory:{videos:[]},dealerId:'astrid',blocked:false,projectDirty:true,onEdit:next=>{props.project=next},onDirtyChange:dirty=>{props.profileDirty=dirty}};
   const render=()=>{cursor=0;return module.exports.StudioSpeechPanel(props)},flush=()=>{const pending=queue;queue=[];for(const item of pending){effects[item.index]?.cleanup?.();effects[item.index]={deps:item.deps,cleanup:item.effect()}}};
   const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):node.type===DealerVoicePicker?nodes(DealerVoicePicker(node.props),predicate):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
@@ -67,18 +65,17 @@ async function panelHarness(respond){
   const button=(tree,action)=>nodes(tree,node=>node.type==='button'&&node.props['data-action']===action)[0];
   return {props,render,flush,field,button,nodes,calls};
 }
-test('speech profile stages while shared project is dirty; generation waits for a saved revision',async()=>{
+test('speech profile stages while the shared project is dirty without a file-build request',async()=>{
   const h=await panelHarness();h.render();h.flush();let tree=h.render();
-  h.field(tree,'provider').props.onChange({target:{value:'cartesia'}});tree=h.render();h.field(tree,'model').props.onChange({target:{value:STUDIO_ASTRID_VOICE.modelId}});tree=h.render();h.field(tree,'voice-id').props.onChange({target:{value:STUDIO_ASTRID_VOICE.voiceId}});tree=h.render();h.flush();tree=h.render();
-  assert.equal(h.props.profileDirty,true);assert.equal(h.button(tree,'stage-profile').props.disabled,false);assert.equal(h.nodes(tree,node=>node.type==='fieldset')[0].props.disabled,false);
-  assert.equal(h.button(tree,'prepare').props.disabled,true);h.button(tree,'prepare').props.onClick();assert.equal(h.calls.length,0);
-  h.button(tree,'stage-profile').props.onClick();tree=h.render();h.flush();tree=h.render();h.flush();assert.equal(h.props.project.dealers[0].speechProfile.voice.voiceId,STUDIO_ASTRID_VOICE.voiceId);assert.equal(h.props.profileDirty,false);
-  h.props.projectDirty=false;tree=h.render();h.flush();tree=h.render();assert.equal(h.button(tree,'prepare').props.disabled,true,'staging alone is not a saved server revision');
-  h.props.project={...h.props.project,revision:'r2'};tree=h.render();h.flush();tree=h.render();assert.equal(h.button(tree,'prepare').props.disabled,false);
+  h.field(tree,'provider').props.onChange({target:{value:'cartesia'}});tree=h.render();h.field(tree,'model').props.onChange({target:{value:'sonic-3'}});tree=h.render();h.field(tree,'voice-id').props.onChange({target:{value:'own-voice'}});tree=h.render();h.flush();tree=h.render();
+  assert.equal(h.props.profileDirty,true);assert.equal(h.button(tree,'stage-profile').props.disabled,false);
+  h.button(tree,'stage-profile').props.onClick();tree=h.render();h.flush();tree=h.render();h.flush();
+  assert.equal(h.props.project.dealers[0].speechProfile.voice.voiceId,'own-voice');assert.equal(h.props.profileDirty,false);
+  assert.equal(h.button(tree,'prepare'),undefined);assert.equal(h.button(tree,'build'),undefined);assert.equal(h.calls.length,0);
 });
 test('unrelated project revision does not erase unstaged voice fields',async()=>{
   const h=await panelHarness();h.render();h.flush();let tree=h.render();h.field(tree,'voice-id').props.onChange({target:{value:'own-unsaved-voice'}});tree=h.render();h.flush();assert.equal(h.props.profileDirty,true);
-  h.props.project={...h.props.project,revision:'unrelated-r2',clipLabels:{'other-clip':'New label'}};tree=h.render();h.flush();tree=h.render();assert.equal(h.field(tree,'voice-id').props.value,'own-unsaved-voice');assert.equal(h.button(tree,'prepare').props.disabled,true);
+  h.props.project={...h.props.project,revision:'unrelated-r2',clipLabels:{'other-clip':'New label'}};tree=h.render();h.flush();tree=h.render();assert.equal(h.field(tree,'voice-id').props.value,'own-unsaved-voice');assert.equal(h.button(tree,'prepare'),undefined);assert.equal(h.props.profileDirty,true);assert.equal(h.calls.length,0);
 });
 
 for(const game of ['blackjack','roulette'])test(`${game} body dealer defaults to the confirmed original voice without activation or generation`,async()=>{
@@ -230,18 +227,15 @@ for(const failure of ['alpha','decode'])test(`admin blocks ${failure} reference 
   h.button(tree,'stage-profile').props.onClick();assert.equal(h.props.project.dealers[0].speechProfile.state,'preparation');
   assert.equal(h.calls.length,0);
 });
-test('roulette selects only unchanged game-neutral SV/EN library captions; Blackjack keeps 17',()=>{
-  assert.deepEqual(studioSpeechLineIds('roulette'),['placebets','goodluck','chatter2','farewell']);
-  assert.deepEqual(studioSpeechLineIds('blackjack'),Object.keys(SPEECH_LINES));assert.equal(studioSpeechLineIds().length,17);
-  assert.throws(()=>studioSpeechLineIds('poker'));
-  for(const language of ['sv','en'])for(const row of studioSpeechLines(language,studioSpeechLineIds('roulette'))){assert.equal(row.exactText,STUDIO_SPEECH_LINES.find(item=>item.id===row.id)[language]);assert.doesNotMatch(row.exactText,/blackjack|cards|korten|försäkring|insurance|doubl|dubbl|hand|tjugoett/i);}
-  assert.equal(studioSpeechLines('en',['greeting'])[0].exactText,SPEECH_LINES.greeting);assert.equal(studioSpeechLines('sv',['greeting'])[0].exactText,'Välkommen till Privé Blackjack. Slå dig ner, jag är din dealer i kväll.');assert.equal(studioSpeechLines('en',['chatter1'])[0].exactText,SPEECH_LINES.chatter1);
-});
-test('roulette UI resets unsupported selection and all-line preparation sends exactly the neutral subset',async()=>{
-  const h=await panelHarness();h.props.projectDirty=false;h.render();h.flush();let tree=h.render();h.field(tree,'line').props.onChange({target:{value:'insurance'}});tree=h.render();
-  h.props.game='roulette';tree=h.render();h.flush();tree=h.render();const select=h.field(tree,'line');assert.equal(select.props.value,'placebets');assert.deepEqual(h.nodes(select,node=>node.type==='option').map(node=>node.props.value),studioSpeechLineIds('roulette'));
 
-  const all=h.field(tree,'all-lines');all.props.onChange({target:{checked:true}});tree=h.render();h.flush();tree=h.render();assert.equal(h.button(tree,'prepare').props.disabled,false);h.button(tree,'prepare').props.onClick();await new Promise(resolve=>setImmediate(resolve));assert.equal(h.calls.length,1);const request=JSON.parse(h.calls[0].init.body);assert.equal(request.operation,'prepare');assert.deepEqual(request.lineIds,studioSpeechLineIds('roulette'));assert.equal(request.language,'sv');
+test('neither game offers the retired fullfile builder, including for an enabled Astrid profile',async()=>{
+  for(const game of ['blackjack','roulette'])for(const state of [undefined,'enabled']){
+    const h=await panelHarness();h.props.game=game;h.props.projectDirty=false;
+    if(state)h.props.project.dealers[0].speechProfile={schemaVersion:2,state,voice:{provider:'cartesia',voiceId:'own-voice',modelId:'sonic-3'},reference:null};
+    h.render();h.flush();const tree=h.render();
+    assert.equal(h.button(tree,'prepare'),undefined);assert.equal(h.button(tree,'build'),undefined);
+    assert.ok(h.field(tree,'voice-id'));assert.equal(h.calls.length,0);
+  }
 });
 
 function recordingFixture(id='take-1',dealerId='dragan',status='approved') {
@@ -299,17 +293,15 @@ test('embedded original inventory uses measured source proof and keeps pending o
 });
 const shownTake=tree=>nodesOf(tree,node=>typeof node.props?.row?.id==='string')[0]?.props.row.id;
 const nodesOf=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodesOf(child,predicate)):[...(predicate(node)?[node]:[]),...nodesOf(node.props?.children,predicate)];
-test('panel separates recorded original text from generation language and opens with no provider call or dirty form',async()=>{
+test('panel keeps recorded original text visible and opens without a provider call or dirty form',async()=>{
   const h=await panelHarness();h.props.projectDirty=false;h.props.inventory={videos:[recordingFixture('take-1','astrid')]};
   const original=structuredClone(h.props.project);h.render();h.flush();let tree=h.render();h.flush();
   const inDetails=predicate=>h.nodes(tree,node=>node.type==='details').some(details=>h.nodes(details,predicate).length);
-  assert.ok(inDetails(node=>node.props?.['data-action']==='prepare'),'generation sits in its own disclosure');
+  assert.equal(h.button(tree,'prepare'),undefined);assert.equal(h.button(tree,'build'),undefined);
   assert.ok(inDetails(node=>node.props?.['data-field']==='voice-id'),'the realtime voice sits in its own disclosure');
   assert.equal(inDetails(node=>typeof node.props?.row?.id==='string'),false,'the recorded take is not hidden in a disclosure');
   assert.equal(h.nodes(tree,node=>node.type==='details'&&node.props.open).length,0,'generated speech starts collapsed');
   assert.equal(shownTake(tree),'take-1');
-  assert.ok(h.nodes(tree,node=>node.type==='p'&&node.props.children==='Original recorded words.').length);
-  h.field(tree,'language').props.onChange({target:{value:'sv'}});tree=h.render();h.flush();
   assert.ok(h.nodes(tree,node=>node.type==='p'&&node.props.children==='Original recorded words.').length);
   assert.equal(h.calls.length,0);assert.deepEqual(h.props.project,original);assert.equal(h.props.profileDirty,false);
 });
@@ -390,7 +382,8 @@ function paowInventory() {
 test('recorded lines follow the game order, split SV/EN, put the highest take first and keep unmappable files',()=>{
   assert.deepEqual(new Set(studioRecordedSpeechGameLineIds()),new Set(NATIVE_ROOM_SPEECH_SLOTS));
   assert.deepEqual(studioRecordedSpeechGameLineIds().slice(0,2),['placebets','goodluck']);
-  assert.deepEqual(studioRecordedSpeechGameLineIds('roulette'),studioSpeechLineIds('roulette'));
+  assert.deepEqual(studioRecordedSpeechGameLineIds('roulette'),['placebets','goodluck','chatter2','farewell']);
+  assert.throws(()=>studioRecordedSpeechGameLineIds('poker'));
   const rows=studioRecordedSpeech({},paowInventory(),'paow'),groups=studioRecordedSpeechGroups(rows);
   assert.equal(rows.length,36);
   const imported=rows.find(row=>row.id==='goodluck-2-sv');assert.equal(imported.language,'sv');assert.equal(imported.languageNoted,true);assert.equal(imported.take,2);assert.equal(imported.review,'missing-proof');
