@@ -47,8 +47,13 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
    leder till spelbordets sida i Admin.
 
 Standardvalet gäller nya blackjackspel. Roulette behåller sina egna val.
-Att byta standard flyttar inte befintliga spel. Byte av alla konsumenter och
-fallback när en källa raderas ingår inte i denna standardfunktion.
+I materialbibliotekets ersättningsval kan du även välja **Använd standardutseendets
+bord/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
+Originalet finns kvar för låsta spel och arkiveras separat. Bord behöver redan
+vara tillåtna och ha egen kalibrering. Saknad eller ändrad standard, okända
+spelfönster och påverkan på andra spel stoppar bytet.
+Att välja en ny standard flyttar inte befintliga spel. Samlat dealer-/scenbyte
+och automatisk fallback vid fysisk radering ingår inte i detta flöde.
 
 ### Publicera
 

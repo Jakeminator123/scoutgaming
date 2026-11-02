@@ -73,6 +73,36 @@ test('an active window blocks archival but still permits selecting a replacement
  const select=h.find(node=>node.type==='select');assert.equal(select.props.disabled,false);assert.match(h.html(),/pågående spelfönster/);
  select.props.onChange({target:{value:'22222222-2222-4222-8222-222222222222'}});assert.equal(h.requests[1].path,'/api/admin/material-replace-check');
 });
+
+test('standard replacement binds the server-resolved asset and standard reference through confirmation',async()=>{
+ const h=harness(),replacement={...h.asset,id:'22222222-2222-4222-8222-222222222222',label:'Standardbakgrund'};
+ replacement.pathname=layerAssetPath(replacement);
+ const standardAppearance={operatorId:'source',roomId:'source-room',packageRevision:1,
+  configVersion:'room-config-00000000-0000-4000-8000-000000000003',presentationLaneId:'standard-lane'};
+ h.input.project={...h.project,standardAppearance,layerAssets:[h.asset,replacement]};
+ h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,archiveBlocked:true}});
+ h.find(node=>node.type==='select').props.onChange({target:{value:'@standard'}});
+ assert.deepEqual(JSON.parse(h.requests[1].options.body),{id:h.asset.id,expectedRevision:h.project.revision,useStandard:true});
+ const impact={...h.impact,archived:false,archiveBlocked:false,token:'b'.repeat(64),replacement:{id:replacement.id,label:replacement.label},standardAppearance,retainedWindows:1};
+ await h.reply(1,{impact});assert.equal(h.find(node=>node.type==='select').props.value,'@standard');
+ h.button('confirm').props.onClick();
+ assert.deepEqual(JSON.parse(h.requests[2].options.body),{id:h.asset.id,expectedRevision:h.project.revision,useStandard:true,impactToken:impact.token});
+ const project=changeMaterialTrash(h.input.project,{id:h.asset.id,archived:true,replacementId:replacement.id});project.revision='standard-replaced';
+ await h.reply(2,{ok:true,impact,project});await h.reply(3,{project});
+ assert.equal(h.saved[0].layerAssets.length,2);assert.deepEqual(h.saved[0].standardAppearance,standardAppearance);
+});
+
+test('a changed or missing standard reference in a fallback preview never enables confirmation',async()=>{
+ for(const missing of [true,false]){
+  const h=harness(),replacement={...h.asset,id:'22222222-2222-4222-8222-222222222222'};
+  const standardAppearance={operatorId:'source',roomId:'source-room',packageRevision:1,configVersion:'room-config-00000000-0000-4000-8000-000000000003',presentationLaneId:'standard-lane'};
+  h.input.project={...h.project,standardAppearance,layerAssets:[h.asset,replacement]};
+  h.button('trash').props.onClick();await h.reply(0,{impact:h.impact});h.find(node=>node.type==='select').props.onChange({target:{value:'@standard'}});
+  await h.reply(1,{impact:{...h.impact,archived:false,replacement:{id:replacement.id,label:'Replacement'},
+   ...(!missing?{standardAppearance:{...standardAppearance,packageRevision:2},retainedWindows:0}:{})}});
+  assert.equal(h.button('confirm'),undefined);assert.equal(h.button('trash').props.disabled,true);
+ }
+});
 test('a receipt for another replacement is rejected before confirmation',async()=>{
  const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,replacement:{id:'unexpected',label:'Oväntad'}}});
  assert.equal(h.button('confirm'),undefined);assert.equal(h.button('trash').props.disabled,true);
