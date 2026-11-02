@@ -11,7 +11,6 @@ export function createBlackjackTableClient({state, apiFetch, loadPlayer, DEALER,
   }
   async function tableCommand(op, extra = {}) {
     if(op!=='state'&&op!=='start')cancelNextDealChat();
-    if (op !== 'state') state.probeClient?.activity();
     if (!state.player) await loadPlayer();
     if (!state.player) throw new Error('Cannot connect to the game server');
     if (op !== 'state') state.localPresentation?.state({ action: true, command: op });

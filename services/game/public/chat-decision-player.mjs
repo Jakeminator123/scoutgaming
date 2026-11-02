@@ -9,8 +9,8 @@ export async function displayChatDecision(runtime, decision, job) {
   if (pending.previewRow?.isConnected && pending.previewText === text) pending.previewRow.classList.remove('pending');
   else runtime.chatLog('vera', text);
   runtime.nativeObservation.emit('chat', { role: 'assistant', text, line: decision.lineId ?? null,
-    source: pending.probe ? 'probe' : 'openclaw-chat', synthetic: Boolean(pending.synthetic), speechKind: decision.kind }, pending.correlation);
-  if (!pending.synthetic && !pending.probe) runtime.chatHistory.push({ role: 'assistant', text });
+    source: 'openclaw-chat', synthetic: Boolean(pending.synthetic), speechKind: decision.kind }, pending.correlation);
+  if (!pending.synthetic) runtime.chatHistory.push({ role: 'assistant', text });
 }
 
 export function cancelChatDecision(runtime, job, reason) {
@@ -87,7 +87,7 @@ export async function playChatDecision(runtime, decision, signal, jobId) {
             },
             onReceipt: receipt => {
               const pending = runtime.pendingChatReplies.get(jobId); if (pending) pending.playbackReceipt = receipt;
-              runtime.nativeObservation.emit('playback', { event: 'speech', source: pending?.probe ? 'probe' : 'generated-lipsync', synthetic: Boolean(pending?.synthetic), ...receipt, requestId: jobId });
+              runtime.nativeObservation.emit('playback', { event: 'speech', source: 'generated-lipsync', synthetic: Boolean(pending?.synthetic), ...receipt, requestId: jobId });
             },
           });
         } else {

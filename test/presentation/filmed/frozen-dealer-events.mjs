@@ -404,7 +404,8 @@ test('v3 frozen own media require a registered adapter and reject retired Amira'
 });
 
 
-test('Astrid global idle policy is frozen with exact media and reaches the player configuration',async()=>{
+test('capture ignores retired global idle policy while explicit frozen dealer policies remain playable',async()=>{
+  for (const explicit of [false,true]) {
   const input=fixture(),project=createSeedProject();
   project.dealerIdlePolicies=[];project.lanes=[defaultPresentationLane('astrid')];
   project.lanes[0].id='johns-linnea';
@@ -414,14 +415,17 @@ test('Astrid global idle policy is frozen with exact media and reaches the playe
   line.variants.find(row=>row.id===line.baselineVariantId).videoGenerationId=media[0].id;
   project.idlePolicy=createRegisteredIdlePolicy({dealerId:'astrid',baselineVideoId:media[0].id,durationMs:1000});
   project.idlePolicy.variants=[{videoId:media[1].id,durationMs:1000,use:'manual',automatic:null}];
+  if(explicit)project.dealerIdlePolicies=[{dealerId:'astrid',policy:structuredClone(project.idlePolicy)}];
   input.snapshot.projectDocument={kind:'project',revision:project.revision,value:project};
   input.snapshot.mediaRows=media.map(row=>({...row,revision:'media-1'}));
   input.inventory={families:[],videos:media.map(row=>({id:row.id,sha256:row.sha256,bytes:row.size,dealer:'astrid',available:true,integrity:'verified',classification:row.classification}))};
   input.requiredIdleDealerIds=['astrid'];
   const captured=captureFrozenPresentation(input),before=structuredClone(project.idlePolicy);
-  assert.deepEqual(captured.presentation.playback.dealerIdlePolicies,[{dealerId:'astrid',policy:before}]);
-  project.idlePolicy.variants=[];
+  assert.deepEqual(captured.presentation.playback.dealerIdlePolicies,explicit?[{dealerId:'astrid',policy:before}]:undefined);
+  project.idlePolicy.variants=[];project.dealerIdlePolicies=[];
   const f=serviceFor(captured.presentation);f.saved.administration.gameLanes[0].dealer='astrid';f.saved.administration.gameLanes[0].mediaCollection='astrid-presentation';
   const config=await f.service.configuration({...context,dealerId:'astrid'});
-  assert.deepEqual(config.idlePolicy,before);assert.ok(config.inventory.videos.some(row=>row.id===media[1].id));
+  assert.deepEqual(config.idlePolicy,explicit?before:null);
+  assert.equal(config.inventory.videos.some(row=>row.id===media[1].id),explicit);
+  }
 });

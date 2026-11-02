@@ -95,7 +95,7 @@ test('muted or refused next-deal chat returns fallback and releases busy state w
     const identity={dealerId:'dragan',sessionRevision:2,roundRevision:7},input={value:'Hej'},send={disabled:false};let timers=0;
     const gate={...createSpeechPoseGate({enqueue:()=>assert.fail('no queue'),initialState:{...identity,dealerPose:'deal-action',actionOwner:'deal',speechOwner:'none',idlePresented:null,visible:true,muted}})};
     if(!muted)gate.reserveDeal=()=>{throw Error('reserved elsewhere');};
-    const context={studioPreview:null,$:selector=>selector==='#chat-input'?input:send,chatBusy:false,probeClient:null,
+    const context={studioPreview:null,$:selector=>selector==='#chat-input'?input:send,chatBusy:false,
       compactChat:()=>false,performance:{now:()=>0},setChatStatus(){},chatStatus:null,localPresentationEnabled:true,
       setInterval(){timers++;return 1;},clearInterval(){timers=0;},nativeObservation:{context:()=>({}),emit(){}},
       chatHistory:[],crypto:{randomUUID:()=> 'request-1'},chatPlaybackDiagnostic:{begin(){},finish(){}},poseIdentity:()=>identity,
@@ -113,7 +113,7 @@ async function dealClientFixture(error='moving_deal_speech_unavailable',status=4
   const context={player:{id:'player'},tableVersion:11,balance:1000,bets:[{main:5}],round:null,busy:true,
     movingSpeechAvailable:true,nextDealChat:{message:input.value},activeDealSpeech:null,
     nextDealControls:{hidden:false,querySelector:()=>cancel},$:s=>s==='#chat-next-deal'?toggle:input,
-    document:{querySelectorAll:()=>buttons},probeClient:null,localPresentation:{state:s=>states.push(s)},
+    document:{querySelectorAll:()=>buttons},localPresentation:{state:s=>states.push(s)},
     updatePoseState(){},DEALER:{key:'dragan'},entrySelection:{},clientSessionRevision:'session-1',
     chatPresentationContext:()=>({roomId:'room-1'}),crypto:{randomUUID:()=>`request-${calls.length+1}`},
     observedTableView:null,nativeObservation:{command(){}},
