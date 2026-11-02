@@ -1,4 +1,4 @@
-// Det delade bordet (Emil 2 nov): rundorna går på serverns klocka, var 30:e sekund om någon satsat (server/roulette-rounds.mjs).
+// Det delade bordet (Emil 2 nov): rundorna går på serverns klocka, var 35:e sekund om någon satsat (server/roulette-rounds.mjs).
 // Sidan frågar efter läget (GET /api/roulette/round) varje sekund och tätare kring rundans beslut och stängning, räknar ut
 // skillnaden mot serverns klocka (det svar som gick snabbast av de senaste) och skickar spelarens insatser (POST
 // /api/roulette/bets, hela listan varje gång) strax efter varje ändring.

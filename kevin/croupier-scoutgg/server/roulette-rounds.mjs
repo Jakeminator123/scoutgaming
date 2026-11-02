@@ -1,13 +1,13 @@
-// Shared roulette rounds (Emil 2 Nov): every table (and the demo without a table) runs one round every 30 seconds on the
+// Shared roulette rounds (Emil 2 Nov): every table (and the demo without a table) runs one round every 35 seconds on the
 // server's clock, and everyone at the table sees the same spin, the same number and the same winners. Nobody presses PLAY.
 //
 // The cycle of round nr (wall-clock grid, so every table and every server agrees without timers):
-//   kastAt    = nr · 30 s            Astrid starts the throw clip (the wheel gets its push ~2 s in, the ball ~2.2 s)
+//   kastAt    = nr · 35 s            Astrid starts the throw clip (the wheel gets its push ~2 s in, the ball ~2.2 s)
 //   beslutAt  = kastAt − 1.5 s       the round spins only if someone has bets on the table then; otherwise nothing happens
 //                                    and bets placed from now on go to the next round
 //   stangerAt = kastAt + 5 s         no more bets: the wheel has turned for ~3 s; the number is drawn here, never before
-// The spin, the result and the payout take ~22.5 s from kastAt, so betting is open again ~7.5 s before the next kastAt and
-// the countdown (the last 10 s before stangerAt) starts right after.
+// The spin, the result and the payout take ~22.5 s from kastAt, so betting is open again ~12.5 s before the next kastAt
+// (~17.5 s before its close) and the countdown (the last 15 s before stangerAt) starts ~2.5 s after.
 //
 // The number is drawn at stangerAt, so nothing the page gets before then (seed, throw clip, previous number) tells it. The
 // page plans the ball from the seed towards a neutral pocket and turns the rotor a whole number of pockets while the ball is
@@ -17,7 +17,7 @@
 import { randomInt } from "node:crypto";
 import { BET_BY_ID, WHEEL, LIMITS } from "../public/roulette/js/regler.mjs";
 
-export const PERIOD = 30000, LEAD = 5000, BESLUT = 1500;
+export const PERIOD = 35000, LEAD = 5000, BESLUT = 1500;   // 35 s (Emil 2 nov): ~17,5 s att satsa, nedräkningen hela 15 s
 const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];   // as the page's konfig.mjs
 const cents = (v) => Math.round(v * 100);
 

@@ -12,7 +12,7 @@ const en = {
   // knappen och listen
   won: "WON", you: "You",
   play: "PLAY", repeat: "REPEAT", noMoreBets: "NO MORE BETS", noMoreShort: "NO MORE BETS", yourBets: "YOUR BETS",
-  placeBets: "PLACE YOUR BETS", betsClose: "BETS CLOSE", secs: (s) => `${s} s`,
+  placeBets: "PLACE YOUR BETS", lastBets: "LAST BETS",
   topUp: (b) => `Top up ${b}`,
   // satsbordet
   even: "Even", odd: "Odd", low: "1–18", high: "19–36", dozens: ["1st 12", "2nd 12", "3rd 12"], column: "2:1",
@@ -32,7 +32,7 @@ const en = {
   rulesIntro: (min, max, tot) => `European roulette with a single zero. Bet ${min}–${max} per bet and up to ${tot} per round. Wins are paid with the stake returned. Return to player 97.3%.`,
   rulesHead: ["Bet", "Numbers", "Pays"],
   rulesRows: ["Straight", "Split", "Street", "Trio (0/1/2 or 0/2/3)", "Corner", "First Four (0/1/2/3)", "Six Line", "Dozen", "Column (2:1)", "Red/Black, Even/Odd, 1–18/19–36"],
-  rulesNote: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). The wheel spins every 30 seconds when there are bets on the table. The countdown shows when bets close; the dealer spins the wheel a few seconds before. Keys: Space repeats your last bets, Ctrl+Z undoes, Esc closes.",
+  rulesNote: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). The wheel spins every 35 seconds when there are bets on the table. The countdown shows when bets close; the dealer spins the wheel a few seconds before. Keys: Space repeats your last bets, Ctrl+Z undoes, Esc closes.",
   rulesNoteSolo: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). Keys: Space plays or repeats, Ctrl+Z undoes, Esc closes.",
   statsTitle: "Statistics", statsIntro: (n) => `The last ${n} rounds at this table.`, hot: "Hot", cold: "Cold",
   colour: "Colour", oddEven: "Odd/Even", lowHigh: "Low/High",

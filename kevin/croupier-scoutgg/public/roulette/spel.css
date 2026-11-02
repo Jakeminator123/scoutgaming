@@ -93,20 +93,35 @@ button:focus-visible,.f:focus-visible{outline:2px solid #fff3cf;outline-offset:2
 .spela:active{transform:translateY(1px)}
 .spela.av{background:rgba(20,13,6,.7);color:var(--guld);box-shadow:inset 0 0 0 1.5px var(--guld);letter-spacing:.1em;font-size:17px;pointer-events:none}
 .spela.tom{opacity:.55;pointer-events:none}
-/* det delade bordet: knappen är läget och nedräkningen (en stapel som krymper de sista 10 s), UPPREPA när det går */
-.spela.delad{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1}
-.spela.delad .sp-t{position:relative;z-index:1;line-height:1}
-.spela.delad .sp-s{position:relative;z-index:1;font:700 10px/1 var(--sans);letter-spacing:.16em;opacity:.8;margin-bottom:3px}
-.spela.delad .sp-bar{position:absolute;left:0;bottom:0;height:4px;width:100%;transform-origin:left;transform:scaleX(var(--kvar,0));background:currentColor;opacity:0;transition:background .3s}
-.spela.delad.rakna .sp-bar{opacity:.85}
-.spela.delad.status,.spela.delad.nedr{background:rgba(20,13,6,.72);color:var(--guld);box-shadow:inset 0 0 0 1.5px var(--guld);pointer-events:none}
+/* det delade bordet: knappen är UPPREPA när det går, annars läget */
+.spela.delad{display:flex;align-items:center;justify-content:center;line-height:1}
+.spela.delad.status{background:rgba(20,13,6,.72);color:var(--guld);box-shadow:inset 0 0 0 1.5px var(--guld);pointer-events:none}
 .spela.delad.status .sp-t{font-size:14px;letter-spacing:.12em}
-.spela.delad.nedr .sp-t{font:800 28px/1 var(--sans);letter-spacing:0;font-variant-numeric:tabular-nums}
 .spela.delad.upprepa .sp-t{font-size:19px}
-.spela.delad.sist{color:#ffb38a;box-shadow:inset 0 0 0 1.5px #ffb38a}
-.spela.delad.upprepa.sist{color:#5a1a08}
-.spela.delad.nedr.sist .sp-t{animation:sistPuls 1s ease-in-out infinite}
-@keyframes sistPuls{50%{transform:scale(1.1)}}
+/* nedräkningen (de sista 15 s före stängningen): egen mätare ovanför markerraden, lika bred; ring med sekunderna, text, stapel */
+.nedrakning{right:24px;top:684px;height:64px;display:flex;align-items:center;gap:16px;padding:0 20px 0 8px;border-radius:32px;z-index:25;
+  --nd:var(--guld);transition:opacity .35s,transform .35s;--kvar:1}
+.nedrakning.dold{opacity:0;transform:translateY(8px);pointer-events:none}
+.hjulvy .nedrakning{opacity:0;pointer-events:none}
+.nd-ring{position:relative;width:52px;height:52px;flex:none;display:grid;place-items:center}
+.nd-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.nd-ring circle{fill:none;stroke-width:5}
+.nd-spar{stroke:rgba(255,255,255,.14)}
+.nd-kvar{stroke:var(--nd);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - 100 * var(--kvar));transition:stroke .3s}
+.nd-s{position:relative;font:800 24px/1 var(--sans);color:var(--nd);font-variant-numeric:tabular-nums;transition:color .3s}
+.nd-text{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0}
+.nd-t{font:700 19px/1 var(--sans);letter-spacing:.14em;color:var(--ink);white-space:nowrap}
+.nd-bar{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+.nd-bar i{display:block;height:100%;width:100%;border-radius:3px;background:var(--nd);transform-origin:left;transform:scaleX(var(--kvar));transition:background .3s}
+.nedrakning.sen{--nd:#ffa25e}
+.nedrakning.sist{--nd:#ff6a4d}
+.nedrakning.sist .nd-s{animation:sistPuls 1s ease-in-out infinite}
+.nedrakning.stangd{--nd:#ff6a4d}
+.nedrakning.stangd .nd-ring{display:none}
+.nedrakning.stangd .nd-text{align-items:center}
+.nedrakning.stangd .nd-bar{display:none}
+.nedrakning.stangd{padding:0 20px}
+@keyframes sistPuls{50%{transform:scale(1.15)}}
 /* bordet i perspektiv (B3v2): försvinningspunkt gemensam med kameran, till vänster om filten */
 .persp{position:absolute;inset:0;perspective:1500px;perspective-origin:1210px 900px;pointer-events:none;transition:opacity .45s}
 .persp>*{pointer-events:auto}

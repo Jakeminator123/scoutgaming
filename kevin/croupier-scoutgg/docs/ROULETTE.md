@@ -14,14 +14,18 @@ tables and share links, so the blackjack's routes, tables and page policy are un
 | `POST /api/roulette/bets` | A guest's bets for the open round (the whole list each time, by the guest cookie), checked against the table's limits |
 
 **Shared rounds (Emil 2 Nov).** Everyone at a table (or in the demo without a table) plays the same round; nobody presses
-PLAY. `server/roulette-rounds.mjs` runs one round every 30 seconds on a wall-clock grid, so no timers are needed:
+PLAY. `server/roulette-rounds.mjs` runs one round every 35 seconds on a wall-clock grid, so no timers are needed:
 
 | When | What |
 |---|---|
-| `kastAt` (every 30 s) | Astrid starts the throw clip; the wheel gets its push ~2 s in |
+| `kastAt` (every 35 s) | Astrid starts the throw clip; the wheel gets its push ~2 s in |
 | `kastAt − 1.5 s` | The round spins only if someone has bets on the table; otherwise nothing happens and later bets go to the next round |
 | `kastAt + 5 s` | No more bets, ~3 s after the wheel started, as a live dealer does it. The number is drawn here, never before |
-| ~`kastAt + 22.5 s` | Result and payout done; betting is open until the next close, and the countdown shows its last 10 seconds |
+| ~`kastAt + 22.5 s` | Result and payout done; betting is open ~17.5 s until the next close. A countdown of its own above the chips (seconds in a ring, a bar, orange for the last 5 s, red for the last 3, then NO MORE BETS) shows the last 15 seconds; the main button is REPEAT when you have nothing on the table |
+
+The idle clips rotate: a clip played recently weighs little and one not played for a while weighs more (`js/vila.mjs`), so
+all of them come round while the calm ones still lead (about 43 % calm, 29 % chair turns, 29 % gestures between rounds;
+`verktyg/idle-variation.mjs` in the prototype simulates an hour).
 
 The page (`public/roulette/js/bordet.mjs`) asks for the state every second and right after each decision and close, and keeps
 its own estimate of the server's clock. The idle clips are chosen so that one ends at `kastAt`, or the one playing then is a

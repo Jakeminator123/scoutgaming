@@ -1,6 +1,7 @@
 // Vilan mellan rundorna: idle-klipp i följd (gröna, pixellåsta, alla börjar och slutar i samma vilopose, startbilden s3).
-// Emil 2 nov: tolv klipp på 3,75–5,9 s, flödet domineras av klipp där hon nästan inget gör (väntar, lugn), sedan små
-// stolsvridningar, ibland en gest (håret, kavajen, kollar runt, sätter sig tillrätta). Aldrig samma klipp två gånger i rad.
+// Emil 2 nov: elva klipp på 3,75–5,9 s, flödet domineras av klipp där hon nästan inget gör (väntar, lugn), sedan små
+// stolsvridningar och gester (håret, kavajen, kollar runt, sätter sig tillrätta). Aldrig samma klipp två gånger i rad, och
+// ett klipp som nyss spelats väljs sällan (vikt), så att alla går runt.
 // Klippen byts bara vid klippets slut (samma pose), så det syns ingen skarv. koa(["vantar"]) gör att ett av dem spelas härnäst.
 // Reaktionerna (skratt, fniss, smickrad, arg, lyssnar) spelas aldrig av sig själva: reagera("skratt") spelar den som nästa
 // klipp, när det pågående slutar (samma pose). Finns inga klipp används stillbilden. I inspelningsläget styrs klippen av
@@ -8,10 +9,21 @@
 //   klippnamn: idle_<handling>_f<rutor>_s<seed>_gron.mp4 / reak_<namn>_f<rutor>_s<seed>_gron.mp4 → handlingen styr vikten
 import { videoKalla } from "./dealer.mjs";
 
-const VIKT = { vantar: 5, lugn: 5, stol: 3 };              // övriga handlingar (gester) väger 1
+const VIKT = { vantar: 4, lugn: 4, stol: 3 };              // övriga handlingar (gester) väger 2
 const LUGN = new Set(["vantar", "lugn"]);                   // kan brytas för kastet (posen ändras knappt)
 export const handling = (fil) => (/(?:idle|reak)_(.+?)_f\d+/.exec(fil) ?? [, "vantar"])[1];
 const langd = (fil) => (+(/_f(\d+)_/.exec(fil)?.[1] ?? 73) * 1000) / 24;   // klippets längd i ms ur namnet (f<rutor>, 24 fps)
+// Variationen (Emil 2 nov): ett klipp som nyss spelats väger nästan inget, ett som inte spelats på länge väger mer, så att
+// alla klipp går runt i stället för att samma få upprepas. sedan: antal spelade klipp sedan det här spelades (undefined = aldrig).
+const farskhet = (sedan) => (sedan === undefined ? 1.6 : sedan < 2 ? 0.05 : sedan < 4 ? 0.3 : sedan < 7 ? 0.8 : 1.3);
+export const vikt = (fil, sedan) => (VIKT[handling(fil)] ?? 2) * farskhet(sedan);
+/** Ett klipp ur kand, viktat efter handling och hur länge sedan det spelades. */
+export function valjUr(kand, sedan, slump = Math.random) {
+  const v = kand.map((f) => vikt(f, sedan(f))), sum = v.reduce((a, b) => a + b, 0);
+  let r = slump() * sum;
+  for (let i = 0; i < kand.length; i++) if ((r -= v[i]) < 0) return kand[i];
+  return kand[kand.length - 1];
+}
 
 export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump = Math.random, skarm = [33, 201, 68], reaktioner = {} }) {
   const fps = 24;
@@ -52,11 +64,9 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       }
     }
     if (!kand.length) kand = filer;
-    const v = kand.map((f) => VIKT[handling(f)] ?? 1), sum = v.reduce((a, b) => a + b, 0);
-    let r = slump() * sum;
-    for (let i = 0; i < kand.length; i++) if ((r -= v[i]) < 0) return kand[i];
-    return kand[kand.length - 1];
+    return valjUr(kand, (f) => (spelade.has(f) ? antalSpelade - spelade.get(f) : undefined), slump);
   }
+  const spelade = new Map(); let antalSpelade = 0;     // fil -> numret på senaste uppspelningen (variationen)
   const forbered = () => { slapp(nasta); senaste = valj(); nasta = ladda(senaste); };
   // spelar klippet? Webbläsaren kan avvisa eller stoppa play() (sparläge, avkodaren, en annan flik); då försöker vi igen
   let forsokt = 0;
@@ -86,6 +96,7 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     byt(nu) {                                            // nästa (laddade) klipp tar över; posen är densamma vid skarven
       const ny = nasta;
       slapp(cur); cur = ny; nasta = null; start = nu;
+      if (!bara) spelade.set(cur.fil, ++antalSpelade);   // under snurret (bara lugna, kameran mest på hjulet) räknas inte
       if (!inspelning) { cur.video.currentTime = 0; spela(cur); }
       forbered();
       return cur;

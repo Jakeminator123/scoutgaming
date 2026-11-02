@@ -3,7 +3,7 @@
 // Klicket översätts till motorns satsnings-id (BET_BY_ID) ur var på fältet man träffar: nära en linje = delning, nära ett kors =
 // hörn, nära underkanten = gata, underkant + linje = sexrad, mot nollan = delning/trio/första fyra.
 import { WHEEL, pocketColor, LIMITS as MOTORNS, BET_BY_ID, BETS, retur, etikett, fargOrd } from "./regler.mjs";
-import { FARGER } from "./konfig.mjs";
+import { FARGER, NEDRAKNING_MS } from "./konfig.mjs";
 import { sprak } from "./text.mjs";
 
 // texterna och talformatet (js/text.mjs); skapaUI byter till bordets språk
@@ -83,6 +83,8 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
         <button class="spela${delad ? " delad" : ""}" data-gor="spela">${delad ? "" : T.play}</button>
       </div></div>
       <div class="utbetalning"></div>
+      ${delad ? `<div class="abs glas nedrakning dold" aria-live="polite"><div class="nd-ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="nd-spar" cx="30" cy="30" r="26"/><circle class="nd-kvar" cx="30" cy="30" r="26" pathLength="100"/></svg><b class="nd-s"></b></div>
+        <div class="nd-text"><span class="nd-t"></span><i class="nd-bar"><i></i></i></div></div>` : ""}
     </div>
     <div class="vyHjul dold"><div class="abs insatsbar glas"><em>${T.yourBets}</em><div class="poster"></div><div class="stopp">${T.noMoreBets}</div></div></div>
     <div class="lagerVinst"></div>
@@ -195,16 +197,40 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   // det delade bordets knapp: läget, nedräkningen (sekunder kvar och en stapel som krymper) eller UPPREPA
   let nedr = null, spelaHtml = "";
   const kanUpprepa = () => !!S.senaste && (S.fas === "klar" || (S.fas === "satsa" && !S.insatser.size));
+  // knappen: UPPREPA när det går, annars läget (nedräkningen har en egen mätare ovanför markerraden)
   function ritaSpela() {
-    const sp = $(".spela"), satsa = S.fas === "satsa" || S.fas === "klar", sek = nedr === null ? null : Math.max(1, Math.ceil(nedr / 1000));
-    let t, s = "", k;
+    const sp = $(".spela"), satsa = S.fas === "satsa" || S.fas === "klar";
+    let t, k;
     if (!satsa) { t = S.fas === "landat" || S.fas === "vinst" ? `${S.resultat} · ${T.colorWord(S.resultat)}` : T.noMoreShort; k = "av"; }
-    else if (kanUpprepa()) { t = T.repeat; s = sek === null ? "" : T.secs(sek); k = "upprepa"; }
-    else if (sek !== null) { t = String(sek); s = T.betsClose; k = "nedr"; }
+    else if (kanUpprepa()) { t = T.repeat; k = "upprepa"; }
     else { t = T.placeBets; k = "status"; }
-    const html = `<span class="sp-t">${t}</span>${s ? `<span class="sp-s">${s}</span>` : ""}<i class="sp-bar"></i>`;
+    const html = `<span class="sp-t">${t}</span>`;
     if (html !== spelaHtml) { sp.innerHTML = html; spelaHtml = html; }
-    sp.className = `spela delad ${k}${sek !== null && satsa ? " rakna" : ""}${sek !== null && sek <= 3 && satsa ? " sist" : ""}`;
+    sp.className = `spela delad ${k}`;
+  }
+  // nedräkningens mätare: sekunderna i en ring som töms, texten och en stapel; orange de sista 5 s, röd de sista 3.
+  // Vid stängningen står "NO MORE BETS" kvar en stund innan den tonar bort.
+  let ndSek = null, ndStangd = null, ndSedd = -1e9;
+  function ritaNedrakning() {
+    const e = $(".nedrakning"); if (!e) return;
+    const sek = nedr === null ? null : Math.max(1, Math.ceil(nedr / 1000)), u = nedr === null ? 0 : Math.min(1, nedr / NEDRAKNING_MS);
+    if (nedr === null) { e.classList.toggle("dold", !ndStangd); return; }
+    ndSedd = performance.now();
+    clearTimeout(ndStangd); ndStangd = null;
+    e.classList.remove("dold", "stangd");
+    e.style.setProperty("--kvar", u.toFixed(4));
+    if (sek !== ndSek) {
+      ndSek = sek;
+      e.querySelector(".nd-s").textContent = sek;
+      e.querySelector(".nd-t").textContent = sek <= 5 ? T.lastBets : T.placeBets;
+      e.classList.toggle("sen", sek <= 5); e.classList.toggle("sist", sek <= 3);
+    }
+  }
+  function nedrakningStangd() {
+    const e = $(".nedrakning"); if (!e || performance.now() - ndSedd > 1500) return;   // bara om nedräkningen nyss syntes
+    ndSek = null; e.classList.remove("dold"); e.classList.add("stangd"); e.classList.remove("sen", "sist"); e.style.setProperty("--kvar", 0);
+    e.querySelector(".nd-s").textContent = ""; e.querySelector(".nd-t").textContent = T.noMoreBets;
+    clearTimeout(ndStangd); ndStangd = setTimeout(() => { ndStangd = null; if (nedr === null) e.classList.add("dold"); }, 1800);
   }
   // det som går att lägga till: saldo minus lagda marker (efter en runda börjar nästa satsning från noll), inom bordets max
   const ledigtSaldo = () => S.fas === "klar" ? Math.min(S.saldo, LIMITS.maxTotal) : Math.min(S.saldo - totalt(), LIMITS.maxTotal - totalt());
@@ -514,6 +540,12 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     const { r, k } = scenSkala(), f = $(".filt2"), m = $(".markerrad");
     $(".kant2").style.width = f.offsetWidth + "px";
     m.style.top = Math.round((f.getBoundingClientRect().top - r.y) / k - m.offsetHeight - 12) + "px";
+    const nd = $(".nedrakning");                                       // nedräkningen ovanför markerraden, lika bred; beskeden ovanför den
+    if (nd) {
+      nd.style.width = m.offsetWidth + "px";
+      nd.style.top = (parseFloat(m.style.top) - 76) + "px";
+      $(".besked").style.top = (parseFloat(m.style.top) - 76 - 58) + "px";
+    }
   };
 
   return {
@@ -561,10 +593,8 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     nedrakning(ms) {
       const ny = ms === null ? null : Math.max(0, ms);
       if (ny === null && nedr === null) return;
-      const andrad = (ny === null) !== (nedr === null) || (ny !== null && Math.ceil(ny / 1000) !== Math.ceil(nedr / 1000));
       nedr = ny;
-      $(".spela").style.setProperty("--kvar", ny === null ? 0 : Math.min(1, ny / 10000).toFixed(4));
-      if (andrad) ritaSpela();
+      ritaNedrakning();
     },
     // nästa kast börjar: bordet från förra rundan sopas (pjäsen, vinsterna) om spelaren inte redan satsat på nytt
     nyRunda() { if (S.fas === "klar") { nyttBord(); ritaMarker(); } visaVinnare([]); },
@@ -575,7 +605,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       if (mina) S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
       const sum = totalt();
       if (S.insatser.size) S.senaste = new Map(S.insatser);
-      S.saldo -= sum; S.fas = "las"; nedr = null;
+      S.saldo -= sum; S.fas = "las"; nedr = null; nedrakningStangd();
       visaSaldo(S.saldo); bord.classList.add("las"); hover(null); ritaMarker(); knappar();
     },
     // serverns lista efter stängningen: skiljer den sig från de låsta (en ändring hann inte fram) gäller serverns

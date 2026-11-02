@@ -4,9 +4,9 @@
 // Kameran som en TV-sändning: S1 (dealern) tills kulan gått ca 1,5 varv → övertoning till S3 (hela hjulet) → åkning i 3D ned
 // till en närbild som följer kulan genom fallet, studsarna och vilan → övertoning till S1 med pjäsen och vinsten.
 // Övertoningarna görs i WebGL med en kopia av förra bilden. Mellan rundorna spelar idle-klippen (js/vila.mjs).
-// Det delade bordet (Emil 2 nov, js/bordet.mjs + server/roulette-rounds.mjs): rundan går på serverns klocka var 30:e sekund
+// Det delade bordet (Emil 2 nov, js/bordet.mjs + server/roulette-rounds.mjs): rundan går på serverns klocka var 35:e sekund
 // om någon vid bordet satsat. Ingen SPELA-knapp: kastet börjar vid rundans kastAt (idle-klippen väljs så att ett slutar där),
-// rotorn får impulsen ~3 s före stängningen och nedräkningen visar de sista 10 s. Kulan planeras mot en neutral ficka ur
+// rotorn får impulsen ~3 s före stängningen och nedräkningen visar de sista 15 s. Kulan planeras mot en neutral ficka ur
 // rundans seed; numret dras först när satsningen stängt, och då vrids rotorn ett helt antal fickor medan kulan ännu är på
 // banan (vrid), så att kulans väg är densamma för alla och den landar i det dragna numret.
 //   ?solo=1         spelar ensam med SPELA-knappen som förut (även inspelningen och ?mal=)
@@ -43,7 +43,7 @@ if (LOGGA) {
 }
 const TVINGA = Q.has("mal") ? Q.get("mal").split(",").map(Number) : null;   // ?mal=17 eller ?mal=17,5,0 (en per runda)
 let rundNr = 0;
-const UPPHAMT = 205, STEG = 360 / 37;
+const UPPHAMT = 205, STEG = 360 / 37, NEDRAKNING_MS = K.NEDRAKNING_MS;
 
 // ---------- klockan ----------
 let virt = 0;
@@ -330,9 +330,10 @@ function styr(nu) {
   const sn = bordet.nu(), U = bordet.aktuell;
   if (!U) return;
   const egen = U.nr === R?.runda;
-  // nedräkningen: de sista 10 s före stängningen, när någon vid bordet (eller man själv) har satsat och rundan inte är avblåst
+  // nedräkningen: de sista 15 s före stängningen, när någon vid bordet (eller man själv) har satsat och rundan inte är avblåst
   const kvar = U.stangerAt - sn, harSatsat = U.spelare > 0 || (ui.S.fas === "satsa" && ui.S.insatser.size > 0);
-  ui.nedrakning(kvar > 0 && kvar <= 10000 && U.spelas !== false && harSatsat && (egen || U.nr > sistSpelad) ? kvar : null);
+  // (en låst runda räknar aldrig ner igen: klockans uppskattning kan backa några ms när ett nytt svar kommer)
+  ui.nedrakning(kvar > 0 && kvar <= NEDRAKNING_MS && U.spelas !== false && harSatsat && (egen ? !R.stangd : U.nr > sistSpelad) ? kvar : null);
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
     if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); }      // stängt: insatserna låses (servern bekräftar strax)
