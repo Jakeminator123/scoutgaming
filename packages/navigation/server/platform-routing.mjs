@@ -1,4 +1,5 @@
 import { presentationPublicSource } from '../../presentation/public-modules.mjs';
+import { webMediaPath } from '../../studio-registry/web-media-aliases.mjs';
 import { gameEntryRedirect, approvedGameQuery, requestedGame, legacyGameStartRedirect, rouletteRoomSearch, rouletteDocumentPath, GAME_START_PATHS, GAME_CONTEXT_KEYS, ROULETTE_DOCUMENT_PATH, ROULETTE_DOCUMENT_PATHS } from '../game-entry.mjs';
 import { playerLobbyPath } from '../player-lobby.mjs';
 import {adminDocumentHref} from '../admin-workspace-routes.mjs';
@@ -104,6 +105,8 @@ export function platformRoute(url, config, request) {
   }
   const path = canonicalPlatformPath(url.pathname);
   if (!path) return { kind: 'reject' };
+  const webMedia = webMediaPath(path);
+  if (webMedia) return {kind:'web-media', destination:config.backendOrigin + webMedia};
   if ((path === '/api/shared-room' || path.startsWith('/api/shared-room/'))
     && (!SHARED_ROOM_COMMAND.test(path) || url.search || url.hash)) return { kind: 'reject' };
   // Studio validates returnTo/tokens before redirecting historical auth entries.
