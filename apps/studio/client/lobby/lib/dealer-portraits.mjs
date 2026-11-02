@@ -5,16 +5,14 @@ const assets = '/admin/_assets/lobby/';
 // gameplay bank. The selected published room supplies the game and dealer ID.
 export const dealerPortraits = [
   { id: 'marten', name: 'Mårten', image: `${assets}images/dealers/marten.jpg`, clips: [`${assets}videos/dealers/marten-look.mp4`] },
-  { id: 'dragge', name: 'Dragge', image: `${assets}images/dealers/dragge.jpg`, clips: [`${assets}videos/dealers/dragge-shirt.mp4`] },
   { id: 'anna', name: 'Anna', image: `${assets}images/dealers/anna.png`, clips: [`${assets}videos/dealers/anna.mp4`] },
   // Last, so the centred lock box over the row does not hide her.
   { id: 'paow', name: 'Paow', image: `${assets}images/dealers/paow.jpg`, clips: [`${assets}videos/dealers/paow-hair.mp4`] },
 ];
 export const portraitBackdrop = `${assets}images/lobby/room-salongen.png`;
 
-// Exact registered IDs only: PAOW was published as `paow-v2`, and Dragge is
-// registered as `dragan` since the Kevin import (apps/studio/lib/dealers/dealer-import-kevin-source.json).
-const artworkAliases = Object.freeze({ 'paow-v2': 'paow', dragan: 'dragge' });
+// Exact registered IDs only: PAOW was published as `paow-v2`.
+const artworkAliases = Object.freeze({ 'paow-v2': 'paow' });
 
 // Match an exact registered ID, never an approximate display name.
 export function portraitFor(dealer) {

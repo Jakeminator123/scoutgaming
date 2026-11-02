@@ -250,18 +250,19 @@ test('lobby browser preserves choices, authenticated launch contract, account na
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    // Before a room is chosen, step 3 shows five locked portrait teasers under the glass.
+    // Before a room is chosen, the remaining portrait teasers stay locked under the glass.
     const dealerCards = page.locator('ul[aria-label="Dealers"] > li');
     await page.goto(origin + '/lobby');
-    await page.locator('ul[aria-label="Dealers"][aria-hidden="true"] > li').nth(3).waitFor();
-    assert.equal(await dealerCards.count(), 4);
+    await dealerCards.first().waitFor();
+    assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])),
+      ['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]));
     assert.equal(await page.locator('ul[aria-label="Dealers"] button:not([disabled])').count(), 0);
     assert.equal(await page.locator('a[href^="/game?game=blackjack"], a[href^="/game?game=roulette"]').count(), 0);
     await page.goto(origin + '/lobby?operator=alpha&room=shared-room');
     await page.getByRole('button', {name: 'Välj Oskar', exact: true}).waitFor();
     assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])), [
       ['Välj Nora', false], ['Välj Oskar', false],
-      ...['Mårten', 'Dragge', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]),
+      ...['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]),
     ], 'published dealers first, then disabled teasers');
     // The image request reaches the fixture server after the buttons render; wait for it (up to 5 s).
     const requested = async (path, message) => {

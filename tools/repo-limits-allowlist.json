@@ -40,11 +40,6 @@
     "reason": "Statisk webbtillgång som fanns på main när grinden infördes (2026-10-28); komprimera eller flytta till Blob"
   },
   {
-    "path": "apps/studio/client/lobby/public/videos/dealers/dragge-shirt.mp4",
-    "maxBytes": 3841224,
-    "reason": "Statisk webbtillgång som fanns på main när grinden infördes (2026-10-28); komprimera eller flytta till Blob"
-  },
-  {
     "path": "apps/studio/client/lobby/public/videos/dealers/marten-look.mp4",
     "maxBytes": 2717717,
     "reason": "Statisk webbtillgång som fanns på main när grinden infördes (2026-10-28); komprimera eller flytta till Blob"
@@ -82,11 +77,6 @@
   {
     "path": "apps/web/public/videos/ai-casino-demo.mp4",
     "maxBytes": 4242696,
-    "reason": "Statisk webbtillgång som fanns på main när grinden infördes (2026-10-28); komprimera eller flytta till Blob"
-  },
-  {
-    "path": "apps/web/public/videos/astrid-card.mp4",
-    "maxBytes": 1485005,
     "reason": "Statisk webbtillgång som fanns på main när grinden infördes (2026-10-28); komprimera eller flytta till Blob"
   },
   {
