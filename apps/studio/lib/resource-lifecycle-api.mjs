@@ -126,10 +126,10 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   return {ok:true,operator:{id:operator.id,slug:operator.slug,name:operator.name,status:changed.operator.status,archivedAt:lifecycle.operator?.archivedAt??null},administrationRevision,packageRevision:changed.package.revision};
  });
  for(const action of ['material-trash-check','material-trash'])endpoint('POST',action,async(context,operators)=>{
-  const body=context.body;exact(body,['id','archived','expectedRevision',...(action==='material-trash'?['impactToken']:[])]);
-  if(!id(body.id)||typeof body.archived!=='boolean')fail('studio_invalid_request',400);
+  const body=context.body;exact(body,['id','archived','expectedRevision',...(Object.hasOwn(body??{},'replacementId')?['replacementId']:[]),...(action==='material-trash'?['impactToken']:[])]);
+  if(!id(body.id)||typeof body.archived!=='boolean'||Object.hasOwn(body,'replacementId')&&(!body.archived||!id(body.replacementId)))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:body.archived,expectedRevision:body.expectedRevision,now});
+  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:body.archived,replacementId:body.replacementId,expectedRevision:body.expectedRevision,now});
   if(repository.withMutationContext){
    const retained=plan.changes.map(change=>readPackagePresentation(change)).filter(Boolean);
    await repository.withMutationContext(async()=>{},[...retained.map(value=>({kind:'presentation-package',value})),...plan.changes.flatMap(nativeFilmedPlanningMutations)]);

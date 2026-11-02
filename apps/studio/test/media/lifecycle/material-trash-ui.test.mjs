@@ -49,6 +49,22 @@ test('foreign impact, failed receipt and failed readback never enable blind retr
  const project=changeMaterialTrash(h.project,{id:h.asset.id,archived:true});project.revision='new';await h.reply(3,{ok:true,impact:h.impact,project});await h.reject(4);
  assert.equal(h.saved.length,1,'only the explicit refresh was accepted');assert.equal(h.button('trash').props.disabled,true);
 });
+test('choosing a replacement obtains a new impact and submits only that confirmed selection',async()=>{
+ const h=harness(),replacement={...h.asset,id:'22222222-2222-4222-8222-222222222222',label:'Standardbakgrund'};
+ replacement.pathname=layerAssetPath(replacement);h.input.project={...h.project,layerAssets:[h.asset,replacement]};
+ h.button('trash').props.onClick();await h.reply(0,{impact:h.impact});
+ const select=h.find(node=>node.type==='select');select.props.onChange({target:{value:replacement.id}});
+ assert.equal(JSON.parse(h.requests[1].options.body).replacementId,replacement.id);
+ h.button('confirm').props.onClick();assert.equal(h.requests.length,2,'confirmation is blocked during replanning');
+ const impact={...h.impact,token:'b'.repeat(64),replacement:{id:replacement.id,label:replacement.label}};
+ await h.reply(1,{impact});assert.match(h.html(),/Spelborden behålls/);
+ h.button('confirm').props.onClick();
+ assert.equal(JSON.parse(h.requests[2].options.body).replacementId,replacement.id);assert.equal(JSON.parse(h.requests[2].options.body).impactToken,impact.token);
+});
+test('a receipt for another replacement is rejected before confirmation',async()=>{
+ const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,replacement:{id:'unexpected',label:'Oväntad'}}});
+ assert.equal(h.button('confirm'),undefined);assert.equal(h.button('trash').props.disabled,true);
+});
 test('new editor revision, disabled drafts and unmount prevent stale material actions',async()=>{
  const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:h.impact});
  h.input.project={...h.project,revision:'external-change'};h.render();h.render();assert.equal(h.button('confirm'),undefined);

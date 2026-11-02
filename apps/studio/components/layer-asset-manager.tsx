@@ -13,7 +13,7 @@ export function validMaterialTrashImpact(value:unknown,id:string,archived:boolea
   &&row.rooms.every(item=>typeof item?.id==='string'&&typeof item.name==='string'&&typeof item.operatorId==='string')
   &&row.operators.every(item=>typeof item?.id==='string'&&typeof item.name==='string'));
 }
-export type MaterialTrashPlanView={impact:MaterialTrashImpact;busy:boolean;onConfirm:()=>void;onCancel:()=>void};
+export type MaterialTrashPlanView={impact:MaterialTrashImpact;busy:boolean;onConfirm:()=>void;onCancel:()=>void;replacementControl:ReactNode};
 const files=(count:number)=>`${count} ${count===1?'fil':'filer'}`;
 /** `view` picks the library (files only), the trash (archived files only) or both, as before.
  *  `renderPlan` lets the caller show the server's consequence check in its own confirmation dialog. */
@@ -36,14 +36,16 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
  const assets=(project.layerAssets??[]).filter(asset=>asset.role===role&&(!filterAsset||filterAsset(asset))),trash=(project.layerAssetTrash??[]).filter(entry=>entry.asset.role===role&&(!filterAsset||filterAsset(entry.asset)));
  const blocked=disabled||busy||uncertain,heading=view==='trash'?<>Papperskorg · {role==='table'?'bordsgrafik':'bakgrunder'} · {files(trash.length)}</>:view==='library'?<>{role==='table'?'Bordsgrafik':'Bakgrunder'} · {files(assets.length)}</>:<>Hantera {role==='table'?'bord':'bakgrunder'} · {files(assets.length)}</>;
  const Container=expanded?'section':'details';
- async function run(id:string,archived:boolean,apply=false){
+ async function run(id:string,archived:boolean,apply=false,replacementId?:string){
   if(blocked||lock.current||apply&&(!plan||plan.revision!==project.revision||plan.impact.id!==id||plan.impact.archived!==archived))return;
   const ticket=epoch.current;lock.current=true;setBusy(true);callbacks.current.onBusyChange?.(true);setError('');setNotice('');
   try{
-   const body={id,archived,expectedRevision:project.revision,...(apply?{impactToken:plan!.impact.token}:{})};
+   const chosen=apply?plan!.impact.replacement?.id:replacementId;
+   const body={id,archived,expectedRevision:project.revision,...(chosen?{replacementId:chosen}:{}),...(apply?{impactToken:plan!.impact.token}:{})};
    const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/'+(apply?'material-trash':'material-trash-check'),{method:'POST',body:JSON.stringify(body)});
    if(ticket!==epoch.current)return;
-   if(!validMaterialTrashImpact(result.impact,id,archived)||result.impact.role!==role)throw Error('invalid_receipt');
+   if(!validMaterialTrashImpact(result.impact,id,archived)||result.impact.role!==role||result.impact.replacement?.id!==chosen
+    ||chosen&&typeof result.impact.replacement?.label!=='string')throw Error('invalid_receipt');
    if(!apply){setPlan({impact:result.impact,revision:project.revision});return;}
    if(result.ok!==true||!result.project)throw Error('invalid_receipt');
    validateProject(result.project);
@@ -53,8 +55,9 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
     ||(saved.project.layerAssets?.some(asset=>asset.id===id)===true)===archived)throw Error('invalid_receipt');
    if(ticket!==epoch.current)return;
    callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice(archived?'Filen ligger i papperskorgen. Berörda kopplingar är borttagna.':'Filen är återställd i biblioteket. Välj den på nytt där den ska användas.');
-  }catch{
-   if(ticket===epoch.current){setPlan(null);setUncertain(true);setError('Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.');}
+  }catch(error){
+   const unknown=apply||error instanceof Error&&error.message==='invalid_receipt';
+   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Ersättaren måste passa alla berörda spelbord. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
   }finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
  async function refresh(){
@@ -65,6 +68,11 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
   }catch{if(ticket===epoch.current)setError('Aktuella uppgifter kunde inte läsas. Försök igen.');}
   finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
+ const replacementControl=plan?.impact.archived?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.replacement?.id??''}
+  onChange={event=>void run(plan.impact.id,true,false,event.target.value||undefined)}>
+  <option value="">Ingen ersättare – arkivera berörda spelbord</option>
+  {assets.filter(asset=>asset.id!==plan.impact.id).map(asset=><option key={asset.id} value={asset.id}>{asset.label}</option>)}
+ </select></label>:null;
  return <Container>{expanded?<h3>{heading}</h3>:<summary>{heading}</summary>}
   {!renderAsset&&<p>Flytta en fil till papperskorgen. Kontrollera först vilka miljöer och publicerade spelbord som påverkas. Ändringen sparas direkt.</p>}
   {error?<p role="alert">{error} <button type="button" data-action="refresh" disabled={disabled||busy} onClick={()=>void refresh()}>Läs in aktuella uppgifter</button></p>:null}
@@ -76,9 +84,10 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
    <p>Återställning lägger tillbaka filen i biblioteket. Gamla val och publiceringar återställs inte automatiskt.</p>
    {trash.length?<ul className="material-trash-list" data-trash-count={trash.length}>{trash.map(entry=><li key={entry.asset.id}><span>{entry.asset.label}</span> <button type="button" data-action="restore" disabled={blocked} onClick={()=>void run(entry.asset.id,false)}>Återställ</button></li>)}</ul>:<p>Papperskorgen är tom.</p>}
   </>:null}
-  {plan&&plan.revision===project.revision&&renderPlan?renderPlan({impact:plan.impact,busy,onConfirm:()=>void run(plan.impact.id,plan.impact.archived,true),onCancel:()=>setPlan(null)}):null}
+  {plan&&plan.revision===project.revision&&renderPlan?renderPlan({impact:plan.impact,busy,replacementControl,onConfirm:()=>void run(plan.impact.id,plan.impact.archived,true),onCancel:()=>setPlan(null)}):null}
   {plan&&plan.revision===project.revision&&!renderPlan?<fieldset ref={confirmation} tabIndex={-1} disabled={blocked} data-plan={plan.impact.archived?'trash':'restore'}><legend>{plan.impact.archived?'Flytta till papperskorgen':'Återställ'}: {plan.impact.label}</legend>
-   {plan.impact.archived?<><p>Filen kopplas loss från {plan.impact.compositions.length} miljöer, även arkiverade dealerutkast. Berörda spelbord avpubliceras och flyttas till papperskorgen.</p>
+   {replacementControl}
+   {plan.impact.archived?<><p>{plan.impact.replacement?`Aktiva val ersätts med ${plan.impact.replacement.label}. Spelborden behålls. Pågående spel fortsätter med sin låsta version till nästa spelfönster. Händelsestyrda klipp för den gamla filen tas bort.`:`Filen kopplas loss från ${plan.impact.compositions.length} miljöer, även arkiverade dealerutkast. Berörda spelbord avpubliceras och flyttas till papperskorgen.`}</p>
     {plan.impact.compositions.length?<ul>{plan.impact.compositions.map((item,index)=><li key={item.id+':'+index}>{item.label}</li>)}</ul>:null}
     {plan.impact.rooms.length?<ul>{plan.impact.rooms.map(room=><li key={room.id}>{room.name} · {plan.impact.operators.find(operator=>operator.id===room.operatorId)?.name}</li>)}</ul>:<p>Inga publicerade spelbord påverkas.</p>}
     {plan.impact.operators.length?<p>Publiceringen ändras hos: {plan.impact.operators.map(item=>item.name).join(', ')}.</p>:null}

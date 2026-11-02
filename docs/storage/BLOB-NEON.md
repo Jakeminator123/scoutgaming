@@ -183,6 +183,23 @@ till spelbara familjevarianter; deleted-poster ger inga bytes.
 
 "Inte vald i utkastet" är inget raderingsbevis. Blob och SQL är ingen gemensam transaktion: avbrutna uppladdningar och pending-raderingar måste kunna återupptas. Regressionsprov finns i `apps/studio/test/dealers/dealer-lifecycle.test.mjs`, `apps/studio/test/dealers/dealer-forge.test.mjs`, `test/storage/studio-repository.mjs` och `test/speech/chat/speech-reply-repository.mjs`.
 
+Materialets ordinarie `material-trash-check`/`material-trash` kan ta ett explicit
+`replacementId`. Planens token binder ersättaren, projektet, administrationen och
+alla aktuella bolagspaket. `material-replacement.mjs` ersätter bara aktiva val;
+`resource-lifecycle-api.mjs` sparar projekt, nya paket och nya spelkonfigurationer
+i samma transaktion som arkiveringen. Ett bord får inte ärva originalets
+kalibrering: dess egna tillåtna val och geometri måste redan finnas. Paketens
+oförändrade dealer-/mediebank återanvänds. Tidigare paket, spelkonfigurationer,
+betalningshistorik och Blobobjekt skrivs aldrig om. Nästa spelfönster hämtar
+den nya konfigurationen; en pågående runda behåller sin låsta version.
+Pausade eller äldre importerade inställningar kan neka publiceringen och rullar
+då tillbaka hela ändringen. Permanent radering använder fortfarande sina
+vanliga referenskontroller; ersättning är inget generellt raderingstillstånd.
+Ersättning nekar berörda publicerade rouletterum tills deras säkra bytesgräns
+har ett eget verifierat kontrakt.
+Prov: `apps/studio/test/media/lifecycle/material-trash.test.mjs` och
+`test/blackjack/blackjack-table.mjs`.
+
 Bakgrunds- och bordsbilder i materialpapperskorgen har en egen permanent väg:
 `POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,
 pathname, sha256, size}`. `POST /studio/api/layer-assets/delete` tar samma tuple

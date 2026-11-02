@@ -162,7 +162,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       // Render revalidates inside its own product transaction. Local mutations
       // hold that same product lock while validating current identity and writing.
       const presentationOptions = ['material-trash-check','material-trash'].includes(endpoint.action)
-        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:body.archived,expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
+        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:body.archived,...(Object.hasOwn(body,'replacementId')?{replacementId:body.replacementId}:{}),expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
         // Radera permanent: both documents, and for a room its company's frozen package (the new version keeps it).
         : ['resource-delete-check','resource-delete'].includes(endpoint.action)
         ? { presentationDocuments: ['project','administration'], ...(body?.kind==='room'&&typeof body.operatorId==='string'?{presentationOperatorIds:[body.operatorId]}:{}), presentationMutation: {kind:'resource-lifecycle',value:{}} }

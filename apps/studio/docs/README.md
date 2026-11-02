@@ -402,16 +402,25 @@ en gul varning ("Korten kan bli svårlästa: box 4") betyder orolig filt eller
 svag kontrast där korten landar, men du väljer själv. Bordsgrafik ritas efter
 en filmad dealers landningar och passar bara miljöer med samma placering. Uppladdning ändrar inga
 scenval. **Visa var den används** länkar till varje aktiv miljös **Lager och
-placering**, där du kan byta material. Välj en ersättare och ta bort den gamla
-filen från miljöns tillåtna material. Spara, publicera berörda spelbord och
-granska sedan papperskorgens aktuella konsekvenser. Arkiverade miljöer visas
-utan editorlänk.
+placering**, där du kan förbereda tillåtna bord och deras kalibrering.
+Arkiverade miljöer visas utan editorlänk.
 
 **Flytta till papperskorgen** visar serverns kontroll av berörda miljöer,
-spelbord och bolag. Filen kopplas loss, och berörda publicerade spelbord
-stängs, avpubliceras och flyttas till papperskorgen. Dialogen erbjuder också
-länkar till miljöerna för att byta material först; inget byts automatiskt.
-Originalfilen och historiken behålls. Återställning gör filen valbar igen,
+spelbord och bolag. Välj **Ersätt materialet med** för att byta aktiva val och
+behålla spelborden. Servern kontrollerar valet på nytt före bekräftelse och
+publicerar ändringarna tillsammans med arkiveringen. Bordsgrafiken måste
+passa samma spel och redan vara tillåten i varje berörd miljö, med egen
+kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
+tas bort; de ersätts inte med andra filmer. Arkiverade dealerutkast kopplas
+loss utan ersättning.
+
+Utan ersättare stängs, avpubliceras och arkiveras berörda spelbord.
+Originalfilen och historiken behålls i båda fallen. Pågående blackjackspel
+behåller sin låsta konfiguration till nästa spelfönster. Ett pausat spelbord
+med låsta inställningar eller en äldre importerad materialkonfiguration kan
+stoppa bytet; då återställs hela transaktionen. Ingen deländring sparas.
+Publicerad roulette stöds ännu inte av ersättningsflödet och stoppar bytet.
+Återställning gör filen valbar igen,
 men återställer inte miljöval eller öppnar spelbord. Permanent radering är
 ett eget steg.
 
