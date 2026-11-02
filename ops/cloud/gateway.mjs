@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import {sharedRoomSocketPath} from '../../packages/server-transport/paths.mjs';
+import {adminDocumentHref} from '../../packages/navigation/admin-workspace-routes.mjs';
 import { posix } from 'node:path';
 import { WEB_PORT } from './config.mjs';
 import { checkLabSession } from './lab-session-check.mjs';
@@ -35,25 +36,25 @@ const LAB_CALLBACK = '/api/auth/lab/callback';
 const LAB_CHECK = '/api/auth/lab/check';
 const STUDIO_ALIASES = new Set(['/lab', '/lab/', '/studio-astrid', '/studio-astrid/', '/studio-lissabon', '/studio-lissabon/']);
 
-// Old product aliases select staff control; they never become another API mount.
-// Keep the original query, but only accept exact read-only document paths.
+// Old product aliases select Admin; they never become another API mount.
+// Resolve the former Control destination in one hop, preserving its query semantics.
 export function studioAliasRedirect({ headers, method, url }, config) {
   if (!config.singleOrigin || headers?.host !== new URL(config.gameOrigin).host
     || !['GET', 'HEAD'].includes(method) || typeof url !== 'string'
     || /[\u0000-\u0020\u007f#]/.test(url)) return null;
   const queryAt = url.indexOf('?');
   const path = queryAt < 0 ? url : url.slice(0, queryAt);
-  return STUDIO_ALIASES.has(path) ? `/control${queryAt < 0 ? '' : url.slice(queryAt)}` : null;
+  return STUDIO_ALIASES.has(path) ? adminDocumentHref(`/control${queryAt < 0 ? '' : url.slice(queryAt)}`) : null;
 }
 
-export function upstreamForRequest({ headers, method, url }, config) {
+export function upstreamForRequest({ headers, url }, config) {
   const host = headers?.host;
   const path = routePath(url, config);
   if (!path || path === '/studio' || path.startsWith('/studio/')) return null;
   if (host === new URL(config.gameOrigin).host) {
     if (path === LAB_CHECK) return null; // The identity check is gateway-internal only.
     if (config.singleOrigin) return WEB_PORT;
-    if (boPath(path) && !(method === 'GET' && url === '/api/bo/config')) return null;
+    if (boPath(path)) return null;
     return WEB_PORT;
   }
   if (host === new URL(config.boOrigin).host) return boPath(path) ? WEB_PORT : null;

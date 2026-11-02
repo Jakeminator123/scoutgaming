@@ -40,6 +40,8 @@ The service, deploy and checks are in [RENDER-V3.md](RENDER-V3.md), the build bo
 
 The Vercel transport verifies exact transport and public origins and the signed ingress headers. Web owns player and staff sessions; no browser header or query parameter replaces those checks. `LAB_PUBLIC_URL` is an authentication handoff contract, not the address of a Studio process. Game launch stays server-authenticated and keeps its operator (bolag), room (rum) and frozen package (paket).
 
+Retired BO and Lab document bookmarks go directly to their Admin destinations. Login redirects keep only allowed document returns; password setup keeps only a validated token. There is no public `/api/bo/config` exception on a separate game host. The game process rejects every `/api/bo/*` POST with 410 and other methods with 404 before player authentication. Encoded and normalized generation-file paths retain their staff-authentication and retirement guards; the active staff cookie and database are unchanged.
+
 `GET /__cloud/health` returns plain `ok` and `GET /__cloud/version` the deployment's validated commit SHA, only on those exact paths. Health alone proves neither database readiness nor a working game. SSE, media ranges, authenticated WebSockets, moving-speech callbacks and the shared-table (delat bord) socket keep the gateway's validation; feature flags decide availability.
 
 On shutdown the launcher signals the game child and drains the gateway within the shutdown budget. Only allowlisted finite diagnostics pass through `child-diagnostics.mjs`.

@@ -78,3 +78,43 @@ test('opt-in Vercel Origin permits player POSTs with the observed Preview Host a
   assert.equal((await post('/api/auth/login',login)).status,403,'default configuration does not trust Vercel');
   assert.equal((await post('/api/auth/login',login,{origin:game})).status,200,'Render origin still works');
 });
+
+test('retired BO APIs reject all methods before player auth and old documents retain their fences',{skip:ENGINE_QA_SKIP},async t=>{
+  const f=await fixture(t);
+  await f.start();
+  const login=await f.request('/api/auth/login',{method:'POST',origin:game,body:{email:'pilot-reader',password}});
+  assert.equal(login.status,200);
+  const playerCookie=login.headers['set-cookie'][0].split(';')[0];
+  for(const cookie of ['',playerCookie,'bo_jwt=invalid'])for(const path of ['/api/bo/config','/api/bo/login','/api/bo/lab-login?state=abc','/api/bo/unknown']){
+    for(const method of ['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS']){
+      const response=await f.request(path,{method,cookie,origin:'https://evil.example.test'});
+      assert.equal(response.status,method==='POST'?410:404,`${method} ${path}`);
+      const body=method==='HEAD'?'':JSON.stringify({error:method==='POST'?'legacy_administration_retired':'not found'});
+      assert.equal(response.body,body);
+      assert.equal(response.headers['cache-control'],'no-store');
+      assert.equal(response.headers['set-cookie'],undefined,'a retired API cannot create a session');
+      assert.equal(response.headers.location,undefined,'a retired API cannot start a handoff');
+    }
+  }
+  const token='b'.repeat(43);
+  for(const [path,destination] of [
+    ['/bo','/admin'],['/bo/','/admin'],['/bo/index.html','/admin'],
+    ['/bo/login.html?returnTo=%2Fcontrol','/admin/login?returnTo=%2Fcontrol'],
+    ['/bo/login.html?returnTo=https%3A%2F%2Fevil.invalid','/admin/login'],
+    ['/bo/login.html?returnTo=%2Fapi%2Fbo%2Flab-login%3Fstate%3Dabc','/admin/login'],
+    [`/bo/set-password.html?t=${token}&next=https://evil.invalid`,`/admin/set-password?t=${token}`],
+    ['/bo/set-password.html?t=short','/admin/set-password'],
+  ]){
+    for(const method of ['GET','HEAD']){
+      const response=await f.request(path,{method});
+      assert.equal(response.status,308,path);assert.equal(response.headers.location,destination,path);
+      assert.equal(response.headers['cache-control'],'no-store');assert.equal(response.headers['referrer-policy'],'no-referrer');
+    }
+    const write=await f.request(path,{method:'POST',cookie:playerCookie});
+    assert.equal(write.status,405,path);assert.equal(write.headers.allow,'GET, HEAD');assert.equal(write.headers.location,undefined);
+  }
+  for(const path of ['/bo/gen/private.json','/%62o/gen/private.json','/BO/gen/private.json','/bo./gen/private.json','/%5cbo%5cgen%5cprivate.json']){
+    const response=await f.request(path,{cookie:playerCookie});
+    assert.equal(response.status,302,path);assert.equal(response.headers.location,'/admin/login',path);
+  }
+});

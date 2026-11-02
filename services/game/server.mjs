@@ -250,8 +250,8 @@ const playerHistory = createPlayerHistoryHandler({
 const API = { '/api/player': apiPlayer, '/api/deposit': apiDeposit, '/api/balance': apiBalance, '/api/currency': apiCurrency, '/api/history': ({ id }) => playerHistory(id) };
 
 // Server-owned demo table; one PostgreSQL transaction commits wallet and shoe together.
-// Post-commit observers are isolated so the Astrid-only probe cannot withhold partner rounds.
-const nativeOptions = { db, getPlayer, logTx, ...createNativeObservationPublisher({ probeRuntime, partner, readPlayerResults, getPlayer, db,
+// Post-commit observers are isolated so moving-speech failures cannot withhold partner rounds.
+const nativeOptions = { db, getPlayer, logTx, ...createNativeObservationPublisher({ partner,
   movingSpeech: () => movingSpeechService }) };
 API['/api/table'] = createPostgresNativeTableCommand({ ...nativeOptions, pool: storage.gamePool });
 const rouletteCommand = createPostgresRouletteCommand({ pool:storage.gamePool });
@@ -576,9 +576,10 @@ const server = createServer(async (req, res) => {
     const result = await studioGameCommand(request);
     res.writeHead(result.status, Object.fromEntries(result.headers)); res.end(await result.text()); return;
   }
-  if (req.method === 'POST' && pathname.startsWith('/api/bo/')) {
-    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end('{"error":"legacy_administration_retired"}'); return;
+  if (pathname.startsWith('/api/bo/')) {
+    const retiredWrite = req.method === 'POST';
+    res.writeHead(retiredWrite ? 410 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : retiredWrite ? '{"error":"legacy_administration_retired"}' : '{"error":"not found"}'); return;
   }
   if (pathname === '/api/auth/access') {
     // Render's process supervisor waits on this route (ops/cloud/process-group.mjs).
@@ -626,7 +627,7 @@ const server = createServer(async (req, res) => {
   if(pathname.startsWith('/api/v1/generations')&&await generationsApi(req,res,pathname))return;
   if(pathname==='/api/v1/events'&&req.method==='GET'){ (await (await partner()).handleEvents(req,res,new URL(req.url,'http://local'))); return; }
   if(pathname.startsWith('/api/v1/')){ if(req.method!=='POST'){res.writeHead(405,{'Content-Type':'application/json'});res.end('{"error":"POST only"}');return;} await (await partner()).handle(req,res,pathname); return; }
-  const backoffice=pathname==='/bo'||pathname.startsWith('/bo/')||pathname.startsWith('/api/bo/');
+  const backoffice=pathname==='/bo'||pathname.startsWith('/bo/');
   if (pathname === '/api/operators' || pathname.startsWith('/api/operators/')) {
     if (pathname.includes('/preview')) {
       if(!publicOperatorPreview){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"error":"operator_preview_unavailable"}');return;}
@@ -804,10 +805,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (pathname.startsWith('/api/bo/')) {
-    res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end('{"error":"not found"}'); return;
-  }
   if (pathname.startsWith('/bo/') && !(await boSessionOk(req))) {
     res.writeHead(302, { Location: '/admin/login', 'Cache-Control': 'no-store' });
     res.end(); return;
