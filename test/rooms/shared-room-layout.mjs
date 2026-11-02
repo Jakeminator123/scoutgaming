@@ -268,7 +268,7 @@ test('selecting a free betting box opens the dock without ownership, money or a 
   main.click(); assert.deepEqual(calls.at(-1), ['bet', { seat: 4, field: 'main' }]);
   assert.deepEqual(s.me.seats, [3]); assert.equal(s.bets[4].main, 0);
   const own = nodes.get('seats').children[3].children[0].children[0];
-  assert.equal(own.children[0].textContent, '25'); assert.equal(own.children[1].textContent, 'Ruta 4');
+  assert.equal(own.children[0].textContent, '25'); assert.match(own.getAttribute('aria-label'), /satsningsruta 4/);
   s.owners[4] = 'bob'; s.bets[4].main = 5;
   view.render({ snapshot: s, focusSeat: 3, betSeat: 4, chip: 5, can: everything, notice: '', connected: true });
   assert.equal(bettingSeat(s, 4), 3, 'an authoritative competing owner removes the selected free box');

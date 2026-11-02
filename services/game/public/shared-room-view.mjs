@@ -12,7 +12,7 @@ function button(document,text,action) {
 export function createSharedRoomView({ document, onLayout = () => {}, signInHref = '/player-login' }) {
   const required=['scene','seats','chips','balance','total-bet','last-win','banner','deal-now','insurance','ins-yes','ins-no'];
   if(required.some(id=>!$(document,id)))throw new Error('shared_room_dom_unavailable');
-  let actions,model,closed=false;
+  let actions,model,joining=null,closed=false;
   const cleanups=[],listen=(node,handler)=>{if(!node)return;node.addEventListener('click',handler);cleanups.push(()=>node.removeEventListener('click',handler));};
   const scene=$(document,'scene'),seatsHost=$(document,'seats'),chipHost=$(document,'chips'),hud=$(document,'hud-bottom');
   const view=document.defaultView,compact=()=>Boolean(view?.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches);
@@ -33,9 +33,13 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const signIn=document.createElement('a');signIn.id='shared-room-sign-in';signIn.className='shared-room-sign-in';signIn.href=signInHref;signIn.textContent='Logga in';signIn.hidden=true;extra.append(signIn);
   const leave=button(document,'Sluta spela',()=>actions?.dispatch('leave'));leave.className='shared-room-button';leave.title='Släpp dina rutor och fortsätt titta på bordet';
   const next=button(document,'Nästa runda',()=>actions?.dispatch('next'));next.id='shared-room-next';next.className='shared-room-next';next.hidden=true;
-  const picker=document.createElement('select');picker.setAttribute('aria-label','Välj satsningsruta');picker.className='shared-room-select';
+  const picker=document.createElement('select');picker.id='shared-room-seat-picker';picker.setAttribute('aria-label','Välj satsningsruta');picker.className='shared-room-select';
   picker.title='Du kan satsa på flera lediga rutor. Bordsvyn ändrar bara vad du ser.';
-  const select=index=>model?.snapshot?.me.active?actions?.selectBetSeat(index):actions?.dispatch('join',{seat:index});
+  const select=index=>{
+    if(model?.snapshot?.me.active)return actions?.selectBetSeat(index);
+    if(!model?.can.join)return;
+    joining=index;return actions?.dispatch('join',{seat:index});
+  };
   const choose=()=>{const selected=Number(picker.value);if(picker.value!==''&&Number.isInteger(selected))select(selected);};
   picker.addEventListener('change',choose);cleanups.push(()=>picker.removeEventListener('change',choose));
   // A phone shows three boxes at a time; this chooses which three. A wide screen shows all seven and no chooser (styles.css).
@@ -57,7 +61,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // The chosen own seat's bets dock beside it on desktop and above it on a phone.
   const zone=document.createElement('div');zone.id='shared-room-actions';zone.className='shared-room-actions';
   const timer=document.createElement('span');timer.id='shared-room-timer';timer.className='shared-room-timer';timer.hidden=true;zone.append(timer);
-  const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;
+  const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;dock.setAttribute('role','group');
   if(hud){hud.prepend(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
   else scene.append(next);
   // K06 O1: until the first snapshot names the room's stake profile, the heading names no profile at all.
@@ -89,6 +93,29 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(closed||pause?.disabled)return;
     if(typeof ask.showModal==='function'){if(!ask.open)ask.showModal();cancelPause.focus?.();}else ask.hidden=false;
   }
+  // Keep the dealer's face clear on phones. Native disclosure keeps these same
+  // controls one press away, with normal Tab/Enter semantics and no duplicate UI.
+  const menu=document.createElement('details');menu.id='shared-room-menu';menu.className='shared-room-menu';menu.hidden=true;
+  const menuToggle=document.createElement('summary');menuToggle.id='shared-room-menu-toggle';menuToggle.className='shared-room-button shared-room-menu-toggle';
+  menuToggle.textContent='Mer';menuToggle.setAttribute('aria-label','Fler bordskontroller');
+  const menuPanel=document.createElement('div');menuPanel.className='shared-room-menu-panel';menu.append(menuToggle,menuPanel);extra.append(menu);
+  const secondary=[lobby,focus,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
+  function syncMenu(){
+    const phone=compact(),narrow=phone&&Boolean(view?.matchMedia?.('(max-width: 360px)').matches);
+    if(phone===menuCompact&&narrow===menuNarrow)return;
+    menuCompact=phone;menuNarrow=narrow;menu.open=false;menu.hidden=!phone;
+    if(sound)extra.insertBefore(sound,menu);
+    if(phone){menuPanel.append(...secondary);if(narrow&&sound)menuPanel.append(sound);}
+    else{if(lobby)extra.prepend(lobby);for(const node of [focus,leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
+  }
+  function closeMenu(returnFocus=false){if(!menuCompact||!menu.open)return;menu.open=false;if(returnFocus)menuToggle.focus?.();}
+  const menuKey=event=>{if(event.key==='Escape'&&!event.defaultPrevented&&menu.open){event.preventDefault();event.stopPropagation();closeMenu(true);}};
+  const menuAction=event=>{if(!ask.open&&(event.type==='change'||event.target.closest?.('button,a')))closeMenu(true);};
+  const menuOutside=event=>{if(!ask.open&&!menu.contains?.(event.target))closeMenu();};
+  for(const [node,type,handler] of [[menu,'keydown',menuKey],[menuPanel,'click',menuAction],[menuPanel,'change',menuAction],[document,'pointerdown',menuOutside]]){
+    node.addEventListener?.(type,handler);cleanups.push(()=>node.removeEventListener?.(type,handler));
+  }
+  syncMenu();
   const decisions=[...document.querySelectorAll('[data-act]')].filter(node=>!node.closest?.('#actions'));
   for(const node of decisions)listen(node,()=>actions?.dispatch('act',{action:node.dataset.act}));
   // H/S/D/P while a decision button has focus (shared-room-shortcuts.mjs); a key clicks the same button.
@@ -104,6 +131,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     // The first choice joins. Further choices only select a betting box; the dock
     // places the main bet and the viewing window has its own independent control.
     const join=button(document,`Ruta ${index+1}`,()=>select(index));join.className='spot seat-shared-join';inside.append(join);
+    const amount=document.createElement('span');amount.className='seat-shared-amount';
+    const box=document.createElement('span');box.className='seat-shared-number';box.textContent=String(index+1);
+    const state=document.createElement('span');state.className='seat-shared-state';join.replaceChildren(amount,box,state);
     const bets=document.createElement('div');bets.className='seat-shared-bets';bets.hidden=true;bets.style.display='none';inside.append(bets);
     // The main bet is the seat's betting spot, the side bets sit beside it as smaller targets.
     const fields=Object.fromEntries([['pp','Par'],['main','Insats'],['tp','21+3']].map(([field,label])=>{
@@ -111,7 +141,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       control.className='seat-shared-bet '+(field==='main'?'seat-shared-bet-main':'seat-shared-bet-side seat-shared-bet-'+field);bets.append(control);return[field,control];
     }));
     const leaveSeat=button(document,'Släpp ruta',()=>actions?.dispatch('join',{seat:index}));leaveSeat.className='seat-shared-leave';leaveSeat.hidden=true;leaveSeat.style.display='none';inside.append(leaveSeat);
-    return {root,inside,join,bets,fields,leaveSeat};
+    return {root,inside,join,amount,state,bets,fields,leaveSeat};
   });
   seatsHost.replaceChildren(...slots.map(slot=>slot.root));
   let docked=null;
@@ -122,7 +152,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const previous=docked===null?null:slots[docked];
     if(previous)previous.inside.append(previous.bets,previous.leaveSeat);
     docked=index;dock.hidden=index===null;
-    if(index!==null){const slot=slots[index];dock.append(slot.bets,slot.leaveSeat);}
+    if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dock.append(slot.bets,slot.leaveSeat);}
   }
   // Keyboard focus survives the table's own changes. A restore disables every control for a moment (the binding is
   // checked again), a round hides the bets and a phone's dock moves its buttons: Chrome then drops focus to the page.
@@ -207,13 +237,14 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(top+floor.height<=edge.bottom-8){hud.style.top=`${top-edge.top}px`;hud.style.bottom='auto';}
   }
 
-  const resized=()=>view?.requestAnimationFrame?.(onScreen);
+  const resized=()=>{syncMenu();view?.requestAnimationFrame?.(onScreen);};
   if(typeof view?.addEventListener==='function'){view.addEventListener('resize',resized);cleanups.push(()=>view.removeEventListener('resize',resized));}
   let chipKey='';
   return Object.freeze({
     bind(value){actions=value;},
     render(value){
       model=value;const s=value.snapshot,can=value.can,hints=value.hints??{};
+      if(!value.busy||s?.me.active)joining=null;
       // An empty status box stays away: it overlays the table beside the first seat.
       notice.textContent=value.notice;status.hidden=!value.notice;retry.hidden=!value.retry;retry.disabled=value.busy;signIn.hidden=!value.signIn;
       // The sign shows while the table is lost: offline with Återanslut, or reconnecting by itself.
@@ -261,7 +292,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const banner=$(document,'banner');
       if(!value.notice&&!s.me.seats.length&&s.owners.every((_,i)=>!availableBettingSeat(s,i))&&!(s.me.pausedUntil>(value.serverNow??s.serverNow)))banner.textContent='Väntar på ledig satsningsruta';
       banner.title=banner.textContent;
-      if(key!==chipKey){chipKey=key;chipHost.replaceChildren(...s.settings.chips.map(amount=>{const node=button(document,number(amount),()=>actions?.selectChip(amount));node.setAttribute('aria-label',money(amount,s.me.currency));node.title=money(amount,s.me.currency);node.className='chip';node.dataset.value=String(amount);return node;}));}
+      if(key!==chipKey){chipKey=key;chipHost.replaceChildren(...s.settings.chips.map(amount=>{const node=button(document,number(amount),()=>actions?.selectChip(amount));node.setAttribute('aria-label',money(amount,s.me.currency));node.title=money(amount,s.me.currency);node.className=`chip c${amount}`;node.dataset.value=String(amount);return node;}));}
       for(const node of chipHost.children){node.disabled=value.busy||!value.connected||value.retry;node.classList.toggle('sel',Number(node.dataset.value)===value.chip);node.setAttribute('aria-pressed',String(Number(node.dataset.value)===value.chip));}
       const chosen=s.phase==='bets'?selected:primarySeat(s,activeBox);
       // Side bets and Lämna act only in the betting window; during a round the seat keeps its circle and main stake,
@@ -272,12 +303,16 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       for(const [i,slot] of slots.entries()){
         const own=s.owners[i]===s.me.id,occupied=Boolean(s.owners[i])&&!availableBettingSeat(s,i),freeBet=claimsByBet(i);
         slot.root.classList.toggle('active',own);slot.root.classList.toggle('occupied',occupied);
-        // The amount is the chip's main label; its small box number is not a player identity.
-        slot.join.textContent='';
-        const amount=document.createElement('span');amount.className='seat-shared-amount';amount.textContent=own||occupied?number(s.bets[i].main):'+';
-        const box=document.createElement('span');box.className='seat-shared-number';box.textContent=`Ruta ${i+1}`;slot.join.append(amount,box);
+        // Selection and a pending join are view state only. The chip amount and
+        // ownership always remain those of the last authoritative snapshot.
+        const pending=joining===i&&value.busy&&!s.me.active;
+        const state=pending?'Väntar':i===chosen?'Vald':own?'Din':occupied?'Upptagen':betting?'Ledig':'Stängd';
+        slot.root.classList.toggle('pending',pending);slot.root.classList.toggle('staked',s.bets[i].main>0);
+        slot.amount.textContent=own||occupied?number(s.bets[i].main):'+';
+        slot.state.textContent=state;
         const label=own?`Välj satsningsruta ${i+1}, din ruta`:occupied?`Satsningsruta ${i+1} upptagen`:betting?`Välj satsningsruta ${i+1}`:`Satsningsruta ${i+1}, ingen insats`;
         slot.join.setAttribute('aria-label',label);slot.join.title=own||occupied?`Ruta ${i+1} · ${own?'Din insats':'Annans insats'} ${money(s.bets[i].main,betCurrency)}`:betting?'Välj ruta, lägg sedan insats i panelen':'Insatser är stängda för den här rundan.';
+        slot.join.setAttribute('aria-description',`${state} · huvudinsats ${money(s.bets[i].main,betCurrency)}`);slot.join.setAttribute('aria-busy',String(pending));
         // Local selection never writes ownership or money, even while a command is pending.
         slot.join.disabled=own?false:!availableBettingSeat(s,i)||!(freeBet||can.join);slot.join.setAttribute('aria-disabled',String(i===chosen));
         slot.join.setAttribute('aria-pressed',String(i===chosen));
@@ -290,7 +325,9 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
           const closedSide=field!=='main'&&!(s.bets[i].main>0);
           node.disabled=!can.bet||!(own||freeBet&&field==='main')||closedSide;node.title=closedSide?hints.side??'':`Lägg till ${money(value.chip,s.me.currency)}`;
           node.classList.toggle('staked',s.bets[i][field]>0);
-          node.textContent=(field==='main'?`Ruta ${i+1}\nInsats `:({pp:'Par',tp:'21+3'})[field]+' ')+number(s.bets[i][field]);node.setAttribute('aria-label',`Satsningsruta ${i+1}, ${field==='main'?'huvudinsats':field==='pp'?'par':'21 plus 3'}, ${money(s.bets[i][field],betCurrency)}`);}
+          const label=document.createElement('span');label.className='seat-shared-bet-label';label.textContent=field==='main'?`Ruta ${i+1} · Insats`:({pp:'Par',tp:'21+3'})[field];
+          const amount=document.createElement('span');amount.className='seat-shared-bet-value';amount.textContent=number(s.bets[i][field]);node.replaceChildren(label,amount);
+          node.setAttribute('aria-label',`Satsningsruta ${i+1}, ${field==='main'?'huvudinsats':field==='pp'?'par':'21 plus 3'}, ${money(s.bets[i][field],betCurrency)}`);}
       }
       arrange();
       onLayout({snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)});

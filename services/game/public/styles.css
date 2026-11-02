@@ -198,31 +198,48 @@ html[data-presentation-standard="three-layer"] .seat-inner { transform:scale(var
   .bet-target-tp {left:25px;width:24px;}
   .bet-target:focus-visible {outline:2px solid #d6ff3a;border-radius:8px;}
 }
-/* Shared seats are fixed-size markers below their hand. All stake controls use one
+/* Shared seats are small place badges below their hand. All stake controls use one
    labelled dock, so owning neighbouring seats never creates extra rows on the felt. */
 .seat-shared .seat-shared-inner { left: 0; top: -22px; width: max-content; height: auto;
   translate: -50% var(--seat-clearance, 0px); pointer-events: none; }
 html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner { transform: none; }
 .seat-shared .seat-shared-join, .seat-shared-bet, .seat-shared-leave { pointer-events: auto; }
-.seat-shared .seat-shared-join { position: static; width: 44px; min-width: 44px; height: 44px; padding: 0 3px;
-  flex-direction: column; gap: 1px; border-radius: 50%; font: 700 10px 'Space Grotesk', sans-serif; white-space: nowrap; }
-.seat-shared-amount { display: block; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.seat-shared-number { font-size: 9px; font-weight: 500; opacity: .78; }
-.seat-shared.active .seat-shared-join { background: rgba(214,255,58,.9); border-color: rgba(214,255,58,.9); color: #101618; cursor: default; }
-.seat-shared.active:not(.primary) .seat-shared-join:not(:disabled) { background: rgba(214,255,58,.42); cursor: pointer; }
-.seat-shared.primary .seat-shared-join { outline: 2px solid #f2f1ed; outline-offset: 3px; }
+.seat-shared .seat-shared-join { position: relative; inset: auto; width: clamp(44px,6vh,56px); min-width: 44px; height: 44px; padding: 2px 3px;
+  flex-direction: column; gap: 1px; border-radius: 14px; border: 1px solid rgba(242,241,237,.28);
+  background: linear-gradient(160deg,rgba(24,40,39,.94),rgba(10,18,21,.94)); color: #dce9e3;
+  box-shadow: 0 3px 8px rgba(0,0,0,.3); font: 700 10px 'Space Grotesk', sans-serif; white-space: nowrap; }
+.seat-shared-amount { display: flex; align-items: center; justify-content: center; width: max-content; min-width: 26px; max-width: 100%; height: 26px; box-sizing: border-box;
+  border-radius: 50%; font-size: 13px; line-height: 1; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.seat-shared-number { position: absolute; left: 5px; top: 3px; font-size: 9px; line-height: 1; color: #bfcfc8; }
+.seat-shared-state { font-size: 8px; line-height: 10px; letter-spacing: .02em; }
+.seat-shared.staked .seat-shared-amount { border: 2px dashed #dce9e3; background: radial-gradient(circle at 50% 30%,#387f6d,#193e38);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.35),0 2px 0 #071b17; font-size: 10px; }
+.seat.seat-shared.active .seat-shared-join { border-color: #86bca1; color: #f2f1ed; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
+.seat-shared.occupied .seat-shared-join { border-color: rgba(242,241,237,.2); color: #d0d4d5; }
+.seat-shared.occupied .seat-shared-amount { background: radial-gradient(circle at 50% 30%,#58616a,#30373c); }
+.seat.seat-shared.primary .seat-shared-join { border-color: #d6ff3a; outline: 2px solid #d6ff3a; outline-offset: 2px; }
+.seat-shared.primary .seat-shared-state { color: #d6ff3a; }
+.seat-shared.pending .seat-shared-join { border-style: dashed; border-color: #d6ff3a; }
+.seat-shared .seat-shared-join:not(:disabled):hover { border-color: #d6ff3a; background: #233d36; }
+.seat-shared .seat-shared-join:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 3px; }
+@media (max-width: 860px) { .seat-shared .seat-shared-join { width: 56px; } }
 .seat-shared .seat-shared-join:disabled { cursor: default; }
 .seat-shared-bets { display: contents; }
 .seat-shared-bets[hidden] { display: none; }
 #seats .seat-shared-bets, #seats .seat-shared-leave { display: none; }
-.seat-shared-bet { min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 8px; font: 700 11px 'Space Grotesk', sans-serif; white-space: nowrap; cursor: pointer; }
-/* The main bet looks like the table's betting spot (.spot): the larger, marked target with its amount. */
-.seat-shared-bet-main { min-width: 84px; min-height: 52px; padding: 0 12px; border-radius: 50%; border: 2px solid rgba(214,255,58,.85);
-  background: radial-gradient(ellipse, rgba(24,72,50,.62), rgba(20,60,42,.82)); color: #d6ff3a; font-size: 13px; box-shadow: 0 0 14px rgba(214,255,58,.35); }
-.seat-shared-bet-main.staked { background: radial-gradient(ellipse, rgba(214,255,58,.32), rgba(20,60,42,.85)); color: #f2f1ed; }
+.seat-shared-bet { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 44px; min-height: 44px; padding: 4px 10px; border-radius: 12px; font: 700 11px 'Space Grotesk', sans-serif; white-space: nowrap; cursor: pointer; }
+.seat-shared-bet-label { font-size: 10px; font-weight: 500; }
+.seat-shared-bet-value { font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+/* The selected box's main stake is the larger target, beside its quieter side bets. */
+.seat-shared-bet-main { min-width: 98px; min-height: 52px; padding: 4px 12px; border: 1px solid rgba(214,255,58,.75);
+  background: linear-gradient(155deg,#294d37,#142b23); color: #d6ff3a; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.seat-shared-bet-main.staked { color: #f2f1ed; }
 /* Side bets: smaller and quieter beside it. */
 .seat-shared-bet-side { border: 1px solid rgba(214,255,58,.32); background: rgba(16,22,24,.7); color: rgba(242,241,237,.82); font-size: 10px; }
 .seat-shared-bet-side.staked { border-color: rgba(214,255,58,.7); color: #f2f1ed; }
+.seat-shared-bet:not(:disabled):hover { background: #294b37; border-color: #d6ff3a; }
+.seat-shared-bet:focus-visible, .seat-shared-leave:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 2px; }
 .seat-shared-bet:disabled { opacity: .5; cursor: default; box-shadow: none; }
 /* Leaving the seat is a small secondary control below the bets. */
 .seat-shared-leave { min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: rgba(242,241,237,.82);
@@ -1216,6 +1233,33 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
   .room-chat-input { font-size: 16px; } /* no iOS zoom on focus */
 }
 
+.shared-room-menu { position: relative; }
+.shared-room-menu-toggle { display: flex; align-items: center; justify-content: center; list-style: none; min-height: 44px; cursor: pointer; }
+.shared-room-menu-toggle::-webkit-details-marker { display: none; }
+.shared-room-menu-toggle:focus-visible { outline: 2px solid #d6ff3a; outline-offset: 2px; }
+.shared-room-menu[open] .shared-room-menu-toggle { border-color: #d6ff3a; color: #d6ff3a; }
+.shared-room-menu-panel { position: absolute; top: calc(100% + 8px); right: 0; width: min(300px,calc(100vw - 24px));
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 10px; box-sizing: border-box;
+  border: 1px solid rgba(242,241,237,.22); border-radius: 16px; background: #10181b; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+.shared-room-menu:not([open]) .shared-room-menu-panel { display: none; }
+.shared-room-menu-panel > [hidden] { display: none; }
+.shared-room-menu-panel > * { min-width: 0; width: 100%; box-sizing: border-box; }
+.shared-room-menu-panel #shared-room-window, .shared-room-menu-panel #sound-btn { order: 0; }
+@media (max-width: 860px) {
+  .shared-room-controls { flex-wrap: nowrap; width: 100%; }
+  #shared-room-seat-picker { flex: 1 1 110px; width: 110px; min-width: 0; order: 0; }
+  .shared-room-controls #sound-btn { flex: 0 0 44px; order: 1; }
+  .shared-room-controls .room-chat { flex: 0 0 auto; order: 2; }
+  .shared-room-controls .shared-room-menu { flex: 0 0 48px; order: 3; }
+  .shared-room-menu-toggle { padding: 0 8px; }
+}
+@media (max-width: 360px) {
+  .shared-room-controls #shared-room-seat-picker { flex: 0 0 106px; width: 106px; margin-right: auto; padding-left: 8px; }
+  .shared-room-controls .room-chat-toggle { width: 44px; padding: 0; font-size: 0; }
+  .shared-room-controls .room-chat-toggle::before { content: ''; display: block; width: 20px; height: 20px; margin: auto;
+    background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6ff3a' stroke-width='1.8'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
+}
+
 @media (min-width: 861px) {
   html[data-shared-room="1"] #hud-bottom { grid-template-columns: auto auto; justify-content: center;
     grid-template-areas: "dock status" "chips chips" "right right" "wallet wallet"; gap: 10px 16px; }
@@ -1223,7 +1267,11 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
   .shared-room-dock { padding: 6px 12px; border-radius: 16px; background: rgba(10,11,13,.85); }
 }
 
-.shared-room-dock .seat-shared-bet-main { white-space: pre-line; line-height: 1.25; }
+html[data-shared-room="1"] #chips .chip { --chip-size: 44px; border-width: 3px; font-size: 12px; }
+html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-2px); box-shadow: 0 0 0 2px #101618,0 0 0 4px #d6ff3a,0 5px 12px rgba(0,0,0,.45); }
+html[data-shared-room="1"] #chips .chip:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 5px; }
+html[data-shared-room="1"] #chips .chip:disabled { opacity: .5; cursor: default; }
+html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn { min-height: 44px; }
 
 .shared-room-timer { font: 700 13px 'Space Grotesk', sans-serif; color: #f2f1ed; font-variant-numeric: tabular-nums; }
 .shared-room-timer[hidden] { display: none; }
