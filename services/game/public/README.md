@@ -7,6 +7,7 @@ presentationsmodulerna används även från andra produktdelar.
 
 | Del | Ansvar och status |
 | --- | --- |
+| [environment.css](environment.css) | Rum, dealerplacering och responsiva presentationslager. Bordets aktiva 2D-overlay styrs av spel- och kortpresentationsmodulerna. |
 | [card-presentation/](card-presentation/README.md) | Aktiv kortprojektion, handocklusion och kalibrering från granskad GitLab-kod. `local-card-overlay.mjs` är produktadaptern. |
 | [game-interface.mjs](game-interface.mjs) | Sittplatser, action-/givknappar och chattplacering för `app.mjs`. Läser serverrundan; samordnar första synliga frame, resize och stängning. |
 | [dealer-chat-controls.mjs](dealer-chat-controls.mjs) | Chattens öppning/oläststatus och montering av röstkontroller efter kamerakontrollens servervaliderade readiness. Provspel exponerar inte chatt/röst. |
