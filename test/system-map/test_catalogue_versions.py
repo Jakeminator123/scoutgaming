@@ -203,6 +203,50 @@ class CatalogueVersionsTests(support.Fixture):
                 self.assertEqual(files["docs/example.json"]["status"], "deviation")
                 self.assertEqual(files["docs/registry.json"]["status"], "exception" if lines else "deviation")
 
+    def test_html_examples_cannot_create_document_edges_or_placement_exceptions(self):
+        self.placement_fixture()
+        example, real = "[Example only](example.json)", "[Registry](registry.json)"
+        cases = [
+            ("comment", "<!-- " + example + " -->\n" + real, [2]),
+            ("multiline comment", "<!--\n" + example + "\n\n[example]: example.json\n-->\n" + real, [6]),
+            ("unterminated comment", "<!--\n" + example, []),
+            ("inline comment", "Text <!-- " + example + " --> " + real, [1]),
+            ("links around comment", real + " <!-- " + example + " --> " + real, [1]),
+            ("multiline inline comment", "Text <!--\n" + example + "\n<pre>\n--> " + real, [4]),
+            ("declaration", "<!DOCTYPE example\n" + example + ">\n" + real, [3]),
+            ("processing instruction", "<?example\n" + example + "?>\n" + real, [3]),
+            ("cdata", "<![CDATA[\n" + example + "]]>\n" + real, [3]),
+            ("div block until blank", "<div>\n" + example + "\n</div>\n" + example + "\n\n" + real, [6]),
+            ("closing block tag", "</div>\n" + example + "\n\n" + real, [4]),
+            ("custom block tag", "<custom>\n" + example + "\n</custom>\n\n" + real, [5]),
+            ("inline attributes", 'Text <span title="' + example + '">' + real + '</span>', [1]),
+            ("quoted attribute terminator", 'Text <span title="> ' + example + '">' + real + '</span>', [1]),
+            ("multiline inline attributes", 'Text <span title="\n' + example + '\n">' + real + '</span>', [3]),
+            ("angle link destination", "[Registry](<registry.json>)", [1]),
+            ("inline comment marker in code", "Text `<!--` " + real, [1]),
+            ("code after inline comment end", "Text <!--\n--> `<!--` " + real, [2]),
+            ("comment marker in fenced code", "```\n<!--\n```\n" + real, [4]),
+            ("comment marker in indented code", "    <!--\n" + real, [2]),
+            ("quoted raw block", "> <pre>\n> " + example + "\n> </pre>\n> " + real, [4]),
+            ("list raw block", "- <pre>\n  " + example + "\n  </pre>\n  " + real, [4]),
+            ("raw block ends with container", "> <pre>\n> " + example + "\n" + real, [3]),
+            ("raw quote ends on unquoted blank", "> <pre>\n> " + example + "\n\n> " + real, [4]),
+            ("unterminated raw block", "<pre>\n" + example, []),
+            ("raw closing line remains raw", "<pre>" + example + "</pre> " + example + "\n" + real, [2]),
+            ("inline comment with unclosed tail", real + " <!-- " + example, [1]),
+        ]
+        cases.extend((tag, "<" + tag.upper() + " class='example'>\n\n" + example + "\n</" + tag + ">\n" + real, [5])
+                     for tag in ("pre", "script", "style", "textarea"))
+        for label, text, lines in cases:
+            with self.subTest(label=label):
+                self.add({"docs/README.md": text + "\n", "docs/example.json": "{}"})
+                data = self.build()
+                edges = [e for e in data["catalogue"]["edges"] if e["source"] == "docs/README.md"]
+                self.assertEqual([(e["target"], e["line"]) for e in edges], [("docs/registry.json", line) for line in lines])
+                files = {f["id"]: f for f in data["organization"]["files"]}
+                self.assertEqual(files["docs/example.json"]["status"], "deviation")
+                self.assertEqual(files["docs/registry.json"]["status"], "exception" if lines else "deviation")
+
     def test_versions_come_from_declarations_not_comments_names_or_hidden_packages(self):
         self.add({"apps/ui/main.mjs": "/*\nexport const FAKE_SCHEMA_VERSION = 99;\n*/\nexport const ROOM_SCHEMA_VERSION = 2;\nexport const UNKNOWN_SCHEMA_VERSION = compute();\n",
                   "apps/ui/package.json": '{"name":"person-v99","version":"0.2.0"}',

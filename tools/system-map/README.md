@@ -42,8 +42,14 @@ Ospårade filer inventeras inte. Nya filer måste läggas i Git-index före prov
 
 Markdown läses inom samma sekretess- och storleksgräns. Relativa inline-länkar
 och referensdefinitioner ger riktade dokument → filrelationer med radbevis.
-Kodblock och inlinekod hoppas över. Rubrikankare, MDX, HTML, autolänkar och
-dynamiskt byggda länkar analyseras inte; den befintliga dokumentkontrollen
+Kodblock, inlinekod, HTML-kommentarer och råa HTML-block ger inga dokumentkanter
+eller placeringsundantag. Skannern avgränsar råa block med slutmarkör eller
+blankrad och maskerar taggar/attribut; vanliga Markdownlänkar före och efter
+inlinekommentarer behålls. Ofullständiga taggrader utanför stycken utesluts
+konservativt till nästa blankrad och kan därför dölja verkliga länkar där.
+Detta är en begränsad skanner, ingen full Markdown-/HTML-/MDX-renderare.
+Rubrikankare, autolänkar och dynamiskt byggda länkar analyseras inte;
+den befintliga dokumentkontrollen
 granskar rubrikankare separat. En dokumentlänk bevisar varken runtimeanvändning
 eller att saktexten fortfarande är riktig. Oupplösta mål visas utan rå måltext.
 
