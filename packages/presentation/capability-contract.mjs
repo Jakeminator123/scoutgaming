@@ -72,16 +72,17 @@ const contracts=Object.freeze({...baselineContracts,14:categoryContract,15:roule
   // v36 reads server-owned permanent layer deletion tuples in the project.
   36:Object.freeze({...clipPoseContract,schemaVersion:36,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1'}),
   // v37 accepts a single server-owned published standard appearance reference.
-  37:Object.freeze({...clipPoseContract,schemaVersion:37,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1'})});
+  37:Object.freeze({...clipPoseContract,schemaVersion:37,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1'}),
+  38:Object.freeze({...clipPoseContract,schemaVersion:38,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1',sceneRetirement:'frozen-room-binding-v1'})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v37. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v38. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -121,6 +122,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '35') return 35;
   if (header === '36') return 36;
   if (header === '37') return 37;
+  if (header === '38') return 38;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

@@ -134,7 +134,7 @@ function preservePublishedRoomEnvironment(saved, id, captured, frozen = readPack
     }
   }
 }
-function lanePlan(presentation, administration, frozen, game='blackjack') {
+export function lanePlan(presentation, administration, frozen, game='blackjack') {
   const config = gameLaneConfiguration(administration), candidates = config.gameLanes.filter(lane => lane.dealer === presentation.layers.dealer.default && isPresentationRoomLaneCompatible(lane, presentation, frozen,game));
   if (candidates.length === 1) return { lane: candidates[0], administration };
   const dealer = presentation.layers.dealer.default;
@@ -156,7 +156,7 @@ function selectedDealerIds(lanes) {
 // Only this selected saved definition changes. Other frozen lanes, assets and
 // dealer idle records cannot acquire unpublished edits as a side effect.
 // old: the frozen presentation, without the company's own material.
-function mergePresentation(current, selected, old = current ? readPackagePresentation(current) : null) {
+export function mergePresentation(current, selected, old = current ? readPackagePresentation(current) : null) {
   if (current && !old) fail(409, 'studio_presentation_legacy_package_conflict');
   if (!old) return selected;
   const id = selected.lanes[0].id;

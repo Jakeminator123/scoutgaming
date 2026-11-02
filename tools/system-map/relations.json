@@ -3,6 +3,36 @@
   "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
     {
+      "id":"scene-standard-retirement", "category":"code", "title":"Byt scen till standard och radera katalogmallen",
+      "note":"Logisk katalogradering med nya paket; frysta konfigurationer och mediebytes bevaras. Aktuell åtkomst kan fortfarande återkallas. Dealer- och filradering är separata flöden.",
+      "nodes":[
+        {"id":"ui","label":"Granska rum och bekräfta namn","place":"PermanentDeleteButton","col":0,"row":0},
+        {"id":"plan","label":"Lås och verifiera standard, mål och pins","place":"sceneStandardRetirementPlan","col":1,"row":0},
+        {"id":"write","label":"Atomisk katalog- och paketändring","place":"permanent-deletion-api","col":2,"row":0},
+        {"id":"head","label":"Ny konfiguration för berörda rum","place":"prepareRoomGamePublication","col":2,"row":1},
+        {"id":"access","label":"Aktuell åtkomst, fryst källbindning","place":"readPresentationContextLocked","col":1,"row":1},
+        {"id":"gate","label":"Runtime v38 före SQL-skrivning","place":"presentation-runtime-readiness","col":0,"row":1}
+      ],
+      "edges":[
+        {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
+          "explanation":"Miljöns raderingsdialog visar berörda rum. Vanlig radering och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
+          "evidence":[{"path":"apps/studio/client/admin/components/studio/permanent-delete.tsx","symbol":"PermanentDeleteButton","match":"async function start(standard=false) {"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.useStandard)return sceneStandardRetirementPlan({repository,id:body.id});"}]},
+        {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
+          "explanation":"Planen låser scope, bolag och rum, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
+          "evidence":[{"path":"apps/studio/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
+        {"id":"write-head","source":"write","target":"head","kind":"SQL","label":"Nya paket och huvuden, bevarad historik","conditional":true,
+          "explanation":"Administration, nya paket och katalogradering sker i samma transaktion. Spelkonfigurationens språk, gränser och tider följer tidigare val; gamla paket, konfigurationer och pins skrivs inte om.",
+          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit:operatorAuditContext(context.actor)});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
+        {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
+          "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Det frysta källpaketet levererar scen/adapter; dagens bolag, rum och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
+          "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
+        {"id":"gate-plan","source":"gate","target":"plan","kind":"HTTP","label":"sceneRetirement: frozen-room-binding-v1","conditional":true,
+          "explanation":"Förhandlad runtime v38 krävs innan ett scenbyte tillåts; en äldre läsare får inte ta emot de nya rumsbindningarna.",
+          "evidence":[{"path":"apps/studio/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}
+      ],
+      "defaultEdge":"plan-write"
+    },
+    {
       "id":"standard-appearance", "category":"code", "title":"Bolagets spel och gemensamt standardutseende",
       "note":"En projektpekare till en verifierad publicerad konfiguration. Inget bulkbyte eller raderingsfallback; befintliga pins behåller sina konfigurationer.",
       "nodes":[
@@ -588,7 +618,7 @@
           "evidence": [
             {"path": "packages/operators/server/operator-store.mjs", "match": "const saved=await publishWithin(txQuery,{...input,expectedRevision:expectedPackage,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding},null,{rebaseDraft:false});"},
             {"path": "packages/operators/server/operator-store.mjs", "match": "const draft=await markDraftPublished(txQuery,input,before,saved.revision);"},
-            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(!same(effect(source,room,oldPresentation),effect(next,room,presentation)))conflict();"}
+            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(!same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))conflict();"}
           ]
         }
       ],

@@ -1,6 +1,7 @@
 import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
 import {createGameEntrySelector} from '../../packages/presentation/server/game-entry-selector.mjs';
 import {readPackagePresentation,resolvePackageRoomDealer} from '../../packages/presentation/server/presentation-package.mjs';
+import {packageRoomAuthority} from '../../packages/presentation/server/package-rooms.mjs';
 import {isPresentationRoom,roomGame} from '../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../packages/presentation/contracts/game-lane-id.mjs';
 import {assertPublishedRoomGameConfig} from '../../packages/presentation/server/room-game-publication.mjs';
@@ -164,13 +165,14 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       if(!Number.isSafeInteger(config?.packageRevision)||config.packageRevision<1||config.packageRevision>pack.revision)deny();
       const operators=await createOperatorStore({sql:client,scope,now});
       const source=config.packageRevision===pack.revision?pack:await operators.getPackage(operator.id,config.packageRevision);aborted(signal);
-      if(!source||source.operatorId!==operator.id||source.branding?.roomGameConfigVersions?.[room.id]!==version
-        ||!source.games.includes('blackjack')||!source.tables.includes(room.id)||!source.lanes.includes(room.presentationLaneId))deny();
-      const frozen=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,room,frozen);
-      configMatches(config,{version,pack:source,room,presentation:frozen,dealerId});
-      const liveLane=presentation.lanes.find(row=>row.id===room.presentationLaneId),lane=frozen.lanes.find(row=>row.id===room.presentationLaneId);
-      if(!liveLane?.dealers.includes(dealerId)||!liveLane.layers.dealer.allowed.includes(dealerId)
-        ||!presentation.registeredDealers.some(row=>row.id===dealerId))deny();
+      const sourceRoom=source?packageRoomAuthority(source,pack).find(row=>row.id===room.id):null;
+      if(!sourceRoom||!source||source.operatorId!==operator.id||source.branding?.roomGameConfigVersions?.[room.id]!==version
+        ||!source.games.includes('blackjack')||!source.tables.includes(room.id)||!source.lanes.includes(sourceRoom.presentationLaneId))deny();
+      const frozen=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,frozen);
+      configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});
+      const liveLane=presentation.lanes.find(row=>row.id===room.presentationLaneId),lane=frozen.lanes.find(row=>row.id===sourceRoom.presentationLaneId);
+      if((configVersion===null||sourceRoom.presentationLaneId===room.presentationLaneId)&&(!liveLane?.dealers.includes(dealerId)||!liveLane.layers.dealer.allowed.includes(dealerId)
+        ||!presentation.registeredDealers.some(row=>row.id===dealerId)))deny();
       const project=await repository.readDocument('project');aborted(signal);
       if(!project?.value?.dealers?.some(row=>row.id===dealerId))deny();
       // A frozen asset may outlive a changed default, but never its ordinary

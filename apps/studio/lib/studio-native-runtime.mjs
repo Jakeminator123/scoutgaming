@@ -47,6 +47,7 @@ import { createPermanentDeletionApi } from './permanent-deletion-api.mjs';
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {materialTrashPlan} from './material-trash.mjs';
+import {sceneStandardRetirementPlan} from './scene-standard-retirement.mjs';
 import {createStandardAppearanceApi} from './standard-appearance.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -131,6 +132,10 @@ export function createNativePresentationMutationTransaction({repository,boDb,poo
         descriptors.push(...nativeFilmedPlanningMutations(pack));
         if (presentation) descriptors.push({kind:'presentation-package',value:presentation});
       }
+    }
+    if(options.presentationSceneRetirement!==undefined){
+      const plan=await sceneStandardRetirementPlan({repository,...options.presentationSceneRetirement});
+      for(const change of plan.changes)descriptors.push(...nativeFilmedPlanningMutations(change),{kind:'presentation-package',value:readPackagePresentation(change)});
     }
     if(materialTrash!==undefined){
       const operators=await createOperatorStore({sql:pool,scope});

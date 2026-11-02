@@ -143,7 +143,7 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
  return {impact,project:next,administration,administrationDocument,changes};
 }
 const sameRoom=(left,right)=>['id','operatorId','presentationLaneId','gameLaneId','state'].every(key=>left[key]===right[key])&&(left.game??'blackjack')===(right.game??'blackjack');
-async function standardTargetConfigurations(repository,operators,pack,rooms){
+export async function standardTargetConfigurations(repository,operators,pack,rooms){
  const heads=await repository.transaction(()=>repository.withTransactionClient(async client=>(await client.query(`/* studio:material-standard-heads */
   SELECT h.room_id,h.version,c.body FROM croupier_game.shared_table_config_heads h LEFT JOIN croupier_game.shared_table_configs c
   ON c.room_id=h.room_id AND c.version=h.version WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=ANY($3::text[])`,

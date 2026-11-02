@@ -196,7 +196,18 @@ Standardens eget bolag får inte påverkas. Bolag med ett publicerat konfigurera
 grannspel utanför urvalet nekas också: paketets gemensamma presentationshash
 skulle annars skapa en ny konfiguration för grannspelet. Delvis okänt rumsurval
 nekas; standardläget vidgar aldrig målurvalet för att kringgå dessa spärrar.
-`material-replacement.mjs` ersätter bara aktiva val;
+`material-replacement.mjs` ersätter bara aktiva val.
+Scenmallens **Ersätt med standard och radera** använder däremot
+`scene-standard-retirement.mjs` och samma `resource-delete-check` / `resource-delete`
+som katalograderingen, med explicit `useStandard: true`. Plan, namnbekräftelse och
+skrivning har samma scope-, bolags- och rumslås. Dokument, nya bolagspaket och
+nya konfigurationshuvuden skrivs i en transaktion. Ingen äldre paketrad,
+konfiguration, pin, dealerpost eller mediefil ändras. Återställningsberoenden i
+papperskorgen och gamla källpaket utan rumsbindning stoppar åtgärden; de raderas
+inte för att göra bytet möjligt. Standardens eget bolag och
+grannrum utanför urvalet skyddas. Runtime v38 förhandlas före åtgärden, och
+aktuell åtkomst gäller även när låsta spel läser sitt gamla källpaket.
+
 `resource-lifecycle-api.mjs` sparar projekt, nya paket och nya spelkonfigurationer
 i samma transaktion. Originalet förblir aktivt i biblioteket för låsta spel;
 arkiverade dealerutkast behålls. Ett bord får inte ärva originalets

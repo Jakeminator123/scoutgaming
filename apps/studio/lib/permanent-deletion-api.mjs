@@ -13,6 +13,7 @@
 //               planen läses (se lockOperator för vad låset garanterar). En tabell som kan peka på bolaget men inte kan läsas är ett hinder, aldrig
 //               frånvaro. Journalen har FK till bolaget och en fast CHECK på åtgärden, så `operator.delete` kan inte sparas utan migrering (se PR).
 import {createHash} from 'node:crypto';
+import {sceneStandardRetirementPlan,SCENE_RETIREMENT_MUTATION} from './scene-standard-retirement.mjs';
 import * as savedGameDocumentContract from '../../../packages/studio-registry/server/document-contract.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
@@ -37,9 +38,10 @@ const rows=result=>Array.isArray(result)?result:Array.isArray(result?.rows)?resu
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
 
 function bodyOf(body,withConfirmation){
- const keys=['kind','id',...(body?.kind==='room'?['operatorId']:[]),...(withConfirmation?['confirmName','token']:[])];
+ const keys=['kind','id',...(Object.hasOwn(body??{},'useStandard')?['useStandard']:[]),...(body?.kind==='room'?['operatorId']:[]),...(withConfirmation?['confirmName','token']:[])];
  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).sort().join(',')!==[...keys].sort().join(','))fail('studio_invalid_request',400);
  if(!KINDS.includes(body.kind)||!id(body.id)||body.kind==='room'&&!id(body.operatorId))fail('studio_invalid_request',400);
+ if(Object.hasOwn(body,'useStandard')&&(body.kind!=='composition'||body.useStandard!==true))fail('studio_invalid_request',400);
  if(withConfirmation&&(typeof body.confirmName!=='string'||body.confirmName.length>200||typeof body.token!=='string'||!/^[a-f0-9]{64}$/.test(body.token)))fail('studio_invalid_request',400);
  return body;
 }
@@ -107,6 +109,7 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
   if(!lane)fail('studio_composition_not_found',404);
   const companyName=operatorId=>state.companies.find(row=>row.operator.id===operatorId)?.operator.name??operatorId;
   const blockers=[];
+  if(state.project.value.standardAppearance?.presentationLaneId===lane.id)blockers.push({code:'composition_project_reference',items:[]});
   const rooms=state.administration.value.rooms.filter(room=>isPresentationRoom(room)&&room.presentationLaneId===lane.id);
   if(rooms.length)blockers.push({code:'composition_used_by_rooms',items:named(rooms,room=>`${room.name} (${companyName(room.operatorId)})`)});
   const archived=state.companies.flatMap(({operator,lifecycle})=>lifecycle.rooms.filter(row=>row.room.presentationLaneId===lane.id)
@@ -201,13 +204,14 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
   return {name:operator.name,blockers,removes,company,extra};
  }
  async function plan(body,operators,client){
+  if(body.useStandard)return sceneStandardRetirementPlan({repository,id:body.id});
   if(body.kind!=='composition')await lockOperator(client,body.kind==='operator'?body.id:body.operatorId);
   const state=await readState(operators);
   const result=body.kind==='room'?await roomPlan(state,body):body.kind==='composition'?await compositionPlan(state,body):await operatorPlan(state,body,client);
   return {...result,state,token:tokenOf(body,state)};
  }
  const publicPlan=(body,value)=>({kind:body.kind,id:body.id,...(body.operatorId?{operatorId:body.operatorId}:{}),name:value.name,
-  allowed:value.blockers.length===0,blockers:value.blockers,removes:value.removes,token:value.token});
+  allowed:value.blockers.length===0,blockers:value.blockers,removes:value.removes,token:value.token,...(value.replacement?{replacement:value.replacement}:{})});
 
  async function apply(context,body,value,operators,client){
   const actor=context.actor.user;
@@ -228,6 +232,13 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
    return {packageRevision:saved.revision,administrationRevision};
   }
   if(body.kind==='composition'){
+   if(body.useStandard){
+    if(repository.withMutationContext)await repository.withMutationContext(async()=>{},[SCENE_RETIREMENT_MUTATION,...value.changes.flatMap(change=>[...nativeFilmedPlanningMutations(change),{kind:'presentation-package',value:readPackagePresentation(change)}])]);
+    await repository.saveDocument('administration',{value:validateStudioGameAdministration(value.administration),expectedRevision:value.administrationDocument.revision,actor});
+    for(const change of value.changes)await operators.publishPackage({...change,actor,audit:operatorAuditContext(context.actor)});
+    const saved=await repository.saveDocument('project',{value:value.project,expectedRevision:value.projectRevision,actor});
+    return {projectRevision:saved.revision,replacement:value.replacement};
+   }
    const saved=await repository.saveDocument('project',{value:value.project,expectedRevision:value.state.project.revision,actor});
    return {projectRevision:saved.revision};
   }
