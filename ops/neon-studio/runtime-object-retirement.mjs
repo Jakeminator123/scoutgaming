@@ -171,6 +171,9 @@ async function transaction(options,write,work){
 // migration -> Studio scope/writer -> object -> sorted speech. Runtime writers
 // never acquire operations locks. Reuse this client for every transaction so a
 // pool with max=1 works, without holding writer locks during provider I/O.
+// Required pool-port contract: connect() owns one verified PostgreSQL backend
+// until release(). A transaction-pooling proxy is unsupported, even if its JS
+// client stays the same. Do not invoke this runner before direct-session proof.
 async function withOperationLocks(options,prepared,work){
  const client=await options.pool.connect(),operation={client,discard:false},locked=[];let begun=false,cleanupFailed=false;
  try{
