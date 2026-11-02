@@ -15,9 +15,16 @@ import {createSeedProject,isAssetCompatible} from '../../packages/presentation/c
 import {createPresentationApi} from '../../services/game/presentation-api.mjs';
 import {createNativeObservation} from '../../services/game/public/native-observation.mjs';
 import {createHash} from 'node:crypto';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {Readable} from 'node:stream';
+import {createEmptyRuntimeMediaCatalog} from '../../packages/studio-registry/server/runtime-catalog.mjs';
+import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
+import {mediaBlobPath} from '../../packages/studio-registry/server/private-media-contract.mjs';
+import {webMediaPath,WEB_MEDIA_ABSENCE_HEADER} from '../../packages/studio-registry/web-media-aliases.mjs';
+import {webMediaAliasResponse} from '../../services/game/web-media.mjs';
+import {webMediaResponse} from '../../apps/web/lib/web-media.mjs';
 
 const { createStudioGamePolicy } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -25,6 +32,97 @@ const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
 const scope={environment:'media_source_qa',workspaceId:'croupier'};
 const env={BLOB_READ_WRITE_TOKEN:'fixture-no-network',
   CROUPIER_MEDIA_BLOB_INDEX:fileURLToPath(new URL('../../media/blob-index.json',import.meta.url))};
+
+test('web aliases use one scoped catalog snapshot over HTTP and never revive Git bytes for registered nonpublic or broken media',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'croupier-web-alias-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const paths=['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
+  const pool=createStudioMemoryPool(),repo=createStudioRepository({pool,scope}),catalog=createEmptyRuntimeMediaCatalog(),objects=new Map();
+  for(const [i,path] of paths.entries()) {
+    const bytes=Buffer.from('registered public web bytes: '+path),sha256=createHash('sha256').update(bytes).digest('hex');
+    const logical=webMediaPath(path).slice('/media/'.length),extension=path.split('.').at(-1);
+    const storage={provider:'vercel-blob',pathname:mediaBlobPath('site/runtime/web',`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,sha256,extension),sha256,size:bytes.length,contentType:extension==='png'?'image/png':'video/mp4'};
+    catalog.layout.files.push({path:logical,legacyPath:'apps/web/public'+path,access:'public',sha256,size:bytes.length});
+    catalog.blobIndex.files.push({logicalPath:logical,access:'public',sha256,size:bytes.length,storage});
+    objects.set(storage.pathname,{storage,bytes});
+    await mkdir(join(root,'public',path.slice(1).split('/')[0]),{recursive:true});
+    await writeFile(join(root,'public',path.slice(1)),'old Git bytes: '+path);
+  }
+  const publish=access=>{
+    const next=structuredClone(catalog);
+    for(const row of [...next.layout.files,...next.blobIndex.files])row.access=access;
+    pool.seedRuntimeCatalog(scope,next);
+  };
+  let mode='ok',phase=0,reads=0,switchSnapshot=false;
+  const blob=createBlobMediaStore({defaultCacheDir:join(root,'cache'),clientFactory:()=>({get:async path=>{
+    if(mode==='missing')return null;
+    const {storage,bytes}=objects.get(path);
+    return {statusCode:200,blob:{...storage,url:'https://fixture.private.blob.vercel-storage.com/'+path},
+      stream:new Response(mode==='corrupt'?Buffer.alloc(bytes.length,88):bytes).body};
+  }})});
+  const layout=createMediaLayout({repositoryRoot:root});
+  const index=createMediaBlobIndex({repositoryRoot:root,getPrivateMedia:async(record,request,options)=>{
+    if(switchSnapshot){switchSnapshot=false;publish('private');}
+    return blob.getPrivateMedia(record,request,{...options,cacheDir:join(root,'cache-'+phase)});
+  }});
+  const repository={readRuntimeCatalog:async()=>{reads++;return repo.readRuntimeCatalog();}};
+  const services=createMediaRuntimeServices({repositoryRoot:root,createNeonVideoRegistry:()=>({load:async()=>assert.fail('web media never opens the video registry')}),resolvePublicMedia:layout.resolvePublicMedia,...index});
+  const media=services.createStudioMediaRuntime({repository,scope,env:{BLOB_READ_WRITE_TOKEN:'isolated-fixture',CROUPIER_VERCEL_FRONTEND_ORIGIN:'https://web.fixture.invalid'}});
+  const server=createServer(async(req,res)=>{
+    const path=new URL(req.url,'https://engine.fixture.invalid').pathname;
+    const result=await webMediaAliasResponse(media,path,new Request('https://engine.fixture.invalid'+req.url,{method:req.method,headers:req.headers}));
+    res.writeHead(result?.status??404,result?Object.fromEntries(result.headers):{});
+    if(!result?.body)return res.end();
+    const stream=Readable.fromWeb(result.body);res.once('close',()=>stream.destroy());stream.once('error',()=>res.destroy());stream.pipe(res);
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+  const local='http://127.0.0.1:'+server.address().port;
+  const config={publicOrigin:'https://web.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',secret:'isolated-web-fixture-secret-32bytes'};
+  const read=(path,method='GET',headers={})=>webMediaResponse(new Request(config.publicOrigin+path,{method,headers}),config,
+    {fetchImpl:(url,init)=>fetch(local+new URL(url).pathname,init)});
+  pool.seedRuntimeCatalog(scope,createEmptyRuntimeMediaCatalog());
+  for(const path of paths)for(const method of ['GET','HEAD']) {
+    assert.equal(await read(path,method,{'if-none-match':'*'}),null);
+    assert.equal(await readFile(join(root,'public',path.slice(1)),'utf8'),'old Git bytes: '+path);
+  }
+  for(const access of ['private','source']) {
+    publish(access);
+    for(const path of paths)for(const method of ['GET','HEAD'])for(const headers of [{},{'if-none-match':'*'}]) {
+      const response=await read(path,method,headers);
+      assert.equal(response?.status,503,`${access} ${method} ${path} must not reach old Git bytes`);
+      assert.match(response.headers.get('cache-control'),/no-store/);
+    }
+  }
+  publish('public');
+  for(const path of paths) {
+    const row=catalog.blobIndex.files.find(row=>'/media/'+row.logicalPath===webMediaPath(path)),bytes=objects.get(row.storage.pathname).bytes;
+    const before=reads;
+    let response=await read(path);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);assert.equal(reads,before+1);
+    const etag=response.headers.get('etag');
+    response=await read(path,'HEAD');assert.equal(response.body,null);assert.equal(Number(response.headers.get('content-length')),bytes.length);
+    response=await read(path,'GET',{range:'bytes=2-7','if-range':etag});assert.equal(response.status,206);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes.subarray(2,8));
+    for(const stale of ['"old"','W/'+etag,new Date(0).toUTCString()]){response=await read(path,'GET',{range:'bytes=2-7','if-range':stale});assert.equal(response.status,200);await response.body.cancel();}
+    for(const range of ['bytes=99999-','bytes=0-1,3-4']){response=await read(path,'GET',{range});assert.equal(response.status,416);assert.equal(response.headers.get('content-range'),`bytes */${bytes.length}`);await response.body?.cancel();}
+    response=await read(path,'GET',{'if-none-match':`"old", W/${etag}`});assert.equal(response.status,304);assert.equal(response.body,null);
+    response=await read(path,'GET',{origin:'https://foreign.invalid','sec-fetch-site':'cross-site'});assert.equal(response.status,403);
+  }
+  for(const bad of ['missing','corrupt']) {
+    mode=bad;phase++;
+    for(const path of paths)for(const method of ['GET','HEAD']) {
+      const response=await read(path,method,{'if-none-match':'*'});assert.equal(response.status,503);assert.match(response.headers.get('cache-control'),/no-store/);
+    }
+  }
+  mode='ok';phase++;publish('public');switchSnapshot=true;
+  let response=await read(paths[0]);assert.equal(response.status,200);await response.body.cancel();
+  response=await read(paths[0]);assert.equal(response.status,503,'the next lookup sees the now-private revision');
+  repository.readRuntimeCatalog=async()=>{throw Error('catalog unavailable');};
+  for(const method of ['GET','HEAD'])assert.equal((await read(paths[0],method,{'if-none-match':'*'})).status,503);
+  assert.equal(await webMediaAliasResponse(media,'/media/site/runtime/web/other.mp4',new Request(config.publicOrigin)),null);
+  const unsupported=await webMediaAliasResponse(media,webMediaPath(paths[0]),new Request(config.publicOrigin,{method:'POST'}));
+  assert.equal(unsupported.status,405);assert.equal(unsupported.headers.get(WEB_MEDIA_ABSENCE_HEADER),null);
+  const invalid=await webMediaAliasResponse({publicMediaResponse:async()=>undefined},webMediaPath(paths[0]),new Request(config.publicOrigin));
+  assert.equal(invalid.status,503);assert.equal(invalid.headers.get(WEB_MEDIA_ABSENCE_HEADER),null,'unexpected reader output is not verified absence');
+});
 async function fixture(){
   const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
   pool.seedRuntimeCatalog(scope,readRuntimeCatalogFixture());
