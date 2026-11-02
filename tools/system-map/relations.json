@@ -3,6 +3,24 @@
   "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
     {
+      "id":"runtime-object-retirement", "category":"code", "title":"Engångsavveckling av exakta runtimeobjekt",
+      "note":"Plan och writerfence med explicit driftkvitto och provider-only-port. Kodkedjan bevisar ingen live-dränering eller utförd radering.",
+      "nodes":[
+        {"id":"plan","label":"Förbild och exakt lista","place":"runtime-object-retirement.mjs","col":0,"row":0},
+        {"id":"pending","label":"Full konsumentkontroll och pending","place":"runtime_media_catalogs + audit","col":1,"row":0},
+        {"id":"provider","label":"Granskat cutover och provider-only","place":"Injicerad drift-/providerport","col":2,"row":0}
+      ],
+      "edges":[
+        {"id":"plan-pending","source":"plan","target":"pending","kind":"Anrop","label":"Lås, färsk proof och CAS","conditional":true,
+          "explanation":"Alla scopes och avkodade paket inventeras under gemensamt writerlås innan katalogens pendinglista och audit committar.",
+          "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"await inspectRuntimeObjectConsumers(client,plan.candidates);"}]},
+        {"id":"pending-provider","source":"pending","target":"provider","kind":"Anrop","label":"Committed identitet före delete","conditional":true,
+          "explanation":"Färsk pending/store/plan kontrolleras före provider-only-delete; frånvaro verifieras innan deleted-CAS. Ingen cacheunlink.",
+          "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"if(head!==null)await provider.delete(object,{signal:options.signal});"}]}
+      ],
+      "defaultEdge":"plan-pending"
+    },
+    {
       "id": "assistant-read-path",
       "category": "code",
       "title": "Adminrobotens läsarväg",

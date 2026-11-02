@@ -90,7 +90,7 @@ run_node_tests access media-layout test/media/media-layout.mjs test/media/media-
 run_check access environment-registry 180 node tools/check-environment-variables.mjs
 run_node_tests access check-environment-variables test/delivery/check-environment-variables.mjs test/delivery/provider-profile.mjs
 run_check access build-runtime-media-catalog 180 node tools/build-runtime-media-catalog.mjs --check
-run_node_tests access runtime-media-catalog test/media/runtime-media-catalog.mjs test/media/runtime-media-import.mjs test/media/neon-runtime-catalog.mjs test/media/runtime-object-retirement.mjs
+run_node_tests access runtime-media-catalog test/media/runtime-media-catalog.mjs test/media/runtime-media-import.mjs test/media/neon-runtime-catalog.mjs test/media/runtime-object-retirement.mjs test/media/runtime-retirement-runner.mjs
 run_check access player-auth 180 node test/access/player-auth.mjs
 run_node_tests access preview-session-cookie test/access/preview-session-cookie.mjs
 run_node_tests access player-accounts test/delivery/backup-render-state.mjs test/access/account-credentials.mjs test/access/player-password.mjs test/access/player-signup.mjs test/access/player-history.mjs test/access/player-auth-limiter.mjs apps/web/test/player-ui-build.mjs

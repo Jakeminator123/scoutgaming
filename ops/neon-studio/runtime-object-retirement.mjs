@@ -1,0 +1,255 @@
+// Explicit one-off retirement. No credentials, provider SDK, cache or startup I/O.
+import {createHash,randomUUID} from 'node:crypto';
+import {StudioStorageError,canonicalStudioJson,validateActor,validateStudioScope,studioStorageFailure} from '../../packages/studio-registry/server/storage-contract.mjs';
+import {validateRuntimeCatalogRecord,validateRuntimeMediaCatalog,runtimeCatalogRevision,runtimeCatalogJson} from '../../packages/studio-registry/server/runtime-catalog.mjs';
+import {validateRuntimeObjectRetirements,runtimeObjectReferences,runtimeObjectRetirementMatches,runtimeCatalogBindings} from '../../packages/studio-registry/server/runtime-object-contract.mjs';
+import {lockLayerAssetScope,lockLayerAssetWriter} from '../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
+import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
+import {readPackagePresentation,decodePresentationPackage,PRESENTATION_PACKAGE_KEY} from '../../packages/presentation/server/presentation-package.mjs';
+import {readOperatorLifecycle} from '../../packages/operators/server/operator-lifecycle.mjs';
+import {planStudioMigrations,isStudioMigrationPlanReady} from './migrations.mjs';
+
+const hash=value=>createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
+const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
+const fail=(code,status=409)=>{throw new StudioStorageError('studio_runtime_retirement_'+code,status);};
+const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
+const decode=value=>typeof value==='string'?JSON.parse(value):value;
+const scopeKey=row=>[row.environment_id,row.workspace_id,row.operator_id].join('/');
+const checkAbort=signal=>{if(signal?.aborted)fail('cancelled');};
+
+/** Bind an explicit exact object list to a validated catalog preimage. Never prefixes. */
+export function prepareRuntimeObjectRetirement({scope,preimage,objects,storeId}={}){
+ scope=validateStudioScope(scope);preimage=validateRuntimeCatalogRecord(preimage);
+ if(!Array.isArray(objects)||!objects.length||objects.length>1000)fail('objects_invalid',422);
+ const selected=new Set(),entries=[];
+ for(const object of objects){
+  if(selected.has(object?.pathname))fail('objects_invalid',422);selected.add(object?.pathname);
+  const rows=preimage.value.blobIndex.files.filter(row=>row.storage.pathname===object?.pathname);
+  if(!rows.length||rows.some(row=>!same(row.storage,object)||row.id!==rows[0].id))fail('preimage_mismatch');
+  const aliases=new Set(),logicalPaths=rows.map(row=>row.logicalPath).sort();
+  for(const row of rows){
+   const layout=preimage.value.layout.files.find(item=>item.path===row.logicalPath);
+   for(const path of [row.logicalPath,...(row.legacyUrls??[]),layout?.publicUrl,layout?.legacyPath,layout?.canonicalPath]){
+    if(typeof path==='string'&&path){aliases.add(path);if(!path.startsWith('/')&&!/^https?:/.test(path)){aliases.add('media/'+path);aliases.add('/media/'+path);}}
+   }
+  }
+  entries.push({object:structuredClone(object),id:rows[0].id,logicalPaths,aliases:[...aliases].sort(),storeId,
+   sourceCatalogRevision:preimage.revision,planHash:'0'.repeat(64),actor:'retirement-plan',requestedAt:'2000-01-01T00:00:00.000Z',state:'pending'});
+ }
+ validateRuntimeObjectRetirements(entries);
+ const candidates=entries.sort((a,b)=>a.object.pathname.localeCompare(b.object.pathname)).map(({planHash,actor,requestedAt,state,...identity})=>identity);
+ return freeze({scope,storeId,sourceCatalogRevision:preimage.revision,candidates});
+}
+
+/** Bulk-read each class once across all scopes; historical rows become consumers
+ * only through a current package/draft, archived-room restore or frozen config. */
+export async function inspectRuntimeObjectConsumers(client,candidates){
+ const counts={},refs=new Set(),packagesByKey=new Map(),latestPackages=new Map(),roomOwners=new Map();
+ function add(value){
+  for(const ref of runtimeObjectReferences(value))refs.add(ref);
+  // JSON object keys can themselves be exact URL/path bindings.
+  const visit=item=>{if(item&&typeof item==='object')for(const [key,child]of Object.entries(item)){for(const ref of runtimeObjectReferences(key))refs.add(ref);visit(child);}};visit(value);
+ }
+ async function rows(name,sql){
+  const result=await client.query(`/* runtime-retirement:${name} */ ${sql} LIMIT 10001`);
+  if(!Array.isArray(result?.rows)||result.rows.length>10000)fail('coverage_incomplete',503);
+  counts[name]=result.rows.length;return result.rows;
+ }
+ for(const row of await rows('catalogs','SELECT environment_id,workspace_id,revision,value FROM croupier_studio.runtime_media_catalogs'))add(runtimeCatalogBindings(validateRuntimeCatalogRecord(row).value));
+ function roomOwner(id,prefix){if(!roomOwners.has(id))roomOwners.set(id,new Set());roomOwners.get(id).add(prefix);}
+ for(const row of await rows('documents','SELECT environment_id,workspace_id,kind,value FROM croupier_studio.documents')){
+  const value=decode(row.value);add(value);
+  if(row.kind==='administration')for(const room of value.rooms??[])roomOwner(room.id,[row.environment_id,row.workspace_id,room.operatorId].join('/'));
+ }
+ const packages=await rows('packages','SELECT environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,rooms,published_at_ms FROM croupier_studio.operator_packages');
+ for(const row of packages){
+  const store=await createOperatorStore({scope:{environment:row.environment_id,workspaceId:row.workspace_id},sql:async()=>[row]});
+  const pack=await store.getPackage(row.operator_id,Number(row.package_revision)),lifecycle=readOperatorLifecycle(pack.branding);
+  const prefix=scopeKey(row),key=prefix+'/'+pack.revision;
+  if(packagesByKey.has(key))fail('coverage_incomplete',503);
+  packagesByKey.set(key,{prefix,pack,presentation:readPackagePresentation(pack),lifecycle});
+  if(!latestPackages.has(prefix)||latestPackages.get(prefix).pack.revision<pack.revision)latestPackages.set(prefix,packagesByKey.get(key));
+ }
+ for(const {prefix,pack}of latestPackages.values())for(const id of pack.tables)roomOwner(id,prefix);
+ const draftHeads=new Map();
+ for(const row of await rows('drafts','SELECT environment_id,workspace_id,operator_id,draft_revision,base_package_revision,source_package_revision,branding FROM croupier_studio.operator_branding_drafts')){
+  if(!Number.isSafeInteger(Number(row.draft_revision))||Number(row.draft_revision)<1)fail('coverage_incomplete',503);
+  const prefix=scopeKey(row);if(!draftHeads.has(prefix)||Number(draftHeads.get(prefix).draft_revision)<Number(row.draft_revision))draftHeads.set(prefix,row);
+ }
+ const configs=new Map((await rows('configs','SELECT room_id,version,body FROM croupier_game.shared_table_configs')).map(row=>[row.room_id+'/'+row.version,row]));
+ const activePackages=new Set(),activeConfigs=new Set();
+ function activatePackage(key){
+  if(activePackages.has(key))return;const source=packagesByKey.get(key);if(!source)fail('package_source_missing',503);
+  activePackages.add(key);const {prefix,pack,presentation,lifecycle}=source;add({pack,presentation,lifecycle});
+  for(const entry of lifecycle.rooms)activatePackage(prefix+'/'+entry.sourcePackageRevision);
+  for(const [room,version]of Object.entries(pack.branding.roomGameConfigVersions??{}))activateConfig(room,version,prefix);
+ }
+ function activateConfig(room,version,prefix){
+  const key=room+'/'+version,context=key+'/'+(prefix??'');if(activeConfigs.has(context))return;
+  const row=configs.get(key);if(!row)fail('config_source_missing',503);const body=decode(row.body);
+  if(body?.roomId!==room||body?.configVersion!==version||!Number.isSafeInteger(body?.packageRevision)||body.packageRevision<1||typeof body.operatorId!=='string')fail('coverage_incomplete',503);
+  const sources=prefix?[prefix+'/'+body.packageRevision]:[...packagesByKey].filter(([,source])=>source.pack.operatorId===body.operatorId&&source.pack.revision===body.packageRevision&&source.pack.tables.includes(room)).map(([id])=>id);
+  if(!sources.length||sources.some(id=>packagesByKey.get(id)?.pack.operatorId!==body.operatorId))fail('package_source_missing',503);
+  activeConfigs.add(context);add(body);for(const source of sources)activatePackage(source);
+ }
+ for(const {prefix,pack}of latestPackages.values())activatePackage(prefix+'/'+pack.revision);
+ for(const [prefix,row]of draftHeads){
+  const branding=decode(row.branding),lifecycle=readOperatorLifecycle(branding);
+  add({branding,lifecycle,presentation:Object.hasOwn(branding,PRESENTATION_PACKAGE_KEY)?decodePresentationPackage(branding[PRESENTATION_PACKAGE_KEY]):null});
+  for(const revision of [row.base_package_revision,row.source_package_revision,...lifecycle.rooms.map(entry=>entry.sourcePackageRevision)])if(revision!==null&&revision!==undefined)activatePackage(prefix+'/'+revision);
+  for(const [room,version]of Object.entries(branding.roomGameConfigVersions??{}))activateConfig(room,version,prefix);
+ }
+ for(const row of await rows('config-heads','SELECT room_id,version FROM croupier_game.shared_table_config_heads'))for(const prefix of roomOwners.get(row.room_id)??[])activateConfig(row.room_id,row.version,prefix);
+ for(const row of await rows('locked-rooms','SELECT room_id,body FROM croupier_game.shared_table_rooms')){
+  const body=decode(row.body);if(body?.configVersion)activateConfig(row.room_id,body.configVersion);
+ }
+ counts.activePackages=activePackages.size;counts.activeConfigs=activeConfigs.size;counts.currentDrafts=draftHeads.size;
+ for(const row of await rows('media','SELECT record FROM croupier_studio.media_records'))if(row.record?.deletion?.state!=='deleted')add(decode(row.record));
+ for(const row of await rows('materials','SELECT asset FROM croupier_studio.operator_materials'))add(decode(row.asset));
+ for(const row of await rows('journals',`SELECT value FROM (
+  SELECT profile AS value FROM croupier_studio.forge_dealers
+  UNION ALL SELECT jsonb_build_array(request,result) FROM croupier_studio.forge_jobs WHERE status NOT IN ('succeeded','failed','cancelled')
+  UNION ALL SELECT value FROM croupier_studio.speech_reply_records
+  UNION ALL SELECT package_metadata FROM croupier_studio.speech_requests WHERE package_metadata IS NOT NULL
+  UNION ALL SELECT b.media_references FROM croupier_studio.moving_speech_bindings b JOIN croupier_studio.gpu_sessions s
+    ON s.environment_id=b.environment_id AND s.session_id=b.session_id WHERE s.released_at_ms IS NULL
+ ) owners`))add(decode(row.value));
+ // No unattributed in-flight generator can be accepted as complete coverage.
+ const coverage=(await client.query(`/* runtime-retirement:speech-coverage */ SELECT
+  EXISTS(SELECT 1 FROM croupier_studio.gpu_sessions WHERE released_at_ms IS NULL) AS open_session,
+  EXISTS(SELECT 1 FROM croupier_studio.speech_execution_leases WHERE expires_at_ms>(extract(epoch FROM clock_timestamp())*1000)::bigint) AS live_lease,
+  EXISTS(SELECT 1 FROM croupier_studio.speech_requests WHERE capability='fullfile' AND state NOT IN ('completed','failed')) AS unresolved_fullfile`)).rows?.[0];
+ if(!coverage||['open_session','live_lease','unresolved_fullfile'].some(key=>coverage[key]!==false))fail('coverage_incomplete',503);
+ if(candidates.some(entry=>runtimeObjectRetirementMatches(entry,refs)))fail('active_consumer');
+ return {counts,complete:true};
+}
+
+async function schemaFor(options){
+ const schema=await (options.schemaCheck??planStudioMigrations)({pool:options.pool});
+ if(!isStudioMigrationPlanReady(schema))fail('schema_unverified');return schema;
+}
+async function transaction(options,write,work){
+ let client,begun=false;
+ try{
+  client=await options.pool.connect();await client.query(write?'BEGIN':'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');begun=true;
+  await client.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='3000ms'; SET LOCAL idle_in_transaction_session_timeout='60000ms'");
+  if(write){
+   await client.query('/* runtime-retirement:migration-lock */ SELECT pg_advisory_xact_lock($1::integer,$2::integer)',[1129467987,1398035778]);
+   await lockLayerAssetScope((sql,args)=>client.query(sql,args),options.prepared.scope);
+   await lockLayerAssetWriter((sql,args)=>client.query(sql,args),options.prepared.scope);
+   await client.query(`/* runtime-retirement:object-locks */ SELECT pg_advisory_xact_lock(hashtextextended(key,0))
+    FROM (SELECT unnest($1::text[]) AS key ORDER BY key) ordered`,[options.prepared.candidates.map(entry=>'croupier:managed-media:'+entry.object.pathname).sort()]);
+  }
+  const result=await work(client);checkAbort(options.signal);
+  const committed=await client.query('COMMIT');begun=false;if(committed?.command==='ROLLBACK')fail('rolled_back',503);return result;
+ }catch(error){if(begun)try{await client.query('ROLLBACK');}catch{}throw studioStorageFailure(error);}
+ finally{client?.release();}
+}
+async function current(client,prepared,schema){
+ const target=(await client.query('/* runtime-retirement:target */ SELECT current_database() AS database,current_user AS role,inet_server_addr()::text AS address,inet_server_port() AS port')).rows?.[0];
+ if(!target||!same(target,schema.target))fail('target_changed');
+ const ledger=(await client.query('/* runtime-retirement:ledger */ SELECT version,checksum,structure_checksum FROM croupier_studio.storage_migrations ORDER BY version')).rows;
+ if(!same(ledger,schema.applied.map(row=>({version:row.version,checksum:row.checksum,structure_checksum:row.structureChecksum}))))fail('schema_unverified');
+ const rows=(await client.query('/* runtime-retirement:catalog */ SELECT revision,value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[prepared.scope.environment,prepared.scope.workspaceId])).rows;
+ if(rows?.length!==1)fail('catalog_required');return {target,catalog:validateRuntimeCatalogRecord(rows[0])};
+}
+function preparedFor(options){
+ // Re-derive from the caller's preimage rather than trusting a serialized plan.
+ return prepareRuntimeObjectRetirement(options);
+}
+function planFor(prepared,target,catalog){
+ const body={schemaVersion:1,...prepared,target,expectedRevision:catalog.revision};return freeze({...body,planHash:hash(body)});
+}
+function checkedPlan(options,prepared){
+ const plan=structuredClone(options.expectedPlan),{planHash,...body}=plan??{};
+ if(planHash!==hash(body)||!same({...prepared},{scope:plan.scope,storeId:plan.storeId,sourceCatalogRevision:plan.sourceCatalogRevision,candidates:plan.candidates}))fail('plan_changed');
+ return freeze(plan);
+}
+async function cutover(options,plan,stage){
+ checkAbort(options.signal);
+ if(options.confirm!==true||typeof options.assertCutover!=='function')fail('cutover_required');
+ // This trusted adapter must examine the reviewed operational receipt, not
+ // interpret READY, elapsed wall time or these fields as process-drain proof.
+ const receipt=await options.assertCutover({plan,stage,signal:options.signal});
+ if(receipt?.planHash!==plan.planHash||receipt?.storeId!==plan.storeId||!same(receipt?.target,plan.target)||!(/^[a-f0-9]{64}$/).test(receipt?.receiptHash??''))fail('cutover_required');
+ return receipt;
+}
+async function save(client,prepared,catalog,entries,actor){
+ const value=validateRuntimeMediaCatalog({...catalog.value,runtimeObjectRetirements:entries}),revision=runtimeCatalogRevision(value);
+ const rows=(await client.query(`/* runtime-retirement:cas */ UPDATE croupier_studio.runtime_media_catalogs SET revision=$3,value=$4::jsonb,updated_at=now()
+  WHERE environment_id=$1 AND workspace_id=$2 AND revision=$5 RETURNING revision,value`,[prepared.scope.environment,prepared.scope.workspaceId,revision,runtimeCatalogJson(value),catalog.revision])).rows;
+ if(rows?.length!==1||!same(validateRuntimeCatalogRecord(rows[0]),{revision,value}))fail('conflict');
+ await client.query(`/* runtime-retirement:audit */ INSERT INTO croupier_studio.audit_events(environment_id,workspace_id,event_id,action,subject,revision,actor)
+  VALUES($1,$2,$3::uuid,'import_document','runtime-object-retirement',$4,$5)`,[prepared.scope.environment,prepared.scope.workspaceId,randomUUID(),revision,actor]);
+ return revision;
+}
+function selectedEntries(catalog,plan){
+ const entries=catalog.value.runtimeObjectRetirements??[];
+ return plan.candidates.map(candidate=>{
+  const entry=entries.find(item=>item.object.pathname===candidate.object.pathname);
+  if(!entry||!same(Object.fromEntries(Object.keys(candidate).map(key=>[key,entry[key]])),candidate)||entry.planHash!==plan.planHash)fail('pending_mismatch');
+  return entry;
+ });
+}
+
+export async function planRuntimeObjectRetirement(options={}){
+ const prepared=preparedFor(options),schema=await schemaFor(options);
+ return transaction({...options,prepared},false,async client=>{
+  const {target,catalog}=await current(client,prepared,schema);
+  if((catalog.value.runtimeObjectRetirements??[]).some(entry=>prepared.candidates.some(candidate=>entry.object.pathname===candidate.object.pathname)))fail('already_planned');
+  const proof=await inspectRuntimeObjectConsumers(client,prepared.candidates);
+  return {plan:planFor(prepared,target,catalog),proof};
+ });
+}
+/** CAS and audit commit together. Repeated calls accept only the exact same fences. */
+export async function markRuntimeObjectsPending(options={}){
+ const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options);
+ await cutover(options,plan,'pending');
+ return transaction({...options,prepared},true,async client=>{
+  const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
+  if((catalog.value.runtimeObjectRetirements??[]).some(entry=>prepared.candidates.some(candidate=>entry.object.pathname===candidate.object.pathname))){selectedEntries(catalog,plan);return {revision:catalog.revision,changed:false};}
+  if(!same(planFor(prepared,target,catalog),plan))fail('plan_changed');
+  await inspectRuntimeObjectConsumers(client,plan.candidates);
+  checkAbort(options.signal);const requestedAt=new Date().toISOString();
+  const entries=[...(catalog.value.runtimeObjectRetirements??[]),...prepared.candidates.map(candidate=>({...candidate,planHash:plan.planHash,actor,requestedAt,state:'pending'}))];
+  return {revision:await save(client,prepared,catalog,entries,actor),changed:true};
+ });
+}
+
+/** Provider-only port: head must return null for verified absence, or the exact
+ * full SHA/size/content-type tuple after uncached verification. delete accepts
+ * exactly one tuple, no prefixes. No cache/path handle is passed to this port. */
+export async function resumeRuntimeObjectRetirement(options={}){
+ const prepared=preparedFor(options),plan=checkedPlan(options,prepared),actor=validateActor(options.actor),schema=await schemaFor(options),provider=options.provider;
+ if(!provider||['verifyStore','head','delete'].some(key=>typeof provider[key]!=='function'))fail('provider_required');
+ await cutover(options,plan,'resume');
+ const read=()=>transaction({...options,prepared},false,async client=>{
+  const state=await current(client,prepared,schema);if(!same(state.target,plan.target))fail('target_changed');
+  return selectedEntries(state.catalog,plan);
+ });
+ // Committed pending must be read on a fresh connection before any provider I/O.
+ await read();let completed=0;
+ for(const candidate of prepared.candidates){
+  await cutover(options,plan,'provider');
+  if(await provider.verifyStore({signal:options.signal})!==plan.storeId)fail('store_changed');
+  const entry=(await read()).find(item=>item.object.pathname===candidate.object.pathname);
+  const object=freeze(structuredClone(entry.object)),head=await provider.head(object,{signal:options.signal});
+  if(head!==null&&!same(head,object))fail('provider_identity_changed');
+  if(entry.state==='deleted'){
+   if(head!==null)fail('deleted_object_reappeared');completed++;continue;
+  }
+  checkAbort(options.signal);
+  if(head!==null)await provider.delete(object,{signal:options.signal});
+  checkAbort(options.signal);
+  if(await provider.head(object,{signal:options.signal})!==null)fail('provider_not_absent');
+  await cutover(options,plan,'complete');
+  await transaction({...options,prepared},true,async client=>{
+   const {target,catalog}=await current(client,prepared,schema);if(!same(target,plan.target))fail('target_changed');
+   const selected=selectedEntries(catalog,plan).find(item=>item.object.pathname===object.pathname);
+   if(selected.state==='deleted')return;
+   const entries=catalog.value.runtimeObjectRetirements.map(item=>item.object.pathname===object.pathname?{...item,state:'deleted',deletedAt:new Date().toISOString()}:item);
+   await save(client,prepared,catalog,entries,actor);
+  });completed++;
+ }
+ return {planHash:plan.planHash,completed};
+}

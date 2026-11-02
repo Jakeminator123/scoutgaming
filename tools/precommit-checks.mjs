@@ -346,6 +346,7 @@ export function focusedTests(changes, root = repositoryRoot) {
     if (path.startsWith('packages/studio-registry/server/')) {
       for (const candidate of registryTests[basename(path, '.mjs')] ?? []) add(candidate);
     }
+    if (path === 'ops/neon-studio/runtime-object-retirement.mjs') add('test/media/runtime-retirement-runner.mjs');
     const stem = basename(path).replace(/\.[^.]+$/, '');
     const directory = dirname(path).replaceAll('\\', '/');
     for (const candidate of [

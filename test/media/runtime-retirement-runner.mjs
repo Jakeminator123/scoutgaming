@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareRuntimeObjectRetirement,planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {retirementHarness} from '../fixtures/runtime-retirement-runner.mjs';
+import {runtimeCatalogJsonFixture} from '../fixtures/runtime-media-catalog.mjs';
+import {runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
+import {encodePresentationPackage} from '../../packages/presentation/server/presentation-package.mjs';
+import {createSeedProject,defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
+import {buildPresentationPackage} from '../../packages/presentation/contracts/presentation-layers.mjs';
+import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
+import {createHash} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {canonicalStudioJson} from '../../packages/studio-registry/server/storage-contract.mjs';
+
+const error=code=>({code:'studio_runtime_retirement_'+code});
+const packageRow=(revision,branding={},extra={})=>({environment_id:'retirement_test',workspace_id:'other',operator_id:'company',package_revision:revision,published_at_ms:1,
+ lanes:'[]',games:'["blackjack"]',tables:'["room"]',rooms:null,branding:canonicalStudioJson(branding),...extra});
+async function planned(){const h=await retirementHarness();h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;return h;}
+function providerFor(h){
+ let present=true;const calls=[];
+ return {calls,get present(){return present;},verifyStore:async()=>h.options.storeId,
+  head:async object=>{calls.push('head');return present?structuredClone(object):null;},
+  delete:async object=>{assert.deepEqual(object,h.options.objects[0]);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');calls.push('delete');present=false;}};
+}
+test('exact preimage only, no guessed identity, duplicate objects or changed tuple',async()=>{
+ const h=await retirementHarness(),prepared=prepareRuntimeObjectRetirement(h.options);
+ assert.equal(prepared.candidates.length,1);assert.ok(prepared.candidates[0].aliases.includes('/media/idle.mp4'));
+ for(const objects of [[],[...h.options.objects,...h.options.objects],[{...h.options.objects[0],size:99}]])assert.throws(()=>prepareRuntimeObjectRetirement({...h.options,objects}));
+});
+test('plan read-only; stale revision, forged plan and missing cutover refuse pending',async()=>{
+ const h=await planned();assert.equal(h.audit.length,0);assert.ok(!h.calls.includes('cas'));
+ await assert.rejects(markRuntimeObjectsPending({...h.options,assertCutover:null}),error('cutover_required'));
+ await assert.rejects(markRuntimeObjectsPending({...h.options,expectedPlan:{...h.options.expectedPlan,storeId:'wrong'}}),error('plan_changed'));
+ const value=runtimeCatalogJsonFixture({kept:true});h.changeCatalog(value);
+ await assert.rejects(markRuntimeObjectsPending(h.options),error('plan_changed'));assert.equal(h.audit.length,0);
+});
+test('fresh bulk inventory under scope/writer/object locks catches a late cross-scope decoded legacy reference',async()=>{
+ const h=await planned(),value=runtimeCatalogJsonFixture({clip:h.options.objects[0].pathname});
+ h.source.catalogs=[{value,revision:runtimeCatalogRevision(value)}];h.calls.length=0;
+ await assert.rejects(markRuntimeObjectsPending(h.options),error('active_consumer'));
+ const writer=h.calls.findIndex(x=>x.includes('studio:layer-write-lock')),objects=h.calls.indexOf('object-locks'),scan=h.calls.indexOf('catalogs');
+ assert.ok(writer>=0&&writer<objects&&objects<scan);assert.equal(h.calls.filter(x=>x==='packages').length,1);assert.equal(h.audit.length,0);
+});
+test('each persisted owner class, frozen config and unknown speech coverage blocks deletion',async()=>{
+ for(const source of ['documents','media','materials','journals']){
+  const h=await retirementHarness(),ref=h.options.objects[0].pathname;
+  h.source[source]=[{[{documents:'value',configs:'body',media:'record',materials:'asset',journals:'value'}[source]]:{clip:ref}}];
+  await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
+ }
+ const h=await retirementHarness();h.source.coverage={open_session:false,live_lease:false};
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ h.source.coverage={open_session:true,live_lease:false,unresolved_fullfile:false};await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+});
+test('compressed draft corruption and missing pinned package refuse coverage',async()=>{
+ const h=await retirementHarness();h.source.drafts=[{environment_id:'other',workspace_id:'scope',operator_id:'company',draft_revision:1,base_package_revision:99,branding:{}}];
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('package_source_missing'));
+ h.source.drafts[0].branding={_scoutPresentation:{encoding:'unknown'}};
+ await assert.rejects(planRuntimeObjectRetirement(h.options),{code:'studio_invalid_presentation'});
+});
+test('valid compressed package and draft references are decoded before matching',async()=>{
+ for(const source of ['packages','drafts']){
+  const h=await retirementHarness(),project=createSeedProject();project.lanes=[defaultPresentationLane('astrid')];
+  const presentation=buildPresentationPackage(project,[project.lanes[0].id],[]);presentation.lanes[0].label=h.options.preimage.value.blobIndex.files[0].id;
+  const branding={_scoutPresentation:encodePresentationPackage(presentation)};
+  h.source[source]=[{environment_id:'retirement_test',workspace_id:'other',operator_id:'company',package_revision:1,draft_revision:1,published_at_ms:1,
+   lanes:canonicalStudioJson(presentation.lanes.map(lane=>lane.id)),games:'["blackjack"]',tables:'[]',rooms:'[]',branding:canonicalStudioJson(branding),base_package_revision:null,source_package_revision:null}];
+  await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
+ }
+});
+test('historical packages, drafts and configs are provenance until a current or locked source points to them',async()=>{
+ const h=await retirementHarness(),ref=h.options.objects[0].pathname;
+ // A valid compressed historical presentation owns the candidate only when pinned.
+ const project=createSeedProject();project.lanes=[defaultPresentationLane('astrid')];
+ const presentation=buildPresentationPackage(project,[project.lanes[0].id],[]);presentation.lanes[0].label=h.options.preimage.value.blobIndex.files[0].id;
+ const oldBranding={_scoutPresentation:encodePresentationPackage(presentation)};
+ h.source.packages=[packageRow(1,oldBranding,{lanes:canonicalStudioJson(presentation.lanes.map(lane=>lane.id))}),packageRow(2)];
+ h.source.drafts=[{...packageRow(1,oldBranding),draft_revision:1,base_package_revision:1,source_package_revision:1},
+  {...packageRow(2),draft_revision:2,base_package_revision:2,source_package_revision:null}];
+ h.source.configs=[{room_id:'room',version:'frozen',body:{roomId:'room',configVersion:'frozen',operatorId:'company',packageRevision:1,material:{video:ref}}}];
+ assert.equal((await planRuntimeObjectRetirement(h.options)).proof.counts.activePackages,1);
+ h.source.drafts[1].source_package_revision=1;await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));h.source.drafts[1].source_package_revision=null;
+ h.source['locked-rooms']=[{room_id:'room',body:{configVersion:'frozen'}}];await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));h.source['locked-rooms']=[];
+ h.source['config-heads']=[{room_id:'room',version:'frozen'}];await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));h.source['config-heads']=[];
+ h.source.packages[1].branding=canonicalStudioJson({roomGameConfigVersions:{room:'frozen'}});await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
+ h.source.packages=h.source.packages.slice(1);await assert.rejects(planRuntimeObjectRetirement(h.options),error('package_source_missing'));
+});
+test('pending CAS + audit atomicity, exact idempotent resume and preservation of active catalog',async()=>{
+ const h=await planned(),before=h.catalog.value;
+ h.source.conflict=true;await assert.rejects(markRuntimeObjectsPending(h.options),error('conflict'));assert.equal(h.audit.length,0);
+ h.source.conflict=false;h.faults.set('audit',Error('injected'));await assert.rejects(markRuntimeObjectsPending(h.options));assert.deepEqual(h.catalog.value,before);
+ assert.equal((await markRuntimeObjectsPending(h.options)).changed,true);
+ assert.equal((await markRuntimeObjectsPending(h.options)).changed,false);assert.equal(h.audit.length,1);
+ const {runtimeObjectRetirements,...active}=h.catalog.value;assert.deepEqual(active,before);
+ const provider=providerFor(h);h.options.provider=provider;
+ await resumeRuntimeObjectRetirement(h.options);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');assert.equal(h.audit.length,2);
+ await resumeRuntimeObjectRetirement(h.options);assert.equal(provider.calls.filter(x=>x==='delete').length,1);assert.equal(h.audit.length,2);
+});
+test('provider is unreachable before committed pending, mismatched store/identity refuse',async()=>{
+ const h=await planned(),provider=providerFor(h);h.options.provider=provider;
+ await assert.rejects(resumeRuntimeObjectRetirement(h.options),error('pending_mismatch'));assert.equal(provider.calls.length,0);
+ await markRuntimeObjectsPending(h.options);
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider:{...provider,verifyStore:async()=> 'wrong'}}),error('store_changed'));assert.equal(provider.calls.length,0);
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,provider:{...provider,head:async()=>({...h.options.objects[0],sha256:'f'.repeat(64)})}}),error('provider_identity_changed'));assert.equal(provider.present,true);
+});
+test('crash before delete and after delete before complete leaves resumable pending',async()=>{
+ for(const afterDelete of [false,true]){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const provider=providerFor(h);let fail=true;
+  h.options.provider={...provider,delete:async(object,opts)=>{if(afterDelete)await provider.delete(object,opts);if(fail){fail=false;throw Error('injected process crash');}await provider.delete(object,opts);}};
+  await assert.rejects(resumeRuntimeObjectRetirement(h.options));assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');
+  await resumeRuntimeObjectRetirement(h.options);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');
+ }
+});
+test('cancel after deletion preserves pending; a retry verifies absence before completion',async()=>{
+ const h=await planned();await markRuntimeObjectsPending(h.options);const controller=new AbortController(),provider=providerFor(h);
+ h.options.provider={...provider,delete:async(object,opts)=>{await provider.delete(object,opts);controller.abort();}};
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,signal:controller.signal}),error('cancelled'));
+ assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');await resumeRuntimeObjectRetirement(h.options);
+ assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');
+});
+test('provider-only retirement preserves an admitted range response through actual cache-file EOF',async()=>{
+ const h=await retirementHarness(),bytes=Buffer.alloc(180000,7),sha256=createHash('sha256').update(bytes).digest('hex'),old=h.options.objects[0];
+ const object={...old,sha256,size:bytes.length,pathname:old.pathname.replace(old.sha256,sha256)};
+ const value=h.options.preimage.value;Object.assign(value.layout.files[0],{sha256,size:bytes.length});Object.assign(value.blobIndex.files[0],{sha256,size:bytes.length,storage:object});
+ h.options.preimage.revision=runtimeCatalogRevision(value);h.options.objects=[object];
+ h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;
+ const cache=await mkdtemp(join(tmpdir(),'runtime-retirement-eof-'));let present=true;
+ try{
+  const client={get:async pathname=>present?{statusCode:200,stream:new Response(bytes).body,blob:{pathname,url:'https://fixture.private.blob.vercel-storage.com/'+pathname,contentType:'video/mp4',size:bytes.length}}:null};
+  const store=createBlobMediaStore({clientFactory:async()=>client,defaultCacheDir:cache});
+  const response=await store.getPrivateMedia(object,new Request('https://fixture.invalid/video',{headers:{Range:'bytes=5-179999'}}),{env:{BLOB_READ_WRITE_TOKEN:'isolated-test'}});
+  assert.equal(response.status,206);const reader=response.body.getReader(),first=await reader.read();assert.equal(first.done,false);
+  await markRuntimeObjectsPending(h.options);
+  await resumeRuntimeObjectRetirement({...h.options,provider:{verifyStore:async()=>h.options.storeId,head:async()=>present?object:null,delete:async()=>{present=false;}}});
+  const chunks=[Buffer.from(first.value)];for(;;){const part=await reader.read();if(part.done)break;chunks.push(Buffer.from(part.value));}
+  assert.deepEqual(Buffer.concat(chunks),bytes.subarray(5));assert.equal(present,false);
+ }finally{await rm(cache,{recursive:true,force:true});}
+});
