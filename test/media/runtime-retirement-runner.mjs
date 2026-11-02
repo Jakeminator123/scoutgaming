@@ -86,6 +86,25 @@ test('historical packages, drafts and configs are provenance until a current or 
  h.source.packages[1].branding=canonicalStudioJson({roomGameConfigVersions:{room:'frozen'}});await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
  h.source.packages=h.source.packages.slice(1);await assert.rejects(planRuntimeObjectRetirement(h.options),error('package_source_missing'));
 });
+test('unreferenced corrupt package history passes until the current draft pins its source revision',async()=>{
+ const h=await retirementHarness();
+ h.source.packages=[packageRow(1,{_scoutPresentation:{encoding:'unknown'}}),packageRow(2)];
+ h.source.drafts=[{...packageRow(2),draft_revision:1,base_package_revision:2,source_package_revision:null}];
+ assert.equal((await planRuntimeObjectRetirement(h.options)).proof.counts.activePackages,1);
+ h.source.drafts[0].source_package_revision=1;
+ await assert.rejects(planRuntimeObjectRetirement(h.options),{code:'studio_invalid_presentation'});
+});
+test('package identity indexing rejects duplicate or malformed revisions and corrupt current content',async()=>{
+ const h=await retirementHarness();
+ for(const revision of [true,0,-1,1.5,'01','1e0',Number.MAX_SAFE_INTEGER+1]){
+  h.source.packages=[packageRow(revision),packageRow(2)];
+  await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ }
+ h.source.packages=[packageRow(1),packageRow('1')];
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ h.source.packages=[packageRow(1,{_scoutPresentation:{encoding:'unknown'}})];
+ await assert.rejects(planRuntimeObjectRetirement(h.options),{code:'studio_invalid_presentation'});
+});
 test('pending CAS + audit atomicity, exact idempotent resume and preservation of active catalog',async()=>{
  const h=await planned(),before=h.catalog.value;
  h.source.conflict=true;await assert.rejects(markRuntimeObjectsPending(h.options),error('conflict'));assert.equal(h.audit.length,0);

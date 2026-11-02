@@ -63,14 +63,14 @@ export async function inspectRuntimeObjectConsumers(client,candidates){
  }
  const packages=await rows('packages','SELECT environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,rooms,published_at_ms FROM croupier_studio.operator_packages');
  for(const row of packages){
-  const store=await createOperatorStore({scope:{environment:row.environment_id,workspaceId:row.workspace_id},sql:async()=>[row]});
-  const pack=await store.getPackage(row.operator_id,Number(row.package_revision)),lifecycle=readOperatorLifecycle(pack.branding);
-  const prefix=scopeKey(row),key=prefix+'/'+pack.revision;
+  const scope=validateStudioScope({environment:row.environment_id,workspaceId:row.workspace_id});
+  const revision=typeof row.package_revision==='string'&&/^[1-9]\d*$/.test(row.package_revision)?Number(row.package_revision):row.package_revision;
+  if(typeof row.operator_id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(row.operator_id)||!Number.isSafeInteger(revision)||revision<1)fail('coverage_incomplete',503);
+  const prefix=scopeKey(row),key=prefix+'/'+revision;
   if(packagesByKey.has(key))fail('coverage_incomplete',503);
-  packagesByKey.set(key,{prefix,pack,presentation:readPackagePresentation(pack),lifecycle});
-  if(!latestPackages.has(prefix)||latestPackages.get(prefix).pack.revision<pack.revision)latestPackages.set(prefix,packagesByKey.get(key));
+  packagesByKey.set(key,{prefix,row,scope,revision});
+  if(!latestPackages.has(prefix)||latestPackages.get(prefix).revision<revision)latestPackages.set(prefix,packagesByKey.get(key));
  }
- for(const {prefix,pack}of latestPackages.values())for(const id of pack.tables)roomOwner(id,prefix);
  const draftHeads=new Map();
  for(const row of await rows('drafts','SELECT environment_id,workspace_id,operator_id,draft_revision,base_package_revision,source_package_revision,branding FROM croupier_studio.operator_branding_drafts')){
   if(!Number.isSafeInteger(Number(row.draft_revision))||Number(row.draft_revision)<1)fail('coverage_incomplete',503);
@@ -78,30 +78,41 @@ export async function inspectRuntimeObjectConsumers(client,candidates){
  }
  const configs=new Map((await rows('configs','SELECT room_id,version,body FROM croupier_game.shared_table_configs')).map(row=>[row.room_id+'/'+row.version,row]));
  const activePackages=new Set(),activeConfigs=new Set();
- function activatePackage(key){
-  if(activePackages.has(key))return;const source=packagesByKey.get(key);if(!source)fail('package_source_missing',503);
-  activePackages.add(key);const {prefix,pack,presentation,lifecycle}=source;add({pack,presentation,lifecycle});
-  for(const entry of lifecycle.rooms)activatePackage(prefix+'/'+entry.sourcePackageRevision);
-  for(const [room,version]of Object.entries(pack.branding.roomGameConfigVersions??{}))activateConfig(room,version,prefix);
+ async function activatePackage(key,room){
+  const source=packagesByKey.get(key);if(!source)fail('package_source_missing',503);
+  if(!source.pack){
+   const store=await createOperatorStore({scope:source.scope,sql:async()=>[source.row]});
+   source.pack=await store.getPackage(source.row.operator_id,source.revision);
+  }
+  const {prefix,pack}=source;if(room!==undefined&&!pack.tables.includes(room))return null;
+  if(activePackages.has(key))return pack;
+  const presentation=readPackagePresentation(pack),lifecycle=readOperatorLifecycle(pack.branding);
+  activePackages.add(key);add({pack,presentation,lifecycle});
+  for(const entry of lifecycle.rooms)await activatePackage(prefix+'/'+entry.sourcePackageRevision);
+  for(const [room,version]of Object.entries(pack.branding.roomGameConfigVersions??{}))await activateConfig(room,version,prefix);
+  return pack;
  }
- function activateConfig(room,version,prefix){
+ async function activateConfig(room,version,prefix){
   const key=room+'/'+version,context=key+'/'+(prefix??'');if(activeConfigs.has(context))return;
   const row=configs.get(key);if(!row)fail('config_source_missing',503);const body=decode(row.body);
   if(body?.roomId!==room||body?.configVersion!==version||!Number.isSafeInteger(body?.packageRevision)||body.packageRevision<1||typeof body.operatorId!=='string')fail('coverage_incomplete',503);
-  const sources=prefix?[prefix+'/'+body.packageRevision]:[...packagesByKey].filter(([,source])=>source.pack.operatorId===body.operatorId&&source.pack.revision===body.packageRevision&&source.pack.tables.includes(room)).map(([id])=>id);
-  if(!sources.length||sources.some(id=>packagesByKey.get(id)?.pack.operatorId!==body.operatorId))fail('package_source_missing',503);
-  activeConfigs.add(context);add(body);for(const source of sources)activatePackage(source);
+  const sources=prefix?[prefix+'/'+body.packageRevision]:[...packagesByKey].filter(([,source])=>source.row.operator_id===body.operatorId&&source.revision===body.packageRevision).map(([id])=>id);
+  if(!sources.length||sources.some(id=>packagesByKey.get(id)?.row.operator_id!==body.operatorId))fail('package_source_missing',503);
+  activeConfigs.add(context);add(body);let matched=false;
+  for(const source of sources)if(await activatePackage(source,prefix?undefined:room))matched=true;
+  if(!matched)fail('package_source_missing',503);
  }
- for(const {prefix,pack}of latestPackages.values())activatePackage(prefix+'/'+pack.revision);
+ for(const {prefix,revision}of latestPackages.values())await activatePackage(prefix+'/'+revision);
+ for(const {prefix,pack}of latestPackages.values())for(const id of pack.tables)roomOwner(id,prefix);
  for(const [prefix,row]of draftHeads){
   const branding=decode(row.branding),lifecycle=readOperatorLifecycle(branding);
   add({branding,lifecycle,presentation:Object.hasOwn(branding,PRESENTATION_PACKAGE_KEY)?decodePresentationPackage(branding[PRESENTATION_PACKAGE_KEY]):null});
-  for(const revision of [row.base_package_revision,row.source_package_revision,...lifecycle.rooms.map(entry=>entry.sourcePackageRevision)])if(revision!==null&&revision!==undefined)activatePackage(prefix+'/'+revision);
-  for(const [room,version]of Object.entries(branding.roomGameConfigVersions??{}))activateConfig(room,version,prefix);
+  for(const revision of [row.base_package_revision,row.source_package_revision,...lifecycle.rooms.map(entry=>entry.sourcePackageRevision)])if(revision!==null&&revision!==undefined)await activatePackage(prefix+'/'+revision);
+  for(const [room,version]of Object.entries(branding.roomGameConfigVersions??{}))await activateConfig(room,version,prefix);
  }
- for(const row of await rows('config-heads','SELECT room_id,version FROM croupier_game.shared_table_config_heads'))for(const prefix of roomOwners.get(row.room_id)??[])activateConfig(row.room_id,row.version,prefix);
+ for(const row of await rows('config-heads','SELECT room_id,version FROM croupier_game.shared_table_config_heads'))for(const prefix of roomOwners.get(row.room_id)??[])await activateConfig(row.room_id,row.version,prefix);
  for(const row of await rows('locked-rooms','SELECT room_id,body FROM croupier_game.shared_table_rooms')){
-  const body=decode(row.body);if(body?.configVersion)activateConfig(row.room_id,body.configVersion);
+  const body=decode(row.body);if(body?.configVersion)await activateConfig(row.room_id,body.configVersion);
  }
  counts.activePackages=activePackages.size;counts.activeConfigs=activeConfigs.size;counts.currentDrafts=draftHeads.size;
  for(const row of await rows('media','SELECT record FROM croupier_studio.media_records'))if(row.record?.deletion?.state!=='deleted')add(decode(row.record));
