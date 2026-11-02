@@ -10,6 +10,7 @@ const dealers=['astrid','marten','nora'],operatorId='http-chat-fixture',slug='ht
 const cloud=cloudPresentationFixture({lanes:dealers.map(id=>({...defaultPresentationLane(id),id:'chat-'+id,label:id+' HTTP fixture'}))});
 export const publishedChatStudio=Object.freeze({
   project:cloud.project,
+  media:cloud.mediaRows,
   administration:{rooms:dealers.map(id=>({schemaVersion:2,id:'room-'+id,name:id+' room',operatorId,presentationLaneId:'chat-'+id,gameLaneId:'adapter-'+id,state:'live'})),
     gameLane:'adapter-astrid',gameLanes:dealers.map(id=>({schemaVersion:1,id:'adapter-'+id,label:id,renderer:'portrait-video',dealer:id,mediaCollection:id+'-presentation'}))},
   operator:{id:operatorId,slug,name:'HTTP chat fixture',revision,games:['blackjack'],

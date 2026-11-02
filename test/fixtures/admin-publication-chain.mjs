@@ -100,7 +100,10 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
   const studio = createStudioMemoryPool(), operators = operatorMemoryPool();
   studio.seedRuntimeCatalog(scope,readRuntimeCatalogFixture());
   const repository = createStudioRepository({pool: publicationPool(studio, operators), scope});
-  const store = await createOperatorStore({sql: operators, scope, now});
+  // N2 publication must see the same current project/media as N1, and both
+  // tagged fixtures must commit or roll back on the same connection.
+  const store = await createOperatorStore({sql: operators, scope, now,
+    transaction: work => repository.transaction(() => repository.withTransactionClient(work))});
   for (const item of [company, otherCompany]) {
     await store.createOperator({actor: 'fixture-seed', operatorId: item.id, slug: item.slug, name: item.name});
     for (const role of STANDARD_OPERATOR_ROLES) await store.upsertRole({actor: 'fixture-seed', operatorId: item.id,

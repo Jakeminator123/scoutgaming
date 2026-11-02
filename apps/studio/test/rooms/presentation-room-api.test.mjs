@@ -85,6 +85,11 @@ function combinedPool() {
         pool.active--; if(requestScope)requestScope.active--; if (sql === 'COMMIT' && !readOnly) state = working; working = undefined; unlock?.(); unlock = null; return result([], sql);
       }
       assert.ok(working, 'all domain queries use the repository transaction');
+      if (marker === 'presentation-project') return result([...working.documents.values()]
+        .filter(row => sameScope(row, values) && row.kind === 'project').map(row => ({ value: row.value })));
+      if (marker === 'presentation-media') return result([...working.media.values()]
+        .filter(row => sameScope(row, values) && (values[2].includes(row.id) || values[3].includes(row.record.pathname)))
+        .slice(0, 5001).map(row => ({ id: row.id, record: row.record })));
       if(marker==='runtime-retirements')return result([...working.catalogs.values()].filter(row=>Object.hasOwn(row.value,'runtimeObjectRetirements')));
       if(marker==='layer-tombstones') {
         assert.match(sql,/FROM croupier_studio\.documents WHERE kind='project' AND value \? 'layerAssetDeletions'/);assert.match(sql,/LIMIT 101$/);assert.deepEqual(values,[scope.environment,scope.workspaceId]);

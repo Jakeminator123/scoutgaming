@@ -518,7 +518,8 @@ async function nativeBrandingFixture({anchors=false,tableGeometry=anchors,capabi
     if(anchors)lane.composition.blackjackTables[0].desktop.anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.6,height:.5}}};
   }
   // v2 intentionally keeps this room on its one published portrait adapter.
-  const {playback:_playback,...captured}=cloudPresentationFixture({lanes:[lane],assets:tableGeometry?[tableAsset]:[]}).presentation;
+  const cloud=cloudPresentationFixture({lanes:[lane],assets:tableGeometry?[tableAsset]:[]});
+  const {playback:_playback,...captured}=cloud.presentation;
   const presentation={...captured,schemaVersion:2};
   let state={drafts:[],operatorAudits:[],operators:[scoped({operator_id:northId,slug:'demo-north',name:'North',status:'active',created_at_ms:1})],
     roles:[scoped({operator_id:northId,role_id:role.id,label:'Configure',permissions:JSON.stringify(permissions),delegable:false})],
@@ -592,6 +593,8 @@ async function nativeBrandingFixture({anchors=false,tableGeometry=anchors,capabi
     },
   };
   const repository=createStudioRepository({pool,scope});
+  await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
+  for(const {revision,...record} of cloud.mediaRows)await repository.registerMedia(record,{actor:'fixture'});
   const administration={rooms:structuredClone(nativeRooms),
     gameLane:'portrait-linnea',gameLanes:[{schemaVersion:1,id:'portrait-linnea',label:'Linnea',renderer:'portrait-video',dealer:'linnea',mediaCollection:'linnea-presentation'}],
     tiers:{classic:'vera',high:'astrid',vip:'amira'},tournaments:[],pitboss:{payout10x:true,streak5:true,randomWalkMin:45}};

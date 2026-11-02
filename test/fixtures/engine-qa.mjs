@@ -103,7 +103,7 @@ export async function createEngineDatabase(t) {
  * operator store. Nothing is inserted beside those writers. Before any engine starts,
  * the engine's own policy factory must accept the result. Returns the engine `env` and
  * `preload` plus `policy`, the same saved-policy API the engine reads. */
-export async function installStudioRuntime(t, database, { project, administration, operator = null } = {}) {
+export async function installStudioRuntime(t, database, { project, administration, operator = null, media = [] } = {}) {
   const [{ planStudioMigrations, applyStudioMigrations, isStudioMigrationPlanReady }, { createStudioRepository },
     { createOperatorStore }, { createRenderStudioPolicy }] = await Promise.all([
     import('../../ops/neon-studio/migrations.mjs'), import('../../packages/studio-registry/server/document-repository.mjs'),
@@ -121,6 +121,7 @@ export async function installStudioRuntime(t, database, { project, administratio
   await repository.transaction(() => repository.withTransactionClient(async client => {
     documents = [await repository.initializeDocument('project', { value: project, actor }),
       await repository.initializeDocument('administration', { value: administration, actor })];
+    for (const { revision, ...record } of media) await repository.registerMedia(record, { actor });
     if (operator) {
       const store = await createOperatorStore({ sql: client, scope, transaction: work => repository.withTransactionClient(work) });
       await store.createOperator({ actor, operatorId: operator.id, slug: operator.slug, name: operator.name });

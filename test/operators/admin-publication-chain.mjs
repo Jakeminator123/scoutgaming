@@ -192,6 +192,33 @@ test('C6 existing publication controller and APIs carry one new frozen revision 
   await assertPublishedChain(f, receipt);
 });
 
+test('C6 N2 publication shares the current registry and rolls back package, audit and draft together', async () => {
+  const f = await createPublicationChain(undefined, {roomAppearance: true});
+  const receipt = await publishWithExistingController(f);
+  const endpoint = '/studio/api/partner/branding?operator=' + company.slug;
+  const initial = await (await f.request(endpoint, {cookie: f.auth.north})).json();
+  const branding = {...initial.branding, roomOverrides: {[receipt.room.id]: {color: '#445566'}}};
+  const command = body => f.request(endpoint, {cookie: f.auth.north,
+    body: {expectedPackageRevision: receipt.packageRevision, ...body}});
+  assert.equal((await command({action: 'save-draft', expectedDraftRevision: 0, branding})).status, 200);
+  const reviewResponse = await command({action: 'review', expectedDraftRevision: 1});
+  assert.equal(reviewResponse.status, 200);
+  const review = await reviewResponse.json(), before = structuredClone(f.operators.tables);
+  const project = await f.repository.readDocument('project');
+  const publish = () => command({action: 'publish', expectedDraftRevision: 1, reviewToken: review.reviewToken});
+  f.operators.before('write-branding-draft', () => {throw Object.assign(Error('fixture constraint'), {code: '23514'});});
+  assert.equal((await publish()).status, 422, 'failure after package publication reaches the existing operator fixture');
+  assert.deepEqual(f.operators.tables, before, 'failed draft acknowledgement rolls back package and audit');
+  assert.deepEqual(await f.repository.readDocument('project'), project);
+  const published = await publish();
+  assert.equal(published.status, 200, await published.clone().text());
+  const saved = await published.json();
+  assert.equal(saved.packageRevision, receipt.packageRevision + 1);
+  assert.equal(saved.draft, null);
+  assert.deepEqual(saved.branding, branding);
+  assert.deepEqual(readPackagePresentation(await f.store.getCurrentPackage(company.id)), initial.presentation);
+});
+
 // Admin skapar spelbordet med Nytt spelbord (room-quick-create.mjs); här samma POST genom den befintliga
 // kontrollern, och därefter N2 i webbläsaren.
 test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the public lobby and game entry',
