@@ -23,6 +23,7 @@ import {createNativePresentationMutationTransaction} from '../../lib/studio-nati
 import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {withoutPresentationLanes} from '../../lib/dealers/dealer-archive-impact.mjs';
+import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 const scope={environment:'test',workspaceId:'lifecycle'},origin='https://studio.example.invalid';
 const config={scope,apiBase:'/api/admin',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid',new URL(origin).host]};
 const id='00000000-0000-4000-8000-000000000001',oldId='00000000-0000-4000-8000-000000000002',sha='a'.repeat(64);
@@ -119,6 +120,23 @@ test('historical packages never block reversible archive but still block permane
  for(const pack of [{lanes:'[]',branding:JSON.stringify({dealer:'paow'})},{lanes:'[]',branding:'invalid'}]){
   const f=await fixture();f.pool.packages=[pack];const archived=await f.change();assert.equal(archived.dealerTrash.length,1);
   assert.throws(()=>assertLifecyclePackages([pack],{dealerId:'paow'}));
+ }
+});
+
+test('speech proof actors are not dealer references, while their published dealer and media remain protected',()=>{
+ for(const speechSchemaVersion of [1,2]){
+  const f=nativeRoomMaterialFixture({dealerId:'paow',speechSchemaVersion,capture:false});
+  const speech=f.presentation.playback.media.find(row=>row.classification.recordedSpeech).classification.recordedSpeech;
+  for(const proof of [speech.review,speech.recording??speech.source]){
+   proof.by='jakob';f.recapture();
+   const pack=f.input.package,before=structuredClone(pack);
+   assert.doesNotThrow(()=>assertLifecyclePackages([pack],{dealerId:'jakob'}));
+   assert.throws(()=>assertLifecyclePackages([pack],{dealerId:'paow'}),{code:'studio_dealer_published'});
+   assert.throws(()=>assertLifecyclePackages([pack],{mediaIds:[f.presentation.playback.media[0].id]}),{code:'studio_media_published'});
+   assert.throws(()=>assertLifecyclePackages([{...pack,branding:{...pack.branding,dealer:'jakob'}}],{dealerId:'jakob'}),{code:'studio_dealer_published'});
+   assert.deepEqual(pack,before,'checks preserve all published audit evidence');
+   proof.by='unit-test-fixture';
+  }
  }
 });
 
@@ -456,6 +474,29 @@ test('dealer ID reuse drains uncommitted upload grants even for an empty dealer'
  const early=deletionFixture(f,{now:()=>at+899999});assert.deepEqual(await early.checkDealer(dealerDeleteInput(archived,'empty')),{allowed:false,reason:'studio_media_upload_grant_active',retryAfterMs:1,count:0});
  await assert.rejects(early.removeDealer(dealerDeleteInput(archived,'empty'),{stillAuthorized:async()=> 'Admin'}),{code:'studio_media_upload_grant_active'});
  const ready=deletionFixture(f,{now:()=>at+900000}),done=await ready.removeDealer(dealerDeleteInput(archived,'empty'),{stillAuthorized:async()=> 'Admin'});assert.deepEqual(done.dealerTrash,[]);assert.equal(addDealer(done,'empty','New').dealers.at(-1).id,'empty');
+});
+
+test('empty trashed Jakob can be purged when his username only attests another dealer, preserving active Jakob and publication history',async()=>{
+ const f=await fixture(),project=addDealer(addDealer(f.project,'jakob','Jakob'),'jakob-2','Jakob');
+ seedSavedVideoProject(f.pool,scope,project);
+ const archived=await f.change({dealerId:'jakob',expectedRevision:project.revision,archived:true});
+ const published=nativeRoomMaterialFixture({dealerId:'paow',speechSchemaVersion:2,capture:false});
+ for(const row of published.presentation.playback.media){
+  const speech=row.classification.recordedSpeech;if(speech){speech.review.by='jakob';speech.source.by='jakob';}
+ }
+ published.recapture();
+ f.pool.packages=[{lanes:JSON.stringify(published.input.package.lanes),branding:JSON.stringify(published.input.package.branding)}];
+ const packages=structuredClone(f.pool.packages),records=await f.repository.listMedia();
+ const at=Date.parse(archived.dealerTrash.find(entry=>entry.dealer.id==='jakob').archivedAt);
+ let deletes=0;const service=deletionFixture(f,{now:()=>at+900000,del:async()=>deletes++});
+ assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'jakob')),{allowed:true,count:0});
+ const removed=await service.removeDealer(dealerDeleteInput(archived,'jakob'),{stillAuthorized:async()=> 'Admin'});
+ assert.equal(removed.dealerTrash.some(entry=>entry.dealer.id==='jakob'),false);
+ assert.deepEqual(removed.dealers,archived.dealers);
+ assert.deepEqual(removed.lines,archived.lines);
+ assert.deepEqual(await f.repository.listMedia(),records);
+ assert.deepEqual(f.pool.packages,packages);
+ assert.equal(deletes,0);
 });
 async function archivedDealerDependency({pending=false}={}){
  const project=createLegacyProject(),shared=defaultPresentationLane('astrid');
