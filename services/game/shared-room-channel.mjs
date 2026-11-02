@@ -33,7 +33,8 @@ const snapshotShape = {
   plan:fields('id startAt endAt turnAt'),
   round:{...fields('phase active holeDraw'),boxes:list(hand,7),hands:list(hand,28),dealer:list(card),legalActions:list(true,8)},
   shoe:fields('id total remaining dealt cutAfter cutReached commitment shufflePending decks burn'),
-  players:list({...fields('id ready leaving online'),seats:list(true,7)},7),
+  // Seven box owners plus the active viewer when they have no box.
+  players:list({...fields('id ready leaving online'),seats:list(true,7)},8),
   me:{...fields('id memberGen active available currency pausedUntil insuranceDue'),seats:list(true,7),
     lastSettlement:{...fields('roundId settledAt returned staked net currency'),hands:list(hand,28)}}
 };
