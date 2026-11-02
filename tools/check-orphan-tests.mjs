@@ -50,8 +50,8 @@ function collectTree(relDir, root) {
 }
 
 function indexSource(root, env) {
-  const git = args => {
-    const result = spawnSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const git = (args, input) => {
+    const result = spawnSync('git', args, { cwd: root, env, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     if (result.error || result.status !== 0) {
       throw Error('Cannot inspect test registrations in index: ' + (result.error?.message || result.stderr || result.signal || result.status));
     }
@@ -63,6 +63,13 @@ function indexSource(root, env) {
     if (!match || match[3] !== '0') throw Error('Cannot inspect test registrations in index: invalid or unmerged entry');
     entries.set(match[4], { mode: match[1], oid: match[2] });
   }
+  // ls-files includes intent-to-add entries, whose empty blob is also valid for
+  // actually staged empty files. Diffing against Git's empty tree inventories
+  // only the commit contents, without writing a tree or requiring an existing HEAD.
+  const emptyTree = git(['hash-object', '-t', 'tree', '--stdin'], '').trim();
+  const committedPaths = new Set(git(['diff', '--cached', '--name-only', '--no-renames', '--no-ext-diff',
+    '--ita-invisible-in-index', '-z', emptyTree, '--']).split('\0').filter(Boolean));
+  for (const path of entries.keys()) if (!committedPaths.has(path)) entries.delete(path);
   const regularFiles = [...entries].filter(([, entry]) => /^100(?:644|755)$/.test(entry.mode)).map(([path]) => path);
   const texts = new Map();
   return {

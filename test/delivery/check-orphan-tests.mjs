@@ -285,6 +285,47 @@ test('cached package scripts and supported globs use the index, including a temp
   assert.throws(() => audit({ root: join(root, 'not-a-repository'), cached: true }), /Cannot inspect test registrations in index/);
 });
 
+for (const temporaryIndex of [false, true]) {
+  test(`cached discovery excludes intent-to-add but keeps staged empty files (${temporaryIndex ? 'temporary' : 'default'} index)`, t => {
+    const runner = '.githooks/pre-commit-full';
+    const stagedName = process.platform === 'win32' ? 'test/staged name.mjs' : 'test/staged\tname\n.mjs';
+    const pendingName = process.platform === 'win32' ? 'test/pending name.mjs' : 'test/pending\tname\n.mjs';
+    const audit = fixture(t, {
+      [runner]: 'node --test test/pending.mjs test/pending-empty.mjs test/empty.mjs\n',
+      'test/pending.mjs': "throw Error('not staged');\n",
+      'test/pending-empty.mjs': '',
+      'test/empty.mjs': '',
+      [stagedName]: '',
+      [pendingName]: '',
+    });
+    const root = audit.root;
+    git(root, ['init', '-q']);
+    const indexPath = join(root, '.git', temporaryIndex ? 'commit-index' : 'index');
+    const env = { ...isolatedGitEnvironment(), ...(temporaryIndex ? { GIT_INDEX_FILE: indexPath } : {}) };
+    git(root, ['add', '--', runner, 'test/empty.mjs', stagedName], env);
+    git(root, ['add', '-N', '--', 'test/pending.mjs', 'test/pending-empty.mjs', pendingName], env);
+    unlinkSync(join(root, pendingName));
+    const indexBefore = readFileSync(indexPath);
+    const result = audit({ cached: true, env });
+    assert.deepEqual(result.files, ['test/empty.mjs', stagedName].sort());
+    assert.deepEqual(result.errors, [
+      `${runner}: registered test file is missing: test/pending.mjs`,
+      `${runner}: registered test file is missing: test/pending-empty.mjs`,
+    ]);
+    assert.deepEqual(result.orphans, [stagedName], 'intent-to-add never creates a covered or orphan test');
+    assert.deepEqual(readFileSync(indexPath), indexBefore, 'the audit does not write or refresh the index');
+    const tree = git(root, ['write-tree'], env).trim();
+    const committedTests = git(root, ['ls-tree', '-r', '--name-only', '-z', tree], env)
+      .split('\0').filter(path => path.startsWith('test/')).sort();
+    assert.deepEqual(result.files, committedTests, 'discovery agrees with the actual commit tree');
+    git(root, ['add', '--', 'test/pending.mjs', 'test/pending-empty.mjs'], env);
+    const staged = audit({ cached: true, env });
+    assert.deepEqual(staged.errors, [], 'actually staging the files satisfies the runner');
+    assert.deepEqual(staged.files, [...committedTests, 'test/pending.mjs', 'test/pending-empty.mjs'].sort());
+    assert.deepEqual(staged.orphans, [stagedName]);
+  });
+}
+
 test('unmerged index entries and non-regular runner files fail closed', t => {
   const audit = fixture(t, {});
   git(audit.root, ['init', '-q']);
