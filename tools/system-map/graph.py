@@ -78,7 +78,7 @@ def inventory(root):
             excluded_content[path] = reason
             skipped[reason] += 1
     dirty = set(run(root, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "HEAD").split("\0")) - {""}
-    return sources, allowed, excluded_content, {"tracked": len(tracked), "excluded": len(tracked - allowed), "exclusions": exclusions,
+    return sources, allowed, excluded_content, {"tracked": len(tracked), "excluded": len(tracked - allowed), "exclusions": exclusions, "workingChanges": len(dirty),
                               "scanned": len(sources), "skipped": dict(skipped)}, dirty
 
 

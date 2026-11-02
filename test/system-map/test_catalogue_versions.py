@@ -118,6 +118,13 @@ class CatalogueVersionsTests(support.Fixture):
         self.assertIn("undantagen", files["docs/registry.json"]["uncertainty"])
         self.assertEqual(files["docs/deep/accidental.sqlite"]["status"], "deviation")
 
+    def test_staged_deletion_does_not_claim_a_clean_head_snapshot(self):
+        self.command("rm", "src/extra.py")
+        data = self.build()
+        self.assertEqual(data["stats"]["workingChanges"], 1)
+        self.assertNotIn("src/extra.py", {f["id"] for f in data["catalogue"]["files"]})
+        self.assertEqual(len(data["catalogue"]["files"]) + data["stats"]["excluded"], data["stats"]["tracked"])
+
     def test_recursive_inventory_accounts_for_every_tracked_file_without_reading_exclusions(self):
         self.add({"docs/README.md": "[Deep](guides/deep/guide.md)\n",
                   "docs/guides/deep/guide.md": "[Code](../../../apps/ui/main.mjs#L1)\n[space](../../with%20space.md)\n",

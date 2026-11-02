@@ -352,7 +352,7 @@
     c.append(exportReportLink(),commandBox(data.regenerateCommand,'Uppdatera lokal karta och rapport · PowerShell'));
     c.append(note('Kommandot återläser repot och vald observation. Nyare databasmetadata kräver först en ny avgränsad läsning; Atlas utför ingen SQL och kör inga kommandon.'));
     const grid=el('div','coverage-grid'),repo=el('article','coverage-card'),live=el('article','coverage-card');
-    repo.append(el('h3','','Kodunderlag / Git HEAD'),el('code','breakable',data.revision),el('p','',data.generated+' · '+data.dirtyFiles.length+' ändrade spårade filer. Sökvägar/ankare återläses vid varje generering.'));
+    repo.append(el('h3','','Kodunderlag / Git HEAD'),el('code','breakable',data.revision),el('p','',data.generated+' · '+data.stats.workingChanges+' ändrade spårade sökvägar inklusive borttagningar/dolda filer. Inventeringen följer Git-index och arbetskopian; HEAD är basrevisionen. Sökvägar/ankare återläses vid varje generering.'));
     live.append(el('h3','','Aktuell deploy-SHA'),badge('Okänd','warn'),el('p','','Källrevisionen visar inte vad som kör på Vercel eller Render. Daterat driftbevis krävs för respektive tjänst och miljö.'));
     grid.append(repo,live);c.append(grid,el('h2','','Videoklipp, bakgrunder och bord'));
     const o=data.mediaObservation;
