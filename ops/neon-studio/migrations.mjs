@@ -81,6 +81,10 @@ const sources = Object.freeze([
   // L3 steps 5-6: required after migration and verified republication.
   { version:'023', file:'023-operator-package-rooms.sql', tables:[], indexes:[],
     fingerprintTables:['operator_packages'] },
+  // No production verifier is wired. Existing startup remains tolerant; the
+  // explicit retirement method fails closed until this schema is installed.
+  { version:'024', file:'024-unsubmitted-speech-retirement.sql', deploymentOptional:true, tables:[], indexes:[],
+    fingerprintTables:['gpu_sessions'] },
 ]);
 /** Accept only a verified planner result with every required version installed.
  * Deployment-optional versions may be pending; installed versions retain their proofs. */
@@ -111,6 +115,19 @@ const migrationLock = Object.freeze([1129467987, 1398035778]);
 const packageRoomsConstraint = 'operator_packages_rooms_check';
 const packageRoomsAlter = `ALTER TABLE croupier_studio.operator_packages ADD COLUMN rooms text CONSTRAINT ${packageRoomsConstraint} CHECK (rooms IS NULL OR length(rooms) BETWEEN 2 AND ${PACKAGE_ROOMS_MAX_TEXT})`;
 const packageRoomsDefinition = `CHECK (rooms IS NULL OR length(rooms) >= 2 AND length(rooms) <= ${PACKAGE_ROOMS_MAX_TEXT})`;
+const retirementReason = "CHECK (terminal_reason = ANY (ARRAY['provider'::text, 'expired_missing_status'::text, 'unsubmitted_reservation'::text]))";
+const originalTerminalReason = "CHECK (terminal_reason = ANY (ARRAY['provider'::text, 'expired_missing_status'::text]))";
+const retirementChecks = [
+  ['gpu_sessions_retirement_evidence_check', "CHECK (retirement_evidence IS NULL OR jsonb_typeof(retirement_evidence) = 'object'::text AND octet_length(retirement_evidence::text) <= 32768)"],
+  ['gpu_sessions_unsubmitted_retirement_check', "CHECK (((terminal_reason = 'unsubmitted_reservation'::text) IS TRUE) = (retirement_evidence IS NOT NULL))"],
+  ['gpu_sessions_unsubmitted_job_check', "CHECK (terminal_reason <> 'unsubmitted_reservation'::text OR job_id IS NULL AND cancel_requested_at_ms IS NULL AND terminal_status = 'CANCELLED'::text AND released_at_ms IS NOT NULL)"],
+];
+const retirementAlters = [
+  "ALTER TABLE croupier_studio.gpu_sessions DROP CONSTRAINT gpu_sessions_terminal_reason_check, ADD CONSTRAINT gpu_sessions_terminal_reason_check CHECK (terminal_reason IN ('provider', 'expired_missing_status', 'unsubmitted_reservation'))",
+  "ALTER TABLE croupier_studio.gpu_sessions ADD COLUMN retirement_evidence jsonb CONSTRAINT gpu_sessions_retirement_evidence_check CHECK (retirement_evidence IS NULL OR (jsonb_typeof(retirement_evidence) = 'object' AND octet_length(retirement_evidence::text) <= 32768))",
+  "ALTER TABLE croupier_studio.gpu_sessions ADD CONSTRAINT gpu_sessions_unsubmitted_retirement_check CHECK (((terminal_reason = 'unsubmitted_reservation') IS TRUE) = (retirement_evidence IS NOT NULL))",
+  "ALTER TABLE croupier_studio.gpu_sessions ADD CONSTRAINT gpu_sessions_unsubmitted_job_check CHECK (terminal_reason <> 'unsubmitted_reservation' OR (job_id IS NULL AND cancel_requested_at_ms IS NULL AND terminal_status = 'CANCELLED' AND released_at_ms IS NOT NULL))",
+];
 
 function statements(sql) {
   const result = []; let part = '', quoted = false, comment = false;
@@ -131,6 +148,11 @@ function statements(sql) {
 }
 
 function validateSql(source, sql) {
+  if (source.version === '024') {
+    const parts = statements(sql);
+    if (parts.length !== retirementAlters.length || parts.some((part,index) => part.replace(/\s+/g, ' ') !== retirementAlters[index])) refuse('studio_migration_invalid_source', 422);
+    return;
+  }
   if (source.version === '023') {
     const parts = statements(sql);
     if (parts.length !== 1 || parts[0].replace(/\s+/g, ' ') !== packageRoomsAlter) refuse('studio_migration_invalid_source', 422);
@@ -306,6 +328,21 @@ async function inspect(client, migrations, objects) {
     historical = project(10000000);
     if (raised) budgetPrevious = project(20000000);
     if (widened) dailyBeforeWidening = project(40000000);
+  }
+  // Preserve 002's stored fingerprint. Only a ledgered 024 may project out
+  // these exact additions and restore the original terminal reason CHECK.
+  if (installed.some(row => row.version === '024')) {
+    const columns = historical.columns.filter(row => row.table_name === 'gpu_sessions' && row.name === 'retirement_evidence');
+    const reason = historical.constraints.filter(row => row.table_name === 'gpu_sessions' && row.name === 'gpu_sessions_terminal_reason_check');
+    if (columns.length !== 1 || columns[0].type !== 'jsonb' || columns[0].not_null !== false || columns[0].default_expression !== null
+      || reason.length !== 1 || reason[0].definition !== retirementReason) refuse('studio_migration_structure_mismatch');
+    for (const [name, definition] of retirementChecks) {
+      const matches = historical.constraints.filter(row => row.table_name === 'gpu_sessions' && row.name === name);
+      if (matches.length !== 1 || matches[0].definition !== definition) refuse('studio_migration_structure_mismatch');
+    }
+    historical = { ...historical, columns: historical.columns.filter(row => row !== columns[0]),
+      constraints: historical.constraints.filter(row => row.table_name !== 'gpu_sessions' || !retirementChecks.some(([name]) => name === row.name))
+        .map(row => row === reason[0] ? { ...row, definition: originalTerminalReason } : row) };
   }
   // Ledgered 019 projects only the three exact moving CHECKs back for 017's proof.
   let movingCapacityCurrent = objects;

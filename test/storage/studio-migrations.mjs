@@ -17,7 +17,22 @@ const materialTables=['operator_materials','operator_material_policies','operato
 const auditCheck = actions => ({table_name:'operator_audit_events',name:OPERATOR_AUDIT_ACTION_CONSTRAINT,kind:'c',validated:true,deferrable:false,deferred:false,definition:operatorAuditActionCheck(actions)});
 const setAudit = (state,actions) => {const row=state.constraints.find(row=>row.name===OPERATOR_AUDIT_ACTION_CONSTRAINT);if(row)row.definition=auditCheck(actions).definition;};
 const roomsCheck = `CHECK (rooms IS NULL OR length(rooms) >= 2 AND length(rooms) <= ${PACKAGE_ROOMS_MAX_TEXT})`;
+const retirementReasonCheck = (retirement = false) => ({ table_name: 'gpu_sessions', name: 'gpu_sessions_terminal_reason_check', kind: 'c', validated: true, deferrable: false, deferred: false,
+  definition: `CHECK (terminal_reason = ANY (ARRAY['provider'::text, 'expired_missing_status'::text${retirement ? ", 'unsubmitted_reservation'::text" : ''}]))` });
+const retirementChecks = [
+  ['gpu_sessions_retirement_evidence_check', "CHECK (retirement_evidence IS NULL OR jsonb_typeof(retirement_evidence) = 'object'::text AND octet_length(retirement_evidence::text) <= 32768)"],
+  ['gpu_sessions_unsubmitted_retirement_check', "CHECK (((terminal_reason = 'unsubmitted_reservation'::text) IS TRUE) = (retirement_evidence IS NOT NULL))"],
+  ['gpu_sessions_unsubmitted_job_check', "CHECK (terminal_reason <> 'unsubmitted_reservation'::text OR job_id IS NULL AND cancel_requested_at_ms IS NULL AND terminal_status = 'CANCELLED'::text AND released_at_ms IS NOT NULL)"],
+];
+const remove024 = state => {
+  state.ledger = state.ledger.filter(row => row.version !== '024');
+  state.columns = state.columns.filter(row => !(row.table_name === 'gpu_sessions' && row.name === 'retirement_evidence'));
+  state.constraints = state.constraints.filter(row => !retirementChecks.some(([name]) => name === row.name));
+  const reason = state.constraints.find(row => row.name === 'gpu_sessions_terminal_reason_check');
+  if (reason) reason.definition = retirementReasonCheck().definition;
+};
 const remove023 = state => {
+  remove024(state);
   state.ledger=state.ledger.filter(row=>row.version!=='023');
   state.columns=state.columns.filter(row=>!(row.table_name==='operator_packages'&&row.name==='rooms'));
   state.constraints=state.constraints.filter(row=>row.name!=='operator_packages_rooms_check');
@@ -134,6 +149,11 @@ async function fixture() {
               working.columns.push({ table_name: 'operator_packages', position: 2, name: 'rooms', type: 'text', not_null: false, identity: '', generated: '', default_expression: null });
               working.constraints.push({ table_name: 'operator_packages', name: 'operator_packages_rooms_check', kind: 'c', validated: true, deferrable: false, deferred: false, definition: roomsCheck });
             }
+            if (migration.version === '024') {
+              working.columns.push({ table_name: 'gpu_sessions', position: 2, name: 'retirement_evidence', type: 'jsonb', not_null: false, identity: '', generated: '', default_expression: null });
+              working.constraints.find(row => row.name === 'gpu_sessions_terminal_reason_check').definition = retirementReasonCheck(true).definition;
+              working.constraints.push(...retirementChecks.map(([name, definition]) => ({ table_name: 'gpu_sessions', name, kind: 'c', validated: true, deferrable: false, deferred: false, definition })));
+            }
             if (migration.version === '013') working.constraints.push(movingCheck(5000000));
             if (migration.version === '014') {
               working.constraints.push(amendmentCheck('previous_limit_micro_usd',15000000),amendmentCheck('budget_limit_micro_usd',15000000));
@@ -141,7 +161,7 @@ async function fixture() {
             }
             if (migration.version === '015') setCapacity(working,40000000);
             if (migration.version === '017') setCapacity(working,45000000);
-            if (migration.version === '002') working.constraints.push(budgetCheck(10000000));
+            if (migration.version === '002') working.constraints.push(budgetCheck(10000000), retirementReasonCheck());
             if (migration.version === '011') working.constraints.find(row=>row.name===budgetCheck(0).name).definition=budgetCheck(20000000).definition;
             if (migration.version === '018') working.constraints.find(row=>row.name===budgetCheck(0).name).definition=budgetCheck(40000000).definition;
             if (migration.version === '019') { setCapacity(working,150000000); working.constraints.find(row=>row.name===budgetCheck(0).name).definition=budgetCheck(60000000).definition; }
@@ -174,8 +194,8 @@ async function installed() {
 
 test('Studio migration sources are fixed, ordered, bounded and independent of runtime environment', async () => {
   const migrations = await loadStudioMigrations();
-  assert.deepEqual(migrations.map(row => row.version), ['001', '002', '003', '004', '005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
-  assert.deepEqual(migrations.map(row => row.file), ['001-studio-metadata.sql', '002-generation-journals.sql', '003-operator-speech-qa.sql', '004-fullfile-reservations.sql', '005-operators.sql', '006-operator-audit.sql', '007-partner-branding-drafts.sql', '008-dealer-forge.sql', '011-gpu-daily-budget.sql', '012-runtime-media-catalog.sql', '013-moving-speech-admission.sql','014-moving-speech-budget-amendments.sql','015-moving-budget-capacity.sql','016-moving-drift-control.sql','017-moving-budget-capacity.sql','018-gpu-daily-budget-40.sql','019-trial-budget-ceilings.sql','020-extended-presentation.sql','021-operator-materials.sql','022-partner-journal.sql','023-operator-package-rooms.sql']);
+  assert.deepEqual(migrations.map(row => row.version), ['001', '002', '003', '004', '005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
+  assert.deepEqual(migrations.map(row => row.file), ['001-studio-metadata.sql', '002-generation-journals.sql', '003-operator-speech-qa.sql', '004-fullfile-reservations.sql', '005-operators.sql', '006-operator-audit.sql', '007-partner-branding-drafts.sql', '008-dealer-forge.sql', '011-gpu-daily-budget.sql', '012-runtime-media-catalog.sql', '013-moving-speech-admission.sql','014-moving-speech-budget-amendments.sql','015-moving-budget-capacity.sql','016-moving-drift-control.sql','017-moving-budget-capacity.sql','018-gpu-daily-budget-40.sql','019-trial-budget-ceilings.sql','020-extended-presentation.sql','021-operator-materials.sql','022-partner-journal.sql','023-operator-package-rooms.sql','024-unsubmitted-speech-retirement.sql']);
   assert.ok(migrations.every(row => /^[a-f0-9]{64}$/.test(row.checksum) && Object.isFrozen(row)));
   assert.equal(migrations[0].tables.includes('storage_migrations'), true);
   assert.equal(migrations[1].tables.includes('storage_migrations'), false);
@@ -186,7 +206,7 @@ test('plan is strictly read-only and does not bootstrap absent schema/ledger', a
   const pool = await fixture(), before = pool.snapshot(), plan = await planStudioMigrations({ pool });
   assert.deepEqual(plan.target, target); assert.equal(plan.schemaPresent, false); assert.equal(plan.applied.length, 0);
   assert.deepEqual(plan.toApply.map(row => row.version), ['001', '002', '003', '004', '005', '006', '007', '008', '011', '012', '013','014','015','017','023']); assert.deepEqual(plan.pending, plan.toApply);
-  assert.deepEqual(plan.optionalPending.map(row=>row.version), ['016','018','019','020','021','022']);
+  assert.deepEqual(plan.optionalPending.map(row=>row.version), ['016','018','019','020','021','022','024']);
   assert.deepEqual(pool.snapshot(), before);
   assert.equal(pool.calls[0].sql, 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   assert.equal(pool.calls.some(row => row.marker === 'lock' || row.marker.startsWith('ddl-') || row.marker === 'record'), false);
@@ -206,8 +226,8 @@ test('apply needs explicit confirmation and an exactly matching freshly verified
 test('explicit apply records immutable source and structure checksums once; subsequent apply is a no-op', async () => {
   const pool = await fixture(), plan = await planStudioMigrations({ pool });
   const first = await applyStudioMigrations({ pool, expectedTarget: plan.target, confirm: true });
-  assert.deepEqual(first.appliedNow, ['001', '002', '003', '004', '005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']); assert.deepEqual(first.toApply, []);
-  assert.equal(pool.snapshot().ledger.length, 21);
+  assert.deepEqual(first.appliedNow, ['001', '002', '003', '004', '005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']); assert.deepEqual(first.toApply, []);
+  assert.equal(pool.snapshot().ledger.length, 22);
   assert.ok(first.applied.every(row => /^[a-f0-9]{64}$/.test(row.checksum) && /^[a-f0-9]{64}$/.test(row.structureChecksum)));
   const before = pool.snapshot(), ddlCalls = pool.calls.filter(row => row.marker.startsWith('ddl-')).length;
   assert.deepEqual((await applyStudioMigrations({ pool, expectedTarget: plan.target, confirm: true })).appliedNow, []);
@@ -224,7 +244,7 @@ test('004 and 005 upgrade an exact 001/002/003 catalog while preserving all prio
   });
   const original=pool.snapshot().ledger;
   assert.deepEqual((await planStudioMigrations({pool})).toApply.map(row=>row.version),['004','005','006','007','008', '011', '012', '013','014','015','017','023']);
-  assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['004','005','006','007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
+  assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['004','005','006','007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
   assert.deepEqual(pool.snapshot().ledger.slice(0,3),original);
 });
 
@@ -238,7 +258,7 @@ test('005 upgrades an exact 001/002/003/004 catalog while preserving all prior l
   });
   const original = pool.snapshot().ledger;
   assert.deepEqual((await planStudioMigrations({ pool })).toApply.map(row => row.version), ['005', '006', '007', '008', '011', '012', '013','014','015','017','023']);
-  assert.deepEqual((await applyStudioMigrations({ pool, expectedTarget: target, confirm: true })).appliedNow, ['005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
+  assert.deepEqual((await applyStudioMigrations({ pool, expectedTarget: target, confirm: true })).appliedNow, ['005', '006', '007', '008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
   assert.deepEqual(pool.snapshot().ledger.slice(0, 4), original);
 });
 
@@ -316,7 +336,7 @@ test('006 adds only the scoped journal while retaining every preexisting ledger 
  });
  const original=pool.snapshot().ledger;
  assert.deepEqual((await planStudioMigrations({pool})).toApply.map(row=>row.version),['006','007','008', '011', '012', '013','014','015','017','023']);
- assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['006','007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
+ assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['006','007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
  assert.deepEqual(pool.snapshot().ledger.slice(0,5),original);
  pool.change(state=>state.ledger[5].checksum='f'.repeat(64));
  await assert.rejects(planStudioMigrations({pool}),refusal('studio_migration_checksum_mismatch'));
@@ -333,7 +353,7 @@ test('007 adds draft revisions without changing existing ledger fingerprints and
  const original=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
  assert.deepEqual(plan.toApply.map(row=>row.version),['007','008', '011', '012', '013','014','015','017','023']);
  assert.deepEqual(plan.pending.map(row=>row.version),['007','008', '011', '012', '013','014','015','017','023']);
- assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
+ assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['007','008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
  assert.deepEqual(pool.snapshot().ledger.slice(0,6),original);
  assert.deepEqual((await planStudioMigrations({pool})).pending,[]);
  pool.change(state=>state.ledger[6].checksum='f'.repeat(64));
@@ -351,11 +371,11 @@ test('008 (Dealer Forge) is pinned: pending blocks readiness until applied, ledg
  const original=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
  assert.deepEqual(plan.applied.map(row=>row.version),['001','002','003','004','005','006','007']);
  assert.deepEqual(plan.toApply.map(row=>row.version),['008', '011', '012', '013','014','015','017','023']); assert.deepEqual(plan.pending.map(row=>row.version),['008', '011', '012', '013','014','015','017','023']);
- assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022']);
- assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023']);
+ assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022','024']);
+ assert.deepEqual((await applyStudioMigrations({pool,expectedTarget:target,confirm:true})).appliedNow,['008', '011', '012', '013', '014','015','016','017','018','019','020','021','022','023','024']);
  assert.deepEqual(pool.snapshot().ledger.slice(0,7),original);
  const after=await planStudioMigrations({pool});
- assert.deepEqual(after.applied.map(row=>row.version).at(-1),'023'); assert.deepEqual(after.optionalPending,[]);
+ assert.deepEqual(after.applied.map(row=>row.version).at(-1),'024'); assert.deepEqual(after.optionalPending,[]);
  pool.change(state=>state.ledger[7].checksum='f'.repeat(64));
  await assert.rejects(planStudioMigrations({pool}),refusal('studio_migration_checksum_mismatch'));
 });
@@ -403,12 +423,12 @@ test('012 is required for runtime readiness; applying it preserves all earlier l
   const before=await planStudioMigrations({pool});
   assert.equal(before.applied.at(-1).version,'011');
   assert.deepEqual(before.pending.map(row=>row.version),['012','013','014','015','017','023']);
-  assert.deepEqual(before.optionalPending.map(row=>row.version),['016','018','019','020','021','022']);
+  assert.deepEqual(before.optionalPending.map(row=>row.version),['016','018','019','020','021','022','024']);
   const blocked=await checkMigrationReadiness({pool});
   assert.equal(blocked.ready,false);assert.equal(blocked.exitCode,1);
-  assert.deepEqual(blocked.pending,['012','013','014','015','017','023']);assert.deepEqual(blocked.optionalPending,['016','018','019','020','021','022']);
+  assert.deepEqual(blocked.pending,['012','013','014','015','017','023']);assert.deepEqual(blocked.optionalPending,['016','018','019','020','021','022','024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['012', '013', '014','015','016','017','018','019','020','021','022','023']);assert.deepEqual(applied.optionalPending,[]);
+  assert.deepEqual(applied.appliedNow,['012', '013', '014','015','016','017','018','019','020','021','022','023','024']);assert.deepEqual(applied.optionalPending,[]);
   assert.deepEqual(pool.snapshot().ledger.slice(0,9),original);
   assert.deepEqual((await planStudioMigrations({pool})).applied.map(row=>row.version),migrations.map(row=>row.version));
   const ready=await checkMigrationReadiness({pool});
@@ -430,11 +450,11 @@ test('012 rejects unledgered tables or changed source/structure fingerprints',as
 test('013 is required for readiness and adds only moving bindings without rewriting prior ledger',async()=>{
   const pool=await installed();pool.change(remove013);const before=pool.snapshot().ledger;
   const ready=await checkMigrationReadiness({pool});
-  assert.equal(ready.ready,false);assert.equal(ready.exitCode,1);assert.deepEqual(ready.pending,['013','014','015','017','023']);assert.deepEqual(ready.optionalPending,['016','018','019','020','021','022']);
+  assert.equal(ready.ready,false);assert.equal(ready.exitCode,1);assert.deepEqual(ready.pending,['013','014','015','017','023']);assert.deepEqual(ready.optionalPending,['016','018','019','020','021','022','024']);
   const planned=await planStudioMigrations({pool});assert.deepEqual(planned.toApply.map(row=>row.version),['013','014','015','017','023']);
-  assert.equal(isStudioMigrationPlanReady(planned),false);assert.deepEqual(planned.optionalPending.map(row=>row.version),['016','018','019','020','021','022']);
+  assert.equal(isStudioMigrationPlanReady(planned),false);assert.deepEqual(planned.optionalPending.map(row=>row.version),['016','018','019','020','021','022','024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['013', '014','015','016','017','018','019','020','021','022','023']);assert.deepEqual(pool.snapshot().ledger.slice(0,10),before);
+  assert.deepEqual(applied.appliedNow,['013', '014','015','016','017','018','019','020','021','022','023','024']);assert.deepEqual(pool.snapshot().ledger.slice(0,10),before);
   const migration=(await loadStudioMigrations()).find(row=>row.version==='013');
   assert.equal(migration.deploymentOptional,undefined);
   assert.equal((await checkMigrationReadiness({pool})).ready,true);
@@ -473,9 +493,9 @@ test('014 blocks missing schema, preserves 013 history and rejects unledgered or
   assert.equal(isStudioMigrationPlanReady(mislabeled),false);
   const blocked=await checkMigrationReadiness({pool});
   assert.equal(blocked.ready,false);assert.deepEqual(blocked.pending,['014','015','017','023']);
-  assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022']);
+  assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022','024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['014','015','016','017','018','019','020','021','022','023']);assert.deepEqual(pool.snapshot().ledger.slice(0,11),old);
+  assert.deepEqual(applied.appliedNow,['014','015','016','017','018','019','020','021','022','023','024']);assert.deepEqual(pool.snapshot().ledger.slice(0,11),old);
   assert.deepEqual(pool.snapshot().ledger,complete.ledger);
   for(const mutate of [
     state=>{remove015(state);state.ledger.pop();},
@@ -502,15 +522,15 @@ test('014 source allows only its reviewed limit evolution and creates no budget 
 test('015 is required for readiness and preserves historical proofs without accepting unledgered widening',async()=>{
   const pool=await installed(),complete=pool.snapshot();pool.change(remove015);
   const old=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
-  assert.deepEqual(plan.toApply.map(row=>row.version),['015','017','023']);assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022']);
+  assert.deepEqual(plan.toApply.map(row=>row.version),['015','017','023']);assert.deepEqual(plan.optionalPending.map(row=>row.version),['016','018','019','020','021','022','024']);
   assert.equal(isStudioMigrationPlanReady(plan),false);
   const mislabeled=copy(plan);mislabeled.toApply=[];mislabeled.pending=[];mislabeled.optionalPending=[{version:'015'}];
   assert.equal(isStudioMigrationPlanReady(mislabeled),false,'caller cannot relabel required015 as optional');
   const readiness=await checkMigrationReadiness({pool});
   assert.equal(readiness.ready,false);assert.equal(readiness.exitCode,1);
-  assert.deepEqual(readiness.pending,['015','017','023']);assert.deepEqual(readiness.optionalPending,['016','018','019','020','021','022']);
+  assert.deepEqual(readiness.pending,['015','017','023']);assert.deepEqual(readiness.optionalPending,['016','018','019','020','021','022','024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['015','016','017','018','019','020','021','022','023']);assert.equal(isStudioMigrationPlanReady(applied),true);
+  assert.deepEqual(applied.appliedNow,['015','016','017','018','019','020','021','022','023','024']);assert.equal(isStudioMigrationPlanReady(applied),true);
   const ready=await checkMigrationReadiness({pool});assert.equal(ready.ready,true);assert.equal(ready.exitCode,0);
   assert.deepEqual(pool.snapshot().ledger.slice(0,old.length),old);
   assert.deepEqual(pool.snapshot().ledger,complete.ledger);
@@ -546,13 +566,13 @@ test('017 is required for readiness and preserves every013/014/015 proof at exac
   const pool=await installed(),complete=pool.snapshot();pool.change(remove017);
   const old=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
   assert.equal(isStudioMigrationPlanReady(plan),false);assert.deepEqual(plan.toApply.map(row=>row.version),['017','023']);
-  assert.deepEqual(plan.optionalPending.map(row=>row.version),['018','019','020','021','022']);
+  assert.deepEqual(plan.optionalPending.map(row=>row.version),['018','019','020','021','022','024']);
   const mislabeled=copy(plan);mislabeled.toApply=[];mislabeled.pending=[];mislabeled.optionalPending=[{version:'017'}];
   assert.equal(isStudioMigrationPlanReady(mislabeled),false,'caller cannot relabel required017 as optional');
   const before=await checkMigrationReadiness({pool});
-  assert.equal(before.ready,false);assert.equal(before.exitCode,1);assert.deepEqual(before.pending,['017','023']);assert.deepEqual(before.optionalPending,['018','019','020','021','022']);
+  assert.equal(before.ready,false);assert.equal(before.exitCode,1);assert.deepEqual(before.pending,['017','023']);assert.deepEqual(before.optionalPending,['018','019','020','021','022','024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['017','018','019','020','021','022','023']);assert.equal(isStudioMigrationPlanReady(applied),true);
+  assert.deepEqual(applied.appliedNow,['017','018','019','020','021','022','023','024']);assert.equal(isStudioMigrationPlanReady(applied),true);
   assert.deepEqual(pool.snapshot().ledger.slice(0,old.length),old);
   assert.deepEqual(pool.snapshot().ledger,complete.ledger);
   for(const check of capacityChecks(45000000)){
@@ -645,10 +665,10 @@ test('020 is optional, preserves previous proofs and rejects unledgered or alter
   const pool=await installed(),complete=pool.snapshot();pool.change(remove020);
   const old=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
   assert.equal(isStudioMigrationPlanReady(plan),false);assert.deepEqual(plan.toApply.map(row=>row.version),['023']);
-  assert.deepEqual(plan.optionalPending.map(row=>row.version),['020','021','022']);
+  assert.deepEqual(plan.optionalPending.map(row=>row.version),['020','021','022','024']);
   assert.equal((await checkMigrationReadiness({pool})).ready,false);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['020','021','022','023']);assert.deepEqual(pool.snapshot().ledger.slice(0,-4),old);
+  assert.deepEqual(applied.appliedNow,['020','021','022','023','024']);assert.deepEqual(pool.snapshot().ledger.slice(0,-5),old);
   assert.deepEqual(pool.snapshot(),complete);
   for(const edit of [state=>{state.ledger=state.ledger.filter(row=>row.version!=='020');},state=>{setBranding(state,32769);},state=>{
     state.constraints.find(row=>row.name==='operator_packages_branding_check').validated=false;
@@ -744,9 +764,9 @@ test('023 is required, adds only operator_packages.rooms with its CHECK and keep
   const pool=await installed(),complete=pool.snapshot();pool.change(remove023);
   const old=pool.snapshot().ledger,plan=await planStudioMigrations({pool});
   assert.equal(isStudioMigrationPlanReady(plan),false,'package-only readers require Studio 023');
-  assert.deepEqual(plan.toApply.map(row=>row.version),['023']);assert.deepEqual(plan.optionalPending.map(row=>row.version),[]);
+  assert.deepEqual(plan.toApply.map(row=>row.version),['023']);assert.deepEqual(plan.optionalPending.map(row=>row.version),['024']);
   const applied=await applyStudioMigrations({pool,expectedTarget:target,confirm:true});
-  assert.deepEqual(applied.appliedNow,['023']);assert.deepEqual(pool.snapshot().ledger.slice(0,-1),old);
+  assert.deepEqual(applied.appliedNow,['023','024']);assert.deepEqual(pool.snapshot().ledger.slice(0,-2),old);
   assert.deepEqual(pool.snapshot(),complete);
   // 020 after 023 directly against the runner fails its structure proof and rolls back (as 019 without 018).
   const late=await fixture();await applyStudioMigrations({pool:late,expectedTarget:target,confirm:true,deferOptional:['020']});
@@ -754,7 +774,7 @@ test('023 is required, adds only operator_packages.rooms with its CHECK and keep
   await assert.rejects(applyStudioMigrations({pool:late,expectedTarget:target,confirm:true}),refusal('studio_migration_structure_mismatch'));
   assert.deepEqual(late.snapshot(),lateBefore);
   // The column without its ledger row, or another column or CHECK with it, breaks the proof.
-  for(const edit of [state=>{state.ledger=state.ledger.filter(row=>row.version!=='023');},
+  for(const edit of [state=>{remove024(state);state.ledger=state.ledger.filter(row=>row.version!=='023');},
     state=>{state.constraints.find(row=>row.name==='operator_packages_rooms_check').definition=roomsCheck.replace(`<= ${PACKAGE_ROOMS_MAX_TEXT}`,'<= 16000');},
     state=>{state.columns.find(row=>row.name==='rooms').not_null=true;},state=>{state.columns.find(row=>row.name==='rooms').type='jsonb';}]) {
     const broken=await installed();broken.change(edit);
@@ -764,7 +784,7 @@ test('023 is required, adds only operator_packages.rooms with its CHECK and keep
   // operator_packages with 023 and can never be skipped under it.
   const waiting=await installed();waiting.change(state=>{remove021(state);remove023(state);});
   const only=await checkMigrationReadiness({pool:waiting,apply:true,confirm:true,only:['023'],skip:['021','022']});
-  assert.equal(only.exitCode,0);assert.deepEqual(only.appliedNow,['023']);assert.deepEqual(only.optionalPending,['021','022']);
+  assert.equal(only.exitCode,0);assert.deepEqual(only.appliedNow,['023']);assert.deepEqual(only.optionalPending,['021','022','024']);
   const gap=await installed();gap.change(remove020);
   assert.equal((await checkMigrationReadiness({pool:gap,apply:true,confirm:true,only:['023'],skip:['020','021','022']})).code,'migration_check_skip_conflict');
   const migrations=await loadStudioMigrations(),rooms=migrations.find(row=>row.version==='023');
@@ -777,6 +797,30 @@ test('023 is required, adds only operator_packages.rooms with its CHECK and keep
     assert.notEqual(sql,rooms.sql);
     await writeFile(join(directory,rooms.file),sql);
     await assert.rejects(loadStudioMigrations({directory}),refusal('studio_migration_invalid_source'));
+  }
+});
+
+test('024 is optional and preserves 002 while refusing unledgered or altered retirement evidence', async t => {
+  const pool = await installed(), complete = pool.snapshot(); pool.change(remove024);
+  const original = pool.snapshot().ledger, plan = await planStudioMigrations({ pool });
+  assert.equal(isStudioMigrationPlanReady(plan), true);
+  assert.deepEqual(plan.optionalPending.map(row => row.version), ['024']);
+  const applied = await applyStudioMigrations({ pool, expectedTarget: target, confirm: true, expectedVersions: ['024'] });
+  assert.deepEqual(applied.appliedNow, ['024']);
+  assert.deepEqual(pool.snapshot().ledger.slice(0, -1), original);
+  assert.deepEqual(pool.snapshot(), complete);
+  for (const edit of [state => { state.ledger = state.ledger.filter(row => row.version !== '024'); },
+    state => { state.columns.find(row => row.name === 'retirement_evidence').not_null = true; },
+    state => { state.constraints.find(row => row.name === 'gpu_sessions_unsubmitted_job_check').definition = 'CHECK (true)'; }]) {
+    const broken = await installed(); broken.change(edit);
+    await assert.rejects(planStudioMigrations({ pool: broken }), refusal('studio_migration_structure_mismatch'));
+  }
+  const migrations = await loadStudioMigrations(), retirement = migrations.find(row => row.version === '024');
+  const directory = await mkdtemp(join(tmpdir(), 'croupier-retirement-source-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const migration of migrations) await copyFile(new URL('../../ops/neon-studio/' + migration.file, import.meta.url), join(directory, migration.file));
+  for (const sql of [retirement.sql + 'DELETE FROM croupier_studio.gpu_reservations;', retirement.sql.replace('32768', '65536')]) {
+    await writeFile(join(directory, retirement.file), sql);
+    await assert.rejects(loadStudioMigrations({ directory }), refusal('studio_migration_invalid_source'));
   }
 });
 
@@ -862,7 +906,7 @@ test('a ledger that shrinks after planning makes --only refuse instead of silent
   const result=await checkMigrationReadiness({pool,plan,apply:true,confirm:true,only:['020','023'],skip:['021','022'],onPlan:list=>{shrunk.push(pool.snapshot());assert.deepEqual(list,['020','023']);}});
   assert.equal(result.exitCode,2);assert.equal(result.code,'studio_migration_selection_mismatch');
   assert.deepEqual(pool.snapshot(),shrunk[0]);assert.equal(pool.calls.some(row=>row.marker?.startsWith('ddl-')),false);
-  assert.deepEqual(await pendingOf(pool),['016','020','021','022']);
+  assert.deepEqual(await pendingOf(pool),['016','020','021','022','024']);
 });
 
 test('019 without 018 directly against the runner fails its structure proof and rolls back completely',async()=>{

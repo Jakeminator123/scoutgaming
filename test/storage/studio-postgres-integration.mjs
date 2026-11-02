@@ -1,4 +1,5 @@
 import { runMovingBudgetSqlChecks,runMovingBudgetMigrationSqlChecks,runMovingDriftMigrationAfterBudgetSqlChecks } from '../fixtures/moving-budget-sql-checks.mjs';
+import { runUnsubmittedReservationSqlChecks } from '../fixtures/unsubmitted-reservation-sql-checks.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash,randomBytes,randomUUID } from 'node:crypto';
@@ -47,6 +48,7 @@ export async function runStudioPostgresChecks({ pool, restart } = {}) {
   });
   const runtimeRegistry=await runRuntimeRegistrySqlChecks({pool});checks.push(...runtimeRegistry.checks);
 
+  checks.push(...await runUnsubmittedReservationSqlChecks({ pool }));
   await check('013 moving admission shares deletion fence, durable exact references and a nonrefundable total cap',async()=>{
     const scope={environment:`qa_moving_${suffix()}`,workspaceId:'integration'},repo=createStudioRepository({pool,scope});
     const journal=await createSpeechJournal({pool,environmentId:scope.environment});

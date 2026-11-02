@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { StudioStorageError, validateStudioEnvironmentId, validateStudioScope, canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
 import { verifyMovingSpeechBinding } from './moving-speech-binding.mjs';
 import { verifyMovingCapacity } from './moving-speech-capacity.mjs';
+import { createUnsubmittedReservationRetirement } from './speech-unsubmitted-retirement.mjs';
 import { GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS } from '../../packages/presentation/contracts/speech-journal-constants.mjs';
 
 export { GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS };
@@ -87,7 +88,7 @@ export function speechRequestKey(ownerHash, requestId) {
 // the existing streaming-only policy and separate operator speech-QA gate stay.
 // Production uses the database clock; `now` is only an isolated-test injection.
 // `pool` is pg.Pool, or a query-only wrapper around an ALREADY connected client.
-export async function createSpeechJournal({ pool, environmentId, now, driftControl } = {}) {
+export async function createSpeechJournal({ pool, environmentId, now, driftControl, retirementEvidence } = {}) {
   const environment = validateStudioEnvironmentId(environmentId);
   if (!pool || (typeof pool.connect !== 'function' && typeof pool.query !== 'function') || (now !== undefined && typeof now !== 'function')) fail('invalid_generated_speech_journal_input', 422);
 
@@ -96,7 +97,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
   const driftScope=driftControl===undefined?null:movingScope(driftControl.scope);
   const driftGuard=driftControl?.guard;
 
-  async function transaction(work, studioScope, driftOperation) {
+  async function transaction(work, studioScope, driftOperation, retirement = false) {
     if(driftGuard&&driftOperation){
       if(studioScope&&canonicalStudioJson(studioScope)!==canonicalStudioJson(driftScope))fail('studio_scope_mismatch',409);
       studioScope=driftScope;
@@ -127,6 +128,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
       }
       // Guarded moving operations use the same transaction and strict order:
       // Studio -> drift control -> speech. The injected guard is SQL-only.
+      if (retirement) await client.query('/* speech:retirement_drift_lock */ SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`croupier:moving-drift:${environment}`]);
       if(driftGuard&&driftOperation){
         try {await driftGuard({client,...driftOperation});}
         catch(error){
@@ -151,7 +153,8 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
       const time = integer(stamp);
       if (time > 8640000000000000 - GPU_RESERVATION_WINDOW_MS) fail('generated_speech_journal_invalid', 409);
       const result = await work(client, time);
-      await client.query('COMMIT'); began = false;
+      const committed = await client.query('COMMIT'); began = false;
+      if (retirement && committed?.command !== 'COMMIT') fail('generated_speech_journal_unavailable');
       return result;
     } catch (error) {
       let rolledBack=false;
@@ -315,6 +318,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
   }
 
   return Object.freeze({
+    ...createUnsubmittedReservationRetirement({ environment, transaction, evidence: retirementEvidence }),
     environmentId: environment,
     async findRequest({ ownerHash, requestId, fingerprint, capability } = {}) {
       const key = speechRequestKey(ownerHash, requestId); check(fingerprint, hash);
