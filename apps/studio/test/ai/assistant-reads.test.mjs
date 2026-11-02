@@ -1,8 +1,8 @@
-import {assistantWrite} from '../../lib/assistant-context.mjs';
+import {assistantWrite} from '../../lib/assistant/context.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readAssistantData,assistantNavigation,validateAssistantRead} from '../../lib/assistant-reads.mjs';
-import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant-actions.mjs';
+import {readAssistantData,assistantNavigation,validateAssistantRead} from '../../lib/assistant/reads.mjs';
+import {prepareAssistantAction,executeAssistantAction} from '../../lib/assistant/actions.mjs';
 import {createEmptyProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'robot-test'},actor={accountId:'1',user:'admin-test',role:'admin',scope};
 const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:[origin,'https://lab.example.invalid'],publicHosts:['studio.example.invalid','lab.example.invalid']};

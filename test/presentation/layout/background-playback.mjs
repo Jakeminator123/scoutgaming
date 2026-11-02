@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
 import {createLayerComposition,validateComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
@@ -147,18 +148,49 @@ test('background errors, page visibility and stale decode callbacks restore base
   f.composition.close();assert.equal(f.timer.size(),0);
 });
 
-test('game background and table notifications precede speech mute admission and never await a decorative clip',async()=>{
-  const source=await readFile(new URL('../../../services/game/public/app.mjs',import.meta.url),'utf8');
-  const start=source.indexOf('say(t, { force'),end=source.indexOf('speechPoseGate = createSpeechPoseGate');
-  assert.ok(start>=0&&end>start,'voice.say is located');
-  const say=source.slice(start,end),mute=say.indexOf('if (this.muted');
-  const dispatch=/for\s*\(\s*const\s+(\w+)\s+of\s+\[([^\]]*)\]\s*\)\s*try\s*\{\s*layerComposition\?\.\[\1\]\?\.\(\s*'speak\.'\s*\+\s*t\s*,/.exec(say);
-  const layers=dispatch?.index??-1;
-  // Both positions must exist: a missing marker can never satisfy the order check.
-  assert.ok(layers>=0,'layer event dispatch is located');assert.ok(mute>=0,'mute early-return is located');
-  assert.deepEqual(dispatch[2].split(',').map(name=>name.trim()),["'backgroundEvent'","'tableEvent'"],'both living layers are notified');
-  assert.ok(layers<mute,'background and table events fire before the mute early-return');
-  assert.doesNotMatch(say,/await\s+layerComposition/);assert.match(say,/clientSessionRevision.*roomId.*DEALER.key.*tableVersion/);
+const {parse}=createRequire(new URL('../../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
+const appSource=await readFile(new URL('../../../services/game/public/app.mjs',import.meta.url),'utf8');
+const appTree=parse(appSource,{ecmaVersion:'latest',sourceType:'module'});
+const voiceDeclaration=appTree.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(row=>row.id.name==='voice'));
+assert.ok(voiceDeclaration,'actual game voice declaration must exist');
+function gameVoice({muted=false,pending=0,decoration=()=>{},session='session-a',roomId='room-a',lane='lane-a',dealer='dealer-a',version=7}={}){
+  const events=[],signal=new AbortController().signal,result=Promise.resolve('speech-complete');
+  const bindings={choiceStorage:{getItem:()=>muted?'1':null},soundStorageKey:'sound',speechQueue:{pending},
+    layerComposition:Object.fromEntries(['backgroundEvent','tableEvent'].map(layer=>[layer,(event,id)=>{events.push({layer,event,id});return decoration(layer);} ])),
+    clientSessionRevision:session,entrySelection:{roomId,lane},DEALER:{key:dealer},tableVersion:version,
+    speechTurn:work=>{events.push('speech');return work(signal);},
+    localPresentation:{present:(event,options)=>{events.push({event,signal:options.signal});return result;}}};
+  const voice=Function(...Object.keys(bindings),`${appSource.slice(voiceDeclaration.start,voiceDeclaration.end)};return voice;`)(...Object.values(bindings));
+  return {voice,events,signal,result};
+}
+
+test('actual voice notifies both layers before muted or queued speech returns',{timeout:2000},async()=>{
+  for(const admission of [{muted:true},{pending:1}]){
+    const f=gameVoice(admission);await f.voice.say('blackjack');
+    assert.deepEqual(f.events.map(event=>[event.layer,event.event]),[['backgroundEvent','speak.blackjack'],['tableEvent','speak.blackjack']]);
+    assert.equal(f.events[0].id,f.events[1].id);
+  }
+  const forced=gameVoice({pending:1});assert.equal(await forced.voice.say('blackjack',{force:true}),'speech-complete');
+  assert.equal(forced.events[2],'speech');
+  const muted=gameVoice({muted:true});await muted.voice.say('blackjack',{force:true});assert.equal(muted.events.length,2,'force never bypasses mute');
+});
+
+test('actual voice shares a stable event identity scoped to session, room or lane, dealer, round and line',()=>{
+  const eventId=(settings={},line='blackjack')=>{const f=gameVoice({...settings,muted:true});f.voice.say(line);assert.equal(f.events[0].id,f.events[1].id);return f.events[0].id;};
+  const base=eventId();assert.equal(eventId(),base);
+  for(const settings of [{session:'session-b'},{roomId:'room-b'},{dealer:'dealer-b'},{version:8}])assert.notEqual(eventId(settings),base);
+  assert.notEqual(eventId({},'win'),base);
+  assert.equal(eventId({lane:'lane-b'}),base,'a selected room owns identity ahead of its presentation lane');
+  assert.notEqual(eventId({roomId:null,lane:'lane-a'}),eventId({roomId:null,lane:'lane-b'}));
+});
+
+test('actual voice completes speech despite decorative errors or unresolved clip work',{timeout:2000},async()=>{
+  for(const failing of ['backgroundEvent','tableEvent',null]){
+    const f=gameVoice({decoration:layer=>{if(layer===failing)throw Error('decorative failure');return new Promise(()=>{});}});
+    assert.equal(await f.voice.say('blackjack'),'speech-complete','decorative promises cannot enter the speech queue');
+    assert.deepEqual(f.events.slice(0,3).map(event=>event.layer??event),['backgroundEvent','tableEvent','speech']);
+    assert.deepEqual(f.events[3],{event:{type:'speak',line:'blackjack'},signal:f.signal});
+  }
 });
 
 test('runtime validates table playback against enabled table grants and table-role videos',()=>{

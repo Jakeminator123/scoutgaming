@@ -660,10 +660,8 @@ $('#undo-btn').onclick = () => {
   renderBets();
 };
 $('#double-btn').onclick = doubleBets;
-// MAX: fill the boxes you have chosen with the chip you have selected, as many
-// as fit inside the table cap and your balance. The chip sets the granularity
-// (pick 1K and boxes fill in 1K steps), and the hint says what stopped it so
-// the button never looks like it did nothing.
+// MAX adds whole selected chips to the chosen boxes within the cap and balance.
+// Existing main/side bets stay in place even when no additional chip fits.
 $('#max-btn').onclick = () => {
   if (round || busy) return;
   const step = selected;
@@ -674,7 +672,6 @@ $('#max-btn').onclick = () => {
   if (balance < step) { hint('MAX', `balance is under one ${fmt(step)} chip — add funds`); return; }
 
   const next = bets.map(b => ({ ...b }));
-  for (const i of idx) next[i].main = 0;                 // recompute the maximum from scratch
   let total = next.reduce((a, b) => a + b.main + b.pp + b.tp, 0);
 
   // round-robin so several chosen boxes fill evenly rather than front to back
@@ -689,13 +686,13 @@ $('#max-btn').onclick = () => {
   }
 
   const before = betTotal();
-  bets = next;
-  for (const [i, b] of bets.entries()) {
-    const delta = b.main - (idx.includes(i) ? 0 : b.main);
-    if (idx.includes(i) && b.main) undoStack.push({ box: i, field: 'main', value: b.main });
+  for (const i of idx) {
+    const delta = next[i].main - bets[i].main;
+    if (delta > 0) undoStack.push({ box: i, field: 'main', value: delta });
   }
+  bets = next;
   if (betTotal() !== before) sfx.play('chip');
-  hint('MAX', stop === 'balance' ? 'all in — balance spent'
+  hint('MAX', stop === 'balance' ? `no more ${fmt(step)} chips fit your balance`
      : stop === 'table' ? `table cap ${fmt(LIMITS.max)} a box`
      : `${fmt(betTotal())} staked`);
   renderBets();

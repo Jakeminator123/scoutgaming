@@ -1,11 +1,12 @@
-import {createStudioMediaApi} from './studio-media-api.mjs';
-import {addDealer} from '../../../packages/presentation/contracts/studio-model.mjs';
+import {createStudioMediaApi} from '../studio-media-api.mjs';
+import {addDealer} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createHash} from 'node:crypto';
-import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {createStudioDealerApi} from './studio-dealer-api.mjs';
-import {createStudioDocumentApi} from './studio-document-api.mjs';
-import {assistantRequest,assistantRead,assistantWrite,assistantServices} from './assistant-context.mjs';
-import {validateAssistantProposal,assistantFailure as fail} from './assistant-model.mjs';
+import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {createStudioDealerApi} from '../studio-dealer-api.mjs';
+import {createStudioDocumentApi} from '../studio-document-api.mjs';
+import {assistantRequest,assistantRead,assistantWrite,assistantServices} from './context.mjs';
+import {validateAssistantProposal} from './model.mjs';
+import {assistantFailure as fail} from './response.mjs';
 
 export const assistantDigest=value=>createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const name=row=>String(row?.label??row?.name??row?.id??'').slice(0,180);

@@ -16,7 +16,6 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md), [ordlistan](../apps/studio/docs/TERMINOLOGI.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
-| Dealer och bordsgrafik | [DEALER-TABLE-TEMPLATE](design/DEALER-TABLE-TEMPLATE.md) | När kompositionskontraktet ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/studio/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/studio/components/partner/README.md) | I samma PR som implementationen ändras |
 | AI och OpenClaw | [AI/](AI/README.md), [OpenClaw](AI/openclaw/README.md) med källindex, dashboard, deployment och produkttal | När modellflöde eller tjänst ändras |
 
@@ -57,7 +56,19 @@ som stabil maskiningång för miljökontrollen; det är inte en proseguide.
 - Radera förbrukade planer, dubbletter och kvitton med uppdaterade hänvisningar. Git och PR:er bär historiken; ingen extra raderingsliggare eller historikmapp behövs. Hitta äldre innehåll med `git log origin/main -- <sökväg>` och `git show <sha>:<sökväg>`. Kontrollera även aktuell `origin/preview` när konsumenter bedöms.
 - Ett aktivt kontrakt eller releasebeslut får behålla sitt nödvändiga bevis. En gammal länk ensam motiverar ingen dokumentdubblett.
 - Dokument följer den generella filgränsen 1 MiB och den exakta, krympande undantagslistan (`tools/check-repo-limits.mjs`). Aktualitet och lämpligt omfång granskas efter innehåll; håll överlämningar korta och ersätt inaktuella avsnitt.
+- Det finns ingen generell gräns för antal kodrader. Filgränsen skyddar Git från stora objekt; den bestämmer inte hur funktioner ska delas. Bedöm ansvar och konsumenter före en uppdelning. Ett motiverat storleksundantag granskas i PR och är inget bevarandekrav för filen.
 - Den som ändrar ett kontrakt ansvarar för dess sakguide i samma PR. Granskaren kontrollerar konsument, beteendeprov och kvarvarande påståenden; ingen fast personägare här ersätter uppdragets tilldelning.
 - Datum, gröna länkar och godkända storleksgränser bevisar inte att textens sakuppgifter stämmer. Daterade mätningar behåller datum och version; förnya underlaget före ett beslut som använder det.
+
+### Regel- och undantagsfiler
+
+Repots arbetsregler och undantag har en gemensam ingång här. Filerna ligger i `tools/`, med egna format och kontroller för respektive ansvar. Produktens exempelvis vilopolicyer hör i stället till sina produktkontrakt.
+
+| Ansvar | Källa | Kontroll och omfattning |
+| --- | --- | --- |
+| Stora Git-filer | [repo-limits-allowlist.json](../tools/repo-limits-allowlist.json) | [check-repo-limits.mjs](../tools/check-repo-limits.mjs): exakt sökväg, storlek och motivering. Radera posten när filen tas bort eller hamnar under gränsen. |
+| Testhjälpare och uttryckliga opt-in-prov | [orphan-tests-exceptions.json](../tools/orphan-tests-exceptions.json) | [check-orphan-tests.mjs](../tools/check-orphan-tests.mjs): klassning och konkret anropare; inget generellt undantag från beteendeprov. |
+| Brancher och leveransägarskap | [repository-policy.json](../tools/repository-policy.json) | Push- och mergeverktygen läser den betrodda policyn; den styr branchskydd och ägargränser. |
+| Avgränsad lokal retention | [retention-policy.json](../tools/retention-policy.json) | Gränser för verktygets uttryckliga projekthistorik och observationer; inget mandat att tömma hela `.cache`, andra uppdrag eller produktens papperskorgar. |
 
 Verktygsingångarna [CLAUDE](../CLAUDE.md), [GEMINI](../GEMINI.md), [Copilot](../.github/copilot-instructions.md), [Windsurf](../.windsurf/rules/scoutgaming.md) och [Cursor](../.cursor/rules/scoutgaming.mdc) pekar på START-HERE och AGENTS. Ändra arbetsreglerna i AGENTS.
