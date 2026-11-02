@@ -250,8 +250,8 @@ const playerHistory = createPlayerHistoryHandler({
 const API = { '/api/player': apiPlayer, '/api/deposit': apiDeposit, '/api/balance': apiBalance, '/api/currency': apiCurrency, '/api/history': ({ id }) => playerHistory(id) };
 
 // Server-owned demo table; one PostgreSQL transaction commits wallet and shoe together.
-// Post-commit observers are isolated so the Astrid-only probe cannot withhold partner rounds.
-const nativeOptions = { db, getPlayer, logTx, ...createNativeObservationPublisher({ probeRuntime, partner, readPlayerResults, getPlayer, db,
+// Post-commit observers are isolated so moving-speech failures cannot withhold partner rounds.
+const nativeOptions = { db, getPlayer, logTx, ...createNativeObservationPublisher({ partner,
   movingSpeech: () => movingSpeechService }) };
 API['/api/table'] = createPostgresNativeTableCommand({ ...nativeOptions, pool: storage.gamePool });
 const rouletteCommand = createPostgresRouletteCommand({ pool:storage.gamePool });
