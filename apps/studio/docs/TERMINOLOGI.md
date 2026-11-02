@@ -39,6 +39,10 @@ En uppslagslista för att skilja produktens identiteter åt och hitta dem i kod.
 
 En vald dealer, en miljö, ett spelbord och ett publicerat paket är olika identiteter. Ett valt rum gör inte en delad mall rumsspecifik. Behörighet och publicering avgör vad nästa användare kan se och ändra.
 
+`compositionId` i Admin och spelbordets `presentationLaneId` pekar på samma miljö i `project.lanes`. Spelbordets `gameLaneId` är däremot serverns uppspelningsbindning, inte ytterligare en miljö att redigera. Bordsgrafikens `tableId` identifierar en tillgång; `table` i en spellänk identifierar spelbordet.
+
+**Spara utkast** sparar den gemensamma miljön. Ordinarie publicering görs från spelbordet och visar vilka sparade ändringar som följer med. **Avancerat: placering för bolaget** publicerar bara placeringen för alla bolagets spelbord som använder miljön, även pausade. Spelbordets egna materialval (`roomOverrides`) är skilda från miljöns delade placering.
+
 ## Tekniska namn som finns kvar
 
 | Namn i kod eller drift | Produktens ord |
