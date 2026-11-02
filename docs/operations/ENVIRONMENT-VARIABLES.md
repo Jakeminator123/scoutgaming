@@ -117,7 +117,7 @@ Följder: `CROUPIER_LAB_UI_ORIGIN` (bara utan unified-läget), `CROUPIER_PUBLIC_
 
 Ordningen är kompatibel kod → grön PR → verifierad deploy → borttagning av den olästa posten. En env-ändring på Render startar en deploy; kontrollera tomma bord och inga saldoreservationer före en produktionsändring. Behåll ett privat återställningsunderlag för den beställda ändringen.
 
-**Slutfört 30 oktober 2026:** de pensionerade Vercel-flaggorna togs bort i båda projekten, de fasta databas-/medieflaggorna togs bort i båda Render-motorerna och produktionens två olästa movingnamn togs bort. Återläsningen bekräftade oförändrade övriga värden. Återställningsunderlagen finns privat under `arkiv/2026-10-30/vercel-env-cleanup/`, `arkiv/2026-10-30/nattarbete/` och taluppdragets privata underlag. Inga talaktiveringar ingick.
+**Slutfört 30 oktober 2026:** de pensionerade Vercel-flaggorna togs bort i båda projekten, de fasta databas-/medieflaggorna togs bort i båda Render-motorerna och produktionens två olästa movingnamn togs bort. Återläsningen bekräftade oförändrade övriga värden. Återställningsunderlagen finns privat under `C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/vercel-env-cleanup/`, `C:/Users/jakob/dev/scoutgaming-recovery/2026-10-30/nattarbete/` och taluppdragets privata underlag. Inga talaktiveringar ingick.
 
 Följande identifierades i inventeringen den 29 oktober och måste återläsas innan en separat ändring:
 
