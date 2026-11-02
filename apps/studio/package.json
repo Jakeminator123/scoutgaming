@@ -50,5 +50,8 @@
     "@vercel/cli-config": {
       "zod": "4.6.6"
     }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }
