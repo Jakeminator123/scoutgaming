@@ -10,9 +10,12 @@
 | `generated-speech*`, `dealer-speech*`, `moving-speech-*`, `openclaw-chat.mjs` | Dealerchatt, tal och registrerade klipp |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
+| `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
 | `player-*`, `postgres-native-table.mjs`, `shoe-game.mjs`, `preview-table.mjs` | Spelaridentitet, historik och kvarvarande native-/provspelsadaptrar |
 
 Blackjack har en gemensam handregelklass men ännu olika kommando- och lagringsadaptrar. Nativeadaptern behövs bland annat av Admins Provspel och sparade rundor; den får inte raderas enbart för att det delade bordet är påslaget. [Blackjackguiden](../../docs/games/blackjack/README.md) beskriver gränsen, testerna och villkoren för fortsatt avveckling.
+
+`games/` är grupperad efter spel; den är inte en testmapp. Filerna direkt under `services/game/` innehåller också HTTP, sessioner, rum och presentationsadaptrar. Fortsatt funktionsgruppering ska flytta deras konsumenter, prov och dokumentankare tillsammans. Se [testguiden](../../test/README.md) för skillnaden mellan samlade beteendeprov och komponentnära testfiler.
 
 Spelarsessioner från den pensionerade BO-överlämningen (`bo:`) godtas inte längre; de kräver en ny inloggning. Aktuella konto-, lokala och partnerinloggningar behåller sina behörighetskontroller. [administrator-session.mjs](administrator-session.mjs) läser den aktuella administratörens signerade session för gemensam utloggning; den skapar inga spelarsessioner. Partnerportalens aktiva `lab_sessions` är en separat konsument och påverkas inte av denna avveckling.
 

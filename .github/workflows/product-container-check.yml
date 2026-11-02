@@ -58,6 +58,19 @@ jobs:
             assert.equal(fs.existsSync("/app/media"),false,"local media bytes and registries must not enter the game image");
             assert.equal(fs.existsSync("/app/lab/data"),false,"legacy Studio bootstrap data must not enter the game image");
             assert.equal(fs.existsSync("/app/services/game/node_modules/@electric-sql/pglite"),false,"test-only PGlite (devDependency) must not enter the game image");
+            const testFiles=[];
+            function inspect(directory){
+              for(const entry of fs.readdirSync(directory,{withFileTypes:true})){
+                if(entry.name==="node_modules")continue;
+                const path=directory+"/"+entry.name;
+                if(entry.isDirectory()){
+                  if(["test","tests","__tests__","fixtures"].includes(entry.name))testFiles.push(path);
+                  else inspect(path);
+                }else if(entry.isFile()&&/\.(test|spec)\.[^.]+$/.test(entry.name))testFiles.push(path);
+              }
+            }
+            inspect("/app");
+            assert.deepEqual(testFiles,[],"application test files and fixtures must not enter the game image");
           '
           # Read-only preflight with fixture-only values: no database, disk or Lab build is read.
           docker run --rm --network none \

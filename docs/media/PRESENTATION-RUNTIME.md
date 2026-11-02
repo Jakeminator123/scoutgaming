@@ -16,6 +16,29 @@ Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/con
 
 Presentationen påverkar aldrig kort, regler eller saldo. Ett klipp som saknas, inte laddar eller avbryts ger en synlig reserv (2D-kort, stillbild eller fast feltext), aldrig en annan dealers klipp eller en gissad ersättning. Ett valt klipp räknas inte som spelat förrän spelaren har kvitterat start, visad bildruta och slut.
 
+## Mediaroller och versioner
+
+Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklipp bestämmer inte vilket klipp, bord eller vilken bakgrund spelet spelar upp.
+
+| Yta | Konsument och bindning |
+| --- | --- |
+| Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) och [intro](../../apps/web/components/intro/curtain-intro.tsx) använder uttryckligt valda marknadsföringstillgångar. Astrids kvarvarande film/poster hör till det separata avvecklingsarbetet; de är inte en spelprofil. |
+| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer stillbild och kort profilfilm. Alias som `dragan`/`dragge` och PAOW-varianternas gemensamma artwork ändrar inte det publicerade rummets dealer-ID. |
+| Admin: porträtt | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar dekorativt porträtt eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
+| Admin: scen och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
+| Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder rummets frysta filmprofil/paket, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
+| Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Paketet fryser den publicerade kombinationen. |
+
+Håll dessa versionsbegrepp åtskilda: **dealer-ID** identifierar dealern; **profil-ID och profilens formatversion** beskriver filmkalibreringens kontrakt; **medie-ID och hash** identifierar en tagning; **projekt-, paket- och spelkonfigurationsrevision** binder en sparad eller publicerad kombination. Dragan och PAOW har till exempel olika profiler men båda använder profilformat version 1. Personnamn eller suffixet `paow-v2` är ingen allmän kapabilitetsversion.
+
+Kompositionsförmåga beskrivs av [kompositionskontraktet](../../packages/presentation/contracts/dealer-compositing.mjs), exempelvis alfa eller grönnyckling, och av separata lager. En historisk beskrivning som fullbildsfilm eller frilagd dealer är inte en ny personversion och återinför inte pensionerade dealers. Nya godkända porträtt eller spelklipp kräver ett uttryckligt materialval; det ena ersätter inte det andra automatiskt.
+
+## Kort, marker och placering
+
+I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
+
+[Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
+
 ## Medieidentitet
 
 Varje klipp är en medieport i `croupier_studio.media_records`, validerad av `validateStudioMedia` (`packages/studio-registry/server/storage-contract.mjs`):
@@ -189,6 +212,8 @@ Ordningen bakifrån är **bakgrund → frilagd dealer → bord → spelets kort,
 Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara när det är bundet till exakt filmhash, profil och aktuell spelplan; ändrad bindning återgår till stilla serverkort. Byte av bord, bakgrund eller dealer är spärrat under en pågående runda. Spelarens val begränsas av paketet; ingen URL från query eller localStorage hämtas.
 
 ### Klipp, vila och tal
+
+Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Frysta paket behåller sina egna policyer och exakta medieposter. Astrids proaktiva talinitiativ och dess klientobservationer är pensionerade; gamla genererings-/kvittensanrop svarar `410 probe_retired` före modell- eller röstjobb. Generisk chatt, kamera/transkription, evidensminne och partnerhändelser har egna levande konsumenter och omfattas inte av den avvecklingen.
 
 - **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Klipp spelas hela till faktisk slutbild. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp startar per minut, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
 - **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Rummets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta paketets övriga innehåll; andra dealers vilosekvens publiceras med bolagets paket.
