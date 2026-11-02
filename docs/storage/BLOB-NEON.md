@@ -18,15 +18,15 @@ Bolagets eget material hamnar bara i bolagets eget frysta paket, aldrig i någon
 
 Repo-JSON (`media/layout.json`, `media/blob-index.json`, importfiler) och äldre Blob-JSON är authoring- och importunderlag, aldrig runtime-reserv. Saknad eller felaktig katalog ger 503, inte en lokal fallback.
 
-## Lobby- och Admin-media under övergången
+## Lobby- och Admin-media
 
 Webbläsarens `/lobby/_assets/lobby/{images|videos}/...` och den behörighetskontrollerade `/admin/_assets/lobby/{images|videos}/...` behåller sina adresser. Validerade PNG-, JPEG-, WebP- och MP4-filer läses via det interna aliaset `/media/site/runtime/lobby/{images|videos}/...` i den scoped Neon-katalogens publika index och den befintliga privata Blob-läsaren. Admin kontrollerar behörigheten innan katalogen öppnas; dokument, JS, CSS och typsnitt använder inte denna läsväg.
 
-Den toleranta kodvägen är förberedelse, inte en genomförd mediaflytt. Endast en faktiskt frånvarande logisk registrering får använda den befintliga byggfilen. En registrering med `private` eller `source` ger 404 och `private, no-store`, även om gamla byggbytes finns kvar eller anropet är villkorat. Åtkomst och bytes avgörs från samma katalogversion. Katalogfel eller ett registrerat publikt objekt med saknade/felaktiga bytes ger 503 och `private, no-store`. Verifierade svar behåller samma CSP, `Vary: Cookie`, same-origin-policy och `private, max-age=3600`, med SHA-256-ETag, HEAD, villkorade svar och enskilda byteintervall. Blob-ETag har annan form än byggfilens gamla ETag; en gammal `If-Range` hämtar därför hela filen.
+Registrerad lobby-media har inga Git-bytes som reserv. Kvar i bygget är porträtten `marten.jpg` och `paow.jpg`; endast en faktiskt frånvarande logisk registrering får använda en kvarvarande byggfil. En registrering med `private` eller `source` ger 404 och `private, no-store`, även om gamla byggbytes finns kvar eller anropet är villkorat. Åtkomst och bytes avgörs från samma katalogversion. Katalogfel eller ett registrerat publikt objekt med saknade/felaktiga bytes ger 503 och `private, no-store`. Verifierade svar behåller samma CSP, `Vary: Cookie`, same-origin-policy och `private, max-age=3600`, med SHA-256-ETag, HEAD, villkorade svar och enskilda byteintervall. Blob-ETag har annan form än byggfilens gamla ETag; en gammal `If-Range` hämtar därför hela filen.
 
 Ett matchande `If-None-Match` ska ge 304 före behandling av Range, även för ett ogiltigt intervall. Vercels steg mellan Studio-proxy och route kan ta bort standardheadern. Därför överför proxyn dess värde i `x-croupier-lobby-if-none-match` för dessa medieanrop; en klientinskickad kopia rensas alltid först. Läsaren återställer standardheadern efter sökvägsvalidering och, för Admin, efter behörighetskontroll. Den interna headern är bara en cachevalidator och ger ingen åtkomst.
 
-Framtida flytt sker i ordningen: driftsätt tolerant läsare → ladda upp och läs tillbaka exakta bytes → registrera alias och Blob-pekare med revisionskontroll i respektive miljö → verifiera de befintliga webbadresserna → ta bort motsvarande Git-bytes och allowlistposter i en separat leverans. Denna kodändring skriver inga katalogposter och tar inte bort byggfiler.
+Bygget rensar tidigare kopior under lobbyns genererade `images` och `videos` innan de kvarvarande publika filerna kopieras. Därmed kan en inkrementell byggning inte lämna kvar migrerade Git-bytes som reserv. Komponenternas medieadresser och spelarnas/Admins åtkomstvägar behålls; de registrerade filerna kommer från Neon/Blob även efter att Gitkopiorna tagits bort.
 
 ## Roulettebild under övergången
 
