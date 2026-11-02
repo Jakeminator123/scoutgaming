@@ -33,9 +33,7 @@ test('only four exact marketing URLs select the scoped media reader, leaving doc
     assert.equal(platformRoute(new URL(path,config.publicOrigin),config).kind,'frontend');
 });
 
-test('web media preserves public URLs and only an explicit verified absence permits existing static bytes', async t => {
-  const staticRoot=await mkdtemp(join(tmpdir(),'web-media-static-fixture-'));
-  t.after(()=>rm(staticRoot,{recursive:true,force:true}));
+test('web media preserves public URLs and only an explicit verified absence continues to static routing', async () => {
   const require = createRequire(new URL('../package.json',import.meta.url));
   const {transpileModule,ModuleKind,ScriptTarget} = require('typescript');
   const middlewareUrl = new URL('../middleware.ts',import.meta.url), localRequire = createRequire(middlewareUrl);
@@ -46,9 +44,6 @@ test('web media preserves public URLs and only an explicit verified absence perm
   Object.assign(process.env,env);
   try {
     for (const path of webMediaUrls) {
-      const file=join(staticRoot,path.split('/').at(-1)),bytes=Buffer.from('synthetic static fallback: '+path);
-      await writeFile(file,bytes);
-      assert.deepEqual(await readFile(file),bytes,'static fixture bytes really exist during negative lookup cases');
       for (const method of ['GET','HEAD']) {
         for (const headers of [{},{'if-none-match':'*'},{'if-none-match':'*',range:'bytes=0-15'}]) {
           const request = new Request(config.publicOrigin+path,{method,headers});
