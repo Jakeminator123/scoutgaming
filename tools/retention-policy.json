@@ -1,4 +1,13 @@
 {
   "projectHistory": { "maxEntries": 100, "maxBytes": 67108864, "keepNewest": 2 },
-  "observations": { "maxEntries": 20, "maxBytes": 134217728, "keepNewest": 2 }
+  "observations": { "maxEntries": 20, "maxBytes": 134217728, "keepNewest": 2 },
+  "agentArtifacts": {
+    "version": 1,
+    "cacheRoot": ".cache",
+    "legacyAdoption": "single-file-only",
+    "onlyConsumedTemporary": true,
+    "requireDone": true,
+    "protectedNames": ["backup", "backups", "arkiv", ".git"],
+    "secretPrefixes": [".env"]
+  }
 }
