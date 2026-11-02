@@ -34,6 +34,8 @@ Spelingången är `/play/blackjack` (eller `/game?game=blackjack`) med bolag, ru
 
 **Delat bord:** `POST /api/shared-room/<roomId>/command` använder det delade rummets kommando- och kvittokontrakt, med bland annat `join`, `bet`, `ready`, `act`, `insurance`, `next` och `wait`. Auktoritativa ögonblicksbilder kommer genom rumskanalen. Detta är inte nativeprotokollets `start`/`collect`. [shared-room-command-contract.mjs](../../../services/game/shared-room-command-contract.mjs) är kontraktskällan.
 
+Ett aktivt medlemskap kan finnas kvar utan insatsplats efter att någon tagit över en obetad ruta. Klientens `players` innehåller aktiva platsägare och den egna aktiva spelaren, högst åtta poster för sju ägare plus platslös själv. Egna `ready`, `leaving` och `online` följer med även utan plats. Serverns fullständiga medlemslista och frånvarohantering påverkas inte av denna projektion.
+
 **Kvarvarande nativeadapter:** `POST /api/table` har `state`, `start`, `act`, `insurance` och `collect`. Skrivkommandon kräver aktuell `version` och `requestId`. Exakt återförsök av senaste kommando ger det sparade svaret; samma `requestId` med annan indata avvisas. Det är ingen obegränsad historisk idempotens. Sko, saldo och bokföring skrivs atomärt, och presentationshändelser kan inte skapa nya drag efter commit.
 
 `withSharedRoomEntry` väljer exakt en klient utifrån serverns flagga och sparade rum. Att båda adaptrarna finns betyder inte att två motorer samtidigt avgör samma delade runda.

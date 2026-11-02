@@ -782,9 +782,15 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     }
     const view = publicView(r.game), members = await store.read.members(roomId), t = now();
     const players = [];
-    for (const m of members) if (m.active) players.push({ id: m.actorId, seats: owned(r, m.actorId),
-      ready: r.ready.includes(m.actorId), leaving: r.leaving.includes(m.actorId),
-      online: t - ((await store.read.presence(roomId, m.actorId)) ?? -Infinity) < onlineMs });
+    for (const m of members) if (m.active) {
+      const seats = owned(r, m.actorId);
+      // Empty-box takeovers retain membership. Clients need the seven owners
+      // and their own ready/leaving state, not every seatless member's presence.
+      if (client === true && seats.length === 0 && m.actorId !== actorId) continue;
+      players.push({ id: m.actorId, seats,
+        ready: r.ready.includes(m.actorId), leaving: r.leaving.includes(m.actorId),
+        online: t - ((await store.read.presence(roomId, m.actorId)) ?? -Infinity) < onlineMs });
+    }
     const m = actorId && members.find(x => x.actorId === actorId);
     const me = actorId ? { id: actorId, seats: owned(r, actorId), memberGen: m?.memberGen ?? 0, active: Boolean(m?.active),
       ...await store.read.funds(actorId), pausedUntil: await store.read.pausedUntil(actorId),

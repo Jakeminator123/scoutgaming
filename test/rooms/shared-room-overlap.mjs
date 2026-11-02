@@ -5,6 +5,9 @@ import { createServer } from 'node:http';
 import { setTimeout as delay, setImmediate as turn } from 'node:timers/promises';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
 import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
+import { createPostgresTableRuntime } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';
+import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { installGracefulShutdown } from '../../services/game/graceful-shutdown.mjs';
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
 import { DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
@@ -33,19 +36,25 @@ async function within(ms, check, message) {
   assert.fail(`${message} (not within ${ms} ms)`);
 }
 
-function instance(pool, name) {
+function instance(pool, name, repository = { sharedTransaction: work => work() }) {
   const clock = { time: T0, now() { return this.time; } }, errors = [], gate = { locked: null };
   let channel;
   const service = createSharedRoomService({ pool, walletMode: 'demo', origin, engineOrigin,
     scope: { environment: 'test', workspaceId: 'overlap' }, auth: {}, commandAuth: {},
-    // The service owns the outer commit; the table store opens its own transaction inside.
-    repository: { sharedTransaction: work => work() },
+    repository,
     clock, onError: error => errors.push(error), lockTimeoutMs: 4000, statementTimeoutMs: 8000 }, {
     createAccess: () => ({
       async authorize(req) { return binding(req.headers.get('x-actor')); },
       async revalidate(value) { return value; },
       async revalidateLocked(value, { signal }) { await gate.locked?.(value, signal); },
     }),
+    createRuntime: options => {
+      const runtime = createPostgresTableRuntime(options), command = runtime.coordinator.command;
+      runtime.coordinator.command = async (...args) => {
+        const result = await command(...args); gate.project?.(result.snapshot); return result;
+      };
+      return runtime;
+    },
     createUpgrade: value => { channel = value.channel; return { handleUpgrade: () => false, close: () => value.channel.close() }; },
   });
   let n = 0;
@@ -56,6 +65,67 @@ function instance(pool, name) {
     } };
 }
 const last = socket => socket.frames.at(-1);
+
+test('HTTP takeover commits beyond seven members; bounded viewer snapshots survive WS restart and projection failure rolls back', async t => {
+  const pool = await createPglitePool(), store = createPostgresTableStore({ pool, walletMode: 'demo' });
+  const repository = createStudioRepository({ pool, scope: { environment: 'test', workspaceId: 'overlap' } });
+  let current;
+  t.after(async () => { await current?.service.close(); await pool.end(); });
+  const actors = Array.from({ length: 13 }, (_, i) => `player-${i}`);
+  for (const actor of [...actors, 'observer']) await pool.query(
+    'INSERT INTO croupier_game.players(id,name,balance,created_at) VALUES($1,$2,$3,$4)',
+    [actor, 'Synthetic membership test', 1000, '2026-11-03T00:00:00.000Z']);
+  await store.config.publish(roomId, 'v1', structuredClone(DEFAULT_CONFIG));
+  current = instance(pool, 'members', repository); await current.service.start();
+  let n = 0;
+  const post = async (actor, op, fields = {}, status = 200) => {
+    const handle = createSharedRoomCommand({ service: current.service, origin, engineOrigin });
+    const response = await handle(new Request(`${engineOrigin}/api/shared-room/${roomId}/command`, {
+      method: 'POST', headers: { origin, host: new URL(engineOrigin).host, 'content-type': 'application/json', 'x-actor': actor },
+      body: JSON.stringify({ op, commandId: `members-${++n}`, ...fields }),
+    }));
+    assert.equal(response.status, status); return response.json();
+  };
+  let snapshot;
+  for (const actor of actors.slice(0, 12)) {
+    ({ snapshot } = await post(actor, 'join', { seats: [0], seatGens: { 0: snapshot?.seatGen[0] ?? 0 }, memberGen: 0 }));
+    assert.deepEqual(snapshot.players.map(p => p.id), [actor]);
+  }
+  assert.equal((await store.read.members(roomId)).filter(m => m.active).length, 12, 'each public join committed its membership');
+  for (let seat = 1; seat < 7; seat++)
+    ({ snapshot } = await post(actors[seat], 'join', { seats: [seat], seatGens: { [seat]: snapshot.seatGen[seat] }, memberGen: 1 }));
+  const response = await post(actors[0], 'refill');
+  assert.equal(response.snapshot.players.length, 8);
+  assert.equal(response.snapshot.me.active, true);
+  assert.deepEqual(response.snapshot.me.seats, []);
+  const viewer = await current.attach(actors[0]), observer = await current.attach('observer');
+  await within(LIMIT_MS, () => viewer.frames.length && observer.frames.length, 'bounded member and observer snapshots');
+  assert.equal(last(viewer).snapshot.players.length, 8);
+  assert.equal(last(observer).snapshot.players.length, 7);
+  assert.equal(last(observer).snapshot.me.active, false);
+  await current.service.close();
+  assert.deepEqual(viewer.closed, [{ code: 1012, reason: 'shared_room_restart' }]);
+  current = instance(pool, 'restarted-members', repository); await current.service.start();
+  const reconnected = await current.attach(actors[0]);
+  await within(LIMIT_MS, () => reconnected.frames.length, 'seatless membership after restart');
+  assert.equal(last(reconnected).snapshot.players.length, 8);
+  assert.equal(last(reconnected).snapshot.me.memberGen, response.snapshot.me.memberGen);
+  const reclaimed = await post(actors[0], 'bet', { windowId: snapshot.windowId, seat: 0, field: 'main', chip: 5 });
+  assert.deepEqual(reclaimed.snapshot.me.seats, [0]);
+  assert.equal(reclaimed.snapshot.players.length, 7);
+  assert.equal(reclaimed.snapshot.me.memberGen, response.snapshot.me.memberGen);
+  await within(LIMIT_MS, () => last(reconnected).snapshot.me.seats.includes(0), 'reclaim reaches the reconnected socket');
+  reconnected.close(1000, 'test');
+
+  const durable = async () => ({ room: await store.read.room(roomId), members: await store.read.members(roomId),
+    funds: await store.read.funds(actors[12]), receipts: (await pool.query(
+      'SELECT command_id FROM croupier_game.shared_table_receipts WHERE room_id=$1 ORDER BY command_id', [roomId])).rows });
+  const before = await durable();
+  current.gate.project = s => { s.players = Array.from({ length: 9 }, () => s.players[0]); };
+  await post(actors[12], 'join', { seats: [1], seatGens: { 1: reclaimed.snapshot.seatGen[1] }, memberGen: 0 }, 503);
+  assert.deepEqual(await durable(), before, 'invalid public projection rolls back ownership, membership and receipt in the outer transaction');
+  assert.deepEqual(current.errors, []);
+});
 
 test('F11 SQL decodes the stored audit envelope and includes zero-return settlements in the selected scope', async t => {
   const pool=await createPglitePool();t.after(()=>pool.end());
