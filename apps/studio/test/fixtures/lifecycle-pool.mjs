@@ -41,6 +41,7 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         return result([...latest.values()].sort((a,b)=>a.operator_id.localeCompare(b.operator_id)));
       }
       if (marker === 'current-package') return result(packages().sort((a, b) => b.package_revision - a.package_revision).slice(0, 1));
+      if (marker === 'material-round-state') return result([]);
       if (marker === 'package-by-revision') return result(packages().filter(row=>row.package_revision===values[3]));
       if (marker === 'room-config-administration') return result(working.documents.has(documentKey(values)) ? [working.documents.get(documentKey(values))] : []);
       if (marker === 'room-config-current') {

@@ -15,6 +15,8 @@ import {resolveNativeRoomGameMaterial} from '../../packages/presentation/server/
 import {createActiveRoomPresentationContext} from '../../services/game/shared-room-presentation-context.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
+import {changeMaterialTrash} from '../../apps/studio/lib/material-trash.mjs';
+import {replacePresentationMaterial,replaceMaterialBranding} from '../../apps/studio/lib/material-replacement.mjs';
 
 const scope={environment:'room-access-test',workspaceId:'isolated'},clone=structuredClone;
 const token='a'.repeat(64),sessionId='player-'+createHash('sha256').update(token).digest('hex');
@@ -141,6 +143,25 @@ test('active room context reads its exact old package, dealer, branding and geom
   const newView=createActiveRoomPresentationContext({...current,privateMedia:()=>assert.fail('metadata must not fetch media')});
   assert.equal((await newView.selection()).branding.color,'#445566');
   assert.deepEqual(h.state,snapshot,'all active and historical reads are immutable');h.assertReleased();
+});
+
+test('material replacement keeps old locked layer bytes accessible until separate archival, without granting trash access',async()=>{
+ const h=activeHistoryFixture(),binding=await h.read(),before=await h.readLocked(binding,h.original.configVersion),history=clone(h.state.packageHistory);
+ h.state.project=changeMaterialTrash(h.state.project,{id:h.assets[0].id,archived:true,replacementId:h.assets[1].id});
+ h.native.presentation=replacePresentationMaterial(h.native.presentation,h.assets[0],h.assets[1]);
+ h.state.pack.branding=capturePackagePresentation(replaceMaterialBranding(h.state.pack.branding,h.assets[0],h.assets[1]),h.native.presentation,{allowExtended:true});h.rebind();
+ const after=await h.readLocked(binding,h.original.configVersion);
+ assert.deepEqual(after.config,before.config);assert.deepEqual(h.state.packageHistory,history);
+ const served=[],view=createActiveRoomPresentationContext({...after,privateMedia:async record=>{
+  served.push(record);return new Response('original bytes',{headers:{etag:'"sha256-'+record.sha256+'"'}});
+ }});
+ const selected=await view.selection();assert.equal(selected.composition.background.default,h.assets[0].id);
+ const response=await view.layerResponse(new Request('https://engine.invalid/api/presentation/room-layers/north/room-a/1/'+h.assets[0].id));
+ assert.equal(response.status,200);assert.equal(await response.text(),'original bytes');assert.equal(served[0].pathname,h.assets[0].pathname);assert.equal(served[0].sha256,h.assets[0].sha256);
+ const current=await h.readLocked(binding,null),currentView=createActiveRoomPresentationContext({...current,privateMedia:()=>assert.fail('metadata only')});
+ assert.equal((await currentView.selection()).composition.background.default,h.assets[1].id);
+ h.state.project=changeMaterialTrash(h.state.project,{id:h.assets[0].id,archived:true});
+ await assert.rejects(h.readLocked(binding,h.original.configVersion),denied,'ordinary archived-material denial is unchanged');h.assertReleased();
 });
 
 test('pre-023 frozen source uses current package room authority without changing retained configuration or history',async()=>{
