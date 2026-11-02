@@ -25,11 +25,11 @@ function adminEndpoint(method, action) {
 
 export const STUDIO_ADMIN_ENDPOINTS = Object.freeze([
   ...['overview', 'config',
-    'apikeys', 'users', 'players', 'transactions','emails','shoes', 'room-game-config', 'room-release', 'shared-table-proof', 'presentation-room', 'resource-lifecycle', 'moving-drift'].map(action => adminEndpoint('GET', action)),
+    'apikeys', 'users', 'players', 'transactions','emails','shoes', 'room-game-config', 'room-release', 'shared-table-proof', 'standard-appearance', 'presentation-room', 'resource-lifecycle', 'moving-drift'].map(action => adminEndpoint('GET', action)),
   ...['tier', 'game-lane', 'game-lanes/create', 'game-lanes/remove', 'players/create', 'players/status', 'players/password',
     'users/invite', 'users/resend', 'users/role', 'users/remove', 'apikeys/create',
     'apikeys/revoke', 'apikeys/rotate', 'apikeys/launch', 'apikeys/credit',
-    'operator-package', 'room-game-config', 'presentation-room', 'operator-create', 'operator-role', 'operator-membership', 'operator-lifecycle', 'room-lifecycle', 'room-state', 'material-trash-check', 'material-trash', 'material-replace-check', 'material-replace', 'resource-delete-check', 'resource-delete', 'moving-drift']
+    'operator-package', 'room-game-config', 'standard-appearance', 'presentation-room', 'operator-create', 'operator-role', 'operator-membership', 'operator-lifecycle', 'room-lifecycle', 'room-state', 'material-trash-check', 'material-trash', 'material-replace-check', 'material-replace', 'resource-delete-check', 'resource-delete', 'moving-drift']
     .map(action => adminEndpoint('POST', action)),
 ]);
 
@@ -57,6 +57,13 @@ export function studioAdminEndpoint(method, pathname) {
 export function studioAuthEndpoint(method, pathname) {
   return typeof method === 'string' && typeof pathname === 'string'
     ? authEndpoints.get(`${method} ${pathname}`) ?? null : null;
+}
+
+export function isStandardAppearanceReadQuery(method,url) {
+  const keys=[...url.searchParams.keys()].sort();
+  return method==='GET'&&['/studio/api/admin/standard-appearance','/api/admin/standard-appearance'].includes(url.pathname)
+    &&keys.join(',')==='operatorId,roomId'
+    &&keys.every(key=>/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(url.searchParams.get(key)??''));
 }
 
 

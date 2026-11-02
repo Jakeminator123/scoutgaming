@@ -1,4 +1,5 @@
 import { normalizeDealerSpeechProfile } from './dealer-speech-profile.mjs';
+import { validateStandardAppearance } from './standard-appearance.mjs';
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
 import { validateLayerAsset, validateLayerAssetDeletion } from './layer-asset-contract.mjs';
 import { isDealerId, isActiveDealerId, MAX_DEALERS } from './dealer-identity.mjs';
@@ -396,7 +397,11 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const label = (value, at, max = LABEL_MAX) => { if (typeof value !== 'string' || !value.trim() || value.length > max) error(at, `ska vara text med 1–${max} tecken`); };
   const array = (value, at, min, max) => { if (!Array.isArray(value) || value.length < min || value.length > max) { error(at, `ska ha ${min}–${max} poster`); return false; } return true; };
   const duplicate = (set, value, at) => { if (set.has(value)) error(at, `dubblerat ID ${value}`); set.add(value); };
-  if (!keys(project, ['schemaVersion', 'revision', 'gameId', 'dealers', 'events', 'triggers', 'lines', 'assets'], 'project', ['idlePolicy', 'dealerIdlePolicies', 'mediaPolicy', 'probePolicy', 'legacyClipPolicy', 'lanes', 'clipLabels', 'layerAssets', 'dealerTrash', 'layerAssetTrash', 'layerAssetDeletions', 'dealerSets'])) throw new StudioValidationError(errors);
+  if (!keys(project, ['schemaVersion', 'revision', 'gameId', 'dealers', 'events', 'triggers', 'lines', 'assets'], 'project', ['standardAppearance', 'idlePolicy', 'dealerIdlePolicies', 'mediaPolicy', 'probePolicy', 'legacyClipPolicy', 'lanes', 'clipLabels', 'layerAssets', 'dealerTrash', 'layerAssetTrash', 'layerAssetDeletions', 'dealerSets'])) throw new StudioValidationError(errors);
+  if(Object.hasOwn(project,'standardAppearance')) {
+    try { validateStandardAppearance(project.standardAppearance); }
+    catch(cause) { error('standardAppearance',cause.message); }
+  }
   if (Object.hasOwn(project, 'legacyClipPolicy')) {
     try { validateRetiredClipPolicy(project.legacyClipPolicy); }
     catch (cause) { error('legacyClipPolicy', cause.message); }

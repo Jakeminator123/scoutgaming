@@ -55,6 +55,7 @@ export async function copyOpenClawRuntime(root) {
     'packages/presentation/contracts/layer-asset-contract.mjs',
     'packages/presentation/contracts/native-room-game-budget.mjs',
     'packages/presentation/contracts/room-game-config.mjs',
+    'packages/presentation/contracts/standard-appearance.mjs',
     'packages/presentation/contracts/retained-presentation.mjs',
     'packages/operators/contracts/operator-lifecycle-key.mjs',
     'packages/presentation/contracts/policies/probe-policy.seed.json',

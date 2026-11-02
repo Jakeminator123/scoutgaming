@@ -82,7 +82,7 @@ Kvittot bevisar containertider och bindning till exakt de bytes som mättes, int
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v35). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v37). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -112,6 +112,30 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 34 | `filmedProfiles: 'frozen-studio-profile-v1'` (v33 + dealerns egna landningar `dealers[].filmedProfile`, frysta i paketets dealerrad och i rummets material som `film` schemaVersion 2; kodprofilerna dragan/paow är frö och fallback) |
 | 35 | `filmedTakeSources: 'registered-take-source-v1'` (v34 + explicit `sourceTakeKey` på kopierade tagningar med påhängd återgång; skrivning spärras tills Render kan läsa formatet) |
 | 36 | `layerAssetDeletion: 'project-tombstones-v1'` (v35 + serverägda `project.layerAssetDeletions`; första pending-skrivningen kräver verifierad v36-läsare på Render) |
+| 37 | `standardAppearance: 'published-reference-v1'` (en serverägd `project.standardAppearance`-referens till en publicerad native-v2-konfiguration) |
+
+Standardutseendet lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
+och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition
+kopieras dit. `GET /studio/api/admin/standard-appearance?operatorId=…&roomId=…`
+kontrollerar källan och lämnar `reference`, `expectedRevision`, `previewToken` och
+`writeReady`. `POST` med de tre första fälten kontrollerar samma underlag igen under
+scope- och bolagslåset; vanlig projekt-PUT får inte ändra referensen.
+
+Ordning: deploya den toleranta läsaren till Render, verifiera v37, välj den
+publicerade Jakob-/Paow-standarden och skapa sedan nya spel. Admin visar vänteläge
+om readiness saknas. Källans nuvarande rumshuvud måste fortfarande binda samma
+konfiguration. Källans sparade lane ska motsvara den frysta definitionen och dess
+effektiva dealer/bord/bakgrund ska vara förvalen. Pensionerade media, arkiv,
+versionskonflikt eller bolagsval som skulle ersätta standarden blockerar skapandet.
+Om bolaget redan har publicerade spelinställningar måste hela den sammanslagna
+presentationen vara oförändrad. Annars stoppas skapandet före skrivning, även
+om bara en annan lane läggs till: publiceringen hashar hela presentationen och
+skulle annars rotera befintliga rumshuvuden. Kontrollen görs både i preflight
+och under skrivlåset; ett byte av befintliga spel är ett separat uppdrag.
+Äldre källpaket med `rooms:null` får rumsauktoritet från dagens bolagspaket, som
+den ordinarie startvägen. Nya spel återanvänder fryst material; befintliga rum,
+historiska konfigurationer och aktiva pins skrivs inte om. Byte av alla konsumenter
+och fallback vid faktisk radering är separata, ännu inte implementerade steg.
 
 ## Fryst paket och presentationskuvert
 

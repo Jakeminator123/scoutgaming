@@ -1,6 +1,8 @@
 import * as savedGameDocumentContract from '../../../../packages/studio-registry/server/document-contract.mjs';
 
 import { operatorAuditContext } from '../operator-audit-context.mjs';
+import {readStandardAppearance} from '../standard-appearance.mjs';
+import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import { createHash } from 'node:crypto';
 import { isPresentationRoomReadQuery } from '../studio-admin-contract.mjs';
 import { normalizeProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
@@ -10,7 +12,7 @@ import { mergeFrozenDealerPlayback } from '../../../../packages/presentation/con
 import { gameLaneConfiguration } from '../../../../packages/presentation/contracts/game-lanes.mjs';
 import {isGameLaneId} from '../../../../packages/presentation/contracts/game-lane-id.mjs';
 import { createOperatorStore } from '../../../../packages/operators/server/operator-store.mjs';
-import { readPackagePresentation, withPackagePresentation } from '../../../../packages/presentation/server/presentation-package.mjs';
+import { readPackagePresentation, withPackagePresentation, publicPackageBranding } from '../../../../packages/presentation/server/presentation-package.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import {isPresentationRoom, roomGame, roomPlayPath} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
@@ -32,7 +34,7 @@ const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-
 const fail = (status = 422, code = 'studio_presentation_room_rejected') => { throw new StudioStorageError(code, status); };
 const conflictCodes = new Map(['presentation_shared_dealer_conflict', 'presentation_shared_layer_conflict',
   'presentation_room_binding_conflict', 'presentation_game_lane_conflict', 'presentation_legacy_package_conflict',
-  'presentation_room_environment_conflict'].map(code => ['studio_' + code, code]));
+  'presentation_room_environment_conflict','standard_appearance_unavailable','standard_appearance_existing_games'].map(code => ['studio_' + code, code]));
 export const PRESENTATION_ROOM_MUTATION = Object.freeze({ kind: 'administration', value: Object.freeze({
   rooms: Object.freeze([Object.freeze({ schemaVersion: 2 })]),
 }) });
@@ -69,6 +71,24 @@ function intentHash(value) {
 function sourceProject(project, id) {
   if (!project.lanes?.some(lane => lane.id === id)) fail(404, 'studio_presentation_required');
   return project;
+}
+// A company's inherited choices must not silently replace the standard in a
+// newly created room. Existing choices remain untouched; conflicts are explicit.
+function assertStandardTarget(saved,captured) {
+  if(!captured.standardAppearance||!saved.pack)return;
+  const lane=captured.presentation.lanes[0],frozen=readPackagePresentation(saved.pack);
+  const branding=resolveRoomBranding({lane:frozen?.lanes[0]?.id,...publicPackageBranding(saved.pack.branding)},null,lane.id);
+  if(['dealer','table','background'].some(key=>(branding[key]??lane.layers[key].default)!==lane.layers[key].default)
+    ||branding.color||saved.pack.branding?.tableColor)fail(409,'studio_standard_appearance_unavailable');
+}
+function assertStandardPublication(saved,captured,presentation) {
+  // Publication hashes the complete company presentation for every configured
+  // room. Adding even an unrelated lane would rotate those heads. This creation
+  // path must stop before any write; moving existing games is a separate action.
+  if(captured.standardAppearance&&Object.keys(saved.pack?.branding?.roomGameConfigVersions??{}).length
+    &&canonicalStudioJson(readPackagePresentation(saved.pack))!==canonicalStudioJson(presentation)) {
+    fail(409,'studio_standard_appearance_existing_games');
+  }
 }
 // A room's identity must not depend on a player's background preference or
 // another dealer's baked scene. This only constrains new room creation.
@@ -236,6 +256,13 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
   }
   async function capture(snapshotValue, id, game='blackjack') {
     const project = normalizeProject(snapshotValue.projectDocument.value), source = sourceProject(project, id);
+    if(game==='blackjack'&&project.standardAppearance?.presentationLaneId===id) {
+      const standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope,reference:project.standardAppearance,project})));
+      if(!videoRegistry?.verifyCapturedMedia)fail(503,'studio_media_registry_unavailable');
+      await videoRegistry.verifyCapturedMedia(standard.mediaPreconditions);
+      return {presentation:standard.presentation,mediaPreconditions:standard.mediaPreconditions,standardAppearance:standard.reference,
+        projectRevision:snapshotValue.projectDocument.revision,administrationRevision:snapshotValue.administrationDocument.revision};
+    }
     const hasDealers = selectedDealerIds(source.lanes.filter(lane => lane.id === id)).size > 0;
     if (hasDealers && (!videoRegistry?.loadCaptured || !videoRegistry?.verifyCapturedMedia)) fail(503, 'studio_media_registry_unavailable');
     const inventory = hasDealers ? await videoRegistry.loadCaptured(snapshotValue) : null;
@@ -263,11 +290,13 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
         return saved;
       }));
       if ((saved.pack?.revision ?? null) !== body.expectedPackageRevision) fail(409);
-      requireRoomEnvironment(saved.project, body.presentationLaneId);
       captured = await capture(snapshotValue, body.presentationLaneId,roomGame(body));
+      requireRoomEnvironment(captured.standardAppearance?{lanes:captured.presentation.lanes,layerAssets:captured.presentation.assets}:saved.project,body.presentationLaneId);
+      assertStandardTarget(saved,captured);
       const frozen = adminFrozen(saved);
       preservePublishedRoomEnvironment(saved, body.presentationLaneId, captured.presentation, frozen);
       ({ presentation: publicationPresentation, ...company } = withCompanyMaterial(saved, mergePresentation(saved.pack, captured.presentation, frozen), newRoom(body)));
+      assertStandardPublication(saved,captured,publicationPresentation);
     } else {
       if (!isPresentationRoom(existing) || intentHash(existing) !== intentHash(body) || existing.state !== 'live') fail(409);
       const saved = await repository.transaction(() => repository.withTransactionClient(client => snapshot(client, body.operatorId, snapshotValue)));
@@ -292,13 +321,16 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const saved = await repository.transaction(() => repository.withTransactionClient(client => snapshot(client, url.searchParams.get('operatorId'), snapshotValue)));
     const id = url.searchParams.get('presentationLaneId'), game=url.searchParams.get('game')??'blackjack';
     sourceProject(saved.project, id);
-    const environment = roomEnvironment(saved.project, id);
+    let environment = roomEnvironment(saved.project, id);
     let selected = null, merged = null, packageReason = null, conflictCode = null, runtime = null;
     try {
       selected = await capture(snapshotValue, id,game);
+      if(selected.standardAppearance)environment=roomEnvironment({lanes:selected.presentation.lanes,layerAssets:selected.presentation.assets},id);
+      assertStandardTarget(saved,selected);
       const frozen = adminFrozen(saved);
       merged = withCompanyMaterial(saved, mergePresentation(saved.pack, selected.presentation, frozen),
         { id: 'room-preview', name: 'preview', state: 'live', presentationLaneId: id, game }).presentation;
+      assertStandardPublication(saved,selected,merged);
       const plan = lanePlan(merged.lanes.find(lane => lane.id === id), saved.administration, merged,game);
       try { assertPublishedRoomBindings({ administration: plan.administration, operatorId: saved.operator.id, currentPackage: saved.pack, presentation: merged }); }
       catch (error) { if (error?.statusCode === 409) fail(409, 'studio_presentation_room_binding_conflict'); throw error; }
@@ -324,6 +356,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const reason = !environment.fixed ? 'presentation_room_environment_required'
       : packageReason ?? (!runtimeReady ? PRESENTATION_RUNTIME_UPDATE_REQUIRED : null);
     return { ok: true, operator: { id: saved.operator.id, slug: saved.operator.slug, name: saved.operator.name }, presentationLaneId: id,
+      ...(selected?.standardAppearance?{standardAppearance:selected.standardAppearance}:{}),
       projectRevision: saved.projectRevision, administrationRevision: saved.administrationRevision, packageRevision: saved.pack?.revision ?? null,
       ready: reason === null, reason, conflictCode: reason === 'presentation_package_conflict' ? conflictCode : null, capabilities: runtime,
       environment: conflictCode === 'presentation_shared_layer_conflict' ? null : environment,
@@ -359,7 +392,13 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       if (saved.projectRevision !== body.expectedProjectRevision || saved.administrationRevision !== body.expectedAdministrationRevision
         || (saved.pack?.revision ?? null) !== body.expectedPackageRevision
         || saved.projectRevision !== prepared.projectRevision || saved.administrationRevision !== prepared.administrationRevision) fail(409);
-      requireRoomEnvironment(saved.project, body.presentationLaneId);
+      if(prepared.standardAppearance) {
+        if(canonicalStudioJson(saved.project.standardAppearance??null)!==canonicalStudioJson(prepared.standardAppearance))fail(409);
+        const standard=await readStandardAppearance({repository,client,scope,reference:prepared.standardAppearance,project:saved.project});
+        if(canonicalStudioJson(standard.presentation)!==canonicalStudioJson(prepared.presentation))fail(409);
+      }
+      requireRoomEnvironment(prepared.standardAppearance?{lanes:prepared.presentation.lanes,layerAssets:prepared.presentation.assets}:saved.project,body.presentationLaneId);
+      assertStandardTarget(saved,prepared);
       // Bolagets öppna utseendeutkast följer med till den nya paketversionen (operator-store.mjs, plan L3 PR 3).
       if (body.gameConfig && typeof roomGameConfig?.publishNewRoom !== 'function') fail(503, 'studio_room_game_config_unavailable');
       // The same company material as negotiated; a decision in between is a conflict.
@@ -368,6 +407,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       preservePublishedRoomEnvironment(saved, body.presentationLaneId, prepared.presentation, frozen);
       await assertCapturedPresentationMedia(repository, prepared.mediaPreconditions);
       const { presentation } = withCompanyMaterial(saved, mergePresentation(saved.pack, prepared.presentation, frozen), newRoom(body));
+      assertStandardPublication(saved,prepared,presentation);
       const plan = lanePlan(prepared.presentation.lanes[0], saved.administration, presentation,roomGame(body));
       assertPublishedRoomBindings({ administration: plan.administration, operatorId: saved.operator.id, currentPackage: saved.pack, presentation });
       const room = { schemaVersion: 2, id: roomId, name: body.name, operatorId: body.operatorId,

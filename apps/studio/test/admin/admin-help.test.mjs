@@ -45,10 +45,10 @@ test('Hjälp lists every menu page with its description and links to the user gu
 });
 
 test('company bookmarks keep working and Hjälp describes the current company tabs',()=>{
-  assert.equal(navigation.adminTabId('company',null),'spelbord');
-  assert.equal(navigation.adminTabId('company','okand'),'spelbord');
-  assert.equal(navigation.adminTabId('company','constructor'),'spelbord','an inherited key is no alias');
-  for(const [old,tab] of [['spelare','spelbord'],['integration','spelbord'],['journal','installningar'],['tilldelning','tilldelning'],['team','team']])
+  assert.equal(navigation.adminTabId('company',null),'utseende');
+  assert.equal(navigation.adminTabId('company','okand'),'utseende');
+  assert.equal(navigation.adminTabId('company','constructor'),'utseende','an inherited key is no alias');
+  for(const [old,tab] of [['spelare','spelbord'],['integration','spelbord'],['journal','installningar'],['tilldelning','installningar'],['team','team']])
     assert.equal(navigation.adminTabId('company',old),tab,old);
   // Aliases are per page: System keeps its own Spelarkonton and Integration tabs.
   assert.equal(navigation.adminTabId('system','spelare'),'spelare');assert.equal(navigation.adminTabId('system','integration'),'integration');

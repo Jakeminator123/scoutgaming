@@ -45,6 +45,7 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
   const scopeKey = canonicalStudioJson(scope);
   const lifecycleAuthority = Symbol('dealer-lifecycle');
   const layerDeletionAuthority = Symbol('layer-deletion');
+  const standardAppearanceAuthority = Symbol('standard-appearance');
   const layerQuery=(sql,values)=>query(sql,values.slice(2));
   const contains = (value, id) => value === id || value && typeof value === 'object' && Object.values(value).some(item => contains(item,id));
   const parameters = [scope.environment, scope.workspaceId];
@@ -244,6 +245,9 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           prepared.value = administrationRooms.store(prepared.value);
         }
         if (kind === 'project') {
+          if(options.standardAppearanceAuthority!==standardAppearanceAuthority
+            &&canonicalStudioJson(previous.value.standardAppearance??null)!==canonicalStudioJson(prepared.value.standardAppearance??null))
+            fail('studio_standard_appearance_action_required');
           const before=previous.value.layerAssetDeletions??[],after=prepared.value.layerAssetDeletions??[];
           if(options.layerDeletionAuthority!==layerDeletionAuthority&&canonicalStudioJson(before)!==canonicalStudioJson(after))fail('studio_layer_asset_lifecycle_required');
           // Retired profiles stay readable, but project PUT cannot register or restore one as new.
@@ -287,6 +291,11 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
     // Server-only lifecycle entry point. HTTP project PUT cannot mint this authority.
     saveDealerLifecycle(value, {expectedRevision,actor} = {}) {
       return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority});
+    },
+    async saveStandardAppearance(reference,{expectedRevision,actor}={}) {
+      const previous=await api.readDocument('project');
+      if(!previous||previous.revision!==expectedRevision)fail('studio_conflict');
+      return api.saveDocument('project',{value:{...previous.value,standardAppearance:reference},expectedRevision,actor,standardAppearanceAuthority});
     },
     saveLayerAssetDeletion(value,{expectedRevision,actor}={}){
       return api.saveDocument('project',{value,expectedRevision,actor,lifecycleAuthority,layerDeletionAuthority});

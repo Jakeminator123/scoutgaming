@@ -18,7 +18,7 @@ Menyn har tre grupper: **Innehåll** (Dealers, Miljöer och material), **Bolag**
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klippkarta · Röst och tal · Landningar · Används av · Inställningar |
 | Miljöer och material | `/admin/scenes?tab=…` | Miljöer · Material (Bakgrund, Bordsgrafik, Arkiverat) |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord · Papperskorg |
-| ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Tilldelning · Team · Inställningar |
+| ett bolag | `/admin/companies/{bolag}?flik=…` | Spelets utseende · Spel · Team · Inställningar |
 | ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Utseende · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
 | System | `/admin/system?flik=…` | Drift · AI-agenter · Scoutgamings personal · Spelarkonton · Integration · Beroenden; **Intern lobby** i sidhuvudet |
 | Hjälp | `/admin/guide` | Inga; menyn, vem som får ändra vad, orden, dealerflödet och var uppgifterna kommer ifrån |
@@ -32,20 +32,23 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
 
 ## Arbetsgången
 
-1. **Nytt spelbord**: den primära knappen på Översikt (också på
-   **Alla spelbord** och bolagets flik **Spelbord**). Rutan har allt förvalt:
-   bolag, dealer, miljö, namn, bordsspråk och insatsprofil. Ändra under
-   **Avancerat**.
-2. **Skapa och publicera**: kedjan **Miljö** → **Mät klipp** → **Spelbord,
-   tilldelning och spelinställningar** körs i ett svep, och spelbordet blir öppet
-   och publicerat. Stannar ett steg visas en mening och en knapp som löser det;
-   nästa försök kör bara det som återstår.
-3. **Öppna i spelet**: spelbordet som spelaren ser det. **Öppna spelbordet**
+1. **Bolag → Spelets utseende**: välj spelet om bolaget har flera. Ändra
+   utseendet, spara och välj **Publicera**. Varje spel behåller sin egen publicering.
+2. **Standard för nya spel**: kontrollera ett publicerat Jakob- eller Paow-spel
+   och välj **Använd som standard**. Det sparar en gemensam referens. Befintliga
+   spel ändras inte. Under en uppdatering visar knappen att spelmotorn inte är klar.
+3. **Nytt spel → Skapa och publicera**: blackjack återanvänder standardens
+   publicerade utseende och godkända klipp. Välj namn, bordsspråk och insatsprofil.
+   Om standarden saknas eller inte längre kan användas måste den väljas om;
+   ingen ny miljökopia skapas automatiskt.
+   Om skapandet skulle ändra bolagets befintliga spel stoppas det. Ett sådant
+   byte måste hanteras separat; spelens konfigurationer och låsta fönster bevaras.
+4. **Öppna i spelet**: spelbordet som spelaren ser det. **Öppna spelbordet**
    leder till spelbordets sida i Admin.
 
-Rutan förväljer bara en dealer vars klipp räcker för spel. En ny dealer gör
-först de fem stegen på dealerns sida (Skapa, Lägg till klipp, Klipp per fack,
-Röst och tal, Tilldela), se [Dealers](#dealers).
+Standardvalet gäller nya blackjackspel. Roulette behåller sina egna val.
+Att byta standard flyttar inte befintliga spel. Byte av alla konsumenter och
+fallback när en källa raderas ingår inte i denna standardfunktion.
 
 ### Publicera
 
@@ -55,14 +58,14 @@ publicering.
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, utseende och spelinställningar, som ny version |
-| **Publicera** | Bolag › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
+| **Publicera** | Bolag › Inställningar › Avancerad tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
 På öppna, publicerade blackjackbord sparar du utseendet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
 ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
 pausade bord behåller utseendets egen publicering.
 
-Riktade verktyg ligger avskilt: **Publicera igen** under Tilldelning ›
+Riktade verktyg ligger avskilt: **Publicera igen** under Inställningar › Avancerad tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
 under Tillgänglighet › Felsökning uppdaterar bara PAOWs vila.
 **Publicera sparad placering** ligger under Avancerat i dealerns Klippkarta
@@ -493,15 +496,16 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
 
 ### Ett bolag
 
-Bolaget öppnas på **Spelbord**. Gamla flikadresser leder vidare:
+Bolaget öppnas på **Spelets utseende**. Välj ett spel om bolaget har flera. Gamla Tilldelning-länkar öppnar Inställningar › Avancerad tilldelning. Övriga gamla flikadresser leder vidare:
 `?flik=spelare` och `?flik=integration` till Spelbord, `?flik=journal` till
 Inställningar. Spelare och ekonomi per bolag kommer tillbaka när spelarna
 hör till ett bolag; tills dess finns de under System › Spelarkonton, och
 API-nycklarna under System › Integration.
 
-- **Spelbord**: bolagets spelbord, **Nytt spelbord**, startadress per
+- **Spelets utseende**: redigera det valda spelet, spara, publicera och välj standard för nya spel. Befintliga spel flyttas inte när standarden ändras.
+- **Spel**: bolagets spelbord, **Nytt spelbord**, startadress per
   spelbord och bolagets papperskorg.
-- **Tilldelning**: en form med en knapp. Kryssa i de miljöer bolaget får
+- **Inställningar › Avancerad tilldelning**: en form med en knapp. Kryssa i de miljöer bolaget får
   använda; dealers, bakgrunder och bordsgrafik följer med via miljöerna.
   Markeringarna ersätter urvalet, så behåll alla miljöer bolaget fortsatt
   ska ha. Under **Tilldelat bolaget** väljer du vad bolaget får ändra själv i

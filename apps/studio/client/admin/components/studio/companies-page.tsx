@@ -15,6 +15,7 @@ import {roomLimitProfiles} from '../../../../lib/rooms/room-limit-profiles.mjs';
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {AppearanceRoomStatus} from '../../../../components/partner-appearance';
 import {RegisteredStudio} from './registered-studio';
+import {StandardAppearanceChoice} from './standard-appearance';
 import {CompanyCreate} from '../../../../components/company-create';
 import {CompanyTeam} from '../../../../components/company-team';
 import type {CompanyIdentity} from '../../../../components/company-form';
@@ -34,7 +35,7 @@ type Operator=Catalog['administration']['operators'][number];type Room=Catalog['
 const stateChip=(room:Room)=><RoomStateChip room={room}/>;
 const publishedChip=(room:Room)=>room.published?<Chip tone="live">publicerat</Chip>:<Chip tone="draft">inte publicerat</Chip>;
 const operatorChip=(operator:Operator)=><Chip tone={operator.archivedAt?'off':operator.status==='active'?'live':'warn'} dot>{operator.archivedAt?'i papperskorgen':operator.status==='active'?'aktivt':'avstängt'}</Chip>;
-const companyHref=(operator:Pick<Operator,'id'>,flik='spelbord')=>`/admin/companies/${encodeURIComponent(operator.id)}?flik=${flik}`;
+const companyHref=(operator:Pick<Operator,'id'>,flik='utseende')=>`/admin/companies/${encodeURIComponent(operator.id)}?flik=${flik}`;
 const roomHref=(room:Room,flik='utseende')=>`/admin/rooms/${encodeURIComponent(room.id)}?flik=${flik}`;
 const games:Record<string,string>={blackjack:'Blackjack',roulette:'Roulette'};
 const gameLabel=(game:string|undefined)=>games[game??'']??'Spel';
@@ -151,6 +152,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
     const operator=operators.find(row=>row.id===id||row.slug===id);
     const tab=adminTabId('company',query.get('flik')),create=query.get('view')==='create';
     const own=operator?rooms.filter(room=>room.operatorId===operator.id):[];
+    const selectedGame=own.find(room=>room.id===query.get('spel'))??(own.length===1?own[0]:undefined);
     const company=teamTab?(teamIdentity?.requestedId===id?teamIdentity.operator:undefined):operator;
     return <HubPage eyebrow={<Crumbs items={[{label:'Bolag och spelbord',href:'/admin/companies'},{label:company?.name??'Bolag'}]}/>} title={company?.name??'Bolag'} chip={!teamTab&&operator?operatorChip(operator):undefined}
       intro={teamTab?'Team, roller och inbjudningar.':operator?`${operator.packageRevision===null?'Ingen publicerad tilldelning':`Tilldelning version ${operator.packageRevision}`} · ${plural(own.length,'spelbord','spelbord')}`:catalog?<span data-not-found="company">{`Bolaget ${id} finns inte i registret.`}</span>:'Läser katalogen…'}
@@ -162,7 +164,15 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
         <CompanyTeam operatorId={id} active={active&&teamTab} disabled={disabled} onIdentity={(requestedId,value)=>setTeamIdentity({requestedId,operator:value})}/>
       </div>
       {operator&&<>
-        {tab==='tilldelning'&&catalog&&<><Note tone="accent" className="mb-4">Bolaget får en uppsättning miljöer att välja bland. Dealers, bakgrunder och bordsgrafik följer med via miljöerna. Vad bolaget får ändra själv väljer du under Tilldelat bolaget.</Note><RegisteredStudio mode="package" operatorId={operator.id} catalog={catalog} onCatalogRefresh={()=>setRefresh(value=>value+1)} assignment={operator.assignment} assignmentRevision={operator.packageRevision} disabled={disabled||Boolean(error)} onChanged={onChanged}/></>}
+        {tab==='utseende'&&catalog&&<Card title="Spelets utseende" aside={<Link className={buttonVariants({variant:'primary',size:'sm'})} href={companyHref(operator,'utseende')+'&view=create'}><Plus aria-hidden="true"/>Nytt spel</Link>}>
+          <CreateRoomDialog open={create} operators={[operator]} initialOperator={operator.id} fixedOperator disabled={disabled} onChanged={changed} onClose={()=>navigate(companyHref(operator))}/>
+          {own.length>1&&<label className="mb-4 grid gap-2 text-sm font-semibold">Spel<select className={fieldClass} value={selectedGame?.id??''} onChange={event=>navigate(companyHref(operator)+'&spel='+encodeURIComponent(event.target.value))}>
+            <option value="">Välj spel</option>{own.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
+          </select></label>}
+          {selectedGame?<><RegisteredStudio key={selectedGame.id} mode="room" section="appearance" operatorId={operator.id} roomId={selectedGame.id} catalog={catalog} onCatalogRefresh={()=>setRefresh(value=>value+1)} disabled={disabled||Boolean(error)} onChanged={changed}/>
+            {selectedGame.published&&(selectedGame.game??'blackjack')==='blackjack'&&<StandardAppearanceChoice key={'standard:'+selectedGame.id+':'+operator.packageRevision} operatorId={operator.id} roomId={selectedGame.id} disabled={disabled||Boolean(error)} onChanged={changed}/>}</>
+            :<Empty chip={null} title={own.length?'Välj spelet vars utseende du vill ändra':'Inga spel ännu'} text={own.length?'Varje spel behåller sitt publicerade utseende.':'Skapa ett nytt spel med det gemensamma standardutseendet.'}/>}
+        </Card>}
         {tab==='spelbord'&&<Card title="Bolagets spelbord" aside={<Link className={buttonVariants({variant:'primary',size:'sm'})} href={companyHref(operator,'spelbord')+'&view=create'}><Plus aria-hidden="true"/>Nytt spelbord</Link>}>
           <CreateRoomDialog open={create} operators={[operator]} initialOperator={operator.id} fixedOperator disabled={disabled} onChanged={changed} onClose={()=>navigate(companyHref(operator,'spelbord'))}/>
           {own.length?<DataTable label="Bolagets spelbord" rows={own} rowKey={row=>row.id} columns={roomColumns(false)}/>:<Empty chip={null} title="Inga spelbord" text="Nytt spelbord väljer dealer, miljö och språk åt dig och publicerar allt i ett steg."/>}
@@ -170,6 +180,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
         {tab==='spelbord'&&<Card title="Startadresser" aside="Per spelbord" className="mt-4">{own.filter(room=>room.playUrl).length?<KV items={own.filter(room=>room.playUrl).map(room=>[room.name,<code key={room.id} className="break-all rounded bg-sg-surface-2 px-1.5 py-0.5 font-mono text-xs">{room.playUrl}</code>] as [string,ReactNode])}/>:<p className="m-0 text-[12.5px] text-sg-muted">Inget spelbart spelbord ännu.</p>}</Card>}
         {tab==='spelbord'&&<Card title="Papperskorg" aside={`${plural(archived.filter(room=>room.operatorId===operator.id).length,'arkiverat spelbord','arkiverade spelbord')} · återställs pausade`} className="mt-4"><RoomTrash operatorId={operator.id} disabled={disabled} onChanged={changed}/></Card>}
         {tab==='installningar'&&<div className="grid gap-4 md:grid-cols-2">
+          {catalog&&<details open={query.get('flik')==='tilldelning'||query.get('view')==='tilldelning'||undefined} className="md:col-span-2 rounded-xl border border-sg-border p-4"><summary className="cursor-pointer text-sm font-semibold">Avancerad tilldelning</summary><RegisteredStudio mode="package" operatorId={operator.id} catalog={catalog} onCatalogRefresh={()=>setRefresh(value=>value+1)} assignment={operator.assignment} assignmentRevision={operator.packageRevision} disabled={disabled||Boolean(error)} onChanged={onChanged}/></details>}
           <Card title="Bolag"><KV items={[['Namn',operator.name],['Status',operatorChip(operator)],['Tilldelning',version(operator)]]}/><Footnote>Namnet ändras inte från Admin i dag.</Footnote></Card>
           <Card title="Livscykel" aside="Stäng av, papperskorg, återställ"><ControlResourceLifecycle operatorId={operator.id} kind="operator" available disabled={disabled} onChanged={changed}/></Card>
           <Card title="Journal" aside="Bolagets händelser och utseendeutkast" className="md:col-span-2"><PartnerJournal base="/studio/api/partner" operatorSlug={operator.slug} operatorId={operator.id}/></Card>
@@ -266,6 +277,8 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
     const picks=(['dealerId','laneId','name','game'] as const).some(key=>patch[key]!==undefined);
     if(picks?pickLocked:settingsLocked)return;
     const next={...choice,...patch};
+    if(patch.game==='blackjack')Object.assign(next,quickCreateDefaults({catalog:workspace.catalog,project:workspace.project,inventory:workspace.inventory,operatorId}),{language:choice.language,limitPreset:choice.limitPreset});
+    if(next.game==='roulette')delete next.standardAppearance;
     if(patch.dealerId!==undefined)next.laneId=laneChoices({catalog:workspace.catalog,project:workspace.project,operatorId,dealerId:next.dealerId})[0]?.id??'';
     if(patch.dealerId!==undefined||patch.game!==undefined)next.name=roomName({catalog:workspace.catalog,operatorId,dealerId:next.dealerId,dealerLabel:dealerLabel(next.dealerId),game:next.game});
     setResult(null);setChoice(next);
@@ -296,19 +309,19 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
         <label className="grid gap-1.5 text-[13px] font-semibold">Namn<input className={fieldClass} value={choice.name} maxLength={100} disabled={pickLocked} onChange={event=>change({name:event.target.value})}/></label>
         <p className="m-0 self-end text-[13px] text-sg-muted">{[gameLabel(choice.game),dealerLabel(choice.dealerId)||'ingen dealer',started?'miljön från förra försöket':lanes.find(row=>row.id===choice.laneId)?.label??'ny miljö utan vald bakgrund',choice.language==='sv'?'svenska':'engelska',limitLabels[choice.limitPreset]??choice.limitPreset].join(' · ')}</p>
       </div>
-      {!choice.dealerId&&<p role="status" className="m-0 text-[13px] text-sg-warn">{QUICK_CREATE_NO_DEALER}</p>}
+      {!choice.dealerId&&<p role="status" className="m-0 text-[13px] text-sg-warn">{QUICK_CREATE_NO_DEALER} <Link href="/admin/companies">Välj standardutseende</Link></p>}
       {choice.dealerId&&!choice.laneId&&!started&&<p role="status" className="m-0 text-[13px] text-sg-muted">{newLaneText(dealerLabel(choice.dealerId))}</p>}
       {started&&!finished&&<p className="m-0 text-[13px] text-sg-muted">Miljön är klar sedan förra försöket: dealer, miljö och namn står fast{uncertain?'':'; språk och insatsprofil kan ändras'}.</p>}
       <details open={!choice.dealerId||(!choice.laneId&&!started)||undefined} className="rounded-xl border border-sg-border bg-sg-surface-2 px-3.5 py-2.5"><summary className="cursor-pointer text-[13px] font-semibold">Avancerat</summary>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           {!fixedOperator&&operators.length>1&&select('Bolag',operatorId,value=>{if(!pickLocked)setOperatorId(value);},operators.map(row=>[row.id,row.name]),pickLocked)}
           {select('Spel',choice.game,value=>change({game:value as QuickChoice['game']}),[['blackjack','Blackjack'],['roulette','Roulette · enkel nolla']],pickLocked)}
-          {select('Dealer',choice.dealerId,value=>change({dealerId:value}),[...(choice.dealerId?[]:[['','Välj dealer'] as [string,string]]),...dealers.map(row=>[row.id,row.label+(row.complete?'':' · klippen räcker inte än')] as [string,string])],pickLocked)}
-          {select('Miljö',choice.laneId,value=>change({laneId:value}),[...lanes.map(row=>[row.id,row.label] as [string,string]),['','Ny miljö för '+dealerLabel(choice.dealerId)+' (utan vald bakgrund)']],pickLocked)}
+          {choice.game==='roulette'&&select('Dealer',choice.dealerId,value=>change({dealerId:value}),[...(choice.dealerId?[]:[['','Välj dealer'] as [string,string]]),...dealers.map(row=>[row.id,row.label+(row.complete?'':' · klippen räcker inte än')] as [string,string])],pickLocked)}
+          {choice.game==='roulette'&&select('Miljö',choice.laneId,value=>change({laneId:value}),[...lanes.map(row=>[row.id,row.label] as [string,string]),['','Ny miljö för '+dealerLabel(choice.dealerId)+' (utan vald bakgrund)']],pickLocked)}
           {choice.game==='blackjack'&&select('Bordsspråk',choice.language,value=>change({language:value as QuickChoice['language']}),[['en','Engelska'],['sv','Svenska']],settingsLocked)}
           {choice.game==='blackjack'&&select('Insatsprofil',choice.limitPreset,value=>change({limitPreset:value as QuickChoice['limitPreset']}),Object.entries(limitLabels),settingsLocked)}
         </div>
-        <Footnote>En miljö som andra spelbord använder kopieras i stället för att ändras. Bakgrund och bordsgrafik följer miljöns standard.</Footnote>
+        <Footnote>{choice.game==='blackjack'?'Det publicerade standardutseendet används. Utseendet kan anpassas efter att spelet har skapats.':'Bakgrund och bordsgrafik följer miljöns standard.'}</Footnote>
       </details>
       {(busy||result)&&<ol className="m-0 grid list-none gap-1.5 p-0" aria-label="Kedjan">{QUICK_CREATE_STEPS.map(([id,label])=>{const row=steps[id];
         return <li key={id} data-step={id} className="flex flex-wrap items-center gap-2 text-[13px]">{row?stepChip[row.status]:<Chip tone="draft">väntar</Chip>}<span className="font-semibold">{label}</span>{row?.text&&<span className={row.status==='stopped'?'text-sg-warn':'text-sg-muted'}>{row.text}</span>}</li>;})}</ol>}

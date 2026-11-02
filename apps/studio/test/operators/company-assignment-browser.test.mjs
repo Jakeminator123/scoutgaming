@@ -24,8 +24,9 @@ function App(){const [id,setId]=useState('alpha'),[standalone,setStandalone]=use
   alias:{react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url))},
   plugins:[{name:'unrelated-company-editors',setup(builder){
     builder.onLoad({filter:/\.module\.css$/},()=>({contents:'export default {}',loader:'js'}));
+    builder.onResolve({filter:/\/control-resource-lifecycle$/},args=>args.importer.endsWith('companies-page.tsx')?{path:args.path,namespace:'unused'}:null);
     builder.onResolve({filter:/\/(?:company-team|company-create|partner-journal-loader\.mjs|partner-appearance-loader\.mjs|room-game-config)$|^\.\/(?:scene-preview|room-picture|room-release|permanent-delete)$/},args=>({path:args.path,namespace:'unused'}));
-    builder.onLoad({filter:/.*/,namespace:'unused'},()=>({contents:'export const CompanyTeam=()=>null,CompanyCreate=()=>null,PartnerJournal=()=>null,PartnerAppearanceLoader=()=>null,RoomGameConfig=()=>null,ScenePreview=()=>null,RoomPicture=()=>null,RoomRelease=()=>null,TrashPermanentDelete=()=>null;'}));
+    builder.onLoad({filter:/.*/,namespace:'unused'},()=>({contents:'export const CompanyTeam=()=>null,CompanyCreate=()=>null,PartnerJournal=()=>null,PartnerAppearanceLoader=()=>null,RoomGameConfig=()=>null,ScenePreview=()=>null,RoomPicture=()=>null,RoomRelease=()=>null,TrashPermanentDelete=()=>null,ControlResourceLifecycle=()=>null;'}));
   }}]}).then(result=>result.outputFiles[0].text);
 
 async function withPage(run,prepare=()=>{}){
@@ -66,11 +67,19 @@ async function withPage(run,prepare=()=>{}){
       return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><div id="root"></div><script src="/fixture.js"></script>'});
     });
     const page=await context.newPage();page.setDefaultTimeout(8000);page.on('pageerror',error=>failures.push(error));
-    await page.goto(origin+'/admin/companies/alpha?flik=tilldelning');
+    await page.goto(origin+'/admin/companies/alpha?flik=installningar');
     try{await run(page,state);}finally{await context.close();assert.deepEqual(failures,[]);}
   }finally{await browser.close();}
 }
-const ready=async page=>{await update(page).waitFor();await page.waitForFunction(()=>!document.querySelector('fieldset[disabled]'));};
+const ready=async page=>{
+  await page.locator('#room-publication').waitFor({state:'attached'});
+  const summary=page.getByText('Avancerad tilldelning',{exact:true});
+  if(await summary.count()&&!await summary.evaluate(node=>node.parentElement.open))await summary.click();
+  await update(page).waitFor();await page.waitForFunction(()=>!document.querySelector('fieldset[disabled]'));
+};
+// The receipt is shown before lifecycle readback starts the parent's catalog
+// refresh. Only this heading revision proves that the fresh props reached it.
+const readback=async(page,revision)=>{await page.waitForFunction(revision=>document.body.textContent.includes('Tilldelning version '+revision),revision);await ready(page);};
 const update=page=>page.locator('#room-publication').getByRole('button',{name:'Uppdatera',exact:true});
 const publish=page=>page.getByRole('button',{name:'Publicera',exact:true});
 const scene=page=>page.locator('input[name="lanes"][value="scene-2"]');
@@ -89,9 +98,9 @@ test('company assignment owns one catalog read, refreshes live props, preserves 
 
 test('one catalog refresh follows publishing and its lifecycle readback, with the next CAS revision usable',{skip:!browserModule},()=>withPage(async(page,state)=>{
   await ready(page);await scene(page).check();await publish(page).click();
-  await page.getByText('Senast publicerat · version 2',{exact:true}).waitFor();await ready(page);
+  await page.getByText('Senast publicerat · version 2',{exact:true}).waitFor();await readback(page,2);
   assert.equal(state.reads,2);assert.equal(state.writes.length,1);assert.equal(await page.evaluate(()=>window.__changes),1);
-  await scene(page).uncheck();await publish(page).click();await page.getByText('Senast publicerat · version 3',{exact:true}).waitFor();await ready(page);
+  await scene(page).uncheck();await publish(page).click();await page.getByText('Senast publicerat · version 3',{exact:true}).waitFor();await readback(page,3);
   assert.equal(state.reads,3);assert.equal(state.writes[1].expectedPackageRevision,2);
 }));
 
@@ -105,13 +114,24 @@ test('failed publication readback still refreshes catalog and blocks stale write
   assert.equal(state.writes[1].expectedPackageRevision,2);
 }));
 
-test('combined edits commit one revision and refresh once',{skip:!browserModule},()=>withPage(async(page,state)=>{
-  await ready(page);await scene(page).check();await page.locator('input[name="allow-pause"]').check();await publish(page).click();
-  await page.getByText('Senast publicerat · version 2',{exact:true}).waitFor();await ready(page);
-  assert.equal(state.reads,2);assert.equal(state.writes.length,1);
-  assert.equal(state.writes[0].action,'publish-company-assignment');assert.equal(state.writes[0].expectedPackageRevision,1);
-  assert.equal(state.catalog.administration.operators[0].assignment.allow.pause,true);
-  assert.deepEqual(state.catalog.administration.operators[1],catalog().administration.operators[1]);
+test('combined edits commit one revision, await real readback and refresh exactly once',{skip:!browserModule},()=>withPage(async(page,state)=>{
+  await ready(page);
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  state.beforeLifecycle=()=>gate;
+  try {
+    await scene(page).check();await page.locator('input[name="allow-pause"]').check();await publish(page).click();
+    await page.getByText('Senast publicerat · version 2',{exact:true}).waitFor();
+    assert.equal(state.reads,1,'the publication receipt precedes catalog readback');
+    assert.equal(await publish(page).isDisabled(),true,'old assignment props cannot publish another change');
+    release();await readback(page,2);
+    assert.equal(state.reads,2);assert.equal(state.writes.length,1);
+    assert.equal(state.writes[0].action,'publish-company-assignment');assert.equal(state.writes[0].expectedPackageRevision,1);
+    assert.equal(state.catalog.administration.operators[0].assignment.allow.pause,true);
+    await page.locator('input[name="allow-pause"]').uncheck();await publish(page).click();await readback(page,3);
+    assert.equal(state.reads,3);assert.equal(state.writes.length,2);assert.equal(state.writes[1].expectedPackageRevision,2);
+    assert.equal(state.writes[1].action,'publish-assignment');
+    assert.deepEqual(state.catalog.administration.operators[1],catalog().administration.operators[1]);
+  }finally{release();}
 }));
 
 test('rejected combined edits preserve both drafts and the published revision',{skip:!browserModule},()=>withPage(async(page,state)=>{
@@ -135,7 +155,7 @@ test('a lost combined receipt blocks retry until authoritative readback',{skip:!
   await update(page).click();await page.waitForFunction(()=>document.body.textContent.includes('Tilldelning version 2'));await ready(page);
   assert.equal(state.reads,2);assert.equal(await publish(page).isDisabled(),true);
   await page.locator('input[name="allow-pause"]').uncheck();await publish(page).click();
-  await page.getByText('Senast publicerat · version 3',{exact:true}).waitFor();await ready(page);
+  await page.getByText('Senast publicerat · version 3',{exact:true}).waitFor();await readback(page,3);
   assert.equal(state.writes[1].action,'publish-assignment');assert.equal(state.writes[1].expectedPackageRevision,2);
 }));
 

@@ -160,6 +160,7 @@ async function companiesPageHtml({page,id,search='',previews=false,fetchImpl=nul
   const preview=tag=>previews?props=>React.createElement('section',{[tag]:props.laneId??props.presentationLaneId,'data-revision':props.revision??'none'}):()=>null;
   const module=compile('../components/studio/companies-page.tsx',name=>name==='react'?hooks.react:name.endsWith('runtime/navigation')?navigation:name==='../ui/hub'?hub:name==='../../lib/admin-navigation'?adminNavigation
     :name==='./registered-studio'?{RegisteredStudio:props=>React.createElement('section',{'data-registered-studio':[props.mode,props.operatorId,props.roomId??'',props.section??''].join(':'),'data-assignment-revision':String(props.assignmentRevision??'none')},props.navigation,props.children)}
+    :name==='./standard-appearance'?{StandardAppearanceChoice:props=>React.createElement('section',{'data-standard-choice':props.operatorId+':'+props.roomId})}
     :name.endsWith('/company-create')?{CompanyCreate:props=>{capture.create=props;return React.createElement('section',{'data-company-create':true});}}:name.endsWith('/company-team')?{CompanyTeam:props=>props.active?React.createElement('section',{'data-company-team':props.operatorId}):null}
     :name==='./saved-scene-preview'?{SavedScenePreview:preview('data-saved-scene')}:name==='./scene-preview'?{ScenePreview:preview('data-scene-preview')}
     :name.endsWith('control-resource-lifecycle')?{ControlResourceLifecycle:stub('data-lifecycle',props=>props.kind)}:name.endsWith('partner-journal-loader.mjs')?{PartnerJournal:stub('data-journal',props=>props.operatorId)}
@@ -346,7 +347,7 @@ test('the company nav lists only the owner\'s rooms and links each to its own ro
   assert.deepEqual([...new Set(hrefs(html).filter(href=>href.startsWith('/admin/rooms/')))],['/admin/rooms/bj?flik=utseende','/admin/rooms/roulette?flik=utseende']);
   assert.equal(hrefs(html).some(href=>/other|archived|operator=|\/control/.test(href)),false,'another company\'s room, the archive and query-selected owners stay out');
   assert.ok(hrefs(html).includes('/admin/companies/a?flik=spelbord&view=create'));assert.doesNotMatch(html,/data-registered-studio=/,'room creation opens only on request');
-  const assigned=await companiesPageHtml({page:'company',id:'a',search:'?flik=tilldelning',compositions});
+  const assigned=await companiesPageHtml({page:'company',id:'a',search:'?flik=installningar',compositions});
   assert.match(assigned,/data-registered-studio="package:a::"/);
   // Bolag › Tilldelat lives in the assignment form with the company's published revision, not beside it.
   assert.match(assigned,/data-assignment-revision="1"/);assert.doesNotMatch(assigned,/data-assignment-field=/);
@@ -374,8 +375,8 @@ test('Nytt spelbord is one dialog with every choice preselected and one Skapa oc
   assert.ok(['/admin/_data/catalog','/studio/api/project','/studio/api/videos'].every(path=>reads.includes(path)));
   // Inga klipp: ingen dealer har hela klippbanken, så ingen förväljs (room-quick-create.test.mjs prövar förvalen).
   assert.match(html,new RegExp(QUICK_CREATE_NO_DEALER.slice(0,40)),'one sentence instead of a silent incomplete dealer');
-  assert.match(html,/<option value="" selected="">Välj dealer<\/option>/);assert.match(html,/<button[^>]*disabled=""[^>]*>Skapa och publicera/,'nothing to create with');
-  assert.match(html,/Paow · klippen räcker inte än/);assert.match(html,/Roulette · enkel nolla/);
+  assert.match(html,/<button[^>]*disabled=""[^>]*>Skapa och publicera/,'a missing standard blocks new blackjack');
+  assert.ok(hrefs(html).includes('/admin/companies'),'the action leads to explicit standard selection');assert.match(html,/Roulette · enkel nolla/);
   assert.match(html,/<option value="prive" selected="">/,'Privé is the bet profile');assert.match(html,/<option value="en" selected="">Engelska/);
   assert.match(html,/Skapa och publicera/);assert.match(html,/blir öppet/);assert.doesNotMatch(html,/skapas pausat|Nästa: välj scenmall/);
 });
@@ -754,23 +755,26 @@ test('a blackjack room\'s appearance links to the AI table dialog with its compa
 });
 
 // Enkel väg 4: the company nav has four tabs with Spelbord first; retired tab ids land on the nearest tab.
-test('the company nav opens on Spelbord with start addresses, keeps the journal under Inställningar and maps old tab ids',async()=>{
+test('the company selects an exact game for appearance, with scoped editor and legacy links retained',async()=>{
   const rooms=catalog.administration.rooms.map(row=>registryRoom({...row,playUrl:row.id==='bj'?'https://game.invalid/play/bj':null}));
   const page=search=>companiesPageHtml({page:'company',id:'a',search,compositions,rooms});
-  const tabs=html=>[...html.matchAll(/href="\/admin\/companies\/a\?flik=([a-z]+)"/g)].map(match=>match[1]);
   const plain=await page('');
-  assert.deepEqual([...new Set(tabs(plain))],['spelbord','tilldelning','team','installningar']);
   const current=html=>html.match(/href="\/admin\/companies\/a\?flik=([a-z]+)" aria-current="page"/)?.[1];
-  assert.equal(current(plain),'spelbord','Spelbord is the default tab');
-  assert.ok(plain.includes('https://game.invalid/play/bj'),'start addresses are on Spelbord');
-  assert.doesNotMatch(plain,/Spelare och ekonomi|Inte anslutet ännu|data-journal=/,'no empty state and no journal on Spelbord');
+  assert.equal(current(plain),'utseende');
+  assert.doesNotMatch(plain,/data-registered-studio=/,'multiple games require an explicit choice');
+  const chosen=await page('?flik=utseende&spel=bj');
+  assert.match(chosen,/data-registered-studio="room:a:bj:appearance"/);
+  assert.match(chosen,/data-standard-choice="a:bj"/);
+  assert.doesNotMatch(await page('?flik=utseende&spel=other'),/data-registered-studio=/,'a foreign game cannot mount an editor');
+  const legacy=await page('?flik=tilldelning');assert.equal(current(legacy),'installningar');
+  assert.match(legacy,/data-registered-studio="package:a::"/);assert.match(legacy,/<details open=""/,'old assignment and blocker links open the retained advanced action');
   for(const [old,tab,shows] of [['spelare','spelbord','https://game.invalid/play/bj'],['integration','spelbord','https://game.invalid/play/bj'],['journal','installningar','data-journal="a"']]){
     const html=await page('?flik='+old);assert.equal(current(html),tab,old+' lands on its nearest tab');assert.ok(html.includes(shows),old);
   }
   const settings=await page('?flik=installningar');
   assert.match(settings,/data-journal="a"/);assert.match(settings,/data-lifecycle="operator"/);
   const list=await companiesPageHtml({page:'companies',search:'?tab=bolag',compositions});
-  assert.ok(hrefs(list).includes('/admin/companies/a?flik=spelbord'),'a company without a tab opens on Spelbord');
+  assert.ok(hrefs(list).includes('/admin/companies/a?flik=utseende'),'company entry opens appearance');
 });
 
 test('Tilldelning publishes the selection and what the company may change with one button, atomically on one revision',async()=>{
