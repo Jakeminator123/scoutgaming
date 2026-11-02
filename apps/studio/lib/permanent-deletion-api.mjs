@@ -69,7 +69,9 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
  // Bolagsraden låses innan planen läses. Det serialiserar mot Studios egna skrivningar på bolaget (status, paket,
  // roller). Spelare och API-nycklar har ingen FK till bolaget, så låset hindrar inte att sådana skapas samtidigt;
  // i praktiken fångas de av `operator_published` (spelbord kräver publicerat innehåll) och `operator_api_keys`
- // (partnerspelare kräver en nyckel). `operator_players` är en extra kontroll, inte en garanti.
+ // (partnerspelare kräver en nyckel). Roulette-state saknar också bolags-FK och läses därför separat.
+ // Motorns roulettewriter kräver aktivt bolag och publicerat rum, även vid sin sista recheck; denna
+ // kontroll skyddar bevarad state, men bolagslåset serialiserar inte godtyckliga spelwriters.
  async function lockOperator(client,operatorId){
   await client.query(`SELECT 1 FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 FOR UPDATE`,[...params,operatorId]);
  }
@@ -157,6 +159,17 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
      LEFT JOIN croupier_game.players p ON p.id=m.player_id WHERE k.operator_id=$3`
     :`SELECT m.player_id AS id,m.player_id AS name FROM croupier_game.partner_players m JOIN croupier_auth.api_keys k ON k.id=m.key_id WHERE k.operator_id=$3`);
   }
+  // Roulette carries the company link even before players.operator_id exists (game-014).
+  // It is global game history: never filter it by the current Studio environment/workspace.
+  // Missing game-007 is compatible; an existing table without its reference columns is not.
+  const rouletteTable=await access(client,'croupier_game','roulette_tables');
+  if(rouletteTable==='unreadable'||rouletteTable==='readable'&&
+   (!await column(client,'croupier_game','roulette_tables','operator_id')||!await column(client,'croupier_game','roulette_tables','player_id')))
+   unreadable.push({id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'});
+  else if(rouletteTable==='readable')sources.push(playerTable==='readable'
+   ?`SELECT DISTINCT r.player_id AS id,coalesce(p.name,r.player_id) AS name FROM croupier_game.roulette_tables r
+    LEFT JOIN croupier_game.players p ON p.id=r.player_id WHERE r.operator_id=$3`
+   :'SELECT DISTINCT player_id AS id,player_id AS name FROM croupier_game.roulette_tables WHERE operator_id=$3');
   if(sources.length){
    const players=rows(await client.query(`SELECT id,name,(count(*) OVER ())::integer AS total FROM (${sources.join(' UNION ')}) s
     WHERE ${scoped} ORDER BY id LIMIT 20`,[...params,operator.id]));
