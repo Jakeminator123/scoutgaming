@@ -8,6 +8,7 @@ import { parseByteRange } from './preview-files.mjs';
 import { isDesignPreviewPage, designPreviewReturnTo } from './design-preview-paths.mjs';
 import { adminDocumentHref } from '../../../packages/navigation/admin-workspace-routes.mjs';
 import { revalidatePrivateMedia } from '../../../packages/studio-registry/server/private-media-revalidation.mjs';
+import { restoreLobbyConditional } from './lobby-conditional-request.mjs';
 
 const labRoot = studioRoots().appRoot;
 export const designPreviewDirectory = resolve(labRoot, 'design-preview-build');
@@ -151,6 +152,7 @@ export async function serveDesignPreview(request, segments, { authorize, root = 
     return new Response(null, { status: 307, headers: { ...designPreviewHeaders, Location: target } });
   }
   const path = designPreviewFile(segments);
+  if (lobbyMediaFile(path)) request = restoreLobbyConditional(request);
   const media = await readLobbyMedia(request, path, readMedia);
   if (media) return media;
   return servePreviewFile(request, path, root, path === 'admin/index.html' ? adminDocumentHeaders
@@ -163,6 +165,7 @@ export async function serveDesignPreview(request, segments, { authorize, root = 
 export async function servePublicLobby(request, segments = [], { root = designPreviewDirectory, readMedia } = {}) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...designPreviewHeaders, Allow: 'GET, HEAD' } });
   const path = publicLobbyFile(segments);
+  if (lobbyMediaFile(path)) request = restoreLobbyConditional(request);
   const media = await readLobbyMedia(request, path, readMedia);
   if (media) return media;
   const directory = path?.startsWith('fonts/') ? 'fonts' : 'public-lobby';
