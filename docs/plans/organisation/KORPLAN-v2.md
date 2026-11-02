@@ -1,6 +1,6 @@
 # Körplan: återstående arbete
 
-Uppdaterad 2 november 2026 mot `91b4e1888ea28c008b4ff25f827474a78f4f79db`.
+Uppdaterad 2 november 2026 mot kodläget i main; aktuell deploy verifieras separat.
 Kvarvarande uppdrag och beslut samlas här. Migreringen och organisationsvågorna
 R1–R5, S1–S6 och förenklingsvåg 2 är avslutade inom sina omfattningar;
 Git och PR:er bär de avslutade leveransernas historik.
@@ -17,8 +17,9 @@ Git och PR:er bär de avslutade leveransernas historik.
 
 | Område | Kvar / beslut | Verifiering för ändringen |
 | --- | --- | --- |
-| Legacy/Astrid | Clip-policy-kedjan är borta; kvarvarande worker-/medierester bedöms efter faktisk användning. Gatewaydelen används i spelcontainern. | Följ konsumenterna, ersätt levande anrop och ta bort död kod med förbrukade prov. Astrid avvecklas enligt dataavsnittet nedan. |
+| Legacy/Astrid | Registeravvecklingen är genomförd; frikopplade Blobbytes återstår att bedöma separat. Gatewaydelen används i spelcontainern. | Återöppna inte avvecklade register utan konkret runtimefel. Följ återstående byteobjekt till aktuella konsumenter och återgångsunderlag före gallring. |
 | Material och Admin | Avgränsat blackjackmaterialbyte och atomisk bolagstilldelning är levererade. Sammanhållet ersätt-och-radera över flera beroende objekt återstår. | Scope, CAS, samtidighet, grannrummets utkast och låsta paketversioner ska hålla. Återställning får inte öppna rum eller aktivera tal. |
+| Bakgrunds-/bordslager | Kontrollera relevant release, konsument och godkänd mediatyp före fortsatt tömning. Produktions-MP4 behöver samma typkontrakt i raderingsgrinden; previewlager med historiska paketreferenser är fortsatt blockerade. | PlanHash och projektrevision binder granskningen. Pending-tombstone sparas före Blob-anrop; delade scope-/writer-/objektlås och tombstonekontroll stänger skrivvägarna. Behörighet och referenser återvalideras före deleted. Se [kodkedjan i Atlas](../../../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
 | Bolag, native och partner | Nyckel-/spelarbindning och kravhöjning återstår enligt avsnittet nedan. Extern partnerwallet är inte real-money-accepterad. | Prova faktisk behörighet, samtidighet och pengar för berörd ingång. Aktiva adaptrar är inte legacy på grund av sitt namn. |
 | Lounge och vyer | Produktutveckling väljs mot aktuell main; opublicerade prototyputkast är andras arbetsmaterial. | Avgränsa ändringen och dess prov; en gammal prototypbranch är inget implementationsmandat. |
 | Tal | **PAUSAT.** Talberoende öppning/avräkning har konservativ reservtid. [TALKEDJA](../TALKEDJA.md) samlar det pausade uppdraget. | Aktualitet, mute/distribution, bank/worker och ljud-/bildrutebundna medier prövas inom återupptaget taluppdrag. |
@@ -54,8 +55,8 @@ Följande avgränsning från Jakobs beslut 28 oktober består; en gammal invente
 är ingen aktuell kandidatlista:
 
 - Behåll Johns Bet (`johns-bet`), `room-76640ca1-b619-7948-596e-3d102202b7d0`, Paow, rummets använda paket, konfigurationer och media samt de konton Jakob använder. Äldre paketrevisioner 1–11 och 53 klipp begränsar inte senare giltiga revisioner.
-- Behåll talkedjan och Dragans dealer, talbank och bindningar som referens för generaliseringen. Genererade Paow-svar och Dragans talreferens får inte försvinna som bieffekt.
-- Astrid, även märkt legacy-referens, ska tas bort helt. Avveckla konsumenter innan underlaget tas bort. Namnen `retained`/`legacy` är inget bevarandebeslut.
+- Skilj Dragans aktuella avvecklingsinventering från talkedjans referensbehov. Följ dealeridentitet, talbank, bindningar och låsta paket per objekt före åtgärd. Genererade Paow-svar och användbara talreferenser får inte försvinna som bieffekt; tal/GPU är fortsatt pausat. Inventeringen är inte bevis på genomförd radering.
+- Astrids registeravveckling är genomförd. Kvarvarande frikopplade Blobbytes är en separat inventering; en borttagen post eller katalogbindning är inte raderingsbevis för lagringen. Namnen `retained`/`legacy` är inget bevarandebeslut. Uppladdningar, lobby-/webbregister och aktiva arbetsresurser bevaras.
 - Övriga bolag, rum, papperskorgsposter och oanvända medier är kandidater först efter aktuell konsumentinventering. Beslutet är inget generellt mandat att radera allt utom Johns Bet. Spelare, saldon, transaktioner och användbara taldata omfattas inte av vanlig mediestädning; ändra inga talflaggor som del av städningen.
 
 Ordningen och de konkreta referenserna finns i [lagringsguiden](../../storage/BLOB-NEON.md#avveckling-av-produktdata-och-original).

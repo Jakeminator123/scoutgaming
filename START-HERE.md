@@ -111,6 +111,16 @@ Ignoreringsfilerna har olika uppgifter: `.gitignore` håller ospårade lokala fi
 
 Ange särskilda resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-policy.json) används av [arkivverktyget](tools/retention-archive.mjs) för uttryckligen angivna `history`/`observations`; den städar inte dessa tre mappar automatiskt. Inget mappnamn eller en viss ålder visar i sig att innehållet är förbrukat.
 
+En ren `git status` visar inte ignorerade arbetsfiler eller att en worktree är
+förbrukad. Före städning: kontrollera ägare, aktuell HEAD, merge, ändringar,
+processreferenser och en filinventering som inte följer länkar. Registrera egna
+beroendejunctions i uppdragsunderlaget och lossa bara länkarna. Använd normal
+`git worktree remove` och `git branch -d` efter kontroll. Läs fjärrläget innan en
+förbrukad trackingref tas bort; den lokala referensen bevisar inte att branchen
+finns på GitHub. Bevara aktiva driftbevis och andras resurser.
+[Atlas-guiden](tools/system-map/README.md#housekeeping) skiljer dessa manuella
+steg från retentionverktygets avgränsade uppgift.
+
 Kör från valfri katalog, med huvudcheckoutens absoluta sökväg som `--repo`:
 
 ```powershell
