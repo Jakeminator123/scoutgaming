@@ -56,9 +56,11 @@ inte den äldre Gitfilens `public, max-age=0, must-revalidate`. Felsvar sparas i
 Kall Blob-cache hämtar och verifierar hela objektet även för HEAD/liten Range;
 detta är inget löfte om lägre latens eller färre hämtade byte.
 
-Leverera backendens frånvarokontrakt före webbens växling. Behåll alla fyra
-Gitfiler och allowlistposter tills separat godkänd import av identiska bytes,
-Neon-registrering och verklig HTTP-readback i respektive miljö har passerat.
+De fyra tidigare Gitkopiorna och deras storleksundantag är borttagna efter
+import av identiska bytes, scoped Neon-registrering och verifierad HTTP-readback
+i produktion och preview på `d9788bb7d4fcca1eef5d45e18cb0a47e40597ad2`.
+URL:er, OpenGraph-bildens mått och uppspelningens konsumenter är oförändrade.
+Transportproven använder syntetiska bytes; de kräver inga lokala produktoriginal.
 Återgång återställer kompatibel kod/Gitbytes före selektiv katalogändring;
 den raderar inga Blobobjekt. [Beteendeproven](../../apps/web/test/platform-ui.mjs)
 skiljer kodkontrakt från efterföljande moln- och uppspelningsacceptans.
