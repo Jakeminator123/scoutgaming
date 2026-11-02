@@ -52,8 +52,14 @@ bord/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta b
 Originalet finns kvar för låsta spel och arkiveras separat. Bord behöver redan
 vara tillåtna och ha egen kalibrering. Saknad eller ändrad standard, okända
 spelfönster och påverkan på andra spel stoppar bytet.
-Att välja en ny standard flyttar inte befintliga spel. Samlat dealer-/scenbyte
-och automatisk fallback vid fysisk radering ingår inte i detta flöde.
+Att välja en ny standard flyttar inte befintliga spel. För en miljö finns ett
+separat val: **Ersätt med standard och radera**. Kontrollera listan över berörda
+spelbord och skriv miljöns namn. Spelborden får standardutseendet och miljön tas
+bort ur katalogen; redan låsta spel behåller sitt gamla utseende. Historik och
+uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
+på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
+stoppas redan i kontrollen, före namnbekräftelsen. Dealerradering och fysisk filradering
+är fortfarande separata flöden.
 
 ### Publicera
 

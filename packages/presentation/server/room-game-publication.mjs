@@ -133,20 +133,22 @@ export async function prepareRoomGamePublication({query,decodePackage,current,ne
         ||existing.packageRevision<1||existing.packageRevision>current.revision)conflict();
       let source=packages.get(existing.packageRevision);
       if(!source) {
-        const rows=await query(`/* operator-store:package-by-revision */ SELECT environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,published_at_ms
+        const rows=await query(`/* operator-store:package-by-revision */ SELECT environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,published_at_ms,rooms
           FROM croupier_studio.operator_packages WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND package_revision=$4`,[next.operatorId,existing.packageRevision]);
         if(rows.length!==1)conflict();
         source=decodePackage(rows[0]);packages.set(source.revision,source);
       }
       if(source.operatorId!==next.operatorId||source.revision!==existing.packageRevision||!source.tables.includes(id))conflict();
-      const oldPresentation=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,room,oldPresentation);
+      const sourceRoom=source.rooms?.find(row=>row.id===id)??(source.rooms==null?(current.rooms?.find(row=>row.id===id)??room):null);
+      if(!sourceRoom)conflict();
+      const oldPresentation=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,oldPresentation);
       // Before assertPublishedRoomGameConfig: native material resolves only for a live room.
       if(paused) {
-        if(!same(effect(source,room,oldPresentation),effect(next,room,presentation)))conflict();
+        if(!same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))conflict();
         map[id]=expectedVersion;continue;
       }
-      assertPublishedRoomGameConfig(existing,{version:expectedVersion,pack:source,room,presentation:oldPresentation,dealerId});
-      if(same(effect(source,room,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}
+      assertPublishedRoomGameConfig(existing,{version:expectedVersion,pack:source,room:sourceRoom,presentation:oldPresentation,dealerId});
+      if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}
       let material=existing.material;
       if(isNativeRoomMaterial(material))material=resolveNativeRoomGameMaterial({package:next,room,language:existing.language},{version:nativeRoomMaterialVersion(material)});
       else if(dealerId!==resolvePackageRoomDealer(next,room,presentation)

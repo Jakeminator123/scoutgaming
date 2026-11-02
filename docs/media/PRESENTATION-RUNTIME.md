@@ -113,6 +113,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 35 | `filmedTakeSources: 'registered-take-source-v1'` (v34 + explicit `sourceTakeKey` på kopierade tagningar med påhängd återgång; skrivning spärras tills Render kan läsa formatet) |
 | 36 | `layerAssetDeletion: 'project-tombstones-v1'` (v35 + serverägda `project.layerAssetDeletions`; första pending-skrivningen kräver verifierad v36-läsare på Render) |
 | 37 | `standardAppearance: 'published-reference-v1'` (en serverägd `project.standardAppearance`-referens till en publicerad native-v2-konfiguration) |
+| 38 | `sceneRetirement: 'frozen-room-binding-v1'` (scenbyte med fryst rumsbindning och fortsatt aktuell åtkomstkontroll) |
 
 Standardutseendet lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
 och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition
@@ -139,7 +140,24 @@ befintliga ersättningsplan kan även välja standardens bord eller bakgrund via
 `useStandard: true`. Den planen kontrollerar källa, målurval och gamla pins igen;
 standardkällan och konfigurerade grannspel utanför urvalet får inte påverkas.
 Originalet behålls tills separat arkivering och ordinarie referensgrind tillåter
-mer. Samlat dealer-/scenbyte och fallback vid fysisk radering återstår; se
+mer. `resource-delete-check` / `resource-delete` med `kind: 'composition'` och
+`useStandard: true` byter granskade blackjackrum till standarden och tar bort
+scenmallen ur katalogen atomiskt. Bekräftelsen binder standard, dokumentrevisioner,
+bolagspaket, konfigurationshuvuden och verkliga pins. Källan och bolagen läses igen
+efter låsning. En ny konfiguration behåller språk, insatsgränser och speltider.
+
+Låsta spel hämtar sin gamla scen- och adapterbindning ur konfigurationens
+oförändrade källpaket. Dagens bolag, rum, tillstånd och session bestämmer fortfarande
+åtkomsten; aktiv dealer, godkända medieposter och lagerfiler kontrolleras fortsatt.
+Historik kan därför inte återöppna ett borttaget eller pausat rum eller återaktivera
+en dealer eller tal. Äldre källpaket utan egen rumsbindning (`rooms:null`),
+arkiverade återställningsberoenden, andra grannspel, roulette och
+påverkan på standardens eget bolag stoppar scenbytet. Giltiga äldre konfigurationer
+med icke-native material kan fortfarande spelas, men scenplanen nekar dem med
+`studio_scene_replacement_material_incompatible` före namnbekräftelsen: deras
+material kan inte byggas om för standardscenen. Apply gör samma kontroll under
+lås, även om materialformatet ändrats efter en tidigare kontroll. Runtime v38 krävs före bytet.
+Dealerradering med standardbyte och fallback vid fysisk radering återstår; se
 [materialets livscykel](../storage/BLOB-NEON.md).
 
 ## Fryst paket och presentationskuvert

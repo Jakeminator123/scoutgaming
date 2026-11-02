@@ -14,6 +14,7 @@ import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMate
 import {activeMaterialPins} from './material-active-rounds.mjs';
 import {readStandardAppearance} from './standard-appearance.mjs';
 import {assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {isNativeRoomMaterial} from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
@@ -143,7 +144,7 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
  return {impact,project:next,administration,administrationDocument,changes};
 }
 const sameRoom=(left,right)=>['id','operatorId','presentationLaneId','gameLaneId','state'].every(key=>left[key]===right[key])&&(left.game??'blackjack')===(right.game??'blackjack');
-async function standardTargetConfigurations(repository,operators,pack,rooms){
+export async function standardTargetConfigurations(repository,operators,pack,rooms){
  const heads=await repository.transaction(()=>repository.withTransactionClient(async client=>(await client.query(`/* studio:material-standard-heads */
   SELECT h.room_id,h.version,c.body FROM croupier_game.shared_table_config_heads h LEFT JOIN croupier_game.shared_table_configs c
   ON c.room_id=h.room_id AND c.version=h.version WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=ANY($3::text[])`,
@@ -158,7 +159,7 @@ async function standardTargetConfigurations(repository,operators,pack,rooms){
   const source=await operators.getPackage(pack.operatorId,body.packageRevision),oldRoom=source?.rooms===null?room:source?.rooms?.find(row=>row.id===room.id);
   if(!oldRoom||!sameRoom(oldRoom,room)||source.branding?.roomGameConfigVersions?.[room.id]!==expected)fail('studio_material_replacement_scope_conflict');
   assertPublishedRoomGameConfig(body,{version:expected,pack:source,room:oldRoom});
-  configs.push({roomId:room.id,configVersion:expected,packageRevision:source.revision});
+  configs.push({roomId:room.id,configVersion:expected,packageRevision:source.revision,nativeMaterial:isNativeRoomMaterial(body.material)});
  }
  return configs;
 }

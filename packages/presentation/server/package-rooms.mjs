@@ -8,7 +8,8 @@ import { checkPackageRooms } from '../contracts/package-rooms.mjs';
 
 // Only a trusted server reader may supply roomAuthorityPackage: shared-table
 // access has validated the locked config/source chain before selecting its old
-// media package. Current package rooms still own state, identity and access.
+// media package. Current package rooms own existence, game, state and access;
+// the source package owns the locked window's scene and adapter identities.
 export function packageRoomAuthority(pack, roomAuthorityPackage = pack, presentation = null) {
   const authority = roomAuthorityPackage ?? pack;
   if (!authority || authority.operatorId !== pack?.operatorId) throw new StudioStorageError('studio_corrupt_operator');
@@ -17,7 +18,13 @@ export function packageRoomAuthority(pack, roomAuthorityPackage = pack, presenta
   if (authority.rooms === null || authority.rooms === undefined) return [];
   const rooms = checkPackageRooms(authority, authority === pack ? presentation : null);
   if (!rooms) throw new StudioStorageError('studio_corrupt_operator');
-  return rooms.filter(room => pack.tables.includes(room.id) && pack.lanes.includes(room.presentationLaneId)
+  const sourceRooms=authority===pack||pack.rooms===null||pack.rooms===undefined?rooms:checkPackageRooms(pack,presentation);
+  if(!sourceRooms)throw new StudioStorageError('studio_corrupt_operator');
+  const selected=rooms.flatMap(current=>{
+    const source=sourceRooms.find(room=>room.id===current.id);
+    return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];
+  });
+  return selected.filter(room => pack.tables.includes(room.id) && pack.lanes.includes(room.presentationLaneId)
     && (!presentation || presentation.lanes.some(lane => lane.id === room.presentationLaneId)));
 }
 // Rooms are granted only by their exact immutable package. Pre-023 packages

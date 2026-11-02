@@ -10,7 +10,7 @@ const json=value=>{try{return typeof value==='string'?JSON.parse(value):value;}c
 // Only the actual room state pins a config. Merely saved historical configs do
 // not count. Room locks are the same ones used by the engine and publication;
 // apply holds them until its surrounding lifecycle transaction commits.
-export async function activeMaterialPins({repository,entries,assetId}){
+export async function activeMaterialPins({repository,entries,assetId,compositionId}){
  const params=[repository.scope.environment,repository.scope.workspaceId];
  if(entries.some(({pack})=>pack?.games.includes('blackjack')&&pack.tables.length&&!Array.isArray(pack.rooms)))fail();
  // Pausing a room/company does not drain its locked game state. Preserve the
@@ -65,7 +65,7 @@ export async function activeMaterialPins({repository,entries,assetId}){
      ||(sourceRoom.game??'blackjack')!=='blackjack'))fail();
    const presentation=readPackagePresentation(source),lane=presentation?.lanes.find(row=>row.id===config.presentationLaneId);
    if(!lane)fail();
-   if(presentation.assets.some(asset=>asset.id===assetId&&lane.layers[asset.role]?.allowed.includes(asset.id)))
+   if(compositionId===lane.id||presentation.assets.some(asset=>asset.id===assetId&&lane.layers[asset.role]?.allowed.includes(asset.id)))
     pins.push({operatorId:operator.id,roomId:room.id,configVersion:state.configVersion,packageRevision:source.revision});
   }
   return pins;
