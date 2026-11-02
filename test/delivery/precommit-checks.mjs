@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  parseStagedChanges, readStagedChanges, readCommittedChanges, readMergeHead, verificationMode, parseArgs, runChecks, isolatedGitEnvironment, checkPlan, focusedTests, addsTestFile,
+  parseStagedChanges, readStagedChanges, readCommittedChanges, readMergeHead, verificationMode, parseArgs, runChecks, isolatedGitEnvironment, checkPlan, focusedTests, changesTestRegistration,
   SOURCE_CONSUMER_LIMIT, SOURCE_CONSUMER_SEARCH_LIMIT,
 } from '../../tools/precommit-checks.mjs';
 
@@ -108,19 +108,31 @@ test('--pr-diff plans targeted checks on the committed merge diff, never the ful
   });
 });
 
-test('a commit that adds a test file runs the orphan audit so CI cannot be the first to report it', () => {
+test('test additions, deletions, moves and runner changes check registrations against the commit index', () => {
   for (const path of ['test/new-rule.mjs', 'apps/studio/test/new.test.mjs', 'apps/studio/components/panel.test.mjs',
     'services/openclaw/lab/deploy/new.test.mjs', 'packages/presentation/test/contract.mjs', 'tools/media/test-encode.mjs', 'apps/web/test/landing.mjs']) {
-    assert.equal(addsTestFile([change(path, 'A')]), true, path);
-    assert.equal(addsTestFile([change(path, 'M')]), false, `${path} modified`);
-    assert.equal(addsTestFile([change(path, 'D')]), false, `${path} deleted`);
+    for (const status of ['A', 'D', 'T']) assert.equal(changesTestRegistration([change(path, status)]), true, `${path} ${status}`);
+    assert.equal(changesTestRegistration([change(path, 'M')]), false, `${path} modified`);
   }
   for (const path of ['test/fixtures/helper.mjs', 'apps/studio/test/fixtures/cloud.mjs', 'docs/test/notes.md', 'services/game/server.mjs',
-    'tools/check-orphan-tests.mjs', 'apps/studio/lib/room.mjs', 'services/astrid-gpu-worker/tests/test_bank.py']) {
-    assert.equal(addsTestFile([change(path, 'A')]), false, path);
+    'apps/studio/lib/room.mjs', 'services/astrid-gpu-worker/tests/test_bank.py']) {
+    assert.equal(changesTestRegistration([change(path, 'A')]), false, path);
   }
-  const audit = [process.execPath, 'tools/check-orphan-tests.mjs'];
-  assert.ok(checkPlan('focused', { changes: [change('test/new-rule.mjs', 'A')] }).some(args => args.join(' ') === audit.join(' ')));
+  assert.equal(changesTestRegistration([change('apps/worker/checks.mjs', 'D')]), true, 'explicit node --test supports nonstandard names');
+  const audit = [process.execPath, 'tools/check-orphan-tests.mjs', '--cached'];
+  for (const path of ['.githooks/pre-commit-full', '.github/workflows/test.yml', 'apps/worker/package.json',
+    'tools/check-orphan-tests.mjs', 'tools/orphan-tests-exceptions.json']) {
+    for (const status of ['A', 'M', 'D']) {
+      assert.equal(changesTestRegistration([change(path, status)]), true, `${path} ${status}`);
+    }
+  }
+  assert.ok(checkPlan('focused', { changes: [change('.githooks/pre-commit-full')] }).some(args => args.join(' ') === audit.join(' ')));
+  for (const changes of [[change('test/new-rule.mjs', 'A')], [change('test/old-rule.mjs', 'D')],
+    [change('test/old-rule.mjs', 'D'), change('test/new-rule.mjs', 'A')]]) {
+    assert.ok(checkPlan('focused', { changes }).some(args => args.join(' ') === audit.join(' ')));
+    const committed = checkPlan('focused', { changes, committed: true }).find(args => args[1] === 'tools/check-orphan-tests.mjs');
+    assert.deepEqual(committed, audit.slice(0, -1), 'committed CI uses the checkout, not a local index');
+  }
   assert.ok(checkPlan('focused', { changes: [change('test/new-rule.mjs', 'M')] }).every(args => args.join(' ') !== audit.join(' ')));
   assert.ok(checkPlan('documentation', { changes: [change('docs/test/x.md', 'A')] }).every(args => args.join(' ') !== audit.join(' ')));
 });
@@ -676,7 +688,8 @@ test('cached checks keep the commit index while test subprocesses lose repositor
   try {
     assert.equal(runChecks([['git', 'diff', '--cached', '--check'], [process.execPath, '--test', 'fixture.mjs'],
       [process.execPath, 'tools/check-repo-limits.mjs', '--cached'], [process.execPath, 'other.mjs', '--cached'],
-      [process.execPath, 'tools/check-documentation.mjs', '--cached']], {
+        [process.execPath, 'tools/check-documentation.mjs', '--cached'],
+        [process.execPath, 'tools/check-orphan-tests.mjs', '--cached']], {
       run(command, args, options) { seen.push(options.env); return {status: 0}; },
     }), 0);
     assert.equal(seen[0].GIT_INDEX_FILE, 'temporary-commit-index');
@@ -684,6 +697,7 @@ test('cached checks keep the commit index while test subprocesses lose repositor
     assert.equal(seen[2].GIT_INDEX_FILE, 'temporary-commit-index', 'the repo-limit guard judges the commit index');
     assert.equal(seen[3].GIT_INDEX_FILE, undefined);
     assert.equal(seen[4].GIT_INDEX_FILE, 'temporary-commit-index', 'documentation judges the commit index');
+      assert.equal(seen[5].GIT_INDEX_FILE, 'temporary-commit-index', 'test registrations judge the commit index');
   } finally {
     if (saved === undefined) delete process.env.GIT_INDEX_FILE;
     else process.env.GIT_INDEX_FILE = saved;
