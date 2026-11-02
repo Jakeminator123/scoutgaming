@@ -8,9 +8,14 @@ IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 HASH = re.compile(r"[a-f0-9]{64}\Z")
 SHA = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?\Z")
 RELATIONS = {"frozen-package", "room-config", "draft-selection"}
+BOUNDARIES = {
+    "packages": "latest-and-room-bound", "rooms": "package-binding-head-and-persisted",
+    "assets": "current-register-and-referenced-snapshots", "roomAssets": "material-media-and-lane-allowlists",
+    "excluded": ["draft-selection", "unbound-history", "other-scopes", "runtime-playback", "blob-bytes"],
+}
 
 
-def read_observation(root, path):
+def read_observation(root, path, expected_environment=None):
     if path is None:
         return None
     path = root / path
@@ -29,6 +34,10 @@ def read_observation(root, path):
 
     data = json.loads(resolved.read_text(encoding="utf-8-sig"), object_pairs_hook=reject_duplicates)
     validate_observation(data)
+    if data["schemaVersion"] == 2 and expected_environment is None:
+        raise ValueError("Exportformat 2 kräver explicit --environment preview eller production.")
+    if expected_environment is not None and data["environment"] != expected_environment:
+        raise ValueError("Medieunderlagets miljö motsvarar inte --environment.")
     return data
 
 
@@ -49,8 +58,9 @@ def validate_observation(data):
     def array(value, limit):
         need(isinstance(value, list) and len(value) <= limit)
 
-    exact(data, "schemaVersion observedAt environment source coverage assets consumers relations")
-    need(type(data["schemaVersion"]) is int and data["schemaVersion"] == 1)
+    need(isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] in (1, 2))
+    v2 = data["schemaVersion"] == 2
+    exact(data, "schemaVersion observedAt environment source coverage assets consumers relations" + (" target evidence" if v2 else ""))
     need(data["environment"] in ("preview", "production", "fixture"))
     observed = data["observedAt"]
     need(isinstance(observed, str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", observed)))
@@ -69,8 +79,23 @@ def validate_observation(data):
         need(isinstance(source["readerRevision"], str) and bool(SHA.fullmatch(source["readerRevision"]))
              and source["projectionSha256"] is None and isinstance(source["readerPath"], str)
              and bool(re.fullmatch(r"tools/system-map/[A-Za-z0-9_-]+\.(?:py|mjs)", source["readerPath"])))
+    if v2:
+        need(data["environment"] in ("preview", "production") and source["readerRevision"] is not None
+             and source["readerPath"] == "tools/system-map/export-observation.mjs")
+        target = data["target"]
+        exact(target, "environmentId workspaceId database endpointSha256 verification")
+        need(isinstance(target["environmentId"], str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", target["environmentId"]))
+             and identity(target["workspaceId"]) and identity(target["database"])
+             and isinstance(target["endpointSha256"], str) and bool(HASH.fullmatch(target["endpointSha256"]))
+             and target["verification"] == "caller-pinned-endpoint-and-scope")
+        exact(data["evidence"], "kind transaction runtimeObserved")
+        need(data["evidence"] == {"kind": "stored-reference", "transaction": "repeatable-read-read-only", "runtimeObserved": False}
+             and data["evidence"]["runtimeObserved"] is False)
     coverage = data["coverage"]
-    exact(coverage, "operatorIds roomIds assetIds checkedRelations completeness")
+    exact(coverage, "operatorIds roomIds assetIds checkedRelations completeness" + (" boundaries" if v2 else ""))
+    if v2:
+        need(coverage["boundaries"] == BOUNDARIES and coverage["completeness"] == "scoped"
+             and coverage["checkedRelations"] == ["frozen-package", "room-config"])
     for field in ("operatorIds", "roomIds", "assetIds"):
         array(coverage[field], 5000)
         need(all(identity(value) for value in coverage[field]))
@@ -89,11 +114,13 @@ def validate_observation(data):
         need(asset["id"] in coverage["assetIds"])
         need(optional_identity(asset["recordRevision"]) and optional_identity(asset["projectRevision"]))
         need(asset["sha256"] is None or isinstance(asset["sha256"], str) and bool(HASH.fullmatch(asset["sha256"])))
+        if v2:
+            need(asset["sha256"] is not None)
     array(data["consumers"], 5000)
     consumer_keys = set()
     kinds = {}
     for consumer in data["consumers"]:
-        exact(consumer, "key kind id operatorId packageRevision configVersion")
+        exact(consumer, "key kind id operatorId packageRevision configVersion" + (" selections" if v2 else ""))
         need(identity(consumer["key"]) and consumer["key"] not in consumer_keys)
         consumer_keys.add(consumer["key"])
         need(identity(consumer["id"]) and identity(consumer["operatorId"]))
@@ -105,6 +132,21 @@ def validate_observation(data):
         revision = consumer["packageRevision"]
         need(revision is None or type(revision) is int and 1 <= revision <= 2**53 - 1)
         need(optional_identity(consumer["configVersion"]))
+        if v2:
+            options = {"published-package": {"latest-package", "room-bound-package"},
+                       "room-config": {"package-binding", "config-head", "persisted-room"}}.get(consumer["kind"], set())
+            array(consumer["selections"], len(options))
+            need(consumer["selections"] and all(isinstance(value, str) and value in options for value in consumer["selections"]))
+            need(len(set(consumer["selections"])) == len(consumer["selections"]) and revision is not None)
+            if consumer["kind"] == "published-package":
+                need(consumer["configVersion"] is None and consumer["id"] == consumer["operatorId"] and len(consumer["selections"]) == 1)
+            else:
+                need(consumer["configVersion"] is not None)
+    if v2:
+        need(set(coverage["assetIds"]) == {asset["id"] for asset in data["assets"]})
+        need(set(coverage["roomIds"]) == {c["id"] for c in data["consumers"] if c["kind"] == "room-config"})
+        latest = [c["operatorId"] for c in data["consumers"] if "latest-package" in c["selections"]]
+        need(len(latest) == len(set(latest)) and set(latest) == set(coverage["operatorIds"]))
     array(data["relations"], 15000)
     seen = set()
     for relation in data["relations"]:

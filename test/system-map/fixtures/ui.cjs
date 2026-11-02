@@ -67,6 +67,25 @@ if(process.argv[3]==='--smoke'){
   byText(document.querySelector('#search-results'),'button',doc).click();assert.match(detail().textContent,/Dokument|dokument/);
   view('versions');
   assert.match(document.querySelector('#coverage').textContent,/Aktuell deploy-SHAOkänd/);
+  if(data.mediaObservation?.schemaVersion===2){
+    const o=data.mediaObservation,ref=o.relations.find(r=>o.consumers.find(c=>c.key===r.consumer)?.kind==='room-config');
+    assert.match(document.querySelector('#coverage').textContent,/Lagrade referenser, ingen observerad uppspelning/);
+    assert.match(document.querySelector('#coverage').textContent,/tillåtna tillgångar/);
+    assert.ok(document.querySelector('#coverage').textContent.includes(o.target.environmentId));
+    const asset=o.assets.find(a=>a.key===ref.asset),consumer=o.consumers.find(c=>c.key===ref.consumer);
+    // Search selects the exact version key even when an id has several hashes/revisions.
+    const query=document.querySelector('[aria-label="Sök tillgång, revision eller hash"]');
+    assert.ok(query);query.input(asset.sha256);
+    const candidates=document.querySelector('#coverage').querySelectorAll('button').filter(b=>b.textContent.includes(asset.id));
+    const found=candidates.find(b=>b.textContent.includes(asset.projectRevision??asset.recordRevision))??candidates[0];
+    assert.ok(found);found.click();
+    byText(detail(),'button',asset.id+' → '+consumer.id).click();
+    assert.match(detail().textContent,/Varför versionen ingår/);
+    assert.ok(detail().textContent.includes(consumer.configVersion));
+    byText(detail(),'button',consumer.id+' → '+asset.id).click();
+    assert.ok(detail().textContent.includes(asset.sha256));
+    view('versions');
+  }
   if(data.mediaObservation?.assets.length){
     const asset=data.mediaObservation.assets[0];
     byText(document.querySelector('#coverage'),'button',asset.id).click();

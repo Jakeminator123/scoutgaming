@@ -279,6 +279,18 @@ Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), 
 
 ## Databasidentiteter bakom adresserna
 
+Registerposten `local-atlas-observation` avser den explicita läsexporten
+[`tools/system-map/export-observation.mjs`](../../tools/system-map/export-observation.mjs).
+`CROUPIER_PREVIEW_DATABASE_URL` krävs vid `--environment preview`,
+`CROUPIER_GAME_DATABASE_URL` vid `--environment production`. Värdet sätts i
+Jakobs terminal eller privat `.env.local`, aldrig i Atlas-HTML eller målfilen.
+Ingen ny leverantörsvariabel införs. Exporten kräver dessutom en granskad
+privat målfil med exakt endpoint, databas, metadata-scope, bolag och rum;
+adressens värd/databas och lästransaktionens databas måste stämma.
+En befintlig approll blir inte en läsroll; exporten använder uttrycklig
+`REPEATABLE READ READ ONLY` och avslutar med rollback. Se
+[Atlas-guiden](../../tools/system-map/README.md#avgränsad-läsexport-från-neon).
+
 Produktionens `CROUPIER_GAME_DATABASE_URL` (Vercel, Render, GitHub-secret) ska peka på Neon `croupier-production` `wandering-hill-60561912`, branch `main` `br-flat-fog-b161a6r8`, endpoint `ep-fragrant-meadow-b1qzb0qv`, databas och roll `croupier_game`.
 
 Previews ska peka på Neon `scoutgaming-preview` `red-violet-36066351`, branch `main` `br-plain-voice-b9yu49xi`, endpoint `ep-billowing-surf-b93x7p3c`, databas `croupier_staging`, roll `croupier_staging_app`. GitHub-secreten `CROUPIER_PREVIEW_DATABASE_URL` använder samma databas och approll; den rättades från `neondb` den 30 oktober efter verifierad readiness. Kontrollverktyget använder lästransaktioner, men approllen är inte i sig en begränsad läsroll; en separat CI-roll kräver ett eget behörighetsbeslut.

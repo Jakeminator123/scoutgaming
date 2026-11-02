@@ -677,6 +677,19 @@
       "managed": [],
       "blocked": []
     },
+    "local-atlas-observation": {
+      "sources": [
+        "tools/system-map/export-observation.mjs"
+      ],
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "CROUPIER_GAME_DATABASE_URL",
+        "CROUPIER_PREVIEW_DATABASE_URL"
+      ],
+      "managed": [],
+      "blocked": []
+    },
     "local-runtime-media-import": {
       "sources": [
         "ops/neon-studio/runtime-media-import-run.mjs"

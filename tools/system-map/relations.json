@@ -66,9 +66,17 @@
         {"id":"contract","label":"Förhandlad kontraktsversion","place":"negotiatePresentationCapabilityVersion","col":1,"row":2},
         {"id":"locked-room","label":"Rummets låsta packageRevision","place":"readPresentationContextLocked","col":2,"row":0},
         {"id":"material","label":"Rummets frysta material","place":"resolveNativeRoomGameMaterial","col":2,"row":1},
-        {"id":"media","label":"Exakta media-id + SHA256","place":"Frysta mediereferenser","col":2,"row":2}
+        {"id":"media","label":"Exakta media-id + SHA256","place":"Frysta mediereferenser","col":2,"row":2},
+        {"id":"export","label":"Explicit läsexport","place":"exportObservation","col":3,"row":0},
+        {"id":"observation","label":"Minimerat daterat underlag","place":"mapObservation","col":3,"row":1}
       ],
       "edges": [
+        {"id":"export-snapshot","source":"export","target":"snapshot","kind":"Anrop","label":"Avkoda befintligt fryst paket","conditional":true,
+         "explanation":"Den explicita exporten läser valda scopes i en READ ONLY-snapshot och återanvänder produktens presentationsavkodare. Ingen HTML-generering startar läsningen. Kodankaret bevisar ingen genomförd liveexport.",
+         "evidence":[{"path":"tools/system-map/observation-export.mjs","symbol":"exportObservation","match":"await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');"},{"path":"tools/system-map/observation-export.mjs","symbol":"mapObservation","match":"const presentation=readPackagePresentation({lanes:pack.lanes,branding:{[PRESENTATION_PACKAGE_KEY]:pack.presentation}});"}]},
+        {"id":"export-observation","source":"export","target":"observation","kind":"Anrop","label":"Minimera lagrade referenser och täckning","conditional":true,
+         "explanation":"Senaste och rumsbundna äldre paket, config-head och lagrade configVersion följs. Tillgångarnas metadata blir daterade registerreferenser. Uppspelning, Blob-bytes, utkast och obunden historik ligger uttryckligen utanför täckningen.",
+         "evidence":[{"path":"tools/system-map/observation-export.mjs","symbol":"mapObservation","match":"evidence:{kind:'stored-reference',transaction:'repeatable-read-read-only',runtimeObserved:false},"},{"path":"tools/system-map/export-observation.mjs","symbol":"main","match":"await writeObservation(root,output,observation);"}]},
         {"id":"lobby-package","source":"lobby","target":"package","kind":"Anrop","label":"Läs aktuell bolagspaketrevision","conditional":true,
          "explanation":"Den publika rumskatalogen läser bolagets publicerade paket. Ett observerat packageRevision är en datarevision; det är varken Git-SHA, dealer-id eller medieversion.",
          "evidence":[{"path":"packages/operators/server/public-rooms.mjs","symbol":"createPublicOperatorRooms / read","match":"const pack = await store.getCurrentPackage(operator.id);"}]},

@@ -127,7 +127,13 @@ def inline(text: str, references: dict) -> str:
 
 
 def render(root: Path, *, strict_anchors: bool = False, media_observation: Path | None = None,
-           report_data: dict | None = None, regenerate_command: str = "python tools/system-map.py --strict-anchors") -> tuple[str, list[str], list[str]]:
+           expected_environment: str | None = None, report_data: dict | None = None,
+           regenerate_command: str = "python tools/system-map.py --strict-anchors") -> tuple[str, list[str], list[str]]:
+    support = Path(__file__).resolve().parent / "system-map"
+    spec = importlib.util.spec_from_file_location("system_map_versions", support / "versions.py")
+    versions_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions_module)
+    observation = versions_module.read_observation(root, media_observation, expected_environment)
     rows = read_rows(root)
     revision = git(root, "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     dirty = git(root, "diff", "--no-ext-diff", "--no-textconv", "--quiet", "HEAD", "--", SOURCE, codes=(0, 1)).returncode == 1
@@ -156,10 +162,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     graph_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
-    spec = importlib.util.spec_from_file_location("system_map_versions", support / "versions.py")
-    versions_module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(versions_module)
-    data["mediaObservation"] = versions_module.read_observation(root, media_observation)
+    data["mediaObservation"] = observation
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
     issues = "".join(f"<li>{escape(issue)}</li>" for issue in [*errors, *warnings])
@@ -193,10 +196,13 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     parser.add_argument("--output", type=Path, default=Path(".cache/system-map/index.html"), help="Fristående HTML-fil (relativt repot).")
     parser.add_argument("--strict-anchors", action="store_true", help="Ge exit 1 även för kodankare som behöver översyn (kartgranskning).")
     parser.add_argument("--media-observation", type=Path, help="Minimerad, daterad observation under .cache; inga nät- eller databasläsningar görs.")
+    parser.add_argument("--environment", choices=("preview", "production", "fixture"), help="Krävs för exportformat 2; måste motsvara medieunderlagets miljö.")
     parser.add_argument("--report", type=Path, default=Path(".cache/system-map/report.json"), help="Maskinläsbar privat rapport under .cache (ersätts vid generering).")
     args = parser.parse_args(argv)
     root = (root or Path(__file__).resolve().parent.parent).resolve()
     try:
+        if args.environment and not args.media_observation:
+            raise ValueError("--environment kräver --media-observation.")
         output = (root / args.output).resolve()
         if output.suffix.lower() != ".html" or not output.is_relative_to(root / ".cache"):
             raise ValueError("Utdata måste vara en .html-fil under repots .cache/; produktfiler får inte skrivas över.")
@@ -214,9 +220,11 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             if not observed_path.is_relative_to(root / ".cache"):
                 raise ValueError("Medieunderlaget måste ligga under repots .cache/.")
             command += " --media-observation " + argument(observed_path)
+            if args.environment:
+                command += " --environment " + args.environment
         report_data = {}
         html, errors, warnings = render(root, strict_anchors=args.strict_anchors, media_observation=args.media_observation,
-            report_data=report_data, regenerate_command=command)
+            expected_environment=args.environment, report_data=report_data, regenerate_command=command)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(html, encoding="utf-8")
         report.parent.mkdir(parents=True, exist_ok=True)
