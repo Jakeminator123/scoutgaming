@@ -21,10 +21,23 @@ uniform int uOffA, uOffB;
 uniform vec3 uSA, uSB, uSU, uLift, uGain;
 uniform float uMix, uSynlig, uUA, uUB;
 uniform vec4 uURuta;                       // glappets ruta i gl_FragCoord (x0, y0, x1, y1)
+uniform sampler2D uLapp;                   // läppsynkens munlapp (Emil 2 nov): färg överst 256x256, masken (grå) under
+uniform vec4 uLappRuta;                    // lappens ruta i källans bildpixlar (x, y uppifrån, b, h)
+uniform int uLappSida;                     // 0 ingen, 1 källa A, 2 källa B
 const float T0 = 0.03, T1 = 0.05;
 float dOf(vec3 c) { return c.g - max(c.r, c.b); }
-vec4 nyckel(sampler2D t, ivec2 p, ivec2 mx, vec3 S) {
+// munlappen blandas in i källans färg FÖRE nyckeln (som blackjackens dealer-layer.js), så att munnen nycklas med kroppen
+vec3 lapp(vec3 I, ivec2 p, ivec2 mx) {
+  vec2 pix = vec2(float(p.x) + 0.5, float(mx.y - p.y) + 0.5);          // flipY: texturens rad p.y = bildens rad mx.y − p.y
+  vec2 lu = (pix - uLappRuta.xy) / uLappRuta.zw;
+  if (lu.x <= 0.0 || lu.x >= 1.0 || lu.y <= 0.0 || lu.y >= 1.0) return I;
+  vec3 lc = texture2D(uLapp, vec2(lu.x, lu.y * 0.5)).rgb;
+  float m = clamp(texture2D(uLapp, vec2(lu.x, 0.5 + lu.y * 0.5)).r, 0.0, 1.0);
+  return mix(I, lc, m);
+}
+vec4 nyckel(sampler2D t, ivec2 p, ivec2 mx, vec3 S, bool medLapp) {
   vec3 I = texelFetch(t, clamp(p, ivec2(0), mx), 0).rgb;
+  if (medLapp) I = lapp(I, p, mx);
   float d = dOf(I), dmin = d;
   bool nara = d > 0.3;
   for (int r = 2; r <= 4; r += 2) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -43,11 +56,11 @@ vec4 nyckel(sampler2D t, ivec2 p, ivec2 mx, vec3 S) {
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   vec4 c = vec4(0.0);
-  if (uMix < 1.0) c += (1.0 - uMix) * nyckel(uA, q + ivec2(0, uOffA), uMaxA, uSA);
-  if (uMix > 0.0) c += uMix * nyckel(uB, q + ivec2(0, uOffB), uMaxB, uSB);
+  if (uMix < 1.0) c += (1.0 - uMix) * nyckel(uA, q + ivec2(0, uOffA), uMaxA, uSA, uLappSida == 1);
+  if (uMix > 0.0) c += uMix * nyckel(uB, q + ivec2(0, uOffB), uMaxB, uSB, uLappSida == 2);
   float wU = (1.0 - uMix) * uUA + uMix * uUB;
   if (wU > 0.0 && c.a < 1.0 && gl_FragCoord.x >= uURuta.x && gl_FragCoord.x <= uURuta.z && gl_FragCoord.y >= uURuta.y && gl_FragCoord.y <= uURuta.w)
-    c += (1.0 - c.a) * wU * nyckel(uU, q, ivec2(1919, 1079), uSU);
+    c += (1.0 - c.a) * wU * nyckel(uU, q, ivec2(1919, 1079), uSU, false);
   gl_FragColor = c * uSynlig;
 }`;
 
@@ -61,6 +74,7 @@ export function skapaDealer(H, GRAD, UNDERLAG) {                        // GRAD:
     uGain: { value: new THREE.Vector3(...GRAD.gain) }, uMix: { value: 0 }, uSynlig: { value: 1 },
     uU: { value: tom }, uSU: { value: new THREE.Vector3(34 / 255, 202 / 255, 68 / 255) }, uUA: { value: 0 }, uUB: { value: 0 },
     uURuta: { value: new THREE.Vector4(1, 1, 0, 0) },                    // tom ruta tills underlaget laddats
+    uLapp: { value: tom }, uLappRuta: { value: new THREE.Vector4(0, 0, 1, 1) }, uLappSida: { value: 0 },
   };
   let harUnderlag = false;
   if (UNDERLAG?.fil) {                                                  // ruta [x0, y0, x1, y1] i bildens rader (y nedåt) -> gl_FragCoord (y uppåt)
@@ -73,6 +87,7 @@ export function skapaDealer(H, GRAD, UNDERLAG) {                        // GRAD:
     }).catch((e) => console.warn("underlaget:", e.message));
   }
   const sidor = { A: null, B: null };
+  let lappTex = null, lappNyckel = null;
   // ivec2-uniformer: three skickar Vector2 som ivec2 när shadern deklarerar ivec2
   const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: "void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }",
     fragmentShader: FRAG, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending,
@@ -97,6 +112,23 @@ export function skapaDealer(H, GRAD, UNDERLAG) {                        // GRAD:
     tonaTill(kalla) { satt("B", kalla); this.b = kalla; },
     mix(v) { u.uMix.value = v; if (v >= 1 && this.b) { const b = this.b; this.visa(b); } },
     rita(renderer) { const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(scen, kam); renderer.autoClear = ac; },
+    // läppsynkens munlapp på den källa som visar talklippet (sida "A"/"B"), eller av (null). lapp = {bitmap, rect, key} ur
+    // js/lappar.mjs; rect i tagningens pixlar (1920x1088): vilobilden (1080 rader) är tagningens rad 4–1083
+    lapp(sida, l) {
+      if (!l) { u.uLappSida.value = 0; return; }
+      const kalla = sida === "A" ? this.a : this.b;
+      if (!kalla) { u.uLappSida.value = 0; return; }
+      if (l.key !== lappNyckel) {
+        lappNyckel = l.key;
+        if (!lappTex) { lappTex = new THREE.Texture(l.bitmap); lappTex.flipY = false; lappTex.generateMipmaps = false;
+          lappTex.minFilter = lappTex.magFilter = THREE.LinearFilter; lappTex.colorSpace = THREE.NoColorSpace; }
+        else lappTex.image = l.bitmap;
+        lappTex.needsUpdate = true; u.uLapp.value = lappTex;
+      }
+      const dy = (1088 - (kalla.hojd ?? 1088)) / 2;
+      u.uLappRuta.value.set(l.rect[0], l.rect[1] - dy, l.rect[2], l.rect[3]);
+      u.uLappSida.value = sida === "A" ? 1 : 2;
+    },
   };
 }
 

@@ -707,6 +707,10 @@ const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
   chat: rouletteChat, guest: req => guestToken(req.headers),
+  // the dealer's chat replies with lip sync (Emil 2 Nov): the moving lip sync of the blackjack with Astrid's roulette clips
+  // (avatar astrid2r, its own endpoint), her Cartesia voice, on where the blackjack's is on (rorligOn)
+  lipsync: { on: () => rorligOn(), apiKey: () => runpodKey(), publicBase: () => publicOrigin, alert: alerts,
+    voice: (text, language) => draggeVoice(text, language, { dealer: "astrid2" }) },
   onCreated: (req, who, t) => activity.log({ user: who.user, sid: sidOf(req.headers), ip: clientAddress(req), ua: req.headers["user-agent"], kind: "table.created", table: t.slug, detail: { name: t.name, dealer: t.dealer, room: t.room, game: "roulette", wheel: t.wheel } }) });
 const MEDIA_ORIGIN = /^https:\/\/[a-z0-9.-]+$/.test(process.env.MEDIA_BASE_URL ?? "") ? " " + process.env.MEDIA_BASE_URL : "";
 const http = createServer((req, res) => {
@@ -803,6 +807,7 @@ const workers = new WebSocketServer({ noServer: true });
 http.on("upgrade", (req, socket, head) => {
   let url; try { url = new URL(req.url, "http://x"); } catch { socket.destroy(); return; }
   if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socketfel"}`)); (pod ?? lip).adoptWorker(ws, url); });
+  else if (url.pathname === "/lipsync-rorlig" && roulette.lipsync?.handles(url.searchParams.get("avatar"))) workers.handleUpgrade(req, socket, head, (ws) => roulette.lipsync.adopt(ws, url));   // the roulette's Astrid (astrid2r)
   else if (url.pathname === "/lipsync-rorlig" && rorlig) workers.handleUpgrade(req, socket, head, (ws) => rorlig.adoptWorker(ws, url));
   else {
     try { if(!sameOrigin(req)){socket.destroy();return;} }

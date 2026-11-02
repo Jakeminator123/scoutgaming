@@ -13,7 +13,10 @@ const PIL = `<svg viewBox="1.5 2 20 20" aria-hidden="true"><path d="M3.4 20.4l17
 const MINUS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>`;
 const BUBBLA = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6c-.5.4-1.3.1-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z"/></svg>`;
 
-export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}) } = {}) {
+// Läppsynken (Emil 2 nov): vila() = det dealern visar nu ({fil, startAt, lugn}, serverns tid) följer med frågan; kommer
+// svaret med ett tal (talk) avgör medTal(svar, visa) när texten visas (samtidigt med rösten och munnen, eller ensam om
+// läppsynken dröjer). Utan tal visas texten direkt, som förut.
+export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}), vila = () => null, medTal = null, aktiv = () => {} } = {}) {
   try { localStorage.removeItem("roulette_namn"); } catch {}           // den första versionens nyckel (första raden blev namnet)
   let namn = las() || `Guest ${100 + Math.floor(Math.random() * 900)}`;
   const el = document.createElement("div");
@@ -71,14 +74,17 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
     skickar = true;
     try {
       const r = await fetch("/api/roulette/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ table: bord, text, name: namn, state: lage() }) });
+        body: JSON.stringify({ table: bord, text, name: namn, state: lage(), vila: vila() }) });
       const j = await r.json().catch(() => ({}));
-      skriver.remove();
-      rad(dealer, j.text ?? (r.status === 429 ? "One moment, I'm keeping up with the wheel." : "Sorry, I missed that."), "dealer");
+      const svar = j.text ?? (r.status === 429 ? "One moment, I'm keeping up with the wheel." : "Sorry, I missed that.");
+      const visa = () => { skriver.remove(); rad(dealer, svar, "dealer"); };
+      if (j.talk && j.text && medTal) { skickar = false; await medTal(j, visa); return; }
+      visa();
     } catch { skriver.remove(); rad(dealer, "Sorry, I missed that.", "dealer"); }
     skickar = false;
   });
   // tangenter i chatten ska inte nå spelet (mellanslag, siffror)
   input.addEventListener("keydown", (e) => e.stopPropagation());
+  input.addEventListener("focus", () => aktiv());                    // läppsynken: en arbetare värms när man börjar skriva
   return { el, namn: () => namn, minimera: () => fall(true), maximera: () => fall(false), liten: () => liten };
 }

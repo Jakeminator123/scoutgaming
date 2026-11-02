@@ -51,7 +51,19 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     if (kvar === null || kvar - d >= KORTAST - TOL) return true;   // det finns tid för fler klipp efter det här
     return Math.abs(kvar - d) <= TOL || LUGN.has(handling(f));     // slutar vid kastet, eller lugnt (bryts vid kastet)
   }
-  function valj() {
+  // Läppsynken (Emil 2 nov): medan Astrid pratar följer vilan serverns kedja (js/kedja.mjs), så att munlapparna hör till
+  // de kroppsrutor som visas. kedja: [{fil, start, slut}] i performance.now()-tid; kastklippen i den spelar spel.mjs.
+  let kedja = null;
+  function urKedjan(tid) {
+    if (!kedja) return null;
+    if (tid > kedja[kedja.length - 1].slut + 400) { kedja = null; return null; }
+    return kedja.find((k) => tid >= k.start - 400 && tid < k.slut - 400 && !/^kast_/.test(k.fil))?.fil ?? null;
+  }
+  // kedjans post för klippet som spelas vid tiden nu (samma fil, nu inom posten)
+  const kedjePost = (fil, nu) => kedja?.find((k) => k.fil === fil && nu >= k.start - 600 && nu < k.slut + 200) ?? null;
+  function valj(tid = nastaStart()) {
+    const fk = urKedjan(tid);
+    if (fk) return fk;
     if (reak && !bara) { const f = reak; reak = null; return f; }
     let kand = filer.filter((f) => f !== senaste && (!bara || bara.includes(handling(f))));
     if (ko) { const k = kand.filter((f) => ko.includes(handling(f))); ko = null; if (k.length) kand = k; }
@@ -67,7 +79,7 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     return valjUr(kand, (f) => (spelade.has(f) ? antalSpelade - spelade.get(f) : undefined), slump);
   }
   const spelade = new Map(); let antalSpelade = 0;     // fil -> numret på senaste uppspelningen (variationen)
-  const forbered = () => { slapp(nasta); senaste = valj(); nasta = ladda(senaste); };
+  const forbered = (tid) => { slapp(nasta); senaste = valj(tid); nasta = ladda(senaste); };
   // spelar klippet? Webbläsaren kan avvisa eller stoppa play() (sparläge, avkodaren, en annan flik); då försöker vi igen
   let forsokt = 0;
   // AbortError = vår egen paus (kastet) avbröt play() innan klippet startat: inget fel
@@ -85,7 +97,9 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     borja(nu) {
       if (!filer.length) return false;
       this.pausad = false;
-      if (!nasta || nasta.fel || !LUGN.has(nasta.handling)) { ko = [...LUGN]; forbered(); }
+      const fk = urKedjan(nu + 350);                    // pratar hon: kedjans klipp efter kastet (vilaIgen är 350 ms före slutet)
+      if (fk) { if (nasta?.fil !== fk || nasta.fel) forbered(nu + 350); }
+      else if (!nasta || nasta.fel || !LUGN.has(nasta.handling)) { ko = [...LUGN]; forbered(); }
       if (nasta.redo) { this.byt(nu); return true; }
       return nasta.klar.then(() => {
         if (nasta?.redo) { this.byt(nu); return true; }
@@ -97,7 +111,10 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       const ny = nasta;
       slapp(cur); cur = ny; nasta = null; start = nu;
       if (!bara) spelade.set(cur.fil, ++antalSpelade);   // under snurret (bara lugna, kameran mest på hjulet) räknas inte
-      if (!inspelning) { cur.video.currentTime = 0; spela(cur); }
+      // pratar hon: klippet börjar där kedjan säger (kommer det sent spolas det fram, som blackjackens kedja)
+      const e = kedjePost(cur.fil, nu), fore = e ? Math.max(0, (nu - e.start) / 1000) : 0;
+      if (e) start = e.start;
+      if (!inspelning) { cur.video.currentTime = fore > 0.08 ? Math.min(fore, cur.video.duration - 0.05) : 0; spela(cur); }
       forbered();
       return cur;
     },
@@ -105,12 +122,21 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     uppdatera(nu) {
       if (!cur) { if (this.pausad === false && nasta?.redo) { this.byt(nu); return true; } return false; }   // startade utan klipp
       if (this.pausad) return false;
-      const slut = inspelning ? nu - start >= cur.rutor * 1000 / fps : cur.video.ended || cur.video.currentTime >= cur.video.duration - 0.004;
+      // pratar hon: klippet är slut när kedjan säger det (en avkodare som stannat får inte hålla kvar kroppen)
+      const ep = !inspelning && kedja ? kedja.filter((k) => k.fil === cur.fil && k.start - 600 <= nu).at(-1) : null;
+      const kedjanSlut = Boolean(ep) && nu > ep.slut + 250 && nasta?.redo;
+      const slut = inspelning ? nu - start >= cur.rutor * 1000 / fps : kedjanSlut || cur.video.ended || cur.video.currentTime >= cur.video.duration - 0.004;
       if (slut && nasta?.redo) { this.byt(inspelning ? start + cur.rutor * 1000 / fps : nu); return true; }
       if (slut && !inspelning) {                         // nästa är inte klar (eller trasig): samma klipp en gång till, aldrig stilla
         if (!nasta || nasta.fel) forbered();
         cur.video.currentTime = 0; spela(cur); start = nu;
         return false;
+      }
+      // pratar hon och har klippet halkat efter kedjan (en långsam avkodare): ikapp, så att kroppsrutan är den munlappen gjordes för
+      const e = !inspelning && kedjePost(cur.fil, nu);
+      if (e && !cur.video.seeking) {
+        const bor = (nu - e.start) / 1000;
+        if (bor - cur.video.currentTime > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
       }
       vakta(nu);
       return false;
@@ -135,6 +161,17 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       if (nasta && !passar(nasta.fil, malT === null ? null : malT - nastaStart()) && !bara) forbered();
     },
     get kastTid() { return malT; },
+    // läppsynkens kedja (performance.now()-tider): nästa klipp blir kedjans; null släpper den
+    folj(k) {
+      kedja = k?.length ? k : null;
+      if (!kedja || !cur) return;
+      const fk = urKedjan(nastaStart());
+      if (fk && nasta?.fil !== fk) forbered();
+    },
+    get foljer() { return Boolean(kedja); },
+    get baraLugna() { return Boolean(bara); },
+    get fil() { return cur?.fil ?? null; },
+    get startTid() { return cur ? start : null; },
     // under rundan (kastet till vinsten) bara andas och blinka, så att hon inte ler eller nickar före resultatet
     lugn(pa) { bara = pa ? [...LUGN] : null; if (pa && nasta && !LUGN.has(nasta.handling)) forbered(); },
     pausa() { this.pausad = true; cur?.video.pause(); this.koa([...LUGN]); },

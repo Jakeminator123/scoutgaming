@@ -15,6 +15,12 @@ import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { createRouletteTables } from "./roulette-tables.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
+import { createRouletteLipsync } from "./roulette-lipsync.mjs";
+
+// the roulette's own lip-sync endpoint (Emil 2 Nov: the same worker image as the blackjack's, plus Astrid's roulette
+// avatar; not the PROD reserve). ROULETTE_RORLIG_ENDPOINT_ID overrides it. "STAGING rorlig rouletten (astrid2r)" on the
+// customer's RunPod: template vbb9pdqbw4 = croupier-lipsync-worker 1994531 with AVATARS=astrid2r, RTX 4090/5090, 0–2 workers
+const ROULETTE_ENDPOINT = "h3f2ss0wdbu7wp";
 
 // A roulette that cannot start (catalogue or page missing) turns itself off and never takes the blackjack server down.
 export function createRouletteRoutes(opts) {
@@ -24,7 +30,16 @@ export function createRouletteRoutes(opts) {
 
 function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOtherTable = () => false, sendFile, json, body, bo,
   sameOrigin = () => true, apiLimit = () => true, clientAddress = () => "", onCreated = () => {}, gate = null, strict = false, denied = null,
-  chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds() }) {
+  chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds(), lipsync = null }) {
+  // the dealer's chat replies with lip sync (roulette-lipsync.mjs): lipsync = { on(), apiKey, publicBase(), voice(text, lang)
+  // -> PCM s16le 24 kHz, endpointId? }; off (text only) without a key, a voice or an endpoint
+  let lip = null;
+  try {
+    if (lipsync) lip = createRouletteLipsync({ apiKey: typeof lipsync.apiKey === "function" ? lipsync.apiKey() : lipsync.apiKey,
+      endpointId: process.env.ROULETTE_RORLIG_ENDPOINT_ID ?? lipsync.endpointId ?? ROULETTE_ENDPOINT, publicBase: lipsync.publicBase,
+      publicDir, katalog: JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8")), voice: lipsync.voice,
+      on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
+  } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   const tables = createRouletteTables(tablesFile, katalog, { reserved });
   const index = path.join(publicDir, "roulette", "index.html");
@@ -56,7 +71,9 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     if (route === "roulette/round") {
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
-      json(res, 200, rounds.lage(key, guestOf(req, res), opt)); return true;
+      const s = rounds.lage(key, guestOf(req, res), opt);
+      if (lip) for (const r of s.rundor) lip.beslut(key, r);              // a reply's chain assumed the other decision: remapped
+      json(res, 200, s); return true;
     }
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -92,14 +109,48 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const r = await chat.reply({ dealer, guest: g, name: input?.name, text: input?.text, tableId: t ? t.slug : "demo", lang: t?.lang ?? "en", state: input?.state ?? {} });
     if (!r) { json(res, 400, { error: "Empty message" }); return true; }
     onChat(req, r);
-    json(res, 200, { text: r.text });
+    // with lip sync: the voice and the mouth on the guest's screen from talk.startAt (the page shows the text then);
+    // without (no worker, no voice, too slow): the text at once
+    let talk = null;
+    if (lip && input?.vila) {
+      try {
+        const [rkey, ropt] = roomOf(input?.table), cur = rounds.lage(rkey, g, ropt).rundor.at(-1);
+        const v = input.vila, sn = Number(v.startAt);
+        talk = await lip.svar({ text: r.text, lang: t?.lang ?? "en", key: rkey, round: cur,
+          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) } });
+      } catch (e) { console.error("roulette läppsynk:", e.message); talk = null; }
+    }
+    json(res, 200, talk ? { text: r.text, talk } : { text: r.text });
     return true;
+  }
+
+  // the lip sync's pieces for the page (it polls, like the blackjack's catch-up): GET roulette/lip/<id> the index (and the
+  // chain), roulette/lip/<id>/<del>?v= one piece (H.264), roulette/lip/<id>/ljud the voice (WAV); POST roulette/lip/warm
+  // keeps a worker warm while someone is at the table; GET roulette/lip/status the worker
+  async function lipApi(req, res, route) {
+    if (!lip) { json(res, 404, { error: "Lip sync is off" }); return true; }
+    if (route === "roulette/lip/warm") { if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; } lip.warm(); json(res, 200, { ready: lip.ready() }); return true; }
+    if (route === "roulette/lip/status") { json(res, 200, { on: lip.ready(), status: lip.status() }); return true; }
+    const m = /^roulette\/lip\/([0-9a-f-]{36})(?:\/(ljud|\d+))?$/.exec(route);
+    if (!m || req.method !== "GET") { json(res, 404, { error: "Not found" }); return true; }
+    const [, id, del] = m;
+    if (!del) { const i = lip.index(id); if (!i) json(res, 404, { error: "No such talk" }); else json(res, 200, i); return true; }
+    if (del === "ljud") {
+      const w = lip.wav(id);
+      if (!w) { json(res, 404, { error: "No voice" }); return true; }
+      res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": w.length, "Cache-Control": "private, max-age=600" }); res.end(w); return true;
+    }
+    const p = lip.piece(id, +del, +(new URL(req.url, "http://x").searchParams.get("v") ?? 0) || 0);
+    if (!p) { json(res, 404, { error: "No such piece" }); return true; }
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": p.bytes.length, "Cache-Control": "private, max-age=600", "X-Lapp": encodeURIComponent(JSON.stringify(p.meta)) });
+    res.end(p.bytes); return true;
   }
 
   // true when the route was roulette's
   async function api(req, res, route) {
     if (route === "roulette/chat" || route === "roulette/chat/forget") return chatApi(req, res, route);
     if (route === "roulette/round" || route === "roulette/bets") return roundApi(req, res, route);
+    if (route.startsWith("roulette/lip")) return lipApi(req, res, route);
     if (route !== "studio/roulette-table") return false;
     if (req.method === "GET") {
       const t = tables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");
@@ -149,5 +200,5 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     return true;
   }
 
-  return { api, http, tables };
+  return { api, http, tables, lipsync: lip };
 }

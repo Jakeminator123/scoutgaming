@@ -52,6 +52,23 @@ blackjack's guard plus a roulette guard (predictions, "due", "on a roll", "good 
 personal data get reviewed replies without the model. Text only for now; voice and lip-sync come next. Tests:
 `test/roulette-chat.test.mjs` (a fake Gemini, no tokens).
 
+**Lip-synced chat replies (Emil 2 Nov).** Astrid answers with her voice (Cartesia, `draggeVoice` astrid2) and a moving
+mouth; the text appears when the voice starts, never before, and without a worker, a voice or a patch in time the reply is
+text only. It is the blackjack's moving lip sync (`server/rorlig-lipsync.mjs`, the same worker) with her roulette clips as
+avatar `astrid2r` (croupier-lipsync-worker 1994531, release *avatarer*), on its own serverless endpoint `h3f2ss0wdbu7wp`
+(`ROULETTE_RORLIG_ENDPOINT_ID` overrides; on where `rorligOn()` is). `server/roulette-lipsync.mjs`: the chat route makes the
+voice and a talk on the asker's screen (`startAt` = now + 1.8 s); the worker's map covers the chain of clips the page will
+show while she talks (`public/roulette/js/kedja.mjs`, laid the same way on both sides: the clip on screen, idle clips, the
+round's throw if it comes during the reply, calm clips after it). The page plays that chain, fetches the pieces from
+`/api/roulette/lip/<id>` (`js/lappar.mjs` = the blackjack's `lip-layer.js` with this address) and blends the patch into
+the dealer shader before the key (`js/dealer.mjs`). A round decision the chain did not expect remaps the talk from the throw.
+`POST /api/roulette/lip/warm` (page open, chat focus) keeps a worker; it leaves 8 min after the last activity.
+`GET /api/roulette/lip/status` shows it. Tests: `test/roulette-lipsync.test.mjs`.
+
+**Number calls (Emil 2 Nov).** Astrid calls the number ("6, black.", "Zero.") in her voice (Cartesia Freja) when it
+shows full screen over the wheel, where she is not on screen, so no lip sync: `media/dealers/astrid2/roulette/nummer/<lang>/
+<n>.mp3` (37 files, -16 LUFS), the catalogue's `nummer: {mapp, sprak}`. Loaded as soon as the number is known.
+
 **Round winners.** After each round the winners at the table are listed on the left (count, total, one line per winner, by
 the name from the chat's Nickname box), as in other live roulette games, and leave when the next spin starts.
 
@@ -68,7 +85,7 @@ other page keeps the global policy.
 **Not yet.**
 - The outcome is drawn by this server (shared rounds) and the balance is a demo balance in the page. The engine's spin call, a real wallet and back office limit tiers come next.
 - Rounds live in the server's memory: a restart starts the tables' history again.
-- No voice or lip-sync for the dealer's calls or chat replies yet.
+- No voice or lip-sync for the dealer's calls (the chat replies have them).
 - No phone layout.
 - One dealer.
 - The green clips are regenerated later, which also closes the small gap between Astrid's side and the wheel rim.

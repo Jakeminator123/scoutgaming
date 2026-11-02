@@ -34,7 +34,8 @@
      "smickrad": "reak_smickrad_f73_s31001_gron.mp4"
     }
    },
-   "thumb": "/media/roulette/dealers/astrid2.jpg"
+   "thumb": "/media/roulette/dealers/astrid2.jpg",
+   "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
   }
  },
  "wheels": {

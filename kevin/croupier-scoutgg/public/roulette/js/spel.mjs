@@ -23,6 +23,8 @@ import { laddaHjul, stallKamera, stallRum } from "./hjul.mjs";
 import { skapaDealer, videoKalla, bildKalla } from "./dealer.mjs";
 import { skapaVila } from "./vila.mjs";
 import { skapaBordet } from "./bordet.mjs";
+import { createLipTracks } from "./lappar.mjs";
+import { tagning } from "./kedja.mjs";
 import { skapaLjud } from "./ljud.mjs";
 import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
@@ -278,8 +280,69 @@ ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance
   bordVal: { granser: BORD.granser, chips: BORD.limit.chips, balance: BORD.limit.balance, namn: BORD.namn, dealerNamn: BORD.dealer.namn, lang: BORD.lang },
   kvalitet: (niva) => satKvalitet(niva) });
 // chatten med dealern (text): bordets läge följer med varje rad, aldrig belopp
+// ---------- läppsynken för chattsvaren (Emil 2 nov) ----------
+// Som blackjackens rörliga läppsynk: servern gör rösten och beställer munlappar för exakt de klipp som visas medan Astrid
+// pratar (js/kedja.mjs); sidan följer kedjan, visar texten när rösten börjar och ritar lapparna i dealerns shader.
+// Har inga lappar kommit när rösten ska börja (arbetaren saknas eller är sen) visas bara texten, utan röst.
+const lips = DELAD ? createLipTracks({ base: "/api/roulette/lip", onIndex: (id, ix) => { if (ix.kedja && id === talNu?.id) foljKedja(ix.kedja); } }) : null;
+lips?.setClock(() => bordet.nu());
+let talNu = null, varmVid = 0;
+const varm = () => { if (!DELAD || performance.now() - varmVid < 60000) return; varmVid = performance.now(); fetch("/api/roulette/lip/warm", { method: "POST" }).catch(() => {}); };
+const foljKedja = (k) => vila.folj(k.map((x) => ({ fil: x.fil, start: bordet.lokalt(x.startAt), slut: bordet.lokalt(x.endAt) })));
+// det dealern visar nu, i serverns tid: kastklippet under kastet, annars idle-klippet (stillbilden: ingen läppsynk)
+function vilaNu() {
+  if (!DELAD) return null;
+  const sn = bordet.nu();
+  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true };
+  if (!vila.fil || vila.startTid === null) return null;
+  // var i klippet hon faktiskt är (videons tid, inte när det startade: en långsam avkodare halkar efter)
+  const pos = vila.cur?.video ? vila.cur.video.currentTime * 1000 : performance.now() - vila.startTid;
+  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna };
+}
+async function medTal(j, visa) {
+  const t = j.talk, vanta = (ms) => new Promise((ok) => setTimeout(ok, Math.max(0, ms)));
+  if (!lips?.supported) { visa(); return; }
+  talNu = t; lips.talk(t); foljKedja(t.kedja);
+  const rost = new Audio(t.ljud); rost.preload = "auto"; rost.volume = ljud_pa() ? Math.min(1, ljud?.volym ?? 1) : 0;
+  await vanta(bordet.lokalt(t.startAt) - performance.now() - 30);
+  const grans = performance.now() + 400;                               // högst 0,4 s extra för den första lappen
+  while (!lips.has(t.id) && performance.now() < grans) await vanta(40);
+  if (!lips.has(t.id)) {                                               // läppsynken hann inte: bara texten (Emil)
+    console.warn("läppsynken hann inte: svaret visas som text");
+    lips.drop(t.id); if (talNu === t) { talNu = null; vila.folj(null); }
+    visa(); return;
+  }
+  const sen = (bordet.nu() - t.startAt) / 1000;
+  if (sen > 0.05) rost.currentTime = sen;
+  rost.play().catch((e) => console.warn("rösten spelas inte:", e.message));
+  visa();
+  await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
+  if (talNu === t) talNu = null;
+}
+const ljud_pa = () => ljud?.pa !== false;
+// munlappen för det som visas (källa A, eller B under en övertoning): tagningen och rutan på skärmen
+function lappNu() {
+  if (!lips || !lips.active()) { dealer.lapp(null); return; }
+  for (const sida of ["A", "B"]) {
+    const k = sida === "A" ? dealer.a : dealer.b;
+    if (!k) continue;
+    let take, ruta = 0, rest = false;
+    if (k.typ === "bild") { take = "vila"; rest = true; }
+    else {
+      const i = kastKallor.indexOf(k), fil = i >= 0 ? kastCfgs[i].klipp : k.fil;
+      if (!fil) continue;
+      take = tagning(fil); ruta = Math.floor(k.video.currentTime * 24 + 0.01);
+    }
+    const l = lips.at(take, ruta, rest);
+    if (l) { dealer.lapp(sida, l); return; }
+  }
+  dealer.lapp(null);
+}
+if (DELAD) { varm(); setInterval(() => { if (!document.hidden) varm(); lips?.prune(); }, 120000); }
+
 if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
-  lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }) });
+  lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
+  vila: vilaNu, medTal: DELAD ? medTal : null, aktiv: () => { varmVid = 0; varm(); } });
 await document.fonts.ready;
 ui.passa();
 
@@ -368,13 +431,27 @@ function startaDelad(U, sn, nu) {
 }
 // numret är dragget: rotorn vrids k fickor (|k| ≤ 18) mjukt medan kulan är på banan, klart före den lämnar banan
 function sattMal(mal, r) {
-  R.mal = mal; R.vinnare = r.vinnare ?? [];
+  R.mal = mal; R.vinnare = r.vinnare ?? []; R.rop = forladdaRop(mal);
   let k = (WHEEL.indexOf(R.neutral) - WHEEL.indexOf(mal)) % 37; if (k < 0) k += 37; if (k > 18) k -= 37;
   const a = Math.max(R.t, KONTRAKT.ballReleaseMs + 100), b = Math.max(a + 800, R.plan.info.lamnaBanaMs - 400);
   R.vrid = { d: k * STEG, a, b };
   console.log("numret", mal, `rotorn vrids ${k} fickor under ${Math.round(b - a)} ms`);
 }
 const vrid = (t) => { const v = R?.vrid; return !v ? 0 : t <= v.a ? 0 : t >= v.b ? v.d : v.d * ease((t - v.a) / (v.b - v.a)); };
+// Astrid ropar numret (Emil 2 nov): "6, black." med hennes röst (Cartesia Freja) när numret visas i helbild över hjulet,
+// där dealern inte syns (ingen läppsynk). Laddas när numret är känt (delade bordet: vid stängningen, ~9 s före brickan).
+const NUMMER = BORD.dealer.nummer;
+function forladdaRop(n) {
+  if (!NUMMER || INSPELNING || n == null) return null;
+  const lang = NUMMER.sprak.includes(BORD.lang) ? BORD.lang : NUMMER.sprak[0];
+  const a = new Audio(`${NUMMER.mapp}${lang}/${n}.mp3`); a.preload = "auto";
+  return a;
+}
+function ropa(a) {
+  if (!a || ljud.pa === false) return;
+  a.volume = Math.min(1, ljud.volym ?? 0.7);
+  a.play().catch((e) => console.warn("numret ropas inte:", e.message));
+}
 
 async function starta(insatser) {
   const runda = nasta;
@@ -384,7 +461,7 @@ async function starta(insatser) {
   }
   valjKast(runda.nr);                                                  // rundans klipp: källa, kontrakt och övertagning
   console.log("kastklipp", kastCfg.namn);
-  R = { mal: runda.mal, plan, insatser, T: tider(plan), gjort: new Set(), t0: null, t: 0, studsar: studsar(plan), ljudT: -1 };
+  R = { mal: runda.mal, plan, insatser, T: tider(plan), gjort: new Set(), t0: null, t: 0, studsar: studsar(plan), ljudT: -1, rop: forladdaRop(runda.mal) };
   ljud.spela("stopp");
   // Astrid avslutar en pågående gest (klippet slutar i vilan) innan hon kastar; väntar/lugn bryts med en kort övertoning
   const nu = klocka();
@@ -423,7 +500,7 @@ function handelser(t) {
     k?.then ? k.then(tona) : tona();
   });
   if (R.mal === null) return;                                        // det delade bordet: numret har inte kommit än (nätet)
-  en("bricka", T.tBricka, () => ui.bricka(R.mal));
+  en("bricka", T.tBricka, () => { ui.bricka(R.mal); ropa(R.rop); });   // numret i helbild: Astrid ropar det (rösten utan bild)
   en("brickaBort", T.tTillbaka + 500, () => ui.brickaBort());
   en("sager", T.tTillbaka, () => ui.sagNummer(R.mal));                 // tillbaka hos Astrid: hon säger numret
   en("pjas", T.tPjas, () => ui.landat(R.mal));
@@ -479,7 +556,7 @@ function rita(b) {
   stallRum(H, b.id === "S1" ? "S1" : "hjul");
   stallKamera(H, b.k);
   renderer.render(scene, cam);
-  if (b.id === "S1") dealer.rita(renderer);
+  if (b.id === "S1") { lappNu(); dealer.rita(renderer); }
 }
 // fliken dold mitt i kastet eller snurret: klipp, fysik och kamera hoppar fram till resultatet i S1 (inget hinner ur synk)
 function hoppaTillResultat(nu) {
@@ -560,6 +637,14 @@ window.__spel = {
   // kulbanan i skärmkoordinater för en kamera (prov av att bordet inte skymmer kulan)
   banaPaSkarm(k, r = 0.866, yy = -0.038) { stallKamera(H, k); cam.updateMatrixWorld(); const ut = []; for (let th = 0; th < 360; th += 5) { const [x, z] = polar(r, th), p = new THREE.Vector3(x, yy, z).project(cam); ut.push([th, (p.x + 1) * 960, (1 - p.y) * 540]); } return ut; },
   get runda() { return R; }, get nasta() { return nasta; }, ftid, bordet, DELAD, get sistSpelad() { return sistSpelad; },
+  lips, get talNu() { return talNu; },
+  // läppsynken just nu (prov): vad som visas och varför en lapp väljs eller inte
+  lappLage() {
+    const k = dealer.a, i = kastKallor.indexOf(k), fil = k?.typ === "bild" ? "vila" : i >= 0 ? kastCfgs[i].klipp : k?.fil;
+    const take = fil ? tagning(fil) : null, ruta = k?.video ? Math.floor(k.video.currentTime * 24 + 0.01) : 0;
+    return { take, ruta, aktiv: lips?.active() ?? null, har: talNu ? lips?.has(talNu.id) : null, varfor: take && lips ? lips.why(take, ruta) : null,
+      sida: dealer.uniforms.uLappSida.value, foljer: vila.foljer, nu: bordet?.nu(), talStart: talNu?.kartaStart };
+  },
   // rotorns vinkel och kulans ficka just nu (prov av att kulan landar i serverns nummer)
   fickaNu() { const t = R && R.t0 !== null ? R.t : -1; if (t < 0) return null; const b = bollVid(R.plan, t, [0, 0, 0]), th = ((Math.atan2(-b[0], b[2]) * 180) / Math.PI + 360) % 360, rg = rotorVid(R.plan, t) + vrid(t); return WHEEL[(((Math.round((th - rg) / STEG)) % 37) + 37) % 37]; },
   // prov av nyckeln: kastklippets ruta n nycklad över svart och över vitt (verktyg/jamfor-nyckel.mjs jämför med Python)
