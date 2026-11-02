@@ -8,7 +8,7 @@ const tableArtworkMediaPath = '/media/site/runtime/roulette/assets/roulette-bord
 
 const files = new Map([
   ['/play/roulette','index.html'], ['/roulette-rules.mjs','rules.mjs'], ['/roulette/round-controller.mjs','round-controller.mjs'], ['/roulette/app.mjs','app.mjs'], ['/roulette/style.css','style.css'], ['/roulette/scene.mjs','scene.mjs'],
-  ['/roulette/media.mjs','media.mjs'], ['/roulette/assets/roulette-bord.png','assets/roulette-bord.png'],
+  ['/roulette/media.mjs','media.mjs'],
   ['/roulette/table-layout.mjs','table-layout.mjs'],
   ['/roulette/wheel.mjs','wheel.mjs'], ['/roulette/wheel-motion.mjs','wheel-motion.mjs'],
 ]);
@@ -20,7 +20,7 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
   if (['/roulette','/roulette/','/play/roulette/'].includes(url.pathname)) {
     res.writeHead(308,{ ...headers, Location:'/play/roulette'+url.search }); res.end(); return true;
   }
-  if (!files.has(url.pathname)) return false;
+  if (!files.has(url.pathname) && url.pathname !== tableArtworkPath) return false;
   if (!['GET','HEAD'].includes(req.method)) { res.writeHead(405,{...headers,Allow:'GET, HEAD'}); res.end(); return true; }
   const context = Object.fromEntries(url.searchParams);
   if ([...url.searchParams.keys()].some(key=>!['operator','table','dealer'].includes(key)||url.searchParams.getAll(key).length!==1)) {
@@ -41,7 +41,7 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
         lookup = new Request(request,{headers:probeHeaders});
       }
       let response = await publicMediaResponse(tableArtworkMediaPath,lookup,{rejectNonPublic:true});
-      // Only an absent registration permits the existing Git artwork below.
+      // This URL is owned by the scoped registry; absence never selects a Git file.
       if (response !== null) {
         if (!(response instanceof Response)) throw Error('Invalid media response.');
         const sha256 = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
@@ -49,7 +49,7 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
         if (lookup !== request && response.status === 200) {
           await response.body?.cancel();
           response = await publicMediaResponse(tableArtworkMediaPath,request,{rejectNonPublic:true});
-          // A disappeared registration during the retry is not Git fallback.
+          // A disappeared registration during the retry is an inconsistent read.
           if (!(response instanceof Response)) throw Error('Media registration changed.');
           const currentSha = /^"sha256-([a-f0-9]{64})"$/.exec(response.headers.get('etag') ?? '')?.[1];
           response = await revalidatePrivateMedia(response,request,currentSha);
@@ -63,6 +63,7 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
         source.once('error',()=>res.destroy());
         source.pipe(res); return true;
       }
+      res.writeHead(404,headers); res.end(); return true;
     } catch {
       if (!res.destroyed) { res.writeHead(503,headers); res.end(); }
       return true;
@@ -90,7 +91,7 @@ export async function rouletteDocument(req,res,{ authenticated, guestPreview, re
     const back=playerLobbyPath({operator:resolvedRoom.operator,room:resolvedRoom.id,dealer:resolvedRoom.dealer});
     content=Buffer.from(content.toString('utf8').replaceAll('href="/lobby"','href="'+back.replaceAll('&','&amp;').replaceAll('"','&quot;')+'"'));
   }
-  const type = name.endsWith('.png') ? 'image/png' : (name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : 'text/javascript')+'; charset=utf-8';
+  const type = (name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : 'text/javascript')+'; charset=utf-8';
   res.writeHead(200,{ ...headers,'Content-Type':type });
   res.end(req.method === 'HEAD' ? undefined : content); return true;
 }

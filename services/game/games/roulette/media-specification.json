@@ -182,7 +182,7 @@
     }
   },
   "currentDecision": {
-    "runtimeTable": "services/game/public/roulette/assets/roulette-bord.png",
+    "runtimeTable": "/roulette/assets/roulette-bord.png",
     "videoActivation": "pending registration and visual acceptance; not connected to server outcomes",
     "newGeneratedAnimations": false,
     "sharedBackgrounds": [
