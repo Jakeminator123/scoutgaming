@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { platformConfiguration, platformRoute, platformBackendHeaders, canonicalPlatformPath } from '../../packages/navigation/server/platform-routing.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
+import { webMediaResponse } from './lib/web-media.mjs';
 
 export function middleware(request: NextRequest) {
   const config = platformConfiguration();
@@ -17,6 +18,7 @@ export function middleware(request: NextRequest) {
   const route = platformRoute(url, config, request);
   if (route.kind === 'reject') return new NextResponse(null, {status: 400});
   if (route.kind === 'frontend') return NextResponse.next();
+  if (route.kind === 'web-media') return webMediaResponse(request, config).then(response => response ?? NextResponse.next());
   if (route.kind === 'redirect') return NextResponse.redirect(route.destination, route.status ?? 307);
   if (route.kind === 'socket') {
     // Same project, native Node upgrade. The handler constructs a fresh
