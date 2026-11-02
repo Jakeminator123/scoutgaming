@@ -21,13 +21,29 @@ import { laggKedja, kartaAv, rutaVid, langd, FPS } from "../public/roulette/js/k
 export const AVATAR = "astrid2r";
 // ms from the reply to the voice: the worker's first patch comes ~0.4–0.7 s after the job. ROULETTE_LIP_LEAD_MS only for
 // the local bridge (verktyg/lapp-brygga.mjs), whose test jobs deliver the whole reply at once after ~4 s
-const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 1800);
+// Emil 2 Nov: 1.8 s gave the voice a start before the page had the first second of mouth (the mouth caught up after a
+// moment): 2.4 s, and the pieces now reach the page the moment they exist (a waiting index request, onPiece below)
+const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 2400);
 const VOICE_MS = 6000;          // the voice must be made within this, otherwise text only
 
-export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null }) {
+export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch }) {
   if (!apiKey || !endpointId || !voice) return null;
-  const rorlig = new RorligLipsync({ endpointId, apiKey, publicBase, publicDir, dealers: [AVATAR], log, alert,
+  // a page waiting for a talk's next piece is answered the moment the worker sends it (no 400 ms polling at the start)
+  const vantare = new Map();     // talk id -> [resolve]
+  const vacka = (id) => { for (const f of vantare.get(id) ?? []) f(); vantare.delete(id); };
+  // GPU only for active players (Emil 2 Nov): a worker is ordered and kept by a bet or a chat (and the chat field's focus),
+  // never by an open page; it leaves 5 min after the last of them (inactivityMs), and at once when nobody has had the
+  // game open for 3 min (no round polls). Her own lines never count as activity.
+  const AKTIV_MS = 300_000, TOM_MS = 180_000;
+  let sistaNarvaro = 0;
+  const rorlig = new RorligLipsync({ endpointId, apiKey, publicBase, publicDir, dealers: [AVATAR], log, alert, fetchImpl, onPiece: (room, id) => vacka(id), inactivityMs: AKTIV_MS,
     ...(process.env.ROULETTE_LIP_LEAD_MS ? { horizonMs: LEAD + 2000 } : {}) });   // the bridge: the job goes at once
+  // nobody in the game for 3 min: the session's activity is set back, so its next tick (5 s) sends the worker away
+  const tom = setInterval(() => {
+    const s = rorlig.s.get(AVATAR);
+    if (s?.active && Date.now() - sistaNarvaro > TOM_MS && Date.now() - s.active < AKTIV_MS) { s.active = Date.now() - AKTIV_MS - 1; log("roulette läppsynk: ingen i spelet på 3 min, arbetaren släpps"); }
+  }, 15_000);
+  tom.unref?.();
   const d = katalog.dealers[katalog.standard.dealer];
   const idle = d.idle.klipp.filter((f) => !Object.hasOwn(d.idle.uteslutna ?? {}, f));
   const kastFil = [].concat(d.kast).map((u) => JSON.parse(readFileSync(path.join(publicDir, u), "utf8")).klipp);   // index -> clip file
@@ -36,6 +52,13 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   const kastFor = (U, antog) => (antog ? { at: U.kastAt, fil: kastFil[U.kast] ?? kastFil[0] } : null);
   // the throw is in the chain when the round spins (decided), or before the decision when someone has bets
   const antagande = (U) => (U.spelas === null ? U.spelare > 0 : U.spelas);
+
+  // one talk track per table: a reply never starts over a line to the table, nor the reverse (ms when she is free again)
+  const upptagen = new Map();
+  const ledig = (key) => upptagen.get(key) ?? 0;
+  const boka = (key, endAt) => upptagen.set(key, Math.max(ledig(key), endAt));
+  // the table's own lines (roulette-prat.mjs): every player at the table sees and hears them; listed in the round's state
+  const bordTal = new Map();     // key -> [talk]
 
   function karta(t, kedja) {
     const n = Math.ceil(((t.endAt - t.kartaStart) * FPS) / 1000) + 20;
@@ -46,7 +69,10 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     avatar: AVATAR,
     handles: (a) => a === AVATAR,
     adopt: (ws, url) => rorlig.adoptWorker(ws, url),
+    /** A player did something (a bet, a chat message, the chat field's focus): keep (or order) a worker for 5 min. */
     warm() { if (on()) rorlig.activity(AVATAR); },
+    /** Someone has the game open (a round poll): without any for 3 min the worker is sent away at once. */
+    narvaro() { sistaNarvaro = Date.now(); },
     ready: () => on() && rorlig.ready(AVATAR),
     status: () => rorlig.status()[AVATAR],
 
@@ -60,7 +86,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       let pcm;
       try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
-      const dur = pcm.length / 48000, now = Date.now(), startAt = now + LEAD, endAt = startAt + dur * 1000;
+      const dur = pcm.length / 48000, now = Date.now(), startAt = Math.max(now + LEAD, ledig(key) + 400), endAt = startAt + dur * 1000;
+      if (startAt - now > 15_000) return null;                          // she is busy talking to the table: text only
+      boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
       const antog = round && round.kastAt > Math.max(now, vila.startAt) && round.kastAt < endAt + 1000 ? antagande(round) : false;
       // what she shows now, from its real start: the page's next clip starts where this one ends (also before the voice
@@ -74,6 +102,42 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
       return { ...talk, kedja };
     },
+
+    /**
+     * A line to the whole table (roulette-prat.mjs): her voice from startAt (not before now + LEAD, never over another talk),
+     * the chain from a calm clip at startAt (every page cuts its calm clip there, or lets a gesture end and catches up).
+     * Without a worker or a voice: a talk without lip sync (the pages show the text at startAt). → the talk, or null.
+     */
+    async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null }) {
+      if (!on()) return null;
+      const now0 = Date.now();
+      if (ledig(key) > now0 + 20_000) return null;
+      let pcm = null;
+      if (rorlig.ready(AVATAR)) {                                        // (her own line: not activity, see warm)
+        try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
+        catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); pcm = null; }
+      }
+      const now = Date.now(), dur = pcm ? pcm.length / 48000 : Math.max(2, text.split(/\s+/).length / 2.6);
+      const startAt = Math.max(now + (pcm ? LEAD + 700 : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
+      if (startAt - now > 25_000) return null;
+      boka(key, endAt);
+      const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
+      const lugna = idle.filter((f) => /_(vantar|lugn)_/.test(f)), forsta = lugna[Math.floor(Math.random() * lugna.length)];
+      const antog = round && round.kastAt > startAt - 3000 && round.kastAt < endAt + 1000 ? antagande(round) : false;
+      const kedja = laggKedja({ idle, forst: { fil: forsta, startAt: kartaStart - 300 }, till: endAt + 1500, kast: antog ? kastFor(round, true) : null, seed: id });
+      const talk = { id, kind, bord: true, text, lang, dur, startAt, endAt, kartaStart, lapp: Boolean(pcm), ljud: pcm ? `/api/roulette/lip/${id}/ljud` : null, kedja };
+      const lista = (bordTal.get(key) ?? []).filter((t) => t.endAt > now - 5000);
+      lista.push(talk); bordTal.set(key, lista);
+      if (pcm) {
+        talks.set(id, { talk, kedja, idle: "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
+        rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
+      }
+      log(`roulette prat [${key}] ${kind}${pcm ? "" : " (text)"} om ${Math.round((startAt - now) / 1000)} s: ${text}`);
+      return talk;
+    },
+    /** The table's lines still to come or being said (for the round's state). */
+    bordTal: (key) => (bordTal.get(key) ?? []).filter((t) => t.endAt > Date.now() - 2000),
+    ledig,
 
     /** The round's decision came: a talk whose chain assumed otherwise is laid again from the throw (a new map version). */
     beslut(key, U) {
@@ -96,6 +160,13 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     },
 
     index(id) { const i = rorlig.index(id), v = talks.get(id); return i ? { ...i, kedja: v?.kedja ?? null } : null; },
+    /** The index once it has more than `efter` pieces (or is done), waiting at most ms for the next piece. */
+    async indexEfter(id, efter, ms = 1500) {
+      const i = rorlig.index(id);
+      if (!i || i.klar || i.fel || i.delar.length > efter) return this.index(id);
+      await new Promise((ok) => { const l = vantare.get(id) ?? vantare.set(id, []).get(id); l.push(ok); setTimeout(ok, ms); });
+      return this.index(id);
+    },
     piece: (id, del, ver) => rorlig.piece(id, del, ver),
     wav: (id) => rorlig.wav(id),
     _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid,

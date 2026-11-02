@@ -86,5 +86,7 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
   // tangenter i chatten ska inte nå spelet (mellanslag, siffror)
   input.addEventListener("keydown", (e) => e.stopPropagation());
   input.addEventListener("focus", () => aktiv());                    // läppsynken: en arbetare värms när man börjar skriva
-  return { el, namn: () => namn, minimera: () => fall(true), maximera: () => fall(false), liten: () => liten };
+  return { el, namn: () => namn, minimera: () => fall(true), maximera: () => fall(false), liten: () => liten,
+    // hennes egna repliker till bordet (läppsynkade, visas när rösten börjar)
+    dealerRad: (text) => rad(dealer, text, "dealer") };
 }

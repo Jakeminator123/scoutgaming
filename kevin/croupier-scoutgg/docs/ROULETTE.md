@@ -65,6 +65,14 @@ the dealer shader before the key (`js/dealer.mjs`). A round decision the chain d
 `POST /api/roulette/lip/warm` (page open, chat focus) keeps a worker; it leaves 8 min after the last activity.
 `GET /api/roulette/lip/status` shows it. Tests: `test/roulette-lipsync.test.mjs`.
 
+**She talks on her own (Emil 2 Nov).** No recorded lines: `server/roulette-prat.mjs` decides, `roulette-chat.mjs prat()`
+makes the line with her persona and guards, `roulette-lipsync.mjs tal()` says it to the whole table (voice, lip sync, the
+text in the chat when she starts). After every round that spun she congratulates the winners by name (or says the number
+with warmth) and comments on what stands out (a colour or odd/even run, a number again, zero), never what comes next, ~21 s
+after the throw. With players at the table and no chat: small talk or a polite question to a player by name every 45-80 s,
+never during the spin. One talk track per table (replies and lines never overlap). Only while a worker is warm. The
+pieces reach the page the moment they are made (`GET /api/roulette/lip/<id>?efter=n` waits for the next piece).
+
 **Number calls (Emil 2 Nov).** Astrid calls the number ("6, black.", "Zero.") in her voice (Cartesia Freja) when it
 shows full screen over the wheel, where she is not on screen, so no lip sync: `media/dealers/astrid2/roulette/nummer/<lang>/
 <n>.mp3` (37 files, -16 LUFS), the catalogue's `nummer: {mapp, sprak}`. Loaded as soon as the number is known.

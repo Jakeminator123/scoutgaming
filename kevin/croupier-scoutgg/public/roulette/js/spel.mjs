@@ -284,11 +284,38 @@ ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance
 // Som blackjackens rörliga läppsynk: servern gör rösten och beställer munlappar för exakt de klipp som visas medan Astrid
 // pratar (js/kedja.mjs); sidan följer kedjan, visar texten när rösten börjar och ritar lapparna i dealerns shader.
 // Har inga lappar kommit när rösten ska börja (arbetaren saknas eller är sen) visas bara texten, utan röst.
-const lips = DELAD ? createLipTracks({ base: "/api/roulette/lip", onIndex: (id, ix) => { if (ix.kedja && id === talNu?.id) foljKedja(ix.kedja); } }) : null;
+// Talen (chattsvar till den som frågade, och hennes egna repliker till hela bordet, server/roulette-prat.mjs) ligger efter
+// varandra på bordets talspår; vilan följer alltid kedjan för det tal som pågår eller kommer härnäst.
+const lips = DELAD ? createLipTracks({ base: "/api/roulette/lip", onIndex: (id, ix) => { const t = tal.get(id); if (ix.kedja && t) { t.kedja = ix.kedja; foljId = null; } } }) : null;
 lips?.setClock(() => bordet.nu());
-let talNu = null, varmVid = 0;
+let talNu = null, varmVid = 0, foljId = null;
+const tal = new Map();                                                  // id -> talk (de kända, tills de är över)
 const varm = () => { if (!DELAD || performance.now() - varmVid < 60000) return; varmVid = performance.now(); fetch("/api/roulette/lip/warm", { method: "POST" }).catch(() => {}); };
 const foljKedja = (k) => vila.folj(k.map((x) => ({ fil: x.fil, start: bordet.lokalt(x.startAt), slut: bordet.lokalt(x.endAt) })));
+// varje bildruta (styr): kedjan för det tal som pågår eller kommer härnäst
+function foljTal() {
+  if (!tal.size) return;
+  const sn = bordet.nu();
+  let nasta = null;
+  for (const [id, t] of tal) {
+    if (sn > t.endAt + 1500) { tal.delete(id); continue; }
+    if (t.lapp !== false && t.kedja && (!nasta || t.startAt < nasta.startAt)) nasta = t;
+  }
+  if (!nasta) { if (foljId) { foljId = null; vila.folj(null); } return; }
+  if (nasta.id !== foljId) { foljId = nasta.id; foljKedja(nasta.kedja); }
+}
+// hennes repliker till hela bordet (rundans läge): texten i chatten när rösten börjar, för alla vid bordet
+const sedda = new Set();
+function bordetsTal(lista) {
+  for (const t of lista ?? []) {
+    if (sedda.has(t.id)) continue;
+    sedda.add(t.id);
+    if (t.endAt < bordet.nu()) continue;
+    const visa = () => chatt?.dealerRad(t.text);
+    if (t.lapp && t.ljud) medTal({ talk: t }, visa);
+    else setTimeout(visa, Math.max(0, bordet.lokalt(t.startAt) - performance.now()));   // utan läppsynk: bara texten
+  }
+}
 // det dealern visar nu, i serverns tid: kastklippet under kastet, annars idle-klippet (stillbilden: ingen läppsynk)
 function vilaNu() {
   if (!DELAD) return null;
@@ -301,15 +328,18 @@ function vilaNu() {
 }
 async function medTal(j, visa) {
   const t = j.talk, vanta = (ms) => new Promise((ok) => setTimeout(ok, Math.max(0, ms)));
-  if (!lips?.supported) { visa(); return; }
-  talNu = t; lips.talk(t); foljKedja(t.kedja);
+  if (!lips?.supported) { await vanta(bordet.lokalt(t.startAt) - performance.now()); visa(); return; }
+  talNu = t; lips.talk(t); tal.set(t.id, t); foljTal();
   const rost = new Audio(t.ljud); rost.preload = "auto"; rost.volume = ljud_pa() ? Math.min(1, ljud?.volym ?? 1) : 0;
   await vanta(bordet.lokalt(t.startAt) - performance.now() - 30);
-  const grans = performance.now() + 400;                               // högst 0,4 s extra för den första lappen
+  // rösten börjar på sin tid (att vänta skulle klippa början av repliken); munnen ska redan vara där: 2,4 s försprång och
+  // bitarna levereras i samma stund som de görs (lappar.mjs ?efter). Högst 0,4 s extra för den allra första lappen.
+  const grans = performance.now() + 400;
   while (!lips.has(t.id) && performance.now() < grans) await vanta(40);
+  if (lips.has(t.id)) console.log(`läppsynk: ${lips.ready(t.id)} rutor mun klara när rösten börjar`);
   if (!lips.has(t.id)) {                                               // läppsynken hann inte: bara texten (Emil)
     console.warn("läppsynken hann inte: svaret visas som text");
-    lips.drop(t.id); if (talNu === t) { talNu = null; vila.folj(null); }
+    lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
     visa(); return;
   }
   const sen = (bordet.nu() - t.startAt) / 1000;
@@ -338,7 +368,9 @@ function lappNu() {
   }
   dealer.lapp(null);
 }
-if (DELAD) { varm(); setInterval(() => { if (!document.hidden) varm(); lips?.prune(); }, 120000); }
+// GPU bara för aktiva spelare (Emil 2 nov): en insats eller ett chattmeddelande värmer arbetaren på servern; sidan värmer
+// bara när man ställer sig i chattrutan, aldrig av sig själv (en flik som glömts öppen i dagar kostar ingenting)
+if (DELAD) setInterval(() => lips?.prune(), 120000);
 
 if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
   lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
@@ -390,6 +422,8 @@ function nyttLage(s) {                                                 // server
   if (((vilaRotor - v) % 360 + 360) % 360 > 0.01 && ((vilaRotor - v) % 360 + 360) % 360 < 359.99) vilaRotor = v;   // t.ex. en runda man inte såg
 }
 function styr(nu) {
+  if (bordet.lage?.tal) bordetsTal(bordet.lage.tal);                  // hennes nya repliker till bordet
+  foljTal();
   const sn = bordet.nu(), U = bordet.aktuell;
   if (!U) return;
   const egen = U.nr === R?.runda;

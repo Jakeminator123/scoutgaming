@@ -106,13 +106,16 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     if (t.polling || !supported) return;
     t.polling = true;
     try {
+      // rouletten (Emil 2 nov): ?efter=n väntar på servern tills bit n+1 finns, så att bitarna kommer i samma stund som de görs
+      let antal = -1, ver = 0;
       while (talks.has(t.id) && time() < t.endAt + 1000) {
-        const r = await fetch(`${base}/${t.id}`).catch(() => null);
+        const r = await fetch(`${base}/${t.id}${antal >= 0 ? `?efter=${antal}` : ''}`).catch(() => null);
         const ix = r?.ok ? await r.json() : null;
-        if (ix) onIndex(t.id, ix);
+        if (ix) { onIndex(t.id, ix); if (ix.ver !== ver) { ver = ix.ver; antal = -1; } }
         for (const meta of ix?.delar ?? []) piece(t, { ...meta, ver: meta.ver ?? ix.ver });
         if (ix?.klar || ix?.fel) break;
-        await new Promise(res => setTimeout(res, 400));
+        if (!ix) { await new Promise(res => setTimeout(res, 400)); continue; }
+        antal = ix.delar.length;
       }
     } finally { t.polling = false; }
   }
@@ -207,6 +210,8 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     },
     /** Rouletten: how many patches of a talk are here (decoded), and dropping a talk (its text was shown without voice). */
     has(id) { const t = talks.get(id); return t ? t.frames.filter(Boolean).length : 0; },
+    /** How far from the talk's start the mouth is ready without a gap (map frames, silent frames count as ready). */
+    ready(id) { const t = talks.get(id); if (!t) return 0; let k = 0; while (t.frames[k] || t.silent.has(k)) k++; return k; },
     drop(id) { const t = talks.get(id); if (t) { t.frames.forEach(e => e?.bitmap.close()); talks.delete(id); } },
     /** Lines of finished plans: their bitmaps go. */
     prune() {

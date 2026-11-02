@@ -64,6 +64,11 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
   function valj(tid = nastaStart()) {
     const fk = urKedjan(tid);
     if (fk) return fk;
+    // en kedja börjar snart (hennes replik till bordet): ett lugnt klipp, som klipps över till kedjan när den börjar
+    if (kedja && tid < kedja[0].start && !bara) {
+      const k = filer.filter((f) => f !== senaste && LUGN.has(handling(f)));
+      if (k.length) return valjUr(k, (f) => (spelade.has(f) ? antalSpelade - spelade.get(f) : undefined), slump);
+    }
     if (reak && !bara) { const f = reak; reak = null; return f; }
     let kand = filer.filter((f) => f !== senaste && (!bara || bara.includes(handling(f))));
     if (ko) { const k = kand.filter((f) => ko.includes(handling(f))); ko = null; if (k.length) kand = k; }
@@ -131,6 +136,12 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
         if (!nasta || nasta.fel) forbered();
         cur.video.currentTime = 0; spela(cur); start = nu;
         return false;
+      }
+      // kedjan har börjat men det lugna klippet som spelas hör inte till den: klipp över till kedjans klipp (en gest spelar klart)
+      const fkNu = !inspelning && urKedjan(nu);
+      if (fkNu && !kedjePost(cur.fil, nu) && LUGN.has(cur.handling)) {
+        if (nasta?.fil === fkNu && nasta.redo) { this.byt(nu); return true; }
+        if (nasta?.fil !== fkNu) forbered(nu);
       }
       // pratar hon och har klippet halkat efter kedjan (en långsam avkodare): ikapp, så att kroppsrutan är den munlappen gjordes för
       const e = !inspelning && kedjePost(cur.fil, nu);

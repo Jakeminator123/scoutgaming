@@ -151,7 +151,54 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     return done(say, { lore: used, note, usage });
   }
 
-  return { reply, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
+  // The dealer talks on her own (Emil 2 Nov): one line for the whole table, made by the model like a chat reply (the same
+  // persona, rules and guards), said with her voice and lip sync (roulette-prat.mjs). kind:
+  //   'resultat'  the round is settled: congratulate the winners by name, or comment on the number, and on the action when
+  //               something stands out (many of one colour in a row, a number again) - what happened, never what comes next
+  //   'smaprat'   players at the table, nobody chatting: a little musing to herself, or a polite question to a player by name
+  const PRAT = { type: 'OBJECT', properties: { say: { type: 'STRING', description: 'What you say to the table, in character.' } }, required: ['say'] };
+  async function prat({ dealer = 'astrid2', tableId = 'default', lang = 'en', kind, facts = {} }) {
+    const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`);
+    const spelare = (facts.spelare ?? []).filter((n) => n && !DEFAULT_NAME.test(n)).slice(0, 6);
+    const uppdrag = kind === 'resultat'
+      ? [`THE ROUND WAS JUST SETTLED: ${facts.nummer} ${facts.farg}.`,
+         facts.vinnare?.length ? `Winners at the table: ${facts.vinnare.slice(0, 4).join(', ')}${facts.antalVinnare > 4 ? ` and ${facts.antalVinnare - 4} more` : ''}. Congratulate them warmly by name (never amounts).`
+           : 'Nobody at the table won this one. Say the number with warmth, a little sympathy or a light touch, never pity.',
+         facts.monster ? `What stands out on the wheel: ${facts.monster}. You may comment on it with a smile, as something that happened, never as a sign of what comes next.` : '',
+         'One or two short sentences, at most 22 words, spoken out loud. No question this time.'].filter(Boolean).join('\n')
+      : [`THE TABLE IS QUIET: ${spelare.length ? `players at the table: ${spelare.join(', ')}` : 'players at the table, names unknown'}. Nobody is chatting.`,
+         facts.sista?.length ? `Last numbers (newest first): ${facts.sista.join(', ')}.` : '',
+         facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, where they play from, what brings them to the table, a small fun question; never about their bets or money). Use their name.`
+           : 'Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the wheel, your evening or something light from your life. Not a question.',
+         'One or two short sentences, at most 20 words, spoken out loud.'].filter(Boolean).join('\n');
+    const prompt = [`Language: ${LANGS[lang] ?? 'English'}.`, uppdrag,
+      `WHAT YOU SAID TO THIS TABLE LATELY (never repeat it, vary the wording):\n${t.history.filter((h) => h.who === p.name).slice(-6).map((h) => h.text).join('\n') || '(nothing yet)'}`].join('\n\n');
+    for (const retry of [false, true]) {
+      const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },
+        contents: [{ role: 'user', parts: [{ text: prompt + (retry ? '\n\nSay it differently: no betting talk at all, warm and light.' : '') }] }],
+        generationConfig: { temperature, maxOutputTokens: 200, responseMimeType: 'application/json', responseSchema: PRAT,
+          ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
+      for (const m of [model, fallbackModel].filter(Boolean)) {
+        const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+        try {
+          const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body), signal: ctl.signal });
+          const j = await r.json();
+          if (!r.ok) continue;
+          const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
+          const s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
+          if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) {
+            t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
+            return { text: s, kind, ms: Date.now() - t0, usage: j.usageMetadata ?? null };
+          }
+          break;   // the guard said no: the retry asks again
+        } catch { /* the fallback model */ } finally { clearTimeout(timer); }
+      }
+    }
+    return null;   // nothing safe to say: she stays quiet this time
+  }
+
+  return { reply, prat, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
     forget(guest, dealer = 'astrid2') { if (!guest) return; const v = memory.key(guest);
       db.prepare('DELETE FROM dealer_memory WHERE visitor=? AND dealer=?').run(v, dealer); db.prepare('DELETE FROM roulette_lore_heard WHERE visitor=? AND dealer=?').run(v, dealer); },
     close() { memory.close(); db.close(); } };

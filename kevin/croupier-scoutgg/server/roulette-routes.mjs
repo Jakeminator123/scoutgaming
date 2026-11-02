@@ -16,6 +16,7 @@ import path from "node:path";
 import { createRouletteTables } from "./roulette-tables.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { createRouletteLipsync } from "./roulette-lipsync.mjs";
+import { createRoulettePrat } from "./roulette-prat.mjs";
 
 // the roulette's own lip-sync endpoint (Emil 2 Nov: the same worker image as the blackjack's, plus Astrid's roulette
 // avatar; not the PROD reserve). ROULETTE_RORLIG_ENDPOINT_ID overrides it. "STAGING rorlig rouletten (astrid2r)" on the
@@ -40,6 +41,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       publicDir, katalog: JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8")), voice: lipsync.voice,
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
   } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
+  // the dealer talks on her own (roulette-prat.mjs): congratulates, comments on the action, small talk and questions
+  const prat = chat && lip ? createRoulettePrat({ chat, lip, log: lipsync?.log ?? console.log }) : null;
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   const tables = createRouletteTables(tablesFile, katalog, { reserved });
   const index = path.join(publicDir, "roulette", "index.html");
@@ -71,9 +74,12 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     if (route === "roulette/round") {
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
-      const s = rounds.lage(key, guestOf(req, res), opt);
+      const g = guestOf(req, res), s = rounds.lage(key, g, opt);
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // a reply's chain assumed the other decision: remapped
-      json(res, 200, s); return true;
+      lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
+      if (prat) { prat.sedd(key, g); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
+      // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then)
+      json(res, 200, lip ? { ...s, tal: lip.bordTal(key) } : s); return true;
     }
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -85,6 +91,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     let input;
     try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
     const [key, opt] = roomOf(input?.table);
+    // a bet is a player's activity: her talk and a warm worker for 5 min (Emil 2 Nov: never an open page by itself)
+    if (Array.isArray(input?.insatser) && input.insatser.length) { prat?.aktiv(key, g, String(input?.namn ?? "").slice(0, 18) || null); lip?.warm(); }
     try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
     catch (e) { json(res, e.stangd ? 409 : 400, { error: e.message }); }
     return true;
@@ -106,6 +114,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     let input;
     try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
     const t = tables.get(String(input?.table ?? "")), dealer = t?.dealer ?? katalog.standard.dealer;
+    if (prat) { const k = t ? t.slug : "demo"; prat.chattat(k); prat.aktiv(k, g, String(input?.name ?? "").slice(0, 18) || null); }
+    lip?.warm();                                                           // a chat message is activity (a cold worker is ordered now)
     const r = await chat.reply({ dealer, guest: g, name: input?.name, text: input?.text, tableId: t ? t.slug : "demo", lang: t?.lang ?? "en", state: input?.state ?? {} });
     if (!r) { json(res, 400, { error: "Empty message" }); return true; }
     onChat(req, r);
@@ -134,7 +144,12 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const m = /^roulette\/lip\/([0-9a-f-]{36})(?:\/(ljud|\d+))?$/.exec(route);
     if (!m || req.method !== "GET") { json(res, 404, { error: "Not found" }); return true; }
     const [, id, del] = m;
-    if (!del) { const i = lip.index(id); if (!i) json(res, 404, { error: "No such talk" }); else json(res, 200, i); return true; }
+    if (!del) {
+      // ?efter=n: answered when there are more than n pieces (or the talk is done), at most 1.5 s later
+      const efter = new URL(req.url, "http://x").searchParams.get("efter");
+      const i = efter !== null && /^\d{1,4}$/.test(efter) ? await lip.indexEfter(id, +efter) : lip.index(id);
+      if (!i) json(res, 404, { error: "No such talk" }); else json(res, 200, i); return true;
+    }
     if (del === "ljud") {
       const w = lip.wav(id);
       if (!w) { json(res, 404, { error: "No voice" }); return true; }

@@ -4,6 +4,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { laggKedja, kartaAv, rutaVid, langd } from '../public/roulette/js/kedja.mjs';
+import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRouletteLipsync } from '../server/roulette-lipsync.mjs';
+
+test('GPU only for active players: an open page orders nothing, a bet does, released 5 min after it or 3 min after the last poll', async () => {
+  mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1_000_000 });
+  try {
+    const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+    const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8'));
+    const anrop = [];
+    const fetchImpl = async (url) => { anrop.push(String(url).replace(/^.*\/v2\/[^/]+\//, '')); return { ok: true, json: async () => ({ id: `jobb${anrop.length}` }) }; };
+    const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0), log: () => {}, fetchImpl });
+    const vila = () => new Promise((r) => setImmediate(r));          // the fake RunPod's answers settle between ticks
+    const gaa = async (ms) => { for (let t = 0; t < ms; t += 5000) { lip.narvaro(); mock.timers.tick(5000); await vila(); await vila(); } };
+    const tyst = async (ms) => { for (let t = 0; t < ms; t += 5000) { mock.timers.tick(5000); await vila(); await vila(); } };
+    // a page open for an hour, polling, no bet, no chat: no worker ordered
+    await gaa(3_600_000);
+    assert.equal(anrop.filter((a) => a === 'run').length, 0, 'an open page alone');
+    // a bet: a worker is ordered; 5 min later (the page still open, nobody active) the order is cancelled
+    lip.warm(); await gaa(10_000);
+    assert.equal(anrop.filter((a) => a === 'run').length, 1, 'a bet orders a worker');
+    await gaa(300_000);
+    assert.ok(anrop.some((a) => a.startsWith('cancel/')), 'released 5 min after the last activity');
+    // a chat message, then nobody has the game open: released after 3 min, not 5
+    const n = anrop.length; lip.warm(); await gaa(10_000);
+    await tyst(200_000);
+    assert.ok(anrop.slice(n).some((a) => a.startsWith('cancel/')), 'released 3 min after the last poll');
+    assert.equal(lip._rorlig.s.get('astrid2r').active, 0);
+  } finally { mock.timers.reset(); }
+});
 
 const idle = ['idle_vantar_f141_s36003_gron.mp4', 'idle_vantar_f90_s31001_gron.mp4', 'idle_lugn_f141_s33001_gron.mp4',
   'idle_stol_f141_s35001_gron.mp4', 'idle_haret_f124_s31001_gron.mp4', 'idle_kollar_f107_s31002_gron.mp4'];

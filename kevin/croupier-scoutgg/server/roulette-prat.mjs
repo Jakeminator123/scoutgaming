@@ -1,0 +1,96 @@
+// The dealer talks on her own (Emil 2 Nov): no recorded lines, every line made by the model (roulette-chat.mjs prat) and
+// said with her voice and lip sync (roulette-lipsync.mjs tal), to everyone at the table:
+//   - after every round that spun: she congratulates the winners by name (or says the number with warmth when nobody won),
+//     and comments on the action when something stands out (many of one colour in a row, a number again, zero), as
+//     something that happened, never as a sign of what comes next (the chat's guards apply). Said when the picture is back
+//     on her (~21 s after the throw clip starts).
+//   - when there are players at the table but nobody is chatting: a little small talk to herself, or a polite question to a
+//     player by name, now and then (every 45-80 s, never during the spin, not within 25 s of a chat message).
+// Only for active players (Emil 2 Nov): someone at the table placed a bet or wrote in the chat within 5 min; a page left
+// open is not a player, so a forgotten tab never costs tokens or GPU. And only while her lip sync is up (a worker is warm):
+// without it she stays quiet rather than fill the chat with text.
+// Driven by the round polls (tick), no timers of its own.
+const RODA = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const farg = (n) => (n === 0 ? "green" : RODA.has(n) ? "red" : "black");
+const SPELAD_TILL = 21_000;      // ms after kastAt: the picture is back on her and the winners are shown (spel.mjs tVinst)
+const LUGN_FORE = 6_000;         // no small talk starting this close to a throw
+const AKTIV_MS = 300_000;        // a player is active 5 min after a bet or a chat message (Emil 2 Nov), an open page is not
+
+/** What stands out in the history (newest first): a run of one colour, odd/even or high/low, a number again, zero. */
+export function monster(h) {
+  if (!h?.length) return null;
+  const n = h[0], ut = [];
+  const run = (f) => { let k = 0; while (k < h.length && h[k] !== 0 && f(h[k]) === f(n)) k++; return k; };
+  if (n === 0) ut.push("zero came up");
+  else {
+    const c = run(farg); if (c >= 3) ut.push(`${farg(n)} ${c} times in a row`);
+    const o = run((x) => x % 2); if (o >= 4 && c < 3) ut.push(`${n % 2 ? "odd" : "even"} ${o} times in a row`);
+    const l = run((x) => x <= 18); if (l >= 4 && c < 3 && o < 4) ut.push(`${n <= 18 ? "low (1-18)" : "high (19-36)"} ${l} times in a row`);
+  }
+  const igen = h.slice(1, 12).indexOf(n);
+  if (igen >= 0) ut.push(igen === 0 ? `${n} twice in a row` : `${n} again, it also came ${igen + 1} rounds ago`);
+  return ut.length ? ut.join("; ") : null;
+}
+
+export function createRoulettePrat({ chat, lip, log = console.log, random = Math.random, now = Date.now }) {
+  if (!chat?.prat || !lip?.tal) return null;
+  const bord = new Map();
+  const tab = (key) => bord.get(key) ?? bord.set(key, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, gjorda: new Set(), igang: false }).get(key);
+
+  async function sag(key, kind, facts, opt) {
+    const B = tab(key);
+    B.igang = true;
+    try {
+      const r = await chat.prat({ tableId: key, kind, facts, lang: opt.lang ?? "en" });
+      if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null });
+    } catch (e) { log(`roulette prat: ${e.message}`); }
+    finally { B.igang = false; }
+  }
+
+  return {
+    /** A guest has the game open (a round poll). Not activity: a page left open for days never makes her talk. */
+    sedd(key, guest) {
+      if (!guest) return;
+      const B = tab(key), g = B.sedda.get(guest) ?? { aktiv: 0, namn: null };
+      B.sedda.set(guest, { ...g, at: now() });
+    },
+    /** A guest did something (a bet, a chat message), with the name they play under: active for 5 min (Emil 2 Nov). */
+    aktiv(key, guest, namn = null) {
+      if (!guest) return;
+      const B = tab(key), g = B.sedda.get(guest) ?? { namn: null };
+      B.sedda.set(guest, { ...g, at: now(), aktiv: now(), namn: namn || g.namn || null });
+    },
+    /** Someone chatted: her small talk waits. */
+    chattat(key) { tab(key).chatt = now(); },
+
+    /** On every round poll: the round's line when a round has been settled, small talk when the table is quiet. */
+    tick(key, s, opt = {}) {
+      const B = tab(key), t = now();
+      for (const [g, v] of B.sedda) if (t - v.at > 60_000 && t - (v.aktiv ?? 0) > AKTIV_MS) B.sedda.delete(g);
+      // active players: here now (a poll within 12 s) and a bet or a chat message within 5 min
+      const aktiva = [...B.sedda.values()].filter((v) => t - v.at < 12_000 && t - (v.aktiv ?? 0) < AKTIV_MS);
+      if (!aktiva.length || !lip.ready() || B.igang) return;
+      const [forra, cur] = [s.rundor.find((r) => r.mal != null && r.spelas), s.rundor.at(-1)];
+      // the round that just spun: once, as soon as its number is known (said ~21 s after its throw started)
+      if (forra && !B.gjorda.has(forra.nr)) {
+        B.gjorda.add(forra.nr);
+        if (B.gjorda.size > 20) B.gjorda.delete(B.gjorda.values().next().value);
+        if (t > forra.kastAt + SPELAD_TILL - 3_000) return;           // too late to say it in time (a worker came up after it)
+        const vinnare = (forra.vinnare ?? []).map((v) => v.namn).filter(Boolean);
+        sag(key, "resultat", { nummer: forra.mal, farg: farg(forra.mal), vinnare, antalVinnare: forra.antalVinnare ?? vinnare.length, monster: monster(s.historik) },
+          { ...opt, startAt: forra.kastAt + SPELAD_TILL, round: cur });
+        B.nasta = Math.max(B.nasta, forra.kastAt + SPELAD_TILL + 20_000);
+        return;
+      }
+      // small talk: players here, nobody chatting, not during a spin, she is free
+      const harSpelare = aktiva.length > 0;
+      const iSnurr = s.rundor.some((r) => r.spelas && t > r.kastAt - LUGN_FORE && t < r.kastAt + SPELAD_TILL + 6_000);
+      if (!harSpelare || iSnurr || t < B.nasta || t - B.chatt < 25_000 || lip.ledig(key) > t) return;
+      if (cur && cur.kastAt - t < LUGN_FORE + 4_000 && cur.spelare > 0) return;   // a throw is coming: not now
+      B.nasta = t + 45_000 + random() * 35_000;
+      const namn = [...new Set(aktiva.filter((v) => v.namn).map((v) => v.namn))];
+      const fraga = namn.length && random() < 0.55 ? namn[Math.floor(random() * namn.length)] : null;
+      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga }, { ...opt, round: cur });
+    },
+  };
+}
