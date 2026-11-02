@@ -1,3 +1,4 @@
+import {runLayerAssetLockOrderChecks} from '../fixtures/layer-lock-sql-checks.mjs';
 import { runMovingBudgetSqlChecks,runMovingBudgetMigrationSqlChecks,runMovingDriftMigrationAfterBudgetSqlChecks } from '../fixtures/moving-budget-sql-checks.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -295,6 +296,9 @@ export async function runStudioPostgresChecks({ pool, restart } = {}) {
     try{await assert.rejects(repository.getMedia(record.id),hasCode('studio_corrupt_media'));await assert.rejects(repository.listMedia(),hasCode('studio_corrupt_media'));}
     finally{await pool.query('UPDATE croupier_studio.media_records SET record=$4::jsonb WHERE environment_id=$1 AND workspace_id=$2 AND id=$3',[scope.environment,scope.workspaceId,record.id,canonicalStudioJson(record)]);}
     assert.deepEqual(await repository.listMedia(),retained);
+  });
+  await check('cross-scope registration and deletion take writer fence before pathname in both SQL arrival orders',async()=>{
+    await runLayerAssetLockOrderChecks({pool});
   });
   let clock = Date.UTC(2026, 9, 3, 23, 58);
   const environmentId = `qa_${suffix()}`;

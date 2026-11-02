@@ -49,6 +49,18 @@ export function validateLayerAsset(value) {
   return structuredClone(value);
 }
 
+// Durable server lifecycle metadata, separate from the playable/restorable library.
+export function validateLayerAssetDeletion(value){
+ exact(value,['asset','state','requestedAt'],value?.state==='deleted'?['completedAt']:[]);
+ validateLayerAsset(value.asset);
+ if(!['pending','deleted'].includes(value.state))reject();
+ for(const key of value.state==='deleted'?['requestedAt','completedAt']:['requestedAt']){
+  if(typeof value[key]!=='string'||!Number.isFinite(Date.parse(value[key]))||new Date(value[key]).toISOString()!==value[key])reject();
+ }
+ if(value.state==='deleted'&&Date.parse(value.completedAt)<Date.parse(value.requestedAt))reject();
+ return value;
+}
+
 // Legacy tables remain blackjack-only. Labels never establish game identity.
 export function layerAssetFitsGame(asset, game='blackjack') {
   if (!asset || !['blackjack','roulette'].includes(game) || !LAYER_ASSET_ROLES.includes(asset.role)) return false;

@@ -28,6 +28,7 @@ function memoryPool(){
     snapshot:()=>structuredClone(state),seed:(scope,row)=>state.catalogs.set(key(scope),structuredClone(row)),failNext:tag=>{failure=tag;},
     async connect(){let working,write=false,unlock;
       return {release(){unlock?.();},async query(sql,values=[]){
+        if(sql.includes('/* studio:layer-'))return {rows:[]};
         const tag=/\/\* runtime-media-import:([^*]+) \*\//.exec(sql)?.[1]??sql.split(/\s/)[0];calls.push({tag,sql,values:structuredClone(values)});
         if(failure===tag){failure=null;throw Error('PRIVATE postgres://credential@host');}
         const result=(rows=[],command='SELECT')=>({rows:structuredClone(rows),command});

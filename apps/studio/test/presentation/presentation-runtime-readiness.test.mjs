@@ -191,6 +191,7 @@ function fixture({ config = env, fetcher = async () => Response.json(capability)
   const repository = {
     marker: 'original',
     async saveDocument(...args) { assert.equal(this, repository); writes.push(['saveDocument', ...args]); return 'document-result'; },
+    async saveLayerAssetDeletion(...args) { assert.equal(this,repository);writes.push(['saveLayerAssetDeletion',...args]);return 'layer-result'; },
     async registerMedia(...args) { assert.equal(this, repository); writes.push(['registerMedia', ...args]); return 'register-result'; },
     async saveMediaTiming(...args) { assert.equal(this, repository); writes.push(['saveMediaTiming',...args]); return 'timing-result'; },
     async getMedia(id) { assert.equal(this,repository); return structuredClone(media.get(id)??null); },
@@ -212,6 +213,22 @@ const writesForNewFeatures = [
   repo => repo.classifyMedia('id', { metadata: { dealerId: 'nora' } }),
   repo => repo.classifyMedia('id', { metadata: { dealerId: 'astrid', compositing: { mode: 'green-screen' } } }),
 ];
+
+test('permanent layer metadata requires v36 before the first pending marker, including empty fields and lifecycle saves',async()=>{
+ for(const value of [{layerAssetDeletions:[]},{layerAssetDeletions:[{state:'pending'}]},{layerAssetDeletions:[{state:'deleted'}]}]){
+  for(const version of [35,36])for(const method of ['saveDocument','saveLayerAssetDeletion']){
+   const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
+   const work=()=>method==='saveDocument'?f.wrapped.saveDocument('project',{value}):f.wrapped.saveLayerAssetDeletion(value);
+   if(version===35)await assert.rejects(work,blocked);else await work();
+   assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'36');assert.equal(f.writes.length,version===36?1:0);
+  }
+ }
+ const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version']??2)))});
+ await f.wrapped.withMutationContext(async()=>{
+  await assert.rejects(f.wrapped.saveLayerAssetDeletion({layerAssetDeletions:[]}),blocked);
+ },{kind:'project',value:{layerAssetTrash:[]}});
+ assert.equal(f.writes.length,0,'a previously verified v11 context cannot acquire the v36 field under SQL');
+});
 
 test('exact speech slot standards require v20 before saving, publishing or archiving and before SQL begins', async () => {
   const media = frozenMedia({ eventId: 'speak.other', situation: 'greeting', kind: 'speech',

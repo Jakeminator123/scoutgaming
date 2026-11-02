@@ -496,6 +496,7 @@ test('store SQL keeps the scope-first parameter convention and journals jobs wit
   let registered = true, locked = false;
   const repository = {
     async transaction(work) { locked = true; try { return await work(); } finally { locked = false; } },
+    async assertLayerAssetsAvailable() { assert.equal(locked,true); },
     async withTransactionClient(work) { return work(client); },
     async readDocument() { assert.equal(locked, true); return { value: { dealers: registered ? [{ id: 'paow' }] : [] } }; },
   };

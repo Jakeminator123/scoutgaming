@@ -16,6 +16,12 @@ function memoryPool() {
   const pgError = code => Object.assign(new Error('fixture'), { code });
   const copy = row => structuredClone(row);
   async function dispatch(text, values = []) {
+    if (text.startsWith('/* studio:layer-scope-lock */')) {
+      assert.equal(text, '/* studio:layer-scope-lock */ SELECT pg_advisory_xact_lock($3::integer,$4::integer) WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL');
+      assert.deepEqual(values.slice(0, 2), [scope.environment, scope.workspaceId]);
+      assert.equal(values.length, 4); assert.ok(values.slice(2).every(Number.isInteger));
+      return {rows: []};
+    }
     const tag = /\/\* operator-store:([a-z-]+) \*\//.exec(text)?.[1];
     if (!tag) throw new Error(`untagged query: ${text}`);
     const [environment, workspace] = values;

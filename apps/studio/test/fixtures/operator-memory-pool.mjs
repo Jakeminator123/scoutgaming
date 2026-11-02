@@ -165,12 +165,14 @@ export function operatorMemoryPool({ apiKeyColumn = true } = {}) {
     throw new Error(`unknown tag ${tag}`);
   }
   async function query(text, values = []) {
+    if(text.includes('/* studio:layer-'))return {rows:[]};
     return { rows: await dispatch(text, values, null) };
   }
   async function connect() {
     const client = { id: ++clientSeq, inTx: false, snapshot: null, unlock: null };
     const unlock = () => { const release = client.unlock; client.unlock = null; release?.(); };
     client.query = async (text, values = []) => {
+      if(text.includes('/* studio:layer-'))return {rows:[]};
       const command = text.trim();
       if (command === 'BEGIN') {
         client.inTx = true;
