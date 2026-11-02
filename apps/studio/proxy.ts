@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { platformConfiguration, platformRoute, platformBackendHeaders } from '../../packages/navigation/server/platform-routing.mjs';
+import { platformConfiguration, platformRoute, platformBackendHeaders, forwardRouletteConditional } from '../../packages/navigation/server/platform-routing.mjs';
 import { studioDocumentNavigationHeaders, studioDocumentNavigationMetadata } from './lib/studio-native-request.mjs';
 import { legacyStudioDocumentHref } from './lib/legacy-studio-document.mjs';
 import { forwardLobbyConditional } from './lib/lobby-conditional-request.mjs';
@@ -40,6 +40,7 @@ export function proxy(request: NextRequest) {
 
   const headers = route.kind === 'backend' ? platformBackendHeaders(request.headers, config)
     : route.kind === 'studio' ? studioDocumentNavigationHeaders(request) : new Headers(request.headers);
+  if (route.kind === 'backend') forwardRouletteConditional(request, headers);
   if (route.kind === 'studio') {
     for (const name of [...headers.keys()]) if (name.startsWith('x-croupier-') || name === 'forwarded') headers.delete(name);
     forwardLobbyConditional(request, headers);

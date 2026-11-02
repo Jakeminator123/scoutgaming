@@ -179,6 +179,25 @@ export function platformRoute(url, config, request) {
   return { kind: 'frontend' };
 }
 
+// Preserve the validator across Vercel's external rewrite, which can consume
+// If-None-Match before Render receives it. This never carries authorization.
+export const ROULETTE_CONDITIONAL_HEADER = 'x-croupier-roulette-if-none-match';
+const rouletteArtwork = '/roulette/assets/roulette-bord.png';
+export function forwardRouletteConditional(request, headers) {
+  headers.delete(ROULETTE_CONDITIONAL_HEADER);
+  if (!['GET','HEAD'].includes(request.method) || new URL(request.url).pathname !== rouletteArtwork) return;
+  const validator = request.headers.get('if-none-match');
+  if (validator !== null) headers.set(ROULETTE_CONDITIONAL_HEADER, validator);
+}
+
+// Call only after the ingress secret/origin/host checks have succeeded.
+export function restoreRouletteConditional(request, headers) {
+  const validator = headers[ROULETTE_CONDITIONAL_HEADER];
+  delete headers[ROULETTE_CONDITIONAL_HEADER];
+  if (['GET','HEAD'].includes(request.method) && request.url.split('?')[0] === rouletteArtwork
+    && headers['if-none-match'] === undefined && typeof validator === 'string') headers['if-none-match'] = validator;
+}
+
 export function platformBackendHeaders(headers, config) {
   const result = new Headers(headers);
   for (const name of [...result.keys()]) if (name.startsWith('x-croupier-') || name === 'forwarded') result.delete(name);
