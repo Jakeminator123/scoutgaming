@@ -110,8 +110,8 @@
     {
       "id": "layer-image-lifecycle",
       "category": "code",
-      "title": "Lagerbildens permanenta livscykel",
-      "note": "Serverkod för arkiverade bakgrunds-/bordsbilder. Ingen pil betyder deploy, utförd Blob-radering eller generell tömning av papperskorgar.",
+      "title": "Bakgrunds- och bordslagers permanenta livscykel",
+      "note": "Serverkedja för arkiverade bakgrunds-/bordslager; godkända mediatyper följer lagerkontraktet och berörd konsuments typgrind. Ingen pil betyder deploy, utförd Blob-radering eller generell tömning av papperskorgar.",
       "nodes": [
         {
           "id": "api",

@@ -31,12 +31,13 @@ Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
 `lib/assistant/`-klustret. Kontext och paginerade läsningar använder den gemensamma
 bladmodulen för svar; publik guide och OpenClaw-admin har separata ingångar.
 
-Grafen **Lagerbildens permanenta livscykel** följer serverstödet för arkiverade
-bakgrunds-/bordsbilder: plan/revision → pending → Blob → deleted. Paketwriter och
+Grafen **Bakgrunds- och bordslagers permanenta livscykel** följer serverstödet för arkiverade
+bakgrunds-/bordslager: plan/revision → pending → Blob → deleted. Paketwriter och
 repository delar lås och kontrollerar tombstones. Det stänger inte automatiskt
 rum, tar inte bort frysta publiceringar och bevisar ingen genomförd dataradering.
 Kodankare och befintliga prov är läsarvägar; deploy och faktisk radering kräver
-sina egna aktuella bevis.
+sina egna aktuella bevis. Godkända mediatyper följer lagerkontraktet; en
+generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad.
 
 ## Housekeeping
 
