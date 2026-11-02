@@ -184,13 +184,23 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
   await check('publish checks privileges again under the real operator lock', async () => {
     const state = await get(), reviewed = await post({ action: 'review', ...versions(state) }, { cookie: editor });
     const before = await store.getCurrentPackage('draft-north'), savedDraft = await store.getBrandingDraft('draft-north');
-    let intercepted = false;
-    const wrapped = { query: (...args) => operatorPool.query(...args), async connect() {
+    const beforeAudit = (await store.listAuditEvents('draft-north', { limit: 100 })).entries.length;
+    let intercepted = false, sessionMembershipRead = false;
+    const wrapped = { async query(sql, values) {
+      const result = await operatorPool.query(sql, values);
+      if (sql.includes('operator-store:get-membership') && values[2] === 'draft-north' && values[3] === '243') sessionMembershipRead = true;
+      return result;
+    }, async connect() {
       const client = await operatorPool.connect();
       return { release: () => client.release(), async query(sql, values) {
-        if (!intercepted && typeof sql === 'string' && sql.includes('operator-store:lock-operator')) {
+        // Finish the independent revocation after session validation and before
+        // taking any writer lock; waiting under the scope fence deadlocks the
+        // fixture instead of testing the publication's locked reauthorization.
+        if (!intercepted && sql === 'BEGIN') {
+          assert.equal(sessionMembershipRead, true, 'publication has validated the editor membership before starting its write');
           intercepted = true;
           await store.upsertMembership({ actor: 'fixture', operatorId: 'draft-north', userId: '243', roleId: 'partner-viewer', status: 'active', expectedRevision: 1 });
+          assert.equal((await store.getMembership('draft-north', '243')).roleId, 'partner-viewer', 'revocation commits before publication can take writer locks');
         }
         return client.query(sql, values);
       } };
@@ -198,6 +208,7 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
     await post({ action: 'publish', ...versions(state), reviewToken: reviewed.reviewToken }, { cookie: editor, status: 403, configuration: { ...config, pool: wrapped } });
     assert.equal(intercepted, true); assert.deepEqual(await store.getCurrentPackage('draft-north'), before);
     assert.deepEqual(await store.getBrandingDraft('draft-north'), savedDraft);
+    assert.equal((await store.listAuditEvents('draft-north', { limit: 100 })).entries.length, beforeAudit + 1, 'only the independent revocation writes an audit event');
   });
   await check('a new Scout package blocks stale reviewed publication and preserves the existing draft', async () => {
     const state = await get(), reviewed = await post({ action: 'review', ...versions(state) });
