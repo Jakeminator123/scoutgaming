@@ -53,14 +53,20 @@ export async function runRuntimeObjectFenceSqlChecks({pool}){
  }
  // Writer commits first: a retirement planner can only inspect its committed
  // reference after acquiring the fence, so must refuse to mint a tombstone.
- const acquired=deferred(),started=deferred(),client=await pool.connect();
- afterWriter=async()=>{acquired.resolve();await started.promise;await waiting();};
- const writer=repo.importSnapshot(snapshot,{actor:'qa',expectedTargetEmpty:true});
- try{
-  await acquired.promise;await client.query('BEGIN');started.resolve();await fence(client);await writer;
-  const rows=(await client.query("SELECT value FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,scope.workspaceId])).rows;
-  assert.equal(JSON.stringify(rows[0].value).includes(entry.aliases[1]),true);
-  await client.query('ROLLBACK');
- }finally{await client.query('ROLLBACK');client.release();await writer;}
+ // Restore runs last because it advances the snapshot's document revision.
+ for(const write of [writes[2],writes[1],writes[0]]){
+  const acquired=deferred(),started=deferred(),client=await pool.connect();
+  afterWriter=async()=>{acquired.resolve();await started.promise;await waiting();};
+  const writer=write();
+  try{
+   await acquired.promise;await client.query('BEGIN');started.resolve();await fence(client);await writer;
+   const rows=(await client.query("SELECT value FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,scope.workspaceId])).rows;
+   assert.equal(JSON.stringify(rows[0].value).includes(entry.aliases[1]),true);
+   const media=(await client.query('SELECT id FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=$3',
+    [scope.environment,scope.workspaceId,entry.id])).rows;
+   assert.equal(media.length,1,'a later fence inventory sees the committed registration too');
+   await client.query('ROLLBACK');
+  }finally{await client.query('ROLLBACK');client.release();await writer;}
+ }
  return {crossScope:true,writerFirst:true,pendingFirst:true,replay:true};
 }
