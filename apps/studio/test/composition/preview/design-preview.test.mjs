@@ -7,6 +7,10 @@ import { createHash } from 'node:crypto';
 import { designPreviewFile, serveDesignPreview, servePublicLobby, designPreviewAuthRedirect } from '../../../lib/design-preview.mjs';
 import { studioLoginReturnTo, studioLoginDestination } from '../../../lib/studio-login-client.mjs';
 import { platformConfiguration, platformRoute } from '../../../../../packages/navigation/server/platform-routing.mjs';
+import { createBlobMediaStore } from '../../../../../packages/studio-registry/server/blob-reader.mjs';
+import { createMediaBlobIndex } from '../../../../../packages/studio-registry/server/media-blob-index.mjs';
+import { createMediaLayout } from '../../../../../packages/studio-registry/server/media-layout.mjs';
+import { createMediaRuntimeServices } from '../../../../../packages/studio-registry/server/media-runtime.mjs';
 
 test('preview documents and assets have exact route boundaries', () => {
   assert.equal(designPreviewFile([]), 'admin/index.html');
@@ -16,6 +20,164 @@ test('preview documents and assets have exact route boundaries', () => {
   for (const path of [['api'], ['_assets','admin','..','private.js'], ['_assets','admin','.env'],
     ['_assets','admin','index.html'], ['_assets','elsewhere','file.js'], ['%2e%2e'], ['admin','payments','delete'], ['admin\\accounts']])
     assert.equal(designPreviewFile(path), null);
+});
+
+test('lobby media lookup is lazy, validates paths and runs only after Admin authorization', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'lobby-lazy-reader-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const clip = ['_assets', 'lobby', 'videos', 'sample.mp4'];
+  for (const surface of ['lobby', 'public-lobby']) {
+    await mkdir(join(root, surface, 'videos'), { recursive: true });
+    await writeFile(join(root, surface, 'videos', 'sample.mp4'), 'build fallback');
+  }
+  let reads = 0, authorized = false;
+  const readMedia = async (alias, request) => {
+    reads++;
+    assert.equal(alias, '/media/site/runtime/lobby/videos/sample.mp4');
+    assert.equal(new URL(request.url).origin, 'https://studio.test');
+    assert.equal(request.headers.get('cookie'), 'session=fixture');
+    if (request.url.includes('/admin/')) assert.equal(authorized, true);
+    return null;
+  };
+  const request = path => new Request('https://studio.test/' + path, { headers: { cookie: 'session=fixture' } });
+  await assert.rejects(serveDesignPreview(request('admin/' + clip.join('/')), clip, {
+    root, readMedia, authorize: async () => { throw Error('denied'); },
+  }), /denied/);
+  assert.equal(reads, 0);
+  for (const surface of ['admin', 'lobby']) {
+    const serve = surface === 'admin' ? serveDesignPreview : servePublicLobby;
+    const options = { root, readMedia, authorize: async () => { authorized = true; } };
+    for (const segments of [[], ['_data', 'catalog'], ['_assets', 'admin', 'app.js'],
+      ['_assets', 'lobby', 'app.js'], ['_assets', 'lobby', 'theme.css'], ['_assets', 'fonts', 'inter.woff2'],
+      ['_assets', 'lobby', 'clip.mp4'], ['_assets', 'lobby', 'images', 'script.svg'],
+      ['_assets', 'lobby', 'videos', '..', 'sample.mp4'], ['_assets', 'lobby', 'videos', '%2e%2e', 'sample.mp4'],
+      ['_assets', 'lobby', 'videos', 'x%2fsample.mp4'], ['_assets', 'lobby', 'videos', 'x\\sample.mp4']]) {
+      const response = await serve(request(surface + '/' + segments.join('/')), segments, options);
+      await response.body?.cancel();
+    }
+    assert.equal(reads, surface === 'admin' ? 0 : 1);
+    const fallback = await serve(request(surface + '/' + clip.join('/')), clip, options);
+    assert.equal(fallback.status, 200); assert.equal(await fallback.text(), 'build fallback');
+    const rejected = await serve(new Request('https://studio.test/' + surface, { method: 'POST' }), clip, options);
+    assert.equal(rejected.status, 405);
+  }
+  assert.equal(reads, 2);
+});
+
+// Real catalog, public-index and private-byte readers with synthetic provider
+// bytes. The scoped repository and Blob SDK boundary never contact a service.
+async function lobbyBlobFixture(t, mode = 'ok') {
+  const root = await mkdtemp(join(tmpdir(), 'lobby-blob-reader-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const body = Buffer.from('0123456789'), sha256 = createHash('sha256').update(body).digest('hex');
+  const logicalPath = 'site/runtime/lobby/videos/sample.mp4';
+  const storage = { provider: 'vercel-blob', pathname: `croupier/media/site/runtime/lobby/00000000-0000-4000-8000-000000000001/${sha256}.mp4`, sha256, size: body.length, contentType: 'video/mp4' };
+  const access = ['private', 'source'].includes(mode) ? mode : 'public';
+  const catalog = { schemaVersion: 1, layout: { schemaVersion: 1, roots: {}, files: [
+    { path: logicalPath, legacyPath: 'fixture/sample.mp4', access, sha256, size: body.length },
+  ] }, blobIndex: { schemaVersion: 1, namespace: 'croupier/media', verification: 'readback-sha256', files: [
+    { logicalPath, access, sha256, size: body.length, storage },
+  ] }, presentation: {}, legacy: {} };
+  if (mode === 'index-mismatch') catalog.blobIndex.files[0].size++;
+  let reads = 0, downloads = 0;
+  const scope = { environment: 'test-lobby', workspaceId: 'isolated' };
+  const repository = { scope, readRuntimeCatalog: async () => {
+    reads++;
+    if (mode === 'catalog-error') throw Error('catalog unavailable');
+    return { revision: 'a'.repeat(64), value: structuredClone(catalog) };
+  } };
+  const { getPrivateMedia } = createBlobMediaStore({ defaultCacheDir: join(root, 'cache'), clientFactory: async () => ({
+    get: async (pathname, options) => {
+      downloads++; assert.equal(pathname, storage.pathname); assert.equal(options.access, 'private');
+      assert.equal(options.token, 'synthetic-only');
+      if (mode === 'missing') return null;
+      if (mode === 'provider-error') throw Error('provider unavailable');
+      return { statusCode: 200, headers: new Headers(), stream: new Response(mode === 'corrupt' ? '9876543210' : body).body,
+        blob: { ...storage, url: `https://fixture.private.blob.vercel-storage.com/${pathname}` } };
+    },
+  }) });
+  const readMediaLayout = () => { throw Error('disk catalog forbidden'); };
+  const { resolvePublicMedia } = createMediaLayout({ repositoryRoot: root, readMediaLayout });
+  const index = createMediaBlobIndex({ repositoryRoot: root, getPrivateMedia, readMediaLayout });
+  const { createStudioMediaRuntime } = createMediaRuntimeServices({ repositoryRoot: root,
+    createNeonVideoRegistry: () => ({ load: async () => { throw Error('video registry is unrelated'); } }), resolvePublicMedia, ...index });
+  const runtime = createStudioMediaRuntime({ repository, scope, env: { BLOB_READ_WRITE_TOKEN: 'synthetic-only' } });
+  return { root, body, sha256, catalog, readMedia: runtime.publicMediaResponse, counts: () => ({ reads, downloads }) };
+}
+
+test('registered lobby media keeps range, HEAD, validators and isolation on both browser URLs', async t => {
+  const fixture = await lobbyBlobFixture(t), { root, readMedia, sha256 } = fixture;
+  const segments = ['_assets', 'lobby', 'videos', 'sample.mp4'], etag = `"sha256-${sha256}"`;
+  for (const surface of ['admin', 'lobby']) {
+    let authorizations = 0;
+    const serve = (headers = {}, method = 'GET') => (surface === 'admin' ? serveDesignPreview : servePublicLobby)(
+      new Request('https://studio.test/' + surface + '/' + segments.join('/'), { method, headers }), segments,
+      { root, readMedia, authorize: async () => { authorizations++; } });
+    const full = await serve();
+    assert.equal(full.status, 200); assert.equal(await full.text(), '0123456789');
+    assert.equal(full.headers.get('etag'), etag);
+    assert.equal(full.headers.get('content-type'), 'video/mp4');
+    assert.equal(full.headers.get('cache-control'), 'private, max-age=3600');
+    assert.equal(full.headers.get('vary'), 'Cookie');
+    assert.equal(full.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal(full.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(full.headers.get('content-security-policy'), /media-src 'self' blob:;/);
+    assert.doesNotMatch([...full.headers].flat().join(' '), /vercel-storage|synthetic-only/);
+    const head = await serve({ range: 'bytes=2-5' }, 'HEAD');
+    assert.equal(head.status, 200); assert.equal(await head.text(), '');
+    assert.equal(head.headers.get('content-length'), '10'); assert.equal(head.headers.get('content-range'), null);
+    for (const [range, expected, contentRange] of [['bytes=2-5', '2345', 'bytes 2-5/10'], ['bytes=-3', '789', 'bytes 7-9/10'], ['bytes=7-', '789', 'bytes 7-9/10']]) {
+      const part = await serve({ range, 'if-range': etag });
+      assert.equal(part.status, 206); assert.equal(await part.text(), expected);
+      assert.equal(part.headers.get('content-range'), contentRange);
+      assert.equal(part.headers.get('content-length'), String(expected.length));
+    }
+    for (const ifRange of ['"old-build-tag"', 'W/' + etag, 'Thu, 01 Jan 1970 00:00:00 GMT']) {
+      const whole = await serve({ range: 'bytes=2-5', 'if-range': ifRange });
+      assert.equal(whole.status, 200); assert.equal(await whole.text(), '0123456789');
+    }
+    for (const method of ['GET', 'HEAD']) for (const tag of [etag, 'W/' + etag, '"other", ' + etag, '*']) {
+      const unchanged = await serve({ 'if-none-match': tag, range: 'bytes=100-' }, method);
+      assert.equal(unchanged.status, 304); assert.equal(await unchanged.text(), '');
+      assert.equal(unchanged.headers.get('content-length'), null); assert.equal(unchanged.headers.get('content-range'), null);
+      assert.equal(unchanged.headers.get('etag'), etag); assert.equal(unchanged.headers.get('cache-control'), 'private, max-age=3600');
+    }
+    const changed = await serve({ 'if-none-match': '"old"', range: 'bytes=2-5' });
+    assert.equal(changed.status, 206); assert.equal(await changed.text(), '2345');
+    for (const range of ['bytes=100-', 'bytes=1-2,4-5']) {
+      const invalid = await serve({ range });
+      assert.equal(invalid.status, 416); assert.equal(invalid.headers.get('content-range'), 'bytes */10');
+      assert.equal(invalid.headers.get('cache-control'), 'private, no-store'); await invalid.text();
+    }
+    for (const headers of [{ origin: 'https://foreign.test' }, { 'sec-fetch-site': 'cross-site' }]) {
+      const denied = await serve(headers); assert.equal(denied.status, 403);
+      assert.equal(denied.headers.get('cache-control'), 'private, no-store'); await denied.text();
+    }
+    if (surface === 'admin') assert.equal(authorizations, 21);
+  }
+  assert.equal(fixture.counts().downloads, 1, 'both aliases share the verified byte cache');
+  assert.ok(fixture.counts().reads > 40, 'catalog resolution is fresh for every request');
+});
+
+test('registered failures never revive build bytes or validators; private/source catalog rows stay hidden', async t => {
+  const segments = ['_assets', 'lobby', 'videos', 'sample.mp4'];
+  for (const mode of ['catalog-error', 'index-mismatch', 'missing', 'provider-error', 'corrupt', 'private', 'source']) {
+    const fixture = await lobbyBlobFixture(t, mode);
+    for (const surface of ['admin', 'lobby']) {
+      const directory = surface === 'admin' ? 'lobby' : 'public-lobby';
+      if (!['private', 'source'].includes(mode)) {
+        await mkdir(join(fixture.root, directory, 'videos'), { recursive: true });
+        await writeFile(join(fixture.root, directory, 'videos', 'sample.mp4'), 'old build bytes');
+      }
+      const response = await (surface === 'admin' ? serveDesignPreview : servePublicLobby)(
+        new Request('https://studio.test/' + surface + '/' + segments.join('/'), { headers: { 'if-none-match': '*' } }), segments,
+        { ...fixture, authorize: async () => {} });
+      assert.equal(response.status, ['private', 'source'].includes(mode) ? 404 : 503, mode);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      assert.equal(response.headers.get('etag'), null); assert.doesNotMatch(await response.text(), /old build bytes/);
+    }
+    if (['private', 'source', 'catalog-error', 'index-mismatch'].includes(mode)) assert.equal(fixture.counts().downloads, 0);
+  }
 });
 
 test('login returns only to known preview documents; never assets, queries or another origin', () => {

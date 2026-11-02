@@ -15,7 +15,10 @@ async function respond(request: Request, context: { params: Promise<{ path?: str
     if (path.join('/') === '_data/catalog') return await serveDesignCatalog(request, {
       authorize: authorizeUiPage, readCatalog: async () => (await studioNativeRuntime()).readDesignCatalog(),
     });
-    return await serveDesignPreview(request, path, { authorize: authorizeUiPage });
+    return await serveDesignPreview(request, path, {
+      authorize: authorizeUiPage,
+      readMedia: async (alias, mediaRequest) => (await studioNativeRuntime()).publicMediaResponse(alias, mediaRequest),
+    });
   } catch (error) {
     if (isRedirectError(error)) {
       const response = designPreviewAuthRedirect(getURLFromRedirectError(error), {
