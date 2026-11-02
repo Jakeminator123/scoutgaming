@@ -1,0 +1,110 @@
+// Execute the real generated UI against a small DOM double. No browser, layout or network claims.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const payload = html.split('<script id="atlas-data" type="application/json">')[1].split('</script>')[0];
+const script = html.split('</script><script>')[1].split('</script>')[0];
+const unescape = text => text.replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+class Element {
+  constructor(tag) {this.tagName=tag;this.children=[];this.attrs={};this.dataset={};this.events={};this._text='';this._value=undefined;this.hidden=false;}
+  get className(){return this.attrs.class||'';} set className(value){this.attrs.class=value;}
+  get classList(){const owner=this;return {add(...values){owner.className=[...new Set([...owner.className.split(' '),...values])].join(' ');},remove(value){owner.className=owner.className.split(' ').filter(v=>v!==value).join(' ');},toggle(value,on){on??=!owner.className.split(' ').includes(value);this[on?'add':'remove'](value);}};}
+  get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
+  set textContent(value){this._text=String(value);this.children=[];}
+  get lastChild(){return this.children.at(-1);}
+  get value(){return this._value??(this.tagName==='select'?this.children[0]?.value:'')??'';}
+  set value(value){this._value=String(value);}
+  set innerHTML(value){this.replaceChildren();parse(value,this);}
+  setAttribute(key,value){this.attrs[key]=String(value);if(key.startsWith('data-'))this.dataset[key.slice(5)]=String(value);if(key==='value')this.value=value;if(key==='hidden')this.hidden=true;}
+  getAttribute(key){return this.attrs[key]??null;}
+  append(...nodes){for(let node of nodes){if(typeof node==='string'){const text=new Element('#text');text.textContent=node;node=text;}node.remove();node.parent=this;this.children.push(node);}}
+  replaceChildren(...nodes){for(const child of this.children)child.parent=null;this.children=[];this._text='';this.append(...nodes);}
+  remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
+  querySelectorAll(selector){const found=[];for(const child of this.children){if(matches(child,selector))found.push(child);found.push(...child.querySelectorAll(selector));}return found;}
+  querySelector(selector){return this.querySelectorAll(selector)[0]??null;}
+  addEventListener(type,handler){this.events[type]=handler;}
+  click(){this.onclick?.({target:this});this.events.click?.({target:this});}
+  input(value){this.value=value;this.oninput?.({target:this});this.events.input?.({target:this});}
+  change(value){this.value=value;this.onchange?.({target:this});}
+  getBBox(){return {x:0,y:0,width:900,height:650};}
+  getBoundingClientRect(){return {x:0,y:0,left:0,top:0,width:1024,height:768};}
+  focus(){} select(){} setPointerCapture(){}
+}
+function matches(node,selector){
+  if(selector.startsWith('#'))return node.attrs.id===selector.slice(1);
+  if(selector.startsWith('.'))return node.className.split(' ').includes(selector.slice(1));
+  const attr=selector.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
+  if(attr)return attr[2]===undefined?Object.hasOwn(node.attrs,attr[1]):node.attrs[attr[1]]===attr[2];
+  return node.tagName===selector;
+}
+function parse(markup,parent){
+  const stack=[parent],voids=new Set(['meta','input','br','hr','img','link']);
+  for(const token of markup.matchAll(/<\/?([a-z][\w-]*)([^>]*?)>|([^<]+)/gi)){
+    if(token[3]){stack.at(-1).append(unescape(token[3]));continue;}
+    const tag=token[1].toLowerCase();
+    if(token[0].startsWith('</')){if(stack.at(-1).tagName===tag)stack.pop();continue;}
+    const node=new Element(tag);
+    for(const attr of token[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g))node.setAttribute(attr[1],unescape(attr[2]??''));
+    stack.at(-1).append(node);if(!voids.has(tag))stack.push(node);
+  }
+}
+const document=new Element('document');parse(html.split('<script id="atlas-data"')[0],document);
+const dataNode=new Element('script');dataNode.setAttribute('id','atlas-data');dataNode.textContent=payload;document.append(dataNode);
+document.createElement=tag=>new Element(tag);document.createElementNS=(_,tag)=>new Element(tag);
+vm.runInNewContext(script,{document,ResizeObserver:class{observe(){}},setTimeout:fn=>{fn();return 1;},clearTimeout(){}},{timeout:3000});
+const byText=(parent,tag,text)=>parent.querySelectorAll(tag).find(n=>n.textContent.includes(text));
+const view=name=>document.querySelectorAll('[data-view]').find(n=>n.dataset.view===name).click();
+const detail=()=>document.querySelector('#detail');
+if(process.argv[3]==='--smoke'){
+  const data=JSON.parse(payload);
+  view('inventory');
+  assert.match(document.querySelector('#coverage').textContent,new RegExp(data.catalogue.files.length+' synliga'));
+  document.querySelector('[aria-label="Katalog inklusive undermappar"]').change('docs');
+  assert.match(document.querySelector('#coverage').textContent,/rekursivt i docs/);
+  const doc=data.catalogue.documents.find(path=>path.startsWith('docs/'));
+  assert.ok(doc);document.querySelector('#search').input(doc);
+  byText(document.querySelector('#search-results'),'button',doc).click();assert.match(detail().textContent,/Dokument|dokument/);
+  view('versions');
+  assert.match(document.querySelector('#coverage').textContent,/Aktuell deploy-SHAOkänd/);
+  if(data.mediaObservation?.assets.length){
+    const asset=data.mediaObservation.assets[0];
+    byText(document.querySelector('#coverage'),'button',asset.id).click();
+    assert.ok(detail().textContent.includes(asset.sha256??'Okänd'));
+    if(!data.mediaObservation.relations.some(r=>r.asset===asset.key))assert.match(detail().textContent,/Ingen relation i detta avgränsade underlag/);
+  }
+  view('chains');assert.equal(document.querySelector('#coverage').hidden,true);
+  view('coverage');assert.match(document.querySelector('#coverage').textContent,/Regler, hookar och CI/);
+  console.log(JSON.stringify({check:'Atlas actual HTML DOM smoke (no browser/layout)',files:data.catalogue.files.length,documents:data.catalogue.documents.length,assets:data.mediaObservation?.assets.length??0,passed:true}));
+  process.exit(0);
+}
+view('inventory');
+const directory=document.querySelector('[aria-label="Katalog inklusive undermappar"]');
+directory.change('docs/deep');
+assert.match(document.querySelector('#coverage').textContent,/matchande filer · rekursivt i docs\/deep/);
+document.querySelector('[aria-label="Placeringsstatus"]').change('deviation');
+const flagged=byText(document.querySelector('#coverage'),'button','docs/deep/accidental.sqlite');assert.ok(flagged);flagged.click();
+assert.match(detail().textContent,/Avvikelse att granska/);
+assert.ok(detail().querySelectorAll('a').some(a=>a.href?.includes('rules.md')));
+document.querySelector('#search').input('docs/deep/read.md');
+byText(document.querySelector('#search-results'),'button','docs/deep/read.md').click();
+assert.match(detail().textContent,/Dokument|dokument/);
+assert.ok(byText(detail(),'button','apps/ui/main.mjs'));byText(detail(),'button','apps/ui/main.mjs').click();
+assert.match(detail().textContent,/apps\/ui\/main.mjs/);
+view('versions');
+assert.match(document.querySelector('#coverage').textContent,/Aktuell deploy-SHAOkänd/);
+const data=JSON.parse(payload),download=document.querySelectorAll('a').find(a=>a.download==='atlas-report.json');
+assert.deepEqual(JSON.parse(decodeURIComponent(download.href.split(',').slice(1).join(','))),data);
+if(data.mediaObservation){
+  byText(document.querySelector('#coverage'),'button','Postrevision rev-a').click();
+  assert.match(detail().textContent,new RegExp('b'.repeat(64)));
+  byText(detail(),'button','clip → fixture').click();assert.match(detail().textContent,/Publicerad paketrevision7/);
+  byText(detail(),'button','fixture → clip').click();assert.match(detail().textContent,/rev-a/);
+  view('versions');byText(document.querySelector('#coverage'),'button','Postrevision rev-b').click();
+  assert.match(detail().textContent,/Ingen relation i detta avgränsade underlag/);
+  view('versions');document.querySelector('[aria-label="Tillgångstyp"]').change('table');
+  assert.match(document.querySelector('#coverage').textContent,/1 observerade tillgångsversioner/);
+}else assert.match(document.querySelector('#coverage').textContent,/inget daterat medieunderlag/);
+view('network');assert.equal(document.querySelector('#coverage').hidden,true);
+view('coverage');assert.match(document.querySelector('#coverage').textContent,/Regler, hookar och CI/);
+console.log('Atlas UI: inventory, placement, document-to-code, versions, unknowns, export and asset/consumer navigation passed (DOM double; no layout/browser assertion).');

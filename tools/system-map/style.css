@@ -143,7 +143,9 @@ code {
 }
 .views {
   display:flex;
-  gap:5px
+  gap:5px;
+  min-width:0;
+  overflow-x:auto
 }
 .views button {
   background:transparent;
@@ -652,6 +654,27 @@ code {
   overflow:auto;
   padding:24px 28px;
   flex:1
+}
+.inventory-controls {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:18px 0
+}
+.inventory-controls select,.inventory-controls input {
+  min-width:0;
+  max-width:100%;
+  flex:1 1 170px;
+  color:var(--text);
+  background:#151e30;
+  border:1px solid #34425d;
+  border-radius:7px;
+  padding:10px
+}
+.breakable {
+  display:block;
+  white-space:normal;
+  overflow-wrap:anywhere
 }
 .coverage-grid {
   display:grid;
