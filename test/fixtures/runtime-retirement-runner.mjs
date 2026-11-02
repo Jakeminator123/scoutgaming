@@ -27,6 +27,7 @@ export async function retirementHarness(){
   if(name==='ledger')return {rows:applied.map(row=>({version:row.version,checksum:row.checksum,structure_checksum:row.structureChecksum}))};
   if(name==='catalog')return {rows:[structuredClone(catalog)]};
   if(name==='catalogs')return {rows:[structuredClone(catalog),...(source.catalogs??[])]};
+  if(name==='material-schema')return {rows:source.materialSchemaRows??[{installed:true,materials:true,policies:true,attempts:true}]};
   if(name==='speech-coverage')return {rows:[source.coverage??{open_session:false,live_lease:false,unresolved_fullfile:false}]};
   if(name==='cas'){
    if(args[4]!==catalog.revision||source.conflict)return {rows:[]};

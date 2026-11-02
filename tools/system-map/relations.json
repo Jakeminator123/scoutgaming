@@ -12,7 +12,7 @@
       ],
       "edges":[
         {"id":"plan-pending","source":"plan","target":"pending","kind":"Anrop","label":"Lås, färsk proof och CAS","conditional":true,
-          "explanation":"Alla scopes och avkodade paket inventeras under gemensamt writerlås innan katalogens pendinglista och audit committar.",
+          "explanation":"Alla scopes och avkodade paket inventeras under gemensamt writerlås innan katalogens pendinglista och audit committar. Valfria 021 hoppas bara över när ledgerpost och alla tre materialtabeller saknas; partiell täckning nekas.",
           "evidence":[{"path":"ops/neon-studio/runtime-object-retirement.mjs","match":"await inspectRuntimeObjectConsumers(client,plan.candidates);"}]},
         {"id":"pending-provider","source":"pending","target":"provider","kind":"Anrop","label":"Committed identitet före delete","conditional":true,
           "explanation":"Färsk pending/store/plan kontrolleras före provider-only-delete; frånvaro verifieras innan deleted-CAS. Ingen cacheunlink.",

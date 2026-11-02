@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {runtimeRetirementInput} from './runtime-retirement-runner.mjs';
-import {planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {inspectRuntimeObjectConsumers,planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
 import {createEmptyRuntimeMediaCatalog,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createEmptyProject,addDealer} from '../../packages/presentation/contracts/studio-model.mjs';
@@ -24,6 +24,20 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   await pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',[scope.environment,scope.workspaceId,revision,JSON.stringify(empty)]);
   const repo=createStudioRepository({pool,scope:writerScope});
   await repo.initializeDocument('project',{value:createEmptyProject(),actor:'qa'});
+  // Exercise PostgreSQL's actual to_regclass/ledger values. These schema probes
+  // are rolled back on this verified isolated fixture; no migration is applied.
+  for(let mask=0;mask<16;mask++){
+   const probe=await pool.connect();
+   try{
+    await probe.query('BEGIN');
+    if(!(mask&1))await probe.query("DELETE FROM croupier_studio.storage_migrations WHERE version='021'");
+    for(const [index,table]of ['operator_materials','operator_material_policies','operator_ai_attempts'].entries()){
+     if(!(mask&(1<<(index+1))))await probe.query(`ALTER TABLE croupier_studio.${table} RENAME TO qa_retirement_${table}`);
+    }
+    if(mask===0||mask===15)assert.equal((await inspectRuntimeObjectConsumers(probe,[])).counts.materials,0);
+    else await assert.rejects(inspectRuntimeObjectConsumers(probe,[]),{code:'studio_runtime_retirement_coverage_incomplete'});
+   }finally{await probe.query('ROLLBACK');probe.release();}
+  }
   options.expectedPlan=(await planRuntimeObjectRetirement(options)).plan;
   // Writer first: hold the real global lock, commit a new cross-scope consumer,
   // then pending must observe it after waiting (not its earlier planning proof).
@@ -31,7 +45,7 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   await lockLayerAssetScope((sql,args)=>client.query(sql,args),writerScope);
   await lockLayerAssetWriter((sql,args)=>client.query(sql,args),writerScope);
   const value=addDealer(createEmptyProject(),'nora',input.preimage.value.blobIndex.files[0].id);
-  await client.query("UPDATE croupier_studio.documents SET value=$3::jsonb WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,writerScope.workspaceId,JSON.stringify(value)]);
+  await client.query("UPDATE croupier_studio.documents SET value=$3::jsonb,revision=$4 WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,writerScope.workspaceId,JSON.stringify(value),value.revision]);
   let started;const entered=new Promise(resolve=>{started=resolve;});
   const observedPool={async connect(){const connection=await pool.connect();return {release:()=>connection.release(),async query(sql,args){if(sql.includes('studio:layer-write-lock'))started((await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);return connection.query(sql,args);}};}};
   const contender=assert.rejects(markRuntimeObjectsPending({...options,pool:observedPool}),{code:'studio_runtime_retirement_active_consumer'});
@@ -44,7 +58,8 @@ export async function runRuntimeRetirementSqlChecks({pool}){
   assert.equal(waiting,true,'pending must wait for the other scope writer before its fresh consumer scan');
   await client.query('COMMIT');await contender;client.release();client=null;
   assert.equal((await pool.query('SELECT value FROM croupier_studio.runtime_media_catalogs WHERE environment_id=$1 AND workspace_id=$2',[scope.environment,scope.workspaceId])).rows[0].value.runtimeObjectRetirements,undefined);
-  await pool.query("UPDATE croupier_studio.documents SET value=$3::jsonb WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,writerScope.workspaceId,JSON.stringify(createEmptyProject())]);
+  const cleared=createEmptyProject();
+  await pool.query("UPDATE croupier_studio.documents SET value=$3::jsonb,revision=$4 WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'",[scope.environment,writerScope.workspaceId,JSON.stringify(cleared),cleared.revision]);
   // Actual SQL CAS + audit, then the ordinary repository rejects a later writer.
   await markRuntimeObjectsPending(options);assert.equal((await markRuntimeObjectsPending(options)).changed,false);
   const current=await repo.readDocument('project');

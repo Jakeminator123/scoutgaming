@@ -116,7 +116,18 @@ export async function inspectRuntimeObjectConsumers(client,candidates){
  }
  counts.activePackages=activePackages.size;counts.activeConfigs=activeConfigs.size;counts.currentDrafts=draftHeads.size;
  for(const row of await rows('media','SELECT record FROM croupier_studio.media_records'))if(row.record?.deletion?.state!=='deleted')add(decode(row.record));
- for(const row of await rows('materials','SELECT asset FROM croupier_studio.operator_materials'))add(decode(row.asset));
+ // 021 is deployment-optional. Absence is complete only when its whole schema
+ // and ledger entry are absent in this same transaction, never after a SQL error.
+ const materialSchema=(await client.query(`/* runtime-retirement:material-schema */ SELECT
+  EXISTS(SELECT 1 FROM croupier_studio.storage_migrations WHERE version='021') AS installed,
+  to_regclass('croupier_studio.operator_materials') IS NOT NULL AS materials,
+  to_regclass('croupier_studio.operator_material_policies') IS NOT NULL AS policies,
+  to_regclass('croupier_studio.operator_ai_attempts') IS NOT NULL AS attempts`)).rows?.[0];
+ const materialFlags=['installed','materials','policies','attempts'].map(key=>materialSchema?.[key]);
+ if(materialFlags.every(value=>value===false))counts.materials=0;
+ else if(materialFlags.every(value=>value===true)){
+  for(const row of await rows('materials','SELECT asset FROM croupier_studio.operator_materials'))add(decode(row.asset));
+ }else fail('coverage_incomplete',503);
  for(const row of await rows('journals',`SELECT value FROM (
   SELECT profile AS value FROM croupier_studio.forge_dealers
   UNION ALL SELECT jsonb_build_array(request,result) FROM croupier_studio.forge_jobs WHERE status NOT IN ('succeeded','failed','cancelled')

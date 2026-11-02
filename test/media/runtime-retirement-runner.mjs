@@ -53,6 +53,22 @@ test('each persisted owner class, frozen config and unknown speech coverage bloc
  await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
  h.source.coverage={open_session:true,live_lease:false,unresolved_fullfile:false};await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
 });
+test('optional 021 absence passes only with all three tables and ledger absent; partial or unknown coverage fails',async()=>{
+ for(let mask=0;mask<16;mask++){
+  const h=await retirementHarness();
+  h.source.materialSchemaRows=[Object.fromEntries(['installed','materials','policies','attempts'].map((key,index)=>[key,Boolean(mask&(1<<index))]))];
+  if(mask===0||mask===15){
+   assert.equal((await planRuntimeObjectRetirement(h.options)).proof.counts.materials,0);
+   assert.equal(h.calls.includes('materials'),mask===15);
+  }else await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ }
+ for(const rows of [[],[{}],[{installed:false,materials:false,policies:false,attempts:null}]]){
+  const h=await retirementHarness();h.source.materialSchemaRows=rows;
+  await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ }
+ const h=await retirementHarness();h.faults.set('materials',Object.assign(Error('missing asset column'),{code:'42703'}));
+ await assert.rejects(planRuntimeObjectRetirement(h.options));assert.equal(h.audit.length,0);
+});
 test('compressed draft corruption and missing pinned package refuse coverage',async()=>{
  const h=await retirementHarness();h.source.drafts=[{environment_id:'other',workspace_id:'scope',operator_id:'company',draft_revision:1,base_package_revision:99,branding:{}}];
  await assert.rejects(planRuntimeObjectRetirement(h.options),error('package_source_missing'));
