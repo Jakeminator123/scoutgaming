@@ -342,6 +342,7 @@
   const assetKinds={video:'Videoklipp',background:'Bakgrund',table:'Bord'};
   const consumerKinds={'published-package':'Publicerat paket','room-config':'Rumsinställning',draft:'Utkast'};
   const relationKinds={'frozen-package':'Fryst paketreferens','room-config':'Rummets konfiguration','draft-selection':'Utkastets val'};
+  const selectionKinds={'latest-package':'Senaste publicerade paket','room-bound-package':'Äldre paket som ett valt rum refererar','package-binding':'Paketets rumsbindning','config-head':'Senaste konfigurationshuvud','persisted-room':'Rummets lagrade configVersion'};
   function observationNote(){
     const o=data.mediaObservation;
     return 'Daterad registerobservation · '+o.environment+' · '+o.observedAt+'. Strukturen har validerats; Atlas har inte läst databasen eller verifierat producentens uppgifter. Ingen live-, byte- eller visuell acceptans följer.';
@@ -361,12 +362,17 @@
       c.append(note(observationNote()),el('p','breakable',o.source.readerRevision?'Läsarens kodrevision (uppgift från producenten): '+o.source.readerPath+' @ '+o.source.readerRevision:'Query/projektionens SHA256 (inte Git-revision): '+o.source.projectionSha256));
       c.append(el('p','','Avgränsning: '+o.coverage.operatorIds.length+' bolags-id, '+o.coverage.roomIds.length+' rums-id, '+o.coverage.assetIds.length+' tillgångs-id. '+(o.coverage.completeness==='scoped'?'Producenten anger kontrollerat inom dessa urval.':'Ofullständigt urval.')));
       c.append(el('p','','Kontrollerade relationstyper: '+(o.coverage.checkedRelations.map(k=>relationKinds[k]).join(', ')||'inga')+'. Frånvaro av kant betyder aldrig oanvänd.'));
+      if(o.schemaVersion===2){
+        c.append(note('Lagrade referenser, ingen observerad uppspelning. Senaste paket och äldre paket som valda rum refererar ingår. Rum följs via paketbindning, konfigurationshuvud och lagrad configVersion. Bakgrund/bord i rum visar lagrets tillåtna tillgångar, inte ett bevisat renderat val.'));
+        c.append(el('p','breakable','Databas/scope: '+o.target.database+' / '+o.target.environmentId+' / '+o.target.workspaceId+'. Målfilen och miljön har bundits av exportens operatör; Atlas verifierar inte Neon-projektet. Läsning: en REPEATABLE READ / READ ONLY-transaktion.'));
+        c.append(note('Utanför täckningen: utkast, obundna historiska versioner, andra scope, faktisk uppspelning och Blob-bytes. Saknade poster eller överskridna gränser avbryter exporten.','warn'));
+      }
       const scope=el('details');scope.append(el('summary','','Visa exakt urval'));for(const [key,label] of [['operatorIds','Bolag'],['roomIds','Rum'],['assetIds','Tillgångar']])scope.append(el('p','breakable',label+': '+(o.coverage[key].join(', ')||'inga angivna')));c.append(scope);
       const bar=el('div','inventory-controls'),kind=el('select'),query=el('input');kind.setAttribute('aria-label','Tillgångstyp');
       for(const [value,label] of Object.entries({all:'Alla tillgångstyper',...assetKinds})){const option=el('option','',label);option.value=value;kind.append(option);}
       query.type='search';query.setAttribute('aria-label','Sök tillgång, revision eller hash');query.placeholder='Tillgångs-id, revision eller SHA256';bar.append(kind,query);c.append(bar);
       const count=el('p'),results=el('div');c.append(count,results);
-      function update(){const q=query.value.toLowerCase(),assets=o.assets.filter(a=>(kind.value==='all'||kind.value===a.kind)&&[a.id,a.recordRevision,a.projectRevision,a.sha256].some(v=>v?.toLowerCase().includes(q)));results.replaceChildren();count.textContent=assets.length+' observerade tillgångsversioner';pagedList(results,assets,a=>button(assetKinds[a.kind]+' · '+a.id,()=>openAsset(a.key),'Postrevision '+(a.recordRevision??'okänd')+' · SHA256 '+(a.sha256?.slice(0,16)??'okänd')),18);}
+      function update(){const q=query.value.toLowerCase(),assets=o.assets.filter(a=>(kind.value==='all'||kind.value===a.kind)&&[a.id,a.recordRevision,a.projectRevision,a.sha256].some(v=>v?.toLowerCase().includes(q)));results.replaceChildren();count.textContent=assets.length+' observerade tillgångsversioner';pagedList(results,assets,a=>button(assetKinds[a.kind]+' · '+a.id,()=>openAsset(a.key),'Postrevision '+(a.recordRevision??'okänd')+' · Projekt '+(a.projectRevision??'okänd')+' · SHA256 '+(a.sha256?.slice(0,16)??'okänd')),18);}
       kind.onchange=query.oninput=update;update();
     }
     c.append(note('Versiongrupper, sourceTake/derivat och kalibreringsacceptans visas bara när de har verifierat produktunderlag. Ointegrerade featureförslag ingår inte. Ändrade mediebytes kräver ny relevant acceptans.'));
@@ -386,13 +392,14 @@
     const o=data.mediaObservation,a=o.assets.find(item=>item.key===key),d=showDetail(a.id,assetKinds[a.kind],observationNote());
     for(const [label,value] of [['Mediepostens revision',a.recordRevision],['Projektets revision',a.projectRevision],['SHA256 för mediebytes',a.sha256]])d.append(el('h3','',label),el('code','breakable',value??'Okänd'));
     d.append(note('Identitet är inte version. Projektets revision är inte en egen revision på bakgrunden/bordet. Hashen är observerad metadata; filens bytes och visuella kvalitet är inte kontrollerade.'));
-    const refs=o.relations.filter(r=>r.asset===key);d.append(el('h3','','Observerade konsumenter · '+refs.length));
+    const refs=o.relations.filter(r=>r.asset===key);d.append(el('h3','','Registerreferenser till konsumenter · '+refs.length));
     if(!refs.length)d.append(note('Ingen relation i detta avgränsade underlag. Användning utanför urvalet är okänd.','warn'));
     pagedList(d,refs,r=>{const consumer=o.consumers.find(item=>item.key===r.consumer);return button(a.id+' → '+consumer.id,()=>openConsumer(consumer.key),relationKinds[r.kind]+' · paketrevision '+(consumer.packageRevision??'okänd'));},10);
   }
   function openConsumer(key){
     const o=data.mediaObservation,consumer=o.consumers.find(item=>item.key===key),d=showDetail(consumer.id,consumerKinds[consumer.kind],observationNote());
     for(const [label,value] of [['Bolags-id',consumer.operatorId],['Publicerad paketrevision',consumer.packageRevision],['Rummets configVersion',consumer.configVersion]])d.append(el('h3','',label),el('code','breakable',String(value??'Okänd')));
+    if(consumer.selections)d.append(el('h3','','Varför versionen ingår'),el('p','',consumer.selections.map(k=>selectionKinds[k]).join(', ')));
     const refs=o.relations.filter(r=>r.consumer===key);d.append(el('h3','','Observerade tillgångsversioner · '+refs.length));
     pagedList(d,refs,r=>{const a=o.assets.find(item=>item.key===r.asset);return button(consumer.id+' → '+a.id,()=>openAsset(a.key),relationKinds[r.kind]+' · '+assetKinds[a.kind]);},10);
   }
