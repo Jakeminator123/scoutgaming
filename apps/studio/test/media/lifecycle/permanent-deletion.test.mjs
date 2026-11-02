@@ -176,7 +176,7 @@ test('a published package alone refuses the deletion, without any room in the tr
  assert.equal(await f.count('operators','solo'),1);assert.equal(await f.count('operator_packages','solo'),before);
 });
 
-test('players pointing at the company refuse the deletion after game-014; before 014 they cannot point and nothing blocks',async t=>{
+test('direct player company links block after game-014; an unlinked player alone does not block before 014',async t=>{
  const f=await fixture(t);
  await emptyCompanyInTrash(f);await f.archiveOperator('empty');
  // Before game-014: the engine's players table (product schema) has no operator_id.
@@ -195,6 +195,65 @@ test('players pointing at the company refuse the deletion after game-014; before
  const after=await f.remove({kind:'operator',id:'empty'});
  assert.equal(after.check.allowed,true,JSON.stringify(after.check));assert.equal(after.result.status,200,JSON.stringify(after.result.body));
  assert.equal(await f.count('operators','empty'),0);
+});
+
+test('global roulette history blocks check and apply before game-014, including a reference added after the check',async t=>{
+ const f=await fixture(t),target={kind:'operator',id:'empty'};
+ await emptyCompanyInTrash(f);await f.archiveOperator('empty');
+ await emptyCompanyInTrash(f,'unrelated');await f.archiveOperator('unrelated');
+ await f.pool.query(`INSERT INTO croupier_game.players(id,name,created_at) VALUES ('p-roulette','Roulettspelare','fixture')`);
+ const allowed=await f.send('resource-delete-check',target);
+ assert.equal(allowed.status,200);assert.equal(allowed.body.allowed,true);
+ // No API key or players.operator_id; roulette's global identity is the only link.
+ await f.pool.query(`INSERT INTO croupier_game.roulette_tables(player_id,operator_id,room_id,state)
+  VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}'),('p-roulette','empty','second-room','{"receipt":"second"}'),
+   ('p-roulette','north','other-room','{"receipt":"other"}')`);
+ const history=await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY operator_id,room_id');
+ const company=await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='empty'`);
+ const late=await f.send('resource-delete',{...target,confirmName:allowed.body.name,token:allowed.body.token});
+ assert.equal(late.status,409);assert.equal(late.body.code,'studio_resource_delete_blocked');
+ const {check,result}=await f.remove(target);
+ assert.equal(check.allowed,false);
+ assert.deepEqual(check.blockers,[{code:'operator_players',items:[{id:'p-roulette',name:'Roulettspelare'}]}]);
+ assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
+ // A different company is still deletable; no roulette state is removed as a side effect.
+ const other=await f.remove({kind:'operator',id:'unrelated'});
+ assert.equal(other.check.allowed,true);assert.equal(other.result.status,200);
+ assert.deepEqual(await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY operator_id,room_id'),history);
+ assert.deepEqual(await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='empty'`),company);
+});
+
+test('missing old roulette schema is compatible, but missing reference columns fail closed',async t=>{
+ const f=await fixture(t),target={kind:'operator',id:'empty'};
+ await emptyCompanyInTrash(f);await f.archiveOperator('empty');
+ await f.pool.query('ALTER TABLE croupier_game.roulette_tables RENAME COLUMN operator_id TO unknown_operator');
+ const malformed=await f.remove(target);
+ assert.deepEqual(malformed.check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'}]}]);
+ assert.equal(malformed.result.status,409);assert.equal(malformed.result.body.code,'studio_resource_delete_blocked');
+ assert.equal(await f.count('operators','empty'),1);
+ await f.pool.query('DROP TABLE croupier_game.roulette_tables');
+ const absent=await f.remove(target);
+ assert.equal(absent.check.allowed,true);assert.equal(absent.result.status,200);
+});
+
+test('unreadable roulette history refuses check and apply and preserves the company and game state',async t=>{
+ const f=await fixture(t),target={kind:'operator',id:'empty'};
+ await emptyCompanyInTrash(f);await f.archiveOperator('empty');
+ await f.pool.query(`INSERT INTO croupier_game.players(id,name,created_at) VALUES ('p-roulette','Roulettspelare','fixture');
+  INSERT INTO croupier_game.roulette_tables VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}');
+  CREATE ROLE studio_no_roulette NOLOGIN;GRANT USAGE ON SCHEMA croupier_studio,croupier_auth,croupier_game TO studio_no_roulette;
+  GRANT SELECT ON ALL TABLES IN SCHEMA croupier_game,croupier_auth TO studio_no_roulette;
+  GRANT ALL ON ALL TABLES IN SCHEMA croupier_studio TO studio_no_roulette;GRANT ALL ON ALL SEQUENCES IN SCHEMA croupier_studio TO studio_no_roulette;
+  REVOKE ALL ON croupier_game.roulette_tables FROM studio_no_roulette`);
+ const history=await f.rows('SELECT * FROM croupier_game.roulette_tables');
+ await f.pool.query('SET ROLE studio_no_roulette');t.after(()=>f.pool.query('RESET ROLE').catch(()=>{}));
+ const {check,result}=await f.remove(target);
+ assert.equal(check.allowed,false);
+ assert.deepEqual(check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'}]}]);
+ assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
+ await f.pool.query('RESET ROLE');
+ assert.equal(await f.count('operators','empty'),1);
+ assert.deepEqual(await f.rows('SELECT * FROM croupier_game.roulette_tables'),history);
 });
 
 test('a partner player reached through the company key blocks even when the player row has no company (written after game-014)',async t=>{
@@ -234,7 +293,7 @@ test('a key table that exists but cannot be read refuses the deletion instead of
  await emptyCompanyInTrash(f);await f.archiveOperator('empty');
  // The engine's key table exists (product schema); this role may read Studio and the players, not the keys.
  await f.pool.query(`CREATE ROLE studio_limited NOLOGIN;GRANT USAGE ON SCHEMA croupier_studio, croupier_auth, croupier_game TO studio_limited;
-  GRANT SELECT ON croupier_game.players TO studio_limited;
+  GRANT SELECT ON croupier_game.players,croupier_game.roulette_tables TO studio_limited;
   GRANT ALL ON ALL TABLES IN SCHEMA croupier_studio TO studio_limited;GRANT ALL ON ALL SEQUENCES IN SCHEMA croupier_studio TO studio_limited`);
  await f.pool.query('SET ROLE studio_limited');t.after(()=>f.pool.query('RESET ROLE').catch(()=>{}));
  const {check,result}=await f.remove({kind:'operator',id:'empty'});

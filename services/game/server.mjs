@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { startMovingSpeech } from './speech-startup.mjs';
+import { webMediaAliasResponse } from './web-media.mjs';
 import { movingTrialBudget } from './moving-speech-budget.mjs';
 import { handleSharedRoomHttp } from './shared-room-http.mjs';
 import { withSharedRoomEntry } from './shared-room-entry.mjs';
@@ -1012,7 +1013,9 @@ const server = createServer(async (req, res) => {
     res.end(req.method === 'HEAD' ? undefined : '{"error":"legacy generation catalog retired"}'); return;
   }
   if (studioMediaRuntime) {
-    const response=await studioMediaRuntime.publicMediaResponse(url.pathname,new Request(gameOrigin+url.pathname,{method:req.method,headers:req.headers}));
+    const request=new Request(gameOrigin+url.pathname,{method:req.method,headers:req.headers});
+    const response=await webMediaAliasResponse(studioMediaRuntime,url.pathname,request)
+      ?? await studioMediaRuntime.publicMediaResponse(url.pathname,request);
     if(response){res.writeHead(response.status,Object.fromEntries(response.headers));
       if(!response.body){res.end();return;}const source=Readable.fromWeb(response.body);res.once('close',()=>source.destroy());source.once('error',()=>res.destroy());source.pipe(res);return;}
   }
