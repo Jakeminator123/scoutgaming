@@ -35,7 +35,7 @@ export function validateRuntimeObjectRetirements(input){
  const entries=cloneStudioJson(input,{maxBytes:16*1024*1024,maxNodes:200000,maxDepth:8}),paths=new Set();
  for(const entry of entries){
   const keys=['object','id','logicalPaths','aliases','storeId','sourceCatalogRevision','planHash','actor','requestedAt','state'];
-  if(entry?.state==='deleted')keys.push('deletedAt');
+  if(entry?.state==='deleted'){keys.push('deletedAt');if(Object.hasOwn(entry,'deletedPlanHash'))keys.push('deletedPlanHash');}
   if(!exact(entry,keys)||!['pending','deleted'].includes(entry.state))fail();
   try{validatePrivateMedia(entry.object);}catch{fail();}
   if(!uuid.test(entry.id)||entry.object.pathname.split('/').at(-2)!==entry.id||paths.has(entry.object.pathname)
@@ -47,7 +47,8 @@ export function validateRuntimeObjectRetirements(input){
    ||new Set(entry.aliases).size!==entry.aliases.length)fail();
   if(typeof entry.storeId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(entry.storeId)
    ||!sha.test(entry.sourceCatalogRevision)||!sha.test(entry.planHash)
-   ||!date(entry.requestedAt)||entry.state==='deleted'&&(!date(entry.deletedAt)||entry.deletedAt<entry.requestedAt))fail();
+   ||!date(entry.requestedAt)||entry.state==='deleted'&&(!date(entry.deletedAt)||entry.deletedAt<entry.requestedAt
+    ||Object.hasOwn(entry,'deletedPlanHash')&&!sha.test(entry.deletedPlanHash)))fail();
   try{validateActor(entry.actor);}catch{fail();}
  }
  return entries;

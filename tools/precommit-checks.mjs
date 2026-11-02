@@ -346,7 +346,10 @@ export function focusedTests(changes, root = repositoryRoot) {
     if (path.startsWith('packages/studio-registry/server/')) {
       for (const candidate of registryTests[basename(path, '.mjs')] ?? []) add(candidate);
     }
-    if (path === 'ops/neon-studio/runtime-object-retirement.mjs') add('test/media/runtime-retirement-runner.mjs');
+    if (path === 'ops/neon-studio/runtime-object-retirement.mjs') {
+      add('test/media/runtime-retirement-runner.mjs');add('test/media/runtime-speech-provenance.mjs');
+    }
+    if (path === 'ops/neon-studio/runtime-speech-provenance.mjs' || path === 'test/fixtures/runtime-speech-provenance-sql-checks.mjs') add('test/media/runtime-speech-provenance.mjs');
     const stem = basename(path).replace(/\.[^.]+$/, '');
     const directory = dirname(path).replaceAll('\\', '/');
     for (const candidate of [

@@ -27,6 +27,10 @@ async function port() {
 // databases are deliberately created without IF NOT EXISTS or reuse/cleanup SQL.
 // A stale database fails CREATE DATABASE instead of becoming a test target.
 export const STUDIO_ISOLATED_QA_SOURCES = Object.freeze([
+  'ops/neon-studio/runtime-speech-provenance.mjs','test/fixtures/runtime-speech-provenance.mjs',
+  'test/fixtures/runtime-speech-provenance-sql-checks.mjs','services/moving-gpu-worker/release.json',
+  'services/game/moving-speech-bank.mjs','services/game/moving-speech-bank-artifacts.mjs',
+  'packages/presentation/contracts/dealer-speech-profile.mjs',
   'ops/neon-studio/runtime-object-retirement.mjs','test/fixtures/runtime-retirement-sql-checks.mjs','test/fixtures/runtime-retirement-runner.mjs',
   'test/fixtures/runtime-object-fence-sql-checks.mjs','test/fixtures/runtime-object-retirement.mjs',
   'packages/studio-registry/server/runtime-object-contract.mjs','packages/studio-registry/server/runtime-object-lifecycle.mjs',

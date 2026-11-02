@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareRuntimeObjectRetirement,planRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
+import {prepareRuntimeObjectRetirement,planRuntimeObjectRetirement,replanPendingRuntimeObjectRetirement,markRuntimeObjectsPending,resumeRuntimeObjectRetirement} from '../../ops/neon-studio/runtime-object-retirement.mjs';
 import {retirementHarness} from '../fixtures/runtime-retirement-runner.mjs';
 import {runtimeCatalogJsonFixture} from '../fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
@@ -9,10 +9,11 @@ import {createSeedProject,defaultPresentationLane} from '../../packages/presenta
 import {buildPresentationPackage} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
 import {createHash} from 'node:crypto';
+import {EventEmitter,getEventListeners} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {canonicalStudioJson} from '../../packages/studio-registry/server/storage-contract.mjs';
+import {canonicalStudioJson,StudioStorageError} from '../../packages/studio-registry/server/storage-contract.mjs';
 
 const error=code=>({code:'studio_runtime_retirement_'+code});
 const packageRow=(revision,branding={},extra={})=>({environment_id:'retirement_test',workspace_id:'other',operator_id:'company',package_revision:revision,published_at_ms:1,
@@ -23,6 +24,29 @@ function providerFor(h){
  return {calls,get present(){return present;},verifyStore:async()=>h.options.storeId,
   head:async object=>{calls.push('head');return present?structuredClone(object):null;},
   delete:async object=>{assert.deepEqual(object,h.options.objects[0]);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');calls.push('delete');present=false;}};
+}
+// Event/loss fault model only. Real PostgreSQL contention stays in the SQL fixture.
+function sessionPool(h,{max=Infinity,afterQuery=()=>{}}={}){
+ const clients=[],locks=new Map();let active=0;
+ const pool={async connect(){
+  assert.ok(active<max,'must not acquire a nested connection');active++;
+  const client=Object.assign(new EventEmitter(),{alive:true,releases:[],calls:[],
+   lose(event){this.alive=false;for(const [key,owner]of locks)if(owner===this)locks.delete(key);this.emit(event,Error('backend lost'));},
+   release(discard){this.releases.push(discard);active--;for(const [key,owner]of locks)if(owner===this){assert.equal(discard,true);locks.delete(key);}},
+   async query(sql,args){
+    if(!this.alive)throw Error('backend is no longer queryable');
+    const name=sql.match(/runtime-retirement:([^ *]+)/)?.[1]??sql;this.calls.push(name);
+    if(name==='operation-lock'){assert.ok(!locks.has(args[0]));locks.set(args[0],this);}
+    if(name==='operation-unlock'){assert.equal(locks.get(args[0]),this);locks.delete(args[0]);}
+    const result=await h.client.query(sql,args);await afterQuery(this,name);return result;
+   }});
+  clients.push(client);return client;
+ }};
+ return {pool,clients,locks,get active(){return active;}};
+}
+function listenersRemoved(client,signal){
+ assert.equal(client.listenerCount('error'),0);assert.equal(client.listenerCount('end'),0);
+ if(signal)assert.equal(getEventListeners(signal,'abort').length,0);
 }
 test('exact preimage only, no guessed identity, duplicate objects or changed tuple',async()=>{
  const h=await retirementHarness(),prepared=prepareRuntimeObjectRetirement(h.options);
@@ -49,9 +73,10 @@ test('each persisted owner class, frozen config and unknown speech coverage bloc
   h.source[source]=[{[{documents:'value',configs:'body',media:'record',materials:'asset',journals:'value'}[source]]:{clip:ref}}];
   await assert.rejects(planRuntimeObjectRetirement(h.options),error('active_consumer'));
  }
- const h=await retirementHarness();h.source.coverage={open_session:false,live_lease:false};
- await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
- h.source.coverage={open_session:true,live_lease:false,unresolved_fullfile:false};await assert.rejects(planRuntimeObjectRetirement(h.options),error('coverage_incomplete'));
+ const h=await retirementHarness();h.source.coverage={live_lease:false};
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('speech_provenance_incomplete'));
+ h.source['speech-sessions']=[{session:{environment_id:'unknown'}}];
+ await assert.rejects(planRuntimeObjectRetirement(h.options),error('speech_provenance_incomplete'));
 });
 test('optional 021 absence passes only with all three tables and ledger absent; partial or unknown coverage fails',async()=>{
  for(let mask=0;mask<16;mask++){
@@ -131,6 +156,179 @@ test('pending CAS + audit atomicity, exact idempotent resume and preservation of
  const provider=providerFor(h);h.options.provider=provider;
  await resumeRuntimeObjectRetirement(h.options);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');assert.equal(h.audit.length,2);
  await resumeRuntimeObjectRetirement(h.options);assert.equal(provider.calls.filter(x=>x==='delete').length,1);assert.equal(h.audit.length,2);
+});
+
+test('replan is a proposal; rebind CAS and audit roll back together and reject superseded tokens',async()=>{
+ const h=await planned(),oldPlan=h.options.expectedPlan;await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+ h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ h.source.conflict=true;await assert.rejects(markRuntimeObjectsPending(h.options),error('conflict'));assert.deepEqual(h.catalog,pending);
+ h.source.conflict=false;h.faults.set('audit',Error('injected rebind audit failure'));
+ await assert.rejects(markRuntimeObjectsPending(h.options));assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ await markRuntimeObjectsPending(h.options);assert.equal(h.audit.length,2);
+ await assert.rejects(markRuntimeObjectsPending({...h.options,expectedPlan:oldPlan}),error('pending_mismatch'));
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,expectedPlan:oldPlan,provider:providerFor(h)}),error('pending_mismatch'));
+ const first=h.options.expectedPlan;h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ await markRuntimeObjectsPending(h.options);
+ await assert.rejects(markRuntimeObjectsPending({...h.options,expectedPlan:first}),error('pending_mismatch'));
+ assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');assert.equal(h.audit.length,3);
+});
+
+test('replan repeats the complete consumer inventory and rebind refuses late consumers or catalog drift',async()=>{
+ for(const stage of ['proposal','rebind'])for(const source of ['catalogs','documents','media','materials','journals']){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+  if(stage==='rebind')h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+  const ref=h.options.preimage.value.blobIndex.files[0].legacyUrls[0];
+  if(source==='catalogs'){
+   const value=runtimeCatalogJsonFixture({lateConsumer:ref});h.source.catalogs=[{value,revision:runtimeCatalogRevision(value)}];
+  }else h.source[source]=[{[{documents:'value',media:'record',materials:'asset',journals:'value'}[source]]:{lateConsumer:ref}}];
+  await assert.rejects(stage==='proposal'?replanPendingRuntimeObjectRetirement(h.options):markRuntimeObjectsPending(h.options),error('active_consumer'));
+  assert.deepEqual(h.catalog,pending);assert.equal(h.audit.length,1);
+ }
+ const h=await planned();await markRuntimeObjectsPending(h.options);h.options.expectedPlan=(await replanPendingRuntimeObjectRetirement(h.options)).plan;
+ const value=runtimeCatalogJsonFixture({unrelated:true});value.runtimeObjectRetirements=h.catalog.value.runtimeObjectRetirements;h.changeCatalog(value);
+ const changed=h.catalog;await assert.rejects(markRuntimeObjectsPending(h.options),error('plan_changed'));assert.deepEqual(h.catalog,changed);
+});
+
+test('replan never adopts another identity, a subset, a missing tombstone or a completed batch',async()=>{
+ const h=await retirementHarness(),value=h.options.preimage.value,first=value.blobIndex.files[0],id='87654321-4321-4321-4321-210987654321';
+ const object={...first.storage,pathname:first.storage.pathname.replace(first.id,id)},logicalPath=first.logicalPath.replace('idle.mp4','action.mp4');
+ value.layout.files.push({...value.layout.files[0],path:logicalPath,legacyPath:'action.mp4'});
+ value.blobIndex.files.push({...first,id,logicalPath,legacyUrls:['action.mp4'],storage:object});
+ h.options.objects.push(object);h.options.preimage.revision=runtimeCatalogRevision(value);
+ h.options.expectedPlan=(await planRuntimeObjectRetirement(h.options)).plan;
+ await assert.rejects(replanPendingRuntimeObjectRetirement(h.options),error('pending_mismatch'));
+ await markRuntimeObjectsPending(h.options);const pending=h.catalog;
+ for(const mutate of [v=>v.runtimeObjectRetirements.pop(),v=>v.runtimeObjectRetirements[0].object.size++,
+  v=>{for(const entry of v.runtimeObjectRetirements){entry.state='deleted';entry.deletedAt=new Date().toISOString();}}]){
+  for(const stage of ['proposal','rebind']){
+   h.changeCatalog(pending.value);const options=stage==='proposal'?h.options:{...h.options,expectedPlan:(await replanPendingRuntimeObjectRetirement(h.options)).plan};
+   const next=h.catalog.value;mutate(next);h.changeCatalog(next);const before=h.catalog;
+   await assert.rejects(stage==='proposal'?replanPendingRuntimeObjectRetirement(options):markRuntimeObjectsPending(options),
+    error(next.runtimeObjectRetirements.some(entry=>entry.state==='deleted')?'pending_state_changed':'pending_mismatch'));
+   assert.deepEqual(h.catalog,before);assert.equal(h.audit.length,1);
+  }
+ }
+ h.changeCatalog(pending.value);
+ const candidates=h.options.expectedPlan.candidates.slice(0,1),{planHash,...body}=h.options.expectedPlan;
+ const subset={...body,candidates},expectedPlan={...subset,planHash:createHash('sha256').update(canonicalStudioJson(subset)).digest('hex')};
+ // Even a self-consistent hash and subset of the preimage cannot replace the batch token.
+ await assert.rejects(replanPendingRuntimeObjectRetirement({...h.options,objects:h.options.objects.slice(0,1),expectedPlan}),error('pending_mismatch'));
+ assert.deepEqual(h.catalog,pending);
+});
+test('operations reuse a single pooled client and release every lock after provider failure, abort and CAS failure',async()=>{
+ for(const fault of ['provider','abort','cas']){
+  const h=await planned();await markRuntimeObjectsPending(h.options);const provider=providerFor(h),controller=new AbortController();
+  let connections=0,active=0,inTransaction=false,held=0;const pool={async connect(){assert.equal(active++,0,'max=1 must not request a nested client');connections++;
+   return Object.assign(new EventEmitter(),{release(discard){assert.equal(discard,false);assert.equal(inTransaction,false);assert.equal(held,0);active--;},async query(sql,args){
+    if(sql.startsWith('BEGIN'))inTransaction=true;
+    if(sql==='COMMIT'||sql==='ROLLBACK')inTransaction=false;
+    const result=await h.client.query(sql,args);
+    if(sql.includes('runtime-retirement:operation-lock'))held++;
+    if(sql.includes('runtime-retirement:operation-unlock'))held--;
+    return result;
+   }});
+  }};
+  const guarded={...provider,head:async(...args)=>{assert.equal(inTransaction,false);assert.equal(held,1);return provider.head(...args);},
+   delete:async(...args)=>{assert.equal(inTransaction,false);assert.equal(held,1);await provider.delete(...args);
+    if(fault==='provider')throw Error('provider failed');if(fault==='abort')controller.abort();if(fault==='cas')h.source.conflict=true;}};
+  await assert.rejects(resumeRuntimeObjectRetirement({...h.options,pool,provider:guarded,signal:controller.signal}));
+  assert.equal(connections,1);assert.equal(active,0);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');
+  h.source.conflict=false;await resumeRuntimeObjectRetirement({...h.options,pool,provider});assert.equal(active,0);
+ }
+});
+test('an uncertain operations lock acquisition or failed unlock destroys the pooled connection',async()=>{
+ for(const fault of ['operation-lock','operation-unlock']){
+  const h=await planned();let destroyed=false;
+  const pool={async connect(){return Object.assign(new EventEmitter(),{release(discard){destroyed=discard;},async query(sql,args){if(sql.includes('runtime-retirement:'+fault+' '))throw Error('connection failure');return h.client.query(sql,args);}});}};
+  await assert.rejects(markRuntimeObjectsPending({...h.options,pool}));assert.equal(destroyed,true);
+ }
+});
+
+for(const event of ['error','end']){
+ test(`backend ${event} during an uncooperative head cannot delete after another plan commits`,async()=>{
+  const h=await planned();await markRuntimeObjectsPending(h.options);
+  const sessions=sessionPool(h),entered=Promise.withResolvers(),hold=Promise.withResolvers(),user=new AbortController(),signals=[];
+  const oldPlan=h.options.expectedPlan;let deletes=0;
+  const running=resumeRuntimeObjectRetirement({...h.options,pool:sessions.pool,signal:user.signal,
+   assertCutover:async input=>{signals.push(input.signal);assert.equal(sessions.locks.size,1);return h.options.assertCutover(input);},
+   provider:{verifyStore:async({signal})=>{signals.push(signal);return h.options.storeId;},
+    head:async(object,{signal})=>{signals.push(signal);entered.resolve();await hold.promise;return object;},delete:async()=>{deletes++;}}
+  });
+  const rejected=assert.rejects(running,error('operation_connection_lost'));await entered.promise;
+  const old=sessions.clients[0];old.lose(event);
+  assert.equal(user.signal.aborted,false);assert.ok(signals.every(signal=>signal===signals[0]&&signal.aborted));assert.equal(sessions.locks.size,0);
+  const options={...h.options,pool:sessions.pool},proposal=(await replanPendingRuntimeObjectRetirement(options)).plan;
+  await markRuntimeObjectsPending({...options,expectedPlan:proposal});assert.notEqual(proposal.planHash,oldPlan.planHash);
+  hold.resolve();await rejected;
+  assert.equal(deletes,0);assert.equal(h.catalog.value.runtimeObjectRetirements[0].planHash,proposal.planHash);
+  assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');assert.deepEqual(old.releases,[true]);
+  assert.equal(sessions.active,0);assert.equal(sessions.locks.size,0);for(const client of sessions.clients)listenersRemoved(client,user.signal);
+ });
+ test(`backend ${event} guard is installed before acquisition and cancels SQL work without committing`,async()=>{
+  for(const phase of ['BEGIN','operation-lock','catalog']){
+   const h=await planned(),before=h.catalog;
+   const sessions=sessionPool(h,{max:1,afterQuery(client,name){if(name===phase)client.lose(event);}});
+   await assert.rejects(markRuntimeObjectsPending({...h.options,pool:sessions.pool}));
+   assert.deepEqual(h.catalog,before);assert.equal(h.audit.length,0);assert.equal(sessions.active,0);
+   assert.deepEqual(sessions.clients[0].releases,[true]);listenersRemoved(sessions.clients[0]);
+   assert.ok(!sessions.clients[0].calls.includes('cas'));
+  }
+ });
+ test(`backend ${event} after delete dispatch requires terminal-provider proof before recovery`,async()=>{
+  const h=await planned();await markRuntimeObjectsPending(h.options);
+  const sessions=sessionPool(h,{max:1}),entered=Promise.withResolvers(),calls=[];let present=true,terminal=true;
+  const assertCutover=async input=>{assert.equal(sessions.locks.size,1);return terminal?h.options.assertCutover(input):null;};
+  const provider={verifyStore:async()=>{calls.push('store');return h.options.storeId;},head:async object=>{calls.push('head');return present?object:null;},
+   delete:async(object,{signal})=>{calls.push('delete');terminal=false;entered.resolve();await new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));}};
+  const options={...h.options,pool:sessions.pool,assertCutover,provider};
+  const rejected=assert.rejects(resumeRuntimeObjectRetirement(options),error('operation_connection_lost'));await entered.promise;
+  sessions.clients[0].lose(event);await rejected;
+  assert.equal(terminal,false,'a settled rejected promise does not settle the remote operation');
+  assert.deepEqual(calls,['store','head','delete']);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'pending');assert.equal(h.audit.length,1);
+  const proposal=(await replanPendingRuntimeObjectRetirement(options)).plan;
+  await assert.rejects(markRuntimeObjectsPending({...options,expectedPlan:proposal}),error('cutover_required'));
+  await assert.rejects(resumeRuntimeObjectRetirement(options),error('cutover_required'));assert.equal(h.audit.length,1);assert.deepEqual(calls,['store','head','delete']);
+  // The provider can still perform the already dispatched delete after local abort.
+  present=false;terminal=true;
+  await markRuntimeObjectsPending({...options,expectedPlan:proposal});
+  await resumeRuntimeObjectRetirement({...options,expectedPlan:proposal});
+  assert.equal(calls.filter(call=>call==='delete').length,1);assert.equal(h.catalog.value.runtimeObjectRetirements[0].state,'deleted');
+  assert.equal(sessions.active,0);for(const client of sessions.clients)listenersRemoved(client);
+ });
+}
+
+test('caller abort reaches cutover/provider and cleans listeners on a reusable max=1 connection',async()=>{
+ for(const phase of ['preaborted','cutover','head','success']){
+  const h=await planned();await markRuntimeObjectsPending(h.options);
+  const sessions=sessionPool(h,{max:1}),controller=new AbortController(),provider=providerFor(h);let linked;
+  if(phase==='preaborted')controller.abort();
+  const options={...h.options,pool:sessions.pool,signal:controller.signal,
+   assertCutover:async input=>{linked=input.signal;if(phase==='cutover')controller.abort();return h.options.assertCutover(input);},
+   provider:{...provider,head:async(object,input)=>{assert.equal(input.signal,linked);if(phase==='head')controller.abort();return provider.head(object,input);}}};
+  if(phase==='success')await resumeRuntimeObjectRetirement(options);else await assert.rejects(resumeRuntimeObjectRetirement(options),error('cancelled'));
+  assert.equal(sessions.active,0);assert.deepEqual(sessions.clients[0].releases,[false]);listenersRemoved(sessions.clients[0],controller.signal);
+  if(phase!=='success')assert.equal(provider.calls.filter(call=>call==='delete').length,0);
+  if(phase==='preaborted')assert.deepEqual(sessions.clients[0].calls,[]);
+ }
+});
+
+test('cleanup failures preserve the operation error and still remove every listener',async()=>{
+ const h=await planned();await markRuntimeObjectsPending(h.options);
+ const sessions=sessionPool(h,{max:1}),controller=new AbortController(),expected=new StudioStorageError('studio_provider_rejected',502);
+ const pool={async connect(){const client=await sessions.pool.connect(),release=client.release.bind(client),remove=client.removeListener.bind(client);
+  client.release=discard=>{release(discard);throw Error('release failed');};
+  client.removeListener=(event,listener)=>{remove(event,listener);if(event==='error')throw Error('cleanup failed');};return client;
+ }};
+ h.faults.set('operation-unlock',Error('unlock failed'));
+ await assert.rejects(resumeRuntimeObjectRetirement({...h.options,pool,signal:controller.signal,provider:{...providerFor(h),head:async()=>{throw expected;}}}),failure=>failure===expected);
+ assert.equal(sessions.active,0);assert.deepEqual(sessions.clients[0].releases,[true]);listenersRemoved(sessions.clients[0],controller.signal);
+});
+
+test('a pool port without backend events is refused and its connection discarded',async()=>{
+ const h=await planned();let discarded;
+ const pool={async connect(){return {query:h.client.query,release(value){discarded=value;}};}};
+ await assert.rejects(markRuntimeObjectsPending({...h.options,pool}),error('operation_connection_events_required'));assert.equal(discarded,true);assert.equal(h.audit.length,0);
 });
 test('provider is unreachable before committed pending, mismatched store/identity refuse',async()=>{
  const h=await planned(),provider=providerFor(h);h.options.provider=provider;
