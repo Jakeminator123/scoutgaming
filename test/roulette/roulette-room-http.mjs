@@ -2,7 +2,17 @@ import test from 'node:test';
 import {zoomComposition} from '../../apps/studio/lib/composition-zoom.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {createHash,randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,dirname,basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {rouletteDocument} from '../../services/game/games/roulette/http.mjs';
+import {createMediaRuntimeServices} from '../../packages/studio-registry/server/media-runtime.mjs';
+import {createMediaBlobIndex} from '../../packages/studio-registry/server/media-blob-index.mjs';
+import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';
+import {createMediaLayout} from '../../packages/studio-registry/server/media-layout.mjs';
+import {createEmptyRuntimeMediaCatalog,validateRuntimeCatalogRecord,runtimeCatalogRevision} from '../../packages/studio-registry/server/runtime-catalog.mjs';
 import {backendPlatformPath} from '../../packages/navigation/server/platform-routing.mjs';
 import {BETS,BET_BY_ID,WHEEL,pocketColor} from '../../services/game/games/roulette/rules.mjs';
 import {tableBetGeometry,chipBreakdown,TABLE_ARTWORK} from '../../services/game/public/roulette/table-layout.mjs';
@@ -17,7 +27,7 @@ import {defaultCompositionSettings} from '../../packages/presentation/contracts/
 test('room document preserves login context and serves only explicit public assets',async t=>{
   let authenticated=false,reads=0;
   const resolveRoom=async context=>{reads++;if(context.table!=='room-one')throw Object.assign(Error('unavailable'),{statusCode:404});return {room:{operator:'north',id:'room-one',dealer:'astrid'}};};
-  const server=createServer((req,res)=>void rouletteDocument(req,res,{authenticated,guestPreview:false,resolveRoom}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}));
+  const server=createServer((req,res)=>void rouletteDocument(req,res,{authenticated,guestPreview:false,resolveRoom,publicMediaResponse:async()=>null}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}));
   await new Promise(resolve=>server.listen(0,'127.0.0.2',resolve));
   t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
   const base=`http://127.0.0.2:${server.address().port}`,get=(path,options)=>fetch(base+path,{redirect:'manual',...options});
@@ -53,6 +63,121 @@ test('room document preserves login context and serves only explicit public asse
   assert.equal((await get(path,{method:'HEAD'})).status,200);
   assert.equal((await get('/play/roulette')).headers.get('location'),'/lobby');
   assert.equal((await get('/roulette?operator=north&table=room-one')).headers.get('location'),'/play/roulette?operator=north&table=room-one');
+});
+
+const artworkUrl='/roulette/assets/roulette-bord.png';
+const artworkLogical='site/runtime/roulette/assets/roulette-bord.png';
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+async function artworkFixture(t,{access='public',provider='ok',registered=true}={}) {
+  const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
+  const cacheDir=await mkdtemp(join(tmpdir(),'croupier-roulette-artwork-'));
+  t.after(()=>{assert.equal(dirname(resolve(cacheDir)),resolve(tmpdir()));assert.match(basename(cacheDir),/^croupier-roulette-artwork-/);return rm(cacheDir,{recursive:true,force:true});});
+  const bytes=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),Buffer.from('isolated roulette artwork')]);
+  const sha256=digest(bytes),id=randomUUID();
+  const storage={provider:'vercel-blob',pathname:`croupier/media/site/runtime/roulette/${id}/${sha256}.png`,sha256,size:bytes.length,contentType:'image/png'};
+  const catalog=createEmptyRuntimeMediaCatalog();
+  if(registered){
+    catalog.layout.files.push({path:artworkLogical,legacyPath:'services/game/public/roulette/assets/roulette-bord.png',sha256,size:bytes.length,access});
+    catalog.blobIndex.files.push({logicalPath:artworkLogical,sha256,size:bytes.length,access,storage});
+  }
+  let catalogReads=0,downloads=0;
+  const repository={readRuntimeCatalog:async()=>{
+    catalogReads++;
+    if(provider==='catalog-unavailable')throw Error('Isolated unavailable catalogue');
+    return validateRuntimeCatalogRecord({value:catalog,revision:runtimeCatalogRevision(catalog)});
+  }};
+  const store=createBlobMediaStore({defaultCacheDir:cacheDir,clientFactory:async()=>({get:async pathname=>{
+    downloads++;assert.equal(pathname,storage.pathname);
+    if(provider==='missing')return null;
+    if(provider==='unavailable')throw Error('Isolated provider unavailable');
+    const body=provider==='corrupt'?Buffer.alloc(bytes.length):bytes;
+    return {statusCode:200,stream:new Response(body).body,blob:{pathname,url:`https://fixture.private.blob.vercel-storage.com/${pathname}`,contentType:'image/png',size:body.length}};
+  }})});
+  const index=createMediaBlobIndex({repositoryRoot,getPrivateMedia:store.getPrivateMedia});
+  const layout=createMediaLayout({repositoryRoot});
+  const services=createMediaRuntimeServices({repositoryRoot,createNeonVideoRegistry:()=>({load:async()=>assert.fail('Roulette artwork must not read dealer videos.')}),
+    verifiedMediaBlobStorage:index.verifiedMediaBlobStorage,getPublicMediaBlobResponse:index.getPublicMediaBlobResponse,resolvePublicMedia:layout.resolvePublicMedia});
+  const media=services.createStudioMediaRuntime({repository,env:{BLOB_READ_WRITE_TOKEN:'isolated-fixture'}});
+  let mediaOrigin;
+  const server=createServer((req,res)=>void rouletteDocument(req,res,{authenticated:false,guestPreview:false,mediaOrigin,
+    publicMediaResponse:(pathname,request,options)=>{
+      assert.equal(pathname,'/media/'+artworkLogical);assert.deepEqual(options,{rejectNonPublic:true});
+      return media.publicMediaResponse(pathname,request,options);
+    }}).then(handled=>{if(!handled){res.writeHead(404);res.end();}}).catch(()=>{res.writeHead(500);res.end();}));
+  await new Promise(done=>server.listen(0,'127.0.0.2',done));
+  mediaOrigin=`http://127.0.0.2:${server.address().port}`;
+  t.after(()=>new Promise(done=>{server.close(done);server.closeAllConnections();}));
+  return {bytes,catalog,get reads(){return catalogReads;},get downloads(){return downloads;},
+    get:(path=artworkUrl,options={})=>fetch(mediaOrigin+path,{redirect:'manual',...options})};
+}
+
+test('exact roulette artwork URL uses the verified public reader with HEAD, validators, ranges and same-origin security',async t=>{
+  const f=await artworkFixture(t),first=await f.get();
+  assert.equal(first.status,200);assert.deepEqual(Buffer.from(await first.arrayBuffer()),f.bytes);
+  const etag=`"sha256-${digest(f.bytes)}"`;
+  assert.equal(first.headers.get('etag'),etag);assert.equal(first.headers.get('content-type'),'image/png');
+  assert.equal(first.headers.get('cache-control'),'private, no-store');
+  assert.equal(first.headers.get('cross-origin-resource-policy'),'same-origin');
+  assert.equal(first.headers.get('x-content-type-options'),'nosniff');
+  assert.match(first.headers.get('content-security-policy'),/img-src 'self' data:/);
+  assert.doesNotMatch(first.headers.get('content-security-policy'),/blob\.vercel-storage/);
+  const head=await f.get(artworkUrl,{method:'HEAD'});assert.equal(head.status,200);
+  assert.equal(head.headers.get('content-length'),String(f.bytes.length));assert.equal(await head.text(),'');
+  for(const validator of [etag,'W/'+etag,'"old", '+etag,'*']){
+    const cached=await f.get(artworkUrl,{headers:{'if-none-match':validator}});assert.equal(cached.status,304);
+    assert.equal(await cached.text(),'');assert.equal(cached.headers.has('content-length'),false);
+  }
+  const range=await f.get(artworkUrl,{headers:{range:'bytes=2-8','if-range':etag}});
+  assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),`bytes 2-8/${f.bytes.length}`);
+  assert.deepEqual(Buffer.from(await range.arrayBuffer()),f.bytes.subarray(2,9));
+  const suffix=await f.get(artworkUrl,{headers:{range:'bytes=-5'}});assert.equal(suffix.status,206);
+  assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),f.bytes.subarray(-5));
+  for(const ifRange of ['"old"','W/'+etag,'Wed, 01 Jan 2025 00:00:00 GMT']){
+    const full=await f.get(artworkUrl,{headers:{range:'bytes=2-8','if-range':ifRange}});
+    assert.equal(full.status,200);assert.deepEqual(Buffer.from(await full.arrayBuffer()),f.bytes);
+  }
+  for(const value of ['bytes=9999-','bytes=0-1,4-5']){
+    const invalid=await f.get(artworkUrl,{headers:{range:value}});assert.equal(invalid.status,416);
+    assert.equal(invalid.headers.get('content-range'),`bytes */${f.bytes.length}`);await invalid.arrayBuffer();
+  }
+  const denied=await f.get(artworkUrl,{headers:{'sec-fetch-site':'cross-site','if-none-match':etag}});
+  assert.equal(denied.status,403);await denied.arrayBuffer();
+  const foreign=await f.get(artworkUrl,{headers:{origin:'https://foreign.invalid'}});assert.equal(foreign.status,403);await foreign.arrayBuffer();
+  assert.equal(f.downloads,1,'real verified reader reuses its own byte cache');
+  const reads=f.reads;
+  assert.equal((await f.get('/roulette/assets/private.png')).status,404);
+  assert.equal((await f.get('/roulette/assets/%72oulette-bord.png')).status,404);
+  assert.equal((await f.get(artworkUrl+'?unexpected=1')).status,400);
+  assert.equal((await f.get(artworkUrl+'?table=a&table=b')).status,400);
+  assert.equal((await f.get(artworkUrl,{method:'POST'})).status,405);
+  assert.equal((await f.get('/play/roulette?operator=north&table=one')).status,303);
+  assert.equal(f.reads,reads,'invalid aliases, methods, selectors and unauthenticated room entry do not open the catalogue');
+});
+
+test('roulette falls back to the exact Git PNG only for an absent registration',async t=>{
+  const f=await artworkFixture(t,{registered:false});
+  const response=await f.get();assert.equal(response.status,200);
+  const bytes=Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.length,2229281);assert.equal(digest(bytes),'dcf2fe0eb5332bce7d599f3e41bc210b14a3bc9605444acc41634a2c2e28976b');
+  const head=await f.get(artworkUrl,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
+  assert.equal(f.reads,2);assert.equal(f.downloads,0);
+});
+
+test('private/source registrations and unavailable or corrupt roulette sources never revive Git bytes or cached validators',async t=>{
+  for(const options of [{access:'private'},{access:'source'},{provider:'missing'},{provider:'unavailable'},{provider:'corrupt'},{provider:'catalog-unavailable'}]){
+    await t.test(JSON.stringify(options),async t=>{
+      const f=await artworkFixture(t,options);
+      for(const method of ['GET','HEAD']){
+        const response=await f.get(artworkUrl,{method,headers:{'if-none-match':'*'}});
+        assert.equal(response.status,options.access?404:503);
+        assert.equal(response.headers.get('cache-control'),'private, no-store');
+        assert.ok((await response.arrayBuffer()).byteLength<2229281);
+      }
+      if(options.access)assert.equal(f.downloads,0);
+    });
+  }
+  const res={writeHead(status){this.status=status;},end(){},once(){},removeListener(){}};
+  await rouletteDocument({url:artworkUrl,method:'GET',headers:{}},res,{});assert.equal(res.status,503,'missing reader fails closed');
 });
 
 test('player sign-in returns only to an exact roulette room start',async t=>{
