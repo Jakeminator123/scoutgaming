@@ -4,9 +4,13 @@ import {validateProject,type StudioProject,type LayerAsset} from '../../../packa
 import type {MaterialTrashImpact} from '../lib/material-trash.mjs';
 import {layerAssetReferences} from '../lib/layer-asset-removal.mjs';
 import {requestJson} from './studio-types';
+import {validateStandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
 
 export function validMaterialTrashImpact(value:unknown,id:string,archived:boolean):value is MaterialTrashImpact {
  const row=value as MaterialTrashImpact|null;
+ if(row?.standardAppearance!==undefined){try{validateStandardAppearance(row.standardAppearance);}catch{return false;}
+  if(!row.replacement||!Number.isSafeInteger(row.retainedWindows)||(row.retainedWindows??-1)<0)return false;
+ }else if(row?.retainedWindows!==undefined)return false;
  return Boolean(row&&row.id===id&&row.archived===archived&&(row.archiveBlocked===undefined||typeof row.archiveBlocked==='boolean')&&/^[a-f0-9]{64}$/.test(row.token)&&typeof row.label==='string'
   &&['table','background'].includes(row.role)&&Array.isArray(row.compositions)&&Array.isArray(row.rooms)&&Array.isArray(row.operators)
   &&row.compositions.every(item=>typeof item?.id==='string'&&typeof item.label==='string')
@@ -40,27 +44,33 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
   if(blocked||lock.current||apply&&(!plan||plan.impact.archiveBlocked||plan.revision!==project.revision||plan.impact.id!==id||plan.impact.archived!==archived))return;
   const ticket=epoch.current;lock.current=true;setBusy(true);callbacks.current.onBusyChange?.(true);setError('');setNotice('');
   try{
-   const chosen=apply?plan!.impact.replacement?.id:replacementId;
-   const finalArchived=chosen?false:archived;
-   const body={id,expectedRevision:project.revision,...(chosen?{replacementId:chosen}:{archived}),...(apply?{impactToken:plan!.impact.token}:{})};
-   const action=chosen?'material-replace':'material-trash';
+   const useStandard=apply?Boolean(plan!.impact.standardAppearance):replacementId==='@standard';
+   const chosen=apply?plan!.impact.replacement?.id:useStandard?undefined:replacementId;
+   const replacing=useStandard||Boolean(chosen),finalArchived=replacing?false:archived;
+   const body={id,expectedRevision:project.revision,...(useStandard?{useStandard:true}:chosen?{replacementId:chosen}:{archived}),...(apply?{impactToken:plan!.impact.token}:{})};
+   const action=replacing?'material-replace':'material-trash';
    const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/'+action+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});
    if(ticket!==epoch.current)return;
-   if(!validMaterialTrashImpact(result.impact,id,finalArchived)||result.impact.role!==role||result.impact.replacement?.id!==chosen
-    ||chosen&&typeof result.impact.replacement?.label!=='string')throw Error('invalid_receipt');
-   if(!apply){setPlan({impact:result.impact,revision:project.revision});return;}
+   if(!validMaterialTrashImpact(result.impact,id,finalArchived))throw Error('invalid_receipt');
+   const impact=result.impact;
+   if(impact.role!==role||Boolean(impact.standardAppearance)!==useStandard
+    ||useStandard&&(!project.standardAppearance||Object.entries(project.standardAppearance).some(([key,value])=>impact.standardAppearance?.[key as keyof typeof project.standardAppearance]!==value))
+    ||(!useStandard||apply)&&impact.replacement?.id!==chosen
+    ||replacing&&(!impact.replacement||typeof impact.replacement.label!=='string'
+      ||!(project.layerAssets??[]).some(asset=>asset.id===impact.replacement?.id&&asset.role===role&&asset.id!==id)))throw Error('invalid_receipt');
+   if(!apply){setPlan({impact,revision:project.revision});return;}
    if(result.ok!==true||!result.project)throw Error('invalid_receipt');
    validateProject(result.project);
    const saved=await requestJson<{project:StudioProject}>('/api/project');validateProject(saved.project);
    if(saved.project.revision!==result.project.revision||saved.project.revision===project.revision
     ||(saved.project.layerAssetTrash?.some(entry=>entry.asset.id===id)===true)!==finalArchived
     ||(saved.project.layerAssets?.some(asset=>asset.id===id)===true)===finalArchived
-    ||chosen&&!saved.project.layerAssets?.some(asset=>asset.id===chosen))throw Error('invalid_receipt');
+    ||replacing&&!saved.project.layerAssets?.some(asset=>asset.id===impact.replacement?.id))throw Error('invalid_receipt');
    if(ticket!==epoch.current)return;
-   callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice(chosen?'Materialet är ersatt. Originalet finns kvar för pågående spel och kan arkiveras separat när det inte längre används.':archived?'Filen ligger i papperskorgen. Berörda kopplingar är borttagna.':'Filen är återställd i biblioteket. Välj den på nytt där den ska användas.');
+   callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice(replacing?'Materialet är ersatt. Originalet finns kvar för pågående spel och kan arkiveras separat när det inte längre används.':archived?'Filen ligger i papperskorgen. Berörda kopplingar är borttagna.':'Filen är återställd i biblioteket. Välj den på nytt där den ska användas.');
   }catch(error){
    const unknown=apply||error instanceof Error&&error.message==='invalid_receipt';
-   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Ersättaren måste passa alla berörda spelbord. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
+   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardutseendet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
   }finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
  async function refresh(){
@@ -71,9 +81,10 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
   }catch{if(ticket===epoch.current)setError('Aktuella uppgifter kunde inte läsas. Försök igen.');}
   finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
- const replacementControl=plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.replacement?.id??''}
+ const replacementControl=plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.standardAppearance?'@standard':plan.impact.replacement?.id??''}
   onChange={event=>void run(plan.impact.id,true,false,event.target.value||undefined)}>
   <option value="">Ingen ersättare – arkivera berörda spelbord</option>
+  <option value="@standard" disabled={!project.standardAppearance}>Använd standardutseendets {role==='table'?'bord':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>
   {assets.filter(asset=>asset.id!==plan.impact.id).map(asset=><option key={asset.id} value={asset.id}>{asset.label}</option>)}
  </select></label>:null;
  return <Container>{expanded?<h3>{heading}</h3>:<summary>{heading}</summary>}

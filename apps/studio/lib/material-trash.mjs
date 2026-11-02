@@ -12,6 +12,8 @@ import {withoutPresentationLanes} from './dealers/dealer-archive-impact.mjs';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMaterialBranding} from './material-replacement.mjs';
 import {activeMaterialPins} from './material-active-rounds.mjs';
+import {readStandardAppearance} from './standard-appearance.mjs';
+import {assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
 
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
@@ -54,12 +56,21 @@ export function changeMaterialTrash(project,{id,archived,replacementId,now=Date.
 
 // Read and apply use the same transaction and fresh revisions. The preview
 // token binds every publication so a new use cannot slip past confirmation.
-export async function materialTrashPlan({repository,operators,id,archived,replacementId,expectedRevision,now=Date.now}){
+export async function materialTrashPlan({repository,operators,id,archived,replacementId,useStandard=false,expectedRevision,now=Date.now}){
  const project=await repository.readDocument('project'),administrationDocument=await repository.readDocument('administration');
  if(!project||!administrationDocument)fail('studio_document_missing');
  if(project.revision!==expectedRevision)fail('studio_conflict');
  const asset=archived?project.value.layerAssets?.find(row=>row.id===id):project.value.layerAssetTrash?.find(row=>row.asset.id===id)?.asset;
  if(!asset)fail();
+ let standard=null;
+ if(useStandard){
+  if(useStandard!==true||!archived||replacementId!==undefined||!project.value.standardAppearance)fail('studio_standard_appearance_unavailable');
+  standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,
+   reference:project.value.standardAppearance,project:project.value})));
+  const layer=standard.presentation.lanes[0].layers[asset.role];
+  replacementId=layer?.enabled&&layer.default;
+  if(typeof replacementId!=='string'||replacementId===id||!standard.presentation.assets.some(row=>row.id===replacementId&&row.role===asset.role))fail('studio_standard_appearance_unavailable');
+ }
  const next=changeMaterialTrash(project.value,{id,archived,replacementId,now});
  const replacement=replacementId===undefined?null:project.value.layerAssets.find(row=>row.id===replacementId);
  const compositions=[...(project.value.lanes??[]),...(project.value.dealerTrash??[]).flatMap(entry=>entry.compositions??[])];
@@ -70,13 +81,25 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
   const removed=new Set(archived?(presentation?.lanes??[]).filter(lane=>materialUsedBy(lane,id)).map(lane=>lane.id):[]);
   entries.push({operator,pack,presentation,removed});
  }
- const pins=archived&&!replacement?await activeMaterialPins({repository,entries,assetId:id}):[];
+ const pins=archived&&(!replacement||standard)?await activeMaterialPins({repository,entries,assetId:id}):[];
  const administration=structuredClone(administrationDocument.value),config=gameLaneConfiguration(administration);
- const roomIds=new Set(),rooms=[],changes=[];
+ const roomIds=new Set(),rooms=[],changes=[],targetConfigs=[];
  for(const {operator,pack,presentation,removed} of entries){
   if(!pack||!removed.size)continue;
   const selected=administration.rooms.filter(room=>isPresentationRoom(room)&&room.operatorId===operator.id&&removed.has(room.presentationLaneId));
   if(replacement){
+   if(standard){
+    // The shared presentation hash rotates every configured head. A standard
+    // replacement may only touch the reviewed consumer set, never its source
+    // company or a configured neighbour that does not use this material.
+    const ids=new Set(selected.map(room=>room.id)),published=pack.rooms??[];
+    if(operator.id===standard.reference.operatorId||!Array.isArray(pack.rooms)
+      ||pack.tables.length!==published.length||new Set(published.map(room=>room.id)).size!==pack.tables.length||published.some(room=>!pack.tables.includes(room.id))
+      ||published.filter(room=>removed.has(room.presentationLaneId)).some(room=>!selected.some(row=>sameRoom(row,room)))
+      ||selected.some(room=>!published.some(row=>sameRoom(row,room)))
+      ||Object.keys(pack.branding.roomGameConfigVersions??{}).some(id=>!ids.has(id)))fail('studio_material_replacement_scope_conflict');
+    targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));
+   }
    // Only blackjack's immutable per-window config has a verified cutover.
    // Other games need their own boundary before shared material can be replaced.
    if(selected.some(room=>(room.game??'blackjack')!=='blackjack'))fail('studio_material_replacement_incompatible');
@@ -110,9 +133,32 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
   administration.gameLane=administration.gameLanes.some(lane=>lane.id===config.gameLane)?config.gameLane:administration.gameLanes[0]?.id??null;
  }
  for(const change of changes)change.rooms=packageRoomsFor(administration,change);
+ if(standard&&affected.some(lane=>lane.id===standard.reference.presentationLaneId))fail('studio_standard_appearance_unavailable');
  const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived,replacementId:replacementId??null,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
+  standard:standard?{reference:standard.reference,mediaPreconditions:standard.mediaPreconditions,targetConfigs}:null,
   pins,packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
- const impact={token,id,archived:replacement?false:archived,archiveBlocked:pins.length>0,label:asset.label,role:asset.role,...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.filter(lane=>!replacement||(project.value.lanes??[]).includes(lane)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
+ const impact={token,id,archived:replacement?false:archived,archiveBlocked:!replacement&&pins.length>0,label:asset.label,role:asset.role,
+  ...(standard?{standardAppearance:standard.reference,retainedWindows:pins.length}:{}),...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.filter(lane=>!replacement||(project.value.lanes??[]).includes(lane)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
   operators:entries.filter(entry=>changes.some(change=>change.operatorId===entry.operator.id)).map(({operator})=>({id:operator.id,name:operator.name}))};
  return {impact,project:next,administration,administrationDocument,changes};
+}
+const sameRoom=(left,right)=>['id','operatorId','presentationLaneId','gameLaneId','state'].every(key=>left[key]===right[key])&&(left.game??'blackjack')===(right.game??'blackjack');
+async function standardTargetConfigurations(repository,operators,pack,rooms){
+ const heads=await repository.transaction(()=>repository.withTransactionClient(async client=>(await client.query(`/* studio:material-standard-heads */
+  SELECT h.room_id,h.version,c.body FROM croupier_game.shared_table_config_heads h LEFT JOIN croupier_game.shared_table_configs c
+  ON c.room_id=h.room_id AND c.version=h.version WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=ANY($3::text[])`,
+  [repository.scope.environment,repository.scope.workspaceId,rooms.map(room=>room.id)])).rows));
+ const configs=[];
+ for(const room of rooms){
+  const expected=pack.branding.roomGameConfigVersions?.[room.id],matches=heads.filter(row=>row.room_id===room.id);
+  if(expected===undefined){if(matches.length)fail('studio_material_replacement_scope_conflict');continue;}
+  if(room.state!=='live'||matches.length!==1||matches[0].version!==expected)fail('studio_material_replacement_scope_conflict');
+  let body;try{body=typeof matches[0].body==='string'?JSON.parse(matches[0].body):matches[0].body;}catch{fail('studio_material_replacement_scope_conflict');}
+  if(!Number.isSafeInteger(body?.packageRevision)||body.packageRevision<1||body.packageRevision>pack.revision)fail('studio_material_replacement_scope_conflict');
+  const source=await operators.getPackage(pack.operatorId,body.packageRevision),oldRoom=source?.rooms===null?room:source?.rooms?.find(row=>row.id===room.id);
+  if(!oldRoom||!sameRoom(oldRoom,room)||source.branding?.roomGameConfigVersions?.[room.id]!==expected)fail('studio_material_replacement_scope_conflict');
+  assertPublishedRoomGameConfig(body,{version:expected,pack:source,room:oldRoom});
+  configs.push({roomId:room.id,configVersion:expected,packageRevision:source.revision});
+ }
+ return configs;
 }

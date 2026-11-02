@@ -183,9 +183,20 @@ till spelbara familjevarianter; deleted-poster ger inga bytes.
 
 "Inte vald i utkastet" är inget raderingsbevis. Blob och SQL är ingen gemensam transaktion: avbrutna uppladdningar och pending-raderingar måste kunna återupptas. Regressionsprov finns i `apps/studio/test/dealers/dealer-lifecycle.test.mjs`, `apps/studio/test/dealers/dealer-forge.test.mjs`, `test/storage/studio-repository.mjs` och `test/speech/chat/speech-reply-repository.mjs`.
 
-Materialets `material-replace-check`/`material-replace` tar ett explicit
-`replacementId`. Planens token binder ersättaren, projektet, administrationen och
-alla aktuella bolagspaket. `material-replacement.mjs` ersätter bara aktiva val;
+Materialets `material-replace-check`/`material-replace` tar antingen ett explicit
+`replacementId` eller `useStandard: true`, aldrig båda. Standardläget löser
+bordet/bakgrunden från den verifierade publicerade standardens förval; klienten
+bestämmer inte ersättarens id. Planens token binder ersättaren, projektet,
+administrationen och alla aktuella bolagspaket. Standardläget binder dessutom
+standardreferensen, medierevisionerna, målens verifierade konfigurationshuvuden
+och verkliga gamla pins. Samma kontroll
+körs före bekräftelsens skrivning under scope-, bolags- och rumslås.
+Saknad/ändrad standard, själversättning eller okänd pinproveniens nekar planen.
+Standardens eget bolag får inte påverkas. Bolag med ett publicerat konfigurerat
+grannspel utanför urvalet nekas också: paketets gemensamma presentationshash
+skulle annars skapa en ny konfiguration för grannspelet. Delvis okänt rumsurval
+nekas; standardläget vidgar aldrig målurvalet för att kringgå dessa spärrar.
+`material-replacement.mjs` ersätter bara aktiva val;
 `resource-lifecycle-api.mjs` sparar projekt, nya paket och nya spelkonfigurationer
 i samma transaktion. Originalet förblir aktivt i biblioteket för låsta spel;
 arkiverade dealerutkast behålls. Ett bord får inte ärva originalets

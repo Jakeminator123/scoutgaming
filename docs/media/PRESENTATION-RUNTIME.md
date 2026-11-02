@@ -134,8 +134,13 @@ skulle annars rotera befintliga rumshuvuden. Kontrollen görs både i preflight
 och under skrivlåset; ett byte av befintliga spel är ett separat uppdrag.
 Äldre källpaket med `rooms:null` får rumsauktoritet från dagens bolagspaket, som
 den ordinarie startvägen. Nya spel återanvänder fryst material; befintliga rum,
-historiska konfigurationer och aktiva pins skrivs inte om. Byte av alla konsumenter
-och fallback vid faktisk radering är separata, ännu inte implementerade steg.
+historiska konfigurationer och aktiva pins skrivs inte om. Materialbibliotekets
+befintliga ersättningsplan kan även välja standardens bord eller bakgrund via
+`useStandard: true`. Den planen kontrollerar källa, målurval och gamla pins igen;
+standardkällan och konfigurerade grannspel utanför urvalet får inte påverkas.
+Originalet behålls tills separat arkivering och ordinarie referensgrind tillåter
+mer. Samlat dealer-/scenbyte och fallback vid fysisk radering återstår; se
+[materialets livscykel](../storage/BLOB-NEON.md).
 
 ## Fryst paket och presentationskuvert
 
