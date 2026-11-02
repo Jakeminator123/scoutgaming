@@ -11,6 +11,7 @@ import { videoKalla } from "./dealer.mjs";
 const VIKT = { vantar: 5, lugn: 5, stol: 3 };              // övriga handlingar (gester) väger 1
 const LUGN = new Set(["vantar", "lugn"]);                   // kan brytas för kastet (posen ändras knappt)
 export const handling = (fil) => (/(?:idle|reak)_(.+?)_f\d+/.exec(fil) ?? [, "vantar"])[1];
+const langd = (fil) => (+(/_f(\d+)_/.exec(fil)?.[1] ?? 73) * 1000) / 24;   // klippets längd i ms ur namnet (f<rutor>, 24 fps)
 
 export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump = Math.random, skarm = [33, 201, 68], reaktioner = {} }) {
   const fps = 24;
@@ -28,10 +29,28 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
   const slapp = (k) => { if (!k) return; k.slappt = true; k.video.pause(); k.video.removeAttribute("src"); k.video.load(); k.tex.dispose(); };
   let bara = null;                                       // t.ex. bara lugna klipp medan rundan pågår
   let reak = null;                                       // en begärd reaktion (fil), spelas härnäst utom under rundan
+  // Kastets tid (det delade bordet, Emil 2 nov): klippen väljs så att ett slutar inom ±1 s från kastet, eller så att det som
+  // pågår då är lugnt (väntar/lugn bryts med en kort övertoning). En gest eller stolsvridning får aldrig dra över mer än 1 s.
+  let malT = null;
+  const TOL = 1000, KORTAST = Math.min(...filer.map(langd), 1e9);
+  const nastaStart = () => (cur ? start + langd(cur.fil) : performance.now());
+  function passar(f, kvar) {                             // kvar: ms från klippets start till kastet
+    const d = langd(f);
+    if (kvar === null || kvar - d >= KORTAST - TOL) return true;   // det finns tid för fler klipp efter det här
+    return Math.abs(kvar - d) <= TOL || LUGN.has(handling(f));     // slutar vid kastet, eller lugnt (bryts vid kastet)
+  }
   function valj() {
     if (reak && !bara) { const f = reak; reak = null; return f; }
     let kand = filer.filter((f) => f !== senaste && (!bara || bara.includes(handling(f))));
     if (ko) { const k = kand.filter((f) => ko.includes(handling(f))); ko = null; if (k.length) kand = k; }
+    if (malT !== null && !bara) {
+      const kvar = malT - nastaStart();
+      if (kvar > -TOL) {
+        const exakt = kand.filter((f) => Math.abs(kvar - langd(f)) <= TOL), ok = kand.filter((f) => passar(f, kvar));
+        if (exakt.length && kvar < 2 * KORTAST - TOL) kand = exakt;           // sista klippet före kastet: det som slutar där
+        else if (ok.length) kand = ok;
+      }
+    }
     if (!kand.length) kand = filer;
     const v = kand.map((f) => VIKT[handling(f)] ?? 1), sum = v.reduce((a, b) => a + b, 0);
     let r = slump() * sum;
@@ -97,6 +116,14 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       return true;
     },
     get reaktioner() { return Object.keys(reaktioner); },
+    // när kastet ska börja (performance.now()-tid), eller null; nästa klipp väljs om när tiden flyttas mer än 1,5 s
+    kastVid(t) {
+      if (t === malT || (t !== null && malT !== null && Math.abs(t - malT) < 1500)) return;
+      malT = t;
+      if (nasta && !nasta.redo) return;                  // det som laddas nu får vara; nästa val ser den nya tiden
+      if (nasta && !passar(nasta.fil, malT === null ? null : malT - nastaStart()) && !bara) forbered();
+    },
+    get kastTid() { return malT; },
     // under rundan (kastet till vinsten) bara andas och blinka, så att hon inte ler eller nickar före resultatet
     lugn(pa) { bara = pa ? [...LUGN] : null; if (pa && nasta && !LUGN.has(nasta.handling)) forbered(); },
     pausa() { this.pausad = true; cur?.video.pause(); this.koa([...LUGN]); },

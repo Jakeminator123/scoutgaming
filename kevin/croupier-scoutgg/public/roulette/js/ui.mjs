@@ -56,7 +56,10 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const egenskaper = (n) => { const [f, ...r] = T.props(n).split(" · "); return `<b>${f}</b>${r.length ? " · " + r.join(" · ") : ""}`; };
 
 // bordVal: gränser (min, maxPerBet, maxTotal), valörer, saldo vid påfyllning, bordets och dealerns namn (js/bord.mjs)
-export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null }) {
+// delad: det delade bordet (Emil 2 nov). Ingen SPELA-knapp: knappen visar läget och nedräkningen (nedrakning) och blir
+// UPPREPA när man inte har lagt något; insatserna går till vidInsatser vid varje ändring; spel.mjs låser bordet (las) när
+// servern stänger satsningen och sopar det (nyRunda) när nästa kast börjar.
+export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {} }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
@@ -77,7 +80,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
           <button class="knapp" data-gor="dubbla" title="${T.double}"><i>×2</i></button>
           <button class="knapp" data-gor="rensa" title="${T.clear}"><i>${svg(RENSA)}</i></button>
         </div>
-        <button class="spela" data-gor="spela">${T.play}</button>
+        <button class="spela${delad ? " delad" : ""}" data-gor="spela">${delad ? "" : T.play}</button>
       </div></div>
       <div class="utbetalning"></div>
     </div>
@@ -155,6 +158,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       (N !== null && S.fas === "vinst" ? (BET_BY_ID[id].numbers.includes(N) ? " vann" : " forlorade") : "") + (id === nyId ? " ny" : ""),
       `left:${x}px;top:${y}px`, ` data-bet="${id}"`)).join(""));
     nyId = null;
+    if (delad && S.fas === "satsa") vidInsatser([...S.insatser].map(([id, amount]) => ({ id, amount })));
     $(".insats").textContent = fmt(totalt());
     if (S.fas === "satsa") visaSaldo(S.saldo - totalt());
     const rp = [...S.insatser].sort((a, b) => b[1] - a[1]);
@@ -169,11 +173,14 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     $('[data-gor="rensa"]').classList.toggle("av", !S.insatser.size || S.fas !== "satsa");
     $('[data-gor="dubbla"]').classList.toggle("av", !S.insatser.size || S.fas !== "satsa");
     const sp = $(".spela");
-    sp.classList.toggle("av", !satsa); sp.classList.remove("tom");
-    if (S.fas === "klar") sp.textContent = S.senaste ? T.repeat : T.play;
-    else if (satsa) { sp.textContent = T.play; if (!S.insatser.size) sp.classList.add("tom"); }
-    else if (S.fas === "landat" || S.fas === "vinst") sp.textContent = `${S.resultat} · ${T.colorWord(S.resultat)}`;
-    else sp.textContent = T.noMoreShort;
+    if (delad) ritaSpela();
+    else {
+      sp.classList.toggle("av", !satsa); sp.classList.remove("tom");
+      if (S.fas === "klar") sp.textContent = S.senaste ? T.repeat : T.play;
+      else if (satsa) { sp.textContent = T.play; if (!S.insatser.size) sp.classList.add("tom"); }
+      else if (S.fas === "landat" || S.fas === "vinst") sp.textContent = `${S.resultat} · ${T.colorWord(S.resultat)}`;
+      else sp.textContent = T.noMoreShort;
+    }
     $$(".valor .marker").forEach((m, i) => m.classList.toggle("vald", VALORER[i][0] === S.vald));
     if (S.fas === "satsa") visaSaldo(S.saldo - totalt());
     const ledigt = ledigtSaldo();
@@ -184,6 +191,20 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     const slut = satsa && S.saldo < LIMITS.min && !S.insatser.size;
     $(".besked").classList.toggle("tomt", slut);
     if (slut) visaBesked(T.outOfFunds, true); else if (beskedVarSlut) dolj();
+  }
+  // det delade bordets knapp: läget, nedräkningen (sekunder kvar och en stapel som krymper) eller UPPREPA
+  let nedr = null, spelaHtml = "";
+  const kanUpprepa = () => !!S.senaste && (S.fas === "klar" || (S.fas === "satsa" && !S.insatser.size));
+  function ritaSpela() {
+    const sp = $(".spela"), satsa = S.fas === "satsa" || S.fas === "klar", sek = nedr === null ? null : Math.max(1, Math.ceil(nedr / 1000));
+    let t, s = "", k;
+    if (!satsa) { t = S.fas === "landat" || S.fas === "vinst" ? `${S.resultat} · ${T.colorWord(S.resultat)}` : T.noMoreShort; k = "av"; }
+    else if (kanUpprepa()) { t = T.repeat; s = sek === null ? "" : T.secs(sek); k = "upprepa"; }
+    else if (sek !== null) { t = String(sek); s = T.betsClose; k = "nedr"; }
+    else { t = T.placeBets; k = "status"; }
+    const html = `<span class="sp-t">${t}</span>${s ? `<span class="sp-s">${s}</span>` : ""}<i class="sp-bar"></i>`;
+    if (html !== spelaHtml) { sp.innerHTML = html; spelaHtml = html; }
+    sp.className = `spela delad ${k}${sek !== null && satsa ? " rakna" : ""}${sek !== null && sek <= 3 && satsa ? " sist" : ""}`;
   }
   // det som går att lägga till: saldo minus lagda marker (efter en runda börjar nästa satsning från noll), inom bordets max
   const ledigtSaldo = () => S.fas === "klar" ? Math.min(S.saldo, LIMITS.maxTotal) : Math.min(S.saldo - totalt(), LIMITS.maxTotal - totalt());
@@ -249,6 +270,14 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   function gor(vad) {
     if (vad === "fyll") { S.saldo += PAFYLLNING; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); sag("Lägg din insats"); knappar(); return; }
     if (vad === "stang") { stangPanel(); return; }
+    if (vad === "spela" && delad) {                                   // det delade bordet: bara UPPREPA, rundan startar av sig själv
+      if (!kanUpprepa()) return;
+      nyttBord();
+      const sum = [...S.senaste.values()].reduce((a, b) => a + b, 0);
+      if (sum > S.saldo) { tips(T.noFundsRepeat); ritaMarker(); return; }
+      sparaAngra(); S.insatser = new Map(S.senaste); ritaMarker(); pling("marker", { valor: 100 });
+      return;
+    }
     if (vad === "spela") {
       if (S.fas === "klar" && S.senaste) {                          // UPPREPA: samma insatser igen
         nyttBord();
@@ -330,7 +359,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     return `<h2>${T.rulesTitle}</h2><p class="ingress">${T.rulesIntro(kort(LIMITS.min), kort(LIMITS.maxPerBet), kort(LIMITS.maxTotal))}</p>
       <table><thead><tr>${T.rulesHead.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
       ${rader.map(([n, t, id]) => { const [k, p] = typ(t, id); return `<tr><td>${n}</td><td>${k}</td><td>${p}:1</td></tr>`; }).join("")}</tbody></table>
-      <p class="not">${T.rulesNote}</p>`;
+      <p class="not">${delad ? T.rulesNote : T.rulesNoteSolo}</p>`;
   }
   function panelStatistik() {
     const h = S.historik.slice(0, 100), n = h.length, ant = Array(37).fill(0); h.forEach((x) => ant[x]++);
@@ -456,6 +485,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     }
   }
   function vinstkort(n, vinnare, vinst, insats) {
+    if (delad && !insats) { $(".lagerVinst").innerHTML = ""; return; }   // den som bara tittar får inget eget kort
     const html = vinst > 0
       ? `<div class="abs vinstkort glas"><div class="hu"><span class="nr ${pocketColor(n)}">${n}</span><div class="egen">${egenskaper(n)}</div></div>
         <div class="du">${T.youWin}</div><div class="summa">${fmt(vinst)}</div>
@@ -504,8 +534,9 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       cell(n).classList.add("landad"); stallPjas(n);
       sag(T.said(n)); knappar();
     },
-    // avräkning som motorn: returned per satsning, saldot räknas upp
-    vinst(n) {
+    // avräkning som motorn: returned per satsning, saldot räknas upp. alla: rundans vinnare vid bordet (servern), annars bara
+    // spelaren själv
+    vinst(n, alla = null) {
       const vinnare = [...S.insatser].filter(([id]) => BET_BY_ID[id].numbers.includes(n)).map(([id, b]) => [id, b, retur(id, b, n)]).sort((a, b) => b[2] - a[2]);
       const vinst = vinnare.reduce((a, v) => a + v[2], 0), insats = totalt();
       S.fas = "vinst"; S.utfall = vinst > 0 ? "won" : insats > 0 ? "lost" : "none";
@@ -515,7 +546,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
         if (id === `straight-${n}`) e.classList.add("vinnare"); else if (!id.startsWith("straight") && BET_BY_ID[id].numbers.includes(n)) e.classList.add("traff");
       }
       ritaMarker(); vinstkort(n, vinnare, vinst, insats);
-      visaVinnare(vinst > 0 ? [{ namn: spelarNamn(), belopp: vinst }] : []);
+      visaVinnare(alla ?? (vinst > 0 ? [{ namn: spelarNamn(), belopp: vinst }] : []));
 
       const fran = S.saldo, till = S.saldo + vinst, t0 = klocka();
       utbetala(n, vinnare, t0);
@@ -525,6 +556,42 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       return { vinst, insats };
     },
     klar() { S.fas = "klar"; bord.classList.remove("las"); knappar(); },
+    // ---- det delade bordet ----
+    // nedräkningen till stängningen (ms kvar, eller null när den inte visas)
+    nedrakning(ms) {
+      const ny = ms === null ? null : Math.max(0, ms);
+      if (ny === null && nedr === null) return;
+      const andrad = (ny === null) !== (nedr === null) || (ny !== null && Math.ceil(ny / 1000) !== Math.ceil(nedr / 1000));
+      nedr = ny;
+      $(".spela").style.setProperty("--kvar", ny === null ? 0 : Math.min(1, ny / 10000).toFixed(4));
+      if (andrad) ritaSpela();
+    },
+    // nästa kast börjar: bordet från förra rundan sopas (pjäsen, vinsterna) om spelaren inte redan satsat på nytt
+    nyRunda() { if (S.fas === "klar") { nyttBord(); ritaMarker(); } visaVinnare([]); },
+    // satsningen stängd: insatserna låses och dras från saldot (mina: serverns lista när den finns, annars de lagda)
+    las(mina = null) {
+      if (S.fas === "klar") nyttBord();
+      if (S.fas !== "satsa") return;
+      if (mina) S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
+      const sum = totalt();
+      if (S.insatser.size) S.senaste = new Map(S.insatser);
+      S.saldo -= sum; S.fas = "las"; nedr = null;
+      visaSaldo(S.saldo); bord.classList.add("las"); hover(null); ritaMarker(); knappar();
+    },
+    // serverns lista efter stängningen: skiljer den sig från de låsta (en ändring hann inte fram) gäller serverns
+    bekrafta(mina) {
+      if (S.fas !== "las") return;
+      const ny = new Map(mina.map((b) => [b.id, b.amount]));
+      if (ny.size === S.insatser.size && [...ny].every(([id, b]) => S.insatser.get(id) === b)) return;
+      S.saldo += totalt(); S.insatser = ny; S.saldo -= totalt();
+      if (ny.size) S.senaste = new Map(ny);
+      visaSaldo(S.saldo); ritaMarker(); knappar();
+      console.warn("insatserna enligt servern:", mina);
+    },
+    sattHistorik(h) {
+      if (h.length === S.historik.length && h.every((n, i) => n === S.historik[i])) return;
+      S.historik = utokaHistorik(h); ritaHistorik();
+    },
     gor, lagg, traffa, plats, oppnaPanel, stangPanel, knappar, get oppen() { return oppen; },
     // skärmpunkten (klientkoordinater) där markern för ett id ligger, genom perspektivet: för inspelning och prov av klicken
     skarmPunkt,

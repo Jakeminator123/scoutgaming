@@ -10,11 +10,32 @@ tables and share links, so the blackjack's routes, tables and page policy are un
 | `/roulette/?table=<slug>` | The game. Behind the same demo gate as the blackjack page: a studio table or a signed-in account. |
 | `GET/POST /api/studio/roulette-table` | A table's choices / build a table (signed in, same origin, rate limited) |
 | `POST /api/roulette/chat` | The dealer's chat reply (text), 8 messages a minute per guest; `/api/roulette/chat/forget` clears what the dealer remembers about the guest |
+| `GET /api/roulette/round?table=<slug>` | The table's shared round: the server's clock, the previous and the current round, the last 100 numbers |
+| `POST /api/roulette/bets` | A guest's bets for the open round (the whole list each time, by the guest cookie), checked against the table's limits |
+
+**Shared rounds (Emil 2 Nov).** Everyone at a table (or in the demo without a table) plays the same round; nobody presses
+PLAY. `server/roulette-rounds.mjs` runs one round every 30 seconds on a wall-clock grid, so no timers are needed:
+
+| When | What |
+|---|---|
+| `kastAt` (every 30 s) | Astrid starts the throw clip; the wheel gets its push ~2 s in |
+| `kastAt − 1.5 s` | The round spins only if someone has bets on the table; otherwise nothing happens and later bets go to the next round |
+| `kastAt + 5 s` | No more bets, ~3 s after the wheel started, as a live dealer does it. The number is drawn here, never before |
+| ~`kastAt + 22.5 s` | Result and payout done; betting is open until the next close, and the countdown shows its last 10 seconds |
+
+The page (`public/roulette/js/bordet.mjs`) asks for the state every second and right after each decision and close, and keeps
+its own estimate of the server's clock. The idle clips are chosen so that one ends at `kastAt`, or the one playing then is a
+calm one that can be cut (`js/vila.mjs`). Because the number is only drawn at the close, the page plans the ball from the
+round's seed towards a neutral pocket and, once the number is known, turns the rotor a whole number of pockets while the ball
+is still on the track (~7 s, finished before the ball leaves it). The pockets are all alike, so the ball's path is the same in
+every browser and it lands in the drawn number (`test/roulette-rounds.test.mjs` checks this with the physics). The balance
+is still play money in the page; the server keeps each guest's bets per round to decide whether to spin and to list the
+round's winners by name. `?solo=1` (and the recording tools) still play alone with the PLAY button.
 
 **Server.** `server/roulette-routes.mjs` holds all of it; `server.mjs` only wires it in (an import, `roulette.api`,
 `roulette.http`, `.mjs` served as JavaScript, and blackjack slugs and roulette slugs reserving each other).
 Tables are saved in `roulette-tables.json` beside `studio-tables.json`. If the roulette files are missing it turns
-itself off and the blackjack server runs on. Tests: `test/roulette.test.mjs`.
+itself off and the blackjack server runs on. Tests: `test/roulette.test.mjs`, `test/roulette-rounds.test.mjs`.
 
 **Chat (Emil 1 Nov).** `server/roulette-chat.mjs`: one Gemini call per message (`ROULETTE_CHAT_MODEL`, default
 `gemini-3.6-flash` with minimal thinking, falling back to `gemini-3.5-flash-lite`), off without `GEMINI_API_KEY`. Always sent:
@@ -27,9 +48,8 @@ blackjack's guard plus a roulette guard (predictions, "due", "on a roll", "good 
 personal data get reviewed replies without the model. Text only for now; voice and lip-sync come next. Tests:
 `test/roulette-chat.test.mjs` (a fake Gemini, no tokens).
 
-**Round winners.** After each round the winners are listed on the left (count, total, one line per winner), as in other
-live roulette games, and leave when the next spin starts. A roulette table is one player per browser today, so the list is
-the player; shared roulette rooms would fill it with everyone at the table.
+**Round winners.** After each round the winners at the table are listed on the left (count, total, one line per winner, by
+the name from the chat's Nickname box), as in other live roulette games, and leave when the next spin starts.
 
 **Page policy.** The game page gets the global Content-Security-Policy plus the hash of its inline import map
 (three.js) and `blob:` for the wheel module, which the page runs as a blob (`public/roulette/js/hjul.mjs`). Every
@@ -38,11 +58,12 @@ other page keeps the global policy.
 **Files.**
 - `public/roulette/`: the game. Index, `katalog.json` (dealers, wheels, rooms, limits), `js/`, `3d/` (wheel and physics), `vendor/three/`.
 - `public/studio/roulette/`: the roulette Table Studio. `studio-kevin.css` is the studio's stylesheet verbatim.
-- `public/media/dealers/astrid2/roulette/`: Astrid's green throw clip, idle clips and still.
+- `public/media/dealers/astrid2/roulette/`: Astrid's green throw clips, idle clips, reactions and still, each clip folder also in AV1, HEVC and H.264.
 - `public/media/roulette/`: rooms, wheel and studio previews.
 
 **Not yet.**
-- The outcome is drawn in the browser, and the balance is a demo balance in the page. The engine's spin call and back office limit tiers come next.
+- The outcome is drawn by this server (shared rounds) and the balance is a demo balance in the page. The engine's spin call, a real wallet and back office limit tiers come next.
+- Rounds live in the server's memory: a restart starts the tables' history again.
 - No voice or lip-sync for the dealer's calls or chat replies yet.
 - No phone layout.
 - One dealer.

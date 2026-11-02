@@ -4,6 +4,12 @@
 // Kameran som en TV-sändning: S1 (dealern) tills kulan gått ca 1,5 varv → övertoning till S3 (hela hjulet) → åkning i 3D ned
 // till en närbild som följer kulan genom fallet, studsarna och vilan → övertoning till S1 med pjäsen och vinsten.
 // Övertoningarna görs i WebGL med en kopia av förra bilden. Mellan rundorna spelar idle-klippen (js/vila.mjs).
+// Det delade bordet (Emil 2 nov, js/bordet.mjs + server/roulette-rounds.mjs): rundan går på serverns klocka var 30:e sekund
+// om någon vid bordet satsat. Ingen SPELA-knapp: kastet börjar vid rundans kastAt (idle-klippen väljs så att ett slutar där),
+// rotorn får impulsen ~3 s före stängningen och nedräkningen visar de sista 10 s. Kulan planeras mot en neutral ficka ur
+// rundans seed; numret dras först när satsningen stängt, och då vrids rotorn ett helt antal fickor medan kulan ännu är på
+// banan (vrid), så att kulans väg är densamma för alla och den landar i det dragna numret.
+//   ?solo=1         spelar ensam med SPELA-knappen som förut (även inspelningen och ?mal=)
 //   ?mal=17         tvingar utfallet (bara för test och inspelning); ?seed=N gör snurren reproducerbar
 //   ?inspelning=1   egen klocka: verktyg/spela-in.mjs stegar tiden och läser bilden ruta för ruta
 //   ?fps=1          visar bildtakten; ?idle=mapp/ tar idle-klippen ur en annan mapp; ?stilla=1 visar startbilden i stället
@@ -16,6 +22,7 @@ import { laddaBord } from "./bord.mjs";
 import { laddaHjul, stallKamera, stallRum } from "./hjul.mjs";
 import { skapaDealer, videoKalla, bildKalla } from "./dealer.mjs";
 import { skapaVila } from "./vila.mjs";
+import { skapaBordet } from "./bordet.mjs";
 import { skapaLjud } from "./ljud.mjs";
 import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
@@ -73,6 +80,10 @@ steg("rum", 0.2, "Opening the studio");
 const BORD = await laddaBord(Q);                                       // katalogen + bordets val (dealer, hjul, rum, gränser)
 document.title = `${BORD.namn} · ${BORD.dealer.namn}`;
 console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)");
+// det delade bordet: läget hämtas medan resten laddas; svarar inte servern spelar sidan ensam (SPELA-knappen)
+const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
+const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => nyttLage(s) });
+const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
 const KASTFILER = Q.has("kast") ? [Q.get("kast")] : [].concat(BORD.dealer.kast);
 const FORMAT = await formatKlart;
@@ -152,8 +163,8 @@ const worker = new Worker(new URL("./fysik-worker.mjs", import.meta.url), { type
 const vantar = new Map(); let planNr = 0;
 worker.onmessage = ({ data }) => { const v = vantar.get(data.id); vantar.delete(data.id); data.fel ? v.fel(Error(data.fel)) : v.ok(data); };
 worker.onerror = (e) => console.error("fysik-worker", e.message);
-function planera(mal, forra, nr) {                                     // nr: kastklippet (dess släpp styr fysiken)
-  const id = ++planNr, seed = Q.has("seed") ? +Q.get("seed") + id - 1 : (crypto.getRandomValues(new Uint32Array(1))[0] % 100000) + 1;
+function planera(mal, forra, nr, rundSeed = null) {                    // nr: kastklippet (dess släpp styr fysiken); rundSeed: det delade bordets
+  const id = ++planNr, seed = rundSeed ?? (Q.has("seed") ? +Q.get("seed") + id - 1 : (crypto.getRandomValues(new Uint32Array(1))[0] % 100000) + 1);
   const { k, s } = KS[nr];
   return new Promise((ok, fel) => {
     vantar.set(id, { ok, fel });
@@ -260,7 +271,10 @@ if (Q.get("ren") === "1") ROT.style.visibility = "hidden";             // ?ren=1
 const ljud = skapaLjud({ inspelning: INSPELNING, klocka });
 const pjasBild = renderaPjas(THREE, { rum: H.rumS1 });                  // guldpjäsen renderas en gång till en bild
 let chatt = null;                                                      // chatten (nedan) äger spelarens namn
-ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: K.START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
+const LAGE0 = await bordetKlart, DELAD = !!LAGE0;
+const START_HISTORIK = DELAD ? LAGE0.historik : K.START_HISTORIK;
+ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
+  delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt),
   bordVal: { granser: BORD.granser, chips: BORD.limit.chips, balance: BORD.limit.balance, namn: BORD.namn, dealerNamn: BORD.dealer.namn, lang: BORD.lang },
   kvalitet: (niva) => satKvalitet(niva) });
 // chatten med dealern (text): bordets läge följer med varje rad, aldrig belopp
@@ -271,7 +285,7 @@ ui.passa();
 
 // ---------- rundan ----------
 let R = null;                                                          // aktiv runda
-let vilaRotor = UPPHAMT - WHEEL.indexOf(K.START_HISTORIK[0]) * STEG;   // förra numret i fickan vid P
+let vilaRotor = UPPHAMT - WHEEL.indexOf(START_HISTORIK[0]) * STEG;     // förra numret i fickan vid P
 const vilaBoll = (() => { const [x, z] = polar(konst.R_FICKA, UPPHAMT); return [x, konst.Y_F + konst.BR * 0.98, z]; })();
 // kulan i handen: skärmläget xy vid tiden inkast.t (sista rutan där klippets kula syns), och samma skärmfart som 3D-kulan
 // har på banan vid släppet. Punkten läggs på höjden inkast.hojd i S1. Därifrån glider kulan över i fysikens bana.
@@ -291,7 +305,75 @@ function handVid(R, t) {
   const dt = (t - (SP.inkast.t ?? KONTRAKT.ballReleaseMs)) / 1000;
   return franSkarm(SP.inkast.xy[0] + R.handFart[0] * dt, SP.inkast.xy[1] + R.handFart[1] * dt, SP.inkast.hojd, handPunkt);
 }
-forbered(K.START_HISTORIK[0]);
+if (!DELAD) forbered(K.START_HISTORIK[0]);
+
+// ---------- det delade bordet ----------
+// Rundan som spelas härnäst är serverns aktuella (den första vars satsning inte stängt). Den planeras när förra numret är
+// känt (~25 s före kastet), mot en neutral ficka ur seed. Idle-klippen siktar på kastAt; vid kastAt börjar kastet om rundan
+// spelas (servern beslutar 1,5 s före), annars hoppas den över. Vid stängningen låses bordet; numret kommer med nästa svar.
+let sistSpelad = -1;
+const lokalt = (t) => bordet.lokalt(t);
+function planeraDelad(r) {
+  if (nasta?.runda === r.nr) return;
+  const neutral = WHEEL[r.seed % 37];
+  nasta = { runda: r.nr, mal: neutral, neutral, forra: r.forra, nr: r.kast, plan: planera(neutral, r.forra, r.kast, r.seed), klar: null };
+  nasta.plan.then((p) => { if (nasta?.runda === r.nr) nasta.klar = p; console.log(`plan runda ${r.nr} (neutral ${neutral}): ${p.planMs} ms`); })
+    .catch((e) => console.error("planera", e));
+}
+function nyttLage(s) {                                                 // serverns svar: historiken och rotorn när ingen runda visas
+  if (!ui || R || !DELAD) return;
+  ui.sattHistorik(s.historik);
+  const h0 = s.historik[0], v = UPPHAMT - WHEEL.indexOf(h0) * STEG;
+  if (((vilaRotor - v) % 360 + 360) % 360 > 0.01 && ((vilaRotor - v) % 360 + 360) % 360 < 359.99) vilaRotor = v;   // t.ex. en runda man inte såg
+}
+function styr(nu) {
+  const sn = bordet.nu(), U = bordet.aktuell;
+  if (!U) return;
+  const egen = U.nr === R?.runda;
+  // nedräkningen: de sista 10 s före stängningen, när någon vid bordet (eller man själv) har satsat och rundan inte är avblåst
+  const kvar = U.stangerAt - sn, harSatsat = U.spelare > 0 || (ui.S.fas === "satsa" && ui.S.insatser.size > 0);
+  ui.nedrakning(kvar > 0 && kvar <= 10000 && U.spelas !== false && harSatsat && (egen || U.nr > sistSpelad) ? kvar : null);
+  if (R && R.delad) {
+    const r = bordet.runda(R.runda);
+    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); }      // stängt: insatserna låses (servern bekräftar strax)
+    if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
+    if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
+    return;
+  }
+  if (R || U.nr <= sistSpelad) return;
+  if (U.forra !== null) planeraDelad(U);
+  vila.kastVid(lokalt(U.kastAt));
+  if (sn < U.kastAt) return;
+  if (U.spelas === false) { sistSpelad = U.nr; vila.kastVid(null); console.log("runda", U.nr, "utan insatser: inget kast"); return; }
+  if (U.spelas === null || !nasta?.klar || nasta.runda !== U.nr) return;   // beslutet eller planen är inte här än
+  startaDelad(U, sn, nu);
+}
+function startaDelad(U, sn, nu) {
+  sistSpelad = U.nr;
+  const k = KS[U.kast].k, sen = sn - U.kastAt;
+  if (sen > k.durationMs - 400) { console.log("runda", U.nr, "pågår redan: väntar på nästa"); vila.kastVid(null); return; }
+  ui.nyRunda();
+  valjKast(U.kast);
+  const plan = nasta.klar;
+  R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan), gjort: new Set(), t0: null, t: 0,
+    studsar: studsar(plan), ljudT: -1, vrid: null };
+  nasta = null;
+  ljud.spela("stopp");
+  vila.kastVid(null);
+  R.lugn = vila.kanBrytas();
+  R.sen = sen > 1500 ? sen : 0;                                        // kom sent (fliken, nätet): klippet spolas fram
+  R.startVid = R.lugn || R.sen ? nu : nu + Math.max(0, vila.kvarMs(nu) - 20);
+  console.log("runda", U.nr, "kast", kastCfg.namn, R.sen ? `sent ${Math.round(sen)} ms` : R.lugn ? "startar direkt" : `väntar ${Math.round(R.startVid - nu)} ms på klippets slut`);
+}
+// numret är dragget: rotorn vrids k fickor (|k| ≤ 18) mjukt medan kulan är på banan, klart före den lämnar banan
+function sattMal(mal, r) {
+  R.mal = mal; R.vinnare = r.vinnare ?? [];
+  let k = (WHEEL.indexOf(R.neutral) - WHEEL.indexOf(mal)) % 37; if (k < 0) k += 37; if (k > 18) k -= 37;
+  const a = Math.max(R.t, KONTRAKT.ballReleaseMs + 100), b = Math.max(a + 800, R.plan.info.lamnaBanaMs - 400);
+  R.vrid = { d: k * STEG, a, b };
+  console.log("numret", mal, `rotorn vrids ${k} fickor under ${Math.round(b - a)} ms`);
+}
+const vrid = (t) => { const v = R?.vrid; return !v ? 0 : t <= v.a ? 0 : t >= v.b ? v.d : v.d * ease((t - v.a) / (v.b - v.a)); };
 
 async function starta(insatser) {
   const runda = nasta;
@@ -311,13 +393,13 @@ async function starta(insatser) {
 }
 async function borjaKast() {
   vila.pausa(); vila.lugn(true);
-  kast.video.currentTime = 0;
+  kast.video.currentTime = R.sen ? Math.min(R.sen, KONTRAKT.durationMs - 400) / 1000 : 0;
   if (INSPELNING) { await sokKast(0); R.t0 = virt; }
   else {                                                                // avvisas play() går rundan ändå (tidslinjen på egen klocka)
     try { await kast.video.play(); } catch (e) { console.error("kastklippet startar inte:", e.name, e.message); }
     R.t0 = klocka() - kast.video.currentTime * 1000;
   }
-  if (R.lugn) { dealer.tonaTill(kast); R.dealerTon = { t0: 0, ms: 160 }; } else dealer.visa(kast);
+  if (R.lugn && !R.sen) { dealer.tonaTill(kast); R.dealerTon = { t0: 0, ms: 160 }; } else dealer.visa(kast);
 }
 // studsarna för ljudet: där kulans fart ändras tvärt (avvisare, fackkanter), ur fysikens bana (vid(t) samplad var 1 ms)
 function studsar(P) {
@@ -339,19 +421,20 @@ function handelser(t) {
     const tona = () => { dealer.tonaTill(vila.kalla); R.dealerTon = { t0: R.t, ms: Math.max(80, KONTRAKT.durationMs - R.t) }; };
     k?.then ? k.then(tona) : tona();
   });
+  if (R.mal === null) return;                                        // det delade bordet: numret har inte kommit än (nätet)
   en("bricka", T.tBricka, () => ui.bricka(R.mal));
   en("brickaBort", T.tTillbaka + 500, () => ui.brickaBort());
   en("sager", T.tTillbaka, () => ui.sagNummer(R.mal));                 // tillbaka hos Astrid: hon säger numret
   en("pjas", T.tPjas, () => ui.landat(R.mal));
   en("klonk", R.plan.info.vilaMs, () => ljud.spela("klonk"));
   en("vinst", T.tVinst, () => {
-    const r = ui.vinst(R.mal); console.log("avräkning", r); vila.lugn(false);
+    const r = ui.vinst(R.mal, R.delad ? R.vinnare : null); console.log("avräkning", r); vila.lugn(false);
     if (r.vinst > 0) ljud.spela("vinst");                               // reaktion på vinsten: vila.reagera(...) när Emil valt vilken
   });
   en("klar", T.tKlar, () => {
     ui.klar();
-    vilaRotor = rotorVid(R.plan, 1e9); bollVid(R.plan, 1e9, vilaBoll);
-    forbered(R.mal); R = null;
+    vilaRotor = rotorVid(R.plan, 1e9) + vrid(1e9); bollVid(R.plan, 1e9, vilaBoll);
+    if (R.delad) { R = null; if (bordet.lage) nyttLage(bordet.lage); } else { forbered(R.mal); R = null; }
   });
 }
 
@@ -366,7 +449,7 @@ function satt(t) {
     return bild(-1, null);
   }
   const P = R.plan;
-  rotor.rotation.y = -rad(rotorVid(P, t));
+  rotor.rotation.y = -rad(rotorVid(P, t) + vrid(t));
   const sl = KONTRAKT.ballReleaseMs;
   if (t < sl) boll.visible = false;
   else {
@@ -377,7 +460,7 @@ function satt(t) {
     else boll.position.set(...bollTmp);
   }
   // ljudet: rotorns fart, kulans fart och om den rullar (banan, lutningen) eller studsar
-  const rf = (rotorVid(P, t + 20) - rotorVid(P, t - 20)) / 0.04;
+  const rf = (rotorVid(P, t + 20) + vrid(t + 20) - rotorVid(P, t - 20) - vrid(t - 20)) / 0.04;
   let kf = 0, rull = 0;
   if (t >= sl) {
     const a = bollVid(P, t - 8, [0, 0, 0]), b = bollVid(P, t + 8, [0, 0, 0]);
@@ -413,6 +496,7 @@ document.addEventListener("visibilitychange", () => {
   doldSedan = null;
 });
 function ruta(nu) {
+  if (DELAD) styr(nu);
   if (R && R.t0 === null && !R.startar && nu >= R.startVid) { R.startar = true; borjaKast(); }
   if (vila.uppdatera(nu) && (!R || (R.t0 !== null && R.gjort.has("vilaIgen") && !R.dealerTon))) dealer.visa(vila.kalla);
   if (R && R.t0 !== null) {
@@ -474,7 +558,9 @@ window.__spel = {
   provSlump(n) { const s = sistaKast, ut = Array.from({ length: n }, slumpaKast); sistaKast = s; return ut; },   // prov av klippslumpen (påverkar inte spelet)
   // kulbanan i skärmkoordinater för en kamera (prov av att bordet inte skymmer kulan)
   banaPaSkarm(k, r = 0.866, yy = -0.038) { stallKamera(H, k); cam.updateMatrixWorld(); const ut = []; for (let th = 0; th < 360; th += 5) { const [x, z] = polar(r, th), p = new THREE.Vector3(x, yy, z).project(cam); ut.push([th, (p.x + 1) * 960, (1 - p.y) * 540]); } return ut; },
-  get runda() { return R; }, get nasta() { return nasta; }, ftid,
+  get runda() { return R; }, get nasta() { return nasta; }, ftid, bordet, DELAD, get sistSpelad() { return sistSpelad; },
+  // rotorns vinkel och kulans ficka just nu (prov av att kulan landar i serverns nummer)
+  fickaNu() { const t = R && R.t0 !== null ? R.t : -1; if (t < 0) return null; const b = bollVid(R.plan, t, [0, 0, 0]), th = ((Math.atan2(-b[0], b[2]) * 180) / Math.PI + 360) % 360, rg = rotorVid(R.plan, t) + vrid(t); return WHEEL[(((Math.round((th - rg) / STEG)) % 37) + 37) % 37]; },
   // prov av nyckeln: kastklippets ruta n nycklad över svart och över vitt (verktyg/jamfor-nyckel.mjs jämför med Python)
   async provNyckel(n) {
     await sokKast((n + 0.01) * 1000 / kastCfg.fps); dealer.visa(kast);

@@ -6,12 +6,15 @@
 //   /t/<slug>                         302 to the game when the slug is a roulette table (blackjack tables are matched first)
 //   /roulette/                        the game page, behind the same demo gate as the blackjack page
 //   POST /api/roulette/chat           the dealer's chat reply (roulette-chat.mjs, when a chat is given), 8 messages/min per guest
+//   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history
+//   POST /api/roulette/bets           a guest's bets for the open round {table, namn, insatser: [{id, amount}], stanger}
 // The game page gets its own Content-Security-Policy: the global one plus the hash of its inline import map (three.js)
 // and blob: for the wheel module (js/hjul.mjs runs the wheel file's module as a blob). Every other page keeps the global one.
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { createRouletteTables } from "./roulette-tables.mjs";
+import { createRouletteRounds } from "./roulette-rounds.mjs";
 
 // A roulette that cannot start (catalogue or page missing) turns itself off and never takes the blackjack server down.
 export function createRouletteRoutes(opts) {
@@ -21,7 +24,7 @@ export function createRouletteRoutes(opts) {
 
 function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOtherTable = () => false, sendFile, json, body, bo,
   sameOrigin = () => true, apiLimit = () => true, clientAddress = () => "", onCreated = () => {}, gate = null, strict = false, denied = null,
-  chat = null, guest = () => null, onChat = () => {} }) {
+  chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds() }) {
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   const tables = createRouletteTables(tablesFile, katalog, { reserved });
   const index = path.join(publicDir, "roulette", "index.html");
@@ -35,15 +38,49 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   const user = async req => { try { return await bo.user(req.headers); } catch { return null; } };
   const gateOn = () => Boolean(gate?.on);
 
+  // the blackjack's guest cookie; a roulette-only visitor gets it here, in the same format
+  const guestOf = (req, res) => {
+    let g = guest(req);
+    if (!g) { g = randomBytes(32).toString("hex"); res.setHeader("Set-Cookie", `astrid_guest=${g}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${req.headers?.["x-forwarded-proto"] === "https" ? "; Secure" : ""}`); }
+    return g;
+  };
+
+  // the shared round: the room is the table (or "demo" without one); its dealer's throw clips and its limits
+  const roomOf = (slug) => {
+    const t = tables.get(String(slug ?? "")), d = katalog.dealers[t?.dealer ?? katalog.standard.dealer] ?? katalog.dealers[katalog.standard.dealer];
+    const L = katalog.limits[t?.limit ?? katalog.standard.limit] ?? {};
+    return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
+  };
+  const betTimes = new Map();
+  async function roundApi(req, res, route) {
+    if (route === "roulette/round") {
+      if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
+      const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
+      json(res, 200, rounds.lage(key, guestOf(req, res), opt)); return true;
+    }
+    if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
+    if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
+    const g = guestOf(req, res), now = Date.now();
+    const times = (betTimes.get(g) ?? []).filter((t) => now - t < 10000);
+    if (times.length >= 40) { json(res, 429, { error: "Slow down a little" }); return true; }
+    betTimes.set(g, [...times, now]);
+    if (betTimes.size > 5000) for (const [k, v] of betTimes) if (now - v.at(-1) > 60000) betTimes.delete(k);
+    let input;
+    try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
+    const [key, opt] = roomOf(input?.table);
+    try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
+    catch (e) { json(res, e.stangd ? 409 : 400, { error: e.message }); }
+    return true;
+  }
+
   // the dealer chat (text): POST /api/roulette/chat {table, text, name, lang, state} -> {text}; /forget clears what the dealer remembers
   const chatTimes = new Map();
   async function chatApi(req, res, route) {
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
     if (!chat) { json(res, 503, { error: "Chat is not available" }); return true; }
-    const had = guest(req); let g = had;
-    // the dealer remembers a guest by the blackjack's guest cookie; a roulette-only visitor gets it here, in the same format
-    if (!g) { g = randomBytes(32).toString("hex"); res.setHeader("Set-Cookie", `astrid_guest=${g}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${req.headers?.["x-forwarded-proto"] === "https" ? "; Secure" : ""}`); }
+    const had = guest(req), g = guestOf(req, res);
+    // the dealer remembers a guest by the blackjack's guest cookie
     const who = had ?? clientAddress(req), now = Date.now();   // without a cookie yet: limited by address
     if (route === "roulette/chat/forget") { chat.forget(g); json(res, 200, { ok: true }); return true; }
     const times = (chatTimes.get(who) ?? []).filter((t) => now - t < 60000);
@@ -62,6 +99,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   // true when the route was roulette's
   async function api(req, res, route) {
     if (route === "roulette/chat" || route === "roulette/chat/forget") return chatApi(req, res, route);
+    if (route === "roulette/round" || route === "roulette/bets") return roundApi(req, res, route);
     if (route !== "studio/roulette-table") return false;
     if (req.method === "GET") {
       const t = tables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");
