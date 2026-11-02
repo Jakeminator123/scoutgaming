@@ -25,6 +25,32 @@ generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrol
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
 
+## Aktuella läsarvägar och livscykellås
+
+Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
+`lib/assistant/`-klustret. Kontext och paginerade läsningar använder den gemensamma
+bladmodulen för svar; publik guide och OpenClaw-admin har separata ingångar.
+
+Grafen **Lagerbildens permanenta livscykel** följer serverstödet för arkiverade
+bakgrunds-/bordsbilder: plan/revision → pending → Blob → deleted. Paketwriter och
+repository delar lås och kontrollerar tombstones. Det stänger inte automatiskt
+rum, tar inte bort frysta publiceringar och bevisar ingen genomförd dataradering.
+Kodankare och befintliga prov är läsarvägar; deploy och faktisk radering kräver
+sina egna aktuella bevis.
+
+## Housekeeping
+
+`portable-workflows` läser eller registrerar uppdragsmetadata; det städar inga
+worktrees eller processer. Följ [START-HERE](../../START-HERE.md#byta-ide-eller-återuppta-arbete)
+för ägar-, merge-, renhets- och länkkontroller före manuell resursstädning.
+
+`retention-archive.mjs` kräver en uttrycklig checkout-relativ `--data-dir` och
+begränsar urvalet till dess `history`/`observations`. Utan `--apply` visar det
+förslaget; arkivering och återställning kräver ett aktivt val. Policyn gäller inte
+hela `.cache`, alla handoffs eller produktens Neon-/Blob-data. Hookens
+`retention-archive`-registrering kör verktygets prov, inte automatisk arkivering.
+Ingen allmän åldersbaserad radering följer av att dessa kontroller är gröna.
+
 ## Underlag och underhåll
 
 ### Från vald koppling till prov och kontroll

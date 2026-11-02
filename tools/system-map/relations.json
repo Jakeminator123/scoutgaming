@@ -1,7 +1,254 @@
 {
   "version": 1,
-  "origin": "Handgranskade samband från ARKITEKTEN; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
+  "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
+    {
+      "id": "assistant-read-path",
+      "category": "code",
+      "title": "Adminrobotens läsarväg",
+      "note": "Aktuell N1-session, begränsad läsloop och separata publika/OpenClaw-ingångar. Kodrelationer bevisar inte modell- eller molnanrop.",
+      "nodes": [
+        {
+          "id": "route",
+          "label": "Assistentens route",
+          "place": "/api/assistant",
+          "col": 0,
+          "row": 0
+        },
+        {
+          "id": "api",
+          "label": "Behörighet och läsloop",
+          "place": "apps/studio/lib/assistant/api.mjs",
+          "col": 1,
+          "row": 0
+        },
+        {
+          "id": "reads",
+          "label": "Paginerade registerläsningar",
+          "place": "apps/studio/lib/assistant/reads.mjs",
+          "col": 2,
+          "row": 0
+        },
+        {
+          "id": "context",
+          "label": "Avgränsade tjänsteadaptrar",
+          "place": "apps/studio/lib/assistant/context.mjs",
+          "col": 3,
+          "row": 0
+        },
+        {
+          "id": "response",
+          "label": "Gemensam bladmodul",
+          "place": "apps/studio/lib/assistant/response.mjs",
+          "col": 4,
+          "row": 0
+        }
+      ],
+      "edges": [
+        {
+          "id": "route-api",
+          "source": "route",
+          "target": "api",
+          "kind": "Anrop",
+          "label": "Publik serveringång",
+          "explanation": "Routen använder det interna API:t; dess befintliga auth/scope-kontroller gäller.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/app/api/assistant/route.ts",
+              "match": "export const POST = assistantEndpoint;"
+            }
+          ]
+        },
+        {
+          "id": "api-read",
+          "source": "api",
+          "target": "reads",
+          "kind": "Anrop",
+          "label": "Högst tre läsförsök",
+          "explanation": "API:t validerar modellens läsbegäran och återför avgränsade observationer.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/assistant/api.mjs",
+              "match": "try{observations.push(await readData(native,request,answer.read));}"
+            }
+          ]
+        },
+        {
+          "id": "reads-services",
+          "source": "reads",
+          "target": "context",
+          "kind": "Import",
+          "label": "Läs via tjänsteadaptrar",
+          "explanation": "Registerläsningar använder kontextmodulens befintliga adaptrar; importen bevisar inte ett utfört anrop.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/assistant/reads.mjs",
+              "match": "import {assistantServices} from './context.mjs';"
+            }
+          ]
+        },
+        {
+          "id": "context-response",
+          "source": "context",
+          "target": "response",
+          "kind": "Anrop",
+          "label": "Gemensam JSON-gräns",
+          "explanation": "Svar läses med samma storleksgräns och felmodell utan beroende tillbaka till modellmodulen.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/assistant/context.mjs",
+              "match": "const value=await assistantJson(response);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "layer-image-lifecycle",
+      "category": "code",
+      "title": "Lagerbildens permanenta livscykel",
+      "note": "Serverkod för arkiverade bakgrunds-/bordsbilder. Ingen pil betyder deploy, utförd Blob-radering eller generell tömning av papperskorgar.",
+      "nodes": [
+        {
+          "id": "api",
+          "label": "Behörig lagerbegäran",
+          "place": "layer-asset-api.mjs",
+          "col": 0,
+          "row": 0
+        },
+        {
+          "id": "delete",
+          "label": "Plan/revision och pending",
+          "place": "layer-asset-deletion.mjs",
+          "col": 1,
+          "row": 0
+        },
+        {
+          "id": "repository",
+          "label": "Låst projekt och tombstone",
+          "place": "repository.mjs",
+          "col": 2,
+          "row": 0
+        },
+        {
+          "id": "locks",
+          "label": "Scope, writer och objekt",
+          "place": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+          "col": 3,
+          "row": 0
+        },
+        {
+          "id": "operator",
+          "label": "Paket-/utkastwriter",
+          "place": "operator-store.mjs",
+          "col": 2,
+          "row": 1
+        },
+        {
+          "id": "blob",
+          "label": "Exakt objekt och återvalidering",
+          "place": "cloud-media-store.mjs",
+          "col": 1,
+          "row": 1
+        }
+      ],
+      "edges": [
+        {
+          "id": "api-delete",
+          "source": "api",
+          "target": "delete",
+          "kind": "Anrop",
+          "label": "Installera raderingskedjan",
+          "explanation": "Routens vanliga behörighetsgrind och mutationskontrakt omsluter raderingen.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/layer-asset-api.mjs",
+              "match": "layerDeletion:createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),"
+            }
+          ]
+        },
+        {
+          "id": "pending",
+          "source": "delete",
+          "target": "repository",
+          "kind": "Anrop",
+          "label": "Spara pending före provider",
+          "explanation": "PlanHash, projektrevision, referenser och aktuell aktör kontrolleras före en hållbar tombstone.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/layer-asset-deletion.mjs",
+              "match": "await repository.saveLayerAssetDeletion(next,{expectedRevision:current.saved.revision,actor});"
+            }
+          ]
+        },
+        {
+          "id": "repository-lock",
+          "source": "repository",
+          "target": "locks",
+          "kind": "Anrop",
+          "label": "Lås transaktionen",
+          "explanation": "Raderingsvägen håller samma objektlås som skrivarna.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "packages/studio-registry/server/repository.mjs",
+              "match": "return transaction(async()=>{await lockLayerAssets(layerQuery,scope,asset);return work();});"
+            }
+          ]
+        },
+        {
+          "id": "operator-lock",
+          "source": "operator",
+          "target": "locks",
+          "kind": "Anrop",
+          "label": "Neka tombstonade referenser",
+          "explanation": "Paketpubliceringen skickar både branding och presentation till tillgänglighetskontrollen; även utkast går genom samma låskontrakt.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "packages/operators/server/operator-store.mjs",
+              "match": "{branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)})});"
+            }
+          ]
+        },
+        {
+          "id": "lock-check",
+          "source": "locks",
+          "target": "repository",
+          "kind": "SQL",
+          "label": "Kontrollera tombstones",
+          "explanation": "Efter scope-/writer-/objektlåsen läser skrivaren tombstones och nekar otillgängliga lagerreferenser.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "packages/studio-registry/server/layer-asset-lifecycle.mjs",
+              "match": "FROM croupier_studio.documents WHERE kind='project' AND value ? 'layerAssetDeletions'"
+            }
+          ]
+        },
+        {
+          "id": "purge",
+          "source": "delete",
+          "target": "blob",
+          "kind": "Anrop",
+          "label": "Provider efter pending-commit",
+          "explanation": "Fel behåller pending för återupptagning. Behörighet och beroenden återvalideras före deleted.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/studio/lib/layer-asset-deletion.mjs",
+              "match": "try{await purge(current,mediaOptions);}catch{fail('studio_layer_asset_delete_pending',503);}"
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "delivery-checks",
       "category": "verktyg",
