@@ -42,7 +42,7 @@ test('an old response cannot authorize another selected scene',async()=>{
  assert.equal(f.dialog().props.open,false);assert.equal(f.dialog().props.confirmDisabled,true);assert.equal(f.deleted(),0);
 });
 test('missing standard receipt and runtime refusal never enable confirmation',async()=>{
- for(const [value,status] of [[{...check,replacement:{...check.replacement,standardAppearance:null}},200],[{code:'studio_presentation_runtime_update_required'},503]]){
+ for(const [value,status] of [[{...check,replacement:{...check.replacement,standardAppearance:null}},200],[{code:'studio_presentation_runtime_update_required'},503],[{code:'studio_scene_replacement_material_incompatible'},409]]){
   const f=harness();f.start();await f.reply(0,value,status);assert.equal(f.dialog().props.confirmDisabled,true);
   assert.ok(f.dialog().props.error);assert.equal(f.requests.length,1);assert.equal(f.deleted(),0);
  }

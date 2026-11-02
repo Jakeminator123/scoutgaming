@@ -5,6 +5,8 @@ import {createFrozenDealerPresentationContext,createFrozenDealerContextReader} f
 import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room-presentation-context.mjs';
 import {readPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
 import {packageRoomAuthority} from '../../../../../packages/presentation/server/package-rooms.mjs';
+import {assertPublishedRoomGameConfig} from '../../../../../packages/presentation/server/room-game-publication.mjs';
+import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mjs';
 
 const body={kind:'composition',id:'target-lane',useStandard:true};
 const apply=(f,check)=>f.request('resource-delete',{...body,token:check.token,confirmName:check.name});
@@ -97,4 +99,24 @@ test('an unconfigured neighbour cannot inherit changed standard defaults',async 
  const f=await fixture(t,'background',{neighbour:'unconfigured'});await f.choose();const before=await f.snapshot();
  const response=await f.request('resource-delete-check',body);assert.equal(response.status,409);
  assert.equal(response.body.code,'studio_scene_replacement_scope_conflict');assert.deepEqual(await f.snapshot(),before);
+});
+
+test('valid legacy non-native material is refused before confirmation and rechecked by the locked apply handler',async t=>{
+ const f=await fixture(t);await f.choose();const preview=await f.request('resource-delete-check',body);
+ assert.equal(preview.status,200);assert.equal(preview.body.allowed,true);
+ const current=await f.oldContext(),legacy=structuredClone(current.config);
+ legacy.material.revision='legacy-scene-material-1';delete legacy.material.film;
+ const pack=current.saved.package,room=pack.rooms.find(row=>row.id===f.target.room.id);
+ assertPublishedRoomGameConfig(legacy,{version:legacy.configVersion,pack,room});
+ await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$1 WHERE room_id=$2 AND version=$3',
+  [JSON.stringify(legacy),room.id,legacy.configVersion]);
+ assert.equal((await f.oldContext()).config.material.revision,legacy.material.revision,'the legacy configuration remains valid and playable');
+ const before=await f.snapshot(),code='studio_scene_replacement_material_incompatible';
+ const checked=await f.request('resource-delete-check',body);assert.equal(checked.status,409);assert.equal(checked.body.code,code);
+ assert.equal(checked.body.allowed,undefined,'no actionable confirmation is returned');
+ const attempted=await apply(f,preview.body);assert.equal(attempted.status,409);assert.equal(attempted.body.code,code);
+ const direct=createPermanentDeletionApi({repository:f.raw,scope:f.scope}).handlers.get('POST /studio/api/admin/resource-delete');
+ await assert.rejects(direct({actor:{user:'fixture',role:'admin'},scope:f.scope,
+  body:{...body,token:preview.body.token,confirmName:preview.body.name}}),error=>error.code===code&&error.statusCode===409);
+ assert.deepEqual(await f.snapshot(),before,'check and both apply paths preserve documents, packages, config heads and pins');
 });

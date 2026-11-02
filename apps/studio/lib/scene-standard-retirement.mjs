@@ -68,6 +68,10 @@ export async function sceneStandardRetirementPlan({repository,id}){
     // until a separately reviewed whole-company cutover is available.
     ||Object.keys(pack.branding.roomGameConfigVersions??{}).some(roomId=>!ids.has(roomId)))fail();
    const targets=await standardTargetConfigurations(repository,operators,pack,affected);
+   // Legacy material can still play its frozen config, but cannot be rebuilt
+   // for another scene. Refuse before presenting an actionable confirmation;
+   // the apply handler rebuilds this same plan under its transaction locks.
+   if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);
    for(const target of targets)if(!Array.isArray((await operators.getPackage(operator.id,target.packageRevision))?.rooms))fail();
    targetConfigs.push(...targets);
    const retained=withoutPresentationLanes(presentation,[id]);

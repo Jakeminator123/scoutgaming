@@ -32,6 +32,7 @@ const blockerText:Record<string,string>={
 };
 const errorText:Record<string,string>={
   studio_scene_replacement_scope_conflict:'Standardbytet kan inte avgränsas säkert. Kontrollera standardkällan, andra spelbord och papperskorgen.',
+  studio_scene_replacement_material_incompatible:'Ett berört spelbord använder ett äldre materialformat som inte kan bytas till standard här.',
   studio_presentation_runtime_update_required:'Speltjänsten behöver uppdateras innan miljön kan ersättas.',
   studio_resource_delete_blocked:'Något hindrar fortfarande raderingen. Kontrollera igen.',
   studio_delete_name_mismatch:'Namnet stämmer inte.',

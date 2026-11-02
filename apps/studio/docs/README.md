@@ -57,7 +57,8 @@ separat val: **Ersätt med standard och radera**. Kontrollera listan över berö
 spelbord och skriv miljöns namn. Spelborden får standardutseendet och miljön tas
 bort ur katalogen; redan låsta spel behåller sitt gamla utseende. Historik och
 uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
-på andra konfigurerade spel stoppar bytet. Dealerradering och fysisk filradering
+på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
+stoppas redan i kontrollen, före namnbekräftelsen. Dealerradering och fysisk filradering
 är fortfarande separata flöden.
 
 ### Publicera

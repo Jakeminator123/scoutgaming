@@ -14,6 +14,7 @@ import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMate
 import {activeMaterialPins} from './material-active-rounds.mjs';
 import {readStandardAppearance} from './standard-appearance.mjs';
 import {assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {isNativeRoomMaterial} from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
@@ -158,7 +159,7 @@ export async function standardTargetConfigurations(repository,operators,pack,roo
   const source=await operators.getPackage(pack.operatorId,body.packageRevision),oldRoom=source?.rooms===null?room:source?.rooms?.find(row=>row.id===room.id);
   if(!oldRoom||!sameRoom(oldRoom,room)||source.branding?.roomGameConfigVersions?.[room.id]!==expected)fail('studio_material_replacement_scope_conflict');
   assertPublishedRoomGameConfig(body,{version:expected,pack:source,room:oldRoom});
-  configs.push({roomId:room.id,configVersion:expected,packageRevision:source.revision});
+  configs.push({roomId:room.id,configVersion:expected,packageRevision:source.revision,nativeMaterial:isNativeRoomMaterial(body.material)});
  }
  return configs;
 }

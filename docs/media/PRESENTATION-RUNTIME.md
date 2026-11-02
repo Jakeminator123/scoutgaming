@@ -152,7 +152,11 @@ oförändrade källpaket. Dagens bolag, rum, tillstånd och session bestämmer f
 Historik kan därför inte återöppna ett borttaget eller pausat rum eller återaktivera
 en dealer eller tal. Äldre källpaket utan egen rumsbindning (`rooms:null`),
 arkiverade återställningsberoenden, andra grannspel, roulette och
-påverkan på standardens eget bolag stoppar scenbytet. Runtime v38 krävs före bytet.
+påverkan på standardens eget bolag stoppar scenbytet. Giltiga äldre konfigurationer
+med icke-native material kan fortfarande spelas, men scenplanen nekar dem med
+`studio_scene_replacement_material_incompatible` före namnbekräftelsen: deras
+material kan inte byggas om för standardscenen. Apply gör samma kontroll under
+lås, även om materialformatet ändrats efter en tidigare kontroll. Runtime v38 krävs före bytet.
 Dealerradering med standardbyte och fallback vid fysisk radering återstår; se
 [materialets livscykel](../storage/BLOB-NEON.md).
 
