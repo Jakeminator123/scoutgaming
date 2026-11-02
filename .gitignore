@@ -41,7 +41,7 @@ __pycache__/
 /apps/studio/design-preview-build/
 /apps/studio/public/public-assistant.js
 /apps/studio/public/did-chunks/
-# Local Studio data: tools/export-media-blob.mjs output, local videos and
+# Local Studio data: private migration receipts, local videos and
 # private platform files.
 /apps/studio/data/
 

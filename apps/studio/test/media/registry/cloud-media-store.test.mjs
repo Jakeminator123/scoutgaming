@@ -5,6 +5,9 @@ import { mkdtemp, readdir, readFile, rm, writeFile, open, stat, rename, utimes }
 import { writeFileSync,utimesSync,readSync } from 'node:fs';
 import { join,dirname,resolve,basename } from 'node:path';
 import { tmpdir } from 'node:os';
+import {createRequire} from 'node:module';
+import {writeMediaLayoutFixture} from '../../../../../test/fixtures/media-layout-files.mjs';
+import {getPublicMediaBlobResponse} from '../../../lib/media-blob-index.mjs';
 import { putPrivateMedia, getPrivateMedia, deletePrivateMedia, purgeManagedMedia, isCloudMediaConfigured, validatePrivateMedia, privateContentTypeMatches,mediaBlobPath,withVerifiedPrivateMediaFile } from '../../../lib/cloud-media-store.mjs';
 import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 
@@ -14,6 +17,52 @@ const contentType = 'video/mp4';
 const env = { BLOB_READ_WRITE_TOKEN: 'fixture-server-only' };
 const pathname = () => `croupier/videos/${randomUUID()}/${sha256}.mp4`;
 const request = (headers = {}, method = 'GET') => new Request('http://localhost/media', { headers, method });
+
+test('new Blob hierarchy and older private uploads validate without weakening hash/path checks',()=>{
+  const id='11111111-1111-1111-1111-111111111111',sha='a'.repeat(64),newPath=mediaBlobPath('dealers/astrid/review/uploads',id,sha,'mp4');
+  for(const pathname of [`croupier/videos/${id}/${sha}.mp4`,newPath,newPath.replace('/astrid/','/nora/')])assert.equal(validatePrivateMedia({provider:'vercel-blob',pathname,sha256:sha,size:32,contentType:'video/mp4'}).pathname,pathname);
+  for(const pathname of [newPath.replace('/review/','/../../'),newPath.replace('/astrid/','/../nova/'),newPath.replace(sha,'b'.repeat(64))])assert.throws(()=>validatePrivateMedia({provider:'vercel-blob',pathname,sha256:sha,size:32,contentType:'video/mp4'}));
+});
+
+test('verified public Blob aliases honor exact hashes and ranges without an export writer',async t=>{
+  const {options,objects}=await fixture(t),root=options.cacheDir,path='game/runtime/fixture/take.mp4';
+  await writeMediaLayoutFixture(root,{files:[{path,legacyPath:'web/public/take.mp4',access:'public',publicUrl:'/take.mp4',body:bytes.toString()}]});
+  const storage={provider:'vercel-blob',pathname:mediaBlobPath('game/runtime/fixture',randomUUID(),sha256,'mp4'),sha256,size:bytes.length,contentType};
+  objects.set(storage.pathname,bytes);
+  const indexPath=join(root,'verified-index.json');
+  await writeFile(indexPath,JSON.stringify({schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files:[{logicalPath:path,access:'public',sha256,size:bytes.length,storage}]}));
+  for(const alias of ['/take.mp4','/media/'+path]){
+    const response=await getPublicMediaBlobResponse(alias,new Request('http://localhost'+alias,{headers:{range:'bytes=0-7'}}),{...options,repositoryRoot:root,indexPath,cacheDir:join(root,'read-cache')});
+    assert.equal(response.status,206);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes.subarray(0,8));
+    assert.equal(response.headers.get('etag'),`"sha256-${sha256}"`);
+  }
+  assert.equal(await getPublicMediaBlobResponse('/media/game/source/secret.mp4',request(),{...options,repositoryRoot:root,indexPath}),null);
+  assert.equal(await getPublicMediaBlobResponse('/take.mp4',request(),{repositoryRoot:root,env:{}}),null);
+});
+
+test('actual Blob SDK retries replay the complete buffered upload without network',async t=>{
+  const requireStudio=createRequire(new URL('../../../package.json',import.meta.url));
+  const {Dispatcher,setGlobalDispatcher,getGlobalDispatcher}=requireStudio('undici'),sdk=requireStudio('@vercel/blob');
+  const previous=getGlobalDispatcher(),previousRetries=process.env.VERCEL_BLOB_RETRIES;process.env.VERCEL_BLOB_RETRIES='1';
+  t.after(()=>{setGlobalDispatcher(previous);if(previousRetries===undefined)delete process.env.VERCEL_BLOB_RETRIES;else process.env.VERCEL_BLOB_RETRIES=previousRetries;});
+  class OfflineDispatcher extends Dispatcher{
+    calls=[];
+    dispatch(options,handlers){
+      handlers.onConnect(()=>{});
+      (async()=>{
+        const chunks=[];if(options.body)for await(const chunk of options.body)chunks.push(Buffer.from(chunk));
+        this.calls.push(Buffer.concat(chunks));const status=this.calls.length===1?500:200;
+        const json=status===500?{error:{code:'internal_server_error'}}:{pathname:'fixture.mp4',url:'https://fixture.private.blob.vercel-storage.com/fixture.mp4',contentType};
+        handlers.onHeaders(status,[Buffer.from('content-type'),Buffer.from('application/json')],()=>{},status===500?'Internal Server Error':'OK');
+        handlers.onData(Buffer.from(JSON.stringify(json)));handlers.onComplete([]);
+      })().catch(error=>handlers.onError(error));return true;
+    }
+  }
+  const replayable=new OfflineDispatcher();setGlobalDispatcher(replayable);
+  const result=await sdk.put('fixture.mp4',bytes,{access:'private',token:'vercel_blob_rw_fixture_'+ 'a'.repeat(48),allowOverwrite:false,addRandomSuffix:false,contentType,abortSignal:AbortSignal.timeout(10000)});
+  assert.equal(result.pathname,'fixture.mp4');assert.equal(replayable.calls.length,2);
+  for(const body of replayable.calls)assert.deepEqual(body,bytes,'both actual SDK attempts send complete bytes');
+});
 
 test('retained purge requires an exact valid pending tombstone before calling Blob for that one pathname',async()=>{
   const record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id),calls=[];
