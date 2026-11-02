@@ -176,7 +176,7 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
     </section>
     <section className="mt-5 space-y-3 border-t border-border pt-4" aria-label="Genererat tal">
       <h3 className="font-semibold">Genererat tal · AI-röst</h3>
-      {generatedVoice?<p className="text-xs text-muted-foreground">Den sparade talprofilen används för realtidstal. Inspelade tagningar ändras inte.</p>
+      {generatedVoice?<p className="text-xs text-muted-foreground">Realtidstal begärs med den sparade profilen. Inspelade tagningar ändras inte.</p>
         :<p className="text-sm text-muted-foreground">{dealer.label} har ingen verifierad röstprofil, så realtidstal och Testa dialog används inte.</p>}
     {/* Without a verified profile the form stays one click deeper: it is how a profile is prepared. */}
     <details><summary>{generatedVoice?'Realtidstal · röst och referens':'Förbered röstprofil för realtidstal'}</summary><div className="mt-3 space-y-3">
