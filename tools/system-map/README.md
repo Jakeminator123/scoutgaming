@@ -149,6 +149,75 @@ acceptans. Ointegrerade versiongrupps-, derivat- och kalibreringsförslag
 ingår inte i produktbilden. Uppdateringsvägen återanvänder produktregistret;
 snapshoten är privat förbrukningsmaterial, ingen databas eller releasehistorik.
 
+### Avgränsad läsexport från Neon
+
+[`export-observation.mjs`](export-observation.mjs) är ett separat, uttryckligt
+CLI-kommando. Kör det från en ren, committad checkout med repots pinnade Node
+och befintliga beroenden i `services/game`. HTML-generatorn importerar aldrig
+exportören och har ingen databasanslutning, bakgrundsuppdatering eller polling.
+Exportören använder befintlig `pg` och produktens validerande avkodare för
+frysta presentationer; den skapar inget produktregister.
+
+Operatören verifierar först Neon-projekt, branch, endpoint, databas och
+metadata-scope mot avsedd miljö. [Miljöförteckningen](../../docs/operations/ENVIRONMENT-VARIABLES.md#databasidentiteter-bakom-adresserna)
+anger målidentiteterna. Spara det granskade urvalet privat under `.cache/`.
+Exempelmall, **ersätt endpoint och id med verifierade värden**:
+
+```json
+{"schemaVersion":1,"environment":"preview","hostname":"ep-exempel.eu-central-1.aws.neon.tech",
+ "database":"croupier_staging","environmentId":"staging_k06_k07","workspaceId":"croupier",
+ "operatorIds":["bolag-id"],"roomIds":["rum-id"]}
+```
+
+`operatorIds` och `roomIds` är explicita listor (högst 64 respektive 256),
+aldrig jokertecken. Tomma listor betyder enbart nuvarande medie- och lagerregister
+i angivet scope. Varje valt rum måste tillhöra ett valt bolags senaste paket.
+Målfilen innehåller inga lösenord eller anslutnings-URL:er. Sätt den befintliga
+hemligheten `CROUPIER_PREVIEW_DATABASE_URL` respektive `CROUPIER_GAME_DATABASE_URL`
+i terminalen eller privat `.env.local`; exporten skriver aldrig ut den.
+
+```text
+node --env-file=.env.local tools/system-map/export-observation.mjs --environment preview --target .cache/atlas-preview-target.json --output .cache/atlas-preview.json
+python tools/system-map.py --strict-anchors --environment preview --media-observation .cache/atlas-preview.json --output .cache/atlas-preview/index.html --report .cache/atlas-preview/report.json
+```
+
+Välj `production` och separata mål-/utdatafiler för produktion. Ingen fallback
+mellan miljöernas variabler finns. CLI-miljö, målfil, URL-värd/databas och
+databasens egen identitet måste stämma. URL:en måste använda Neon-host och TLS;
+exporten skriver inte om den. Målfilen är operatörens verifierade bindning,
+**inte en automatisk kontroll mot Neons kontrollplan**. Approllen blir inte en
+begränsad läsroll. Alla queries körs i en `REPEATABLE READ READ ONLY`-transaktion
+med 15 s statement-timeout, 3 s låstimeout och avslutande rollback. Tiden kommer
+från transaktionen; anslutningen har 10 s timeout. Committad läsarkod och ren
+spårad arbetskopia krävs för `readerRevision`.
+
+| Täckning i exportformat 2 | Exakt innebörd |
+| --- | --- |
+| Nuvarande register | Alla medieposter utan `deletion` samt projektets bakgrunds-/bordstillgångar i valt environment/workspace. Projekt- och mediepostrevisioner hålls isär. |
+| Paket | Senaste paket per valt bolag och varje äldre paket som valda rum refererar. Den befintliga produktavkodaren validerar det komprimerade presentationskontraktet i minnet; råa profiler, namn och URL:er exporteras inte. |
+| Rum | Unika konfigurationer via senaste paketets bindning, `shared_table_config_heads` och lagrat rums `configVersion`. Detta visar lagrade referenser, inte att ett rum eller en spelare kör nu. |
+| Tillgångar i rum | Exakta id/hash i konfigurationens `material.media`; bakgrund/bord från den frysta banans **tillåtna lista**. Det senare är inte bevis på renderat val. |
+| Utanför | Utkast, obundna historiska paket/konfigurationer, andra scopes, faktisk uppspelning och Blob-bytes. Frånvaro betyder inte oanvänd eller raderbar. |
+
+Format 2 behåller fälten ovan och lägger till strikt validerade `target`
+(`environmentId`, `workspaceId`, `database`, hash av endpoint/databas och
+`verification: caller-pinned-endpoint-and-scope`) samt `evidence`
+(`kind: stored-reference`, `transaction: repeatable-read-read-only`,
+`runtimeObserved: false`). `coverage.boundaries` låser de fem täckningsgränserna
+ovan; `completeness: scoped` betyder fullständigt **inom just dessa gränser**.
+Konsumentens `selections` visar `latest-package`/`room-bound-package` eller
+`package-binding`/`config-head`/`persisted-room`. Gamla format-1-underlag behåller
+sin befintliga innebörd. Format 2 kräver explicit `--environment` även vid
+HTML-generering; saknad eller fel miljö avvisas innan tidigare HTML/rapport skrivs.
+
+Överskriden radgräns (5 000 poster/objekt, 15 000 relationer), saknat begärt
+scope/paket/rum/konfiguration, fel hash eller ogiltigt presentationskontrakt
+avbryter hela exporten. Ingen tyst trunkering eller partiell ersättning görs.
+Endast en observation för samma miljö får ersättas, atomiskt under `.cache/`,
+högst 2 MB och utan länkade sökvägar. En rapport eller målfil är ingen giltig
+ersättningsfil. SQL testar inte auth-/RLS-policy, nät/TLS, Blob-tillgänglighet,
+deploy eller mänsklig AV-acceptans; sådana livekontroller är separata steg.
+
 ## Aktuella läsarvägar och livscykellås
 
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
