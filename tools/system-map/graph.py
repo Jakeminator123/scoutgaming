@@ -52,6 +52,8 @@ def inventory(root):
     if (root / ".ignore").is_file():
         ignored = set(run(root, "ls-files", "-z", "--cached", "--ignored", "--exclude-from=.ignore").split("\0")) - {""}
     allowed = {p for p in tracked - git_ignored if safe_path(root, p)}
+    exclusions = {"Git-ignorerade spårade filer (sökvägar dolda)": len(tracked & git_ignored),
+                  "Privata eller länkade sökvägar (dolda)": len(tracked - git_ignored - allowed)}
     excluded_content = {p: "innehåll undantaget av .ignore" for p in allowed & ignored}
     sources, skipped = {}, Counter(excluded_content.values())
     for path in sorted(allowed - excluded_content.keys()):
@@ -76,7 +78,7 @@ def inventory(root):
             excluded_content[path] = reason
             skipped[reason] += 1
     dirty = set(run(root, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "HEAD").split("\0")) - {""}
-    return sources, allowed, excluded_content, {"tracked": len(tracked), "excluded": len(tracked - allowed),
+    return sources, allowed, excluded_content, {"tracked": len(tracked), "excluded": len(tracked - allowed), "exclusions": exclusions,
                               "scanned": len(sources), "skipped": dict(skipped)}, dirty
 
 
@@ -357,6 +359,8 @@ def read_relations(root, manifest):
             for p, proof in enumerate(evidence):
                 proof_location = f"{location}.evidence[{p}]"
                 strings(proof, ("path", "match"), proof_location)
+                if "symbol" in proof:
+                    strings(proof, ("symbol",), proof_location)
                 require(safe_path(root, proof["path"]), f"{proof_location}.path", "en tillåten relativ reposökväg")
                 require(len(proof["match"].splitlines()) == 1, f"{proof_location}.match", "en enda kodrad")
     return graphs
@@ -416,7 +420,23 @@ def build_graph(root, revision, manifest):
     spec.loader.exec_module(controls_module)
     controls, control_texts = controls_module.build_controls(root, readable, sources,
         lambda path, line: proof_link(root, path, line, revision, dirty), {path for path in readable if is_test(path)}, tokens, edges)
-    graphs, issues = semantic_graphs(root, manifest, {**sources, **control_texts}, revision, dirty)
+    spec = importlib.util.spec_from_file_location("system_map_catalogue", Path(__file__).with_name("catalogue.py"))
+    catalogue_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(catalogue_module)
+    catalogue, document_texts = catalogue_module.build_catalogue(root, allowed, excluded_content, sources, control_texts,
+        controls_module.bounded_text, lambda path, line: proof_link(root, path, line, revision, dirty), dirty)
+    spec = importlib.util.spec_from_file_location("system_map_versions", Path(__file__).with_name("versions.py"))
+    versions_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions_module)
+    versions = versions_module.source_versions(root, readable, sources, controls_module.bounded_text,
+        lambda path, line: proof_link(root, path, line, revision, dirty), tokens)
+    spec = importlib.util.spec_from_file_location("system_map_organization", Path(__file__).with_name("organization.py"))
+    organization_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(organization_module)
+    organization = organization_module.build_organization(root, catalogue, readable, {**sources, **control_texts, **document_texts}, controls,
+        controls_module.bounded_text, lambda path, line: proof_link(root, path, line, revision, dirty), controls_module.glob_matches)
+    graphs, issues = semantic_graphs(root, manifest, {**sources, **control_texts, **document_texts}, revision, dirty)
+    issues.extend(organization["issues"])
     other_files = [{"id": path, "module": module_for(path), "extension": PurePosixPath(path).suffix or "shell/config",
                     "status": excluded_content.get(path, "samband ej analyserade"), "dirty": path in dirty}
                    for path in sorted(allowed - set(sources))
@@ -424,6 +444,6 @@ def build_graph(root, revision, manifest):
     stats.update({"edges": len(edges), "external": external, "unknown": len(unknown), "otherFiles": len(other_files),
                   "semantic": sum(len(g["edges"]) for g in graphs), "stale": len(issues),
                   "tests": sum(is_test(path) for path in sources), "dirty": len(set(sources) & dirty)})
-    return {"nodes": nodes, "otherFiles": other_files, "edges": edges, "unknown": unknown, "graphs": graphs, "issues": issues, "controls": controls,
+    return {"nodes": nodes, "otherFiles": other_files, "catalogue": catalogue, "organization": organization, "versions": versions, "edges": edges, "unknown": unknown, "graphs": graphs, "issues": issues, "controls": controls,
             "stats": stats, "revision": revision, "root": root.as_uri(), "dirtyFiles": sorted(dirty & allowed),
             "limits": "Statisk JS/TS-referensinventering, inte AST-, körnings- eller testtäckningsanalys. Kommentarer, strängar och mallsträngars innehåll hoppas över. require kan vara lokalt ombundet. JSONC, ärvda tsconfig-alias, villkorade exports och beräknade imports kan vara olösta. Frånvaro av kant betyder inte död kod."}

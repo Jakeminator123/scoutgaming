@@ -3,6 +3,41 @@
   "origin": "Handgranskade kodrelationer; varje kodankare återkontrolleras vid generering. Textens innebörd kräver mänsklig granskning.",
   "graphs": [
     {
+      "id": "version-readers", "category": "code", "title": "Versioner: följ konsumentens läsning",
+      "note": "Statiska läsarvägar i aktuell kod. Paketrevision, schema/kapabilitet, mediehash och identitet är olika värden. Faktisk vald revision och deploystatus kräver daterat underlag.",
+      "nodes": [
+        {"id":"lobby","label":"Lobby läser bolagets paket","place":"createPublicOperatorRooms / read","col":0,"row":0},
+        {"id":"package","label":"Publicerad paketrevision","place":"Neon operator packages","col":1,"row":0},
+        {"id":"entry","label":"Spelstart väljer rum","place":"createGameEntrySelector","col":0,"row":1},
+        {"id":"snapshot","label":"Fryst presentation","place":"readPackagePresentation","col":1,"row":1},
+        {"id":"capabilities","label":"Klientens kapabilitetsfråga","place":"presentationCapabilitiesResponse","col":0,"row":2},
+        {"id":"contract","label":"Förhandlad kontraktsversion","place":"negotiatePresentationCapabilityVersion","col":1,"row":2},
+        {"id":"locked-room","label":"Rummets låsta packageRevision","place":"readPresentationContextLocked","col":2,"row":0},
+        {"id":"material","label":"Rummets frysta material","place":"resolveNativeRoomGameMaterial","col":2,"row":1},
+        {"id":"media","label":"Exakta media-id + SHA256","place":"Frysta mediereferenser","col":2,"row":2}
+      ],
+      "edges": [
+        {"id":"lobby-package","source":"lobby","target":"package","kind":"Anrop","label":"Läs aktuell bolagspaketrevision","conditional":true,
+         "explanation":"Den publika rumskatalogen läser bolagets publicerade paket. Ett observerat packageRevision är en datarevision; det är varken Git-SHA, dealer-id eller medieversion.",
+         "evidence":[{"path":"packages/operators/server/public-rooms.mjs","symbol":"createPublicOperatorRooms / read","match":"const pack = await store.getCurrentPackage(operator.id);"}]},
+        {"id":"entry-snapshot","source":"entry","target":"snapshot","kind":"Anrop","label":"Läs paketets frysta presentation","conditional":true,
+         "explanation":"Spelstarten använder valt paket och dess frysta presentation. Fältet schemaVersion styr kontraktet, medan current.revision anger paketrevisionen. Den statiska läsvägen avslöjar inte vilket rum eller paket som kör nu.",
+         "evidence":[{"path":"packages/presentation/server/game-entry-selector.mjs","symbol":"createGameEntrySelector","match":"const frozen = readPackagePresentation(current);"},{"path":"packages/presentation/server/presentation-package.mjs","symbol":"readPackagePresentation","match":"const presentation = decodePresentationPackage(pack.branding[PRESENTATION_PACKAGE_KEY]);"}]},
+        {"id":"locked-package","source":"locked-room","target":"package","kind":"Anrop","label":"Läs exakt låst paketrevision","conditional":true,
+         "explanation":"Rummets config.packageRevision kan peka på ett äldre paket än bolagets senaste. Läsaren hämtar just den revisionen och kontrollerar rummets versionsbindning. Senaste paketet eller dagens dealerdata får inte ersätta denna observation.",
+         "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"const source=config.packageRevision===pack.revision?pack:await operators.getPackage(operator.id,config.packageRevision);aborted(signal);"}]},
+        {"id":"material-snapshot","source":"material","target":"snapshot","kind":"Anrop","label":"Läs material ur det valda paketet","conditional":true,
+         "explanation":"Materialupplösaren läser den valda paketpresentationen och dess kontrakt. Det är en statisk konsumentväg, inte ett bevis för aktuellt rum eller godkänd klippsekvens.",
+         "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const presentation = readPackagePresentation(pack);"}]},
+        {"id":"material-media","source":"material","target":"media","kind":"Media","label":"Bind id och hash från frysta poster","conditional":true,
+         "explanation":"Materialet bär exakta media-id och SHA256. Hash är medieidentitet; den är inte paketrevision, dealer-version, nedladdningsbevis eller visuell acceptans.",
+         "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const media = records.map(({id,sha256}) => ({id,sha256})).sort((a,b) => a.id.localeCompare(b.id));"}]},
+        {"id":"capability-negotiation","source":"capabilities","target":"contract","kind":"Anrop","label":"Header väljer kontraktsversion","conditional":true,
+         "explanation":"Konsumentens header förhandlar ett kapabilitetskontrakt. Standardvärdet utan header är inte högsta stödda version. Inget av dessa nummer ger en version per person, klipp eller bakgrund.",
+         "evidence":[{"path":"services/game/presentation-capabilities.mjs","symbol":"presentationCapabilitiesResponse","match":"try { version = negotiatePresentationCapabilityVersion(request.headers.get(PRESENTATION_CAPABILITY_VERSION_HEADER)); }"},{"path":"packages/presentation/capability-contract.mjs","symbol":"negotiatePresentationCapabilityVersion","match":"if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;"}]}
+      ]
+    },
+    {
       "id":"runtime-object-retirement", "category":"code", "title":"Engångsavveckling av exakta runtimeobjekt",
       "note":"Plan och writerfence med explicit driftkvitto och provider-only-port. Kodkedjan bevisar ingen live-dränering eller utförd radering.",
       "nodes":[

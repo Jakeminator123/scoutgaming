@@ -25,6 +25,124 @@ generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrol
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
 
+## Täckning och dokument
+
+**Täckning** inventerar samtliga tillåtna Git-spårade sökvägar, oavsett filtyp,
+inklusive `docs/` och alla undermappar. Katalogfiltret är rekursivt och visar
+antal filer per katalog. Sök hittar även Markdown, binärer och okända filtyper.
+Varje fil har en analysnivå: JS/TS-referenser, dokumentlänkar,
+kontrollreferenser eller enbart metadata. Synliga filer + undantagna filer
+ska alltid motsvara antalet Git-spårade filer. Procenten avser sökvägar,
+inte testtäckning eller hur komplett produktens samband är kartlagda.
+
+Privata/Git-ignorerade eller länkade sökvägar visas bara som sammanräknade
+undantag; deras namn och bytes exporteras inte. `.ignore` undantar
+innehållsanalys men tillåtna spårade sökvägar finns kvar med bortvalsorsak.
+Ospårade filer inventeras inte. Nya filer måste läggas i Git-index före prov.
+
+Markdown läses inom samma sekretess- och storleksgräns. Relativa inline-länkar
+och referensdefinitioner ger riktade dokument → filrelationer med radbevis.
+Kodblock och inlinekod hoppas över. Rubrikankare, MDX, HTML, autolänkar och
+dynamiskt byggda länkar analyseras inte; den befintliga dokumentkontrollen
+granskar rubrikankare separat. En dokumentlänk bevisar varken runtimeanvändning
+eller att saktexten fortfarande är riktig. Oupplösta mål visas utan rå måltext.
+
+### Placering: modell, förekomst och avvikelse
+
+[organization.json](organization.json) är en liten ändringsbar läsmodell med
+ordnade kategorier och placeringsregler. Den ersätter inga produktkontrakt,
+CI-regler eller sakguider. Kategorier använder filändelse/sökväg; varje
+placeringsregel har ett exakt återkontrollerat källankare. Modellen är
+granskarens tolkning av källan, inte en semantisk bevismotor. Ändrad avsikt
+uppdaterar regel och sakguide tillsammans; ingen struktur blir permanent låst.
+
+- Dokumentytorna följer [dokumentklassningen](../documentation-paths.mjs).
+  Maskinregister och JSON-mallar som dokumentindexet faktiskt länkar till
+  återanvänds som undantagsbevis. En databasfil under `docs/` ger avvikelse.
+- Testytor och komponentnära tester följer [testguiden](../../test/README.md).
+  Runnerbevis och helperundantag hämtas ur de befintliga registren.
+- Kontrakt, scheman och policydata får vara samlokaliserade enligt
+  [presentationspaketets ansvar](../../packages/presentation/README.md).
+  Repoets regeldata följer dokumentindexets befintliga regel-/undantagsingång.
+
+**Täckning** filtrerar kategori, rekursiv katalog, analysnivå och placeringsstatus.
+Varje fil visar regelkälla, återfunnet undantag/registrering och konsekvensen
+av ett fynd. Status är `match`, `exception`, `deviation`, `uncertain`,
+`unclassified` eller `unruled`. Saknad regel är inte en godkänd placering;
+oklassificerat innehåll försvinner inte ur rapporten. Kända gränser omfattar
+filtyper/namn, inte automatisk bedömning av innehållets syfte. En fil med
+missvisande filändelse, dynamiskt testharness eller ny kategorisering kan
+kräva mänsklig granskning. Privata undantag har fortsatt inga filnamn i rapporten.
+
+### Återgenerering och rapport till läsande granskare
+
+Generatorn skriver även `.cache/system-map/report.json` med
+`reportSchemaVersion: 1`. Rapporten och HTML innehåller samma filtrerade
+underlag: Git-SHA, datum, ändrade filer, alla synliga filer/analysnivåer,
+placeringsstatus, regelbevis, undantagsantal, dokument-/kodrelationer,
+versionskällor och eventuell daterad medieobservation. `--report` väljer en
+annan JSON-fil under `.cache/`; observationsfilen kan inte skrivas över.
+Vyns **Exportera hela granskningsunderlaget** exporterar samma snapshot.
+Externa läsande granskare ska behålla revision, datum, undantag och osäkerheter.
+
+Pythonproven och `--strict-anchors` ingår redan i kontraktssviten och
+dokumentations-CI. Strikt läge stoppar också saknade/tvetydiga regelankare.
+Placeringsavvikelser är granskningsunderlag, inte en ny global mergegrind eller
+automatisk raderingsorder. Filtyp och grön kontroll bevisar inte aktuell saktext.
+
+## Versioner och daterade medieobservationer
+
+**Versioner** skiljer Git HEAD, deklarerade programvarupaket,
+kontraktsschema/kapabilitet, publicerade bolagspaket och medieidentiteter.
+En Git-SHA är aldrig automatiskt en deploy-SHA. Paketmanifestens `version`
+och enkla numeriska `export const …SCHEMA_VERSION` / kapabilitetsstandarder
+läses från tillåtna källor vid generering, med radbevis. Beräknade värden och
+versioner per person gissas inte. Filimporter visar var konsumentgranskningen
+kan börja; de bevisar inte att en viss export används. Kodkedjan
+**Versioner: följ konsumentens läsning** visar konkreta läsar- och
+förhandlingsfunktioner. Ett återfunnet ankare verifierar kodraden, inte hela
+den handgranskade tolkningen eller aktuell drift.
+
+Faktiska klipp, bakgrunder och bord kräver ett **minimerat, daterat underlag**
+från befintliga produktregister. Generatorn gör inga nät- eller DB-anrop:
+
+```text
+python tools/system-map.py --strict-anchors --media-observation .cache/atlas-media-observation.json
+```
+
+Varje körning återläser Git/arbetskopian och den explicit angivna observationen.
+HTML-filen är en snapshot och uppdateras genom samma kommando efter en ny
+avgränsad läsning. Utan observation visar vyn **okänt**. Den genererar aldrig
+produktposter, läser inte automatiskt gamla cachefiler och startar ingen monitor.
+Observationstiden är skild från kartans genereringstid. Inläsning verifierar
+format och referenser, inte sanningshalten i producentens uppgifter.
+
+Formatet valideras strikt av [versions.py](versions.py); okända fält, dubbla
+nycklar, brutna relationer, fel typer, framtida tider och filer utanför
+`.cache/` nekas. Filen får vara högst 2 MB. Tillåtna fält:
+
+| Objekt | Fält och betydelse |
+| --- | --- |
+| Rot | `schemaVersion: 1`, `observedAt` i UTC (`YYYY-MM-DDTHH:mm:ssZ`), `environment`: `production`, `preview` eller syntetisk `fixture`; `source`, `coverage`, `assets`, `consumers`, `relations` |
+| `source` | `kind: neon-readonly-projection`. Antingen `readerPath` under `tools/system-map/`, `readerRevision` = full Git-SHA och `projectionSha256: null`; eller `readerPath: null`, `readerRevision: null` och `projectionSha256` = SHA256 av exakt query/projektion. Producenten ansvarar för källbindningen; queryhash är inte Git-SHA eller liveversion. |
+| `coverage` | `operatorIds`, `roomIds`, `assetIds`: explicita tekniska urval. `checkedRelations`: kontrollerade relationstyper. `completeness`: `partial` eller `scoped` inom angivet urval, aldrig global fullständighet. |
+| `assets[]` | `key`: unik nyckel endast i snapshoten. `id`: produktens id. `kind`: `video`, `background` eller `table`. `recordRevision`, `projectRevision`, `sha256`: respektive observerat värde eller `null`. En projektändring är inte automatiskt en ny version av varje tillgång. Samma id med olika revision/hash får skilda nycklar. |
+| `consumers[]` | `key`, `id`, `operatorId`; `kind`: `published-package`, `room-config` eller `draft`. `packageRevision`: positivt heltal eller `null`. `configVersion`: teknisk revision eller `null`. |
+| `relations[]` | `asset` och `consumer` pekar på snapshotnycklar. `kind`: `frozen-package`, `room-config` eller `draft-selection`, måste ingå i `checkedRelations` och stämma med konsumenttypen. |
+
+Tekniska id/revisioner begränsas till 128 tecken (`A–Z`, `a–z`, siffror,
+punkt, kolon, bindestreck, understreck). SHA256 är 64 hextecken. Exportera
+inga namn/etiketter, adresser, URL:er, sökvägar till media, råa profiler,
+bindningspayloads, användardata eller nycklar. Producenten ska projektera
+fält före export, inte dumpa råa register och låta HTML-vyn dölja dem.
+
+En kant betyder **observerad registerreferens inom urvalet**. Avsaknad av
+kant betyder inte oanvänd. Observerad hash är ingen kontroll av lagrade
+bytes, uppspelning eller visuell acceptans. Ändrade bytes kräver ny relevant
+acceptans. Ointegrerade versiongrupps-, derivat- och kalibreringsförslag
+ingår inte i produktbilden. Uppdateringsvägen återanvänder produktregistret;
+snapshoten är privat förbrukningsmaterial, ingen databas eller releasehistorik.
+
 ## Aktuella läsarvägar och livscykellås
 
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna
@@ -164,6 +282,8 @@ normal uppdatering från main och ny CI vid paketöverlapp; en utebliven grafkan
   Även beteendeneutrala citatteckensändringar kan bryta den exakta matchningen.
   Granska innebörden innan ankaret uppdateras.
   Nod- och kant-id är unika inom grafen; kanter måste peka på dess noder.
+  Ett bevis får ha `symbol`, ett handgranskat funktions-/symbolnamn som
+  orientering. Radmatchningen verifierar inte namnuppslagning eller bindning.
   `col` och `row` är heltal och `conditional` en boolesk flagga. Tomma eller
   saknade `evidence` godtas inte. Förbrukade samband och grafer får tas bort;
   valideringen kräver inga bestämda namn eller antal.
@@ -177,6 +297,11 @@ normal uppdatering från main och ny CI vid paketöverlapp; en utebliven grafkan
   leveransverktyg analyseras för literala sökvägar. Samma underlag tillåter
   handgranskade exakta ankare direkt i YAML och hookar. Ignorefiler exporterar
   sina regler, övriga kontrollfiler bara sökväg/rad, aldrig källtextutdrag.
+- `catalogue.py`: fullständig tillåten filinventering och begränsad
+  Markdown-länkanalys. `versions.py`: källdeklarationer och strikt
+  validering av ett explicit minimerat medieunderlag.
+- `organization.py` och `organization.json`: källbelagd placeringsmodell,
+  förekomst och återanvända undantags-/registreringsbevis.
 - `template.html`, `style.css`, `app.js`: lokal vy. All data bäddas in med
   säker JSON-kodning; godtyckliga källtextutdrag och olösta uttryck exporteras
   inte. UI-text från dokument/manifest ska alltid vara escaped/textContent.
@@ -226,7 +351,13 @@ Lägg inte till tester enbart för att öka kartans referensantal.
 Kör Pythonproven ovan och generera mot aktuell arbetskopia. Öppna översikt,
 kodkedja, kodnät och prov/kontroller; prova sök, filgranne, en riktad kant,
 relationstyp, zoom/pan och Anpassa. Kontrollera läsbarhet på smal skärm.
+Öppna även Täckning med en djup dokumentmapp och Versioner både utan
+underlag och med en syntetisk observation med flera revisioner av samma id.
+Kontrollera tillgång → konsument → tillgång, full hash och okända fält.
 Kontrollera även att SVG-ytan fyller kartans behållare: en sida utan
 horisontellt överflöde kan ändå få fel zoom om själva ritytan är för låg.
 Provsviten använder egna tillfälliga Git-repon under `.cache/system-map-tests`;
 den läser ingen produktdatabas och anropar inga externa tjänster.
+DOM-provet kör det genererade JavaScript-gränssnittet mot en liten DOM-dubbel:
+klick, filter, källvägar, rapportexport och tillgång/konsument-navigering.
+Det är funktionell interaktionskontroll, ingen verklig browser-/layoutacceptans.

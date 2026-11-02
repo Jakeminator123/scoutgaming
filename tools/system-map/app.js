@@ -4,6 +4,11 @@
   const $ = selector => document.querySelector(selector);
   const nodes = new Map(data.nodes.map(n => [n.id, n]));
   const controlFiles = new Map(data.controls.files.map(n => [n.id, n]));
+  const catalogueFiles = new Map(data.catalogue.files.map(n => [n.id, n]));
+  const organizationFiles = new Map(data.organization.files.map(n => [n.id, n]));
+  const placementNames={match:'Stämmer med läsmodellen',exception:'Dokumenterat undantag',deviation:'Avvikelse att granska',uncertain:'Regel behöver översyn',unclassified:'Oklassificerad filtyp',unruled:'Ingen deklarerad placeringsregel'};
+  const documents = new Set(data.catalogue.documents);
+  const referenceEdges = [...new Map([...data.controls.edges, ...data.catalogue.edges].map(e=>[[e.source,e.target,e.line].join('|'),e])).values()];
   const modules = new Map();
   const incoming = new Map(), outgoing = new Map();
   for (const n of data.nodes) {
@@ -17,7 +22,7 @@
     incoming.get(edge.target).push(edge);
   }
   const colors = ['#86abff', '#bd9df6', '#65d0c8', '#dfb77a', '#8dbcf2', '#e1a8ba'];
-  const typeNames = {import:'Import', call:'Anrop', http:'HTTP / WS', data:'Data', test:'Test/fixtur', document:'Dokumenterat ansvar', control:'Kontrollreferens'};
+  const typeNames = {import:'Import', call:'Anrop', http:'HTTP / WS', data:'Data', test:'Test/fixtur', document:'Dokumentlänk', control:'Kontrollreferens'};
   const state = {view:'overview', chain:'team', focus:null, selected:null, filter:'all', graph:null, transform:{x:0,y:0,k:1}};
   let graphWidth = 1000, graphHeight = 720, graphBounds={x:0,y:0,width:1000,height:720};
   function el(tag, className, text) {
@@ -55,6 +60,7 @@
   }
   function proofBox(proof) {
     const p=el('div','proof');
+    if(proof.symbol)p.append(el('strong','',proof.symbol+' · handgranskat funktions-/symbolnamn'));
     if(proof.line){
       const a=el('a','',proof.path+':'+proof.line);a.href=proof.url||proof.local;a.target='_blank';a.rel='noopener noreferrer';p.append(a);
       p.append(el('small','',proof.dirty?'Ändrad arbetskopia · lokal fil, raden anges ovan':'GitHub på visad SHA · kräver nät när länken öppnas'));
@@ -75,9 +81,9 @@
     return [...tests.values()];
   }
   function openPath(path){
-    if(controlFiles.has(path))openControl(path);
+    if(controlFiles.has(path)||documents.has(path))openControl(path);
     else if(nodes.has(path))openFile(path);
-    else openUnparsed(data.otherFiles.find(f=>f.id===path)||{id:path,extension:'dokument'});
+    else openUnparsed(catalogueFiles.get(path)||{id:path,extension:'dokument'});
   }
   function commandBox(command,label){
     const box=el('div','command-box');box.append(el('strong','',label));
@@ -101,17 +107,17 @@
     }
   }
   function appendControlReferences(d,path){
-    const refs=data.controls.edges.filter(e=>e.target===path);
+    const refs=referenceEdges.filter(e=>e.target===path);
     if(!refs.length)return;
-    d.append(el('h3','','Refereras av regler / kontroller · '+refs.length));
+    d.append(el('h3','','Dokument- och kontrollreferenser · '+refs.length));
     pagedList(d,refs,e=>button(e.source,()=>openControl(e.source),e.kind+' · rad '+e.line),8);
   }
   function openControl(path){
     state.view='network';state.focus=path;state.selected=path;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view==='network')));
     $('#coverage').hidden=true;$('#canvas-wrap').hidden=false;$('#chain').hidden=true;$('#edge-filter').hidden=false;$('#back').hidden=false;
-    title('Regler och kontrollreferenser','Pilar går från refererande fil till angiven sökväg. Välj en pil för radbevis.','03 / SPÅRADE KONTROLLFILER');$('#crumb').textContent=path;
-    const all=data.controls.edges.filter(e=>e.source===path||e.target===path);
+    title('Dokument och kontrollreferenser','Pilar går från refererande fil till angiven sökväg. Välj en pil för radbevis.','03 / SPÅRADE FILREFERENSER');$('#crumb').textContent=path;
+    const all=referenceEdges.filter(e=>e.source===path||e.target===path);
     const neighbors=[...new Set(all.flatMap(e=>[e.source,e.target]))].filter(p=>p!==path),visible=neighbors.slice(0,36),present=new Set([path,...visible]);
     const left=visible.filter(p=>all.some(e=>e.source===p&&e.target===path)),right=visible.filter(p=>!left.includes(p));
     const node=(id,col,row)=>({id,label:id.split('/').at(-1),place:controlFiles.get(id)?.category||id,col,row});
@@ -119,25 +125,29 @@
     controlDetail(path);
   }
   function controlDetail(path){
-    const control=controlFiles.get(path),d=showDetail(path,control?.category||'REFERERAD FIL',control?.meaning||'Spårad sökväg i regler, kontrollkod eller provregister.');
+    const control=controlFiles.get(path),d=showDetail(path,control?.category||(documents.has(path)?'DOKUMENT / LÄSANVISNING':'REFERERAD FIL'),control?.meaning||'Spårad fil med dokument- eller kontrollreferenser. En dokumentlänk bevisar inte att koden körs eller att saktexten är aktuell.');
     d.append(proofBox(control?.proof||proofFor(path,1)));
     if(nodes.has(path))d.append(button('Visa filens kodkonsumenter och testimporter',()=>openFile(path)));
     if(control?.patterns){
       d.append(note('Reglerna visas i filordning. Ingen matchlista eller privat fil läses. Negeringar, katalogkontext och andra ignorefiler kan påverka utfallet.'));
       pagedList(d,control.patterns,p=>{const block=el('div','proof');block.append(el('code','',p.pattern),el('small','','rad '+p.line));return block;},20);
     }
-    for(const [heading,refs,key] of [['Refereras av',data.controls.edges.filter(e=>e.target===path),'source'],['Refererar till',data.controls.edges.filter(e=>e.source===path),'target']]){
-      d.append(el('h3','',heading+' · '+refs.length));pagedList(d,refs,e=>button(e[key],()=>openControl(e[key]),e.kind+' · '+e.source+':'+e.line),10);
+    for(const [heading,refs,key] of [['Refereras av',referenceEdges.filter(e=>e.target===path),'source'],['Refererar till',referenceEdges.filter(e=>e.source===path),'target']]){
+      d.append(el('h3','',heading+' · '+refs.length));pagedList(d,refs,e=>button(e[key],()=>openPath(e[key]),e.kind+' · '+e.source+':'+e.line),10);
     }
+    const unknown=data.catalogue.unknown.filter(e=>e.source===path);
+    for(const item of unknown)d.append(note(item.reason+' · rad '+item.line,'warn'),proofBox(proofFor(path,item.line)));
     appendCommands(d,path);d.append(note(data.controls.limits));
+    appendPlacement(d,path);
   }
   function title(text,sub,eyebrow){$('#title').textContent=text;$('#subtitle').textContent=sub;$('#eyebrow').textContent=eyebrow;}
   function setView(view, reset=true){
     state.view=view;state.selected=null;if(reset)state.focus=null;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
     document.querySelectorAll('.domain').forEach(b=>b.classList.remove('active'));
-    $('#coverage').hidden=view!=='coverage';$('#canvas-wrap').hidden=view==='coverage';
-    $('#chain').hidden=view!=='chains';$('#back').hidden=true;$('#edge-filter').hidden=view==='coverage';
+    const listing=['coverage','inventory','versions'].includes(view);
+    $('#coverage').hidden=!listing;$('#canvas-wrap').hidden=listing;
+    $('#chain').hidden=view!=='chains';$('#back').hidden=true;$('#edge-filter').hidden=listing;
     if(view==='overview'){
       title('Från spelare till serverbeslut','Följ anrop, gemensamma kontrakt och data genom produkten.','01 / SYSTEMÖVERSIKT');
       $('#crumb').textContent='Produktvägen · handgranskade samband';
@@ -150,7 +160,11 @@
     }else if(view==='network'){
       title('Kodens beroenden','Börja i en modul. Öppna en fil för dess direkta konsumenter och imports.','03 / STATISK KODINVENTERING');
       $('#crumb').textContent='Moduler · grupperade filreferenser';setGraph(moduleGraph());showWelcome();
-    }else{title('Vad finns belagt – och vad saknas?','Testreferenser och dokumenterade provkrav är ingångar till granskning, inte testresultat.','04 / PROV OCH INVENTERING');$('#crumb').textContent='Källunderlag, inte en hälsopoäng';renderCoverage();showWelcome();}
+    }else if(view==='inventory'){
+      title('Hela den spårade ytan','Följ varje undermapp och se exakt vad som analyseras eller undantas.','04 / TÄCKNING');$('#crumb').textContent='Filinventering · ingen runtime- eller testtäckning';renderInventory();closeDetail();
+    }else if(view==='versions'){
+      title('Vilken version läser konsumenten?','Kod, kontrakt, publicerade paket och mediebytes har olika identiteter.','05 / VERSIONER');$('#crumb').textContent='Källbelagda värden och uttryckliga luckor';renderVersions();closeDetail();
+    }else{title('Vad finns belagt – och vad saknas?','Testreferenser och dokumenterade provkrav är ingångar till granskning, inte testresultat.','06 / PROV OCH KONTROLLER');$('#crumb').textContent='Källunderlag, inte en hälsopoäng';renderCoverage();showWelcome();}
   }
   function emptyGraph(){return {id:'empty',nodes:[],edges:[],note:'Inga handgranskade relationer i detta repo.'};}
   function moduleGraph(scope=null){
@@ -198,6 +212,7 @@
     if(n.analysis==='metadata')d.append(note(n.status+' · Endast spårad sökväg. Innehåll och utgående samband har inte analyserats.','warn'));
     else d.append(proofBox(proofFor(path,1)));
     appendCommands(d,path);appendControlReferences(d,path);
+    appendPlacement(d,path);
     const contracts=data.contracts.filter(c=>c.files.some(p=>path===p||path.startsWith(p+'/')));
     if(contracts.length){d.append(el('h3','','Dokumenterat ansvar'));for(const c of contracts)d.append(button(c.name,()=>openContract(c)));}
     const tests=relatedTests([path]);
@@ -242,16 +257,17 @@
     state.selected=edge.id;markSelection();
     const from=state.graph.nodes.find(n=>n.id===edge.source),to=state.graph.nodes.find(n=>n.id===edge.target);
     const d=showDetail(from.label+' → '+to.label,'RIKTAD RELATION',edge.explanation||edge.label);
-    if(edge.level==='control'){
+    if(edge.level==='control'||edge.level==='document'){
       d.append(badge(edge.kind),note(edge.kind==='Provregistrering'?'Testfilen matchar en uttrycklig registrering i befintlig svit. Det är inte ett provresultat.':'En literal sökväg eller dokumentlänk har återfunnits. Körning, ordning och semantik har inte verifierats.'));
       for(const p of edge.evidence)d.append(proofBox(p));
-      d.append(button('Öppna refererande fil',()=>openControl(edge.source)),button('Öppna refererad fil',()=>openPath(edge.target)));
+      if(edge.hasFragment)d.append(note('Länken har ett ankare. Målfilen är verifierad; dokumentkontrollen granskar rubrikankaret separat.'));
+      d.append(button('Öppna refererande fil',()=>openPath(edge.source)),button('Öppna refererad fil',()=>openPath(edge.target)));
       appendCommands(d,edge.target);return;
     }
     d.append(badge(typeNames[edge.type]||edge.kind),badge(edge.level==='semantic'?'Handgranskad tolkning':'Statisk syntaxreferens',edge.level==='semantic'?'semantic':''));
     if(edge.conditional)d.append(badge('Villkorad väg','warn'));
     if(edge.status==='needs-review')d.append(note('Minst ett kodankare saknas eller är tvetydigt. Relationen måste granskas igen.','warn'));
-    else if(edge.level==='semantic')d.append(note('Kodankaren matchar entydigt i aktuell arbetskopia. Detta verifierar ankaren, inte att sambandet körs.'));
+    else if(edge.level==='semantic')d.append(note('Kodankaren matchade entydigt vid generering '+data.generated+'. Detta verifierar ankaren, inte att sambandet körs eller att den handgranskade tolkningen har omprövats.'));
     if(edge.level==='static')d.append(note('En import visar en källkodsreferens. Typimport, dynamisk import och require visas separat; körning och bindning har inte bevisats.'));
     if(edge.evidence){
       d.append(el('h3','','Kodankare · '+edge.evidence.length));for(const p of edge.evidence)d.append(proofBox(p));
@@ -277,6 +293,106 @@
     const block=el('div','detail-block');block.append(el('h3','','Snapshot'),el('p','',data.revision),el('p','',data.generated),el('p','',data.stats.dirty+' inventerade kodfiler ändrade efter HEAD'+(data.sourceDirty?' · START-HERE ändrad':'')));d.append(block);
     for(const [reason,count] of Object.entries(data.stats.skipped))d.append(badge(count+' '+reason,'warn'));
     d.append(button('Öppna prov och luckor',()=>setView('coverage')));
+  }
+  function renderInventory(){
+    const c=$('#coverage');c.replaceChildren();
+    const total=data.catalogue.files.length;
+    c.append(note(total+' synliga + '+data.stats.excluded+' dolda = '+data.stats.tracked+' Git-spårade filer. '+Math.round(total/data.stats.tracked*100)+' % av sökvägarna visas. Detta är filinventering, inte analyserad kod eller produkttäckning.'));
+    for(const [reason,count] of Object.entries(data.stats.exclusions))c.append(badge(count+' '+reason,'warn'));
+    c.append(el('p','',data.catalogue.limits),note('Ospårade filer inventeras inte. Privata/Git-ignorerade sökvägar redovisas bara som antal. .ignore visar tillåtna sökvägar men undantar deras innehåll.'));
+    c.append(el('h2','','Avsedd organisation och faktisk förekomst'),el('p','',data.organization.limits),exportReportLink());
+    for(const [status,count] of Object.entries(data.organization.counts))c.append(badge(count+' '+placementNames[status],['deviation','uncertain','unclassified'].includes(status)?'warn':''));
+    const bar=el('div','inventory-controls'),directory=el('select'),filter=el('select'),placement=el('select'),category=el('select'),query=el('input');
+    directory.setAttribute('aria-label','Katalog inklusive undermappar');
+    for(const row of data.catalogue.directories){const option=el('option','',(row.path==='.'?'Alla kataloger':row.path+'/')+' · '+row.total);option.value=row.path;directory.append(option);}
+    const labels={all:'Alla analysnivåer',javascript:'JS/TS-referenser',document:'Dokumentlänkar',control:'Kontrollreferenser',metadata:'Enbart sökväg / undantaget innehåll'};
+    filter.setAttribute('aria-label','Analysnivå');for(const [value,label] of Object.entries(labels)){const option=el('option','',label);option.value=value;filter.append(option);}
+    query.type='search';query.placeholder='Filnamn eller sökväg';query.setAttribute('aria-label','Sök i filinventeringen');
+    placement.setAttribute('aria-label','Placeringsstatus');for(const [value,label] of Object.entries({all:'Alla placeringsstatusar',...placementNames})){const option=el('option','',label);option.value=value;placement.append(option);}
+    category.setAttribute('aria-label','Filkategori');for(const row of [{id:'all',label:'Alla filkategorier'},...data.organization.categories]){const option=el('option','',row.label);option.value=row.id;category.append(option);}
+    bar.append(directory,filter,placement,category,query);c.append(bar);
+    const count=el('p'),results=el('div');c.append(count,results);
+    function update(){
+      const q=query.value.toLocaleLowerCase('sv'),scope=directory.value;
+      const files=data.catalogue.files.filter(f=>{const org=organizationFiles.get(f.id);return (scope==='.'||f.id.startsWith(scope+'/'))&&(filter.value==='all'||f.analysis===filter.value)&&(placement.value==='all'||org.status===placement.value)&&(category.value==='all'||org.category===category.value)&&f.id.toLocaleLowerCase('sv').includes(q);});
+      count.textContent=files.length+' matchande filer · rekursivt i '+(scope==='.'?'repot':scope);results.replaceChildren();
+      pagedList(results,files,f=>button(f.id,()=>openPlacement(f.id),placementNames[organizationFiles.get(f.id).status]+' · '+f.status+(f.dirty?' · ändrad arbetskopia':'')),25);
+    }
+    directory.onchange=filter.onchange=placement.onchange=category.onchange=query.oninput=update;update();
+    c.append(el('h3','','Olösta dokumentreferenser · '+data.catalogue.unknown.length));
+    pagedList(c,data.catalogue.unknown,u=>button(u.source+':'+u.line,()=>openPath(u.source),u.reason),8);
+  }
+  function exportReportLink(){
+    const a=el('a','list-button','Exportera hela granskningsunderlaget (JSON)');
+    a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data));a.download='atlas-report.json';return a;
+  }
+  function appendPlacement(d,path){if(organizationFiles.has(path))d.append(button('Visa kategori, placeringsregel och undantag',()=>openPlacement(path)));}
+  function openPlacement(path){
+    const file=catalogueFiles.get(path),org=organizationFiles.get(path),category=data.organization.categories.find(c=>c.id===org.category);
+    const d=showDetail(path,'FÖREKOMST / PLACERING',placementNames[org.status]);
+    d.append(badge(category?.label||'Okänd filkategori'),note(file.status),button('Öppna fil och källrelationer',()=>openPath(path)));
+    if(data.organization.modelProof)d.append(el('h3','','Ändringsbar klassningsmodell'),proofBox(data.organization.modelProof));
+    for(const id of org.rules){const rule=data.organization.rules.find(r=>r.id===id);d.append(el('h3','',rule.label),el('p','','Förväntade kategorier: '+rule.allow.join(', ')),note(rule.consequence));if(rule.proof)d.append(proofBox(rule.proof));else d.append(note('Regelkällan kunde inte återfinnas entydigt. Placeringen är osäker.','warn'));}
+    for(const proof of org.evidence)d.append(el('h3','','Befintlig registrering / undantagskälla'),proofBox(proof));
+    d.append(note('En avvikelse gör inte filen död eller raderbar. Innehållets semantiska riktighet och faktisk produktanvändning kräver separat granskning.','warn'));
+  }
+  const versionKinds={'package-manifest':'Programvarupaket','contract-schema':'Kontraktsschema','capability-default':'Kapabilitetens standardvärde'};
+  const assetKinds={video:'Videoklipp',background:'Bakgrund',table:'Bord'};
+  const consumerKinds={'published-package':'Publicerat paket','room-config':'Rumsinställning',draft:'Utkast'};
+  const relationKinds={'frozen-package':'Fryst paketreferens','room-config':'Rummets konfiguration','draft-selection':'Utkastets val'};
+  function observationNote(){
+    const o=data.mediaObservation;
+    return 'Daterad registerobservation · '+o.environment+' · '+o.observedAt+'. Strukturen har validerats; Atlas har inte läst databasen eller verifierat producentens uppgifter. Ingen live-, byte- eller visuell acceptans följer.';
+  }
+  function renderVersions(){
+    const c=$('#coverage');c.replaceChildren();
+    c.append(note('Git-SHA, programvarupaket, publicerad paketrevision, kontrakt och medieidentitet är olika saker. Filnamn, personnamn och v1/v2 ger inget versionsbevis.'));
+    c.append(exportReportLink(),commandBox(data.regenerateCommand,'Uppdatera lokal karta och rapport · PowerShell'));
+    c.append(note('Kommandot återläser repot och vald observation. Nyare databasmetadata kräver först en ny avgränsad läsning; Atlas utför ingen SQL och kör inga kommandon.'));
+    const grid=el('div','coverage-grid'),repo=el('article','coverage-card'),live=el('article','coverage-card');
+    repo.append(el('h3','','Kodunderlag / Git HEAD'),el('code','breakable',data.revision),el('p','',data.generated+' · '+data.dirtyFiles.length+' ändrade spårade filer. Sökvägar/ankare återläses vid varje generering.'));
+    live.append(el('h3','','Aktuell deploy-SHA'),badge('Okänd','warn'),el('p','','Källrevisionen visar inte vad som kör på Vercel eller Render. Daterat driftbevis krävs för respektive tjänst och miljö.'));
+    grid.append(repo,live);c.append(grid,el('h2','','Videoklipp, bakgrunder och bord'));
+    const o=data.mediaObservation;
+    if(!o)c.append(note('Okänt: inget daterat medieunderlag har lästs in. Tillgångars revision/hash, rums- och paketkonsumenter kan inte härledas ur Git. Se Atlas-guiden för den minimerade läsande uppdateringsvägen.','warn'),button('Öppna observationsformat och uppdatering',()=>openPath('tools/system-map/README.md')));
+    else{
+      c.append(note(observationNote()),el('p','breakable',o.source.readerRevision?'Läsarens kodrevision (uppgift från producenten): '+o.source.readerPath+' @ '+o.source.readerRevision:'Query/projektionens SHA256 (inte Git-revision): '+o.source.projectionSha256));
+      c.append(el('p','','Avgränsning: '+o.coverage.operatorIds.length+' bolags-id, '+o.coverage.roomIds.length+' rums-id, '+o.coverage.assetIds.length+' tillgångs-id. '+(o.coverage.completeness==='scoped'?'Producenten anger kontrollerat inom dessa urval.':'Ofullständigt urval.')));
+      c.append(el('p','','Kontrollerade relationstyper: '+(o.coverage.checkedRelations.map(k=>relationKinds[k]).join(', ')||'inga')+'. Frånvaro av kant betyder aldrig oanvänd.'));
+      const scope=el('details');scope.append(el('summary','','Visa exakt urval'));for(const [key,label] of [['operatorIds','Bolag'],['roomIds','Rum'],['assetIds','Tillgångar']])scope.append(el('p','breakable',label+': '+(o.coverage[key].join(', ')||'inga angivna')));c.append(scope);
+      const bar=el('div','inventory-controls'),kind=el('select'),query=el('input');kind.setAttribute('aria-label','Tillgångstyp');
+      for(const [value,label] of Object.entries({all:'Alla tillgångstyper',...assetKinds})){const option=el('option','',label);option.value=value;kind.append(option);}
+      query.type='search';query.setAttribute('aria-label','Sök tillgång, revision eller hash');query.placeholder='Tillgångs-id, revision eller SHA256';bar.append(kind,query);c.append(bar);
+      const count=el('p'),results=el('div');c.append(count,results);
+      function update(){const q=query.value.toLowerCase(),assets=o.assets.filter(a=>(kind.value==='all'||kind.value===a.kind)&&[a.id,a.recordRevision,a.projectRevision,a.sha256].some(v=>v?.toLowerCase().includes(q)));results.replaceChildren();count.textContent=assets.length+' observerade tillgångsversioner';pagedList(results,assets,a=>button(assetKinds[a.kind]+' · '+a.id,()=>openAsset(a.key),'Postrevision '+(a.recordRevision??'okänd')+' · SHA256 '+(a.sha256?.slice(0,16)??'okänd')),18);}
+      kind.onchange=query.oninput=update;update();
+    }
+    c.append(note('Versiongrupper, sourceTake/derivat och kalibreringsacceptans visas bara när de har verifierat produktunderlag. Ointegrerade featureförslag ingår inte. Ändrade mediebytes kräver ny relevant acceptans.'));
+    const chain=data.graphs.find(g=>g.id==='version-readers');
+    if(chain)c.append(button('Följ konsumentens versionsval i kod',()=>{state.chain=chain.id;setView('chains');},'Fil- och funktionsankare · statisk läsarväg'));
+    c.append(el('h2','','Deklarationer i källkoden'),el('p','','Direkta filimporter visas som sökingångar. De bevisar inte att konsumenten använder en viss export eller version.'));
+    for(const [kind,label] of Object.entries(versionKinds)){
+      const group=el('details'),items=data.versions.filter(v=>v.kind===kind);group.append(el('summary','',label+' · '+items.length));c.append(group);
+      pagedList(group,items,v=>button(v.label+' = '+v.value,()=>openSourceVersion(v),v.meaning),10);
+    }
+  }
+  function openSourceVersion(v){
+    const d=showDetail(v.label,versionKinds[v.kind],v.meaning);d.append(badge(v.value),badge('Statiskt härledd'),proofBox(v.proof),button('Följ filens konsumenter',()=>openPath(v.proof.path)));
+    d.append(note('Deklarationen lästes '+data.generated+'. Konsumentens faktiska val och driftsversion är okända utan separat observation.'));
+  }
+  function openAsset(key){
+    const o=data.mediaObservation,a=o.assets.find(item=>item.key===key),d=showDetail(a.id,assetKinds[a.kind],observationNote());
+    for(const [label,value] of [['Mediepostens revision',a.recordRevision],['Projektets revision',a.projectRevision],['SHA256 för mediebytes',a.sha256]])d.append(el('h3','',label),el('code','breakable',value??'Okänd'));
+    d.append(note('Identitet är inte version. Projektets revision är inte en egen revision på bakgrunden/bordet. Hashen är observerad metadata; filens bytes och visuella kvalitet är inte kontrollerade.'));
+    const refs=o.relations.filter(r=>r.asset===key);d.append(el('h3','','Observerade konsumenter · '+refs.length));
+    if(!refs.length)d.append(note('Ingen relation i detta avgränsade underlag. Användning utanför urvalet är okänd.','warn'));
+    pagedList(d,refs,r=>{const consumer=o.consumers.find(item=>item.key===r.consumer);return button(a.id+' → '+consumer.id,()=>openConsumer(consumer.key),relationKinds[r.kind]+' · paketrevision '+(consumer.packageRevision??'okänd'));},10);
+  }
+  function openConsumer(key){
+    const o=data.mediaObservation,consumer=o.consumers.find(item=>item.key===key),d=showDetail(consumer.id,consumerKinds[consumer.kind],observationNote());
+    for(const [label,value] of [['Bolags-id',consumer.operatorId],['Publicerad paketrevision',consumer.packageRevision],['Rummets configVersion',consumer.configVersion]])d.append(el('h3','',label),el('code','breakable',String(value??'Okänd')));
+    const refs=o.relations.filter(r=>r.consumer===key);d.append(el('h3','','Observerade tillgångsversioner · '+refs.length));
+    pagedList(d,refs,r=>{const a=o.assets.find(item=>item.key===r.asset);return button(consumer.id+' → '+a.id,()=>openAsset(a.key),relationKinds[r.kind]+' · '+assetKinds[a.kind]);},10);
   }
   function renderCoverage(){
     const c=$('#coverage');c.replaceChildren();
@@ -311,7 +427,7 @@
     let shown=0;const more=el('button','list-button');
     function add(){for(const u of data.unknown.slice(shown,shown+30)){const tr=el('tr'),file=el('td'),reason=el('td','',u.reason),line=el('td','',String(u.line));file.append(button(u.source,()=>openFile(u.source)));tr.append(file,reason,line);body.append(tr);}shown=Math.min(shown+30,data.unknown.length);more.textContent='Visa fler olösta referenser ('+(data.unknown.length-shown)+' kvar)';if(shown>=data.unknown.length)more.remove();}
     more.onclick=add;c.append(more);add();
-    if(data.issues.length){c.append(el('h3','','Handgranskade kodankare behöver översyn'));for(const issue of data.issues)c.append(button(issue.path,()=>{state.chain=issue.graph;setView(issue.graph==='runtime'?'overview':'chains');const edge=state.graph.edges.find(e=>e.id===issue.edge);if(edge)selectEdge(edge);},issue.graph+' · '+issue.reason));}
+    if(data.issues.length){c.append(el('h3','','Källankare behöver översyn'));for(const issue of data.issues)c.append(button(issue.path,()=>{if(issue.graph==='organization'){setView('inventory');const file=data.organization.files.find(f=>f.rules.includes(issue.edge));if(file)openPlacement(file.id);return;}state.chain=issue.graph;setView(issue.graph==='runtime'?'overview':'chains');const edge=state.graph.edges.find(e=>e.id===issue.edge);if(edge)selectEdge(edge);},issue.graph+' · '+issue.reason));}
   }
   function setGraph(graph){
     if(graph.id==='runtime'){
@@ -390,11 +506,11 @@
     const q=value.trim().toLocaleLowerCase('sv'),box=$('#search-results');box.replaceChildren();box.hidden=!q;if(!q)return;
     const contracts=data.contracts.filter(c=>c.responsibility.toLocaleLowerCase('sv').includes(q));
     for(const c of contracts)box.append(button(c.name,()=>openContract(c),'Ansvarsområde'));
-    const found=[...new Map([...data.nodes,...data.otherFiles,...data.controls.files].map(n=>[n.id,n])).values()].filter(n=>n.id.toLowerCase().includes(q));
+    const found=[...new Map([...data.catalogue.files,...data.nodes,...data.controls.files].map(n=>[n.id,n])).values()].filter(n=>n.id.toLowerCase().includes(q));
     box.append(el('div','empty',found.length+' filer matchar · visar högst 60'));
     for(const n of found.slice(0,60))box.append(button(n.id,()=>{openPath(n.id);box.hidden=true;},n.category||n.status||(n.test?testLabel(n.id):'Kodfil')));
   }
-  function openUnparsed(file){const d=showDetail(file.id,'INVENTERAD SÖKVÄG / '+file.extension,'Importer och anrop i filen har inte analyserats. Eventuella kontrollreferenser och uttryckliga provregistreringar visas separat.');d.append(badge(file.status||'Kodsemantik ej analyserad','warn'),note('Frånvaro av kanter säger ingenting om användning eller provtäckning.','warn'));const a=el('a','','Öppna lokal fil');a.href=data.root+'/'+file.id.split('/').map(encodeURIComponent).join('/');a.target='_blank';a.rel='noopener';d.append(a);appendCommands(d,file.id);appendControlReferences(d,file.id);}
+  function openUnparsed(file){const d=showDetail(file.id,'INVENTERAD SÖKVÄG / '+file.extension,'Importer och anrop i filen har inte analyserats. Eventuella kontrollreferenser och uttryckliga provregistreringar visas separat.');d.append(badge(file.status||'Kodsemantik ej analyserad','warn'),note('Frånvaro av kanter säger ingenting om användning eller provtäckning.','warn'));const a=el('a','','Öppna lokal fil');a.href=data.root+'/'+file.id.split('/').map(encodeURIComponent).join('/');a.target='_blank';a.rel='noopener';d.append(a);appendCommands(d,file.id);appendControlReferences(d,file.id);appendPlacement(d,file.id);}
   for(const [number,label,warn] of [[data.stats.scanned,'inventerade JS/TS-filer'],[data.stats.edges,'statiska referenser'],[data.stats.semantic,'handgranskade samband'],[data.stats.unknown,'olösta referenser',true]]){const m=el('div','metric'+(warn?' warn':''));m.append(el('strong','',number.toLocaleString('sv')),el('span','',label));$('#metrics').append(m);}
   $('#status').textContent=(data.issues.length?data.issues.length+' kodankare behöver översyn · ':'')+data.generated+' · '+data.stats.tracked+' spårade filer · '+data.stats.excluded+' undantagna · '+data.stats.dirty+' ändrade kodfiler';
   new ResizeObserver(()=>fit()).observe($('#canvas-wrap'));

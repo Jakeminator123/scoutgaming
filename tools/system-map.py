@@ -126,7 +126,8 @@ def inline(text: str, references: dict) -> str:
     return "".join(output)
 
 
-def render(root: Path, *, strict_anchors: bool = False) -> tuple[str, list[str], list[str]]:
+def render(root: Path, *, strict_anchors: bool = False, media_observation: Path | None = None,
+           report_data: dict | None = None, regenerate_command: str = "python tools/system-map.py --strict-anchors") -> tuple[str, list[str], list[str]]:
     rows = read_rows(root)
     revision = git(root, "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     dirty = git(root, "diff", "--no-ext-diff", "--no-textconv", "--quiet", "HEAD", "--", SOURCE, codes=(0, 1)).returncode == 1
@@ -155,6 +156,10 @@ def render(root: Path, *, strict_anchors: bool = False) -> tuple[str, list[str],
     graph_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
+    spec = importlib.util.spec_from_file_location("system_map_versions", support / "versions.py")
+    versions_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(versions_module)
+    data["mediaObservation"] = versions_module.read_observation(root, media_observation)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
     issues = "".join(f"<li>{escape(issue)}</li>" for issue in [*errors, *warnings])
@@ -169,6 +174,10 @@ def render(root: Path, *, strict_anchors: bool = False) -> tuple[str, list[str],
     data["sourceDirty"] = dirty
     data["referenceErrors"] = errors
     data["referenceWarnings"] = warnings
+    data["reportSchemaVersion"] = 1
+    data["regenerateCommand"] = regenerate_command
+    if report_data is not None:
+        report_data.update(data)
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     values = {"STYLE": (support / "style.css").read_text(encoding="utf-8"),
               "SCRIPT": (support / "app.js").read_text(encoding="utf-8"), "DATA": encoded, "SOURCE": escape(f"{SOURCE} · Systemkarta · rader {rows[0][0]}–{rows[-1][0]}"),
@@ -183,16 +192,37 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path(".cache/system-map/index.html"), help="Fristående HTML-fil (relativt repot).")
     parser.add_argument("--strict-anchors", action="store_true", help="Ge exit 1 även för kodankare som behöver översyn (kartgranskning).")
+    parser.add_argument("--media-observation", type=Path, help="Minimerad, daterad observation under .cache; inga nät- eller databasläsningar görs.")
+    parser.add_argument("--report", type=Path, default=Path(".cache/system-map/report.json"), help="Maskinläsbar privat rapport under .cache (ersätts vid generering).")
     args = parser.parse_args(argv)
     root = (root or Path(__file__).resolve().parent.parent).resolve()
     try:
-        html, errors, warnings = render(root, strict_anchors=args.strict_anchors)
         output = (root / args.output).resolve()
         if output.suffix.lower() != ".html" or not output.is_relative_to(root / ".cache"):
             raise ValueError("Utdata måste vara en .html-fil under repots .cache/; produktfiler får inte skrivas över.")
+        report = (root / args.report).resolve()
+        if report.suffix.lower() != ".json" or not report.is_relative_to(root / ".cache"):
+            raise ValueError("Rapporten måste vara en .json-fil under repots .cache/.")
+        if args.media_observation and report == (root / args.media_observation).resolve():
+            raise ValueError("Rapporten får inte skriva över medieobservationen.")
+        # PowerShell quoting: the command is displayed, never executed by Atlas.
+        def argument(path):
+            return "'" + path.relative_to(root).as_posix().replace("'", "''") + "'"
+        command = "python tools/system-map.py --strict-anchors --output " + argument(output) + " --report " + argument(report)
+        if args.media_observation:
+            observed_path = (root / args.media_observation).resolve()
+            if not observed_path.is_relative_to(root / ".cache"):
+                raise ValueError("Medieunderlaget måste ligga under repots .cache/.")
+            command += " --media-observation " + argument(observed_path)
+        report_data = {}
+        html, errors, warnings = render(root, strict_anchors=args.strict_anchors, media_observation=args.media_observation,
+            report_data=report_data, regenerate_command=command)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(html, encoding="utf-8")
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(report_data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
         print(f"Skapade {output} ({len(errors)} fel, {len(warnings)} varningar).")
+        print(f"Rapport: {report}")
         for label, items in (("FEL", errors), ("VARNING", warnings)):
             for issue in items:
                 print(f"{label}: {issue}", file=sys.stderr)
