@@ -34,7 +34,7 @@ const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-
 const fail = (status = 422, code = 'studio_presentation_room_rejected') => { throw new StudioStorageError(code, status); };
 const conflictCodes = new Map(['presentation_shared_dealer_conflict', 'presentation_shared_layer_conflict',
   'presentation_room_binding_conflict', 'presentation_game_lane_conflict', 'presentation_legacy_package_conflict',
-  'presentation_room_environment_conflict','standard_appearance_unavailable'].map(code => ['studio_' + code, code]));
+  'presentation_room_environment_conflict','standard_appearance_unavailable','standard_appearance_existing_games'].map(code => ['studio_' + code, code]));
 export const PRESENTATION_ROOM_MUTATION = Object.freeze({ kind: 'administration', value: Object.freeze({
   rooms: Object.freeze([Object.freeze({ schemaVersion: 2 })]),
 }) });
@@ -80,6 +80,15 @@ function assertStandardTarget(saved,captured) {
   const branding=resolveRoomBranding({lane:frozen?.lanes[0]?.id,...publicPackageBranding(saved.pack.branding)},null,lane.id);
   if(['dealer','table','background'].some(key=>(branding[key]??lane.layers[key].default)!==lane.layers[key].default)
     ||branding.color||saved.pack.branding?.tableColor)fail(409,'studio_standard_appearance_unavailable');
+}
+function assertStandardPublication(saved,captured,presentation) {
+  // Publication hashes the complete company presentation for every configured
+  // room. Adding even an unrelated lane would rotate those heads. This creation
+  // path must stop before any write; moving existing games is a separate action.
+  if(captured.standardAppearance&&Object.keys(saved.pack?.branding?.roomGameConfigVersions??{}).length
+    &&canonicalStudioJson(readPackagePresentation(saved.pack))!==canonicalStudioJson(presentation)) {
+    fail(409,'studio_standard_appearance_existing_games');
+  }
 }
 // A room's identity must not depend on a player's background preference or
 // another dealer's baked scene. This only constrains new room creation.
@@ -287,6 +296,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       const frozen = adminFrozen(saved);
       preservePublishedRoomEnvironment(saved, body.presentationLaneId, captured.presentation, frozen);
       ({ presentation: publicationPresentation, ...company } = withCompanyMaterial(saved, mergePresentation(saved.pack, captured.presentation, frozen), newRoom(body)));
+      assertStandardPublication(saved,captured,publicationPresentation);
     } else {
       if (!isPresentationRoom(existing) || intentHash(existing) !== intentHash(body) || existing.state !== 'live') fail(409);
       const saved = await repository.transaction(() => repository.withTransactionClient(client => snapshot(client, body.operatorId, snapshotValue)));
@@ -320,6 +330,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       const frozen = adminFrozen(saved);
       merged = withCompanyMaterial(saved, mergePresentation(saved.pack, selected.presentation, frozen),
         { id: 'room-preview', name: 'preview', state: 'live', presentationLaneId: id, game }).presentation;
+      assertStandardPublication(saved,selected,merged);
       const plan = lanePlan(merged.lanes.find(lane => lane.id === id), saved.administration, merged,game);
       try { assertPublishedRoomBindings({ administration: plan.administration, operatorId: saved.operator.id, currentPackage: saved.pack, presentation: merged }); }
       catch (error) { if (error?.statusCode === 409) fail(409, 'studio_presentation_room_binding_conflict'); throw error; }
@@ -396,6 +407,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       preservePublishedRoomEnvironment(saved, body.presentationLaneId, prepared.presentation, frozen);
       await assertCapturedPresentationMedia(repository, prepared.mediaPreconditions);
       const { presentation } = withCompanyMaterial(saved, mergePresentation(saved.pack, prepared.presentation, frozen), newRoom(body));
+      assertStandardPublication(saved,prepared,presentation);
       const plan = lanePlan(prepared.presentation.lanes[0], saved.administration, presentation,roomGame(body));
       assertPublishedRoomBindings({ administration: plan.administration, operatorId: saved.operator.id, currentPackage: saved.pack, presentation });
       const room = { schemaVersion: 2, id: roomId, name: body.name, operatorId: body.operatorId,

@@ -75,6 +75,7 @@ test('isolated SQL evidence binds the actual draft suite imports and immutable m
     'ops/neon-studio/020-extended-presentation.sql', 'packages/presentation/server/presentation-storage.mjs',
     'packages/presentation/contracts/media-timing.mjs',
     'packages/presentation/contracts/room-game-config.mjs',
+    'packages/presentation/contracts/standard-appearance.mjs',
     'ops/neon-studio/012-runtime-media-catalog.sql', 'test/fixtures/studio-runtime-sql-checks.mjs',
     'media/layout.json','media/blob-index.json','media/catalog/presentation.json','media/catalog/legacy.json',
     'packages/studio-access/studio-native-auth.mjs', 'packages/studio-access/studio-access-policy.mjs',
@@ -109,11 +110,13 @@ test('disposable runtime copy can load the native frozen-material and storage de
   const publication = await load('packages/presentation/server/presentation-package.mjs');
   const material = await load('packages/presentation/server/native-room-game-material.mjs');
   const budget = await load('packages/presentation/contracts/native-room-game-budget.mjs');
+  const standard = await load('packages/presentation/contracts/standard-appearance.mjs');
   const storage = await load('packages/studio-registry/server/storage-contract.mjs');
   const operators = await load('packages/operators/server/operator-store.mjs');
   assert.equal(publication.readPackagePresentation({branding:{}}),null);
   assert.throws(()=>material.resolveNativeRoomGameMaterial({}),{code:'studio_room_game_material_unavailable'});
   assert.equal(typeof budget.assertNativeRoomSequenceBudget,'function');
+  assert.throws(()=>standard.validateStandardAppearance({}),{code:'studio_invalid_standard_appearance'});
   assert.equal(typeof storage.validateStudioMedia,'function');
   assert.equal(typeof operators.createOperatorStore,'function');
 });

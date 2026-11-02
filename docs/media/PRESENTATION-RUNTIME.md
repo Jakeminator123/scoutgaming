@@ -127,6 +127,11 @@ om readiness saknas. Källans nuvarande rumshuvud måste fortfarande binda samma
 konfiguration. Källans sparade lane ska motsvara den frysta definitionen och dess
 effektiva dealer/bord/bakgrund ska vara förvalen. Pensionerade media, arkiv,
 versionskonflikt eller bolagsval som skulle ersätta standarden blockerar skapandet.
+Om bolaget redan har publicerade spelinställningar måste hela den sammanslagna
+presentationen vara oförändrad. Annars stoppas skapandet före skrivning, även
+om bara en annan lane läggs till: publiceringen hashar hela presentationen och
+skulle annars rotera befintliga rumshuvuden. Kontrollen görs både i preflight
+och under skrivlåset; ett byte av befintliga spel är ett separat uppdrag.
 Äldre källpaket med `rooms:null` får rumsauktoritet från dagens bolagspaket, som
 den ordinarie startvägen. Nya spel återanvänder fryst material; befintliga rum,
 historiska konfigurationer och aktiva pins skrivs inte om. Byte av alla konsumenter

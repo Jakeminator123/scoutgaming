@@ -69,6 +69,60 @@ async function quickFixture(t,{dealerId='dragan'}={}) {
 }
 const settings={language:'sv',limitPreset:'prive'};
 
+test('a standard on another lane cannot rotate an existing company game or its shared pin',async t=>{
+  const f=await quickFixture(t,{dealerId:'paow'}),otherLane='other-paow-lane';
+  const project=await f.raw.readDocument('project');
+  project.value.lanes.push({...structuredClone(project.value.lanes[0]),id:otherLane});
+  await f.raw.saveDocument('project',{value:project.value,expectedRevision:project.revision,actor:'fixture'});
+  const source=await f.post(await f.body('North source',{gameConfig:settings}));
+  assert.equal(source.status,200,JSON.stringify(source.json));
+  await f.store.createOperator({actor:'fixture',operatorId:'south',slug:'south',name:'South'});
+  const existing=await f.post({...await f.body('South existing',{gameConfig:settings}),
+    operatorId:'south',presentationLaneId:otherLane,expectedPackageRevision:null});
+  assert.equal(existing.status,200,JSON.stringify(existing.json));
+  const roomId=existing.json.room.id;
+  const head=(await f.pool.query('SELECT version FROM croupier_game.shared_table_config_heads WHERE room_id=$1',[roomId])).rows[0].version;
+  const pin=JSON.stringify({roomId,configVersion:head});
+  await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[roomId,pin]);
+  const preview=await f.request('standard-appearance?'+new URLSearchParams({operatorId:'north',roomId:source.json.room.id}));
+  assert.equal(preview.status,200,JSON.stringify(preview.json));
+  const selected=await f.request('standard-appearance',{reference:preview.json.reference,
+    expectedRevision:preview.json.expectedRevision,previewToken:preview.json.previewToken});
+  assert.equal(selected.status,200,JSON.stringify(selected.json));
+  const persisted=async()=>({
+    project:await f.raw.readDocument('project'),administration:await f.raw.readDocument('administration'),
+    packages:(await f.pool.query('SELECT operator_id,package_revision,branding,rooms FROM croupier_studio.operator_packages ORDER BY operator_id,package_revision')).rows,
+    heads:(await f.pool.query('SELECT room_id,version FROM croupier_game.shared_table_config_heads ORDER BY room_id')).rows,
+    configs:(await f.pool.query('SELECT room_id,version,body FROM croupier_game.shared_table_configs ORDER BY room_id,version')).rows,
+    pins:(await f.pool.query('SELECT room_id,body FROM croupier_game.shared_table_rooms ORDER BY room_id')).rows,
+  });
+  const before=await persisted();
+  const created=await f.post({...await f.body('South standard',{gameConfig:settings}),operatorId:'south',
+    expectedPackageRevision:(await f.store.getCurrentPackage('south')).revision});
+  assert.equal(created.status,409,JSON.stringify(created.json));
+  assert.deepEqual(await persisted(),before,'no new package, administration, head, config bytes or shared pin on rejection');
+  const preflight=await f.request('presentation-room?'+new URLSearchParams({operatorId:'south',presentationLaneId:f.lane}));
+  assert.equal(preflight.status,200,JSON.stringify(preflight.json));assert.equal(preflight.json.ready,false);
+  assert.equal(preflight.json.conflictCode,'standard_appearance_existing_games');
+  const plain=await f.post({...await f.body('South plain standard'),operatorId:'south',
+    expectedPackageRevision:(await f.store.getCurrentPackage('south')).revision});
+  assert.equal(plain.status,409,JSON.stringify(plain.json));
+  assert.deepEqual(await persisted(),before,'creation without gameConfig also preserves the existing game');
+
+  // An already matching company may still add a room. Keep every old head and
+  // config byte as well as both shared pins, including the source company's pin.
+  const sourceId=source.json.room.id,sourceHead=before.heads.find(row=>row.room_id===sourceId).version;
+  await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',
+    [sourceId,JSON.stringify({roomId:sourceId,configVersion:sourceHead})]);
+  const matchingBefore=await persisted();
+  const matching=await f.post(await f.body('North matching standard',{gameConfig:settings}));
+  assert.equal(matching.status,200,JSON.stringify(matching.json));
+  const matchingAfter=await persisted(),oldRooms=new Set(matchingBefore.heads.map(row=>row.room_id));
+  assert.deepEqual(matchingAfter.heads.filter(row=>oldRooms.has(row.room_id)),matchingBefore.heads);
+  assert.deepEqual(matchingAfter.configs.filter(row=>oldRooms.has(row.room_id)),matchingBefore.configs);
+  assert.deepEqual(matchingAfter.pins,matchingBefore.pins);
+});
+
 test('one revision-bound published standard creates new games without changing existing configurations',async t=>{
   const f=await quickFixture(t,{dealerId:'paow'});
   const original=await f.post(await f.body('Paow original',{gameConfig:settings}));

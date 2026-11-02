@@ -41,6 +41,8 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
    publicerade utseende och godkända klipp. Välj namn, bordsspråk och insatsprofil.
    Om standarden saknas eller inte längre kan användas måste den väljas om;
    ingen ny miljökopia skapas automatiskt.
+   Om skapandet skulle ändra bolagets befintliga spel stoppas det. Ett sådant
+   byte måste hanteras separat; spelens konfigurationer och låsta fönster bevaras.
 4. **Öppna i spelet**: spelbordet som spelaren ser det. **Öppna spelbordet**
    leder till spelbordets sida i Admin.
 

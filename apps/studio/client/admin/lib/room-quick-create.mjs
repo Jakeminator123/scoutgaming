@@ -124,6 +124,7 @@ export function stopView(code, {operatorId = '', dealerId = '', laneId = '', det
   }
   const retry = {action:'retry', label:'Försök igen'};
   switch (code) {
+    case 'standard_appearance_existing_games': return {text:'Standardutseendet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.'};
     case 'standard_required':
     case 'standard_appearance_unavailable': return {text:'Standardutseendet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardutseende'};
     case 'measure_failed': return {text:`${detail} kunde inte mätas.`, href:dealerHref(dealerId, 'klipp'), label:'Öppna Klippkartan'};

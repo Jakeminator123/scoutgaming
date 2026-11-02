@@ -12,6 +12,7 @@ const packageRevision = value => Number.isSafeInteger(value) && value > 0;
 const roomName = (value, maximum = 100) => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= maximum && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 const reasons = new Set(['studio_presentation_runtime_update_required', 'presentation_lane_incompatible', 'presentation_package_conflict', 'presentation_package_too_large', 'presentation_room_environment_required']);
 const conflictMessages = Object.freeze({
+  standard_appearance_existing_games:'Standardutseendet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.',
   standard_appearance_unavailable:'Standardutseendet saknas eller är ändrat. Välj ett aktuellt publicerat standardutseende under Bolag.',
   presentation_shared_dealer_conflict: 'En dealer har olika sparade definitioner i paketets presentationer, till exempel klipp eller automatik. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
   presentation_shared_layer_conflict: 'Ett bord eller en bakgrund skiljer sig från paketets frysta definition. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',

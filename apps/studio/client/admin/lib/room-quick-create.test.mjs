@@ -138,6 +138,18 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   assert.deepEqual(stopView('conflict'), {text:'Någon annan sparade just. Läs in igen.', action:'reload', label:'Läs in igen'});
 });
 
+test('a standard conflict with existing games stops before POST without suggesting a new default or retry',async()=>{
+  const w=workspace(),s=server(w,{'GET /api/admin/presentation-room':()=>({ok:true,operator,
+    presentationLaneId:choice.laneId,projectRevision:'p1',administrationRevision:'a1',packageRevision:1,
+    ready:false,reason:'presentation_package_conflict',conflictCode:'standard_appearance_existing_games',
+    capabilities,rooms:[],standardAppearance:standardReference})});
+  const stopped=await runQuickCreate(choice,{operator,fetchImpl:s.fetchImpl,newKey:keys()});
+  assert.equal(stopped.ok,false);assert.equal(stopped.step,'spelbord');
+  assert.match(stopped.text,/befintliga spel/);
+  assert.equal(stopped.href,undefined);assert.equal(stopped.action,undefined);
+  assert.equal(posts(s).length,0);assert.equal(puts(s),0);
+});
+
 test('efter ett stopp (material eller konflikt, även efter Läs in igen) används samma miljö: ingen ny kopia, ny nyckel', async () => {
   const w = workspace();
   w.catalog.administration.rooms.push({...w.catalog.administration.rooms[0], id:'s2', compositionId:'dragan-delad', operatorId:'south'});
