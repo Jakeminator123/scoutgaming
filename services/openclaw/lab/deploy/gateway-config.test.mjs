@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { gatewayConfig, dashboardOrigin, planGatewayConfig, applyModelDefaults } from './gateway-config.mjs';
 
 const example = {
@@ -8,6 +9,93 @@ const example = {
   OPENCLAW_MODEL_API_KEY: 'test-only-provider-secret',
   OPENCLAW_MODEL_ID: 'gpt-5.6-terra',
 };
+
+function withGeneratedSocialRole(env = example) {
+  const config = gatewayConfig(env);
+  const state = env.OPENCLAW_STATE_DIR || '/data/openclaw';
+  config.agents.entries['croupier-social'] = {
+    name: 'Astrid social lab chat',
+    workspace: path.join(state, 'workspaces', 'croupier-social'),
+    agentDir: path.join(state, 'agents', 'croupier-social', 'agent'),
+    model: { primary: 'lab-provider/previous-model', fallbacks: [] }, skills: [],
+    memory: { search: { enabled: false } }, heartbeat: { every: '0m' },
+    tools: { profile: 'minimal', deny: ['*'], elevated: { enabled: false } },
+  };
+  return config;
+}
+
+test('retirement removes only the exact old generated social role and is idempotent', () => {
+  for (const thinkingDefault of [undefined, 'low']) {
+    const config = withGeneratedSocialRole();
+    if (thinkingDefault) config.agents.entries['croupier-social'].thinkingDefault = thinkingDefault;
+    config.agents.entries['custom-assistant'] = { name: 'Human role', model: 'other/model' };
+    config.agents.entries['croupier-operator'].tools = { allow: ['session_status'] };
+    config.bindings = [{ agentId: 'croupier-chat', match: { channel: 'slack' } }];
+    const before = structuredClone(config);
+    const expected = structuredClone(config);
+    delete expected.agents.entries['croupier-social'];
+    const result = planGatewayConfig(config, { ...example, OPENCLAW_MODEL_ID: 'changed-environment' });
+    assert.deepEqual(result, { action: 'retire-social', config: expected });
+    assert.deepEqual(config, before);
+    assert.deepEqual(planGatewayConfig(result.config, example), { action: 'reuse', config: expected });
+  }
+});
+
+test('absent social role leaves unrelated custom roles and bindings untouched', () => {
+  const config = gatewayConfig(example);
+  config.agents.entries['human-social'] = { name: 'Custom social assistant', model: 'other/model' };
+  config.bindings = [{ agentId: 'human-social', match: { channel: 'slack' } }];
+  assert.deepEqual(planGatewayConfig(config, example), { action: 'reuse', config });
+});
+
+test('customized social roles are conflicts and the input stays unchanged', () => {
+  for (const edit of [
+    social => { social.name = 'Human social role'; },
+    social => { social.workspace = path.join(social.workspace, 'custom'); },
+    social => { social.agentDir = path.dirname(social.agentDir); },
+    social => { social.model.primary = ''; },
+    social => { social.model = 'other/model'; },
+    social => { social.model.fallbacks = ['other/model']; },
+    social => { social.model.custom = true; },
+    social => { social.skills = ['human-skill']; },
+    social => { social.memory.search.enabled = true; },
+    social => { social.heartbeat.every = '10m'; },
+    social => { social.tools.profile = 'full'; },
+    social => { social.tools.deny = ['*', 'extra']; },
+    social => { social.tools.elevated.enabled = true; },
+    social => { social.thinkingDefault = 'high'; },
+    social => { social.identity = { name: 'Human persona' }; },
+    social => { delete social.skills; },
+  ]) {
+    const config = withGeneratedSocialRole();
+    edit(config.agents.entries['croupier-social']);
+    const before = structuredClone(config);
+    assert.throws(() => planGatewayConfig(config, example), /social retirement conflict/);
+    assert.deepEqual(config, before);
+  }
+  const config = withGeneratedSocialRole();
+  config.agents.entries['croupier-social'] = null;
+  assert.throws(() => planGatewayConfig(config, example), /social retirement conflict/);
+});
+
+test('social routing, unknown references and shared state preserve the whole configuration', () => {
+  for (const edit of [
+    config => { config.bindings = [{ agentId: 'croupier-social', match: { channel: 'slack' } }]; },
+    config => { config.agents.defaults.systemAgent.agentId = 'croupier-social'; },
+    config => { config.talk.agentId = 'croupier-social'; },
+    config => { config.agents.entries['croupier-chat'].subagents = { allowAgents: ['croupier-social'] }; },
+    config => { config.customRouting = { targets: ['agent:croupier-social:main'] }; },
+    config => { config.customRouting = { 'croupier-social': { enabled: true } }; },
+    config => { config.agents.entries['custom'] = { workspace: path.dirname(config.agents.entries['croupier-social'].workspace) }; },
+    config => { config.agents.entries['custom'] = { agentDir: path.join(config.agents.entries['croupier-social'].agentDir, 'nested') }; },
+  ]) {
+    const config = withGeneratedSocialRole();
+    edit(config);
+    const before = structuredClone(config);
+    assert.throws(() => planGatewayConfig(config, example), /social retirement conflict.*routing references or shared state/);
+    assert.deepEqual(config, before);
+  }
+});
 
 test('canonical Gateway auth has precedence, legacy compatibility and explicit disablement', () => {
   const legacy = { OPENCLAWAPI_KEY: example.OPENCLAW_API_KEY, OPENCLAW_MODEL_API_KEY: example.OPENCLAW_MODEL_API_KEY, OPENCLAW_MODEL_ID: example.OPENCLAW_MODEL_ID };

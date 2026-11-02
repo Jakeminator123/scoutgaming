@@ -128,8 +128,10 @@ export async function prepareGatewayConfig(env, {
     onPhase('config-validate');
     await validateConfig(candidate, gatewayEnv);
     onPhase('config-write');
-    if (['seed', 'migrate-legacy', 'reconcile-speech'].includes(plan.action)) {
-      const agents = plan.action === 'reconcile-speech' ? [plan.config.agents.entries['croupier-speech']]
+    const needsSpeechDirectory = plan.action === 'reconcile-speech'
+      || (plan.action === 'retire-social' && existing.agents.entries['croupier-speech'] === undefined);
+    if (['seed', 'migrate-legacy'].includes(plan.action) || needsSpeechDirectory) {
+      const agents = needsSpeechDirectory ? [plan.config.agents.entries['croupier-speech']]
         : Object.values(plan.config.agents.entries);
       for (const agent of agents) {
         await mkdir(agent.workspace, { recursive: true, mode: 0o700 });
@@ -143,14 +145,18 @@ export async function prepareGatewayConfig(env, {
       if (await readExistingConfig(configPath) !== original) {
         throw new Error('OpenClaw configuration changed during startup; refusing to overwrite it. Restart after the other writer finishes.');
       }
-      if (['migrate-legacy', 'reconcile-ownership', 'reconcile-speech', 'reconcile-models'].includes(plan.action)) {
+      if (['migrate-legacy', 'reconcile-ownership', 'reconcile-speech', 'reconcile-models', 'retire-social'].includes(plan.action)) {
         const suffix = { 'migrate-legacy': 'pre-dashboard-migration', 'reconcile-ownership': 'pre-ownership-migration',
           'reconcile-speech': 'pre-speech-migration',
-          'reconcile-models': 'pre-model-migration' }[plan.action];
+          'reconcile-models': 'pre-model-migration', 'retire-social': 'pre-social-retirement' }[plan.action];
         backupPath = `${configPath}.${suffix}.bak`;
         try { backupPath = await preserveConfigBackup(backupPath, original); } catch {
           throw new Error('Could not safely preserve the Gateway configuration backup. No configuration was replaced.');
         }
+      }
+      onPhase('config-replace');
+      if (await readExistingConfig(configPath) !== original) {
+        throw new Error('OpenClaw configuration changed during startup; refusing to overwrite it. Restart after the other writer finishes.');
       }
       await rename(candidate, configPath);
     }
@@ -172,6 +178,9 @@ export async function startGateway({ onPhase = () => {} } = {}) {
   const { gatewayEnv, action, bundle, config } = await prepareGatewayRuntime(process.env, { onPhase });
   if (action === 'migrate-legacy') {
     console.info('Migrated the exact legacy lab configuration; a private backup was retained and agent state was preserved.');
+  }
+  if (action === 'retire-social') {
+    console.info('Retired the exact generated social role; a private configuration backup was retained and workspace/session files were preserved.');
   }
   console.info(`Croupier runtime bundle: ${JSON.stringify(bundle)}`);
   // Private helper: existing credential, no native tools or public ingress.

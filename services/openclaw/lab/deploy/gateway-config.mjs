@@ -106,6 +106,45 @@ function baseConfig(env) {
 }
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const pathsOverlap = (left, right) => {
+  const relative = path.relative(path.resolve(left), path.resolve(right));
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+};
+
+// The former app generator created this role without routing bindings. Retire
+// only its exact shape; customized roles and references need an explicit decision.
+function retireGeneratedSocialRole(config, env) {
+  const id = 'croupier-social';
+  const social = config.agents?.entries?.[id];
+  if (social === undefined) return config;
+  const state = env.OPENCLAW_STATE_DIR || '/data/openclaw';
+  const expected = {
+    name: 'Astrid social lab chat',
+    workspace: path.join(state, 'workspaces', id),
+    agentDir: path.join(state, 'agents', id, 'agent'),
+    model: { primary: social?.model?.primary, fallbacks: [] }, skills: [],
+    memory: { search: { enabled: false } }, heartbeat: { every: '0m' },
+    tools: { profile: 'minimal', deny: ['*'], elevated: { enabled: false } },
+  };
+  // The old model-default pass added only this optional native setting.
+  if (Object.hasOwn(social ?? {}, 'thinkingDefault')) expected.thinkingDefault = 'low';
+  if (!path.isAbsolute(state) || typeof expected.model.primary !== 'string' || !expected.model.primary.trim()
+    || !isDeepStrictEqual(social, expected)) {
+    throw new Error('Croupier social retirement conflict: preserve the customized role and resolve it explicitly.');
+  }
+  const next = structuredClone(config);
+  delete next.agents.entries[id];
+  const referencesSocial = value => typeof value === 'string' ? value.includes(id)
+    : value !== null && typeof value === 'object'
+      && Object.entries(value).some(([key, child]) => key.includes(id) || referencesSocial(child));
+  const socialPaths = [social.workspace, social.agentDir];
+  if (referencesSocial(next) || Object.values(next.agents.entries).some(agent =>
+    [agent?.workspace, agent?.agentDir].some(other => typeof other === 'string' && path.isAbsolute(other)
+      && socialPaths.some(value => pathsOverlap(value, other) || pathsOverlap(other, value))))) {
+    throw new Error('Croupier social retirement conflict: preserve the role and resolve its routing references or shared state explicitly.');
+  }
+  return next;
+}
 
 // Authentication and browser ingress are deployment policy. Everything else in
 // the native config (including human-edited agents/tools/models) stays editable.
@@ -207,16 +246,12 @@ export function applySpeechRole(config, env) {
     || !Array.isArray(speech.skills) || speech.skills.length !== 0) {
     throw new Error('Croupier speech role conflict: preserve the existing file and resolve its model, tools, memory, skills or heartbeat explicitly.');
   }
-  const overlaps = (left, right) => {
-    const relative = path.relative(path.resolve(left), path.resolve(right));
-    return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
-  };
   const paths = [speech.workspace, speech.agentDir];
   if (paths.some(value => typeof value !== 'string' || !path.isAbsolute(value))
-    || overlaps(paths[0], paths[1]) || overlaps(paths[1], paths[0])
+    || pathsOverlap(paths[0], paths[1]) || pathsOverlap(paths[1], paths[0])
     || Object.entries(entries).some(([id, entry]) => id !== 'croupier-speech'
       && [entry?.workspace, entry?.agentDir].some(other => typeof other === 'string' && path.isAbsolute(other)
-        && paths.some(value => overlaps(value, other) || overlaps(other, value))))) {
+        && paths.some(value => pathsOverlap(value, other) || pathsOverlap(other, value))))) {
     throw new Error('Croupier speech role conflict: speech workspace and agent state must be isolated.');
   }
   // Add selectable candidates only to the existing official OpenAI provider.
@@ -307,11 +342,13 @@ export function planGatewayConfig(existing, env) {
       }),
     };
   }
-  const ingress = applyDashboardPolicy(existing, env);
+  const retired = retireGeneratedSocialRole(existing, env);
+  const ingress = applyDashboardPolicy(retired, env);
   const ownership = applyOwnershipDefaults(ingress);
   const speech = applySpeechRole(ownership, env);
   const config = applyModelDefaults(speech);
   const action = isDeepStrictEqual(config, existing) ? 'reuse'
+    : retired !== existing ? 'retire-social'
     : !isDeepStrictEqual(speech, ownership) ? 'reconcile-speech'
     : !isDeepStrictEqual(config, speech) ? 'reconcile-models'
     : isDeepStrictEqual(ingress, existing) ? 'reconcile-ownership' : 'reconcile-ingress';
