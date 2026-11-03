@@ -303,7 +303,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     environments_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(environments_module)
     # Branches and owners from the local origin copy; environment links from the saved report.
-    data["environments"] = environments_module.build_environments(root, data["kretslopp"])
+    data["environments"] = environments_module.build_environments(root, data["kretslopp"], kretslopp_module.read_json)
     if data["environments"]["graph"]:
         data["graphs"].append(data["environments"]["graph"])
     table_errors, table_warnings = list(errors), list(warnings)

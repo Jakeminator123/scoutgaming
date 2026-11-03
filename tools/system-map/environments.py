@@ -25,17 +25,17 @@ SAFE = re.compile(r"^[\w./@+-]{1,200}$")
 ENVIRONMENT_ID = re.compile(r"^[A-Za-z0-9][\w-]{0,63}$")
 
 
-def _read_json(path: Path):
+def _fallback_read_json(path: Path, limit: int = 1024 * 1024):
     try:
-        if not path.is_file() or path.is_symlink() or path.stat().st_size > 1024 * 1024:
-            return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
+            return None, "missing"
+        return json.loads(path.read_text(encoding="utf-8")), "read"
     except (OSError, ValueError, UnicodeDecodeError):
-        return None
+        return None, "invalid"
 
 
-def read_people(root: Path) -> list[dict]:
-    data = _read_json(root / PEOPLE)
+def read_people(root: Path, read_json=_fallback_read_json) -> list[dict]:
+    data, _ = read_json(root / PEOPLE)
     people = []
     if isinstance(data, dict):
         for key, person in data.items():
@@ -104,9 +104,10 @@ def _environment_rows(data) -> list[dict] | None:
     return rows
 
 
-def build_environments(root: Path, kretslopp: dict) -> dict:
-    people = read_people(root)
-    policy = _read_json(root / POLICY)
+def build_environments(root: Path, kretslopp: dict, read_json=_fallback_read_json) -> dict:
+    """read_json is the circulation module's guarded reader (kretslopp.read_json), so both modules read JSON the same way."""
+    people = read_people(root, read_json)
+    policy, _ = read_json(root / POLICY)
     branches = read_branches(root)
     for branch in branches:
         branch["owner"], branch["basis"] = owner_of(branch["name"], people, policy)

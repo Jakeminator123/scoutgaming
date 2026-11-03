@@ -74,7 +74,7 @@ Repots arbetsregler och undantag har en gemensam ingång här. Filerna ligger i 
 | Brancher och leveransägarskap | [repository-policy.json](../tools/repository-policy.json) | Push- och mergeverktygen läser den betrodda policyn; den styr branchskydd och ägargränser. |
 | Avgränsad lokal retention | [retention-policy.json](../tools/retention-policy.json) | Uttryckligen valda `history`/`observations` (`--data-dir`, verkställs med `--apply`). Lokala agentmappar och när de tas bort står i [START-HERE](../START-HERE.md#lokala-mappar); policyn raderar inte `.cache`, handoffs, worktrees eller produktens papperskorgar. |
 | Kretsloppets kontroller | [kretslopp-policy.json](../tools/kretslopp-policy.json) | [check-all.mjs](../tools/check-all.mjs) kör varje listad kontroll och skriver rapporten; Atlas läser samma lista. Ett verktyg märkt `optional` hoppas över när filen saknas. |
-| Avsiktliga datalås i prov | [test-locks-exceptions.json](../tools/test-locks-exceptions.json) | [check-test-locks.mjs](../tools/check-test-locks.mjs): exakt provfil, kategorier och motivering. Posten tas bort när fyndet försvinner; verktyget nekar en post utan fynd. |
+| Avsiktliga datalås i prov | [test-locks-exceptions.json](../tools/test-locks-exceptions.json) | [check-test-locks.mjs](../tools/check-test-locks.mjs): exakt provfil, kategorier och motivering. Posten tas bort när fyndet försvinner; en post utan fynd blir varningen `registry` i rapporten. |
 
 ### Kretslopp
 

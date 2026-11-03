@@ -57,7 +57,8 @@ function parseLines(check, stdout, stderr) {
 export function normalizeFindings(check, { status, stdout, stderr }) {
   const parsed = (() => { try { return JSON.parse(stdout); } catch { return null; } })();
   const format = check.format === 'auto' ? (Array.isArray(parsed?.warnings) ? 'json-warnings' : Array.isArray(parsed?.errors) ? 'json-errors' : 'lines') : check.format;
-  if (format.startsWith('json') && parsed === null && status === 1) {
+  // A tool registered as JSON that printed no JSON did not report: crashed on exit 1, broken output on exit 0.
+  if (format.startsWith('json') && (parsed === null || typeof parsed !== 'object')) {
     return { warnings: [], errors: [], data: null, crashed: true };
   }
   let warnings = [];
@@ -71,11 +72,11 @@ export function normalizeFindings(check, { status, stdout, stderr }) {
   } else if (format === 'json-errors' && Array.isArray(parsed?.errors)) {
     warnings = parsed.errors.map(error => ({ file: error.file ?? null, line: Number.isInteger(error.line) ? error.line : null, category: error.category ?? check.id,
       detail: error.detail ?? ([error.reason, error.target].filter(Boolean).join(': ') || JSON.stringify(error)) }));
-  } else if (status !== 0 || format === 'lines') {
+  } else if (format === 'lines') {
     warnings = status === 0 ? [] : parseLines(check, stdout, stderr);
   }
-  if (status === 1 && !warnings.length && !errors.length) warnings = parseLines(check, stdout, stderr);
-  if (!warnings.length && !errors.length && status === 1) warnings = [{ file: null, line: null, category: check.id, detail: 'Verktyget gav exitkod 1 utan läsbara fynd.' }];
+  // JSON output is complete in itself: exit 1 with empty lists (a --strict run, a registry error) adds no text findings.
+  if (!warnings.length && !errors.length && status === 1 && format === 'lines') warnings = [{ file: null, line: null, category: check.id, detail: 'Verktyget gav exitkod 1 utan läsbara fynd.' }];
   const crashed = status === 1 && format === 'lines' && looksLikeCrash(stdout, stderr);
   return { warnings, errors, data: data && Object.keys(data).length ? data : null, crashed };
 }
@@ -99,14 +100,15 @@ export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = 
   const { warnings, errors, data, crashed } = normalizeFindings(check, { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' });
   if (crashed) {
     return { ...base, status: 'failed', exitCode: result.status, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
-      note: 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
+      note: result.status === 0 ? 'Kontrollen kunde inte läsas: verktyget gav ingen läsbar JSON.' : 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
   }
+  // A registry error (a stale exception entry, an invalid list) is a finding about the
+  // register, visible under its own category; the check itself ran and stays a warning.
+  const all = [...warnings, ...errors.map(error => ({ file: null, line: null, category: 'registry', detail: error }))];
   const counts = {};
-  for (const warning of warnings) counts[warning.category] = (counts[warning.category] ?? 0) + 1;
-  // Registry or input errors fail the check even when it also produced warnings:
-  // a broken register means the comparison is not trustworthy.
-  return { ...base, status: errors.length ? 'failed' : warnings.length ? 'warnings' : 'ok', exitCode: result.status, durationMs, warnings, errors, counts, data,
-    note: errors.length ? 'Registret eller indata behöver rättas; se errors.' : '' };
+  for (const warning of all) counts[warning.category] = (counts[warning.category] ?? 0) + 1;
+  return { ...base, status: all.length ? 'warnings' : 'ok', exitCode: result.status, durationMs, warnings: all, errors, counts, data,
+    note: errors.length ? 'Registret behöver rättas; se kategorin registry.' : '' };
 }
 
 function gitValue(root, args) {

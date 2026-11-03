@@ -17,13 +17,22 @@ LIMITS = ("Kontrollerna jämför repot med dess register och ger varningar, inga
           "från tools/check-all.mjs i arbetskopians .cache, inte en körning vid genereringen och inget produktbevis.")
 
 
-def _read_json(path: Path, limit: int):
+def read_json(path: Path, limit: int = 1024 * 1024):
+    """(value, state): state is read, missing or invalid. Symlinks and oversized files are invalid, never followed."""
     try:
         if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
             return None, "missing" if not path.exists() else "invalid"
         return json.loads(path.read_text(encoding="utf-8")), "read"
     except (OSError, ValueError, UnicodeDecodeError):
         return None, "invalid"
+
+
+def _report_path(policy) -> str:
+    """The policy's reportDirectory (under .cache) decides where check-all wrote; Atlas reads the same place."""
+    directory = policy.get("reportDirectory") if isinstance(policy, dict) else None
+    if not isinstance(directory, str) or not directory.startswith(".cache/") or ".." in directory or "\\" in directory:
+        directory = ".cache/check-all"
+    return directory.rstrip("/") + "/report.json"
 
 
 def _policy_checks(policy) -> list[dict] | None:
@@ -55,13 +64,14 @@ def _report_results(report) -> dict[str, dict] | None:
 
 def build_kretslopp(root: Path, allowed: set[str], revision: str | None = None) -> dict:
     """Summarize policy and the last report without exposing file contents or paths outside the inventory."""
-    policy, policy_state = _read_json(root / POLICY, 1024 * 1024)
+    policy, policy_state = read_json(root / POLICY)
     checks = _policy_checks(policy) if policy_state == "read" else None
+    report_path = _report_path(policy) if checks is not None else REPORT
     result = {"policy": POLICY, "policyState": "read" if checks is not None else policy_state if policy_state != "read" else "invalid",
-              "reportPath": REPORT, "reportState": "missing", "run": None, "checks": [], "checkData": {}, "graph": None, "statusNames": STATUSES, "limits": LIMITS}
+              "reportPath": report_path, "reportState": "missing", "run": None, "checks": [], "checkData": {}, "graph": None, "statusNames": STATUSES, "limits": LIMITS}
     if checks is None:
         return result
-    report, report_state = _read_json(root / REPORT, MAX_REPORT_BYTES)
+    report, report_state = read_json(root / report_path, MAX_REPORT_BYTES)
     results = _report_results(report) if report_state == "read" else None
     result["reportState"] = "read" if results is not None else "invalid" if report_state != "missing" else "missing"
     if results is not None:

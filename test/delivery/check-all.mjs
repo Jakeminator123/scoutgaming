@@ -61,6 +61,10 @@ test('every tool output shape becomes the same warning records', () => {
   assert.equal(normalizeFindings(warnings, { status: 0, stdout: JSON.stringify({ warnings: [] }), stderr: '' }).data, null);
   // A JSON tool that exits 1 without JSON crashed; a lines tool that prints a stack trace did too.
   assert.equal(normalizeFindings(warnings, { status: 1, stdout: '', stderr: 'TypeError: boom\n    at main (file:///tools/x.mjs:3:5)\n' }).crashed, true);
+  // JSON is complete in itself: a --strict exit 1 with empty lists adds no text findings, and exit 0 without JSON is unreadable.
+  assert.deepEqual(normalizeFindings(warnings, { status: 1, stdout: JSON.stringify({ warnings: [], errors: [] }, null, 2), stderr: '' }), { warnings: [], errors: [], data: null, crashed: false });
+  assert.equal(normalizeFindings(warnings, { status: 0, stdout: 'plain text\n', stderr: '' }).crashed, true);
+  assert.equal(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 0, stdout: 'plain text\n', stderr: '' }).crashed, false, 'auto format with exit 0 is a tool without findings');
   assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'Environment check requires the locked Studio dependencies: npm --prefix apps/studio ci\n' }).crashed, true);
   assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'studio: NEW_KEY is read in apps/studio/x.mjs but missing from registry\n' }).crashed, false);
   assert.equal(looksLikeCrash('', 'Orphan JavaScript/TypeScript tests:\ntest/new.mjs\n'), false);
@@ -110,12 +114,18 @@ test('runCheck runs real tools in a fixture root and classifies ok, warnings, sk
   assert.match(throws.note, /avbröts med ett fel/);
   write('tools/ok.mjs', "console.log('{');\nprocess.exitCode = 1;\n");
   assert.equal(runCheck(policy.checks[0], { root }).status, 'failed', 'unparseable output from a JSON tool on exit 1 is a failed run, not a finding');
-  // Registry errors fail the check even beside warnings, and structured data travels with the check.
+  write('tools/ok.mjs', "console.log('not json');\n");
+  const unreadable = runCheck(policy.checks[0], { root });
+  assert.equal(unreadable.status, 'failed');
+  assert.match(unreadable.note, /ingen läsbar JSON/);
+  // A registry error (a stale exception entry) is a finding about the register: the check ran, the job stays green.
   write('tools/warn.mjs', "console.log(JSON.stringify({ warnings: [{ file: 'docs/a.md', line: 2, category: 'document', detail: 'x' }], errors: ['tools/x.json: stale entry'] }));\nprocess.exitCode = 1;\n");
   const stale = runCheck(policy.checks[1], { root });
-  assert.equal(stale.status, 'failed');
-  assert.equal(stale.warnings.length, 1);
+  assert.equal(stale.status, 'warnings');
+  assert.deepEqual(stale.counts, { document: 1, registry: 1 });
+  assert.deepEqual(stale.warnings[1], { file: null, line: null, category: 'registry', detail: 'tools/x.json: stale entry' });
   assert.deepEqual(stale.errors, ['tools/x.json: stale entry']);
+  assert.match(stale.note, /Registret behöver rättas/);
   const data = runCheck({ id: 'environments', label: 'Miljöer', category: 'miljö', tool: 'tools/data.mjs', args: [], format: 'auto', optional: true, registers: [] }, { root });
   assert.equal(data.status, 'warnings');
   assert.equal(data.category, 'miljö');

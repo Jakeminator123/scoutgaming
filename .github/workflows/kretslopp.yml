@@ -36,6 +36,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/studio/package-lock.json
       # The environment check parses executable reads with Next's locked Babel parser.
       - name: Install the locked environment-check parser
         run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
@@ -67,15 +69,16 @@ jobs:
           set -eu
           summary=$(cat .cache/check-all/summary.txt 2>/dev/null || echo "Kretslopp: rapporten kunde inte skrivas; se körningen.")
           body="<!-- kretslopp --> $summary Rapport och Atlas finns som artifact: $RUN_URL. Varningar blockerar inget."
-          # One comment per PR, edited in place; the marker finds the previous one.
-          existing=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate --jq '[.[] | select(.body | startswith("<!-- kretslopp -->"))] | .[0].id // empty')
+          # One comment per PR, edited in place; the marker finds the previous one (first match only, even across pages).
+          existing=$(gh api "repos/$GH_REPO/issues/$PR/comments?per_page=100" --paginate --jq '.[] | select(.body | startswith("<!-- kretslopp -->")) | .id' | head -n 1)
           if [ -n "$existing" ]; then
             gh api --method PATCH "repos/$GH_REPO/issues/comments/$existing" -f body="$body" > /dev/null
           else
             gh pr comment "$PR" --body "$body"
           fi
+      # Only the nightly (or a manual run) rewrites the standing issue; merges to main keep the artifact.
       - name: Update the standing issue "Kretsloppsrapport" when it exists
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

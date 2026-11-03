@@ -105,7 +105,8 @@ export function proseOf(source) {
     }
     return fence || /^(?: {4}|\t)/.test(line) ? blank(line) : line;
   }).join('\n');
-  return text.replace(/(`+)[\s\S]*?\1/g, blank).replace(/\]\([^)\n]*\)/g, blank).replace(/^ {0,3}\[[^\]\n]+\]:[^\n]*$/gm, blank)
+  // Inline code closes on the same line; a stray backtick must not swallow the paragraphs after it.
+  return text.replace(/(`+)[^`\n]*?\1/g, blank).replace(/\]\([^)\n]*\)/g, blank).replace(/^ {0,3}\[[^\]\n]+\]:[^\n]*$/gm, blank)
     .replace(/https?:\/\/[^\s)>]+/g, blank);
 }
 
@@ -145,12 +146,12 @@ const TECHNICAL_TEXT = /\/[a-z_]|\[\]|[{}=<>]|\b\w+_\w+\b/;
 
 export function findOldWords(text, glossary, { file, kind, lineOffset = 0, includeAmbiguous = false }) {
   const found = [];
-  const lines = text.split('\n');
+  // Code tokens inside UI text are masked once per line, before any word is tried.
+  const lines = text.split('\n').map(line => kind === 'ui' ? line.replace(CODE_TOKEN, match => ' '.repeat(match.length)) : line);
   for (const entry of glossary.words) {
     if (entry.ambiguous && !includeAmbiguous) continue;
     const pattern = entry.pattern ?? wordPattern(entry.word);
-    lines.forEach((line, index) => {
-      const candidate = kind === 'ui' ? line.replace(CODE_TOKEN, match => ' '.repeat(match.length)) : line;
+    lines.forEach((candidate, index) => {
       for (const match of candidate.matchAll(pattern)) {
         found.push({ file, line: lineOffset + index + 1, kind, word: entry.word, matched: match[1], replacement: entry.replacement, concept: entry.concept, note: entry.note });
       }

@@ -58,11 +58,11 @@ test('whole words with Swedish and English inflections match; code names, paths 
 });
 
 test('prose excludes code fences, inline code, link destinations, comments and URLs but keeps line numbers', () => {
-  const source = 'Ett rum.\n```js\nconst rum = 1;\n```\n`rum` är kod.\n[spelbordet](docs/rum.md) och https://example.test/rum\n<!-- rum -->\n    rum i indenterad kod\nSista rum';
+  const source = 'Ett rum.\n```js\nconst rum = 1;\n```\n`rum` är kod.\n[spelbordet](docs/rum.md) och https://example.test/rum\n<!-- rum -->\n    rum i indenterad kod\nSista rum\nEn ensam ` här\nrum efter den';
   const prose = proseOf(source);
   assert.equal(prose.split('\n').length, source.split('\n').length);
   const found = findOldWords(prose, parseGlossary(glossary), { file: 'docs/a.md', kind: 'document' });
-  assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'rum'], [9, 'rum']]);
+  assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'rum'], [9, 'rum'], [11, 'rum']], 'a stray backtick never blanks the following lines');
 });
 
 test('visible UI text is strings and JSX text, not identifiers, paths or technical listings', () => {

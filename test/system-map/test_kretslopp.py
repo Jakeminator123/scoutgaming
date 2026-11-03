@@ -93,6 +93,23 @@ class KretsloppTests(Fixture):
         result = subprocess.run(["node", str(helper), str(self.root / ".cache/system-map/index.html"), "--smoke"], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_atlas_reads_the_report_where_the_policy_says_check_all_writes_it(self):
+        policy = {**POLICY, "reportDirectory": ".cache/kretslopp"}
+        self.add({"tools/kretslopp-policy.json": json.dumps(policy), "tools/check-documentation.mjs": "export {};\n",
+                  "docs/README.md": "# Dokument\n", "docs/TERMINOLOGI.md": "# Ordlista\n"})
+        report = {"schemaVersion": 1, "generatedAt": "2026-11-04T01:00:00Z", "revision": self.command("rev-parse", "HEAD"), "totals": {"checks": 1, "warnings": 0, "failed": 0, "skipped": 0},
+                  "checks": [{"id": "documentation", "status": "ok", "warnings": [], "counts": {}}]}
+        (self.root / ".cache/kretslopp").mkdir(parents=True)
+        (self.root / ".cache/kretslopp/report.json").write_text(json.dumps(report), encoding="utf-8")
+        data, summary, graph = self.kretslopp()
+        self.assertEqual(summary["reportPath"], ".cache/kretslopp/report.json")
+        self.assertEqual(summary["reportState"], "read")
+        self.assertEqual(summary["run"]["stale"], False)
+        self.assertEqual(next(c for c in summary["checks"] if c["id"] == "documentation")["status"], "ok")
+        # A directory outside .cache is never read; the default applies.
+        (self.root / "tools/kretslopp-policy.json").write_text(json.dumps({**POLICY, "reportDirectory": "docs/out"}), encoding="utf-8")
+        self.assertEqual(self.kretslopp()[1]["reportPath"], ".cache/check-all/report.json")
+
     def test_invalid_report_or_policy_never_breaks_the_map(self):
         self.with_policy()
         (self.root / ".cache/check-all").mkdir(parents=True)
