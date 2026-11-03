@@ -3,6 +3,8 @@ const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,
 const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
   && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 export const CHAT_REACTION_QUERY = '?chat-reactions=1';
+// Old motors ignore this media-type parameter while accepting the same JSON body.
+export const CHAT_REACTION_ACCEPT = 'application/x-ndjson; chat-reactions=1';
 export const chatReactionRound = snapshot => snapshot?.roundId ?? 'window:' + snapshot?.windowId;
 export function validChatReaction(value) {
   const context = value?.presentationContext;
