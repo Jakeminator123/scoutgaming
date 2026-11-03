@@ -358,7 +358,7 @@ test('Chrome shared-table focus: choosing another own seat and a round that empt
   }
 });
 
-test('Chrome betting boxes: selection never bets or moves the view; the dock bets on every available box and respects a competing owner', { skip, timeout: 120000 }, async t => {
+test('Chrome betting boxes: selection shows the box without betting; the dock bets on every available box and respects a competing owner', { skip, timeout: 120000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
@@ -370,13 +370,17 @@ test('Chrome betting boxes: selection never bets or moves the view; the dock bet
       sent: window.fixture.sent.length, focus: window.fixture.app.controller.state.focusSeat,
       selected: window.fixture.app.controller.state.betSeat,
       own: window.fixture.app.controller.state.snapshot.me.seats,
+      bets: window.fixture.app.controller.state.snapshot.bets,
+      balance: window.fixture.app.controller.state.snapshot.me.available,
       visible: [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat)),
     }));
-    const initial = await state();
     for (const seat of [3, 0, 1, 2, 4, 5, 6]) {
       const before = await state();
       await picker.selectOption(String(seat));
-      assert.deepEqual(await state(), { ...before, selected: seat }, `${viewport.width}: selection changes no ownership, bet or view`);
+      const selected = await state();
+      assert.deepEqual(selected, { ...before, selected: seat, focus: seat, visible: selected.visible }, `${viewport.width}: selection changes only the target and view`);
+      assert.ok(selected.visible.includes(seat), `${viewport.width}: chosen box ${seat + 1} is on screen`);
+      assert.equal(await page.getByRole('button', { name: new RegExp(`^Välj satsningsruta ${seat + 1}(,|$)`) }).isVisible(), true, `${viewport.width}: chosen circle ${seat + 1} is visible`);
       assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: free or owned box ${seat + 1} dock`);
       await page.getByRole('button', { name: `Satsningsruta ${seat + 1}, huvudinsats, 0 USD`, exact: true }).click();
       assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat, field: 'main', chip: 5 });
@@ -384,10 +388,18 @@ test('Chrome betting boxes: selection never bets or moves the view; the dock bet
       if (!own.includes(seat)) own.push(seat); own.sort((a, b) => a - b); bets[seat] = { main: 5 };
       await show(tableSnapshot({ version: ++version, own, bets }));
       const after = await state();
-      assert.deepEqual(after.visible, initial.visible); assert.equal(after.focus, initial.focus);
+      assert.deepEqual(after.visible, selected.visible); assert.equal(after.focus, seat);
       assert.equal(after.selected, seat, 'the dock stays on the chosen box after authoritative ownership');
     }
     assert.deepEqual((await state()).own, [0, 1, 2, 3, 4, 5, 6], 'one player can bet all seven boxes');
+    if (viewport.width < 860) {
+      await page.getByLabel('Fler bordskontroller', { exact: true }).click();
+      await page.getByLabel('Bordsvy, visa satsningsrutor', { exact: true }).selectOption('0');
+      assert.deepEqual((await state()).visible, [0, 1, 2], 'manual browsing remains available');
+      assert.equal((await state()).selected, 6, 'manual browsing keeps the betting target');
+      await picker.selectOption('6');
+      assert.ok((await state()).visible.includes(6), 'reselecting the same box brings it back');
+    }
     // A freshly free selection can be taken by another player before a bet.
     await show(tableSnapshot({ version: ++version, own: [3], bets: { 3: { main: 5 }, 6: { main: 5 } }, others: { 6: 'bob' } }));
     await picker.selectOption('5');
@@ -399,11 +411,11 @@ test('Chrome betting boxes: selection never bets or moves the view; the dock bet
     await page.evaluate(() => window.fixture.app.controller.dispatch('bet', { seat: 5, field: 'main' }));
     assert.equal((await state()).sent, beforeRace.sent, 'no command can target another player');
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: ownership changed`);
-    // Losing the last unbet choice leaves membership and the viewing position intact.
+    // Losing the last unbet choice leaves membership intact; an explicit choice still focuses its box.
     await show(tableSnapshot({ version: ++version, own: [], active: true, bets: { 3: { main: 5 } }, others: { 3: 'bob', 5: 'carol' } }));
     await picker.selectOption('5');
     assert.equal((await state()).sent, beforeRace.sent, 'choosing another member\'s empty box sends nothing');
-    assert.equal((await state()).focus, initial.focus);
+    assert.equal((await state()).focus, 5);
     await page.getByRole('button', { name: 'Satsningsruta 6, huvudinsats, 0 USD', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat: 5, field: 'main', chip: 5 });
     assert.deepEqual((await state()).own, [], 'the lost last box does not require another join');

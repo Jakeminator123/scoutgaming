@@ -26,7 +26,7 @@ export function availableBettingSeat(snapshot, index) {
     || snapshot.phase === 'bets' && ['main', 'pp', 'tp'].every(field => snapshot.bets[index]?.[field] === 0)));
 }
 
-// Selecting an available betting box never changes the camera's three-box window.
+// Resolve the betting target independently of camera browsing. The controller also focuses explicit choices.
 // A free box stays free until the server accepts a main bet on it.
 export function bettingSeat(snapshot, selected) {
   const own = snapshot?.me?.seats ?? [];

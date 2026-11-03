@@ -8,6 +8,11 @@ Presentationerna läser serverns spelstatus; kort, saldo och utbetalningar
 ägs av servern. `material-catalog.mjs`, `game-lanes.mjs` och de gemensamma
 presentationsmodulerna används även från andra produktdelar.
 
+Delade blackjackbord har sju satsningsrutor; mobil visar tre åt gången.
+Ett uttryckligt rutval under insatsfasen visar den valda rutan i bordsvyn utan
+att skicka en insats eller ta platsen. **Bordsvy** kan därefter flyttas manuellt
+utan att byta insatsmål. Under rundan följer vyn den aktiva handen.
+
 | Del | Ansvar och status |
 | --- | --- |
 | [environment.css](environment.css) | Rum, dealerplacering och responsiva presentationslager. Bordets aktiva 2D-overlay styrs av spel- och kortpresentationsmodulerna. |
