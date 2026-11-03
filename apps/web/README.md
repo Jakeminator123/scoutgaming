@@ -48,18 +48,18 @@ Escape, mediefel och watchdog lämnar sidan användbar.
 ## Bygga och prova
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm exec tsc --noEmit
-pnpm build
+npm ci --ignore-scripts
+npm run typecheck
+npm run build
 ```
 
 `npm test` kör SSR-, routing-, inloggnings- och uppspelningsprov; bygget kör
-dem före `next build`. Typkontrollen krävs separat eftersom Next-konfigurationen
-hoppar över byggets typfel. Integrationsproven mot talservicen och spelmotorn är
+dem före `next build --webpack`, som också typkontrollerar. Versionerna står i
+[versionsmatrisen](../../START-HERE.md#köra-och-testa); `.npmrc` kopierar
+`packages/server-transport` in i trädet. Integrationsproven mot talservicen och spelmotorn är
 `test/speech/generated/platform-native-websocket.mjs` och `test/speech/moving/platform-moving-speech.mjs` i
-reporoten. Talservicen använder Node 24.21.0 enligt Volta-pinnen i
-[`apps/speech/package.json`](../speech/package.json) och har egen lockfil: kör
-`npm ci --ignore-scripts` i `apps/speech`.
+reporoten. Talservicen har egen lockfil: kör `npm ci --ignore-scripts` i
+[`apps/speech`](../speech/package.json).
 
 `node_modules/`, `.next/`, `runtime-ui/` och spelresurserna som
 `tools/prepare-platform-ui.mjs` skriver i `public/` genereras och är

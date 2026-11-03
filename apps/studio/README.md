@@ -54,8 +54,8 @@ deklarationer och beteendeprov i [`client/admin/lib/roulette/`](client/admin/lib
 node apps/studio/start.mjs --no-open
 ```
 
-Node 24.x (Volta pinnar versionen i `package.json`) och `npm ci` i
-`apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
+Node och verktygsversioner enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa)
+och `npm ci` i `apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
 `--skip-build`) och lägena `--check`, `--cloud-storage` och `--astrid-camera`
 är pensionerade och avvisas. Isolerade prov körs i staging eller i CI:s
 isolerade Postgres.

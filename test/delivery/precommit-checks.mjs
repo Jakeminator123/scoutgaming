@@ -518,9 +518,10 @@ test('focused selection finds registered tests that load a changed component fro
   const run = checkPlan('focused', { changes: components.map(path => change(path)) }).find(args => args.includes('--test'));
   for (const file of selections.flat()) assert.ok(run.includes(file), file);
   // Measured false consumers: a manifest, a lockfile, and file names such as page.tsx
-  // or room.mjs that other tests use for other files.
-  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), []);
-  assert.deepEqual(focusedTests([change('apps/web/package.json')]), []);
+  // or room.mjs that other tests use for other files. A manifest or lockfile selects only the
+  // explicit toolchain matrix check.
+  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), ['test/delivery/toolchain-versions.mjs']);
+  assert.deepEqual(focusedTests([change('apps/web/package.json')]), ['test/delivery/toolchain-versions.mjs']);
   assert.ok(!focusedTests([change('apps/web/app/about/page.tsx')]).includes('apps/studio/test/access/partner-set-password.test.mjs'));
   assert.ok(!focusedTests([change('apps/studio/lib/room.mjs')]).includes('test/delivery/precommit-checks.mjs'));
 });
