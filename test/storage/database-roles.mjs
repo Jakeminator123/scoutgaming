@@ -460,7 +460,14 @@ test('a table without a matrix row keeps the app role\'s default privileges and 
     await env.migrator.query(await source(FILES.game));
     assert.ok(env.cluster.notices.some(notice => /roles_unlisted_tables.*croupier_game\.role_future/.test(notice)));
     assert.deepEqual((await privilegeSnapshot(env, env.app.role))['croupier_game.role_future'], expected);
-  } finally { await env.migrator.query('DROP TABLE croupier_game.role_future'); }
+    // Studio's runner does not insist on the migrator; production applied 016 as neondb_owner.
+    await env.neondb.query('CREATE TABLE croupier_studio.role_future_owner (id text PRIMARY KEY)');
+    assert.deepEqual((await privilegeSnapshot(env, env.app.role))['croupier_studio.role_future_owner'], expected);
+    assert.deepEqual((await privilegeSnapshot(env, env.readonly.role))['croupier_studio.role_future_owner'], []);
+  } finally {
+    await env.migrator.query('DROP TABLE croupier_game.role_future');
+    await env.neondb.query('DROP TABLE IF EXISTS croupier_studio.role_future_owner');
+  }
 });
 
 // The matrix's writes are exactly what the runtime code writes: the engine (services/game), Studio
@@ -480,12 +487,23 @@ const DYNAMIC = Object.freeze({
 // Writes made by trigger functions, which run with the privileges of the role that fired them.
 const TRIGGERS = Object.freeze({ 'croupier_game.players': ['UPDATE'], 'croupier_auth.bo_auth_epochs': ['INSERT', 'UPDATE'] });
 
+// A regex literal may contain quotes, so a '/' after an operator or keyword starts one.
+const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%<>~^])$|(?:^|[^\w$.])(?:return|typeof|case|in|of|new|delete|void|throw|await|yield)$/;
 function literals(text) {
   const out = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '/' && text[i + 1] === '/') { i = text.indexOf('\n', i); if (i < 0) break; continue; }
     if (c === '/' && text[i + 1] === '*') { i = text.indexOf('*/', i + 2); if (i < 0) break; i++; continue; }
+    if (c === '/' && REGEX_BEFORE.test(text.slice(Math.max(0, i - 12), i).trimEnd())) {
+      let j = i + 1, klass = false;
+      while (j < text.length && text[j] !== '\n' && (klass || text[j] !== '/')) {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (text[j] === '[') klass = true; else if (text[j] === ']') klass = false;
+        j++;
+      }
+      i = j; continue;
+    }
     if (c !== "'" && c !== '"' && c !== '`') continue;
     let j = i + 1, value = '', depth = 0;
     while (j < text.length && (depth > 0 || text[j] !== c) && (c === '`' || text[j] !== '\n')) {
@@ -499,6 +517,10 @@ function literals(text) {
   }
   return out;
 }
+// Every SQL keyword in a file must lie inside a literal the scan read; otherwise a regex or
+// comment desynchronized it and the check below would miss that file's statements.
+const SQL_KEYWORDS = /\bINSERT\s+INTO\s+\S|\bDELETE\s+FROM\s+\S|\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b|\bFOR\s+(?:KEY\s+)?SHARE\b|\bON\s+CONFLICT\b|\bUPDATE\s+\S+\s+SET\b/g;
+const keywordCount = text => (text.replace(/\s+/g, ' ').match(SQL_KEYWORDS) ?? []).length;
 
 function runtimeNeeds() {
   const byName = new Map();
@@ -524,7 +546,9 @@ function runtimeNeeds() {
       && !file.startsWith('apps/studio/client/') && !file.startsWith('services/game/public/') && !MIGRATOR_ONLY.has(file));
   const ref = String.raw`(?:(croupier_[a-z]+|\$\{[^}]+\})\.)?([a-z_][a-z0-9_]*|\$\{[^}]+\})`;
   for (const file of files) {
-    for (const raw of literals(readFileSync(new URL(file, root), 'utf8'))) {
+    const text = readFileSync(new URL(file, root), 'utf8'), parts = literals(text);
+    assert.equal(parts.reduce((sum, part) => sum + keywordCount(part), 0), keywordCount(text), `${file}: the literal scan lost SQL; check regex literals and comments`);
+    for (const raw of parts) {
       const sql = raw.replace(/\s+/g, ' ');
       for (const [, schema, table] of sql.matchAll(new RegExp(String.raw`\b(?:FROM|JOIN|INTO|UPDATE)\s+${ref}`, 'g'))) add(file, 'SELECT', schema, table);
       for (const [, schema, table] of sql.matchAll(new RegExp(String.raw`\bINSERT\s+INTO\s+${ref}`, 'g'))) {

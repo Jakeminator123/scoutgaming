@@ -8,7 +8,7 @@
 -- kör därför filen en andra gång som neondb_owner. Idempotent och atomisk per körning.
 --
 -- Studios migreringar får inte innehålla GRANT (ops/neon-studio/migrations.mjs), så en ny
--- tabell får appens rättigheter via default privileges för migratorn: full DML tills
+-- tabell får appens rättigheter via default privileges för den körande rollen: full DML tills
 -- matrisen får sin rad. Läsrollen får SELECT på ledgern och operator_packages, som
 -- tools/check-migration-readiness.mjs läser, och inget annat. Inga rättigheter till PUBLIC:
 -- Studios planerare nekar sådana.
@@ -34,12 +34,15 @@ BEGIN
     END IF;
     EXECUTE format('GRANT USAGE ON SCHEMA croupier_studio TO %I, %I', app, readonly);
     EXECUTE format('REVOKE CREATE ON SCHEMA croupier_studio FROM %I, %I', app, readonly);
-    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA croupier_studio GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', migrator, app);
-    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA croupier_studio GRANT USAGE ON SEQUENCES TO %I', migrator, app);
   ELSIF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'croupier_studio' AND c.relkind IN ('r', 'p') AND c.relowner = current_user::regrole) THEN
     RAISE EXCEPTION 'roles_run_as_owner: kör som % (eller som ägaren av en tabell i croupier_studio), inte %', migrator, current_user;
   END IF;
+  -- Framtida tabeller och sekvenser som den körande rollen skapar i schemat. Studios runner
+  -- kräver inte migratorn, och Studio 016 kördes som neondb_owner i produktionen; därför får
+  -- även en sådan ägare default privileges för appen.
+  EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA croupier_studio GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', current_user, app);
+  EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA croupier_studio GRANT USAGE ON SEQUENCES TO %I', current_user, app);
 
   FOR item IN
     WITH matrix(table_name, privileges) AS (VALUES

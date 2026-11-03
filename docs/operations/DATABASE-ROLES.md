@@ -34,7 +34,7 @@ Spelets plånboksjournal `transactions`, Studios `audit_events` och `document_hi
 
 ### Framtida tabeller
 
-Studios migreringar får inte innehålla `GRANT` (`ops/neon-studio/migrations.mjs` nekar dem), och spelets migreringar beviljar inget. Därför sätter rollfilerna default privileges för migratorn i de tre schemana: en ny tabell ger appen `SELECT, INSERT, UPDATE, DELETE` och en ny sekvens `USAGE`; läsrollen får inget. Det täcker en migrering som körs innan matrisen hunnit uppdateras, till exempel Studio 016 i preview, som i dag saknar grant. Lägg sedan till tabellens rad i de tre matriserna i samma PR som migreringen och kör `03-grants.sql` eller Studios fil igen: de snävar in till raden. En tabell utan rad lämnas orörd och namnges i en `NOTICE`.
+Studios migreringar får inte innehålla `GRANT` (`ops/neon-studio/migrations.mjs` nekar dem), och spelets migreringar beviljar inget. Därför sätter rollfilerna default privileges för migratorn i de tre schemana: en ny tabell ger appen `SELECT, INSERT, UPDATE, DELETE` och en ny sekvens `USAGE`; läsrollen får inget. Studios runner kräver inte migratorn, och Studio 016 kördes som `neondb_owner` i produktionen, så Studios fil ger samma default privileges för den roll som kör den; i produktionen alltså även `neondb_owner` i `croupier_studio`. Spelets migreringar nekar redan allt utom ägaren. Det täcker en migrering som körs innan matrisen hunnit uppdateras, till exempel Studio 016 i preview, som i dag saknar grant. Lägg sedan till tabellens rad i de tre matriserna i samma PR som migreringen och kör `03-grants.sql` eller Studios fil igen: de snävar in till raden. En tabell utan rad lämnas orörd och namnges i en `NOTICE`.
 
 ## Filer och körordning
 
@@ -57,7 +57,7 @@ Preview först. Produktionen tas när preview har klarat sina kontroller. Gör r
 ### 1. Preview (`scoutgaming-preview`, gren `br-plain-voice-b9yu49xi`, databas `croupier_staging`)
 
 1. Kör `verify.sql` som `neondb_owner` och spara utfallet privat. Förväntat: fråga 5 listar tabeller där `croupier_staging_app` har mer än matrisen; fråga 6 är tom.
-2. Kör `01-roles.sql` som `neondb_owner`. Den skapar `croupier_staging_readonly`; `croupier_staging_app` och migratorn finns redan.
+2. Kör `01-roles.sql` som `neondb_owner`. Den skapar `croupier_staging_readonly`; `croupier_staging_app` och migratorn finns redan. Miljögenomgången visade att `croupier_staging_app` saknar medlemskap och utökade attribut. Nekar filen ändå med `roles_unsafe_role` är inget ändrat: stoppa och ta inte bort rollen, eftersom preview ansluter med den.
 3. Sätt lösenord för `croupier_staging_readonly` (`\password croupier_staging_readonly` eller `02-password.sql`). Appens lösenord ändras inte.
 4. Kör `03-grants.sql` och sedan `ops/neon-studio/roles/01-grants.sql` som `croupier_staging_migrator`.
 5. Logga in som `croupier_staging_readonly` och kör `verify.sql`. Förväntat: fråga 5 tom, fråga 6 tre `SELECT`-rader, fråga 3 noll skrivbara tabeller för läsrollerna och fråga 10 `on`.
@@ -94,7 +94,13 @@ Fråga 3 i `verify.sql` visar varje roll vars namn innehåller `readonly`, med a
 - `tools/check-migration-readiness.mjs` läser båda ledgrarna och katalogen i en `REPEATABLE READ READ ONLY`-transaktion och räknar paket utan rum i `operator_packages`. Den behöver bara `SELECT` på de tre tabellerna; att migratorn äger ledgern spelar ingen roll. Rapportraden visar den anslutna rollen, så CI-loggen visar läsrollen.
 - `--apply` körs bara med migratorns URL i Jakobs terminal (`CROUPIER_MIGRATION_CONFIRM=apply-pending`). Med läs- eller approllen nekar PostgreSQL redan första `CREATE` och ledgern är oförändrad (provat). Spelets migreringar renderas med `{{role}}` = migratorn, och deras förkontroll kräver att `current_user` och `session_user` är ägaren.
 - Efter en migrering som skapar en tabell: lägg till raden i matriserna och kör rollfilerna igen (avsnittet Framtida tabeller).
-- Läsande lokala verktyg, som Atlas läsexport, kan använda läsrollen. Skrivande dataverktyg använder approllen.
+- Läsrollen räcker bara för readiness och `verify.sql`. Atlas läsexport läser fler tabeller och använder approllen, som exporten redan kör i en skrivskyddad transaktion. Skrivande dataverktyg använder approllen.
+
+## Kvar utanför filerna
+
+- `TEMPORARY` på databasen ärvs från `PUBLIC`. Att ta bort det skulle påverka alla roller, så filerna ändrar det inte; tillfälliga tabeller når inga sparade data. `default_transaction_read_only` kan stängas av i en session och är bara ett skydd ovanpå rättigheterna.
+- I produktionen ligger tillägget `pg_stat_statements` i schemat `croupier_game`. Dess vyer är läsbara för `PUBLIC` och visas därför inte som avvikelser i `verify.sql`.
+- Admin-assistentens schemainventering läser `information_schema.tables`, som bara visar tabeller den anslutna rollen har rättigheter på. Efter bytet syns inte de oanvända `operator_qa_*` och `lissabon_*` där.
 
 ## Vad provet visar och inte visar
 

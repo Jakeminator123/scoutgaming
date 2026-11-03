@@ -166,7 +166,8 @@ ORDER BY 1, 2;
 
 -- 6. Läsrollens rättigheter på tabeller. EFTER: exakt tre rader, alla 'SELECT':
 -- croupier_game.storage_migrations, croupier_studio.operator_packages och
--- croupier_studio.storage_migrations. FÖRE: inga rader (rollen finns inte).
+-- croupier_studio.storage_migrations. FÖRE: inga rader (rollen finns inte). Ett tilläggs egna
+-- vyer (pg_stat_statements i croupier_game i produktionen, läsbara för PUBLIC) räknas inte.
 WITH env(database_name, readonly) AS (VALUES ('croupier_game', 'croupier_game_readonly'), ('croupier_staging', 'croupier_staging_readonly')),
 role AS (SELECT (SELECT oid FROM pg_roles WHERE rolname = env.readonly) AS oid FROM env WHERE env.database_name = current_database())
 SELECT n.nspname AS schema_name, c.relname AS table_name,
@@ -177,11 +178,13 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN role
 WHERE role.oid IS NOT NULL AND n.nspname IN ('public', 'croupier_auth', 'croupier_game', 'croupier_studio')
   AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
   AND has_table_privilege(role.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+  AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
 ORDER BY 1, 2;
 
 -- 7. Schemarättigheter. EFTER: app usage true i croupier_auth, croupier_game och
--- croupier_studio och false i public; readonly usage true bara i croupier_game och
--- croupier_studio; create false på alla rader för app, readonly och PUBLIC.
+-- croupier_studio; readonly usage true i croupier_game och croupier_studio och false i
+-- croupier_auth; usage i public följer PUBLIC (schemat har inga tabeller); create false på
+-- alla rader för app, readonly och PUBLIC.
 WITH env(database_name, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
   ('croupier_staging', 'croupier_staging_app', 'croupier_staging_readonly')),
@@ -197,13 +200,16 @@ WHERE n.nspname IN ('public', 'croupier_auth', 'croupier_game', 'croupier_studio
 ORDER BY 1, 2;
 
 -- 8. Default privileges. EFTER: för migratorn i croupier_auth, croupier_game och
--- croupier_studio en rad 'r' med <app>=arwd/<migrator> och en rad 'S' med <app>=U/<migrator>.
--- Neons egna rader för cloud_admin i public får finnas kvar.
+-- croupier_studio en rad 'r' med <app>=arwd/<migrator> och en rad 'S' med <app>=U/<migrator>;
+-- i produktionen samma två rader för neondb_owner i croupier_studio. Neons egna rader för
+-- cloud_admin i public får finnas kvar. Andra rader som ger app- eller läsrollen något är
+-- avvikelser.
 SELECT pg_get_userbyid(d.defaclrole) AS for_role, n.nspname AS schema_name, d.defaclobjtype AS object_type, d.defaclacl::text AS acl
 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
 ORDER BY 1, 2, 3;
 
--- 9. Databasen. EFTER: app och readonly har connect true och create false.
+-- 9. Databasen. EFTER: app och readonly har connect true och create false. temporary följer
+-- PUBLIC och ändras inte av rollfilerna.
 WITH env(database_name, migrator, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
   ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))

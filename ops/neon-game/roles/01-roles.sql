@@ -59,7 +59,8 @@ BEGIN
     FROM pg_roles r WHERE r.rolname = role_name;
     IF problem IS NOT NULL THEN
       RAISE EXCEPTION 'roles_unsafe_role: % %', role_name, problem
-        USING HINT = 'Ta bort rollen i Neon-konsolen och kör filen igen, så skapas den med SQL.';
+        USING HINT = 'Inget ändrades. Använder en tjänst rollen, ta inte bort den: rapportera till Jakob. '
+          'En oanvänd roll tas bort i Neon-konsolen, och filen skapar den sedan med SQL.';
     END IF;
   END LOOP;
 
