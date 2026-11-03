@@ -7,6 +7,7 @@
   const catalogueFiles = new Map(data.catalogue.files.map(n => [n.id, n]));
   const organizationFiles = new Map(data.organization.files.map(n => [n.id, n]));
   const placementNames={match:'Stämmer med läsmodellen',exception:'Dokumenterat undantag',deviation:'Avvikelse att granska',uncertain:'Regel behöver översyn',unclassified:'Oklassificerad filtyp',unruled:'Ingen deklarerad placeringsregel'};
+  const reviewNames={'map-error':'Kartfel','review-needed':'Behöver granskas','not-analyzed':'Ej analyserat'};
   const documents = new Set(data.catalogue.documents);
   const referenceEdges = [...new Map([...data.controls.edges, ...data.catalogue.edges].map(e=>[[e.source,e.target,e.line].join('|'),e])).values()];
   const modules = new Map();
@@ -145,7 +146,7 @@
     state.view=view;state.selected=null;if(reset)state.focus=null;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
     document.querySelectorAll('.domain').forEach(b=>b.classList.remove('active'));
-    const listing=['coverage','inventory','versions'].includes(view);
+    const listing=['coverage','inventory','versions','review'].includes(view);
     $('#coverage').hidden=!listing;$('#canvas-wrap').hidden=listing;
     $('#chain').hidden=view!=='chains';$('#back').hidden=true;$('#edge-filter').hidden=listing;
     if(view==='overview'){
@@ -164,7 +165,47 @@
       title('Hela den spårade ytan','Följ varje undermapp och se exakt vad som analyseras eller undantas.','04 / TÄCKNING');$('#crumb').textContent='Filinventering · ingen runtime- eller testtäckning';renderInventory();closeDetail();
     }else if(view==='versions'){
       title('Vilken version läser konsumenten?','Kod, kontrakt, publicerade paket och mediebytes har olika identiteter.','05 / VERSIONER');$('#crumb').textContent='Källbelagda värden och uttryckliga luckor';renderVersions();closeDetail();
+    }else if(view==='review'){
+      title('Vad behöver granskas?','Prioriterat källunderlag för människor och agenter. Ingen totalpoäng för produkten.','07 / GRANSKNING');$('#crumb').textContent='Kartfel → granskning → analysgränser';renderReview();closeDetail();
     }else{title('Vad finns belagt – och vad saknas?','Testreferenser och dokumenterade provkrav är ingångar till granskning, inte testresultat.','06 / PROV OCH KONTROLLER');$('#crumb').textContent='Källunderlag, inte en hälsopoäng';renderCoverage();showWelcome();}
+  }
+  function renderReview(){
+    const c=$('#coverage');c.replaceChildren();$('#metrics').replaceChildren();const review=data.reviewSummary;
+    if(!review||review.schemaVersion!==1){c.append(note('Granskningsunderlaget saknas eller har en okänd version. Uppdatera kartan; ingen status kan fastställas.','warn'));return;}
+    const source=review.source,tree=source.workingTree,media=source.media;
+    const intro=el('section','review-intro');intro.append(el('div','eyebrow','EN ÖGONBLICKSBILD · TRE SORTERS FYND'),el('h2','','Börja med underlaget'),el('p','','Kartfel gäller referenser och ankare. Granskningsbehov kan vara ett falsklarm. Ej analyserat beskriver en avgränsning, inte ett produktfel.'));c.append(intro);
+    const cards=el('div','review-cards');c.append(cards);
+    const filters=el('div','review-filters');
+    const category=el('select');category.setAttribute('aria-label','Filtrera granskningskategori');
+    for(const [value,label] of Object.entries({all:'Alla fynd',...reviewNames})){const option=el('option','',label);option.value=value;category.append(option);}
+    const search=el('input');search.type='search';search.placeholder='Sök fil, fynd eller orsak…';search.setAttribute('aria-label','Sök granskningsfynd');
+    filters.append(category,search);const resultCount=el('p','review-count');resultCount.setAttribute('role','status');resultCount.setAttribute('aria-live','polite');const results=el('div','review-results');
+    const descriptions={'map-error':'Referenser och ankare att rätta. Se vilken befintlig kontroll som påverkas.','review-needed':'Kontrollera tolkning, förutsättningar och aktuellt källunderlag.','not-analyzed':'Saknade analyser, regler eller körresultat. Inget godkännande antas.'};
+    for(const [key,label] of Object.entries(reviewNames)){const card=el('button','review-card '+key);card.setAttribute('data-review-category',key);card.append(el('strong','',review.counts[key]),el('span','',label),el('small','',descriptions[key]));card.onclick=()=>{category.value=key;draw();};cards.append(card);}
+    const freshness=el('section','review-source');
+    freshness.append(el('h3','','Källa och färskhet'),el('p','breakable','Git HEAD: '+(source.revision||'Okänd')+' · Arbetskopia: '+({clean:'inga spårade ändringar vid generering',dirty:'ändrad',unknown:'okänd'}[tree.state]||'okänd')),
+      el('p','','Genererad: '+(source.generatedAt||'Okänd')+' · Spårade ändringar: '+(tree.changedTrackedFiles??'Okänt')+'. Ospårade filer ingår inte.'),
+      el('p','','Medieobservation: '+(media.observedAt||'Saknas')+(media.environment?' · '+media.environment:'')+(media.ageSecondsAtGeneration!==null?' · '+Math.floor(media.ageSecondsAtGeneration/86400)+' dygn gammal när kartan skapades.':'.')),
+      note('Koden och medieuppgifterna har skilda tider. Ingen livejämförelse eller atomisk frysning görs. Testresultat, beteendetäckning och faktisk drift är inte verifierade.'),exportReportLink());
+    c.append(freshness,filters,resultCount,results);
+    function draw(){const q=search.value.trim().toLocaleLowerCase('sv'),matches=review.findings.filter(f=>(category.value==='all'||f.category===category.value)&&[f.title,f.detail,...f.evidence.map(e=>e.path)].join(' ').toLocaleLowerCase('sv').includes(q));
+      for(const card of cards.querySelectorAll('button'))card.setAttribute('aria-pressed',String(card.getAttribute('data-review-category')===category.value));
+      results.replaceChildren();resultCount.textContent=matches.length+' fynd i urvalet · antal är inte unika filer eller buggar';
+      if(!matches.length){results.append(note('Inga matchande fynd i detta urval. Det säger inte att produktlogiken är korrekt.'));return;}
+      pagedList(results,matches,f=>{const b=button(f.title,()=>openReviewFinding(f),f.evidence.map(e=>e.path+(e.line?':'+e.line:'')).join(' · ')||f.detail);b.classList.add('review-finding',f.category);b.setAttribute('data-review-id',f.id);b.append(badge(reviewNames[f.category]));return b;},25);
+    }
+    category.onchange=draw;search.oninput=draw;draw();
+  }
+  function openReviewFinding(finding){
+    const d=showDetail(finding.title,reviewNames[finding.category],finding.detail);
+    d.append(badge('Underlag · ej verifierad produktbugg','warn'),el('p','breakable','Fynd-ID: '+finding.id));
+    d.append(note(finding.check==='always'?'Befintligt referensfel ger exitkod 1 vid generering.':finding.check==='strict-anchors'?'Den befintliga strikta ankarkontrollen ger exitkod 1. Granska referensen innan produktkod ändras.':'Detta fynd ger ingen ny CI-spärr.'));
+    for(const p of finding.evidence){
+      if(p.line){const box=el('div','proof'),a=el('a','',p.path+':'+p.line),path=p.path.split('/').map(encodeURIComponent).join('/');a.href=p.revision?'https://github.com/Jakeminator123/scoutgaming/blob/'+p.revision+'/'+path+'#L'+p.line:data.root+'/'+path;a.target='_blank';a.rel='noopener noreferrer';box.append(a,el('small','',p.revision?'Fil/rad på angiven Git-SHA · inte ett runtimebevis':'Arbetskopians fil · ingen exakt commitbindning hävdas'));d.append(box);}
+      else d.append(note(p.path+' · Inget entydigt radankare anges.'));
+      d.append(button('Öppna filens bevis och konsumenter',()=>openPath(p.path),p.path));
+    }
+    d.append(note('Kontrollera den faktiska konsumenten och sakguiden. Rätta felaktiga kartregler eller förbrukade samband; en modellgissning är ingen bugg och en grafkant är inget kört test.'));
   }
   function emptyGraph(){return {id:'empty',nodes:[],edges:[],note:'Inga handgranskade relationer i detta repo.'};}
   function moduleGraph(scope=null){
@@ -504,6 +545,7 @@
   $('#plus').onclick=()=>zoom(1.2);$('#minus').onclick=()=>zoom(1/1.2);$('#fit').onclick=fit;
   $('#back').onclick=()=>setView('network');$('#help').onclick=showLimits;$('#home').onclick=event=>{event.preventDefault();setView('overview');};
   $('#edge-filter').onchange=event=>{state.filter=event.target.value;draw();};
+  const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
   for(const graph of data.graphs.filter(g=>g.category==='code')){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
   $('#chain').onchange=event=>{state.chain=event.target.value;setView('chains');};

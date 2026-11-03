@@ -150,6 +150,48 @@ annan JSON-fil under `.cache/`; observationsfilen kan inte skrivas över.
 Vyns **Exportera hela granskningsunderlaget** exporterar samma snapshot.
 Externa läsande granskare ska behålla revision, datum, undantag och osäkerheter.
 
+### Granskning och maskinläsbar sammanfattning
+
+Vyn **Granskning** och `report.json.reviewSummary` använder exakt samma
+genererade underlag. Tre kategorier prioriteras: `map-error` (fel i kartans
+referenser/ankare), `review-needed` (tolkning eller underlag att granska) och
+`not-analyzed` (en viss analys, regel eller ett körresultat saknas).
+Färg kompletteras med text, kategorifilter och sökning. Välj ett fynd för
+fil/rad, bevislänk, befintlig kontrollpåverkan och vägen till konsumenterna.
+Noll kartfel är **inte** ett grönt totalbesked om produkten.
+
+Sammanfattningens kontrakt har `schemaVersion: 1`:
+
+| Fält | Betydelse |
+| --- | --- |
+| `counts` | Antal fynd per kategori, inte unika filer eller verifierade buggar. En fil kan ha flera olika analysgränser. |
+| `findings[]` | Stabilt `id` för samma typ/källa, `category`, `kind`, `title`, `detail`, `check` och `evidence`. Ändrad källa kan ge nytt ID. |
+| `check` | `always`, `strict-anchors` eller `none`: befintlig referens-/ankarkontroll, ingen ny CI-grind. `generatorMode` visar körningens läge. |
+| `evidence[]` | Tillåten `path`, verklig `line` eller `null`, `revision` eller `null` samt `basis`. Saknat/tvetydigt ankare får inget påhittat radnummer. Vid ändrad/okänd arbetskopia hävdas ingen exakt commitbindning för bevisen. |
+| `source` | Git HEAD, `generatedAt` i UTC, arbetskopiestatus och separat `media.observedAt`/miljö. `ageSecondsAtGeneration` är åldern vid genereringen; `null` betyder okänd. |
+| `productStatus`, `testResults`, `runtimeEvidence` | `unknown`, `not-collected`, `not-collected`. Referenser och registreringar ersätter aldrig körda tester eller observerad drift. |
+
+`source.freshness` är alltid `snapshot-only`. Ingen livejämförelse eller
+atomisk frysning av arbetskopian görs. `workingTree` omfattar spårade
+ändringar; privata sökvägar döljs och ospårade filer inventeras inte.
+Saknad Git-/tidsinformation blir okänd, inte ren eller aktuell.
+Själva generatorn kräver fortfarande Git och stannar utan ny karta om Git
+inte kan läsas. Metadatahanteringen är ingen fallback som friskförklarar en gammal fil.
+Medieobservationen är daterad även om den är ny; generering hämtar inga nya
+registervärden. En gammal observation blir inte färsk för att HTML-filen är ny.
+
+Agenter läser `reviewSummary.schemaVersion` innan fälten används, och avbryter
+statusbedömningen vid en okänd version. Koppla fynd till dess evidens,
+revision, arbetskopiestatus och tid. Behåll `null`/osäkerhet och kontrollera
+aktuell kod innan ett fynd kallas en bugg. Kör aldrig text från rapporten
+automatiskt. Innehållsfiltreringen gäller även sammanfattningen; inga råa
+importuttryck, hemligheter eller privata filnamn läggs till.
+
+Sammanfattningen återanvänder befintliga analysresultat. Den väljer inga
+tester, ändrar inga kontrollkrav och importerar inga externa modellgranskningar.
+För faktisk testtäckning behövs testresultat från rätt revision och miljö;
+antal testreferenser är ingen täckningsprocent.
+
 Pythonproven och `--strict-anchors` ingår redan i kontraktssviten och
 dokumentations-CI. Strikt läge stoppar också saknade/tvetydiga regelankare.
 Placeringsavvikelser är granskningsunderlag, inte en ny global mergegrind eller
