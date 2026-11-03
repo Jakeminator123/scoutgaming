@@ -381,8 +381,11 @@ export function readFreshness(gh, git, { number, head, rollup, base: name = MAIN
 // that is what `git merge origin/preview` in the branch, or a branch cut from a preview that holds
 // merged PRs, looks like. A branch fast-forwarded to preview and continued passes, since the shared
 // commits are its own first-parent line, and a merge of origin/main into it is excluded by ^origin/main.
+// A feature integration can itself have side parents. After promotion to preview those are shared
+// too, so the graph alone cannot establish the direction. Only live, contiguous GitHub activity
+// can discharge that conflict; equality of the two tips, a local reflog or a caller flag cannot.
 // The environment branches are fetched with explicit refspecs, and the head when it is not local.
-export function readIsolation(git, { head, environments, base = MAIN_BRANCH }) {
+export function readIsolation(git, { head, environments, base = MAIN_BRANCH, promotion = null }) {
   const names = Array.isArray(environments) ? environments : [];
   if (!names.length) return { ok: true, reason: 'inga miljöbrancher i policyn' };
   if (!fullSha(head)) return { ok: false, reason: 'head är ingen full SHA' };
@@ -399,16 +402,95 @@ export function readIsolation(git, { head, environments, base = MAIN_BRANCH }) {
   const own = list([head, `^origin/${base}`]);
   const line = list(['--first-parent', head, `^origin/${base}`]);
   if (!own || !line) return { ok: false, reason: `historiken för head ${head.slice(0, 12)} mot origin/${base} kunde inte läsas` };
-  const inHead = new Set(own), onLine = new Set(line);
+  const inHead = new Set(own), onLine = new Set(line), promotions = [];
   for (const name of names) {
     const ref = `origin/${name}`;
     const only = list([ref, `^origin/${base}`]);
     if (!only) return { ok: false, reason: `${ref} kunde inte jämföras med origin/${base}` };
     const shared = only.filter(sha => inHead.has(sha));
     const foreign = shared.find(sha => !onLine.has(sha));
-    if (foreign) return { ok: false, reason: `head innehåller ${shared.length} commits från ${ref} som inte ligger på branchens egen linje, t.ex. ${foreign.slice(0, 12)}; origin/${name} mergas aldrig in i en branch mot ${base}, öppna i stället en PR mot ${name}` };
+    if (foreign) {
+      const proof = promotion && readPromotion(git, { ...promotion, head, environment: name, base });
+      if (proof?.ok) { promotions.push(proof.reason); continue; }
+      return { ok: false, reason: `head innehåller ${shared.length} commits från ${ref} som inte ligger på branchens egen linje, t.ex. ${foreign.slice(0, 12)}; origin/${name} mergas aldrig in i en branch mot ${base}, öppna i stället en PR mot ${name}${proof ? `; promotion inte styrkt: ${proof.reason}` : ''}` };
+    }
   }
-  return { ok: true, reason: `head delar ingen historik med origin/${names.join(', origin/')} utöver sin egen` };
+  return { ok: true, reason: `head delar ingen historik med origin/${names.join(', origin/')} utöver sin egen${promotions.length ? `; ${promotions.join('; ')}` : ''}` };
+}
+
+// Deliberately bounded to the latest 100 activities in a week. Pagination/truncation is never
+// interpreted as an empty history: both chains must reach their witnesses inside this window.
+// Do not filter activity_type: doing so could hide a force push, deletion or branch recreation.
+export function readPromotion(git, { gh, head, branch, actor, environment, base = MAIN_BRANCH, expectedMain, now = Date.now() }) {
+  const fail = reason => ({ ok: false, reason });
+  if (typeof gh !== 'function' || !branch || branch === environment || !actor) return fail('featureidentitet saknas');
+  const sha = ref => {
+    const result = git(['rev-parse', ref]);
+    const value = String(result.stdout ?? '').trim();
+    return !result.error && result.status === 0 && fullSha(value) ? value : null;
+  };
+  const main = expectedMain ?? sha(`origin/${base}`), tip = sha(`origin/${environment}`);
+  if (!fullSha(main) || !tip) return fail('frysta referenser kunde inte läsas');
+  const lineResult = git(['rev-list', '--first-parent', head, `^${main}`]);
+  if (lineResult.error || lineResult.status !== 0) return fail('featurelinjen kunde inte läsas');
+  const line = new Set(String(lineResult.stdout).split(/\s+/).filter(Boolean));
+  const ancestry = new Map();
+  const ancestor = (before, after) => {
+    const key = `${before}:${after}`;
+    if (!ancestry.has(key)) {
+      const result = git(['merge-base', '--is-ancestor', before, after]);
+      ancestry.set(key, !result.error && result.status === 0);
+    }
+    return ancestry.get(key);
+  };
+  const read = ref => {
+    const result = gh(['api', `repos/${REPO}/activity?ref=${encodeURIComponent(ref)}&direction=desc&time_period=week&per_page=100`]);
+    if (result.error || result.status !== 0) return null;
+    try { const rows = JSON.parse(result.stdout); return Array.isArray(rows) && rows.length <= 100 ? rows : null; }
+    catch { return null; }
+  };
+  const featureRef = `refs/heads/${branch}`, environmentRef = `refs/heads/${environment}`;
+  const promoted = read(environmentRef), source = read(featureRef);
+  if (!promoted?.length || !source?.length) return fail('GitHub-aktiviteten är ofullständig');
+  const valid = (row, ref, expected, latest) => {
+    const time = Date.parse(row?.timestamp);
+    return Number.isSafeInteger(row?.id) && row.id > 0 && row.ref === ref && row.actor?.login === actor
+      && row.after === expected && fullSha(row.before) && fullSha(row.after)
+      && Number.isFinite(time) && time <= latest && time <= now && time >= now - 7 * 86400000;
+  };
+  const sourceExisted = (commit, beforeTime) => {
+    let current = head, latest = now;
+    for (const row of source) {
+      if (!valid(row, featureRef, current, latest)) return false;
+      const creation = row.activity_type === 'branch_creation' && row.before === '0'.repeat(40);
+      if (!creation && (row.activity_type !== 'push' || row.before === row.after || !ancestor(row.before, row.after))) return false;
+      if (row.after === commit && Date.parse(row.timestamp) < beforeTime) return true;
+      if (creation) return false;
+      current = row.before;
+      latest = Date.parse(row.timestamp);
+    }
+    return false;
+  };
+  let current = tip, latest = now, count = 0;
+  for (const row of promoted) {
+    if (ancestor(current, main)) break;
+    if (!line.has(current) || !valid(row, environmentRef, current, latest)
+      || row.activity_type !== 'push' || row.before === row.after || !ancestor(row.before, row.after)
+      || !sourceExisted(current, Date.parse(row.timestamp))) return fail('sammanhängande feature→preview-historik saknas');
+    current = row.before;
+    latest = Date.parse(row.timestamp);
+    count++;
+  }
+  if (!count || !ancestor(current, main)) return fail('main-ankaret saknas i aktivitetsfönstret');
+  // Close the graph/API race with the actual remote refs, not mutable local tracking refs.
+  const refs = new Map([[environmentRef, tip], [featureRef, head], [`refs/heads/${base}`, main]]);
+  if (refs.size !== 3) return fail('referenserna är inte åtskilda');
+  const fresh = git(['ls-remote', '--heads', 'origin', ...refs.keys()]);
+  if (fresh.error || fresh.status !== 0) return fail('färska fjärrreferenser kunde inte läsas');
+  const rows = String(fresh.stdout).trim().split(/\r?\n/).filter(Boolean).map(row => row.split(/\s+/));
+  if (rows.length !== refs.size || new Set(rows.map(row => row[1])).size !== refs.size
+    || rows.some(row => row.length !== 2 || refs.get(row[1]) !== row[0])) return fail('fjärrreferenser ändrades under kontrollen');
+  return { ok: true, reason: `${count} feature→preview-promotioner styrkta av GitHub till main-ankare` };
 }
 
 function readTrustedJson(git, path) {
@@ -437,13 +519,14 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
   if (!view.error && view.status === 0) { try { pr = JSON.parse(view.stdout); } catch { pr = null; } }
   const files = pr ? readPrFiles(gh, options.number) : null;
   const freshness = pr ? readFreshness(gh, git, { number: options.number, head: options.head, rollup: pr.statusCheckRollup, base: options.base }) : null;
-  const isolation = pr && options.base === MAIN_BRANCH ? readIsolation(git, { head: options.head, environments }) : null;
   const paths = changedPaths(files);
   const complete = paths !== null && Number.isSafeInteger(pr?.changedFiles) && files.length === pr.changedFiles;
   if (freshnessVerdict(freshness, paths ?? [], complete, options.base, options.head).documentationRequired) {
     freshness.documentation = readDocumentationMerge(git, { main: freshness.main, head: options.head });
   }
   const sec = pr ? readSecurity(security, { sleep, log }) : { result: null, retried: false };
+  const isolation = pr && options.base === MAIN_BRANCH ? readIsolation(git, { head: options.head, environments,
+    promotion: { gh, branch: pr.headRefName, actor: jakobLogin, expectedMain: freshness?.main } }) : null;
   const verdict = evaluateMerge({ pr, files, head: options.head, base: options.base, environments,
     allowWorkflowChange: options.allowWorkflowChange, jakobLogin, featureBranches: featurePatterns(policy),
     foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation });
