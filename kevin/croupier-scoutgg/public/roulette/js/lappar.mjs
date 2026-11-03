@@ -86,19 +86,26 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
   // 500 ms): sjunker ett steg när den inte hinner, stiger när nivån över bevisligen skulle hinna. Varje nivå mäts för sig.
   const BYTES = [25000, 9000, 3300];
   const lat = [null, null, null], dev = [0, 0, 0], latVid = [0, 0, 0];
-  let niva = 1, sistKlar = 0, bytt = 0, startKbps = null;
+  let niva = 1, sistKlar = 0, bytt = 0, startKbps = null, senastNed = -1e9, langsamma = 0;
+  // Emil 3 nov (munnen i lägsta kvalitet fast nätet var bra): nätets fart (kbit/s) mäts för sig, ur bitarnas
+  // överföringstid (Resource Timing: första till sista byten), skild från serverns svarstid, omkodningen och avkodningen,
+  // som inte växer med storleken. Förut räknades hela tiden per bit (~0,2 s, mest fast) som om den vore bytes, och sidan
+  // kom aldrig upp från lägsta nivån efter en enda långsam bit.
+  let bwBits = 0, bwMs = 0;
+  const bw = () => (bwMs > 0 && bwBits > 40_000 ? bwBits / bwMs : null);   // kbit/s, när minst ~5 kB mätts
+  const natet = (bytes, transfer) => { if (!(transfer >= 0)) return; bwBits = 0.85 * bwBits + bytes * 8; bwMs = 0.85 * bwMs + Math.max(1, transfer); };
+  try { performance.setResourceTimingBufferSize?.(3000); } catch {}
   function valjNiva(ms, q) {
     const nu = performance.now();
-    // en bit som tog för lång tid: ned direkt (två steg när den tog mer än dubbla sin tid), utan att vänta ut förra bytet
-    if (q === niva && ms > 450 && niva < BYTES.length - 1) { niva = Math.min(BYTES.length - 1, niva + (ms > 1000 ? 2 : 1)); bytt = nu; return; }
+    // för långsamt: ned direkt efter en bit över 1 s, eller två i rad över 0,45 s (en enstaka spik är inget nät)
+    if (q === niva) langsamma = ms > 450 ? langsamma + 1 : 0;
+    if (q === niva && niva < BYTES.length - 1 && (ms > 1000 || langsamma >= 2)) { niva = Math.min(BYTES.length - 1, niva + (ms > 1000 ? 2 : 1)); bytt = senastNed = nu; langsamma = 0; return; }
     const l = lat[niva];
     if (l === null || nu - bytt < 1500) return;                     // efter ett byte: nya bitar mäts först
-    if (l + dev[niva] > 300 && niva < BYTES.length - 1) { niva++; bytt = nu; return; }
-    if (niva > 0) {
-      const over = (l * BYTES[niva - 1]) / BYTES[niva];               // som om hela tiden vore bytes (försiktigt)
-      const provadNyss = lat[niva - 1] !== null && nu - latVid[niva - 1] < 60_000;   // den nivån räckte inte för en stund sedan
-      if (over < 220 && l + dev[niva] < 150 && !provadNyss) { niva--; bytt = nu; }
-    }
+    if (l + dev[niva] > 300 && niva < BYTES.length - 1) { niva++; bytt = senastNed = nu; return; }
+    // upp: samma fasta tid per bit, och de fler bytena på nätets uppmätta fart, ryms med marginal (inte strax efter ett steg ned)
+    const k = bw();
+    if (niva > 0 && k && nu - senastNed > 30_000 && l + dev[niva] + ((BYTES[niva - 1] - BYTES[niva]) * 8) / k < 250) { niva--; bytt = nu; }
   }
   const matt = (start, q) => {
     const nu = performance.now(), ms = nu - Math.max(start, sistKlar); sistKlar = nu;
@@ -120,6 +127,11 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         const r = await fetch(`${base}/${t.id}/${meta.del}?v=${ver}${q ? `&q=${q}` : ''}`);
         if (!r.ok) throw new Error(r.status);
         bytes = new Uint8Array(await r.arrayBuffer());
+        try {
+          const e = performance.getEntriesByName(r.url).at(-1);
+          if (e?.responseEnd > 0) natet(bytes.length, e.responseEnd - e.responseStart);
+          if (performance.getEntriesByType('resource').length > 2500) performance.clearResourceTimings();
+        } catch {}
         q = Number(r.headers.get('X-Lapp-Q') ?? q) || 0;              // the server could not make it: the original
       }
       const bitmaps = await decode(bytes);
@@ -277,6 +289,8 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     },
     /** The quality level the next pieces are fetched in (0 best, 2 lightest). */
     niva() { return niva; },
+    /** The connection's measured speed (kbit/s) from the pieces' transfer, or null. */
+    bw() { const k = bw(); return k === null ? null : Math.round(k); },
     /** The levels a talk's pieces came in so far ([count per level]). */
     nivaer(id) { return talks.get(id)?.nivaer ?? []; },
     /** A first estimate of the connection (kbit/s, from the game's own downloads): the starting level before any piece. */

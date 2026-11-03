@@ -386,7 +386,7 @@ async function medTal(j, visa) {
   // "No more bets" går före (Emil 3 nov): en replik vars röst skulle höras medan hon säger det blir text
   const uR = utropU ? bordet.runda(utropU.nr) ?? utropU : null;
   if (uR && uR.spelas !== false && t.startAt < uR.kastAt + 7200 && t.endAt > uR.kastAt + 3000) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
-  const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
+  const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), bw: lips.bw(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();

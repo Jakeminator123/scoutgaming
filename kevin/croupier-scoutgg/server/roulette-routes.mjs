@@ -151,7 +151,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       rost: Boolean(b.rost), orsak: ord(b.orsak), dur: tal(b.dur, 60), styck: tal(b.styck, 1e4), redo: tal(b.redo, 1e4), behov: tal(b.behov, 1e4), fore: tal(b.fore, 60),
       takt: tal(b.takt, 1e4), sen: tal(b.sen, 6e4), rostVid: tal(b.rostVid, 6e4), rostFel: ord(b.rostFel), rutor: tal(b.rutor), mun: tal(b.mun), lant: tal(b.lant), kroppSen: tal(b.kroppSen),
       tyst: tal(b.tyst), ingaBitar: tal(b.ingaBitar), falKlipp: tal(b.falKlipp), mobil: Boolean(b.mobil), natet: ord(b.natet, 8), downlink: tal(b.downlink, 1e4),
-      niva: tal(b.niva, 9), nivaer: Array.isArray(b.nivaer) ? b.nivaer.slice(0, 3).map((x) => tal(x, 1e4) ?? 0) : null, startKbps: tal(b.startKbps, 1e7) };
+      niva: tal(b.niva, 9), bw: tal(b.bw, 1e7), nivaer: Array.isArray(b.nivaer) ? b.nivaer.slice(0, 3).map((x) => tal(x, 1e4) ?? 0) : null, startKbps: tal(b.startKbps, 1e7) };
     rapporter.push(r); if (rapporter.length > 300) rapporter.shift();
     const andel = r.rutor ? Math.round((100 * r.mun) / r.rutor) : null;
     console.log(`roulette läppsynk rapport [${key}] ${r.kind} ${r.rost ? `röst, mun ${andel ?? "-"} % (${r.mun}/${r.rutor}, utan bitar ${r.ingaBitar}, fel klipp ${r.falKlipp})` : `bara text (${r.orsak})`} styck ${r.styck} ms, nivå ${r.niva} (bitar per nivå ${JSON.stringify(r.nivaer)}), ${r.redo}/${r.behov} rutor, takt ${r.takt}`);
