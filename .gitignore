@@ -1,7 +1,7 @@
 # The only .gitignore in the repository. Patterns for a subfolder are written
 # rooted here (/apps/web/...). Docker build contexts keep their own .dockerignore.
 
-# Local secrets, agent state and private files.
+# Local secrets, IDE/agent state, agent worktrees and private files.
 .env*
 !.env.example
 *.pem
@@ -9,15 +9,15 @@
 *.pfx
 .vercel
 .claude/
+/.codex/
 /.worktrees/
 .DS_Store
 Thumbs.db
 desktop.ini
-# Personal historical reports are kept outside the active checkout.
-/random-stuff-jakob/jakob-docs/arkiv/
-/random-stuff-jakob/jakob-docs/KEVIN-ATKOMST-PRIVAT.txt
-# Canonical local recovery archive (AGENTS.md); nothing in it is versioned.
+# tools/retention-archive.mjs output; recovery material lives outside the checkout.
 /arkiv/
+# Jakob's private folder, kept outside the checkout; never commit it if restored.
+/random-stuff-jakob/
 # Per-checkout inbox identity; account email and local paths stay off GitHub.
 /inbox/local-device.json
 /inbox/local-device.json.*.tmp
