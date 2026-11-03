@@ -75,7 +75,10 @@ async function inspectVideo() {
       if(contentType==='video/mp4'){
         let exact;
         try{exact=inspectMp4Timing(read,size);}catch(error){if(error?.message!=='studio_media_timing_unsupported')throw error;}
-        if(exact)Object.assign(video,{hasAudio:audio.length>0||exact.audio.length>0,fps:exact.video.fps,frames:exact.video.frameCount,durationMs:exact.video.endUs/1000});
+        // The strict parser proves a contiguous CFR grid starting at zero.
+        // endUs is a conservative integer ceiling for AV budgets; material
+        // duration uses the measured frame grid, including fractional ms.
+        if(exact)Object.assign(video,{hasAudio:audio.length>0||exact.audio.length>0,fps:exact.video.fps,frames:exact.video.frameCount,durationMs:exact.video.frameCount/exact.video.fps*1000});
         // Unknown MP4 sample descriptions must not hide an unrecognized audio
         // track. Absence is evidence only when every track is accounted for.
       }
