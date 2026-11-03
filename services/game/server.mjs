@@ -119,7 +119,7 @@ const frozenDealerContext = studioPolicyRuntime ? await (async () => {
   });
 })() : null;
 const publishedLayerAssets = studioPolicyRuntime ? (await import('./storage/published-layer-assets.mjs')).createPublishedLayerAssets({
-  packages:(await import('./storage/operator-package-reader.mjs')).createOperatorPackageReader({sql:storage.pool,scope:studioPolicyRuntime.scope}),
+  readCurrentContext:(await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
   privateMedia:sharedRoomQa?.privateMedia ?? (await import('./blob-media.mjs')).getPrivateMedia,
 }) : null;
 

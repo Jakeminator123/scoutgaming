@@ -6,6 +6,13 @@ import { createPresentationApi } from '../../../services/game/presentation-api.m
 import { Writable } from 'node:stream';
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
 import { operatorRow, packageRow } from '../../fixtures/operator-package-sql.mjs';
+import {createEmptyProject,defaultPresentationLane} from '../../../packages/presentation/contracts/studio-model.mjs';
+import {cloudPresentationFixture} from '../../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {changeMaterialTrash} from '../../../apps/studio/lib/material-trash.mjs';
+import {lifecycleProject} from '../../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
+import {withPackagePresentation,readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
+import {layerAssetPath} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {createPublishedLayerAssets} from '../../../services/game/storage/published-layer-assets.mjs';
 
 const id = '00000000-0000-4000-8000-000000000001', sha256 = 'a'.repeat(64);
 const clone = value => structuredClone(value);
@@ -70,14 +77,14 @@ test('Julia receives only her frozen public descriptor, display label and exact 
   assert.deepEqual(f.reads, ['north']); assert.equal(f.served.length, 0);
 });
 
-test('actual GET/HEAD media transport uses the frozen storage tuple and keeps Range, without latest registry', async () => {
+test('actual GET/HEAD media transport preserves the frozen tuple and Range across authority rechecks', async () => {
   const f = fixture(), before = clone(f.saved);
   const get = await f.service.response(new Request(mediaUrl(input), { headers: { Range: 'bytes=0-15' } }));
   assert.equal(get.status, 206); assert.equal(await get.text(), 'frozen-fixture');
   const head = await f.service.response(new Request(mediaUrl(input), { method: 'HEAD' }));
   assert.equal(head.status, 200); assert.equal(await head.text(), '');
   assert.deepEqual(f.served[0], { record: { provider: 'vercel-blob', pathname: f.idle.pathname, sha256, size: 1024, contentType: 'video/mp4' }, method: 'GET', range: 'bytes=0-15' });
-  assert.deepEqual(f.saved, before); assert.equal(f.reads.length, 2);
+  assert.deepEqual(f.saved, before); assert.equal(f.reads.length, 4);
 });
 
 test('current package revision is re-read for every request and an old tab gets 409 before provider I/O', async () => {
@@ -102,11 +109,11 @@ test('warm idle cache rechecks publication on conditional requests and blocks wi
     const headers={'if-none-match':first.headers.get('etag')};
     const repeat=await f.service.response(new Request(mediaUrl(input),{headers}));
     assert.equal(repeat.status,304); assert.equal(await repeat.text(),'');
-    assert.equal(f.reads.length,2); assert.equal(f.served.length,2); assert.deepEqual(f.saved,before);
+    assert.equal(f.reads.length,4); assert.equal(f.served.length,2); assert.deepEqual(f.saved,before);
     change(f);
     const revoked=await f.service.response(new Request(mediaUrl(input),{headers}));
     assert.equal(revoked.status,code); assert.equal(revoked.headers.get('cache-control'),'private, no-store');
-    assert.equal(f.reads.length,3); assert.equal(f.served.length,2);
+    assert.equal(f.reads.length,5); assert.equal(f.served.length,2);
   }
 });
 
@@ -229,7 +236,7 @@ function readerFixture({badAdmin=false,modernAdmin=false,commitRollback=false,wi
   const scope={environment:'test',workspaceId:'croupier'},f=fixture(),trace=[];
   const admin={...f.saved.administration,gameLane:'portrait-julia',tiers:{classic:'vera',high:'astrid',vip:'amira'},pitboss:{payout10x:true,streak5:true,randomWalkMin:45},tournaments:[]};
   if(modernAdmin)for(const key of ['tiers','pitboss','tournaments'])delete admin[key];
-  const live={operator:operatorRow(scope,'north-id','north'),package:packageRow(scope,'north-id',7,['vip-presentation']),admin};
+  const live={operator:operatorRow(scope,'north-id','north'),package:packageRow(scope,'north-id',7,['vip-presentation']),admin,project:createEmptyProject()};
   live.package.rooms=canonicalStudioJson(admin.rooms);live.package.tables=canonicalStudioJson(admin.rooms.map(room=>room.id));
   if(withHistory)live.package.branding=canonicalStudioJson({_scoutPresentation:{sha256:'same',data:'frozen'},color:'#445566'});
   const previous=withHistory?{...clone(live.package),package_revision:6,branding:canonicalStudioJson({_scoutPresentation:{sha256:changedFrozen?'other':'same',data:'frozen'},color:'#112233'})}:null;
@@ -242,7 +249,9 @@ function readerFixture({badAdmin=false,modernAdmin=false,commitRollback=false,wi
     if(text.includes('operator-by-slug')){live.package.package_revision=8;live.admin.rooms[0].state='preview';return {rows:[snapshot.operator]};}
     if(text.includes('current-package'))return {rows:[snapshot.package]};
     if(text.includes('package-by-revision')){assert.deepEqual(values,['test','croupier','north-id',6]);return {rows:previous?[previous]:[]};}
-    if(text.includes('frozen-dealer:administration'))return {rows:[{value:badAdmin?{...snapshot.admin,tiers:{classic:'vera',high:'astrid',vip:'foreign'}}:snapshot.admin}]};throw Error('Unexpected SQL');
+    if(text.includes('frozen-dealer:administration'))return {rows:[{value:badAdmin?{...snapshot.admin,tiers:{classic:'vera',high:'astrid',vip:'foreign'}}:snapshot.admin}]};
+    if(text.includes('frozen-dealer:project'))return {rows:[{revision:snapshot.project.revision,value:snapshot.project}]};
+    if(text.includes('frozen-dealer:media'))return {rows:[]};throw Error('Unexpected SQL');
   },release(){releases++;}};}};
   return {scope,pool,trace,live,get active(){return active;},get releases(){return releases;}};
 }
@@ -295,4 +304,56 @@ test('SQL reader never substitutes old N1 presentation or unavailable revision',
     const f=readerFixture(options),reader=createFrozenDealerContextReader(f),saved=await reader('north',6);
     assert.equal(saved.package.revision,7);assert.equal(f.active,false);assert.equal(f.releases,1);
   }
+});
+
+function retirementFixture(){
+  const assets=[1,2].map(n=>{const value={schemaVersion:1,id:`eb000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role:'background',label:'Backdrop '+n,sha256:String(n).repeat(64),size:128,contentType:'image/png',width:1920,height:1080};return {...value,pathname:layerAssetPath(value)};});
+  const lane=defaultPresentationLane('julia');lane.layers.background={enabled:true,mode:'image',default:assets[0].id,allowed:assets.map(row=>row.id)};
+  const cloud=cloudPresentationFixture({lanes:[lane],assets}),room={schemaVersion:2,id:'review-room',name:'Review room',operatorId:'north',presentationLaneId:lane.id,gameLaneId:'portrait-julia',state:'live'};
+  const saved={operator:{id:'north',slug:'north',status:'active'},package:{operatorId:'north',revision:7,lanes:[lane.id],tables:[room.id],games:['blackjack'],rooms:[room],branding:withPackagePresentation({},cloud.presentation)},
+    administration:{gameLanes:[{schemaVersion:1,id:'portrait-julia',label:'Julia',renderer:'portrait-video',dealer:'julia',mediaCollection:'julia-presentation'}]},
+    materials:{project:cloud.project,mediaRows:cloud.mediaRows.map(({revision,...record})=>({id:record.id,record}))}};
+  const context={operatorSlug:'north',roomId:room.id,packageRevision:7,dealerId:'julia'},requests=[],canceled=[];
+  let duringRead=null;
+  const readCurrentContext=async slug=>slug==='north'?clone(saved):null;
+  const privateMedia=async(record,request)=>{requests.push(record);duringRead?.();return new Response(new ReadableStream({cancel(){canceled.push(record.pathname);}}),{headers:{ETag:`"sha256-${record.sha256}"`}});};
+  const service=createFrozenDealerPresentationContext({readCurrentContext,readPresentation:readPackagePresentation,privateMedia});
+  const layers=createPublishedLayerAssets({readCurrentContext,privateMedia});
+  const urls=[mediaUrl(context),`https://game.example.invalid/api/presentation/registered-video/north/review-room/7/julia/${cloud.mediaRows[0].id}`,`https://game.example.invalid/api/presentation/layers/north/${assets[0].id}`];
+  const response=url=>url.includes('/layers/')?layers(new Request(url)):service.response(new Request(url));
+  const archive=()=>{saved.materials.project=lifecycleProject(changeMaterialTrash(saved.materials.project,{id:assets[0].id,archived:true}),{dealerId:'julia',archived:true,records:cloud.mediaRows});};
+  return {saved,cloud,assets,context,requests,canceled,service,layers,urls,response,archive,setDuringRead:callback=>{duringRead=callback;}};
+}
+
+test('registered idle/video and published layer bytes respect scoped retirement without changing the frozen package',async()=>{
+  const f=retirementFixture(),before=clone(f.saved.package);
+  for(const url of f.urls){const response=await f.response(url);assert.equal(response.status,200);await response.body.cancel();}
+  assert.equal(f.requests.length,3);f.archive();
+  for(const url of f.urls)assert.equal((await f.response(url)).status,410);
+  assert.equal(f.requests.length,3,'retired bytes never reach the provider');assert.deepEqual(f.saved.package,before);
+  const resolved=await f.service.resolve(f.context);assert.equal(resolved.record,null);assert.deepEqual(resolved.records,[]);
+  assert.equal(resolved.lane.layers.background.default,f.assets[1].id,'only the frozen allowed fallback remains');
+  const kept=await f.layers(new Request(`https://game.example.invalid/api/presentation/layers/north/${f.assets[1].id}`));assert.equal(kept.status,200);await kept.body.cancel();
+  assert.equal((await f.layers(new Request(`https://game.example.invalid/api/presentation/layers/south/${f.assets[1].id}`))).status,404);
+});
+
+test('retirement during old byte-route provider work cancels the body before returning it',async()=>{
+  for(const route of [0,1,2]){
+    const f=retirementFixture();f.setDuringRead(f.archive);
+    assert.equal((await f.response(f.urls[route])).status,410);
+    assert.equal(f.requests.length,1);assert.equal(f.canceled.length,1);
+  }
+});
+
+test('pending and absent current dealer media is unavailable, while altered live identities fail closed',async()=>{
+  for(const state of ['pending','absent','changed']){
+    const f=retirementFixture(),row=f.saved.materials.mediaRows[0];
+    if(state==='pending'){row.record.classification.archived=true;row.record.deletion={state:'pending',requestedAt:new Date().toISOString()};}
+    else if(state==='absent')f.saved.materials.mediaRows=[];
+    else{row.record.pathname=row.record.pathname.replace(row.record.sha256,'f'.repeat(64));row.record.sha256='f'.repeat(64);}
+    for(const url of f.urls.slice(0,2))assert.equal((await f.response(url)).status,state==='changed'?503:410);
+    assert.equal(f.requests.length,0);
+  }
+  const f=retirementFixture();f.saved.materials.project.layerAssets[0].size++;
+  assert.equal((await f.response(f.urls[2])).status,503);assert.equal(f.requests.length,0);
 });

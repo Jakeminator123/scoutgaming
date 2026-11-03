@@ -24,7 +24,7 @@ const strip=(value,id)=>({...((value.layerAssets??[]).some(row=>row.id===id)?rem
  * A failed provider/final commit is resumed with a fresh revision + plan. */
 export function createLayerAssetDeletion({repository,mutationTransaction,env=process.env,options={},now=Date.now,purge=purgeLayerAsset}={}){
  const mediaOptions={...options,env:Object.freeze({...env})};
- async function plan(body,{grantDrained=false}={}){
+ async function plan(body){
   const saved=await repository.readDocument('project');
   if(!saved)fail('studio_document_missing',503);
   if(saved.revision!==body.expectedRevision)fail('studio_conflict');
@@ -32,15 +32,24 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    deletion=saved.value.layerAssetDeletions?.find(row=>row.asset.id===body.id);
   const asset=validateLayerAsset(live??trash?.asset??deletion?.asset??fail('studio_material_missing',404));
   if(['pathname','sha256','size'].some(key=>asset[key]!==body[key]))fail('studio_conflict');
-  const blockers=[];
+  const result={allowed:true,blockers:[],physicalBlockers:[],cleanupPending:false,id:asset.id,asset,state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision};
+  // The confirmation authorizes retirement of this exact current choice.
+  // Physical owners are rechecked separately and can only postpone byte cleanup.
+  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision})).digest('hex');
+  return {saved,trash,deletion,result};
+ }
+ async function physicalBlockers({trash,deletion,result},{grantDrained=false}={}){
+  const asset=result.asset,blockers=[];
   if(!grantDrained&&(trash||deletion?.state==='pending')){
    const remaining=Date.parse(deletion?.requestedAt??trash.archivedAt)+15*60*1000-now();
    if(!Number.isFinite(remaining))fail('studio_media_delete_coverage_incomplete',503);
    if(remaining>0)blockers.push('studio_media_upload_grant_active');
   }
-  let deps;try{deps=await repository.inspectLayerAssetDeletion(asset,{now:now()});}catch{blockers.push('studio_media_delete_coverage_incomplete');}
+  // Never run this optional inspection inside the logical write transaction:
+  // a repository/SQL failure poisons that transaction even when caught here.
+  let deps=null;try{deps=await repository.inspectLayerAssetDeletion(asset,{now:now()});}catch{blockers.push('studio_media_delete_coverage_incomplete');}
   if(deps?.coverage?.complete!==true||!['documents','packages','aliases','references','materials','drafts'].every(key=>Array.isArray(deps[key])))blockers.push('studio_media_delete_coverage_incomplete');
-  else{
+  else try{
    if(deps.aliases.length||deps.materials.length)blockers.push('studio_media_owned_elsewhere');
    if(deps.references.length)blockers.push('studio_media_in_use');
    for(const doc of deps.documents){
@@ -59,16 +68,18 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
     }catch{fail('studio_media_delete_coverage_incomplete',503);}
     if(contains({branding,presentation},asset))blockers.push('studio_media_in_use');
    }
-  }
-  const result={allowed:true,blockers:[],physicalBlockers:[...new Set(blockers)],cleanupPending:blockers.length>0,id:asset.id,asset,state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision};
-  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,...result,dependencies:deps})).digest('hex');
-  return {saved,trash,deletion,result};
+  }catch{blockers.push('studio_media_delete_coverage_incomplete');}
+  return [...new Set(blockers)];
  }
  async function descriptor(){const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
-  return [PRESENTATION_RETIREMENT_MUTATION,{kind:'project',value:{...saved.value,layerAssetDeletions:saved.value.layerAssetDeletions??[]}}];}
+  return [PRESENTATION_RETIREMENT_MUTATION,{kind:'project',value:{...saved.value,layerAssetTrash:saved.value.layerAssetTrash??[],layerAssetDeletions:saved.value.layerAssetDeletions??[]}}];}
  const checked=async(body,work)=>mutationTransaction(()=>repository.withLayerAssetLock(body,work),{presentationMutation:await descriptor()});
  const api={
-  async check(body){input(body);return repository.transaction(async()=>(await plan(body)).result,{readOnly:true});},
+  async check(body){
+   input(body);const current=await repository.transaction(()=>plan(body),{readOnly:true});
+   const blockers=await physicalBlockers(current);
+   return {...current.result,physicalBlockers:blockers,cleanupPending:blockers.length>0};
+  },
   async remove(body,{stillAuthorized}={}){
    input(body,true);
    if(typeof stillAuthorized!=='function'||typeof mutationTransaction!=='function')fail('studio_mutation_transaction_required',503);
@@ -77,7 +88,7 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
     const actor=validateActor(await stillAuthorized()),current=await plan(body);
     if(body.planHash!==current.result.planHash)fail('studio_conflict');
     if(!current.result.allowed)fail(current.result.blockers[0]);
-    grantDrained=Boolean(current.trash)&&!current.result.physicalBlockers.includes('studio_media_upload_grant_active');
+    grantDrained=Boolean(current.trash)&&Date.parse(current.trash.archivedAt)+15*60*1000<=now();
     if(current.deletion)return current.deletion;
     const entry={asset:current.result.asset,state:'pending',requestedAt:new Date(now()).toISOString()},next=strip(current.saved.value,body.id);
     next.layerAssetDeletions.push(entry);
@@ -86,11 +97,16 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    });
    if(pending.state==='deleted')return {deleted:true,id:body.id};
    async function revalidate(finish=false){
+    const snapshot=await repository.transaction(async()=>{
+     const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
+     return plan({...body,expectedRevision:saved.revision});
+    },{readOnly:true});
+    if(snapshot.deletion?.state==='deleted')return snapshot.deletion;
+    if((await physicalBlockers(snapshot,{grantDrained})).length)return null;
     return checked(body,async()=>{
      const actor=validateActor(await stillAuthorized()),saved=await repository.readDocument('project');
      if(!saved)fail('studio_document_missing',503);
-     const current=await plan({...body,expectedRevision:saved.revision},{grantDrained});
-     if(current.result.physicalBlockers.length)return null;
+     const current=await plan({...body,expectedRevision:saved.revision});
      if(current.deletion?.state==='deleted')return current.deletion;
      if(canonicalStudioJson(current.deletion)!==canonicalStudioJson(pending))fail('studio_conflict');
      if(!finish)return current.deletion;

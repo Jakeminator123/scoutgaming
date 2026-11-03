@@ -19,6 +19,7 @@ import {resolvePlayerSelection} from '../../../packages/presentation/runtime/pla
 import {validateComposition,createLayerComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 
 function asset(role,n) {const value={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:role,sha256:'a'.repeat(64),size:128,contentType:'image/png',width:720,height:1280};return {...value,pathname:layerAssetPath(value)};}
+const materialContext=pack=>({operator:{id:'north'},package:pack,materials:{project:{dealers:[],layerAssets:readPackagePresentation(pack).assets},mediaRows:[]}});
 function fixture() {
   let project=createSeedProject(); const lane=defaultPresentationLane('astrid');
   const background=asset('background',1),table=asset('table',2);
@@ -132,7 +133,7 @@ test('switching or republishing a lane removes incompatible old design choices w
 });
 test('published private asset access is limited to that operator; a library-only asset never resolves',async()=>{
   const {pack,presentation}=fixture();let reads=0;
-  const handler=createPublishedLayerAssets({packages:{resolve:async slug=>slug==='north'?{operator:{id:'north'},package:pack}:null},privateMedia:async()=>{reads++;return new Response('verified');}});
+  const handler=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?materialContext(pack):null,privateMedia:async()=>{reads++;return new Response('verified');}});
   assert.equal((await handler(new Request(`https://example.com/api/presentation/layers/north/${presentation.assets[0].id}`))).status,200);
   for(const slug of ['south','north'])assert.equal((await handler(new Request(`https://example.com/api/presentation/layers/${slug}/${asset('background',3).id}`))).status,404);
   assert.equal(reads,1);
@@ -149,7 +150,7 @@ test('published bytes revalidate without retransmission; withdrawn assets cannot
     downloads++;return {statusCode:200,stream:new Response(bytes).body,
       blob:{pathname,url:`https://fixture.private.blob.vercel-storage.com/${pathname}`,contentType:asset.contentType,size:bytes.length}};
   }})});
-  const handle=createPublishedLayerAssets({packages:{resolve:async()=>{resolves++;return active?{operator:{id:'north'},package:pack}:null;}},
+  const handle=createPublishedLayerAssets({readCurrentContext:async()=>{resolves++;return active?materialContext(pack):null;},
     privateMedia:(record,request)=>{reads++;return store.getPrivateMedia(record,request,{env:{BLOB_READ_WRITE_TOKEN:'fixture-private-only'}});}});
   const url=`https://example.test/api/presentation/layers/north/${asset.id}`;
   const request=(headers={},method='GET')=>handle(new Request(url,{headers,method}));
@@ -164,18 +165,18 @@ test('published bytes revalidate without retransmission; withdrawn assets cannot
   const changed=await request({range:'bytes=10-13','if-range':'"old-version"'});assert.equal(changed.status,200);
   assert.deepEqual(Buffer.from(await changed.arrayBuffer()),bytes);
   const head=await request({},'HEAD');assert.equal(head.status,200);assert.equal(head.body,null);assert.equal(head.headers.get('content-length'),String(bytes.length));
-  assert.equal(resolves,7);assert.equal(downloads,1);assert.equal(reads,7);
+  assert.equal(resolves,14);assert.equal(downloads,1);assert.equal(reads,7);
   const denied=await request({'sec-fetch-site':'cross-site','if-none-match':etag});assert.equal(denied.status,403);
   assert.equal(denied.headers.get('cache-control'),'private, no-store');
   active=false;
   const withdrawn=await request({'if-none-match':etag,range:'bytes=0-'});assert.equal(withdrawn.status,404);
-  assert.equal(withdrawn.headers.get('cache-control'),'private, no-store');assert.equal(reads,8);assert.equal(resolves,9);
+  assert.equal(withdrawn.headers.get('cache-control'),'private, no-store');assert.equal(reads,8);assert.equal(resolves,17);
 });
 
 test('unverified responses remain uncacheable and frontend ingress preserves byte validators',async()=>{
   const {pack,presentation}=fixture();
   for(const [status,headers] of [[200,{}],[200,{ETag:'"wrong"'}],[503,{ETag:'"sha256-'+presentation.assets[0].sha256+'"'}]]) {
-    const handle=createPublishedLayerAssets({packages:{resolve:async()=>({operator:{id:'north'},package:pack})},privateMedia:async()=>new Response('unavailable',{status,headers})});
+    const handle=createPublishedLayerAssets({readCurrentContext:async()=>materialContext(pack),privateMedia:async()=>new Response('unavailable',{status,headers})});
     const response=await handle(new Request(`https://example.test/api/presentation/layers/north/${presentation.assets[0].id}`));
     assert.equal(response.status,status);assert.equal(response.headers.get('cache-control'),'private, no-store');
   }
