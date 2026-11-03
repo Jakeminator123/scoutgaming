@@ -161,7 +161,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v40). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v41). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -195,11 +195,18 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 38 | `sceneRetirement: 'frozen-room-binding-v1'` (scenbyte med fryst rumsbindning och fortsatt aktuell åtkomstkontroll) |
 | 39 | `dealerRetirement: 'room-scoped-bindings-v1'` |
 | 40 | `backgroundExperience: 'source-bound-profile-v3'` (versionerade bakgrundshändelser, uppmätta klipp och rollen `background-audio`) |
+| 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
 och publicering, även när formatet bara finns i ett bevarat paket. Äldre data
 höjer inte kravet. Deploya läsaren till Render före första sådan skrivning.
+
+Logisk borttagning kräver v41. Ett borttaget visuellt material ersätts av ett
+redan tillåtet val med egen kalibrering eller lämnar lagret tomt. Om en
+V3-bakgrund saknar källa, ljud eller rörelse tas hela upplevelsen bort ur
+visningen; återstående visuella lager följer det vanliga kompositionskontraktet.
+Frysta spelkonfigurationer ändras inte och fysisk mediestädning kan vänta.
 
 Standardutseendet lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
 och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition

@@ -74,7 +74,7 @@
           "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});"}]},
         {"id":"plan-standard","source":"plan","target":"standard","kind":"Anrop","label":"Publicerad referens, scope och låsta fönster","conditional":true,
           "explanation":"Standardens förval, medierevisioner och målens verifierade konfigurationshuvuden binds i token. Okänd källa/pin, standardens eget bolag eller konfigurerade grannspel utanför urvalet nekar bytet före skrivning.",
-          "evidence":[{"path":"apps/studio/lib/material-trash.mjs","symbol":"materialTrashPlan","match":"standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,"},{"path":"apps/studio/lib/material-trash.mjs","match":"const pins=archived&&(!replacement||standard)?await activeMaterialPins({repository,entries,assetId:id}):[];"},{"path":"apps/studio/lib/material-trash.mjs","match":"targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));"}]},
+          "evidence":[{"path":"apps/studio/lib/material-trash.mjs","symbol":"materialTrashPlan","match":"standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,"},{"path":"apps/studio/lib/material-trash.mjs","match":"const pins=standard?await activeMaterialPins({repository,entries,assetId:id}):[];"},{"path":"apps/studio/lib/material-trash.mjs","match":"targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));"}]},
         {"id":"plan-replace","source":"plan","target":"replace","kind":"Anrop","label":"Lane, fryst presentation och rumsval","conditional":true,
           "explanation":"Ersättaren måste passa rollen och befintlig bordskalibrering. Layer-default och tillåtna val samt bolagets roomOverrides uppdateras tillsammans.",
           "evidence":[{"path":"apps/studio/lib/material-trash.mjs","match":"const replaced=replacePresentationMaterial(presentation,asset,replacement);"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceLaneMaterial","match":"layer.default=replacement.id;"},{"path":"apps/studio/lib/material-replacement.mjs","symbol":"replaceMaterialBranding","match":"for(const override of Object.values(next.roomOverrides??{}))if(override[source.role]===source.id)override[source.role]=replacement.id;"}]},
@@ -332,7 +332,7 @@
           "evidence": [
             {
               "path": "apps/studio/lib/layer-asset-api.mjs",
-              "match": "layerDeletion:createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),"
+              "match": "layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),"
             }
           ]
         },
@@ -371,13 +371,13 @@
           "source": "operator",
           "target": "locks",
           "kind": "Anrop",
-          "label": "Neka tombstonade referenser",
-          "explanation": "Paketpubliceringen kontrollerar branding, avkodad presentation/livscykel, rum och konfigurationer; även utkast går genom samma låskontrakt.",
+          "label": "Kontrollera nya lagerreferenser",
+          "explanation": "Paketpubliceringen kontrollerar nya lagerreferenser i branding, presentation, rum och konfigurationer. Exakt oförändrade historiska referenser får finnas kvar; runtime visar endast aktuellt tillgängligt material.",
           "conditional": true,
           "evidence": [
             {
               "path": "packages/operators/server/operator-store.mjs",
-              "match": "lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]});"
+              "match": "{retainedPresentation:readPackagePresentation(current),retainedBranding:current?.branding??{}});"
             }
           ]
         },
@@ -432,12 +432,12 @@
           "target": "blob",
           "kind": "Anrop",
           "label": "Provider efter pending-commit",
-          "explanation": "Fel behåller pending för återupptagning. Behörighet och beroenden återvalideras före deleted.",
+          "explanation": "Logisk radering är redan klar. Providerfel lämnar cleanupPending för återupptagning; behörighet och beroenden återvalideras innan mediebytes markeras raderade.",
           "conditional": true,
           "evidence": [
             {
               "path": "apps/studio/lib/layer-asset-deletion.mjs",
-              "match": "try{await purge(current,mediaOptions);}catch{fail('studio_layer_asset_delete_pending',503);}"
+              "match": "try{await purge(current,mediaOptions);}catch{return {deleted:true,id:body.id,cleanupPending:true};}"
             }
           ]
         }
