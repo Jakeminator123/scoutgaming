@@ -8,6 +8,15 @@ name: Kretslopp
 # exists. Warnings never fail the job and nothing here is a required check; a
 # check that could not run does fail it. The job never creates labels or issues:
 # Jakob creates the issue once (docs/README.md, "Kretslopp").
+#
+# Secrets: this workflow reads only the automatic github.token (issues and PR
+# comments). It never receives VERCEL_TOKEN, RENDER_API_KEY or any other cloud
+# key: the repository is public with external collaborators, so such keys are
+# not repository secrets. Checks that need them are registered with
+# "local": true in tools/kretslopp-policy.json and check-all skips them in CI;
+# they run on Jakob's machine with .env.local. If a key-dependent check must
+# ever run in CI, it goes through a GitHub Environment secret with required
+# reviewers, never a repository secret.
 on:
   pull_request:
     branches: [main, preview]

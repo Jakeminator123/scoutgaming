@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { buildReport, checkAll, loadPolicy, looksLikeCrash, normalizeFindings, renderMarkdown, renderSummary, runCheck, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
+import { buildReport, checkAll, inCi, loadPolicy, looksLikeCrash, normalizeFindings, renderMarkdown, renderSummary, runCheck, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
 import { isolatedGitEnvironment } from '../../tools/precommit-checks.mjs';
 
 const committedPolicy = () => readFileSync(new URL('../../tools/kretslopp-policy.json', import.meta.url), 'utf8');
@@ -18,7 +18,11 @@ test('the committed policy is valid, names existing tools and keeps the report u
     for (const path of check.registers) assert.ok(!path.includes('..') && !path.startsWith('/'), path);
   }
   assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments', 'ui-rules']);
+  // Cloud keys are never repository secrets of this public repository: the key-dependent check runs locally only.
+  assert.deepEqual(policy.checks.filter(check => check.local).map(check => check.id), ['environments']);
   for (const check of policy.checks) assert.match(check.category, /^(?:dokument|miljö|prov|ui)$/, `${check.id}: category`);
+  const workflow = readFileSync(new URL('../../.github/workflows/kretslopp.yml', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set(workflow.match(/\$\{\{\s*(?:secrets|github)\.[A-Za-z_]+\s*\}\}/g))].filter(use => use.includes('secrets.') || use.includes('token')), ['${{ github.token }}'], 'the workflow reads no secret beyond the automatic token');
 });
 
 test('policy validation refuses missing ids, tools outside tools/ and report folders outside .cache', () => {
@@ -32,7 +36,24 @@ test('policy validation refuses missing ids, tools outside tools/ and report fol
   assert.throws(() => loadPolicy(base({ args: [1] })), /args must be strings/);
   assert.throws(() => loadPolicy(JSON.stringify({ schemaVersion: 1, checks: [{ id: 'a', label: 'A', tool: 'tools/a.mjs' }, { id: 'a', label: 'B', tool: 'tools/b.mjs' }] })), /unique/);
   assert.throws(() => loadPolicy(base({ category: '' })), /category must be a word/);
+  assert.throws(() => loadPolicy(base({ local: 'yes' })), /local must be true or false/);
   assert.equal(loadPolicy(base({})).checks[0].category, 'övrigt', 'a check without category is still a one-line registration');
+  assert.equal(loadPolicy(base({})).checks[0].local, false);
+});
+
+test('a local check is skipped in CI with its reason and runs anywhere else; values are never read', t => {
+  const { root } = fixture(t);
+  const check = { id: 'keys', label: 'Nycklar', category: 'miljö', tool: 'tools/ok.mjs', args: [], format: 'json-warnings', optional: true, local: true, registers: [] };
+  assert.equal(inCi({ CI: 'true' }), true);
+  assert.equal(inCi({ GITHUB_ACTIONS: 'true' }), true);
+  assert.equal(inCi({}), false);
+  const ci = runCheck(check, { root, env: { PATH: process.env.PATH, GITHUB_ACTIONS: 'true' } });
+  assert.equal(ci.status, 'skipped');
+  assert.match(ci.note, /Körs bara lokalt/);
+  assert.equal(ci.exitCode, null);
+  const local = runCheck(check, { root, env: { PATH: process.env.PATH } });
+  assert.equal(local.status, 'ok');
+  assert.match(renderMarkdown(buildReport({ policy: { reportDirectory: '.cache/check-all' }, results: [ci], root })), /hoppad \(Körs bara lokalt/);
 });
 
 test('every tool output shape becomes the same warning records', () => {

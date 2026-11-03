@@ -29,9 +29,16 @@ export function loadPolicy(text) {
     if (!FORMATS.has(check.format ?? 'auto')) throw Error(`${POLICY_PATH}: ${check.id} has an unknown format`);
     if (!Array.isArray(check.registers ?? []) || (check.registers ?? []).some(path => typeof path !== 'string')) throw Error(`${POLICY_PATH}: ${check.id} registers must be paths`);
     if (check.category !== undefined && (typeof check.category !== 'string' || !check.category.trim())) throw Error(`${POLICY_PATH}: ${check.id} category must be a word`);
+    for (const flag of ['optional', 'local']) if (check[flag] !== undefined && typeof check[flag] !== 'boolean') throw Error(`${POLICY_PATH}: ${check.id} ${flag} must be true or false`);
   }
-  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, registers: [], category: 'övrigt', ...check })) };
+  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, local: false, registers: [], category: 'övrigt', ...check })) };
 }
+
+// The repository is public with external collaborators, so cloud keys never become
+// repository secrets. A check marked local runs only outside CI, where the keys
+// live in the operator's own .env.local; check-all passes the environment through
+// unchanged and never loads or prints a value.
+export const inCi = env => Boolean(env.CI || env.GITHUB_ACTIONS);
 
 // A tool that exits 1 with a stack trace or an uncaught error did not report
 // findings; it crashed. Findings are lines or JSON, never "Error: ... at ...".
@@ -84,7 +91,11 @@ export function normalizeFindings(check, { status, stdout, stderr }) {
 export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = isolatedGitEnvironment() } = {}) {
   const started = Date.now();
   const tool = resolve(root, check.tool);
-  const base = { id: check.id, label: check.label, category: check.category, tool: check.tool, args: check.args, optional: check.optional, registers: check.registers };
+  const base = { id: check.id, label: check.label, category: check.category, tool: check.tool, args: check.args, optional: check.optional, local: check.local, registers: check.registers };
+  if (check.local && inCi(env)) {
+    return { ...base, status: 'skipped', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
+      note: 'Körs bara lokalt: kontrollen behöver nycklar som aldrig läggs i CI för det publika repot.' };
+  }
   if (!existsSync(tool)) {
     return { ...base, status: check.optional ? 'skipped' : 'failed', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
       note: check.optional ? 'Valfritt verktyg saknas; kontrollen hoppas över.' : 'Verktyget saknas.' };
