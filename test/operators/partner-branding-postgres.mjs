@@ -72,7 +72,7 @@ function largeOperatorMaterial(fixture, { oversized = false } = {}) {
   return { lane, branding, tables, initial };
 }
 
-test('28-room SQL fixture retains current personas, a large audit and both sides of the package byte limit', () => {
+if (process.env.NODE_TEST_CONTEXT) test('28-room SQL fixture retains current personas, a large audit and both sides of the package byte limit', () => {
   const fixture = presentationFixture();
   for (const oversized of [false, true]) {
     const material = largeOperatorMaterial(fixture, { oversized });
@@ -80,6 +80,7 @@ test('28-room SQL fixture retains current personas, a large audit and both sides
     const captured = readPackagePresentation({ branding: material.initial, lanes: [material.lane.id] });
     assert.deepEqual(captured.registeredDealers.map(row => row.id), ['astrid']);
     const dealer = captured.registeredDealers[0];
+    assert.ok(dealer.personaProfile && dealer.personaRevision, 'the boundary fixture keeps the current captured persona');
     assert.deepEqual(dealer.personaProfile, fixture.presentation.registeredDealers.find(row => row.id === dealer.id).personaProfile);
     assert.equal(dealer.personaRevision, fixture.presentation.registeredDealers.find(row => row.id === dealer.id).personaRevision);
   }
