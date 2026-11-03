@@ -14,6 +14,7 @@ export const adminNavigationGroups = [
 ];
 export const adminMenuLinks = adminNavigationGroups.flatMap(group=>group.links);
 export const adminDealerTabs = [
+  {id:'studio',label:'Studio'},
   {id:'klipp',label:'Klippkarta'},{id:'tal',label:'Röst och tal'},{id:'landningar',label:'Landningar'},
   {id:'anvands',label:'Används av'},{id:'installningar',label:'Inställningar'},
 ];

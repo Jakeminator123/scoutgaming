@@ -25,6 +25,8 @@ En uppslagslista för att skilja produktens identiteter åt och hitta dem i kod.
 | Miljö | Bakgrund, dealer och bordsgrafik med placering och tillåtna val | `lane`, `composition` |
 | Placering | Lagrets läge och skala för dator/mobil | `placement` |
 | Material | Uppladdad bakgrund eller bordsgrafik; bordsgrafik är en bild | `layerAssets`, `tableAsset` |
+| V3-standard | Gemensamt kontrakt för materialformat, versionsbindningar och kompatibilitetskontroller | `scoutgaming-media-v3` |
+| Materialversion | En exakt oföränderlig filversion, skild från dealer-ID och standardens version | `assetVersion`, `sha256` |
 | Miljöbild | Miljöns bild för lobby/Admin; separat från spelets lager | `lane.illustration` |
 | Tilldelning och paket | Bolagets urval och dess publicerade version | `assignment`, `operator package` |
 | Utkast och live | Sparat respektive publicerat innehåll | `draft`, `live` |

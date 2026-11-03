@@ -15,7 +15,7 @@ Menyn har tre grupper: **Innehåll** (Dealers, Miljöer och material), **Bolag**
 | Menyval | Adress | Flikar |
 | --- | --- | --- |
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
-| Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klippkarta · Röst och tal · Landningar · Används av · Inställningar |
+| Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Studio · Klippkarta · Röst och tal · Landningar · Används av · Inställningar |
 | Miljöer och material | `/admin/scenes?tab=…` | Miljöer · Material (Bakgrund, Bordsgrafik, Arkiverat) |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord · Papperskorg |
 | ett bolag | `/admin/companies/{bolag}?flik=…` | Spelets utseende · Spel · Team · Inställningar |
@@ -109,6 +109,31 @@ konfigurationen. Klipp och andra lagrade original bevaras; avvecklingen
 raderar inga Blob-filer. Papperskorgen erbjuder sedan separat permanent
 radering med färsk beroendekontroll. Återställning efter avveckling ger en
 tom dealeridentitet; gamla spelbord, klippkopplingar och tal återaktiveras inte.
+
+### Studio: underlag och versioner
+
+I **Studio** börjar du med ett foto, en video, en beskrivning eller en kombination.
+Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
+bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
+som en alternativ vilokandidat och förhandsvisas med ljudet avstängt. Originalets
+eventuella ljudspår ändras inte. Ingen version kopplas automatiskt till ett spel.
+
+**Spara ny version** fryser beskrivning, underlag, bildutsnitt och valda material.
+**Utgå från denna version** skapar ett nytt utkast; föregående version behålls.
+En samtidig ändring stoppar sparningen. **Läs in senaste** uppdaterar revisionen
+och versionslistan utan att kasta ditt utkast. Ett redan överfört videounderlag
+återanvänds när en avbruten versionssparning provas igen.
+
+**V3 är en kompatibilitetsstandard**, medan varje dealer- och materialversion
+har sin egen identitet. Importera filens V3-manifest under avancerad metadata.
+Kontrollen skiljer matchande bytes och format från okända bindningar eller
+kalibrering. Ett sparat underlag, filnamn eller en V3-märkning ger inget
+spel-/bildgodkännande. Se [standard och materialversioner](../../../docs/media/PRESENTATION-RUNTIME.md#v3-standard-och-materialversioner).
+
+Bakgrunder kan skapas med det befintliga AI-flödet och väljas som underlag.
+Bordsgrafik och placering hanteras i **Miljöer och material**. Sparning av en
+dealerversion beställer inga betalda AI-jobb. Versionerna ligger i den befintliga
+Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
 ### Klippkarta
 

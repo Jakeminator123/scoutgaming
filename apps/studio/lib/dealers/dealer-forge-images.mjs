@@ -22,6 +22,21 @@ async function imageInfo(bytes) {
   return { width: meta.width, height: meta.height, format: meta.format };
 }
 
+/** Studio inputs retain their bytes and aspect ratio; they are not calibrated pose anchors. */
+export async function inspectStudioImage(bytes, contentType) {
+  const sharp = await sharpModule();
+  let info;
+  try {
+    info = await sharp(bytes, {limitInputPixels:64_000_000,failOn:'warning'}).metadata();
+    await sharp(bytes, {limitInputPixels:64_000_000,failOn:'warning'}).timeout({seconds:3}).resize(1,1).raw().toBuffer();
+  }
+  catch { fail('Filen kunde inte läsas som bild.'); }
+  if ({png:'image/png',jpeg:'image/jpeg',webp:'image/webp'}[info.format] !== contentType || !info.width || !info.height
+    || Math.max(info.width,info.height)>16384 || (info.pages??1)>1) fail('Välj en stillbild i PNG, JPEG eller WebP.');
+  const rotated=[5,6,7,8].includes(info.orientation);
+  return {width:rotated?info.height:info.width,height:rotated?info.width:info.height};
+}
+
 /** Letterbox any portrait photo onto the green 1080x1920 master canvas as PNG. */
 export async function normalizeAnchor(bytes) {
   const sharp = await sharpModule();

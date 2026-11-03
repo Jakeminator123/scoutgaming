@@ -12,6 +12,7 @@ import { AdminHome } from './components/studio/admin-home';
 import { DemoBuilder } from './components/studio/demo-builder';
 import { DealerDirectory } from './components/studio/dealer-directory';
 import { DealerHub } from './components/studio/dealer-hub';
+import { DealerStudioV3 } from './components/studio/dealer-studio-v3';
 import { ScenesPage } from './components/studio/scenes-page';
 import { CompaniesPage } from './components/studio/companies-page';
 import { SystemPage } from './components/studio/system-page';
@@ -79,6 +80,7 @@ function App() {
       {show('home')&&<AdminHome workspace={workspace.current}/>}
       {visited.includes('dealers')&&<div hidden={!show('dealers')}><DealerDirectory active={show('dealers')} blocked={studioDirty||importBusy} refreshKey={studioRefresh} onChanged={materialChanged}/></div>}
       {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
+      {show('dealer')&&dealerTab==='studio'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged}/>}
       {/* <main> is a viewport-high flex column: the map keeps its full height (shrink-0) so the tab's own
           content below starts after it instead of being painted under it. */}
       <div className="flex shrink-0 flex-col border-t border-sg-border [&[hidden]]:hidden" hidden={!mapShown}>

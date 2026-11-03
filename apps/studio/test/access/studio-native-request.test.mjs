@@ -207,6 +207,31 @@ test('Forge reads restore Next basePath through direct and public requests befor
   assert.equal(reads,7);
 });
 
+test('V3 version endpoints preserve scope, CSRF, multipart bytes and authorization rechecks',async()=>{
+  const versionId='11111111-1111-4111-8111-111111111111',calls=[];
+  let session={user:'fixture',role:'admin',scope};
+  const service={studio:{state:async id=>({dealer:{id}}),image:async()=>new Response('image'),material:async()=>new Response('material'),create:async(id,body,options)=>{
+    await options.stillAuthorized();calls.push({id,body,options});return {revision:1};
+  }}};
+  const api=createDealerForgeApi({config,authorize:async()=>session},{service});
+  const headers={origin:labOrigin,'sec-fetch-site':'same-origin'};
+  const body={requestId:versionId,expectedRevision:null,title:'Kevin',description:'Lugn vila'};
+  const post=()=>new Request(labOrigin+'/studio/api/forge/paow/studio',{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await api.handle(post())).status,200);assert.deepEqual(calls[0].body,body);
+  const form=new FormData();form.set('metadata',JSON.stringify(body));form.set('file',new File([new Uint8Array(32)],'photo.png',{type:'image/png'}));
+  assert.equal((await api.handle(new Request(labOrigin+'/studio/api/forge/paow/studio',{method:'POST',headers,body:form}))).status,200);
+  assert.equal(calls[1].options.imageBytes.length,32);assert.equal(calls[1].options.contentType,'image/png');
+  assert.equal((await api.handle(new Request(labOrigin+`/studio/api/forge/paow/studio/${versionId}/image`,{method:'HEAD'}))).status,200);
+  const materialUrl=labOrigin+`/studio/api/forge/paow/studio/${versionId}/background`;
+  assert.equal((await api.handle(new Request(materialUrl))).status,200);
+  const invalid=post();invalid.headers.set('sec-fetch-site','cross-site');assert.equal((await api.handle(invalid)).status,403);
+  for(const denied of [null,{...session,role:'reader'},{...session,scope:{...scope,workspaceId:'foreign'}}]){
+    session=denied;assert.equal((await api.handle(post())).status,403);
+    assert.equal((await api.handle(new Request(materialUrl))).status,403);
+  }
+  assert.equal(calls.length,2);
+});
+
 test('Forge writes preserve body, CSRF and fresh authorization after the public rewrite',async()=>{
   let writes=0,authorized=0,role='admin';
   const api=createDealerForgeApi({config,authorize:async request=>{authorized++;assert.equal(request.headers.get('cookie'),forwarded.cookie);return {user:'fixture',role,scope};}},

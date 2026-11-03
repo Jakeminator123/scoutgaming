@@ -61,7 +61,7 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       const parts = url.pathname.slice(base.length).split('/').filter(Boolean);
       const first = await principal(request), actor = first.actor;
       const stillAuthorized = async () => { const current = await principal(request); if (current.actor !== actor || current.role !== first.role) fail('studio_request_rejected'); return true; };
-      const mutating = request.method !== 'GET';
+      const mutating = !['GET','HEAD'].includes(request.method);
       if (mutating && (request.headers.get('origin') !== url.origin || !['same-origin', 'none'].includes(request.headers.get('sec-fetch-site')))) fail('studio_request_rejected');
 
       if (request.method === 'GET' && parts.length === 0) return json({ ...(await forge.status()), dealers: await forge.listDealers() });
@@ -74,9 +74,27 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       const dealerId = parts[0];
       if (!isDealerId(dealerId)) fail('studio_media_unknown', 404);
       const rest = parts.slice(1);
+      if (['GET','HEAD'].includes(request.method) && rest.length===1 && rest[0]==='studio') return json(await forge.studio.state(dealerId));
+      if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && rest[2]==='image') return forge.studio.image(dealerId,rest[1],request);
+      if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && ['background','table'].includes(rest[2])) return forge.studio.material(dealerId,rest[1],rest[2],request);
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 0) return json(await forge.state(dealerId));
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 2 && rest[0] === 'anchor' && ['vila', 'redo'].includes(rest[1])) return forge.anchorResponse(dealerId, rest[1], request);
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
+      if(rest.length===1 && rest[0]==='studio') {
+        let body,imageBytes,contentType;
+        if((request.headers.get('content-type')??'').startsWith('multipart/form-data;')) {
+          const bytes=await readBinary(request,MAX_ANCHOR_BODY);
+          let form;
+          try {form=await new Request(url,{method:'POST',headers:{'content-type':request.headers.get('content-type')},body:bytes}).formData();}
+          catch {throw new ForgeError('Bilden kunde inte läsas.',{status:400});}
+          const file=form.get('file'),metadata=form.get('metadata');
+          if([...form.keys()].sort().join(',')!=='file,metadata'||!(file instanceof File)||typeof metadata!=='string'||metadata.length>10000)throw new ForgeError('Ogiltigt bildunderlag.',{status:400});
+          try {body=JSON.parse(metadata);}catch {throw new ForgeError('Ogiltigt versionsunderlag.',{status:400});}
+          imageBytes=Buffer.from(await file.arrayBuffer());contentType=file.type;
+        } else body=await readStudioDocumentJson(request);
+        await stillAuthorized();
+        return json(await forge.studio.create(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}));
+      }
       if (rest.length === 1 && rest[0] === 'anchor') {
         const pose = request.headers.get('x-forge-pose') ?? '', contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         const bytes = await readBinary(request, MAX_ANCHOR_BODY);

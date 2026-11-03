@@ -33,6 +33,38 @@ Håll dessa versionsbegrepp åtskilda: **dealer-ID** identifierar dealern; **pro
 
 Kompositionsförmåga beskrivs av [kompositionskontraktet](../../packages/presentation/contracts/dealer-compositing.mjs), exempelvis alfa eller grönnyckling, och av separata lager. En historisk beskrivning som fullbildsfilm eller frilagd dealer är inte en ny personversion och återinför inte pensionerade dealers. Nya godkända porträtt eller spelklipp kräver ett uttryckligt materialval; det ena ersätter inte det andra automatiskt.
 
+### V3-standard och materialversioner
+
+Jakobs V3-standard beskriver kompatibilitet för dealerreferens, dealervideo,
+bakgrund, bord och stol. Den är skild från varje materials `assetVersion`,
+dealerns revisionsnummer och JSON-formatets `schemaVersion`. Kontraktet finns i
+[media-standard-v3.mjs](../../packages/presentation/contracts/media-standard-v3.mjs).
+
+Manifestet bär `standard: {id: "scoutgaming-media-v3", revision: 1}`,
+`schemaVersion: 1`, materialets `kind`, `assetVersion`, hash, byteantal,
+medietyp och verkliga bildmått. Video anger fps, bildrutor, längd och om ljudspår
+finns. Scenplanet är 1920 × 1080 och V3:s videoplan använder 24 fps; en faktisk
+transportbilds mått bevaras separat. En valfri affin transform binder det
+bildplanet till scenen och måste vara inverterbar.
+
+`binding.dealerVersion` binder en video till exakt referensversion, inte ett
+personnamn eller dealer-slug. `tableId` binder möbelparet till bordets geometri.
+`calibrationId` anges bara när en gemensam kalibrering finns belagd. Okänd
+kalibrering utelämnas och ger **ej verifierad**. Recept och ursprungshash hör
+till `provenance`; exporterade `passed`-fält accepteras inte som mätbevis.
+
+`checkMediaStandardV3` jämför deklarationen med separat uppmätta fakta och
+förväntade bindningar. Avvikelse ger **failed**, saknat underlag **unverified**.
+Matchande tekniska fält bevisar inte läppsynk, geometri eller fysisk passning.
+Placering av bord/stol kräver fortfarande granskning av den bundna scenen.
+
+Admins studioversioner fryser kandidater i `forge_dealers.profile.studioVersions`
+med profilens jämför-och-byt-revision. Bilder lagras som oföränderliga privata
+Blob-objekt; video använder det befintliga mediaregistret. Manifestets hash och
+format måste höra till exakt valt material. Befintliga material utan V3-metadata
+blir inte automatiskt kompatibla. Detta ändrar inga publicerade paket eller
+serverns val av utfall, kort, sko eller klipp.
+
 ## Kort, marker och placering
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
