@@ -9,11 +9,17 @@ import { createPostgresTableRuntime } from './games/blackjack/table/postgres-run
 import { createPostgresPresentationReceiver } from './games/blackjack/presentation/postgres-receiver.mjs';
 import { assertSharedPostgresOwner } from '../../packages/storage/server/postgres-transaction-context.mjs';
 import { createFilmedStepReader } from './shared-room-filmed-steps.mjs';
+import { frozenPlaybackProject } from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import { pendingDealerPlaybackCondition } from './room-playback-condition.mjs';
+import { selectPendingFilmedVariant } from './filmed-deal-variant.mjs';
 
 const unavailable = () => Object.assign(new Error('shared_room_service_unavailable'), { statusCode: 503 });
 const stopped = () => new DOMException('Shared room service stopped', 'AbortError');
 const timestamp = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const roomUnavailable = () => Object.assign(new Error('shared_room_unavailable'), { statusCode: 503, code: 'shared_room_unavailable' });
+const presentationContextKeys = ['operatorSlug', 'roomId', 'packageRevision', 'dealerId'];
+const samePresentationContext = (a, b) => a && b && Object.keys(a).length === presentationContextKeys.length
+  && presentationContextKeys.every(key => Object.hasOwn(a, key) && a[key] === b[key]);
 // Isolated room and delivery faults (B3): identity, counts and times only, never error details.
 const projectFaults = (rooms, blocked) => Object.freeze((Array.isArray(rooms) ? rooms : [])
   .filter(room => typeof room?.roomId === 'string' && /^[a-z0-9_-]{1,128}$/.test(room.roomId))
@@ -46,9 +52,45 @@ export function createSharedRoomService({
     || typeof clock?.now !== 'function') throw unavailable();
   const access = createAccess({ auth, commandAuth, repository, scope, now: () => clock.now() });
   const receiver = createReceiver({ pool, lockTimeoutMs, statementTimeoutMs });
-  const lifetime = new AbortController(), reads = new Set(), admissions = new WeakMap();
+  const lifetime = new AbortController(), reads = new Set(), admissions = new WeakMap(), playbackAdmissions = new WeakMap();
   let state = 'idle', failed = false, starting, closing, cleanup, channel;
+  // The internal actor-free reader is supplied only by a runtime that can
+  // validate current scoped availability for a server-owned room/config.
+  const planReader = typeof access.readPlanPresentationContextLocked === 'function'
+    && typeof repository?.sharedTransaction === 'function';
   const runtime = createRuntime({ pool, walletMode, clock, random, intervalMs, onError,
+    ...(planReader ? {
+      withTickTransaction: work => repository.sharedTransaction(work, { serialize: true }),
+      prepareDealerPlaybackChoice: async (_tx, value) => {
+        lifetime.signal.throwIfAborted(); requireReady();
+        const current = await access.readPlanPresentationContextLocked({ roomId: value.roomId,
+          operatorId: value.config.operatorId, configVersion: value.configVersion, signal: lifetime.signal });
+        lifetime.signal.throwIfAborted(); requireReady();
+        if (!current?.availability?.dealerAvailable || !Array.isArray(current.availability.media)
+          || current.config?.configVersion !== value.configVersion || current.config.operatorId !== value.config.operatorId
+          || current.saved?.operator?.id !== value.config.operatorId || current.context?.roomId !== value.roomId
+          || current.context.packageRevision !== value.config.packageRevision
+          || current.config.material?.revision !== value.config.material?.revision) return null;
+        const presentation = readPackagePresentation(current.saved.package);
+        const dealer = presentation?.registeredDealers?.find(row => row.id === current.context.dealerId);
+        if (!dealer?.personaProfile || dealer.personaRevision !== dealerPersonaRevision(dealer.label, dealer.personaProfile)
+          || presentation.schemaVersion !== 3) return null;
+        const project = frozenPlaybackProject(presentation.playback, { registeredDealers: presentation.registeredDealers,
+          projectRevision: presentation.projectRevision });
+        const triggerIds = new Set(project.lines.filter(line => line.dealerId === dealer.id)
+          .flatMap(line => line.variants.flatMap(variant => variant.triggerIds)));
+        const scope = { operatorId: value.config.operatorId, ...current.context,
+          configVersion: value.configVersion, personaRevision: dealer.personaRevision };
+        const pending = pendingDealerPlaybackCondition(value, { scope,
+          triggers: project.triggers.filter(trigger => triggerIds.has(trigger.id)), now: clock.now() });
+        if (!pending) return null;
+        const lane = presentation.lanes.find(row => row.id === current.config.presentationLaneId);
+        const inventory = { videos: current.availability.media.map(row => ({ ...row, available: row.available !== false })) };
+        const choices = selectPendingFilmedVariant({ material: value.config.material, events: value.events, project, inventory,
+          context: pending.context, evidence: pending.evidence, mode: lane?.openclaw?.deal ?? 'off' });
+        return choices ? { choices, evidence: pending.evidence } : null;
+      },
+    } : {}),
     lockTimeoutMs, statementTimeoutMs, authorizeCommand: async (tx, context) => {
       const admission = context.authority && admissions.get(context.authority);
       if (!admission
@@ -63,6 +105,27 @@ export function createSharedRoomService({
       admission.actors = context.lockedPlayers;
       admission.signal.throwIfAborted(); requireReady();
       return true;
+    }, authorizeDealerPlayback: async (_tx, context) => {
+      const admission = context.authority && playbackAdmissions.get(context.authority);
+      if (!admission || context.actorId !== admission.binding.actorId || context.roomId !== admission.binding.roomId
+        || !context.lockedPlayers?.includes(context.actorId) || typeof access.readPresentationContextLocked !== 'function') throw unavailable();
+      admission.signal.throwIfAborted(); requireReady();
+      // This existing reader revalidates session, company, current room and
+      // publication on the same scoped transaction, after the room/player locks.
+      const current = await access.readPresentationContextLocked(admission.binding,
+        { configVersion: context.configVersion, signal: admission.signal });
+      admission.signal.throwIfAborted(); requireReady();
+      if (context.configVersion !== admission.expected.configVersion || current?.config?.configVersion !== context.configVersion
+        || current?.saved?.operator?.id !== admission.binding.operatorId
+        || !samePresentationContext(admission.presentationContext, current?.context)) return null;
+      const presentation = current.saved.package && readPackagePresentation(current.saved.package);
+      const dealer = presentation?.registeredDealers?.find(row => row.id === current.context.dealerId);
+      if (!dealer?.personaProfile || dealer.personaRevision !== dealerPersonaRevision(dealer.label, dealer.personaProfile)) return null;
+      const triggerIds = new Set((presentation.playback?.lines ?? []).filter(line => line.dealerId === dealer.id)
+        .flatMap(line => line.variants.flatMap(variant => variant.triggerIds)));
+      return { scope: { operatorId: current.saved.operator.id, ...current.context,
+        configVersion: context.configVersion, personaRevision: dealer.personaRevision },
+        triggers: (presentation.playback?.triggers ?? []).filter(trigger => triggerIds.has(trigger.id)) };
     }, onTickCommitted: ({ roomId, actors }) => {
       if (state !== 'running') return;
       channel.emitCommitted(roomId);
@@ -220,6 +283,30 @@ export function createSharedRoomService({
       return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona}:{}) });
     }, combined);
   }
+  // The speech adapter captures this callback from authenticated room chat.
+  // There is no new client route, and no caller-provided scope grants authority.
+  async function acknowledgeDealerPlayback({ request, playerId, roomId, presentationContext, expected, evidence } = {}) {
+    if (typeof repository?.sharedTransaction !== 'function' || typeof runtime.coordinator.acknowledgeDealerPlayback !== 'function'
+      || !expected || typeof expected.configVersion !== 'string' || !presentationContext) throw unavailable();
+    const captured = { presentationContext: structuredClone(presentationContext), expected: { configVersion: expected.configVersion },
+      evidence: structuredClone(evidence) };
+    return read(async active => {
+      assertSharedPostgresOwner();
+      const binding = await access.authorize(request, { roomId, signal: active });
+      if (binding.actorId !== playerId || binding.roomId !== roomId) throw unavailable();
+      active.throwIfAborted(); requireReady(); requireRoomReady(roomId);
+      const token = Object.freeze({});
+      playbackAdmissions.set(token, { binding, signal: active, ...captured });
+      try {
+        return await repository.sharedTransaction(async () => {
+          active.throwIfAborted(); requireReady(); requireRoomReady(roomId);
+          const result = await runtime.coordinator.acknowledgeDealerPlayback({ actorId: binding.actorId, roomId, authority: token }, captured.evidence);
+          active.throwIfAborted(); requireReady();
+          return result;
+        }, { serialize: true });
+      } finally { playbackAdmissions.delete(token); }
+    }, request?.signal);
+  }
   // Chat admission (review fix): socket authorization and the in-memory client snapshot, without
   // any SQL lock. The chat route checks membership, round, keys and its rate limit on this first,
   // so only an admitted question reaches chatContext's locked read.
@@ -284,7 +371,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, emitChat, emitSpeech, withSharedCommittedReceipt, withActiveRoomPresentation,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, acknowledgeDealerPlayback, emitChat, emitSpeech, withSharedCommittedReceipt, withActiveRoomPresentation,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

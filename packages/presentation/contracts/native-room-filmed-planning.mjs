@@ -14,10 +14,22 @@ export function nativeRoomFilmedPlanning(material) {
   if (nativeRoomMaterialVersion(material)!==2) return null;
   validateRoomGameMaterial(material,{dealerId:material.dealerId,language:material.language});
   // The dealer's own frozen profile (film v2), else its code profile or PAOW's (inherited).
-  const profile=material.film.schemaVersion===2?expandStudioFilmedProfile(material.film.profile,{dealerId:material.dealerId})
+  const profile=[2,3].includes(material.film.schemaVersion)?expandStudioFilmedProfile(material.film.profile,{dealerId:material.dealerId})
     :filmedProfileOrPaow(material.dealerId);
   if(!profile||profile.id!==material.film.profileId)throw Error('native_room_film_profile_mismatch');
   const dealerId=material.dealerId;
   const inventory={videos:material.media.map(row=>({...row,available:true,classification:{dealerId}}))};
-  return {profile,inventory,dealerId,transitions:structuredClone(material.film.transitions)};
+  const variants=material.film.schemaVersion===3?material.film.variants.map(row=>{
+    if(row.profile.kind!=='measured')throw Error('native_room_film_variant_unmeasured');
+    return {id:row.id,profile:expandStudioFilmedProfile(row.profile,{dealerId})};
+  }):[];
+  const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)
+    ?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
+  for(const variant of variants) {
+    if(['plane','card','positions'].some(key=>canonical(variant.profile[key])!==canonical(profile[key]))
+      ||variant.profile.takes.some(take=>take.frames>variant.profile.plane.fps*60||take.clearFrame>=take.frames-1
+        ||!material.media.some(row=>row.sha256===take.sha256)))
+      throw Error('native_room_film_variant_mismatch');
+  }
+  return {profile,inventory,dealerId,transitions:structuredClone(material.film.transitions),...(variants.length?{variants}:{})};
 }

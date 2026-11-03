@@ -51,6 +51,7 @@ export const STUDIO_ISOLATED_QA_SOURCES = Object.freeze([
   'packages/presentation/server/room-game-publication.mjs',
   'packages/presentation/server/native-filmed-readiness-context.mjs',
   'packages/presentation/contracts/native-room-filmed-planning.mjs',
+  'packages/presentation/contracts/native-room-filmed-choices.mjs',
   'packages/presentation/runtime/filmed-deal-coverage.mjs',
   'services/game/shared-room-presentation-context.mjs', 'services/game/shared-room-presentation-http.mjs',
   'packages/presentation/server/presentation-storage.mjs',

@@ -1,4 +1,5 @@
 import {planFilmedDealSequence,orderFilmedPresentationEvents} from './filmed-deal-sequence.mjs';
+import {applyFilmedChoices,filmedChoicesFromEvents} from '../contracts/native-room-filmed-choices.mjs';
 
 // Kevin's per-take timeline for main's three-layer player (K = kevin/croupier-scoutgg @ 5aa7ed10).
 // readyTimeline (K server/shared-table.mjs:114-135) gives every dealing step the real length of the
@@ -21,12 +22,14 @@ const refused=(plan,profile,reason)=>({profileId:plan?.profileId??profile?.id??n
 // plan: planFilmedDealSequence() result (steps with takeKey per committed deal/reveal).
 // Window: endAt - startAt, or the coordinator's leadMs + draws*cardMs (draws = deal steps unless given).
 // openLeadMs: time before the first take (Kevin's 700/1500 rule unless given); fps: the profile's.
-export function timeFilmedDealSequence(plan,profile,{startAt=0,leadMs,cardMs,draws,endAt,fps,openLeadMs,transitions={}}={}) {
+export function timeFilmedDealSequence(plan,profile,{startAt=0,leadMs,cardMs,draws,endAt,fps,openLeadMs,transitions={},profiles={}}={}) {
   if (!plan||plan.complete!==true||!Array.isArray(plan.steps)) return refused(plan,profile,plan?.reason??'plan_missing');
   const rate=finite(fps)&&fps>0?fps:profile?.plane?.fps;
   if (!finite(rate)||rate<=0||!Array.isArray(profile?.takes)) return refused(plan,profile,'profile_invalid');
   const takes=new Map(profile.takes.map(take=>[take.key,take]));
-  if (plan.steps.some(step=>!takes.has(step.takeKey))) return refused(plan,profile,'take_missing');
+  const takeFor=step=>step?.profileId&&step.profileId!==profile.id
+    ?profiles[step.profileId]?.takes.find(take=>take.key===step.takeKey&&take.sha256===step.sha256):takes.get(step?.takeKey);
+  if (plan.steps.some(step=>!takeFor(step))) return refused(plan,profile,'take_missing');
   const transitionTimes=new Map(Object.values(transitions).filter(Boolean).map(clip=>[clip.id,clip.durationMs]));
   if(plan.steps.some(step=>[step.beforeVideoId,step.afterVideoId].some(id=>id&&(!finite(transitionTimes.get(id))||transitionTimes.get(id)<=0))))
     return refused(plan,profile,'transition_timing_missing');
@@ -34,11 +37,11 @@ export function timeFilmedDealSequence(plan,profile,{startAt=0,leadMs,cardMs,dra
   const lead=finite(openLeadMs)&&openLeadMs>=0?openLeadMs:FILMED_OPEN_LEAD_MS[plan.steps[0]?.type==='reveal'?'reveal':'deal'];
   // A join is two adjacent instructions whose takes meet at REDO without a separate shoe clip between them
   // (planFilmedDealSequence chose the variants on the same adjacency; a speech or boundary breaks it).
-  const joined=(left,right)=>Boolean(left&&right&&right.eventIndex===left.eventIndex+1&&takes.get(left.takeKey).endPose==='REDO'
-    &&takes.get(right.takeKey).startPose==='REDO'&&!left.afterVideoId&&!right.beforeVideoId);
+  const joined=(left,right)=>Boolean(left&&right&&right.eventIndex===left.eventIndex+1&&takeFor(left).endPose==='REDO'
+    &&takeFor(right).startPose==='REDO'&&!left.afterVideoId&&!right.beforeVideoId);
   let at=lead;const steps=[];
   plan.steps.forEach((step,i)=>{
-    const take=takes.get(step.takeKey),joinBefore=joined(plan.steps[i-1],step),joinAfter=joined(step,plan.steps[i+1]);
+    const take=takeFor(step),joinBefore=joined(plan.steps[i-1],step),joinAfter=joined(step,plan.steps[i+1]);
     const durationMs=ms(take.frames),gapAfterMs=joinAfter?0:FILMED_TAKE_GAP_MS;
     const beforeMs=transitionTimes.get(step.beforeVideoId)??0,afterMs=transitionTimes.get(step.afterVideoId)??0;
     const startMs=at+beforeMs,endMs=startMs+durationMs;
@@ -88,11 +91,14 @@ export function filmedStepPhase(step,atMs,{fitted=false}={}) {
 // (filmed-deal-selection.mjs) when it is played. eventIndex maps a published
 // instruction's index to its timed step; a plan whose filmed order differs from the published one, or
 // that cannot be planned completely, is not timed and plays as before.
-export function planFilmedTimeline({profile,events,dealerId='filmed',inventory,transitions={},...timing}={}) {
+export function planFilmedTimeline({profile,events,dealerId='filmed',inventory,transitions={},variants=[],filmedChoices,...timing}={}) {
   if (!profile||!Array.isArray(events)) return refused(null,profile,'profile_missing');
   inventory??={videos:profile.takes.map(take=>({id:take.key,sha256:take.sha256,available:true,classification:{dealerId}}))};
-  const plan=planFilmedDealSequence({profile,events:orderFilmedPresentationEvents(events),inventory,dealerId,transitions});
-  const timeline=timeFilmedDealSequence(plan,profile,{...timing,transitions});
+  const base=planFilmedDealSequence({profile,events:orderFilmedPresentationEvents(events),inventory,dealerId,transitions});
+  const choices=filmedChoices??filmedChoicesFromEvents(events,profile,variants);
+  const plan=applyFilmedChoices({plan:base,profile,variants,events,inventory,dealerId,choices});
+  const profiles=Object.fromEntries(variants.map(row=>[row.profile.id,row.profile]));
+  const timeline=timeFilmedDealSequence(plan,profile,{...timing,transitions,profiles});
   if (!timeline.complete) return timeline;
   const key=event=>`${event?.type}:${event?.shoeDraw}`,byKey=new Map(timeline.steps.map(step=>[key(step),step]));
   const eventIndex=new Map(),played=[];

@@ -40,10 +40,19 @@ export function validateRoomGameMaterial(value, {language,dealerId}={}) {
   if (filmed) {
     const film=value.film;
     // v2 carries the dealer's frozen studio profile (compact); planning expands and validates it.
-    const studio=film?.schemaVersion===2;
-    if(!exact(film,['schemaVersion','profileId','transitions',...(studio?['profile']:[])])||![1,2].includes(film.schemaVersion)||!id(film.profileId)
+    const studio=[2,3].includes(film?.schemaVersion),variants=film?.schemaVersion===3;
+    if(!exact(film,['schemaVersion','profileId','transitions',...(studio?['profile']:[]),...(variants?['variants']:[])])||![1,2,3].includes(film.schemaVersion)||!id(film.profileId)
       ||studio&&(!object(film.profile)||film.profile.id!==film.profileId||!film.profileId.startsWith('studio-'))
       ||!exact(film.transitions,['toShoe','fromShoe']))fail();
+    if(variants) {
+      const ids=new Set(),profiles=new Set([film.profileId]);
+      if(!Array.isArray(film.variants)||!film.variants.length||film.variants.length>16)fail();
+      for(const variant of film.variants) {
+        if(!exact(variant,['id','profile'])||!id(variant.id)||ids.has(variant.id)||!object(variant.profile)
+          ||!id(variant.profile.id)||!variant.profile.id.startsWith('studio-')||profiles.has(variant.profile.id))fail();
+        ids.add(variant.id);profiles.add(variant.profile.id);
+      }
+    }
     const transitionIds=new Set();
     for(const clip of Object.values(film.transitions)) {
       if(clip===null)continue;

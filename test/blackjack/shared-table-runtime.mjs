@@ -73,6 +73,24 @@ function setup({ store = {}, coordinator = {}, options = {} } = {}) {
   return { runtime, timer, calls, errors, store: fakeStore, coordinator: fakeCoordinator };
 }
 
+test('optional scoped tick transaction owns locks and finishes before committed hints or delivery',async t=>{
+  const order=[];let inside=false,failCommit=false;
+  const h=setup({coordinator:{async dueTicks(){return [{roomId:'room-a',tickId:'scoped'}];},
+    async tick(_,{captureActors}){assert.equal(inside,true);order.push('room-player-audit-locks');
+      captureActors(['alice']);return {outcome:'applied',replay:false};},
+    async deliverOutbox(){assert.equal(inside,false);order.push('delivery');return {delivered:[],superseded:[],failed:[]};}},
+    options:{sink:async()=>{},withTickTransaction:async work=>{
+      order.push('scope-lock');inside=true;
+      try{const result=await work();if(failCommit)throw Object.assign(Error('commit failed'),{code:'08006'});
+        order.push('commit');return result;}finally{inside=false;}},
+      onTickCommitted(){assert.equal(inside,false);order.push('hint');}}});
+  t.after(()=>h.runtime.stop());await h.runtime.start();await h.runtime.pump();
+  assert.deepEqual(order,['scope-lock','room-player-audit-locks','commit','hint','delivery']);
+  order.length=0;failCommit=true;await assert.rejects(h.runtime.pump());
+  assert.deepEqual(order,['scope-lock','room-player-audit-locks','delivery']);
+  assert.throws(()=>setup({options:{withTickTransaction:true}}),/Invalid tick transaction/);
+});
+
 test('health reports sanitized pump failure and recovery without doing work', async t => {
   let at = 10, clockReads = 0, failure = null;
   const h = setup({ coordinator: { async dueTicks() { if (failure) throw failure; return []; } },

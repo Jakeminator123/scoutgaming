@@ -150,6 +150,7 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       const published = cloneStudioJson(presentation.events).map(event => event.type === 'deal' && event.faceDown ? { ...event, card: null } : event);
       const sourceEvent = committedEvent(input.event, published);
       return {context,state:{presentation,config,context},value:{sourceEvent,published,material,configVersion:config.configVersion,version:presentation.ver,
+        ...(Object.hasOwn(presentation,'filmedChoices')?{filmedChoices:cloneStudioJson(presentation.filmedChoices)}:{}),
         roomId:binding.roomId,talkId:presentation.talkId,language:config.language,presentationContext:context.context,
         ...(Number.isFinite(presentation.startAt)?{publishedAt:presentation.startAt}:{}),operatorId:binding.operatorId,packageRevision:config.packageRevision}};
     },selectFrozen);

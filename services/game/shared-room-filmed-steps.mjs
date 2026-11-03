@@ -1,6 +1,7 @@
 import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { planFilmedDealSequence, orderFilmedPresentationEvents } from '../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { nativeRoomSpeechClips } from '../../packages/presentation/server/native-room-speech-clips.mjs';
+import { applyFilmedChoices } from '../../packages/presentation/contracts/native-room-filmed-choices.mjs';
 
 // K04 F5c: a committed plan's filmed step choices travel with the plan itself.
 // POST /api/presentation/select took a median 3.3 s in staging (G lock and a frozen
@@ -23,6 +24,10 @@ const channelRef = ref => ref === null || channelId(ref?.id) && typeof ref.sha25
 
 export function withFilmedSteps(presentation, material) {
   if (!presentation || presentation.status !== 'ready' || presentation.kind !== 'plan' || !Array.isArray(presentation.events) || !material) return presentation;
+  const choices=Object.hasOwn(presentation,'filmedChoices')?presentation.filmedChoices:[];
+  if(Object.hasOwn(presentation,'filmedChoices')) {
+    const {filmedChoices:_private,...publicPlan}=presentation;presentation=publicPlan;
+  }
   let planning;
   try { planning = nativeRoomFilmedPlanning(material); } catch { return presentation; }
   if (!planning) return presentation;
@@ -31,6 +36,7 @@ export function withFilmedSteps(presentation, material) {
   try {
     plan = planFilmedDealSequence({ profile: planning.profile, events: orderFilmedPresentationEvents(events),
       inventory: planning.inventory, dealerId: planning.dealerId, transitions: planning.transitions });
+    plan = applyFilmedChoices({...planning,plan,events,choices});
   } catch { return presentation; }
   if (!plan?.complete) return presentation;
   const clip = id => {
@@ -44,9 +50,10 @@ export function withFilmedSteps(presentation, material) {
     const step = ['deal', 'reveal'].includes(event?.type) ? steps.get(`${event.type}:${event.shoeDraw}`) : null;
     if (!step) return event;
     const before = clip(step.beforeVideoId), after = clip(step.afterVideoId), take = clip(step.videoId);
+    const profileId=step.profileId??plan.profileId;
     if (before === undefined || after === undefined || !take || take.sha256 !== step.sha256
-      || !channelId(plan.profileId) || !channelId(step.takeKey) || ![take, before, after].every(channelRef)) { complete = false; return event; }
-    return { ...event, filmedTake: { profileId: plan.profileId, takeKey: step.takeKey, id: take.id, sha256: take.sha256 },
+      || !channelId(profileId) || !channelId(step.takeKey) || ![take, before, after].every(channelRef)) { complete = false; return event; }
+    return { ...event, filmedTake: { profileId, takeKey: step.takeKey, id: take.id, sha256: take.sha256 },
       filmedTransitions: { before, after } };
   });
   return complete ? { ...presentation, events: enriched } : presentation;
