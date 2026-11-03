@@ -56,6 +56,20 @@ test('lost create response is read back without repeating the write',async()=>{
   assert.equal(h.writes.length,1);assert.equal(h.intake().props.dealerId,'saga');assert.equal(h.alert(),'');
 });
 
+test('an explicit rejection never claims a concurrent identical dealer; a new save chooses a free ID',async t=>{
+  for(const statusCode of [403,409,422])await t.test(String(statusCode),async()=>{
+    const h=creation({save:async(next,commit)=>{
+      commit({...next,revision:'studio.project.2'}); // Another administrator won the same name and proposed ID.
+      throw Object.assign(Error('Sparningen nekades'),{statusCode});
+    }});
+    await h.settle();h.name('Saga');h.submit();await h.settle();
+    assert.equal(h.writes.length,1);assert.equal(h.intake(),undefined);assert.equal(h.changes(),0);assert.equal(h.input().props.value,'Saga');
+    assert.equal(h.props.workspace.project.dealers.find(row=>row.id==='saga').label,'Saga');assert.match(h.alert(),/Sparningen nekades/);
+    h.client.save=async next=>{h.writes.push(next);return{...next,revision:'studio.project.3'};};
+    h.submit();await h.settle();assert.equal(h.writes.length,2);assert.equal(h.intake().props.dealerId,'saga-2');assert.equal(h.changes(),1);
+  });
+});
+
 test('a failed save preserves the name and an unreadable outcome stays pending across close and reopen',async()=>{
   let unreadable=true;const h=creation({save:async()=>{throw Error('Nätfel');},load:remote=>{if(unreadable)throw Error('Kan inte läsa');return remote;}});
   await h.settle();h.name('Saga');h.submit();await h.settle();

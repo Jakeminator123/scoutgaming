@@ -34,11 +34,15 @@ export function DealerCreateDialog({open,workspace,blocked=false,onClose,onWorks
     if(!dealer)return false;
     confirmed.current={id:dealer.id,label:dealer.label};setCreated(confirmed.current);setPending(null);setError('');onChanged();return true;
   }
-  async function reconcile(identity:Identity,message:string) {
+  async function reconcile(identity:Identity,message:string,mayHaveSaved=true) {
     try {
       const fresh=await client.load();onWorkspaceChange(fresh);
-      if(!accept(identity,fresh)){setPending(null);setError(message+' Namnet finns kvar. Du kan försöka spara igen.');}
-    } catch {setPending(identity);onWorkspaceChange(null);setError('Sparningen kunde inte bekräftas. Kontrollera resultatet innan du försöker igen; namnet finns kvar.');}
+      // An explicit rejection cannot be proved successful by somebody else's concurrent dealer.
+      if(!mayHaveSaved||!accept(identity,fresh)){setPending(null);setError(message+' Namnet finns kvar. Du kan försöka spara igen.');}
+    } catch {
+      setPending(mayHaveSaved?identity:null);onWorkspaceChange(null);
+      setError(mayHaveSaved?'Sparningen kunde inte bekräftas. Kontrollera resultatet innan du försöker igen; namnet finns kvar.':message+' Registret kunde inte läsas om. Uppdatera dealerlistan innan du försöker igen; namnet finns kvar.');
+    }
   }
   async function create(event:FormEvent) {
     event.preventDefault();if(!open||blocked||lock.current||confirmed.current||pending||!workspace)return;
@@ -51,7 +55,10 @@ export function DealerCreateDialog({open,workspace,blocked=false,onClose,onWorks
       const project=await client.save(next),fresh={...workspace,project};
       onWorkspaceChange(fresh);
       if(!accept(identity,fresh))await reconcile(identity,'Den nya dealern kunde inte bekräftas.');
-    } catch(cause){await reconcile(identity,(cause as Error).message);}
+    } catch(cause){
+      const status=(cause as {statusCode?:number}).statusCode;
+      await reconcile(identity,(cause as Error).message,!(typeof status==='number'&&status>=400&&status<500));
+    }
     finally{lock.current=false;setBusy(false);}
   }
   async function checkPending() {
