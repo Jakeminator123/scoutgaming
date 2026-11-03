@@ -40,6 +40,7 @@ test('media previews reject arbitrary providers, cross-origin and credential lin
 });
 
 const VoiceProfileStub=()=>null;
+const PersonaProfileStub=()=>null;
 // Compile each panel source once; every harness still evaluates it in a fresh context.
 let compiledPanels;
 function panelSources(transformSync,readFileSync){
@@ -55,7 +56,7 @@ async function panelHarness(respond){
   const output={code:compiled.panel},slots=[],effects=[];
   let cursor=0,queue=[],calls=[];const module={exports:{}};
   const fakeReact={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next}]},useRef(initial){const index=cursor++;return slots[index]??={current:initial}},useEffect(effect,deps){const index=cursor++,previous=effects[index];if(!previous||deps.some((value,i)=>!Object.is(value,previous.deps[i])))queue.push({index,effect,deps})}};
-  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);throw Error('Unexpected panel request: '+url)}});
+  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-persona-profile')?{DealerPersonaProfile:PersonaProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);throw Error('Unexpected panel request: '+url)}});
   const props={project:{schemaVersion:1,revision:'r1',dealers:[{id:'astrid',label:'Astrid'}]},inventory:{videos:[]},dealerId:'astrid',blocked:false,projectDirty:true,onEdit:next=>{props.project=next},onDirtyChange:dirty=>{props.profileDirty=dirty}};
   const render=()=>{cursor=0;return module.exports.StudioSpeechPanel(props)},flush=()=>{const pending=queue;queue=[];for(const item of pending){effects[item.index]?.cleanup?.();effects[item.index]={deps:item.deps,cleanup:item.effect()}}};
   const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):node.type===DealerVoicePicker?nodes(DealerVoicePicker(node.props),predicate):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
@@ -545,6 +546,9 @@ test('Röst och tal shows the Röstprofil card only where the caller accepts a s
   const card=h.nodes(h.render(),node=>node.type===VoiceProfileStub)[0];
   assert.equal(card.props.dealer.id,'paow');assert.equal(card.props.projectDirty,false);
   card.props.onSaved({revision:'r9'});assert.deepEqual(saved,[{revision:'r9'}]);
+  const persona=h.nodes(h.render(),node=>node.type===PersonaProfileStub)[0];
+  assert.equal(persona.props.dealer.id,'paow');assert.equal(persona.props.projectDirty,false);
+  persona.props.onSaved({revision:'r10'});assert.deepEqual(saved,[{revision:'r9'},{revision:'r10'}]);
 });
 
 // T5: Paow chooses a motion reference; "Begär AI-tal" opens only against this environment's verified bank.
@@ -568,6 +572,28 @@ test('Paow motion reference can be enabled against a verified bank and is saved 
   assert.equal(saved.state,'enabled');assert.deepEqual(saved.reference,{kind:'motion-video',videoId:'paow-vila',sha256:'c'.repeat(64),offsetMs:2875});
   assert.equal(saved.voice.voiceId,'WZVEBKUreb9jAKojf0QF');assert.equal(saved.voice.modelId,'eleven_v3');assert.equal(h.calls.length,0);
 });
+test('persona dirty and busy join the panel navigation and mutation guards without blocking its own save',async()=>{
+  const h=await panelHarness(),busy=[];h.props.projectDirty=false;h.props.onProjectSaved=()=>{};h.props.onBusyChange=value=>busy.push(value);
+  h.render();h.flush();let tree=h.render();
+  let persona=h.nodes(tree,node=>node.type===PersonaProfileStub)[0];
+  persona.props.onDirtyChange(true);h.render();h.flush();tree=h.render();
+  assert.equal(h.props.profileDirty,true,'the existing parent navigation guard receives the persona draft');
+  persona=h.nodes(tree,node=>node.type===PersonaProfileStub)[0];assert.equal(persona.props.projectDirty,false,'persona dirty must not feed back into its own save blocker');
+  const voiceFields=value=>h.nodes(value,node=>node.type==='fieldset'&&node.props.className==='space-y-3')[0];
+  assert.equal(voiceFields(tree).props.disabled,true,'a second form must not create mutually blocked unsaved drafts');
+  assert.equal(h.nodes(tree,node=>node.type===VoiceProfileStub)[0].props.projectDirty,true,'another whole-project writer cannot discard the persona draft');
+  persona.props.onBusyChange(true);tree=h.render();
+  assert.deepEqual(busy,[true]);assert.equal(voiceFields(tree).props.disabled,true);
+  assert.equal(h.nodes(tree,node=>node.type===VoiceProfileStub)[0].props.blocked,true);
+  h.nodes(tree,node=>node.type===PersonaProfileStub)[0].props.onBusyChange(false);tree=h.render();
+  assert.deepEqual(busy,[true,false]);assert.equal(voiceFields(tree).props.disabled,true,'a failed save keeps the draft protected');
+  h.nodes(tree,node=>node.type===PersonaProfileStub)[0].props.onDirtyChange(false);h.render();h.flush();tree=h.render();
+  assert.equal(h.props.profileDirty,false);assert.equal(voiceFields(tree).props.disabled,false,'cancel releases the other form');
+  h.field(tree,'voice-id').props.onChange({target:{value:'another-unsaved-draft'}});h.render();h.flush();tree=h.render();
+  h.nodes(tree,node=>node.type===PersonaProfileStub)[0].props.onDirtyChange(false);h.render();h.flush();
+  assert.equal(h.props.profileDirty,true,'cancelling persona cannot clear an independent voice draft');
+});
+
 test('without a verified bank a motion reference is kept as preparation for the bank build',async()=>{
   for(const banks of [undefined,['dragan']]){
     const {h,tree}=await paowMotionPanel(banks);

@@ -4,6 +4,8 @@ import {normalizeDealerSpeechProfile,validateDealerSpeechReference,dealerSpeechP
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioProjectBindings} from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import {captureFrozenRegisteredDealers} from '../../../../packages/presentation/server/frozen-dealer-idle.mjs';
+import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {dealerPersonaRevision} from '../../../../packages/director/engine.mjs';
 import {dealerVoicePreset,dealerVoiceDraft,dealerVoiceFromDraft,matchingDealerVoicePreset,suggestedDealerVoicePreset} from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 
 test('original celebrity presets choose exact IDs, language-specific models and independent tuning',()=>{
@@ -82,14 +84,15 @@ test('save binding checks own source, hash and archive state on authoritative re
     await assert.rejects(verify(project),error=>error.code==='studio_speech_reference_invalid');source[key]=previous;
   }
 });
-test('frozen dealer capture projects id/label/idle only and omits speech preparation',()=>{
+test('frozen dealer capture includes presentation persona and omits speech preparation',()=>{
   const project=addDealer(createSeedProject(),'paow','PAOW');delete project.idlePolicy;
   project.dealers.find(row=>row.id==='paow').speechProfile=profile();
   const lane=defaultPresentationLane('paow');project.lanes=[lane];
   const captured=captureFrozenRegisteredDealers({project,selectedLaneIds:[lane.id],inventory:{videos:[],families:[]},mediaRows:[]});
   const dealer=captured.registeredDealers.find(row=>row.id==='paow');
-  assert.deepEqual(dealer,{id:'paow',label:'PAOW',idle:null});
-  assert.doesNotMatch(JSON.stringify(captured),/voiceId|elevenlabs|own-idle|speechProfile/);
+  const personaProfile=dealerPersonaProfileView(project.dealers.find(row=>row.id==='paow')).profile;
+  assert.deepEqual(dealer,{id:'paow',label:'PAOW',idle:null,personaProfile,personaRevision:dealerPersonaRevision('PAOW',personaProfile)});
+  assert.doesNotMatch(JSON.stringify(captured),/voiceId|provider|elevenlabs|own-idle|speechProfile/);
 });
 
 test('enabled request needs voice and an explicit video reference, remains unapproved and stays bound on save',async()=>{

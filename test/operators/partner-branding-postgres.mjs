@@ -53,6 +53,39 @@ export function presentationFixture() {
   return { assets, lanes, administration, project, mediaRows, presentation };
 }
 
+function largeOperatorMaterial(fixture, { oversized = false } = {}) {
+  const lane = structuredClone(fixture.lanes[0]);
+  lane.layers.table.allowed = [fixture.assets[0].id];
+  lane.layers.background.allowed = [fixture.assets[2].id];
+  // These 28 rooms use one dealer. Capture that scope with its current persona,
+  // rather than spending this boundary fixture's budget on the unused second dealer.
+  lane.dealers = lane.layers.dealer.allowed = ['astrid'];
+  const { presentation } = cloudPresentationFixture({ project: fixture.project, lanes: [lane], assets: [fixture.assets[0], fixture.assets[2]] });
+  const tables = Array.from({ length: 28 }, (_, i) => 'room-' + String(i).padStart(2, '0') + 'x'.repeat(34));
+  const branding = { lane: lane.id, color: '#445566', roomOverrides: Object.fromEntries(tables.map(id => [id,
+    { table: fixture.assets[0].id, background: fixture.assets[2].id, dealer: 'astrid', color: '#445566' }])) };
+  const initial = withPackagePresentation({ lane: lane.id, color: '#112233' }, presentation);
+  if (oversized) initial.n1Note = 'x'.repeat(6500 - Buffer.byteLength(canonicalStudioJson(initial)));
+  assert.ok(Buffer.byteLength(canonicalStudioJson(branding)) > 5 * 1024);
+  assert.ok(Buffer.byteLength(canonicalStudioJson(initial)) < 8000);
+  assert.equal(Buffer.byteLength(canonicalStudioJson({ ...initial, ...branding })) > 8000, oversized);
+  return { lane, branding, tables, initial };
+}
+
+if (process.env.NODE_TEST_CONTEXT) test('28-room SQL fixture retains current personas, a large audit and both sides of the package byte limit', () => {
+  const fixture = presentationFixture();
+  for (const oversized of [false, true]) {
+    const material = largeOperatorMaterial(fixture, { oversized });
+    assert.equal(material.tables.length, 28);
+    const captured = readPackagePresentation({ branding: material.initial, lanes: [material.lane.id] });
+    assert.deepEqual(captured.registeredDealers.map(row => row.id), ['astrid']);
+    const dealer = captured.registeredDealers[0];
+    assert.ok(dealer.personaProfile && dealer.personaRevision, 'the boundary fixture keeps the current captured persona');
+    assert.deepEqual(dealer.personaProfile, fixture.presentation.registeredDealers.find(row => row.id === dealer.id).personaProfile);
+    assert.equal(dealer.personaRevision, fixture.presentation.registeredDealers.find(row => row.id === dealer.id).personaRevision);
+  }
+});
+
 // Called after the empty-database team suite has installed the production schemas.
 // This scope must itself be new. No shared/remote database or existing data is accepted.
 export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool, restart } = {}) {
@@ -353,19 +386,7 @@ export async function runPartnerBrandingPostgresChecks({ operatorPool, authPool,
   });
 
   async function largeOperatorFixture(operatorId, { oversized = false } = {}) {
-    const lane = structuredClone(fixture.lanes[0]);
-    lane.layers.table.allowed = [fixture.assets[0].id];
-    lane.layers.background.allowed = [fixture.assets[2].id];
-    const presentation = { ...fixture.presentation, lanes: [lane], assets: [fixture.assets[0], fixture.assets[2]] };
-    // Keep the audit payload above 5 KiB while allowing the explicit frozen idle registry within the 8 KiB package limit.
-    const tables = Array.from({ length: 28 }, (_, i) => 'room-' + String(i).padStart(2, '0') + 'x'.repeat(31));
-    const branding = { lane: lane.id, color: '#445566', roomOverrides: Object.fromEntries(tables.map(id => [id,
-      { table: fixture.assets[0].id, background: fixture.assets[2].id, dealer: 'astrid', color: '#445566' }])) };
-    const initial = withPackagePresentation({ lane: lane.id, color: '#112233' }, presentation);
-    if (oversized) initial.n1Note = 'x'.repeat(6500 - Buffer.byteLength(canonicalStudioJson(initial)));
-    assert.ok(Buffer.byteLength(canonicalStudioJson(branding)) > 5000);
-    assert.ok(Buffer.byteLength(canonicalStudioJson(initial)) < 8000);
-    assert.equal(Buffer.byteLength(canonicalStudioJson({ ...initial, ...branding })) > 8000, oversized);
+    const { lane, branding, tables, initial } = largeOperatorMaterial(fixture, { oversized });
     await store.createOperator({ actor: 'fixture', operatorId, slug: operatorId, name: operatorId });
     const role = STANDARD_OPERATOR_ROLES.find(row => row.id === 'partner-admin');
     await store.upsertRole({ actor: 'fixture', operatorId, roleId: role.id, label: role.label, permissions: [...role.permissions], delegable: role.delegable });

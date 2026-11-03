@@ -14,8 +14,6 @@ import { validateFilmedDealProfile } from '../../../packages/presentation/contra
 import { nativeRoomMaterialFixture, nativeRoomMaterialChoicesFixture, measuredFixtureRecord, withNativeFilmTransitions } from '../../fixtures/native-room-game-material.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { validateRoomGameMaterial } from '../../../packages/presentation/contracts/room-game-config.mjs';
-import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
-import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
 
 const resolve = f => resolveNativeRoomGameMaterial(f.input,{version:2});
 const denied = reason => error => error?.code === 'studio_room_game_material_unavailable' && error.statusCode === 422 && (!reason || error.reason === reason);
@@ -348,16 +346,17 @@ test('historical Dragan and PAOW packages keep exact revisions; new personas cha
   const locked={dragan:['native-film-v1-ad3890a829d216c487a416e2fe6ac8c5f4ee9a9eb0e6bd22007dad4fa9321828','native-film-v2-755570a377cfd6d26d6536da6f930d12afa63a2d39608b4679dac74c5cb692d6'],
     paow:['native-film-v1-3bd6953c14b729de53262a82353e23e712efbfce85eee98af4b72d100187f584','native-film-v2-207bf64323c89f6682b8e5729f5380e3cfc4685f504535a833b113a4e8f9e7c4']};
   for(const [dealerId,[v1,v2]] of Object.entries(locked)){
-    const f=nativeRoomMaterialFixture({dealerId}),material=resolve(f);
-    assert.equal(resolveNativeRoomGameMaterial(f.input,{version:1}).revision,v1);assert.equal(material.revision,v2);
-    // Future format is explicit test data; phase-one writers retain the old bytes.
-    for(const row of f.presentation.registeredDealers){row.personaProfile=dealerPersonaProfileView(row).profile;row.personaRevision=dealerPersonaRevision(row.label,row.personaProfile);}
+    const f=nativeRoomMaterialFixture({dealerId}),withPersona=resolve(f);
+    const withPersonaV1=resolveNativeRoomGameMaterial(f.input,{version:1});
+    // Reconstruct the historical package explicitly; its proof predates personas.
+    for(const row of f.presentation.registeredDealers){delete row.personaProfile;delete row.personaRevision;}
     f.recapture();
-    const withPersona=resolve(f),withPersonaV1=resolveNativeRoomGameMaterial(f.input,{version:1});
+    const material=resolve(f);
+    assert.equal(resolveNativeRoomGameMaterial(f.input,{version:1}).revision,v1);assert.equal(material.revision,v2);
     assert.deepEqual(Object.keys(material.film).sort(),['profileId','schemaVersion','transitions']);assert.equal(material.film.schemaVersion,1);
     assert.notEqual(withPersonaV1.revision,v1);assert.notEqual(withPersona.revision,v2);
     assert.deepEqual({...withPersona,revision:material.revision},material,'persona capture preserves all media, film and timing fields');
-    assert.deepEqual(withPersonaV1.media,material.media);assert.equal(withPersonaV1.leadMs,material.leadMs);assert.equal(withPersonaV1.cardMs,material.cardMs);
+    assert.deepEqual({...withPersonaV1,revision:v1},resolveNativeRoomGameMaterial(f.input,{version:1}));
   }
 });
 

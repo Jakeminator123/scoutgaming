@@ -3,6 +3,8 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeedProject as createHistoricalProject, createEmptyProject, defaultPresentationLane, addDealer } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { dealerPersonaProfileView } from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import { dealerPersonaRevision } from '../../../../packages/director/engine.mjs';
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialFixture,studioCopyProfile} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
@@ -617,7 +619,10 @@ test('Linnea without a technical lane creates one atomically and publishes her e
   assert.equal(administration.gameLane, 'mobile-phone'); assert.equal(administration.gameLanes.length, 2);
   const raw = state.packages.at(-1), pack = { operatorId: 'north', revision: 1, lanes: JSON.parse(raw.lanes), tables: JSON.parse(raw.tables), branding: JSON.parse(raw.branding),rooms:JSON.parse(raw.rooms) };
   const frozen = readPackagePresentation(pack);
-  assert.equal(frozen.schemaVersion, 3); assert.deepEqual(frozen.registeredDealers, [{ id: 'linnea', label: 'Linnea', idle: f.record }]);
+  const personaProfile = dealerPersonaProfileView({ id: 'linnea', label: 'Linnea' }).profile;
+  assert.equal(frozen.schemaVersion, 3); assert.deepEqual(frozen.registeredDealers, [{ id: 'linnea', label: 'Linnea', idle: f.record,
+    personaProfile, personaRevision: dealerPersonaRevision('Linnea', personaProfile) }]);
+  assert.doesNotMatch(JSON.stringify(frozen.registeredDealers), /"(?:voiceId|provider|speechProfile)"\s*:/);
   assert.deepEqual(pack.lanes, [f.lane.id]); assert.deepEqual(frozen.lanes[0].composition, f.lane.composition);
   const saved = { project: (await f.repository.readDocument('project')).value, administration };
   const selector = createGameEntrySelector({ policy: { readSaved: async () => saved, readGameConfiguration: async () => administration },
