@@ -97,7 +97,8 @@ test('DELETE checks real publication under its project lock and leaves unbound f
   assert.deepEqual(await store.getPackage('profile-op',publication.revision),frozen);
   assert.ok(readPackagePresentation(frozen).registeredDealers.find(row=>row.id==='jakob-2').filmedProfile);
   const save=trace.find(row=>row.sql.includes('studio:save-document')),mutation=trace.filter(row=>row.id===save.id);
-  assert.ok(mutation.findIndex(row=>row.sql.includes('studio:reachable-packages'))<mutation.indexOf(save));
+  const checkIndex=mutation.findIndex(row=>row.sql.includes('studio:reachable-packages'));
+  assert.ok(checkIndex>=0&&checkIndex<mutation.indexOf(save));
   assert.deepEqual(mutation.find(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer, $2::integer)').values,publicationLock);
   assert.equal(mutation.at(-1).sql,'COMMIT');
 });
