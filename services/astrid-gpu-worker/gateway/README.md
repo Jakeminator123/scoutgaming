@@ -1,6 +1,6 @@
 # Streaming relay and browser reference
 
-Status: protocol reference only. The game engine (Render `croupier-v3`) imports nothing from this directory any more: the relay, ticket authentication, worker binding, Cartesia/ElevenLabs PCM adapters and the moving worker channel live in [`services/game/speech/`](../../game/speech/), where `ws` is the engine's own locked dependency, and their tests in `test/speech/generated/` (`speech-relay.mjs`, `cartesia-source.mjs`, `elevenlabs-source.mjs`). This folder is retired separately with the rest of `services/astrid-gpu-worker`.
+Status: protocol reference only. The game engine (Render `croupier-v3`) imports nothing from this directory any more: the relay, ticket authentication, worker binding, Cartesia/ElevenLabs PCM adapters and the moving worker channel live in [`services/game/speech/`](../../game/speech/), where `ws` is the engine's own locked dependency, and their tests in `test/speech/generated/` (`relay.mjs`, `cartesia-source.mjs`, `elevenlabs-source.mjs`). This folder is retired separately with the rest of `services/astrid-gpu-worker`.
 
 The engine consumers are
 [`services/game/generated-speech-stream.mjs`](../../game/generated-speech-stream.mjs),
@@ -10,7 +10,7 @@ The shared player in `services/game/public` owns playback. `browser-player.mjs` 
 
 ## Standalone protocol checks
 
-Node 22+, `npm ci`, then `npm test` (syntax check of the two reference files) or `npm start` in this directory. Configure:
+Node 22+. This package has no dependencies of its own: the relay and its `ws` resolve from `services/game`, so run `npm ci` in `services/game` first, then `npm test` (syntax check of the two reference files) or `npm start` in this directory. Configure:
 
 - `WORKER_SECRET`: random server-only secret, at least 32 characters.
 - `TICKET_SECRET`: a different random server-only secret, at least 32 characters.
@@ -57,7 +57,7 @@ Controls are JSON with discriminator `t`. Binary client input is PCM16; binary w
 - Worker finishes with `done{id,frames,ms}` or `error{id,error}`.
 - `abort{id}` cancels; the worker acknowledges after encoder cleanup with `done{id,aborted:true}` or `error{id,error}`.
 
-The relay tests (`test/speech/generated/speech-relay.mjs`) use real local WebSockets with a mock worker. `node test/browser-fixture.mjs <ffmpeg-path>` starts an isolated loopback relay with a three-second H.264/AAC test pattern for a transport and MSE check (it cleans up and stops after ten minutes); `node test/python-browser-fixture.mjs <ffmpeg-path>` runs the full local chain with the Python session. Neither measures GPU latency or lip sync.
+The relay tests (`test/speech/generated/relay.mjs`) use real local WebSockets with a mock worker. `node test/browser-fixture.mjs <ffmpeg-path>` starts an isolated loopback relay with a three-second H.264/AAC test pattern for a transport and MSE check (it cleans up and stops after ten minutes); `node test/python-browser-fixture.mjs <ffmpeg-path>` runs the full local chain with the Python session. Neither measures GPU latency or lip sync.
 
 ## TTS adapters
 

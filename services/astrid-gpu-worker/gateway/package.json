@@ -4,6 +4,5 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node server.mjs", "test": "node --check server.mjs && node --check browser-player.mjs" },
-  "engines": { "node": ">=22" },
-  "dependencies": { "ws": "8.21.3" }
+  "engines": { "node": ">=22" }
 }
