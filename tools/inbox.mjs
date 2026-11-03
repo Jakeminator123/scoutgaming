@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // Team inbox for Jakob, John, Kevin and Emil, kept as GitHub Issues on the policy repository.
-// Not the retired GitLab inbox: nothing here reads or writes .croupier-inbox/.
 //
 //   node tools/inbox.mjs send --to john,kevin --subject "Rubrik" --body-file brev.md [--decision] [--from "Namn"]
 //   node tools/inbox.mjs ping --to kevin --message "Kort fråga till dig eller din agent"   (same as send, inline text)
-//   node tools/inbox.mjs register --device jakob-bgvp01j --email <ChatGPT account email>
+//   node tools/inbox.mjs register --device jakob-bgvp01j     (once per computer; worktrees share it)
 //   node tools/inbox.mjs identity
 //   node tools/inbox.mjs list [--to kevin | --to me] [--all]      ("me" = local device, otherwise branch owner)
 //   node tools/inbox.mjs read <nummer>
@@ -15,7 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -28,14 +27,22 @@ export const TARGETS = Object.freeze({ ...PEOPLE, ...Object.fromEntries(Object.e
   return [id, { ...device, github: PEOPLE[device.owner].github }];
 })) });
 export const LABELS = Object.freeze({ inbox: 'inbox', decision: 'beslut', to: name => `till:${name}` });
-const localIdentityFile = resolve(root, 'inbox/local-device.json');
+// The device belongs to the computer, so every worktree of a checkout shares the main checkout's
+// registration (Git's common directory). Outside Git the script's own checkout is used.
+export function mainCheckout(checkout = root, git = args => execFileSync('git', args,
+  { cwd: checkout, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })) {
+  try {
+    const common = resolve(checkout, git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim());
+    if (basename(common) === '.git') return dirname(common);
+  } catch { /* Not a Git checkout. */ }
+  return resolve(checkout);
+}
+const localIdentityFile = (workspace = mainCheckout()) => resolve(workspace, 'inbox/local-device.json');
 
-export function registerDevice({ device, email }, { file = localIdentityFile, host = hostname(), workspace = root } = {}) {
+export function registerDevice({ device }, { workspace = mainCheckout(), file = localIdentityFile(workspace), host = hostname() } = {}) {
   device = String(device ?? '').trim().toLowerCase();
   if (!Object.hasOwn(DEVICES, device)) throw new Error(`Okänd dator "${device}". Kända: ${Object.keys(DEVICES).join(', ')}.`);
-  email = String(email ?? '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Ange ChatGPT-kontots mejladress med --email.');
-  const identity = { version: 1, device, accountEmail: email, hostname: host, workspace: resolve(workspace) };
+  const identity = { version: 1, device, hostname: host, workspace: resolve(workspace) };
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
     writeFileSync(temporary, JSON.stringify(identity, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
@@ -46,7 +53,8 @@ export function registerDevice({ device, email }, { file = localIdentityFile, ho
   return identity;
 }
 
-export function readLocalIdentity({ file = localIdentityFile, host = hostname(), workspace = root } = {}) {
+// An older registration may still carry an accountEmail field; it is never read or returned.
+export function readLocalIdentity({ workspace = mainCheckout(), file = localIdentityFile(workspace), host = hostname() } = {}) {
   let contents;
   try { contents = readFileSync(file, 'utf8'); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -54,11 +62,10 @@ export function readLocalIdentity({ file = localIdentityFile, host = hostname(),
   try { identity = JSON.parse(contents); }
   catch { throw new Error('Ogiltig lokal inboxidentitet. Kör register på den här datorn.'); }
   if (identity?.version !== 1 || !Object.hasOwn(DEVICES, identity.device) ||
-      typeof identity.accountEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.accountEmail) ||
       identity.hostname !== host || identity.workspace !== resolve(workspace)) {
     throw new Error('Inboxidentiteten matchar inte denna dator och checkout. Kör register här.');
   }
-  return identity;
+  return { version: 1, device: identity.device, hostname: identity.hostname, workspace: identity.workspace };
 }
 
 export function parseArgs(argv) {
@@ -172,12 +179,12 @@ export function main(argv = process.argv.slice(2)) {
   const number = options.positional[0];
   switch (command) {
     case 'register':
-      console.log(JSON.stringify(registerDevice({ device: options.device, email: options.email }), null, 2));
+      console.log(JSON.stringify(registerDevice({ device: options.device }), null, 2));
       return;
     case 'identity': {
       const identity = readLocalIdentity();
       console.log(identity ? JSON.stringify({ name: DEVICES[identity.device].name, ...identity }, null, 2)
-        : 'Ingen dator registrerad. Kör register --device <alias> --email <ChatGPT-mejl>.');
+        : 'Ingen dator registrerad. Kör register --device <alias>.');
       return;
     }
     case 'ping':

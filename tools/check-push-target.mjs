@@ -103,18 +103,22 @@ export function isProtectedBranch(name, policy) {
   return name === policy.branch || isForeignBranch(name, policy);
 }
 
+// Glob with * as "anything, including /"; case-insensitive like the people it protects. The one
+// matcher behind the pre-push hook, merge-pr.mjs and the required Foreign branch guard.
+export function matchesGlob(name, pattern) {
+  const source = String(pattern).split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${source}$`, 'i').test(String(name));
+}
+
 // Someone else's branch per protectedBranches (never main). The hook judges the remote ref, so this
-// also refuses a local checkout of kevin* as the source of any push: Kevin's work is never pushed
-// under Jakob's names or to the environment branch from his branches.
+// also refuses a local checkout of kevin* (in any letter case) as the source of any push: Kevin's
+// work is never pushed under Jakob's names or to the environment branch from his branches.
 export function isForeignBranch(name, policy) {
   const patterns = policy?.protectedBranches;
   if (!Array.isArray(patterns) || patterns.some(pattern => typeof pattern !== 'string' || !pattern)) {
     throw new Error('repository policy protectedBranches must list branch names or patterns.');
   }
-  return patterns.some(pattern => {
-    const source = pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-    return new RegExp(`^${source}$`).test(name);
-  });
+  return patterns.some(pattern => matchesGlob(name, pattern));
 }
 
 function refusal(policy) {
@@ -142,7 +146,7 @@ function validateDeletion(name, remoteSha, policy, isAncestor, mainSha) {
 export function validatePush(url, updates, policy, isAncestor = knownAncestor, mainSha = originMain) {
   const repo = repositoryFromRemote(url);
   if (!repo || repo.toLowerCase() !== String(policy.repository || '').toLowerCase()) {
-    throw new Error('GitLab is paused. Push only to the approved GitHub repository.');
+    throw new Error('Push only to the approved GitHub repository (policy.repository).');
   }
   featurePatterns(policy);
   environmentBranches(policy);

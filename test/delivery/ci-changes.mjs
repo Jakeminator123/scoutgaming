@@ -417,6 +417,10 @@ test('documentation and contract checks run Atlas tests and strict anchors once 
 test('repository limits tests execute once across changes and regression, and once in local all', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const changesJob = yaml.split('\n  changes:\n')[1]?.split('\n  documentation:\n')[0];
+  // check-repo-limits --ci completes the shallow history; classification after it can prove a push range.
+  assert.ok(changesJob.indexOf('node tools/check-repo-limits.mjs --ci') > 0
+    && changesJob.indexOf('node tools/check-repo-limits.mjs --ci') < changesJob.indexOf('run: node tools/ci-changes.mjs'),
+    'the size-limit step (which unshallows) runs before the classifier');
   const limitsStep = changesJob.split('      - name: Repository size limits (shrinking allowlist)\n')[1];
   const body = limitsStep.match(/(?:^|\n)        run: \|\n((?:          .*(?:\n|$))+)/)?.[1]
     .split('\n').map(line => line.slice(10)).join('\n');
@@ -645,7 +649,15 @@ test('push main runs integration checks only; preview uses its complete push ran
     const shallow=join(root,'shallow');git('clone','-q','--depth=2',pathToFileURL(root).href,shallow);
     assert.deepEqual(ciSelection({cwd:shallow,env:push()}),complete,'an unavailable batch base cannot skip the image');
     assert.deepEqual(ciSelection({cwd:shallow,env:push(base,'refs/heads/main')}),integration,'an unavailable main range builds the Gateway image');
+    // The changes job's size-limit step completes the history first (check-repo-limits --ci unshallows);
+    // then the same multi-commit push range is proven and an untouched worker image is not rebuilt.
+    execFileSync('git',['fetch','-q','--unshallow','origin'],{cwd:shallow,env,stdio:['ignore','pipe','pipe']});
+    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),{...complete,moving:false},'a completed history proves the batch');
     rmSync(shallow,{recursive:true,force:true});
+    // A verified range whose diff is empty (a change and its revert) changed no worker input.
+    const beforeRevert=git('rev-parse','HEAD');put('services/moving-gpu-worker/serverless.py','worker = 9\n');commit('worker edit');
+    git('revert','--no-edit','HEAD');
+    assert.deepEqual(ciSelection({cwd:root,env:push(beforeRevert)}),{...complete,moving:false},'an empty verified range skips the image');
     git('checkout','-qb','side',base);put('README.md','side branch\n');commit('unrelated history');const side=git('rev-parse','HEAD');git('checkout','main');
     assert.deepEqual(ciSelection({cwd:root,env:push(side)}),complete,'a non-ancestor is not a push range');
     assert.deepEqual(ciSelection({cwd:root,env:push(side,'refs/heads/main')}),integration);
