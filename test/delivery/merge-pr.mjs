@@ -566,7 +566,7 @@ test('main fetches main, then merges with gh, the exact head and no admin or aut
   // The head carries a commit that is on origin/preview, not on main, and off its own line: preview was merged in.
   const tainted = harness({ sharedWithPreview: [MERGE, OTHER, HEAD] });
   assert.equal(tainted.run(['42', '--head', HEAD]), 1);
-  assert.ok(tainted.lines.includes(`nej isolation: head innehåller 2 commits från origin/preview som inte ligger på branchens egen linje, t.ex. ${OTHER.slice(0, 12)}; origin/preview mergas aldrig in i en branch mot main, öppna i stället en PR mot preview`), tainted.lines.join('\n'));
+  assert.ok(tainted.lines.some(line => line.startsWith(`nej isolation: head innehåller 2 commits från origin/preview som inte ligger på branchens egen linje, t.ex. ${OTHER.slice(0, 12)};`)), tainted.lines.join('\n'));
   assert.equal(tainted.calls.gh.filter(argv => argv[1] === 'merge').length, 0);
   // Preview fast-forwarded to this branch earlier: the shared commit is the branch's own line, so the PR passes.
   const forwarded = harness({ sharedWithPreview: [HEAD] });
@@ -766,6 +766,117 @@ test('the Foreign branch guard check refuses other people\'s branches and other 
   }
   assert.equal(guard({ people: { ...people, jakob: {} } }).ok, false, 'no trusted owner, no pass');
   assert.equal(guard({ base: 'kevin', head: 'kevin', author: 'invoicesolv' }).ok, true, 'other bases are not guarded');
+});
+
+test('multi-parent preview promotions require remote provenance, including repeated promotions', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'croupier-promotion-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const remote = join(temp, 'origin.git'), work = join(temp, 'work');
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' };
+  for (const name of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(name)) delete env[name];
+  const run = (cwd, args) => {
+    const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', timeout: 10000, windowsHide: true });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  run(temp, ['init', '-q', '--bare', '--initial-branch=main', remote]);
+  run(temp, ['init', '-q', '--initial-branch=main', work]);
+  const git = (...args) => run(work, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args]);
+  const commit = message => { git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD'); };
+  const injected = argv => spawnSync('git', argv, { cwd: work, env, encoding: 'utf8', windowsHide: true });
+  const anchor = commit('main anchor'), branch = 'jakob/integration', actor = 'Jakeminator123';
+  git('remote', 'add', 'origin', remote);
+  git('push', '-q', 'origin', 'main', 'main:preview');
+  git('fetch', '-q', 'origin');
+  git('switch', '-q', '-c', branch);
+  commit('integration first parent');
+  git('switch', '-q', '-c', 'jakob/component');
+  commit('component side parent');
+  git('switch', '-q', branch);
+  git('merge', '-q', '--no-ff', '-m', 'integrate component', 'jakob/component');
+  const first = git('rev-parse', 'HEAD');
+  git('push', '-q', 'origin', branch, `${branch}:preview`);
+  const start = Date.now() - 120000;
+  const event = (id, ref, before, after, seconds, activity_type = 'push') => ({ id, ref: `refs/heads/${ref}`, before, after,
+    timestamp: new Date(start + seconds * 1000).toISOString(), activity_type, actor: { login: actor } });
+  let source = [event(1, branch, '0'.repeat(40), first, 10, 'branch_creation')];
+  let promoted = [event(2, 'preview', anchor, first, 20)];
+  const check = (head, { feature = branch, sourceRows = source, previewRows = promoted, runner = injected, unavailable = false } = {}) => readIsolation(runner, {
+    head, environments: ['preview'], promotion: { branch: feature, actor, gh: argv => {
+      assert.equal(argv[0], 'api');
+      assert.ok(argv[1].startsWith('repos/Jakeminator123/scoutgaming/activity?'));
+      const query = new URLSearchParams(argv[1].split('?')[1]);
+      assert.equal(query.get('direction'), 'desc');
+      assert.equal(query.get('per_page'), '100');
+      assert.equal(query.get('time_period'), 'week');
+      assert.equal(query.has('activity_type'), false, 'force pushes must remain visible');
+      const ref = query.get('ref');
+      assert.ok(ref === 'refs/heads/preview' || ref === `refs/heads/${feature}`);
+      return unavailable ? { status: 1, stdout: '' } : { status: 0, stdout: JSON.stringify(ref === 'refs/heads/preview' ? previewRows : sourceRows) };
+    } },
+  });
+  assert.equal(readIsolation(injected, { head: first, environments: ['preview'] }).ok, false, 'equal multi-parent tips alone prove nothing');
+  assert.equal(check(first).ok, true, 'the feature existed remotely before its first promotion');
+  const changed = (rows, patch) => [{ ...rows[0], ...patch }, ...rows.slice(1)];
+  for (const [name, options] of [
+    ['unavailable API', { unavailable: true }],
+    ['empty source history', { sourceRows: [] }],
+    ['empty preview history', { previewRows: [] }],
+    ['wrong feature ref with the same SHA', { sourceRows: changed(source, { ref: 'refs/heads/jakob/other' }) }],
+    ['wrong preview ref', { previewRows: changed(promoted, { ref: 'refs/heads/main' }) }],
+    ['wrong actor', { previewRows: changed(promoted, { actor: { login: 'someone-else' } }) }],
+    ['wrong source actor', { sourceRows: changed(source, { actor: { login: 'someone-else' } }) }],
+    ['source created after promotion', { sourceRows: changed(source, { timestamp: new Date(start + 21000).toISOString() }) }],
+    ['source ordering unknown within the same second', { sourceRows: changed(source, { timestamp: promoted[0].timestamp }) }],
+    ['stale activity', { previewRows: changed(promoted, { timestamp: new Date(start - 8 * 86400000).toISOString() }) }],
+    ['force push hidden by equal SHAs', { previewRows: changed(promoted, { activity_type: 'force_push' }) }],
+    ['wrong current preview tip', { previewRows: changed(promoted, { after: anchor }) }],
+    ['non-fast-forward before', { previewRows: changed(promoted, { before: 'f'.repeat(40) }) }],
+    ['oversized response', { previewRows: Array(101).fill(promoted[0]) }],
+  ]) await t.test(name, () => assert.equal(check(first, options).ok, false));
+  for (const ref of ['preview', branch, 'main']) await t.test(`${ref} moves between graph and remote evidence`, () => {
+    const runner = argv => {
+      const result = injected(argv);
+      return argv[0] === 'ls-remote' ? { ...result, stdout: result.stdout.replace(new RegExp(`[a-f0-9]{40}\\trefs/heads/${ref}`), `${'f'.repeat(40)}\trefs/heads/${ref}`) } : result;
+    };
+    assert.equal(check(first, { runner }).ok, false);
+  });
+  git('switch', '-q', '-c', 'jakob/second-component');
+  commit('second side parent');
+  git('switch', '-q', branch);
+  git('merge', '-q', '--no-ff', '-m', 'integrate second component', 'jakob/second-component');
+  const second = git('rev-parse', 'HEAD');
+  git('push', '-q', 'origin', branch, `${branch}:preview`);
+  source.unshift(event(3, branch, first, second, 30));
+  promoted.unshift(event(4, 'preview', first, second, 40));
+  assert.match(check(second).reason, /2 feature→preview-promotioner styrkta/);
+  assert.equal(check(second, { previewRows: promoted.slice(0, 1) }).ok, false, 'truncated page without main anchor refuses');
+  assert.equal(check(second, { sourceRows: source.slice(0, 1) }).ok, false, 'truncated source history refuses');
+  assert.equal(check(second, { sourceRows: changed(source, { before: anchor }) }).ok, false, 'broken source chain refuses');
+  assert.equal(check(second, { previewRows: [promoted[0], { ...promoted[1], activity_type: 'force_push' }] }).ok, false, 'an earlier force push is not skipped');
+  // A branch created from preview after promotion has the same first-parent line but no prior
+  // source-ref witness. Replaying the original feature's evidence under the new name also fails.
+  git('switch', '-q', '-c', 'jakob/cut', second);
+  const cut = commit('branch cut from preview');
+  git('push', '-q', 'origin', 'jakob/cut');
+  assert.equal(check(cut, { feature: 'jakob/cut', sourceRows: [event(5, 'jakob/cut', '0'.repeat(40), cut, 50, 'branch_creation')] }).ok, false);
+  assert.equal(check(cut, { feature: 'jakob/cut' }).ok, false, 'another feature ref cannot lend its provenance');
+  // A real preview import with its own legitimate side merge still refuses, even if someone has
+  // subsequently fast-forwarded preview to that tainted head. Equality must not launder the import.
+  git('switch', '-q', '-c', 'jakob/importer', anchor);
+  commit('importer first parent');
+  git('switch', '-q', '-c', 'jakob/importer-component');
+  commit('importer component');
+  git('switch', '-q', 'jakob/importer');
+  git('merge', '-q', '--no-ff', '-m', 'own legitimate component', 'jakob/importer-component');
+  git('merge', '-q', '--no-ff', '-m', 'import preview', second);
+  const imported = git('rev-parse', 'HEAD');
+  git('push', '-q', 'origin', 'jakob/importer', 'jakob/importer:preview');
+  const tainted = check(imported, { feature: 'jakob/importer',
+    sourceRows: [event(6, 'jakob/importer', '0'.repeat(40), imported, 60, 'branch_creation')],
+    previewRows: [event(7, 'preview', second, imported, 70), ...promoted] });
+  assert.equal(tainted.ok, false);
 });
 
 test('the Foreign branch guard workflow runs from main on pull_request_target and is named for the ruleset', () => {
