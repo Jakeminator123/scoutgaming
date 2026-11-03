@@ -108,7 +108,7 @@ test('stale or foreign controls cannot write; a disconnected snapshot cannot aut
   await assert.rejects(h.restore(seated(1)),{message:'shared_room_invalid_controls'});
 });
 
-test('a seated player can bet on every free box without moving local focus; the server claims it and rejects a racing owner',async t=>{
+test('selecting a betting box focuses it locally; only the server claims it and rejects a racing owner',async t=>{
   const store=createMemoryTableStore(),table=createTableCoordinator({store,clock:{now:()=>1000},random:deterministicRandom('free-box-bets')});
   store.test.fund(actor,1000);store.test.fund('bob',1000);let n=0;
   const send=(who,intent)=>table.command({actorId:who},{roomId,commandId:`free-box-${++n}`,...intent});
@@ -122,7 +122,7 @@ test('a seated player can bet on every free box without moving local focus; the 
   const before=h.controller.state.snapshot,bob=await table.snapshot(roomId,'bob');
   h.controller.selectBetSeat(5);
   assert.equal(h.calls.length,0,'selecting an available box changes no server state');
-  assert.deepEqual([h.controller.state.betSeat,h.controller.state.focusSeat],[5,3]);
+  assert.deepEqual([h.controller.state.betSeat,h.controller.state.focusSeat],[5,5]);
   await send('bob',{op:'join',seats:[5,6],memberGen:bob.me.memberGen,seatGens:{5:bob.seatGen[5],6:bob.seatGen[6]}});
   await send('bob',{op:'bet',windowId:bob.windowId,seat:5,field:'main',chip:5});
   await h.controller.dispatch('bet',{seat:5,field:'main'});
@@ -143,11 +143,33 @@ test('a seated player can bet on every free box without moving local focus; the 
     assert.equal(h.controller.state.snapshot,snapshotBefore,'HTTP cannot claim a box before its snapshot');
     await refresh();assert.ok(h.controller.state.snapshot.me.seats.includes(seat));
     assert.equal(h.controller.state.snapshot.bets[seat].main,5);
-    assert.equal(seatWindow(h.controller.state.snapshot,h.renders.at(-1).focusSeat).centre,3,'bet ownership never changes the viewing focus');
+    assert.equal(seatWindow(h.controller.state.snapshot,h.renders.at(-1).focusSeat).centre,seat,'the selected box stays visible after authoritative ownership');
     h.controller.focusSeat(1);assert.equal(h.controller.state.betSeat,seat,'changing the camera cannot change the betting target');h.controller.focusSeat(3);
   }
   const count=h.calls.length;await h.controller.dispatch('bet',{seat:6,field:'main'});assert.equal(h.calls.length,count);
   assert.equal(h.controller.state.snapshot.me.available,975);
+});
+
+test('betting focus ignores unavailable selections and round selections; manual browsing keeps the betting target',async t=>{
+  const h=harness(t);await h.restore(snapshot());h.controller.selectBetSeat(6);
+  assert.equal(h.controller.state.focusSeat,null,'a spectator has no local betting target');
+  const s=seated(1,{owners:[actor,null,null,null,null,null,'bob'],bets:snapshot().bets.map((b,i)=>i===6?{...b,main:5}:b)});
+  await h.restore(s);h.controller.selectBetSeat(5);
+  for(const invalid of [-1,7,1.5,'2',null,6])h.controller.selectBetSeat(invalid);
+  assert.deepEqual([h.controller.state.betSeat,h.controller.state.focusSeat],[5,5]);
+  h.controller.focusSeat(1);
+  assert.equal(h.controller.state.betSeat,5,'manual browsing cannot change the betting target');
+  await h.restore({...s,version:2});
+  assert.equal(h.controller.state.focusSeat,1,'a new snapshot does not undo manual browsing');
+  h.controller.selectBetSeat(5);
+  assert.ok(seatWindow(h.controller.state.snapshot,h.controller.state.focusSeat).boxes.includes(5),'reselecting the same box brings it back');
+  await h.restore({...s,version:3,phase:'round',roundId:'round-1',round:{active:0,hands:[{box:0}]}});
+  h.controller.selectBetSeat(0);
+  assert.equal(h.controller.state.focusSeat,5,'selection outside betting does not change the saved viewing focus');
+  assert.equal(seatWindow(h.controller.state.snapshot,h.controller.state.focusSeat).centre,0,'the active hand still controls the round view');
+  assert.deepEqual(h.calls,[],'view choices send no commands');
+  h.controller.stop();h.controller.selectBetSeat(0);
+  assert.equal(h.controller.state.focusSeat,5);
 });
 
 test('free-box bets still require membership, a main bet, an open window and a player who is not ready',async t=>{

@@ -180,7 +180,10 @@ export function createSharedRoomController({ roomId, commands, view, presentatio
     focusSeat(value) { if (!closed && seat(value)) { focusSeat=value; draw(); } },
     selectBetSeat(value) {
       if (!closed && snapshot?.me.active && availableBettingSeat(snapshot,value)) {
-        betSeat=value; draw();
+        betSeat=value;
+        // Show an explicitly chosen box on mobile; later camera browsing remains independent.
+        if (snapshot.phase === 'bets') focusSeat=value;
+        draw();
       }
     },
     selectChip(value) { if (!closed && snapshot?.settings.chips.includes(value) && !sending && !waiting && commands.state === 'idle') { chip = value; draw(); } },
