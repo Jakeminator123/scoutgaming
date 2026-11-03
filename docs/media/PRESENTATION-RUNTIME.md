@@ -65,6 +65,15 @@ format måste höra till exakt valt material. Befintliga material utan V3-metada
 blir inte automatiskt kompatibla. Detta ändrar inga publicerade paket eller
 serverns val av utfall, kort, sko eller klipp.
 
+Privata bakgrunds-, bords- och stolsversioner lagras i samma Forge-profils
+`studioMaterials`, med originalbytes i privat Blob. Ett manifest binds efter
+serverns bildavkodning och hashkontroll. Samma materialversion får inte byta
+bytes eller manifest. En dealerrevision fryser valda material och deras
+manifest; stolens `tableId` jämförs med det valda bordets. Affina bildplan visas
+i ordningen bakgrund → stol → dealer → bord. Detta är underlagsvyn, inte
+runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
+automatiskt till i projektets spelbara `layerAssets`.
+
 ## Kort, marker och placering
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.

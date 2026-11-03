@@ -110,3 +110,44 @@ test('source image inspection rejects a truncated pixel payload and preserves EX
   assert.deepEqual(await inspectStudioImage(bytes,'image/jpeg'),{width:60,height:40});
   await assert.rejects(inspectStudioImage(bytes.subarray(0,Math.floor(bytes.length*.9)),'image/jpeg'));
 });
+
+const materialDraft=(role,patch={})=>({requestId:randomUUID(),expectedRevision:null,label:'Material '+role,role,...patch});
+const materialManifest=(kind,tableId='table-a')=>({schemaVersion:1,standard:MEDIA_STANDARD_V3,kind,assetVersion:randomUUID(),sha256:sha(PNG),size:PNG.length,contentType:'image/png',width:1200,height:800,
+  binding:{sceneCanvas:{width:1920,height:1080},tableId,transform:[1,0,0,1,200,100]}});
+test('private material versions retain exact bytes and manifests without registering playable layers',async()=>{
+  const f=fixture(),request=materialDraft('chair',{manifest:materialManifest('chair')});
+  const saved=await f.service.studio.createMaterial('paow',request,{...auth,imageBytes:PNG,contentType:'image/png'});
+  assert.deepEqual(f.blobs.get(saved.material.pathname),PNG);assert.equal(saved.revision,1);
+  assert.deepEqual((await f.service.studio.state('paow')).materials,[saved.material]);
+  assert.deepEqual(await f.service.studio.createMaterial('paow',{...request,expectedRevision:1},{...auth,imageBytes:PNG,contentType:'image/png'}),saved);
+  await assert.rejects(f.service.studio.createMaterial('paow',{...request,label:'Changed'},{...auth,imageBytes:PNG,contentType:'image/png'}),{code:'studio_forge_conflict'});
+  assert.equal(f.projectSaves.length,0);assert.equal(f.submitted.length,0);assert.equal(f.registered.length,0);
+  assert.deepEqual(validateProfile(f.store.profiles.get('paow').profile).studioMaterials,[saved.material]);
+  const response=await f.service.studio.materialImage('paow',saved.material.id,new Request('https://studio.test/material'));
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),PNG);
+});
+test('material writes fail closed on stale revisions, forged bytes, changed authorization and retired dealers',async()=>{
+  for(const reason of ['revision','hash','role','authorization','retirement']){
+    const f=fixture(),request=materialDraft('table',{manifest:materialManifest('table')});
+    if(reason==='revision')request.expectedRevision=99;
+    if(reason==='hash')request.manifest.sha256='a'.repeat(64);
+    if(reason==='role')request.manifest.kind='chair';
+    let allowed=true;const put=f.privateMedia.put;
+    f.privateMedia.put=async(...args)=>{await put(...args);if(reason==='authorization')allowed=false;if(reason==='retirement')f.documents.get('project').value=createSeedProject();};
+    await assert.rejects(f.service.studio.createMaterial('paow',request,{actor:'tester',stillAuthorized:async()=>allowed,imageBytes:PNG,contentType:'image/png'}));
+    assert.equal(f.store.profiles.size,0);
+    if(['revision','hash','role'].includes(reason))assert.equal(f.blobs.size,0);
+  }
+});
+test('dealer versions freeze a table and chair pair and distinguish incompatible bindings from unverified placement',async()=>{
+  const f=fixture(),image={...auth,imageBytes:PNG,contentType:'image/png'};
+  const table=await f.service.studio.createMaterial('paow',materialDraft('table',{manifest:materialManifest('table')}),image);
+  const chair=await f.service.studio.createMaterial('paow',materialDraft('chair',{expectedRevision:1,manifest:materialManifest('chair','other-table')}),image);
+  const {version}=await f.service.studio.create('paow',draft({expectedRevision:2,description:'',tableId:table.material.id,chairId:chair.material.id}),auth);
+  assert.deepEqual(version.table,table.material);assert.deepEqual(version.chair,chair.material);
+  const report=studioVersionCompatibility(version).chair;
+  assert.equal(report.status,'failed');assert.equal(report.checks.find(row=>row.id==='binding.tableId').status,'failed');
+  assert.equal(report.checks.find(row=>row.id==='placement').status,'unverified');
+  await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:3,chairId:chair.material.id,manifests:{chair:{...chair.material.manifest,assetVersion:randomUUID()}}}),auth),{code:'forge_invalid_version'});
+  assert.equal((await f.service.studio.material('paow',version.id,'chair',new Request('https://studio.test/material'))).status,200);
+});

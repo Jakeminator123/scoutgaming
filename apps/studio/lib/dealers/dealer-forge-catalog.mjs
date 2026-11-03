@@ -5,6 +5,7 @@
 // never a new camera. Prompts request geometry; they are not acceptance.
 import { blackjackMediaSlots } from './dealer-media-library.mjs';
 import { validateStudioVersions } from './dealer-studio-versions.mjs';
+import { validateStudioMaterials } from './studio-material-versions.mjs';
 
 export const FORGE_CANVAS = Object.freeze({ width: 1080, height: 1920, fps: 24 });
 export const FORGE_CARD = Object.freeze({ width: 79, height: 106 });
@@ -138,6 +139,7 @@ export function validateProfile(input) {
     table: structuredClone(DEFAULT_TABLE_GEOMETRY),
     anchors, avatar,
     ...(value.studioVersions ? {studioVersions:validateStudioVersions(value.studioVersions)} : {}),
+    ...(value.studioMaterials ? {studioMaterials:validateStudioMaterials(value.studioMaterials)} : {}),
     voice: { type: 'runway-live-preset', presetId: voicePreset },
     language: ['en', 'sv'].includes(value.language) ? value.language : 'en',
   };

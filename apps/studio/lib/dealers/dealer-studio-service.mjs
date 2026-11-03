@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {canonicalStudioJson,validateActor} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {validatePrivateMedia} from '../cloud-media-store.mjs';
 import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-studio-versions.mjs';
+import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -16,6 +17,13 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
   }
   const checkRevision=(current,expected)=>{if(expected!==current.revision)fail('Studion har ändrats. Läs in senaste versionen; ditt utkast finns kvar.','studio_forge_conflict',409);};
   async function authorized(stillAuthorized) {if(typeof stillAuthorized!=='function'||await stillAuthorized()!==true)fail('Behörigheten har ändrats.','studio_request_rejected',403);}
+  function sameManifestIdentity(profile,manifest){
+    if(!manifest)return;
+    const existing=[...(profile.studioMaterials??[]).map(row=>row.manifest),...(profile.studioVersions??[]).flatMap(row=>Object.values(row.manifests??{}))];
+    if(existing.some(old=>old?.assetVersion===manifest.assetVersion&&canonicalStudioJson(old)!==canonicalStudioJson(manifest)))
+      fail('Materialversionen finns redan med ett annat manifest. Skapa en ny materialversion för ändrade bytes eller bindningar.');
+  }
+  const materials=({saved,current})=>[...(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role)),...(current.profile.studioMaterials??[])];
   async function sourceMedia(dealerId,id) {
     const row=await repository.getMedia(id);
     if(!row||row.deletion||row.classification?.archived||row.classification?.dealerId!==dealerId||!['video/mp4','video/webm'].includes(row.contentType))
@@ -26,20 +34,48 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     async state(dealerId) {
       const {saved,dealer,current}=await context(dealerId);
       return {dealer,revision:current.revision,versions:current.profile.studioVersions??[],
-        materials:(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role))};
+        materials:materials({saved,current})};
+    },
+    async createMaterial(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}={}){
+      actor=validateActor(actor);
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['requestId','expectedRevision','label','role','manifest'].includes(key))
+        ||!uuid.test(body.requestId)||!Object.hasOwn(body,'expectedRevision')||body.expectedRevision!==null&&(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1)
+        ||!STUDIO_MATERIAL_ROLES.includes(body.role)||!imageBytes?.length||imageBytes.length>4*1024*1024)fail('Välj en bild under 4 MB och ange materialets namn och typ.');
+      const {expectedRevision,...intent}=body,sha256=digest(imageBytes),requestHash=digest(canonicalStudioJson({...intent,sha256,contentType}));
+      const {current}=await context(dealerId),prior=current.profile.studioMaterials?.find(row=>row.id===body.requestId);
+      if(prior){if(prior.requestHash!==requestHash)fail('Materialets ID används redan för ett annat underlag.','studio_forge_conflict',409);return {material:prior,revision:current.revision};}
+      checkRevision(current,body.expectedRevision);
+      if((current.profile.studioMaterials?.length??0)>=200)fail('Dealern har redan 200 materialversioner.');
+      const info=await inspectImage(imageBytes,contentType),extension={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[contentType];
+      const material=validateStudioMaterial({kind:'studio-material',id:body.requestId,role:body.role,label:studioText(body.label,120,true),
+        pathname:`croupier/media/dealers/${dealerId}/source/studio-material/${body.requestId}/${sha256}.${extension}`,sha256,size:imageBytes.length,contentType,...info,
+        manifest:body.manifest,createdAt:now(),requestHash});
+      sameManifestIdentity(current.profile,material.manifest);
+      await authorized(stillAuthorized);await putImmutable(material.pathname,imageBytes,material);
+      return repository.transaction(async()=>{
+        await authorized(stillAuthorized);const fresh=await context(dealerId);checkRevision(fresh.current,body.expectedRevision);
+        const saved=await saveProfile(dealerId,fresh.current,{...fresh.current.profile,studioMaterials:[...(fresh.current.profile.studioMaterials??[]),material]},actor);
+        return {material,revision:saved.revision};
+      });
+    },
+    async materialImage(dealerId,materialId,request){
+      const {current}=await context(dealerId),material=current.profile.studioMaterials?.find(row=>row.id===materialId);
+      if(!material)fail('Materialversionen finns inte.','forge_version_missing',404);
+      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,material[key]]))}),request,mediaOptions);
     },
     async create(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}={}) {
       actor=validateActor(actor);
-      const allowed=['requestId','expectedRevision','title','description','sourceMediaId','sourceVersionId','framing','backgroundId','tableId','manifests'];
+      const allowed=['requestId','expectedRevision','title','description','sourceMediaId','sourceVersionId','framing','backgroundId','tableId','chairId','manifests'];
       if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!allowed.includes(key))
         ||!uuid.test(body.requestId)||!Object.hasOwn(body,'expectedRevision')||body.expectedRevision!==null&&(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1)) fail('Ogiltigt versionsunderlag.');
       const title=studioText(body.title,120,true),description=studioText(body.description??'',2000),framing=validateStudioFraming(body.framing);
       const sources=[Boolean(imageBytes),Boolean(body.sourceMediaId),Boolean(body.sourceVersionId)].filter(Boolean).length;
-      if(sources>1||!sources&&!description)fail('Välj ett foto, en video eller skriv en beskrivning.');
-      if([body.sourceMediaId,body.sourceVersionId,body.backgroundId,body.tableId].some(id=>id!==undefined&&id!==null&&!uuid.test(id)))fail('Ogiltig materialreferens.');
+      if(sources>1||!sources&&!description&&!STUDIO_MATERIAL_ROLES.some(role=>body[role+'Id']))fail('Välj ett foto, en video, material eller skriv en beskrivning.');
+      if([body.sourceMediaId,body.sourceVersionId,body.backgroundId,body.tableId,body.chairId].some(id=>id!==undefined&&id!==null&&!uuid.test(id)))fail('Ogiltig materialreferens.');
       const {expectedRevision,...intent}=body;
       const requestHash=digest(canonicalStudioJson({...intent,imageHash:imageBytes?digest(imageBytes):null,contentType:contentType??null}));
       const {current,saved}=await context(dealerId);
+      if(body.manifests!==undefined&&(!body.manifests||typeof body.manifests!=='object'||Array.isArray(body.manifests)))fail('Ogiltiga materialmanifest.');
       const existing=current.profile.studioVersions?.find(row=>row.id===body.requestId);
       if(existing) {if(existing.requestHash!==requestHash)fail('Versions-ID:t används redan för ett annat underlag.','studio_forge_conflict',409);return {version:existing,revision:current.revision};}
       checkRevision(current,body.expectedRevision);
@@ -58,19 +94,24 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
       }
       const layer=role=>{
         const id=body[role+'Id'];if(!id)return null;
-        const row=saved.value.layerAssets?.find(asset=>asset.id===id&&asset.role===role);
+        const row=materials({saved,current}).find(asset=>asset.id===id&&asset.role===role);
         if(!row)fail('Materialet finns inte längre i det aktiva biblioteket.','studio_forge_reference_conflict',409);
         return row;
       };
+      const selectedMaterials=Object.fromEntries(STUDIO_MATERIAL_ROLES.map(role=>[role,layer(role)]));
+      const manifests={...body.manifests};
+      for(const [role,material] of Object.entries(selectedMaterials))if(material?.kind==='studio-material'&&material.manifest){
+        if(manifests[role]&&canonicalStudioJson(manifests[role])!==canonicalStudioJson(material.manifest))fail('Det uppladdade materialets manifest är oföränderligt. Skapa en ny materialversion.');
+        manifests[role]=material.manifest;
+      }
       const versions=validateStudioVersions([...(current.profile.studioVersions??[]),{id:body.requestId,standardVersion:3,sequence:(current.profile.studioVersions?.length??0)+1,
-        title,description,framing,source,background:layer('background'),table:layer('table'),manifests:body.manifests,requestHash,createdAt:now()}]);
+        title,description,framing,source,...selectedMaterials,manifests,requestHash,createdAt:now()}]);
       const version=versions.at(-1);
       for(const [role,manifest] of Object.entries(version.manifests)) {
         const material=version[role],expectedKind=role==='source'?(source?.kind==='video'?'dealer-video':'dealer-reference'):role;
         if(!material||manifest.kind!==expectedKind||['sha256','size','contentType','width','height'].some(key=>material[key]!==undefined&&manifest[key]!==material[key]))
           fail('V3-manifestet hör inte till det valda materialets exakta bytes och format.');
-        if((current.profile.studioVersions??[]).some(prior=>Object.values(prior.manifests??{}).some(old=>old.assetVersion===manifest.assetVersion&&canonicalStudioJson(old)!==canonicalStudioJson(manifest))))
-          fail('Materialversionen finns redan med ett annat manifest. Skapa en ny materialversion för ändrade bytes eller bindningar.');
+        sameManifestIdentity(current.profile,manifest);
       }
       if(imageBytes){await authorized(stillAuthorized);await putImmutable(source.pathname,imageBytes,source);}
       return repository.transaction(async()=>{
@@ -78,9 +119,9 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         const fresh=await context(dealerId);checkRevision(fresh.current,body.expectedRevision);
         // Reacquire the exact source inside the scope lock: archive/delete/reclassify cannot win between checks and save.
         if(source?.kind==='video'&&canonicalStudioJson(await sourceMedia(dealerId,source.id))!==canonicalStudioJson(source))fail('Videon ändrades under sparningen.','studio_forge_reference_conflict',409);
-        for(const role of ['background','table']) {
+        for(const role of STUDIO_MATERIAL_ROLES) {
           const selected=versions.at(-1)[role];
-          if(selected&&!fresh.saved.value.layerAssets?.some(row=>canonicalStudioJson(row)===canonicalStudioJson(selected)))fail('Materialet ändrades under sparningen.','studio_forge_reference_conflict',409);
+          if(selected&&!materials(fresh).some(row=>canonicalStudioJson(row)===canonicalStudioJson(selected)))fail('Materialet ändrades under sparningen.','studio_forge_reference_conflict',409);
         }
         const result=await saveProfile(dealerId,fresh.current,{...fresh.current.profile,studioVersions:versions},actor);
         return {version:versions.at(-1),revision:result.revision};
@@ -93,7 +134,7 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     },
     async material(dealerId,versionId,role,request) {
       const {current}=await context(dealerId),version=current.profile.studioVersions?.find(row=>row.id===versionId);
-      const material=['background','table'].includes(role)?version?.[role]:null;
+      const material=STUDIO_MATERIAL_ROLES.includes(role)?version?.[role]:null;
       if(!material)fail('Materialet finns inte i versionen.','forge_version_missing',404);
       return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,material[key]]))}),request,mediaOptions);
     },

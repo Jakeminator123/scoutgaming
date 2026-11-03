@@ -2,6 +2,7 @@
 // Versions are immutable candidates, never approvals or runtime bindings.
 import { validateLayerAsset } from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {validateMediaStandardV3,checkMediaStandardV3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {validateStudioMaterial} from './studio-material-versions.mjs';
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const hash = /^[a-f0-9]{64}$/;
@@ -41,24 +42,25 @@ export function validateStudioVersions(input = []) {
     }
     const layer = (role) => {
       if (!value[role]) return null;
-      const asset = validateLayerAsset(value[role]);
+      const asset = value[role].kind==='studio-material'?validateStudioMaterial(value[role]):validateLayerAsset(value[role]);
       if (asset.role !== role) fail();
       return asset;
     };
     const manifests={};
     if(value.manifests!==undefined){
-      if(!value.manifests||Array.isArray(value.manifests)||Object.keys(value.manifests).some(key=>!['source','background','table'].includes(key)))fail();
+      if(!value.manifests||Array.isArray(value.manifests)||Object.keys(value.manifests).some(key=>!['source','background','table','chair'].includes(key)))fail();
       for(const [role,manifest] of Object.entries(value.manifests)){try{manifests[role]=validateMediaStandardV3(manifest);}catch{fail();}}
     }
     return {id:value.id,standardVersion:3,sequence:value.sequence,title:studioText(value.title,120,true),description:studioText(value.description,2000),
-      createdAt:value.createdAt,requestHash:value.requestHash,source,framing:validateStudioFraming(value.framing),background:layer('background'),table:layer('table'),manifests};
+      createdAt:value.createdAt,requestHash:value.requestHash,source,framing:validateStudioFraming(value.framing),background:layer('background'),table:layer('table'),chair:layer('chair'),manifests};
   });
 }
 
 export function studioVersionCompatibility(version) {
-  return Object.fromEntries(['source','background','table'].map(role=>{
+  return Object.fromEntries(['source','background','table','chair'].map(role=>{
     const material=version[role],manifest=version.manifests?.[role];
-    return [role,material?checkMediaStandardV3(manifest,material,{requireSilent:role==='source'&&material.kind==='video'}):
+    return [role,material?checkMediaStandardV3(manifest,material,{requireSilent:role==='source'&&material.kind==='video',
+      ...(role==='chair'?{tableId:version.manifests?.table?.binding.tableId}:{})}):
       {status:'unverified',checks:[{id:'missing',status:'unverified',detail:'Inget material är bundet till versionen.'}]}];
   }));
 }

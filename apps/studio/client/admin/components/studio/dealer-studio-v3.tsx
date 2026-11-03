@@ -3,18 +3,21 @@ import {ImagePlus,Layers,Plus,Save,Upload} from 'lucide-react';
 import Link from '../../../runtime/navigation';
 import {labUrl} from '../../../../lib/lab-url.mjs';
 import {uploadNativeVideo} from '../../../../lib/upload-native-video.mjs';
-import type {DealerStudioVersion,StudioFraming} from '../../../../lib/dealers/dealer-studio-versions.mjs';
+import type {DealerStudioVersion,StudioFraming,StudioMaterial} from '../../../../lib/dealers/dealer-studio-versions.mjs';
+import type {StudioMaterialRole,StudioMaterialVersion} from '../../../../lib/dealers/studio-material-versions.mjs';
 import {studioVersionCompatibility} from '../../../../lib/dealers/dealer-studio-versions.mjs';
 import {validateMediaStandardV3,type MediaStandardV3} from '../../../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import type {LayerAsset} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {Workspace} from '../../lib/connected-studio.mjs';
 import {holdNavigationDuringUpload} from '../../lib/environment-workspace.mjs';
 import {buttonVariants,cn} from '../ui/kit';
 import {Card,Chip,Note} from '../ui/hub';
 import {AiBackgroundDialog} from './ai-background-dialog';
+import {StudioMaterialIntake} from './studio-material-intake';
 
-type State={dealer:{id:string;label:string};revision:number|null;versions:DealerStudioVersion[];materials:LayerAsset[]};
-type Draft={requestId:string;title:string;description:string;sourceVersionId?:string;sourceMediaId?:string;framing:StudioFraming;backgroundId?:string;tableId?:string;manifests?:DealerStudioVersion['manifests']};
+type State={dealer:{id:string;label:string};revision:number|null;versions:DealerStudioVersion[];materials:StudioMaterial[]};
+type Draft={requestId:string;title:string;description:string;sourceVersionId?:string;sourceMediaId?:string;framing:StudioFraming;backgroundId?:string;tableId?:string;chairId?:string;manifests?:DealerStudioVersion['manifests']};
+const materialRoles=['background','table','chair'] as const;
+const materialLabels={background:'Bakgrund',table:'Bord',chair:'Stol'};
 const blank=():Draft=>({requestId:crypto.randomUUID(),title:'',description:'',framing:{fit:'contain',zoom:1,x:0,y:0}});
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm text-sg-text focus:outline-none focus:ring-2 focus:ring-sg-accent';
 const accept='image/png,image/jpeg,image/webp,video/mp4,video/webm';
@@ -83,17 +86,28 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
   const sourceUrl=localUrl||(source?.kind==='image'?labUrl(base+'/'+(version?.id??draft.sourceVersionId)+'/image'):source?.kind==='video'?labUrl('/api/videos/'+source.id):'');
   const background=version?.background??data?.materials.find(row=>row.id===draft.backgroundId);
   const table=version?.table??data?.materials.find(row=>row.id===draft.tableId);
+  const chair=version?.chair??data?.materials.find(row=>row.id===draft.chairId);
   const sourceType=file?.type??source?.contentType??'';
-  const materialUrl=(role:'background'|'table',id:string)=>labUrl(version?base+'/'+version.id+'/'+role:'/api/layer-assets/'+id);
+  const materialUrl=(role:StudioMaterialRole,material:StudioMaterial)=>labUrl(version?base+'/'+version.id+'/'+role:'kind' in material&&material.kind==='studio-material'?base+'/materials/'+material.id:'/api/layer-assets/'+material.id);
   function removeManifest(role:string){const next={...draft.manifests};delete next[role as keyof typeof next];change({manifests:next});}
-  function chooseMaterial(role:'background'|'table',id:string){const next={...draft.manifests};delete next[role];change({[role+'Id']:id||undefined,manifests:next});}
+  function chooseMaterial(role:StudioMaterialRole,id:string){const next={...draft.manifests},item=data?.materials.find(row=>row.id===id);delete next[role];
+    if(item&&'manifest' in item&&item.manifest)next[role]=item.manifest;change({[role+'Id']:id||undefined,manifests:next});}
+  function materialSaved({material,revision}:{material:StudioMaterialVersion;revision:number}){
+    setData(value=>value&&({...value,revision,materials:[...value.materials.filter(row=>row.id!==material.id),material]}));
+    setDraft(value=>{const manifests={...value.manifests};delete manifests[material.role];if(material.manifest)manifests[material.role]=material.manifest;
+      return {...value,requestId:crypto.randomUUID(),[material.role+'Id']:material.id,manifests};});setDirty(true);setNotice('Materialversionen är sparad och vald i ditt utkast.');
+  }
+  function plane(role:'table'|'chair',material:StudioMaterial|undefined|null){
+    const manifest=(version?.manifests??draft.manifests)?.[role],transform=manifest?.binding.transform;
+    if(!material||!transform)return null;
+    return <svg aria-label={materialLabels[role]+' i underlagsvyn'} className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1920 1080"><image href={materialUrl(role,material)} width={material.width} height={material.height} transform={'matrix('+transform.join(' ')+')'}/></svg>;
+  }
   function copyVersion(row:DealerStudioVersion){if(locked||dirty)return;setDraft({requestId:crypto.randomUUID(),title:row.title,description:row.description,sourceVersionId:row.id,
-    framing:{...row.framing},backgroundId:row.background?.id,tableId:row.table?.id,manifests:row.manifests});setSelected('');setFile(null);setDirty(true);setNotice('Ändra kopian och spara en ny version. Originalversionen behålls.');}
+    framing:{...row.framing},backgroundId:row.background?.id,tableId:row.table?.id,chairId:row.chair?.id,manifests:row.manifests});setSelected('');setFile(null);setDirty(true);setNotice('Ändra kopian och spara en ny version. Originalversionen behålls.');}
   async function readManifest(file?:File){
     if(!file||locked)return;
     try{if(file.size>32768)throw Error('Metadatafilen är för stor.');const manifest:MediaStandardV3=validateMediaStandardV3(JSON.parse(await file.text()));
       const role=manifest.kind.startsWith('dealer-')?'source':manifest.kind;
-      if(role==='chair')throw Error('Stolens manifest hör till ett möbelpar och kan ännu inte bindas separat här.');
       change({manifests:{...draft.manifests,[role]:manifest}});setError('');
     }catch(cause){setError((cause as Error).message);}
   }
@@ -122,26 +136,27 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
             <input type="file" accept="application/json,.json" aria-label="Importera V3-manifest" onChange={e=>void readManifest(e.target.files?.[0])}/>
             {Object.entries(draft.manifests??{}).map(([role,value])=><p key={role} className="break-all text-xs text-sg-muted">{role} · {value.assetVersion} <button className="underline" onClick={()=>removeManifest(role)}>Ta bort metadata för {role}</button></p>)}
           </details>
-          <div className="flex flex-wrap gap-2"><button className={buttonVariants({variant:'primary'})} disabled={!draft.title.trim()||!file&&!draft.sourceVersionId&&!draft.description.trim()} onClick={()=>void save()}><Save aria-hidden="true"/>{busy?progress===null?'Sparar…':`Överför ${progress} %`:'Spara ny version'}</button><button className={buttonVariants({variant:'ghost'})} disabled={!dirty} onClick={clear}>Kasta utkast</button></div>
+          <div className="flex flex-wrap gap-2"><button className={buttonVariants({variant:'primary'})} disabled={!draft.title.trim()||!file&&!draft.sourceVersionId&&!draft.description.trim()&&!materialRoles.some(role=>draft[(role+'Id') as 'backgroundId'|'tableId'|'chairId'])} onClick={()=>void save()}><Save aria-hidden="true"/>{busy?progress===null?'Sparar…':`Överför ${progress} %`:'Spara ny version'}</button><button className={buttonVariants({variant:'ghost'})} disabled={!dirty} onClick={clear}>Kasta utkast</button></div>
           <p className="m-0 text-xs text-sg-muted">Ingen generering beställs när du sparar. Videon förhandsvisas utan ljud. Tal och spelpublicering hanteras senare.</p>
         </fieldset>}
       </Card>
       <div className="grid gap-5"><Card title="2 · Förhandsvisning" aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>
         <div className="relative aspect-video overflow-hidden rounded-xl bg-[#111820]" aria-label="Förhandsvisning av underlaget">
-          {background&&<Media url={materialUrl('background',background.id)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
-          {sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Dealerunderlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/60"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>}
+          {background&&<Media url={materialUrl('background',background)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
+          {plane('chair',chair)}{sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Dealerunderlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:!table&&!chair?<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/60"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>:null}{plane('table',table)}
         </div><p className="mb-0 mt-3 text-xs text-sg-muted">Underlagsvy. Bildutsnittet ändrar inte originalet eller dealerns kalibrering i spel.</p>
       </Card>
       <Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>
-        <div className="grid gap-3 sm:grid-cols-2">{(['background','table'] as const).map(role=><label key={role} className="grid gap-1.5 text-sm">{role==='background'?'Bakgrund':'Bordsgrafik'}<select aria-label={role==='background'?'Bakgrund':'Bordsgrafik'} className={field} disabled={locked||Boolean(version)} value={version?.[role]?.id??draft[role+'Id' as 'backgroundId'|'tableId']??''} onChange={e=>chooseMaterial(role,e.target.value)}><option value="">Välj senare</option>{version?.[role]&&!data?.materials.some(row=>row.id===version[role]?.id)&&<option value={version[role]!.id}>{version[role]!.label} · sparad version</option>}{data?.materials.filter(row=>row.role===role).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>)}</div>
-        {table&&<div className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl('table',table.id)} type={table.contentType} label={table.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{table.label}<br/>Bordets sparade geometri placeras under Miljöer.</p></div>}
+        <div className="grid gap-3 sm:grid-cols-2">{materialRoles.map(role=><label key={role} className="grid gap-1.5 text-sm">{materialLabels[role]}<select aria-label={materialLabels[role]} className={field} disabled={locked||Boolean(version)} value={version?.[role]?.id??draft[role+'Id' as 'backgroundId'|'tableId'|'chairId']??''} onChange={e=>chooseMaterial(role,e.target.value)}><option value="">Välj senare</option>{version?.[role]&&!data?.materials.some(row=>row.id===version[role]?.id)&&<option value={version[role]!.id}>{version[role]!.label} · sparad version</option>}{data?.materials.filter(row=>row.role===role).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>)}</div>
+        {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
+        {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
           <Link className={buttonVariants()} href={'/admin/scenes?tab=miljoer&dealer='+encodeURIComponent(dealerId)}>Placera i miljön</Link></div>
       </Card></div>
     </div>
     {version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-sg-border"><th className="py-2">Del</th><th>Materialversion</th><th>Kontroll</th></tr></thead><tbody>
-        {(['source','background','table'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bord'}[role]}</th>
+        {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bord',chair:'Stol'}[role]}</th>
           <td className="max-w-[260px] break-all py-3 pr-4 text-xs">{manifest?.assetVersion??(item&&'id' in item?item.id:item?.sha256.slice(0,16))??'Saknas'}{item&&<details className="mt-1 text-sg-muted"><summary>Filens identitet</summary><code className="break-all">{item.sha256}</code></details>}</td>
           <td className="py-3"><Chip tone={report.status==='failed'?'danger':report.status==='passed'?'ok':'warn'}>{{passed:'Tekniska kontroller godkända',failed:'Avvikelse',unverified:'Ej verifierad'}[report.status]}</Chip><ul className="mb-0 mt-2 pl-4 text-xs text-sg-muted">{report.checks.filter(row=>row.status!=='passed').map(row=><li key={row.id}>{row.detail}</li>)}</ul></td></tr>;})}
       </tbody></table></div>

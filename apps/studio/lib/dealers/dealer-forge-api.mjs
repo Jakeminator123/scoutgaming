@@ -76,11 +76,12 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       const rest = parts.slice(1);
       if (['GET','HEAD'].includes(request.method) && rest.length===1 && rest[0]==='studio') return json(await forge.studio.state(dealerId));
       if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && rest[2]==='image') return forge.studio.image(dealerId,rest[1],request);
-      if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && ['background','table'].includes(rest[2])) return forge.studio.material(dealerId,rest[1],rest[2],request);
+      if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && ['background','table','chair'].includes(rest[2])) return forge.studio.material(dealerId,rest[1],rest[2],request);
+      if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && rest[1]==='materials' && uuid.test(rest[2])) return forge.studio.materialImage(dealerId,rest[2],request);
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 0) return json(await forge.state(dealerId));
       if (['GET', 'HEAD'].includes(request.method) && rest.length === 2 && rest[0] === 'anchor' && ['vila', 'redo'].includes(rest[1])) return forge.anchorResponse(dealerId, rest[1], request);
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
-      if(rest.length===1 && rest[0]==='studio') {
+      if(rest[0]==='studio'&&(rest.length===1||rest.length===2&&rest[1]==='materials')) {
         let body,imageBytes,contentType;
         if((request.headers.get('content-type')??'').startsWith('multipart/form-data;')) {
           const bytes=await readBinary(request,MAX_ANCHOR_BODY);
@@ -93,7 +94,7 @@ export function createDealerForgeApi(runtime, { service } = {}) {
           imageBytes=Buffer.from(await file.arrayBuffer());contentType=file.type;
         } else body=await readStudioDocumentJson(request);
         await stillAuthorized();
-        return json(await forge.studio.create(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}));
+        return json(await forge.studio[rest[1]==='materials'?'createMaterial':'create'](dealerId,body,{actor,stillAuthorized,imageBytes,contentType}));
       }
       if (rest.length === 1 && rest[0] === 'anchor') {
         const pose = request.headers.get('x-forge-pose') ?? '', contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
