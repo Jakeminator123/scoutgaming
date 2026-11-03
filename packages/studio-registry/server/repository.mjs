@@ -264,8 +264,10 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           const priorLayers=[...(previous.value.layerAssets??[]),...(previous.value.layerAssetTrash??[]).map(row=>row.asset)];
           const nextLayers=new Map([...(prepared.value.layerAssets??[]),...(prepared.value.layerAssetTrash??[]).map(row=>row.asset)].map(asset=>[asset.id,asset]));
           const priorIds=new Set(priorLayers.map(asset=>asset.id));
+          // Source images need the same byte-verified registration as motion/audio.
+          // Otherwise a project PUT could invent both a V3 manifest and its source.
           if(options.layerMeasurementAuthority!==layerMeasurementAuthority&&[...nextLayers.values()].some(asset=>
-            !priorIds.has(asset.id)&&(asset.video||asset.audio||asset.role==='background-audio')))fail('studio_layer_measurement_required');
+            !priorIds.has(asset.id)))fail('studio_layer_measurement_required');
           for(const asset of priorLayers){
             const next=nextLayers.get(asset.id);
             if(next&&(['schemaVersion','role','game','sha256','size','contentType','pathname','width','height'].some(key=>next[key]!==asset[key])
