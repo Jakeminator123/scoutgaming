@@ -47,13 +47,17 @@ test('model selection receives only the locked company, room, package and config
   await selectSharedRoomPresentation({...changed,select:async(body,options)=>{calls.push({body,options});return {videoGenerationId:null};}});
   assert.deepEqual(calls[1].options.personaScope,['operator-b','room-a',7,'config-b']);
 });
-test('idle cache scope changes with locked company/config even when room event and package are identical',async()=>{
+test('idle cache binds publication changes while the room ledger stays stable and company-isolated',async()=>{
   const f=fixture({type:'turn',box:0,handIndex:0,legalActions:['hit','stand']}),calls=[];
   const adviseIdle=async(body,options)=>{calls.push({body,options});return {videoId:null,wouldChooseId:null,provider:'responded'};};
   const run=()=>selectSharedRoomPresentation({...f,adviseIdle,select:()=>assert.fail('turn only asks idle advice')});
   await run();await run();assert.equal(calls[0].options.cacheScope,calls[1].options.cacheScope);
-  f.capture.configVersion='config-b';await run();assert.notEqual(calls[0].options.cacheScope,calls[2].options.cacheScope);
+  f.capture.configVersion='config-b';f.capture.packageRevision++;f.capture.version++;
+  f.body.presentationContext.packageRevision=f.capture.packageRevision;f.body.version=f.body.sharedRoom.ver=f.capture.version;
+  await run();assert.notEqual(calls[0].options.cacheScope,calls[2].options.cacheScope);
+  assert.equal(calls[0].options.ledgerScope,calls[2].options.ledgerScope,'publication and event revisions cannot reset the room budget');
   f.capture.operatorId='operator-b';await run();assert.notEqual(calls[2].options.cacheScope,calls[3].options.cacheScope);
+  assert.notEqual(calls[2].options.ledgerScope,calls[3].options.ledgerScope,'companies cannot share a budget or consumed IDs');
   assert.deepEqual(calls[3].body.project.dealers[0].personaProfile,f.frozen.project.dealers[0].personaProfile);
 });
 test('changed frozen persona after model work rejects the result before publication',async()=>{

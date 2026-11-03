@@ -50,7 +50,10 @@ function RecordedSpeechPreview({row,active}:{row:StudioRecordedSpeech;active:boo
 }
 
 export function StudioSpeechPanel(props:StudioSpeechPanelProps){
-  const {project,inventory,dealerId,game='blackjack',active=true,blocked=false,projectDirty=false,onEdit,movingSpeechDealers,onProjectSaved,onInventory,onBusyChange,onDirtyChange}=props
+  const {project,inventory,dealerId,game='blackjack',active=true,blocked:parentBlocked=false,projectDirty=false,onEdit,movingSpeechDealers,onProjectSaved,onInventory,onDirtyChange}=props
+  const [personaDirty,setPersonaDirty]=useState(false),[personaBusy,setPersonaBusy]=useState(false)
+  const busySources=useRef({persona:false,review:false})
+  const blocked=parentBlocked||personaBusy
   const dealer=project.dealers.find(row=>row.id===dealerId),saved=dealer?.speechProfile
   const [voiceDraft,setVoiceDraft]=useState(initialDealerVoiceDraft(dealer,saved?.voice))
   const [recordedId,setRecordedId]=useState(''),[lineChoice,setLineChoice]=useState(''),[languageChoice,setLanguageChoice]=useState('')
@@ -87,6 +90,7 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
   const [reviewBusy,setReviewBusy]=useState(false),[reviewError,setReviewError]=useState(''),[reviewNotice,setReviewNotice]=useState('')
   const preview=useRef<HTMLVideoElement>(null),latest=useRef(props)
   latest.current=props
+  function reportBusy(source:'persona'|'review',value:boolean){busySources.current[source]=value;latest.current.onBusyChange?.(busySources.current.persona||busySources.current.review)}
   useEffect(()=>{if(!active)preview.current?.pause()},[active])
   const savedKey=JSON.stringify(saved??null)
   useEffect(()=>{setVoiceDraft(initialDealerVoiceDraft(dealer,saved?.voice));setVideoId(saved?.reference?.videoId??'');setKindChoice(saved?.reference?.kind??'video-frame');setOffsetMs(saved?.reference?.offsetMs??0);setEnabled(saved?.state==='enabled');setFrameReviewed(false);setError('');setNotice('')},[dealerId,savedKey])
@@ -106,12 +110,12 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
   const profileDirty=JSON.stringify(voiceDraft)!==JSON.stringify(dealerVoiceDraft(saved?.voice))||referenceDirty
   // Suggestions can be left untouched; applying one still requires the normal save flow.
   const formDirty=JSON.stringify(voiceDraft)!==JSON.stringify(initialDealerVoiceDraft(dealer,saved?.voice))||referenceDirty
-  useEffect(()=>{onDirtyChange?.(formDirty)},[formDirty,onDirtyChange])
+  useEffect(()=>{onDirtyChange?.(formDirty||personaDirty)},[formDirty,personaDirty,onDirtyChange])
   useEffect(()=>{setFrameReviewed(false);setDurationMs(0);setReferenceError('')},[sourceKey])
   useEffect(()=>{setFrameReviewed(false);const video=preview.current;if(video&&video.readyState>=1)video.currentTime=offsetMs/1000},[sourceKey,offsetMs])
-  async function review(verdict:StudioRecordedSpeechVerdict){if(!recorded?.speech||!onInventory||blocked||reviewBusy)return;setReviewBusy(true);onBusyChange?.(true);setReviewError('');setReviewNotice('')
+  async function review(verdict:StudioRecordedSpeechVerdict){if(!recorded?.speech||!onInventory||blocked||reviewBusy)return;setReviewBusy(true);reportBusy('review',true);setReviewError('');setReviewNotice('')
     try{const result=await reviewTake(studioRecordedSpeechReviewRequest(recorded,dealerId,verdict));onInventory(result.inventory);if(latest.current.dealerId===dealerId)setReviewNotice(verdict==='approved'?'Talet är godkänt. Använd Publicera i spelbordet för att använda tagningen.':verdict==='rejected'?'Tagningen är underkänd och spelas inte.':'Bedömningen är borttagen. Tagningen väntar på granskning.')}
-    catch(cause){if(latest.current.dealerId===dealerId)setReviewError((cause instanceof Error?cause.message:'Bedömningen kunde inte sparas.'))}finally{setReviewBusy(false);onBusyChange?.(false)}}
+    catch(cause){if(latest.current.dealerId===dealerId)setReviewError((cause instanceof Error?cause.message:'Bedömningen kunde inte sparas.'))}finally{setReviewBusy(false);reportBusy('review',false)}}
   function readyFrame(){const video=preview.current;if(video&&video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime*1000-offsetMs)<60){setFrameReviewed(true);setReferenceError('')}}
   function saveProfile(){try{if(blocked||!dealer)return;if(changedEnabledMotion)throw Error('Stäng av Begär AI-tal innan du sparar en ändrad rörelsereferens.');if(enabled&&motionBlocked)throw Error('Rörligt tal kräver en verifierad bank för dealern i denna miljö.');if(enabled&&(!referenceCheck.canEnable||referenceError))throw Error(referenceError||referenceCheck.message);if(videoId&&!referenceUnchanged&&(!selected||!frameReviewed||durationMs<1||offsetMs>=durationMs))throw Error('Granska vald position i dealerns egen referensvideo innan du lägger profilen i utkastet.');
     const reference=referenceUnchanged?saved!.reference:selected?{kind:referenceKind,videoId:selected.id,sha256:(selected as typeof selected&{sha256:string}).sha256,offsetMs}:null
@@ -155,8 +159,9 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
         </article>
   return <section className="studio-detail-panel" aria-label={`Röst och talset för ${dealer.label}`}>
     <div><span className="text-xs uppercase tracking-wide text-muted-foreground">Tal · {dealer.label}</span><h2 className="mt-1 text-lg font-semibold">Röst &amp; tal</h2></div>
-    {onProjectSaved&&<DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={blocked} projectDirty={projectDirty||formDirty} onSaved={onProjectSaved}/>}
-    {onProjectSaved&&<DealerVoiceProfile project={project} dealer={dealer} blocked={blocked} projectDirty={projectDirty||formDirty} onSaved={onProjectSaved}/>}
+    {onProjectSaved&&<DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={parentBlocked||reviewBusy} projectDirty={projectDirty||formDirty} onSaved={onProjectSaved}
+      onDirtyChange={setPersonaDirty} onBusyChange={value=>{setPersonaBusy(value);reportBusy('persona',value)}}/>}
+    {onProjectSaved&&<DealerVoiceProfile project={project} dealer={dealer} blocked={blocked} projectDirty={projectDirty||formDirty||personaDirty} onSaved={onProjectSaved}/>}
     <section className="mt-4 space-y-3" aria-label="Inspelat tal">
       <h3 className="font-semibold">Inspelat tal</h3>
       {recordings.length?<><p className="text-sm">{recordings.length} filer · {recordings.filter(row=>row.available&&row.review==='approved').length} godkända. Välj replik, språk och tagning. Högsta tagningsnumret står först; förvald är standardtagningen i talfacket, annars den godkända eller granskningsbara tagningen.</p>

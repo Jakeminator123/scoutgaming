@@ -572,6 +572,25 @@ test('Paow motion reference can be enabled against a verified bank and is saved 
   assert.equal(saved.state,'enabled');assert.deepEqual(saved.reference,{kind:'motion-video',videoId:'paow-vila',sha256:'c'.repeat(64),offsetMs:2875});
   assert.equal(saved.voice.voiceId,'WZVEBKUreb9jAKojf0QF');assert.equal(saved.voice.modelId,'eleven_v3');assert.equal(h.calls.length,0);
 });
+test('persona dirty and busy join the panel navigation and mutation guards without blocking its own save',async()=>{
+  const h=await panelHarness(),busy=[];h.props.projectDirty=false;h.props.onProjectSaved=()=>{};h.props.onBusyChange=value=>busy.push(value);
+  h.render();h.flush();let tree=h.render();
+  let persona=h.nodes(tree,node=>node.type===PersonaProfileStub)[0];
+  persona.props.onDirtyChange(true);h.render();h.flush();tree=h.render();
+  assert.equal(h.props.profileDirty,true,'the existing parent navigation guard receives the persona draft');
+  persona=h.nodes(tree,node=>node.type===PersonaProfileStub)[0];assert.equal(persona.props.projectDirty,false,'persona dirty must not feed back into its own save blocker');
+  assert.equal(h.nodes(tree,node=>node.type===VoiceProfileStub)[0].props.projectDirty,true,'another whole-project writer cannot discard the persona draft');
+  persona.props.onBusyChange(true);tree=h.render();
+  const voiceFields=value=>h.nodes(value,node=>node.type==='fieldset'&&node.props.className==='space-y-3')[0];
+  assert.deepEqual(busy,[true]);assert.equal(voiceFields(tree).props.disabled,true);
+  assert.equal(h.nodes(tree,node=>node.type===VoiceProfileStub)[0].props.blocked,true);
+  h.nodes(tree,node=>node.type===PersonaProfileStub)[0].props.onBusyChange(false);tree=h.render();
+  assert.deepEqual(busy,[true,false]);assert.equal(voiceFields(tree).props.disabled,false);
+  h.field(tree,'voice-id').props.onChange({target:{value:'another-unsaved-draft'}});h.render();h.flush();tree=h.render();
+  h.nodes(tree,node=>node.type===PersonaProfileStub)[0].props.onDirtyChange(false);h.render();h.flush();
+  assert.equal(h.props.profileDirty,true,'cancelling persona cannot clear an independent voice draft');
+});
+
 test('without a verified bank a motion reference is kept as preparation for the bank build',async()=>{
   for(const banks of [undefined,['dragan']]){
     const {h,tree}=await paowMotionPanel(banks);

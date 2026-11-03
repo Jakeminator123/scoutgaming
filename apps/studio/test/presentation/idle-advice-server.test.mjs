@@ -19,10 +19,46 @@ test('idle persona is frozen project data; incompatible Director falls back and 
   await f.advise(value,{cacheScope:'a'.repeat(64)});assert.equal(f.calls.length,1);
   await f.advise(value,{cacheScope:'b'.repeat(64)});assert.equal(f.calls.length,2);
   const changed=structuredClone(value);changed.project.dealers.find(d=>d.id==='linnea').personaProfile.persona='En annan ton.';
-  await f.advise(changed,{cacheScope:'a'.repeat(64)});assert.equal(f.calls.length,3);
+  await assert.rejects(f.advise(changed,{cacheScope:'a'.repeat(64)}),errorCode('idle_advice_request_conflict'));
+  assert.equal((await f.advise(next(changed,2),{cacheScope:'a'.repeat(64)})).provider,'idle_advice_rate_limited_baseline');
+  f.setNow(EPOCH+10000);
+  await f.advise(next(changed,3,EPOCH+10000),{cacheScope:'a'.repeat(64)});assert.equal(f.calls.length,3);
+  assert.notEqual(dealerPersonaReceipt(JSON.parse(f.calls[2].payload.messages[1].content).context.persona),first.contextReceipt.personaReceipt);
   assert.deepEqual(JSON.parse(f.calls[2].payload.messages[1].content).candidates,opportunity.candidates);
   const old=await fixture({configured:remote()}).advise(value,{cacheScope:'a'.repeat(64)});
   assert.equal(old.provider,'persona_context_not_supported_baseline');assert.equal(old.videoId,null);
+});
+
+test('event and project revisions cannot reset rate limits or consumed IDs, with persona or legacy input',async()=>{
+  for(const withPersona of [false,true])for(const revision of ['event','project']){
+    const value=body(),f=fixture();
+    if(withPersona)value.project.dealers.find(d=>d.id==='linnea').personaProfile=dealerPersonaProfileView({id:'linnea'}).profile;
+    const first=await f.advise(value);assert.equal(first.provider,'responded');
+    const changed=structuredClone(value);
+    if(revision==='event')changed.sourceRef.revision=2;else changed.project.revision='project-next';
+    await assert.rejects(f.advise(changed),errorCode('idle_advice_request_conflict'));
+    await assert.rejects(f.advise({...changed,requestId:'different-request'}),errorCode('idle_advice_message_already_considered'));
+    assert.equal((await f.advise(next(changed,2))).provider,'idle_advice_rate_limited_baseline');
+    assert.equal(f.calls.length,1);
+    f.setNow(EPOCH+10000);
+    const after=await f.advise(next(changed,3,EPOCH+10000));assert.equal(after.provider,'responded');assert.equal(f.calls.length,2);
+    if(withPersona)assert.notEqual(after.contextReceipt.personaReceipt,first.contextReceipt.personaReceipt);
+    else assert.deepEqual(after.contextReceipt,first.contextReceipt);
+  }
+});
+
+test('a room publication changes receipt/cache binding but keeps its owner budget and consumed IDs',async()=>{
+  const value=body();value.project.dealers.find(d=>d.id==='linnea').personaProfile=dealerPersonaProfileView({id:'linnea'}).profile;
+  const f=fixture(),owner={ledgerScope:'c'.repeat(64)},before={...owner,cacheScope:'a'.repeat(64)},after={...owner,cacheScope:'b'.repeat(64)};
+  const first=await f.advise(value,before);
+  await assert.rejects(f.advise(value,after),errorCode('idle_advice_request_conflict'));
+  await assert.rejects(f.advise({...value,requestId:'different-request'},after),errorCode('idle_advice_message_already_considered'));
+  assert.equal((await f.advise(next(value,2),after)).provider,'idle_advice_rate_limited_baseline');assert.equal(f.calls.length,1);
+  f.setNow(EPOCH+10000);
+  const fresh=await f.advise(next(value,3,EPOCH+10000),after);
+  assert.equal(fresh.provider,'responded');assert.notEqual(fresh.contextReceipt.personaReceipt,first.contextReceipt.personaReceipt);
+  await f.advise(value,{cacheScope:before.cacheScope,ledgerScope:'d'.repeat(64)});assert.equal(f.calls.length,3,'a different owner retains its own budget');
+  await assert.rejects(f.advise(value,{ledgerScope:'untrusted-owner'}),/idle_advice_invalid_owner_scope/);
 });
 
 const EPOCH = Date.parse('2026-09-25T12:00:00.000Z');

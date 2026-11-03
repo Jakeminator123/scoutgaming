@@ -9,22 +9,23 @@ const require=createRequire(import.meta.url),React=require('react');
 const compiled=require('esbuild').transformSync(readFileSync(new URL('../../components/studio/dealer-persona-profile.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function harness({projectDirty=false,respond}={}){
-  const slots=[],calls=[],saved=[],module={exports:{}};let cursor=0;
-  const fakeReact={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next}]}};
+  const slots=[],effects=[],calls=[],saved=[],dirty=[],busy=[],module={exports:{}};let cursor=0,queue=[];
+  const fakeReact={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next}]},
+    useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useEffect(effect,deps){const i=cursor++,prior=effects[i];if(!prior||deps.some((v,j)=>!Object.is(v,prior.deps[j])))queue.push({i,effect,deps})}};
   runInNewContext(compiled,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-chat-persona')?persona:require(name),
-    fetch:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return respond?respond():{ok:true,json:async()=>({project:{revision:'saved'}})}}});
-  const dealer={id:'paow',label:'Paow'},props={dealer,project:{revision:'r1',dealers:[dealer]},projectDirty,onSaved:p=>saved.push(p)};
+    AbortController,fetch:async(url,init)=>{calls.push({url,body:JSON.parse(init.body),signal:init.signal});return respond?respond():{ok:true,json:async()=>({project:{revision:'saved'}})}}});
+  const dealer={id:'paow',label:'Paow'},props={dealer,project:{revision:'r1',dealers:[dealer]},projectDirty,onSaved:p=>saved.push(p),onDirtyChange:v=>dirty.push(v),onBusyChange:v=>busy.push(v)};
   const nodes=(node,pred)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(n=>nodes(n,pred)):[...(pred(node)?[node]:[]),...nodes(node.props?.children,pred)];
   const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
-  const render=()=>{cursor=0;return module.exports.DealerPersonaProfile(props)};
-  return {render,props,calls,saved,text,find:(tree,type)=>nodes(tree,n=>n.type===type),button:(tree,label)=>nodes(tree,n=>n.type==='button'&&text(n)===label)[0]};
+  const render=()=>{cursor=0;const tree=module.exports.DealerPersonaProfile(props);const pending=queue;queue=[];for(const item of pending){effects[item.i]?.cleanup?.();effects[item.i]={deps:item.deps,cleanup:item.effect()}}return tree};
+  return {render,props,calls,saved,dirty,busy,text,unmount:()=>{for(const e of effects)e?.cleanup?.()},find:(tree,type)=>nodes(tree,n=>n.type===type),button:(tree,label)=>nodes(tree,n=>n.type==='button'&&text(n)===label)[0]};
 }
 test('profile editor preserves its starting revision and posts the bounded profile without publishing',async()=>{
   const h=harness();let tree=h.render();assert.match(h.text(tree),/Standardförslag/);
   h.button(tree,'Ändra personlighet').props.onClick();tree=h.render();
   h.find(tree,'textarea')[0].props.onChange({target:{value:'Vänlig och kortfattad.'}});tree=h.render();
   h.find(tree,'textarea')[1].props.onChange({target:{value:'Föredra en lugn nickning.'}});
-  h.props.project={...h.props.project,revision:'concurrent-save'};tree=h.render();
+  tree=h.render();
   h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
   assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'/studio/api/dealers/persona');
   assert.deepEqual(h.calls[0].body,{dealerId:'paow',expectedRevision:'r1',personaProfile:{...persona.dealerPersonaProfileView(h.props.dealer).profile,persona:'Vänlig och kortfattad.',presentationStyle:'Föredra en lugn nickning.'}});
@@ -43,4 +44,35 @@ test('busy submit cannot issue a second write',async()=>{
   const tree=h.render();assert.equal(h.button(tree,'Spara personlighet').props.disabled,true);
   h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});assert.equal(h.calls.length,1);
   finish({ok:true,json:async()=>({project:{revision:'r2'}})});await settle();
+  assert.deepEqual(h.busy,[true,false]);
+});
+
+test('persona edits report dirty for navigation, cancel clears it, and failed saves release only busy',async()=>{
+  const h=harness({respond:async()=>({ok:false,json:async()=>({code:'studio_conflict'})})});
+  h.button(h.render(),'Ändra personlighet').props.onClick();
+  h.find(h.render(),'textarea')[0].props.onChange({target:{value:'Osparat personautkast'}});
+  let tree=h.render();assert.equal(h.dirty.at(-1),true);assert.equal(h.button(tree,'Spara personlighet').props.disabled,false);
+  h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();tree=h.render();
+  assert.deepEqual(h.busy,[true,false]);assert.equal(h.dirty.at(-1),true);assert.equal(h.find(tree,'textarea')[0].props.value,'Osparat personautkast');
+  h.button(tree,'Avbryt').props.onClick();h.render();assert.equal(h.dirty.at(-1),false);
+});
+
+test('a changed project before submission keeps the original CAS and never writes a stale draft',()=>{
+  const h=harness();h.button(h.render(),'Ändra personlighet').props.onClick();h.render();
+  h.props.project={...h.props.project,revision:'concurrent-save'};
+  h.find(h.render(),'form')[0].props.onSubmit({preventDefault(){}});
+  assert.equal(h.calls.length,0);assert.match(h.text(h.render()),/Projektet har ändrats/);
+});
+
+for(const change of ['project','dealer','dirty','unmount'])test(`late persona response cannot replace ${change} scope`,async()=>{
+  let finish;const h=harness({respond:()=>new Promise(resolve=>{finish=resolve})});
+  h.button(h.render(),'Ändra personlighet').props.onClick();h.find(h.render(),'textarea')[0].props.onChange({target:{value:'Utkast'}});
+  const submit=h.find(h.render(),'form')[0].props.onSubmit;submit({preventDefault(){}});submit({preventDefault(){}});
+  assert.equal(h.calls.length,1,'pending guard works before a render');assert.deepEqual(h.busy,[true]);
+  if(change==='project')h.props.project={...h.props.project,clipLabels:{draft:'new unsaved edit'}};
+  if(change==='dealer')h.props.dealer={id:'dragan',label:'Dragan'};
+  if(change==='dirty')h.props.projectDirty=true;
+  if(change==='unmount'){h.unmount();assert.equal(h.calls[0].signal.aborted,true);assert.equal(h.dirty.at(-1),false)}else h.render();
+  finish({ok:true,json:async()=>({project:{revision:'late'}})});await settle();
+  assert.equal(h.saved.length,0);assert.deepEqual(h.busy,[true,false]);
 });

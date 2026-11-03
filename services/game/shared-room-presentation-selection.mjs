@@ -70,7 +70,8 @@ async function gameEventAdvice({adviseIdle,frozen,project,capture,body,sourceEve
     const result=await adviseIdle({requestId:'game:'+digest([key,body.dealerId,mode]).slice(0,40),project,dealerId:body.dealerId,mode,
       sourceRef:{kind:'game-event',channel:'room:'+digest(capture.roomId).slice(0,32),revision:capture.version,
         messageId:'event:'+digest(key).slice(0,40),at:new Date(capture.publishedAt).toISOString(),event:reaction},gameEvent:sourceEvent},
-      {signal,committedEvent:true,videoRegistry:frozen.idleInventory,cacheScope:digest([personaScope(capture),body.presentationContext,fetchImpl?.cacheScope??null]),...(fetchImpl?{fetchImpl}:{})});
+      {signal,committedEvent:true,videoRegistry:frozen.idleInventory,ledgerScope:digest([capture.operatorId,capture.roomId]),
+        cacheScope:digest([personaScope(capture),body.presentationContext,fetchImpl?.cacheScope??null]),...(fetchImpl?{fetchImpl}:{})});
     const own=id=>typeof id==='string'&&frozen.idleInventory.videos.some(row=>row.id===id&&row.role==='variant')?id:null;
     const advice={requestId,mode,event:reaction,videoId:mode==='active'?own(result?.videoId):null,wouldChooseId:own(result?.wouldChooseId),
       provider:typeof result?.provider==='string'?result.provider:'idle_advice_unavailable_baseline',expiresAt:result?.expiresAt??null,

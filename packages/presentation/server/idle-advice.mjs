@@ -177,17 +177,21 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   // distributed exactly-once guarantee; the client also consumes each native ID.
   const jobs = new Map();
   let active = 0;
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, videoRegistry: requestRegistry, committedEvent = false } = {}) {
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false } = {}) {
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
+    if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
     const checked = validateBody(body, now(), committedEvent);
     const { body: inputBody, input, expiresAt } = checked;
     const persona=createDealerPersonaContext(inputBody.project.dealers.find(row=>row.id===inputBody.dealerId),
       [cacheScope??null,inputBody.project.revision,inputBody.dealerId,inputBody.sourceRef.channel,inputBody.sourceRef.revision]);
     if(persona)input.context.persona=persona;
     const profileReceipt=persona?dealerPersonaReceipt(persona):null;
-    const scoped = value => cacheScope === undefined && !persona ? value : canonical([cacheScope??null,profileReceipt,value]);
+    // Cost reservations and consumed IDs belong to the stable owner/channel.
+    // Profiles, publication and event revisions only bind the request fingerprint
+    // and provider receipt; changing them must not create another spending budget.
+    const scoped = value => ledgerScope === undefined ? value : canonical([ledgerScope,value]);
     const jobKey = scoped(inputBody.requestId),channel = scoped(inputBody.sourceRef.channel);
-    const fingerprint = hash(inputBody), messageKey = canonical([channel, inputBody.sourceRef.messageId]);
+    const fingerprint = hash([cacheScope??null,inputBody]), messageKey = canonical([channel, inputBody.sourceRef.messageId]);
     for (const [key, entry] of jobs) if (entry.settled && entry.until <= now()) jobs.delete(key);
     const prior = jobs.get(jobKey);
     if (prior) {
