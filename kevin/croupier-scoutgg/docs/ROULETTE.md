@@ -94,6 +94,7 @@ pieces reach the page the moment they are made (`GET /api/roulette/lip/<id>?efte
 - The page picks the best level where a piece takes at most ~300 ms to fetch and decode. It steps down at once when one is slow, and up when the level above would provably make it. The first level comes from the game's own downloads at load (Resource Timing).
 - Pieces are fetched in order, at most two at a time, each in the level that holds when it is fetched.
 - At level 2 the voice is AAC 32 kb/s (`.../ljud?q=2`).
+- Reports at `GET /api/roulette/lip/rapporter` show per line which quality level the pieces came in (`nivaer`).
 - Tested through the bridge: at 400 and 250 kbit/s every line had voice and the mouth on 100 % of the frames. Only the first line after the connection got slower mid-game was text, while the page found its level.
 - A line to the table is said at least 6.5 s after it is made, so a gesture a page is in ends before it. A page also swaps a gesture it has queued for a calm clip when a line is coming, and seeks a calm clip back to the chain's frame.
 
