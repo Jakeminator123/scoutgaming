@@ -11,19 +11,26 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { environmentBranches } from './check-push-target.mjs';
+import { chainView, environmentSources } from './check-push-target.mjs';
 import { foreignBranchPatterns, matchesGlob } from './merge-pr.mjs';
 
+// With the policy's promotionChain enabled, an environment branch (or main) is a valid head only
+// where the chain names it: dev → preview → main upwards, any higher branch downwards (sync).
+// Skipping a step, such as dev into main, is refused here too, so GitHub's merge button cannot do it.
 export function foreignBranchGuard({ head, author, base, policy, people }) {
   const reasons = [];
   const branch = String(head ?? '');
   const login = String(author ?? '');
   const owner = people?.jakob?.github;
-  const guarded = base === policy?.branch || environmentBranches(policy).includes(base);
+  const branches = chainView(policy);
+  const guarded = base === policy?.branch || branches.environments.includes(base);
   if (!guarded) return { ok: true, reasons: [`bas ${base || 'okänd'} är varken ${policy?.branch} eller en miljöbranch; ingen spärr`] };
   if (!branch) reasons.push('headbranchen är okänd');
   const foreign = foreignBranchPatterns({ policy, people }).find(pattern => matchesGlob(branch, pattern));
   if (foreign) reasons.push(`headbranchen ${branch} matchar ${foreign}: någon annans branch mergas aldrig till ${base}`);
+  if (branches.chain.enabled && [policy.branch, ...branches.environments].includes(branch) && !environmentSources(base, branches).includes(branch)) {
+    reasons.push(`headbranchen ${branch} är inte ett giltigt steg i kedjan ${branches.chain.order.join(' → ')} mot ${base}; tillåtna miljöheads: ${environmentSources(base, branches).join(', ') || 'inga'}`);
+  }
   if (typeof owner !== 'string' || !owner) reasons.push('ägarens GitHub-konto saknas i inbox/people.json på main');
   else if (login !== owner) reasons.push(`PR:en är öppnad av ${login || 'okänt konto'}, inte ${owner}: bara ${owner} öppnar PR:er mot ${base}`);
   return reasons.length ? { ok: false, reasons } : { ok: true, reasons: [`${branch} av ${login} mot ${base}`] };

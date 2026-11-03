@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { environmentBranches, featurePatterns, matchesBranchPattern, redactSecrets, repositoryFromRemote } from './check-push-target.mjs';
+import { environmentBranches, featurePatterns, matchesBranchPattern, promotionChain, redactSecrets, repositoryFromRemote } from './check-push-target.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const USAGE = 'Usage: node tools/push-github-work.mjs [--check] [--admin-main] [--environment <branch>]';
@@ -25,12 +25,15 @@ export function parseDeliveryArgs(args) {
 }
 
 // Three plans: a feature branch to its own ref plus the PR command; main only as the admin emergency;
-// an environment branch (preview) fast-forwarded from itself, main or a feature branch, always with an
-// explicit --environment. Environment pushes open no PR: the branch is the environment, not a delivery.
+// an environment branch (preview, dev) fast-forwarded from itself, main or a feature branch, always with
+// an explicit --environment. Environment pushes open no PR: the branch is the environment, not a delivery.
+// With the policy's promotionChain enabled, an existing environment branch moves only through pull
+// requests (deliver refuses the push); creating the branch is still a push.
 export function planGithubDelivery({ branch, adminMain = false, environment = null, policy }) {
   if (policy.mode !== 'github-only') throw new Error('Expected GitHub-only repository policy.');
   const patterns = featurePatterns(policy);
   const environments = environmentBranches(policy);
+  promotionChain(policy);
   const isFeature = name => patterns.some(pattern => matchesBranchPattern(name, pattern));
   if (adminMain) {
     if (branch !== policy.branch) throw new Error(`--admin-main only pushes ${policy.branch}.`);
@@ -95,6 +98,9 @@ export function deliver({ args = [], policy, git, log = console.log }) {
   }
   const local = git('rev-parse', 'HEAD');
   const remote = git('ls-remote', '--heads', urls[0], plan.ref).split(/\s+/)[0] || '';
+  if (remote && plan.environment && promotionChain(policy).enabled) {
+    throw new Error(`Promotion chain is on: ${plan.branch} is updated only through pull requests (gh pr create --repo ${policy.repository} --base ${plan.branch} --head ${branch}), never by direct push.`);
+  }
   if (remote) {
     try { git('merge-base', '--is-ancestor', remote, local); }
     catch { throw new Error(`GitHub is not a known ancestor. Run git fetch origin ${plan.branch}, then inspect divergence${divergenceAdvice(plan, branch)}. No force push.`); }

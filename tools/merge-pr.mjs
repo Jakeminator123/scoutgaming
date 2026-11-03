@@ -9,11 +9,15 @@
 // every check passes:
 //   gh pr merge <nr> --merge --match-head-commit <sha>      (never --admin, never --auto)
 // --base <branch> (default main) names the PR's base: main, or an environment branch from the
-// policy (preview). The same checks apply; only the freshness diff runs against origin/<base>, and a
+// policy (preview, dev). The same checks apply; only the freshness diff runs against origin/<base>, and a
 // PR into an environment branch may also have main as its head (syncing preview with production).
 // An environment branch is never accepted as a PR head, and a PR against main is refused when its
 // head carries the environment branch's history (isolation: origin/preview merged into the branch,
 // or a branch cut from preview), so preview-only commits never reach production through a PR.
+// With the policy's promotionChain enabled (dev → preview → main, tools/check-push-target.mjs) the
+// chain predecessor is also a valid head into its successor (promotion), every successor is a valid
+// head into a lower branch (sync), skipping a step (dev into main) is refused, and the isolation rule
+// keeps only the lower branches' history out of a feature head; a promotion head is the environment.
 // A PR that changes .github/workflows/ or .github/actions/ also changes the CI that judges it,
 // so it needs --allow-workflow-change.
 // fresh: the ruleset does not require an up-to-date branch, so green CI may have tested the merge
@@ -29,7 +33,7 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { environmentBranches, featurePatterns, matchesBranchPattern } from './check-push-target.mjs';
+import { chainView, environmentSources, featurePatterns, isolationEnvironments, matchesBranchPattern } from './check-push-target.mjs';
 import { checkDocumentation, isDocumentationSource } from './check-documentation.mjs';
 import { isDocumentationPath } from './documentation-paths.mjs';
 
@@ -237,28 +241,35 @@ export function securityVerdict(result) {
   return errors.length ? { ok: false, reason: `${errors.join(', ')} (${summary})` } : { ok: true, reason: summary };
 }
 
-export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environments = [], allowWorkflowChange = false,
+// chain: the policy's validated promotionChain ({ enabled, order }), or null when the field is absent.
+export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environments = [], chain = null, allowWorkflowChange = false,
   jakobLogin, featureBranches, foreignPatterns, security, securityRetried = false, freshness = null, isolation = null }) {
   const checks = [];
   const check = (name, ok, reason) => checks.push({ name, ok: Boolean(ok), reason });
   check('pr', pr?.number !== undefined, pr ? `#${pr.number}` : 'PR kunde inte läsas');
   check('state', pr?.state === 'OPEN', `state ${pr?.state ?? 'okänd'}`);
   check('draft', pr?.isDraft === false, pr?.isDraft === false ? 'inte utkast' : 'utkast eller okänt');
-  // The base is main, or an environment branch the policy on origin/main names (preview).
-  const knownBase = base === MAIN_BRANCH || (environments ?? []).includes(base);
-  check('base', knownBase && pr?.baseRefName === base, !knownBase ? `${base} är varken ${MAIN_BRANCH} eller en miljöbranch (${(environments ?? []).join(', ') || 'inga'})`
+  // The base is main, or an environment branch the policy on origin/main names (preview, dev).
+  const view = { main: MAIN_BRANCH, environments: environments ?? [], chain };
+  const knownBase = base === MAIN_BRANCH || view.environments.includes(base);
+  check('base', knownBase && pr?.baseRefName === base, !knownBase ? `${base} är varken ${MAIN_BRANCH} eller en miljöbranch (${view.environments.join(', ') || 'inga'})`
     : pr?.baseRefName === base ? `bas ${base}` : `bas ${pr?.baseRefName ?? 'okänd'} är inte ${base}`);
   check('source', pr?.isCrossRepository === false, pr?.isCrossRepository === false ? 'samma repo' : 'annat källrepo eller okänt');
   check('head', fullSha(head) && pr?.headRefOid === head,
     pr?.headRefOid === head ? `head ${head}` : `head ${pr?.headRefOid ?? 'okänd'} är inte ${head}`);
   const branch = String(pr?.headRefName ?? '');
   // Jakob's delivery branches only (policy featureBranches), and never someone else's on top.
-  // Into an environment branch, main itself is also a valid head; an environment branch never is.
+  // Into an environment branch, main itself is also a valid head; an environment branch is a head only
+  // where the promotion chain names it (its successor, or a lower branch for a sync).
   const foreign = foreignPatterns.find(pattern => matchesGlob(branch, pattern));
   const feature = (featureBranches ?? []).some(pattern => matchesBranchPattern(branch, pattern));
-  const mainIntoEnvironment = knownBase && base !== MAIN_BRANCH && branch === MAIN_BRANCH;
-  check('branch', branch && (feature || mainIntoEnvironment) && !foreign, foreign ? `${branch} matchar ${foreign} (någon annans branch)`
-    : feature ? `branch ${branch}` : mainIntoEnvironment ? `branch ${branch} in i miljöbranchen ${base}`
+  const sources = knownBase ? environmentSources(base, view) : [];
+  const chainHead = sources.includes(branch);
+  const promotes = chainHead && chain?.enabled && chain.order.indexOf(branch) === chain.order.indexOf(base) - 1;
+  const skipped = !chainHead && chain?.enabled && [MAIN_BRANCH, ...view.environments].includes(branch);
+  check('branch', branch && (feature || chainHead) && !foreign, foreign ? `${branch} matchar ${foreign} (någon annans branch)`
+    : feature ? `branch ${branch}` : promotes ? `branch ${branch} promoveras till ${base}` : chainHead ? `branch ${branch} in i miljöbranchen ${base}`
+    : skipped ? `${branch} är inte ett giltigt steg i kedjan ${chain.order.join(' → ')} mot ${base} (tillåtna: ${sources.join(', ') || 'inga'})`
     : `${branch || 'okänd branch'} matchar inte ${(featureBranches ?? []).join(', ') || 'featureBranches'}`);
   const login = pr?.author?.login;
   check('author', typeof jakobLogin === 'string' && jakobLogin !== '' && login === jakobLogin,
@@ -276,7 +287,9 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
   const fresh = freshnessVerdict(freshness, paths ?? [], complete, knownBase ? base : MAIN_BRANCH, head);
   check('fresh', fresh.ok, fresh.reason);
   // Into main, the head must not carry the environment branches' own history (readIsolation).
-  if (base === MAIN_BRANCH) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
+  // A feature head must not carry the lower environment branches' own history (readIsolation);
+  // a chain head is that environment, so its history is the point, and any other head fails `branch`.
+  if (knownBase && feature && isolationEnvironments(base, view).length) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
   const review = reviewVerdict(pr?.body);
   check('review', review.ok, review.reason);
   const sec = securityVerdict(security);
@@ -386,9 +399,18 @@ export function readFreshness(gh, git, { number, head, rollup, base: name = MAIN
 // can discharge that conflict; equality of the two tips, a local reflog or a caller flag cannot.
 // The environment branches are fetched with explicit refspecs, and the head when it is not local.
 export function readIsolation(git, { head, environments, base = MAIN_BRANCH, promotion = null }) {
-  const names = Array.isArray(environments) ? environments : [];
-  if (!names.length) return { ok: true, reason: 'inga miljöbrancher i policyn' };
+  const wanted = Array.isArray(environments) ? environments : [];
+  if (!wanted.length) return { ok: true, reason: 'inga miljöbrancher i policyn' };
   if (!fullSha(head)) return { ok: false, reason: 'head är ingen full SHA' };
+  // An environment branch the policy names before it exists on GitHub (dev) has no history to keep
+  // out; a listing failure is not the same thing and fails closed.
+  const listed = git(['ls-remote', '--heads', 'origin', ...wanted.map(name => `refs/heads/${name}`)]);
+  if (listed.error || listed.status !== 0) return { ok: false, reason: `origin/${wanted.join(', origin/')} kunde inte listas` };
+  const present = new Set(String(listed.stdout ?? '').split(/\r?\n/).map(row => row.trim().split(/\s+/)[1] ?? '').filter(ref => ref.startsWith('refs/heads/')).map(ref => ref.slice('refs/heads/'.length)));
+  const names = wanted.filter(name => present.has(name));
+  const absent = wanted.filter(name => !present.has(name));
+  const missing = absent.length ? `; origin/${absent.join(', origin/')} finns inte ännu` : '';
+  if (!names.length) return { ok: true, reason: `miljöbrancherna ${wanted.join(', ')} finns inte på origin` };
   const fetched = git(['fetch', '-q', 'origin', ...names.map(name => `+refs/heads/${name}:refs/remotes/origin/${name}`)]);
   if (fetched.error || fetched.status !== 0) return { ok: false, reason: `origin/${names.join(', origin/')} kunde inte hämtas` };
   if (git(['cat-file', '-e', `${head}^{commit}`]).status !== 0) {
@@ -415,7 +437,7 @@ export function readIsolation(git, { head, environments, base = MAIN_BRANCH, pro
       return { ok: false, reason: `head innehåller ${shared.length} commits från ${ref} som inte ligger på branchens egen linje, t.ex. ${foreign.slice(0, 12)}; origin/${name} mergas aldrig in i en branch mot ${base}, öppna i stället en PR mot ${name}${proof ? `; promotion inte styrkt: ${proof.reason}` : ''}` };
     }
   }
-  return { ok: true, reason: `head delar ingen historik med origin/${names.join(', origin/')} utöver sin egen${promotions.length ? `; ${promotions.join('; ')}` : ''}` };
+  return { ok: true, reason: `head delar ingen historik med origin/${names.join(', origin/')} utöver sin egen${promotions.length ? `; ${promotions.join('; ')}` : ''}${missing}` };
 }
 
 // Deliberately bounded to the latest 100 activities in a week. Pagination/truncation is never
@@ -512,7 +534,8 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
   if (fetched.error || fetched.status !== 0) throw Error(`git fetch origin ${names.join(' ')} misslyckades; ingen merge utan färsk ${names.join(' och ')}`);
   const people = readTrustedJson(git, 'inbox/people.json');
   const policy = readTrustedJson(git, 'tools/repository-policy.json');
-  const environments = environmentBranches(policy);
+  const branches = chainView(policy);
+  const environments = branches.environments;
   const jakobLogin = people?.jakob?.github;
   const view = gh(['pr', 'view', String(options.number), '-R', REPO, '--json', PR_FIELDS]);
   let pr = null;
@@ -525,9 +548,12 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
     freshness.documentation = readDocumentationMerge(git, { main: freshness.main, head: options.head });
   }
   const sec = pr ? readSecurity(security, { sleep, log }) : { result: null, retried: false };
-  const isolation = pr && options.base === MAIN_BRANCH ? readIsolation(git, { head: options.head, environments,
+  // Only a feature head is isolated, and only from the environment branches below the base.
+  const isolate = isolationEnvironments(options.base, branches);
+  const featureHead = featurePatterns(policy).some(pattern => matchesBranchPattern(String(pr?.headRefName ?? ''), pattern));
+  const isolation = pr && isolate.length && featureHead ? readIsolation(git, { head: options.head, environments: isolate, base: options.base,
     promotion: { gh, branch: pr.headRefName, actor: jakobLogin, expectedMain: freshness?.main } }) : null;
-  const verdict = evaluateMerge({ pr, files, head: options.head, base: options.base, environments,
+  const verdict = evaluateMerge({ pr, files, head: options.head, base: options.base, environments, chain: branches.chain,
     allowWorkflowChange: options.allowWorkflowChange, jakobLogin, featureBranches: featurePatterns(policy),
     foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation });
   for (const entry of verdict.checks) log(`${entry.ok ? 'ok ' : 'nej'} ${entry.name}: ${entry.reason}`);
