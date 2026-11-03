@@ -8,6 +8,7 @@ import {assertLayerAssetsAvailable,lockLayerAssets,lockLayerAssetWriter} from '.
 import {runtimeCatalogBindings} from './runtime-object-contract.mjs';
 import {readReachablePackageReferences} from './reachable-package-references.mjs';
 import {assertPresentationAvailable} from './presentation-availability.mjs';
+import {layerMeasurementAuthority} from './layer-measurement-authority.mjs';
 
 function requiredAdapter(name, value, functions) {
   if (!value || functions.some(key => typeof value[key] !== 'function')) {
@@ -262,9 +263,13 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
           if (!lifecycle && (previous.value.layerAssets??[]).some(asset=>!(prepared.value.layerAssets??[]).some(next=>next.id===asset.id))) fail('studio_material_lifecycle_required');
           const priorLayers=[...(previous.value.layerAssets??[]),...(previous.value.layerAssetTrash??[]).map(row=>row.asset)];
           const nextLayers=new Map([...(prepared.value.layerAssets??[]),...(prepared.value.layerAssetTrash??[]).map(row=>row.asset)].map(asset=>[asset.id,asset]));
+          const priorIds=new Set(priorLayers.map(asset=>asset.id));
+          if(options.layerMeasurementAuthority!==layerMeasurementAuthority&&[...nextLayers.values()].some(asset=>
+            !priorIds.has(asset.id)&&(asset.video||asset.audio||asset.role==='background-audio')))fail('studio_layer_measurement_required');
           for(const asset of priorLayers){
             const next=nextLayers.get(asset.id);
-            if(next&&['schemaVersion','role','game','sha256','size','contentType','pathname','width','height'].some(key=>next[key]!==asset[key]))fail('studio_layer_asset_immutable');
+            if(next&&(['schemaVersion','role','game','sha256','size','contentType','pathname','width','height'].some(key=>next[key]!==asset[key])
+              || ['video','audio'].some(key=>canonicalStudioJson(next[key]??null)!==canonicalStudioJson(asset[key]??null))))fail('studio_layer_asset_immutable');
           }
           const removed = previous.value.dealers.filter(dealer => !prepared.value.dealers.some(next => next.id === dealer.id));
           const rows = await api.listMedia({limit:5000});

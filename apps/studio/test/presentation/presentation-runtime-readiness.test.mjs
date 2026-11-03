@@ -23,6 +23,28 @@ const dealers = ['vera', 'astrid', 'amira', 'mei'];
 const project = () => ({ dealers: [...dealers, 'nora'].map(id => ({ id })), lanes: [] });
 const blocked = error => error instanceof StudioStorageError && error.code === CODE && error.statusCode === 503 && error.message === CODE;
 const invalidPackage=error=>error.message==='studio_invalid_presentation'&&error.statusCode===422;
+test('background profiles, measured clips and WAV materials require v40 before mutations, including archived data',async()=>{
+ const id='00000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),lane=defaultPresentationLane('nora');
+ const source={schemaVersion:1,id,role:'background',label:'Bakgrund',sha256,size:128,contentType:'image/png',width:1920,height:1080};source.pathname=layerAssetPath(source);
+ const sourceManifest={schemaVersion:1,standard:{id:'scoutgaming-media-v3',revision:1},kind:'background',assetVersion:id,sha256,size:128,contentType:'image/png',width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}};
+ lane.layers.background={enabled:true,mode:'image',default:id,allowed:[id]};
+ lane.backgroundExperience={schemaVersion:1,versionId:id,backgroundId:id,sourceManifest,media:[],profile:{schemaVersion:1,source:{assetVersion:id,sha256,width:1920,height:1080},quality:{target:'high'},playback:{enabled:true},zones:[],effects:[]}};
+ const {presentation}=cloudPresentationFixture({lanes:[lane],assets:[source]});
+ const descriptors=[{kind:'project',value:{lanes:[{backgroundExperience:{}}]}},
+  {kind:'presentation-package',value:presentation},
+  {kind:'dealer-archive',value:{dealerTrash:[{compositions:[{backgroundExperience:{}}]}]}},
+  {kind:'project',value:{layerAssets:[{role:'background-audio'}]}},
+  {kind:'project',value:{layerAssetTrash:[{asset:{role:'background-audio'}}]}},
+  {kind:'project',value:{layerAssets:[{role:'background',video:{}}]}}];
+ for(const descriptor of descriptors)for(const version of [39,40]){
+  let work=0;const f=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'40');return Response.json(presentationCapabilitiesForVersion(version));}});
+  const apply=()=>f.wrapped.withMutationContext(()=>{work++;},descriptor);
+  if(version===39)await assert.rejects(apply,blocked);else await apply();assert.equal(work,version===40?1:0);
+ }
+ const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])))});
+ await f.wrapped.withMutationContext(async()=>{await assert.rejects(()=>f.wrapped.withMutationContext(()=>assert.fail('old context must not gain a background grant'),descriptors[0]),blocked);},DEALER_RETIREMENT_MUTATION);
+ assert.equal(f.fetches.length,1);
+});
 
 test('embedded AV metadata negotiates v30 before registering or classifying, even while pending or invalid',async()=>{
   for(const recordedSpeech of [

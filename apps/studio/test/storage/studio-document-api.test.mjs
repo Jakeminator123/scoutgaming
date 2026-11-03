@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server.js';
 import { createStudioDocumentApi } from '../../lib/studio-document-api.mjs';
+import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { createSeedProject, addDealer, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import { wrapNativePresentationRepository, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from '../../lib/presentation-runtime-readiness.mjs';
@@ -39,6 +40,20 @@ test('native policy GET uses the shared repository and PUT records authenticated
   const stale = await api.handle(request(undefined, { method: 'PUT', body: { project: draft, expectedRevision: initial.revision } }));
   assert.equal(stale.status, 409); assert.equal(pool.snapshot().history.length, 1);
 });
+test('ordinary project PUT cannot register declared audio/video facts instead of committing verified bytes',async()=>{
+  const f=await fixture(),before=f.pool.snapshot();
+  for(const kind of ['audio','video']){
+    const asset={schemaVersion:1,id:'99999999-9999-4999-8999-999999999999',role:kind==='audio'?'background-audio':'background',label:'Declared only',sha256:'a'.repeat(64),size:128,
+      contentType:kind==='audio'?'audio/wav':'video/mp4',width:kind==='audio'?0:32,height:kind==='audio'?0:18,
+      ...(kind==='audio'?{audio:{durationMs:1234,sampleRate:8000,channels:1}}:{video:{fps:24,frames:24,durationMs:1000,hasAudio:false}})};
+    asset.pathname=layerAssetPath(asset);
+    const project={...structuredClone(f.initial.value),layerAssets:[asset]};
+    const response=await f.api.handle(request(undefined,{method:'PUT',body:{project,expectedRevision:f.initial.revision}}));
+    assert.equal(response.status,409);assert.equal((await response.json()).error,'studio_layer_measurement_required');
+    assert.deepEqual(f.pool.snapshot(),before,'no project, history or audit mutation');
+  }
+});
+
 test('BO reader/staff and player identities never gain Studio document access', async () => {
   for (const role of ['reader', 'staff', 'player', 'partner', 'admin ']) {
     const { api, pool } = await fixture({ authorize: async () => ({ user: 'Reader', role, scope }) });

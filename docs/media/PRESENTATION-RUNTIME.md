@@ -128,11 +128,40 @@ Kvittot (`schemaVersion: 1`) innehåller `mediaId`, `sha256`, `size`, `recordedS
 
 Kvittot bevisar containertider och bindning till exakt de bytes som mättes, inte avkodning eller läppsynk. Ändrad talidentitet ogiltigförklarar det. Nya kvitton kräver runtimekapabilitet **v29**.
 
+## Versionerade bakgrundshändelser
+
+En miljös valfria `backgroundExperience` binder en separat revisionsidentitet
+(`versionId`) till bakgrundens exakta V3-`sourceManifest`: materialversion, hash,
+bytes och bildmått. [Kontraktet](../../packages/presentation/contracts/background-experience.mjs)
+validerar VIDEO4:s profilversion 1–3, zoner, ljus, dagsljus, rörelseklipp och ljud.
+Profilversion, V3-kompatibilitetsstandard och materialrevision är olika begrepp.
+Paketet fryser profilen och dess mediereferenser; senare utkast ändrar inte paketet.
+
+Profilens filnamn ger ingen åtkomst. Varje klipp- och ljudhash binds till ett
+registrerat material-ID i samma scope och servern lämnar endast dess auktoriserade
+medieadress. Rörelseklipp är tysta MP4 med servermätta videofakta. Rollen
+`background-audio` tar okomprimerad WAV (PCM/float, mono/stereo, 8–96 kHz,
+0,1–600 sekunder, högst 40 MiB); den kan inte väljas som visuellt lager.
+Upload-commit mäter verkliga Blob-bytes före CAS. Ändrade fakta kräver nytt material.
+
+Bakgrundens aktiva klocka stannar när scenen pausas eller fliken döljs. Schemalagda
+tillfällen har intervall, tidsvariation och sannolikhet, väntar före första start
+och köar inte missade händelser. Ljud kräver ett aktivt användarval och följer
+huvudreglaget för ljud. Reducerad rörelse stoppar rörliga effekter. Fel i en
+bakgrundseffekt lämnar grundbilden och blockerar aldrig dealer, tal eller spelutfall.
+Ersatt grundbild återanvänder inte gamla zoner; borttaget material kopplas loss
+i en ny revision, och återställning aktiverar inte ljud eller rum.
+
+Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterade
+profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
+den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
+inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkännande.
+
 ## Runtimekapabilitet
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v37). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v40). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -164,6 +193,13 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 36 | `layerAssetDeletion: 'project-tombstones-v1'` (v35 + serverägda `project.layerAssetDeletions`; första pending-skrivningen kräver verifierad v36-läsare på Render) |
 | 37 | `standardAppearance: 'published-reference-v1'` (en serverägd `project.standardAppearance`-referens till en publicerad native-v2-konfiguration) |
 | 38 | `sceneRetirement: 'frozen-room-binding-v1'` (scenbyte med fryst rumsbindning och fortsatt aktuell åtkomstkontroll) |
+| 39 | `dealerRetirement: 'room-scoped-bindings-v1'` |
+| 40 | `backgroundExperience: 'source-bound-profile-v3'` (versionerade bakgrundshändelser, uppmätta klipp och rollen `background-audio`) |
+
+Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
+vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
+och publicering, även när formatet bara finns i ett bevarat paket. Äldre data
+höjer inte kravet. Deploya läsaren till Render före första sådan skrivning.
 
 Standardutseendet lagras som `operatorId`, `roomId`, `packageRevision`, `configVersion`
 och `presentationLaneId` i det befintliga projektdokumentet. Ingen mediedefinition

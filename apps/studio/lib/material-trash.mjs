@@ -10,7 +10,7 @@ import {packageRoomsFor} from '../../../packages/presentation/server/package-roo
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 import {withoutPresentationLanes} from './dealers/dealer-archive-impact.mjs';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMaterialBranding} from './material-replacement.mjs';
+import {usesMaterial,replaceLaneMaterial,replacePresentationMaterial,replaceMaterialBranding,detachBackgroundExperience} from './material-replacement.mjs';
 import {activeMaterialPins} from './material-active-rounds.mjs';
 import {readStandardAppearance} from './standard-appearance.mjs';
 import {assertPublishedRoomGameConfig} from '../../../packages/presentation/server/room-game-publication.mjs';
@@ -20,6 +20,7 @@ const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,
 // Background and table rules share one policy shape under `${role}Playback`.
 export const materialUsedBy=usesMaterial;
 function detach(lane,id){
+ detachBackgroundExperience(lane,id);
  for(const role of ['background','table']){
   const layer=lane.layers[role];layer.allowed=layer.allowed.filter(value=>value!==id);
   if(layer.default===id){layer.default=null;layer.enabled=false;}

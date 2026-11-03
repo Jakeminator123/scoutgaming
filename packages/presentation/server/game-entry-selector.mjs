@@ -3,6 +3,7 @@ import { isPresentationRoomLaneCompatible } from './frozen-presentation-capture.
 import { isActiveDealerId, isRegisteredDealer } from '../contracts/dealer-identity.mjs';
 import { validateFrozenRegisteredDealers } from './frozen-dealer-idle.mjs';
 import {materialLabel} from '../contracts/material-catalog.mjs';
+import {backgroundExperienceAssetIds} from '../contracts/background-experience.mjs';
 // Server-owned /blackjack selection in an operator's published package. Without
 // ?operator= there is no game (L1, O02): the saved, unpublished project is never
 // a player path, also not with ?dealer=. A package and a presentation lane only
@@ -115,7 +116,9 @@ export function createGameEntrySelector({ policy, packages = null, log = console
         ...(presentationLane.composition?{settings:structuredClone(presentationLane.composition)}:{}),
         ...(presentationLane.backgroundPlayback?{backgroundPlayback:structuredClone(presentationLane.backgroundPlayback)}:{}),
         ...(presentationLane.tablePlayback?{tablePlayback:structuredClone(presentationLane.tablePlayback)}:{}),
-        assets:frozen.assets.filter(asset=>layers[asset.role]?.allowed.includes(asset.id)).map(asset=>({id:asset.id,role:asset.role,label:materialLabel(asset),contentType:asset.contentType,src:`/api/presentation/layers/${slug}/${asset.id}`}))};
+        ...(presentationLane.backgroundExperience?{backgroundExperience:structuredClone(presentationLane.backgroundExperience)}:{}),
+        assets:frozen.assets.filter(asset=>layers[asset.role]?.allowed.includes(asset.id)||backgroundExperienceAssetIds(presentationLane.backgroundExperience).includes(asset.id)).map(asset=>({id:asset.id,role:asset.role,label:materialLabel(asset),contentType:asset.contentType,src:`/api/presentation/layers/${slug}/${asset.id}`,
+          ...(presentationLane.backgroundExperience?Object.fromEntries(['sha256','size','width','height','video','audio'].filter(key=>Object.hasOwn(asset,key)).map(key=>[key,asset[key]])):{} )}))};
     }
     if (room) next.roomId = room.id;
     return {status:200,selection:next,...(game === 'roulette' ? {room:structuredClone(room)} : {})};

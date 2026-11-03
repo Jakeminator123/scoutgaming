@@ -1,6 +1,8 @@
 import {canonicalStudioJson,StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {layerAssetFitsGame} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
-import {validatePresentationPackage} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {validatePresentationPackage,laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {createHash} from 'node:crypto';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_material_replacement_incompatible',409);};
@@ -9,7 +11,20 @@ const fail=()=>{throw new StudioStorageError('studio_material_replacement_incomp
 const materialIdentity=({label,...identity})=>identity;
 const sameMaterial=(left,right)=>canonicalStudioJson(materialIdentity(left))===canonicalStudioJson(materialIdentity(right));
 export const usesMaterial=(lane,id)=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id)
-  ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id);
+  ||lane[`${role}Playback`]?.rules.some(rule=>rule.assetId===id))||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id);
+
+// A detached file cannot leave its old effect bound to a different source.
+// The new revision is deterministic so consequence preview and apply agree.
+export function detachBackgroundExperience(lane,id){
+ const experience=lane.backgroundExperience;if(!experience)return;
+ if(experience.backgroundId===id){delete lane.backgroundExperience;return;}
+ const removed=new Set(experience.media.filter(row=>row.assetId===id).map(row=>row.sha256));if(!removed.size)return;
+ experience.media=experience.media.filter(row=>row.assetId!==id);
+ experience.profile.effects=experience.profile.effects.filter(row=>!removed.has(row.clip?.sha256));
+ if(experience.profile.experience)experience.profile.experience.audio=experience.profile.experience.audio.filter(row=>!removed.has(row.sha256));
+ const hash=createHash('sha256').update(canonicalStudioJson(experience)).digest('hex');
+ experience.versionId=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
+}
 
 // A replacement never invents table calibration. Each affected table must
 // already permit the substitute, with saved geometry wherever it had geometry.
@@ -17,6 +32,7 @@ export function replaceLaneMaterial(lane,source,replacement){
  if(source.id===replacement.id||source.role!==replacement.role||!['background','table'].includes(source.role))fail();
  if(source.role==='table'&&['blackjack','roulette'].some(game=>layerAssetFitsGame(source,game)!==layerAssetFitsGame(replacement,game)))fail();
  if(!usesMaterial(lane,source.id))return;
+ detachBackgroundExperience(lane,source.id);
  const role=source.role,layer=lane.layers[role];
  if(role==='table'&&(!layer.allowed.includes(replacement.id)
    ||lane.composition?.blackjackTables?.some(row=>row.tableId===source.id)&&!lane.composition.blackjackTables.some(row=>row.tableId===replacement.id)))fail();
@@ -38,6 +54,7 @@ export function replacePresentationMaterial(presentation,source,replacement){
  for(const lane of next.lanes)replaceLaneMaterial(lane,source,replacement);
  next.assets=next.assets.filter(asset=>asset.id!==source.id);
  if(!existing)next.assets.push(structuredClone(replacement));
+ const used=new Set(next.lanes.flatMap(laneMaterialIds));next.assets=next.assets.filter(asset=>used.has(asset.id));
  return validatePresentationPackage(next);
 }
 

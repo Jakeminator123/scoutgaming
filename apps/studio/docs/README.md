@@ -444,6 +444,25 @@ grund och korta klipp ovanpå.
 Bordsklipp spelas bara över standardbordsgrafiken; kort och insatser följer
 basbilden.
 
+#### Bakgrundens händelser
+
+Under **Bakgrundens händelser** skapar du ljuszoner på en tillåten bakgrundsbild.
+Namnge zonen, beskriv händelsen och välj placering, effekt och styrka. Händelsen
+kan gå löpande, styras av ett klick eller återkomma med intervall, tidsvariation
+och sannolikhet. Dagsljus har ett eget tidsförlopp.
+
+En exporterad animationsprofil kan importeras tillsammans med **Bakgrundens
+V3-metadata** och de rörelse- eller ljudfiler som saknas. Alla filer måste
+matcha exakt; zonerna kan inte flyttas till en annan bildversion. Rörelseklipp
+ska vara tysta MP4. **Lägg till eget bakgrundsljud** tar okomprimerad WAV,
+högst tio minuter och 40 MiB. Ljudet är av tills spelaren aktiverar det.
+
+Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
+sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.
+Paus och dold flik fryser bakgrunden utan att köa missade händelser.
+Ett byte av grundbild behåller inte den tidigare bildens zoner. Återställning
+av borttagna filer aktiverar inte ljudet igen.
+
 #### Spara och publicera placering
 
 **Spara utkast** och **Kasta ändringar** står överst i miljön och gäller hela

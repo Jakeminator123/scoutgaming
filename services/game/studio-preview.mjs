@@ -81,7 +81,9 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
       ...(lane.composition?{settings:lane.composition}:{}),
       ...(lane.backgroundPlayback?{backgroundPlayback:structuredClone(lane.backgroundPlayback)}:{}),
       ...(lane.tablePlayback?{tablePlayback:structuredClone(lane.tablePlayback)}:{}),
-      assets:s.assets.map(({id,role,label,contentType})=>({id,role,label,contentType,src:`/api/studio-preview/${s.id}/layers/${id}`}))};
+      ...(lane.backgroundExperience?{backgroundExperience:structuredClone(lane.backgroundExperience)}:{}),
+      assets:s.assets.filter(asset=>asset.role!=='background-audio'||lane.backgroundExperience?.media.some(row=>row.assetId===asset.id)).map(asset=>({id:asset.id,role:asset.role,label:asset.label,contentType:asset.contentType,src:`/api/studio-preview/${s.id}/layers/${asset.id}`,
+        ...(lane.backgroundExperience?Object.fromEntries(['sha256','size','width','height','video','audio'].filter(key=>Object.hasOwn(asset,key)).map(key=>[key,asset[key]])):{} )}))};
     return {lane:lane.id,dealer,presentation,...(presentation==='local'?{localDealer:dealer}:{}),registeredDealers:registry,choices,composition};
   }
   async function capture(actor,body,request) {

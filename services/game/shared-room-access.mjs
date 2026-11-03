@@ -9,6 +9,7 @@ import {isPresentationRoomLaneCompatible} from '../../packages/presentation/serv
 import {assertPublishedRoomGameConfig,roomPresentationEffect} from '../../packages/presentation/server/room-game-publication.mjs';
 import {canonicalStudioJson,validateStudioScope,validateStudioMedia,StudioStorageError} from '../../packages/studio-registry/server/document-contract.mjs';
 import {PARTNER_KEY_UNBOUND,PARTNER_OPERATOR_MISMATCH} from './partner-operator.mjs';
+import {backgroundExperienceAssetIds} from '../../packages/presentation/contracts/background-experience.mjs';
 
 const deny=()=>{throw new StudioStorageError('studio_forbidden',403);};
 const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable',503);};
@@ -204,7 +205,7 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
         if(value.id!==row.id||value.deletion||value.classification.archived===true||!expected.has(row.id)
           ||!same(mediaIdentity(value),mediaIdentity(expected.get(row.id))))deny();
       }
-      const assets=frozen.assets.filter(asset=>lane.layers[asset.role]?.allowed.includes(asset.id));
+      const assets=frozen.assets.filter(asset=>lane.layers[asset.role]?.allowed.includes(asset.id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(asset.id));
       for(const asset of assets)if(!project.value.layerAssets?.some(row=>row.id===asset.id&&same(layerIdentity(row),layerIdentity(asset))))deny();
       let presentationAdministration=administration;
       const adapters=gameLaneConfiguration(administration).gameLanes;

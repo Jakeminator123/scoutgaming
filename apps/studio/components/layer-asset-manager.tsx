@@ -12,7 +12,7 @@ export function validMaterialTrashImpact(value:unknown,id:string,archived:boolea
   if(!row.replacement||!Number.isSafeInteger(row.retainedWindows)||(row.retainedWindows??-1)<0)return false;
  }else if(row?.retainedWindows!==undefined)return false;
  return Boolean(row&&row.id===id&&row.archived===archived&&(row.archiveBlocked===undefined||typeof row.archiveBlocked==='boolean')&&/^[a-f0-9]{64}$/.test(row.token)&&typeof row.label==='string'
-  &&['table','background'].includes(row.role)&&Array.isArray(row.compositions)&&Array.isArray(row.rooms)&&Array.isArray(row.operators)
+  &&['table','background','background-audio'].includes(row.role)&&Array.isArray(row.compositions)&&Array.isArray(row.rooms)&&Array.isArray(row.operators)
   &&row.compositions.every(item=>typeof item?.id==='string'&&typeof item.label==='string')
   &&row.rooms.every(item=>typeof item?.id==='string'&&typeof item.name==='string'&&typeof item.operatorId==='string')
   &&row.operators.every(item=>typeof item?.id==='string'&&typeof item.name==='string'));
@@ -22,7 +22,7 @@ const files=(count:number)=>`${count} ${count===1?'fil':'filer'}`;
 /** `view` picks the library (files only), the trash (archived files only) or both, as before.
  *  `renderPlan` lets the caller show the server's consequence check in its own confirmation dialog. */
 export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,expanded=false,filterAsset,renderAsset,view='all',renderPlan}: {
- project:StudioProject;role:'table'|'background';disabled:boolean;expanded?:boolean;
+ project:StudioProject;role:'table'|'background'|'background-audio';disabled:boolean;expanded?:boolean;
  filterAsset?:(asset:LayerAsset)=>boolean;
  renderAsset?:(asset:LayerAsset,actions:{disabled:boolean;onTrash:()=>void})=>ReactNode;
  view?:'all'|'library'|'trash';
@@ -38,7 +38,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
  useEffect(()=>()=>{epoch.current++;callbacks.current.onBusyChange?.(false);},[]);
  useEffect(()=>{setPlan(null);},[project.revision]);
  const assets=(project.layerAssets??[]).filter(asset=>asset.role===role&&(!filterAsset||filterAsset(asset))),trash=(project.layerAssetTrash??[]).filter(entry=>entry.asset.role===role&&(!filterAsset||filterAsset(entry.asset)));
- const blocked=disabled||busy||uncertain,heading=view==='trash'?<>Papperskorg · {role==='table'?'bordsgrafik':'bakgrunder'} · {files(trash.length)}</>:view==='library'?<>{role==='table'?'Bordsgrafik':'Bakgrunder'} · {files(assets.length)}</>:<>Hantera {role==='table'?'bord':'bakgrunder'} · {files(assets.length)}</>;
+ const blocked=disabled||busy||uncertain,heading=view==='trash'?<>Papperskorg · {role==='table'?'bordsgrafik':role==='background-audio'?'bakgrundsljud':'bakgrunder'} · {files(trash.length)}</>:view==='library'?<>{role==='table'?'Bordsgrafik':role==='background-audio'?'Bakgrundsljud':'Bakgrunder'} · {files(assets.length)}</>:<>Hantera {role==='table'?'bord':role==='background-audio'?'bakgrundsljud':'bakgrunder'} · {files(assets.length)}</>;
  const Container=expanded?'section':'details';
  async function run(id:string,archived:boolean,apply=false,replacementId?:string){
   if(blocked||lock.current||apply&&(!plan||plan.impact.archiveBlocked||plan.revision!==project.revision||plan.impact.id!==id||plan.impact.archived!==archived))return;
@@ -81,7 +81,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
   }catch{if(ticket===epoch.current)setError('Aktuella uppgifter kunde inte läsas. Försök igen.');}
   finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
- const replacementControl=plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.standardAppearance?'@standard':plan.impact.replacement?.id??''}
+ const replacementControl=role!=='background-audio'&&plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.standardAppearance?'@standard':plan.impact.replacement?.id??''}
   onChange={event=>void run(plan.impact.id,true,false,event.target.value||undefined)}>
   <option value="">Ingen ersättare – arkivera berörda spelbord</option>
   <option value="@standard" disabled={!project.standardAppearance}>Använd standardutseendets {role==='table'?'bord':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>

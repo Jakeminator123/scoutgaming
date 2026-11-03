@@ -7,14 +7,17 @@ import {sceneForComposition,type CompositionSettings} from '../../../packages/pr
 import {drawDealerFrame,type DealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
+import {createBackgroundExperience,type BackgroundExperiencePlayer,type BackgroundExperienceMedia} from '../../../packages/presentation/runtime/background-experience.mjs';
+import type {BackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {BackgroundExperienceControls} from './background-experience-controls';
 import type {BackgroundPlaybackPolicy,LayerPlaybackRole} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 
 export type CompositionMedia={url:string;label:string;contentType:string};
 export type VideoCompositing=import('../../../packages/presentation/contracts/dealer-compositing.mjs').DealerCompositing;
 type Role='dealer'|'background'|'table';
 type MediaElement=HTMLVideoElement|HTMLImageElement;
-type Asset={id:string;el:MediaElement;width:number;height:number;kind:'video'|'image'};
-type Renderer={render:(scene:unknown,actor:HTMLCanvasElement,assets:Map<string,Asset>,cards:unknown[],metadata:undefined)=>void;release?:(source:MediaElement)=>void;dispose:()=>void};
+type Asset={id?:string;el:MediaElement|CanvasActor;width:number;height:number;kind:'video'|'image'};
+type Renderer={render:(scene:unknown,actor:HTMLCanvasElement,assets:Map<string,Asset>,cards:unknown[],metadata:undefined)=>void;release?:(source:MediaElement|CanvasActor)=>void;dispose:()=>void};
 type CanvasActor=HTMLCanvasElement&{src?:string};
 
 type ClipMedia=CompositionMedia&{id:string};
@@ -88,7 +91,7 @@ function useLayerClips(role:LayerPlaybackRole,{policy,assets,enabled,sourceKey,l
 
 // Optional silent layer videos share playback controls. Only the dealer owns
 // the finite play count, preserving the exact clip chosen by Studio.
-export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,language='sv',backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;language?:string;backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean}) {
+export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,language='sv',backgroundExperience,experienceAssets=[],backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;language?:string;backgroundExperience?:BackgroundExperience;experienceAssets?:BackgroundExperienceMedia[];backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean}) {
   const t=(sv:string,en:string)=>language==='en'?en:sv;
   const canvas=useRef<HTMLCanvasElement>(null),videos=useRef<Partial<Record<Role,HTMLVideoElement>>>({}),renderer=useRef<Renderer|null>(null);
   const scene=useRef<unknown>(null),remaining=useRef(0),ready=useRef(false),generation=useRef(0),playAttempt=useRef(0),autoResume=useRef(false);
@@ -98,6 +101,20 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
   const visible=compositionPreviewLayers(show,keyed,Boolean(dealer));
   const sources={dealer:visible.dealer?dealer:null,background:visible.background?background:null,table:visible.table?table:null};
   const sourceKey=JSON.stringify(sources);
+  const experienceKey=JSON.stringify([backgroundExperience,experienceAssets]);
+  const experiencePlayer=useRef<BackgroundExperiencePlayer|null>(null);
+  const [experienceControl,setExperienceControl]=useState<BackgroundExperiencePlayer|null>(null),[experienceError,setExperienceError]=useState('');
+  useEffect(()=>{
+    if(!backgroundExperience)return;
+    let player:BackgroundExperiencePlayer;
+    try{player=createBackgroundExperience(document,backgroundExperience,experienceAssets,{onError:setExperienceError});}
+    catch{setExperienceError('Bakgrunden och händelsernas filer kunde inte bindas till samma version.');return;}
+    experiencePlayer.current=player;setExperienceControl(player);setExperienceError('');
+    return()=>{const base=baseAssets.current.background;if(sceneAssets.current.get('background')?.el===player.canvas&&base)sceneAssets.current.set('background',base);
+      renderer.current?.release?.(player.canvas);player.close();experiencePlayer.current=null;setExperienceControl(null);};
+  // Content identity controls the player; object identity alone is not a new version.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[experienceKey,sourceKey]);
   const loadKey=JSON.stringify([sourceKey,language]),loaded=loadedKey===loadKey;
   const frameSettings=useRef(framing);frameSettings.current=framing;
   useEffect(()=>{scene.current={...sceneForComposition(settings,layout,visible,{...keyed,mode:'composite',enabled:keyed.mode!=='alpha'}),dealerAspect:16/9};},[settings,layout,show,keyed,framing]);
@@ -110,7 +127,7 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
     const actor=document.createElement('canvas') as CanvasActor;actor.width=1080;actor.height=1920;
     const context=actor.getContext('2d');
     ready.current=false;autoResume.current=false;setMediaInfo('');setLoadedKey('');setPlaying(false);setError('');setStatus(Object.values(sources).some(Boolean)?t('Laddar…','Loading…'):t('Välj ett klipp eller ett lager.','Choose a clip or layer.'));remaining.current=0;
-    const pause=()=>{playAttempt.current++;playbackActive.current=false;backgroundPlayer.current?.pause();tablePlayer.current?.pause();Object.values(videos.current).forEach(video=>video.pause());if(active)setPlaying(false);};
+    const pause=()=>{playAttempt.current++;playbackActive.current=false;experiencePlayer.current?.setRunning(false);backgroundPlayer.current?.pause();tablePlayer.current?.pause();Object.values(videos.current).forEach(video=>video.pause());if(active)setPlaying(false);};
     function decode(element:MediaElement,event:string) {
       return new Promise<void>((resolve,reject)=>{
         const finish=(cause?:Error)=>{clearTimeout(timer);element.removeEventListener(event,success);element.removeEventListener('error',failure);abort.signal.removeEventListener('abort',cancel);cause?reject(cause):resolve();};
@@ -148,13 +165,18 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
         try{
           const media=assets.get('dealer')?.el;
           const mediaTime=media instanceof HTMLVideoElement?media.currentTime:0;
-          if(media&&context&&(!(media instanceof HTMLVideoElement)||media.readyState>=2)&&(mediaTime!==actorTime||lastFraming!==frameSettings.current)){
+          if(media&&!(media instanceof HTMLCanvasElement)&&context&&(!(media instanceof HTMLVideoElement)||media.readyState>=2)&&(mediaTime!==actorTime||lastFraming!==frameSettings.current)){
             actorTime=mediaTime;lastFraming=frameSettings.current;
             // Legacy and local files need the same height fit as classified clips.
             const width=1920,height=1080;if(actor.width!==width||actor.height!==height){actor.width=width;actor.height=height;}
             drawDealerFrame(context,media,width,height,lastFraming);
             actor.src=`${media.src}@${actorTime}/${JSON.stringify(lastFraming)}`;
           }
+          const player=experiencePlayer.current,base=baseAssets.current.background,current=assets.get('background');
+          if(player&&base&&(current===base||current?.el===player.canvas)){
+            const painted=player.paint(base,time,{active:playbackActive.current&&!document.hidden,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});
+            assets.set('background',{...painted,kind:'image'});
+          }else player?.setRunning(false);
           if(scene.current)renderer.current?.render(scene.current,actor,assets,[],undefined);
           if(time-lastInfo>400){lastInfo=time;setMediaInfo([...assets.entries()].map(([role,asset])=>{const title=role==='dealer'?'Dealer':role==='table'?t('Bord','Table'):t('Bakgrund','Background');return asset.el instanceof HTMLVideoElement?title+': '+(asset.el.paused?t('pausad','paused'):t('spelar','playing'))+' · '+asset.el.currentTime.toFixed(2)+' / '+asset.el.duration.toFixed(2)+' s · '+asset.width+' × '+asset.height:title+t(': bild · ',': image · ')+asset.width+' × '+asset.height;}).join('\n'));}
         }catch(cause){pause();if(active)setError(cause instanceof Error?cause.message:t('Miljön kunde inte visas.','The composition could not be displayed.'));return;}
@@ -196,8 +218,10 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
     try{await Promise.all(channels.map(video=>video.play()));if(token!==generation.current||attempt!==playAttempt.current||document.hidden){if(attempt===playAttempt.current||!playbackActive.current)channels.forEach(video=>video.pause());return;}playbackActive.current=true;backgroundPlayer.current?.start();tablePlayer.current?.start();setPlaying(true);setStatus(count===2?t('Spelar två gånger.','Playing twice.'):t('Spelar.','Playing.'));}
     catch{if(token!==generation.current||attempt!==playAttempt.current)return;channels.forEach(video=>video.pause());setPlaying(false);if(auto){autoResume.current=false;setStatus(t('Redo.','Ready.'));}else setError(t('Videorna kunde inte starta. Försök igen.','The videos could not start. Try again.'));}
   }
-  function pause(){autoResume.current=false;playAttempt.current++;playbackActive.current=false;backgroundPlayer.current?.pause();tablePlayer.current?.pause();Object.values(videos.current).forEach(video=>video.pause());setPlaying(false);setStatus(t('Pausad.','Paused.'));}
+  function pause(){autoResume.current=false;playAttempt.current++;playbackActive.current=false;experiencePlayer.current?.setRunning(false);backgroundPlayer.current?.pause();tablePlayer.current?.pause();Object.values(videos.current).forEach(video=>video.pause());setPlaying(false);setStatus(t('Pausad.','Paused.'));}
   return <div style={{containerType:'inline-size'}}>
+    {backgroundExperience&&<BackgroundExperienceControls player={experienceControl} profile={backgroundExperience.profile} playing={playing}/>}
+    {experienceError&&<p role="status">{experienceError}</p>}
     <div style={{background:'#111827',display:'flex',justifyContent:'center',overflow:'hidden',borderRadius:12}}>
       <div style={{position:'relative',height:layout==='mobile'?'min(640px, 72dvh, 177.777cqw)':'min(540px, 60dvh, 56.25cqw)',width:layout==='mobile'?'calc(min(640px, 72dvh, 177.777cqw) * 9 / 16)':'calc(min(540px, 60dvh, 56.25cqw) * 16 / 9)',maxWidth:'100%'}}>
         <canvas key={sourceKey} ref={canvas} aria-label={(layout==='mobile'?t('Mobil 9:16','Mobile 9:16'):'Desktop 16:9')+t(' · dealer, bord och bakgrund',' · dealer, table and background')} style={{display:'block',height:'100%',width:'100%'}}/>

@@ -6,6 +6,7 @@ import { validateLayerAsset, validateLayerAssetDeletion } from './layer-asset-co
 import { isDealerId, isActiveDealerId, MAX_DEALERS } from './dealer-identity.mjs';
 import { validateCompositionSettings } from './composition-settings.mjs';
 import { validateBackgroundPlayback, validateLayerPlayback } from './background-playback-policy.mjs';
+import {validateBackgroundExperience} from './background-experience.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
 import contract from './policies/studio-contract.json' with { type: 'json' };
 import { createDefaultIdlePolicy, validateIdlePolicy, MAX_IDLE_VARIANTS } from '../runtime/idle-policy.mjs';
@@ -156,7 +157,11 @@ function laneErrors(lanes, projectDealerIds) {
   lanes.forEach((lane, index) => {
     const at = `lanes[${index}]`;
     // probe and idle may be absent. A missing probe leaves openclaw.probe in force; this check does not copy it.
-    if (!exactFields(lane, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], at, fail, ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration'])) return;
+    if (!exactFields(lane, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], at, fail, ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration','backgroundExperience'])) return;
+    if(Object.hasOwn(lane,'backgroundExperience')){
+      try{validateBackgroundExperience(lane.backgroundExperience,{allowed:lane.layers?.background?.allowed});}
+      catch{fail(`${at}.backgroundExperience`,'ogiltig bakgrundsupplevelse');}
+    }
     if (Object.hasOwn(lane, 'illustration') && (typeof lane.illustration !== 'string' || !MATERIAL_ID.test(lane.illustration))) fail(`${at}.illustration`, 'ska vara ett material-id');
     if (Object.hasOwn(lane, 'backgroundPlayback')) {
       try { validateBackgroundPlayback(lane.backgroundPlayback); }
@@ -557,6 +562,12 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
           allowed: table?.allowed, defaultAssetId: table?.default });
         if (policy.rules.length && table?.enabled !== true) throw Error();
       } catch { error(`lanes[${index}].tablePlayback`, 'kräver aktiverat bord med tillåten basbild eller basvideo och regelvideor'); }
+    }
+    if(Object.hasOwn(lane??{},'backgroundExperience')){
+      try{
+        validateBackgroundExperience(lane.backgroundExperience,{assets:project.layerAssets??[],allowed:lane.layers?.background?.allowed});
+        if(lane.layers?.background?.enabled!==true)throw Error();
+      }catch{error(`lanes[${index}].backgroundExperience`,'kräver exakt bakgrund och registrerade ljud- och videofiler');}
     }
     if (!Object.hasOwn(lane ?? {}, 'backgroundPlayback')) continue;
     try {

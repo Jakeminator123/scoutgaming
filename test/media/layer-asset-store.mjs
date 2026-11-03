@@ -12,11 +12,35 @@ import {validateLayerAsset,layerAssetPath,layerAssetFitsGame} from '../../packag
 import {materialSource} from '../../packages/presentation/contracts/material-catalog.mjs';
 import {inspectLayerMedia} from '../../apps/studio/lib/layer-media-inspection.mjs';
 import {layerImage,layerBlobFixture} from '../fixtures/layer-media.mjs';
+import {backgroundWav} from '../fixtures/background-audio.mjs';
+import {measureBackgroundAudio} from '../../packages/presentation/contracts/background-audio.mjs';
 import {createHmac} from 'node:crypto';
 import {canonicalStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
 const scope={environment:'test',workspaceId:'layers'},actor='layer-admin';
 const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example','https://studio.example'],publicHosts:['public.example','studio.example']};
 const env={BLOB_READ_WRITE_TOKEN:'fixture-not-a-secret'};
+test('WAV registration negotiates the reader, verifies actual bytes, and refuses changed facts or cross-actor grants',async()=>{
+ const pool=createStudioMemoryPool(),raw=createStudioRepository({pool,scope});
+ await raw.initializeDocument('project',{actor,value:createSeedProject()});
+ let reader=39,tokens=0;
+ const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},fetchImpl:async()=>Response.json(presentationCapabilitiesForVersion(reader))});
+ const bytes=backgroundWav(),media=await layerBlobFixture(after,bytes,'audio/wav');
+ const uploads=createLayerUploadService({repository,scope,ticketKey:new Uint8Array(32).fill(8),env,
+  clientToken:async()=>{tokens++;return 'fixture-capability';},inspectMedia:(record,options)=>inspectLayerMedia(record,{...media.options,studio:options.studio})});
+ const prepare={operation:'prepare',sha256:media.sha256,size:media.size,contentType:'audio/wav',role:'background-audio',label:'Klocka',width:0,height:0,audio:measureBackgroundAudio(bytes)};
+ await assert.rejects(()=>uploads.prepare(prepare,{actor}),error=>error.code==='studio_presentation_runtime_update_required');assert.equal(tokens,0);
+ reader=40;const wrong=await uploads.prepare({...prepare,audio:{...prepare.audio,durationMs:300}},{actor});
+ const context={actor,request:new Request('https://public.example/studio/api/layer-assets/upload'),stillAuthorized:async()=>true,
+  mutationTransaction:(work,{presentationMutation})=>repository.withMutationContext(work,presentationMutation)};
+ await assert.rejects(()=>uploads.commit({operation:'commit',ticket:wrong.ticket},context),error=>error.code==='studio_media_facts_mismatch');
+ assert.equal((await raw.readDocument('project')).value.layerAssets,undefined);
+ const grant=await uploads.prepare(prepare,{actor});
+ await assert.rejects(()=>uploads.commit({operation:'commit',ticket:grant.ticket},{...context,actor:'other-admin'}),error=>error.statusCode===403);
+ const saved=await uploads.commit({operation:'commit',ticket:grant.ticket},context);
+ assert.deepEqual(saved.project.layerAssets[0].audio,prepare.audio);
+ const changed=structuredClone(saved.project);changed.layerAssets[0].audio.durationMs=500;
+ await assert.rejects(()=>repository.saveDocument('project',{expectedRevision:changed.revision,value:changed,actor}),error=>error.code==='studio_layer_asset_immutable');
+});
 async function fixture() {
   const pool=createStudioMemoryPool(),repository=createStudioRepository({pool,scope});
   await repository.initializeDocument('project',{actor,value:createSeedProject()});
