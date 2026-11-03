@@ -449,6 +449,7 @@
         "settle.other",
         "idle.ready",
         "transition.shoe",
+        "transition.scene",
         "roulette.reference",
         "roulette.idle",
         "roulette.wheel-start"
@@ -1057,6 +1058,29 @@
             "enum": [
               "to-shoe",
               "from-shoe"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventId": {
+            "const": "transition.scene"
+          }
+        }
+      },
+      "then": {
+        "description": "Dealer kommer in / går ut: a full-scene 16:9 clip with the environment baked in (compositing.mode opaque), drawn over the whole scene. No pose chain, framing or sourceFit. Requires presentation capability v46.",
+        "properties": {
+          "kind": {
+            "const": "action"
+          },
+          "situation": {
+            "enum": [
+              "enter",
+              "exit"
             ]
           }
         }

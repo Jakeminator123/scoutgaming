@@ -1,5 +1,5 @@
 import {defaultCompositionSettings,validateCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {drawDealerFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {drawDealerFrame,drawFullSceneFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {validateDealerSourceFit,sourceFitFrame,sourceFitHolds} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {validateLayerPlayback} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
@@ -82,6 +82,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const host=document.querySelector('#scene');if(!host)return null;
   document.documentElement.dataset.presentationStandard='three-layer';
   let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,framePresented=false,frameNumber=0,preparation=0,raf=null,closed=false;
+  // fullScene: the prepared clip is Dealer kommer in / går ut (kind 'scene'): a whole 16:9 scene with the
+  // environment baked in, drawn edge to edge over background and table, without key, framing or sourceFit.
+  let fullScene=false;
   const mounts=new Map(),selected=new Map(),pending=new Map(),cancelLoads=new Map();
   // deferred: a background film that waits for the dealer's first frame on a slow link (dealerShown).
   const deferred=new Map();let dealerShown=false,deferredTimer;
@@ -94,7 +97,10 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
   let referenceFraming=null,lastGeometry='';
-  function compositionScene(){
+  // presented: the scene the compositor paints. A full-scene clip hides background and table and
+  // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the whole viewport at
+  // either orientation). referencePlane() reads the unpainted scene, so cards keep their geometry.
+  function compositionScene(presented=false){
     // A board's three-anchor scene needs both portrait and compact controls.
     // Landscape phones use the desktop scene; wider portraits still need all
     // seven desktop anchors. Compositions without a board keep their orientation.
@@ -103,9 +109,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const layout=portrait&&(!current?.settings?.blackjackTables?.length||compact)?'mobile':'desktop';
     // A prepared alpha clip composes layers without chroma key or board anchors.
     const layersVisible=Boolean(key);
-    return sceneForComposition(current?.settings??defaultCompositionSettings(),layout,
+    const scene=sceneForComposition(current?.settings??defaultCompositionSettings(),layout,
       {dealer:current?.dealer.enabled??true,background:Boolean(layersVisible&&current?.background.enabled&&mounts.has('background')),
         table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{});
+    if(presented&&fullScene){
+      scene.show.background=false;scene.show.table=false;scene.show.dealer=true;
+      const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
+    }
+    return scene;
   }
   function referencePlane() {
     if(!compositor?.geometry)return null;
@@ -158,7 +169,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   }
   function paintHeld() {
     if(!compositor||!key||!actorFrame.width||closed)return;
-    const scene=compositionScene();
+    const scene=compositionScene(true);
     scene.dealerAspect=16/9;
     compositor.render(scene,actorFrame,assets(),[],null);
     const plane=referencePlane(),signature=JSON.stringify(plane);
@@ -272,9 +283,13 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // sourceFit is the clip's measured placement on its reference plane. It moves
   // only the dealer's pixels; framing, the card plane and every landing stay.
   async function prepareClip(compositing,sourceFraming,{kind,sourceFit:fit}={}) {
-    const revision=++preparation;stopAnimation();key=null;framing=sourceFraming?validateDealerFraming(sourceFraming):null;
-    sourceFit=fit?validateDealerSourceFit(fit):null;
-    const nextKey=clipCompositing(compositing);
+    const revision=++preparation;stopAnimation();key=null;
+    // kind 'scene' (Dealer kommer in / går ut): no key, framing or fit; the stored opaque compositing is not a dealer key.
+    const scene=kind==='scene';
+    if(scene!==fullScene){fullScene=scene;actorFrame.width=actorFrame.height=0;framePresented=false;}
+    framing=!scene&&sourceFraming?validateDealerFraming(sourceFraming):null;
+    sourceFit=!scene&&fit?validateDealerSourceFit(fit):null;
+    const nextKey=scene?{enabled:false,mode:'composite'}:clipCompositing(compositing);
     runtime??=loadRuntime();const {Compositor}=await runtime;
     if(closed||revision!==preparation)return false;
     await layersSettled();if(closed||revision!==preparation)return false;
@@ -296,6 +311,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(!video.videoWidth||!video.videoHeight)throw Error('Dealer frame unavailable');
     const targetWidth=1920,targetHeight=1080;
     if(actorFrame.width!==targetWidth||actorFrame.height!==targetHeight){actorFrame.width=targetWidth;actorFrame.height=targetHeight;}
+    if(fullScene){
+      // The whole scene edge to edge: no key, dealer plane, hold or moving mouth.
+      drawFullSceneFrame(actorFrame.getContext('2d'),video,targetWidth,targetHeight);framePresented=true;
+      actorFrame.src=`presented-frame-${++frameNumber}`;
+      paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='full-scene';
+      if(!dealerShown){dealerShown=true;releaseDeferred();}
+      if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
+      return true;
+    }
     const sourceFrame=sourceFit?sourceFitFrame(sourceFit,Number.isFinite(mediaTime)?mediaTime:video.currentTime):0;
     // A measured lead is never presented: keep the previous presented frame.
     if(sourceFitHolds(sourceFit,sourceFrame)&&framePresented&&!movingSpeech){

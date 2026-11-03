@@ -27,6 +27,15 @@ export function drawDealerFrame(context,video,width,height,framing,green=false,s
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
   context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
 }
+// A whole-scene clip (Dealer kommer in / går ut) fills the actor frame edge to edge:
+// cover-fit, centred, no framing, key, placement or hold. A 16:9 source fills it exactly.
+export function drawFullSceneFrame(context,video,width,height) {
+  context.clearRect(0,0,width,height);
+  const sourceWidth=video.videoWidth??video.naturalWidth??video.width,sourceHeight=video.videoHeight??video.naturalHeight??video.height;
+  if (![sourceWidth,sourceHeight,width,height].every(value=>Number.isFinite(value)&&value>0)) throw Error('Videon saknar bildmått.');
+  const scale=Math.max(width/sourceWidth,height/sourceHeight),w=sourceWidth*scale,h=sourceHeight*scale;
+  context.drawImage(video,(width-w)/2,(height-h)/2,w,h);
+}
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 // Matches the shared compositor's key. Soft alpha and spill correction preserve
 // the source alpha and touch only keyed pixels, as in the reviewed Gronstripp method.

@@ -19,5 +19,7 @@ export function extendedDealerMediaFeatures(metadata) {
     dealerSourceFit:Boolean(object&&Object.hasOwn(metadata,'sourceFit')),
     // A silent gesture in an exact speech slot (capability v45).
     silentGesture:Boolean(object&&Object.hasOwn(metadata,'silentGesture')),
+    // Dealer kommer in / går ut: a full-scene clip in the transition.scene slot (capability v46).
+    sceneTransition:Boolean(object&&metadata.eventId==='transition.scene'),
   };
 }

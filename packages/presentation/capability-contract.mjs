@@ -84,17 +84,22 @@ const variantContract=Object.freeze({...chatClipContract,schemaVersion:43,filmed
 const sourceFitContract=Object.freeze({...variantContract,schemaVersion:44,dealerSourceFit:'reference-plane-v1'});
 // v45 reads a silent gesture in an exact speech slot (classification.silentGesture):
 // played without sound or approval. Older readers reject the field.
-const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,
-  45:Object.freeze({...sourceFitContract,schemaVersion:45,silentGesture:'speech-slot-gesture-v1'})});
+const silentGestureContract=Object.freeze({...sourceFitContract,schemaVersion:45,silentGesture:'speech-slot-gesture-v1'});
+// v46 reads the transition.scene slot (Dealer kommer in / går ut): full-scene 16:9 clips with
+// the environment baked in, saved as slot standards on the dealer's line, projected as
+// sceneTransitions and drawn over the whole scene. Older readers reject the event, its
+// lines and its media classification.
+const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
+  46:Object.freeze({...silentGestureContract,schemaVersion:46,sceneTransitions:'full-scene-clips-v1'})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v45. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v46. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -142,6 +147,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '43') return 43;
   if (header === '44') return 44;
   if (header === '45') return 45;
+  if (header === '46') return 46;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

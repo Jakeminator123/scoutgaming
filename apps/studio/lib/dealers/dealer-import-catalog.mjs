@@ -3,21 +3,24 @@
 import { dealerMediaSlots } from './dealer-media-library.mjs';
 import { kindForEvent, MAX_VIDEO_BYTES, validateVideoMetadata } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { registeredDealerIds } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { catalogEvents } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { parseClipFilename, clipNamingGuide, CLIP_POSE_VARIANTS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 import { speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { frozenImportFileMatch, frozenImportProposal, frozenImportWarnings, frozenImportSourceForDealer } from './dealer-import-sources.mjs';
+import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 export const DEALER_IMPORT_LIMITS = Object.freeze({ maxFiles: 30, maxFileBytes: MAX_VIDEO_BYTES, maxContext: 4000, maxMessage: 2000,
   maxHistoryMessages: 8, maxHistoryMessage: 3000, maxHistoryChars: 12000, maxPath: 240, maxAlternatives: 2, vision: false });
-// The clip map's five Blackjack groups. Reference stills are a sixth, local-only group.
+// The clip map's six Blackjack groups. Reference stills are a seventh, local-only group.
 export const DEALER_IMPORT_GROUPS = Object.freeze([
   Object.freeze({ id: 'wait', title: 'Vila', subtitle: 'Basloop och tysta beteendeklipp' }),
   Object.freeze({ id: 'ready', title: 'Redo', subtitle: 'Till och från skon' }),
   Object.freeze({ id: 'players', title: 'Dela till spelare', subtitle: 'Plats 1–7' }),
   Object.freeze({ id: 'dealer', title: 'Dealerns kort', subtitle: 'Öppet · dolt · vända' }),
   Object.freeze({ id: 'speech', title: 'Talade repliker', subtitle: 'Situation och språk' }),
+  Object.freeze({ id: 'stage', title: 'Dealer kommer in / går ut', subtitle: 'Helscen · entré och utgång' }),
   Object.freeze({ id: 'pose', title: 'Referensbilder', subtitle: 'VILA och REDO · sparas inte' }),
 ]);
 const SPEECH_CAPTIONS = { greeting: 'Välkommen', placebets: 'Lägg insatser', goodluck: 'Lycka till', insurance: 'Försäkring', double: 'Dubbling', peek: 'Kontrollera kort',
@@ -35,6 +38,8 @@ export function slotPresentation(slot) {
   if (eventId === 'idle.ready') return { group: 'wait', caption: 'Basloop och beteendeklipp', explanation: 'Dealern väntar mellan spelhändelserna: andning, blickar, nickningar och andra tysta rörelser som återgår till vila.' };
   if (eventId === 'transition.shoe') return { group: 'ready', caption: situation === 'to-shoe' ? 'Till skon' : 'Från skon',
     explanation: situation === 'to-shoe' ? 'Dealern gör sig redo före första kortet (VILA → REDO).' : 'Dealern återgår till vila efter sista kortet (REDO → VILA).' };
+  if (isSceneTransitionEvent(eventId)) return { group: 'stage', caption: SCENE_TRANSITION_CAPTIONS[situation] ?? situation,
+    explanation: `${situation === 'enter' ? 'Dealern kommer in till bordet.' : 'Dealern lämnar bordet.'} Helscensklipp i 16:9 med inbakad miljö; ingen friläggning, ingen poskedja.` };
   if (eventId.startsWith('deal.player.') && /^box[0-6]$/.test(situation)) {
     const seat = Number(situation.slice(3)) + 1;
     return { group: 'players', caption: `Plats ${seat}`, explanation: `När ett kort delas till spelarplats ${seat}.` };
@@ -82,8 +87,9 @@ export function dealerImportCatalog(project) {
 }
 
 export function supportedDealerImportSlots(project, candidates) {
+  const events = catalogEvents(project);
   return candidates.flatMap(slot => {
-    const event = project.events.find(row => row.id === slot.eventId);
+    const event = events.find(row => row.id === slot.eventId);
     // Shared media catalogues may include game-specific entries not supported by
     // this blackjack importer. Do not expose them or dereference a missing event.
     if (!event || slot.eventId.startsWith('roulette.')) return [];
@@ -91,6 +97,8 @@ export function supportedDealerImportSlots(project, candidates) {
     if (!kind) return [];
     const transition = slot.eventId === 'transition.shoe';
     const atShoe = slot.eventId.startsWith('deal.') || slot.eventId.startsWith('reveal.');
+    // A whole-scene clip has a dealer pose only at the end where the dealer sits at the table.
+    if (isSceneTransitionEvent(slot.eventId)) return [{ ...slot, kind, start: slot.situation === 'exit' ? 'VILA' : null, end: slot.situation === 'enter' ? 'VILA' : null }];
     return [{ ...slot, kind, start: transition ? (slot.situation === 'to-shoe' ? 'VILA' : 'REDO') : atShoe ? 'REDO' : 'VILA',
       end: transition ? (slot.situation === 'to-shoe' ? 'REDO' : 'VILA') : atShoe ? 'REDO' : 'VILA' }];
   });
@@ -300,12 +308,14 @@ export function finishDealerImportRows(rows, input, catalog) {
       const origin = frozen ? 'källan' : 'filnamnet';
       const notes = [frozen ? `Importförslag från ${frozen.source.id} · innehållet är inte visuellt godkänt.` : 'Importförslag · innehållet är inte visuellt godkänt.',
         ...(language ? [`Språk i ${origin}: ${language}.`] : []), ...(take !== null ? [`Tagning ${take} enligt ${origin}.`] : [])].join(' ');
+      const scene = isSceneTransitionEvent(slot.eventId);
       classification = validateVideoMetadata({ dealerId: input.dealerId, eventId: slot.eventId, situation: slot.situation,
         kind: slot.kind, role: 'alternative', playback: 'once', label: file.name.slice(0, 120), notes, ...poses,
-        ...(audio ? { mediaType: 'audio' } : { compositing: { ...DEFAULT_DEALER_COMPOSITING } }) }, { forWrite: true });
+        ...(audio ? { mediaType: 'audio' } : { compositing: scene ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING } }) }, { forWrite: true });
       if (named && advice.assumed) warnings.push('Ingen poskedja sparas: filnamnet saknar -i, -v eller -iv. Välj kedjan i raden om du vet var händerna är när klippet börjar och slutar.');
       if (slot.kind === 'speech') warnings.push('Kontrollera exakt manus, ljud, läppsynk och cue-data. Replik-ID eller filnamn bevisar inte att talet stämmer.');
-      if (!audio) warnings.push('Kontrollera grön bakgrund och mobilformat. Frilagda alfaklipp kan förhandsvisas men är spärrade för import tills assistentens kontroll och granskning är färdig. Ingen beskärning eller formatkonvertering utförs.');
+      if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bord inbakade i filen. Ingen friläggning; klippet ritas över hela scenen. Kontrollera att miljön i klippet stämmer med spelbordets.');
+      else if (!audio) warnings.push('Kontrollera grön bakgrund och mobilformat. Frilagda alfaklipp kan förhandsvisas men är spärrade för import tills assistentens kontroll och granskning är färdig. Ingen beskärning eller formatkonvertering utförs.');
       // The first video into a slot without a saved standard is offered as the
       // standard; the saved draft still decides when the person approves.
       if (!audio) { role = standards[slot.id] || filled.has(slot.id) ? 'variant' : 'standard'; filled.add(slot.id); }

@@ -10,6 +10,8 @@ import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../contracts/me
 import { recordedSpeechForVideo } from '../contracts/recorded-speech.mjs';
 import { SPEECH_SLOT_IDS, silentGestureForVideo, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
 import { transitionClipsForDealer } from '../runtime/shoe-transitions.mjs';
+import { sceneTransitionClipsForDealer } from '../runtime/scene-transitions.mjs';
+import { isSceneTransitionEvent } from '../contracts/scene-transitions.mjs';
 import { requiredNativeFilmedTakes } from '../runtime/filmed-deal-coverage.mjs';
 import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../contracts/native-room-filmed-planning.mjs';
 import { FILMED_OPEN_LEAD_MS, FILMED_TAKE_GAP_MS, FILMED_HANDOVER_FRAMES } from '../runtime/filmed-deal-timeline.mjs';
@@ -79,6 +81,9 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     const coverage=version===2?requiredNativeFilmedTakes({profile,dealerId,transitions}):null;
     if(coverage&&!coverage.complete)fail('native_material_contract_unsupported');
     const selectedTransitions = new Set(Object.values(transitions).filter(Boolean).map(row => row.id));
+    // Dealer kommer in / går ut (v46): whole-scene clips bound as slot standards. They belong to no plan
+    // and no budget; an empty slot blocks nothing, a bound clip must be measured, silent and the saved standard.
+    const selectedScenes = new Set(Object.values(sceneTransitionClipsForDealer(project, inventory, dealerId)).filter(Boolean).map(row => row.id));
     const takeByHash = new Map(profile.takes.map(take => [take.sha256,take]));
     const verifyTake=(row,take,takeProfile,timing)=>{
       const metadata=row.classification,slot=placement(take);
@@ -126,6 +131,9 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
         // No sound, so nothing to wait for; its measured length is budgeted as speech.
         if (timing.audio.length) fail('native_material_gesture_audio');
         speeches.set(row.id,{lineId:metadata.situation});
+      } else if (isSceneTransitionEvent(metadata.eventId)) {
+        if (!selectedScenes.has(row.id)) fail('native_material_take_unrecognized');
+        if (timing.audio.length) fail('native_material_scene_audio');
       } else if (metadata.kind === 'action') {
         const take = takeByHash.get(row.sha256);
         if (take) {

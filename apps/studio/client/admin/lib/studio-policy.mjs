@@ -1,4 +1,4 @@
-import { validateProject, allowedPathDescriptors, addVariant } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { validateProject, allowedPathDescriptors, addVariant, catalogEvents } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { validateIdlePolicy } from '../../../../../packages/presentation/runtime/idle-policy.mjs';
 import { createRegisteredIdlePolicy, registeredIdleInventory } from '../../../../../packages/presentation/runtime/registered-idle-policy.mjs';
 import { IDLE_ROTATION_DEALERS, prepareIdleRotation, savedIdleRotationSelection } from '../../../lib/idle-rotation-sources.mjs';
@@ -253,7 +253,7 @@ export function applyStudioVariantPolicy(project,inventory,dealerId,slot,variant
 
 // Read-only authoring summary. It never treats the current project as a frozen room package.
 export function studioClipUsage(project, inventory, dealerId, slot, videoId, variantId) {
-  const event = project.events.find(row => row.id === slot.eventId);
+  const event = catalogEvents(project).find(row => row.id === slot.eventId);
   const when = slot.game === 'roulette' ? slot.description : event?.description || slot.description || slot.title;
   const result = (configured, rules) => ({ configured, when, rules });
   if (!videoId) return result(false, [slot.planned ? 'Ingen tagning eller sparad klippregel i detta fack.' : 'Välj en tagning för att se dess körregel.']);
@@ -306,6 +306,7 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     : scope.line.variants.some(row=>row.videoGenerationId===videoId);
   if (!configured) return result(false, ['Vald för prov; inte kopplad i projektutkastet.']);
   if (slot.eventId === 'transition.shoe') return result(true, ['Det publicerade standardklippet används i filmsekvenser med känd poskedja när rörelsen behövs. Sparade alternativ väljs inte automatiskt.']);
+  if (slot.eventId === 'transition.scene') return result(true, ['Spelas i helbild över hela miljön när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
   const exactVariant=scope.line.variants.find(row=>row.id===variantId&&row.videoGenerationId===videoId);
   const standard = scope.family ? scope.family.standardIds[0] === videoId
     : (!exactVariant||exactVariant.id===scope.line.baselineVariantId) && (slot.sourceType==='speak'?currentClipId(project,dealerId,slot,scope.line.baselineVariantId,inventory):scope.line.variants.find(row=>row.id===scope.line.baselineVariantId)?.videoGenerationId) === videoId;

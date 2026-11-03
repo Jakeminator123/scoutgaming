@@ -18,6 +18,7 @@ import { validateRouletteIdleBinding } from './roulette-idle-contract.mjs';
 import { validateRouletteStartBinding } from './roulette-start-contract.mjs';
 import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profiles/studio-profile.mjs';
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
+import { OPTIONAL_SEED_EVENT_IDS, DEFERRED_SEED_EVENT_IDS, seedProjectEvents } from './seed-events.mjs';
 
 
 // Pure, browser-safe policy model. This file never reads environment, network,
@@ -87,7 +88,9 @@ export const allowedPathDescriptors = Object.freeze([
 export const ALLOWED_PATH_DESCRIPTORS = allowedPathDescriptors;
 const descriptorByPath = new Map(allowedPathDescriptors.map(item => [item.path, item]));
 const animationNames = new Set(contract.animations);
-const OPTIONAL_SEED_EVENT_IDS = new Set(['transition.shoe']);
+// Optional and deferred seed slots: see seed-events.mjs (transition.shoe is appended on read,
+// transition.scene only through ensureSeedEvent when a clip is bound).
+export { isOptionalSeedEvent, isDeferredSeedEvent, seedProjectEvents, catalogEvents } from './seed-events.mjs';
 const DIRECTOR_SOURCE_TYPES = new Set(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);
 export function isDirectorSourceType(sourceType) {
   return DIRECTOR_SOURCE_TYPES.has(sourceType);
@@ -287,7 +290,8 @@ function seedEventsMissing(project) {
   if ([...present].some(id => !seed.events.some(event => event.id === id))) return false;
   const ordered = seed.events.map(event => event.id).filter(id => present.has(id));
   if (project.events.map(event => event?.id).join('\0') !== ordered.join('\0')) return false;
-  const missing = seed.events.filter(event => !present.has(event.id));
+  // A deferred slot is never appended on read; the project stays valid without it.
+  const missing = seed.events.filter(event => !present.has(event.id) && !DEFERRED_SEED_EVENT_IDS.has(event.id));
   // Only deployment-optional slots may be appended on read. A document missing a mandatory
   // event (e.g. a speech line) is corrupt and must fail validation, never be silently repaired.
   return missing.length > 0 && missing.every(event => OPTIONAL_SEED_EVENT_IDS.has(event.id));
@@ -316,10 +320,13 @@ function insertSeedLine(lines, line) {
   lines.splice(insertAt, 0, line);
 }
 
-function upgradeSeedEvents(project) {
+// eventIds: the exact seed events to add; by default every missing event that is not deferred.
+function upgradeSeedEvents(project, eventIds = null) {
   const present = new Set(project.events.map(event => event?.id));
-  const missing = seed.events.filter(event => !present.has(event.id));
-  project.events = seed.events.map(event => present.has(event.id) ? project.events.find(row => row.id === event.id) : clone(event));
+  const missing = seed.events.filter(event => !present.has(event.id) && (eventIds ? eventIds.includes(event.id) : !DEFERRED_SEED_EVENT_IDS.has(event.id)));
+  const adding = new Set(missing.map(event => event.id));
+  project.events = seed.events.filter(event => present.has(event.id) || adding.has(event.id))
+    .map(event => present.has(event.id) ? project.events.find(row => row.id === event.id) : clone(event));
   for (const event of missing) {
     const template = seed.lines.find(line => line.eventId === event.id);
     const baseline = template.variants.find(variant => variant.id === template.baselineVariantId);
@@ -357,13 +364,27 @@ export function normalizeProject(project, options) {
 
 // Fresh installations have no implicit dealer or composition. Event contracts
 // and neutral animation primitives remain available for explicit registration.
+// Deferred slots are left out until a clip is bound (ensureSeedEvent).
 export function createEmptyProject() {
-  return normalizeProject({...clone(seed), dealers:[], lines:[], lanes:[], probePolicy:createDefaultProbePolicy()});
+  return normalizeProject({...clone(seed), events:seedProjectEvents(), dealers:[], lines:[], lanes:[], probePolicy:createDefaultProbePolicy()});
 }
 
 // Historical demo/fixture profile. Production empty-state readers use createEmptyProject.
 export function createSeedProject() {
-  return normalizeProject({ ...clone(seed), idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
+  return normalizeProject({ ...clone(seed), events:seedProjectEvents(), lines:clone(seed.lines.filter(line => !DEFERRED_SEED_EVENT_IDS.has(line.eventId))),
+    idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
+}
+
+// Adds one optional seed slot (and its standard line for every active and archived
+// dealer) to a project that lacks it. Idempotent; the binding that needs the slot
+// follows in the same draft. Saving the result requires the engine that reads it.
+export function ensureSeedEvent(project, eventId) {
+  if (!OPTIONAL_SEED_EVENT_IDS.has(eventId)) throw new StudioValidationError([`events: ${eventId} är inget valfritt fack`]);
+  validateProject(project);
+  if (project.events.some(event => event?.id === eventId)) return project;
+  const next = clone(project);
+  upgradeSeedEvents(next, [eventId]);
+  return validateProject(next);
 }
 
 // Registration creates empty bindings for each existing event. Animation-only

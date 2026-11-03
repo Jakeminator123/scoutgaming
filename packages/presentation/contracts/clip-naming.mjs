@@ -85,6 +85,12 @@ export function parseClipFilename(name, { type = 'video/mp4', path = '' } = {}) 
   if (fromShoe) candidates.add('transition.shoe/from-shoe');
   if (toShoe !== fromShoe) { result.poses = toShoe ? { start: 'VILA', end: 'REDO' } : { start: 'REDO', end: 'VILA' }; result.explicitPose = true; }
   if (toShoe || fromShoe) return finish(result, candidates);
+  // Dealer kommer in / går ut: whole-scene clips (kevin-enter-palma, kevin-exit-palma). No pose chain.
+  const enter = has(joined, 'enter|entre|entrance|entry|kommer-in|dealer-in|walk-in|walkin|arrive|arrival|ankomst|intrade');
+  const exit = has(joined, 'exit|utgang|gar-ut|dealer-ut|walk-out|walkout|leave|leaves|depart|avgang|lamnar');
+  if (enter) candidates.add('transition.scene/enter');
+  if (exit) candidates.add('transition.scene/exit');
+  if (enter || exit) return finish(result, candidates);
   // Deals: pos1–pos7 / plats / seat (1-based) or box0–box6 (0-based). A trailing
   // letter such as pos6b is an alternate take, not a pose.
   for (const match of joined.matchAll(/(?:^|-)(?:deal-)?(pos(?:ition)?|plats|seat|spelarplats|box)-?(\d)(?:[a-z]|-?alt\d*)?(?=-|$)/g)) {
@@ -136,6 +142,8 @@ export function clipNamingGuide() {
     { slotId: 'idle.ready/', pattern: '<dealer>_idle[_<beskrivning>]', example: 'dragan_idle_andning.mp4', note: 'Basloop och tysta beteendeklipp (andas, blick, nick, axlar) i samma fack. Mappen idle-v2/ räknas som beteendeklipp.' },
     { slotId: 'transition.shoe/to-shoe', pattern: '<dealer>_vila_till_redo', example: 'dragan_vila_till_redo.mp4', note: 'Till skon: VILA → REDO.' },
     { slotId: 'transition.shoe/from-shoe', pattern: '<dealer>_redo_till_vila', example: 'dragan_redo_till_vila.mp4', note: 'Från skon: REDO → VILA.' },
+    { slotId: 'transition.scene/enter', pattern: '<dealer>-enter[-<miljö>]', example: 'kevin-enter-palma.mp4', note: 'Dealern kommer in: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
+    { slotId: 'transition.scene/exit', pattern: '<dealer>-exit[-<miljö>]', example: 'kevin-exit-palma.mp4', note: 'Dealern går ut: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
     ...[1, 2, 3, 4, 5, 6, 7].map(n => ({ slotId: box(n - 1), pattern: `<dealer>_pos${n}[-i|-iv|-v]`, example: `dragan_pos${n}-iv.mp4`,
       note: `Spelarplats ${n} = box${n - 1}. Utan suffix REDO → REDO; -i börjar i VILA, -v slutar i VILA, -iv båda.` })),
     { slotId: 'deal.dealer/dealer-up', pattern: '<dealer>_posdealer[-i|-iv|-v]', example: 'dragan_posdealer.mp4', note: 'Öppet dealerkort, även tredje kort och senare. Samma suffix som spelarplatserna.' },

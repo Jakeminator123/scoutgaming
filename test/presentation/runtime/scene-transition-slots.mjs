@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSeedProject, createEmptyProject, addDealer, normalizeProject, validateProject, catalogEvents, ensureSeedEvent, isOptionalSeedEvent, isDeferredSeedEvent } from '../../../packages/presentation/contracts/studio-model.mjs';
+import { SCENE_TRANSITION_EVENT_ID, SCENE_TRANSITION_SITUATIONS, sceneTransitionVariantId, isSceneTransitionCompositing } from '../../../packages/presentation/contracts/scene-transitions.mjs';
+import { sceneTransitionClipsForDealer, sceneTransitionReferences } from '../../../packages/presentation/runtime/scene-transitions.mjs';
+import { validateVideoMetadata, videoFitsLine, videoFitsEvent } from '../../../packages/presentation/contracts/video-intake.mjs';
+import { extendedDealerMediaFeatures } from '../../../packages/presentation/contracts/dealer-media-features.mjs';
+import { parseClipFilename, clipNamingGuide } from '../../../packages/presentation/contracts/clip-naming.mjs';
+import { dealerClipGuide } from '../../../packages/presentation/contracts/dealer-clip-guide.mjs';
+import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
+import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
+import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
+
+// Dealer kommer in / går ut (capability v46): two whole-scene slots on the dealer's transition.scene line.
+// Synthetic records only; nothing here is a visual acceptance of any clip.
+const resolve = f => resolveNativeRoomGameMaterial(f.input, { version: 2 });
+const denied = reason => error => error?.code === 'studio_room_game_material_unavailable' && error.statusCode === 422 && error.reason === reason;
+const uuid = n => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const sceneVideo = (dealerId, situation, n, extra = {}) => ({ id: uuid(n), sha256: String(n % 10).repeat(64), bytes: 4096, dealer: dealerId, available: true, integrity: 'verified', contentType: 'video/mp4',
+  label: `${dealerId} ${situation}`, classification: { dealerId, eventId: SCENE_TRANSITION_EVENT_ID, situation, kind: 'action', role: 'standard', label: `${dealerId} ${situation}`, notes: '', playback: 'once', compositing: { mode: 'opaque' }, ...extra } });
+const metadata = { label: 'Kevin kommer in', dealerId: 'kevin-v3', eventId: SCENE_TRANSITION_EVENT_ID, kind: 'action', role: 'standard', situation: 'enter', notes: '', playback: 'once' };
+
+test('the slot is a deferred seed event: in the catalogue, absent from new projects, added only by ensureSeedEvent', () => {
+  assert.deepEqual(SCENE_TRANSITION_SITUATIONS, ['enter', 'exit']);
+  assert.equal(isOptionalSeedEvent(SCENE_TRANSITION_EVENT_ID), true); assert.equal(isDeferredSeedEvent(SCENE_TRANSITION_EVENT_ID), true);
+  assert.equal(isOptionalSeedEvent('transition.shoe'), true); assert.equal(isDeferredSeedEvent('transition.shoe'), false);
+  for (const project of [createSeedProject(), createEmptyProject()]) {
+    assert.equal(project.events.some(event => event.id === SCENE_TRANSITION_EVENT_ID), false, 'a new project does not carry the slot');
+    assert.deepEqual(normalizeProject(structuredClone(project)), project, 'a read never appends it');
+    assert.equal(catalogEvents(project).at(-1).id, SCENE_TRANSITION_EVENT_ID, 'the clip map still shows it');
+  }
+  const project = addDealer(addDealer(createEmptyProject(), 'kevin-v3', 'Kevin V3'), 'photo-2b6f3f97bacb', 'Mannen i blått'), before = structuredClone(project);
+  const ensured = ensureSeedEvent(project, SCENE_TRANSITION_EVENT_ID);
+  assert.deepEqual(project, before, 'the source project is untouched');
+  assert.equal(ensured.events.length, project.events.length + 1);
+  assert.equal(ensured.events.at(-1).id, SCENE_TRANSITION_EVENT_ID, 'seed order: after transition.shoe');
+  for (const dealerId of ['kevin-v3', 'photo-2b6f3f97bacb']) {
+    const line = ensured.lines.find(row => row.dealerId === dealerId && row.eventId === SCENE_TRANSITION_EVENT_ID);
+    assert.equal(line.baselineVariantId, `${dealerId}.${SCENE_TRANSITION_EVENT_ID}.standard`);
+    assert.equal(line.variants.length, 1); assert.equal(line.variants[0].videoGenerationId, null);
+  }
+  assert.ok(ensured.assets.some(asset => asset.id === 'transition.scene.standard'));
+  assert.equal(ensureSeedEvent(ensured, SCENE_TRANSITION_EVENT_ID), ensured, 'idempotent');
+  assert.deepEqual(validateProject(structuredClone(ensured)), ensured);
+  const later = addDealer(ensured, 'linnea', 'Linnea');
+  assert.equal(later.lines.filter(row => row.dealerId === 'linnea' && row.eventId === SCENE_TRANSITION_EVENT_ID).length, 1, 'a dealer registered afterwards gets the line too');
+  assert.throws(() => ensureSeedEvent(project, 'speak.other'), /valfritt fack/);
+  // A deferred slot that is simply missing stays a valid project; a stripped mandatory event does not.
+  const stripped = structuredClone(ensured); stripped.events = stripped.events.filter(event => event.id !== SCENE_TRANSITION_EVENT_ID);
+  stripped.lines = stripped.lines.filter(line => line.eventId !== SCENE_TRANSITION_EVENT_ID);
+  assert.deepEqual(normalizeProject(stripped), stripped);
+});
+
+test('classification: an opaque whole scene without key, framing, placement or pose chain; names and guide know both directions', () => {
+  const written = validateVideoMetadata(metadata, { forWrite: true });
+  assert.deepEqual(written.compositing, { mode: 'opaque' }, 'a write is always baked, also when no compositing is given');
+  assert.ok(isSceneTransitionCompositing(written.compositing)); assert.equal(isSceneTransitionCompositing({ mode: 'alpha' }), false);
+  assert.equal(validateVideoMetadata({ ...metadata, situation: 'exit', compositing: { mode: 'opaque' } }).situation, 'exit');
+  for (const [invalid, pattern] of [
+    [{ ...metadata, compositing: { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 } }, /opaque/],
+    [{ ...metadata, compositing: { mode: 'alpha' } }, /opaque/],
+    [{ ...metadata, startPose: 'VILA', endPose: 'VILA' }, /poskedja/],
+    [{ ...metadata, framing: { scale: 1, x: 0, y: 0 } }, /inramning/],
+    [{ ...metadata, sourceFit: { schemaVersion: 1, plane: { width: 1080, height: 1920, fps: 24 }, lead: 0, cuts: [], fits: [[1, 0, 0]] } }, /klippassning/],
+    [{ ...metadata, situation: 'to-shoe' }, /Situationen/],
+    [{ ...metadata, kind: 'idle' }, /Videotypen/],
+    [{ ...metadata, mediaType: 'audio' }, /./],
+  ]) assert.throws(() => validateVideoMetadata(invalid, { forWrite: true }), pattern, JSON.stringify(invalid).slice(0, 90));
+  assert.equal(extendedDealerMediaFeatures(metadata).sceneTransition, true);
+  assert.equal(extendedDealerMediaFeatures({ ...metadata, eventId: 'transition.shoe', situation: 'to-shoe' }).sceneTransition, false);
+  const video = sceneVideo('kevin-v3', 'enter', 1);
+  assert.equal(videoFitsLine(video, 'kevin-v3', SCENE_TRANSITION_EVENT_ID), true);
+  assert.equal(videoFitsLine(video, 'photo-2b6f3f97bacb', SCENE_TRANSITION_EVENT_ID), false);
+  assert.equal(videoFitsEvent(video, { type: 'deal', to: 'box', box: 0 }), false, 'never a game event');
+  for (const [name, slotId] of [['kevin-enter-palma.mp4', 'transition.scene/enter'], ['kevin-exit-palma.mp4', 'transition.scene/exit'], ['dealer-kommer-in.mp4', 'transition.scene/enter'], ['utgang.webm', 'transition.scene/exit'],
+    ['pos1-in.mp4', 'deal.player.left/box0'], ['in_vila_till_redo.mp4', 'transition.shoe/to-shoe']]) {
+    const parsed = parseClipFilename(name); assert.equal(parsed.slotId, slotId, name);
+    if (slotId.startsWith('transition.scene/')) { assert.equal(parsed.poses, null, name); assert.equal(parsed.canonical, true, name); }
+  }
+  const guided = clipNamingGuide().filter(row => row.slotId.startsWith('transition.scene/'));
+  assert.deepEqual(guided.map(row => row.slotId), ['transition.scene/enter', 'transition.scene/exit']);
+  for (const row of guided) assert.equal(parseClipFilename(row.example).slotId, row.slotId);
+  for (const situation of SCENE_TRANSITION_SITUATIONS) {
+    const guide = dealerClipGuide({ id: `transition.scene/${situation}`, eventId: SCENE_TRANSITION_EVENT_ID, situation });
+    assert.equal(guide.known, true); assert.match(guide.title, situation === 'enter' ? /kommer in/ : /går ut/);
+    assert.equal(guide.poses[situation === 'enter' ? 'end' : 'start'], 'VILA'); assert.equal(guide.poses[situation === 'enter' ? 'start' : 'end'], null);
+  }
+});
+
+test('runtime resolution: only the saved slot standard per direction counts, per dealer', () => {
+  const dealerId = 'kevin-v3', project = ensureSeedEvent(addDealer(createEmptyProject(), dealerId, 'Kevin V3'), SCENE_TRANSITION_EVENT_ID);
+  const enter = sceneVideo(dealerId, 'enter', 1), exit = sceneVideo(dealerId, 'exit', 2), inventory = { videos: [enter, exit], families: [] };
+  assert.deepEqual(sceneTransitionClipsForDealer(project, inventory, dealerId), { enter: null, exit: null }, 'uploaded is not bound');
+  const line = project.lines.find(row => row.dealerId === dealerId && row.eventId === SCENE_TRANSITION_EVENT_ID);
+  line.variants.push({ id: sceneTransitionVariantId(dealerId, 'enter'), label: 'Dealer kommer in', priority: 0, triggerIds: [], assetId: line.variants[0].assetId, videoGenerationId: enter.id, selection: { rules: false, model: false, random: false } });
+  validateProject(project);
+  assert.equal(sceneTransitionClipsForDealer(project, inventory, dealerId).enter, enter);
+  assert.deepEqual(sceneTransitionReferences(project, inventory, dealerId), { enter: { id: enter.id, sha256: enter.sha256 }, exit: null });
+  assert.deepEqual(sceneTransitionReferences(project, inventory, 'photo-2b6f3f97bacb'), { enter: null, exit: null }, 'another dealer has empty slots');
+  // The bound clip must still fit its slot: archived, another dealer's or a wrong situation gives null, never a neighbour.
+  for (const change of [row => { row.classification.archived = true; }, row => { row.classification.dealerId = 'paow'; row.dealer = 'paow'; }, row => { row.classification.situation = 'exit'; }, row => { row.available = false; }]) {
+    const changed = structuredClone(enter); change(changed);
+    assert.equal(sceneTransitionClipsForDealer(project, { videos: [changed, exit] }, dealerId).enter, null);
+  }
+  assert.throws(() => sceneTransitionVariantId(dealerId, 'sideways'));
+});
+
+test('a frozen package carries the slot only when its lines were captured, and v46 advertises the reader', () => {
+  const without = nativeRoomMaterialFixture(), withScene = nativeRoomMaterialFixture({ sceneTransitions: ['enter'] });
+  const options = f => ({ registeredDealers: f.presentation.registeredDealers, projectRevision: f.presentation.projectRevision });
+  assert.equal(frozenPlaybackProject(without.presentation.playback, options(without)).events.some(event => event.id === SCENE_TRANSITION_EVENT_ID), false);
+  const project = frozenPlaybackProject(withScene.presentation.playback, options(withScene));
+  assert.equal(project.events.at(-1).id, SCENE_TRANSITION_EVENT_ID);
+  assert.equal(project.lines.filter(line => line.eventId === SCENE_TRANSITION_EVENT_ID).length, 1);
+  assert.equal(presentationCapabilitiesForVersion(46).sceneTransitions, 'full-scene-clips-v1');
+  assert.equal(presentationCapabilitiesForVersion(45).sceneTransitions, undefined);
+});
+
+test('publication: bound, measured, silent whole-scene clips pass outside every budget; empty slots never block; sound or an unbound record is refused', () => {
+  const baseline = resolve(nativeRoomMaterialFixture());
+  const both = nativeRoomMaterialFixture({ sceneTransitions: ['enter', 'exit'] }), material = resolve(both);
+  const scenes = both.records.filter(row => row.classification.eventId === SCENE_TRANSITION_EVENT_ID);
+  assert.equal(scenes.length, 2);
+  for (const row of scenes) assert.ok(material.media.some(ref => ref.id === row.id && ref.sha256 === row.sha256), 'the frozen material lists the clip');
+  assert.equal(material.leadMs, baseline.leadMs, 'an 8 s entry is no part of the deal budget');
+  assert.equal(material.cardMs, baseline.cardMs);
+  assert.equal(material.media.length, baseline.media.length + 2);
+  const onlyEnter = nativeRoomMaterialFixture({ sceneTransitions: ['enter'] });
+  assert.equal(resolve(onlyEnter).media.length, baseline.media.length + 1, 'one empty direction blocks nothing');
+  const loud = nativeRoomMaterialFixture({ sceneTransitions: ['enter'], sceneAudioEndUs: 1_000_000 });
+  assert.throws(() => resolve(loud), denied('native_material_scene_audio'));
+  // A frozen record is always referenced by some line; only the slot standard per direction is admitted.
+  const unbound = nativeRoomMaterialFixture({ sceneTransitions: ['enter'] });
+  const line = unbound.presentation.playback.lines.find(row => row.eventId === SCENE_TRANSITION_EVENT_ID);
+  const slot = line.variants.find(row => row.id === sceneTransitionVariantId('dragan', 'enter'));
+  line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = slot.videoGenerationId; slot.videoGenerationId = null; unbound.recapture();
+  assert.throws(() => resolve(unbound), denied('native_material_take_unrecognized'), 'a captured record that is no slot standard is not admitted');
+});

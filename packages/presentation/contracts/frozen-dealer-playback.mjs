@@ -1,6 +1,6 @@
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
-import { validateProject } from './studio-model.mjs';
+import { validateProject, isOptionalSeedEvent, isDeferredSeedEvent } from './studio-model.mjs';
 import { validateManagedStudioMedia } from '../../studio-registry/server/managed-media-contract.mjs';
 import { assertStudioFilmedVariantMedia } from './filmed-profiles/studio-profile.mjs';
 
@@ -27,7 +27,8 @@ function data(value, depth = 0) {
   return next;
 }
 function emptyLines(dealerId) {
-  return seed.events.map(event => {
+  // A deferred slot (transition.scene) enters a frozen package only through saved lines.
+  return seed.events.filter(event => !isDeferredSeedEvent(event.id)).map(event => {
     const template = seed.lines.find(line => line.eventId === event.id), baseline = template.variants.find(row => row.id === template.baselineVariantId);
     const id = dealerId + '.' + event.id + '.standard';
     return { dealerId, eventId: event.id, label: template.label, baselineVariantId: id,
@@ -37,10 +38,10 @@ function emptyLines(dealerId) {
 function projectFrom(playback, { registeredDealers, projectRevision }) {
   const project = structuredClone(seed);
   delete project.idlePolicy; // Frozen packages use only the policies they captured.
-  // Published packages keep the event set they captured. The optional shoe slot
-  // is present only when the frozen lines include it; mandatory events stay required.
+  // Published packages keep the event set they captured. The optional slots (shoe and
+  // scene transitions) are present only when the frozen lines include them; mandatory events stay required.
   const eventIds = new Set(playback.lines.map(line => line?.eventId));
-  project.events = project.events.filter(event => event.id !== 'transition.shoe' || eventIds.has(event.id));
+  project.events = project.events.filter(event => !isOptionalSeedEvent(event.id) || eventIds.has(event.id));
   project.revision = projectRevision;
   project.dealers = registeredDealers.map(({ id, label, personaProfile }) => ({ id, label, ...(personaProfile ? {personaProfile:structuredClone(personaProfile)} : {}) }));
   project.lines = structuredClone(playback.lines);

@@ -19,6 +19,7 @@ import {recordedSpeechProjection} from '../runtime/recorded-speech-selection.mjs
 import {revalidatePrivateMedia} from '../../studio-registry/server/private-media-revalidation.mjs';
 import {currentPresentationMaterials,readCurrentPresentationMaterials} from './current-presentation-materials.mjs';
 import {retainAvailableLaneMaterials} from '../contracts/material-availability.mjs';
+import {sceneTransitionReferences} from '../runtime/scene-transitions.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -142,7 +143,10 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
       ...(resolved.schemaVersion === 3 ? {idlePolicy:resolved.idlePolicy,inventory:{families:structuredClone(resolved.idleInventory.families),videos:resolved.records.map(row => {
         const idle = resolved.idleInventory.videos.find(video => video.id === row.id);
         return {...publicVideo(resolved,row.id),available:true,...(idle ? {familyId:idle.familyId,role:idle.role,dealer:resolved.dealer.id} : {})};
-      })}} : {}) };
+      })},
+      // Dealer kommer in / går ut (v46): the frozen slot standards per direction, by id and hash, or null.
+      // The clips themselves are listed in inventory like every other dealer record.
+      sceneTransitions:sceneTransitionReferences(resolved.project,resolved.inventory,resolved.dealer.id)} : {}) };
   }
   function publicVideo(resolved, mediaId) {
     const record = resolved.records.find(row => row.id === mediaId && row.classification.dealerId === resolved.context.dealerId);

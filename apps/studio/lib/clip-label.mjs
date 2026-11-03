@@ -39,6 +39,8 @@ const SITUATIONS = {
   win: 'vinst',
   'to-shoe': 'Till skon',
   'from-shoe': 'Från skon',
+  enter: 'Dealer kommer in',
+  exit: 'Dealer går ut',
 };
 
 const situationText = situation => {

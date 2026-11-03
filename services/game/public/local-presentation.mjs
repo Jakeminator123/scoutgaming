@@ -741,6 +741,32 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if (early && !closed && !packageChanged) selectAhead(events, queueVersion);
     },
     get idleBackground() { return !closed && !action && !speech && presentationKind === 'idle'; },
+    // Dealer kommer in / går ut (capability v46): the room's frozen whole-scene clip for one direction
+    // (config.sceneTransitions, by id and hash), played edge to edge over the environment (composition
+    // kind 'scene') and then handed back to idle. No game event starts it yet; the owner calls it.
+    // Resolves true when the clip played, false when the slot is empty, the clip is not in this
+    // dealer's verified media, or another presentation took over.
+    async playSceneTransition(direction, { signal } = {}) {
+      if (closed || packageChanged || !['enter', 'exit'].includes(direction)) return false;
+      const ref = config.sceneTransitions?.[direction];
+      const video = ref && config.inventory?.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
+      if (!video) return false;
+      presentationKind = 'scene'; pauseSpeechWarm();
+      const token = ++serial; stop(); onBusy();
+      try {
+        await film(video, { kind: 'scene', signal, details: { direction, projectRevision: config.projectRevision || config.revision, configurationSource },
+          onFrame: () => { if (token === serial && !closed) { idle?.interruptPose?.(); seenDealer(); } } });
+        return token === serial && !closed && !signal?.aborted;
+      } catch (error) {
+        if (signal?.aborted || token !== serial || closed) return false;
+        if (requireReload(error)) return false;
+        receipt({ event: 'scene', state: 'failed', direction, reason: error.message, ...(error.code ? { code: error.code } : {}), renderer: 'none',
+          projectRevision: config.projectRevision || config.revision, configurationSource });
+        return false;
+      } finally {
+        if (token === serial && !closed) { idle?.resetPose?.(); idleRun = 0; state({}); }
+      }
+    },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its
     // video.muted changes, inside the player's click, so the line is never stopped, restarted or selected again.
     // Every other film, a silent gesture included, stays muted, and the next line reads muted() when it starts.

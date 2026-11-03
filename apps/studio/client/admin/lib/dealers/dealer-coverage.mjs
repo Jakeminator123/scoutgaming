@@ -11,9 +11,11 @@ export function dealerCoverage(project,inventory,dealerId){
   const speech=count(slots.filter(slot=>slot.sourceType==='speak'&&NATIVE_ROOM_SPEECH_SLOTS.includes(slot.situation)));
   const idle=count(slots.filter(slot=>slot.eventId==='idle.ready'));
   const optional=count(slots.filter(slot=>slot.sourceType==='speak'&&!NATIVE_ROOM_SPEECH_SLOTS.includes(slot.situation)||slot.eventId==='transition.shoe'));
+  // Dealer kommer in / går ut: whole-scene clips, counted apart; empty slots never make a dealer incomplete.
+  const stage=count(slots.filter(slot=>slot.eventId==='transition.scene'));
   const complete=deal.total>0&&deal.bound===deal.total&&idle.total>0&&idle.bound===idle.total&&speech.total>0&&speech.bound===speech.total;
   const anyClip=slots.some(slot=>bound(project,inventory,dealerId,slot));
-  return {deal,speech,idle,optional,complete,anyClip,speechProfile:project.dealers.find(row=>row.id===dealerId)?.speechProfile??null};
+  return {deal,speech,idle,optional,stage,complete,anyClip,speechProfile:project.dealers.find(row=>row.id===dealerId)?.speechProfile??null};
 }
 /** The menu's counters, from the data Admin's pages already read (readSharedWorkspace): dealers whose clips are
  *  missing (Översikt's "Klipp saknas") and spelbord that are not archived but cannot be played. Keyed by menu

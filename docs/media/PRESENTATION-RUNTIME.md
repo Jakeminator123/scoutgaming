@@ -160,6 +160,51 @@ tidigare (`native_material_speech_slot_missing`).
 - **Kapabilitet.** Uppladdning, klassning, sparning och frysta paket med fältet
   kräver v45 på Render. Äldre läsare nekar fältet.
 
+## Dealer kommer in / går ut (helscensklipp)
+
+Klippkartan har ett eget kort med två fack, **Dealer kommer in** och **Dealer går
+ut**, på dealerns linje `transition.scene` (`enter`, `exit`). Klippen är hela
+scener i 16:9 med miljön inbakad (Jakobs beslut 4 november 2026: Kevins
+`kevin-enter-palma` och `kevin-exit-palma`, 1920 × 1080, 192 rutor), inte
+frilagda dealerlager. Tomma fack spärrar varken spel eller publicering;
+mannen i blått saknar båda.
+
+- **Fack och projekt.** Facket är ett uppskjutet seedfack
+  (`seed-events.mjs`): klippkartan visar det ur seeden (`catalogEvents`) även
+  när projektet saknar händelsen, och `ensureSeedEvent` lägger in händelsen med
+  en standardlinje per aktiv och arkiverad dealer först när ett klipp binds
+  (`bindClip`). Ett sparat projekt utan facket förblir giltigt och läses inte om;
+  nya projekt får det inte automatiskt. Varje riktning sparas som fackets
+  standard på linjen (`<dealer>.transition.scene.slot.enter|exit`), som
+  skoövergångarna. Ingen körregel, inga alternativ.
+- **Klassning.** `eventId: 'transition.scene'`, `kind: 'action'`, `situation`
+  `enter` eller `exit` och `compositing: {mode: 'opaque'}`; skrivningen sätter
+  alltid opak (`video-intake.mjs`). Grön nyckling, alfa, `framing`, `sourceFit`
+  och poskedja nekas: klippet ritas över hela scenen och mäts inte som
+  dealerlager. Filnamn med `enter`, `entre`, `kommer-in`, `exit`, `utgang`,
+  `gar-ut` m.fl. föreslår facket (`clip-naming.mjs`); intaget sparar opakt utan
+  att fråga efter grön bakgrund. Publiceringsgrinden mot opak dealervideo
+  (`frozen-presentation-capture.mjs`) undantar facket.
+- **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
+  ett bundet klipp som är uppmätt och saknar ljudspår
+  (`native_material_scene_audio`); det ingår i paketets media men i ingen plan
+  eller tidsbudget. En fryst post som inte är fackets standard nekas
+  (`native_material_take_unrecognized`). Paketet bär facket bara när linjerna
+  finns (`frozen-dealer-playback.mjs`).
+- **Uppspelning.** Rummets konfiguration (`frozen-dealer-presentation.mjs`)
+  bär `sceneTransitions: {enter, exit}` med id och hash eller `null`; klippen
+  ligger i `inventory` som övriga poster. Spelaren
+  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar klippet
+  ljudlöst med kompositionens läge `scene`: kompositören
+  (`presentation-composition.mjs`) döljer bakgrund och bord, stänger av
+  nycklingen och ritar klippet kant i kant över hela scenen
+  (`drawFullSceneFrame`, stage identitet, täcker scenen i båda
+  orienteringarna) medan kortplanet behåller vilans geometri; `#scene` får
+  `data-presentation-clip-mode="full-scene"`. Ingen spelhändelse startar klippet
+  ännu; ägaren anropar det uttryckligen. Nästa vila återtar dealerplanet.
+- **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
+  klassningen kräver v46 på Render. Äldre läsare nekar dem.
+
 ## Uppmätt tidslinje (`mediaTiming`)
 
 `POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/studio/lib/mp4-media-timing.mjs`).
@@ -201,7 +246,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v45). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v46). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -240,6 +285,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
 | 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns referensplan; flyttar bara dealerns pixlar) |
 | 45 | `silentGesture: 'speech-slot-gesture-v1'` (ett tyst gestklipp `classification.silentGesture` i ett blackjacktalfack, utan inspelat tal, ljudspår eller replikgodkännande) |
+| 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett

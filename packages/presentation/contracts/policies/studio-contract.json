@@ -336,6 +336,14 @@
         "to-shoe",
         "from-shoe"
       ]
+    },
+    {
+      "id": "transition.scene",
+      "sourceType": "transition",
+      "situations": [
+        "enter",
+        "exit"
+      ]
     }
   ],
   "probe": {
