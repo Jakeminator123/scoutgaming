@@ -18,6 +18,7 @@ function validReplacement(value:Replacement|undefined){
 }
 const blockerText:Record<string,string>={
   operator_active:'Bolaget är aktivt. Flytta det till papperskorgen först.',
+  operator_not_in_trash:'Bolaget är inte i papperskorgen. Flytta det dit först.',
   operator_published:'Bolaget har publicerat innehåll. Versionerna är historik som spel och journal pekar på och raderas inte:',
   operator_rooms_in_trash:'Bolaget har spelbord i papperskorgen. Radera dem först:',
   operator_api_keys:'Bolaget har API-nycklar. Återkalla och ta bort dem under System, Integration:',
@@ -101,7 +102,7 @@ export function TrashPermanentDelete({disabled=false,onChanged}:{disabled?:boole
     return()=>controller.abort();
   },[reload]);
   const deleted=()=>{setReload(value=>value+1);onChanged();};
-  const companies=data?.operators.filter(row=>row.status!=='active')??[],rooms=data?.rooms.filter(row=>row.archivedAt)??[];
+  const companies=data?.operators.filter(row=>row.archivedAt)??[],rooms=data?.rooms.filter(row=>row.archivedAt)??[];
   const company=(id:string)=>data?.operators.find(row=>row.id===id)?.name??id;
   return <Card title="Radera permanent">
     <Note className="mb-3">Radera tar bort spelbordet eller bolaget för gott. Det som publicerats till spelare förblir historik; uppladdade filer raderas inte.</Note>

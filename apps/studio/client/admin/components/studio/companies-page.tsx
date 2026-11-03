@@ -244,9 +244,9 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
   const [operatorId,setOperatorId]=useState(initialOperator),[workspace,setWorkspace]=useState<Workspace|null>(null),[loadError,setLoadError]=useState(''),[reload,setReload]=useState(0);
   const [choice,setChoice]=useState<QuickChoice|null>(null),[steps,setSteps]=useState<Partial<Record<QuickStepId,{status:QuickStepStatus;text:string}>>>({});
   const [result,setResult]=useState<QuickResult|null>(null),[busy,setBusy]=useState(false);
-  const memo=useRef<QuickMemo>({}),abort=useRef<AbortController|null>(null);
+  const memo=useRef<QuickMemo>({}),abort=useRef<AbortController|null>(null),languageOwner=useRef('');
   // Ett nytt öppnande börjar om; Läs in igen läser bara om uppgifterna och behåller kedjans minne.
-  useEffect(()=>{if(open){setOperatorId(initialOperator);setSteps({});setResult(null);setChoice(null);memo.current={};}},[open,initialOperator]);
+  useEffect(()=>{if(open){setOperatorId(initialOperator);setSteps({});setResult(null);setChoice(null);languageOwner.current='';memo.current={};}},[open,initialOperator]);
   useEffect(()=>{
     if(!open)return;
     const controller=new AbortController();setWorkspace(null);setLoadError('');setResult(null);
@@ -254,26 +254,28 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
     return()=>controller.abort();
   },[open,reload]);
   useEffect(()=>{
-    if(!workspace||!operatorId)return;
+    if(!open||!workspace||!operatorId)return;
     // Påbörjad kedja: valen står kvar (miljön finns redan); standardvalen räknas inte om.
     if(memo.current.laneId||memo.current.uncertain)return;
     const picked=quickCreateDefaults({catalog:workspace.catalog,project:workspace.project,inventory:workspace.inventory,operatorId});
-    setChoice(picked);memo.current={};
+    setChoice(null);languageOwner.current='';memo.current={};
     const controller=new AbortController();
-    void defaultLanguage({catalog:workspace.catalog,operatorId},{fetchImpl:request,signal:controller.signal}).then(language=>{if(!controller.signal.aborted)setChoice(current=>current&&current.language===picked.language?{...current,language}:current);});
+    // Exponera inget övergångsspråk: användaren kan välja och starta först när hela förvalet är klart.
+    void defaultLanguage({catalog:workspace.catalog,operatorId},{fetchImpl:request,signal:controller.signal}).then(language=>{if(!controller.signal.aborted){languageOwner.current=operatorId;setChoice({...picked,language});}});
     return()=>controller.abort();
-  },[workspace,operatorId]);
+  },[open,workspace,operatorId]);
   const operator=workspace?.catalog.administration.operators.find(row=>row.id===operatorId)??operators.find(row=>row.id===operatorId);
   const dealers=workspace?dealerChoices(workspace.project,workspace.inventory):[];
   const dealerLabel=(id:string)=>dealers.find(row=>row.id===id)?.label??id;
   const lanes=workspace&&choice?laneChoices({catalog:workspace.catalog,project:workspace.project,operatorId,dealerId:choice.dealerId}):[];
+  const defaultsReady=Boolean(open&&workspace&&choice&&languageOwner.current===operatorId);
   const finished=Boolean(result?.ok),locked=busy||finished;
   // Miljön är skapad eller låst (memo.laneId): dealer, spel, miljö, namn och bolag står fast. Ett osäkert svar
   // låser också spelinställningarna, så att Försök igen skickar exakt samma begäran.
   const started=Boolean(memo.current.laneId),uncertain=Boolean(memo.current.uncertain);
   const pickLocked=locked||started||uncertain,settingsLocked=locked||uncertain;
   function change(patch:Partial<QuickChoice>){
-    if(!workspace||!choice||locked)return;
+    if(!defaultsReady||!workspace||!choice||locked)return;
     const picks=(['dealerId','laneId','name','game'] as const).some(key=>patch[key]!==undefined);
     if(picks?pickLocked:settingsLocked)return;
     const next={...choice,...patch};
@@ -284,7 +286,7 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
     setResult(null);setChoice(next);
   }
   async function start(){
-    if(!choice||!operator||disabled||busy)return;
+    if(!open||!workspace||!choice||languageOwner.current!==operatorId||!operator||disabled||busy||abort.current)return;
     const controller=new AbortController();abort.current=controller;setBusy(true);setResult(null);
     try{
       const value=await runQuickCreate({...choice,name:choice.name.trim()},{operator,memo:memo.current,signal:controller.signal,fetchImpl:request,onStep:(id,status,text)=>setSteps(current=>({...current,[id]:{status,text}}))});
@@ -300,11 +302,11 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
       {result?.ok?<><Link className={buttonVariants()} href={result.roomHref}>Öppna spelbordet</Link><a className={buttonVariants({variant:'primary'})} href={result.playUrl} target="_blank" rel="noopener">Öppna i spelet<ExternalLink aria-hidden="true"/></a></>
         :stop?.href?<Link className={buttonVariants({variant:'primary'})} href={stop.href}>{stop.label}<ArrowRight aria-hidden="true"/></Link>
         :stop?.action?<Button variant="primary" disabled={disabled} onClick={()=>{if(stop.action==='reload')setReload(value=>value+1);else void start();}}>{stop.label}</Button>
-        :<Button variant="primary" disabled={disabled||busy||!choice?.dealerId||!choice.name.trim()} onClick={()=>void start()}>{busy?'Skapar…':'Skapa och publicera'}</Button>}</>}>
+        :<Button variant="primary" disabled={disabled||busy||!defaultsReady||!choice?.dealerId||!choice.name.trim()} onClick={()=>void start()}>{busy?'Skapar…':'Skapa och publicera'}</Button>}</>}>
     {loadError&&<p role="alert" className="m-0 flex flex-wrap items-center gap-3 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">{loadError} <Button size="sm" onClick={()=>setReload(value=>value+1)}>Läs in igen</Button></p>}
     {disabled&&<Note className="mb-3">Klippkartan har osparade ändringar eller en import pågår. Spara eller vänta först.</Note>}
-    {!workspace&&!loadError&&<Loading label="Väljer dealer, miljö och språk…" rows={3}/>}
-    {workspace&&choice&&<div className="grid gap-4">
+    {!defaultsReady&&!loadError&&<Loading label="Väljer dealer, miljö och språk…" rows={3}/>}
+    {defaultsReady&&workspace&&choice&&<div className="grid gap-4">
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <label className="grid gap-1.5 text-[13px] font-semibold">Namn<input className={fieldClass} value={choice.name} maxLength={100} disabled={pickLocked} onChange={event=>change({name:event.target.value})}/></label>
         <p className="m-0 self-end text-[13px] text-sg-muted">{[gameLabel(choice.game),dealerLabel(choice.dealerId)||'ingen dealer',started?'miljön från förra försöket':lanes.find(row=>row.id===choice.laneId)?.label??'ny miljö utan vald bakgrund',choice.language==='sv'?'svenska':'engelska',limitLabels[choice.limitPreset]??choice.limitPreset].join(' · ')}</p>
