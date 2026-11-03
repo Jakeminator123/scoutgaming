@@ -177,7 +177,10 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
     for kind, entries in (("code-reference", data.get("unknown", [])),
                           ("document-reference", data.get("catalogue", {}).get("unknown", []))):
         for item in entries:
-            add("review-needed", kind, "Referens kunde inte lösas", item["reason"],
+            outside = (kind == "code-reference" and item.get("boundary") in {"generated-output", "installed-dependency"}
+                       and item.get("availability") == "unknown")
+            add("not-analyzed" if outside else "review-needed", kind,
+                "Referensmålet är utanför inventeringen" if outside else "Referens kunde inte lösas", item["reason"],
                 item["source"], item.get("line"), key=item["reason"])
     placements = {"deviation": ("review-needed", "Placering avviker från läsmodellen"),
                   "uncertain": ("review-needed", "Placeringsregeln är osäker"),
