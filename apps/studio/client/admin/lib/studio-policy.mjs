@@ -5,9 +5,77 @@ import { IDLE_ROTATION_DEALERS, prepareIdleRotation, savedIdleRotationSelection 
 import { mediaVariantPolicy, upsertMediaVariantPolicy } from '../../../../../packages/presentation/runtime/media-family-policy.mjs';
 import { selectionFor } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import { clipSlots, clipsForSlot, configuredClipIds, currentClipId } from './connected-studio.mjs';
+import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS, isChatClipPath, validChatClipPredicate } from '../../../../../packages/presentation/contracts/chat-clip-conditions.mjs';
 
 const fail = message => { throw Error(message); };
 const uses = new Set(['idle', 'transition', 'deal', 'reveal', 'speak', 'turn', 'settle']);
+
+export const CHAT_CLIP_SOURCES = Object.freeze([
+  {id:'player',label:'Spelaren säger',path:CHAT_CLIP_PATHS.player},
+  {id:'playedDealer',label:'Dealern har faktiskt sagt',path:CHAT_CLIP_PATHS.playedDealer},
+]);
+export const CHAT_PHRASE_MAX = CHAT_CLIP_LIMITS.phraseChars;
+// Archived dealers retain the same trigger definitions for restoration.
+const triggerUsers = project => [project,...(project.dealerTrash??[])].flatMap(source=>[
+  ...source.lines.flatMap(line=>line.variants),...(source.mediaPolicy??[]).flatMap(family=>family.variants)]);
+
+// Resolve the same exact clip binding as Körregel. Never edit the shared
+// trigger definition of another clip, dealer or media family as a side effect.
+function chatRuleTarget(project,inventory,dealerId,slot,variantId,create=false) {
+  const scope=studioPolicyContext(project,inventory,dealerId,slot);
+  if(scope.kind==='idle') {
+    if(!scope.policy?.variants.some(row=>row.videoId===variantId)||!scope.clips.some(row=>row.id===variantId)
+      ||scope.policy.base.some(row=>row.videoId===variantId))fail('Välj ett kopplat beteendeklipp, inte basloopen.');
+    const matches=scope.line.variants.filter(row=>row.videoGenerationId===variantId);
+    if(matches.length>1||matches.some(row=>row.id===scope.line.baselineVariantId))fail('Klippet har flera bindningar. Frasvillkoret behöver en entydig variant.');
+    if(matches.length)return matches[0];
+    if(!create)return null;
+    const next=addVariant(project,dealerId,slot.eventId,scope.clips.find(row=>row.id===variantId).label.slice(0,80));
+    project.lines=next.lines;
+    const variant=project.lines.find(row=>row.dealerId===dealerId&&row.eventId===slot.eventId).variants.at(-1);
+    variant.videoGenerationId=variantId;
+    return variant;
+  }
+  if(scope.family) {
+    if(!scope.family.variantIds.includes(variantId)||!scope.clips.some(row=>row.id===variantId))fail('Välj ett tillgängligt alternativ i den exakta mediefamiljen.');
+    return mediaVariantPolicy(project,scope.family,variantId);
+  }
+  const variant=scope.line.variants.find(row=>row.id===variantId);
+  if(!variant||variant.id===scope.line.baselineVariantId||!scope.clips.some(row=>row.id===variant.videoGenerationId))fail('Välj en kopplad klippvariant i detta fack. Standardvarianten är fast.');
+  return variant;
+}
+
+export function studioChatClipConditions(project,inventory,dealerId,slot,variantId) {
+  const target=chatRuleTarget(project,inventory,dealerId,slot,variantId);
+  return (target?.triggerIds??[]).flatMap(id=>{
+    const trigger=project.triggers.find(row=>row.id===id),source=CHAT_CLIP_SOURCES.find(row=>row.path===trigger?.path);
+    return source?[{id,source:source.id,value:trigger.value}]:[];
+  });
+}
+
+export function applyStudioChatClipCondition(project,inventory,dealerId,slot,variantId,change) {
+  if(studioPolicyContext(project,inventory,dealerId,slot).kind==='family')fail('Äldre mediefamilj: frasvillkoren visas, men kan inte redigeras förrän runtimekopplingen stöder dem.');
+  const removing=change?.remove===true,keys=removing?['triggerId','remove']:['triggerId','source','value'];
+  if(!change||Object.keys(change).some(key=>!keys.includes(key)))fail('Okända frasvillkorsfält.');
+  const draft=structuredClone(project),target=chatRuleTarget(draft,inventory,dealerId,slot,variantId,!removing);
+  const previous=change.triggerId&&draft.triggers.find(row=>row.id===change.triggerId);
+  if(change.triggerId&&(!target?.triggerIds.includes(change.triggerId)||!isChatClipPath(previous?.path)))fail('Frasvillkoret hör inte till den valda varianten.');
+  if(removing&&!previous)fail('Välj ett befintligt frasvillkor att ta bort.');
+  if(!removing) {
+    const source=CHAT_CLIP_SOURCES.find(row=>row.id===change.source);
+    const value=typeof change.value==='string'?change.value.normalize('NFC').trim():change.value;
+    if(!validChatClipPredicate({path:source?.path,op:'includes',value}))fail('Ange en fras med 1–100 tecken på en rad.');
+    const shared=previous&&triggerUsers(draft).filter(row=>row.triggerIds.includes(previous.id)).length>1;
+    let id=previous&&!shared?previous.id:null;
+    if(!id){let serial=1;while(draft.triggers.some(row=>row.id===`studio.chat.${serial}`))serial++;id=`studio.chat.${serial}`;}
+    const trigger={id,label:`${source.label}: ${value}`.slice(0,80),category:'social',path:source.path,op:'includes',value};
+    if(id===previous?.id)Object.assign(previous,trigger);else draft.triggers.push(trigger);
+    target.triggerIds=previous?target.triggerIds.map(item=>item===previous.id?id:item):[...target.triggerIds,id];
+  }else target.triggerIds=target.triggerIds.filter(id=>id!==previous.id);
+  if(previous?.id.startsWith('studio.chat.')&&!triggerUsers(draft).some(row=>row.triggerIds.includes(previous.id)))
+    draft.triggers=draft.triggers.filter(row=>row.id!==previous.id);
+  return validateProject(draft);
+}
 
 // These presets write the existing, published event predicates. Media identity,
 // idle scheduling and the game's authoritative event catalogue stay separate.
@@ -24,7 +92,7 @@ export const IDLE_EVENT_RULES = Object.freeze([
 export function studioIdleEventRule(project,dealerId,videoId) {
   const variants=project.lines.find(row=>row.dealerId===dealerId&&row.eventId==='idle.ready')?.variants??[];
   const variant=variants.find(row=>row.videoGenerationId===videoId&&row.selection?.rules&&row.triggerIds.length);
-  return IDLE_EVENT_RULES.find(rule=>JSON.stringify(variant?.triggerIds)===JSON.stringify(
+  return IDLE_EVENT_RULES.find(rule=>JSON.stringify(variant?.triggerIds.filter(id=>!isChatClipPath(project.triggers.find(row=>row.id===id)?.path)))===JSON.stringify(
     [0,...rule.conditions.map((_,i)=>i+1)].map(i=>`idle.behavior.${rule.id}.${i}`)))?.id??'';
 }
 
@@ -74,13 +142,14 @@ export function applyStudioIdleEventRule(project,inventory,dealerId,slot,videoId
     line=draft.lines.find(row=>row.dealerId===dealerId&&row.eventId==='idle.ready');variant=line.variants.at(-1);
   }
   const predicates=[['event.type','eq',rule.type],...rule.conditions];
-  variant.triggerIds=predicates.map(([path,op,value],i)=>{
+  const phrases=variant.triggerIds.filter(id=>isChatClipPath(draft.triggers.find(row=>row.id===id)?.path));
+  variant.triggerIds=[...predicates.map(([path,op,value],i)=>{
     const trigger={id:`idle.behavior.${rule.id}.${i}`,label:rule.label,category:'deterministic',path,op,value};
     const existing=draft.triggers.find(row=>row.id===trigger.id);
     if(existing&&(existing.path!==path||existing.op!==op||JSON.stringify(existing.value)!==JSON.stringify(value)))fail('Ett befintligt villkor har samma ID men annan betydelse.');
     if(!existing)draft.triggers.push(trigger);
     return trigger.id;
-  });
+  }),...phrases];
   Object.assign(variant,{videoGenerationId:videoId,selection:{rules:true,random:false,model:false},priority:50+rule.conditions.length});
   const policy=structuredClone(scope.policy);
   Object.assign(policy.variants.find(row=>row.videoId===videoId),{use:'rules',automatic:null});
@@ -201,6 +270,8 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
   const conditions = ids => ids.map(id => {
     const trigger = project.triggers.find(row => row.id === id);
     if (!trigger) return `Saknat villkor: ${id}`;
+    const chatSource=CHAT_CLIP_SOURCES.find(row=>row.path===trigger.path);
+    if(chatSource)return `${chatSource.label} · innehåller frasen ”${trigger.value}”`;
     const label = allowedPathDescriptors.find(row => row.path === trigger.path)?.label || trigger.path;
     const op = {eq:'är',ne:'är inte',gt:'över',gte:'minst',lt:'under',lte:'högst',includes:'innehåller',all_eq:'alla är',in:'är något av',exists:'finns'}[trigger.op] || trigger.op;
     const value = item => typeof item === 'boolean' ? item ? 'ja' : 'nej' : item === null ? 'tomt' : String(item);
@@ -218,7 +289,13 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     if (variation.use === 'manual') return result(true, ['Endast manuellt prov; startar inte automatiskt.']);
     const description = variation.description?.trim() ? [`Beskrivning för OpenClaw: ${variation.description.trim()}`] : [];
     if (variation.use === 'rotation') return result(true, ['Ingår i vilosekvensen.', ...description]);
-    if (variation.use === 'openclaw') return result(true, [`OpenClaw kan föreslå klippet vid tur eller resultat när miljöns vila står på OpenClaw.${scope.policy.rotation ? ' Det ingår också i vilosekvensen.' : ''}`, ...description]);
+    if (variation.use === 'openclaw') {
+      const bindings=scope.line.variants.filter(row=>row.videoGenerationId===videoId);
+      const hasPhrase=bindings.some(row=>row.triggerIds.some(id=>isChatClipPath(project.triggers.find(trigger=>trigger.id===id)?.path)));
+      const phraseRules=!hasPhrase?[]:bindings.length!==1?['Flera klippbindningar: frasstyrt OpenClaw-val är inte tillgängligt.']
+        :[`Alla sparade villkor: ${conditions(bindings[0].triggerIds).join('; ')}. Prioritet ${bindings[0].priority}.`];
+      return result(true, [`OpenClaw kan föreslå klippet vid chatt, tur eller resultat när miljöns vila står på OpenClaw.${scope.policy.rotation ? ' Det ingår också i vilosekvensen.' : ''}`, ...description, ...phraseRules]);
+    }
     const definitions = scope.line.variants.filter(row => row.videoGenerationId === videoId && selectionFor(row).rules && row.triggerIds.length);
     return result(true, definitions.length ? definitions.map(row => `Sparade villkor (alla): ${conditions(row.triggerIds).join('; ')}.${row.triggerIds.every(id=>project.triggers.find(trigger=>trigger.id===id)?.path.startsWith('event.'))?' Händelseregel vid utdelning, vändning, tur eller resultat; kräver publicerat regelläge.':' Grundloopens speltrigger stöder endast händelsevillkor; denna kombination är inte ansluten.'}`)
       : ['Regelurval valt, men inga kopplade händelsevillkor finns för tagningen.']);
@@ -240,7 +317,9 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
   if (selection.rules) rules.push(variant.triggerIds.length ? `Regelurval, alla villkor: ${conditions(variant.triggerIds).join('; ')}.` : 'Regelurval utan extra villkor.');
   if (selection.random) rules.push('Tillåten i slumpurval.');
   if (selection.model) rules.push('OpenClaw-urval tillåtet i utkastet; faktisk triggeranslutning är inte verifierad i denna vy.');
-  if (!rules.length) rules.push('Endast manuellt prov; inget automatiskt urval är aktiverat.');
+  if(!selection.rules&&variant.triggerIds.some(id=>isChatClipPath(project.triggers.find(trigger=>trigger.id===id)?.path)))
+    rules.push(`Sparade villkor (alla): ${conditions(variant.triggerIds).join('; ')}.`);
+  if (!Object.values(selection).some(Boolean)) rules.push('Endast manuellt prov; inget automatiskt urval är aktiverat.');
   else rules.push(`Prioritet ${variant.priority}. Spelbordets publicerade automatikläge avgör vilket urval som används.`);
   return result(true, rules);
 }

@@ -3,7 +3,7 @@ import { canonicalStudioJson, StudioStorageError } from '../../studio-registry/s
 import { readPackagePresentation, resolvePackageRoomDealer } from './presentation-package.mjs';
 import { isPresentationRoom, roomGame } from '../contracts/presentation-room.mjs';
 import { frozenPlaybackProject } from '../contracts/frozen-dealer-playback.mjs';
-import { filmedProfileFor } from '../contracts/filmed-profiles/studio-profile.mjs';
+import { filmedProfileFor, studioFilmedVariant, assertStudioFilmedVariantMedia } from '../contracts/filmed-profiles/studio-profile.mjs';
 import { filmedProfileOrPaow } from '../contracts/filmed-profiles/registry.mjs';
 import { validateFilmedDealProfile } from '../contracts/filmed-profile.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../contracts/media-timing.mjs';
@@ -11,7 +11,7 @@ import { recordedSpeechForVideo } from '../contracts/recorded-speech.mjs';
 import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
 import { transitionClipsForDealer } from '../runtime/shoe-transitions.mjs';
 import { requiredNativeFilmedTakes } from '../runtime/filmed-deal-coverage.mjs';
-import { NATIVE_ROOM_MATERIAL_V2_PREFIX } from '../contracts/native-room-filmed-planning.mjs';
+import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../contracts/native-room-filmed-planning.mjs';
 import { FILMED_OPEN_LEAD_MS, FILMED_TAKE_GAP_MS, FILMED_HANDOVER_FRAMES } from '../runtime/filmed-deal-timeline.mjs';
 import { validateRoomGameMaterial } from '../contracts/room-game-config.mjs';
 import { NATIVE_ROOM_MATERIAL_PREFIX, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_SPEECH_SLOTS } from '../contracts/native-room-game-budget.mjs';
@@ -59,6 +59,11 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     if (studio && version !== 2) fail('native_material_contract_unsupported');
     validateFilmedDealProfile(profile); compatible(profile);
     const project = frozenPlaybackProject(presentation.playback, {registeredDealers:presentation.registeredDealers, projectRevision:presentation.projectRevision});
+    const variants=project.lines.filter(line=>line.dealerId===dealerId).flatMap(line=>line.variants.flatMap(variant=>{
+      const measured=studioFilmedVariant(variant,line);
+      return measured?[{variant,line,...measured}]:[];
+    }));
+    if(variants.length&&(!studio||version!==2))fail('native_material_contract_unsupported');
     const records = presentation.playback.media.filter(row => row.classification.dealerId === dealerId);
     if (!records.length || records.length > 256) fail('native_material_media_limit');
     const byId = new Map(records.map(row => [row.id,row])), byTake = new Map(), durations = new Map(), speeches = new Map();
@@ -74,6 +79,21 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     if(coverage&&!coverage.complete)fail('native_material_contract_unsupported');
     const selectedTransitions = new Set(Object.values(transitions).filter(Boolean).map(row => row.id));
     const takeByHash = new Map(profile.takes.map(take => [take.sha256,take]));
+    const verifyTake=(row,take,takeProfile,timing)=>{
+      const metadata=row.classification,slot=placement(take);
+      if(metadata.eventId!==slot.eventId||metadata.situation!==slot.situation
+        ||metadata.startPose!==undefined&&metadata.startPose!==take.startPose
+        ||metadata.endPose!==undefined&&metadata.endPose!==take.endPose
+        ||timing.video.fps!==takeProfile.plane.fps||timing.video.frameCount!==take.frames)fail('native_material_take_mismatch');
+      const handoverUs=Math.floor(Math.min(take.frames,Math.max(take.frames-FILMED_HANDOVER_FRAMES,take.clearFrame+1))*1e6/takeProfile.plane.fps);
+      if(timing.audio.some(track=>track.endUs>handoverUs))fail('native_material_take_audio_truncated');
+    };
+    for(const candidate of variants) {
+      const row=byId.get(candidate.variant.videoGenerationId);
+      try { assertStudioFilmedVariantMedia(candidate.variant,candidate.line,row); }
+      catch { fail('native_material_variant_mismatch'); }
+      if(takeByHash.has(candidate.take.sha256))fail('native_material_variant_mismatch');
+    }
     const sizes = new Map();
     for (const row of records) {
       const metadata = row.classification;
@@ -100,16 +120,13 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
       } else if (metadata.kind === 'action') {
         const take = takeByHash.get(row.sha256);
         if (take) {
-          const slot = placement(take);
-          if (metadata.eventId !== slot.eventId || metadata.situation !== slot.situation
-            || metadata.startPose !== undefined && metadata.startPose !== take.startPose
-            || metadata.endPose !== undefined && metadata.endPose !== take.endPose
-            || timing.video.fps !== profile.plane.fps || timing.video.frameCount !== take.frames) fail('native_material_take_mismatch');
           // The actual player hands over on the last frames. A sound that would
           // be cut there is not admitted merely because its container was read.
-          const handoverUs = Math.floor(Math.min(take.frames,Math.max(take.frames-FILMED_HANDOVER_FRAMES,take.clearFrame+1))*1e6/profile.plane.fps);
-          if (timing.audio.some(track => track.endUs > handoverUs)) fail('native_material_take_audio_truncated');
+          verifyTake(row,take,profile,timing);
           byTake.set(take.key,take);
+        } else if(variants.some(candidate=>candidate.variant.videoGenerationId===row.id)) {
+          for(const candidate of variants.filter(candidate=>candidate.variant.videoGenerationId===row.id))
+            verifyTake(row,candidate.take,candidate.profile,timing);
         } else {
           if (!selectedTransitions.has(row.id) || metadata.eventId !== 'transition.shoe') fail('native_material_take_unrecognized');
           const expected = metadata.situation === 'to-shoe' ? ['VILA','REDO'] : ['REDO','VILA'];
@@ -139,12 +156,15 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     const cardMs = Math.ceil((dealUs + transitionUs + FILMED_TAKE_GAP_MS*1000)/1000);
     if (leadMs > 60000 || cardMs > 60000) fail('native_material_timing_limit');
     const media = records.map(({id,sha256}) => ({id,sha256})).sort((a,b) => a.id.localeCompare(b.id));
-    const film=version===2?{schemaVersion:studio?2:1,profileId:profile.id,...(studio?{profile:structuredClone(studio)}:{}),transitions:Object.fromEntries(Object.entries(transitions)
+    const film=version===2?{schemaVersion:variants.length?3:studio?2:1,profileId:profile.id,...(studio?{profile:structuredClone(studio)}:{}),
+      ...(variants.length?{variants:variants.map(({variant})=>({id:variant.id,profile:structuredClone(variant.filmedProfile)})).sort((a,b)=>a.id.localeCompare(b.id))}:{}),transitions:Object.fromEntries(Object.entries(transitions)
       .map(([direction,row])=>[direction,row?{id:row.id,sha256:row.sha256,durationMs:durations.get(row.id)/1000}:null]))}:null;
     const revision = (version===2?NATIVE_ROOM_MATERIAL_V2_PREFIX:NATIVE_ROOM_MATERIAL_PREFIX) + digest({contract:NATIVE_ROOM_PRESENTATION_CONTRACT,
       room:{id:room.id,operatorId:room.operatorId,presentationLaneId:room.presentationLaneId,gameLaneId:room.gameLaneId},
       presentationSha256:digest(presentation), profileSha256:digest(profile), language, leadMs,cardMs,...(film?{film}:{})});
-    return validateRoomGameMaterial({revision,dealerId,language,leadMs,cardMs,media,...(film?{film}:{})},{dealerId,language});
+    const material=validateRoomGameMaterial({revision,dealerId,language,leadMs,cardMs,media,...(film?{film}:{})},{dealerId,language});
+    if(variants.length)nativeRoomFilmedPlanning(material); // Same geometry/identity constraints as every reader.
+    return material;
   } catch (error) {
     if (error?.code === 'studio_room_game_material_unavailable') throw error;
     fail('native_material_invalid_publication');

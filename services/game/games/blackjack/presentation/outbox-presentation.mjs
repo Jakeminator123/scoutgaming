@@ -44,7 +44,8 @@ export function presentationForRow(row) {
   events = events.map(withFamily);
   const lines = events.flatMap((e, index) => e.type === 'speak' ? [{ index, line: e.line, lineId: lineIdOf(row.roomId, row.talkId, index, e.line) }] : []);
   return { ...base, kind: p.kind, status: 'ready', windowId: p.windowId, configVersion: p.configVersion,
-    language: row.payload.language, startAt: row.payload.startAt, endAt: row.payload.endAt, events, lines };
+    language: row.payload.language, startAt: row.payload.startAt, endAt: row.payload.endAt, events, lines,
+    ...(p.kind === 'plan' && Object.hasOwn(p, 'filmedChoices') ? { filmedChoices: structuredClone(p.filmedChoices) } : {}) };
 }
 
 export { reconnectPresentation } from '../../../../../packages/presentation/contracts/shared-room-replay.mjs';

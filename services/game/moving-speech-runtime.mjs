@@ -8,6 +8,7 @@ import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerpri
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
+import { createDealerPlaybackCondition } from './dealer-playback-condition.mjs';
 const {WebSocketServer,WebSocket}=createRequire(new URL('../astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -324,8 +325,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     },
     normalPresentation: (playerId,version)=>deals.normal(playerId,version),
     // {room:true}: a shared-room answer (no presentationVersion), served to every listener through the relay.
-    forContext: (context,presentationVersion,sessionRevision,{room=false}={}) => ({
-      prepare:input=>api.prepare({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true}:{})}),
+    forContext: (context,presentationVersion,sessionRevision,{room=false,playbackScope,onPlayed}={}) => ({
+      prepare:input=>api.prepare({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true,playbackScope,onPlayed}:{})}),
       ...(room?{issue:api.issue}:{})}),
     // One more listener for a room answer: the same descriptor with that recipient's own single-use ticket, or null
     // once the answer's buffer is gone (that listener keeps the text).
@@ -429,8 +430,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           frames,audio:{pcm:record.pcm,format:'s16le',sampleRate:24000,channels:1},signal});
         phase='current'; await current(record);
         if(input.room){
+          const onPlayed=createDealerPlaybackCondition({context:record.context,playbackScope:record.playbackScope,
+            project:record.evidence.frozenContext.project,exactText:record.text,eventId:record.id,issuedAt:now(),now,
+            onPlayed:record.onPlayed,assertCurrent:()=>current(record,{asker:false})});
           record.broadcast=relay.open({id:record.id,attemptId:record.binding.attemptId,nonce:record.binding.nonce,planId:record.input.plan.start.id,
-            frames:record.input.plan.timeline.length,playbackMs:idlePlaybackMs(record),owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence});
+            frames:record.input.plan.timeline.length,playbackMs:idlePlaybackMs(record),owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence,onPlayed});
           record.broadcast.push([[readyMessage(record),false]]);
           record.broadcast.push([[JSON.stringify({t:'pcm',id:record.id,byteLength:record.pcm.length}),false],[record.pcm,true]]);
           // The asker is the first listener; the chat route issues one more ticket per room socket.

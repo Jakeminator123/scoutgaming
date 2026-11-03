@@ -8,13 +8,13 @@ import { filmedTableBinding, filmedTransferTiming } from './card-presentation/fi
 
 // Render only server-issued cards. Visibility is a separate presentation cursor:
 // a committed round may already contain cards that have not been dealt on screen.
-export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=null, filmedBinding=()=>null}={}) {
+export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=null, filmedVariants=[], filmedBinding=()=>null}={}) {
   let round = null, revealed = false, focus, pending = null, serial = 0;
   const visible = new Set();
   const render = () => renderer.render(round, visible, revealed, focus);
   const known = draw => round && (draw === round.holeDraw || round.dealer.some(c => c.shoeDraw === draw)
     || round.hands.some(h => h.cards.some(c => c.shoeDraw === draw)));
-  const tracking = () => canTrack() && (!pending?.filmed || filmedBinding()?.key === pending.filmed.binding.key);
+  const tracking = () => canTrack() && (!pending?.filmed || filmedBinding(pending.filmed.profile)?.key === pending.filmed.binding.key);
   return {
     sync(value, hand = value?.active) { round = value; focus = hand; render(); },
     reproject() { if(pending?.calibrated&&!tracking()){pending.calibrated=false;renderer.endDeal();} render(); },
@@ -34,15 +34,18 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
       const seat = event?.to === 'dealer' ? 'dealer' : String(event?.box + 1);
       const track = event?.type === 'reveal' ? 'flip' : event?.faceDown ? 'hole' : seat;
       const asset = !filmedProfile && calibration.videos.find(v => v.sha256 === video?.sha256 && v.track === track);
+      const selectedProfile=video?.filmedTake?.profileId&&video.filmedTake.profileId!==filmedProfile?.id
+        ?filmedVariants.find(row=>row.profile.id===video.filmedTake.profileId)?.profile:filmedProfile;
       let take = null;
       // A stale or malformed opt-in must retain authoritative static cards.
-      try { take = filmedProfile && resolveFilmedDealTake(filmedProfile, {sha256:video?.sha256, event}); } catch {}
+      try { take = selectedProfile && resolveFilmedDealTake(selectedProfile, {sha256:video?.sha256, event}); } catch {}
       // Only the server's complete pose-chain selection grants filmed contact.
       // A generic saved clip may have the same bytes without that sequence.
-      if (take && (video?.filmedTake?.profileId !== filmedProfile.id || video.filmedTake.takeKey !== take.key)) take = null;
-      const binding = take && filmedBinding(), timing = take && filmedTransferTiming(filmedProfile, take);
-      const filmed = take && binding && timing && filmedProfile.tracks[take.track] && binding.positions[seat]
-        ? {profile:filmedProfile, take, binding, timing} : null;
+      if (take && (video?.filmedTake?.profileId !== selectedProfile.id || video.filmedTake.takeKey !== take.key)) take = null;
+      const binding = take && filmedBinding(selectedProfile), timing = take && filmedTransferTiming(selectedProfile, take);
+      const measured=selectedProfile!==filmedProfile&&selectedProfile?.source?.studio?.kind==='measured';
+      const filmed = take && binding && timing && (selectedProfile.tracks[take.track]||measured) && binding.positions[seat]
+        ? {profile:selectedProfile, take, binding, timing, ...(measured?{measuredLanding:true}:{})} : null;
       const calibrated = Boolean((asset || filmed) && known(event?.shoeDraw) && canTrack(video));
       focus = event?.handIndex ?? round?.active;
       pending = { token, draw: event?.shoeDraw, calibrated, seat, track, framed: false, filmed };
@@ -59,7 +62,7 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
         pending.calibrated=false;renderer.endDeal();
       }
       if (pending?.token !== token || !pending.calibrated || !Number.isFinite(time) || time < 0) return;
-      const first = pending.filmed ? pending.filmed.take.firstFaceFrame / pending.filmed.timing.fps : firstFaceTime(pending.track);
+      const first = pending.filmed ? (pending.filmed.measuredLanding?pending.filmed.take.landFrame:pending.filmed.take.firstFaceFrame) / pending.filmed.timing.fps : firstFaceTime(pending.track);
       if (time + 1e-6 >= first && (!visible.has(pending.draw) || pending.track === 'flip' && !revealed)) {
         if (pending.track === 'flip') revealed = true;
         visible.add(pending.draw); render();
@@ -84,7 +87,7 @@ export function createCardCursor(renderer, {canTrack=()=>true, filmedProfile=nul
   };
 }
 
-export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=null}={}) {
+export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=null,filmedVariants=[]}={}) {
   const svg = svgNode('svg', { id: 'local-card-overlay', class: 'local-card-overlay', viewBox: '0 0 1080 1920',
     preserveAspectRatio: 'xMidYMid meet', 'aria-label': `Kort på bordet · ${dealerLabel}` });
   const plane=svgNode('g',{id:'local-card-plane'}),visibility=svgNode('style');svg.append(visibility,plane);
@@ -94,8 +97,15 @@ export function createLocalCardOverlay(host,{dealerLabel='Dealer',filmedProfile=
   },{dealerLabel,filmedProfile});
   host.append(svg); host.dataset.localCardOverlay = 'true';
   let projection=null;
-  const cursor = createCardCursor(renderer,{filmedProfile,
-    filmedBinding:()=>filmedTableBinding(filmedProfile,projection),
+  const cursor = createCardCursor(renderer,{filmedProfile,filmedVariants,
+    filmedBinding:(profile=filmedProfile)=>{
+      // The native reader verified identical plane/card/landing geometry. Bind
+      // the selected profile's own timing to that same current table placement.
+      const mapped=profile!==filmedProfile&&projection?.filmedLayout?.profileId===filmedProfile?.id
+        &&filmedVariants.some(row=>row.profile===profile)
+        ?{...projection,filmedLayout:{...projection.filmedLayout,profileId:profile.id}}:projection;
+      return filmedTableBinding(profile,mapped);
+    },
     canTrack:()=>Boolean(filmedProfile)||!projection?.adjusted});
   return { ...cursor,
     setProjection(value,width,height){

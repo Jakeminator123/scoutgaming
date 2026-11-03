@@ -1,4 +1,5 @@
 import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
+import { CHAT_CLIP_PATHS, isChatClipPath, validChatClipPredicate } from './chat-clip-conditions.mjs';
 import { normalizeDealerSpeechProfile } from './dealer-speech-profile.mjs';
 import { validateStandardAppearance } from './standard-appearance.mjs';
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
@@ -15,7 +16,7 @@ import { PROBE_MODELS, createDefaultProbePolicy, validateProbePolicy } from './p
 import { dealerSetErrors } from './dealer-sets.mjs';
 import { validateRouletteIdleBinding } from './roulette-idle-contract.mjs';
 import { validateRouletteStartBinding } from './roulette-start-contract.mjs';
-import { validateStudioFilmedProfile } from './filmed-profiles/studio-profile.mjs';
+import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profiles/studio-profile.mjs';
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
 
 
@@ -77,6 +78,8 @@ export const allowedPathDescriptors = Object.freeze([
   path('context.session.recentWins', 'Redan avgjorda vinster', 'deterministic', 'number', { min: 0, max: 100 }),
   path('context.session.recentLosses', 'Redan avgjorda förluster', 'deterministic', 'number', { min: 0, max: 100 }),
   path('context.chat.signal', 'Simulerad chattsignal', 'social', 'enum', { values: ['none', 'praise', 'inappropriate'] }),
+  path(CHAT_CLIP_PATHS.player, 'Spelarens aktuella meddelande innehåller frasen', 'social', 'array', { operators: ['includes'] }),
+  path(CHAT_CLIP_PATHS.playedDealer, 'Dealern sade frasen (uppspelningen avslutad)', 'social', 'array', { operators: ['includes'] }),
   path('context.playerHistory.returning', 'Simulerad återkomst', 'social', 'boolean'),
   path('context.playerHistory.preferredLanguage', 'Godkänd språkpreferens (simulerad)', 'social', 'enum', { values: [null, 'en', 'sv', 'de', 'fr', 'es'] }),
   path('context.temperament.mood', 'Croupierns simulerade framtoning', 'temperament', 'enum', { values: ['calm', 'warm', 'playful', 'reserved'] })
@@ -471,6 +474,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     if (!keys(trigger, ['id', 'label', 'category', 'path', 'op', 'value'], at)) return;
     id(trigger.id, `${at}.id`); duplicate(triggerIds, trigger.id, `${at}.id`); label(trigger.label, `${at}.label`);
     const descriptor = descriptorByPath.get(trigger.path);
+    if (isChatClipPath(trigger.path) && !validChatClipPredicate(trigger)) error(at, 'chattvillkor kräver includes och en fras med högst 100 tecken');
     if (!descriptor) { error(`${at}.path`, 'fältet är inte tillåtet: bara publicerade events, historik, chattsignal och framtoning'); return; }
     if (trigger.category !== descriptor.category) error(`${at}.category`, `fältet tillhör kategorin ${descriptor.category}`);
     if (!descriptor.operators.includes(trigger.op)) { error(`${at}.op`, 'operatorn stöds inte för fältet'); return; }
@@ -494,7 +498,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     if (typeof asset.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(asset.color)) error(`${at}.color`, 'ska vara en sexsiffrig hex-färg');
     if (!Number.isInteger(asset.durationMs) || asset.durationMs < 200 || asset.durationMs > 10000) error(`${at}.durationMs`, 'ska vara 200–10000 millisekunder');
   });
-  const lineIds = new Set(), variantIds = new Set();
+  const lineIds = new Set(), variantIds = new Set(), filmedIds = new Set((Array.isArray(project.dealers)?project.dealers:[]).map(row=>row?.filmedProfile?.id).filter(Boolean)), filmedCounts = new Map();
   if (array(project.lines, 'lines', dealerIds.size * contractEvents.length, dealerIds.size * contractEvents.length)) project.lines.forEach((line, i) => {
     const at = `lines[${i}]`;
     if (!keys(line, ['dealerId', 'eventId', 'label', 'baselineVariantId', 'variants'], at)) return;
@@ -508,7 +512,14 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     catch { error(`${at}.variants`, 'talfack kräver unika, ovillkorliga standardval för exakt replik och högst fyra vanliga alternativ'); }
     line.variants.forEach((variant, vi) => {
       const vp = `${at}.variants[${vi}]`;
-      if (!keys(variant, ['id', 'label', 'priority', 'triggerIds', 'assetId', 'videoGenerationId'], vp, ['selection'])) return;
+      if (!keys(variant, ['id', 'label', 'priority', 'triggerIds', 'assetId', 'videoGenerationId'], vp, ['selection','filmedProfile'])) return;
+      if(Object.hasOwn(variant,'filmedProfile')) {
+        try {
+          const {profile}=studioFilmedVariant(variant,{dealerId:line.dealerId,eventId:line.eventId,baselineVariantId:line.baselineVariantId});
+          if(filmedIds.has(profile.id)||(filmedCounts.get(line.dealerId)??0)>=16)throw Error('duplicate or excessive profile');
+          filmedIds.add(profile.id);filmedCounts.set(line.dealerId,(filmedCounts.get(line.dealerId)??0)+1);
+        } catch { error(`${vp}.filmedProfile`,'kräver ett eget uppmätt spelargivsklipp, unik profil och högst 16 profiler per dealer'); }
+      }
       if (Object.hasOwn(variant, 'selection')) {
         if (keys(variant.selection, ['rules', 'model', 'random'], `${vp}.selection`)) {
           for (const value of Object.values(variant.selection)) if (typeof value !== 'boolean') error(`${vp}.selection`, 'urvalsval ska vara booleska');

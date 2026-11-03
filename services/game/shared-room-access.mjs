@@ -167,9 +167,21 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     // a query/body. Null means no engine window: use the current published head.
     // Revalidate on the same G/S/R/P/A owner, including the current session.
     await revalidateLocked(binding,{signal});aborted(signal);
+    return presentationContextLocked(binding.roomId,{operatorId:binding.operatorId,configVersion,signal});
+  }
+  async function readPlanPresentationContextLocked({roomId,operatorId,configVersion,signal}={}) {
+    // Internal coordinator port, never a player grant. The caller already owns
+    // the scoped outer transaction and R/P/A locks and supplies its frozen config.
+    // Requiring its existing client here prevents a new transaction/pool checkout.
+    if(!isGameLaneId(roomId)||!id(operatorId)||typeof configVersion!=='string'||!/^room-config-[a-f0-9-]{36}$/.test(configVersion))deny();
+    aborted(signal);
+    return repository.withTransactionClient(()=>presentationContextLocked(roomId,{operatorId,configVersion,signal}));
+  }
+  async function presentationContextLocked(roomId,{operatorId,configVersion,signal}) {
     return repository.transaction(()=>repository.withTransactionClient(async client=>{
-      const saved=await current(binding.roomId,signal,true);aborted(signal);
+      const saved=await current(roomId,signal,true);aborted(signal);
       const {operator,pack,room,presentation,administration}=saved;
+      if(operator.id!==operatorId)deny();
       let config=saved.config;
       if(configVersion!==null) {
         if(typeof configVersion!=='string'||!/^room-config-[a-f0-9-]{36}$/.test(configVersion))deny();
@@ -255,5 +267,5 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       return (await createOperatorStore({sql,scope,now})).getPackage(operatorId,packageRevision);
     }));
   }
-  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readPackage});
+  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readPlanPresentationContextLocked,readPackage});
 }

@@ -26,7 +26,7 @@ import { createTableAudio } from './table-audio.mjs';
 import {gameLaneFromDocument} from '../../../packages/presentation/contracts/game-selection.mjs';
 import { applyTableColor, mountPlayerChoices, readChoices, resolvePlayerSelection, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createPresentationStartup } from './presentation-startup.mjs';
-import { registeredFilmedProfile, frozenFilmedProfile } from './dealer-filmed-profiles.mjs';
+import { registeredFilmedProfile, frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { handValue } from './blackjack.mjs';
 import { sideBetWin, roundWin, announceRound } from './blackjack-feedback.mjs';
 import { totalLabel } from './card-presentation/renderer-support.js';
@@ -211,7 +211,8 @@ if (localPresentationEnabled) {
       onBusy: () => updatePoseState({ dealerPose: 'action', idlePresented: null }, 'local-film-owner'),
     });
     dealerFilmedProfile = frozenFilmedProfile(DEALER.key,{filmedMaterial:localPresentation.filmedMaterial,filmedProfile:localPresentation.filmedProfile});
-    localCards = cardOverlay.createLocalCardOverlay($('#scene'),{dealerLabel:DEALER.name,filmedProfile:dealerFilmedProfile});
+    localCards = cardOverlay.createLocalCardOverlay($('#scene'),{dealerLabel:DEALER.name,filmedProfile:dealerFilmedProfile,
+      filmedVariants:frozenFilmedVariants(DEALER.key,{filmedMaterial:localPresentation.filmedMaterial})});
     localPresentation.start();
     window.addEventListener('pagehide', () => { localCards?.close(); localPresentation.close(); layerComposition?.close(); }, { once: true });
   } catch (error) {

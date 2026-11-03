@@ -7,6 +7,8 @@ import {defaultPresentationLane} from '../../packages/presentation/contracts/stu
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {dealerPersonaRevision} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {nativeRoomFilmedVariantPublicationFixture} from '../fixtures/native-room-filmed-variants.mjs';
+import {recordDealerPlaybackCondition} from '../../services/game/room-playback-condition.mjs';
 
 test('chat uses the locked package persona, scoped by company, config, room and package revision',async t=>{
   const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});
@@ -42,6 +44,7 @@ function setup(t, hooks = {}) {
       async authorize(req, context) { calls.push(['authorize', req, context]); return hooks.authorize ? hooks.authorize(req, context) : binding; },
       async revalidate(value, context) { calls.push(['revalidate', value, context]); return hooks.revalidate ? hooks.revalidate(value, context) : value; },
       ...(hooks.presentationContext ? { readPresentationContextLocked: (value, context) => hooks.presentationContext(value, context) } : {}),
+      ...(hooks.planContext ? { readPlanPresentationContextLocked: value => hooks.planContext(value) } : {}),
     }; },
     createReceiver(value) { config.receiver = value; return {
       async assertInstalled() { calls.push(['receiver-installed']); await hooks.installed?.(); },
@@ -54,7 +57,8 @@ function setup(t, hooks = {}) {
       async stop() { calls.push(['runtime-stop']); await hooks.stop?.(); health.running = false; },
       health: () => health,
       withLockedRead: (...args)=>hooks.lockedRead?.(...args),
-      coordinator: { async seen(room, actor) { calls.push(['seen', room, actor]); }, async snapshot(room, actor) { calls.push(['snapshot', room, actor]); return hooks.snapshot ? hooks.snapshot(room, actor) : { roomId: room, presentationVer: 7, me: { id: actor } }; } },
+      coordinator: { async seen(room, actor) { calls.push(['seen', room, actor]); }, async snapshot(room, actor) { calls.push(['snapshot', room, actor]); return hooks.snapshot ? hooks.snapshot(room, actor) : { roomId: room, presentationVer: 7, me: { id: actor } }; },
+        ...(hooks.acknowledge ? { acknowledgeDealerPlayback: (...args) => hooks.acknowledge(...args) } : {}) },
     }; },
     createChannel(value) { ports.channel = value; return {
       async prepare(req) { calls.push(['prepare']); const accepted = await value.authorize(req, { roomId: 'room-a', signal: req.signal }); return { attach: () => accepted }; },
@@ -77,6 +81,66 @@ function setup(t, hooks = {}) {
   return { service, calls, ports, config, pool, options, dependencies, health, binding };
 }
 const count = (h, name) => h.calls.filter(call => call[0] === name).length;
+
+function playbackSetup(t) {
+  const cloud = cloudPresentationFixture({ lanes: [defaultPresentationLane('paow')] });
+  const dealer = cloud.presentation.registeredDealers.find(row => row.id === 'paow');
+  dealer.personaProfile = dealerPersonaProfileView(dealer).profile;
+  dealer.personaRevision = dealerPersonaRevision(dealer.label, dealer.personaProfile);
+  const configVersion = 'room-config-11111111-1111-4111-8111-111111111111';
+  const presentationContext = { operatorSlug: 'company-a', roomId: 'room-a', packageRevision: 3, dealerId: 'paow' };
+  const pack = { operatorId: 'operator-a', revision: 3, lanes: cloud.presentation.lanes.map(row => row.id), branding: withPackagePresentation({}, cloud.presentation) };
+  const current = { config: { configVersion }, context: presentationContext, saved: { operator: { id: 'operator-a' }, package: pack } };
+  let inside = false, freshScope, freshReads = 0;
+  const h = setup(t, {
+    repository: { sharedTransaction: async work => {
+      assert.equal(inside, false); inside = true;
+      try { return await work(); } finally { inside = false; }
+    } },
+    presentationContext: (binding, options) => {
+      assert.equal(inside, true); assert.equal(binding.actorId, 'actor-a');
+      assert.equal(options.configVersion, configVersion); freshReads++;
+      return structuredClone(current);
+    },
+    acknowledge: async (ctx, evidence) => {
+      assert.equal(inside, true);
+      const authority = await h.config.runtime.authorizeDealerPlayback({}, { ...ctx, configVersion, lockedPlayers: ['actor-a'] });
+      freshScope = authority?.scope;
+      assert.notEqual(freshScope, evidence.scope, 'the callback must derive its own authority');
+      return { accepted: Boolean(authority), reason: authority ? 'recorded' : 'stale' };
+    },
+  });
+  const input = () => ({ request: request(), playerId: 'actor-a', roomId: 'room-a', presentationContext: structuredClone(presentationContext),
+    expected: { configVersion }, evidence: { scope: { forged: true } } });
+  return { ...h, current, input, configVersion, dealer, freshScope: () => freshScope, freshReads: () => freshReads };
+}
+
+test('playback composition reauthenticates and derives company/persona scope inside the same transaction', async t => {
+  const h = playbackSetup(t); await h.service.start();
+  assert.equal((await h.service.acknowledgeDealerPlayback(h.input())).accepted, true);
+  assert.equal(count(h, 'authorize'), 1); assert.equal(h.freshReads(), 1);
+  assert.deepEqual(h.freshScope(), { operatorId: 'operator-a', operatorSlug: 'company-a', roomId: 'room-a', packageRevision: 3,
+    dealerId: 'paow', configVersion: h.configVersion, personaRevision: h.dealer.personaRevision });
+  assert.equal(count(h, 'hint'), 0); assert.equal(count(h, 'seen'), 0);
+  await assert.rejects(h.config.runtime.authorizeDealerPlayback({}, { actorId: 'actor-a', roomId: 'room-a',
+    authority: {}, configVersion: h.configVersion, lockedPlayers: ['actor-a'] }), { statusCode: 503 });
+});
+
+test('playback composition refuses another actor and stale publication before durable acceptance', async t => {
+  const h = playbackSetup(t); await h.service.start();
+  await assert.rejects(h.service.acknowledgeDealerPlayback({ ...h.input(), playerId: 'actor-b' }), { statusCode: 503 });
+  assert.equal(h.freshReads(), 0);
+  const cases = [
+    input => { input.presentationContext.packageRevision++; },
+    input => { input.expected.configVersion = 'room-config-22222222-2222-4222-8222-222222222222'; },
+    () => { h.current.saved.operator.id = 'operator-b'; },
+  ];
+  for (const change of cases) {
+    const input = h.input(); change(input);
+    assert.deepEqual(await h.service.acknowledgeDealerPlayback(input), { accepted: false, reason: 'stale' });
+  }
+  assert.equal(h.freshReads(), 3);
+});
 
 // These are composition/port tests. HTTP framing, SQL atomicity and channel
 // projections have their own real adapter tests; no listener or database is run.
@@ -178,6 +242,53 @@ test('close aborts and drains authorization; no admission escapes after its late
   await h.service.start(); const admission = h.service.handleUpgrade(request()), aborted = assert.rejects(admission, { name: 'AbortError' }); await turn();
   let closed = false; const closing = h.service.close().then(() => { closed = true; }); assert.equal(activeSignal.aborted, true);
   await turn(); assert.equal(closed, false); delayed.resolve(h.binding); await aborted; await closing;
+});
+
+test('current scoped material and the frozen dealer phrase prepare one exact style without spending it early',async t=>{
+  const f=nativeRoomFilmedVariantPublicationFixture(),now=Date.now();
+  const dealer=f.presentation.registeredDealers.find(row=>row.id===f.dealerId);
+  dealer.personaProfile=dealerPersonaProfileView(dealer).profile;dealer.personaRevision=dealerPersonaRevision(dealer.label,dealer.personaProfile);
+  f.presentation.lanes[0].openclaw.deal='rules';f.capture();
+  const roomId=f.input.room.id,operatorId=f.input.package.operatorId,configVersion='room-config-11111111-1111-4111-8111-111111111111';
+  const config={configVersion,operatorId,packageRevision:7,presentationLaneId:f.input.room.presentationLaneId,material:f.resolve()};
+  const context={operatorSlug:'synthetic',roomId,packageRevision:7,dealerId:f.dealerId};
+  let media=f.inventory().videos;
+  const h=setup(t,{repository:{sharedTransaction:work=>work()},planContext:()=>({config,context,
+    availability:{dealerAvailable:true,media},saved:{operator:{id:operatorId},package:f.input.package}})});
+  await h.service.start();
+  const value={roomId,configVersion,config,events:[{type:'deal',to:'box',box:3,shoeDraw:5,faceDown:false,
+    card:{r:'7',s:'♠'},handIndex:0,clip:{action:'deal-centre',fallback:'slide'}}]};
+  const scope={operatorId,...context,configVersion,personaRevision:dealer.personaRevision};
+  const evidence={schemaVersion:1,source:'dealer-playback-ack',eventId:'synthetic-ack',scope,textSha256:'b'.repeat(64),
+    triggerIds:['played.ulf'],issuedAt:now-1000,acknowledgedAt:now-500,expiresAt:now-1000+1800000};
+  assert.equal(recordDealerPlaybackCondition(value,evidence,{scope,triggers:f.project.triggers,now}).accepted,true);
+  const before=structuredClone(value);
+  const result=await h.config.runtime.prepareDealerPlaybackChoice({},value);
+  assert.equal(result?.choices[0].profileId,f.profile.id);assert.equal(result.choices[0].id,f.videoId);
+  assert.deepEqual(result.evidence,evidence);assert.deepEqual(value,before,'coordinator alone consumes after a valid final plan');
+  media=media.filter(row=>row.id!==f.videoId);
+  assert.equal(await h.config.runtime.prepareDealerPlaybackChoice({},value),null);assert.deepEqual(value,before);
+});
+
+test('plan choice requires current availability, company and exact config; missing port leaves standard unchanged',async t=>{
+  const absent=setup(t,{repository:{sharedTransaction:work=>work()}});
+  assert.equal(absent.config.runtime.prepareDealerPlaybackChoice,undefined);
+  assert.equal(absent.config.runtime.withTickTransaction,undefined);
+  const value={roomId:'room-a',configVersion:'config-a',config:{operatorId:'operator-a',packageRevision:3,material:{revision:'material-a'}},
+    presentationPlayback:{pending:{eventId:'preserve-me'}},events:[{type:'deal',to:'box',box:3,shoeDraw:5}]};
+  const before=structuredClone(value),reads=[];let current=null,outer=false;
+  const h=setup(t,{repository:{sharedTransaction:async(work,options)=>{
+    assert.deepEqual(options,{serialize:true});outer=true;try{return await work();}finally{outer=false;}}},
+    planContext:args=>{assert.equal(outer,true);reads.push(args);return current;}});
+  await h.service.start();
+  const read=()=>h.config.runtime.withTickTransaction(()=>h.config.runtime.prepareDealerPlaybackChoice({},value));
+  for(const patch of [null,{}, {availability:{dealerAvailable:false,media:[]}},
+    {availability:{dealerAvailable:true,media:[]},config:{...value.config,configVersion:'wrong-version'}},
+    {availability:{dealerAvailable:true,media:[]},config:{...value.config,configVersion:value.configVersion,operatorId:'wrong-company'}}]) {
+    current=patch;assert.equal(await read(),null);assert.deepEqual(value,before);
+  }
+  assert.equal(reads.length,5);assert.deepEqual(Object.keys(reads[0]).sort(),['configVersion','operatorId','roomId','signal']);
+  assert.equal(reads[0].operatorId,value.config.operatorId);assert.equal(reads[0].configVersion,value.configVersion);
 });
 
 test('health excludes raw details and a failed scheduler closes readiness until recovery', async t => {

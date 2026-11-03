@@ -51,7 +51,7 @@ const byRoom = ([a], [b]) => a < b ? -1 : a > b ? 1 : 0;
 export function createPostgresTableRuntime({
   pool, walletMode, clock = { now: Date.now }, random = secureRandom(), sink,
   intervalMs = 250, onError = error => process.emitWarning(error),
-  lockTimeoutMs, statementTimeoutMs, authorizeCommand, onTickCommitted, onRoomObserved,
+  lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, withTickTransaction, onTickCommitted, onRoomObserved,
   roomBackoffMaxMs = 30000, roomBlockAfter = 3, contentionReportMs = 10000,
 } = {}, {
   createStore = createPostgresTableStore, createCoordinator = createTableCoordinator,
@@ -66,13 +66,14 @@ export function createPostgresTableRuntime({
     || (sink !== undefined && typeof sink !== 'function')
     || (onTickCommitted !== undefined && typeof onTickCommitted !== 'function')
     || (onRoomObserved !== undefined && typeof onRoomObserved !== 'function')) throw new TypeError('Invalid runtime ports');
+  if (withTickTransaction !== undefined && typeof withTickTransaction !== 'function') throw new TypeError('Invalid tick transaction');
   const checkedClock = { now() {
     const at = clock.now();
     if (!Number.isSafeInteger(at) || at < 0) throw new TypeError('Invalid shared table clock');
     return at;
   } };
   const store = createStore({ pool, walletMode, lockTimeoutMs, statementTimeoutMs });
-  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand });
+  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice });
   let state = 'stopped', timer = null, starting = null, stopping = null, inFlight = null, background = null;
   let lastSuccessAt = null, lastErrorAt = null, failed = false;
   // roomId -> { failures, since, lastErrorAt, retryAt }; no error details are kept.
@@ -149,7 +150,8 @@ export function createPostgresTableRuntime({
       if (roomId && (resting(roomFaults, roomId) || failedRooms.has(roomId) || contended.has(roomId))) continue;
       let actors, result;
       try {
-        result = await coordinator.tick(descriptor, { captureActors: value => { actors = value; } });
+        const work = () => coordinator.tick(descriptor, { captureActors: value => { actors = value; } });
+        result = withTickTransaction ? await withTickTransaction(work) : await work();
         ticks.push(result);
       } catch (error) { if (!tickFault(roomId, error)) errors.push(error); continue; }
       if (onTickCommitted && result.outcome === 'applied' && !result.replay) {

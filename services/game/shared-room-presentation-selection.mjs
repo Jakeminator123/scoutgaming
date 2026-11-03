@@ -127,7 +127,8 @@ export async function selectSharedRoomPresentation({capture,body,frozenDealerCon
   }
   // The room material's frozen landings, else the package row's (frozen.filmedProfile), else the code profile.
   const filmed=filmedDealSelection({project,inventory,dealerId:body.dealerId,sourceEvent,published,profile:nativePlanning?.dealerId===body.dealerId?nativePlanning.profile:frozen.filmedProfile,
-    shoeTransitions:nativePlanning?true:body.shoeTransitions===true});
+    shoeTransitions:nativePlanning?true:body.shoeTransitions===true,variants:nativePlanning?.variants??[],
+    filmedChoices: Object.hasOwn(capture,'filmedChoices')?capture.filmedChoices:[],planningInventory:nativePlanning?.inventory});
   if(nativePlanning&&['deal','reveal'].includes(sourceEvent.type)&&!filmed?.video)fail();
   if(filmed){
     const video=filmed.video?{...publicVideo(filmed.video.id),filmedTake:filmed.filmedTake}:null;

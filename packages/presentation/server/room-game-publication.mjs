@@ -99,7 +99,7 @@ function configBody({room,pack,presentation,gameConfig,material}) {
   const selected=validateRoomGameConfig(gameConfig),preset=ROOM_LIMIT_PRESETS[selected.limitPreset];
   const dealerId=resolvePackageRoomDealer(pack,room,presentation);
   material=validateRoomGameMaterial(material,{dealerId,language:selected.language});
-  if(nativeRoomMaterialVersion(material)===2)assertNativeFilmedPlanningReady();
+  if(nativeRoomMaterialVersion(material)===2)assertNativeFilmedPlanningReady({filmedVariants:material.film?.schemaVersion===3});
   const value={configVersion:`room-config-${randomUUID()}`,roomId:room.id,operatorId:room.operatorId,packageRevision:pack.revision,
     presentationLaneId:room.presentationLaneId,presentationHash:hash(presentation),...selected,...ROOM_GAME_TIMERS,
     limits:{min:preset.min,max:preset.max,sideMax:preset.sideMax},chips:[...preset.chips],refill:preset.refill,

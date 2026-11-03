@@ -35,7 +35,7 @@ const anchorsContract=Object.freeze({...speechSlotContract,schemaVersion:21,blac
 const clipPoseContract=Object.freeze({...anchorsContract,schemaVersion:22,clipPoses:'vila-redo-v1'});
 // v23 accepts the administration field roomGameConfigs (J08 room drafts). Older
 // strict readers reject the whole administration document when it is present.
-const contracts=Object.freeze({...baselineContracts,14:categoryContract,15:rouletteContract,16:geometryContract,17:speechContract,
+const earlierContracts=Object.freeze({...baselineContracts,14:categoryContract,15:rouletteContract,16:geometryContract,17:speechContract,
   18:compressionContract,19:tableBetContract,20:speechSlotContract,21:anchorsContract,
   22:clipPoseContract,
   23:Object.freeze({...clipPoseContract,schemaVersion:23,roomGameConfigs:'administration-drafts-v1'}),
@@ -77,15 +77,18 @@ const contracts=Object.freeze({...baselineContracts,14:categoryContract,15:roule
   39:Object.freeze({...clipPoseContract,schemaVersion:39,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1',sceneRetirement:'frozen-room-binding-v1',dealerRetirement:'room-scoped-bindings-v1'}),
   40:Object.freeze({...clipPoseContract,schemaVersion:40,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1',sceneRetirement:'frozen-room-binding-v1',dealerRetirement:'room-scoped-bindings-v1',backgroundExperience:'source-bound-profile-v3'}),
   41:Object.freeze({...clipPoseContract,schemaVersion:41,roomGameConfigs:'administration-drafts-v1',layerPlayback:'table-and-jitter-v1',blackjackAutoScale:'dealer-source-v1',blackjackCardView:'saved-layout-v1',blackjackGameUi:'responsive-controls-v1',idleRotation:'pose-graph-v1',mediaTiming:'byte-bound-timeline-v1',extendedPresentation:'bounded-envelope-v2',recordedEmbeddedAv:'embedded-mp4-av-v2',nativeFilmedPlanning:'frozen-topology-v2',idleRotationOffers:'rest-proposals-v1',laneIllustration:'environment-image-v1',filmedProfiles:'frozen-studio-profile-v1',filmedTakeSources:'registered-take-source-v1',layerAssetDeletion:'project-tombstones-v1',standardAppearance:'published-reference-v1',sceneRetirement:'frozen-room-binding-v1',dealerRetirement:'room-scoped-bindings-v1',backgroundExperience:'source-bound-profile-v3',presentationRetirement:'scoped-absence-v1'})});
+const chatClipContract=Object.freeze({...earlierContracts[41],schemaVersion:42,chatClipConditions:'typed-phrase-facts-v1'});
+const contracts=Object.freeze({...earlierContracts,42:chatClipContract,
+  43:Object.freeze({...chatClipContract,schemaVersion:43,filmedVariantPlanning:'transactional-measured-variants-v1'})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v41. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v43. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -129,6 +132,8 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '39') return 39;
   if (header === '40') return 40;
   if (header === '41') return 41;
+  if (header === '42') return 42;
+  if (header === '43') return 43;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

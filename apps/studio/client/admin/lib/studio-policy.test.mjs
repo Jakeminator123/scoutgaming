@@ -6,8 +6,154 @@ import { kindForEvent } from '../../../../../packages/presentation/contracts/vid
 import { clipSlots } from './connected-studio.mjs';
 import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from './studio-policy.mjs';
 import {selectRegisteredIdleRule} from '../../../../../services/game/presentation-selection.mjs';
+import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from './studio-policy.mjs';
+import {lifecycleProject} from '../../../lib/dealers/dealer-lifecycle.mjs';
 
 const ids=[1,2,3,4,5,6].map(number=>`${String(number).repeat(8)}-${String(number).repeat(4)}-4${String(number).repeat(3)}-8${String(number).repeat(3)}-${String(number).repeat(12)}`);
+
+function phraseFixture(idle=true) {
+  const f=fixture(idle?'idle.ready':'deal.player.left',idle?'':'box0',false);
+  if(idle){
+    f.project=addStudioIdleClip(f.project,f.inventory,f.dealerId,f.slot,ids[0],1000,true);
+    f.project=addStudioIdleClip(f.project,f.inventory,f.dealerId,f.slot,ids[1],1000,false);
+    f.project=applyStudioIdleVariantPolicy(f.project,f.inventory,f.dealerId,f.slot,ids[1],{use:'openclaw',description:'En tyst segergest'});
+    f.target=ids[1];
+  }else{
+    f.project=addVariant(f.project,f.dealerId,f.slot.eventId,'Eget alternativ');
+    const variant=f.project.lines.find(row=>row.dealerId===f.dealerId&&row.eventId===f.slot.eventId).variants.at(-1);
+    Object.assign(variant,{videoGenerationId:ids[1],priority:42,selection:{rules:true,model:false,random:false},triggerIds:['own.box']});
+    f.project.triggers.push({id:'own.box',label:'Plats 1',category:'deterministic',path:'event.box',op:'eq',value:0});
+    f.target=variant.id;
+  }
+  f.read=project=>studioChatClipConditions(project,f.inventory,f.dealerId,f.slot,f.target);
+  f.write=(project,change)=>applyStudioChatClipCondition(project,f.inventory,f.dealerId,f.slot,f.target,change);
+  return f;
+}
+
+test('phrase conditions save, reload, change source and remove without changing clip scope, box, selection or priority',()=>{
+  for(const idle of [true,false]) {
+    const f=phraseFixture(idle),before=structuredClone(f.project);
+    let saved=validateProject(JSON.parse(JSON.stringify(f.write(f.project,{source:'player',value:'Ulf Lundell'}))));
+    const [phrase]=f.read(saved),target=()=>saved.lines.find(row=>row.dealerId===f.dealerId&&row.eventId===f.slot.eventId).variants.find(row=>row.videoGenerationId===ids[1]);
+    assert.deepEqual(phrase,{id:phrase.id,source:'player',value:'Ulf Lundell'});
+    assert.deepEqual(f.project,before);
+    const bound=structuredClone(target());
+    saved=f.write(saved,{triggerId:phrase.id,source:'playedDealer',value:'  ULF LUNDELL  '});
+    assert.deepEqual(f.read(saved),[{...phrase,source:'playedDealer',value:'ULF LUNDELL'}]);
+    assert.equal(saved.triggers.find(row=>row.id===phrase.id).op,'includes');
+    assert.deepEqual({...target(),triggerIds:bound.triggerIds},bound);
+    saved=f.write(saved,{triggerId:phrase.id,remove:true});
+    assert.deepEqual(f.read(saved),[]);
+    assert.deepEqual(target().triggerIds,idle?[]:['own.box']);
+    assert.deepEqual(saved.dealerIdlePolicies,before.dealerIdlePolicies);
+    assert.deepEqual(saved.lines.filter(row=>row.dealerId!==f.dealerId||row.eventId!==f.slot.eventId),before.lines.filter(row=>row.dealerId!==f.dealerId||row.eventId!==f.slot.eventId));
+    assert.equal(saved.triggers.some(row=>row.id===phrase.id),false,'unused editor-owned condition is removed');
+  }
+});
+
+test('editing a shared phrase copies it for this binding and preserves the other dealer and media policy',()=>{
+  const f=phraseFixture(false);
+  let project=f.write(f.project,{source:'player',value:'Ulf Lundell'}),[phrase]=f.read(project);
+  project=addVariant(addDealer(project,'paow','Paow'),'paow','idle.ready','Annan dealer');
+  project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='idle.ready').variants.at(-1).triggerIds=[phrase.id];
+  project.mediaPolicy=[{familyId:'paow/transition.shoe/to-shoe',variants:[{videoId:ids[2],priority:13,selection:{rules:true,model:false,random:false},triggerIds:[phrase.id]}]}];
+  const before=structuredClone(project),next=f.write(project,{triggerId:phrase.id,source:'playedDealer',value:'Hej'});
+  assert.notEqual(f.read(next)[0].id,phrase.id);
+  assert.equal(next.triggers.find(row=>row.id===phrase.id).value,'Ulf Lundell');
+  assert.deepEqual(next.lines.filter(row=>row.dealerId==='paow'),before.lines.filter(row=>row.dealerId==='paow'));
+  assert.deepEqual(next.mediaPolicy,before.mediaPolicy);
+  assert.deepEqual(project,before);
+  assert.equal(f.read(f.write(next,{triggerId:f.read(next)[0].id,remove:true})).length,0);
+});
+
+for(const archivedBinding of ['line','mediaPolicy'])for(const operation of ['edit','remove']){
+  test(`${operation} a phrase preserves archived ${archivedBinding} and its restored meaning`,()=>{
+    const f=phraseFixture(false);
+    let project=f.write(f.project,{source:'player',value:'Ulf Lundell'});
+    const [phrase]=f.read(project),savedTrigger=structuredClone(project.triggers.find(row=>row.id===phrase.id));
+    project=addDealer(project,'paow','Paow');
+    if(archivedBinding==='line'){
+      project=addVariant(project,'paow','transition.shoe','Arkiverat alternativ');
+      Object.assign(project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='transition.shoe').variants.at(-1),
+        {videoGenerationId:ids[2],triggerIds:[phrase.id]});
+    }else project.mediaPolicy=[{familyId:'paow/transition.shoe/to-shoe',variants:[{
+      videoId:ids[2],priority:13,selection:{rules:true,model:false,random:false},triggerIds:[phrase.id]}]}];
+    const records=[{...f.inventory.videos[2],classification:{...f.inventory.videos[2].classification,
+      dealerId:'paow',eventId:'transition.shoe',kind:'transition',situation:'to-shoe'}}];
+    const archived=lifecycleProject(project,{dealerId:'paow',archived:true,records,now:'2026-11-03T19:00:00.000Z'});
+    const before=structuredClone(archived),next=f.write(archived,operation==='edit'
+      ?{triggerId:phrase.id,source:'playedDealer',value:'Hej'}:{triggerId:phrase.id,remove:true});
+    assert.deepEqual(archived,before);
+    assert.deepEqual(next.dealerTrash,before.dealerTrash);
+    assert.deepEqual(next.triggers.find(row=>row.id===phrase.id),savedTrigger);
+    if(operation==='edit'){
+      assert.notEqual(f.read(next)[0].id,phrase.id);
+      assert.equal(f.read(next)[0].value,'Hej');
+    }else assert.deepEqual(f.read(next),[]);
+    const restored=lifecycleProject(next,{dealerId:'paow',archived:false,
+      records:records.map(row=>({...row,classification:{...row.classification,archived:true}}))});
+    assert.deepEqual(restored.lines.filter(row=>row.dealerId==='paow'),project.lines.filter(row=>row.dealerId==='paow'));
+    assert.deepEqual(restored.mediaPolicy??[],project.mediaPolicy??[]);
+    assert.deepEqual(restored.triggers.find(row=>row.id===phrase.id),savedTrigger);
+    assert.deepEqual(f.read(restored),f.read(next));
+  });
+}
+
+test('phrases enforce 1–100 NFC characters, exact sources, single lines and owned existing trigger IDs',()=>{
+  const f=phraseFixture();
+  for(const value of ['x','x'.repeat(100),'e\u0301'.repeat(100)]) {
+    const saved=f.write(f.project,{source:'player',value});assert.equal(f.read(saved)[0].value,value.normalize('NFC'));
+  }
+  for(const value of ['', '  ', 'x'.repeat(101), 'Ulf\nLundell', 'Ulf\tLundell','a\u0000b',null,4])
+    assert.throws(()=>f.write(f.project,{source:'player',value}),/1–100/);
+  for(const source of ['history','context.chat.playerPhrases','memory',undefined])assert.throws(()=>f.write(f.project,{source,value:'Hej'}));
+  assert.throws(()=>f.write(f.project,{source:'player',value:'Hej',op:'eq'}),/Okända/);
+  assert.throws(()=>f.write(f.project,{triggerId:f.project.triggers[0].id,source:'player',value:'Hej'}),/hör inte/);
+  assert.throws(()=>f.write(f.project,{triggerId:'missing',remove:true}),/hör inte/);
+  assert.throws(()=>applyStudioChatClipCondition(f.project,f.inventory,'vera',f.slot,f.target,{source:'player',value:'Hej'}),/Kortplats/);
+  assert.throws(()=>applyStudioChatClipCondition(f.project,f.inventory,f.dealerId,f.slot,ids[0],{source:'player',value:'Hej'}),/basloopen/);
+  for(const change of [video=>video.available=false,video=>video.classification.archived=true,video=>video.classification.dealerId='vera']) {
+    const inventory=structuredClone(f.inventory);change(inventory.videos[1]);
+    assert.throws(()=>applyStudioChatClipCondition(f.project,inventory,f.dealerId,f.slot,f.target,{source:'player',value:'Hej'}),/beteendeklipp/);
+  }
+});
+
+test('old OpenClaw choices remain unchanged without phrases; phrases appear in usage and survive a new game preset',()=>{
+  const f=phraseFixture(),before=structuredClone(f.project);
+  assert.deepEqual(f.read(f.project),[]);
+  let next=f.write(f.project,{source:'player',value:'Ulf Lundell'});
+  assert.deepEqual(next.dealerIdlePolicies,before.dealerIdlePolicies);
+  assert.match(studioClipUsage(next,f.inventory,f.dealerId,f.slot,ids[1]).rules.join(' '),/Spelaren säger · innehåller frasen ”Ulf Lundell”/);
+  const phrase=f.read(next)[0];
+  next=applyStudioIdleEventRule(next,f.inventory,f.dealerId,f.slot,ids[1],'win');
+  assert.deepEqual(f.read(next),[phrase]);assert.equal(studioIdleEventRule(next,f.dealerId,ids[1]),'win');
+  const priority=next.lines.find(row=>row.dealerId===f.dealerId&&row.eventId===f.slot.eventId).variants.at(-1).priority;
+  next=f.write(next,{triggerId:phrase.id,source:'playedDealer',value:'Seger'});
+  assert.equal(studioIdleEventRule(next,f.dealerId,ids[1]),'win');
+  assert.equal(next.lines.find(row=>row.dealerId===f.dealerId&&row.eventId===f.slot.eventId).variants.at(-1).priority,priority);
+});
+
+test('older media families expose saved phrase rules but cannot author new ones through this adapter',()=>{
+  const f=fixture('deal.player.left','box0');
+  f.project.triggers.push({id:'saved.phrase',label:'Sparad fras',category:'social',path:CHAT_CLIP_SOURCES[1].path,op:'includes',value:'Ulf Lundell'});
+  f.project.mediaPolicy=[{familyId:f.family.id,variants:[{videoId:ids[1],priority:42,selection:{rules:false,model:true,random:false},triggerIds:['saved.phrase']}]}];
+  assert.deepEqual(studioChatClipConditions(f.project,f.inventory,f.dealerId,f.slot,ids[1]),[{id:'saved.phrase',source:'playedDealer',value:'Ulf Lundell'}]);
+  assert.match(studioClipUsage(f.project,f.inventory,f.dealerId,f.slot,ids[1]).rules.join(' '),/Dealern har faktiskt sagt.*Ulf Lundell/);
+  assert.throws(()=>applyStudioChatClipCondition(f.project,f.inventory,f.dealerId,f.slot,ids[1],{source:'player',value:'Hej'}),/Äldre mediefamilj/);
+});
+
+test('saved phrases do not conceal manual-only selection or allow ambiguous idle aliases',()=>{
+  const f=phraseFixture(false),saved=f.write(f.project,{source:'playedDealer',value:'Ulf Lundell'});
+  const manual=applyStudioVariantPolicy(saved,f.inventory,f.dealerId,f.slot,f.target,{selection:{rules:false,model:false,random:false}});
+  const rules=studioClipUsage(manual,f.inventory,f.dealerId,f.slot,ids[1],f.target).rules.join(' ');
+  assert.match(rules,/Dealern har faktiskt sagt/);assert.match(rules,/Endast manuellt prov/);
+  const idle=phraseFixture();
+  let aliases=idle.write(idle.project,{source:'player',value:'Hej'});
+  aliases=addVariant(aliases,idle.dealerId,idle.slot.eventId,'Samma klipp');
+  aliases.lines.find(row=>row.dealerId===idle.dealerId&&row.eventId===idle.slot.eventId).variants.at(-1).videoGenerationId=ids[1];
+  assert.throws(()=>idle.write(aliases,{source:'player',value:'Annan fras'}),/flera bindningar/);
+  assert.match(studioClipUsage(aliases,idle.inventory,idle.dealerId,idle.slot,ids[1]).rules.join(' '),/inte tillgängligt/);
+});
 
 // The real Admin kit (components/ui), compiled like the panel.
 async function adminKit(require) {
@@ -22,10 +168,10 @@ async function adminKit(require) {
   return name=>load(name.slice(name.lastIndexOf('/')+1));
 }
 // Renders the real panel with inert hooks. Edits are recorded, local state is not.
-async function policyPanel() {
+async function policyPanel(hookState) {
   const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
   const require=createRequire(import.meta.url),React=require('react'),policy=await import('./studio-policy.mjs'),kit=await adminKit(require);
-  const module={exports:{}},hooks={...React,useState:value=>[value,()=>{}],useRef:value=>({current:value}),useEffect(){}};
+  const module={exports:{}},hooks={...React,useState:value=>hookState?.active?hookState.useState(value):[value,()=>{}],useRef:value=>({current:value}),useEffect(){}};
   runInNewContext(require('esbuild').transformSync(readFileSync(new URL('../components/studio/studio-policy-panel.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
     {module,exports:module.exports,require:name=>name==='react'?hooks:name.startsWith('../ui/')?kit(name):name==='../../lib/studio-policy.mjs'?policy:name.includes('idle-video-duration')?{readIdleVideoDuration(){assert.fail('Original duration is verified without a new media request');}}:name.includes('video-intake')?require('../../../../../packages/presentation/contracts/video-intake.mjs'):require(name)});
   return module.exports.StudioPolicyPanel;
@@ -38,6 +184,38 @@ const rendered=node=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.f
 const text=node=>node==null?'':Array.isArray(node)?node.map(text).join(''):typeof node==='object'?text(node.props?.children):String(node);
 const button=(tree,label)=>nodes(tree).find(row=>row.type==='button'&&text(row)===label);
 const clipBox=(tree,id)=>nodes(nodes(tree).find(row=>row.type==='label'&&text(row).startsWith(id+' ·'))).find(row=>row.type==='input');
+
+test('the existing Körregel controls add, reload, edit and remove a phrase; blocked and family editors cannot write',async()=>{
+  let values=[],cursor=0;
+  const hookState={active:false,useState(initial){const i=cursor++;if(!(i in values))values[i]=initial;return [values[i],value=>{values[i]=value;}];}};
+  const Panel=await policyPanel(hookState),f=phraseFixture(),changes=[];
+  const root=(project,blocked=false)=>Panel({...f,project,blocked,onEdit:next=>changes.push(next)});
+  const phrases=tree=>rendered(tree).find(row=>row.type?.name==='ChatClipConditions');
+  const editor=(project,existing,blocked=false)=>{
+    const section=phrases(root(project,blocked)),tree=section.type(section.props);
+    assert.match(text(tree),/uppspelningen kvitterats/);
+    const part=nodes(tree).find(row=>row.type?.name==='ChatClipConditionEditor'&&Boolean(row.props.condition)===existing);
+    values=[];
+    return ()=>{cursor=0;hookState.active=true;try{return part.type(part.props);}finally{hookState.active=false;}};
+  };
+  let render=editor(f.project,false),tree=render();
+  assert.deepEqual(nodes(tree).filter(row=>row.type==='option').map(row=>text(row)),['Spelaren säger','Dealern har faktiskt sagt']);
+  const field=nodes(tree).find(row=>row.type==='input');assert.equal(field.props.maxLength,100);
+  field.props.onChange({target:{value:'Ulf Lundell'}});
+  button(render(),'Lägg till frasvillkor').props.onClick();
+  let saved=validateProject(JSON.parse(JSON.stringify(changes.at(-1))));assert.equal(f.read(saved)[0].value,'Ulf Lundell');
+  render=editor(saved,true);tree=render();assert.equal(nodes(tree).find(row=>row.type==='input').props.value,'Ulf Lundell');
+  nodes(tree).find(row=>row.type==='select').props.onChange({target:{value:'playedDealer'}});
+  nodes(tree).find(row=>row.type==='input').props.onChange({target:{value:'Seger'}});
+  button(render(),'Ändra frasvillkor').props.onClick();saved=validateProject(JSON.parse(JSON.stringify(changes.at(-1))));
+  assert.deepEqual(f.read(saved).map(({source,value})=>({source,value})),[{source:'playedDealer',value:'Seger'}]);
+  render=editor(saved,true,true);const count=changes.length;
+  button(render(),'Ta bort frasvillkor').props.onClick();assert.equal(changes.length,count);
+  render=editor(saved,true);button(render(),'Ta bort frasvillkor').props.onClick();assert.deepEqual(f.read(changes.at(-1)),[]);
+  const family=fixture(),familyTree=Panel({...family,blocked:false,onEdit:()=>assert.fail('read-only family wrote')});
+  const familySection=phrases(familyTree),readOnly=familySection.type(familySection.props);
+  assert.match(text(readOnly),/Äldre mediefamilj/);assert.equal(nodes(readOnly).some(row=>row.type?.name==='ChatClipConditionEditor'),false);
+});
 // Native /videos has registered clips without a derived idle family.
 function idleBank(dealerId,clips) {
   const project=addDealer(createSeedProject(),dealerId,dealerId.toUpperCase());
@@ -216,7 +394,7 @@ test('usage exposes exact automatic timing, manual status and OpenClaw with its 
   assert.equal(usage.configured,true);assert.match(usage.rules.join(' '),/var 27 s, variation ±4 s/);assert.match(usage.rules.join(' '),/paus 18 s; högst 2/);
   assert.deepEqual(project,before);
   policy.variants[0].use='openclaw';policy.variants[0].automatic=null;
-  assert.match(studioClipUsage(project,f.inventory,f.dealerId,f.slot,ids[1]).rules[0],/OpenClaw kan föreslå klippet vid tur eller resultat när/);
+  assert.match(studioClipUsage(project,f.inventory,f.dealerId,f.slot,ids[1]).rules[0],/OpenClaw kan föreslå klippet vid chatt, tur eller resultat när/);
   policy.variants[0].description='ler mot spelaren';
   assert.deepEqual(studioClipUsage(project,f.inventory,f.dealerId,f.slot,ids[1]).rules.slice(1),['Beskrivning för OpenClaw: ler mot spelaren']);
   assert.equal(studioClipUsage(project,f.inventory,f.dealerId,f.slot,ids[2]).configured,false);

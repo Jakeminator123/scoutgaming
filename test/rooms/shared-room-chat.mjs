@@ -39,12 +39,13 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, others = {}, contextOverride = () => ({}) } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
   // the player's FOR UPDATE row and the audit advisory lock), counted in contexts.
   const service = {
+    ...(acknowledgeDealerPlayback ? {acknowledgeDealerPlayback} : {}),
     async chatMember(request, { roomId }) {
       members.push(roomId);
       // others: cookie -> binding of another member at the table (PR 4 listeners).
@@ -216,6 +217,21 @@ test('acceptsSpeechStream: the moving runtime gets the room context and binding 
   assert.equal(input.text, 'Du har sexton, jag skulle stanna.'); assert.equal(input.requestId, 'chat-1'); assert.equal(Object.hasOwn(input, 'presentationVersion'), false);
   assert.deepEqual(ports.calls.cancelled, [binding.sessionId], 'a new question cancels the earlier answer of this owner');
   assert.equal(h.emitted.at(-1).text, 'Du har sexton, jag skulle stanna.');
+});
+
+test('playback callback retains authenticated room authority after the chat response without trusting receipt scope',async t=>{
+  const persona=createDealerPersonaContext({id:'paow',label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['room']);
+  const ports=speechPorts(),calls=[];
+  const f=await fixture(t,{speech:ports.speech,contextOverride:()=>({persona}),acknowledgeDealerPlayback:async value=>{calls.push(value);return{accepted:false,reason:'stale'};}});
+  await frames(await f.post(ask({acceptsSpeechStream:true})));
+  const options=ports.calls.forContext[0].options;
+  assert.deepEqual(options.playbackScope,{operatorId:binding.operatorId,configVersion:'config-a',personaRevision:persona.revision});
+  const evidence={scope:{operatorId:'forged',roomId:'other'}};
+  assert.deepEqual(await options.onPlayed(evidence),{accepted:false,reason:'stale'});
+  assert.equal(calls[0].request.headers.get('cookie'),cookie);assert.equal(calls[0].request.signal,undefined);
+  assert.equal(calls[0].playerId,binding.actorId);assert.equal(calls[0].roomId,binding.roomId);
+  assert.deepEqual(calls[0].presentationContext,roomContext);assert.deepEqual(calls[0].expected,{configVersion:'config-a'});
+  assert.equal(calls[0].evidence,evidence,'the room transaction must check evidence against the separately bound authority');
 });
 
 test('speech never fails the text: busy, no profile and no lane answer text-only with a reason', async t => {

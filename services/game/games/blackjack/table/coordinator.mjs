@@ -10,6 +10,7 @@ import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-sh
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
 import { presentationEvents } from '../../../partner-presentation.mjs';
 import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { recordDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../../room-playback-condition.mjs';
 
 export const TABLE_CONTRACT = 'blackjack-table/1';
 export const PRESENTATION_CONTRACT = 'blackjack-presentation/1';
@@ -50,9 +51,11 @@ const insuranceReservation = (r, p) => `${r.roomId}:${r.roundId}:${p}:insurance`
 // Ticks whose wallet refusal (reservation or consume) is recorded as `blocked` (O01 2.5).
 const BLOCKABLE = new Set(['window.close', 'insurance.timeout']);
 
-export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand }) {
+export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice }) {
   if (!store?.runLocked || typeof clock?.now !== 'function' || !random) throw new TypeError('store, clock and random are required');
   if (authorizeCommand !== undefined && typeof authorizeCommand !== 'function') throw new TypeError('Command authority must be a function');
+  if (authorizeDealerPlayback !== undefined && typeof authorizeDealerPlayback !== 'function') throw new TypeError('Playback authority must be a function');
+  if (prepareDealerPlaybackChoice !== undefined && typeof prepareDealerPlaybackChoice !== 'function') throw new TypeError('Playback choice must be a function');
   const now = () => clock.now();
 
   // ---- shared helpers -------------------------------------------------------------------
@@ -154,7 +157,21 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   async function present(tx, r, cfg, { out, engineSeq, draws, before }, action = null) {
     const presentation = publicPresentation('plan', r, { op: out.events.at(-1).type.slice('engine.'.length), action, before });
     const steps = assertNativePresentation(cfg, presentation, draws);
-    const durationMs = steps ? nativeRoomSequenceDurationMs(cfg.material, steps) : null;
+    let durationMs = steps ? nativeRoomSequenceDurationMs(cfg.material, steps) : null;
+    if (cfg.material?.film?.schemaVersion === 3 && steps?.some(event => event.type === 'deal' && event.to === 'box')
+      && r.presentationPlayback?.pending && prepareDealerPlaybackChoice) {
+      const proposal = await prepareDealerPlaybackChoice(tx, { roomId: r.roomId, configVersion: r.configVersion,
+        config: structuredClone(cfg), presentationPlayback: structuredClone(r.presentationPlayback), events: structuredClone(steps) });
+      if (proposal?.choices?.length === 1) {
+        let chosenDuration = null;
+        try { chosenDuration = nativeRoomSequenceDurationMs(cfg.material, steps, proposal.choices); } catch { /* optional invalid variant */ }
+        if (Number.isSafeInteger(chosenDuration) && chosenDuration >= 0
+          && consumeDealerPlaybackCondition(r, proposal.evidence, { now: now() })) {
+          presentation.filmedChoices = structuredClone(proposal.choices);
+          durationMs = chosenDuration;
+        }
+      }
+    }
     const startAt = now(), endAt = startAt + (durationMs ?? cfg.leadMs + draws * cfg.cardMs);
     const plan = { id: random.uuid(), startAt, endAt, turnAt: endAt };
     r.plan = plan;
@@ -392,6 +409,30 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     // `seen` is a separate presence write after COMMIT; a replay writes nothing (O01 2.2).
     if (!outcome.replay) await store.presence.touch(input.roomId, actorId, now());
     return { result: outcome.result, replay: outcome.replay, snapshot: await snapshot(input.roomId, actorId, { client: ctx.clientSnapshot === true }) };
+  }
+
+  // Internal server callback, never a player command. Store the acknowledged
+  // condition without creating a room, advancing a game or publishing a plan.
+  async function acknowledgeDealerPlayback(ctx, evidence) {
+    const { actorId, roomId } = ctx ?? {};
+    if (typeof actorId !== 'string' || !actorId || actorId === 'system') fail('ACTOR_REQUIRED', 'An authenticated player is required');
+    if (typeof roomId !== 'string' || !ROOM_ID.test(roomId)) fail('INVALID_ROOM', 'Invalid table link');
+    if (!authorizeDealerPlayback) fail('AUTHORITY_REJECTED', 'Playback authority is required');
+    return withLocks(async () => {
+      const room = await store.read.room(roomId);
+      return { global: false, rooms: [roomId], players: sorted([actorId, ...(room?.owners ?? [])]) };
+    }, async (tx, plan) => {
+      const room = await tx.rooms.read(roomId);
+      const authority = await authorizeDealerPlayback(tx, Object.freeze({
+        actorId, roomId, authority: ctx.authority, configVersion: room?.configVersion ?? null,
+        lockedPlayers: Object.freeze([...plan.players]),
+      }));
+      if (!authority) return { accepted: false, reason: 'stale' };
+      if (!room) return { accepted: false, reason: 'unavailable' };
+      const result = recordDealerPlaybackCondition(room, evidence, { ...authority, now: now() });
+      if (result.accepted) await tx.rooms.write(roomId, room);
+      return result;
+    });
   }
 
   async function apply(tx, plan, { actorId, name }, input) {
@@ -834,6 +875,6 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     return { delivered, superseded, failed };
   }
 
-  return { command, tick, dueTicks, snapshot, deliverOutbox,
+  return { command, acknowledgeDealerPlayback, tick, dueTicks, snapshot, deliverOutbox,
     seen: (roomId, actorId) => store.presence.touch(roomId, actorId, now()) };
 }

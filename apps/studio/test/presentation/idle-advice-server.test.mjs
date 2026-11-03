@@ -9,6 +9,7 @@ import { cloudPresentationFixture } from '../fixtures/cloud-presentation.mjs';
 import { createIdleAdviceServer, idleAdviceResponse, IDLE_ADVICE_LIMITS } from '../../lib/idle-advice-server.mjs';
 import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaReceipt} from '../../../../packages/director/engine.mjs';
+import {CHAT_CLIP_PATHS} from '../../../../packages/presentation/contracts/chat-clip-conditions.mjs';
 
 test('idle persona is frozen project data; incompatible Director falls back and scopes cannot share cached advice',async()=>{
   const value=body();value.project.dealers.find(d=>d.id==='linnea').personaProfile={...dealerPersonaProfileView({id:'linnea'}).profile,presentationStyle:'Föredra lugna nickningar.'};
@@ -117,7 +118,7 @@ function fixture({ configured = direct(), registry = inventory(), registryLoader
   const fetcher = fetchImpl ?? (async (url, options) => {
     const payload = JSON.parse(options.body);
     calls.push({ url: String(url), options, payload });
-    const opportunity = payload.messages ? JSON.parse(payload.messages[1].content) : null;
+    const opportunity = payload.messages ? JSON.parse(payload.messages.find(message=>message.role==='user').content) : null;
     const input = opportunity ?? { requestId: payload.input.requestId, catalogRevision: payload.catalog.revision };
     const advice = answer ? answer(input, payload) : { requestId: input.requestId, catalogRevision: input.catalogRevision, variantId: choice() };
     return opportunity ? Response.json({ choices: [{ message: { content: JSON.stringify(advice) } }] })
@@ -126,6 +127,42 @@ function fixture({ configured = direct(), registry = inventory(), registryLoader
   return { calls, setNow(value) { at = value; }, advise: createIdleAdviceServer({ settings: configured, videoRegistry: registryLoader ? undefined : registry, registryLoader, fetchImpl: fetcher, now: () => at }) };
 }
 const errorCode = expected => error => error.message === expected;
+
+function phraseBody(path=CHAT_CLIP_PATHS.player) {
+  const value=body();value.sourceRef.kind='room-chat';
+  value.project.triggers.push({id:'phrase-match',label:'Fras',category:'social',path,op:'includes',value:'Ulf Lundell'});
+  const line=value.project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready');
+  line.variants.push({...structuredClone(line.variants[0]),id:'linnea.idle.ready.phrase',label:'Reaktion',priority:10,
+    videoGenerationId:variant,triggerIds:['phrase-match']});
+  policy(value.project).variants.find(row=>row.videoId===variant).description='Knuten näve när spelaren nämner Ulf Lundell.';
+  value.observedChat.messages=[{role:'user',text:'ULF LUNDELL!',at:iso(EPOCH)}];return value;
+}
+test('room chat evaluates configured phrase through existing catalog eligibility before consulting a model',async()=>{
+  const value=phraseBody(),f=fixture();const result=await f.advise(value,{committedChat:true});
+  assert.equal(result.videoId,variant,JSON.stringify({provider:result.provider,calls:f.calls.length}));assert.equal(f.calls.length,1);
+  const opportunity=JSON.parse(f.calls[0].payload.messages.find(message=>message.role==='user').content);
+  assert.deepEqual(opportunity.context.chat.playerPhrases,['Ulf Lundell']);
+  assert.equal(opportunity.context.chat.playedDealerPhrases,undefined);
+  for(const text of ['Vanlig fråga','Ulf Lundellian']){
+    const other=phraseBody(),g=fixture();other.observedChat.messages[0].text=text;
+    assert.equal((await g.advise(other,{committedChat:true})).videoId,null);assert.equal(g.calls.length,0);
+  }
+});
+test('history, generated reply and untrusted renderer observation cannot satisfy played or current player conditions',async()=>{
+  for(const mode of ['played','latest','renderer']){
+    const value=phraseBody(mode==='played'?CHAT_CLIP_PATHS.playedDealer:CHAT_CLIP_PATHS.player),f=fixture();
+    if(mode==='latest')value.observedChat.messages=[{role:'user',text:'Ulf Lundell',at:iso(EPOCH-1000)},
+      {role:'user',text:'Vanlig fråga',at:iso(EPOCH)},{role:'assistant',text:'ULF LUNDELL',at:iso(EPOCH)}];
+    if(mode==='renderer')value.sourceRef.kind='renderer-idle';
+    const result=await f.advise(value,{committedChat:mode!=='renderer'});
+    assert.equal(result.videoId,null,mode);assert.equal(f.calls.length,0,mode);
+  }
+});
+test('a second binding cannot strip the condition from the same reaction video',async()=>{
+  const value=phraseBody(),line=value.project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready'),f=fixture();
+  line.variants.push({...line.variants.at(-1),id:'linnea.idle.ready.alias',triggerIds:[]});
+  assert.equal((await f.advise(value,{committedChat:true})).videoId,null);assert.equal(f.calls.length,0);
+});
 test('per-request owned transports remain separate while the idle service retains its shared concurrency guard', async()=>{
   const f=fixture({configured:remote(),fetchImpl:noFetch}),calls=[],pending=[];
   const fetchFor=owner=>async (_url,options)=>{

@@ -1120,7 +1120,7 @@
             },
             {
               "path": "services/game/games/blackjack/table/postgres-runtime.mjs",
-              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand });"
+              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice });"
             }
           ]
         },

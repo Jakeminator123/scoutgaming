@@ -69,6 +69,26 @@ råd via HTTP tills klienten laddas om med den nya transporten. Äldre klienter 
 sin ursprungliga adress och får inga nya reaktionsramar. Gateway-paketets
 versionsnummer ändrar inte dealerns medieversion eller rummets publicerade paket.
 
+Frasvillkor återanvänder katalogens `triggers`, `triggerIds`, prioritet och
+`includes`; de lägger inte till ett generellt minnessystem. Capability 42 skiljer
+`context.chat.playerPhrases` (det aktuella godkända spelarmeddelandet) från
+`context.chat.playedDealerPhrases` (dealerns avslutade, klientkvitterade tal).
+Personaprofilen behåller version 1 och styr ton och preferenser. Äldre läsare ska
+vara uppdaterade och writer-/publiceringskontrollen kräva 42 innan fälten sparas.
+
+Spelarfraser matchas endast mot den aktuella dealerns frysta klippvillkor.
+Historik och genererad svarstext skapar ingen spelad dealerfras. Runtimekvittot
+har stabilt uttalande-ID, exakt texthash, bolag/rum/dealer, paket, konfiguration
+och personarevision. Flera lyssnare ger samma händelse; giltigheten räknas från
+uttalandets utfärdande och är högst 30 minuter. Rumstjänsten återkontrollerar
+behörighet och aktuell bindning i sin transaktion. Det är ett klientkvitto för
+avslutad uppspelning, inget bevis på att en människa hörde högtalaren.
+
+En givvariant kräver därutöver det separata frysta variantkontraktet. Den får
+bindas och förbrukas först i serverns verkliga givplan; HTTP-klippval och
+återanslutning får inte förbruka villkoret. Saknat eller inkompatibelt alternativ
+ger standardklippet. Versionsnamn eller filnamn skapar aldrig kompatibilitet.
+
 [packages/director](../../../packages/director/) äger beslutsmotor, tal- och
 provkontrakt, operatörschatt och rena inställningar; Studio och
 spelmotorn importerar biblioteket direkt. Tjänstens `src/` äger HTTP,

@@ -79,6 +79,24 @@ function fixture({realAuth=false}={}) {
     assertReleased(){assert.equal(active,false);assert.equal(clientCount,releases);}};
 }
 
+test('internal plan reader uses the existing scoped client without a player binding and refuses wrong authority',async()=>{
+  const h=fixture(),version=h.state.configs['room-a'].configVersion;
+  const args={roomId:'room-a',operatorId:'north',configVersion:version};
+  await assert.rejects(h.access.readPlanPresentationContextLocked(args),{code:'studio_invalid_transaction'});
+  h.state.session=null;h.authFail(Error('plan reader must not invent a player session'));
+  const read=value=>h.repository.sharedTransaction(()=>h.access.readPlanPresentationContextLocked({...args,...value}),{serialize:true});
+  const current=await read();assert.equal(current.config.configVersion,version);assert.equal(current.saved.operator.id,'north');
+  assert.ok(Array.isArray(current.availability.media));assert.equal(h.trace.filter(row=>row==='connect').length,1);
+  h.assertReleased();
+  for(const patch of [{operatorId:'other-company'},{roomId:'unpublished-room'},
+    {configVersion:'room-config-11111111-1111-4111-8111-111111111111'},{configVersion:null}]) {
+    await assert.rejects(read(patch),denied);h.assertReleased();
+  }
+  h.state.media=[];
+  const removed=await read();assert.equal(removed.availability.dealerAvailable,false);assert.deepEqual(removed.availability.media,[]);
+  h.state.operator.status='suspended';await assert.rejects(read(),denied);h.assertReleased();
+});
+
 function nativeFixture({choices=false,branding={}}={}) {
   const h=fixture(),native=choices?nativeRoomMaterialChoicesFixture():nativeRoomMaterialFixture();
   h.state.project=clone(native.project);h.state.media=clone(native.records);

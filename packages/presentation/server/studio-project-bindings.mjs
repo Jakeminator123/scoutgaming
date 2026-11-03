@@ -7,6 +7,7 @@ import {validateVideoMetadata} from '../contracts/video-intake.mjs';
 import {validateFrozenRouletteIdle} from '../contracts/roulette-idle-contract.mjs';
 import {validateFrozenRouletteStart} from '../contracts/roulette-start-contract.mjs';
 import { speechSlotSituation, speechSlotVideoFits } from '../contracts/speech-slot-bindings.mjs';
+import { assertStudioFilmedVariantMedia } from '../contracts/filmed-profiles/studio-profile.mjs';
 
 const fail = (code, statusCode = 422) => {throw new StudioStorageError(code,statusCode);};
 function checkedVideo(videos,id,dealerId,eventId) {
@@ -55,6 +56,7 @@ export function createStudioProjectBindings({videoRegistry} = {}) {
     // dealer, event or unavailable upload in their saved legacy lines.
     for (const line of project.lines) for (const variant of line.variants) if (variant.videoGenerationId !== null) {
       const video = checkedVideo(videos,variant.videoGenerationId,line.dealerId,line.eventId);
+      try { assertStudioFilmedVariantMedia(variant,line,video); } catch { fail('studio_media_binding_invalid'); }
       const reserved = speechSlotSituation(line, variant);
       const situation = reserved ?? (variant.id === line.baselineVariantId && ['speak.goodluck', 'speak.insurance', 'speak.double'].includes(line.eventId) ? line.eventId.slice(6) : null);
       if (situation && !speechSlotVideoFits(video, { dealerId: line.dealerId, eventId: line.eventId, situation, requireRecordedSpeech: reserved !== null })) fail('studio_media_binding_invalid');

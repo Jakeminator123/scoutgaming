@@ -161,7 +161,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v41). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v43). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -196,6 +196,18 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 39 | `dealerRetirement: 'room-scoped-bindings-v1'` |
 | 40 | `backgroundExperience: 'source-bound-profile-v3'` (versionerade bakgrundshändelser, uppmätta klipp och rollen `background-audio`) |
 | 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
+| 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
+| 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
+
+Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
+kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
+fryst paket. En dealerfras blir ett minnesfaktum först efter autentiserad
+bekräftelse på färdig uppspelning. En givvariant med egen `filmedProfile` kräver
+v43. Publiceringsskrivaren kontrollerar samma förmåga under transaktionen;
+ett äldre verifierat sammanhang ger inte rätt att skriva det nya filmformatet.
+Variantens väntande minne förbrukas först när serverns givplan committas.
+V3 på dealer eller material är en mediestandard, skild från dessa
+förhandlade versionsnummer för spelserverns läsförmågor.
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
@@ -309,6 +321,12 @@ Flödet (`apps/studio/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /studio/a
 En senare vanlig paketpublicering tar med bundna rum: är rummets effektiva presentation oförändrad behålls versionen, annars skrivs en ny version med samma språk och insatsnivå och omräknat material. En paketpayload kan inte själv ändra `roomGameConfigVersions`. Spelmotorn läser alltid spelinställningarna via den frysta versionen.
 
 **Filmat material.** Nytt material använder `native-film-v2-<sha256>` och kräver runtimekapabilitet **v31** innan spelinställningar skrivs. Producenten (`packages/presentation/server/native-room-game-material.mjs`) utgår från den frysta presentationen, vald dealer, registrerad filmprofil, exakta UUID, hashar och storlekar, talidentiteter och mätkvitton; den läser inget gammalt dealerregister. Den härleder nödvändiga tagningar genom samma sekvensplanerare som servervalet: alla sju platser, öppning, split, vändning, dealerns dragkedjor och de sparade skoövergångarna med uppmätta längder (`film: {schemaVersion: 1, profileId, transitions: {toShoe, fromShoe}}`). Blandade språkbanker och ofullständigt material nekas. Historiskt `native-film-v1` behåller sitt fullbankskontrakt. Den kompletta händelselistan planeras före commit, och en saknad nåbar tagning rullar tillbaka spel, saldo, ledger, kvitto och outbox.
+
+**Villkorad givvariant.** En icke-standardvariant för `deal.player.*` kan bära `variant.filmedProfile`: en egen `measured`-profil med exakt en tagning kopplad till variantens `videoGenerationId`. Sparning och frysning kontrollerar dealer, klipp-ID, hash, situation och poser. Den inhemska materialproducenten kontrollerar dessutom mätkvittots fps/bildrutor, ljudets överlämning och samma plan, kortstorlek och landningspositioner som basprofilen. Den skriver `film.schemaVersion: 3`, som behåller basprofilen och lägger till högst 16 unika `variants: [{id, profile}]` per dealer. Ett gammalt format utan egna varianter behålls oförändrat. Formatet kräver samordnad runtimekapabilitet 43 före skrivning. Varje variant behåller egna kontakt-, landnings- och slutrutor. Den får bara ersätta en redan beslutad öppen spelargiv med samma start-/slutpose; kort, utdelningsordning och spelutfall påverkas inte.
+
+Ett kvitterat uppspelat dealersvar kan ge ett privat engångsvillkor bundet till bolag, rum, dealer, paket-, konfigurations- och personarevision. Genererad text eller spelarens chatt räcker inte. `played` är klientens uppspelningskvitto, inte bevis på att någon hörde ljudet. Den befintliga lokala regelväljaren kan använda villkoret när givens publicerade läge är `rules` (Automatik). Övriga lägen och saknad, borttagen eller inkompatibel variant behåller standardgiv och väntande villkor. Ingen modell anropas i speltransaktionen.
+
+Variantval, dess tidsbudget och förbrukning av villkoret sparas atomiskt med spelsteget. Återförsök, spelkanal och HTTP läser samma låsta profil/tagning/medieidentitet. En längre tagning förlänger planen med sin uppmätta tid; ett befintligt talutrymme förkortas inte. Klienten använder variantens egna landningsrutor. Den interna planläsaren använder rummets serverägda bolag och konfigurationsversion, samma aktuella materialkontroll och samma yttersta transaktion före rum-/spelarlåsen; den skapar ingen spelarsession. Formatet aktiverar inget material: kompatibla läsare, aktuell behörighetskontrollerad materialtillgänglighet och godkända egna mätningar krävs före publicering.
 
 ## Publiceringsordning
 

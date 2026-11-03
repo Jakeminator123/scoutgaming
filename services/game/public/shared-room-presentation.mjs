@@ -3,7 +3,7 @@ import {mountBackgroundExperienceControls} from '../../../packages/presentation/
 import { combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_HALF_PX, fallbackSeatLayout, seatWindow } from './shared-room-layout.mjs';
-import { frozenFilmedProfile } from './dealer-filmed-profiles.mjs';
+import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { resolvePlayerSelection, applyTableColor } from '../../../packages/presentation/runtime/player-choices.mjs';
@@ -385,7 +385,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // The dealer's landings come with the room's locked configuration (its frozen material or package row), so a
     // new dealer with its own (copied) landings lays out cards and the phone's three boxes like PAOW, not the row.
     filmedProfile=frozenFilmedProfile(dealer.id,{filmedMaterial:media.filmedMaterial,filmedProfile:media.filmedProfile});
-    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile});
+    cards=createLocalCardOverlay(host,{dealerLabel:dealer.label,filmedProfile,
+      filmedVariants:frozenFilmedVariants(dealer.id,{filmedMaterial:media.filmedMaterial})});
     // Apply only this server binding's N2 values. Shared tables never read a
     // personal dealer/colour override or query-string choice here.
     const chosen=resolvePlayerSelection({choices:selection.choices,branding:selection.branding,currentDealer:dealer.id,composition:selection.composition});

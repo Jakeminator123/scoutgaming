@@ -14,12 +14,22 @@ const fail = () => { throw Object.assign(Error('native_room_sequence_unsupported
 // as the browser. Keep every frame, selected shoe transition, opening lead and
 // gap at natural speed. The frozen worst-case budget remains the fallback for
 // speech (whose selected duration is not in this material) and older material.
-export function nativeRoomSequenceDurationMs(material, steps) {
-  if (!isNativeRoomMaterial(material) || steps.some(event => event.type === 'speak')) return null;
+export function nativeRoomSequenceDurationMs(material, steps, filmedChoices) {
+  if (!isNativeRoomMaterial(material)) return null;
+  const speech=steps.some(event=>event.type==='speak');
+  if(speech&&!filmedChoices?.length)return null;
   const planning = nativeRoomFilmedPlanning(material);
   if (!planning) return null;
-  const timeline = planFilmedTimeline({ ...planning, events: steps });
+  const timeline = planFilmedTimeline({ ...planning, events: steps, filmedChoices });
   if (!timeline.complete) fail();
+  if(speech) {
+    const baseline=planFilmedTimeline({...planning,events:steps,filmedChoices:[]});
+    if(!baseline.complete)fail();
+    // Preserve the frozen worst-case speech allowance; a longer selected take
+    // adds its exact delta. A shorter style never shrinks that speech budget.
+    return material.leadMs+steps.filter(event=>event.type==='deal').length*material.cardMs
+      +Math.ceil(Math.max(0,timeline.realEndMs-baseline.realEndMs));
+  }
   // A turn-only Stand has no media to await. The committed snapshot already
   // names the next active hand; the full action window starts immediately.
   return timeline.steps.length ? Math.ceil(timeline.realEndMs) : 0;

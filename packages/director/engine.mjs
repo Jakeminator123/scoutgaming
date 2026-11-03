@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { canonicalDealerPersona } from '../presentation/contracts/dealer-chat-persona.mjs';
+import { CHAT_CLIP_PATHS, normalizeChatPhraseMatches, isChatClipPath, validChatClipPredicate } from '../presentation/contracts/chat-clip-conditions.mjs';
 
 export function dealerPersonaRevision(displayName, profile) {
   return createHash('sha256').update(canonicalDealerPersona(displayName, profile)).digest('hex');
@@ -28,7 +29,7 @@ export const MODES = Object.freeze(['off', 'shadow', 'active']);
 export const ANIMATIONS = Object.freeze(['wave', 'nod', 'deal-left', 'deal-centre', 'deal-right', 'deal-dealer', 'reveal', 'point', 'celebrate', 'reassure', 'neutral', 'idle']);
 export const CONDITION_OPERATORS = Object.freeze(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'includes', 'all_eq', 'in', 'exists']);
 const EVENT_PATHS = Object.freeze(['type', 'line', 'blocking', 'to', 'box', 'handIndex', 'faceDown', 'shoeDraw', 'clip.action', 'card.r', 'card.s', 'dealerTotal', 'dealerBlackjack', 'hands.outcome', 'hands.box', 'legalActions']);
-export const CONDITION_PATHS = Object.freeze([...EVENT_PATHS.map(p => `event.${p}`), 'context.chat.signal', 'context.playerHistory.returning', 'context.playerHistory.preferredLanguage', 'context.session.recentWins', 'context.session.recentLosses', 'context.temperament.mood']);
+export const CONDITION_PATHS = Object.freeze([...EVENT_PATHS.map(p => `event.${p}`), 'context.chat.signal', ...Object.values(CHAT_CLIP_PATHS), 'context.playerHistory.returning', 'context.playerHistory.preferredLanguage', 'context.session.recentWins', 'context.session.recentLosses', 'context.temperament.mood']);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['♠', '♥', '♦', '♣'];
@@ -122,6 +123,11 @@ function projectContext(value) {
   if (own(source.chat ?? {}, 'signal')) {
     requireInput(SIGNALS.includes(source.chat.signal), 'context.chat.signal must be none, praise or inappropriate.');
     context.chat.signal = source.chat.signal;
+  }
+  for (const key of ['playerPhrases', 'playedDealerPhrases']) {
+    if (!own(source.chat ?? {}, key)) continue;
+    try { context.chat[key] = normalizeChatPhraseMatches(source.chat[key]); }
+    catch { throw new LabInputError('invalid_chat_clip_conditions', 'Chat clip conditions must be bounded configured phrases.'); }
   }
   if (own(source.playerHistory ?? {}, 'returning')) {
     requireInput(typeof source.playerHistory.returning === 'boolean', 'context.playerHistory.returning must be boolean.');
@@ -280,6 +286,7 @@ export function validateCatalog(catalog) {
         const pp = `${vp}.when.all[${pi}]`;
         if (!keys(predicate, ['path', 'op', 'value'], pp)) return;
         if (!CONDITION_PATHS.includes(predicate.path)) error(`${pp}.path`, 'not an allowlisted public/context path');
+        if (isChatClipPath(predicate.path) && !validChatClipPredicate(predicate)) error(pp, 'chat phrase conditions require includes and a bounded configured phrase');
         if (!own(predicate, 'value')) error(`${pp}.value`, 'required');
         rule(predicate.op, predicate.value, pp);
       });

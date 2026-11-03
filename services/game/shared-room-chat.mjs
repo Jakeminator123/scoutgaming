@@ -73,12 +73,20 @@ function speechReason(error) {
 /** PR 2: the speech path for this room's dealer, mirroring the solo /chat choice. Moving lipsync
  * on the bank's rest frame when the dealer has a lane (room context, never a deal presentationVersion),
  * else the still-image stream. Null service plus a reason means the answer stays text-only. */
-async function selectSpeech(ports, context, sessionRevision) {
+async function selectSpeech(ports, context, sessionRevision, {request, service} = {}) {
   const { movingSpeech, speechStream, dealerSpeech, stillSpeechDisabled } = ports ?? {};
   try {
     if (await dealerSpeech?.requested?.(context.dealerId) !== true) return { reason: 'generated_speech_profile_not_enabled' };
     if (movingSpeech?.supports?.(context.dealerId) && context.presentationContext?.dealerId === context.dealerId) {
-      return { service: movingSpeech.forContext(context.presentationContext, undefined, sessionRevision, { room: true }) };
+      const playback = context.persona && typeof service?.acknowledgeDealerPlayback === 'function' ? {
+        playbackScope: {operatorId:context.binding.operatorId,configVersion:context.snapshot.configVersion,personaRevision:context.persona.revision},
+        // The room broadcast outlives the asker's completed HTTP response. Keep
+        // only its cookie for fresh authentication, never its spent abort signal.
+        onPlayed: evidence => service.acknowledgeDealerPlayback({request:Object.freeze({headers:new Headers(request.headers)}),
+          playerId:context.binding.actorId,roomId:context.binding.roomId,presentationContext:context.presentationContext,
+          expected:{configVersion:context.snapshot.configVersion},evidence}),
+      } : {};
+      return { service: movingSpeech.forContext(context.presentationContext, undefined, sessionRevision, { room: true, ...playback }) };
     }
     if (typeof speechStream?.prepare === 'function') return { service: speechStream };
     return { reason: stillSpeechDisabled ? 'generated_speech_still_not_configured' : 'moving_speech_dealer_unavailable' };
@@ -175,7 +183,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // A new question supersedes this member's earlier, possibly still playing, answer.
       owner = context.binding.sessionId; ports = speech?.() ?? null; cancelSpeech(ports, owner);
       const status = sharedRoomChatStatus(context);
-      const selected = input.acceptsSpeechStream ? await selectSpeech(ports, context, status.sessionRevision) : {};
+      const selected = input.acceptsSpeechStream ? await selectSpeech(ports, context, status.sessionRevision, {request,service}) : {};
       const seat = Number.isSafeInteger(snapshot.me.seats?.[0]) ? snapshot.me.seats[0] + 1 : null;
       service.emitChat(roomId, { lineId: questionLineId, requestId: input.requestId, actorId, seat, text: input.message, at });
       stream.frame({ type: 'progress', stage: 'text', elapsedMs: 0 });

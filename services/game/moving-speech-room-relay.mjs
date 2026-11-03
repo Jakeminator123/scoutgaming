@@ -18,11 +18,12 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
   const sign = body => createHmac('sha256', ticketSecret).update(body).digest('base64url');
   const broadcasts = new Map();
 
-  function open({ id, attemptId, nonce, planId, frames, playbackMs = 0, owner, playerId, dealerId, data = null }) {
+  function open({ id, attemptId, nonce, planId, frames, playbackMs = 0, owner, playerId, dealerId, data = null, onPlayed = null }) {
     if (typeof id !== 'string' || broadcasts.has(id) || !Number.isSafeInteger(frames) || frames < 1 || frames > maxFrames
-      || !Number.isSafeInteger(playbackMs) || playbackMs < 0 || playbackMs > 47000) fail('moving_speech_relay_invalid');
+      || !Number.isSafeInteger(playbackMs) || playbackMs < 0 || playbackMs > 47000
+      || onPlayed !== null && typeof onPlayed !== 'function') fail('moving_speech_relay_invalid');
     const items = [], tickets = new Map(), listeners = new Set(), wakers = new Set(), closesAt = now() + lifetimeMs + playbackMs;
-    let state = 'open', framesIn = 0, bytes = 0, settleTimer;
+    let state = 'open', framesIn = 0, bytes = 0, settleTimer, playedCommit;
     const timer = setTimeout(() => close(), lifetimeMs + playbackMs); timer.unref?.();
     const wake = () => { for (const waker of [...wakers]) waker(); };
     function close() {
@@ -46,6 +47,12 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     const b = {
       id, attemptId, nonce, planId, frames, playbackMs, owner, playerId, dealerId, data, items, listeners, wakers, tickets, redeemed: new Set(),
       get state() { return state; },
+      confirmPlayed: onPlayed && (() => {
+        // Every listener heard the same broadcast. Collapse concurrent ACKs;
+        // a failed transaction may retry, retaining the runtime's exact event ID.
+        playedCommit ??= Promise.resolve().then(onPlayed).catch(error => { playedCommit = null; throw error; });
+        return playedCommit;
+      }),
       push(parts, count = 0) {
         if (state !== 'open') return false;
         const copied = parts.map(([part, binary]) => [binary ? Buffer.from(part) : part, binary]);
@@ -89,11 +96,11 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     } finally { b.settle(); }
     if (!['open', 'done'].includes(b.state) || entry.recipient.signal?.aborted) fail('moving_speech_ticket');
     b.redeemed.add(entry.recipient);
-    return Object.freeze({ broadcast: b, recipient: entry.recipient, entry });
+    return Object.freeze({ broadcast: b, recipient: entry.recipient, entry, request: req });
   }
 
   // Serves one listener from the buffer: an item with frames waits for that listener's credit.
-  async function attach({ broadcast: b, recipient, entry }, ws) {
+  async function attach({ broadcast: b, recipient, entry, request }, ws) {
     const controller = new AbortController(), signal = controller.signal;
     let credit = 0, sent = 0, index = 0, wakeSelf = null, awaitingPlayed = false, played = false, deadline;
     // Stopping also terminates the socket: a listener stuck in a send that never drains is cut off as well.
@@ -102,7 +109,10 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     entry.attached = true; b.listeners.add(listener);
     if (!['open', 'done'].includes(b.state)) listener.stop();
     recipient.signal?.addEventListener('abort', fromSocket, { once: true });
-    ws.on('close', fromSocket); ws.on('error', fromSocket);
+    // The player closes its transport immediately after a valid played ACK.
+    // Finish its pending authorization/commit even if that transport is gone;
+    // room revocation, protocol errors and broadcast expiry still abort it.
+    ws.on('close', () => { if (!played) fromSocket(); }); ws.on('error', fromSocket);
     ws.on('message', (data, binary) => {
       try {
         if (binary) fail('moving_speech_invalid_credit');
@@ -149,8 +159,16 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
         if (b.state !== 'open') fail('moving_speech_unavailable');
         await pause(lifetimeMs);
       }
-      ws.close(1000, 'Complete');
-      const drain = setTimeout(() => ws.terminate(), 2000); drain.unref?.(); ws.once('close', () => clearTimeout(drain));
+      if (played && b.confirmPlayed) {
+        if (!same(await resolveOwner(request, recipient.playerId), recipient.owner)) fail('moving_speech_owner_changed');
+        await recipient.check?.(request);
+        signal.throwIfAborted();
+        await b.confirmPlayed();
+      }
+      if (ws.readyState === 1) {
+        ws.close(1000, 'Complete');
+        const drain = setTimeout(() => ws.terminate(), 2000); drain.unref?.(); ws.once('close', () => clearTimeout(drain));
+      }
     } catch {
       if (ws.readyState === 1) await send(JSON.stringify({ t: 'error', code: 'moving_speech_unavailable' }), false).catch(() => {});
       ws.terminate();
