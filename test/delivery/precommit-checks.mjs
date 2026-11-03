@@ -38,7 +38,7 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
     'tools/system-map/build.sh', 'apps/studio/client/build.mjs',
     'inbox/people.json', 'ops/cloud/deploy/README.md', 'docs/history/run.mjs',
     'services/astrid-gpu-worker/.github/workflows/checks.yml',
-    'services/astrid-gpu-worker/gateway/auth.mjs', 'services/game/storage/package.json',
+    'services/game/speech/auth.mjs', 'services/game/storage/package.json',
     'tools/system-map/runtime-bundle/README.md', 'services/game/public/lab/README.md',
     'web/../tools/system-map/README.md', 'web\\README.md',
   ]) {

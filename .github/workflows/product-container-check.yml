@@ -13,8 +13,6 @@ on:
       - ops/cloud/Dockerfile.game
       - services/game/package.json
       - services/game/package-lock.json
-      - services/astrid-gpu-worker/gateway/package.json
-      - services/astrid-gpu-worker/gateway/package-lock.json
   workflow_dispatch:
 
 permissions:
@@ -43,18 +41,19 @@ jobs:
           python3 - "$RUNNER_TEMP/container-cached.log" <<'PY'
           import pathlib, re, sys
           log = pathlib.Path(sys.argv[1]).read_text()
-          step = re.search(r'^#([0-9]+) \[.*\] RUN npm --prefix services/astrid-gpu-worker/gateway ci', log, re.M)
+          step = re.search(r'^#([0-9]+) \[.*\] RUN npm --prefix services/game ci', log, re.M)
           assert step and re.search(r'^#' + step[1] + r' CACHED$', log, re.M), 'Locked dependency installation was not cached'
           PY
       - name: Verify Linux dependency resolution and the Lab-free launcher offline
         run: |
           docker run --rm --network none --entrypoint node croupier-game:check -e '
             const assert=require("node:assert/strict"),fs=require("node:fs"),{createRequire}=require("node:module");
-            for(const directory of ["services/game","services/astrid-gpu-worker/gateway"]){
+            for(const directory of ["services/game"]){
               const manifest="/app/"+directory+"/package.json",load=createRequire(manifest);
               for(const name of Object.keys(JSON.parse(fs.readFileSync(manifest,"utf8")).dependencies))load.resolve(name);
             }
             assert.equal(fs.existsSync("/app/apps"),false,"the game image must not carry Studio or web code");
+            assert.equal(fs.existsSync("/app/services/astrid-gpu-worker"),false,"the Astrid worker and its gateway must not enter the game image");
             assert.equal(fs.existsSync("/app/media"),false,"local media bytes and registries must not enter the game image");
             assert.equal(fs.existsSync("/app/lab/data"),false,"legacy Studio bootstrap data must not enter the game image");
             assert.equal(fs.existsSync("/app/services/game/node_modules/@electric-sql/pglite"),false,"test-only PGlite (devDependency) must not enter the game image");

@@ -8,6 +8,7 @@
 | [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar och publicerade presentationspaket |
 | `games/roulette/` | Rouletteregler, kommandon, åtkomst och lagring |
 | `generated-speech*`, `dealer-speech*`, `moving-speech-*`, `openclaw-chat.mjs` | Dealerchatt, tal och registrerade klipp |
+| [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen. Enda `ws`-konsumenten i motorn. Tal är pausat; koden används oförändrad av adaptrarna ovan |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
@@ -32,7 +33,8 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 - `packages/presentation`: presentationskontrakt, uppspelning, urval och genererat tals serverkärnor.
 - `packages/navigation`: navigationskontrakt; `packages/shared`: bland annat kommandosignering och den rena sko-regeln.
 - `packages/director`: Director-kontrakt; game-adaptern `director-settings.mjs` väljer miljöfiler och datarot.
-- `services/astrid-gpu-worker/gateway/`: talreläets providerkällor, workerbindning och strömtransport.
+
+Motorn importerar ingenting från `services/astrid-gpu-worker`; talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende. Astrid-mappen avvecklas separat.
 
 Spelmotorn behåller sina pooler, miljöval och läsarportar. Blandning, kort, plånbok och utbetalningar ägs alltid här. Publika vägar (`/admin`, `/partner`, `/lobby`, `/play/blackjack`, `/play/roulette`, `/studio`), protokollvärdet `owner:web` och medie-ID:n med proveniens `web/public/` är stabila kontrakt.
 

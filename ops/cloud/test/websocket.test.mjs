@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { validateCloudConfig } from '../config.mjs';
 import { createCloudGateway } from '../gateway.mjs';
-import { attachSpeechRelay } from '../../../services/astrid-gpu-worker/gateway/relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
+import { attachSpeechRelay } from '../../../services/game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../services/game/speech/auth.mjs';
 
-const requireWorker = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url));
+const requireWorker = createRequire(new URL('../../../services/game/package.json', import.meta.url));
 const WebSocket = requireWorker('ws');
 const workerSecret = 'fixture-worker-secret-longer-than-32-characters';
 const ticketSecret = 'fixture-ticket-secret-longer-than-32-characters';

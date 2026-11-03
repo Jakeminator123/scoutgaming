@@ -113,10 +113,10 @@ export async function copyOpenClawRuntime(root) {
   for (const file of await readdir(source)) if (file.endsWith('.mjs')) {
     await copyFile(new URL(file, source), join(target, file));
   }
-  // The web server's speech profile adapters are source-only sibling imports.
+  // The engine's speech transport modules are source-only sibling imports.
   // Keep the disposable layout complete without copying provider config/data.
-  const speechSource = new URL('../../services/astrid-gpu-worker/gateway/', import.meta.url);
-  const speechTarget = join(root, 'services/astrid-gpu-worker/gateway');
+  const speechSource = new URL('../../services/game/speech/', import.meta.url);
+  const speechTarget = join(root, 'services/game/speech');
   await mkdir(speechTarget, { recursive: true });
   for (const file of ['worker-binding.mjs', 'cartesia-source.mjs', 'elevenlabs-source.mjs', 'pcm-source.mjs']) {
     await copyFile(new URL(file, speechSource), join(speechTarget, file));

@@ -8,8 +8,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
-import { attachSpeechRelay } from '../relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../auth.mjs';
+import { attachSpeechRelay } from '../../../game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../game/speech/auth.mjs';
 
 const dir = await mkdtemp(join(tmpdir(), 'astrid-browser-'));
 async function removeFixtureDirectory() {
