@@ -35,7 +35,21 @@ export async function activeMaterialPins({repository,entries,assetId,composition
     FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 FOR UPDATE`,[...params,operator.id]);
    if(locked.rows?.length!==1)fail();
   }
-  for(const {room,operator,pack,archived} of rooms){
+  // A persistent window can outlive both today's rooms and lifecycle metadata.
+  // Historical membership proves scoped ownership only; an actual game row is
+  // required, so unrelated saved packages never become material consumers.
+  const persisted=await client.query(`/* studio:material-persisted-rooms */ SELECT DISTINCT r.room_id,p.operator_id
+   FROM croupier_game.shared_table_rooms r JOIN croupier_studio.operator_packages p
+   ON p.environment_id=$1 AND p.workspace_id=$2 AND p.tables::jsonb ? r.room_id
+   ORDER BY r.room_id,p.operator_id LIMIT 10001`,params);
+  if(!Array.isArray(persisted.rows)||persisted.rows.length>10000)fail();
+  const byRoom=new Map(rooms.map(entry=>[entry.room.id,entry])),byOperator=new Map(entries.map(entry=>[entry.operator.id,entry]));
+  for(const row of persisted.rows){
+   const entry=byOperator.get(row.operator_id),known=byRoom.get(row.room_id);
+   if(!entry?.pack||typeof row.room_id!=='string'||!row.room_id||known&&known.operator.id!==row.operator_id)fail();
+   if(!known)byRoom.set(row.room_id,{room:{id:row.room_id},operator:entry.operator,pack:entry.pack,archived:null,historical:true});
+  }
+  for(const {room,operator,pack,archived,historical} of [...byRoom.values()].sort((a,b)=>a.room.id.localeCompare(b.room.id))){
    await client.query(`/* studio:material-round-lock */ SELECT pg_advisory_xact_lock($3::integer,$4::integer)
     WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL`,[...params,...roomGameLockKeys(room.id)]);
    const result=await client.query(`/* studio:material-round-state */ SELECT r.body AS room_body,c.body AS config_body
@@ -66,7 +80,7 @@ export async function activeMaterialPins({repository,entries,assetId,composition
      ||(sourceRoom.game??'blackjack')!=='blackjack'))fail();
    const presentation=readPackagePresentation(source),lane=presentation?.lanes.find(row=>row.id===config.presentationLaneId);
    if(!lane)fail();
-   if(dealerId!==undefined){
+   if(dealerId!==undefined||historical){
     if(!sourceRoom)fail();
     try{assertPublishedRoomGameConfig(config,{version:state.configVersion,pack:source,room:sourceRoom,presentation});}catch{fail();}
    }

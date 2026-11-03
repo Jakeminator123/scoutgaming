@@ -47,6 +47,9 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         const row=Object.fromEntries(names.map((name,index)=>[name,values[index]]));working.drafts.push(row);return result([row]);
       }
       if (marker === 'material-round-state') return result(working.roomStates.filter(row=>row.room_id===values[2]).map(row=>({room_body:row.body,config_body:working.roomConfigs.find(config=>config.room_id===row.room_id&&config.version===row.body.configVersion)?.body})));
+      if (marker === 'material-persisted-rooms') return result([...new Map(working.roomStates.flatMap(room=>working.packages
+        .filter(row=>sameScope(row,values)&&JSON.parse(row.tables).includes(room.room_id))
+        .map(row=>[room.room_id+'/'+row.operator_id,{room_id:room.room_id,operator_id:row.operator_id}]))).values()]);
       if (marker === 'presentation-project') return result([...working.documents.values()].filter(row=>sameScope(row,values)&&row.kind==='project'));
       if (marker === 'presentation-media') return result([...working.media.values()].filter(row=>sameScope(row,values)&&(values[2].includes(row.id)||values[3]?.includes(row.record.pathname))));
       if (marker === 'reachable-packages') return result(working.packages.filter(row=>!values.length||sameScope(row,values)));

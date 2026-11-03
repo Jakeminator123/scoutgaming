@@ -90,6 +90,80 @@ test('archive protects a removed room even when its frozen dealer differs from t
   assert.deepEqual(await f.snapshot(),before);await f.oldContext();
 });
 
+test('archive protects historical persistent pins without treating unreferenced history or another company as consumers',async t=>{
+  const f=await sqlFixture(t,'table',{differentDealer:true}),original=await f.store.getCurrentPackage('target');
+  const source=await f.store.getCurrentPackage('source');
+  for(const pack of [original,source])await f.store.publishPackage({actor:'fixture',operatorId:pack.operatorId,
+    expectedRevision:pack.revision,lanes:[],games:['blackjack'],tables:[],rooms:[],branding:{}});
+  const body={dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision},input={repository:f.raw,...body};
+  const media=await f.raw.listMedia(),activePin=JSON.stringify({...JSON.parse(f.pin),phase:'round',roundId:'fixture-round',
+    round:{phase:'decisions',active:0,hands:[{box:0,cards:[]}],dealer:[]}});
+  for(const pin of [f.pin,activePin]){
+    await f.pool.query('UPDATE croupier_game.shared_table_rooms SET body=$2 WHERE room_id=$1',[f.target.room.id,pin]);
+    const before=await f.snapshot();
+    await assert.rejects(readDealerArchiveImpact(input),{code:'studio_dealer_published'});
+    await assert.rejects(changeDealerLifecycle({repository:f.raw,mutationTransaction:work=>work(),stillAuthorized:async()=>'fixture',
+      body:{...body,archived:true,impactToken:'0'.repeat(64)}}),{code:'studio_dealer_published'});
+    assert.deepEqual(await f.snapshot(),before);assert.deepEqual(await f.raw.listMedia(),media);
+  }
+  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+  // This other company's old package also has no current/lifecycle room, but
+  // its real window selects paow and must not prevent archiving dragan.
+  await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',
+    [f.source.room.id,JSON.stringify({roomId:f.source.room.id,configVersion:f.source.published.configVersion})]);
+  // A global game row cannot establish ownership in this scope. Incomplete
+  // foreign configs deliberately fail if either scope predicate is omitted.
+  for(const key of ['environment','workspaceId']){
+    const foreignScope={...f.scope,[key]:f.scope[key]+'-foreign'},roomId='foreign-'+key;
+    const foreign=await createOperatorStore({sql:f.pool,scope:foreignScope});
+    await foreign.createOperator({actor:'fixture',operatorId:'source',slug:'source',name:'Foreign'});
+    await f.pool.query(`INSERT INTO croupier_studio.operator_packages
+      (environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,published_at_ms,rooms)
+      SELECT $1,$2,operator_id,package_revision,lanes,games,$3,branding,published_at_ms,$4
+      FROM croupier_studio.operator_packages WHERE environment_id=$5 AND workspace_id=$6 AND operator_id='source' AND package_revision=$7`,
+    [foreignScope.environment,foreignScope.workspaceId,JSON.stringify([roomId]),JSON.stringify(source.rooms.map(room=>({...room,id:roomId}))),
+      f.scope.environment,f.scope.workspaceId,source.revision]);
+    await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',
+      [roomId,JSON.stringify({roomId,configVersion:'outside-scope'})]);
+  }
+  const plan=await readDealerArchiveImpact(input);
+  assert.deepEqual(plan.packageChanges,[]);assert.deepEqual(plan.impact.rooms,[]);
+  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
+    fetchImpl:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
+  const normal=createNativePresentationMutationTransaction({repository,pool:f.pool,scope:f.scope,boDb:{transaction:async work=>work()}});
+  const trace=[],connect=f.pool.connect.bind(f.pool);
+  f.pool.connect=async()=>{const client=await connect(),query=client.query.bind(client),id=Symbol();
+    client.query=async(sql,values=[])=>{trace.push({id,sql,values});return query(sql,values);};return client;};
+  let beforeApply;
+  await assert.rejects(changeDealerLifecycle({repository,stillAuthorized:async()=>'fixture',
+    mutationTransaction:async(work,options)=>{
+      await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[f.target.room.id,activePin]);
+      beforeApply=await f.snapshot();return normal(work,options);
+    },body:{...body,archived:true,impactToken:plan.impact.token}}),{code:'studio_dealer_published'});
+  assert.deepEqual(await f.snapshot(),beforeApply);assert.deepEqual(await f.raw.listMedia(),media);
+  const discovery=trace.findLast(row=>row.sql.includes('studio:material-persisted-rooms'));
+  const locked=trace.filter(row=>row.id===discovery.id),scopeIndex=locked.findIndex(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer, $2::integer)');
+  const operators=locked.filter(row=>row.sql.includes('operator-store:lock-operator'));
+  assert.ok(scopeIndex>=0&&operators.length===2&&operators.every(row=>locked.indexOf(row)>scopeIndex&&locked.indexOf(row)<locked.indexOf(discovery)));
+  const roomLocks=locked.filter(row=>row.sql.includes('studio:material-round-lock'));
+  assert.deepEqual(roomLocks.map(row=>row.values.slice(2)),[f.target.room.id,f.source.room.id].sort().map(roomGameLockKeys));
+  for(const id of [f.target.room.id,f.source.room.id]){
+    const lock=roomLocks.find(row=>row.values.slice(2).join(',')===roomGameLockKeys(id).join(','));
+    assert.ok(locked.indexOf(lock)>locked.indexOf(discovery));
+    assert.ok(locked.findIndex(row=>row.sql.includes('studio:material-round-state')&&row.values[2]===id)>locked.indexOf(lock));
+  }
+  assert.equal(locked.at(-1).sql,'ROLLBACK');
+  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+  const retained=await f.snapshot();
+  await changeDealerLifecycle({repository,mutationTransaction:normal,stillAuthorized:async()=>'fixture',
+    body:{...body,archived:true,impactToken:plan.impact.token}});
+  const after=await f.snapshot(),owned=(await f.raw.listMedia()).filter(row=>row.classification.dealerId==='dragan');
+  assert.equal(owned.length,46);assert.ok(owned.every(row=>row.classification.archived));
+  assert.ok(!(await f.raw.readDocument('project')).value.dealers.some(row=>row.id==='dragan'));
+  assert.deepEqual(after.packages,retained.packages);assert.deepEqual(after.configs,retained.configs);assert.deepEqual(after.pins,retained.pins);
+  assert.deepEqual(await f.store.getPackage('target',original.revision),original);
+});
+
 const scope={environment:'dealer-archive-impact',workspaceId:'isolated'};
 const lane=(dealerId)=>({...defaultPresentationLane(dealerId),id:dealerId+'-room',label:dealerId+' scene'});
 const adapter=dealer=>({schemaVersion:1,id:'room-lane-'+dealer,label:dealer,renderer:'portrait-video',dealer,mediaCollection:dealer+'-presentation'});
