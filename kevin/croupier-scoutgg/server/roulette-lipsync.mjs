@@ -100,6 +100,26 @@ export function forsprang(durS, styckMs = 0) {
   return Math.round(LJUD_FORE * 1000 + 1200 + p + (bitar - 1) * Math.max(0, p - 450));
 }
 
+// The workers' test (Emil 3 Nov, the vakt in createRouletteLipsync): what is wrong with a worker, [] when nothing.
+// dc: its data centre; ensam: it is the only one running, so the line timings are its; recent: the lines' timings
+// (newest first), fore: the newest one before it came; info: its own measurement when it connected.
+export const EUROPA = new Set(["EUR-NO-1", "EUR-IS-1", "EUR-IS-2", "EU-CZ-1", "EU-RO-1"]);
+export const GRANS = { rutorPerS: 35, forstaMs: 1800 };
+export function bedom({ dc = null, ensam = false, recent = [], fore = null, info = null }) {
+  const skal = [];
+  if (dc && !EUROPA.has(dc)) skal.push(`utanför Europa (${dc})`);
+  if (!ensam) return { skal, matt: null };
+  const egna = [];
+  for (const x of recent) { if (x === fore) break; egna.push(x); }
+  const forsta = egna.slice(0, 6).map((x) => x.first).filter((x) => x != null).sort((x, y) => x - y);
+  const median = forsta.length >= 3 ? forsta[forsta.length >> 1] : null;
+  const timeouts = egna.slice(0, 3).filter((x) => x.error === "timeout").length;
+  if (info?.rutor_per_s && info.rutor_per_s < GRANS.rutorPerS) skal.push(`${info.rutor_per_s} rutor/s`);
+  if (median !== null && median > GRANS.forstaMs) skal.push(`första biten ${median} ms (median av ${forsta.length})`);
+  if (timeouts) skal.push(`${timeouts} timeout`);
+  return { skal, matt: { rutorPerS: info?.rutor_per_s ?? null, forstaBitMs: info?.forsta_bit_ms ?? null, medianForsta: median, repliker: egna.length, timeouts } };
+}
+
 export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch }) {
   if (!apiKey || !endpointId || !voice) return null;
   // a page waiting for a talk's next piece is answered the moment the worker sends it (no 400 ms polling at the start)
@@ -131,6 +151,52 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     if (s?.active && Date.now() - sistaNarvaro > TOM_MS && Date.now() - s.active < AKTIV_MS) { s.active = Date.now() - AKTIV_MS - 1; log("roulette läppsynk: ingen i spelet på 3 min, arbetaren släpps"); }
   }, 15_000);
   tom.unref?.();
+
+  // Emil 3 Nov: the workers RunPod gives us are tested, and a poor one is replaced. Every 20 s while a worker is up, the
+  // endpoint's running workers are read from RunPod (REST, with each one's machine: data centre and GPU from GraphQL) and
+  // judged: a data centre outside Europe (the endpoint is limited to EUROPA, but a worker started before that may linger),
+  // and for a worker that is alone (so the timings are its): its own speed (frames/s, measured by the worker when it
+  // connects), the time from a line sent to its first piece (median of its last lines) and timeouts. A poor one is removed
+  // (DELETE /v1/pods/<id>: RunPod then starts another; the session ends with it and the next activity orders a new one),
+  // at most once per 10 min, so a bad stretch never turns into a loop of cold starts. GET roulette/lip/status shows it
+  // (vakt). Off with ROULETTE_VAKT=0 and in the local bridge.
+  const vakt = { arbetare: new Map(), byttVid: 0, logg: [], fel: null };
+  async function rp(url, init = {}) {
+    const r = await fetchImpl(url, { ...init, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw Error(`${url.replace(/^https:\/\/[^/]+/, "")}: ${r.status}`);
+    return r.status === 204 ? null : r.json();
+  }
+  async function vakta() {
+    if (!on() || !rorlig.ready(AVATAR)) return;
+    const st = rorlig.status()[AVATAR] ?? {};
+    const ep = await rp(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeWorkers=true`);
+    const igang = (ep?.workers ?? []).filter((w) => w.desiredStatus === "RUNNING");
+    for (const w of igang) {
+      if (vakt.arbetare.has(w.id)) continue;
+      const q = { query: `query { pod(input: {podId: "${String(w.id).replace(/[^a-z0-9]/gi, "")}"}) { machine { dataCenterId gpuDisplayName } } }` };
+      const m = (await rp("https://api.runpod.io/graphql", { method: "POST", body: JSON.stringify(q) }).catch(() => null))?.data?.pod?.machine ?? {};
+      // the lines from now on are this worker's (recent is newest first; what was there before belongs to an earlier one)
+      vakt.arbetare.set(w.id, { id: w.id, dc: m.dataCenterId ?? null, gpu: m.gpuDisplayName ?? null, pris: w.costPerHr ?? null, sedd: Date.now(), fore: st.recent?.[0] ?? null, betyg: "nytt" });
+      log(`roulette läppsynk vakt: arbetare ${w.id} i ${m.dataCenterId ?? "?"} (${m.gpuDisplayName ?? "?"}, ${w.costPerHr ?? "?"} USD/h)`);
+    }
+    for (const id of [...vakt.arbetare.keys()]) if (!igang.some((w) => w.id === id)) vakt.arbetare.delete(id);
+    const ensam = igang.length === 1 ? vakt.arbetare.get(igang[0].id) : null;
+    for (const a of vakt.arbetare.values()) {
+      const b = bedom({ dc: a.dc, ensam: a === ensam, recent: st.recent ?? [], fore: a.fore, info: st.workers?.[0]?.rutor_per_s ? st.workers[0] : st.info ?? null });
+      const skal = b.skal;
+      if (b.matt) a.matt = b.matt;
+      a.betyg = skal.length ? skal.join(", ") : "ok";
+      if (!skal.length || (a !== ensam && EUROPA.has(a.dc)) || Date.now() - vakt.byttVid < 600_000) continue;
+      vakt.byttVid = Date.now();
+      log(`roulette läppsynk vakt: arbetaren ${a.id} (${a.dc}, ${a.gpu}) byts ut: ${a.betyg}`);
+      vakt.logg.unshift({ at: new Date().toISOString(), id: a.id, dc: a.dc, gpu: a.gpu, varfor: a.betyg }); vakt.logg.length = Math.min(vakt.logg.length, 10);
+      await rp(`https://rest.runpod.io/v1/pods/${encodeURIComponent(a.id)}`, { method: "DELETE" }).catch((e) => log(`roulette läppsynk vakt: kunde inte ta bort ${a.id}: ${e.message}`));
+      vakt.arbetare.delete(a.id);
+    }
+  }
+  const vaktPa = process.env.ROULETTE_VAKT !== "0" && process.env.ROULETTE_BRYGGA !== "1";
+  const vaktTimer = vaktPa ? setInterval(() => vakta().then(() => { vakt.fel = null; }, (e) => { vakt.fel = e.message; }), 20_000) : null;
+  vaktTimer?.unref?.();
   const d = katalog.dealers[katalog.standard.dealer];
   const idle = d.idle.klipp.filter((f) => !Object.hasOwn(d.idle.uteslutna ?? {}, f));
   const kastFil = [].concat(d.kast).map((u) => JSON.parse(readFileSync(path.join(publicDir, u), "utf8")).klipp);   // index -> clip file
@@ -197,7 +263,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     /** Someone has the game open (a round poll): without any for 3 min the worker is sent away at once. */
     narvaro() { sistaNarvaro = Date.now(); },
     ready: () => on() && rorlig.ready(AVATAR),
-    status: () => rorlig.status()[AVATAR],
+    status: () => ({ ...rorlig.status()[AVATAR], vakt: { pa: vaktPa, europa: [...EUROPA], grans: GRANS, fel: vakt.fel,
+      arbetare: [...vakt.arbetare.values()].map(({ fore, ...a }) => a), bytta: vakt.logg } }),
+    _vakta: () => vakta(),   // (prov)
 
     /**
      * A reply with lip sync, or null (text only). vila: what the page shows now, { fil, startAt (server ms), lugn }

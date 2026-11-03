@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRouletteLipsync, forsprang, _koda, NIVAER } from '../server/roulette-lipsync.mjs';
+import { createRouletteLipsync, forsprang, _koda, NIVAER, bedom } from '../server/roulette-lipsync.mjs';
 import { spawnSync } from 'node:child_process';
 import { splitAccessUnits } from '../public/roulette/js/lappar.mjs';
 
@@ -99,4 +99,16 @@ test('a mouth piece in a lower quality keeps its frames and format, and is small
     assert.ok(units[0].key, `level ${q}: a key frame first`);
   }
   assert.equal(await _koda(Buffer.from(orig), 0), null, 'level 0 is the original');
+});
+
+test('the workers are tested: outside Europe, slow frames, a slow first piece or a timeout make one poor (Emil 3 Nov)', () => {
+  assert.deepEqual(bedom({ dc: 'EUR-IS-2' }).skal, []);
+  assert.match(bedom({ dc: 'US-TX-3' }).skal[0], /utanför Europa/);
+  const ok = { first: 700 }, sen = { first: 2600 }, gammal = { first: 9000 };
+  // only its own lines count (those after the newest one before it came), and only when it is alone
+  assert.deepEqual(bedom({ dc: 'EUR-IS-2', ensam: true, recent: [ok, ok, ok, gammal, gammal, gammal], fore: gammal, info: { rutor_per_s: 60 } }).skal, []);
+  assert.match(bedom({ dc: 'EUR-IS-2', ensam: true, recent: [sen, sen, ok], info: { rutor_per_s: 60 } }).skal.join(), /första biten 2600 ms/);
+  assert.match(bedom({ dc: 'EUR-IS-2', ensam: true, recent: [], info: { rutor_per_s: 20 } }).skal.join(), /20 rutor\/s/);
+  assert.match(bedom({ dc: 'EU-RO-1', ensam: true, recent: [{ first: null, error: 'timeout' }] }).skal.join(), /1 timeout/);
+  assert.deepEqual(bedom({ dc: 'EU-RO-1', ensam: false, recent: [sen, sen, sen] }).skal, []);   // two up: the timings are not one's
 });
