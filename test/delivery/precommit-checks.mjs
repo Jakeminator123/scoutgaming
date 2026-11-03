@@ -25,7 +25,7 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
     'apps/web/README.md', 'apps/studio/README.md', 'apps/studio/AGENTS.md',
     'apps/studio/docs/new-guide.md',
     'packages/presentation/README.md', 'apps/studio/client/README.md',
-    'tools/media/README.md', 'ops/cloud/CONTAINER-CONTEXT.md', 'ops/cloud/README.md',
+    'tools/system-map/README.md', 'ops/cloud/CONTAINER-CONTEXT.md', 'ops/cloud/README.md',
     'START-HERE.md', 'inbox/README.md',
     'services/astrid-gpu-worker/README.md', 'services/astrid-gpu-worker/SOURCE.md',
     'services/astrid-gpu-worker/gateway/README.md',
@@ -35,12 +35,12 @@ test('reviewed folder guides use quick checks without exempting sibling code or 
     assert.equal(mode(guides.map(path => change(path, status))), 'documentation', status);
   }
   for (const path of [
-    'tools/media/encode.sh', 'apps/studio/client/build.mjs',
+    'tools/system-map/build.sh', 'apps/studio/client/build.mjs',
     'inbox/people.json', 'ops/cloud/deploy/README.md', 'docs/history/run.mjs',
     'services/astrid-gpu-worker/.github/workflows/checks.yml',
     'services/astrid-gpu-worker/gateway/auth.mjs', 'services/game/storage/package.json',
-    'tools/media/runtime-bundle/README.md', 'services/game/public/lab/README.md',
-    'web/../tools/media/README.md', 'web\\README.md',
+    'tools/system-map/runtime-bundle/README.md', 'services/game/public/lab/README.md',
+    'web/../tools/system-map/README.md', 'web\\README.md',
   ]) {
     assert.equal(mode([...guides.map(path => change(path)), change(path)]), 'focused', path);
   }
@@ -110,7 +110,7 @@ test('--pr-diff plans targeted checks on the committed merge diff, never the ful
 
 test('test additions, deletions, moves and runner changes check registrations against the commit index', () => {
   for (const path of ['test/new-rule.mjs', 'apps/studio/test/new.test.mjs', 'apps/studio/components/panel.test.mjs',
-    'services/openclaw/lab/deploy/new.test.mjs', 'packages/presentation/test/contract.mjs', 'tools/media/test-encode.mjs', 'apps/web/test/landing.mjs']) {
+    'services/openclaw/lab/deploy/new.test.mjs', 'packages/presentation/test/contract.mjs', 'ops/cloud/test/image.test.mjs', 'apps/web/test/landing.mjs']) {
     for (const status of ['A', 'D', 'T']) assert.equal(changesTestRegistration([change(path, status)]), true, `${path} ${status}`);
     assert.equal(changesTestRegistration([change(path, 'M')]), false, `${path} modified`);
   }
@@ -518,9 +518,10 @@ test('focused selection finds registered tests that load a changed component fro
   const run = checkPlan('focused', { changes: components.map(path => change(path)) }).find(args => args.includes('--test'));
   for (const file of selections.flat()) assert.ok(run.includes(file), file);
   // Measured false consumers: a manifest, a lockfile, and file names such as page.tsx
-  // or room.mjs that other tests use for other files.
-  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), []);
-  assert.deepEqual(focusedTests([change('apps/web/package.json')]), []);
+  // or room.mjs that other tests use for other files. A manifest or lockfile selects only the
+  // explicit toolchain matrix check.
+  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), ['test/delivery/toolchain-versions.mjs']);
+  assert.deepEqual(focusedTests([change('apps/web/package.json')]), ['test/delivery/toolchain-versions.mjs']);
   assert.ok(!focusedTests([change('apps/web/app/about/page.tsx')]).includes('apps/studio/test/access/partner-set-password.test.mjs'));
   assert.ok(!focusedTests([change('apps/studio/lib/room.mjs')]).includes('test/delivery/precommit-checks.mjs'));
 });

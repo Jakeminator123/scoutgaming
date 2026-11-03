@@ -2,7 +2,7 @@
 
 Så här arbetar du i Scoutgaming Admin (`/admin`) i dag. Varje avsnitt nedan
 motsvarar ett menyval och dess flikar. Orden förklaras i
-[ordlistan](TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
+[ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
 versionen i produkten. Vissa äldre paneler säger fortfarande **rum** (spelbord)
 eller **sammansättning** (miljö); guiden citerar knapparna som de står.
 
