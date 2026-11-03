@@ -167,7 +167,12 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
       ? `\nWHAT YOU KNOW ABOUT ${facts.fraga}: ${fragad.notes.length ? `you remember: ${fragad.notes.slice(-6).join('; ')}.` : ''}` +
         (fragad.lines.length ? `\nYour last exchanges with ${facts.fraga}:\n${fragad.lines.slice(-8).map((l) => `${l.who === 'player' ? facts.fraga : p.name}: ${l.text}`).join('\n')}` : '')
       : '';
-    const uppdrag = kind === 'resultat'
+    const kand = fragad?.row && !DEFAULT_NAME.test(facts.namn ?? '');
+    const uppdrag = kind === 'valkommen'
+      ? [`A PLAYER JUST SAT DOWN AT YOUR TABLE: ${facts.namn && !DEFAULT_NAME.test(facts.namn) ? facts.namn : 'a new guest (no name yet, do not invent one)'}.`,
+         kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}` : 'Welcome them warmly to the table.',
+         'One or two short sentences, at most 18 words, spoken out loud. Never about money or bets.'].join('\n')
+      : kind === 'resultat'
       ? [`THE ROUND WAS JUST SETTLED: ${facts.nummer} ${facts.farg}.`,
          facts.vinnare?.length ? `Winners at the table: ${facts.vinnare.slice(0, 4).join(', ')}${facts.antalVinnare > 4 ? ` and ${facts.antalVinnare - 4} more` : ''}. Congratulate them warmly by name (never amounts).`
            : 'Nobody at the table won this one. Say the number with warmth, a little sympathy or a light touch, never pity.',

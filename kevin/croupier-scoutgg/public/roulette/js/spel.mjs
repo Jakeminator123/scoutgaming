@@ -373,10 +373,16 @@ function lappNu() {
 // GPU bara för aktiva spelare (Emil 2 nov): en insats eller ett chattmeddelande värmer arbetaren på servern; sidan värmer
 // bara när man ställer sig i chattrutan, aldrig av sig själv (en flik som glömts öppen i dagar kostar ingenting)
 if (DELAD) setInterval(() => lips?.prune(), 120000);
+// en ny spelare (Emil 3 nov): EN gång när spelet öppnats värms en arbetare och Astrid hälsar välkommen (servern väntar in en
+// kall arbetare och släpper den efter 5 min utan insats eller chatt); efter chatten, som äger namnet
+const valkommen = () => { if (!DELAD) return; varmVid = performance.now();
+  fetch("/api/roulette/lip/warm", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ table: Q.get("table") ?? "", namn: chatt?.namn() ?? "", valkommen: true }) }).catch(() => {}); };
 
 if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
   lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
   vila: vilaNu, medTal: DELAD ? medTal : null, aktiv: () => { varmVid = 0; varm(); } });
+if (!INSPELNING) valkommen();
 await document.fonts.ready;
 ui.passa();
 

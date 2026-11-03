@@ -142,7 +142,20 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   // keeps a worker warm while someone is at the table; GET roulette/lip/status the worker
   async function lipApi(req, res, route) {
     if (!lip) { json(res, 404, { error: "Lip sync is off" }); return true; }
-    if (route === "roulette/lip/warm") { if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; } lip.warm(); json(res, 200, { ready: lip.ready() }); return true; }
+    if (route === "roulette/lip/warm") {
+      if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
+      if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
+      // {table, namn, valkommen: true} when the game has just been opened (Emil 3 Nov): a worker now, and her welcome
+      let input = {};
+      try { input = await body(req); } catch {}
+      const g = guestOf(req, res);
+      lip.warm();
+      if (input?.valkommen && prat) {
+        const [key] = roomOf(input.table);
+        prat.valkommen(key, g, String(input.namn ?? "").slice(0, 18) || null, { lang: tables.get(key)?.lang ?? "en" }).catch(() => {});
+      }
+      json(res, 200, { ready: lip.ready() }); return true;
+    }
     if (route === "roulette/lip/status") { json(res, 200, { on: lip.ready(), status: lip.status() }); return true; }
     const m = /^roulette\/lip\/([0-9a-f-]{36})(?:\/(ljud|\d+))?$/.exec(route);
     if (!m || req.method !== "GET") { json(res, 404, { error: "Not found" }); return true; }

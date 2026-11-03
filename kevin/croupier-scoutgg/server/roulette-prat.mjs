@@ -65,6 +65,26 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
     /** Someone chatted: her small talk waits. */
     chattat(key) { tab(key).chatt = now(); },
 
+    /**
+     * A player opened the game (Emil 3 Nov): a join counts as activity once (a worker is warmed by the caller; a tab left
+     * open still costs at most 5 min), and she welcomes them by name as soon as a worker is up (at once when one is warm,
+     * ~1 min from cold), welcome back when she has met them. Once per guest per 10 min (a reload is not a new guest).
+     */
+    async valkommen(key, guest, namn, opt = {}) {
+      if (!guest) return;
+      const B = tab(key), t = now(), g = B.sedda.get(guest) ?? {};
+      B.sedda.set(guest, { ...g, at: t, aktiv: t, namn: namn || g.namn || null });
+      B.halsade ??= new Map();
+      if (t - (B.halsade.get(guest) ?? 0) < 600_000) return;
+      B.halsade.set(guest, t);
+      for (let i = 0; i < 50 && !lip.ready(); i++) await new Promise((r) => setTimeout(r, 2000));   // a cold worker: ~1 min
+      const da = B.sedda.get(guest);
+      if (!lip.ready() || !da || now() - da.at > 15_000) return;                   // no worker, or the player left
+      while (B.igang) await new Promise((r) => setTimeout(r, 300));                 // another line is being made
+      await sag(key, "valkommen", { namn: da.namn, fraga: da.namn, fragaGast: guest }, opt);
+      B.nasta = Math.max(B.nasta, now() + 45_000);                                 // no small talk right on top of a welcome
+    },
+
     /** On every round poll: the round's line when a round has been settled, small talk when the table is quiet. */
     tick(key, s, opt = {}) {
       const B = tab(key), t = now();
@@ -95,7 +115,9 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       // what they already told her
       const medNamn = [...B.sedda.entries()].filter(([, v]) => t - v.at < 12_000 && t - (v.aktiv ?? 0) < AKTIV_MS && v.namn);
       const vald = medNamn.length && random() < 0.55 ? medNamn[Math.floor(random() * medNamn.length)] : null;
-      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null }, { ...opt, round: cur });
+      // 7 s ahead (Emil 3 Nov: the mouth came late in her lines): nobody waits for small talk, and every page gets time to
+      // let a gesture end and settle in a calm clip, which it cuts over to the line's clips when she starts
+      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null }, { ...opt, round: cur, startAt: t + 7_000 });
     },
   };
 }
