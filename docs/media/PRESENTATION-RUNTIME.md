@@ -264,7 +264,7 @@ Inramningen (`framing`), kortplanet, landningar, kortspår och insatser ändras
 inte. De första `lead` källrutorna visas inte när kompositionen redan visat en ruta:
 den rutan hålls kvar, så varje händelse ligger kvar på sin ursprungliga
 källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
-eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp.
+eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp och tysta gestklipp i talfack (v45), som ritas på samma sätt.
 Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
 Render. Publiceringen kontrollerar dessutom att `plane.fps`, `lead` och `cuts`
 stämmer med klippets servermätta rutor (`native_material_source_fit_mismatch`).

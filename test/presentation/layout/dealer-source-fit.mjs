@@ -56,7 +56,9 @@ test('only blackjack idle and action clips may carry a fit, and it selects the n
   assert.equal(Object.hasOwn(validateVideoMetadata(action,{forWrite:true}),'sourceFit'),false);
   assert.throws(()=>validateVideoMetadata({...action,sourceFit:{...kevinShoe,lead:-1}},{forWrite:true}),/klippassning/i);
   const speech={label:'tal',dealerId:'kevin-v3',eventId:'speak.other',kind:'speech',role:'standard',situation:'win',notes:'',playback:'once',compositing:key};
-  assert.throws(()=>validateVideoMetadata({...speech,sourceFit:kevinShoe},{forWrite:true}),/vilo- och handlingsklipp/);
+  assert.throws(()=>validateVideoMetadata({...speech,sourceFit:kevinShoe},{forWrite:true}),/tysta gestklipp/);
+  // A silent gesture is drawn like any rest/action clip, so it may carry its measured placement.
+  assert.deepEqual(validateVideoMetadata({...speech,silentGesture:true,sourceFit:kevinShoe},{forWrite:true}).sourceFit,kevinShoe);
   assert.equal(extendedDealerMediaFeatures({...action,sourceFit:kevinShoe}).dealerSourceFit,true);
   assert.equal(extendedDealerMediaFeatures(action).dealerSourceFit,false);
   for(const path of ['/dealer-source-fit.mjs','/packages/presentation/contracts/dealer-source-fit.mjs'])

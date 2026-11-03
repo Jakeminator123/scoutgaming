@@ -51,7 +51,7 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
   if (input.framing !== undefined) validateDealerFraming(input.framing);
   // A measured clip placement belongs to a blackjack dealer video (capability v44).
   if (input.sourceFit !== undefined && (input.game === 'roulette' || input.mediaType !== undefined
-    || rouletteMediaEvent(input.eventId) || !['idle', 'action'].includes(input.kind))) throw new Error('Klippassning gäller bara blackjackens vilo- och handlingsklipp.');
+    || rouletteMediaEvent(input.eventId) || !(['idle', 'action'].includes(input.kind) || input.kind === 'speech' && input.silentGesture === true))) throw new Error('Klippassning gäller bara blackjackens vilo-, handlings- och tysta gestklipp.');
   const sourceFit = input.sourceFit === undefined ? undefined : validateDealerSourceFit(input.sourceFit);
   if (!rouletteMediaEvent(input.eventId)) validateClipPoses(input, event);
   let recordedSpeech;
