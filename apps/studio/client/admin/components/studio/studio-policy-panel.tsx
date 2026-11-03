@@ -8,6 +8,7 @@ import { selectionFor } from '../../../../../../packages/presentation/contracts/
 import type { VideoInventory, ClipSlot } from '../../lib/connected-studio.mjs';
 import { addStudioIdleClip, applyStudioIdlePolicy, applyStudioVariantPolicy, setStudioBaseWeight, studioPolicyContext, studioClipUsage, applyStudioIdleEventRule, applyStudioIdleVariantPolicy, studioIdleEventRule, prepareStudioIdleRotation, savedIdleRotationSelection, keepIdleRotationChoices, IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, type StudioPolicyContext } from '../../lib/studio-policy.mjs';
 import type { PreparedIdleRotationClip } from '../../../../lib/idle-rotation-sources.mjs';
+import { applyStudioChatClipCondition, studioChatClipConditions, CHAT_CLIP_SOURCES, CHAT_PHRASE_MAX, type StudioChatClipCondition, type StudioChatClipChange, type ChatClipSource } from '../../lib/studio-policy.mjs';
 import { Field, Input, Switch } from '../ui/form';
 
 export type StudioPolicyPanelProps = {
@@ -100,6 +101,8 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
   const variantVideoId=scope?.family?selectedId:lineVariant?.videoGenerationId??'';
   const usage=scope&&scope.kind!=='idle'&&variant&&variantVideoId?studioClipUsage(project,inventory,dealerId,slot,variantVideoId,scope.family?undefined:selectedId):null;
   const caption=slot.eventId==='idle.ready'?'Vila (idle)':slot.title;
+  const phrases=(id:string,name:string)=><ChatClipConditions key={`${dealerId}/${slot.id}/${id}`} project={project} inventory={inventory} dealerId={dealerId} slot={slot} variantId={id} label={name}
+    onChange={change=>edit(()=>applyStudioChatClipCondition(project,inventory,dealerId,slot,id,change))}/>;
 
   return <section aria-label={`Policy för ${slot.title}`} className="studio-policy-panel">
     <header><h2>Körregler · {caption}</h2><p>Ändrar denna situation i projektutkastet. Spelbordet får ändringen först när utkastet sparas och spelbordet publiceras. OpenClaw väljer bara bland klipp markerade OpenClaw, och bara när miljöns vila står på OpenClaw.</p></header>
@@ -116,6 +119,7 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
               <span><strong>{row.id}</strong> · {rotationClipText(row)}{row.status!=='registered'&&<> · <em>{row.status==='missing'?'saknas i biblioteket':'flera original matchar'}</em></>}</span>
             </label>
             {rule&&<RotationClipRule item={rule} label={row.id} onChange={variantEditFor(rule.videoId)}/>}
+            {rule&&phrases(rule.videoId,row.id)}
           </div>;})}</div>
           {savedRotation&&savedRotation.outside>0&&<p className="studio-policy-warning">{savedRotation.outside} kopplade klipp finns inte i dealerns vilokälla och tas bort när du ändrar urvalet.</p>}
           {rotationCandidate.error&&<p role="alert" className="studio-policy-error">{rotationCandidate.error}</p>}
@@ -145,7 +149,7 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
         <section className="studio-policy-section" aria-label="Beteendeklipp"><h3>Beteendeklipp</h3>
           <p>Korta tysta rörelser som startar från vilan och återgår till den: blickar, nickningar, att klia sig. Klipp med tal hör till Talade repliker.</p>
           {policy&&!policy.variants.length&&<p className="studio-policy-hint">Inga beteendeklipp i schemat ännu.</p>}
-          {policy?.variants.map(item=><BehaviourClip key={item.videoId} item={item} label={label(item.videoId)} rule={studioIdleEventRule(project,dealerId,item.videoId)}
+          {policy?.variants.map(item=><BehaviourClip key={item.videoId} item={item} label={label(item.videoId)} rule={studioIdleEventRule(project,dealerId,item.videoId)} phrases={phrases(item.videoId,label(item.videoId))}
             onRule={rule=>edit(()=>applyStudioIdleEventRule(project,inventory,dealerId,slot,item.videoId,rule))}
             onChange={patch=>edit(()=>applyStudioIdleVariantPolicy(project,inventory,dealerId,slot,item.videoId,patch))}
             onRemove={()=>idle({...policy,variants:policy.variants.filter(row=>row.videoId!==item.videoId)})}/>)}
@@ -171,8 +175,9 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
             {usage&&<div className="studio-policy-summary" role="status" aria-label="Så används varianten">{usage.rules.map(rule=><p key={rule}>{rule}</p>)}</div>}
             <details className="studio-policy-section studio-policy-details"><summary>Villkor &amp; prioritet</summary>
               <Numeric label="Prioritet" value={variant.priority} min={-100} max={100} onChange={priority=>variantEdit({priority})}/>
-              <div className="studio-policy-triggers">{project.triggers.map(trigger=><label key={trigger.id} className="studio-policy-trigger"><input type="checkbox" checked={variant.triggerIds.includes(trigger.id)} onChange={event=>variantEdit({triggerIds:event.target.checked?[...variant.triggerIds,trigger.id]:variant.triggerIds.filter(id=>id!==trigger.id)})}/><span>{trigger.label}</span></label>)}</div>
+              <div className="studio-policy-triggers">{project.triggers.filter(trigger=>!CHAT_CLIP_SOURCES.some(source=>source.path===trigger.path)).map(trigger=><label key={trigger.id} className="studio-policy-trigger"><input type="checkbox" checked={variant.triggerIds.includes(trigger.id)} onChange={event=>variantEdit({triggerIds:event.target.checked?[...variant.triggerIds,trigger.id]:variant.triggerIds.filter(id=>id!==trigger.id)})}/><span>{trigger.label}</span></label>)}</div>
             </details>
+            {phrases(selectedId,label(variantVideoId))}
           </>:null}
         </>:<p className="studio-policy-hint">Inga kopplade klippvarianter i detta fack. Standardklippet behåller sitt fasta urval.</p>}
       </>}
@@ -185,7 +190,7 @@ function Numeric({label,value,min,max,disabled=false,onChange}:{label:string;val
   return <label className="studio-field"><span>{label}</span><input type="number" value={value} min={min} max={max} step={1} disabled={disabled} onChange={event=>{if(Number.isFinite(event.target.valueAsNumber))onChange(event.target.valueAsNumber);}}/></label>;
 }
 const SCHEDULE_FIELDS:readonly [keyof IdleAutomaticPolicy,string,number,number][]=[['averageEveryMs','Ungefär var (s)',5,300],['jitterMs','Variation ± (s)',0,60],['cooldownMs','Minsta paus (s)',0,300],['maxPerMinute','Högst per minut',1,12]];
-function BehaviourClip({item,label,rule,onRule,onChange,onRemove}:{item:IdleVariantPolicy;label:string;rule:string;onRule:(rule:string)=>void;onChange:(patch:Partial<IdleVariantPolicy>)=>void;onRemove:()=>void}){
+function BehaviourClip({item,label,rule,phrases,onRule,onChange,onRemove}:{item:IdleVariantPolicy;label:string;rule:string;phrases:React.ReactNode;onRule:(rule:string)=>void;onChange:(patch:Partial<IdleVariantPolicy>)=>void;onRemove:()=>void}){
   const use=IDLE_USES.find(row=>row.id===item.use)??IDLE_USES[0];
   return <div className="studio-policy-clip">
     <div className="studio-policy-clip-head"><strong>{label}</strong><span>{seconds(item.durationMs)} s</span></div>
@@ -207,6 +212,7 @@ function BehaviourClip({item,label,rule,onRule,onChange,onRemove}:{item:IdleVari
       </div>
       <p className="studio-policy-summary" role="status">{scheduleSummary(item.automatic)}</p>
     </>}
+    {phrases}
     <button type="button" className="studio-policy-link is-remove" onClick={onRemove}>Ta bort ur schemat</button>
   </div>;
 }
@@ -228,5 +234,37 @@ function RotationClipRule({item,label,onChange}:{item:IdleVariantPolicy;label:st
       OpenClaw får föreslå klippet
     </label>
     {openclaw&&<DescriptionField item={item} label={label} onChange={onChange}/>}
+  </div>;
+}
+
+function ChatClipConditions({project,inventory,dealerId,slot,variantId,label,onChange}:{project:StudioProject;inventory:VideoInventory;dealerId:string;slot:ClipSlot;variantId:string;label:string;onChange:(change:StudioChatClipChange)=>void}) {
+  let conditions:StudioChatClipCondition[];
+  try{conditions=studioChatClipConditions(project,inventory,dealerId,slot,variantId);}
+  catch(cause){return <p className="studio-policy-hint">{cause instanceof Error?cause.message:'Frasvillkoren kan inte redigeras.'}</p>;}
+  if(slot.family&&slot.eventId!=='idle.ready')return <section className="studio-policy-section" aria-label={`Frasvillkor för ${label}`}>
+    <p>Äldre mediefamilj: sparade frasvillkor visas här. Redigering blir tillgänglig när familjens uppspelningskoppling stöder frasvillkor.</p>
+    {conditions.map(row=><p key={row.id}>{CHAT_CLIP_SOURCES.find(source=>source.id===row.source)?.label} · innehåller frasen ”{row.value}”</p>)}
+  </section>;
+  return <details className="studio-policy-section studio-policy-details"><summary>Frasvillkor · {label}{conditions.length?` (${conditions.length})`:''}</summary>
+    <p>Spelarens fras gäller det aktuella chattmeddelandet. Dealerns fras gäller först när talet spelats klart och uppspelningen kvitterats. Text i ett planerat svar räcker inte.</p>
+    <p>Spelarfraser används för OpenClaws chattreaktioner i vila. Dealerfraser används för nästa tillåtna givvariant. Ett sparat frasvillkor ändrar inte klippets urvalsläge.</p>
+    <p>Matchar frasen som ord, utan skillnad på stora och små bokstäver. Alla sparade villkor måste stämma; klippets spelhändelse, plats och prioritet behålls.</p>
+    {conditions.map(condition=><ChatClipConditionEditor key={`${condition.id}/${condition.source}/${condition.value}`} condition={condition} onChange={onChange}/>)}
+    <ChatClipConditionEditor key={conditions.map(row=>row.id).join(',')} onChange={onChange}/>
+  </details>;
+}
+
+function ChatClipConditionEditor({condition,onChange}:{condition?:StudioChatClipCondition;onChange:(change:StudioChatClipChange)=>void}) {
+  const [source,setSource]=useState<ChatClipSource>(condition?.source??'player'),[value,setValue]=useState(condition?.value??'');
+  return <div className="studio-policy-clip">
+    <label className="studio-field"><span>Vem säger frasen?</span><select value={source} onChange={event=>setSource(event.target.value as ChatClipSource)}>
+      {CHAT_CLIP_SOURCES.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}
+    </select></label>
+    <label className="studio-field"><span>Innehåller frasen</span><input value={value} maxLength={CHAT_PHRASE_MAX} onChange={event=>setValue(event.target.value)} placeholder="Ulf Lundell"/></label>
+    <p className="studio-policy-hint">1–{CHAT_PHRASE_MAX} tecken på en rad. Lägg till i projektutkastet, och spara sedan utkastet.</p>
+    <div className="studio-policy-actions">
+      <button type="button" className="studio-button" onClick={()=>onChange({...(condition?{triggerId:condition.id}:{}),source,value})}>{condition?'Ändra frasvillkor':'Lägg till frasvillkor'}</button>
+      {condition&&<button type="button" className="studio-policy-link is-remove" onClick={()=>onChange({triggerId:condition.id,remove:true})}>Ta bort frasvillkor</button>}
+    </div>
   </div>;
 }
