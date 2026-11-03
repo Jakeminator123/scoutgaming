@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRouletteLipsync, forsprang, _koda, NIVAER, bedom } from '../server/roulette-lipsync.mjs';
+import { createRouletteLipsync, forsprang, _koda, NIVAER, bedom, fonster, forbi, lucka, FRI, MIN_LUCKA } from '../server/roulette-lipsync.mjs';
+import { createLandning } from '../server/roulette-landning.mjs';
 import { spawnSync } from 'node:child_process';
 import { splitAccessUnits } from '../public/roulette/js/lappar.mjs';
 
@@ -111,4 +112,80 @@ test('the workers are tested: outside Europe, slow frames, a slow first piece or
   assert.match(bedom({ dc: 'EUR-IS-2', ensam: true, recent: [], info: { rutor_per_s: 20 } }).skal.join(), /20 rutor\/s/);
   assert.match(bedom({ dc: 'EU-RO-1', ensam: true, recent: [{ first: null, error: 'timeout' }] }).skal.join(), /1 timeout/);
   assert.deepEqual(bedom({ dc: 'EU-RO-1', ensam: false, recent: [sen, sen, sen] }).skal, []);   // two up: the timings are not one's
+});
+
+test('the test line judges a new worker at once: a slow first piece, a long ping or no answer make it poor (Emil 3 Nov)', () => {
+  const ok = { status: 'klar', forsta: 650, hela: 2100, rtt: 40 };
+  assert.deepEqual(bedom({ dc: 'EUR-NO-1', ensam: true, prov: ok }).skal, []);
+  assert.match(bedom({ dc: 'EUR-NO-1', ensam: true, prov: { ...ok, forsta: 2400 } }).skal.join(), /provet: första biten 2400 ms/);
+  assert.match(bedom({ dc: 'EUR-NO-1', ensam: true, prov: { ...ok, rtt: 220 } }).skal.join(), /ping 220 ms/);
+  assert.match(bedom({ dc: 'EUR-NO-1', ensam: true, prov: { status: 'klar', fel: 'timeout' } }).skal.join(), /provet: timeout/);
+  assert.deepEqual(bedom({ dc: 'EUR-NO-1', ensam: true, prov: { status: 'pågår' } }).skal, []);   // not judged before it is done
+});
+
+test('No more bets and the landing are kept free, in the spinning round too; she may talk over the throw (Emil 3 Nov evening)', () => {
+  const K = 100_000, t = K - 10_000;
+  const oppen = { nr: 2, kastAt: K, beslutAt: K - 1500, spelas: null, sen: false };
+  const f = fonster([oppen], t);
+  assert.deepEqual(f, [[K + FRI.utropFran, K + FRI.utropTill], [K + FRI.landFran, K + FRI.landTill]]);
+  // a reply over the throw itself that is over before "No more bets": said now
+  assert.equal(forbi(f, K - 2000, 4.5), K - 2000);
+  // one that would run into it: right after it (before the landing if it fits there), else after the landing
+  assert.equal(forbi(f, K - 2000, 5.5), K + FRI.landTill);                // 5.5 s does not fit between them
+  assert.equal(forbi(f, K + 4000, 0.8), K + FRI.utropTill);                 // 0.8 s does
+  assert.equal(forbi(f, K + 7100, 0.8), K + 7100);
+  // the round's own landing when it is known
+  const L = { kontaktMs: 9300, vilaMs: 10_100 };
+  assert.deepEqual(fonster([oppen], t, () => L)[1], [K + 9300 - FRI.foreKontakt, K + 10_100 + FRI.efterVila]);
+  // the round that spins (decided, number drawn) still counts after the close; one that will not spin leaves it free
+  const snurrar = { ...oppen, nr: 1, spelas: true, mal: 17 };
+  assert.equal(fonster([snurrar, { ...oppen, nr: 3, kastAt: K + 38_000, beslutAt: K + 36_500 }], K + 6000).length, 4);
+  assert.deepEqual(fonster([{ ...oppen, spelas: false }], t), []);
+  // nobody bet before the decision: a throw no longer comes (a late one says sen)
+  assert.deepEqual(fonster([oppen], K - 1000), []);
+  assert.equal(fonster([{ ...oppen, kastAt: K + 6000, sen: true, spelas: true }], K).length, 2);
+});
+
+test('the brain gets the gap: a reply fits before the next span, a gap too short is skipped, a long one has no limit', () => {
+  const K = 100_000, f = [[K + 3000, K + 7100], [K + 8700, K + 10_500]];
+  assert.deepEqual(lucka(f, K - 5000), { startAt: K - 5000, maxMs: 8000 - 250 });       // 8 s before "No more bets"
+  assert.deepEqual(lucka(f, K + 1500), { startAt: K + 10_500, maxMs: null });           // 1.5 s, then 1.6 s: after the landing
+  assert.deepEqual(lucka(f, K + 4000), { startAt: K + 10_500, maxMs: null });           // during it: after the landing
+  assert.equal(lucka([], K).maxMs, null);
+  assert.ok(MIN_LUCKA >= 2000);
+});
+
+test('the server plans the landing as the page does, in a worker thread', async () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url)), pub = path.join(dir, '../public');
+  const katalog = JSON.parse(readFileSync(path.join(pub, 'roulette/katalog.json'), 'utf8'));
+  const kast = katalog.dealers[katalog.standard.dealer].kast.map((u) => JSON.parse(readFileSync(path.join(pub, u), 'utf8')));
+  const landning = createLandning({ fysik: path.join(pub, 'roulette/3d/roulette-fysik.mjs'), kast });
+  const U = { seed: 4242, forra: 17, kast: 0 };
+  assert.equal(landning(U), null);                                      // planned now, the first call
+  let L = null;
+  for (let i = 0; i < 200 && !L; i++) { await new Promise((ok) => setTimeout(ok, 50)); L = landning(U); }
+  assert.ok(L, 'planned');
+  assert.ok(L.kontaktMs > 6000 && L.kontaktMs < 14_000 && L.vilaMs >= L.kontaktMs && L.vilaMs < 16_000, JSON.stringify(L));
+});
+
+test('"No more bets": only the short variant, and only where its mouth moves is kept free; a talk over the throw has its clip (Emil 3 Nov late)', async () => {
+  const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+  const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8')), u = katalog.dealers.astrid2.utrop;
+  assert.deepEqual(u.nomorebets, ['nomorebets-1']);
+  const { talSpann } = await import('../public/roulette/js/utrop.mjs');
+  const meta = JSON.parse(readFileSync(path.join(PUBLIC, u.mapp, 'nomorebets-1.json'), 'utf8'));
+  assert.deepEqual(talSpann(meta), [1208, 3292]);                     // frames 29-78 of its clip
+  const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0), log: () => {}, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
+  const K = 1_000_000, U = { nr: 1, kastAt: K, beslutAt: K - 1500, spelas: true, kast: 0 };
+  assert.deepEqual(lip._utropVid(U), [3400 + 1208, 3400 + 3292]);    // the voice ~5 s in, the mouth closed 6.7 s in
+  const f = fonster([U], K - 5000, () => null, lip._utropVid);
+  assert.deepEqual(f[0], [K + 4608 - FRI.foreUtrop, K + 6692 + FRI.efterUtrop]);
+  // a chain over the throw: the throw clip until it glides over (3.4 s), then the clip of "No more bets", then calm clips
+  const kast = katalog.dealers.astrid2.kast.map((x) => JSON.parse(readFileSync(path.join(PUBLIC, x), 'utf8')).klipp);
+  const kedja = laggKedja({ idle: katalog.dealers.astrid2.idle.klipp.filter(lugn), forst: { fil: 'idle_lugn_f141_s33001_gron.mp4', startAt: K - 2000 }, till: K + 12_000, kast: { at: K, fil: kast[0] }, seed: 'x' });
+  const m = lip._medUtrop(kedja, U, K + 12_000, 'x'), i = m.findIndex((k) => /^kast_/.test(k.fil));
+  assert.equal(m[i].endAt, K + 3400);
+  assert.deepEqual([m[i + 1].fil, m[i + 1].startAt], [u.klipp, K + 3400]);
+  for (let j = 1; j < m.length; j++) assert.equal(m[j].startAt, m[j - 1].endAt, 'gapless');
+  assert.ok(m.at(-1).endAt >= K + 12_000 && m.slice(i + 2).every((k) => lugn(k.fil)));
 });

@@ -60,6 +60,12 @@ export function loadPersona(dir, dealer) {
     'Answer with JSON: {"say": ..., "memory": ..., "lore_used": ...}.'].join('\n\n') };
 }
 
+// About 2.4 words a second (Freja, measured 3 Nov: 19 words in 7.8 s), a little under so the reply fits.
+export function kortTid(sek) {
+  const ord = Math.max(4, Math.floor(sek * 2.2));
+  return `TIME: you have only about ${Math.round(sek)} seconds to talk before the wheel needs you. Reply in at most ${ord} words: answer the message itself, briefly. Never mention the time limit.`;
+}
+
 export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'gemini-3.6-flash', fallbackModel = 'gemini-3.5-flash-lite', thinking = 'minimal', temperature = 0.9,
   fetchImpl = fetch, timeoutMs = 12000, random = Math.random, loreCooldown = 40 }) {
   const memory = createDealerMemory(memoryFile);
@@ -115,7 +121,9 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
   }
 
   /** One player message -> the dealer's reply. state: { phase, last: [numbers], result: 'won'|'lost'|'none' } from the game. */
-  async function reply({ dealer = 'astrid2', guest = null, name = '', text, tableId = 'default', lang = 'en', state = {} }) {
+  // maxSek: how long she can talk before she must stop for the wheel (Emil 3 Nov evening, roulette-lipsync.mjs tid): the
+  // reply is made to fit, so it is said at once instead of after the throw or the landing; null: no limit
+  async function reply({ dealer = 'astrid2', guest = null, name = '', text, tableId = 'default', lang = 'en', state = {}, maxSek = null }) {
     const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`), said = String(text ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 280);
     const visitor = guest ? memory.key(guest) : null, me = player(visitor, dealer), asked = String(name ?? '').trim().slice(0, 24);
     // a default name ("Guest 123", as the blackjack hands out) never overwrites the name the dealer remembers: she uses that one
@@ -147,6 +155,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
       lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : 'YOUR LIFE: nothing relevant now. Do not bring up your past.',
       `RECENT CHAT AT THIS TABLE:\n${t.history.length ? t.history.map((h) => `${h.who}: ${h.text}`).join('\n') : '(quiet so far)'}`,
       `MESSAGE FROM ${who}: ${said}`,
+      ...(maxSek ? [kortTid(maxSek)] : []),
     ].join('\n\n');
 
     let res = await ask(p, prompt, false), usage = res.usage, say = null;

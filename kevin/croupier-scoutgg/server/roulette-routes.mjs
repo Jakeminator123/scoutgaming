@@ -42,7 +42,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
   } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
   // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
-  if (lip) lip.setRunda((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor.at(-1) ?? null; });
+  // Emil 3 Nov evening: and of the landing, for the round that spins as well as the one open for bets
+  if (lip) lip.setRundor((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; });
   // the dealer talks on her own (roulette-prat.mjs): congratulates, comments on the action, small talk and questions
   const prat = chat && lip ? createRoulettePrat({ chat, lip, log: lipsync?.log ?? console.log }) : null;
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
@@ -121,7 +122,14 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const t = tables.get(String(input?.table ?? "")), dealer = t?.dealer ?? katalog.standard.dealer;
     if (prat) { const k = t ? t.slug : "demo"; prat.chattat(k); prat.aktiv(k, g, String(input?.name ?? "").slice(0, 18) || null); }
     lip?.warm();                                                           // a chat message is activity (a cold worker is ordered now)
-    const r = await chat.reply({ dealer, guest: g, name: input?.name, text: input?.text, tableId: t ? t.slug : "demo", lang: t?.lang ?? "en", state: input?.state ?? {} });
+    // A (Emil 3 Nov evening, "slow replies must never come from our design"): the brain is told how long she can talk
+    // before the next span kept free (the throw's "No more bets", the landing), so the reply is said at once
+    let tid = null;
+    if (lip && input?.vila && lip.ready()) {
+      try { const [rkey] = roomOf(input?.table); tid = lip.tid(rkey, { styck: Math.max(0, Math.min(3000, Number(input.vila.styck) || 0)) }); } catch { tid = null; }
+    }
+    const r = await chat.reply({ dealer, guest: g, name: input?.name, text: input?.text, tableId: t ? t.slug : "demo", lang: t?.lang ?? "en", state: input?.state ?? {},
+      maxSek: tid?.maxMs ? tid.maxMs / 1000 : null });
     if (!r) { json(res, 400, { error: "Empty message" }); return true; }
     onChat(req, r);
     // with lip sync: the voice and the mouth on the guest's screen from talk.startAt (the page shows the text then);
@@ -205,6 +213,17 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       } catch (e) { console.error("roulette läppsynk igen:", e.message); }
       json(res, talk ? 200 : 404, talk ? { talk } : { error: "Not again" }); return true;
     }
+    // a warm worker for a test (Emil 3 Nov): signed in to the back office only (it costs while it runs); {pa, minuter}
+    if (route === "roulette/lip/varm") {
+      if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
+      if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
+      if (!(await user(req))) { json(res, 401, { error: "Sign in required" }); return true; }
+      let b = {};
+      try { b = (await body(req)) ?? {}; } catch {}
+      try { json(res, 200, b.pa ? await lip.varmStart(b.minuter) : await lip.varmStopp()); }
+      catch (e) { json(res, 502, { error: e.message }); }
+      return true;
+    }
     if (route === "roulette/lip/rapporter") { json(res, 200, { ...sammanfattning(), senaste: rapporter.slice(-40).reverse() }); return true; }
     if (route === "roulette/lip/warm") {
       if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
@@ -277,6 +296,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     if (p === "/roulette") { redirect(res, "/roulette/" + url.search); return true; }
     if (p === "/studio/roulette") { redirect(res, "/studio/roulette/"); return true; }
     if (p === "/studio/roulette/") { sendFile(req, res, path.join(publicDir, "studio", "roulette", "index.html")); return true; }
+    // the warm lip sync worker for tests (Emil 3 Nov): start, stop, and what the vakt sees; its actions need the sign-in
+    if (p === "/studio/roulette/varm") { sendFile(req, res, path.join(publicDir, "studio", "roulette", "varm.html")); return true; }
     const share = /^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
     if (share && !isOtherTable(share[1]) && tables.get(share[1])) {
       if (strict && gateOn() && !(await user(req))) { denied(res); return true; }

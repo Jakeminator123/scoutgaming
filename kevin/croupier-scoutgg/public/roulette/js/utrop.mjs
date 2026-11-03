@@ -6,6 +6,13 @@
 //   cfg (katalogens dealer.utrop): { mapp, klipp, nomorebets: [id, …] }   filer: <id>.json, <id>[.q1|.q2].bin, <id>.m4a
 import { decode, lipsSupported } from "./lappar.mjs";
 
+/** Var munnen rör sig i utropet, ms in i dess klipp: [första lappen, efter sista], eller null. Rutorna utan lapp är tystnad
+ *  (före rösten och efter den): där får en replik höras (Emil 3 nov kväll). Även servern (roulette-lipsync.mjs). */
+export function talSpann(meta, fps = 24) {
+  const r = (meta?.delar ?? []).flatMap((d) => d.rutor ?? []).map((x) => x?.ruta).filter((x) => Number.isFinite(x));
+  return r.length ? [Math.round((Math.min(...r) * 1000) / fps), Math.round(((Math.max(...r) + 1) * 1000) / fps)] : null;
+}
+
 export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1 }) {
   if (!cfg?.nomorebets?.length || !lipsSupported()) return null;
   const take = cfg.klipp.replace(/\.mp4$/, "");

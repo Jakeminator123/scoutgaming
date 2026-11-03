@@ -24,7 +24,7 @@ import { skapaDealer, videoKalla, bildKalla } from "./dealer.mjs";
 import { skapaVila } from "./vila.mjs";
 import { skapaBordet } from "./bordet.mjs";
 import { createLipTracks } from "./lappar.mjs";
-import { skapaUtrop } from "./utrop.mjs";
+import { skapaUtrop, talSpann } from "./utrop.mjs";
 import { tagning } from "./kedja.mjs";
 import { skapaLjud } from "./ljud.mjs";
 import { renderaPjas } from "./pjas.mjs";
@@ -393,7 +393,10 @@ async function medTal(j, visa) {
   while (!h.ok && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
   // "No more bets" går före (Emil 3 nov): en replik vars röst skulle höras medan hon säger det blir text
   const uR = utropU ? bordet.runda(utropU.nr) ?? utropU : null;
-  if (uR && uR.spelas !== false && t.startAt < uR.kastAt + 7200 && t.endAt > uR.kastAt + 3000) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
+  // (Emil 3 nov kväll: bara där utropets mun rör sig, som servern; en replik får höras i tystnaden före och direkt efter)
+  const uSp = uR ? talSpann(utrop?.aktiv?.nr === uR.nr ? utrop.aktiv.meta : null) : null, uGlid = uR ? (KS[uR.kast]?.k.durationMs ?? 3750) - 350 : 0;
+  const [uFran, uTill] = uSp ? [uGlid + uSp[0] - 150, uGlid + uSp[1] + 50] : [3000, 7200];
+  if (uR && uR.spelas !== false && t.startAt < uR.kastAt + uTill && t.endAt > uR.kastAt + uFran) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
   const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), bw: lips.bw(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)

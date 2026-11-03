@@ -118,6 +118,10 @@ test('the lip sync reports (E): stored without names or guest token, summed, rat
     assert.deepEqual(res.body.orsaker, { 'for-langsamscript': 1 });
     const text = JSON.stringify(res.body);
     assert.ok(!text.includes('Rickard') && !text.includes('gast-hemlig'));
+    // the warm worker costs while it runs: only for someone signed in to the studio
+    const varm = fakeRes();
+    await r.api({ method: 'POST', url: '/api/roulette/lip/varm', headers: { g: 'g' }, body: { pa: true } }, varm, 'roulette/lip/varm');
+    assert.equal(varm.status, 401);
     for (let i = 0; i < 18; i++) await post({ kind: 'smaprat' });
     assert.equal((await post({ kind: 'smaprat' })).status, 429);
   } finally { mock.timers.reset(); }
