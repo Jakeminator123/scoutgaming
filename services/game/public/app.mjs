@@ -228,6 +228,7 @@ const renderSound = () => { soundBtn.classList.toggle('muted', voice.muted); sou
 function setMuted(muted) {
   if (muted) { speechQueue.cancel(); speaking = false; }
   voice.muted = muted; choiceStorage.setItem(soundStorageKey, muted ? '1' : '0'); renderSound();
+  layerComposition?.setBackgroundAudioMuted(muted);
   updatePoseState({ muted }, muted ? 'muted' : 'unmuted');
   if (muted) { tableAudio.reset(); sfx.stopAmbience(); }
   else { tableAudio.unlock(); sfx.startAmbience(); }
@@ -1449,6 +1450,8 @@ if (playerChoice && entrySelection.choices) {
     backgroundValue: playerChoice.backgroundValue,
     composition:entrySelection.composition,
     tableValue:playerChoice.tableValue,
+    onBackgroundExperience:enabled=>layerComposition?.setBackgroundExperienceEnabled(enabled),
+    onBackgroundAudio:enabled=>{if(enabled&&voice.muted)setMuted(false);layerComposition?.setBackgroundAudioEnabled(enabled);},
     onTable:id=>{playerChoice.nextStored={...playerChoice.nextStored,tableAsset:id};remember({tableAsset:id});layerComposition?.setTable(id);},
     isBusy: () => !!(round || busy),
     onDealer: key => {

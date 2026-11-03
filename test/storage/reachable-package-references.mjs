@@ -173,6 +173,24 @@ test('legacy branding choices and exact ID-only media cannot restore a missing r
  assert.deepEqual(await f.snapshot(),before);
 });
 
+test('unchanged current history survives branding edits but changed references and another company cannot reuse retired media',async t=>{
+ const f=await fixture(t,{layer:true}),old=await f.publish(),other=await f.empty('two');
+ await f.pool.query(`UPDATE croupier_studio.media_records SET record=jsonb_set(record,'{classification,archived}','true'::jsonb)
+  WHERE environment_id=$1 AND workspace_id=$2`,[f.scope.environment,f.scope.workspaceId]);
+ await f.pool.query(`UPDATE croupier_studio.documents SET value=jsonb_set(value,'{dealers}','[]'::jsonb)
+  WHERE environment_id=$1 AND workspace_id=$2 AND kind='project'`,[f.scope.environment,f.scope.workspaceId]);
+ const branding={...old.branding,color:'#123456'};
+ const next=await f.publish('one',{expectedRevision:old.revision,branding});
+ const draft=await f.store.saveBrandingDraft({operatorId:'one',actor:'fixture',expectedPackageRevision:next.revision,expectedDraftRevision:0,branding});
+ assert.equal(draft.branding.color,'#123456');
+ const before=await f.snapshot(),changed=structuredClone(f.cloud.presentation);changed.lanes[0].label='Changed frozen selection';
+ for(const candidate of [{branding:withPackagePresentation({},changed)},{branding:{...branding,dealer:'nora'}}])
+  await assert.rejects(f.publish('one',{expectedRevision:next.revision,...candidate}),{code:'studio_presentation_resource_unavailable'});
+ await assert.rejects(f.publish('two',{expectedRevision:other.revision,branding}),{code:'studio_presentation_resource_unavailable'});
+ await assert.rejects(f.publish('one',{expectedRevision:old.revision,branding}),{code:'studio_conflict'});
+ assert.deepEqual(await f.snapshot(),before);
+});
+
 test('discarding old content can publish after its media was archived; importing old project cannot resurrect that media',async t=>{
  const f=await fixture(t);await f.publish();const snapshot=await f.repo.exportSnapshot(),record=f.cloud.mediaRows.find(row=>row.classification.dealerId==='nora');
  await f.pool.query(`UPDATE croupier_studio.media_records SET record=jsonb_set(record,'{classification,archived}','true'::jsonb)

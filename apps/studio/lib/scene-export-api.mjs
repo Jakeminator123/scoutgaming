@@ -10,6 +10,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {canonicalStudioJson,StudioStorageError,validateActor,validateStudioScope} from '../../../packages/studio-registry/server/document-contract.mjs';
+import {layerMeasurementAuthority} from '../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import {assertNativeStudioRequest,nativeStudioErrorResponse,studioNativeRuntime} from './studio-native-runtime.mjs';
 import {normalizeNativeStudioRequest} from './studio-native-request.mjs';
 import {deletePrivateMedia,getPrivateMedia,isCloudMediaConfigured,putPrivateMedia,validatePrivateMedia} from './cloud-media-store.mjs';
@@ -220,7 +221,7 @@ export function createSceneExportApi({authorize,config,repository,mutationTransa
             const current=await repository.readDocument('project');
             if (!current) throw new StudioStorageError('studio_document_missing',404);
             if (current.revision!==captured.revision) throw new StudioStorageError('studio_conflict',409);
-            const next=replaced(current.value),options={expectedRevision:current.revision,actor:principal.user};
+            const next=replaced(current.value),options={expectedRevision:current.revision,actor:principal.user,layerMeasurementAuthority};
             return (next.layerAssetTrash??[]).length!==(current.value.layerAssetTrash??[]).length
               ?repository.saveDealerLifecycle(next,options):repository.saveDocument('project',{...options,value:next});
           },{presentationMutation});

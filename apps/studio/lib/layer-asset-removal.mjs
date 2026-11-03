@@ -1,14 +1,18 @@
 import {validateProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
+import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
 export function layerAssetReferences(project,id){
   const lanes=[...(project.lanes??[]),...(project.dealerTrash??[]).flatMap(entry=>entry.compositions??[])];
   return lanes.filter(lane=>['background','table'].some(role=>lane.layers[role].default===id||lane.layers[role].allowed.includes(id))
-    ||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||lane.illustration===id).map(lane=>({id:lane.id,label:compositionLabel(lane.label)}));
+    ||lane.composition?.blackjackTables?.some(row=>row.tableId===id)||lane.illustration===id
+    ||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)}));
 }
 export function removeLayerAsset(project,id){
   if(!project.layerAssets?.some(asset=>asset.id===id))throw Error('Filen finns inte längre i biblioteket.');
-  if(layerAssetReferences(project,id).length)throw Error('Koppla loss filen från presentationernas standardval och tillåtna alternativ först.');
-  const next={...project,layerAssets:project.layerAssets.filter(asset=>asset.id!==id)};validateProject(next);return next;
+  const next=structuredClone(project);next.layerAssets=next.layerAssets.filter(asset=>asset.id!==id);
+  for(const lane of [...(next.lanes??[]),...(next.dealerTrash??[]).flatMap(entry=>entry.compositions??[])])retainAvailableLaneMaterials(lane,next.layerAssets);
+  validateProject(next);return next;
 }
 export function restoreLayerAsset(project,asset){
   const existing=project.layerAssets?.find(row=>row.id===asset.id);

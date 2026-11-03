@@ -2,13 +2,14 @@ import {studioRoots} from './studio-roots.mjs';
 import * as savedGameDocumentContract from '../../../packages/studio-registry/server/document-contract.mjs';
 
 import {createStudioMediaDeletion} from './studio-media-deletion.mjs';
+import {createLayerAssetDeletion} from './layer-asset-deletion.mjs';
 import {createSpeechReplyRepository} from '../../../packages/presentation/server/speech-reply-repository.mjs';
 import {STUDIO_MEDIA_TYPE_UNSUPPORTED,STUDIO_MEDIA_TYPE_MESSAGE} from '../../../packages/studio-registry/server/stored-media-types.mjs';
 import {createHmac} from 'node:crypto';
 import { createLayerUploadService } from './layer-upload-service.mjs';
 import { layerMediaInspectionMessage } from '../../../packages/presentation/contracts/layer-upload-errors.mjs';
 import { inspectMediaTiming } from './layer-media-inspection.mjs';
-import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
+import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, PRESENTATION_RETIREMENT_MUTATION, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
 import { createPostgresStore, validateGameConnection } from '../../../packages/storage/server/postgres-store.mjs';
 import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';
 import { planStudioMigrations, isStudioMigrationPlanReady } from '../../../ops/neon-studio/migrations.mjs';
@@ -138,6 +139,7 @@ export function createNativePresentationMutationTransaction({repository,boDb,poo
       for(const change of plan.changes)descriptors.push(...nativeFilmedPlanningMutations(change),{kind:'presentation-package',value:readPackagePresentation(change)});
     }
     if(materialTrash!==undefined){
+      if(materialTrash.archived&&!materialTrash.replacementId&&!materialTrash.useStandard)descriptors.push(PRESENTATION_RETIREMENT_MUTATION);
       const operators=await createOperatorStore({sql:pool,scope});
       const plan=await materialTrashPlan({repository,operators,...materialTrash});
       // Only retained presentations that this deletion republishes matter.
@@ -196,6 +198,7 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     // Project consumers validate/read the saved project when they use it. Team,
     // company creation and authentication need the installed schema, not media.
     const mediaDeletion=createStudioMediaDeletion({repository,mutationTransaction,env,options:{repositoryRoot}});
+    const layerDeletion=createLayerAssetDeletion({repository,mutationTransaction,env,options:{repositoryRoot}});
     const signer = await store.boDb.prepare("SELECT v FROM meta WHERE k='jwt_secret'").get();
     if (!/^[a-f0-9]{64}$/i.test(signer?.v || '')) unavailable();
     // Stable across instances sharing the native account store. Scope and a
@@ -254,7 +257,7 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     for (const [key,gate] of drift.gates) { if(gates.has(key)) unavailable(); gates.set(key,gate); }
     const api = createStudioAdminApi({ authorize, handlers, gates, preparations, allowedOrigins: config.allowedOrigins,
       publicHosts: config.publicHosts, apiBase: config.apiBase, mutationTransaction });
-    const native={ api, authorize, config, repository, gamePolicy, authActions, uploads, layerUploads, mediaDeletion,
+    const native={ api, authorize, config, repository, gamePolicy, authActions, uploads, layerUploads, mediaDeletion,layerDeletion,
       replyRepository:createSpeechReplyRepository({sql:pool,scope:config.scope}),
       readDesignCatalog: withMovingSpeechDealers(createDesignCatalogReader({ pool, scope: config.scope, policy: gamePolicy }), env),
       movingSpeechDealers: () => movingDriftDealerIds(env),
@@ -298,7 +301,7 @@ export function nativeStudioErrorResponse(error, context) {
   // Storage codes are fixed product identifiers (see StudioStorageError), never provider text.
   const storageCode = status === 503 && error instanceof StudioStorageError && typeof error.code === 'string' && error.code ? error.code : null;
   const lifecycleCodes=new Set(['studio_dealer_background_required','studio_conflict','studio_dealer_not_registered','studio_dealer_base_protected','studio_dealer_missing','studio_dealer_in_use','studio_dealer_published',
-    'studio_dealer_delete_pending','studio_dealer_speech_enabled','studio_dealer_restore_conflict','studio_dealer_archived','studio_dealer_lifecycle_required',
+    'studio_dealer_delete_pending','studio_dealer_speech_enabled','studio_dealer_restore_conflict','studio_dealer_archived','studio_dealer_lifecycle_required','studio_layer_measurement_required',
     'studio_media_delete_coverage_incomplete','studio_media_upload_grant_active','studio_media_owned_elsewhere','studio_media_delete_failed','studio_media_already_deleted','studio_media_deletion_pending','studio_media_archive_required','studio_media_published','studio_retained_media_immutable',
     'studio_speech_take_missing','studio_speech_identity_changed','studio_speech_source_unverified','studio_dealer_voice_invalid','studio_speech_bank_missing',
     // Bolagets eget material: fixed codes, incl. 429 for the daily AI limit.

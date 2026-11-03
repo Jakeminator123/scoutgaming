@@ -125,7 +125,7 @@ export async function readReachablePackageReferences(query,scope){
   if(row.environment_id!==scope.environment||row.workspace_id!==scope.workspaceId)fail();revision(row.draft_revision);
   const branding=decode(row.branding),presentation=branding?.[PRESENTATION_PACKAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_PACKAGE_KEY]):null;
   if(!branding||typeof branding!=='object'||Array.isArray(branding))fail();
-  references.push({operator_id:row.operator_id,lanes:[],branding:{reachableReferences:{branding,presentation}}});
+  references.push({environment_id:scope.environment,workspace_id:scope.workspaceId,operator_id:row.operator_id,lanes:[],branding:{reachableReferences:{branding,presentation}}});
   await activate(row.operator_id,row.base_package_revision);
   if(row.source_package_revision!==null&&row.source_package_revision!==undefined)await activate(row.operator_id,row.source_package_revision);
   await lifecycle(row.operator_id,branding);

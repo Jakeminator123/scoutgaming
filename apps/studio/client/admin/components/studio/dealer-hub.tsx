@@ -57,7 +57,7 @@ export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:
       {tab==='klipp'&&dealer&&<Link className={buttonVariants({variant:'primary'})} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
       {dealer&&<ActionMenu name={label} actions={[
         {id:'archive',label:'Arkivera',onSelect:()=>navigate(href('installningar'))},
-        {id:'delete',label:'Radera permanent',tone:'danger',disabled:uses.rooms.length?`Används av ${plural(uses.rooms.length,'spelbord','spelbord')}`:undefined,onSelect:()=>navigate(href('installningar'))},
+        {id:'delete',label:'Radera permanent',tone:'danger',onSelect:()=>navigate(href('installningar'))},
       ]}/>}
     </>}>
     {dealer&&<Steps steps={steps}/>}

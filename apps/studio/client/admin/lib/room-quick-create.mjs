@@ -71,6 +71,7 @@ function lockLane(project, lane, dealerId) {
   } else if (['image','video'].includes(background.mode) && background.enabled && (project.layerAssets ?? []).some(row => row.id === background.default && row.role === 'background')) {
     background.allowed = [background.default];
     if (next.backgroundPlayback) next.backgroundPlayback = {...next.backgroundPlayback, rules:next.backgroundPlayback.rules.filter(rule => rule.assetId === background.default)};
+      if(next.backgroundExperience&&next.backgroundExperience.backgroundId!==background.default)delete next.backgroundExperience;
   } else return null;
   return next;
 }

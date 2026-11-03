@@ -78,7 +78,11 @@ test('English preview explains incomplete layers and permits retry after a tempo
 
 test('shared composition controls keep Swedish default and translate English without alternate media sources',()=>{
  const url=new URL('../../components/composition-preview.tsx',import.meta.url),source=transformSync(readFileSync(url,'utf8'),{filename:fileURLToPath(url),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}),output={exports:{}};
- vm.runInNewContext(source.code,{module:output,exports:output.exports,require:createRequire(url)},{filename:fileURLToPath(url)});
+ const controlsUrl=new URL('../../components/background-experience-controls.tsx',import.meta.url),controls={exports:{}};
+ const controlsSource=transformSync(readFileSync(controlsUrl,'utf8'),{filename:fileURLToPath(controlsUrl),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
+ vm.runInNewContext(controlsSource.code,{module:controls,exports:controls.exports,require:createRequire(controlsUrl)},{filename:fileURLToPath(controlsUrl)});
+ const compositionRequire=createRequire(url);
+ vm.runInNewContext(source.code,{module:output,exports:output.exports,require:name=>name==='./background-experience-controls'?controls.exports:compositionRequire(name)},{filename:fileURLToPath(url)});
  const common={dealer:null,table:null,background:null,settings:defaultCompositionSettings(),layout:'mobile',show:{dealer:false,table:false,background:false}};
  const sv=renderToStaticMarkup(React.createElement(output.exports.CompositionPreview,common)),en=renderToStaticMarkup(React.createElement(output.exports.CompositionPreview,{...common,language:'en'}));
  assert.match(sv,/Spela två gånger/);assert.match(en,/Play twice/);assert.match(en,/Choose a clip or layer/);assert.match(en,/Mobile 9:16/);assert.doesNotMatch(en,/Spela|Avancerat/);

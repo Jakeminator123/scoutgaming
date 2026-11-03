@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 import React from 'react';
+import {jsxRequire} from '../test/fixtures/jsx-require.mjs';
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
 import {defaultBackgroundRule,defaultLayerRule} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
@@ -69,10 +70,10 @@ function fixture(t,{table=false,extra={},reducedMotion,hidden=false,refuse=false
   };
   const module={exports:{}};
   vm.runInNewContext(code,{module,exports:module.exports,console,structuredClone,URL,AbortController,
-    document,Image:ImageElement,HTMLVideoElement:Video,queueMicrotask,
+    document,Image:ImageElement,HTMLVideoElement:Video,HTMLCanvasElement:Canvas,queueMicrotask,performance:{now:()=>time},
     ...(reducedMotion===undefined?{}:{matchMedia:query=>({media:query,matches:reducedMotion&&query==='(prefers-reduced-motion: reduce)'})}),
     setTimeout:schedule,clearTimeout:cancel,requestAnimationFrame:fn=>{const token=++serial;frames.set(token,fn);return token;},cancelAnimationFrame:token=>frames.delete(token),
-    require:name=>Object.hasOwn(overrides,name)?overrides[name]:require(name)});
+    require:name=>name==='./background-experience-controls'?jsxRequire(source,overrides)('./background-experience-controls.tsx'):Object.hasOwn(overrides,name)?overrides[name]:require(name)});
   const {CompositionPreview}=module.exports;
   props={dealer:{url:'/dealer.mp4',label:'Dealer',contentType:'video/mp4'},
     background:{url:'/base.png',label:'Base',contentType:'image/png'},table:null,

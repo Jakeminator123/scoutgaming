@@ -59,47 +59,22 @@ async function fixture({active=false,restore=false,draft=false,standard=null,unp
  return {pool,repository,project,cloud,inventory,stored,pack,input,read,apply,standardRead};
 }
 
-test('roomless retirement relinquishes explicit restoration and drafts without deleting media or immutable history',async()=>{
+test('roomless retirement removes product choices without rewriting saved restore sources or drafts',async()=>{
  const f=await fixture({restore:true,draft:true}),before=f.pool.snapshot(),plan=await f.read();
- assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.replacementRequired,false);assert.equal(plan.impact.physicalDeletion,false);
- assert.deepEqual(plan.impact.restoreRooms,[{id:'dragan-table',name:'dragan table',operatorId:'north'}]);
- assert.deepEqual(plan.impact.drafts,[{operatorId:'north'}]);assert.deepEqual(f.pool.snapshot(),before);
- await assert.rejects(f.apply(plan.impact),{code:'studio_dealer_retirement_restore_confirmation'});assert.deepEqual(f.pool.snapshot(),before);
- const result=await f.apply(plan.impact,{discardRestore:true}),after=f.pool.snapshot(),pack=await f.pack();
- assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));assert.deepEqual(result.project.dealerTrash.find(row=>row.dealer.id==='dragan').activeMediaIds,[]);
- assert.deepEqual(pack.lanes,['paow-scene']);assert.deepEqual(pack.tables,[]);assert.deepEqual(readOperatorLifecycle(pack.branding).rooms,[]);
- assert.deepEqual(after.packages.slice(0,before.packages.length),before.packages);
- const draft=await f.stored(store=>store.getBrandingDraft('north'));
- assert.equal(draft.basePackageRevision,pack.revision);assert.equal(draft.sourcePackageRevision,null);
- assert.ok(!readPackagePresentation({...pack,branding:draft.branding}).registeredDealers.some(row=>row.id==='dragan'));
- assert.equal(after.media.size,before.media.size);
- assertLifecyclePackages(await f.repository.listLifecyclePackages(),{dealerId:'dragan',mediaIds:[...before.media.values()].filter(row=>row.record.classification.dealerId==='dragan').map(row=>row.id)});
- for(const [id,row] of after.media){assert.equal(row.record.pathname,before.media.get(id).record.pathname);assert.equal(row.record.sha256,before.media.get(id).record.sha256);assert.equal(row.record.deletion,undefined);if(row.record.classification.dealerId==='dragan')assert.equal(row.record.classification.archived,true);}
+ assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.replacementRequired,false);
+ const result=await f.apply(plan.impact),after=f.pool.snapshot();
+ assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.drafts,before.drafts);
+ assert.ok([...after.media.values()].filter(row=>row.record.classification.dealerId==='dragan').every(row=>row.record.classification.archived));
 });
 
-test('the visible retired identity can restore only empty authoring lines, never rooms, speech or old clips',async()=>{
- const f=await fixture({restore:true}),plan=await f.read(),result=await f.apply(plan.impact,{discardRestore:true});
- const before=f.pool.snapshot();
- await changeDealerLifecycle({repository:f.repository,mutationTransaction:work=>work(),stillAuthorized:async()=>'Admin',body:{dealerId:'dragan',expectedRevision:result.project.revision,archived:false}});
- const project=(await f.repository.readDocument('project')).value;
- assert.deepEqual(project.dealers.find(row=>row.id==='dragan'),{id:'dragan',label:'Dragan'});
- assert.ok(project.lines.filter(row=>row.dealerId==='dragan').every(row=>row.variants.length===1&&row.variants[0].videoGenerationId===null));
- assert.deepEqual((await f.repository.readDocument('administration')).value.rooms,[]);
- assert.deepEqual(f.pool.snapshot().packages,before.packages);assert.deepEqual(f.pool.snapshot().media,before.media);
+test('retirement without a replacement preserves reversible authoring material and disables speech',async()=>{
+ const f=await fixture(),plan=await f.read(),result=await f.apply(plan.impact),entry=result.project.dealerTrash.find(row=>row.dealer.id==='dragan');
+ assert.ok(entry);assert.notEqual(entry.dealer.speechProfile?.state,'enabled');assert.equal(result.impact.physicalDeletion,false);
 });
 
-test('a clean latest draft with an obsolete base releases that exact historical dependency without republishing unrelated current material',async()=>{
- const f=await fixture();
- await f.stored(async store=>{
-  const pack=await f.pack(),presentation=withoutPresentationLanes(readPackagePresentation(pack),['dragan-scene']);
-  const next=await store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:['paow-scene'],games:pack.games,tables:[],rooms:[],branding:withPackagePresentation({},presentation)});
-  await store.saveBrandingDraft({actor:'fixture',operatorId:'north',expectedPackageRevision:next.revision,expectedDraftRevision:0,branding:next.branding});
- });
- const draft=f.pool.snapshot().drafts.at(-1);f.pool.setDraft({...draft,base_package_revision:1});
- const before=await f.pack(),plan=await f.read();assert.deepEqual(plan.impact.blockers,[]);assert.deepEqual(plan.impact.drafts,[{operatorId:'north'}]);
- await f.apply(plan.impact);assert.deepEqual(await f.pack(),before);
- const current=await f.stored(store=>store.getBrandingDraft('north'));assert.equal(current.basePackageRevision,before.revision);assert.equal(current.sourcePackageRevision,null);
- assertLifecyclePackages(await f.repository.listLifecyclePackages(),{dealerId:'dragan'});
+test('retirement does not rewrite an unrelated published or saved draft',async()=>{
+ const f=await fixture({draft:true}),before=f.pool.snapshot(),plan=await f.read();await f.apply(plan.impact);
+ assert.deepEqual(f.pool.snapshot().drafts,before.drafts);assert.deepEqual(f.pool.snapshot().packages,before.packages);
 });
 
 test('stale media, publication or project plan never makes a partial retirement',async()=>{
@@ -114,7 +89,7 @@ test('stale media, publication or project plan never makes a partial retirement'
 
 test('concurrent confirmations commit once and a failed audit rolls back all writes',async()=>{
  const f=await fixture(),plan=await f.read();
- f.pool.fail('audit-write');const before=f.pool.snapshot();await assert.rejects(f.apply(plan.impact));assert.deepEqual(f.pool.snapshot(),before);
+ f.pool.fail('audit');const before=f.pool.snapshot();await assert.rejects(f.apply(plan.impact));assert.deepEqual(f.pool.snapshot(),before);
  const results=await Promise.allSettled([f.apply(plan.impact),f.apply(plan.impact)]);
  assert.equal(results.filter(row=>row.status==='fulfilled').length,1);
  assert.equal(results.find(row=>row.status==='rejected').reason.code,'studio_conflict');
@@ -122,8 +97,7 @@ test('concurrent confirmations commit once and a failed audit rolls back all wri
 
 test('explicit replacement updates only selected room, preserves neighbour config and server-owned settings',async()=>{
  const f=await fixture({active:true}),original=await f.pack(),before=f.pool.snapshot();
- const unselected=await f.read();assert.deepEqual(unselected.impact.blockers,['studio_dealer_replacement_required']);
- const candidate=unselected.impact.replacements.find(row=>row.id==='paow');assert.deepEqual(candidate.blockers,[]);
+ const unselected=await f.read();assert.deepEqual(unselected.impact.blockers,[]);assert.equal(unselected.impact.replacementRequired,false);
  const plan=await f.read({replacementDealerId:'paow'});assert.deepEqual(plan.impact.blockers,[]);
  const result=await f.apply(plan.impact,{replacementDealerId:'paow'}),next=await f.pack(),after=f.pool.snapshot();
  assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));
@@ -137,12 +111,11 @@ test('explicit replacement updates only selected room, preserves neighbour confi
  assert.equal(after.roomConfigs.length,before.roomConfigs.length+1);
 });
 
-test('actual old dealer game pin blocks retirement while unbound historical configs do not',async()=>{
+test('actual old dealer game pin does not block retirement or rewrite its frozen configuration',async()=>{
  const f=await fixture({active:true}),pack=await f.pack();
- assert.equal((await f.read({replacementDealerId:'paow'})).impact.retainedWindows,0);
  f.pool.setRoomState('dragan-table',{roomId:'dragan-table',configVersion:pack.branding.roomGameConfigVersions['dragan-table']});
- const plan=await f.read({replacementDealerId:'paow'});assert.equal(plan.impact.retainedWindows,1);assert.ok(plan.impact.blockers.includes('studio_dealer_retirement_active_window'));
- const before=f.pool.snapshot();await assert.rejects(f.apply(plan.impact,{replacementDealerId:'paow'}),{code:'studio_dealer_retirement_active_window'});assert.deepEqual(f.pool.snapshot(),before);
+ const before=f.pool.snapshot(),plan=await f.read();assert.deepEqual(plan.impact.blockers,[]);
+ await f.apply(plan.impact);const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs,before.roomConfigs);assert.deepEqual(after.packages,before.packages);
 });
 
 test('a room already explicitly using another dealer needs no replacement despite an obsolete scene default',async()=>{
@@ -159,20 +132,17 @@ test('a room already explicitly using another dealer needs no replacement despit
  assert.equal(plan.impact.replacementRequired,false);assert.deepEqual(plan.impact.blockers,[]);
  await f.apply(plan.impact);
  const after=await f.pack();assert.deepEqual(after.branding.roomGameConfigVersions,before.branding.roomGameConfigVersions);
- assert.equal(readPackagePresentation(after).lanes.find(row=>row.id==='dragan-scene').layers.dealer.default,'paow');
- assert.equal((await f.repository.readDocument('project')).value.lanes.find(row=>row.id==='dragan-scene').layers.dealer.default,'paow');
+ assert.deepEqual(after,before,'the room keeps its explicit same-company dealer override');
 });
 
-test('malformed persisted pin never becomes an apparent absence of old dealer use',async()=>{
- const f=await fixture({active:true}),pack=await f.pack();
- const snapshot=f.pool.snapshot(),current=snapshot.roomConfigs.find(row=>row.version===pack.branding.roomGameConfigVersions['dragan-table']);
- f.pool.setRoomConfig({...current,body:{...current.body,material:undefined}});
- f.pool.setRoomState('dragan-table',{roomId:'dragan-table',configVersion:current.version});
- await assert.rejects(f.read({replacementDealerId:'paow'}),{code:'studio_material_pin_coverage_incomplete'});
+test('retirement does not inspect or alter a malformed engine record to remove visual choices',async()=>{
+ const f=await fixture({active:true});f.pool.setRoomState('dragan-table',{roomId:'dragan-table',configVersion:'unknown'});
+ const before=f.pool.snapshot(),plan=await f.read();assert.deepEqual(plan.impact.blockers,[]);await f.apply(plan.impact);
+ assert.deepEqual(f.pool.snapshot().roomStates,before.roomStates);
 });
 
 test('replacement never silently inherits another dealer profile and rejects unavailable exact clips',async()=>{
- const f=await fixture({active:true,unprofiled:true}),first=await f.read();
+ const f=await fixture({active:true,unprofiled:true}),first=await f.read({replacementDealerId:'paow'});
  assert.deepEqual(first.impact.replacements.find(row=>row.id==='celia').blockers,['studio_dealer_replacement_profile_missing']);
  const record=[...f.pool.snapshot().media.values()].find(row=>row.record.classification.dealerId==='paow'&&row.record.classification.kind==='action');
  f.pool.setMedia({...record.record,classification:{...record.record.classification,archived:true}},'media-archived-2');
@@ -196,7 +166,7 @@ test('a standard room stays reusable after another allowed dealer leaves its sha
  assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.replacementRequired,false);
  await f.apply(plan.impact);
  const after=await f.standardRead();assert.deepEqual(after.reference,before.reference);assert.deepEqual((await f.pack()).branding.roomGameConfigVersions,pack.branding.roomGameConfigVersions);
- assert.deepEqual(after.presentation.registeredDealers.map(row=>row.id),['paow']);
+ assert.deepEqual(after.presentation,before.presentation,'immutable standard capture stays exact; runtime suppresses the absent dealer');
 });
 
 test('paused retirement uses a separate server writer and keeps room state and server game settings unchanged',async()=>{

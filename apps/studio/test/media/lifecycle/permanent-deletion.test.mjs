@@ -63,7 +63,7 @@ test('six retained originals archive, restore and resume permanent purge through
  await change(false);
  for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:false}});}
  await change(true);
- const clock=Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000,paths=[];
+ let clock=Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;const paths=[];
  const late=createStudioRepository({pool:f.pool,scope:{...f.scope,workspaceId:'late-retained-import'}});
  const deletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,now:()=>clock,readIndex:()=>new Map(),
   env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'},options:{blobClient:{del:async pathname=>{
@@ -74,6 +74,11 @@ test('six retained originals archive, restore and resume permanent purge through
    if(paths.length===2)throw Error('fixture-provider-error');
   }}}});
  const input=()=>({dealerId:'astrid',expectedRevision:project.revision});
+ assert.deepEqual(await deletion.checkDealer(input()),{allowed:true,cleanupPending:true,count:6});
+ project=await deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'});
+ assert.deepEqual(project.dealerTrash,[]);assert.equal(paths.length,0);
+ await assert.rejects(change(false),{code:'studio_dealer_missing'});
+ clock+=16*60*1000;
  // Runtime legacy JSON is decoded before deciding ownership; labels/prose and
  // bare content hashes alone do not name a media identity or pathname.
  for(const {metadata,encoding,corruptHash} of [
@@ -100,24 +105,15 @@ test('six retained originals archive, restore and resume permanent purge through
     ON CONFLICT(environment_id,workspace_id) DO UPDATE SET revision=excluded.revision,value=excluded.value`,
     ['runtime-owner',runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
   if(corruptHash){
-   await assert.rejects(deletion.checkDealer(input()),{code:'studio_media_delete_coverage_incomplete'});
-   await assert.rejects(deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'}),{code:'studio_media_delete_coverage_incomplete'});
-   assert.equal(paths.length,0);assert.ok((await f.raw.listMedia()).every(row=>!row.deletion));
+   const count=paths.length;await deletion.drain({stillAuthorized:async()=> 'fixture'});assert.equal(paths.length,count);
    continue;
   }
-  const check=await deletion.checkDealer(input());
-  if(metadata.notes)assert.deepEqual(check,{allowed:true,count:6});
-  else{
-   assert.deepEqual(check,{allowed:false,reason:'studio_media_in_use',count:6});
-   await assert.rejects(deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'}),{code:'studio_media_in_use'});
-   assert.equal(paths.length,0);assert.ok((await f.raw.listMedia()).every(row=>!row.deletion));
+  for(let retry=0;retry<7;retry++){clock+=60_000;await deletion.drain({stillAuthorized:async()=> 'fixture'});}
+  if(!metadata.notes){
+   assert.equal((await f.raw.getMedia(originals[0].id)).deletion.state,'pending');
+   assert.ok(!paths.includes(originals[0].pathname));
   }
  }
- assert.deepEqual(await deletion.checkDealer(input()),{allowed:true,count:6});
- await assert.rejects(deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'}),{code:'studio_dealer_delete_pending'});
- project=(await f.raw.readDocument('project')).value;
- await assert.rejects(change(false),{code:'studio_dealer_delete_pending'});
- project=await deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'});
  assert.equal(paths.length,7);assert.deepEqual([...new Set(paths)].sort(),originals.map(row=>row.pathname).sort());
  assert.equal(project.dealers.some(row=>row.id==='astrid'),false);assert.deepEqual(project.dealerTrash,[]);
  for(const original of originals){const {revision,updatedAt,deletion,...row}=await f.raw.getMedia(original.id);assert.equal(deletion.state,'deleted');assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}

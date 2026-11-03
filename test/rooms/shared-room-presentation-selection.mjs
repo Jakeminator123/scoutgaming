@@ -7,6 +7,9 @@ import {frozenPlaybackProject} from '../../packages/presentation/contracts/froze
 import {selectPresentation} from '../../services/game/presentation-selection.mjs';
 import {dealerPersonaReceipt,dealerPersonaRevision} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {createActiveRoomPresentationContext} from '../../services/game/shared-room-presentation-context.mjs';
+import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
+import {cloneStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
 
 test('selection rejects legacy or wrong-scope persona receipts and never accepts a caller-supplied profile',async()=>{
   const f=fixture(),project=addVariant(f.frozen.project,'linnea','idle.ready','Lugn nickning');
@@ -39,8 +42,23 @@ function fixture(event={type:'idle'}){
     configVersion:'config-a',operatorId:'operator-a',roomId:'room-a',packageRevision:7,talkId:'talk-a',version:1,language:'sv',presentationContext:context,publishedAt:Date.now()};
   const body={dealerId:'linnea',version:1,presentationContext:context,sharedRoom:{roomId:'room-a',talkId:'talk-a',ver:1}};
   const frozenDealerContext={resolve:async()=>structuredClone(frozen),publicVideo:()=>null};
-  return {frozen,capture,body,frozenDealerContext,request:null,playerId:'synthetic',signal:new AbortController().signal,log:()=>{}};
+  return {cloud:f,frozen,capture,body,frozenDealerContext,request:null,playerId:'synthetic',signal:new AbortController().signal,log:()=>{}};
 }
+
+test('actual active-room context remains JSON-safe through the shared presentation selector',async()=>{
+  const f=fixture(),context=f.frozen.context,lane=f.cloud.presentation.lanes[0];
+  const room={schemaVersion:2,id:context.roomId,name:'Shared room',operatorId:'operator-a',presentationLaneId:lane.id,gameLaneId:'portrait-linnea',state:'live'};
+  const saved={operator:{id:'operator-a',slug:'north',status:'active'},package:{operatorId:'operator-a',revision:7,lanes:[lane.id],tables:[room.id],games:['blackjack'],rooms:[room],branding:withPackagePresentation({},f.cloud.presentation)},
+    administration:{gameLanes:[{schemaVersion:1,id:room.gameLaneId,label:'Linnea',renderer:'portrait-video',dealer:'linnea',mediaCollection:'linnea-presentation'}]}};
+  const availability={dealerAvailable:true,assets:f.cloud.presentation.assets,media:f.cloud.presentation.playback.media};
+  const view=createActiveRoomPresentationContext({saved,context,availability,privateMedia:()=>assert.fail('selection cannot read bytes')});
+  const resolved=await view.resolve(context);assert.doesNotThrow(()=>cloneStudioJson(resolved,{maxBytes:8*1024*1024,maxNodes:200000}));
+  let selections=0;
+  await selectSharedRoomPresentation({...f,frozenDealerContext:view,select:async(body,options)=>{
+    selections++;assert.equal(body.dealerId,'linnea');assert.ok(options.videoRegistry.videos.length);return {videoGenerationId:null};
+  }});
+  assert.equal(selections,1);
+});
 test('model selection receives only the locked company, room, package and config scope',async()=>{
   const f=fixture(),calls=[];
   await selectSharedRoomPresentation({...f,select:async(body,options)=>{calls.push({body,options});return {videoGenerationId:null};}});

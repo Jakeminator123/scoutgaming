@@ -708,7 +708,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
       await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
         {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)}),
-          lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]});
+          lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]},
+        {retainedPresentation:readPackagePresentation(current),retainedBranding:current?.branding??{}});
       const row = (await txQuery(`/* operator-store:publish-package */
       INSERT INTO croupier_studio.operator_packages
         (environment_id, workspace_id, operator_id, package_revision, lanes, games, tables, branding, published_at_ms, rooms)
@@ -895,7 +896,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     return rows[0]?draftRow(rows[0]):null;
   }
   async function getBrandingDraft(operatorId) { return latestDraft(query,operatorId); }
-  async function draftWrite(txQuery,input,{before,branding,publishedPackageRevision=null}) {
+  async function draftWrite(txQuery,input,{before,branding,publishedPackageRevision=null,retainedPresentation=null,retainedBranding}) {
     const operatorId=idText(ownValue(input,'operatorId')),actor=actorOf(input);
     const context=optionalOwn(input,'audit')??{actorId:'actor-'+createHash('sha256').update(actor).digest('hex'),accessClass:'system',requestId:randomUUID()};
     const actorId=idText(ownValue(context,'actorId')),accessClass=ownValue(context,'accessClass'),requestId=ownValue(context,'requestId');
@@ -916,7 +917,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     if(changes.length>10000)fail('studio_invalid_data',422);
     if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
     await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
-      {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null,lifecycle:readOperatorLifecycle(branding)});
+      {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null,lifecycle:readOperatorLifecycle(branding)},
+      {retainedPresentation:retainedPresentation??(before?.branding?.[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(before.branding[PRESENTATION_STORAGE_KEY]):null),retainedBranding:retainedBranding??before?.branding??{}});
     if(source!==null){
       const rows=await txQuery(`/* operator-store:package-by-revision */ SELECT ${packageColumns}
         FROM croupier_studio.operator_packages p WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND package_revision=$4`,[operatorId,source]);
@@ -955,7 +957,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       if(pack?.revision!==expectedPackage||(before?.revision??0)!==expected)fail('studio_conflict',409);
       if(publish)assertPublishableDraft(before,expectedPackage);
       const branding=storedJson(canonicalBranding(ownValue(input,'branding')),canonicalBranding);
-      if(!publish)return draftWrite(txQuery,input,{before,branding});
+      if(!publish)return draftWrite(txQuery,input,{before,branding,retainedPresentation:readPackagePresentation(pack),retainedBranding:pack.branding});
       // One connection and transaction: any failure in either audit rolls back publication too.
       const saved=await publishWithin(txQuery,{...input,expectedRevision:expectedPackage,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding},null,{rebaseDraft:false});
       const draft=await markDraftPublished(txQuery,input,before,saved.revision);

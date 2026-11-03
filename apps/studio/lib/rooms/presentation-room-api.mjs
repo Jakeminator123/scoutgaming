@@ -118,6 +118,7 @@ function preservePublishedRoomEnvironment(saved, id, captured, frozen = readPack
   const previous = frozen?.lanes.find(lane => lane.id === id);
   const next = captured?.lanes.find(lane => lane.id === id);
   const environment = lane => ({ background: lane.layers.background, playback: lane.backgroundPlayback ?? { schemaVersion: 1, rules: [] },
+    experience:lane.backgroundExperience??null,
     ...(lane.layers.background.mode === 'baked' && !lane.layers.background.allowed.length
       ? { dealers: [...new Set([...lane.dealers, ...lane.layers.dealer.allowed])].sort() } : {}) });
   if (!previous || !next || canonicalStudioJson(environment(previous)) !== canonicalStudioJson(environment(next)))

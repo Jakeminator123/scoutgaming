@@ -5,6 +5,9 @@ import {validateLayerPlayback} from '../../../packages/presentation/contracts/ba
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
 import {projectGamePlane,projectTableGamePlane,BLACKJACK_COMPACT_QUERY} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import {compositionAnchorFrames,projectAnchorRects} from './composition-anchors.mjs';
+import {validateBackgroundExperience,backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {validateLayerAsset,layerAssetPath} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
 // table (layersSettled); the layers still loading then stop holding films and show whenever they arrive. Without a
@@ -22,18 +25,20 @@ function roomLayerSource(src,id){
   return Boolean(match&&Number.isSafeInteger(Number(match[1])));
 }
 export function validateComposition(value) {
-  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
-    || !Array.isArray(value.assets) || value.assets.length>64) fail();
+  if (!value || value.schemaVersion!==1 || Object.keys(value).filter(key=>!['settings','backgroundPlayback','tablePlayback','backgroundExperience'].includes(key)).sort().join(',')!=='assets,background,dealer,schemaVersion,table'
+    || !Array.isArray(value.assets) || value.assets.length>(value.backgroundExperience?80:64)) fail();
   if (Object.keys(value.dealer??{}).sort().join(',')!=='compatibility,enabled' || !['full-frame','per-clip'].includes(value.dealer.compatibility) || typeof value.dealer.enabled!=='boolean') fail();
   if(value.settings!==undefined)validateCompositionSettings(value.settings);
   const ids=new Set();
   for(const asset of value.assets) {
-    if(Object.keys(asset).sort().join(',')!=='contentType,id,label,role,src' || !idPattern.test(asset.id)||ids.has(asset.id)
-      || !['background','table'].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
-      || !['image/png','image/jpeg','image/webp','video/mp4','video/webm'].includes(asset.contentType)
+    const extra=value.backgroundExperience?['sha256','size','width','height','video','audio']:[];
+    if(Object.keys(asset).filter(key=>!extra.includes(key)).sort().join(',')!=='contentType,id,label,role,src' || !idPattern.test(asset.id)||ids.has(asset.id)
+      || !['background','table',...(value.backgroundExperience?['background-audio']:[])].includes(asset.role)||typeof asset.label!=='string'||asset.label.length>80
+      || !['image/png','image/jpeg','image/webp','video/mp4','video/webm',...(value.backgroundExperience?['audio/wav']:[])].includes(asset.contentType)
       || !(new RegExp(`^/api/presentation/layers/[a-z][a-z0-9-]{0,62}/${asset.id}$`).test(asset.src)
         || roomLayerSource(asset.src,asset.id)
         || new RegExp(`^/api/studio-preview/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/layers/${asset.id}$`).test(asset.src)))fail();
+    if(value.backgroundExperience){const {src,...record}=asset;validateLayerAsset({...record,schemaVersion:1,pathname:layerAssetPath(record)});}
     ids.add(asset.id);
   }
   for(const role of ['background','table']) {
@@ -52,6 +57,12 @@ export function validateComposition(value) {
     if(policy.rules.length&&!value[role].enabled)fail();
   }
   if(value.settings!==undefined)validateCompositionSettings(value.settings,{tableIds:value.table.allowed,assets:value.assets});
+  if(value.backgroundExperience){
+    validateBackgroundExperience(value.backgroundExperience,{assets:value.assets,allowed:value.background.allowed});
+    if(!value.background.enabled)fail();
+    const used=new Set([...value.background.allowed,...value.table.allowed,...backgroundExperienceAssetIds(value.backgroundExperience)]);
+    if(value.assets.some(asset=>!used.has(asset.id)))fail();
+  }
   return structuredClone(value);
 }
 export function clipCompositing(value) {
@@ -77,6 +88,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   function releaseDeferred(){clearTimeout(deferredTimer);deferredTimer=undefined;for(const resume of [...deferred.values()])resume();deferred.clear();}
   // One silent scheduler and at most one running event clip per layer role.
   const PLAYBACK_ROLES=['background','table'],players=new Map(),events=new Map();let backgroundVisible=!document.hidden;
+  let experiencePlayer=null,experienceEnabled=true,experienceAudio=false,experienceMuted=false;
   const view=document.defaultView??globalThis;
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
@@ -132,6 +144,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   function assets() {
     const map=new Map();
     for(const role of mounts.keys()){const asset=mountedAsset(role);if(asset)map.set(role,asset);}
+    if(experiencePlayer){
+      const active=backgroundVisible&&experienceEnabled&&selected.get('background')===experiencePlayer.backgroundId&&!events.has('background');
+      experiencePlayer.setRunning(active);
+      if(selected.get('background')===experiencePlayer.backgroundId&&map.has('background')){
+        map.set('background',experiencePlayer.paint(map.get('background'),view.performance?.now?.()??performance.now(),
+          {active,reducedMotion:view.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false}));
+      }
+    }
     for(const [role,event]of events)if(event.loaded){const node=event.node;if(node.videoWidth&&node.videoHeight)map.set(role,{el:node,width:node.videoWidth,height:node.videoHeight});}
     return map;
   }
@@ -237,7 +257,12 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(closed)return;
     setMovingSpeechLayer(null);
     closePlayers();
+    if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
     ++preparation;current=validateComposition(value);key=null;referenceFraming=null;lastGeometry='';stopAnimation();compositor?.canvas?.style.setProperty('visibility','hidden');
+    if(current.backgroundExperience){
+      experiencePlayer=createBackgroundExperience(document,current.backgroundExperience,current.assets);
+      experiencePlayer.setMuted(experienceMuted);experiencePlayer.setAudioEnabled(experienceAudio);
+    }
     for(const role of ['background','table'])render(role,current[role].default);
     host.dataset.dealerLayerEnabled=String(current.dealer.enabled);host.dataset.presentationClipMode='pending';
     for(const role of PLAYBACK_ROLES)configureLayerPlayback(role);
@@ -287,11 +312,15 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     backgroundEvent:(eventId,eventKey)=>players.get('background')?.event(eventId,eventKey)??false,
     tableEvent:(eventId,eventKey)=>players.get('table')?.event(eventId,eventKey)??false,
     setBackgroundVisible(visible){backgroundVisible=Boolean(visible);
+      if(!backgroundVisible)experiencePlayer?.setRunning(false);
       for(const [role,player] of players)if(backgroundVisible&&playbackAllowed(role))player.start();else player.pause();
       const base=mounts.get('background');if(base?.tagName==='VIDEO'){base.autoplay=backgroundVisible;
         if(backgroundVisible)Promise.resolve(base.play?.()).catch(()=>{});else base.pause?.();}},
+    setBackgroundAudioEnabled(value){experienceAudio=Boolean(value);experiencePlayer?.setAudioEnabled(experienceAudio);},
+    setBackgroundAudioMuted(value){experienceMuted=Boolean(value);experiencePlayer?.setMuted(experienceMuted);},
+    setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},
     close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();closePlayers();++preparation;stopAnimation();
-      for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();}};
+      experiencePlayer?.close();experiencePlayer=null;for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();}};
 }

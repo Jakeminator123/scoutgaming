@@ -82,10 +82,11 @@ test('native Studio media paths serve from the Neon catalogue when the bundle ha
     assert.equal(await response.text(), jsonText, 'public metadata preserves the exact UTF-8 JSON bytes');
     assert.equal(await media.hasPublicMedia('media/' + video.path), true);
     assert.equal(await media.hasPublicMedia('media/unregistered/clip.mp4'), false);
-    // Borttagningen verifierar Blob-indexet ur katalogen innan planen läser projektet (saknas här).
+    // Logical dealer checks require the scoped project; the physical queue reads the catalogue later.
+    const readsBeforeDeletion=reads;
     const deletion = createStudioMediaDeletion({ repository: { ...neon, transaction: run => run() }, env });
     await assert.rejects(deletion.checkDealer({ dealerId: 'qa-dealer', expectedRevision: 'a'.repeat(64) }), { code: 'studio_conflict' });
-    assert.ok(reads >= 5, 'media and deletion operations read the scoped Neon catalogue');
+    assert.equal(reads,readsBeforeDeletion,'logical deletion preflight needs no physical index');
     assert.deepEqual(touched, [], 'no native path tried to read media/layout.json or media/blob-index.json');
   } finally { missing = false; }
 });

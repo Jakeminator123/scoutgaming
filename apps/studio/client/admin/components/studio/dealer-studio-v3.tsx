@@ -29,14 +29,15 @@ function Media({url,type,label,style}:{url:string;type:string;label:string;style
   return type.startsWith('video/')?<video src={url} aria-label={label} muted loop playsInline controls preload="metadata" className="size-full" style={style}/>:<img src={url} alt={label} className="size-full" style={style}/>;
 }
 
-export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;workspace:Workspace|null;onChanged:()=>void}) {
+type Props={dealerId:string;workspace:Workspace|null;onChanged:()=>void;intake?:boolean;initialTitle?:string;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onSaved?:(version:DealerStudioVersion)=>void};
+export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initialTitle='',onDirtyChange,onBusyChange,onSaved}:Props) {
   const base='/api/forge/'+encodeURIComponent(dealerId)+'/studio';
-  const [data,setData]=useState<State|null>(null),[draft,setDraft]=useState<Draft>(blank),[dirty,setDirty]=useState(false);
+  const [data,setData]=useState<State|null>(null),[draft,setDraft]=useState<Draft>(()=>({...blank(),title:initialTitle})),[dirty,setDirty]=useState(false);
   const [file,setFile]=useState<File|null>(null),[localUrl,setLocalUrl]=useState(''),[selected,setSelected]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState<number|null>(null);
   const [materialBusy,setMaterialBusy]=useState(false);
   const running=useRef<AbortController|null>(null),input=useRef<HTMLInputElement>(null),uploaded=useRef<{file:File;id:string}|null>(null);
-  const load=useCallback(async(signal?:AbortSignal)=>{const next=await json<State>(base,{signal});if(!signal?.aborted)setData(next);return next;},[base]);
+  const load=useCallback(async(signal?:AbortSignal)=>{const next=await json<State>(base,{signal});if(next.dealer?.id!==dealerId)throw Error('Underlaget hör inte till vald dealer. Läs in senaste och försök igen.');if(!signal?.aborted)setData(next);return next;},[base,dealerId]);
   useEffect(()=>{const controller=new AbortController();void load(controller.signal).catch(e=>{if(!controller.signal.aborted)setError(e.message);});return()=>{controller.abort();running.current?.abort();};},[load]);
   useEffect(()=>{if(!file){setLocalUrl('');return;}const url=URL.createObjectURL(file);setLocalUrl(url);return()=>URL.revokeObjectURL(url);},[file]);
   useEffect(()=>{
@@ -48,16 +49,18 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
   },[dirty]);
   useEffect(()=>busy||materialBusy?holdNavigationDuringUpload(window,setError):undefined,[busy,materialBusy]);
   const locked=busy||materialBusy;
-  function change(patch:Partial<Draft>){if(locked)return;setDraft(value=>({...value,...patch,requestId:crypto.randomUUID()}));setDirty(true);setSelected('');setNotice('');}
+  useEffect(()=>{onBusyChange?.(locked);},[locked,onBusyChange]);
+  function draftChanged(value:boolean){setDirty(value);onDirtyChange?.(value);}
+  function change(patch:Partial<Draft>){if(locked||running.current)return;setDraft(value=>({...value,...patch,requestId:crypto.randomUUID()}));draftChanged(true);setSelected('');setNotice('');}
   function choose(next?:File){
-    if(!next||locked)return;
+    if(!next||locked||running.current)return;
     if(!accept.split(',').includes(next.type)||next.size<16||next.size>(next.type.startsWith('image/')?3.9*1024*1024:128*1024*1024)) {
       setError('Välj PNG, JPEG eller WebP under 3,9 MB, eller tyst MP4 under 128 MB.');return;
     }
     const {source:oldManifest,...manifests}=draft.manifests??{};
     setFile(next);uploaded.current=null;setError('');change({title:draft.title||next.name.replace(/\.[^.]+$/,''),sourceVersionId:undefined,sourceMediaId:undefined,manifests});
   }
-  function clear(){if(locked)return;setDraft(blank());setFile(null);uploaded.current=null;setDirty(false);setSelected('');setError('');if(input.current)input.current.value='';}
+  function clear(){if(locked||running.current)return;setDraft({...blank(),title:initialTitle});setFile(null);uploaded.current=null;draftChanged(false);setSelected('');setError('');if(input.current)input.current.value='';}
   async function save(){
     if(!data||running.current||locked)return;
     const controller=new AbortController();running.current=controller;setBusy(true);setError('');setNotice('');
@@ -75,9 +78,11 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
       if(form){form.set('metadata',JSON.stringify(body));form.set('file',file!);}
       const result=await json<{version:DealerStudioVersion;revision:number}>(base,{method:'POST',signal:controller.signal,
         ...(form?{body:form}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+      if(result.version?.id!==draft.requestId||!Number.isSafeInteger(result.revision)||result.revision<1)throw Error('Underlaget kunde inte bekräftas. Ditt utkast finns kvar; läs in senaste innan du försöker igen.');
       setData(previous=>previous&&({...previous,revision:result.revision,versions:[...previous.versions.filter(v=>v.id!==result.version.id),result.version]}));
-      setSelected(result.version.id);setDirty(false);setFile(null);uploaded.current=null;setDraft(blank());
-      setNotice(`Version ${result.version.sequence} sparad. Underlaget är en kandidat för fortsatt arbete.`);
+      setSelected(result.version.id);draftChanged(false);setFile(null);uploaded.current=null;setDraft({...blank(),title:initialTitle});
+      setNotice(intake?'Underlaget är sparat. Inga nya klipp har genererats. Fortsätt till dealerns klipp när du är redo.':`Version ${result.version.sequence} sparad. Underlaget är en kandidat för fortsatt arbete.`);
+      onSaved?.(result.version);onChanged();
     }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}
     finally{running.current=null;setBusy(false);setProgress(null);}
   }
@@ -95,7 +100,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
   function materialSaved({material,revision}:{material:StudioMaterialVersion;revision:number}){
     setData(value=>value&&({...value,revision,materials:[...value.materials.filter(row=>row.id!==material.id),material]}));
     setDraft(value=>{const manifests={...value.manifests};delete manifests[material.role];if(material.manifest)manifests[material.role]=material.manifest;
-      return {...value,requestId:crypto.randomUUID(),[material.role+'Id']:material.id,manifests};});setDirty(true);setNotice('Materialversionen är sparad och vald i ditt utkast.');
+      return {...value,requestId:crypto.randomUUID(),[material.role+'Id']:material.id,manifests};});draftChanged(true);setNotice('Materialversionen är sparad och vald i ditt utkast.');
   }
   function plane(role:'table'|'chair',material:StudioMaterial|undefined|null){
     const manifest=(version?.manifests??draft.manifests)?.[role],transform=manifest?.binding.transform;
@@ -103,7 +108,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
     return <svg aria-label={materialLabels[role]+' i underlagsvyn'} className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1920 1080"><image href={materialUrl(role,material)} width={material.width} height={material.height} transform={'matrix('+transform.join(' ')+')'}/></svg>;
   }
   function copyVersion(row:DealerStudioVersion){if(locked||dirty)return;setDraft({requestId:crypto.randomUUID(),title:row.title,description:row.description,sourceVersionId:row.id,
-    framing:{...row.framing},backgroundId:row.background?.id,tableId:row.table?.id,chairId:row.chair?.id,manifests:row.manifests});setSelected('');setFile(null);setDirty(true);setNotice('Ändra kopian och spara en ny version. Originalversionen behålls.');}
+    framing:{...row.framing},backgroundId:row.background?.id,tableId:row.table?.id,chairId:row.chair?.id,manifests:row.manifests});setSelected('');setFile(null);draftChanged(true);setNotice('Ändra kopian och spara en ny version. Originalversionen behålls.');}
   async function readManifest(file?:File){
     if(!file||locked)return;
     try{if(file.size>32768)throw Error('Metadatafilen är för stor.');const manifest:MediaStandardV3=validateMediaStandardV3(JSON.parse(await file.text()));
@@ -111,60 +116,61 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
       change({manifests:{...draft.manifests,[role]:manifest}});setError('');
     }catch(cause){setError((cause as Error).message);}
   }
-  return <section className="mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8" aria-label="Studio V3">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">STANDARD V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealerstudio'}</span></div>
+  return <section className={intake?'grid min-w-0 gap-4':'mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8'} aria-label={intake?'Dealerunderlag':'Studio V3'}>
+    {!intake&&<div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">STANDARD V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealerstudio'}</span></div>
       <h2 className="m-0 text-2xl font-semibold tracking-tight">Från idé till dealer</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Börja med ett foto, en tyst video eller en beskrivning. Spara varje försök som en egen version.</p></div>
-      <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>
+      <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>}
     {error&&<div role="alert"><Note tone="warn">{error} <button className="underline" disabled={locked} onClick={()=>void load().then(()=>setError('Senaste versionerna är inlästa. Ditt utkast finns kvar.')).catch(e=>setError(e.message))}>Läs in senaste</button></Note></div>}
     {notice&&<p role="status" className="m-0 text-sm text-sg-ok">{notice}</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.4fr)]">
-      <Card title={version?'Sparat underlag':'1 · Ditt underlag'}>
+      <Card title={version?'Sparat underlag':intake?'Foto, tyst video eller beskrivning':'1 · Ditt underlag'}>
         {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><button className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
-          <label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>
-          <label className="grid gap-1.5 text-sm">Beskrivning<textarea className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Utseende, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
+          {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>}
+          <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Utseende, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
+          <p className="m-0 text-xs text-sg-muted">Skriv en beskrivning, välj en fil eller kombinera båda.</p>
           <div tabIndex={0} role="group" aria-label="Klistra in eller släpp dealerunderlag" className="rounded-xl border border-dashed border-sg-border bg-sg-bg p-5 text-center focus:outline-none focus:ring-2 focus:ring-sg-accent"
             onPaste={e=>{const item=[...e.clipboardData.files][0];if(item){e.preventDefault();choose(item);}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files[0]);}}>
             <ImagePlus className="mx-auto mb-2 size-7 text-sg-muted" aria-hidden="true"/><p className="m-0 text-sm">Släpp ett foto eller en tyst video här</p><p className="mb-3 mt-1 text-xs text-sg-muted">Du kan också klistra in med Ctrl + V.</p>
             <input ref={input} type="file" accept={accept} aria-label="Välj dealerfoto eller video" className="sr-only" onChange={e=>choose(e.target.files?.[0])}/><button className={buttonVariants()} onClick={()=>input.current?.click()}><Upload aria-hidden="true"/>Välj fil</button>
-            {file&&<p className="mb-0 mt-3 break-all text-xs text-sg-muted">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>}
+            {file&&<div className="mt-3 grid gap-2"><p className="m-0 break-all text-xs text-sg-muted">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p><button className="text-xs underline" onClick={()=>{if(locked||running.current)return;setFile(null);uploaded.current=null;if(input.current)input.current.value='';const {source,...manifests}=draft.manifests??{};change({sourceVersionId:undefined,sourceMediaId:undefined,manifests});}}>Ta bort fil</button></div>}
           </div>
           <details><summary className="cursor-pointer text-sm font-medium">Bildutsnitt</summary><div className="mt-3 grid gap-3">
             <label className="grid gap-1 text-sm">Anpassning<select className={field} value={draft.framing.fit} onChange={e=>change({framing:{...draft.framing,fit:e.target.value as StudioFraming['fit']}})}><option value="contain">Visa hela bilden</option><option value="cover">Fyll bildytan</option></select></label>
             {(['zoom','x','y'] as const).map(key=><label key={key} className="grid gap-1 text-sm">{{zoom:'Storlek',x:'Vågrätt läge',y:'Lodrätt läge'}[key]}<input type="range" min={key==='zoom'?1:-.5} max={key==='zoom'?2:.5} step=".01" value={draft.framing[key]} onChange={e=>change({framing:{...draft.framing,[key]:Number(e.target.value)}})}/></label>)}
           </div></details>
-          <details><summary className="cursor-pointer text-sm font-medium">V3-metadata och kompatibilitet</summary><p className="text-xs text-sg-muted">V3 är materialstandarden. Varje fil och dealer har dessutom en egen version. Importera manifestet som hör till filen; kompatibiliteten kontrolleras separat.</p>
+          {!intake&&<details><summary className="cursor-pointer text-sm font-medium">V3-metadata och kompatibilitet</summary><p className="text-xs text-sg-muted">V3 är materialstandarden. Varje fil och dealer har dessutom en egen version. Importera manifestet som hör till filen; kompatibiliteten kontrolleras separat.</p>
             <input type="file" accept="application/json,.json" aria-label="Importera V3-manifest" onChange={e=>void readManifest(e.target.files?.[0])}/>
             {Object.entries(draft.manifests??{}).map(([role,value])=><p key={role} className="break-all text-xs text-sg-muted">{role} · {value.assetVersion} <button className="underline" onClick={()=>removeManifest(role)}>Ta bort metadata för {role}</button></p>)}
-          </details>
-          <div className="flex flex-wrap gap-2"><button className={buttonVariants({variant:'primary'})} disabled={!draft.title.trim()||!file&&!draft.sourceVersionId&&!draft.description.trim()&&!materialRoles.some(role=>draft[(role+'Id') as 'backgroundId'|'tableId'|'chairId'])} onClick={()=>void save()}><Save aria-hidden="true"/>{busy?progress===null?'Sparar…':`Överför ${progress} %`:'Spara ny version'}</button><button className={buttonVariants({variant:'ghost'})} disabled={!dirty} onClick={clear}>Kasta utkast</button></div>
+          </details>}
+          <div className="flex flex-wrap gap-2"><button className={buttonVariants({variant:'primary'})} disabled={!draft.title.trim()||!file&&!draft.sourceVersionId&&!draft.description.trim()&&!materialRoles.some(role=>draft[(role+'Id') as 'backgroundId'|'tableId'|'chairId'])} onClick={()=>void save()}><Save aria-hidden="true"/>{busy?progress===null?'Sparar…':`Överför ${progress} %`:intake?'Spara underlag':'Spara ny version'}</button><button className={buttonVariants({variant:'ghost'})} disabled={!dirty} onClick={clear}>Kasta utkast</button></div>
           <p className="m-0 text-xs text-sg-muted">Ingen generering beställs när du sparar. Videon ska sakna ljudspår. Originalet bevaras; tal och spelpublicering hanteras senare.</p>
         </fieldset>}
       </Card>
-      <div className="grid gap-5"><Card title="2 · Förhandsvisning" aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>
+      <div className="grid gap-5"><Card title={intake?'Förhandsvisning':'2 · Förhandsvisning'} aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>
         <div className="relative aspect-video overflow-hidden rounded-xl bg-[#111820]" aria-label="Förhandsvisning av underlaget">
           {background&&<Media url={materialUrl('background',background)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
           {plane('chair',chair)}{sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Dealerunderlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:!table&&!chair?<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/60"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>:null}{plane('table',table)}
         </div><p className="mb-0 mt-3 text-xs text-sg-muted">Underlagsvy. Bildutsnittet ändrar inte originalet eller dealerns kalibrering i spel.</p>
       </Card>
-      <Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>
+      {!intake&&<Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>
         <div className="grid gap-3 sm:grid-cols-2">{materialRoles.map(role=><label key={role} className="grid gap-1.5 text-sm">{materialLabels[role]}<select aria-label={materialLabels[role]} className={field} disabled={locked||Boolean(version)} value={version?.[role]?.id??draft[role+'Id' as 'backgroundId'|'tableId'|'chairId']??''} onChange={e=>chooseMaterial(role,e.target.value)}><option value="">Välj senare</option>{version?.[role]&&!data?.materials.some(row=>row.id===version[role]?.id)&&<option value={version[role]!.id}>{version[role]!.label} · sparad version</option>}{data?.materials.filter(row=>row.role===role).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>)}</div>
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
         {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
           <Link className={buttonVariants()} href={'/admin/scenes?tab=miljoer&dealer='+encodeURIComponent(dealerId)}>Placera i miljön</Link></div>
-      </Card></div>
+      </Card>}</div>
     </div>
-    {version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
+    {!intake&&version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-sg-border"><th className="py-2">Del</th><th>Materialversion</th><th>Kontroll</th></tr></thead><tbody>
         {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bord',chair:'Stol'}[role]}</th>
           <td className="max-w-[260px] break-all py-3 pr-4 text-xs">{manifest?.assetVersion??(item&&'id' in item?item.id:item?.sha256.slice(0,16))??'Saknas'}{item&&<details className="mt-1 text-sg-muted"><summary>Filens identitet</summary><code className="break-all">{item.sha256}</code></details>}</td>
           <td className="py-3"><Chip tone={report.status==='failed'?'danger':report.status==='passed'?'ok':'warn'}>{{passed:'Tekniska kontroller godkända',failed:'Avvikelse',unverified:'Ej verifierad'}[report.status]}</Chip><ul className="mb-0 mt-2 pl-4 text-xs text-sg-muted">{report.checks.filter(row=>row.status!=='passed').map(row=><li key={row.id}>{row.detail}</li>)}</ul></td></tr>;})}
       </tbody></table></div>
     </Card>}
-    <Card title="Dealerns versioner" aside={<span className="text-xs text-sg-muted">{data?.versions.length??0} sparade</span>}>
+    {!intake&&<Card title="Dealerns versioner" aside={<span className="text-xs text-sg-muted">{data?.versions.length??0} sparade</span>}>
       {!data?<p className="text-sm text-sg-muted">Läser studion…</p>:!data.versions.length?<p className="text-sm text-sg-muted">Din första version visas här när du sparar.</p>:<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[...data.versions].reverse().map(row=><button key={row.id} disabled={locked||dirty} onClick={()=>{setSelected(row.id);setNotice('');}} className={cn('rounded-xl border p-4 text-left transition-colors hover:bg-sg-hover',selected===row.id?'border-sg-accent bg-sg-hover':'border-sg-border')}>
         <div className="mb-2 flex items-center justify-between gap-2"><Chip>Version {row.sequence}</Chip><span className="text-xs text-sg-muted">{new Date(row.createdAt).toLocaleDateString('sv-SE')}</span></div><strong className="text-sm">{row.title}</strong><p className="mb-0 mt-1 line-clamp-2 text-xs text-sg-muted">{row.description||({image:'Foto',video:'Videoreferens'}[row.source?.kind??'image'])}</p>
       </button>)}</div>}
-    </Card>
+    </Card>}
   </section>;
 }

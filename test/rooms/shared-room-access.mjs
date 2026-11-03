@@ -18,6 +18,7 @@ import {layerAssetPath} from '../../packages/presentation/contracts/presentation
 import {changeMaterialTrash} from '../../apps/studio/lib/material-trash.mjs';
 import {replacePresentationMaterial,replaceMaterialBranding} from '../../apps/studio/lib/material-replacement.mjs';
 import {withoutPresentationLanes} from '../../packages/presentation/contracts/retained-presentation.mjs';
+import {lifecycleProject} from '../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
 
 const scope={environment:'room-access-test',workspaceId:'isolated'},clone=structuredClone;
 const token='a'.repeat(64),sessionId='player-'+createHash('sha256').update(token).digest('hex');
@@ -162,7 +163,11 @@ test('material replacement keeps old locked layer bytes accessible until separat
  const current=await h.readLocked(binding,null),currentView=createActiveRoomPresentationContext({...current,privateMedia:()=>assert.fail('metadata only')});
  assert.equal((await currentView.selection()).composition.background.default,h.assets[1].id);
  h.state.project=changeMaterialTrash(h.state.project,{id:h.assets[0].id,archived:true});
- await assert.rejects(h.readLocked(binding,h.original.configVersion),denied,'ordinary archived-material denial is unchanged');h.assertReleased();
+ const archived=await h.readLocked(binding,h.original.configVersion),fallback=createActiveRoomPresentationContext({...archived,privateMedia:()=>assert.fail('withdrawn asset never reaches Blob')});
+ assert.deepEqual(archived.config,h.original,'retirement does not change the committed game material');
+ assert.equal((await fallback.selection()).composition.background.default,h.assets[1].id);
+ assert.equal((await fallback.layerResponse(new Request('https://engine.invalid/api/presentation/room-layers/north/room-a/1/'+h.assets[0].id))).status,410);
+ h.assertReleased();
 });
 
 test('pre-023 frozen source uses current package room authority without changing retained configuration or history',async()=>{
@@ -192,16 +197,11 @@ test('a table the package pauses is refused although the administration document
   h.assertReleased();
 });
 
-test('active package lookup cannot resurrect revoked sessions, rooms, dealers, media or trashed layers',async()=>{
+test('active package lookup cannot resurrect revoked sessions or rooms, foreign configs or changed media approval',async()=>{
   for(const change of [
     h=>{h.state.session=null;},h=>{h.state.operator.status='archived';},h=>{h.state.pack.rooms[0].state='draft';},
     h=>{h.state.pack.tables='["room-b"]';},
-    h=>{const lane=h.native.presentation.lanes[0];lane.layers.dealer.default='paow';lane.layers.dealer.allowed=['paow'];
-      h.state.administration.gameLanes[0].dealer='paow';h.state.administration.gameLanes[0].mediaCollection='paow-presentation';
-      h.state.pack.branding=capturePackagePresentation(h.state.pack.branding,h.native.presentation,{allowExtended:true});h.rebind();},
-    h=>{h.state.media.find(row=>row.classification.dealerId==='dragan').classification.archived=true;},
     h=>{h.state.media.find(row=>row.classification.dealerId==='dragan'&&row.classification.recordedSpeech).classification.recordedSpeech.review={status:'pending'};},
-    h=>{h.state.project.layerAssets=h.state.project.layerAssets.filter(row=>row.id!==h.assets[0].id);h.state.project.lanes=[];},
   ]) {
     const h=activeHistoryFixture(),binding=await h.read();change(h);
     await assert.rejects(h.readLocked(binding,h.original.configVersion),error=>[403,503].includes(error.statusCode));h.assertReleased();
@@ -278,7 +278,7 @@ test('new launch after another dealer retires keeps the neighbour config bound t
   assert.deepEqual(h.state,before);h.assertReleased();
 });
 
-test('request-local source adapter binding rejects absent or conflicting current adapters and never applies to another old window',async()=>{
+test('request-local source adapter binding rejects current conflicts and accepts the exact trusted old window',async()=>{
   for(const change of [h=>{h.state.administration.gameLanes=[];},
     h=>{h.state.administration.gameLanes[0].dealer='linnea';h.state.administration.gameLanes[0].mediaCollection='linnea-presentation';},
     h=>{h.state.administration.gameLanes.push({...h.state.administration.gameLanes[0],id:'room-lane',dealer:'dragan',mediaCollection:'dragan-presentation'});},
@@ -291,9 +291,9 @@ test('request-local source adapter binding rejects absent or conflicting current
   h.state.administration.gameLane='paow-lane';
   for(const room of [...h.state.pack.rooms,...h.state.administration.rooms])room.gameLaneId='paow-lane';
   h.rebind();const binding=await h.read(),captured=await h.readLocked(binding,h.original.configVersion);
-  assert.ok(!captured.saved.administration.gameLanes.some(row=>row.id==='room-lane'));
+  assert.ok(captured.saved.administration.gameLanes.some(row=>row.id==='room-lane'&&row.dealer==='dragan'));
   const view=createActiveRoomPresentationContext({...captured,privateMedia:()=>assert.fail('metadata must not fetch bytes')});
-  await assert.rejects(view.selection(),{code:'shared_room_presentation_stale'});h.assertReleased();
+  assert.equal((await view.selection()).dealer,'dragan');assert.deepEqual(captured.config,h.original);h.assertReleased();
 });
 
 test('an old config cannot admit a changed room or an unresolved historical source after retirement',async()=>{
@@ -317,7 +317,29 @@ test('retained neighbour sources cannot revive a paused room, revoked session, f
   }
   const h=retiredNeighbourFixture(),binding=await h.read();
   h.state.media.find(row=>row.classification.dealerId==='paow').classification.archived=true;
-  await assert.rejects(h.readLocked(binding,null),denied);h.assertReleased();
+  const view=await h.readLocked(binding,null);
+  assert.ok(!view.availability.media.some(row=>row.id===h.state.media.find(row=>row.classification.dealerId==='paow').id));h.assertReleased();
+});
+
+test('retired dealer and every missing decoration leave the frozen game playable without borrowed media',async()=>{
+ for(const state of ['archived','pending','deleted','absent']){
+  const h=activeHistoryFixture(),binding=await h.read(),original=clone(h.original);
+  for(const asset of h.assets)h.state.project=changeMaterialTrash(h.state.project,{id:asset.id,archived:true});
+  h.state.project=lifecycleProject(h.state.project,{dealerId:'dragan',archived:true,records:h.state.media});
+  for(const row of h.state.media.filter(row=>row.classification.dealerId==='dragan')){
+   row.classification.archived=true;
+   if(state==='archived')row.classification.archived=true;
+   else if(state!=='absent')row.deletion={state,requestedAt:'2026-01-01T00:00:00.000Z',...(state==='deleted'?{completedAt:'2026-01-01T00:00:01.000Z'}:{})};
+  }
+  if(state==='absent')h.state.media=h.state.media.filter(row=>row.classification.dealerId!=='dragan');
+  const value=await h.readLocked(binding,h.original.configVersion),view=createActiveRoomPresentationContext({...value,privateMedia:()=>assert.fail('no retired or foreign bytes')});
+  assert.deepEqual(value.config,original);
+  const selected=await view.selection(),configuration=await view.configuration(value.context);
+  assert.equal(selected.composition.dealer.enabled,false);assert.equal(selected.composition.background.default,null);
+  assert.deepEqual(selected.composition.assets,[]);assert.deepEqual(configuration.dealerIdle,{});assert.deepEqual(configuration.inventory.videos,[]);
+  assert.equal((await view.response(new Request('https://engine.invalid/api/presentation/room-idle/north/room-a/1/dragan'))).status,410);
+  assert.equal((await h.access.revalidate(binding)).roomId,'room-a');h.assertReleased();
+ }
 });
 
 test('room override authorizes only its published dealer and leaves the sibling room on its own material',async()=>{

@@ -3,6 +3,7 @@ import { readSync } from 'node:fs';
 import sharp from 'sharp';
 import { Input,MP4,WEBM,CustomSource,EncodedPacketSink } from 'mediabunny';
 import { inspectMp4Timing } from './mp4-media-timing.mjs';
+import {measureBackgroundAudio, BACKGROUND_AUDIO_MAX_BYTES} from '../../../packages/presentation/contracts/background-audio.mjs';
 
 const {fd,size,contentType,limits,timing=false,studio=false}=workerData;
 const invalid=()=>{throw Error('studio_invalid_media_format');};
@@ -88,7 +89,13 @@ async function inspectVideo() {
   } finally {input.dispose();}
 }
 try {
-  const value=contentType.startsWith('image/')?await inspectImage():await inspectVideo();
+  let value;
+  if(contentType==='audio/wav'){
+    if(size>BACKGROUND_AUDIO_MAX_BYTES)limited();
+    const bytes=Buffer.allocUnsafe(size);
+    for(let at=0;at<size;at+=limits.readBytes)read(at,Math.min(size,at+limits.readBytes),{image:true}).copy(bytes,at);
+    value={width:0,height:0,contentType,audio:measureBackgroundAudio(bytes)};
+  } else value=contentType.startsWith('image/')?await inspectImage():await inspectVideo();
   parentPort.postMessage({ok:true,value});
 } catch(error) {
   parentPort.postMessage({ok:false,code:['studio_media_inspection_limit','studio_media_timing_unsupported'].includes(error?.message)?error.message:'studio_invalid_media_format'});

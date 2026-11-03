@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 
 const args=process.argv.slice(2),option=(name,fallback)=>args.includes(name)?args[args.indexOf(name)+1]:fallback;
-const sceneMode=args.includes('--scene'),studioMode=args.includes('--studio-v3');
+const experienceMode=args.includes('--background-experience'),sceneMode=args.includes('--scene')||experienceMode,studioMode=args.includes('--studio-v3');
 const port=Number(option('--port','4196')),host='127.0.0.1',origin=`http://${host}:${port}`;
 const ffmpeg=option('--ffmpeg','ffmpeg'),root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid loopback port');
@@ -95,6 +95,24 @@ try {
     lane.composition.blackjackTables=[defaultBlackjackTableGeometry(assetId)];project.lanes=[lane];
     rooms.push({id:'fixture-room',name:'Scenprov',operatorId:'fixture-company',game:'blackjack',compositionId:lane.id,state:'draft',published:false,playable:false,dealerIds:[dealerId],dealers:[{id:dealerId,name:'Elin · isolerad provdealer'}]});
   }
+  if(experienceMode){
+    const {normalizeBackgroundAnimationProfile}=await import('../packages/presentation/contracts/background-animation-profile.mjs');
+    const {backgroundWav}=await import('../test/fixtures/background-audio.mjs');
+    const {measureBackgroundAudio}=await import('../packages/presentation/contracts/background-audio.mjs');
+    const backgroundBytes=generate('background.png','color=c=0x1f3449:size=1920x1080:duration=1',['-frames:v','1','-threads','1']);
+    const background={schemaVersion:1,id:'55555555-5555-4555-8555-555555555555',role:'background',label:'Blå provstudio',contentType:'image/png',sha256:digest(backgroundBytes),size:backgroundBytes.length,width:1920,height:1080};
+    background.pathname=layerAssetPath(background);project.layerAssets.push(background);media.set('/studio/api/layer-assets/'+background.id,{bytes:backgroundBytes,contentType:background.contentType});
+    const audioBytes=backgroundWav(),audio={schemaVersion:1,id:'66666666-6666-4666-8666-666666666666',role:'background-audio',label:'Provljud',contentType:'audio/wav',sha256:digest(audioBytes),size:audioBytes.length,width:0,height:0,audio:measureBackgroundAudio(audioBytes)};
+    audio.pathname=layerAssetPath(audio);project.layerAssets.push(audio);media.set('/studio/api/layer-assets/'+audio.id,{bytes:audioBytes,contentType:audio.contentType});
+    const assetVersion='77777777-7777-4777-8777-777777777777';
+    const sourceManifest={schemaVersion:1,standard:{id:'scoutgaming-media-v3',revision:1},kind:'background',assetVersion,sha256:background.sha256,size:background.size,contentType:background.contentType,width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}};
+    const profile=normalizeBackgroundAnimationProfile({schemaVersion:3,source:{assetVersion,sha256:background.sha256,width:1920,height:1080},quality:{target:'balanced'},playback:{enabled:true},
+      zones:[{id:'lamp',label:'Lampan',description:'Svagt varmt ljus vid lampan.',rect:[.1,.1,.3,.3]}],
+      effects:[{id:'glow',zoneId:'lamp',kind:'light-glow',enabled:true,intensity:.12,cycleSeconds:10,color:'#ffd8a1',trigger:{mode:'toggle',initialOn:true}}],
+      experience:{audio:[{id:'bell',label:'Provljud',name:audio.sha256+'.wav',sha256:audio.sha256,backgroundSha256:background.sha256,durationMs:audio.audio.durationMs,volume:.1,loop:false,schedule:{intervalSeconds:5,jitterPercent:0,chancePercent:100}}]}});
+    const lane=project.lanes[0];lane.layers.background={enabled:true,mode:'image',default:background.id,allowed:[background.id]};
+    lane.backgroundExperience={schemaVersion:1,versionId:'88888888-8888-4888-8888-888888888888',backgroundId:background.id,sourceManifest,profile,media:[{sha256:audio.sha256,assetId:audio.id}]};
+  }
   project=validateProject({...project,revision:'fixture.ui.1'});
   assert.equal(project.lanes.length,sceneMode?1:0);
   const seed=structuredClone(project);let revision=1,saves=0,conflicts=0;
@@ -131,25 +149,28 @@ try {
     const previewModule=['/studio/preview/compositor.js','/studio/preview/geometry.js'].includes(url.pathname);
     const compositor=await compositionRuntimeResponse(previewModule?new Request(origin+'/composition-runtime/'+basename(url.pathname),request):request);if(compositor)return compositor;
     if(!['GET','HEAD'].includes(request.method)&&request.headers.get('origin')!==origin)return json({error:'fixture_origin_required'},403);
-    if(studio&&url.pathname.startsWith(`/studio/api/forge/${dealerId}/studio`)){
+    const studioPath=url.pathname.match(/^\/studio\/api\/forge\/([^/]+)\/studio(?:\/|$)/);
+    if(studio&&studioPath){
+      const targetDealerId=studioPath[1];
+      if(!project.dealers.some(row=>row.id===targetDealerId))return json({error:'studio_dealer_missing'},404);
       studio.documents.get('project').value=structuredClone(project);
-      const root=`/studio/api/forge/${dealerId}/studio`;
-      if(url.pathname===root&&request.method==='GET')return json(await studio.service.studio.state(dealerId));
+      const root=`/studio/api/forge/${targetDealerId}/studio`;
+      if(url.pathname===root&&request.method==='GET')return json(await studio.service.studio.state(targetDealerId));
       if([root,root+'/materials'].includes(url.pathname)&&request.method==='POST'){
         let body,imageBytes,contentType;
         if(request.headers.get('content-type')?.startsWith('multipart/form-data;')){
           const form=await request.formData(),file=form.get('file');body=JSON.parse(form.get('metadata'));
           imageBytes=Buffer.from(await file.arrayBuffer());contentType=file.type;
         }else body=await request.json();
-        try{return json(await studio.service.studio[url.pathname.endsWith('/materials')?'createMaterial':'create'](dealerId,body,{actor:account.username,stillAuthorized:async()=>Boolean(await authorize(request)),imageBytes,contentType}));}
+        try{return json(await studio.service.studio[url.pathname.endsWith('/materials')?'createMaterial':'create'](targetDealerId,body,{actor:account.username,stillAuthorized:async()=>Boolean(await authorize(request)),imageBytes,contentType}));}
         catch(error){return json({error:error.code,message:error.message},error.statusCode??400);}
       }
       const image=url.pathname.slice(root.length).match(/^\/([a-f0-9-]{36})\/image$/);
-      if(image&&['GET','HEAD'].includes(request.method))return studio.service.studio.image(dealerId,image[1],request);
-      const material=url.pathname.match(new RegExp('^/studio/api/forge/'+dealerId+'/studio/([a-f0-9-]+)/(background|table|chair)$'));
-      if(material&&['GET','HEAD'].includes(request.method))return studio.service.studio.material(dealerId,material[1],material[2],request);
+      if(image&&['GET','HEAD'].includes(request.method))return studio.service.studio.image(targetDealerId,image[1],request);
+      const material=url.pathname.match(new RegExp('^/studio/api/forge/'+targetDealerId+'/studio/([a-f0-9-]+)/(background|table|chair)$'));
+      if(material&&['GET','HEAD'].includes(request.method))return studio.service.studio.material(targetDealerId,material[1],material[2],request);
       const candidate=url.pathname.slice(root.length).match(/^\/materials\/([a-f0-9-]{36})$/);
-      if(candidate&&['GET','HEAD'].includes(request.method))return studio.service.studio.materialImage(dealerId,candidate[1],request);
+      if(candidate&&['GET','HEAD'].includes(request.method))return studio.service.studio.materialImage(targetDealerId,candidate[1],request);
       return json({error:'fixture_endpoint_not_available'},404);
     }
     if(url.pathname==='/__fixture/state')return json({isolated:true,revision:project.revision,saves,conflicts,dealerId,rooms:rooms.length,compositions:project.lanes.length,project});
