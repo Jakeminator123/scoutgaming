@@ -187,7 +187,8 @@ export function step(state, command, config, inputs) {
     if (!Array.isArray(b) || b.length !== 7 || !b.some(x => x?.main > 0)) fail('INVALID_BETS', 'Place a main bet');
     const cap = key => key === 'main' ? limits.max : limits.sideMax;
     for (const x of b) {
-      for (const key of ['main','pp','tp']) if (!Number.isFinite(x?.[key]) || x[key] < 0 || x[key] > cap(key) || !Number.isInteger(x[key] * 100)) fail('INVALID_STAKE', 'Invalid stake');
+      // New stakes use whole demo chips; insurance and payouts may still contain half chips.
+      for (const key of ['main','pp','tp']) if (!Number.isInteger(x?.[key]) || x[key] < 0 || x[key] > cap(key)) fail('INVALID_STAKE', 'Invalid stake');
       if ((x.main > 0 && x.main < limits.min) || (!x.main && (x.pp || x.tp))) fail('INVALID_STAKE', `Side bets require a main bet of at least ${limits.min}`);
     }
     const bets = b.map(x => ({ main: x.main, pp: x.pp, tp: x.tp }));

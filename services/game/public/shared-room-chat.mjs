@@ -1,4 +1,5 @@
 import { CHAT_STAGES, readChatResponse } from '../../../packages/presentation/contracts/chat-response.mjs';
+import { CHAT_REACTION_ACCEPT } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 
 // Chat in the shared table (PR 1b): a small panel that can be folded away. Lines arrive from the room
 // socket (shared-room-client onChat) for everyone; the asker's own POST result fills in a line the
@@ -93,8 +94,8 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     try {
       const response = await fetchImpl(`/api/shared-room/${roomId}/chat`, { method: 'POST', credentials: 'same-origin', mode: 'same-origin',
         redirect: 'error', cache: 'no-store', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-        body: JSON.stringify({ requestId, message, roundRevision: round(snapshot), acceptsSpeechStream: Boolean(speak), ...(react ? { acceptsReactions: true } : {}) }) });
+        headers: { 'Content-Type': 'application/json', Accept: react ? CHAT_REACTION_ACCEPT : 'application/x-ndjson' },
+        body: JSON.stringify({ requestId, message, roundRevision: round(snapshot), acceptsSpeechStream: Boolean(speak) }) });
       const decision = await readChatResponse(response);
       if (closed) return;
       input.value = ''; status.textContent = '';

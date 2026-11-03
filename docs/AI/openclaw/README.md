@@ -57,6 +57,9 @@ inget råd; andra vilolägen frågar inte modellen. Modellfel påverkar inte cha
 Offlineproven använder stubbar. Kod och instruktioner måste granskas och
 publiceras separat innan detta gäller ett faktiskt rum; tester är inte
 visuell acceptans eller bevis på modellens semantiska träffsäkerhet.
+HTTP-klienten begär reaktioner med `Accept: application/x-ndjson; chat-reactions=1`.
+JSON-kroppen behåller det äldre chattformatet. En äldre motor ignorerar parametern
+och levererar vanlig chatt; inget återförsök eller dubbelt modellanrop behövs.
 Vid senare driftsättning bör publika socketproxyn först acceptera den exakta
 opt-in-parametern, därefter motorn och dess spelarklient. Om en äldre proxy eller
 motor nekar parametern före anslutning återgår klienten till originaladressen

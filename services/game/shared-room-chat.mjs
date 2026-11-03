@@ -5,7 +5,7 @@ import { openClawChat } from './openclaw-chat.mjs';
 import { completeChatWithSpeech } from './generated-speech-chat.mjs';
 import { chatFailureCode } from '../../packages/presentation/contracts/chat-response.mjs';
 import { unsafeChatText } from './shared-room-channel.mjs';
-import { currentChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+import { CHAT_REACTION_ACCEPT, currentChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 
 // Shared-room chat: POST /api/shared-room/<roomId>/chat -> OpenClaw text (PR 1) and, for the asker
 // only, a speech ticket in result.decision.speechStream (PR 2); speech failure keeps the text.
@@ -52,16 +52,15 @@ export function sharedRoomChatStatus({ dealerId, binding, snapshot, persona }) {
 function parse(buffer) {
   let value;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer)); } catch { fail('shared_room_invalid_request'); }
-  const keys = ['requestId', 'message', 'roundRevision', 'acceptsSpeechStream', 'acceptsReactions'];
+  const keys = ['requestId', 'message', 'roundRevision', 'acceptsSpeechStream'];
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))
     || typeof value.requestId !== 'string' || !requestIdPattern.test(value.requestId) || typeof value.message !== 'string'
     || typeof value.roundRevision !== 'string' || !value.roundRevision || value.roundRevision.length > 200
-    || (value.acceptsSpeechStream !== undefined && typeof value.acceptsSpeechStream !== 'boolean')
-    || (value.acceptsReactions !== undefined && typeof value.acceptsReactions !== 'boolean')) fail('shared_room_invalid_request');
+    || (value.acceptsSpeechStream !== undefined && typeof value.acceptsSpeechStream !== 'boolean')) fail('shared_room_invalid_request');
   const message = value.message.trim().replace(/\r\n?/g, '\n');
   // Control, bidi override/isolate and zero-width characters never reach the room (review fix).
   if (!message || message.length > 1000 || unsafeChatText.test(message)) fail('shared_room_invalid_request');
-  return { requestId: value.requestId, message, roundRevision: value.roundRevision, acceptsSpeechStream: value.acceptsSpeechStream === true, acceptsReactions: value.acceptsReactions === true };
+  return { requestId: value.requestId, message, roundRevision: value.roundRevision, acceptsSpeechStream: value.acceptsSpeechStream === true };
 }
 
 // Public reason for a text-only answer: only application-owned codes, never provider detail.
@@ -148,6 +147,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(h['content-type'] ?? '')
         || ![undefined, 'identity'].includes(h['content-encoding'])) fail('shared_room_json_required');
       const input = parse(await readBody(req, res, maxBodyBytes));
+      input.acceptsReactions = req.headers.accept === CHAT_REACTION_ACCEPT;
       // The access port reads only the session cookie, as for the room socket.
       const request = Object.freeze({ headers: new Headers(typeof h.cookie === 'string' ? { cookie: h.cookie } : {}), signal });
       // Review fix: authorization, membership, round, keys and the rate limit come first and take no

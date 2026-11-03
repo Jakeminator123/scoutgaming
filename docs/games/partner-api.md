@@ -90,6 +90,8 @@ Drive the table server-side without the UI (for your own front end, bots, or QA)
 
 Every non-`state` call needs a unique `requestId` (idempotency: replays return the original response).
 
+New `main`, `pp` and `tp` stakes must be whole demo chips (nonnegative integers, subject to table limits). Fractional stakes are rejected without changing funds. Insurance, payouts and balances can still include half chips: a natural on a stake of 5 returns 12.50. This does not change the handling of an already-started round.
+
 | op | body | notes |
 |---|---|---|
 | `state` | `{ playerId, op:"state" }` | current view, no requestId needed |
