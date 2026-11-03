@@ -10,13 +10,14 @@ const code = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.tes
 const enc = encodeURIComponent;
 const roomHref = (roomId, flik) => id(roomId) ? '/admin/rooms/' + enc(roomId) + '?flik=' + flik : '/admin/companies';
 const dealerHref = (dealerId, flik) => id(dealerId) ? '/admin/dealers/' + enc(dealerId) + '?flik=' + flik : '/admin/dealers';
-const sceneHref = compositionId => '/admin/scenes?' + new URLSearchParams({tab:'miljoer', ...(id(compositionId) ? {composition:compositionId} : {})});
+const sceneHref = compositionId => '/admin/scenes' + (id(compositionId) ? '?composition=' + enc(compositionId) : '');
 const companyHref = (operatorId, flik) => id(operatorId) ? '/admin/companies/' + enc(operatorId) + '?flik=' + flik : '/admin/companies';
-const assignmentHref = operatorId => companyHref(operatorId, 'tilldelning');
+const assignmentHref = operatorId => companyHref(operatorId, 'versioner');
 const assignment = ctx => ({label:'Öppna tilldelningen', href:assignmentHref(ctx.operatorId)});
 const environment = ctx => ({label:'Öppna miljön', href:sceneHref(ctx.compositionId)});
-const environments = Object.freeze({label:'Öppna Miljöer', href:'/admin/scenes?tab=miljoer'});
-const appearance = ctx => ({label:'Öppna Utseende', href:roomHref(ctx.roomId, 'utseende')});
+const environments = Object.freeze({label:'Öppna Miljöer', href:'/admin/scenes'});
+// Materialval (the glossary's word for the table's own choices) keeps its tab id `utseende` in the address.
+const appearance = ctx => ({label:'Öppna Materialval', href:roomHref(ctx.roomId, 'utseende')});
 const clipMap = ctx => ({label:'Öppna Klippkartan', href:dealerHref(ctx.dealerId, 'klipp')});
 
 // Materialskälen (room-game-config-api.mjs) i fyra texter: mätning, tal, klippbank och tekniskt fel.
@@ -62,8 +63,8 @@ const views = {
   studio_conflict:() => ({title:'Ändrat', text:'Någon annan sparade just. Läs in igen.', action:reload}),
   studio_room_game_config_missing:ctx => ({title:'Spelinställningar', text:'Spelbordet saknar spelinställningar.', action:{label:'Öppna Spelinställningar', href:roomHref(ctx.roomId, 'spel')}}),
   // Utan spelbord (nytt spelbord) publiceras eller slängs utkastet från bolagets journal.
-  studio_room_choices_draft_pending:ctx => ({title:'Utseende', text:'Bolaget har ett opublicerat utseendeutkast. Publicera eller släng det först.',
-    action:!id(ctx.roomId) && id(ctx.operatorId) ? {label:'Öppna bolagets journal', href:companyHref(ctx.operatorId, 'journal')} : {label:'Öppna Utseende', href:roomHref(ctx.roomId, 'utseende')}}),
+  studio_room_choices_draft_pending:ctx => ({title:'Materialval', text:'Bolaget har ett opublicerat utkast för materialval. Publicera eller släng det först.',
+    action:!id(ctx.roomId) && id(ctx.operatorId) ? {label:'Öppna bolagets journal', href:companyHref(ctx.operatorId, 'journal')} : appearance(ctx)}),
   studio_release_unchanged:() => ({title:'Inget att publicera', text:'Inget skiljer sig från live.', tone:'info', action:null}),
   studio_release_other_changes:ctx => ({title:'Spelbord', text:'Spelbordet har andra opublicerade ändringar. Publicera visar dem.', action:{label:'Publicera', href:roomHref(ctx.roomId, 'utseende')}}),
   ai_table_misfit:ctx => ({title:'Bordsgrafik', text:'Bordsgrafiken är ritad för en annan dealer eller placering.', action:{label:'Skapa nytt bord med AI', href:sceneHref(ctx.compositionId)}}),
@@ -93,14 +94,14 @@ const release = {
   studio_dealer_idle_policy_mismatch:ctx => ({title:'Vila', text:'Dealerns vila stämmer inte med de sparade klippen.', action:clipMap(ctx)}),
   studio_dealer_background_required:ctx => ({title:'Miljö', text:'Miljön saknar bakgrund.', action:environment(ctx)}),
   studio_media_binding_invalid:ctx => ({title:'Miljö', text:'Ett klipp i miljön är felkopplat.', action:environment(ctx)}),
-  // Utkastet åtgärdas under Utseende, inte i miljöerna.
-  studio_room_choices_draft_invalid:ctx => ({title:'Utseende', text:'Utseendeutkastet passar inte med de sparade miljöerna.', action:appearance(ctx)}),
+  // Utkastet åtgärdas under Materialval, inte i miljöerna.
+  studio_room_choices_draft_invalid:ctx => ({title:'Materialval', text:'Utkastet för materialval passar inte med de sparade miljöerna.', action:appearance(ctx)}),
   ai_adopt_other_template:ctx => ({title:'Miljö', text:'Spelbordet använder en annan miljö än den bordet ritades för.', action:appearance(ctx)}),
-  ai_adopt_room_choice:ctx => ({title:'Utseende', text:'Bolaget eller spelbordet har ett eget val som döljer miljöns standard. Välj materialet under Utseende.', action:appearance(ctx)}),
-  ai_adopt_other_room_table:ctx => ({title:'Bordsgrafik', text:'Ett annat öppet spelbord hos bolaget i samma miljö visar ett annat bord och skulle få den nya bredden. Ta bort dess eget bordsval under Utseende eller ändra bredden i miljön.', action:environment(ctx)}),
+  ai_adopt_room_choice:ctx => ({title:'Materialval', text:'Bolaget eller spelbordet har ett eget val som döljer miljöns standard. Välj materialet under Materialval.', action:appearance(ctx)}),
+  ai_adopt_other_room_table:ctx => ({title:'Bordsgrafik', text:'Ett annat öppet spelbord hos bolaget i samma miljö visar ett annat bord och skulle få den nya bredden. Ta bort dess eget bordsval under Materialval eller ändra bredden i miljön.', action:environment(ctx)}),
   ai_adopt_template_table_misfit:ctx => ({title:'Bordsgrafik', text:'Ett annat AI-bord i miljön är ritat för en annan bredd eller dealer och skulle inte passa längre. Ta bort det ur miljön eller rita om det först.', action:environment(ctx)}),
   ai_adopt_template_missing:() => ({title:'Miljö', text:'Miljön finns inte längre.', action:environments}),
-  ai_adopt_material_missing:() => ({title:'Material', text:'Materialet finns inte i biblioteket eller passar inte Blackjack.', action:{label:'Öppna Material', href:'/admin/scenes?tab=material'}}),
+  ai_adopt_material_missing:() => ({title:'Material', text:'Materialet finns inte i biblioteket eller passar inte Blackjack.', action:{label:'Öppna Material', href:'/admin/material?filter=bakgrund'}}),
   ai_adopt_table_misfit:ctx => ({title:'Bordsgrafik', text:'Bordsgrafiken passar inte miljöns dealers eller placering.', action:{label:'Skapa nytt bord med AI', href:sceneHref(ctx.compositionId)}}),
   ai_adopt_invalid:ctx => ({title:'Miljö', text:'Valet kunde inte läggas in i miljön.', action:environment(ctx)}),
 };

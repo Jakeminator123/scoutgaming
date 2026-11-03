@@ -27,5 +27,6 @@ export const partnerNavigationItems = Object.freeze([
 ]);
 
 // Spelbordets flikar: samma id:n som Admins rumsflikar, så att Admins förhandsvisning kan landa på
-// rätt flik. Bolagets val är Admins vy över bolagets val och finns inte i portalen.
-export const partnerRoomTabs = Object.freeze(adminRoomTabs.filter(tab => tab.id !== 'bolagets-val').map(tab => Object.freeze({ ...tab })));
+// rätt flik. Bolagets val är Admins vy över bolagets val och finns inte i portalen. Portalen säger
+// fortfarande Utseende tills dess egna texter byts till ordlistans Materialval (UI-UX.md, PR 5).
+export const partnerRoomTabs = Object.freeze(adminRoomTabs.filter(tab => tab.id !== 'bolagets-val').map(tab => Object.freeze({ ...tab, ...(tab.id === 'utseende' ? { label: 'Utseende' } : {}) })));

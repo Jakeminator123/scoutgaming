@@ -56,7 +56,7 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
     [409,{error:'studio_release_preview_stale',code:'studio_release_preview_stale'},'Någon annan sparade just. Läs in igen.'],
     [409,{error:'studio_conflict',code:'studio_conflict',step:'package'},/Bolagets publicering har ändrats.*Inget publicerades.*Läs in igen/],
     [409,{error:'studio_conflict',code:'studio_conflict',step:'room_config_head'},/Spelinställningarna har publicerats från ett annat håll/],
-    [409,{error:'studio_room_choices_draft_pending',code:'studio_room_choices_draft_pending'},/opublicerat utseendeutkast/],
+    [409,{error:'studio_room_choices_draft_pending',code:'studio_room_choices_draft_pending'},/opublicerat utkast för materialval/],
     [422,{error:'studio_room_game_material_unavailable',code:'studio_room_game_material_unavailable',materialReason:'native_material_take_unrecognized'},/En replik saknar godkänt tal.*Inget publicerades/],
     [422,{error:'studio_release_invalid',code:'studio_release_invalid',reason:'studio_release_unchanged'},'Inget skiljer sig från live.'],
     [404,{error:'studio_room_not_found',code:'studio_room_not_found'},/inte öppet hos bolaget/],
@@ -139,7 +139,7 @@ test('an included appearance draft is its own area with company and room rows, a
   const areas=roomReleaseAreas(view,{dealerName:id=>names[id],rooms:[{id:'north-a',name:'Norr A'},{id:'north-c',name:'Norr C'}]});
   const area=areas.find(row=>row.area==='appearance');
   assert.ok(area,'the appearance area is shown');
-  assert.equal(area.label,'Utseende (utkast 4)');assert.equal(area.changed,true);
+  assert.equal(area.label,'Materialval (utkast 4)');assert.equal(area.changed,true);
   // Spelbordens ärvda dealerrader är bolagets val en gång; Norr B nämns under "Gäller även".
   assert.deepEqual(area.rows,['Bolaget · Dealer: Dragan → PAOW','Spelbordet Norr C · Bordsgrafik (eget val): – → blue','Gäller även: Norr B, Norr C']);
   assert.deepEqual(areas.map(row=>row.area),['speech','clips','idle','placement','settings','roomChoices','appearance','rooms']);
@@ -183,7 +183,7 @@ test('a draft choice that is also a roomChoices row is shown and counted once',(
 
 test('an included draft without change rows still shows the area, and a draft that is not included shows none',()=>{
   const included=roomReleaseAreas(preview({changes:[],appearanceDraft:{revision:6,included:true}})).find(row=>row.area==='appearance');
-  assert.deepEqual([included.label,included.changed,included.rows],['Utseende (utkast 6)',true,['Utkastet 6 publiceras samtidigt']]);
+  assert.deepEqual([included.label,included.changed,included.rows],['Materialval (utkast 6)',true,['Utkastet 6 publiceras samtidigt']]);
   assert.equal(roomReleaseAreas(preview({appearanceDraft:{revision:6,included:false}})).some(row=>row.area==='appearance'),false);
 });
 
@@ -197,16 +197,16 @@ test('a server without step D v2 (no appearance area, no appearanceDraft) reads 
   // Trasiga eller saknade fält i området fäller inte rutan.
   const broken=roomReleaseAreas(preview({changes:[{area:'appearance'},{area:'appearance',changes:[null,{key:7}],affectedRooms:'north-b'}],appearanceDraft:'x'}))
     .find(row=>row.area==='appearance');
-  assert.deepEqual([broken.label,broken.rows],['Utseende (utkast)',['Utkastet publiceras samtidigt']]);
+  assert.deepEqual([broken.label,broken.rows],['Materialval (utkast)',['Utkastet publiceras samtidigt']]);
 });
 
-test('the room_choices step and the draft_invalid reason have their own text, linking to Utseende',()=>{
+test('the room_choices step and the draft_invalid reason have their own text, linking to Materialval',()=>{
   assert.equal(roomReleaseErrorMessage({status:409,code:'studio_conflict',step:'room_choices'}),
-    'Utseendeutkastet har ändrats sedan förhandsvisningen. Inget publicerades. Läs in igen.');
+    'Utkastet för materialval har ändrats sedan förhandsvisningen. Inget publicerades. Läs in igen.');
   assert.equal(roomReleaseErrorMessage({status:422,code:'studio_release_invalid',reason:'studio_room_choices_draft_invalid'}),
-    'Utseendeutkastet passar inte med de sparade miljöerna. Inget publicerades.');
+    'Utkastet för materialval passar inte med de sparade miljöerna. Inget publicerades.');
   assert.deepEqual(roomReleaseBlocker({area:'roomChoices',code:'studio_release_invalid',reason:'studio_room_choices_draft_invalid'},{roomId:'north-a'}),
-    {text:'Utseendeutkastet passar inte med de sparade miljöerna.',href:'/admin/rooms/north-a?flik=utseende',linkLabel:'Öppna Utseende',run:null,detail:'studio_release_invalid · studio_room_choices_draft_invalid'});
+    {text:'Utkastet för materialval passar inte med de sparade miljöerna.',href:'/admin/rooms/north-a?flik=utseende',linkLabel:'Öppna Materialval',run:null,detail:'studio_release_invalid · studio_room_choices_draft_invalid'});
 });
 
 test('the Publicera button renders inactive before the comparison is read and for a room that cannot be published',async()=>{

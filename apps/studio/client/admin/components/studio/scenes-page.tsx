@@ -2,42 +2,40 @@ import {useState,type FormEvent} from 'react';
 import {Plus} from 'lucide-react';
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link,{navigate} from '../../../runtime/navigation';
-import {HubPage,Tabs,Chip,Empty,Note} from '../ui/hub';
-import {Button,Loading,chipVariants,cn,focusRing,plural,Footnote} from '../ui/kit';
+import {HubPage,Chip,Empty} from '../ui/hub';
+import {Button,Loading,cn,focusRing,plural} from '../ui/kit';
 import {Field,Input,Label,Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '../ui/form';
 import {Sheet} from '../ui/dialog';
-import {adminMaterialFilterId,adminMaterialFilters,adminSceneTabs,environmentHref,materialHref} from '../../lib/admin-navigation';
+import {environmentHref,materialHref} from '../../lib/admin-navigation';
 import {environmentCounts,environmentRooms} from '../../lib/environment-workspace.mjs';
 import {addLane,newCompositionId} from '../../../../components/lane-editor';
 import {activeStudioDealers} from '../../../../components/studio-types';
-import {RegisteredMaterialLibrary} from './registered-material-library';
 import {DealerFaces} from './dealer-identity-portrait';
 import {SceneCover} from './scene-cover';
 import {EnvironmentEditor} from './environment-editor';
 import {useEnvironmentWorkspace} from './environment-workspace';
 
-// Miljöer och material in two levels: the tabs Miljöer | Material, and one environment's editor (`composition`).
-// Material filters Bakgrund, Bordsgrafik and Arkiverat; the library is the role's own (uploads, AI, trash).
-export function ScenesPage({tab,filter,compositionId,game,operator=null,table=null,visible,blocked,onChanged,refreshKey}:{tab:string;filter:string|null;compositionId:string;game:string|null;operator?:string|null;table?:string|null;visible:boolean;blocked:boolean;onChanged:()=>void;refreshKey:string|number}) {
-  // The environments (catalog, project and the whole video inventory) are read on Miljöer only.
-  const workspace=useEnvironmentWorkspace({active:visible&&tab==='miljoer',refreshKey,onChanged});
+// Miljöer (/admin/scenes) in two levels: the list of environments, and one environment's editor (`composition`).
+// Material has its own page (/admin/material); the environments say which of it they allow.
+export function ScenesPage({compositionId,game,operator=null,table=null,visible,blocked,onChanged,refreshKey}:{compositionId:string;game:string|null;operator?:string|null;table?:string|null;visible:boolean;blocked:boolean;onChanged:()=>void;refreshKey:string|number}) {
+  // The environments (catalog, project and the whole video inventory) are read while the page is shown.
+  const workspace=useEnvironmentWorkspace({active:visible,refreshKey,onChanged});
   const {data,status,dirty,error}=workspace;
   const [creating,setCreating]=useState(false);
-  if(tab==='miljoer'&&compositionId)return <EnvironmentEditor workspace={workspace} laneId={compositionId} game={game==='roulette'?'roulette':'blackjack'} visible={visible} blocked={blocked} operator={operator} table={table} onChanged={onChanged}/>;
+  if(compositionId)return <EnvironmentEditor workspace={workspace} laneId={compositionId} game={game==='roulette'?'roulette':'blackjack'} visible={visible} blocked={blocked} operator={operator} table={table} onChanged={onChanged}/>;
   const project=data?.project,counts=environmentCounts(project),lanes=project?.lanes??[],assets=project?.layerAssets??[];
-  const materialFilter=adminMaterialFilterId(filter);
   const dealerOf=(id:string)=>({id,label:project?.dealers.find(row=>row.id===id)?.label??'Okänd dealer'});
-  const actions=tab==='miljoer'?<>
+  // One primary button: Spara utkast while a draft waits, otherwise Ny miljö.
+  const actions=<>
     {dirty&&<Button variant="secondary" disabled={workspace.busy} onClick={()=>{if(confirm('Kasta dina osparade ändringar och läs in det sparade utkastet?'))workspace.discard();}}>Kasta ändringar</Button>}
     {dirty&&<Button variant="primary" disabled={workspace.busy||blocked||workspace.conflicts.length>0} onClick={()=>void workspace.save()}>Spara utkast</Button>}
-    <Button variant={dirty?'secondary':'primary'} disabled={!project||blocked||workspace.busy} onClick={()=>setCreating(true)}><Plus aria-hidden="true"/>Ny miljö</Button></>:undefined;
-  return <HubPage title="Miljöer och material" actions={actions}
-    intro="En miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och säger vilka dealers och vilket material den tillåter. Materialet laddas upp här, på ett ställe."
-    tabs={<Tabs items={adminSceneTabs} active={tab} param="tab" drop={['composition','operator','table']} counts={project?{miljoer:counts.miljoer,material:counts.material}:{}}/>}
-    note={tab==='miljoer'?(dirty?'Osparat utkast. Spara innan du lämnar sidan.':'Välj en miljö för att ändra miljöbild, lager och placering.'):undefined}>
+    <Button variant={dirty?'secondary':'primary'} disabled={!project||blocked||workspace.busy} onClick={()=>setCreating(true)}><Plus aria-hidden="true"/>Ny miljö</Button></>;
+  return <HubPage title="Miljöer" actions={actions}
+    intro="En miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och säger vilka dealers och vilket material den tillåter. Spelborden som använder miljön får ändringen när de publiceras."
+    note={dirty?'Osparat utkast. Spara innan du lämnar sidan.':<>Välj en miljö för att ändra lager, placering och lobbybild. Filerna laddas upp under <Link href={materialHref('bakgrund')} className="font-semibold text-inherit">Material</Link>{project?` (${plural(counts.material,'fil','filer')})`:''}.</>}>
     {status==='error'&&!data&&<Empty chip={null} title="Miljöerna kunde inte läsas" text={error||'Projektet svarade inte.'} action={<Button variant="secondary" onClick={()=>void workspace.load()}>Försök igen</Button>}/>}
-    {tab==='miljoer'&&!data&&status!=='error'&&<Loading label="Läser miljöerna…" rows={3}/>}
-    {tab==='miljoer'&&data&&(lanes.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" role="list" aria-label="Miljöer">{lanes.map(lane=>{
+    {!data&&status!=='error'&&<Loading label="Läser miljöerna…" rows={3}/>}
+    {data&&(lanes.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" role="list" aria-label="Miljöer">{lanes.map(lane=>{
       const used=environmentRooms(data.catalog,lane.id),dealers=lane.layers.dealer.allowed.map(dealerOf);
       return <Link key={lane.id} role="listitem" href={environmentHref(lane.id)} className={cn('group grid overflow-hidden rounded-[10px] border border-sg-border bg-sg-surface text-sg-text no-underline transition-colors duration-200 hover:border-sg-faint motion-reduce:transition-none',focusRing)}>
         <SceneCover lane={lane} assets={assets} dealer={dealers.find(row=>row.id===lane.layers.dealer.default)??dealers[0]}/>
@@ -48,15 +46,6 @@ export function ScenesPage({tab,filter,compositionId,game,operator=null,table=nu
         </span>
       </Link>;})}</div>
       :<Empty chip={null} title="Inga miljöer ännu" text="En miljö behövs innan ett spelbord kan skapas." action={<Button variant="primary" disabled={blocked} onClick={()=>setCreating(true)}><Plus aria-hidden="true"/>Ny miljö</Button>}/>)}
-    {tab==='material'&&<div className="grid gap-4">
-      <nav aria-label="Filtrera material" className="flex flex-wrap gap-2">{adminMaterialFilters.map(row=><Link key={row.id} href={materialHref(row.id,game==='roulette'?{game}:{})} aria-current={row.id===materialFilter?'page':undefined}
-        className={chipVariants({selected:row.id===materialFilter})}>{row.label}{project&&<span className="font-mono tabular-nums text-sg-muted">{counts[row.id as 'bakgrund'|'bordsgrafik'|'arkiverat']}</span>}</Link>)}</nav>
-      {dirty&&<Note tone="warn">Miljöerna har ett osparat utkast. Spara eller kasta det under Miljöer innan du ändrar materialet.</Note>}
-      {materialFilter==='arkiverat'&&<Footnote>Arkiverat material kan återställas; permanent radering är ett eget steg. Arkiverade dealers finns under Dealers.</Footnote>}
-      {materialFilter!=='arkiverat'&&<RegisteredMaterialLibrary role={materialFilter==='bakgrund'?'background':'table'} base="/admin/scenes" visible={visible} disabled={blocked||dirty} onChanged={onChanged} refreshKey={String(refreshKey)}/>}
-      {materialFilter==='arkiverat'&&<><RegisteredMaterialLibrary role="background" base="/admin/scenes" visible={visible} disabled={blocked||dirty} onChanged={onChanged} refreshKey={String(refreshKey)} trashOnly/>
-        <RegisteredMaterialLibrary role="table" base="/admin/scenes" visible={visible} disabled={blocked||dirty} onChanged={onChanged} refreshKey={String(refreshKey)} trashOnly/></>}
-    </div>}
     {project&&<NewEnvironment open={creating} project={project} onClose={()=>setCreating(false)} onCreate={(next,id)=>{workspace.edit(next);setCreating(false);navigate(environmentHref(id));}}/>}
   </HubPage>;
 }

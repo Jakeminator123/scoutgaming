@@ -190,6 +190,7 @@ function harness({workspace,lifecycle}=fixture(),search=''){
   runInNewContext(output.code,{module,exports:module.exports,URLSearchParams,AbortController,Date,Error,location:{search},document,require:name=>{
     if(name==='react')return hooks;
     if(name.includes('resource-deletion.mjs'))return {resourceAnchor,createResourceDeletionClient:()=>({load:async()=>{if(fail)throw Error('Läsningen misslyckades');return tree;}})};
+    if(name.includes('admin-navigation'))return adminNavigation;
     return require(name);
   }});
   const h={tree,scrolled,setFailure:value=>fail=value,render(){cursor=0;return expand(module.exports.ResourceConnections());},
@@ -223,8 +224,8 @@ test('merged page opens the tab and item of the navigation context and keeps roo
   assert.ok(links.includes('/admin/rooms/room-b'),'each table links to its own nav');
   assert.ok(links.includes('/admin/companies/company-a')&&links.includes('/admin/companies/company-b'),'each company opens its own nav');
   assert.ok(links.includes('/admin/dealers/dragan?flik=anvands'),'a dealer opens the uses tab of its own nav');
-  assert.equal(all.find(row=>row.type==='a'&&text(row)==='Ändra miljön')?.props.href,'/admin/scenes?tab=miljoer&composition=shared','compositions open in the scene template tab');
-  assert.ok(links.includes('/admin/scenes?tab=material&filter=bakgrund'));assert.ok(links.includes('/admin/scenes?tab=material&filter=bordsgrafik&game=blackjack'));
+  assert.equal(all.find(row=>row.type==='a'&&text(row)==='Ändra miljön')?.props.href,'/admin/scenes?composition=shared','compositions open in their own editor');
+  assert.ok(links.includes('/admin/material?filter=bakgrund'));assert.ok(links.includes('/admin/material?filter=bordsgrafik&game=blackjack'));
   assert.ok(!links.some(href=>/^\/admin\/(assets|clips|structure|deletion)(\?|$)/.test(href)),'no link points at a retired address');
   assert.deepEqual(nodes(view,row=>row.props?.role==='tab').map(text),['Bolag och spelbord','Dealers','Material','Miljöer']);
   const dealers=harness(fixture(),'?dealer=dragan');await dealers.settle();

@@ -36,7 +36,7 @@ test('Hjälp lists every menu page with its description and links to the user gu
     assert.ok(typeof link.description==='string'&&link.description.length>0,link.label+' needs a description');
     assert.ok(html.includes(link.description.replace(/&/g,'&amp;')),link.label);
   }
-  assert.ok(hrefs.includes('/admin'));
+  assert.ok(hrefs.includes('/admin'));assert.ok(hrefs.includes('/admin/material?filter=bakgrund'),'Skapa med AI points at Material');
   assert.ok(hrefs.includes('https://github.com/Jakeminator123/scoutgaming/blob/main/apps/studio/docs/README.md'));
   assert.ok(hrefs.includes('https://github.com/Jakeminator123/scoutgaming/blob/main/docs/TERMINOLOGI.md'));
   assert.equal(hrefs.some(href=>/^\/(?:control|lab)(?:\/|$)|\/admin\/(?:publication|compositions|videos|rehearsal|probe|events|admin\/operators|clips|assets|structure|deletion|drift|ekonomi|players|replies|dealer-agent|dealer-studio|ai\/models|admin\/accounts|admin\/api)(?:[?#]|$)/.test(href)),false,'no retired addresses');
@@ -45,16 +45,30 @@ test('Hjälp lists every menu page with its description and links to the user gu
 });
 
 test('company bookmarks keep working and Hjälp describes the current company tabs',()=>{
-  assert.equal(navigation.adminTabId('company',null),'utseende');
-  assert.equal(navigation.adminTabId('company','okand'),'utseende');
-  assert.equal(navigation.adminTabId('company','constructor'),'utseende','an inherited key is no alias');
-  for(const [old,tab] of [['spelare','spelbord'],['integration','spelbord'],['journal','installningar'],['tilldelning','installningar'],['team','team']])
+  assert.equal(navigation.adminTabId('company',null),'spelbord');
+  assert.equal(navigation.adminTabId('company','okand'),'spelbord');
+  assert.equal(navigation.adminTabId('company','constructor'),'spelbord','an inherited key is no alias');
+  for(const [old,tab] of [['utseende','spelbord'],['spelare','spelbord'],['integration','spelbord'],['journal','installningar'],['tilldelning','versioner'],['team','team'],['versioner','versioner']])
     assert.equal(navigation.adminTabId('company',old),tab,old);
-  // Aliases are per page: System keeps its own Spelarkonton and Integration tabs.
-  assert.equal(navigation.adminTabId('system','spelare'),'spelare');assert.equal(navigation.adminTabId('system','integration'),'integration');
+  // Aliases are per page: System keeps Integration; its old account tabs are redirected to Konton, so here they fall back.
+  assert.equal(navigation.adminTabId('system','integration'),'integration');assert.equal(navigation.adminTabId('system','spelare'),'drift');
+  assert.equal(navigation.adminTabId('accounts','personal'),'personal');assert.equal(navigation.adminTabId('accounts',null),'spelare');
+  // The dealer nav: Studio and Landningar became Miljö.
+  for(const [old,tab] of [['studio','miljo'],['landningar','miljo'],['klipp','klipp'],['tal','tal'],['okand','klipp']])assert.equal(navigation.adminTabId('dealer',old),tab,old);
   const {AdminHelp}=loadHelp();
   const html=renderToStaticMarkup(React.createElement(AdminHelp));
-  for(const tab of navigation.adminCompanyTabs)assert.ok(html.includes(tab.label),tab.label);
+  for(const tab of [...navigation.adminCompanyTabs,...navigation.adminAccountTabs,...navigation.adminDealerTabs])assert.ok(html.includes(tab.label),tab.label);
+});
+
+test('the menu has five groups, the first being Översikt, and every group has links',()=>{
+  assert.equal(navigation.adminNavigationGroups.length,5);
+  assert.deepEqual(navigation.adminNavigationGroups.map(group=>group.label),['Översikt','Innehåll','Bolag','Konton','Scoutgaming']);
+  for(const group of navigation.adminNavigationGroups)assert.ok(group.links.length>0,group.id);
+  assert.deepEqual(navigation.adminMenuLinks.map(link=>link.href),['/admin','/admin/dealers','/admin/scenes','/admin/material','/admin/companies','/admin/accounts','/admin/system','/admin/guide']);
+  assert.equal(navigation.environmentHref('a b',{dealer:'d'}),'/admin/scenes?composition=a+b&dealer=d');
+  assert.equal(navigation.environmentHref(),'/admin/scenes');
+  assert.equal(navigation.materialHref('okänt'),'/admin/material?filter=bakgrund');
+  assert.equal(navigation.materialHref('bordsgrafik',{game:'roulette'}),'/admin/material?filter=bordsgrafik&game=roulette');
 });
 
 test('Hjälp describes the current dealer workflow',()=>{
@@ -81,6 +95,10 @@ test('the menu counts dealers missing clips and spelbord that cannot be played, 
   const link=href=>html.match(new RegExp('<a [^>]*href="'+href+'"[^>]*>.*?</a>'))?.[0]??'';
   assert.match(link('/admin/dealers'),/aria-label="Dealers, 2 dealers saknar klipp"/);
   assert.match(link('/admin/companies'),/aria-label="Bolag och spelbord, 2 spelbord är inte spelbara"/);
+  // Five groups: Översikt is the start page without a group label; the four labelled groups follow.
+  assert.deepEqual([...html.matchAll(/class="studio-nav-label">([^<]+)</g)].map(match=>match[1]),['Innehåll','Bolag','Konton','Scoutgaming']);
+  assert.match(html,/<a href="\/admin" title="Översikt" aria-current="page">/);assert.equal((html.match(/aria-current="page"/g)??[]).length,1,'exactly one current entry');
+  for(const href of navigation.adminMenuLinks.map(row=>row.href))assert.ok(link(href),href+' is in the menu');
   // Nothing waits: no counter. Before the catalog is read the menu shows none either.
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(StudioMenu,{counts:{'/admin/dealers':0,'/admin/companies':0}})),/\d+ (?:dealers saknar klipp|spelbord är inte spelbara)/);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(StudioSidebar,{})),/\d+ (?:dealers saknar klipp|spelbord är inte spelbara)/);

@@ -1,52 +1,71 @@
 // Shared menu, tab lists and dealer steps for the Admin shell and Hjälp. Words follow docs/TERMINOLOGI.md.
+// Five groups (Johns regel): Översikt, Innehåll, Bolag, Konton, Scoutgaming. The first group has no label in the
+// menu; it is the start page. `docs/plans/UI-UX.md` 4.1 is the målbild; `tools/check-ui-rules.mjs` warns above five.
 export const adminNavigationGroups = [
-  {id:'content',label:'Innehåll',description:'Dealers, klipp, tal, miljöer och material.',links:[
-    {label:'Dealers',href:'/admin/dealers',description:'Ett nav per dealer: klippkarta, röst och tal, landningar, används av och inställningar.'},
-    {label:'Miljöer och material',href:'/admin/scenes',description:'Placering av bakgrund, dealer och bordsgrafik, samt bakgrunder och bordsgrafik på ett ställe.'},
+  {id:'overview',label:'Översikt',description:'Det som väntar på Scoutgaming.',links:[
+    {label:'Översikt',href:'/admin',description:'Det som väntar på dig, med länk till platsen där det åtgärdas.'},
+  ]},
+  {id:'content',label:'Innehåll',description:'Dealers, miljöer och material.',links:[
+    {label:'Dealers',href:'/admin/dealers',description:'Ett nav per dealer: klipp, röst och persona, miljö, används av och inställningar.'},
+    {label:'Miljöer',href:'/admin/scenes',description:'Varje miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och säger vilka dealers och vilket material den tillåter.'},
+    {label:'Material',href:'/admin/material',description:'Bakgrunder och bordsgrafik på ett ställe: ladda upp, skapa med AI, ersätt och arkivera.'},
   ]},
   {id:'companies',label:'Bolag',description:'Bolagen och deras spelbord.',links:[
-    {label:'Bolag och spelbord',href:'/admin/companies',description:'Ett nav per bolag: spelbord, tilldelning, team och inställningar med journalen.'},
+    {label:'Bolag och spelbord',href:'/admin/companies',description:'Ett nav per bolag: spelbord, team, publicerade versioner och inställningar med journalen.'},
   ]},
-  {id:'scoutgaming',label:'Scoutgaming',description:'Drift, personal och hjälp.',links:[
-    {label:'System',href:'/admin/system',description:'Drift, AI-agenter, Scoutgamings personal, spelarkonton, integration och beroenden. Den interna lobbyn öppnas från sidhuvudet.'},
+  {id:'accounts',label:'Konton',description:'Spelare och Scoutgamings personal.',links:[
+    {label:'Konton',href:'/admin/accounts',description:'Spelarkonton för alla bolag (tills spelare knyts till bolag) och Scoutgamings egna konton.'},
+  ]},
+  {id:'scoutgaming',label:'Scoutgaming',description:'Drift och hjälp.',links:[
+    {label:'System',href:'/admin/system',description:'Drift, AI-agenter, integration och beroenden. Den interna lobbyn öppnas från sidhuvudet.'},
     {label:'Hjälp',href:'/admin/guide',description:'Menyn, vem som får ändra vad, orden, dealerflödet och var uppgifterna kommer ifrån.'},
   ]},
 ];
 export const adminMenuLinks = adminNavigationGroups.flatMap(group=>group.links);
+// The dealer nav: Klipp (the clip map), Röst och persona, Miljö (the V3 versions with background, bordsgrafik,
+// stol and the dealer's landings), Används av and Inställningar. Retired tab ids land on the nearest tab.
 export const adminDealerTabs = [
-  {id:'studio',label:'Studio'},
-  {id:'klipp',label:'Klippkarta'},{id:'tal',label:'Röst och tal'},{id:'landningar',label:'Landningar'},
+  {id:'klipp',label:'Klipp'},{id:'tal',label:'Röst och persona'},{id:'miljo',label:'Miljö'},
   {id:'anvands',label:'Används av'},{id:'installningar',label:'Inställningar'},
 ];
-// Five steps, each with a real done state: timing is measured in the clip's panel, and no dealer approval is stored.
-export const adminDealerSteps = ['Skapa','Lägg till klipp','Klipp per fack','Röst och tal','Tilldela'];
-// Miljöer och material: two tabs. A miljö opens in its own editor (`composition=<id>`); Material filters by kind.
-export const adminSceneTabs = [{id:'miljoer',label:'Miljöer'},{id:'material',label:'Material'}];
+// Jakobs dealerflöde, each step with a real done state read from the register (dealer-hub.tsx).
+export const adminDealerSteps = ['Skapa dealer','Klipp','Röst och persona','Miljö','Spelbord','Publicera'];
+// Material (/admin/material) filters by kind; the ids stay for old bookmarks. Miljöer (/admin/scenes) has no tabs:
+// the list, or one environment's editor (`composition=<id>`).
 export const adminMaterialFilters = [{id:'bakgrund',label:'Bakgrund'},{id:'bordsgrafik',label:'Bordsgrafik'},{id:'arkiverat',label:'Arkiverat'}];
 export const adminMaterialFilterId = value => adminMaterialFilters.some(row=>row.id===value) ? value : adminMaterialFilters[0].id;
-const sceneHref = params => '/admin/scenes?' + new URLSearchParams(Object.entries(params).filter(([,value])=>typeof value==='string'&&value)).toString();
-/** The environment list, or one environment's editor when `id` is given; `extra` keeps a dealer or game choice. */
-export const environmentHref = (id, extra={}) => sceneHref({tab:'miljoer', composition:id, ...extra});
-/** The material tab with one filter (bakgrund, bordsgrafik, arkiverat); `extra` keeps a game choice. */
-export const materialHref = (filter, extra={}) => sceneHref({tab:'material', filter:adminMaterialFilterId(filter), ...extra});
+const query = params => {const text=new URLSearchParams(Object.entries(params).filter(([,value])=>typeof value==='string'&&value)).toString();return text?'?'+text:'';};
+/** The environment list, or one environment's editor when `id` is given; `extra` keeps a dealer, room or game choice. */
+export const environmentHref = (id, extra={}) => '/admin/scenes' + query({composition:id, ...extra});
+/** Material with one filter (bakgrund, bordsgrafik, arkiverat); `extra` keeps a game or room choice. */
+export const materialHref = (filter, extra={}) => '/admin/material' + query({filter:adminMaterialFilterId(filter), ...extra});
 export const adminCompanyListTabs = [{id:'bolag',label:'Bolag'},{id:'spelbord',label:'Alla spelbord'},{id:'papperskorg',label:'Papperskorg'}];
-// Spelbord first (the default tab). Spelare och ekonomi and Integration return when step F gives data per company.
+// Spelbord first (the default tab). Versioner holds the company's assignment and its published versions.
+// Spelare och ekonomi and Integration return when step F gives data per company.
 export const adminCompanyTabs = [
-  {id:'utseende',label:'Spelets utseende'},{id:'spelbord',label:'Spel'},{id:'team',label:'Team'},{id:'installningar',label:'Inställningar'},
+  {id:'spelbord',label:'Spelbord'},{id:'team',label:'Team'},{id:'versioner',label:'Versioner'},{id:'installningar',label:'Inställningar'},
 ];
-// Retired tab ids land on the nearest tab, so old bookmarks keep working: start addresses moved to Spelbord,
-// the journal to Inställningar.
-export const adminTabAliases = {company:{tilldelning:'installningar',spelare:'spelbord',integration:'spelbord',journal:'installningar'}};
+// Retired tab ids land on the nearest tab, so old bookmarks keep working: the appearance tab moved into the
+// spelbord, the assignment to Versioner, the journal to Inställningar; Studio and Landningar became Miljö.
+export const adminTabAliases = {
+  company:{utseende:'spelbord',tilldelning:'versioner',spelare:'spelbord',integration:'spelbord',journal:'installningar'},
+  dealer:{studio:'miljo',landningar:'miljo'},
+  system:{lobby:'drift'},
+};
+// Materialval is the glossary's word for the table's own background, bordsgrafik and dealer choices; the tab id
+// `utseende` stays for bookmarks.
 export const adminRoomTabs = [
-  {id:'utseende',label:'Utseende'},{id:'dealer',label:'Dealer'},{id:'spel',label:'Spelinställningar'},
+  {id:'utseende',label:'Materialval'},{id:'dealer',label:'Dealer'},{id:'spel',label:'Spelinställningar'},
   {id:'tillganglighet',label:'Tillgänglighet'},{id:'bolagets-val',label:'Bolagets val'},{id:'historik',label:'Historik'},
 ];
-// Six tabs. Intern lobby is a link in System's page header; the retired tab id `lobby` lands on Drift.
+// Konton: players (every company, for support, until step F) and Scoutgaming's own staff.
+export const adminAccountTabs = [{id:'spelare',label:'Spelarkonton'},{id:'personal',label:'Scoutgamings personal'}];
+// Four tabs. Intern lobby is a link in System's page header. Spelare and personal moved to Konton (the
+// redirect in admin-workspace-routes.mjs carries old addresses there).
 export const adminSystemTabs = [
-  {id:'drift',label:'Drift'},{id:'agenter',label:'AI-agenter'},{id:'personal',label:'Scoutgamings personal'},{id:'spelare',label:'Spelarkonton'},
-  {id:'integration',label:'Integration'},{id:'beroenden',label:'Beroenden'},
+  {id:'drift',label:'Drift'},{id:'agenter',label:'AI-agenter'},{id:'integration',label:'Integration'},{id:'beroenden',label:'Beroenden'},
 ];
-const tabsFor = {dealer:adminDealerTabs,scenes:adminSceneTabs,companies:adminCompanyListTabs,company:adminCompanyTabs,room:adminRoomTabs,system:adminSystemTabs};
+const tabsFor = {dealer:adminDealerTabs,companies:adminCompanyListTabs,company:adminCompanyTabs,room:adminRoomTabs,accounts:adminAccountTabs,system:adminSystemTabs};
 export const adminTabId = (page,value) => {
   const aliases=adminTabAliases[page]??{},id=typeof value==='string'&&Object.hasOwn(aliases,value)?aliases[value]:value;
   return (tabsFor[page]??[]).some(tab=>tab.id===id) ? id : (tabsFor[page]?.[0]?.id??'');

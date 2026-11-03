@@ -9,35 +9,37 @@ import * as environmentWorkspace from '../environment-workspace.mjs';
 import {compositionUses} from '../connected-studio.mjs';
 import {createSeedProject,defaultPresentationLane,addDealer} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 
-// The real Miljöer och material page (scenes-page.tsx) and environment editor (environment-editor.tsx) with the
-// real kit, rendered on the server. Leaves with their own reads (material library, placement editor, preview,
-// miljöbild, card picture) are stubbed with the props they receive; the draft workspace is a fixed value.
+// The real Miljöer page (scenes-page.tsx), its environment editor (environment-editor.tsx) and the Material page
+// (material-page.tsx) with the real kit, rendered on the server. Leaves with their own reads (material library,
+// placement editor, preview, lobbybild, card picture) are stubbed with the props they receive; the draft workspace is a fixed value.
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const h=React.createElement;
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
-function page({search='',workspace}){
+function page({search='',workspace,pathname='/admin/scenes'}){
   const query=new URLSearchParams(search),navigated=[];
   const navigation={__esModule:true,default:({href,children,className,...rest})=>h('a',{href,className,'aria-current':rest['aria-current'],role:rest.role},children),
-    navigate:(href)=>navigated.push(href),usePathname:()=>'/admin/scenes',useSearchParams:()=>query};
+    navigate:(href)=>navigated.push(href),usePathname:()=>pathname,useSearchParams:()=>query};
   const ui={},uiUrl=name=>new URL('../../components/ui/'+name+'.tsx',import.meta.url);
   const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('lib/admin-navigation')?adminNavigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
   const stub=tag=>props=>h('section',{[tag]:JSON.stringify(Object.fromEntries(Object.entries(props).filter(([,value])=>typeof value!=='function'&&typeof value!=='object'||Array.isArray(value)&&value.every(item=>typeof item==='string'))))});
   const panels=[],hookCalls=[],deletes=[];
   const shared=name=>name==='react'||name.startsWith('react/')?require(name):name.endsWith('runtime/navigation')?navigation:name.startsWith('../ui/')?uiRequire('./'+name.slice(6))
-    :name==='../../lib/admin-navigation'?adminNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses}
+    :name==='../../lib/admin-navigation'?adminNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses,readSharedWorkspace:()=>workspace.data??null,subscribeSharedWorkspace:()=>()=>{}}
     :name==='./environment-workspace'?{useEnvironmentWorkspace:args=>{hookCalls.push(args);return workspace;}}:null;
   const editor=compile(new URL('../../components/studio/environment-editor.tsx',import.meta.url),name=>shared(name)??(name==='./environment-picture'?{EnvironmentPicture:stub('data-picture')}
     :name==='./studio-composition-panel'?{StudioCompositionPanel:props=>{panels.push(props);return h('section',{'data-layers':props.compositionId,'data-game':props.game,'data-in-environment':String(props.inEnvironment),'data-dealer':props.dealerId});}}
     :name==='./saved-scene-preview'?{SavedScenePreview:stub('data-preview')}:name==='./permanent-delete'?{PermanentDeleteButton:props=>{deletes.push(props);return h('button',{'data-permanent-delete':props.target.id,disabled:props.disabled});}}
     :name==='./room-settings-warning'?compile(new URL('../../components/studio/room-settings-warning.tsx',import.meta.url),shared):name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
   const scenes=compile(new URL('../../components/studio/scenes-page.tsx',import.meta.url),name=>shared(name)??(name==='./environment-editor'?editor
-    :name==='./registered-material-library'?{RegisteredMaterialLibrary:stub('data-library')}:name==='./dealer-identity-portrait'?{DealerFaces:()=>null}
+    :name==='./dealer-identity-portrait'?{DealerFaces:()=>null}
     :name==='./scene-cover'?{SceneCover:props=>h('span',{'data-cover':props.lane.id})}
     :name==='../../../../components/lane-editor'?{addLane:(project,id,label,dealer)=>({...project,lanes:[...project.lanes,{...defaultPresentationLane(dealer),id,label}]}),newCompositionId:()=>'ny-miljo'}
     :name==='../../../../components/studio-types'?{activeStudioDealers:project=>project.dealers}:name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
-  const tab=adminNavigation.adminTabId('scenes',query.get('tab'));
-  const html=renderToStaticMarkup(h(scenes.ScenesPage,{tab,filter:query.get('filter'),compositionId:query.get('composition')??'',game:query.get('game'),operator:query.get('operator'),table:query.get('table'),visible:true,blocked:false,onChanged(){},refreshKey:'0'}));
+  const material=compile(new URL('../../components/studio/material-page.tsx',import.meta.url),name=>shared(name)??(name==='./registered-material-library'?{RegisteredMaterialLibrary:stub('data-library')}:assert.fail('Unexpected import '+name)));
+  const html=pathname==='/admin/material'
+    ?renderToStaticMarkup(h(material.MaterialPage,{filter:query.get('filter'),game:query.get('game'),visible:true,blocked:Boolean(workspace.blocked),onChanged(){},refreshKey:'0'}))
+    :renderToStaticMarkup(h(scenes.ScenesPage,{compositionId:query.get('composition')??'',game:query.get('game'),operator:query.get('operator'),table:query.get('table'),visible:true,blocked:false,onChanged(){},refreshKey:'0'}));
   return {html,panels,navigated,hookCalls,deletes};
 }
 function fixture({dirty=false}={}){
@@ -57,46 +59,55 @@ function fixture({dirty=false}={}){
 }
 const hrefs=html=>[...html.matchAll(/href="([^"]+)"/g)].map(match=>match[1].replaceAll('&amp;','&'));
 
-test('Miljöer och material has two tabs; the Miljöer tab lists cards that open each environment in its editor',()=>{
-  const {html}=page({search:'tab=miljoer',workspace:fixture()});
-  assert.match(html,/<h1[^>]*>Miljöer och material<\/h1>/);
-  const tabs=[...html.matchAll(/<nav[^>]*aria-label="Flikar"[^>]*>(.*?)<\/nav>/g)][0][1];
-  assert.deepEqual([...tabs.matchAll(/>(Miljöer|Material)</g)].map(match=>match[1]),['Miljöer','Material']);
-  assert.match(tabs,/aria-current="page"[^>]*>Miljöer<span[^>]*>2</);assert.match(tabs,/>Material<span[^>]*>3</,'material counts backgrounds and tables, never a miljöbild');
-  assert.ok(hrefs(html).includes('/admin/scenes?tab=miljoer&composition=studion'));assert.ok(hrefs(html).includes('/admin/scenes?tab=miljoer&composition=lounge'));
+test('Miljöer lists cards that open each environment in its editor and links to Material for the files',()=>{
+  const {html}=page({workspace:fixture()});
+  assert.match(html,/<h1[^>]*>Miljöer<\/h1>/);
+  assert.doesNotMatch(html,/aria-label="Flikar"/,'Miljöer has no tab row: Material is its own page');
+  assert.ok(hrefs(html).includes('/admin/scenes?composition=studion'));assert.ok(hrefs(html).includes('/admin/scenes?composition=lounge'));
+  assert.ok(hrefs(html).includes('/admin/material?filter=bakgrund'),'the note points at Material');
+  assert.match(html,/3 filer/,'the note counts backgrounds and tables, never a lobbybild');
   assert.match(html,/data-cover="studion"/);assert.match(html,/>2 spelbord</,'archived tables are not uses');assert.match(html,/>Oanvänd</);
   assert.match(html,/>Ny miljö</);
-  assert.doesNotMatch(html,/Scenmall|ingen papperskorg|Sceneditor|Spelbord och publicering|Bakgrunder<|Papperskorg</);
-  // An unknown or retired tab id lands on Miljöer, and retired bookmarks redirect once to the new tab and filter.
-  assert.equal(adminNavigation.adminTabId('scenes','mallar'),'miljoer');
-  assert.equal(adminDocumentHref('/admin/scenes?tab=mallar&composition=studion&dealer=nora'),'/admin/scenes?tab=miljoer&composition=studion&dealer=nora');
-  assert.equal(adminDocumentHref('/admin/scenes?tab=bakgrunder&game=roulette'),'/admin/scenes?tab=material&filter=bakgrund&game=roulette');
-  assert.equal(adminDocumentHref('/admin/scenes?tab=bordsgrafik'),'/admin/scenes?tab=material&filter=bordsgrafik');
-  assert.equal(adminDocumentHref('/admin/scenes?tab=papperskorg'),'/admin/scenes?tab=material&filter=arkiverat');
-  assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=bakgrund'),'/admin/scenes?tab=material&filter=bakgrund','the new addresses are canonical');
+  assert.doesNotMatch(html,/Scenmall|ingen papperskorg|Sceneditor|Spelbord och publicering|Bakgrunder<|Papperskorg<|Miljöer och material|Miljöbild|miljöbild/);
+  // Retired bookmarks redirect once to the new pages; the new addresses are canonical.
+  assert.equal(adminDocumentHref('/admin/scenes?tab=mallar&composition=studion&dealer=nora'),'/admin/scenes?composition=studion&dealer=nora');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=miljoer&composition=studion'),'/admin/scenes?composition=studion');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=bakgrunder&game=roulette'),'/admin/material?filter=bakgrund&game=roulette');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=bordsgrafik'),'/admin/material?filter=bordsgrafik');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=papperskorg'),'/admin/material?filter=arkiverat');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=bakgrund'),'/admin/material?filter=bakgrund');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=okänt&room=vip'),'/admin/material?filter=bakgrund&room=vip');
+  for(const canonical of ['/admin/scenes','/admin/scenes?composition=studion','/admin/material?filter=bordsgrafik&game=roulette'])assert.equal(adminDocumentHref(canonical),canonical,canonical);
 });
 
-test('the Material tab filters Bakgrund, Bordsgrafik and Arkiverat over the existing libraries',()=>{
+test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing libraries, with counts from the shared register',()=>{
   for(const [filter,roles,trash] of [[null,['background'],false],['bakgrund',['background'],false],['bordsgrafik',['table'],false],['arkiverat',['background','table'],true]]){
-    const {html}=page({search:'tab=material'+(filter?'&filter='+filter:''),workspace:fixture()});
+    const {html}=page({pathname:'/admin/material',search:filter?'filter='+filter:'',workspace:fixture()});
+    assert.match(html,/<h1[^>]*>Material<\/h1>/);
     const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Arkiverat)/g)];
     assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',arkiverat:'Arkiverat'}[filter??'bakgrund']);
     const libraries=[...html.matchAll(/data-library="([^"]+)"/g)].map(match=>JSON.parse(match[1].replaceAll('&quot;','"')));
-    assert.deepEqual(libraries.map(row=>row.role),roles);assert.ok(libraries.every(row=>Boolean(row.trashOnly)===trash&&row.base==='/admin/scenes'));
-    assert.doesNotMatch(html,/ingen papperskorg/,'the empty-trash card for environments is gone');
+    assert.deepEqual(libraries.map(row=>row.role),roles);assert.ok(libraries.every(row=>Boolean(row.trashOnly)===trash&&row.base==='/admin/material'));
+    assert.doesNotMatch(html,/ingen papperskorg|Miljöer och material/);
   }
-  const {html}=page({search:'tab=material&filter=arkiverat',workspace:fixture()});
-  assert.ok(hrefs(html).includes('/admin/scenes?tab=material&filter=bordsgrafik'));
-  assert.match(html,/>Arkiverat<span[^>]*>1</);
-  // A draft of the environments keeps the material library locked until it is saved or discarded.
-  const dirty=page({search:'tab=material&filter=bakgrund',workspace:fixture({dirty:true})}).html;
-  assert.match(dirty,/osparat utkast/);assert.match(dirty,/&quot;disabled&quot;:true/);
+  const {html}=page({pathname:'/admin/material',search:'filter=arkiverat',workspace:fixture()});
+  assert.ok(hrefs(html).includes('/admin/material?filter=bordsgrafik'));
+  assert.match(html,/>Arkiverat<span[^>]*>1</);assert.match(html,/>Bakgrund<span[^>]*>2</);
+  // A roulette game choice follows the filter links and is said out loud; a clip-map draft locks the libraries.
+  const roulette=page({pathname:'/admin/material',search:'filter=bakgrund&game=roulette',workspace:fixture()}).html;
+  assert.ok(hrefs(roulette).includes('/admin/material?filter=bordsgrafik&game=roulette'));assert.match(roulette,/passar roulette/);
+  const blocked=page({pathname:'/admin/material',search:'filter=bakgrund',workspace:{...fixture(),blocked:true}}).html;
+  assert.match(blocked,/osparat utkast/);assert.match(blocked,/&quot;disabled&quot;:true/);
+  // Without a shared register the chips carry no counts and nothing is invented.
+  const empty=page({pathname:'/admin/material',search:'',workspace:{...fixture(),data:null}}).html;
+  assert.doesNotMatch(empty,/>Bakgrund<span/);
 });
 
-test('an environment opens in its own view with Miljöbild, Lager och placering and Används av',()=>{
-  const {html,panels}=page({search:'tab=miljoer&composition=studion',workspace:fixture()});
+test('an environment opens in its own view with Lager och placering, Lobbybild and Används av',()=>{
+  const {html,panels}=page({search:'composition=studion',workspace:fixture()});
   assert.match(html,/<h1[^>]*>Studion <span/,"the title is the environment, with its draft state beside it");
-  assert.ok(hrefs(html).includes('/admin/scenes?tab=miljoer'),'one step back to all environments');
+  assert.ok(hrefs(html).includes('/admin/scenes'),'one step back to all environments');
+  assert.match(html,/>Lobbybild</);assert.doesNotMatch(html,/Miljöbild/);
   assert.match(html,/data-picture="[^"]*laneId&quot;:&quot;studion/);
   // The placement editor keeps its own functions (computer and phone placement, allowed dealers and material).
   assert.equal(panels.length,1);const panel=panels[0];
@@ -109,30 +120,34 @@ test('an environment opens in its own view with Miljöbild, Lager och placering 
   assert.ok(hrefs(used).includes('/admin/rooms/kvall?flik=utseende'));assert.ok(hrefs(used).includes('/admin/rooms/paus?flik=utseende'));
   assert.match(used,/>Öppet</);assert.match(used,/>Pausat</);assert.match(used,/Publicera i spelbordet/);
   assert.doesNotMatch(html,/Spelbord och publicering|Publicera sparad placering/);
-  const roulette=page({search:'tab=miljoer&composition=lounge&game=roulette',workspace:fixture()});
+  const roulette=page({search:'composition=lounge&game=roulette',workspace:fixture()});
   assert.equal(roulette.panels[0].game,'roulette');assert.match(roulette.html,/Inget spelbord använder miljön/);
-  assert.match(page({search:'tab=miljoer&composition=borta',workspace:fixture()}).html,/Miljön finns inte i projektet/);
+  assert.match(page({search:'composition=borta',workspace:fixture()}).html,/Miljön finns inte i projektet/);
 });
 
 test('Används av warns about a table without published game settings, and the environment is deleted from its own view',()=>{
   const workspace=fixture();workspace.data.catalog.administration.rooms[0].settingsMissing=true;
-  const {html,deletes,navigated}=page({search:'tab=miljoer&composition=studion',workspace});
+  const {html,deletes,navigated}=page({search:'composition=studion',workspace});
   const used=html.slice(html.indexOf('>Används av<'),html.indexOf('>Radera miljön<'));
   assert.match(used,/>Förbereds</);assert.match(used,/data-room-settings-missing/);assert.match(used,/Saknar spelinställningar/);
   assert.ok(hrefs(used).includes('/admin/rooms/kvall?flik=spel'),'the warning links to the table\'s Spelinställningar');
   assert.equal(used.match(/data-room-settings-missing/g).length,1,'only the table without settings warns');
-  assert.doesNotMatch(page({search:'tab=miljoer&composition=studion',workspace:fixture()}).html,/data-room-settings-missing/);
+  assert.doesNotMatch(page({search:'composition=studion',workspace:fixture()}).html,/data-room-settings-missing/);
   // Radera permanent (#632): the server's check decides; the button follows the draft and returns to the list.
   assert.equal(deletes.length,1);assert.equal(JSON.stringify(deletes[0].target),JSON.stringify({kind:'composition',id:'studion',name:'Studion'}));assert.equal(deletes[0].disabled,false);
-  deletes[0].onDeleted();assert.deepEqual(navigated,['/admin/scenes?tab=miljoer']);
-  assert.equal(page({search:'tab=miljoer&composition=studion',workspace:fixture({dirty:true})}).deletes[0].disabled,true,'an unsaved draft is saved or discarded first');
+  deletes[0].onDeleted();assert.deepEqual(navigated,['/admin/scenes']);
+  assert.equal(page({search:'composition=studion',workspace:fixture({dirty:true})}).deletes[0].disabled,true,'an unsaved draft is saved or discarded first');
 });
 
-test('save and discard sit in the editor header and follow the draft',()=>{
-  const clean=page({search:'tab=miljoer&composition=studion',workspace:fixture()}).html;
+test('save and discard sit in the editor header and follow the draft; the list keeps one primary button',()=>{
+  const clean=page({search:'composition=studion',workspace:fixture()}).html;
   assert.match(clean,/<button[^>]*disabled=""[^>]*>Spara utkast<\/button>/);assert.match(clean,/>Sparat</);
-  const dirty=page({search:'tab=miljoer&composition=studion',workspace:fixture({dirty:true})}).html;
+  const dirty=page({search:'composition=studion',workspace:fixture({dirty:true})}).html;
   assert.doesNotMatch(dirty,/<button[^>]*disabled=""[^>]*>Spara utkast<\/button>/);assert.match(dirty,/>Osparat utkast</);
+  // R1: Ny miljö is the one primary on a clean list; with a draft, Spara utkast is primary and Ny miljö secondary.
+  const primary=html=>[...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].filter(match=>/class="[^"]*bg-sg-lime/.test(match[1])).map(match=>match[2].replace(/<[^>]+>/g,'').trim());
+  assert.deepEqual(primary(page({workspace:fixture()}).html),['Ny miljö']);
+  assert.deepEqual(primary(page({workspace:fixture({dirty:true})}).html),['Spara utkast']);
 });
 
 test('the editor helpers list only active uses and count material by kind',()=>{
@@ -141,8 +156,8 @@ test('the editor helpers list only active uses and count material by kind',()=>{
     [['kvall','live','blackjack','/admin/rooms/kvall?flik=utseende'],['paus','paused','roulette','/admin/rooms/paus?flik=utseende']]);
   assert.deepEqual(environmentWorkspace.environmentRooms(data.catalog,''),[]);
   assert.deepEqual(environmentWorkspace.environmentCounts(data.project),{miljoer:2,material:3,bakgrund:2,bordsgrafik:1,arkiverat:1});
-  assert.equal(adminNavigation.environmentHref('a b'),'/admin/scenes?tab=miljoer&composition=a+b');
-  assert.equal(adminNavigation.materialHref('okänt'),'/admin/scenes?tab=material&filter=bakgrund');
+  assert.equal(adminNavigation.environmentHref('a b'),'/admin/scenes?composition=a+b');
+  assert.equal(adminNavigation.materialHref('okänt'),'/admin/material?filter=bakgrund');
 });
 
 test('a room link (operator and table) keeps the company publication and names the table in the editor',()=>{
@@ -152,30 +167,30 @@ test('a room link (operator and table) keeps the company publication and names t
   assert.match(html,/Öppnad från spelbordet <strong>Kvällsbord<\/strong> \(North\)/);
   assert.ok(hrefs(html).includes('/admin/rooms?operator=north&table=kvall&composition=studion&game=blackjack'),'the table keeps its own choices');
   // The table only (Beroenden) finds its company; a company without a table still publishes for it.
-  assert.equal(page({search:'tab=miljoer&composition=studion&table=kvall',workspace:fixture()}).panels[0].operatorId,'north');
-  const company=page({search:'tab=miljoer&composition=studion&operator=north',workspace:fixture()});
+  assert.equal(page({search:'composition=studion&table=kvall',workspace:fixture()}).panels[0].operatorId,'north');
+  const company=page({search:'composition=studion&operator=north',workspace:fixture()});
   assert.equal(company.panels[0].operatorId,'north');assert.match(company.html,/Öppnad för bolaget <strong>North<\/strong>/);
   // A table that uses another environment says so and links there with the same context.
-  const other=page({search:'tab=miljoer&composition=lounge&operator=north&table=paus&game=roulette',workspace:fixture()});
+  const other=page({search:'composition=lounge&operator=north&table=paus&game=roulette',workspace:fixture()});
   assert.match(other.html,/Spelbordet använder en annan miljö/);
-  assert.ok(hrefs(other.html).includes('/admin/scenes?tab=miljoer&composition=studion&operator=north&table=paus&game=roulette'));
+  assert.ok(hrefs(other.html).includes('/admin/scenes?composition=studion&operator=north&table=paus&game=roulette'));
   // A foreign, archived or unknown table never borrows another; without a company there is no publication.
   for(const search of ['operator=south&table=kvall','table=gammal','table=okand','operator=borta']){
-    const view=page({search:'tab=miljoer&composition=studion&'+search,workspace:fixture()});
+    const view=page({search:'composition=studion&'+search,workspace:fixture()});
     assert.doesNotMatch(view.html,/Öppnad från spelbordet/,search);
   }
-  assert.equal(page({search:'tab=miljoer&composition=studion&operator=south&table=kvall',workspace:fixture()}).panels[0].operatorId,'south');
-  for(const search of ['','table=gammal','table=okand','operator=borta'])assert.equal(page({search:'tab=miljoer&composition=studion&'+search,workspace:fixture()}).panels[0].operatorId,undefined,search);
-  // The tab links never carry the room context back to the list.
-  assert.ok(hrefs(html).includes('/admin/scenes?tab=miljoer'));
+  assert.equal(page({search:'composition=studion&operator=south&table=kvall',workspace:fixture()}).panels[0].operatorId,'south');
+  for(const search of ['','table=gammal','table=okand','operator=borta'])assert.equal(page({search:'composition=studion&'+search,workspace:fixture()}).panels[0].operatorId,undefined,search);
+  // The back link never carries the room context to the list.
+  assert.ok(hrefs(html).includes('/admin/scenes'));
   // The room links themselves open this editor with their context.
-  assert.equal(adminDocumentHref('/admin/clips?panel=layers&operator=north&table=kvall&composition=studion'),'/admin/scenes?tab=miljoer&operator=north&table=kvall&composition=studion');
+  assert.equal(adminDocumentHref('/admin/clips?panel=layers&operator=north&table=kvall&composition=studion'),'/admin/scenes?operator=north&table=kvall&composition=studion');
 });
 
 test('an upload in the environment editor holds every navigation that would unmount it until it finishes',()=>{
   const target=new EventTarget(),blocked=[];
   const release=environmentWorkspace.holdNavigationDuringUpload(target,message=>blocked.push(message));
-  for(const href of ['/admin/scenes?tab=miljoer','/admin/dealers','/admin/scenes?tab=material&filter=bakgrund']){
+  for(const href of ['/admin/scenes','/admin/dealers','/admin/material?filter=bakgrund']){
     const event=new CustomEvent('studio:before-navigate',{cancelable:true,detail:{href}});target.dispatchEvent(event);
     assert.equal(event.defaultPrevented,true,href);
   }
@@ -211,10 +226,10 @@ function workspaceHook(){
   return {render,loads,saves,current:()=>result};
 }
 
-test('the environments load only on Miljöer and a page\'s own save does not reload them',async()=>{
+test('the environments load only while Miljöer is shown and a page\'s own save does not reload them',async()=>{
   const hook=workspaceHook(),changed=[];
   await hook.render({active:false,refreshKey:'0:a',onChanged:()=>changed.push(1)});
-  assert.equal(hook.loads.length,0,'the Material tab never reads the catalog, project or video inventory');
+  assert.equal(hook.loads.length,0,'a hidden page never reads the catalog, project or video inventory');
   await hook.render({active:true});assert.equal(hook.loads.length,1);assert.equal(hook.current().status,'ready');
   const {project}=hook.current().data;hook.current().edit({...project,lanes:project.lanes.map(lane=>({...lane,label:lane.label+' 2'}))});
   await hook.render({});assert.equal(hook.current().dirty,true);
@@ -224,7 +239,7 @@ test('the environments load only on Miljöer and a page\'s own save does not rel
   assert.equal(hook.current().data.project.revision,'saved-1');
   // A change from another page still reloads a clean page.
   await hook.render({refreshKey:'2:a'});assert.equal(hook.loads.length,2);
-  // The page activates the reads on Miljöer (list and editor) only.
-  for(const [search,active] of [['tab=material&filter=bakgrund',false],['tab=material&filter=arkiverat',false],['tab=miljoer',true],['tab=miljoer&composition=studion',true]])
-    assert.equal(page({search,workspace:fixture()}).hookCalls[0].active,active,search);
+  // The page activates the reads whenever it is visible (list and editor); Material has no environment workspace at all.
+  for(const search of ['','composition=studion'])assert.equal(page({search,workspace:fixture()}).hookCalls[0].active,true,search);
+  assert.equal(page({pathname:'/admin/material',search:'filter=bakgrund',workspace:fixture()}).hookCalls.length,0,'Material never mounts the environment workspace');
 });

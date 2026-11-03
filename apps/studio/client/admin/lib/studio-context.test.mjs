@@ -115,7 +115,7 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
   const componentRequire=createRequire(new URL('../components/studio/registered-studio.tsx',import.meta.url));
   const stub=(tag,pick)=>props=>React.createElement('section',{[tag]:pick(props),'data-disabled':String(Boolean(props.disabled)),...('interactionDisabled' in props?{'data-interaction-disabled':String(Boolean(props.interactionDisabled))}:{})});
   const lifecycle=await import('./studio-resource-lifecycle.mjs');
-  const historyModule=await import('../../../lib/studio-history.mjs');
+  const historyModule=await import('../../../lib/studio-history.mjs'),adminNavigationModule=await import('../../../../../packages/navigation/admin-navigation.mjs');
   const locationState={origin:'https://scout.invalid',get href(){return this.origin+currentPath+currentSearch+currentHash;},get pathname(){return currentPath;},get search(){return currentSearch;},get hash(){return currentHash;}};
   const historyState={state:null,replaceState(state,unused,href){this.state=state;if(href!==undefined){const url=new URL(href,locationState.href);currentPath=url.pathname;currentSearch=url.search;currentHash=url.hash;}},pushState(state,unused,href){this.replaceState(state,unused,href);}};
   const windowState={location:locationState,history:historyState,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name),dispatchEvent:event=>{listeners.get(event.type)?.(event);return !event.defaultPrevented;}};
@@ -130,6 +130,7 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
       :name==='./dealer-identity-portrait'?portraitStubs(React)
       :name==='./assignment-field'?{AssignmentField:props=>React.createElement('section',{'data-assignment-field':String(props.revision??'none')})}
       :name==='./room-release'?{RoomRelease:props=>React.createElement('section',{'data-room-release':props.roomId,'data-eligible':String(Boolean(props.eligible)),'data-blocked-by':props.blockedBy??''})}
+      :name.endsWith('lib/admin-navigation')?adminNavigationModule
       :name.startsWith('.')?componentRequire(name):require(name)});
   const render=()=>{hooks.reset();const tree=module.exports.RegisteredStudio(currentProps);hooks.flush();return tree;};
   render();await settle(1);
@@ -242,7 +243,7 @@ test('partner and template links are scoped to the selected owner and never carr
   const other=await registeredStudioHtml({operatorId:'b',mode:'package'},{compositions});
   assert.ok(hrefs(other).includes('/partner/b/rooms'));assert.equal(hrefs(other).some(href=>href.includes('/partner/a')||href.includes('operator=a')),false);
   const empty=await registeredStudioHtml({operatorId:'b',mode:'package'},{compositions:[]});
-  assert.ok(hrefs(empty).includes('/admin/scenes?tab=miljoer'),'without templates the assignment points to Miljöer');
+  assert.ok(hrefs(empty).includes('/admin/scenes'),'without templates the assignment points to Miljöer');
   for(const section of ['appearance','state']){
     const foreign=await registeredStudioHtml({operatorId:'a',roomId:'other',mode:'room',section},{compositions});
     assert.equal(hrefs(foreign).some(href=>/rooms\?room=|\/partner\//.test(href)),false,'a cross-owner room never becomes this company\'s partner context');
@@ -253,7 +254,7 @@ test('the rooms lifecycle gets scene template links without the game or owner of
   const h=await mountRegisteredStudio({operatorId:'a',roomId:'bj',mode:'room',section:'state'},{compositions});
   const navigation=walk(h.render(),node=>node.props?.kind==='rooms')[0].props.navigation;
   assert.equal(typeof navigation.rehearsalLabel,'string');assert.ok(navigation.rehearsalLabel);
-  assert.equal(navigation.compositionHref({id:'a'},{id:'bj',presentationLaneId:'one'}),'/admin/scenes?tab=miljoer&composition=one&table=bj');
+  assert.equal(navigation.compositionHref({id:'a'},{id:'bj',presentationLaneId:'one'}),'/admin/scenes?composition=one&table=bj');
   for(const [owner,room] of [[{id:'a'},{id:'other',presentationLaneId:'three'}],[{id:'b'},{id:'bj',presentationLaneId:'one'}],[{id:'a'},{id:'bj',presentationLaneId:'two'}]]){
     assert.doesNotMatch(navigation.compositionHref(owner,room),/game=|operator=/,'another room, company or composition never lends its game or owner');
   }
@@ -348,7 +349,7 @@ test('the company nav lists only the owner\'s rooms and links each to its own ro
   assert.deepEqual([...new Set(hrefs(html).filter(href=>href.startsWith('/admin/rooms/')))],['/admin/rooms/bj?flik=utseende','/admin/rooms/roulette?flik=utseende']);
   assert.equal(hrefs(html).some(href=>/other|archived|operator=|\/control/.test(href)),false,'another company\'s room, the archive and query-selected owners stay out');
   assert.ok(hrefs(html).includes('/admin/companies/a?flik=spelbord&view=create'));assert.doesNotMatch(html,/data-registered-studio=/,'room creation opens only on request');
-  const assigned=await companiesPageHtml({page:'company',id:'a',search:'?flik=installningar',compositions});
+  const assigned=await companiesPageHtml({page:'company',id:'a',search:'?flik=versioner',compositions});
   assert.match(assigned,/data-registered-studio="package:a::"/);
   // Bolag › Tilldelat lives in the assignment form with the company's published revision, not beside it.
   assert.match(assigned,/data-assignment-revision="1"/);assert.doesNotMatch(assigned,/data-assignment-field=/);
@@ -833,31 +834,38 @@ test('the room editor publishes through the room release and keeps the scoped PA
 // The AI link uses the shared context keys (hub.tsx tabContext), so the spelbord survives a switch between the Scenes tabs.
 test('a blackjack room\'s appearance links to the AI table dialog with its company and room as shared context',async()=>{
   const html=await registeredStudioHtml({operatorId:'a',roomId:'bj',mode:'room',section:'appearance'},{compositions});
-  const link=hrefs(html).find(href=>href.startsWith('/admin/scenes?tab=bordsgrafik'));
-  assert.equal(link,'/admin/scenes?tab=bordsgrafik&operator=a&room=bj');
+  const link=hrefs(html).find(href=>href.startsWith('/admin/material?filter=bordsgrafik'));
+  assert.equal(link,'/admin/material?filter=bordsgrafik&operator=a&room=bj');
 });
 
-// Enkel väg 4: the company nav has four tabs with Spelbord first; retired tab ids land on the nearest tab.
-test('the company selects an exact game for appearance, with scoped editor and legacy links retained',async()=>{
+// The company nav has four tabs with Spelbord first; Versioner holds the assignment; retired tab ids land on the nearest tab.
+test('the company opens on Spelbord, publishes its assignment under Versioner and keeps legacy links',async()=>{
   const rooms=catalog.administration.rooms.map(row=>registryRoom({...row,playUrl:row.id==='bj'?'https://game.invalid/play/bj':null}));
   const page=search=>companiesPageHtml({page:'company',id:'a',search,compositions,rooms});
   const plain=await page('');
   const current=html=>html.match(/href="\/admin\/companies\/a\?flik=([a-z]+)" aria-current="page"/)?.[1];
-  assert.equal(current(plain),'utseende');
-  assert.doesNotMatch(plain,/data-registered-studio=/,'multiple games require an explicit choice');
-  const chosen=await page('?flik=utseende&spel=bj');
-  assert.match(chosen,/data-registered-studio="room:a:bj:appearance"/);
-  assert.match(chosen,/data-standard-choice="a:bj"/);
-  assert.doesNotMatch(await page('?flik=utseende&spel=other'),/data-registered-studio=/,'a foreign game cannot mount an editor');
-  const legacy=await page('?flik=tilldelning');assert.equal(current(legacy),'installningar');
-  assert.match(legacy,/data-registered-studio="package:a::"/);assert.match(legacy,/<details open=""/,'old assignment and blocker links open the retained advanced action');
-  for(const [old,tab,shows] of [['spelare','spelbord','https://game.invalid/play/bj'],['integration','spelbord','https://game.invalid/play/bj'],['journal','installningar','data-journal="a"']]){
+  assert.equal(current(plain),'spelbord');
+  assert.doesNotMatch(plain,/data-registered-studio=/,'the room list mounts no editor: appearance is edited on the room');
+  assert.ok(plain.includes('https://game.invalid/play/bj'));
+  assert.doesNotMatch(plain,/Spelets utseende/,'the retired appearance tab is gone');
+  // Versioner: the assignment editor is mounted open (no collapsed Avancerat) beside the published versions.
+  const versions=await page('?flik=versioner');assert.equal(current(versions),'versioner');
+  assert.match(versions,/data-registered-studio="package:a::"/);assert.doesNotMatch(versions,/Avancerad tilldelning|<details open/);
+  assert.match(versions,/data-journal="a"/,'the published versions read the company journal');
+  const legacy=await page('?flik=tilldelning');assert.equal(current(legacy),'versioner','old assignment links open Versioner');
+  assert.match(legacy,/data-registered-studio="package:a::"/);
+  for(const [old,tab,shows] of [['utseende','spelbord','https://game.invalid/play/bj'],['spelare','spelbord','https://game.invalid/play/bj'],['integration','spelbord','https://game.invalid/play/bj'],['journal','installningar','data-journal="a"']]){
     const html=await page('?flik='+old);assert.equal(current(html),tab,old+' lands on its nearest tab');assert.ok(html.includes(shows),old);
   }
+  // Inställningar: standard for new games reads one published blackjack room; several candidates need an explicit choice.
   const settings=await page('?flik=installningar');
   assert.match(settings,/data-journal="a"/);assert.match(settings,/data-lifecycle="operator"/);
+  assert.doesNotMatch(settings,/data-registered-studio=/,'the assignment no longer sits under Inställningar');
+  const standard=await page('?flik=installningar&spel=bj');
+  assert.match(standard,/data-standard-choice="a:bj"/);
+  assert.doesNotMatch(await page('?flik=installningar&spel=other'),/data-standard-choice=/,'a foreign or unpublished game cannot become the standard');
   const list=await companiesPageHtml({page:'companies',search:'?tab=bolag',compositions});
-  assert.ok(hrefs(list).includes('/admin/companies/a?flik=utseende'),'company entry opens appearance');
+  assert.ok(hrefs(list).includes('/admin/companies/a?flik=spelbord'),'company entry opens its tables');
 });
 
 test('Tilldelning publishes the selection and what the company may change with one button, atomically on one revision',async()=>{

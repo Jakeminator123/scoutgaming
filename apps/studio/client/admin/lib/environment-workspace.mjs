@@ -1,4 +1,4 @@
-// Miljöer och material: pure helpers for the environment list, the editor's "Används av" and the material
+// Miljöer and Material: pure helpers for the environment list, the editor's "Används av" and the material
 // counts. Read from the registered catalog and the project draft; nothing here writes.
 const roomHref = id => '/admin/rooms/' + encodeURIComponent(id) + '?flik=utseende';
 
@@ -14,7 +14,7 @@ export function environmentRooms(catalog, laneId) {
     .sort((a, b) => a.operatorName.localeCompare(b.operatorName, 'sv') || a.name.localeCompare(b.name, 'sv'));
 }
 
-/** Counts for the two tabs and the three material filters. */
+/** Counts for the Miljöer page, the Material page and its three filters. */
 export function environmentCounts(project) {
   const assets = project?.layerAssets ?? [];
   const background = assets.filter(asset => asset.role === 'background').length, table = assets.filter(asset => asset.role === 'table').length;

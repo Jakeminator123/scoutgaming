@@ -63,7 +63,7 @@ for(const {name,start,delta} of [{name:'Back with a forward stack',start:2,delta
 
 test('a rejected push or replacement creates no history entry',()=>{
   const h=fourEntries(),before=h.snapshot();h.window.addEventListener('scout:navigate',event=>event.preventDefault());
-  assert.equal(h.api.navigate('/admin/scenes?tab=material&filter=bordsgrafik'),false);assert.equal(h.api.navigate('/admin/scenes?tab=material&filter=bordsgrafik',true),false);assert.deepEqual(h.snapshot(),before);
+  assert.equal(h.api.navigate('/admin/material?filter=bordsgrafik'),false);assert.equal(h.api.navigate('/admin/material?filter=bordsgrafik',true),false);assert.deepEqual(h.snapshot(),before);
 });
 
 test('Admin Link href and ordinary click carry the same room context for every click mode',()=>{
@@ -85,7 +85,7 @@ test('Admin Link follows accepted context updates and respects explicit rooms an
   const h=harness('/admin/dealers/nora?operator=alpha&table=room-a&composition=scene-a&game=blackjack');
   const link=href=>h.api.default({href}).props.href;
   assert.equal(link('/admin/dealers/elin?operator=beta&table=room-b'),'/admin/dealers/elin?operator=beta&table=room-b');
-  assert.equal(link('/admin/scenes?tab=material'),'/admin/scenes?tab=material');
+  assert.equal(link('/admin/material?filter=bakgrund'),'/admin/material?filter=bakgrund');
   assert.equal(link('https://outside.invalid/admin/dealers/elin'),'https://outside.invalid/admin/dealers/elin');
   link('/admin/dealers/elin');
   const querySubscriber=h.observed.at(-1);
@@ -132,8 +132,8 @@ test('non-record history.state keeps its original type and value through context
 test('retired bookmarks replace themselves with the page that replaced them and keep their selection',()=>{
   const h=harness('/admin/assets?tab=tables&game=roulette#library');
   assert.equal(h.api.navigate('/admin/assets?tab=tables&game=roulette#library',true),true);
-  assert.equal(h.history.length,1);assert.equal(h.location.pathname,'/admin/scenes');
-  assert.equal(h.location.search,'?tab=material&filter=bordsgrafik&game=roulette');assert.equal(h.location.hash,'#library');assert.deepEqual(h.native,[]);
+  assert.equal(h.history.length,1);assert.equal(h.location.pathname,'/admin/material');
+  assert.equal(h.location.search,'?filter=bordsgrafik&game=roulette');assert.equal(h.location.hash,'#library');assert.deepEqual(h.native,[]);
   const dependency=harness('/admin/deletion?operator=north&table=room-1#resource-room-726f6f6d2d31');
   assert.equal(dependency.api.navigate('/admin/structure?operator=north&table=room-1#resource-room-726f6f6d2d31',true),true);
   assert.deepEqual(dependency.native,[{method:'replace',href:'/admin/system?flik=beroenden&operator=north&table=room-1#resource-room-726f6f6d2d31',allowed:true}],'the dependency overview is a System tab, entered as a document');
@@ -154,8 +154,9 @@ test('System native forms use document navigation and their beforeunload guard f
   }
 });
 
-for(const route of ['/admin/system?flik=personal','/admin/system?flik=integration','/admin/system?flik=spelare']){
-  test(`native System tab ${route} uses document entries in both directions, including replacement`,()=>{
+// System and Konton host the native administration forms (Drift, Integration, Spelarkonton, Scoutgamings personal).
+for(const route of ['/admin/accounts?flik=personal','/admin/system?flik=integration','/admin/accounts?flik=spelare','/admin/system?flik=drift']){
+  test(`native tab ${route} uses document entries in both directions, including replacement`,()=>{
     for(const [source,target] of [['/admin/scenes',route],[route,'/admin/scenes']]){
       const h=harness(source);h.window.addEventListener('beforeunload',event=>event.preventDefault());const before=h.snapshot();
       assert.equal(h.api.navigate(target),true);assert.equal(h.api.navigate(target,true),true);
@@ -166,24 +167,25 @@ for(const route of ['/admin/system?flik=personal','/admin/system?flik=integratio
   });
 }
 
-test('native service navigation canonicalizes account bookmarks into System and preserves context and destination fragments',()=>{
-  for(const [bookmark,href] of [['/admin/admin/players?tab=users#invite','/admin/system?flik=spelare&tab=users#invite'],['/admin/admin/accounts#invite','/admin/system?flik=personal#invite'],
-    ['/admin/admin/api','/admin/system?flik=integration'],['/admin/players','/admin/system?flik=spelare'],['/studio/admin/admin/players','/admin/system?flik=spelare']]){
+test('native service navigation canonicalizes account bookmarks into Konton and System and preserves context and destination fragments',()=>{
+  for(const [bookmark,href] of [['/admin/admin/players?tab=users#invite','/admin/accounts?flik=spelare&tab=users#invite'],['/admin/admin/accounts#invite','/admin/accounts?flik=personal#invite'],
+    ['/admin/admin/api','/admin/system?flik=integration'],['/admin/players','/admin/accounts?flik=spelare'],['/studio/admin/admin/players','/admin/accounts?flik=spelare'],
+    ['/admin/system?flik=spelare#invite','/admin/accounts?flik=spelare#invite'],['/admin/system?flik=personal','/admin/accounts?flik=personal']]){
     const h=harness('/admin/scenes?operator=company&table=room&dealer=astrid&composition=scene&game=blackjack');
     h.api.navigate(bookmark,true);
-    assert.deepEqual(h.native,[{method:'replace',href,allowed:true}],'System never inherits clip-map context: '+bookmark);
+    assert.deepEqual(h.native,[{method:'replace',href,allowed:true}],'the native forms never inherit clip-map context: '+bookmark);
   }
-  for(const source of ['/admin/system?flik=spelare','/studio/admin/system?flik=personal','/studio/admin/system?flik=integration']){
+  for(const source of ['/admin/accounts?flik=spelare','/studio/admin/accounts?flik=personal','/studio/admin/system?flik=integration']){
     const h=harness(source+'&operator=company&dealer=astrid');h.api.navigate('/admin/dealers/nora?flik=klipp&game=roulette#library');
-    assert.deepEqual(h.native,[{method:'assign',href:'/admin/dealers/nora?flik=klipp&game=roulette&operator=company#library',allowed:true}],'leaving System keeps room context but never a query dealer');
-    const material=harness(source+'&operator=company&dealer=astrid');material.api.navigate('/admin/scenes?tab=material&filter=bordsgrafik&game=roulette#library');
-    assert.deepEqual(material.native,[{method:'assign',href:'/admin/scenes?tab=material&filter=bordsgrafik&game=roulette#library',allowed:true}],'Miljöer och material takes no room context');
+    assert.deepEqual(h.native,[{method:'assign',href:'/admin/dealers/nora?flik=klipp&game=roulette&operator=company#library',allowed:true}],'leaving the native forms keeps room context but never a query dealer');
+    const material=harness(source+'&operator=company&dealer=astrid');material.api.navigate('/admin/material?filter=bordsgrafik&game=roulette#library');
+    assert.deepEqual(material.native,[{method:'assign',href:'/admin/material?filter=bordsgrafik&game=roulette#library',allowed:true}],'Material takes no room context');
   }
 });
 
 test('existing navigation vetoes cancel native service pushes and replacements before beforeunload',()=>{
-  for(const guard of ['studio:before-navigate','scout:navigate'])for(const route of ['/admin/system?flik=personal','/admin/system?flik=integration','/admin/system?flik=spelare','/admin/admin/accounts']){
-    for(const [source,target] of [['/admin/scenes',route],[route.startsWith('/admin/system')?route:'/admin/system?flik=personal','/admin/scenes']]){
+  for(const guard of ['studio:before-navigate','scout:navigate'])for(const route of ['/admin/accounts?flik=personal','/admin/system?flik=integration','/admin/accounts?flik=spelare','/admin/admin/accounts']){
+    for(const [source,target] of [['/admin/scenes',route],[route.startsWith('/admin/admin/')?'/admin/accounts?flik=personal':route,'/admin/scenes']]){
       const h=harness(source),before=h.snapshot();let prompts=0,unloads=0;
       h.window.addEventListener(guard,event=>{prompts++;event.preventDefault();});
       h.window.addEventListener('beforeunload',()=>unloads++);
@@ -194,12 +196,22 @@ test('existing navigation vetoes cancel native service pushes and replacements b
 });
 
 test('switching System tabs keeps visited native forms in the document with normal SPA Back and Forward',()=>{
-  const h=harness('/admin/system?flik=personal');let unloads=0;h.window.addEventListener('beforeunload',event=>{unloads++;event.preventDefault();});
-  // Old Drift, Ekonomi and API bookmarks resolve to System tabs and stay in the same document.
-  for(const route of ['/admin/system?flik=drift','/admin/ekonomi','/admin/admin/api','/admin/system?flik=beroenden'])assert.equal(h.api.navigate(route),true);
-  assert.deepEqual(h.paths(),['personal','drift','spelare','integration','beroenden'].map(tab=>'/admin/system?flik='+tab));
-  const before=h.snapshot();h.go(-2);assert.equal(new URLSearchParams(h.location.search).get('flik'),'spelare');
+  const h=harness('/admin/system?flik=agenter');let unloads=0;h.window.addEventListener('beforeunload',event=>{unloads++;event.preventDefault();});
+  // Old Drift, Struktur and API bookmarks resolve to System tabs and stay in the same document.
+  for(const route of ['/admin/system?flik=drift','/admin/structure','/admin/admin/api','/admin/system?flik=beroenden'])assert.equal(h.api.navigate(route),true);
+  assert.deepEqual(h.paths(),['agenter','drift','beroenden','integration','beroenden'].map(tab=>'/admin/system?flik='+tab));
+  const before=h.snapshot();h.go(-2);assert.equal(new URLSearchParams(h.location.search).get('flik'),'beroenden');
   h.go(1);assert.equal(h.location.pathname,'/admin/system');assert.equal(new URLSearchParams(h.location.search).get('flik'),'integration');
+  assert.deepEqual(h.snapshot(),before);assert.deepEqual(h.native,[]);assert.equal(unloads,0,'no document unload while the forms stay mounted');
+  // Ekonomi moved to Konton: both pages keep their native forms mounted, so the switch stays in the same document.
+  assert.equal(h.api.navigate('/admin/ekonomi'),true);assert.equal(h.location.pathname,'/admin/accounts');assert.equal(h.location.search,'?flik=spelare');assert.deepEqual(h.native,[]);
+});
+
+test('switching Konton tabs keeps visited native forms in the document with normal SPA Back and Forward',()=>{
+  const h=harness('/admin/accounts?flik=personal');let unloads=0;h.window.addEventListener('beforeunload',event=>{unloads++;event.preventDefault();});
+  for(const route of ['/admin/accounts?flik=spelare','/admin/ekonomi','/admin/admin/accounts'])assert.equal(h.api.navigate(route),true);
+  assert.deepEqual(h.paths(),['personal','spelare','spelare','personal'].map(tab=>'/admin/accounts?flik='+tab));
+  const before=h.snapshot();h.go(-1);assert.equal(new URLSearchParams(h.location.search).get('flik'),'spelare');
   assert.deepEqual(h.snapshot(),before);assert.deepEqual(h.native,[]);assert.equal(unloads,0,'no document unload while the forms stay mounted');
 });
 
@@ -235,29 +247,6 @@ test('actual pending import files veto Back and Forward before Studio context ch
   }finally{draft.unmount();}
 });
 
-function mountScenePlacement(){
-  const React=require('react'),components=new Proxy({},{get:(_,name)=>name==='__esModule'?false:String(name)});
-  function mount(relative,name){
-    const url=new URL(relative,import.meta.url),localRequire=createRequire(url),slots=[];let cursor=0;
-    const hooks={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},useRef(initial){return slots[cursor++]??={current:initial};}};
-    const module={exports:{}},code=compiledComponent(url);
-    runInNewContext(code,{module,exports:module.exports,structuredClone,require:specifier=>specifier==='react'?hooks:specifier.endsWith('.css')?{}
-      :specifier==='./scene-publication'?{ScenePublication:()=>null}:specifier.includes('/components/')&&!specifier.endsWith('.mjs')?components:localRequire(specifier)});
-    return props=>{cursor=0;return module.exports[name](props);};
-  }
-  const panel=mount('../admin/components/studio/studio-composition-panel.tsx','StudioCompositionPanel');
-  const editor=mount('../../components/blackjack-scene-placement-editor.tsx','BlackjackScenePlacementEditor');
-  const all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(child=>all(child,predicate))];
-  const text=tree=>typeof tree==='string'||typeof tree==='number'?String(tree):!tree?'':React.Children.toArray(tree.props?.children).map(text).join('');
-  let panelTree,editorTree,editorProps,project;
-  return {render(props){project=props.project;panelTree=panel(props);editorProps=all(panelTree,node=>node.type==='BlackjackScenePlacementEditor')[0]?.props;editorTree=editorProps?editor(editorProps):null;},
-    project:()=>structuredClone(project),
-    hasPlacement:()=>Boolean(editorProps),
-    edit:profile=>editorProps.onChange(profile),
-    click(label){const node=all(panelTree,node=>node.type==='button'&&text(node)===label)[0]??all(editorTree,node=>node.type==='button'&&text(node)===label)[0];assert.ok(node,'scene button '+label);assert.equal(Boolean(node.props.disabled),false,label+' is enabled');node.props.onClick();},
-    disabled:()=>editorProps.disabled};
-}
-
 // Real dealer forms run with independent hook state, just as their mounted parents do.
 function mountDealerForm(file,exportName,fetch){
   const React=require('react'),url=new URL('../admin/components/studio/'+file,import.meta.url),localRequire=createRequire(url);
@@ -280,21 +269,13 @@ function mountDealerForm(file,exportName,fetch){
     unmount(){for(const cleanup of cleanups)cleanup?.();}};
 }
 
-async function mountClipMap(h,{scene=false,forms=false}={}){
+// The clip map under the dealer nav. The environment (layers and placement) has its own editor under Miljöer since
+// 2026-11-04 (scenes-page.test.mjs); the map keeps the clip, speech and settings panels.
+async function mountClipMap(h,{forms=false}={}){
   const React=require('react'),componentUrl=new URL('../admin/components/studio/connected-clip-map.tsx',import.meta.url),componentRequire=createRequire(componentUrl);
   const {createSeedProject,defaultPresentationLane,addDealer}=componentRequire('../../../../../../packages/presentation/contracts/studio-model.mjs');
   const project=addDealer(createSeedProject(),'nora','Nora');
   project.lanes=['a','b'].map(id=>({...defaultPresentationLane('astrid'),id:'scene-'+id}));
-  if(scene){
-    const {defaultCompositionSettings,defaultBlackjackTableGeometry}=componentRequire('../../../../../../packages/presentation/contracts/composition-settings.mjs');
-    const {layerAssetPath}=componentRequire('../../../../../../packages/presentation/contracts/layer-asset-contract.mjs');
-    const table={schemaVersion:1,id:'00000000-0000-4000-8000-000000000002',role:'table',game:'blackjack',label:'Oak',sha256:'a'.repeat(64),size:1024,contentType:'image/png',width:1672,height:941};
-    project.layerAssets=[{...table,pathname:layerAssetPath(table)}];
-    for(const lane of project.lanes){
-      lane.layers.table={enabled:true,default:table.id,allowed:[table.id]};
-      lane.composition={...defaultCompositionSettings(),blackjackTables:[defaultBlackjackTableGeometry(table.id)]};
-    }
-  }
   const workspace={project,inventory:{videos:[]},catalog:{administration:{
     operators:['a','b'].map(id=>({id,slug:id,name:id,status:'active',archivedAt:null})),
     rooms:['a','b'].map(id=>({id:'room-'+id,operatorId:id,name:id,game:id==='a'?'blackjack':'roulette',compositionId:'scene-'+id,state:'draft',published:false,dealerIds:['astrid','nora']})),
@@ -328,14 +309,11 @@ async function mountClipMap(h,{scene=false,forms=false}={}){
   const mapRoute=()=>{const {page,id}=routing.parseAdminPath(h.location.pathname);
     const next=page==='dealer'?{kind:'dealer',dealerId:id,base:'/admin/dealers/'+encodeURIComponent(id)}:null;
     if(next&&(next.kind!==route?.kind||next.dealerId!==route?.dealerId))route=next;return route;};
-  let scenePanel=null,sceneMounts=0,speechPanel=null,personaPanel=null,setPanel=null,formDealer='';
+  let speechPanel=null,personaPanel=null,setPanel=null,formDealer='';
   const personaRequests=[];
   const formFetch=(path,init)=>new Promise(resolve=>personaRequests.push({path,init,resolve}));
   const render=()=>{cursor=0;const element=module.exports.ConnectedClipMap({route:mapRoute()}).props.children,tree=element.type(element.props);
-    if(scene){const panel=all(tree,node=>node.type==='StudioCompositionPanel')[0];
-      if(!panel)scenePanel=null;
-      else{if(!scenePanel){scenePanel=mountScenePlacement();sceneMounts++;}scenePanel.render(panel.props);}
-    }
+    assert.equal(all(tree,node=>node.type==='StudioCompositionPanel').length,0,'the environment editor is no map panel');
     if(forms){
       const speech=all(tree,node=>node.type==='StudioSpeechPanel')[0];
       if(!speech||formDealer!==speech.props.dealerId){personaPanel?.unmount();speechPanel?.unmount();personaPanel=speechPanel=null;formDealer=speech?.props.dealerId??'';}
@@ -362,10 +340,6 @@ async function mountClipMap(h,{scene=false,forms=false}={}){
   };
   const button=label=>one(nodes(node=>node.type==='button'&&(node.props['aria-label']??textWithoutControls(node))===label),'button labelled '+label);
   const link=label=>one(nodes(node=>typeof node.props?.href==='string'&&textWithoutControls(node)===label),'link labelled '+label);
-  // Scen & lager in the map's toolbar toggles the layers panel; the drawer itself has only Klipp, Körregel and Lägg till klipp.
-  const press=label=>{const match=nodes(node=>node.type==='button'&&(node.props['aria-label']??textWithoutControls(node))===label);assert.ok(match.length,'button labelled '+label);match[0].props.onClick();};
-  const has=label=>nodes(node=>node.type==='button'&&textWithoutControls(node)===label).length>0;
-  const openLayers=async()=>{assert.equal(has('Scenförhandsvisning'),false,'Provspela is the dealer nav\'s flyout, not a map panel');press('Scen & lager');await settle();};
   const follow=async label=>{assert.equal(h.api.navigate(link(label).props.href),true,'link '+label+' is accepted');await settle();};
   // Under Miljöer the dealer is a selection; under the dealer nav it is the path and the map shows it.
   const dealerSelect=()=>nodes(node=>node.type==='select'&&node.props['aria-label']==='Dealer');
@@ -381,27 +355,18 @@ async function mountClipMap(h,{scene=false,forms=false}={}){
         request.resolve({ok,json:async()=>ok?{project:structuredClone(workspace.project)}:{code:'studio_conflict'}});await settle();},
       saved:()=>structuredClone(workspace.project),loads:()=>loadCount},
     registeredRooms:()=>structuredClone(workspace.catalog.administration.rooms),
-    composition:()=>nodes(node=>node.type==='StudioCompositionPanel')[0]?.props.compositionId,
-    scene:{mounts:()=>sceneMounts,isMounted:()=>Boolean(scenePanel),snapshot:()=>scenePanel.project(),
-      hasPlacement:()=>scenePanel?.hasPlacement()??false,
-      // The dealer's clip map opens the environment's layers in its inspector; pressing Scen & lager again closes (unmounts) them.
-      async open(){await openLayers();},
-      async leave(){press('Scen & lager');await settle();},
-      async click(label){scenePanel.click(label);await settle();},
-      async edit(profile){assert.equal(scenePanel.disabled(),false);scenePanel.edit(profile);await settle();},
-      remote(project){workspace.project=structuredClone(project);},
-      async compare(){button('Jämför senaste revision').props.onClick();await settle();},
-      async save(){const save=button('Spara utkast'),before=saveAttempts.length;assert.equal(Boolean(save.props.disabled),false,'draft save is enabled');
-        save.props.onClick();await settle();
-        assert.equal(saveAttempts.length,before+1,'one click sends the draft directly');return structuredClone(saveAttempts.at(-1));}},
+    draft:{async save(){const save=button('Spara utkast'),before=saveAttempts.length;assert.equal(Boolean(save.props.disabled),false,'draft save is enabled');
+      save.props.onClick();await settle();
+      assert.equal(saveAttempts.length,before+1,'one click sends the draft directly');return structuredClone(saveAttempts.at(-1));}},
     async dealer(id){if(dealerSelect().length)select('Dealer').props.onChange({target:{value:id}});else h.api.navigate('/admin/dealers/'+id+'?flik=klipp');await settle();},
     follow,hasDealerSelect:()=>dealerSelect().length>0,
+    // A project draft made through Inställningar (the lifecycle panel's onEdit is the map's shared edit), then back to Klipp.
     async editDraft(){
-      await openLayers();
-      const inspector=one(nodes(node=>node.type==='aside'&&node.props['aria-label']==='Klipp och inställningar'),'clip inspector');
-      assert.equal(inspector.props.hidden,false,'composition editor must open in the detail panel');
-      const panel=one(all(inspector,node=>node.type==='StudioCompositionPanel'),'composition editor'),draft=structuredClone(panel.props.project);
+      const tab=async flik=>{const query=new URLSearchParams(h.location.search);query.set('flik',flik);query.delete('panel');assert.equal(h.api.navigate(h.location.pathname+'?'+query),true);await settle();};
+      await tab('installningar');
+      const panel=one(nodes(node=>node.type==='StudioLifecyclePanel'),'lifecycle panel'),draft=structuredClone(panel.props.project);
       draft.dealers.find(row=>row.id==='nora').label='Nora draft';panel.props.onEdit(draft);await settle();
+      await tab('klipp');
     },
     hasDraft:()=>nodes(node=>(node.type==='option'||node.type==='strong')&&node.props.children==='Nora draft').length>0,
     unmount(){personaPanel?.unmount();speechPanel?.unmount();setPanel?.unmount();for(const cleanup of cleanups)cleanup?.();}};
@@ -431,11 +396,6 @@ for(const outcome of ['saved','failed','cancelled'])test(`persona draft survives
   staleCard.onBindNative();staleCard.onUnbind();staleCard.onFile({name:'competing.mp4',type:'video/mp4'});await map.settle();
   assert.equal(ui.requests.length,0,'competing clip actions cannot start work');
   assert.equal(ui.panel('ClipIntakePanel').props.blocked,true);
-  await map.scene.open();
-  assert.equal(ui.panel('StudioCompositionPanel').props.blocked,true);
-  assert.equal(JSON.stringify(ui.panel('StudioCompositionPanel').props.project),JSON.stringify(ui.saved()),'no competing action changed the project');
-  const composition=ui.panel('StudioCompositionPanel').props;composition.onEdit(changed);await map.settle();
-  assert.equal(ui.panel('StudioCompositionPanel').props.project.dealers.find(row=>row.id==='nora').label,'Nora');
   await ui.tab('tal');
   assert.equal(ui.persona().nodes(node=>node.type==='textarea')[0].props.value,draft);
   assert.equal(ui.persona().button('Spara personlighet').props.disabled,false,'the owning form keeps its save path');
@@ -455,7 +415,7 @@ for(const outcome of ['saved','failed','cancelled'])test(`persona draft survives
   await ui.tab('installningar');assert.equal(ui.panel('StudioLifecyclePanel').props.editBlocked,false);
   ui.sets().nodes(node=>node.type==='input'&&node.props.placeholder==='Exempel: PAOW3')[0].props.onChange({target:{value:'Allowed category'}});await map.settle();
   assert.equal(ui.sets().button('Skapa').props.disabled,false);ui.sets().button('Skapa').props.onClick();await map.settle();
-  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.scene.save();
+  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.draft.save();
   assert.equal(ui.saved().dealerSets.at(-1).name,'Allowed category');map.unmount();
 });
 
@@ -469,98 +429,7 @@ test('speech draft keeps its own apply and project-save path after reading Setti
   await ui.tab('tal');
   const current=ui.speech().nodes(node=>node.type==='DealerVoicePicker')[0];assert.equal(current.props.value.voiceId,'draft-voice');
   const apply=ui.speech().nodes(node=>node.props?.['data-action']==='stage-profile')[0];assert.equal(apply.props.disabled,false);apply.props.onClick();await map.settle();
-  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.scene.save();map.unmount();
-});
-
-const sceneGeometry=project=>project.lanes[0].composition.blackjackTables[0];
-function movedGeometry(source,offset){
-  const next=structuredClone(source);
-  for(const layout of ['mobile','desktop']){
-    const value=next[layout];value.dealer={x:.2+offset,y:.1+offset};value.cardWidth=.05+offset/10;
-    value.seats.forEach((seat,i)=>{seat.card={x:.1+i*.1,y:.2+offset};seat.bet={x:.15+i*.1,y:.4+offset};});
-    value.anchors={cards:{target:'dealer',rect:{x:offset,y:offset,width:1,height:1}},bets:{target:'scene',rect:{x:-offset,y:offset,width:1,height:1}}};
-    value.betMode='under-cards';
-  }
-  return next;
-}
-function geometryGroup(value,group){
-  return group==='cards'?{dealer:value.dealer,width:value.cardWidth,points:value.seats.map(seat=>seat.card),anchor:value.anchors?.cards}
-    :{points:value.seats.map(seat=>seat.bet),mode:value.betMode,anchor:value.anchors?.bets};
-}
-
-// The room-context receivers moved with the clip map to the dealer nav (Miljöer och material has its own editor,
-// covered in scenes-page.test.mjs); the clip map still edits an explicit template without reassigning the room.
-for(const selected of ['a','b'])test(`the dealer clip map keeps room A while editing explicit template ${selected.toUpperCase()}`,async()=>{
-  const h=harness(`/admin/dealers/astrid?flik=klipp&operator=a&table=room-a&composition=scene-${selected}&game=blackjack`);
-  const pane=await mountClipMap(h,{scene:true}),scene=pane.scene;
-  try{
-    await scene.open();
-    const rooms=pane.registeredRooms(),before=scene.snapshot();
-    assert.equal(pane.composition(),'scene-'+selected);assert.equal(scene.hasPlacement(),true);
-    assert.deepEqual(pane.selection(),{operator:'a',room:'room-a',dealer:'astrid',game:'blackjack'});
-    await scene.click('Redigera gemensam miljö');
-    const chosen=before.lanes.find(row=>row.id==='scene-'+selected),profile=movedGeometry(chosen.composition.blackjackTables[0],.15);
-    await scene.edit(profile);
-    const after=scene.snapshot();
-    assert.deepEqual(after.lanes.find(row=>row.id==='scene-'+selected).composition.blackjackTables[0],profile);
-    assert.deepEqual(after.lanes.find(row=>row.id!==chosen.id),before.lanes.find(row=>row.id!==chosen.id));
-    const sent=await scene.save();assert.equal(sent.revision,before.revision);
-    assert.deepEqual(sent.lanes.find(row=>row.id!==chosen.id),before.lanes.find(row=>row.id!==chosen.id));
-    assert.deepEqual(pane.registeredRooms(),rooms,'editing and saving a template must not reassign its context room');
-    assert.equal(pane.registeredRooms().find(row=>row.id==='room-a').compositionId,'scene-a');
-    for(const [key,value] of Object.entries({operator:'a',table:'room-a',composition:'scene-'+selected,game:'blackjack'}))assert.equal(new URLSearchParams(h.location.search).get(key),value);
-  }finally{pane.unmount();}
-});
-
-test('an unknown explicit composition on the dealer clip map stays invalid instead of editing the room template',async()=>{
-  const h=harness('/admin/dealers/astrid?flik=klipp&operator=a&table=room-a&composition=missing&game=blackjack');
-  const pane=await mountClipMap(h,{scene:true});
-  try{
-    await pane.scene.open();
-    assert.equal(pane.composition(),'missing');assert.equal(pane.scene.hasPlacement(),false);
-    assert.equal(new URLSearchParams(h.location.search).get('composition'),'missing');
-    assert.equal(pane.selection().room,'room-a');assert.equal(pane.registeredRooms()[0].compositionId,'scene-a');
-  }finally{pane.unmount();}
-});
-
-for(const layout of ['mobile','desktop'])for(const group of ['cards','bets'])test(`scene reset uses the saved ${layout} ${group} after unmount, retained drafts and a later save`,async()=>{
-  const pane=await mountClipMap(harness('/admin/dealers/astrid?flik=klipp&operator=a&table=room-a&game=blackjack'),{scene:true}),scene=pane.scene;
-  try{
-    await scene.open();const saved=sceneGeometry(scene.snapshot());
-    await scene.click('Redigera gemensam miljö');const draftB=movedGeometry(saved,.1);await scene.edit(draftB);
-    await scene.leave();assert.equal(scene.isMounted(),false,'switching away unmounts the real composition panel');
-    await scene.open();assert.equal(scene.mounts(),2);assert.deepEqual(sceneGeometry(scene.snapshot()),draftB,'parent retains draft B');
-    await scene.click('Redigera gemensam miljö');await scene.click(layout==='mobile'?'Mobil':'Desktop');
-    const draftC=movedGeometry(saved,.2);await scene.edit(draftC);
-    const reset=group==='cards'?'Återställ sparade kort':'Återställ sparade marker',otherGroup=group==='cards'?'bets':'cards',otherLayout=layout==='mobile'?'desktop':'mobile';
-    await scene.click(reset);let actual=sceneGeometry(scene.snapshot());
-    assert.deepEqual(geometryGroup(actual[layout],group),geometryGroup(saved[layout],group),'reset returns saved A, never remount draft B');
-    assert.deepEqual(geometryGroup(actual[layout],otherGroup),geometryGroup(draftC[layout],otherGroup),'other group keeps draft C');
-    assert.deepEqual(actual[otherLayout],draftC[otherLayout],'other format keeps draft C');
-    await scene.edit(movedGeometry(saved,.25));await scene.save();const newlySaved=sceneGeometry(scene.snapshot());assert.equal(scene.snapshot().revision,'fixture.scene.saved');
-    const draftD=movedGeometry(saved,.3);await scene.edit(draftD);await scene.leave();await scene.open();assert.equal(scene.mounts(),3);
-    await scene.click('Redigera gemensam miljö');await scene.click(layout==='mobile'?'Mobil':'Desktop');await scene.click(reset);
-    actual=sceneGeometry(scene.snapshot());
-    assert.deepEqual(geometryGroup(actual[layout],group),geometryGroup(newlySaved[layout],group),'successful save advances the reset baseline');
-    assert.deepEqual(geometryGroup(actual[layout],otherGroup),geometryGroup(draftD[layout],otherGroup));assert.deepEqual(actual[otherLayout],draftD[otherLayout]);
-  }finally{pane.unmount();}
-});
-
-test('scene reset uses the compared server baseline while preserving the rebased draft',async()=>{
-  const pane=await mountClipMap(harness('/admin/dealers/astrid?flik=klipp&operator=a&table=room-a&game=blackjack'),{scene:true}),scene=pane.scene;
-  try{
-    await scene.open();const remote=scene.snapshot(),saved=sceneGeometry(remote);
-    await scene.click('Redigera gemensam miljö');const draft=movedGeometry(saved,.1);await scene.edit(draft);
-    remote.revision='fixture.scene.remote';remote.lanes[0].composition.blackjackTables=[movedGeometry(saved,.2)];scene.remote(remote);
-    const sent=await scene.save();assert.notEqual(sent.revision,remote.revision);
-    assert.equal(scene.snapshot().revision,sent.revision,'a rejected save must not advance the draft revision');
-    assert.deepEqual(sceneGeometry(scene.snapshot()),draft,'a rejected save retains the local geometry');await scene.compare();
-    assert.equal(scene.snapshot().revision,remote.revision);assert.deepEqual(sceneGeometry(scene.snapshot()),draft,'conflicting local points remain in the draft');
-    await scene.leave();await scene.open();await scene.click('Redigera gemensam miljö');await scene.click('Desktop');await scene.click('Återställ sparade kort');
-    const actual=sceneGeometry(scene.snapshot());
-    assert.deepEqual(geometryGroup(actual.desktop,'cards'),geometryGroup(sceneGeometry(remote).desktop,'cards'));
-    assert.deepEqual(geometryGroup(actual.desktop,'bets'),geometryGroup(draft.desktop,'bets'));assert.deepEqual(actual.mobile,draft.mobile);
-  }finally{pane.unmount();}
+  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.draft.save();map.unmount();
 });
 
 test('mounted clip pane reactivation writes the retained full context before Back, Forward and reload',async()=>{

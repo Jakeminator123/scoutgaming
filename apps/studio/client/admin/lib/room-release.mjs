@@ -32,7 +32,7 @@ const conflictSteps = Object.freeze({
   room_config_head:'Spelinställningarna har publicerats från ett annat håll.',
   media:'Ett klipp har ändrats medan publiceringen förbereddes.',
   materials:'Bolagets eget material har ändrats sedan förhandsvisningen.',
-  room_choices:'Utseendeutkastet har ändrats sedan förhandsvisningen.',
+  room_choices:'Utkastet för materialval har ändrats sedan förhandsvisningen.',
 });
 const RELOAD = ' Läs in igen.';
 // "Inget publicerades" sägs bara när servern med en känd kod har vägrat före commit. Ett 5xx-svar
@@ -167,7 +167,7 @@ function appearanceView(preview, {dealerName, rooms = []} = {}) {
   // Ett bolagsövergripande utkast kan ändra andra spelbord än det valda: det ska synas här.
   const others = affected.filter(roomId => roomId !== preview?.roomId);
   if (others.length) rows.push('Gäller även: ' + others.map(roomName).join(', '));
-  return {label:'Utseende' + (draftRevision ? ' (utkast ' + draftRevision + ')' : ' (utkast)'), rows, changeCount, folded};
+  return {label:'Materialval' + (draftRevision ? ' (utkast ' + draftRevision + ')' : ' (utkast)'), rows, changeCount, folded};
 }
 
 /**

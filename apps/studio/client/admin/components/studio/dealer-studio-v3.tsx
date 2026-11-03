@@ -11,6 +11,7 @@ import type {Workspace} from '../../lib/connected-studio.mjs';
 import {holdNavigationDuringUpload} from '../../lib/environment-workspace.mjs';
 import {buttonVariants,cn} from '../ui/kit';
 import {Card,Chip,Note} from '../ui/hub';
+import {environmentHref} from '../../lib/admin-navigation';
 import {AiBackgroundDialog} from './ai-background-dialog';
 import {StudioMaterialIntake} from './studio-material-intake';
 
@@ -116,9 +117,9 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       change({manifests:{...draft.manifests,[role]:manifest}});setError('');
     }catch(cause){setError((cause as Error).message);}
   }
-  return <section className={intake?'grid min-w-0 gap-4':'mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8'} aria-label={intake?'Dealerunderlag':'Studio V3'}>
-    {!intake&&<div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">STANDARD V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealerstudio'}</span></div>
-      <h2 className="m-0 text-2xl font-semibold tracking-tight">Från idé till dealer</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Börja med ett foto, en tyst video eller en beskrivning. Spara varje försök som en egen version.</p></div>
+  return <section className={intake?'grid min-w-0 gap-4':'mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8'} aria-label={intake?'Dealerunderlag':'Miljö · dealerns versioner'}>
+    {!intake&&<div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">Uppmätt standard V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealer'}</span></div>
+      <h2 className="m-0 text-2xl font-semibold tracking-tight">Dealerns miljöversioner</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Varje version är en uppmätt uppsättning: dealerunderlag (foto eller tyst video), bakgrund, bordsgrafik och stol. Spara varje försök som en egen version.</p></div>
       <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>}
     {error&&<div role="alert"><Note tone="warn">{error} <button className="underline" disabled={locked} onClick={()=>void load().then(()=>setError('Senaste versionerna är inlästa. Ditt utkast finns kvar.')).catch(e=>setError(e.message))}>Läs in senaste</button></Note></div>}
     {notice&&<p role="status" className="m-0 text-sm text-sg-ok">{notice}</p>}
@@ -157,7 +158,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
         {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
-          <Link className={buttonVariants()} href={'/admin/scenes?tab=miljoer&dealer='+encodeURIComponent(dealerId)}>Placera i miljön</Link></div>
+          <Link className={buttonVariants()} href={environmentHref(undefined,{dealer:dealerId})}>Öppna i Lager och placering</Link></div>
       </Card>}</div>
     </div>
     {!intake&&version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
