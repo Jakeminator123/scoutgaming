@@ -1,4 +1,6 @@
-import {assertNativeFilmedPlanningReady} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
+import {assertNativeFilmedPlanningReady,withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
+import {prepareRoomGamePublication,writeRoomGamePublication} from '../../../../packages/presentation/server/room-game-publication.mjs';
+import {nativeRoomFilmedVariantPublicationFixture} from '../../../../test/fixtures/native-room-filmed-variants.mjs';
 import {createHash} from 'node:crypto';
 import {nativeRoomMaterialFixture,measuredFixtureRecord} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {filmedPresentationFixture} from '../../../../test/fixtures/filmed-presentation.mjs';
@@ -23,6 +25,97 @@ const dealers = ['vera', 'astrid', 'amira', 'mei'];
 const project = () => ({ dealers: [...dealers, 'nora'].map(id => ({ id })), lanes: [] });
 const blocked = error => error instanceof StudioStorageError && error.code === CODE && error.statusCode === 503 && error.message === CODE;
 const invalidPackage=error=>error.message==='studio_invalid_presentation'&&error.statusCode===422;
+test('typed player and played-dealer phrases require v42 before transaction or persistence, including frozen and archived copies',async()=>{
+ for(const path of ['context.chat.playerPhrases','context.chat.playedDealerPhrases']){
+  const trigger={id:'chat.phrase',label:'Fras',category:'social',path,op:'includes',value:'Ulf Lundell'};
+  const frozen=frozenPackage(value=>{
+   value.playback.triggers.push(trigger);
+   const line=value.playback.lines.find(row=>row.eventId==='idle.ready'),base=line.variants.find(row=>row.id===line.baselineVariantId);
+   line.variants.push({...structuredClone(base),id:base.id+'.phrase',label:'Fras',priority:80,triggerIds:[trigger.id]});
+  });
+  const descriptors=[{kind:'project',value:{triggers:[trigger]}},
+   {kind:'project',value:{dealerTrash:[{triggers:[trigger]}]}},
+   {kind:'dealer-archive',value:{triggers:[trigger]}},
+   {kind:'dealer-archive',value:{dealerTrash:[{triggers:[trigger]}]}},
+   {kind:'presentation-package',value:frozen}];
+  for(const descriptor of descriptors)for(const version of [41,42]){
+   let begun=0;const f=fixture({fetcher:async(_url,{headers})=>{
+    assert.equal(headers['X-Presentation-Capability-Version'],'42');return Response.json(presentationCapabilitiesForVersion(version));
+   }});
+   f.repository.transaction=async work=>{begun++;return work(f.repository);};
+   const save=()=>f.wrapped.transaction(repo=>repo.saveDocument(descriptor.kind,{value:descriptor.value}),{presentationMutation:descriptor});
+   if(version===41)await assert.rejects(save,blocked);else await save();
+   assert.equal(begun,version===42?1:0);assert.equal(f.writes.length,version===42?1:0);assert.equal(f.fetches.length,1);
+  }
+ }
+});
+
+test('an old mutation cannot gain phrase permission, and unused or malformed phrase fields still require the new reader',async()=>{
+ const next={kind:'project',value:{triggers:[{path:'context.chat.playerPhrases',op:'unknown',value:''}]}};
+ const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])))});
+ await f.wrapped.withMutationContext(async()=>{
+  await assert.rejects(()=>f.wrapped.saveDocument('project',{value:next.value}),blocked);
+ },DEALER_RETIREMENT_MUTATION);
+ assert.equal(f.writes.length,0);assert.equal(f.fetches.length,1);
+ const old=fixture();await old.wrapped.saveDocument('project',{value:{triggers:[{path:'context.round.number',op:'gte',value:1}]}});
+ assert.equal(old.fetches.length,0);assert.equal(old.writes.length,1);
+});
+
+test('v43 admits measured film variants only in the verified native mutation and closes permission afterwards',async()=>{
+ const variant={filmedProfile:{kind:'measured'}};
+ const descriptors=[{kind:'project',value:{lines:[{variants:[variant]}]}},
+  {kind:'project',value:{dealerTrash:[{lines:[{variants:[variant]}]}]}},
+  {kind:'dealer-archive',value:{lines:[{variants:[variant]}]}},
+  {kind:'native-film-planning',value:{film:{schemaVersion:3}}}];
+ for(const descriptor of descriptors)for(const version of [42,43]){
+  let admitted=0;const f=fixture({fetcher:async(_url,{headers})=>{
+   assert.equal(headers['X-Presentation-Capability-Version'],'43');return Response.json(presentationCapabilitiesForVersion(version));
+  }});
+  const apply=()=>f.wrapped.withMutationContext(()=>{assertNativeFilmedPlanningReady({filmedVariants:true});admitted++;},[NATIVE_FILMED_PLANNING_MUTATION,descriptor]);
+  if(version===42)await assert.rejects(apply,blocked);else await apply();
+  assert.equal(admitted,version===43?1:0);assert.equal(f.fetches.length,1);
+  assert.throws(()=>assertNativeFilmedPlanningReady({filmedVariants:true}),blocked);
+ }
+ const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])))});
+ await f.wrapped.withMutationContext(async()=>{
+  assertNativeFilmedPlanningReady();assert.throws(()=>assertNativeFilmedPlanningReady({filmedVariants:true}),blocked);
+  await assert.rejects(()=>f.wrapped.withMutationContext(()=>assert.fail('old context cannot gain variant permission'),descriptors[0]),blocked);
+ },NATIVE_FILMED_PLANNING_MUTATION);
+ assert.equal(f.fetches.length,1);
+});
+
+test('actual frozen measured variants require v43 before SQL and the publication writer rejects an older native admission',async()=>{
+ const bank=nativeRoomFilmedVariantPublicationFixture();bank.capture();const material=bank.resolve();
+ const calls=[],query=async(sql,values=[])=>{
+  calls.push(sql);
+  if(sql.includes('room-config-media'))return bank.records.filter(row=>values[0].includes(row.id)).map(row=>{
+   const {revision,updatedAt,...record}=row;return {id:row.id,record};
+  });
+  if(sql.includes('room-config-head */'))return [{version:values[1]}];
+  return [];
+ };
+ const publish=async()=>{
+  const plan=await prepareRoomGamePublication({query,decodePackage:()=>assert.fail('new publication has no historical package'),current:null,next:bank.input.package,
+   replacement:{roomId:bank.input.room.id,gameConfig:{language:bank.input.language,limitPreset:'prive'},material}});
+  await writeRoomGamePublication(query,plan,bank.input.package.revision);return plan;
+ };
+ for(const version of [42,43]){
+  calls.length=0;const f=fixture({fetcher:async(_url,{headers})=>{
+   assert.equal(headers['X-Presentation-Capability-Version'],'43');return Response.json(presentationCapabilitiesForVersion(version));
+  }});
+  const save=()=>f.wrapped.withMutationContext(publish,[NATIVE_FILMED_PLANNING_MUTATION,{kind:'presentation-package',value:bank.presentation}]);
+  if(version===42){await assert.rejects(save,blocked);assert.deepEqual(calls,[],'preflight rejects before any scoped SQL');}
+  else{
+   const plan=await save();assert.equal(plan.configs.length,1);assert.equal(plan.configs[0].body.material.film.schemaVersion,3);
+   assert.equal(plan.configs[0].body.material.film.variants[0].profile.id,bank.profile.id);
+   assert.equal(calls.filter(sql=>sql.includes('room-config-insert')).length,1);
+  }
+ }
+ calls.length=0;
+ await assert.rejects(()=>withNativeFilmedPlanningReadiness(true,publish),blocked);
+ assert.equal(calls.some(sql=>sql.includes('room-config-insert')),false,'a legacy admission never persists film3');
+});
+
 test('background profiles, measured clips and WAV materials require v40 before mutations, including archived data',async()=>{
  const id='00000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),lane=defaultPresentationLane('nora');
  const source={schemaVersion:1,id,role:'background',label:'Bakgrund',sha256,size:128,contentType:'image/png',width:1920,height:1080};source.pathname=layerAssetPath(source);

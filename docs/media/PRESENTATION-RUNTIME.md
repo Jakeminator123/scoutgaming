@@ -161,7 +161,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v41). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v43). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -196,6 +196,18 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 39 | `dealerRetirement: 'room-scoped-bindings-v1'` |
 | 40 | `backgroundExperience: 'source-bound-profile-v3'` (versionerade bakgrundshändelser, uppmätta klipp och rollen `background-audio`) |
 | 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
+| 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
+| 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
+
+Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
+kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
+fryst paket. En dealerfras blir ett minnesfaktum först efter autentiserad
+bekräftelse på färdig uppspelning. En givvariant med egen `filmedProfile` kräver
+v43. Publiceringsskrivaren kontrollerar samma förmåga under transaktionen;
+ett äldre verifierat sammanhang ger inte rätt att skriva det nya filmformatet.
+Variantens väntande minne förbrukas först när serverns givplan committas.
+V3 på dealer eller material är en mediestandard, skild från dessa
+förhandlade versionsnummer för spelserverns läsförmågor.
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
