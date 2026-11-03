@@ -327,11 +327,18 @@ function foljTal() {
   if (nasta.id !== foljId) { foljId = nasta.id; foljKedja(nasta.kedja); }
 }
 // hennes repliker till hela bordet (rundans läge): texten i chatten när rösten börjar, för alla vid bordet
-const sedda = new Set();
+const sedda = new Set(), bordKanda = new Map();
 function bordetsTal(lista) {
+  // ett småprat som servern tagit bort (ett svar gick före, Emil 3 nov) och som inte börjat: sidan släpper det, tyst
+  const sn = bordet.nu(), ids = new Set((lista ?? []).map((t) => t.id));
+  for (const [id, t] of bordKanda) {
+    if (ids.has(id)) continue;
+    bordKanda.delete(id);
+    if (t.startAt > sn + 200) { t.avbruten = true; tal.delete(id); lips?.drop(id); if (foljId === id) { foljId = null; foljTal(); } }
+  }
   for (const t of lista ?? []) {
     if (sedda.has(t.id)) continue;
-    sedda.add(t.id);
+    sedda.add(t.id); bordKanda.set(t.id, t);
     if (t.endAt < bordet.nu()) continue;
     const visa = () => chatt?.dealerRad(t.text);
     if (t.lapp && t.ljud) medTal({ talk: t }, visa);
@@ -379,6 +386,7 @@ async function medTal(j, visa) {
   // på lägsta nivån (mycket segt internet) rösten i 32 kb/s, så att den inte tar munnens bandbredd
   const rost = new Audio(lips.niva() >= 2 ? `${t.ljud}?q=2` : t.ljud); rost.preload = "auto"; rost.volume = ljud_pa() ? Math.min(1, ljud?.volym ?? 1) : 0;
   await vanta(bordet.lokalt(t.startAt) - performance.now() - 30);
+  if (t.avbruten) { if (talNu === t) talNu = null; return; }          // ett småprat som vek för ett svar: inget alls
   // en bit som håller på att landa får 150 ms; mer väntan än så klipper början av rösten
   let h = hinner(t);
   const grans = performance.now() + 150;
@@ -392,14 +400,18 @@ async function medTal(j, visa) {
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
     // Emil 3 nov: "hon kan vänta med chattsvar, det är bättre än bara text om det inte beror på segt internet": ett svar vars
     // mun inte kom fast nätet är snabbt (arbetaren var sen eller tappade jobbet) läggs om en gång, samma röst, lite senare
-    const segt = lips.styck() > 350 || h.orsak === "for-langsam";
-    if (t.kind === "answer" && !t.omgjord && !segt && h.orsak !== "no-more-bets") {
+    // segt nät: uppmätt fart under 1,5 Mbit/s, eller munnen kom men för långsamt (förut lästes ~0,35 s per bit som segt,
+    // fast det mest är fasta fördröjningar: ett snabbt nät fick då text i stället för en omläggning)
+    const k = lips.bw(), segt = h.orsak === "for-langsam" || (k !== null && k < 1500);
+    // hennes egen replik till bordet som skulle falla på "No more bets" (ett sent kast): ingenting, den kommer inte som text
+    if (t.bord && h.orsak === "no-more-bets") { rapportera(rap); return; }
+    if (t.kind === "answer" && !t.omgjord && !segt) {
       const ny = await fetch(`/api/roulette/lip/${t.id}/igen`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table: Q.get("table") ?? "", vila: vilaNu() }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (ny?.talk) {
         console.warn(`läppsynken hann inte (${h.orsak}, ${h.redo}/${h.behov} rutor): svaret läggs om ${((ny.talk.startAt - bordet.nu()) / 1000).toFixed(1)} s fram`);
         rapportera({ ...rap, orsak: `${h.orsak}+omlagd` });
-        return medTal({ talk: { ...ny.talk, omgjord: true } }, visa);
+        return medTal({ talk: { ...ny.talk, omgjord: true }, skickad: j.skickad }, visa);
       }
     }
     console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
@@ -410,6 +422,7 @@ async function medTal(j, visa) {
   const sen = (bordet.nu() - t.startAt) / 1000;
   if (sen > 0.05) rost.currentTime = sen;
   rap.sen = Math.round(sen * 1000);
+  if (j.skickad) rap.svarstid = Math.round(performance.now() - j.skickad);   // från frågan till rösten
   rost.addEventListener("playing", () => { rap.rostVid ??= Math.round(bordet.nu() - t.startAt); }, { once: true });   // ms efter startAt (ljudfilen sen?)
   rost.play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
   rapNu = { t, rap };

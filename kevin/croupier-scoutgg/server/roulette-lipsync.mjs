@@ -81,7 +81,8 @@ export { koda as _koda };   // (prov)
 // the local bridge (verktyg/lapp-brygga.mjs), whose test jobs deliver the whole reply at once after ~4 s
 // Emil 2 Nov: 1.8 s gave the voice a start before the page had the first second of mouth (the mouth caught up after a
 // moment): 2.4 s, and the pieces now reach the page the moment they exist (a waiting index request, onPiece below)
-const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 2400);
+// Emil 3 Nov (a reply lost its mouth: the worker's first piece took 2.8 s instead of ~1.1): 3 s
+const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 3000);
 const VOICE_MS = 6000;          // the voice must be made within this, otherwise text only
 const MAX_LEAD = 10_000;
 // a line to the whole table is said at least this long after it is made (Emil 3 Nov: the welcome had no mouth): every page
@@ -148,7 +149,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     if (!U || U.spelas === false || U.mal != null) return startAt;
     const t = Date.now(), fonster = [];
     if (U.spelas === true || t < U.beslutAt) fonster.push([U.kastAt - 500, U.kastAt + 7200]);           // the throw at kastAt
-    if (U.spelas !== true) fonster.push([U.stangerAt + SEN - 500, U.stangerAt + SEN + 7200]);           // a late throw
+    // a late throw (a bet in the last seconds) is rare: its time is not kept free in advance (replies waited up to ~14 s
+    // for it); a reply it would fall on is laid again after it by the page (igen)
     if (U.sen) fonster.push([U.kastAt - 500, U.kastAt + 7200]);
     for (let i = 0; i < 3; i++) for (const [a, b] of fonster) if (startAt < b && startAt + dur * 1000 > a) startAt = b;
     return startAt;
@@ -163,6 +165,21 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   const boka = (key, endAt) => upptagen.set(key, Math.max(ledig(key), endAt));
   // the table's own lines (roulette-prat.mjs): every player at the table sees and hears them; listed in the round's state
   const bordTal = new Map();     // key -> [talk]
+  // Emil 3 Nov (replies waited 4-12 s behind her own small talk): a reply goes before small talk that has not started; that
+  // small talk is taken off the table's track (the pages drop it) and its worker job is never made
+  function avboka(key) {
+    const now = Date.now(), lista = bordTal.get(key) ?? [];
+    const bort = lista.filter((t) => t.kind === "smaprat" && t.startAt > now + 300);
+    if (!bort.length) return;
+    for (const t of bort) {
+      const v = talks.get(t.id); if (v) v.avbruten = true;
+      const rec = rorlig.talks?.get(t.id); rec?.abort?.(); rorlig.talks?.delete(t.id);   // a queued job then never runs
+      log(`roulette prat [${key}] småprat ${t.id.slice(0, 8)} viker för ett svar`);
+    }
+    bordTal.set(key, lista.filter((t) => !bort.includes(t)));
+    const kvar = [...(bordTal.get(key) ?? []).map((t) => t.endAt), ...[...talks.values()].filter((v) => v.key === key && !v.avbruten && !v.talk.bord).map((v) => v.talk.endAt)];
+    upptagen.set(key, Math.max(0, ...kvar));
+  }
 
   function karta(t, kedja) {
     const n = Math.ceil(((t.endAt - t.kartaStart) * FPS) / 1000) + 20;
@@ -214,6 +231,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     // a reply's talk from its voice: when it is said (lead for the asker's internet, clear of her other lines and of No more
     // bets), the chain of clips from what the page shows, the worker's job
     async lagg({ pcm, text, lang, vila, round, key, styck, gast, omgjord = false }) {
+      avboka(key);
       const dur = pcm.length / 48000, lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck)));
       const now = Date.now(), startAt = undvik(round ?? runda(key), Math.max(now + lead, ledig(key) + 400), dur), endAt = startAt + dur * 1000;
       // Emil 3 Nov: she may wait with a reply rather than give text only (busy talking to the table, No more bets)

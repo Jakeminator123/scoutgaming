@@ -72,13 +72,14 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
     rad(namn, text, "spelare");
     const skriver = rad(dealer, "…", "dealer skriver");
     skickar = true;
+    const skickad = performance.now();                                // svarstiden (mätningen, E)
     try {
       const r = await fetch("/api/roulette/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table: bord, text, name: namn, state: lage(), vila: vila() }) });
       const j = await r.json().catch(() => ({}));
       const svar = j.text ?? (r.status === 429 ? "One moment, I'm keeping up with the wheel." : "Sorry, I missed that.");
       const visa = () => { skriver.remove(); rad(dealer, svar, "dealer"); };
-      if (j.talk && j.text && medTal) { skickar = false; await medTal(j, visa); return; }
+      if (j.talk && j.text && medTal) { skickar = false; await medTal({ ...j, skickad }, visa); return; }
       visa();
     } catch { skriver.remove(); rad(dealer, "Sorry, I missed that.", "dealer"); }
     skickar = false;
