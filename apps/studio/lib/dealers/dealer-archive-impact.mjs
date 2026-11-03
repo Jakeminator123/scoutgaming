@@ -11,6 +11,7 @@ export {withoutPresentationLanes} from '../../../../packages/presentation/contra
 import { gameLaneConfiguration } from '../../../../packages/presentation/contracts/game-lanes.mjs';
 import {isPresentationRoom} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
+import {activeMaterialPins} from '../material-active-rounds.mjs';
 
 const fail=(code='studio_dealer_archive_coverage_incomplete',status=409)=>{throw new StudioStorageError(code,status);};
 const same=(left,right)=>canonicalStudioJson(left)===canonicalStudioJson(right);
@@ -63,6 +64,10 @@ async function readWithin(repository,{dealerId,expectedRevision,now=Date.now}){
     ? entryById.get(room.operatorId)?.removedIds.has(room.presentationLaneId)||adapterById.get(room.gameLaneId)?.dealer===dealerId
     : room.dealer===dealerId);
   const removedRoomIds=new Set(removedRooms.map(room=>room.id));
+  // Hold the publication scope, operator and engine room locks through apply.
+  // A removed room may still be pinned to another dealer's older config.
+  const pins=await activeMaterialPins({repository,entries,dealerId,roomIds:[...removedRoomIds]});
+  if(pins.length)fail('studio_dealer_published');
   for(const room of removedRooms)if(isPresentationRoom(room)&&(!entryById.get(room.operatorId)?.pack||!adapterById.has(room.gameLaneId)))fail();
   if(removedRooms.length)administration.rooms=administration.rooms.filter(room=>!removedRoomIds.has(room.id));
   const usedAdapters=new Set((administration.rooms??[]).filter(isPresentationRoom).map(room=>room.gameLaneId));

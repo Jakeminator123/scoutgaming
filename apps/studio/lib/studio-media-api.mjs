@@ -8,6 +8,7 @@ import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { requireSavedVideoDealer } from '../../../packages/studio-registry/server/video-dealer-registration.mjs';
 import {checkPermanentMediaDeletion} from './studio-media-deletion.mjs';
 import {validateVideoMetadata} from '../../../packages/presentation/contracts/video-intake.mjs';
+import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
 const json = value => Response.json(value, { headers: {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'} });
@@ -180,6 +181,10 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
             if(current.sha256!==body.sha256||canonicalStudioJson(body.previous)!==canonicalStudioJson(current.classification))fail('studio_conflict',409);
             const usage=await repository.findMediaReferences(body.id);
             if(body.archived&&usage.references.some(row=>!row.historical))fail('studio_media_in_use',409);
+            // Current packages, draft/restore sources and actual game pins can
+            // retain a clip after its project binding was removed. Publication
+            // shares this transaction's scope lock; unbound history is excluded.
+            if(body.archived)assertLifecyclePackages(await repository.listLifecyclePackages(),{mediaIds:[body.id]});
             const metadata={...current.classification,archived:body.archived};
             await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived||current.retainedBank?metadata:writeMetadata(metadata),actor});
           },{presentationMutation});

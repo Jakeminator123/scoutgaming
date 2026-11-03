@@ -32,7 +32,9 @@ const req=(path,body,headers={})=>new Request(origin+path,{method:'POST',headers
 async function fixture({bind=false,categories=false}={}){
  const pool=createStudioMemoryPool();
  // This isolated fixture has no operators; historical packages stay in the separate purge fixture.
- const connect=pool.connect.bind(pool);pool.connect=async()=>{const client=await connect(),query=client.query.bind(client);client.query=(sql,values)=>sql.includes('/* operator-store:list-operators */')?Promise.resolve({rows:[]}):query(sql,values);return client;};
+ const connect=pool.connect.bind(pool);pool.connect=async()=>{const client=await connect(),query=client.query.bind(client);
+  client.query=(sql,values)=>sql.includes('/* operator-store:list-operators */')||sql.includes('/* studio:material-persisted-rooms */')
+   ?Promise.resolve({rows:[]}):query(sql,values);return client;};
  const repository=createStudioRepository({pool,scope});
  const project=addDealer(createSeedProject(),'paow','PAOW');
  if(bind)project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='idle.ready').variants[0].videoGenerationId=id;
