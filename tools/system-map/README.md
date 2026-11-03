@@ -312,7 +312,7 @@ spårad arbetskopia krävs för `readerRevision`.
 | --- | --- |
 | Nuvarande register | Alla medieposter utan `deletion` samt projektets bakgrunds-/bordstillgångar i valt environment/workspace. Projekt- och mediepostrevisioner hålls isär. |
 | Paket | Senaste paket per valt bolag och varje äldre paket som valda rum refererar. Den befintliga produktavkodaren validerar det komprimerade presentationskontraktet i minnet; råa profiler, namn och URL:er exporteras inte. |
-| Rum | Unika konfigurationer via senaste paketets bindning, `shared_table_config_heads` och lagrat rums `configVersion`. Detta visar lagrade referenser, inte att ett rum eller en spelare kör nu. |
+| Rum | Rumägarskap från senaste paketets egna `rooms`; unika konfigurationer via paketets bindning, `shared_table_config_heads` och lagrat rums `configVersion`. Detta visar lagrade referenser, inte att ett rum eller en spelare kör nu. |
 | Tillgångar i rum | Exakta id/hash i konfigurationens `material.media`; bakgrund/bord från den frysta banans **tillåtna lista**. Det senare är inte bevis på renderat val. |
 | Utanför | Utkast, obundna historiska paket/konfigurationer, andra scopes, faktisk uppspelning och Blob-bytes. Frånvaro betyder inte oanvänd eller raderbar. |
 
@@ -329,7 +329,12 @@ HTML-generering; saknad eller fel miljö avvisas innan tidigare HTML/rapport skr
 
 Överskriden radgräns (5 000 poster/objekt, 15 000 relationer), saknat begärt
 scope/paket/rum/konfiguration, fel hash eller ogiltigt presentationskontrakt
-avbryter hela exporten. Ingen tyst trunkering eller partiell ersättning görs.
+avbryter hela exporten. Saknad eller icke-listformad rumauktoritet i ett valt
+bolags senaste paket ger `atlas_export_room_authority_unavailable`, även om
+gamla `administration.rooms` finns kvar. En tom `rooms`-lista ger inga rum.
+Äldre mediepaket behöver däremot inga egna rum när konfigurationerna har
+bundits genom giltig aktuell rumauktoritet. Ingen tyst trunkering eller
+partiell ersättning görs.
 Endast en observation för samma miljö får ersättas, atomiskt under `.cache/`,
 högst 2 MB och utan länkade sökvägar. En rapport eller målfil är ingen giltig
 ersättningsfil. SQL testar inte auth-/RLS-policy, nät/TLS, Blob-tillgänglighet,
