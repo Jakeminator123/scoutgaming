@@ -72,16 +72,16 @@ token och deploya om spelmotorn; övriga roller lämnas orörda.
 
 ## Dealerpersona
 
-**Läsarfas:** server och kontrakt kan läsa en framtida normaliserad profil i
-`registeredDealers`, men vanlig publicering fortsätter skriva samma paket som
-tidigare, utan persona eller personahash. Detta gäller även om projektutkastet
-innehåller `dealers[].personaProfile`. Ingen ny Adminpanel eller sparroute
-ingår i läsarfasen.
+Admin → dealerredigering → **Personlighet och beteende** sparar språk,
+ton/personlighet och preferenser för godkända reaktionsklipp i
+`dealers[].personaProfile`. Sparningen använder projektets revisionskontroll,
+behörighet och audit. Den publicerar inget. Osparade personafält omfattas av
+det vanliga navigeringsskyddet; pågående sparning spärrar andra ändringar.
+Ett sent svar får inte ersätta ett nytt projektutkast eller en annan dealer.
 
-Den efterföljande aktiveringsfasen får en egen granskad leverans: Admin sparar
-personlighet med projektets CAS, behörighet och audit; paketpubliceringen fryser
-normaliserat innehåll och SHA-256 över namn + innehåll, även standardförslaget.
-Delad blackjackchatt och Director/idle läser då den frysta kopian. Utkastet får
+Vanlig paketpublicering fryser normaliserat innehåll och SHA-256 över namn +
+innehåll i `registeredDealers`, även när dealern använder standardförslaget.
+Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
 inte ändra ett publicerat rums personlighet. Äldre paket utan fält och äldre
 solo-/provspelschatt behåller de statiska standarderna i
 [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
@@ -109,15 +109,16 @@ ge plats; om alla poster pågår returneras HTTP 429 före ett nytt provideranro
 Felstädning får bara ta bort det egna jobbet. Detta skydd beskriver inte
 produktspeech eller `/api/studio/advice`, som har andra anropsvägar.
 
-**Utrullning i två kodleveranser:**
+**Första aktiveringen kräver två kodleveranser:**
 
-1. Merga läsarfasen. Vercels automatiska main-deploy fortsätter skriva det gamla
+1. Merga först läsarfasen. Dess Vercel-deploy fortsätter skriva det gamla
    paketformatet; inga manuella publiceringsinstruktioner behövs som skydd.
 2. ETT deployar Gateway manuellt och verifierar rollbundle `2026-11-03.1` samt
    konfiguration, sedan Director och Game. Verifiera faktiskt driftsatt kod och
    kontrakt för samtliga läsare; enbart grönt CI eller en startad deploy räcker inte.
-3. Först efter detta öppnas och mergas aktiveringsfasens PR med Admin, CAS-route
-   och ny paketfrysning. Då får Vercels automatiska deploy exponera skrivarna.
+3. Först efter verifieringen får aktiveringsfasen med Admin, CAS-route och ny
+   paketfrysning mergas. Vercels automatiska deploy exponerar då skrivarna.
+   Sparande är fortfarande skilt från publicering av rummets paket.
 
 En gammal läsare kan avvisa profilpaket. Vid återställning efter aktivering
 krävs läsare som fortfarande förstår profilen. Detta kodprov är inte en live-

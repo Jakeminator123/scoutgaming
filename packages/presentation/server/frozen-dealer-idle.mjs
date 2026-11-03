@@ -1,3 +1,4 @@
+import { dealerPersonaProfileView } from '../contracts/dealer-chat-persona.mjs';
 import { dealerPersonaRevision } from '../../director/engine.mjs';
 // Server-only boundary: StudioMediaRecord is validated by the existing storage
 // contract. Do not import this module into presentation-layers/studio-model.
@@ -120,7 +121,8 @@ export function captureFrozenRegisteredDealers({ project, selectedLaneIds, inven
       rouletteStart=validateFrozenRouletteStart({clip:capture(videos.find(row=>row.id===videoId)),...profile},id,validateStudioMedia);
     }
     // The saved landings are frozen with the row; validateFrozenRegisteredDealers checks them.
-    return { id, label: dealer.label, idle,...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),
+    const personaProfile=dealerPersonaProfileView(dealer).profile;
+    return { id, label: dealer.label, idle,personaProfile,personaRevision:dealerPersonaRevision(dealer.label,personaProfile),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),
       ...(Object.hasOwn(dealer,'filmedProfile')?{filmedProfile:cloneStudioJson(dealer.filmedProfile)}:{}) };
   });
   return freeze({ registeredDealers: validateFrozenRegisteredDealers(registeredDealers, { dealerIds: selectedDealers }), mediaPreconditions });

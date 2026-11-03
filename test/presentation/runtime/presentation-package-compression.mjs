@@ -15,6 +15,9 @@ const invalid=error=>error.statusCode===503;
 const brotli=(bytes,mode)=>brotliCompressSync(bytes,{params:{[constants.BROTLI_PARAM_QUALITY]:11,[constants.BROTLI_PARAM_MODE]:mode}}).toString('base64url');
 function boundaryPresentation(noteLength=36){
   const value=filmedPresentationFixture();
+  // Preserve the historical codec-boundary package, before persona capture.
+  // The ordinary filmed fixture above/below exercises the new persona fields.
+  for(const row of value.registeredDealers){delete row.personaProfile;delete row.personaRevision;}
   // Deterministic synthetic source notes cross the text-mode boundary while
   // the alternative remains within it. No production publication is copied.
   value.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{

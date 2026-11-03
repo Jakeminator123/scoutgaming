@@ -4,6 +4,7 @@ import {normalizeNativeStudioRequest} from './studio-native-request.mjs';
 import {readStudioDocumentJson} from './studio-document-api.mjs';
 import {changeDealerLifecycle,checkDealerArchive} from './dealers/dealer-lifecycle.mjs';
 import {checkDealerRetirement,retireDealer} from './dealers/dealer-retirement.mjs';
+import {changeDealerPersona} from './dealers/dealer-persona.mjs';
 import {changeDealerVoice} from './dealers/dealer-voice.mjs';
 import {readDealerFilmedProfile,changeDealerFilmedProfile} from './dealers/dealer-filmed-profile.mjs';
 const fail=(code,status=403)=>{throw new StudioStorageError(code,status);};
@@ -14,7 +15,7 @@ export function createStudioDealerApi({repository,mutationTransaction,videoRegis
   const action=new URL(request.url).pathname;
   const filmed=action.match(new RegExp(`^${prefix}/dealers/([a-z0-9-]{1,40})/filmed-profile$`))?.[1];
   if(filmed)return await filmedProfile(request,filmed);
-  if(!['archive','archive-check','delete','delete-check','retire','retire-check','voice'].some(name=>action===`${prefix}/dealers/${name}`)||request.method!=='POST')fail('studio_dealer_unknown',404);
+  if(!['archive','archive-check','delete','delete-check','retire','retire-check','voice','persona'].some(name=>action===`${prefix}/dealers/${name}`)||request.method!=='POST')fail('studio_dealer_unknown',404);
   if(request.headers.get('origin')!==new URL(request.url).origin||!['same-origin','none'].includes(request.headers.get('sec-fetch-site')))fail('studio_request_rejected');
   return await post(request,action);
  }catch(error){
@@ -50,6 +51,7 @@ export function createStudioDealerApi({repository,mutationTransaction,videoRegis
    const result=await retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized,body});
    return Response.json({...result,inventory:await videoRegistry()},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }
+  if(action===`${prefix}/dealers/persona`)return Response.json({project:await changeDealerPersona({repository,gamePolicy,mutationTransaction,stillAuthorized,body})},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   if(action===`${prefix}/dealers/voice`)return Response.json({project:await changeDealerVoice({repository,gamePolicy,mutationTransaction,stillAuthorized,body})},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   if(action===`${prefix}/dealers/archive-check`)return Response.json(await checkDealerArchive({repository,body}),{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   if(action!==`${prefix}/dealers/archive`){
