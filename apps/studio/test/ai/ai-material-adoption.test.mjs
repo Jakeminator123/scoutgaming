@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {createPglitePool} from '../../../../test/fixtures/pglite-pool.mjs';
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
+import {layerMeasurementAuthority} from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
 import {runtimeCatalogJson,runtimeCatalogRevision} from '../../../../packages/studio-registry/server/runtime-catalog.mjs';
 import {PRESENTATION_CAPABILITY_VERSION_HEADER,presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
@@ -76,9 +77,9 @@ async function adoptFixture(t) {
   const view=await read();
   await post({action:'publish-room',operatorId:'north',roomId:id('north-a'),gameConfig:view.gameConfig,expectedPackageRevision:view.revisions.package,
     expectedProjectRevision:view.revisions.project,expectedAdministrationRevision:view.revisions.administration,previewToken:view.previewToken});
-  // "Använd" saved the AI material in the library (the existing upload): a new project revision, nothing in a template.
+  // Seed the synthetic measured upload: a new project revision, nothing in a template.
   const doc=await raw.readDocument('project');
-  await raw.saveDocument('project',{value:{...doc.value,layerAssets:[...(doc.value.layerAssets??[]),tableAsset,backgroundAsset,otherAsset]},expectedRevision:doc.revision,actor:'fixture'});
+  await raw.saveDocument('project',{value:{...doc.value,layerAssets:[...(doc.value.layerAssets??[]),tableAsset,backgroundAsset,otherAsset]},expectedRevision:doc.revision,actor:'fixture',layerMeasurementAuthority});
   const rows=async(sql,values=[])=>(await pool.query(sql,values)).rows;
   const own=[scope.environment];
   const persisted=async()=>({packages:await rows('SELECT package_revision FROM croupier_studio.operator_packages WHERE environment_id=$1 ORDER BY package_revision',own),
@@ -89,12 +90,12 @@ async function adoptFixture(t) {
     expectedProjectRevision:(await raw.readDocument('project')).revision,...patch});
   return {pool,raw,direct,api,lane,id,post,read,body,persisted,scope,repository};
 }
-// The fixture's helpers for the guards below: more library material (optionally allowed
+// The fixture's helpers for the guards below: more synthetic measured library material (optionally allowed
 // in the template), a published room, and the company's published own choices.
 async function addAssets(f,assets,edit=lane=>lane) {
   const doc=await f.raw.readDocument('project');
   await f.raw.saveDocument('project',{value:{...doc.value,layerAssets:[...doc.value.layerAssets,...assets],lanes:doc.value.lanes.map(lane=>lane.id===f.lane?edit(structuredClone(lane)):lane)},
-    expectedRevision:doc.revision,actor:'fixture'});
+    expectedRevision:doc.revision,actor:'fixture',layerMeasurementAuthority});
 }
 async function publishRoom(f) {
   const view=await f.read();

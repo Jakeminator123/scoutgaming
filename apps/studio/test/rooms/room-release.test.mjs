@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import {createPglitePool} from '../../../../test/fixtures/pglite-pool.mjs';
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
+import {layerMeasurementAuthority} from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
 import {runtimeCatalogJson,runtimeCatalogRevision} from '../../../../packages/studio-registry/server/runtime-catalog.mjs';
 import {PRESENTATION_CAPABILITY_VERSION_HEADER,presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
@@ -569,8 +570,11 @@ test('a live choice the new template removes does not stop a draft that leaves i
   const green='00000000-0000-4000-8000-00000000a001',blue='00000000-0000-4000-8000-00000000a002';
   const asset=id=>{const row={schemaVersion:1,id,role:'table',label:id.slice(-4),contentType:'image/png',sha256:'a'.repeat(64),size:32,width:1920,height:1080};
     return {...row,pathname:layerAssetPath(row)};};
+  const seed=await f.raw.readDocument('project');
+  await f.raw.saveDocument('project',{value:{...seed.value,layerAssets:[...(seed.value.layerAssets??[]),asset(green),asset(blue)]},
+    expectedRevision:seed.revision,actor:'fixture',layerMeasurementAuthority});
   const tables=async allowed=>{const doc=await f.raw.readDocument('project');
-    await f.raw.saveDocument('project',{value:{...doc.value,layerAssets:[...(doc.value.layerAssets??[]).filter(row=>![green,blue].includes(row.id)),asset(green),asset(blue)],lanes:doc.value.lanes.map((lane,index)=>index?lane
+    await f.raw.saveDocument('project',{value:{...doc.value,lanes:doc.value.lanes.map((lane,index)=>index?lane
       :{...lane,layers:{...lane.layers,table:{...lane.layers.table,allowed}}})},expectedRevision:doc.revision,actor:'fixture'});};
   // Live: miljön har bordsgrafiken green och bolaget har valt den.
   await tables([green,blue]);
@@ -611,7 +615,7 @@ test('a room material choice publishes against the frozen package when full publ
   const asset=id=>{const row={schemaVersion:1,id,role:'background',label:id===green?'Green':'Blue',contentType:'image/png',sha256:'b'.repeat(64),size:32,width:1920,height:1080};
     return {...row,pathname:layerAssetPath(row)};};
   let project=await f.raw.readDocument('project');
-  await f.raw.saveDocument('project',{expectedRevision:project.revision,actor:'fixture',value:{...project.value,
+  await f.raw.saveDocument('project',{expectedRevision:project.revision,actor:'fixture',layerMeasurementAuthority,value:{...project.value,
     layerAssets:[...(project.value.layerAssets??[]),asset(green),asset(blue)],lanes:project.value.lanes.map(lane=>lane.id!==f.lane?lane
       :{...lane,composition:defaultCompositionSettings(),layers:{...lane.layers,background:{enabled:true,mode:'image',default:green,allowed:[green,blue]}}})}});
   await f.post({operatorId:'north',lanes:[f.lane]});

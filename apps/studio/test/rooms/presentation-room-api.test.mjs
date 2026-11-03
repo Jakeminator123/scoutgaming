@@ -14,6 +14,7 @@ import { nativeStudioAdminConfiguration, createNativeStudioRequestHandlers } fro
 import { fixtureDatabaseUrl } from '../../../../test/fixtures/database-url.mjs';
 import { wrapNativePresentationRepository, PRESENTATION_RUNTIME_UPDATE_REQUIRED } from '../../lib/presentation-runtime-readiness.mjs';
 import { createStudioRepository } from '../../../../packages/studio-registry/server/document-repository.mjs';
+import { layerMeasurementAuthority } from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { createOperatorStore } from '../../../../packages/operators/server/operator-store.mjs';
 import { buildPresentationPackage, layerAssetPath } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import { encodePresentationPackage, readPackagePresentation, withPackagePresentation } from '../../../../packages/presentation/server/presentation-package.mjs';
@@ -177,6 +178,7 @@ async function saveRouletteBinding(f,dealerId='astrid',{removeBlackjack=false}={
   return records;
 }
 function fixedBackground(project, lane, suffix = '1') {
+  // Synthetic measured asset for explicit fixture seeding, never a project PUT payload.
   const asset = { schemaVersion: 1, id: '00000000-0000-4000-8000-00000000000' + suffix,
     role: 'background', label: 'Casino ' + suffix, sha256: suffix.repeat(64), size: 128,
     contentType: 'image/png', width: 720, height: 1280 };
@@ -186,13 +188,31 @@ function fixedBackground(project, lane, suffix = '1') {
   return asset;
 }
 
+test('a trusted fixture seed does not authorize ordinary project writes to register more layer bytes', async () => {
+  const f = await fixture(), seed = await f.repository.readDocument('project');
+  const asset = fixedBackground(seed.value, seed.value.lanes[1]);
+  await f.repository.saveDocument('project', { value: seed.value, expectedRevision: seed.revision, actor: session.user, layerMeasurementAuthority });
+  const saved = await f.repository.readDocument('project'), next = clone(saved.value);
+  fixedBackground(next, next.lanes[1], '2');
+  const before = f.pool.snapshot();
+  for (const authority of [undefined, true, 'verified-layer-measurement', Symbol('verified-layer-measurement')]) {
+    await assert.rejects(f.repository.saveDocument('project', { value: next, expectedRevision: saved.revision, actor: session.user,
+      layerMeasurementAuthority: authority }), { code: 'studio_layer_measurement_required' });
+    assert.deepEqual(f.pool.snapshot(), before, 'rejected registration leaves documents, audit and packages untouched');
+  }
+  const edited = clone(saved.value);
+  edited.layerAssets.find(row => row.id === asset.id).label = 'Ordinary label edit';
+  await f.repository.saveDocument('project', { value: edited, expectedRevision: saved.revision, actor: session.user });
+  assert.equal((await f.repository.readDocument('project')).value.layerAssets.find(row => row.id === asset.id).label, 'Ordinary label edit');
+});
+
 test('new rooms report their fixed environment and reject multiple backgrounds without writes', async () => {
   const f = await fixture(), saved = await f.repository.readDocument('project');
   const lane = saved.value.lanes.find(row => row.id === 'vip-presentation');
   const first = fixedBackground(saved.value, lane), second = fixedBackground(saved.value, lane, '2');
   lane.layers.background = { enabled: true, mode: 'image', allowed: [first.id], default: first.id };
   lane.operatorAdjustable.push('background'); // A singleton grant cannot broaden the environment.
-  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user });
+  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user, layerMeasurementAuthority });
   const ready = await f.prepare();
   assert.equal(ready.ready, true);
   assert.deepEqual(ready.environment, { kind: 'image', fixed: true, label: 'Casino 1' });
@@ -223,7 +243,7 @@ test('a background playback switch and a missing default cannot create a fixed-e
       lane.backgroundPlayback = { schemaVersion: 1, rules: [{ id: 'casino-switch', assetId: second.id,
         trigger: { everyMs: 10000 }, maxDurationMs: 1000, cooldownMs: 10000, maxPerMinute: 1, maxSecondsPerMinute: 1 }] };
     }
-    await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user });
+    await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user, layerMeasurementAuthority });
     const before = f.pool.snapshot(), ready = await f.prepare();
     assert.equal(ready.reason, 'presentation_room_environment_required');
     await assert.rejects(f.create(await f.payload()), error => error.code === 'studio_presentation_room_environment_required');
@@ -248,7 +268,7 @@ test('new rooms reuse an unchanged fixed scene but cannot replace an existing ro
   const f = await fixture(), saved = await f.repository.readDocument('project'), lane = saved.value.lanes[1];
   const first = fixedBackground(saved.value, lane), second = fixedBackground(saved.value, lane, '2');
   lane.layers.background = { enabled: true, mode: 'image', allowed: [first.id], default: first.id };
-  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user });
+  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user, layerMeasurementAuthority });
   const body = await f.payload(), original = await f.create(body);
   const same = await f.create(await f.payload({ idempotencyKey: '0bbb0000-1111-4222-8333-444444444444' }));
   assert.notEqual(same.room.id, original.room.id);
@@ -528,6 +548,8 @@ test('frozen assets and existing branding choices survive unrelated draft edits 
     lane.composition = defaultCompositionSettings(); lane.composition.mobile.table.y = .13 + i * .1;
   }
   project.layerAssets = assets;
+  const seed = await f.repository.readDocument('project');
+  await f.repository.saveDocument('project', { value: { ...seed.value, layerAssets: assets }, expectedRevision: seed.revision, actor: session.user, layerMeasurementAuthority });
   const frozen = cloudPresentationFixture({project,lanes:[project.lanes[0]],assets}).presentation;
   const branding = { lane: 'mobile-phone', background: assets[0].id, table: assets[1].id, dealer: 'astrid', color: '#123abc', name: 'Brand' };
   await f.publish({ actor: session.user, operatorId: 'north', lanes: ['mobile-phone'], games: ['blackjack'], tables: ['legacy'], branding: withPackagePresentation(branding, frozen) });
@@ -918,7 +940,7 @@ test('a saved Elin-Linnea-Astrid presentation can add a room while preserving th
   mobile.dealers=['elin','linnea','astrid'];mobile.layers.dealer={enabled:true,default:'elin',allowed:[...mobile.dealers]};
   mobile.composition=defaultCompositionSettings();
   fixedBackground(project, mobile);
-  await f.repository.saveDocument('project',{actor:session.user,expectedRevision:saved.revision,value:project});
+  await f.repository.saveDocument('project',{actor:session.user,expectedRevision:saved.revision,value:project,layerMeasurementAuthority});
   const prepared=await f.prepare('north','mobile-phone');assert.equal(prepared.ready,true);assert.equal(prepared.reason,null);
   const created=await f.create({operatorId:'north',presentationLaneId:'mobile-phone',name:'Jackes spelrum',
     idempotencyKey:'0eee0000-1111-4222-8333-444444444444',expectedProjectRevision:prepared.projectRevision,
@@ -964,7 +986,7 @@ test('changed frozen layer metadata has its own diagnostic without exposing the 
   const asset = { schemaVersion: 1, id: '00000000-0000-4000-8000-000000000001', role: 'background', label: 'Published layer', sha256: 'a'.repeat(64), size: 128, contentType: 'image/png', width: 720, height: 1280 };
   asset.pathname = layerAssetPath(asset); saved.value.layerAssets = [asset];
   saved.value.lanes[1].layers.background = { enabled: true, mode: 'image', allowed: [asset.id], default: asset.id };
-  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user });
+  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user, layerMeasurementAuthority });
   await f.create(await f.payload());
   const changed = await f.repository.readDocument('project'); changed.value.layerAssets[0].label = 'Changed private metadata';
   await f.repository.saveDocument('project', { value: changed.value, expectedRevision: changed.revision, actor: session.user });
@@ -987,7 +1009,7 @@ test('room preflight accepts a saved v3 allowed default change on the existing A
   const f=await registeredFixture(), saved=await f.repository.readDocument('project'), lane=saved.value.lanes.find(row=>row.id===f.lane.id);
   lane.dealers=['astrid','linnea'];lane.layers.dealer={enabled:true,default:'astrid',allowed:['astrid','linnea']};
   fixedBackground(saved.value, lane);
-  await f.repository.saveDocument('project',{value:saved.value,expectedRevision:saved.revision,actor:session.user});
+  await f.repository.saveDocument('project',{value:saved.value,expectedRevision:saved.revision,actor:session.user,layerMeasurementAuthority});
   const created=await f.create(await f.registeredPayload()), changed=await f.repository.readDocument('project');
   changed.value.lanes.find(row=>row.id===f.lane.id).layers.dealer.default='linnea';
   await f.repository.saveDocument('project',{value:changed.value,expectedRevision:changed.revision,actor:session.user});
@@ -1019,7 +1041,7 @@ test('an empty project and immutable bank publish only a newly registered synthe
  const background=fixedBackground(project,lane);project.lanes=[lane];
  const cloud=cloudPresentationFixture({project,lanes:project.lanes});
  for(const {revision,...record} of cloud.mediaRows)f.pool.setMedia(record,revision);
- await f.repository.saveDocument('project',{actor:session.user,expectedRevision:initial.revision,value:cloud.project});
+ await f.repository.saveDocument('project',{actor:session.user,expectedRevision:initial.revision,value:cloud.project,layerMeasurementAuthority});
  const ready=await f.prepare('north',lane.id);assert.equal(ready.ready,true);
  const body={operatorId:'north',presentationLaneId:lane.id,name:'Synthetic room',idempotencyKey:key,
   expectedProjectRevision:ready.projectRevision,expectedAdministrationRevision:ready.administrationRevision,expectedPackageRevision:ready.packageRevision};
@@ -1105,7 +1127,7 @@ test('a new room keeps the company\'s approved background and choice instead of 
   const f = await fixture({ materials: () => ({ listMaterials: async operatorId => operatorId === 'north' ? rows : [] }) });
   const saved = await f.repository.readDocument('project'), lane = saved.value.lanes[1];
   fixedBackground(saved.value, lane); lane.operatorAdjustable = [...lane.operatorAdjustable, 'background']; lane.composition = defaultCompositionSettings();
-  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user });
+  await f.repository.saveDocument('project', { value: saved.value, expectedRevision: saved.revision, actor: session.user, layerMeasurementAuthority });
   const allowed = () => { const raw = f.pool.snapshot().packages.at(-1); return { raw, frozen: readPackagePresentation({ lanes: JSON.parse(raw.lanes), branding: JSON.parse(raw.branding),rooms:JSON.parse(raw.rooms) }) }; };
   await f.create(await f.payload());
   assert.equal(allowed().frozen.assets.some(row => row.id === own), false);
