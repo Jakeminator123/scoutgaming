@@ -35,7 +35,7 @@ Provet omfattar två syntetiska spelare och tre rundor. Det styrker inte generel
 
 ## Bevis och återanvändning
 
-Privata, gitignorerade råbevis finns på Jakobs dator i `C:/Users/jakob/dev/scoutgaming/.cache/f11-1031/f11-1031-064402-4c69/`; providerfilen ligger bredvid som `f11-1031-064402-4c69-provider.ndjson`. Bevisen innehåller syntetiska observationer, inga lösenord eller cookies. De egna inaktiva fixturerna behålls för granskning; inget konto, paket eller medium raderades.
+Privata, gitignorerade råbevis finns på Jakobs dator i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/f11-1031/f11-1031-064402-4c69/`; providerfilen ligger bredvid som `f11-1031-064402-4c69-provider.ndjson`. Bevisen innehåller syntetiska observationer, inga lösenord eller cookies. De egna inaktiva fixturerna behålls för granskning; inget konto, paket eller medium raderades.
 
 | Fil | SHA-256 |
 | --- | --- |

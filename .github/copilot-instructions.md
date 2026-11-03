@@ -1,7 +1,5 @@
 # Scoutgaming: instruktioner för GitHub Copilot
 
-Läs `START-HERE.md` (produktväg, hur man testar och levererar), `docs/NEXT-AGENT.md` (läget) och `AGENTS.md` (regler) i repots rot innan du ändrar något. Jakobs aktuella instruktioner går före.
+Läs `START-HERE.md` och `AGENTS.md` i repots rot före arbete; aktuellt gemensamt läge finns i `docs/NEXT-AGENT.md`. Jakobs aktuella instruktioner går före.
 
-- Egen branch `jakob/copilot-*` från färsk `origin/main`, PR mot `main`; aldrig `--no-verify`. På Jakobs uppdrag: skriv `#Jakobs agent` i PR-beskrivningen. Verifierade Jakobs agenter får inom sin tilldelning merga hans arbete till `main`/`preview` via `tools/merge-pr.mjs` efter grön CI och samtliga ägar- och SHA-kontroller i AGENTS.md; markören ersätter inte dessa.
-- Rör aldrig `kevin*`, `codex/kevin-*`, `john*`, `codex/john-*`, `emil*`, `codex/emil-*`.
-- Ord: se `apps/studio/docs/TERMINOLOGI.md` (referens). Terminalens `rg` följer `.gitignore` och `.ignore`, inte `.cursorignore`. Cursor använder dessutom `.cursorignore` för sin AI-åtkomst. Inventera med `git ls-files` och följ sekretessgränserna i AGENTS.md även där.
+Samma regler gäller i alla IDE:er. Arbeta i en egen worktree under `.worktrees/<uppdrag>` på `jakob/copilot-*` och ta bort den när uppdraget är mergat eller stängt (avsnittet "Lokala mappar" i START-HERE). Återuppta uppdrag i en ny tom session enligt avsnittet "Byta IDE eller återuppta arbete" i START-HERE. Gemensamma leverans-, ägar-, underagents- och sekretessregler finns endast i AGENTS.md; skapa inga verktygsspecifika kopior av dem.

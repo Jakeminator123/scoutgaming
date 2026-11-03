@@ -8,8 +8,8 @@
 *.pfx
 .vercel/
 .claude/
+/.codex/
 /arkiv/
-/random-stuff-jakob/
 /inbox/local-device.json
 /inbox/local-device.json.*.tmp
 /open-claw/

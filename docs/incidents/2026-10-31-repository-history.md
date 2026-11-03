@@ -114,7 +114,7 @@ Metodbegränsning: `git-filter-repo` användes inte och ingen omskrivning av bef
 
 **Avslutsbedömning:** den stora lokala Git-städningen och dokumentleveransen är klara. Ingen akut Neon-radering motiveras av den uppmätta storleken. GitHubs äldre historik och dess `too_large`-skanning finns fortfarande kvar; en ny produktrepo är ett separat, förberett beslut, inte en genomförd storleksminskning på GitHub. AGENT TVÅ håller ihop OpenClaw-leveransen. Denna kontroll ändrade inga databaser, grenar, roller, TTL-värden eller produktionsinställningar.
 
-Neon lästes via pluginens projekt-/grenmetadata, `inspect_database` och aggregerade SQL-frågor. Inga konton, chatttexter, transaktioner eller hemlighetsvärden exporterades. Kodgranskningen av rutinerna gäller main `eb41edc03378789a371be8f22965e7ca06f3ddcd`; den är inte ett prov av vilken rutin som körts i produktionen. Säkra mätunderlag finns lokalt i `.cache/neon-closeout-1031/` och är inte en databasbackup.
+Neon lästes via pluginens projekt-/grenmetadata, `inspect_database` och aggregerade SQL-frågor. Inga konton, chatttexter, transaktioner eller hemlighetsvärden exporterades. Kodgranskningen av rutinerna gäller main `eb41edc03378789a371be8f22965e7ca06f3ddcd`; den är inte ett prov av vilken rutin som körts i produktionen. Säkra mätunderlag finns lokalt i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/neon-closeout-1031/` och är inte en databasbackup.
 
 | Mätning | Produktion | Preview |
 | --- | ---: | ---: |
