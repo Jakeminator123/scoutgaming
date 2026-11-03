@@ -16,6 +16,11 @@ const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 export const isChatClipPath = path => Object.values(CHAT_CLIP_PATHS).includes(path);
 export const validChatClipPredicate = predicate => isChatClipPath(predicate?.path) && predicate.op === 'includes' && phrase(predicate.value);
+export function dealerChatClipTriggers(project, dealerId) {
+  const allowed = new Set((project.lines ?? []).filter(line => line.dealerId === dealerId)
+    .flatMap(line => line.variants.flatMap(variant => variant.triggerIds)));
+  return (project.triggers ?? []).filter(trigger => allowed.has(trigger.id));
+}
 
 export function normalizeChatPhraseMatches(value) {
   if (!Array.isArray(value) || value.length > CHAT_CLIP_LIMITS.phrases || value.some(item => !phrase(item))
