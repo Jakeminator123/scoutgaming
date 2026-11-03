@@ -118,6 +118,23 @@ test('archived MP4 and WebM backgrounds and tables use the typed pending lifecyc
  });
 });
 
+test('failed physical SQL coverage cannot poison logical deletion of active or archived material and retry needs no manual unlock',async t=>{
+ for(const active of [true,false])await t.test(active?'active':'archived',async t=>{
+  const f=await fixture(t,{active}),connect=f.pool.connect.bind(f.pool);let broken=true;
+  f.pool.connect=async()=>{const client=await connect();return {...client,query:(sql,...args)=>{
+   if(broken&&sql.includes('studio:media-current-owners'))throw new StudioStorageError('studio_media_delete_coverage_incomplete',503);
+   return client.query(sql,...args);
+  },release:()=>client.release()};};
+  const body=await f.body(),check=await f.service.check(body);
+  assert.equal(check.allowed,true);assert.equal(check.cleanupPending,true);assert.deepEqual(check.physicalBlockers,['studio_media_delete_coverage_incomplete']);
+  assert.deepEqual(await f.service.remove({...body,planHash:check.planHash},{stillAuthorized:async()=>actor}),{deleted:true,id:f.target.id,cleanupPending:true});
+  const saved=await f.raw.readDocument('project');assert.equal(saved.value.layerAssetDeletions[0].state,'pending');
+  assert.ok(!saved.value.layerAssets.some(row=>row.id===f.target.id));assert.ok(!saved.value.layerAssetTrash?.some(row=>row.asset.id===f.target.id));assert.equal(f.purges.length,0);
+  broken=false;f.advance(16*60*1000);await f.service.drain({stillAuthorized:async()=>actor});
+  assert.equal(f.purges.length,1);assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'deleted');
+ });
+});
+
 test('active assets, stale revisions and exact identity mismatches never reach the provider; ordinary clients cannot mint tombstones',async t=>{
  const f=await fixture(t,{active:true,target:asset(undefined,{contentType:'video/mp4'})}),input=await f.body();assert.equal((await f.service.check(input)).allowed,true);
  for(const change of [{pathname:f.target.pathname+'x'},{sha256:'a'.repeat(64)},{size:129}])await assert.rejects(f.service.check({...input,...change}),{code:'studio_conflict'});

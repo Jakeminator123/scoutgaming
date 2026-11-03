@@ -32,6 +32,7 @@ export function availableMaterialSelection(selection,{assets,dealerAvailable=tru
   backgroundPlayback:composition.backgroundPlayback,tablePlayback:composition.tablePlayback,
   ...(composition.backgroundExperience?{backgroundExperience:composition.backgroundExperience}:{})};
  retainAvailableLaneMaterials(lane,assets);
+ if(next.choices?.background)Object.assign(next.choices.background,structuredClone(composition.background));
  if(composition.backgroundExperience&&!lane.backgroundExperience)delete composition.backgroundExperience;
  composition.assets=composition.assets.filter(asset=>available.has(asset.id));
  if(!dealerAvailable&&composition.dealer)composition.dealer.enabled=false;
