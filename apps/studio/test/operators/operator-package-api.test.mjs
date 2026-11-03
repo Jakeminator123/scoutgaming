@@ -159,6 +159,7 @@ test('a registered extra cannot publish through a legacy adapter merely by prese
 });
 
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
+import {layerMeasurementAuthority} from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 const nativeScope={environment:'frozen-publisher-fixture',workspaceId:'isolated'};
 const mediaId='10000000-0000-4000-8000-000000000001',mediaHash='a'.repeat(64);
 // SQL facade fixture only: exercises the actual repository/publisher transaction
@@ -307,7 +308,8 @@ async function placementFixture(options){
   const doc=await f.repository.readDocument('project');
   doc.value.layerAssets??=[];doc.value.layerAssets.push(asset);
   const savedLane=doc.value.lanes.find(row=>row.id===lane.id);savedLane.layers.table=structuredClone(lane.layers.table);savedLane.composition=composition;
-  await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester'});
+  // Seed the measured synthetic table; publication still uses the ordinary repository.
+  await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester',layerMeasurementAuthority});
   const saved=await f.repository.readDocument('project');
   const body={action:'publish-scene-layout',operatorId:'north',compositionId:lane.id,expectedPackageRevision:9,expectedProjectRevision:saved.revision};
   const context={...f.context,body};
@@ -388,7 +390,7 @@ test('saved scene publication filters unpublished table profiles without publish
   Object.assign(asset,{id:mediaId,label:'Unpublished table',pathname:`croupier/media/tables/${mediaId}/${asset.sha256}.png`});
   doc.value.layerAssets.push(asset);lane.layers.table.allowed.push(asset.id);lane.layers.table.default=asset.id;
   lane.composition.blackjackTables.push(defaultBlackjackTableGeometry(asset.id));lane.label='Unpublished label';lane.operatorAdjustable=[];
-  await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester'});
+  await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester',layerMeasurementAuthority});
   f.body.expectedProjectRevision=(await f.repository.readDocument('project')).revision;
   const before=f.pool.snapshot(),result=await f.publish(),expected=structuredClone(f.presentation);
   expected.lanes[0].composition=f.composition;assert.deepEqual(result.presentation,expected);
@@ -822,7 +824,7 @@ test('native package publication lets a fitting AI table through and refuses a m
     doc.value.layerAssets=[aiTableAsset(drawnForPaow())];
     const lane=doc.value.lanes.find(row=>row.id===f.lane.id);lane.layers.table={enabled:true,default:aiTableId,allowed:[aiTableId]};
     if (composition) lane.composition=composition;
-    await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester'});
+    await f.repository.saveDocument('project',{value:doc.value,expectedRevision:doc.revision,actor:'tester',layerMeasurementAuthority});
     if (!refuse) { const receipt=await f.publish();assert.equal(receipt.ok,true);assert.ok(receipt.presentation.assets.some(row=>row.id===aiTableId));continue; }
     await assert.rejects(f.prepare(),error=>error.code==='ai_table_misfit'&&error.reason==='ai_table_other_placement'&&error.compositionId===f.lane.id);
     assert.equal(f.io(),0,'refused before provider reads');assert.equal(await f.direct.getCurrentPackage('north'),null);
