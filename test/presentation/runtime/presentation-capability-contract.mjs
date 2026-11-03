@@ -37,7 +37,7 @@ test('v30 explicitly adds embedded MP4 AV without changing v29 or the default', 
   assert.equal(negotiatePresentationCapabilityVersion(undefined),2);
   assert.throws(()=>validatePresentationCapabilities(parsed(29),{expectedVersion:30}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(30),recordedEmbeddedAv:'unverified'}),invalid);
-  for(const malformed of ['41','030','30, 30','30, 29'])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
+  for(const malformed of ['42','030','30, 30','30, 29'])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
 });
 
 test('v31 explicitly adds frozen native film planning without changing v30 or the default', () => {
@@ -50,7 +50,7 @@ test('v31 explicitly adds frozen native film planning without changing v30 or th
   assert.throws(()=>validatePresentationCapabilities(parsed(30),{expectedVersion:31}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(30),nativeFilmedPlanning:'frozen-topology-v2'}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(31),nativeFilmedPlanning:'unverified'}),invalid);
-  for(const malformed of ['41','031','31.0',' 31','31 ','31, 31','31, 30',31,new String('31')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
+  for(const malformed of ['42','031','31.0',' 31','31 ','31, 31','31, 30',31,new String('31')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
 });
 
 test('v32 explicitly adds proposed rest clips in a rotation without changing v31 or the default', () => {
@@ -62,7 +62,7 @@ test('v32 explicitly adds proposed rest clips in a rotation without changing v31
   assert.equal(negotiatePresentationCapabilityVersion(undefined),2);
   assert.throws(()=>validatePresentationCapabilities(parsed(31),{expectedVersion:32}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(31),idleRotationOffers:'rest-proposals-v1'}),invalid);
-  for(const malformed of ['41','032','32.0','32, 32','32, 31',32])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
+  for(const malformed of ['42','032','32.0','32, 32','32, 31',32])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
 });
 
 test('v33 explicitly adds the lane miljöbild without changing v32 or the default', () => {
@@ -75,7 +75,7 @@ test('v33 explicitly adds the lane miljöbild without changing v32 or the defaul
   assert.throws(()=>validatePresentationCapabilities(parsed(32),{expectedVersion:33}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(32),laneIllustration:'environment-image-v1'}),invalid);
   assert.throws(()=>validatePresentationCapabilities({...parsed(33),laneIllustration:'unverified'}),invalid);
-  for(const malformed of ['41','033','33.0',' 33','33 ','33, 33','33, 32',33,new String('33')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
+  for(const malformed of ['42','033','33.0',' 33','33 ','33, 33','33, 32',33,new String('33')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
 });
 
 test('v34 explicitly adds frozen studio filmed profiles on top of v33 without changing v33 or the default', () => {
@@ -91,7 +91,7 @@ test('v34 explicitly adds frozen studio filmed profiles on top of v33 without ch
   assert.throws(()=>validatePresentationCapabilities({...parsed(34),filmedProfiles:'live-project'}),invalid);
   const {laneIllustration:_omitted,...withoutIllustration}=parsed(34);
   assert.throws(()=>validatePresentationCapabilities(withoutIllustration,{expectedVersion:34}),invalid);
-  for(const malformed of ['41','034','34.0',' 34','34 ','34, 34','34, 33',34,new String('34')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
+  for(const malformed of ['42','034','34.0',' 34','34 ','34, 34','34, 33',34,new String('34')])assert.throws(()=>negotiatePresentationCapabilityVersion(malformed),unsupported);
 });
 
 test('v37 adds only the published standard pointer and preserves the v36 contract',()=>{
@@ -151,7 +151,7 @@ test('negotiation preserves default v2 and opts into v3-v34 only with one exact 
   assert.equal(negotiatePresentationCapabilityVersion('32'), 32);
   assert.equal(negotiatePresentationCapabilityVersion('33'), 33);
   assert.equal(negotiatePresentationCapabilityVersion('34'), 34);
-  for (const malformed of ['', '1', '41', '034', '34, 34', '033', '33, 33', '032', '32, 32', '031', '31, 31', '31, 30', '030', '30, 30', '029', '29, 29', '28, 28', '028', '27, 27', '027', '026', '26, 26', '025', '25, 25', '024', '24, 24', '023', '23, 23', '022', '22, 22', '021', '21, 21', '020', '20, 20', '019', '19, 19', '018', '18, 18', '017', '17, 17', '016', '16, 16', '015', '15, 15', '014', '14, 14', '013', '13, 13', '012', '12, 12', '011', '11, 11', '010', '10, 10', '09', '9, 9', '08', '8, 8', '07', '7, 7', '06', '6, 6', '05', '5, 5', '4, 5', '04', '4, 4', '3, 4', '03', '3.0', ' 3', '3 ', '3, 3', '2, 3', 3, [], {}, new String('3')]) {
+  for (const malformed of ['', '1', '42', '034', '34, 34', '033', '33, 33', '032', '32, 32', '031', '31, 31', '31, 30', '030', '30, 30', '029', '29, 29', '28, 28', '028', '27, 27', '027', '026', '26, 26', '025', '25, 25', '024', '24, 24', '023', '23, 23', '022', '22, 22', '021', '21, 21', '020', '20, 20', '019', '19, 19', '018', '18, 18', '017', '17, 17', '016', '16, 16', '015', '15, 15', '014', '14, 14', '013', '13, 13', '012', '12, 12', '011', '11, 11', '010', '10, 10', '09', '9, 9', '08', '8, 8', '07', '7, 7', '06', '6, 6', '05', '5, 5', '4, 5', '04', '4, 4', '3, 4', '03', '3.0', ' 3', '3 ', '3, 3', '2, 3', 3, [], {}, new String('3')]) {
     assert.throws(() => negotiatePresentationCapabilityVersion(malformed), unsupported);
   }
 });
@@ -202,7 +202,7 @@ test('expected-version validation rejects downgrade even when the old response i
       assert.throws(() => validatePresentationCapabilities(parsed(version), { expectedVersion: expected }), invalid);
     }
   }
-  for (const version of [undefined, null, 0, 41, '4', '3', 3.1, {}, []]) assert.throws(() => presentationCapabilitiesForVersion(version), invalid);
+  for (const version of [undefined, null, 0, 42, '4', '3', 3.1, {}, []]) assert.throws(() => presentationCapabilitiesForVersion(version), invalid);
   assert.throws(() => validatePresentationCapabilities(parsed(3), { expectedVersion: '3' }), invalid);
 });
 
@@ -276,4 +276,12 @@ test('v39 explicitly negotiates retained room-local bindings without changing ol
  assert.deepEqual(validatePresentationCapabilities(parsed(39),{expectedVersion:39}),current);
  assert.throws(()=>validatePresentationCapabilities(parsed(38),{expectedVersion:39}),invalid);
  assert.throws(()=>validatePresentationCapabilities({...parsed(39),dealerRetirement:'unscoped'}),invalid);
+});
+test('v41 explicitly negotiates scoped absence while all earlier capability responses remain unchanged',()=>{
+  const old=presentationCapabilitiesForVersion(40),next=presentationCapabilitiesForVersion(41);
+  assert.deepEqual(next,{...old,schemaVersion:41,presentationRetirement:'scoped-absence-v1'});
+  assert.equal(old.presentationRetirement,undefined);
+  assert.deepEqual(validatePresentationCapabilities(next,{expectedVersion:41}),next);
+  assert.throws(()=>validatePresentationCapabilities(old,{expectedVersion:41}),invalid);
+  assert.equal(negotiatePresentationCapabilityVersion('41'),41);
 });
