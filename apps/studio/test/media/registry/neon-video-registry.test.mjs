@@ -130,12 +130,11 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   pool.seedRuntimeCatalog(scope,runtimeCatalog);
   await writeFile(join(archive,'lab-video-manifest.json'), JSON.stringify(runtimeCatalog.presentation));
   await writeFile(join(root,'media/layout.json'), JSON.stringify(runtimeCatalog.layout));
-  const indexPath = join(root,'media/blob-index.json');
-  await writeFile(indexPath, JSON.stringify({schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files}));
+  await writeFile(join(root,'media/blob-index.json'), JSON.stringify({schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files}));
   const uploadDir = join(root,'retired-uploads'); await mkdir(uploadDir);
   await writeFile(join(uploadDir,'index.json'), 'deliberately invalid old register must not be read');
   await writeFile(join(uploadDir,'classifications.json'), 'retired classifications must not be read');
-  const env = {BLOB_READ_WRITE_TOKEN:'fixture-secret',CROUPIER_MEDIA_BLOB_INDEX:indexPath};
+  const env = {BLOB_READ_WRITE_TOKEN:'fixture-secret'};
   const blobClient = { async get(path) {
     const bytes = objects.get(path); if (!bytes) return null;
     return {statusCode:200,stream:new Response(bytes).body,blob:{pathname:path,url:`https://fixture.private.blob.vercel-storage.com/${path}`,size:bytes.length,contentType:'video/mp4'}};

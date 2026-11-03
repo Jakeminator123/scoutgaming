@@ -54,12 +54,12 @@ async function fixture(t, { localFilm = false, mutateRow } = {}) {
   const row = blobRow(`dealers/astrid/runtime/presentation/${targetPath}`, bytes, 'source', item.id);
   const index = { schemaVersion: 1, namespace: 'croupier/media', verification: 'readback-sha256', files: [row] };
   if (mutateRow) mutateRow(row, index);
-  const indexPath = join(root, 'blob-index.json');
-  await jsonFile(indexPath, index);
+  // The runtime catalogue from Neon is the only source of the Blob index.
+  const runtimeCatalog = { schemaVersion: 1, layout, blobIndex: index, presentation: manifest, legacy: { schemaVersion: 2, entries: {} } };
   const film = join(bank, ...targetPath.split('/'));
   if (localFilm) { await mkdir(dirname(film), { recursive: true }); await writeFile(film, bytes); }
   const calls = [], objects = new Map([[row.storage.pathname, { bytes, contentType: 'video/mp4' }]]);
-  const env = { BLOB_READ_WRITE_TOKEN: 'test-only-private-token', CROUPIER_MEDIA_BLOB_INDEX: indexPath };
+  const env = { BLOB_READ_WRITE_TOKEN: 'test-only-private-token' };
   const blobClient = {
     async get(pathname, options) {
       calls.push(pathname);
@@ -73,8 +73,8 @@ async function fixture(t, { localFilm = false, mutateRow } = {}) {
       } };
     },
   };
-  const options = { repositoryRoot: root, env, blobClient, cacheDir: join(root, 'cache'), uploadDir: join(root, 'uploads') };
-  return { root, bank, film, item, row, index, indexPath, manifest, layout, calls, objects, options };
+  const options = { repositoryRoot: root, env, blobClient, runtimeCatalog, cacheDir: join(root, 'cache'), uploadDir: join(root, 'uploads') };
+  return { root, bank, film, item, row, index, manifest, layout, calls, objects, options };
 }
 
 async function assertBytes(reader, value = bytes) {

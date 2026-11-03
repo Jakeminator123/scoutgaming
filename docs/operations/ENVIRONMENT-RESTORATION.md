@@ -163,7 +163,7 @@ Isolerade PostgreSQL-prov täcker målbekräftelse, saknad kolumn utan skrivning
 
 `media/` i repot är käll- och granskningsmaterial och importunderlag, inte produktens register. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till dagens filer; `media/blob-index.json` listar Blob-sökvägarna `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
 
-Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och kringgå aldrig `tools/media/build-index.mjs`:s skydd genom att radera kalibreringsmetadata. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
+Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och ta aldrig bort kalibrering eller godkännande från en godkänd tagning för att få in nya bytes. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
 
 ## Director och Gateway
 
