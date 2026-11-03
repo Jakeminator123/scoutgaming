@@ -101,6 +101,9 @@ export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED,
   };
   const send = (socket, data, binary) => {
     if (finished || closing) return false;
+    // A close frame precedes ws's close event while TCP shutdown completes.
+    // Drop messages during that handshake; the event owns its code and reason.
+    if (socket.readyState >= WebSocket.CLOSING) return false;
     if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount + byteLength(data) > maxBufferedBytes) {shut(1013); return false;}
     try {
       socket.send(data, {binary}, error => {if (error) shut(1011);});

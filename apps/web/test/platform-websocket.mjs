@@ -172,6 +172,36 @@ test('bridge relays only valid close codes and UTF-8 reasons within the 123-byte
   }
 });
 
+test('messages to closing peers wait for their close cause without sending or replacing it with backpressure', async t => {
+  for (const [code, reason] of [[1008, 'partner_operator_mismatch'], [1012, 'shared_room_restart']]) {
+    for (const state of [WebSocket.CLOSING, WebSocket.CLOSED]) {
+      const upstream = new FakeSocket(), frontend = new FakeSocket();
+      const bridge = bridgePlatformSocket(upstream, {maxBufferedBytes: 1, closeTimeoutMs: 5}); bridge.attach(frontend);
+      t.after(() => bridge.cancel());
+      upstream.readyState = state;
+      for (let i = 0; i < 1000; i++) frontend.emit('message', Buffer.from('{"t":"sync"}'), false);
+      assert.deepEqual(upstream.sent, []); assert.deepEqual(frontend.codes, []);
+      upstream.close(code, reason); await bridge.done;
+      assert.deepEqual(frontend.codes, [code]); assert.deepEqual(frontend.reasons, [reason]);
+    }
+  }
+});
+
+test('waiting for an upstream close still obeys the lifetime and shutdown deadlines', {timeout: 1000}, async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const upstream = new FakeSocket(), frontend = new FakeSocket();
+  const bridge = bridgePlatformSocket(upstream, {lifetimeMs: 10, closeTimeoutMs: 5}); bridge.attach(frontend);
+  t.after(() => bridge.cancel());
+  upstream.readyState = WebSocket.CLOSING;
+  frontend.emit('message', Buffer.from('{"t":"sync"}'), false);
+  assert.deepEqual(frontend.codes, []);
+  t.mock.timers.tick(10);
+  assert.deepEqual(frontend.codes, [1001]); assert.deepEqual(upstream.codes, []);
+  t.mock.timers.tick(5); await bridge.done;
+  assert.deepEqual(upstream.codes, [1006]);
+  assert.deepEqual(upstream.sent, []);
+});
+
 test('first close survives delayed attachment and repeated closes without forwarding more frames or closing twice', async () => {
   const upstream = new FakeSocket(), frontend = new FakeSocket();
   const bridge = bridgePlatformSocket(upstream, {closeTimeoutMs: 5});

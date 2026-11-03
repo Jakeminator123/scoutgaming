@@ -177,21 +177,27 @@ async function settled(check) {
   assert.ok(check(), 'Owned transport did not settle within 500 ms');
 }
 async function rawCloseFixture(t, {coalesced = true, code = 1008, reason = 'partner_operator_mismatch',
-  status, corruptAccept = false, rawFrame, policy = false} = {}) {
-  const backend = createServer(), rawSockets = new Set(), upstreams = [], clients = [], closes = [], errors = [];
+  status, corruptAccept = false, rawFrame, policy = false, earlyMessage = false, finDelayMs = 0} = {}) {
+  const backend = createServer(), rawSockets = new Set(), timers = new Set(), upstreams = [], clients = [], closes = [], errors = [], earlyStates = [];
   let frontend, peer, player, opens = 0;
   const track = server => server.on('connection', socket => {
     rawSockets.add(socket); socket.once('close', () => rawSockets.delete(socket));
   });
   track(backend);
   t.after(async () => {
+    for (const timer of timers) clearTimeout(timer);
     player?.stop(); for (const socket of [...clients, ...upstreams]) socket.terminate();
     for (const socket of rawSockets) socket.destroy();
     await Promise.all([backend, frontend].filter(Boolean).map(closeServer));
   });
   const frame = rawFrame ?? closeFrame(code, reason);
   backend.on('upgrade', (request, socket) => {
-    peer = socket; socket.on('error', () => {}); socket.on('end', () => socket.end()); socket.resume();
+    peer = socket; socket.allowHalfOpen = true; socket.on('error', () => {});
+    socket.on('end', () => {
+      if (!finDelayMs) {socket.end(); return;}
+      const timer = setTimeout(() => {timers.delete(timer); socket.end();}, finDelayMs); timers.add(timer);
+    });
+    socket.resume();
     if (status) {socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); return;}
     const accept = corruptAccept ? 'invalid' : createHash('sha1')
       .update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -211,7 +217,10 @@ async function rawCloseFixture(t, {coalesced = true, code = 1008, reason = 'part
   class PublicClient extends WebSocket {
     constructor(url) {
       super(frontendBase + new URL(url).pathname, {headers: {host: 'public.example.test', ...ownerHeaders}});
-      clients.push(this); this.on('open', () => {opens++; if (!coalesced) peer.write(frame);});
+      clients.push(this); this.on('open', () => {
+        opens++; if (!coalesced) peer.write(frame);
+        if (earlyMessage) {earlyStates.push(upstreams.at(-1).readyState); this.send('{"t":"sync"}');}
+      });
       this.on('error', error => errors.push(error.message));
       this.on('close', (closedCode, closedReason) => closes.push({code: closedCode, reason: closedReason.toString()}));
     }
@@ -227,7 +236,7 @@ async function rawCloseFixture(t, {coalesced = true, code = 1008, reason = 'part
     await new Promise(resolve => client.once('close', resolve));
   }
   await settled(() => rawSockets.size === 0 && upstreams.every(socket => socket.readyState === WebSocket.CLOSED));
-  return {opens, closes, errors, reports, connections: clients.length, state: player?.status().state};
+  return {opens, closes, errors, reports, earlyStates, connections: clients.length, state: player?.status().state};
 }
 
 test('verified101 and close in one TCP write retain the same code/reason as a close after open', {timeout: 10000}, async t => {
@@ -239,6 +248,17 @@ test('verified101 and close in one TCP write retain the same code/reason as a cl
     assert.equal(result.opens, 1); assert.deepEqual(result.errors, []);
     assert.deepEqual(result.closes, [{code, reason}]); assert.equal(result.connections, 1);
   });
+});
+
+test('a client sync during the upstream close handshake preserves the wire code/reason before delayed TCP FIN', {timeout: 5000}, async t => {
+  for (const [code, reason] of [[1008, 'partner_operator_mismatch'], [1012, 'shared_room_restart']]) {
+    await t.test(`${code} ${reason}`, async sub => {
+      const result = await rawCloseFixture(sub, {code, reason, earlyMessage: true, finDelayMs: 150});
+      assert.equal(result.opens, 1); assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.earlyStates, [WebSocket.CLOSING]);
+      assert.deepEqual(result.closes, [{code, reason}]); assert.equal(result.connections, 1);
+    });
+  }
 });
 
 test('pre-upgrade failures remain HTTP failures; invalid wire close data is never reflected', {timeout: 10000}, async t => {
