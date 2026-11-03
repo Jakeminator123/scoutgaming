@@ -19,7 +19,7 @@ const unavailable=()=>Object.assign(Error('shared_room_upgrade_unavailable'),{st
 const exactOrigin=value=>{let url;try{url=new URL(value);}catch{throw unavailable();}
   if(!['https:','http:'].includes(url.protocol)||url.origin!==value)throw unavailable();return url;};
 const owned=path=>typeof path==='string'&&(path==='/shared-room'||/^\/shared-room[/?#]/.test(path));
-const strictPath=path=>typeof path==='string'&&/^\/shared-room\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(path);
+const strictPath=path=>typeof path==='string'&&/^\/shared-room\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}(?:\?chat-reactions=1)?$/.test(path);
 const protectedHeaders=new Set(['host','origin','upgrade','connection','sec-websocket-key','sec-websocket-version','sec-websocket-protocol']);
 function duplicateHeader(request) {
   const seen=new Set();

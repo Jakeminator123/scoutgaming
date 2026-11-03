@@ -234,6 +234,7 @@ export function createSharedRoomService({
   }
   function emitChat(roomId, entry) { requireReady(); channel.emitChat(roomId, entry); }
   function emitSpeech(roomId, entry, issue) { requireReady(); channel.emitSpeech(roomId, entry, issue); }
+  function emitReaction(roomId, reaction) { requireReady(); channel.emitReaction(roomId, reaction); }
   function release() {
     if (cleanup) return cleanup;
     lifetime.abort(stopped());
@@ -284,7 +285,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, emitChat, emitSpeech, withSharedCommittedReceipt, withActiveRoomPresentation,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

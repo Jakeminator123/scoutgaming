@@ -6,6 +6,8 @@ import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/s
 import { projectOpenClawGameStatus } from '../../services/game/openclaw-chat.mjs';
 import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {CHAT_REACTION_ACCEPT} from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+import {platformBackendHeaders} from '../../packages/navigation/server/platform-routing.mjs';
 
 test('published persona reaches text chat without speech; changed profile, package, config or company blocks its late answer',async t=>{
   const profile=dealerPersonaProfileView({id:'paow'}).profile;
@@ -37,8 +39,8 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, others = {}, contextOverride = () => ({}) } = {}) {
-  const emitted = [], decided = [], contexts = [], members = [], spoken = [];
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, others = {}, contextOverride = () => ({}) } = {}) {
+  const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
   // the player's FOR UPDATE row and the audit advisory lock), counted in contexts.
@@ -57,6 +59,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
       return { binding, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
+    emitReaction: (roomId, reaction) => reactions.push({ roomId, reaction }),
     // Every room socket: the asker's own and one per other member, as shared-room-channel.mjs emitSpeech does.
     emitSpeech: (roomId, entry, issue) => {
       for (const member of [binding, ...Object.values(others)]) {
@@ -70,18 +73,39 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   engineOrigin = `http://127.0.0.1:${server.address().port}`;
-  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech,
+  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react,
     decide: decide ?? (async (request, status) => { decided.push({ request, status });
       return { kind: 'generatedText', requestId: request.requestId, exactText: 'Du har sexton, jag skulle stanna.' }; }) });
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
   const post = (body, { headers = {}, method = 'POST', room = 'room-a', signal } = {}) => fetch(`${engineOrigin}/api/shared-room/${room}/chat`, {
     method, headers: { origin, cookie, 'content-type': 'application/json', ...headers }, signal,
     ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
-  return { post, emitted, decided, contexts, members, spoken, close: () => chat.close(), tick: ms => { clock += ms; } };
+  return { post, emitted, decided, contexts, members, spoken, reactions, close: () => chat.close(), tick: ms => { clock += ms; } };
 }
 const ask = (over = {}) => ({ requestId: 'chat-1', message: '  Vad har jag?  ', roundRevision: 'shared-room-a-round-4', acceptsSpeechStream: false, ...over });
 const frames = async response => (await response.text()).trim().split('\n').map(line => JSON.parse(line));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('one admitted answer makes one optional reaction job and shares that exact result; older clients do not request it', async t => {
+  const calls=[];
+  const h=await fixture(t,{react:async value=>{calls.push(value);return {
+    requestId:value.questionLineId,videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),presentationContext:roomContext,
+    configVersion:'config-a',windowId:'window-a',roundRevision:'shared-room-a-round-4',expiresAt:20000};}});
+  const body=await frames(await h.post(ask(),{headers:{accept:CHAT_REACTION_ACCEPT}}));
+  assert.equal(calls.length,1);assert.equal(calls[0].message,'Vad har jag?');assert.match(calls[0].reply,/sexton/);
+  assert.equal(h.reactions.length,1);assert.deepEqual(body.at(-1).decision.reaction,h.reactions[0].reaction);
+  const old=await fixture(t,{react:()=>assert.fail('old client does not opt in')});await frames(await old.post(ask()));
+  const failed=await fixture(t,{react:async()=>{throw Error('offline');}});
+  assert.equal((await frames(await failed.post(ask(),{headers:{accept:CHAT_REACTION_ACCEPT}}))).at(-1).decision.kind,'generatedText');
+  assert.equal(failed.reactions.length,0);
+});
+
+test('a reaction made stale while waiting is discarded without failing the delivered text',async t=>{
+  const h=await fixture(t,{react:async value=>({requestId:value.questionLineId,videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+    presentationContext:roomContext,configVersion:'old-config',windowId:'window-a',roundRevision:'shared-room-a-round-4',expiresAt:20000})});
+  const result=(await frames(await h.post(ask(),{headers:{accept:CHAT_REACTION_ACCEPT}}))).at(-1);
+  assert.equal(result.decision.kind,'generatedText');assert.equal(result.decision.reaction,undefined);assert.equal(h.reactions.length,0);
+});
 
 test('a member question streams NDJSON and reaches the room as question and dealer answer', async t => {
   const h = await fixture(t);
@@ -337,6 +361,34 @@ function fakeDocument() {
   };
   return { createElement: node, body: node('body') };
 }
+
+test('reaction-capable panel retains the older motor body and proxy forwards optional Accept capability without retries', async () => {
+  const {createSharedRoomChatPanel} = await import('../../services/game/public/shared-room-chat.mjs');
+  for (const outcome of ['old-motor',400,401,403,'timeout']) {
+    const document=fakeDocument();let requests=0,decisions=0,reactions=0;
+    const panel=createSharedRoomChatPanel({document,roomId:'room-a',state:()=>({snapshot:snapshot()}),randomId:()=> 'compat',react:()=>reactions++,
+      fetchImpl:async(_url,options)=>{
+        requests++;
+        const forwarded=platformBackendHeaders(new Headers(options.headers),{secret:'fixture-only',publicOrigin:'https://table.example.test'});
+        assert.equal(forwarded.get('accept'),CHAT_REACTION_ACCEPT);
+        assert.equal(options.credentials,'same-origin');assert.equal(options.redirect,'error');
+        const body=JSON.parse(options.body);
+        // The old motor rejects any extra JSON field before model admission.
+        assert.deepEqual(Object.keys(body).sort(),['acceptsSpeechStream','message','requestId','roundRevision']);
+        assert.equal(body.requestId,'chat-compat');
+        if(outcome==='timeout')throw new DOMException('Timed out','TimeoutError');
+        if(typeof outcome==='number')return new Response(JSON.stringify({error:'shared_room_invalid_request'}),{status:outcome,headers:{'content-type':'application/json'}});
+        decisions++;
+        return new Response(JSON.stringify({type:'result',decision:{kind:'generatedText',requestId:body.requestId,dealerId:'paow',
+          questionLineId:'q-'+ 'e'.repeat(24),lineId:'a-'+ 'e'.repeat(24),exactText:'Ett svar'}})+'\n',
+          {headers:{'content-type':'application/x-ndjson'}});
+      }});
+    const body=document.body.children[0].children[1],form=body.children[2],input=form.children[0];
+    input.value='Hej';await form.listeners.submit({preventDefault(){}});
+    assert.equal(requests,1,String(outcome));assert.equal(decisions,outcome==='old-motor'?1:0);assert.equal(reactions,0);
+    assert.equal(input.value,outcome==='old-motor'?'':'Hej');panel.close();
+  }
+});
 
 test('review fix (1b): the panel deduplicates on server line ids, so a reused requestId never replaces the asker\'s answer', async () => {
   const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');

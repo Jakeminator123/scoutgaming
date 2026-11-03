@@ -41,6 +41,19 @@ function setup(t,options={}) {
 }
 const clean=socket=>{for(const event of ['message','error','close'])assert.equal(socket.listenerCount(event),0,event);};
 
+test('reaction frames reach only opted-in sockets in the room and are never replayed on reconnect',async t=>{
+  const h=setup(t),old=await h.attach(),other=await h.attach('room-b');
+  const attach=async()=>{const socket=new Socket();(await h.channel.prepare(new Request(origin+'/shared-room/room-a?chat-reactions=1',{headers:{origin}}))).attach(socket);return socket;};
+  const active=await attach();await until(()=>active.frames.length&&old.frames.length&&other.frames.length);
+  const reaction={requestId:'q-'+'a'.repeat(24),videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+    presentationContext:{operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'},configVersion:'config-a',windowId:'window-a',roundRevision:'window:window-a',expiresAt:Date.now()+20000};
+  h.channel.emitReaction('room-a',reaction);
+  assert.equal(active.frames.filter(row=>row.type==='shared-room-reaction').length,1);
+  for(const socket of [old,other])assert.equal(socket.frames.some(row=>row.type==='shared-room-reaction'),false);
+  const reconnected=await attach();await until(()=>reconnected.frames.length);assert.equal(reconnected.frames.some(row=>row.type==='shared-room-reaction'),false);
+  assert.throws(()=>h.channel.emitReaction('room-b',reaction));
+});
+
 test('actor wallet hints cross rooms for inactive members without waking another actor or retaining closed sockets',async t=>{
   let available=100;const reads=[];
   const h=setup(t,{

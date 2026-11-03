@@ -166,6 +166,7 @@ const rouletteRoomAccess = studioPolicyRuntime ? (await import('./games/roulette
 const db = storage.db;
 const playerChatMemory = (await createPlayerChatMemory(db, {studioScope:studioPolicyRuntime?.scope}));
 let presentationApi;
+let sharedIdleAdvice;
 const activePlayerChats = new Map();
 let speechStreamService = null;
 let speechStartupDisabled = process.env.CROUPIER_SPEECH_STARTUP_DISABLED === '1';
@@ -749,6 +750,7 @@ const server = createServer(async (req, res) => {
   if (pathname.startsWith('/api/presentation/') && !pathname.startsWith('/api/presentation/layers/') || presentationPublicSource(pathname)) {
     try {
       presentationApi ??= (await import('./presentation-api.mjs')).createPresentationApi({ db, frozenDealerContext, qaPublicOrigin:sharedRoomQa?.publicOrigin,
+        adviseIdle:sharedIdleAdvice,
         ...(sharedRoomsEnabled?(await import('./shared-room-presentation-http.mjs')).createSharedRoomPresentationBridge({
           service:()=>sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin}):{}),
         beforeActionPresentation:({playerId,version})=>movingSpeechService?.normalPresentation(playerId,version),
@@ -1111,7 +1113,12 @@ if (sharedRoomsEnabled) {
   sharedRoomCommand = createSharedRoomCommand({service:sharedRoomService,origin:roomOrigins.origin,
     engineOrigin:roomOrigins.engineOrigin});
   // Speech services are created below; the chat reads them per request (PR 2: ticket to the asker).
+  const [{createIdleAdviceServer},{createSharedRoomChatReactions}]=await Promise.all([
+    import('./presentation-selection.mjs'),import('./shared-room-chat-reactions.mjs')]);
+  sharedIdleAdvice=createIdleAdviceServer({settings:{remoteUrl:process.env.CROUPIER_PRESENTATION_DIRECTOR_URL||'',
+    remoteToken:process.env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN||'',adviceTimeoutMs:2200}});
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
+    react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice}),
     speech:()=>({movingSpeech:movingSpeechService,speechStream:speechStreamService,dealerSpeech:dealerSpeechRuntime,stillSpeechDisabled})});
   gameUpgradeDispatcher = createGameUpgradeDispatcher(server);
   gameUpgradeDispatcher.port('room').on('upgrade',sharedRoomService.handleUpgrade);

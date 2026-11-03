@@ -1,3 +1,4 @@
+import { CHAT_REACTION_QUERY, validChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 /** Read-only transport adapter, not a WebSocket listener. Ports must return the reviewed
  * coordinator snapshot / K04 current projection, never raw room, audit or shoe state.
  * authorize(request,{roomId}) and revalidate(binding,{signal}) return the same fixed
@@ -153,8 +154,9 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     const roomId=url.pathname.slice('/shared-room/'.length);
     // The browser Origin can differ from the engine host. The listener owns its
     // transport host; this adapter owns the exact browser origin and room path.
-    if(url.username||url.password||url.search||url.hash||!url.pathname.startsWith('/shared-room/')
-      ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId)fail('shared_room_request_rejected',403);
+    const reactions = url.search === CHAT_REACTION_QUERY;
+    if(url.username||url.password||url.search&&!reactions||url.hash||!url.pathname.startsWith('/shared-room/')
+      ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+(reactions?CHAT_REACTION_QUERY:''))fail('shared_room_request_rejected',403);
     const binding=bind(await bounded(signal=>authorize(request,{roomId,signal}),new AbortController(),readTimeoutMs),roomId,now);
     let used=false;
     return Object.freeze({attach(socket) {
@@ -266,7 +268,14 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:lifetime.signal}));}catch{}
         if(speech)chat(entry,speech);
       };
-      const connection={close,requestRefresh,observe,roomId,chat,speak};
+      const react=reaction=>{
+        if(closed||!reactions)return;
+        const data=JSON.stringify({type:'shared-room-reaction',roomId,reaction});
+        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
+          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
+        socket.send(data,error=>{if(error)broken();});
+      };
+      const connection={close,requestRefresh,observe,roomId,chat,speak,react};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',cleanup);socket.on('error',broken);
@@ -311,6 +320,13 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         ||text.length>1000||unsafeChatText.test(text)||!integer(at)||typeof issue!=='function')fail('shared_room_request_rejected',400);
       const entry=Object.freeze({lineId,requestId,actorId:null,seat:null,text,at});
       for(const connection of rooms.get(roomId)??[])connection.speak(entry,issue);
+    },
+    // Transient: no history/reconnect replay, and never sent to an older client.
+    emitReaction(roomId,reaction){
+      if(stopped)return;
+      if(!validChatReaction(reaction)||reaction.presentationContext.roomId!==roomId)fail('shared_room_request_rejected',400);
+      if(reaction.expiresAt<=now()||reaction.expiresAt>now()+30000)return;
+      for(const connection of rooms.get(roomId)??[])connection.react(reaction);
     },
     // B2: the service closes only on shutdown/restart (SIGTERM). 1012 tells the client to
     // reconnect with a fresh authenticated snapshot; 1000 would stop it for good.

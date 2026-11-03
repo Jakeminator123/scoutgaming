@@ -86,15 +86,24 @@ test('room path and cookie reach the backend unchanged; authenticated upstream10
   assert.equal(roomSettings.handleProtocols(new Set(['astrid-v2'])), false);
 });
 
-test('query, hash, encoding, alias and invalid room ids fail before any backend request', async t => {
+test('unknown query, hash, encoding, alias and invalid room ids fail before any backend request', async t => {
   const h = setup(t);
   for (const path of ['/shared-room', '/shared-room/', '/shared-room/a/', '/shared-room/a?actorId=other', '/shared-room/a?',
+    '/shared-room/a?chat-reactions=0', '/shared-room/a?chat-reactions=1&chat-reactions=1', '/shared-room/a?chat-reactions=%31',
     '/shared-room/a#fragment', '/shared-room/%61', '/shared-room/../a', '/shared-room/a/b', '/shared-room/' + 'a'.repeat(129),
     '/api/shared-room/a', '/studio/shared-room/a', '/%73hared-room/a']) {
     const raw = h.upgrade(req(path)); await turn(); assert.equal(raw.upgraded, false, path);
     assert.match(raw.writes.join(''), /^HTTP\/1.1 (400|404) /, path);
   }
   assert.equal(h.upstreams.length, 0);
+});
+
+test('reaction-frame opt-in crosses the public proxy unchanged with the same cookie authorization', async t => {
+  const h = setup(t), raw = h.upgrade(req('/shared-room/room-a?chat-reactions=1'));
+  assert.equal(h.upstreams.length, 1);
+  assert.equal(h.upstreams[0].url, 'wss://engine.example.test/shared-room/room-a?chat-reactions=1');
+  assert.equal(h.upstreams[0].settings.headers.cookie, headers.cookie);
+  assert.equal(raw.upgraded, false); h.upstreams[0].open(); await until(() => raw.upgraded);
 });
 
 test('room requires exact browser origin/cookie and rejects worker credentials or subprotocols', async t => {

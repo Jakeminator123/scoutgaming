@@ -713,6 +713,15 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   control.onchange = () => { pendingRule = null; ++behaviourRequest; settlementContinuation=null; idle?.clearOffers(); adviceController?.abort(); mode = preview&& !['off','rules','random'].includes(control.value)?'off':control.value; control.value=mode; state({}); receipt({ event: 'configuration', state: 'selected', mode, projectRevision: config.projectRevision || config.revision, configurationSource }); };
   const visibility = () => state({}); document.addEventListener('visibilitychange', visibility);
   return { present, state, observeChat, observeEvents, start: resumeIdle,
+    // The shared-room server has already selected this exact frozen record. Keep
+    // the existing idle/rotation queue and its pose, busy, expiry and rate gates.
+    offerChatReaction(value) {
+      if (preview || closed || packageChanged || document.hidden || mode !== 'active' || action || speech) return false;
+      const row = config.idlePolicy?.variants.find(item => item.videoId === value.videoId && item.use === 'openclaw' && item.description?.trim());
+      const video = row && config.inventory?.videos.find(item => item.id === row.videoId && item.dealer === dealerId && item.sha256 === value.sha256);
+      return Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,
+        expiresAt: performance.now() + Math.max(0, Math.min(30000, value.expiresAt - Date.now())) }));
+    },
     get filmedMaterial() { return config.filmedMaterial?structuredClone(config.filmedMaterial):null; },
     // The package row's frozen landings (frozen-dealer-presentation.mjs configuration), when the dealer has its own.
     get filmedProfile() { return config.filmedProfile?structuredClone(config.filmedProfile):null; },
