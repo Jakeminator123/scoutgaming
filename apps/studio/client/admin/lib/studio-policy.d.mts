@@ -17,6 +17,13 @@ export function applyStudioIdleVariantPolicy(project:StudioProject,inventory:Vid
 export function studioIdleEventRule(project:StudioProject,dealerId:string,videoId:string):string;
 export function applyStudioIdleEventRule(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,videoId:string,ruleId:string):StudioProject;
 export function applyStudioVariantPolicy(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,variantId:string,patch:Partial<Omit<MediaVariantPolicy,'videoId'>>):StudioProject;
+export type ChatClipSource='player'|'playedDealer';
+export type StudioChatClipCondition={id:string;source:ChatClipSource;value:string};
+export type StudioChatClipChange={triggerId?:string;source:ChatClipSource;value:string}|{triggerId:string;remove:true};
+export const CHAT_CLIP_SOURCES:readonly {id:ChatClipSource;label:string;path:string}[];
+export const CHAT_PHRASE_MAX:number;
+export function studioChatClipConditions(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,variantId:string):StudioChatClipCondition[];
+export function applyStudioChatClipCondition(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,variantId:string,change:StudioChatClipChange):StudioProject;
 
 export type StudioClipUsage={configured:boolean;when:string;rules:string[]};
 export function studioClipUsage(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,videoId:string,variantId?:string):StudioClipUsage;
