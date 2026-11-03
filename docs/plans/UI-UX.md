@@ -1,6 +1,6 @@
 # UI/UX: inventering, regler och målbild
 
-Status: plan, 3 november 2026. Ägare: UI/UX-uppdraget (Claude), med `/admin` som eget fokus; `/partner`, lobby, startsida och spelets överlägg delegeras per PR. Jakob bedömer utseende själv; ingen rad här påstår visuell acceptans. Orden följer [ordlistan](../TERMINOLOGI.md): Bolag, Spelbord, Miljö, Dealer, Material, Publicerad version, Konto/Spelare. Underlag: Johns designpaket (beslutsmatris 2026-10-07, N2-skissen), Jakobs Admin-målbild 2026-10-28 (inspiration, inte sten), kod på `main` 9e5319754 och testgranskningen 2026-11-03 (privat underlag i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/testgranskning-1103/TESTGRANSKNING.md`, gruppen multiplayer). Dokumentet raderas när reglerna står i designguiden (avsnitt 8) och PR:erna är mergade.
+Status: plan, 3 november 2026. Ägare: UI/UX-uppdraget (Claude), med `/admin` som eget fokus; `/partner`, lobby, startsida och spelets överlägg delegeras per PR. Jakob bedömer utseende själv; ingen rad här påstår visuell acceptans. Orden följer ordlistan (i dag `apps/studio/docs/TERMINOLOGI.md`; PR #907 flyttar den till `docs/TERMINOLOGI.md`): Bolag, Spelbord, Miljö, Dealer, Material, Publicerad version, Konto/Spelare. Underlag: Johns designpaket (beslutsmatris 2026-10-07, N2-skissen), Jakobs Admin-målbild 2026-10-28 (inspiration, inte sten), kod på `main` 9e5319754 och testgranskningen 2026-11-03 (privat underlag i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/testgranskning-1103/TESTGRANSKNING.md`, gruppen multiplayer). Dokumentet raderas när reglerna står i designguiden (avsnitt 8) och PR:erna är mergade.
 
 ## 1. Regler som allt mäts mot
 
@@ -16,7 +16,7 @@ Johns regler (chef med designansvar) och Jakobs tillägg, i den ordning kontroll
 | R6 | En gemensam sidmall: eyebrow → titel (+ statuschip) → intro → åtgärder till höger → flikrad → tyst notis. Alla ytor på samma mall. | John |
 | R7 | Sju begrepp i UI; gamla ord bort (lane, sammansättning, scen, scenmall, paket, miljöbild, bordsgrafik → Bord, rum/spelrum, Croupier). | Ordlistan |
 | R8 | Samma komponenter, olika navigation, egen serverkontroll per nivå. En dold meny är ingen behörighet. | Jakobs målbild regel 2 |
-| R9 | Destruktiva åtgärder beskriver konsekvensen före och kan ångras efter (raderingsmodellen i 5.6). | AGENTS.md; Jakobs förval |
+| R9 | Destruktiva åtgärder beskriver konsekvensen före och kan ångras efter (raderingsmodellen i 4.8). | AGENTS.md; Jakobs förval |
 | R10 | Tangentbord, synligt fokus (`--sg-mark`), status som förstås utan färg, `prefers-reduced-motion`. | client/README |
 
 Spelvyn `/game` (Jakob 3 november via orkestratorn):
@@ -27,8 +27,8 @@ Spelvyn `/game` (Jakob 3 november via orkestratorn):
 | G2 | Liggande telefon visar den breda desktop-vyn med sju platser. |
 | G3 | Överlägg för marker, chatt och övriga knappar fungerar i båda lägena och täcker aldrig kort, landningar eller dealerns händer. |
 | G4 | Ingen zoom och ingen kamera per plats (Jakob 2026-10-28). |
-| G5 | Geometrin (landningar, boxindexering, `game-overlay-layout.mjs`, `blackjack-scene-placement-editor`, `seat-overlay`) ägs av Kevin-agenten. UI/UX ändrar utseende, layout, knappar och chatt, inte geometri. |
-| G6 | En knapp visas bara när servern tillåter handlingen. En spelare som lämnar (`leaving`) eller är frånvarande får inga Hit/Stand/försäkringsknappar och bordet väntar inte ut `actionMs` för den handen. |
+| G5 | Geometrin (landningar, boxindexering, `packages/presentation/runtime/game-overlay-layout.mjs`, `blackjack-scene-placement-editor`, `seat-overlay`) ägs av Kevin-agenten. UI/UX ändrar utseende, layout, knappar och chatt, inte geometri. |
+| G6 | En knapp visas bara när servern tillåter handlingen. En spelare som lämnar (`leaving`) eller är frånvarande får inga Hit/Stand/försäkringsknappar, och bordet väntar inte ut `actionMs` för den handen: servern avslutar handen direkt (automatisk Stå), klienten döljer knapparna. |
 
 ## 2. Inventering: vad finns i dag
 
@@ -76,7 +76,7 @@ Egen React-app: Header med stegen Bolag → Spelbord → Dealer (scrollspy), Her
 | F2 | Två materialbibliotek: `layerAssets` (V2, roller background/table/illustration/background-audio, Material-fliken) och `studioMaterials` (V3, background/table/chair med manifest, bara i Dealer Studio). Två uppladdningsvägar (`/api/layer-assets/upload`, `StudioMaterialIntake`). | `registered-material-library.tsx`, `studio-material-intake.tsx` | R7 |
 | F3 | Bolag › **Spelets utseende** är spelbordets Utseende-flik med en spelväljare, alltså samma editor på två adresser. | `companies-page.tsx:167-175` | R1, dubblett |
 | F4 | Publicera finns på sex ställen: Spelbord (ovanför flikar), Bolag › Inställningar › Avancerad tilldelning › Publicera, Publicera igen (Felsökning), Publicera PAOWs viloklipp (Tillgänglighet › Felsökning), Publicera sparad placering (Klippkarta › Scen & lager › Avancerat), Miljö › "Publicera i spelbordet". | `registered-studio.tsx`, `scene-publication.tsx`, `environment-editor.tsx` | R1 |
-| F5 | Flera primära lime-knappar i samma vy: Bolag › Spelets utseende har Nytt spel (primär) och editorns Publicera (primär); Miljöer har Spara utkast och Ny miljö som båda kan vara primära. | `companies-page.tsx:167`, `scenes-page.tsx:30-33` | R1 |
+| F5 | Två primära lime-knappar i samma vy: Bolag › Spelets utseende har Nytt spel (primär) i kortets huvud och editorns Publicera (primär) i samma vy. (Miljöer gör rätt: Ny miljö blir sekundär när Spara utkast är primär.) | `companies-page.tsx:167-173` | R1 |
 | F6 | Menyn har tre grupper, inte fem; begreppen Spelare/Konto och Publicerad version saknar synlig hemvist (Spelarkonton är flik 4 under System, versioner står i ett `<details>` under Bolag › Inställningar). | `admin-navigation.mjs` | R4, R7 |
 | F7 | Dealernavets flik heter **Studio** och stegraden saknar Miljö och Publicera, fast Jakobs flöde är Skapa dealer → Klipp → Röst/persona → Miljö → Spelbord → Publicera. Landningar (geometri) ligger utanför Miljö. | `admin-navigation.mjs:16-22`, `dealer-hub.tsx` | Jakobs krav |
 | F8 | Gamla ord i UI: "Sceneditor", "Scen & lager", "Gemensam miljö", "Standardlager", "Bordsgrafik", "Miljöbild", "lane"/"Spellane-id" i Tekniska detaljer, "Mobile Phone Lane"-etiketter mappas i `control-flow.mjs`. | `connected-clip-map.tsx`, `studio-composition-panel.tsx`, `companies-page.tsx:227` | R7 |
@@ -86,9 +86,9 @@ Egen React-app: Header med stegen Bolag → Spelbord → Dealer (scrollspy), Her
 | F12 | Partnerportalens meny avviker från Johns N2-skiss: saknar **Dealers**, kallar Rapporter **Ekonomi**; `/partner` (bolagslistan) har eget skal och egen CSS-modul. | `partner-navigation.mjs`, `partner-workspace.tsx` | R6, Johns skiss |
 | F13 | Fem olika komponentuppsättningar: Admins kit, partnerns `ui.tsx`, lobbyns `components/ui`, webbens `components/ui`, spelets råa CSS. Lobby och startsida läser inte `tokens.css` och har inget ljust läge. | se 2.1–2.5 | R5, R6 |
 | F14 | Startsidan lovar roulette i rubriken, länkar "Se videon" till en mp4 och "Scout Gaming" till en extern sajt; "Blackjack · Ny" är en etikett utan betydelse för spelaren. | `apps/web/app/page.tsx`, `site-nav.tsx` | R3 |
-| F15 | Spelet visar Hit/Stand/försäkring för en spelare som lämnar eller är frånvarande; servern nekar alltid (`LEAVING`) och bordet väntar hela `actionMs`. | `shared-room-controller.mjs:64`, `coordinator.mjs:457,490` | G6 (bekräftat fynd) |
+| F15 | Spelet visar Hit/Stand/försäkring för en spelare som lämnar eller är frånvarande; servern nekar allt utom `leave` (`LEAVING`, även Stå) och väntar ändå hela `actionMs` på handen. Klienten kan bara dölja knapparna; väntan tas bort på servern. | `shared-room-controller.mjs:64`, `coordinator.mjs:457,490` | G6 (bekräftat fynd) |
 | F16 | Spelets kassa har förifyllda kortfält (4111 1111…) och knappen "+ ADD FUNDS"; dealerväljaren och versionsväxlaren ligger i spelarens vy. Oklart vad som är demo, vad som är personalverktyg och vad spelaren ska se. | `index.html:88,106-129`, `dealer-picker.mjs` | R3 (fråga Q9) |
-| F17 | Mobilgeometrin indexeras per synlig plats, inte per box, så markörer och manuella kort glider från landningarna i alla 3-fönster utom 3–5 (Kevin-agentens område). | `game-overlay-layout.mjs:52` | G1, G5 |
+| F17 | Mobilgeometrin indexeras per synlig plats, inte per box, så markörer och manuella kort glider från landningarna i alla 3-fönster utom 3–5 (Kevin-agentens område). | `packages/presentation/runtime/game-overlay-layout.mjs:52` | G1, G5 |
 | F18 | Tekniska ID:n i vanlig text: "Spellane-id", "Miljö-id", "Lagringsmapp dealers/<id>/", "Standard V3", "dealerrevision". De hör i Tekniska detaljer, med ord ur ordlistan. | `companies-page.tsx:227`, `dealer-hub.tsx:49`, `dealer-studio-v3.tsx:120,163` | R7 |
 | F19 | Hjälp (`/admin/guide`) länkar till GitHub-sidor för guide och ordlista; `admin-help.tsx` hårdkodar en tabell med läsningar som åldras. | `admin-help.tsx` | R3 |
 | F20 | Tomma tillstånd är ärliga på de flesta sidor, men "Mobilvyn kommer senare" står i två förhandsvisningar och Översiktens "per bolag kommer senare". | `dealer-hub.tsx:118`, `companies-page.tsx:372`, `admin-home.tsx:85` | R3 |
@@ -147,7 +147,7 @@ Startsidan säger vad som finns (blackjack; roulette när den är publicerad), e
 
 ### 4.7 Spelet: överlägg och mobil (delegeras, PR 6, geometri undantagen)
 
-G1–G6 ovan. Konkret: (a) `shared-room-controller.mjs:64`: `act` och `insurance` kräver `!player.leaving`; vyn visar "Dina händer spelas klart med Stå" och lådan hoppar över väntan för en lämnande spelare (servern avgör fortfarande, coordinator-test läggs till); (b) stående telefon: HUD och markerrad i två rader under de tre platserna, chatt som ark; liggande: desktop-layouten; (c) dealerväljare, versionsväxlare och kassa bakom personal-/demoflagga (Q9); (d) kontrast och fokus på knappar enligt R5/R10; (e) inga ändringar i `game-overlay-layout.mjs`, `card-presentation/` eller placeringseditorn.
+G1–G6 ovan. Konkret: (a) F15 rättas på två sidor: servern (`coordinator.mjs`, bordslogik utanför regelkärnan, beställs via orkestratorn) avslutar en lämnande eller frånvarande spelares händer direkt med automatisk Stå så att ingen `actionMs` väntas ut, med coordinator-test för `LEAVING`; klienten (`shared-room-controller.mjs:64`) ger `act` och `insurance` bara när `!player.leaving` och vyn säger "Dina händer står; du lämnar efter rundan"; (b) stående telefon: HUD och markerrad i två rader under de tre platserna, chatt som ark; liggande: desktop-layouten; (c) dealerväljare, versionsväxlare och kassa bakom personal-/demoflagga (Q9); (d) kontrast och fokus på knappar enligt R5/R10; (e) inga ändringar i `game-overlay-layout.mjs`, `card-presentation/` eller placeringseditorn.
 
 ### 4.8 Raderingsmodell (Jakobs förval, kräver Q7)
 
@@ -155,7 +155,7 @@ Ett mönster för dealer, material, miljö, bolag, spelbord och klipp: **Ta bort
 
 ## 5. UI-paket: in och ut
 
-Byggs på PR #910 (Next 16.4.1, React 19.3.0, TypeScript 7.0.2, Tailwind 4.3.3, npm i alla appar). Inga nya tunga beroenden utan Jakobs ja.
+Målet är PR #910:s nivå i alla appar (Next 16.4.1, React 19.3.0, TypeScript 7.0.2, Tailwind 4.3.3, npm). `apps/studio` och Admin-klienten har redan Next 16.4.1 / React 19.3.0 / TS 7.0.2 på `main`; #910 lyfter `apps/web` (Next 15.5.26 / React 19.1.0) och Tailwind till 4.3.3. Bara PR 6 (webben) behöver därför byggas på #910 om den inte är mergad. Inga nya tunga beroenden utan Jakobs ja.
 
 | Paket | I dag | Förslag | Varför |
 | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ Förslag bakom samma knappar (en provgenerering per modell om den kostar under 1
 | --- | --- | --- | --- |
 | Bakgrund och bord | behåll `gpt-image-2.5` (enligt tredjepartslistor i november 2026 OpenAI:s aktuella bildmodell; 1.5 och 1 Mini uppges pensioneras 1 december 2026); lyft renderaren till en miljövariabel per roll så Jakob kan byta utan kod | ca 0,2 USD | ingen ny nyckel |
 | Stol | samma kedja som bordet: en SVG-mall för stolens plats bakom dealern ur den filmade profilen, `action: edit`, manifest skrivs av servern | ca 0,2 USD | ny mall i `filmed-table-template.mjs`-stil |
-| Bakgrundsanimation | generera ett 5 s sömlöst loopande klipp från den valda bakgrundsbilden (första = sista bildruta) och registrera det som `motion-clip`: först Runway `gen4.5` image_to_video (12 credits/s, klient och nyckel finns), som alternativ Google Veo 3.1 Fast (0,15 USD/s) eller Kling 3.0 (0,07 USD/s) om Jakob vill ha en andra leverantör | 0,60 USD (Runway), 0,75 USD (Veo), 0,36 USD (Kling) | Runway: bara kod; Veo/Kling: ny nyckel och miljövariabel (Q8) |
+| Bakgrundsanimation | generera ett 5 s sömlöst loopande klipp från den valda bakgrundsbilden (första = sista bildruta) och registrera det som `motion-clip`: först Runway `gen4.5` image_to_video (12 credits/s, klient och nyckel finns), som alternativ Google Veo 3.1 Fast (0,15 USD/s) eller Kling 3.0 (0,07 USD/s) om Jakob vill ha en andra leverantör | 0,60 USD (Runway), 0,75 USD (Veo), 0,35 USD (Kling) | Runway: bara kod; Veo/Kling: ny nyckel och miljövariabel (Q8) |
 | Dealer Forge | uppdatera prislistan (gen4.5 finns, gen4_turbo kvar) och visa modell och pris i dialogen innan jobbet beställs; ingen ny generering utan Jakobs ja | – | prisverifiering mot docs.dev.runwayml.com |
 
 Källor att verifiera före byte: OpenAI:s pris- och modellsidor, `docs.dev.runwayml.com/guides/pricing/`, Googles Veo-dokumentation. Tredjepartslistor från november 2026 är underlag, inte kvitto: [GPT Image-översikt](https://en.wikipedia.org/wiki/GPT_Image), [OpenAI-bildpriser](https://costgoat.com/pricing/openai-images), [Runway Gen-4.5](https://www.therundown.ai/tools/runway-gen-4-5), [Runway API-priser](https://www.eesel.ai/blog/runway-ai-pricing), [image-to-video-jämförelse](https://fal.ai/learn/tools/best-image-to-video-apis-2026), [Arena-leaderboard](https://arena.ai/leaderboard/video/image-to-video).
@@ -200,16 +200,16 @@ Fem versionsbegrepp finns: Dealer Studio-versionens `sequence`, materialets `ass
 
 ## 8. Kretslopp: läsande kontroll för UI-reglerna
 
-Reglerna i avsnitt 1 flyttar till en designguide (`docs/design/README.md`, föreslagen) när PR 2 är mergad; tills dess är detta dokument registret. En läsande kontroll, `tools/check-ui-rules.mjs --json`, varnar (aldrig fel) med `file:line` när en vy bryter mot en regel, och registreras i `tools/kretslopp-policy.json` genom orkestratorn (kretsloppsagentens `tools/check-all.mjs`, branch `jakob/claude-kretslopp-1103`):
+Reglerna i avsnitt 1 flyttar till en designguide (`docs/design/README.md`, föreslagen) när PR 2 är mergad; tills dess är detta dokument registret. En läsande kontroll, `tools/check-ui-rules.mjs --json`, varnar (aldrig fel) med `file:line` när en vy bryter mot en regel. Den registreras genom orkestratorn i kretsloppsagentens `tools/kretslopp-policy.json` och körs av `tools/check-all.mjs` (branch `jakob/claude-kretslopp-1103`, ännu inte mergad; tills dess körs kontrollen för hand). Kontrollen varnar och låser inte: AGENTS.md förbjuder planer att låsa menyantal och layout, så gränserna nedan är Johns regler som varningar, inte prov som fäller.
 
 | Regel | Vad kontrollen läser |
 | --- | --- |
-| R1 | fler än en `variant:'primary'`/`variant="primary"` i samma komponentfil utanför dialoger |
+| R1 | fler än en `variant:'primary'`/`variant="primary"` per vy, där en vy är sidans eller flikens JSX-gren (`tab==='…'`-grenar och dialoger räknas var för sig), inte per fil |
 | R2 | chips, flikar och nivåväxlare utan `h-10`/40 px i kit, tabs och partner-CSS |
 | R3 | texterna "kommer snart", "kommer senare", "inte ansluten ännu" i synlig text |
-| R4 | `adminNavigationGroups.length !== 5` eller en grupp utan länkar |
-| R7 | gamla ord (delegeras till `check-terminology.mjs`, som redan finns) |
-| G1 | `seatWindow` i `game-overlay-layout.mjs` ger inte exakt tre platser på mobil; `index.html` har överlägg som saknas i en tillåtelselista |
+| R4 | fler än fem grupper i `adminNavigationGroups` eller en grupp utan länkar (antalet under fem styrs av Q2, inte av kontrollen) |
+| R7 | gamla ord: delegeras till kretsloppsagentens kommande `tools/check-terminology.mjs` (samma branch) i stället för en egen lista |
+| G1 | `seatWindow` i `services/game/public/shared-room-layout.mjs` ger inte exakt tre platser på mobil; `index.html` har överlägg som saknas i en tillåtelselista |
 | G6 | `available()` i `shared-room-controller.mjs` ger `act` eller `insurance` utan villkor på `leaving` |
 
 ## 9. PR-ordning
@@ -217,11 +217,11 @@ Reglerna i avsnitt 1 flyttar till en designguide (`docs/design/README.md`, före
 | PR | Vad | Vem | Prov |
 | --- | --- | --- | --- |
 | 1 | Detta dokument + rad i `docs/README.md` | UI/UX | dokumentkontroll |
-| 2 | Admin: fem grupper, Material och Konton som egna sidor med redirects, dealernavets flikar och steg (4.2), Spelets utseende bort, en primär per vy, Publicera-knapparna samlade, gamla ord bort ur Admin-texter, Hjälp läser menyn. Baseras på #910 om den inte är mergad. | UI/UX | `apps/studio/test/admin/*`, `client/admin/lib/*.test.mjs`, `test/navigation`, browserprov i CI |
+| 2 | Admin: fem grupper, Material och Konton som egna sidor med redirects, dealernavets flikar och steg (4.2), Spelets utseende bort, en primär per vy, Publicera-knapparna samlade, gamla ord bort ur Admin-texter, Hjälp läser menyn. Från `main` (Studio har redan #910:s versioner). | UI/UX | `apps/studio/test/admin/*`, `client/admin/lib/*.test.mjs`, `test/navigation`, browserprov i CI |
 | 3 | Admin: Miljö/Material-sidorna (4.3) med V3 först och V2 som Äldre, en editoringång, Bolag › Versioner och Spelbord › Historik med parning (4.4, 7), ärliga tomlägen (F20). Datamodellsteg enligt Q4/Q5 görs av/med Kevin-agenten. | UI/UX | scenes-/companies-prov, `test/presentation/layout/*` oförändrade |
 | 4 | AI (6): renderare per roll i env, stol via mall, bakgrundsanimation via image-to-video → `motion-clip`, Forge-prislista; högst ett prov per modell under 1 USD | UI/UX | `ai-background-api`-prov, env-register |
 | 5 | Partnerportalen enligt N2 (4.5) | underagent A (Opus, hög) | `apps/studio/test/operators/partner-*`, access-prov |
-| 6 | Lobby, startsida, spelarsidor och spelets överlägg (4.6, 4.7) inkl. F15 | underagent B (Opus, extra hög) | `apps/web/test`, `test/rooms/shared-room-*`, coordinator-test för LEAVING |
+| 6 | Lobby, startsida, spelarsidor och spelets överlägg (4.6, 4.7) inkl. F15 på klient och server. Baseras på #910 (apps/web) om den inte är mergad. | underagent B (Opus, extra hög) | `apps/web/test`, `test/rooms/shared-room-*`, `test/blackjack/*` med nytt coordinator-test för LEAVING |
 | 7 | Gemensamt kit i `packages/ui`, tokens i lobby/webb, ljust/mörkt, tillgänglighet, 40 px, `check-ui-rules.mjs` (8) | underagent C (Opus, hög) | `test/presentation/theme/ui-tokens.mjs`, kit-prov, browserprov kontrast |
 | 8 | Raderingsmodellen (4.8) efter Q7; serverdelar samordnas med Kevin-agenten | UI/UX + Kevin-agent | lifecycle-prov |
 
@@ -247,4 +247,4 @@ Varje PR: egen worktree `.worktrees/<namn>` på `jakob/claude-<namn>`, hookar, r
 
 ## 11. Gränser
 
-Rörs inte av UI/UX-uppdraget: `apps/studio/lib/dealers/*`, `packages/presentation/*` (Kevin-agenten; klippassning v44, tyst gestklipp, uppladdningsassistenten), `game-overlay-layout.mjs`, `card-presentation/`, `blackjack-scene-placement-editor.tsx`, `seat-overlay`, spelregler, slump, saldo. Ändringar i de filerna beställs via orkestratorn. Redirectkartan i `admin-workspace-routes.mjs` utökas, aldrig krymps.
+Rörs inte av UI/UX-uppdraget: `apps/studio/lib/dealers/*`, `packages/presentation/*` (Kevin-agenten; klippassning v44, tyst gestklipp, uppladdningsassistenten), `packages/presentation/runtime/game-overlay-layout.mjs`, `services/game/public/card-presentation/`, `blackjack-scene-placement-editor.tsx`, `seat-overlay`, regelkärnan (`round.mjs`, `core.mjs`), slump, saldo. Bordslogiken i `services/game/games/blackjack/table/coordinator.mjs` är utanför regelkärnan men ändras bara för G6 och bara med orkestratorns ja. Ändringar i de övriga filerna beställs via orkestratorn. Redirectkartan i `admin-workspace-routes.mjs` utökas, aldrig krymps.
