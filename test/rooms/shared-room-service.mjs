@@ -6,9 +6,12 @@ import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-pr
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {dealerPersonaRevision} from '../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 
 test('chat uses the locked package persona, scoped by company, config, room and package revision',async t=>{
   const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});
+  const future=cloud.presentation.registeredDealers.find(d=>d.id==='paow');
+  future.personaProfile=dealerPersonaProfileView(future).profile;future.personaRevision=dealerPersonaRevision(future.label,future.personaProfile);
   let configVersion='config-a',packageRevision=3,operatorId='operator-a';
   const pack={operatorId,revision:packageRevision,lanes:cloud.presentation.lanes.map(l=>l.id),branding:withPackagePresentation({},cloud.presentation)};
   const h=setup(t,{repository:{sharedTransaction:work=>work()},

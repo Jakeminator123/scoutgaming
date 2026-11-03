@@ -72,14 +72,16 @@ token och deploya om spelmotorn; övriga roller lämnas orörda.
 
 ## Dealerpersona
 
-Admin → dealerredigering → **Personlighet och beteende** sparar språk,
-ton/personlighet och preferens för godkända reaktionsklipp i
-`dealers[].personaProfile`. Sparningen använder samma projektrevision, CAS,
-behörighetskontroll och audit som andra projektändringar. Den publicerar inget.
+**Läsarfas:** server och kontrakt kan läsa en framtida normaliserad profil i
+`registeredDealers`, men vanlig publicering fortsätter skriva samma paket som
+tidigare, utan persona eller personahash. Detta gäller även om projektutkastet
+innehåller `dealers[].personaProfile`. Ingen ny Adminpanel eller sparroute
+ingår i läsarfasen.
 
-Vid vanlig paketpublicering kopieras den normaliserade profilen och en SHA-256
-över namn + innehåll till `registeredDealers`. Nya paket fryser även standardförslaget.
-Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
+Den efterföljande aktiveringsfasen får en egen granskad leverans: Admin sparar
+personlighet med projektets CAS, behörighet och audit; paketpubliceringen fryser
+normaliserat innehåll och SHA-256 över namn + innehåll, även standardförslaget.
+Delad blackjackchatt och Director/idle läser då den frysta kopian. Utkastet får
 inte ändra ett publicerat rums personlighet. Äldre paket utan fält och äldre
 solo-/provspelschatt behåller de statiska standarderna i
 [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
@@ -97,10 +99,27 @@ och standard/ingen reaktion i presentationen, aldrig en annan tyst persona.
 Spelmotorn kontrollerar bolag, rum, paket, konfiguration och profil igen före
 publicerat chattsvar. Befintliga låsta presentationskontroller gäller även råd.
 
-**Utrullning:** ETT verifierar först Director och runtime-rollernas bundle,
-sedan Game och Vercel med stöd för fälten. Spara/publicera nya profiler först
-när samtliga läsare stöder kontraktet. En gammal läsare kan avvisa paketet;
-publicering är därför ett separat steg. Vid återställning efter publicering
+Idle-rådens anropsgräns och konsumerade request-/message-id hör till en stabil
+bolags-/rumsidentitet. Profil-, händelse-, paket- och konfigurationsrevisioner
+binder svarets kvitto och requestens innehåll, men skapar ingen ny anropsbudget.
+
+Lab-vägen `/api/decide` och `/api/presentation` har separat, processlokal
+deduplicering med högst 1000 poster. Pågående jobb får inte evikteras för att
+ge plats; om alla poster pågår returneras HTTP 429 före ett nytt provideranrop.
+Felstädning får bara ta bort det egna jobbet. Detta skydd beskriver inte
+produktspeech eller `/api/studio/advice`, som har andra anropsvägar.
+
+**Utrullning i två kodleveranser:**
+
+1. Merga läsarfasen. Vercels automatiska main-deploy fortsätter skriva det gamla
+   paketformatet; inga manuella publiceringsinstruktioner behövs som skydd.
+2. ETT deployar Gateway manuellt och verifierar rollbundle `2026-11-03.1` samt
+   konfiguration, sedan Director och Game. Verifiera faktiskt driftsatt kod och
+   kontrakt för samtliga läsare; enbart grönt CI eller en startad deploy räcker inte.
+3. Först efter detta öppnas och mergas aktiveringsfasens PR med Admin, CAS-route
+   och ny paketfrysning. Då får Vercels automatiska deploy exponera skrivarna.
+
+En gammal läsare kan avvisa profilpaket. Vid återställning efter aktivering
 krävs läsare som fortfarande förstår profilen. Detta kodprov är inte en live-
 publicering eller acceptans av betalda modellsvar, svarsfrekvens, tal eller video.
 

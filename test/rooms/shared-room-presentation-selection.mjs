@@ -5,7 +5,8 @@ import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-pr
 import {defaultPresentationLane,addVariant} from '../../packages/presentation/contracts/studio-model.mjs';
 import {frozenPlaybackProject} from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import {selectPresentation} from '../../services/game/presentation-selection.mjs';
-import {dealerPersonaReceipt} from '../../packages/director/engine.mjs';
+import {dealerPersonaReceipt,dealerPersonaRevision} from '../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 
 test('selection rejects legacy or wrong-scope persona receipts and never accepts a caller-supplied profile',async()=>{
   const f=fixture(),project=addVariant(f.frozen.project,'linnea','idle.ready','Lugn nickning');
@@ -28,6 +29,8 @@ test('selection rejects legacy or wrong-scope persona receipts and never accepts
 
 function fixture(event={type:'idle'}){
   const f=cloudPresentationFixture({lanes:[defaultPresentationLane('linnea')]}),presentation=f.presentation;
+  const future=presentation.registeredDealers.find(d=>d.id==='linnea');
+  future.personaProfile=dealerPersonaProfileView(future).profile;future.personaRevision=dealerPersonaRevision(future.label,future.personaProfile);
   const context={operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'};
   const project=frozenPlaybackProject(presentation.playback,{registeredDealers:presentation.registeredDealers,projectRevision:presentation.projectRevision});
   const frozen={context,dealer:{id:'linnea'},project,inventory:f.inventory,idleInventory:f.inventory,projectRevision:project.revision,

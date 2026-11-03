@@ -4,8 +4,6 @@ import {createHash} from 'node:crypto';
 import {recordedSpeechIdentity} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 import { addDealer, createSeedProject, defaultPresentationLane } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import { dealerPersonaProfileView } from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
-import { dealerPersonaRevision } from '../../../packages/director/engine.mjs';
 import { buildPresentationPackage } from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import { encodePresentationPackage, decodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import {captureFrozenPresentation} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
@@ -121,8 +119,7 @@ test('Linnea captures her own UUID/path with unchanged Nora source bytes and no 
   const input = fixture(), before = structuredClone(input), result = captureFrozenRegisteredDealers(input);
   assert.equal(result.registeredDealers.length, 1);
   const linnea = result.registeredDealers[0];
-  assert.deepEqual(linnea.personaProfile, dealerPersonaProfileView(input.project.dealers.find(row => row.id === 'linnea')).profile);
-  assert.equal(linnea.personaRevision, dealerPersonaRevision(linnea.label, linnea.personaProfile));
+  assert.deepEqual(Object.keys(linnea).sort(), ['id', 'idle', 'label']);
   assert.equal(linnea.id, 'linnea'); assert.equal(linnea.label, 'Linnea');
   assert.equal(linnea.idle.id, JOHANNA_ID); assert.equal(linnea.idle.sha256, sameSourceHash);
   assert.equal(input.mediaRows[1].sha256, linnea.idle.sha256); assert.notEqual(input.mediaRows[1].id, linnea.idle.id);
@@ -171,9 +168,7 @@ test('missing optional idle remains null; a new room requires its selected own i
   ]) {
     const input = fixture(); mutate(input); input.requiredIdleDealerIds = [];
     const result = captureFrozenRegisteredDealers(input);
-    const personaProfile = dealerPersonaProfileView(input.project.dealers.find(row => row.id === 'linnea')).profile;
-    assert.deepEqual(result.registeredDealers, [{ id: 'linnea', label: 'Linnea', idle: null, personaProfile,
-      personaRevision: dealerPersonaRevision('Linnea', personaProfile) }]); assert.deepEqual(result.mediaPreconditions, []);
+    assert.deepEqual(result.registeredDealers, [{ id: 'linnea', label: 'Linnea', idle: null }]); assert.deepEqual(result.mediaPreconditions, []);
     assert.equal(resolve(result.registeredDealers), null);
     input.requiredIdleDealerIds = ['linnea']; assert.throws(() => captureFrozenRegisteredDealers(input), code('studio_dealer_idle_required'));
   }
