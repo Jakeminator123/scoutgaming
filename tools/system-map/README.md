@@ -80,6 +80,22 @@ Ett parserfel får ett litet reproducerande prov. Kör berörda beteendeprov nä
 produktkod ändras, samt kartans prov och strikta generering efter kartändringen.
 Stäng inte av kontrollen generellt för att få grönt.
 
+Explicita `import type` och `export type` behåller typen på grafkanten och kan
+lösas till tillåtna Git-spårade deklarationer. Den nya ersättningen av filändelse
+är begränsad till `.mjs` → `.d.mts`; övrig modulupplösning är oförändrad.
+En körbar import, sidoeffektsimport, `require` eller dynamisk import får aldrig
+lösas enbart till en deklarationsfil. Detta är avgränsad referensanalys, inte
+en fullständig TypeScript-kompilator eller kontroll av exporterade typnamn.
+
+Normaliserade mål under `.next` och `node_modules` ligger utanför inventeringen.
+Atlas läser inte deras innehåll eller kontrollerar om de finns; detta gäller
+även om någon har lagt till dem i Git. Referenserna finns kvar i `unknown[]`
+med `boundary: generated-output` respektive `installed-dependency` och
+`availability: unknown`. Samma fynd visas som **Ej analyserat** i
+`reviewSummary`/Granskning, utan påstående om lyckat bygge eller installation.
+En vanlig saknad lokal referens förblir **Behöver granskas**. Ett lägre antal
+olösta referenser efter bättre typupplösning är inget bevis för bättre runtime.
+
 Även det omvända är möjligt: en felaktig handskriven tolkning kan ha giltiga
 kodankare. Grön kartkontroll bevisar därför inte att tolkningen eller
 produktlogiken är korrekt; dynamiska körvägar kan också saknas i kartan.
