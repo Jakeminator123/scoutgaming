@@ -100,15 +100,12 @@ bara om ett namn; därefter leder **Lägg till klipp** vidare. Under listan
 ligger **Papperskorg** (se [Ta bort och återställa](#ta-bort-och-återställa)).
 
 **Avveckla** flyttar en dealer till papperskorgen och visar vilka spelbord, bolag och miljöer
-som påverkas. För spelbord som använder dealern väljer du uttryckligen en
-kompatibel ersättare; PAOW eller någon annan dealer väljs aldrig automatiskt.
-Dealers med samma namn kan ha olika identiteter och filmprofiler. Utan berörda
-spelbord behövs ingen ersättare. Gamla återställningskopplingar visas och
-släpps bara när du bekräftar det. Pågående spel måste först lämna den gamla
-konfigurationen. Klipp och andra lagrade original bevaras; avvecklingen
-raderar inga Blob-filer. Papperskorgen erbjuder sedan separat permanent
-radering med färsk beroendekontroll. Återställning efter avveckling ger en
-tom dealeridentitet; gamla spelbord, klippkopplingar och tal återaktiveras inte.
+som påverkas. En ersättare är valfri. Utan ersättare fortsätter spelborden
+utan dealerbild; en annan dealer väljs aldrig automatiskt. Pågående spel
+hindrar inte avvecklingen och deras kort, saldo och utfall ändras inte.
+Klipp och andra lagrade original bevaras tills du väljer separat permanent
+radering i papperskorgen. Återställning efter avveckling ger en tom
+dealeridentitet; gamla klippkopplingar och tal återaktiveras inte.
 
 ### Studio: underlag och versioner
 
@@ -487,24 +484,20 @@ Arkiverade miljöer visas utan editorlänk.
 spelbord och bolag. Välj **Ersätt materialet med** för att byta aktiva val och
 behålla spelborden. Servern kontrollerar valet på nytt före bekräftelse och
 publicerar ändringarna när du väljer **Ersätt**. Originalet finns kvar i
-biblioteket för pågående spel. Arkivera det separat när det inte längre används.
+biblioteket tills du arkiverar det separat, även om ett pågående spel har använt det.
 Bordsgrafiken måste
 passa samma spel och redan vara tillåten i varje berörd miljö, med egen
 kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-Utan ersättare stängs, avpubliceras och arkiveras berörda spelbord. Arkivering
-spärras medan ett aktivt spelfönster fortfarande refererar till originalet;
-kontrollen görs igen under lås innan ändringen sparas.
-Originalfilen och historiken behålls i båda fallen. Pågående blackjackspel
-behåller sin låsta konfiguration till nästa spelfönster. Ett pausat spelbord
-med låsta inställningar eller en äldre importerad materialkonfiguration kan
-stoppa bytet; då återställs hela transaktionen. Ingen deländring sparas.
-Publicerad roulette stöds ännu inte av ersättningsflödet och stoppar bytet.
-Återställning gör filen valbar igen,
-men återställer inte miljöval eller öppnar spelbord. Permanent radering är
-ett eget steg.
+Arkivering behåller spelborden öppna. De visar en redan tillåten reserv för
+bord eller bakgrund, eller lämnar lagret tomt. En bakgrundsupplevelse stängs
+av om någon av dess bundna filer saknas. Pågående spel hindrar inte
+arkiveringen; originalfilen och historiken behålls i papperskorgen.
+Ett uttryckligt byte till en viss ersättare kontrollerar fortfarande dess
+speltyp och kalibrering. Återställning gör filen valbar igen utan att
+återställa miljöval eller aktivera ljud. **Radera permanent** är ett eget steg.
 
 #### Bord och bakgrund med AI
 
@@ -697,13 +690,13 @@ ingenting; nekar servern visas orsaken.
 
 - **Klipp** (Dealers › Inställningar): **Radera** flyttar klippet till
   **Arkiv**; **Radera valda** och **Radera alla** gör samma sak i grupp. I
-  arkivet finns **Återställ** och **Radera permanent**. Permanent radering
-  kräver att klippet är arkiverat, att uppladdningstillåtelsen (15 minuter)
-  löpt ut och att inget använder det; annars **Behåll i arkivet**.
+  arkivet finns **Återställ** och **Radera permanent**. Borttaget material
+  slutar användas direkt. Om en uppladdning eller kontroll av filägarskap
+  ännu pågår visas väntande fysisk radering, som kan slutföras senare.
 - **Dealers**: **Arkivera** i dealerlistan flyttar dealern till
-  **Papperskorg** under Dealers, stänger av AI-tal och
-  avpublicerar berörda spelbord; källfiler bevaras. **Återställ** ger dealern
-  tillbaka som utkast utan att öppna spelbord. **Radera permanent** kräver
+  **Papperskorg** under Dealers och stänger av AI-tal. Spelborden finns kvar
+  och källfiler bevaras. **Återställ** ger dealern tillbaka som utkast utan
+  att återaktivera tal. **Radera permanent** kräver
   kryss i **Jag förstår att filerna raderas permanent**. Vid avbrott visas
   **Slutför radering**.
 - **Bolag**: **Flytta bolag till papperskorgen** under bolagets
