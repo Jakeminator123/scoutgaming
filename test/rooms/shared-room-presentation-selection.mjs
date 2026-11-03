@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {selectSharedRoomPresentation} from '../../services/game/shared-room-presentation-selection.mjs';
+import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {defaultPresentationLane,addVariant} from '../../packages/presentation/contracts/studio-model.mjs';
+import {frozenPlaybackProject} from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
+import {selectPresentation} from '../../services/game/presentation-selection.mjs';
+import {dealerPersonaReceipt} from '../../packages/director/engine.mjs';
+
+test('selection rejects legacy or wrong-scope persona receipts and never accepts a caller-supplied profile',async()=>{
+  const f=fixture(),project=addVariant(f.frozen.project,'linnea','idle.ready','Lugn nickning');
+  const line=project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='idle.ready'),variant=line.variants.at(-1);
+  variant.selection.model=true;
+  let captured,receipt='missing';
+  const options={settings:{remoteUrl:'https://director.invalid',remoteToken:'fixture-token',adviceTimeoutMs:250},videoRegistry:f.frozen.inventory,
+    personaScope:['operator-a','room-a',7,'config-a'],fetchImpl:async(_url,init)=>{
+      captured=JSON.parse(init.body);
+      return Response.json({advice:{requestId:captured.input.requestId,catalogRevision:captured.catalog.revision,variantId:variant.id},
+        provider:{status:'responded',...(receipt==='correct'?{personaReceipt:dealerPersonaReceipt(captured.input.context.persona)}:receipt==='missing'?{}:{personaReceipt:receipt})}});
+    }};
+  const body={requestId:'selection-persona',project,dealerId:'linnea',eventId:'idle.ready',sourceEvent:{type:'idle'},mode:'active',context:{persona:{tools:['wallet']}}};
+  for(const value of ['missing','0'.repeat(64)]){receipt=value;const result=await selectPresentation(body,options);assert.equal(result.provider,'persona_context_not_supported_baseline');assert.equal(result.variant.id,line.baselineVariantId);}
+  assert.deepEqual(captured.input.context.persona.profile,project.dealers[0].personaProfile);
+  receipt='correct';const result=await selectPresentation(body,options);assert.equal(result.variant.id,variant.id);
+  const previous=dealerPersonaReceipt(captured.input.context.persona);receipt=previous;options.personaScope=['operator-b','room-a',7,'config-b'];
+  assert.equal((await selectPresentation(body,options)).provider,'persona_context_not_supported_baseline');
+});
+
+function fixture(event={type:'idle'}){
+  const f=cloudPresentationFixture({lanes:[defaultPresentationLane('linnea')]}),presentation=f.presentation;
+  const context={operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'};
+  const project=frozenPlaybackProject(presentation.playback,{registeredDealers:presentation.registeredDealers,projectRevision:presentation.projectRevision});
+  const frozen={context,dealer:{id:'linnea'},project,inventory:f.inventory,idleInventory:f.inventory,projectRevision:project.revision,
+    configurationSource:'operator-package-v3',lane:{openclaw:{idle:'active'}}};
+  const capture={sourceEvent:event,published:[event],material:{revision:'fixture-material',dealerId:'linnea',language:'sv',leadMs:100,cardMs:200,media:f.inventory.videos.map(({id,sha256})=>({id,sha256}))},
+    configVersion:'config-a',operatorId:'operator-a',roomId:'room-a',packageRevision:7,talkId:'talk-a',version:1,language:'sv',presentationContext:context,publishedAt:Date.now()};
+  const body={dealerId:'linnea',version:1,presentationContext:context,sharedRoom:{roomId:'room-a',talkId:'talk-a',ver:1}};
+  const frozenDealerContext={resolve:async()=>structuredClone(frozen),publicVideo:()=>null};
+  return {frozen,capture,body,frozenDealerContext,request:null,playerId:'synthetic',signal:new AbortController().signal,log:()=>{}};
+}
+test('model selection receives only the locked company, room, package and config scope',async()=>{
+  const f=fixture(),calls=[];
+  await selectSharedRoomPresentation({...f,select:async(body,options)=>{calls.push({body,options});return {videoGenerationId:null};}});
+  assert.deepEqual(calls[0].options.personaScope,['operator-a','room-a',7,'config-a']);
+  assert.deepEqual(calls[0].body.project.dealers[0].personaProfile,f.frozen.project.dealers[0].personaProfile);
+  const changed=fixture();changed.capture.configVersion='config-b';changed.capture.operatorId='operator-b';
+  await selectSharedRoomPresentation({...changed,select:async(body,options)=>{calls.push({body,options});return {videoGenerationId:null};}});
+  assert.deepEqual(calls[1].options.personaScope,['operator-b','room-a',7,'config-b']);
+});
+test('idle cache scope changes with locked company/config even when room event and package are identical',async()=>{
+  const f=fixture({type:'turn',box:0,handIndex:0,legalActions:['hit','stand']}),calls=[];
+  const adviseIdle=async(body,options)=>{calls.push({body,options});return {videoId:null,wouldChooseId:null,provider:'responded'};};
+  const run=()=>selectSharedRoomPresentation({...f,adviseIdle,select:()=>assert.fail('turn only asks idle advice')});
+  await run();await run();assert.equal(calls[0].options.cacheScope,calls[1].options.cacheScope);
+  f.capture.configVersion='config-b';await run();assert.notEqual(calls[0].options.cacheScope,calls[2].options.cacheScope);
+  f.capture.operatorId='operator-b';await run();assert.notEqual(calls[2].options.cacheScope,calls[3].options.cacheScope);
+  assert.deepEqual(calls[3].body.project.dealers[0].personaProfile,f.frozen.project.dealers[0].personaProfile);
+});
+test('changed frozen persona after model work rejects the result before publication',async()=>{
+  const f=fixture();
+  await assert.rejects(selectSharedRoomPresentation({...f,select:async()=>{
+    f.frozen.project.dealers[0].personaProfile.persona='Changed during model request.';return {videoGenerationId:null};
+  }}),{code:'shared_room_presentation_unavailable'});
+});

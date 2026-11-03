@@ -40,6 +40,7 @@ test('media previews reject arbitrary providers, cross-origin and credential lin
 });
 
 const VoiceProfileStub=()=>null;
+const PersonaProfileStub=()=>null;
 // Compile each panel source once; every harness still evaluates it in a fresh context.
 let compiledPanels;
 function panelSources(transformSync,readFileSync){
@@ -55,7 +56,7 @@ async function panelHarness(respond){
   const output={code:compiled.panel},slots=[],effects=[];
   let cursor=0,queue=[],calls=[];const module={exports:{}};
   const fakeReact={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next}]},useRef(initial){const index=cursor++;return slots[index]??={current:initial}},useEffect(effect,deps){const index=cursor++,previous=effects[index];if(!previous||deps.some((value,i)=>!Object.is(value,previous.deps[i])))queue.push({index,effect,deps})}};
-  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);throw Error('Unexpected panel request: '+url)}});
+  runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?fakeReact:name.includes('dealer-voice-picker')?{DealerVoicePicker}:name.includes('dealer-voice-profile')?{DealerVoiceProfile:VoiceProfileStub}:name.includes('dealer-persona-profile')?{DealerPersonaProfile:PersonaProfileStub}:name.includes('dealer-voice-catalog.mjs')?voices:name.includes('studio-speech.mjs')?helpers:name.includes('dealer-speech-profile.mjs')?profile:name.includes('connected-studio.mjs')?connected:name.includes('speech-slot-bindings.mjs')?slotBindings:require(name),AbortController,fetch:async(url,init)=>{calls.push({url,init});if(respond)return respond(url,init);throw Error('Unexpected panel request: '+url)}});
   const props={project:{schemaVersion:1,revision:'r1',dealers:[{id:'astrid',label:'Astrid'}]},inventory:{videos:[]},dealerId:'astrid',blocked:false,projectDirty:true,onEdit:next=>{props.project=next},onDirtyChange:dirty=>{props.profileDirty=dirty}};
   const render=()=>{cursor=0;return module.exports.StudioSpeechPanel(props)},flush=()=>{const pending=queue;queue=[];for(const item of pending){effects[item.index]?.cleanup?.();effects[item.index]={deps:item.deps,cleanup:item.effect()}}};
   const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):node.type===DealerVoicePicker?nodes(DealerVoicePicker(node.props),predicate):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
@@ -545,6 +546,9 @@ test('Röst och tal shows the Röstprofil card only where the caller accepts a s
   const card=h.nodes(h.render(),node=>node.type===VoiceProfileStub)[0];
   assert.equal(card.props.dealer.id,'paow');assert.equal(card.props.projectDirty,false);
   card.props.onSaved({revision:'r9'});assert.deepEqual(saved,[{revision:'r9'}]);
+  const persona=h.nodes(h.render(),node=>node.type===PersonaProfileStub)[0];
+  assert.equal(persona.props.dealer.id,'paow');assert.equal(persona.props.projectDirty,false);
+  persona.props.onSaved({revision:'r10'});assert.deepEqual(saved,[{revision:'r9'},{revision:'r10'}]);
 });
 
 // T5: Paow chooses a motion reference; "Begär AI-tal" opens only against this environment's verified bank.

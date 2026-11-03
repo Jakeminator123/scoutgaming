@@ -163,10 +163,13 @@ test('gateway receives only eligible public opportunity; repeated request ids do
     return completion(JSON.stringify({ requestId: data.requestId, catalogRevision: data.catalogRevision, variantId: data.candidates.at(-1).variantId }));
   };
   const { base } = await running(t, { baseUrl: 'http://localhost:18789', gatewayKey: 'test-gateway' }, fake);
-  const input = { requestId: 'dedupe-123', event: { type: 'idle', shoe: ['A', 'K'] }, context: { private: 'hidden' }, mode: 'active' };
+  const input = { requestId: 'dedupe-123', event: { type: 'idle', shoe: ['A', 'K'] }, context: { private: 'fixture-private-context-not-for-model-1103' }, mode: 'active' };
   const [a, b] = await Promise.all([post(base, '/api/decide', input), post(base, '/api/decide', input)]);
   assert.equal(a.status, 200); assert.deepEqual(await a.json(), await b.json()); assert.equal(calls, 1);
-  assert.equal(JSON.stringify(captured).includes('hidden'), false);
+  assert.equal(JSON.stringify(captured).includes('fixture-private-context-not-for-model-1103'), false);
+  const opportunity = JSON.parse(captured.messages[1].content);
+  assert.equal(opportunity.context.private, undefined);
+  assert.equal(opportunity.event.shoe, undefined);
   assert.equal(captured.user, undefined);
   assert.equal(captured.tool_choice, 'none');
   assert.equal((await post(base, '/api/decide', { ...input, mode: 'shadow' })).status, 409);

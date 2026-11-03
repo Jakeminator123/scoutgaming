@@ -72,17 +72,37 @@ token och deploya om spelmotorn; övriga roller lämnas orörda.
 
 ## Dealerpersona
 
-Persona och svarsspråk kommer från
-[dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs):
-dealer-id → `displayName`, `language` (`sv`/`en`), kort `persona` och
-`replyStyle` (högst två meningar, 220 tecken). `packages/director/product-speech.mjs`
-lägger persona, språkregel och den gemensamma gränsen (inga spelråd,
-oddslöften eller uppmaningar att spela) efter adapterns spel-, integritets-
-och JSON-regler. Paow, Dragan och Jakob-2 svarar på svenska, Astrid på engelska, och en
-oregistrerad dealer får den generiska prompten. Svarsbiblioteket sparar
-dealerns registrerade språk (annars `en`). Ny dealer: lägg en post i registret
-och ett fall i `services/openclaw/lab/test/dealer-chat-persona.test.mjs`.
-Prompten byggs i Director, så ändringen når spelet först efter Director-deploy.
+Admin → dealerredigering → **Personlighet och beteende** sparar språk,
+ton/personlighet och preferens för godkända reaktionsklipp i
+`dealers[].personaProfile`. Sparningen använder samma projektrevision, CAS,
+behörighetskontroll och audit som andra projektändringar. Den publicerar inget.
+
+Vid vanlig paketpublicering kopieras den normaliserade profilen och en SHA-256
+över namn + innehåll till `registeredDealers`. Nya paket fryser även standardförslaget.
+Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
+inte ändra ett publicerat rums personlighet. Äldre paket utan fält och äldre
+solo-/provspelschatt behåller de statiska standarderna i
+[dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
+
+Personan är begränsad data i modellens användarmeddelande, aldrig systemtext.
+Den får bara påverka ton, språk och preferens inom redan godkända kandidater.
+Spelregler, serverkort, sko, pengar, verktygsförbud och JSON-gränser gäller alltid.
+Inga nya klipp eller filmade giv-/poseval skapas. Vanlig spelarchatt föredrar
+ett kort textsvar; silence, busy och driftfel förblir synliga terminala besked.
+Ingen automatisk betald retry tillkommer och AI väntar utanför speltransaktionen.
+
+Director kvitterar profilen med `personaReceipt` bundet till normaliserat
+innehåll och anropets scope. Gammal eller felaktig kvittens ger fel i chatten
+och standard/ingen reaktion i presentationen, aldrig en annan tyst persona.
+Spelmotorn kontrollerar bolag, rum, paket, konfiguration och profil igen före
+publicerat chattsvar. Befintliga låsta presentationskontroller gäller även råd.
+
+**Utrullning:** ETT verifierar först Director och runtime-rollernas bundle,
+sedan Game och Vercel med stöd för fälten. Spara/publicera nya profiler först
+när samtliga läsare stöder kontraktet. En gammal läsare kan avvisa paketet;
+publicering är därför ett separat steg. Vid återställning efter publicering
+krävs läsare som fortfarande förstår profilen. Detta kodprov är inte en live-
+publicering eller acceptans av betalda modellsvar, svarsfrekvens, tal eller video.
 
 `adaptive` gäller alla dealerprofiler: en första Luna-passering på låg
 resonemangsnivå kan begära en enda Sol 6.1-passering på hög nivå inom samma

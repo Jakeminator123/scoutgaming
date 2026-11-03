@@ -1,3 +1,5 @@
+import { dealerPersonaProfileView } from '../contracts/dealer-chat-persona.mjs';
+import { dealerPersonaRevision } from '../../director/engine.mjs';
 // Server-only boundary: StudioMediaRecord is validated by the existing storage
 // contract. Do not import this module into presentation-layers/studio-model.
 import { MAX_DEALERS, isDealerId, isActiveDealerId } from '../contracts/dealer-identity.mjs';
@@ -58,7 +60,11 @@ function rowMap(rows) {
  * The enclosing server-authored package supplies registration authority. */
 export function validateFrozenRegisteredDealers(entries, { dealerIds: selectedIds } = {}) {
   const ids = dealerIds(selectedIds), copied = cloneStudioJson(array(entries));
-  try { return freeze(validatePortableRegistry(copied, {dealerIds:ids})); }
+  try {
+    const checked=validatePortableRegistry(copied, {dealerIds:ids});
+    for (const row of checked) if (row.personaProfile && row.personaRevision!==dealerPersonaRevision(row.label,row.personaProfile)) fail();
+    return freeze(checked);
+  }
   catch { fail(); }
 }
 
@@ -115,7 +121,8 @@ export function captureFrozenRegisteredDealers({ project, selectedLaneIds, inven
       rouletteStart=validateFrozenRouletteStart({clip:capture(videos.find(row=>row.id===videoId)),...profile},id,validateStudioMedia);
     }
     // The saved landings are frozen with the row; validateFrozenRegisteredDealers checks them.
-    return { id, label: dealer.label, idle,...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),
+    const personaProfile=dealerPersonaProfileView(dealer).profile;
+    return { id, label: dealer.label, idle,personaProfile,personaRevision:dealerPersonaRevision(dealer.label,personaProfile),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),
       ...(Object.hasOwn(dealer,'filmedProfile')?{filmedProfile:cloneStudioJson(dealer.filmedProfile)}:{}) };
   });
   return freeze({ registeredDealers: validateFrozenRegisteredDealers(registeredDealers, { dealerIds: selectedDealers }), mediaPreconditions });

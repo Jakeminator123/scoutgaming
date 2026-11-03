@@ -7,6 +7,23 @@ import { addDealer, createEmptyProject, defaultPresentationLane, validateProject
 import { registeredIdleInventory, registeredIdlePolicy } from '../../../../packages/presentation/runtime/registered-idle-policy.mjs';
 import { cloudPresentationFixture } from '../fixtures/cloud-presentation.mjs';
 import { createIdleAdviceServer, idleAdviceResponse, IDLE_ADVICE_LIMITS } from '../../lib/idle-advice-server.mjs';
+import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {dealerPersonaReceipt} from '../../../../packages/director/engine.mjs';
+
+test('idle persona is frozen project data; incompatible Director falls back and scopes cannot share cached advice',async()=>{
+  const value=body();value.project.dealers.find(d=>d.id==='linnea').personaProfile={...dealerPersonaProfileView({id:'linnea'}).profile,presentationStyle:'Föredra lugna nickningar.'};
+  const f=fixture(),first=await f.advise(value,{cacheScope:'a'.repeat(64)});
+  const opportunity=JSON.parse(f.calls[0].payload.messages[1].content);
+  assert.equal(opportunity.context.persona.profile.presentationStyle,'Föredra lugna nickningar.');
+  assert.equal(first.contextReceipt.personaReceipt,dealerPersonaReceipt(opportunity.context.persona));assert.equal(first.videoId,variant);
+  await f.advise(value,{cacheScope:'a'.repeat(64)});assert.equal(f.calls.length,1);
+  await f.advise(value,{cacheScope:'b'.repeat(64)});assert.equal(f.calls.length,2);
+  const changed=structuredClone(value);changed.project.dealers.find(d=>d.id==='linnea').personaProfile.persona='En annan ton.';
+  await f.advise(changed,{cacheScope:'a'.repeat(64)});assert.equal(f.calls.length,3);
+  assert.deepEqual(JSON.parse(f.calls[2].payload.messages[1].content).candidates,opportunity.candidates);
+  const old=await fixture({configured:remote()}).advise(value,{cacheScope:'a'.repeat(64)});
+  assert.equal(old.provider,'persona_context_not_supported_baseline');assert.equal(old.videoId,null);
+});
 
 const EPOCH = Date.parse('2026-09-25T12:00:00.000Z');
 const iso = at => new Date(at).toISOString();

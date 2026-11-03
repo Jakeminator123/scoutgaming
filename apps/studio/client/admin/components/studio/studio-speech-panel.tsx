@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react'
 import {DealerVoicePicker} from '../../../../components/dealer-voice-picker'
+import {DealerPersonaProfile} from './dealer-persona-profile'
 import {DealerVoiceProfile} from './dealer-voice-profile'
 import {dealerVoiceDraft,dealerVoiceFromDraft,initialDealerVoiceDraft} from '../../../../../../packages/presentation/contracts/dealer-voice-catalog.mjs'
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs'
@@ -154,6 +155,7 @@ export function StudioSpeechPanel(props:StudioSpeechPanelProps){
         </article>
   return <section className="studio-detail-panel" aria-label={`Röst och talset för ${dealer.label}`}>
     <div><span className="text-xs uppercase tracking-wide text-muted-foreground">Tal · {dealer.label}</span><h2 className="mt-1 text-lg font-semibold">Röst &amp; tal</h2></div>
+    {onProjectSaved&&<DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={blocked} projectDirty={projectDirty||formDirty} onSaved={onProjectSaved}/>}
     {onProjectSaved&&<DealerVoiceProfile project={project} dealer={dealer} blocked={blocked} projectDirty={projectDirty||formDirty} onSaved={onProjectSaved}/>}
     <section className="mt-4 space-y-3" aria-label="Inspelat tal">
       <h3 className="font-semibold">Inspelat tal</h3>

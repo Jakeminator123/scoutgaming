@@ -50,3 +50,38 @@ export function dealerChatSystemText(dealerId) {
   if (!entry) return '';
   return '\n' + (entry.persona ? [entry.persona, entry.languageRule, boundary(entry)].join('\n') : entry.languageRule);
 }
+
+// Editable data, never system instructions or an extension of the clip catalog.
+export const DEALER_PERSONA_LIMITS = Object.freeze({ persona: 1600, presentationStyle: 600 });
+const exact = (value, keys) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const invalid = () => { throw Object.assign(new Error('studio_dealer_persona_invalid'), { code: 'studio_dealer_persona_invalid' }); };
+function profileText(value, max, required = false) {
+  if (typeof value !== 'string' || value.length > max || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(value)) invalid();
+  const text = value.replace(/\r\n/g, '\n').trim().normalize('NFC');
+  if ((required && !text) || text.length > max) invalid();
+  return text;
+}
+export function normalizeDealerPersonaProfile(value) {
+  if (!exact(value, ['version', 'language', 'persona', 'replyStyle', 'presentationStyle']) || value.version !== 1
+    || !DEALER_CHAT_LANGUAGES.includes(value.language) || !exact(value.replyStyle, ['maxSentences', 'maxCharacters'])
+    || !Number.isInteger(value.replyStyle.maxSentences) || value.replyStyle.maxSentences < 1 || value.replyStyle.maxSentences > 2
+    || !Number.isInteger(value.replyStyle.maxCharacters) || value.replyStyle.maxCharacters < 40 || value.replyStyle.maxCharacters > 220) invalid();
+  // Fixed field order makes the server's SHA-256 independent of JSON key order.
+  return { version: 1, language: value.language, persona: profileText(value.persona, DEALER_PERSONA_LIMITS.persona, true),
+    replyStyle: { maxSentences: value.replyStyle.maxSentences, maxCharacters: value.replyStyle.maxCharacters },
+    presentationStyle: profileText(value.presentationStyle, DEALER_PERSONA_LIMITS.presentationStyle) };
+}
+export function dealerPersonaProfileView(dealer) {
+  const saved = Object.hasOwn(dealer, 'personaProfile');
+  const standard = dealerChatPersona(dealer.id);
+  const profile = saved ? normalizeDealerPersonaProfile(dealer.personaProfile) : normalizeDealerPersonaProfile({
+    version: 1, language: standard?.language ?? DEFAULT_DEALER_CHAT_LANGUAGE,
+    persona: standard?.persona ?? 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.',
+    replyStyle: { ...REPLY_STYLE }, presentationStyle: '',
+  });
+  return { source: saved ? 'saved' : 'default', profile };
+}
+export function canonicalDealerPersona(displayName, profile) {
+  return JSON.stringify({ displayName: profileText(displayName, 120, true), profile: normalizeDealerPersonaProfile(profile) });
+}
