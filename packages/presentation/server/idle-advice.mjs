@@ -59,7 +59,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   }
   // Only the engine's own receipt-backed caller may name a game event; an HTTP
   // body can never claim one (committedEvent is not part of any request).
-  function validateBody(body, now, committedEvent) {
+  function validateBody(body, now, committedEvent, committedChat) {
     if (committedEvent === true) {
       if (!record(body?.sourceRef) || body.sourceRef.kind !== 'game-event') fail('idle_advice_invalid_source');
       return validateGameEvent(body, now);
@@ -68,7 +68,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       || !id(body.requestId) || !isDealerId(body.dealerId)
       || !['active', 'shadow'].includes(body.mode)) fail('idle_advice_invalid_request');
     const source = body.sourceRef;
-    if (!exact(source, ['kind', 'channel', 'revision', 'messageId', 'at']) || source.kind !== 'renderer-idle'
+    if (!exact(source, ['kind', 'channel', 'revision', 'messageId', 'at']) || source.kind !== (committedChat ? 'room-chat' : 'renderer-idle')
       || !id(source.channel, 200) || !id(source.messageId, 200)
       || !Number.isSafeInteger(source.revision) || source.revision < 0 || !timestamp(source.at)) fail('idle_advice_invalid_source');
     const at = Date.parse(source.at);
@@ -99,7 +99,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
 
   // reaction: a game event's name; its candidates sit on that event's own source
   // type, so the Director sees the committed public instruction, not 'idle'.
-  function idleCatalog(project, dealerId, registry, reaction = null, sourceType = 'idle') {
+  function idleCatalog(project, dealerId, registry, reaction = null, sourceType = 'idle', roomChat = false) {
     const policy = registeredIdlePolicy(project, dealerId);
     const family = registry?.families?.find(item => item.id === policy?.familyId && item.dealerId === dealerId
       && item.eventId === 'idle.ready' && item.situation === 'ready' && item.playbackType === 'idle-pool');
@@ -122,8 +122,12 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         // Reuse the deployed catalog's bounded label field. Descriptions remain
         // untrusted candidate data; no Gateway prompt/config restart is needed.
         const description = item.description?.trim();
+        // New room-chat advice needs explicit meaning/use guidance from this frozen
+        // policy. A filename, dealer version or priority cannot supply that meaning.
+        if (roomChat && (!description || [video.id, video.label, video.fileName, video.fileName.replace(/\.(mp4|webm)$/i, '')]
+          .some(name => typeof name === 'string' && name.trim().toLowerCase() === description.toLowerCase()))) return [];
         const sourceLabel = typeof video.label === 'string' && /^[^\u0000-\u001f\u007f]{1,116}$/.test(video.label) ? video.label : video.fileName;
-        const label = description ? `${sourceLabel.slice(0, 117 - description.length)} · ${description}` : sourceLabel;
+        const label = roomChat ? description : description ? `${sourceLabel.slice(0, 117 - description.length)} · ${description}` : sourceLabel;
         return [{ ...video, adviceLabel: label }];
       });
     if (!videos.length) return { reason: 'only_standard_no_model' };
@@ -135,7 +139,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
     const assetId = 'renderer-idle.noop';
     const baselineId = `${dealerId}.idle.ready.standard`;
     const reacting = reaction !== null;
-    const variants = [{ id: baselineId, label: primary.fileName, priority: 0, when: { all: [] }, assetId },
+    const variants = [{ id: baselineId, label: roomChat ? 'Ingen reaktion; fortsätt ordinarie vila' : primary.fileName, priority: 0, when: { all: [] }, assetId },
       // The existing Director prefers an applicable contextual candidate with
       // higher priority. This is advice, not a rule match: baseline/abstention
       // remain valid and finalizeDecision never forces an alternative.
@@ -146,13 +150,13 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         description: `One optional silent idle reaction after a committed public ${sourceType} (${reaction}). Baseline means no action.`,
         sourceType, sourceRef: 'committed-public-game-event', sourceStatus: 'proposed',
         match: { type: sourceType }, baselineVariantId: baselineId, variants }
-      : { id: `renderer-idle.${dealerId}`, label: 'Local renderer idle',
-        description: 'Local renderer-idle opportunity, not a published native game instruction. Baseline means no action.',
+      : { id: `${roomChat ? 'room-chat' : 'renderer-idle'}.${dealerId}`, label: roomChat ? 'Silent reaction to an admitted room chat' : 'Local renderer idle',
+        description: roomChat ? 'Optional silent reaction to the latest admitted player message and validated dealer reply. Labels describe meaning and suitable situations. Baseline means no action.' : 'Local renderer-idle opportunity, not a published native game instruction. Baseline means no action.',
         sourceType: 'idle', sourceRef: 'local-renderer-idle-not-native-game-event', sourceStatus: 'proposed',
         match: template.match, exampleEvent: { type: 'idle' }, baselineVariantId: baselineId, variants };
     const catalog = { schemaVersion: 1, revision: 'renderer-idle.pending',
       sourceNote: reacting ? 'Idle reaction only. Not a card, payout, playback receipt, player memory or permission to speak.'
-        : 'Renderer-idle only. Not a native game event, playback receipt, player memory or permission to speak.',
+        : roomChat ? 'Room chat reaction only, from the exact frozen dealer policy. No filenames or version names imply meaning, approval or permission to speak.' : 'Renderer-idle only. Not a native game event, playback receipt, player memory or permission to speak.',
       triggerSources: [],
       events: [...SOURCE_TYPES.filter(type => type !== sourceType).map(type => {
         const variantId = `renderer-idle-compat.${type}.standard`;
@@ -177,10 +181,10 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   // distributed exactly-once guarantee; the client also consumes each native ID.
   const jobs = new Map();
   let active = 0;
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false } = {}) {
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false, committedChat = false } = {}) {
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
     if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
-    const checked = validateBody(body, now(), committedEvent);
+    const checked = validateBody(body, now(), committedEvent, committedChat);
     const { body: inputBody, input, expiresAt } = checked;
     const persona=createDealerPersonaContext(inputBody.project.dealers.find(row=>row.id===inputBody.dealerId),
       [cacheScope??null,inputBody.project.revision,inputBody.dealerId,inputBody.sourceRef.channel,inputBody.sourceRef.revision]);
@@ -212,7 +216,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       if (signal?.aborted) return result('idle_advice_cancelled_baseline');
       let selection;
       try { selection = idleCatalog(inputBody.project, inputBody.dealerId, requestRegistry ?? videoRegistry ?? await registryLoader(),
-        checked.reaction, input.event.type); }
+        checked.reaction, input.event.type, committedChat); }
       catch { return result('idle_catalog_unavailable_baseline'); }
       if (signal?.aborted) return result('idle_advice_cancelled_baseline');
       if (selection.reason) return result(selection.reason);

@@ -54,6 +54,46 @@ test('a stale request rolls back and cannot charge twice', async () => {
   assert.equal(JSON.parse(store.state.tables.p1).version, 1);
 });
 
+test('fractional new stakes roll back without changing balance, ledger, shoe or presentation', async () => {
+  for (const field of ['main', 'pp', 'tp']) for (const value of [5.01, 5.10, 5.5]) {
+    const { pool, store } = fixture();
+    const before = structuredClone(store.state), published = [];
+    const command = createPostgresNativeTableCommand({ pool, publish: event => published.push(event) });
+    await assert.rejects(command({ id: 'p1', op: 'start', version: 0, requestId: 'fractional-stake',
+      bets: [{ ...bets[0], [field]: value }, ...bets.slice(1)] }), /Invalid stake/);
+    assert.deepEqual(store.state, before);
+    assert.deepEqual(published, []);
+    assert.ok(store.queries.includes('ROLLBACK'));
+  }
+});
+
+test('whole-chip natural and insurance keep half-chip accounting and idempotent settlement', async () => {
+  for (const insurance of [false, true]) {
+    const state = newGame(); nativeCommand(state, { op: 'state' }, 1000);
+    const ranks = insurance ? ['8', 'A', '8', 'K'] : ['A', '9', 'K', '8'];
+    state.shoe.cards.splice(-4, 4, ...ranks.map((r, i) => ({ r, s: ['♠', '♦', '♥', '♣'][i] })).reverse());
+    const f = fakeNativeTablePool({ state: {
+      players: { p1: { id: 'p1', name: 'Fixture', currency: 'USD', balance: '1000.00' } },
+      tables: { p1: JSON.stringify(state) },
+    } });
+    const command = createPostgresNativeTableCommand({ pool: f.pool });
+    let out = await command({ id: 'p1', op: 'start', version: 0, requestId: 'whole-start', bets });
+    if (insurance) {
+      out = await command({ id: 'p1', op: 'insurance', version: out.version, requestId: 'whole-insurance', take: true });
+      assert.equal(out.balance, 992.5);
+    }
+    const collect = { id: 'p1', op: 'collect', version: out.version, requestId: 'whole-collect' };
+    const settled = await command(collect);
+    const deltas = f.store.state.transactions.map(row => row[2]);
+    assert.deepEqual(deltas, insurance ? [-5, -2.5, 7.5] : [-5, 12.5]);
+    assert.equal(settled.balance, insurance ? 1000 : 1007.5);
+    assert.equal(1000 + deltas.reduce((sum, delta) => sum + delta, 0), settled.balance);
+    const committed = structuredClone(f.store.state);
+    assert.deepEqual(await command(collect), settled);
+    assert.deepEqual(f.store.state, committed);
+  }
+});
+
 test('native reserve boundary survives SQL rollback, retry and idempotent receipt replay', async () => {
   for (const remaining of [218,219]) {
     const state = newGame(); nativeCommand(state, { op: 'state' }, 1000);

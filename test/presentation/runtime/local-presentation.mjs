@@ -1626,6 +1626,25 @@ test('published own idle policy uses the same automatic scheduler, returns to ba
   f.controller.state({action:true});assert.equal(f.jobs[2].options.signal.aborted,true);
 });
 
+test('server chat reaction uses the frozen hash and existing idle boundary, never immediate playback',async t=>{
+  const base='00000000-0000-4000-8000-000000000083',alt='00000000-0000-4000-8000-000000000084',familyId='linnea/idle.ready/ready';
+  const idlePolicy={schemaVersion:1,familyId,base:[{videoId:base,weight:100,durationMs:1000}],
+    variants:[{videoId:alt,durationMs:1000,use:'openclaw',description:'Nickar vid en vänlig hälsning.',automatic:null}]};
+  const videos=[base,alt].map((id,i)=>({id,dealer:'linnea',familyId,role:i?'variant':'standard',available:true,fileName:id+'.mp4',sha256:(i?'d':'c').repeat(64),src:'/frozen/'+id}));
+  const customInventory={videos,families:[{id:familyId,dealerId:'linnea',playbackType:'idle-pool',standardIds:[base],variantIds:[alt]}]};
+  const f=await controllerFixture(t,{dealerId:'linnea',ownIdle:videos[0],idlePolicy,customInventory,openclaw:{idle:'active'},
+    entry:{operator:'north',roomId:'room-a',packageRevision:7}});
+  f.controller.start();await new Promise(resolve=>setImmediate(resolve));
+  const value={requestId:'q-'+'a'.repeat(24),videoId:alt,sha256:videos[1].sha256,expiresAt:Date.now()+20000};
+  assert.equal(f.controller.offerChatReaction({...value,sha256:'e'.repeat(64)}),false,'changed bytes do not inherit permission');
+  assert.equal(f.controller.offerChatReaction(value),true);assert.equal(f.jobs.length,1,'the base finishes first');
+  f.jobs[0].options.onReceipt({state:'start'});f.jobs[0].options.onReceipt({state:'presented'});
+  f.jobs[0].resolve();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.jobs[1].take.media.src,videos[1].src);
+  f.controller.state({action:true});assert.equal(f.jobs[1].options.signal.aborted,true);
+  assert.equal(f.controller.offerChatReaction({...value,requestId:'q-'+'b'.repeat(24)}),false,'a game action blocks advice');
+});
+
 test('own OpenClaw idle advice forwards the exact package context and plays only an offered frozen variant',async t=>{
   const base='00000000-0000-4000-8000-000000000083',alt='00000000-0000-4000-8000-000000000084',familyId='linnea/idle.ready/ready';
   const idlePolicy={schemaVersion:1,familyId,base:[{videoId:base,weight:100,durationMs:1000}],

@@ -52,6 +52,7 @@ test('configured host/origin and strict owned paths reject before authentication
   }
   const headers=incoming().headers;
   const malformed=[
+    {url:'/shared-room/room-a?chat-reactions=0'}, {url:'/shared-room/room-a?chat-reactions=1&chat-reactions=1'},
     {url:'/shared-room'}, {url:'/shared-room/'}, {url:'/shared-room/room-a?actorId=other'}, {url:'/shared-room/room-a#x'},
     {url:'/shared-room/%72oom-a'}, {url:'/shared-room/a/../room-a'}, {url:'/shared-room/room-a/'}, {method:'POST'},
     {headers:{...headers,host:'wrong.invalid','x-forwarded-host':'engine.invalid'}},
@@ -63,6 +64,13 @@ test('configured host/origin and strict owned paths reject before authentication
   for(const change of malformed){const request=incoming(change),socket=new Raw();assert.equal(await h.adapter.handleUpgrade(request,socket,Buffer.alloc(0)),true);assert.match(socket.writes[0],/^HTTP\/1.1 403/);clean(request,socket);}
   const socket=new Raw();await h.adapter.handleUpgrade(incoming(),socket,Buffer.alloc(1039));assert.match(socket.writes[0],/^HTTP\/1.1 403/);
   assert.equal(h.calls.prepare.length,0);assert.equal(h.calls.upgrade.length,0);
+});
+
+test('exact reaction-frame opt-in is admitted without changing authentication', async t => {
+  const h=setup(t),socket=new Raw();
+  await h.adapter.handleUpgrade(incoming({url:'/shared-room/room-a?chat-reactions=1'}),socket,Buffer.alloc(0));
+  assert.equal(h.calls.prepare.length,1);assert.equal(h.calls.attached.length,1);
+  assert.equal(new URL(h.calls.prepare[0].url).search,'?chat-reactions=1');
 });
 
 test('ws owns the protocol; authorization finishes before 101 and bounded head survives without trusting forwarded headers',async t=>{

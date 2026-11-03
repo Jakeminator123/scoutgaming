@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "2026-11-03.1",
+  "version": "2026-11-03.2",
   "openclawVersion": "2026.9.5",
   "roles": {
     "croupier-director": ["roles/croupier-director.md"],

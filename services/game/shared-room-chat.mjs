@@ -5,6 +5,7 @@ import { openClawChat } from './openclaw-chat.mjs';
 import { completeChatWithSpeech } from './generated-speech-chat.mjs';
 import { chatFailureCode } from '../../packages/presentation/contracts/chat-response.mjs';
 import { unsafeChatText } from './shared-room-channel.mjs';
+import { CHAT_REACTION_ACCEPT, currentChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 
 // Shared-room chat: POST /api/shared-room/<roomId>/chat -> OpenClaw text (PR 1) and, for the asker
 // only, a speech ticket in result.decision.speechStream (PR 2); speech failure keeps the text.
@@ -116,11 +117,11 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
-    || (speech !== null && typeof speech !== 'function')) {
+    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), turns = new Map(), open = new Set();
@@ -137,7 +138,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    let limit, owner, ports, delivered = false;
+    let limit, owner, ports, delivered = false, reactionPromise;
     try {
       if (req.method !== 'POST') fail('shared_room_method_not_allowed');
       const h = req.headers;
@@ -146,6 +147,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(h['content-type'] ?? '')
         || ![undefined, 'identity'].includes(h['content-encoding'])) fail('shared_room_json_required');
       const input = parse(await readBody(req, res, maxBodyBytes));
+      input.acceptsReactions = req.headers.accept === CHAT_REACTION_ACCEPT;
       // The access port reads only the session cookie, as for the room socket.
       const request = Object.freeze({ headers: new Headers(typeof h.cookie === 'string' ? { cookie: h.cookie } : {}), signal });
       // Review fix: authorization, membership, round, keys and the rate limit come first and take no
@@ -212,6 +214,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             const next = [...history, { role: 'user', text: input.message }, { role: 'assistant', text }];
             while (next.length > 30 || next.reduce((sum, turn) => sum + turn.text.length, 0) > historyChars) next.shift();
             remember(turns, key, next);
+            // One server-owned observation, never one model call per listener.
+            if (input.acceptsReactions && react && !reactionPromise) reactionPromise = Promise.resolve().then(() => react({
+              request, context, questionLineId, message: input.message, reply: text, signal,
+            })).catch(() => null);
           } });
       } catch (error) {
         // Text already reached the room: speech failure (busy, no bank, endpoint) never fails the answer.
@@ -223,8 +229,18 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (signal.aborted) fail('shared_room_chat_cancelled');
       const text = decision?.kind === 'generatedText' && typeof decision.exactText === 'string' ? decision.exactText : null;
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
+      let reaction = reactionPromise ? await reactionPromise : null;
+      if (reaction) {
+        try {
+          const fresh = await readStatus('reaction');
+          if (fresh.binding.packageRevision !== context.binding.packageRevision
+            || !currentChatReaction(reaction, fresh.snapshot, context.presentationContext, now())) reaction = null;
+        } catch { reaction = null; }
+      }
+      if (signal.aborted) fail('shared_room_chat_cancelled');
       stream.frame({ type: 'result', decision: { kind: text ? 'generatedText' : 'silence', requestId: input.requestId,
         dealerId: context.dealerId, questionLineId, ...(text ? { exactText: text, lineId } : {}),
+        ...(reaction ? { reaction } : {}),
         ...(speechStream ? { visualMode: decision.visualMode, speechStream } : {}) },
         ...(text && input.acceptsSpeechStream && !speechStream ? { speech: 'text-only', reason: selected.reason ?? 'moving_speech_unavailable' } : {}) });
       delivered = true;
@@ -244,6 +260,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
         } catch {}
       }
+      if (reaction) try { service.emitReaction?.(roomId, reaction); } catch {}
     } catch (error) {
       if (owner && !delivered) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
@@ -251,6 +268,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }
       res.writeHead(status, headers); res.end(JSON.stringify({ error: code }));
     } finally {
+      if (!delivered) controller.abort(); // Cancels optional work if text/speech failed first.
       if (limit) limit.open = false;
       open.delete(controller);
       stream.close(); res.removeListener('close', disconnected);

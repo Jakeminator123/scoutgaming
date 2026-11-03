@@ -67,7 +67,7 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
   registryOptions = { env, repositoryRoot: root },
   select = selectPresentation, directorFetchFactory = null, frozenDealerContext = null, registryLoader = () => loadVideoRegistry(registryOptions), videoResponse,
   recordedSpeechPreview = false, beforeActionPresentation = () => {}, withSharedCommittedReceipt = null, withActiveRoomPresentation = null, qaPublicOrigin = null,
-  savedDealerConfiguration = false } = {}) {
+  savedDealerConfiguration = false, adviseIdle: sharedIdleAdvice = null } = {}) {
   // Only the verified server QA capability supplies this constructor port.
   if (qaPublicOrigin !== null && (typeof qaPublicOrigin !== 'string'
     || !/^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})$/.test(qaPublicOrigin)
@@ -80,7 +80,7 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
   const configurationSource = store.configurationSource || 'lab/project.json';
   const settings = { remoteUrl: env.CROUPIER_PRESENTATION_DIRECTOR_URL || '', remoteToken: env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN || '', adviceTimeoutMs: 2200 };
   let adviceService;
-  const adviseIdle=async(adviceBody,options)=>{adviceService??=createIdleAdviceServer({settings,registryLoader});return (await adviceService)(adviceBody,options);};
+  const adviseIdle=sharedIdleAdvice??(async(adviceBody,options)=>{adviceService??=createIdleAdviceServer({settings,registryLoader});return (await adviceService)(adviceBody,options);});
   async function idleAdvice({req,playerId,body,signal,context=frozenDealerContext}) {
     let frozen=null;
     if(body.presentationContext!==undefined) {

@@ -64,6 +64,28 @@ test('construction is idle; explicit start uses only the exact same-origin room 
   assert.equal(h.sockets[0].closed.length, 1);
 });
 
+test('reaction support opts in explicitly and validated frames do not alter the room snapshot',async t=>{
+  const seen=[],h=setup(t,{onReaction:value=>seen.push(value)});h.client.start();
+  assert.deepEqual(h.sockets[0].args,['wss://game.invalid/shared-room/room-a?chat-reactions=1']);
+  h.sockets[0].message(frame());await until(()=>h.calls.length===2);
+  const reaction={requestId:'q-'+'a'.repeat(24),videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+    presentationContext:{operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'},configVersion:'config-a',windowId:'window-a',roundRevision:'window:window-a',expiresAt:Date.now()+20000};
+  h.sockets[0].message({type:'shared-room-reaction',roomId:'room-a',reaction});await turn();
+  assert.deepEqual(seen,[reaction]);assert.equal(h.calls.length,2);assert.equal(h.errors.length,0);
+});
+
+test('an older proxy can reject reaction negotiation without breaking the authenticated table; explicit refusals never downgrade',async t=>{
+  const base='wss://game.invalid/shared-room/room-a';
+  const h=setup(t,{onReaction(){},initialReadyState:0});h.client.start();h.sockets[0].ended(1006);
+  await until(()=>h.sockets.length===2);assert.deepEqual(h.sockets[1].args,[base]);
+  h.sockets[1].opened();h.sockets[1].message(frame());await until(()=>h.calls.length===2);assert.equal(h.errors.length,0);
+  const opened=setup(t,{onReaction(){},initialReadyState:0});opened.client.start();opened.sockets[0].opened();opened.sockets[0].ended(1006);
+  await until(()=>opened.sockets.length===2);assert.deepEqual(opened.sockets[1].args,[base+'?chat-reactions=1']);
+  const denied=setup(t,{onReaction(){},initialReadyState:0});denied.client.start();denied.sockets[0].ended(1008);
+  await until(()=>denied.sockets.length===2);assert.deepEqual(denied.sockets[1].args,[base+'?chat-reactions=1']);
+  denied.sockets[1].ended(1008);await until(()=>denied.errors.length===1);assert.equal(denied.errors[0].code,'shared_room_unauthorized');
+});
+
 test('invalid or foreign origin, encoded/credential room paths and unbounded options fail before connection', t => {
   const valid = { roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {} };
   for (const roomId of ['', '.', '..', 'room/a', '%72oom-a', 'room?a=b', 'room#token', 'a'.repeat(129)]) {
