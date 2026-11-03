@@ -8,6 +8,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | --- | --- | --- |
 | Vad händer nu? | [NEXT-AGENT](NEXT-AGENT.md) | Vid överlämning |
 | Organisationsarbete och verifiering | [KORPLAN-v2](plans/organisation/KORPLAN-v2.md) | Vid ny tilldelning, beslut eller verifiering |
+| Föreslagna och uppskjutna uppdrag | [Framtida planer](plans/framtida/README.md) | När ett uppdrag väljs, omprövas eller avslutas |
 
 ## Produkt och kontrakt
 
