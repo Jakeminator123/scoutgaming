@@ -109,7 +109,10 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     entry.attached = true; b.listeners.add(listener);
     if (!['open', 'done'].includes(b.state)) listener.stop();
     recipient.signal?.addEventListener('abort', fromSocket, { once: true });
-    ws.on('close', fromSocket); ws.on('error', fromSocket);
+    // The player closes its transport immediately after a valid played ACK.
+    // Finish its pending authorization/commit even if that transport is gone;
+    // room revocation, protocol errors and broadcast expiry still abort it.
+    ws.on('close', () => { if (!played) fromSocket(); }); ws.on('error', fromSocket);
     ws.on('message', (data, binary) => {
       try {
         if (binary) fail('moving_speech_invalid_credit');
@@ -162,8 +165,10 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
         signal.throwIfAborted();
         await b.confirmPlayed();
       }
-      ws.close(1000, 'Complete');
-      const drain = setTimeout(() => ws.terminate(), 2000); drain.unref?.(); ws.once('close', () => clearTimeout(drain));
+      if (ws.readyState === 1) {
+        ws.close(1000, 'Complete');
+        const drain = setTimeout(() => ws.terminate(), 2000); drain.unref?.(); ws.once('close', () => clearTimeout(drain));
+      }
     } catch {
       if (ws.readyState === 1) await send(JSON.stringify({ t: 'error', code: 'moving_speech_unavailable' }), false).catch(() => {});
       ws.terminate();

@@ -210,6 +210,30 @@ test('played acknowledgement rechecks its listener before invoking the condition
   const client=f.connect(f.broadcast.issue(recipient).ticket,'alice');await completeFor(f,[client]);current=false;
   client.socket.send(JSON.stringify({t:'played',id:planId}));assert.notEqual(await client.close,1000);assert.equal(calls,0);
 });
+for (const outcome of ['authorized','revoked','room-left']) test(`played then immediate client close retains fresh authorization: ${outcome}`, async t => {
+  let calls=0,checks=0,release;const held=new Promise(resolve=>{release=resolve;});t.after(()=>release());
+  const f=await setup(t,{playbackMs:1000,onPlayed:async()=>calls++});
+  const recipient={...f.recipient('alice'),check:async()=>{
+    if(++checks===1)return;
+    await held;if(outcome==='revoked')throw Error('access revoked');
+  }};
+  const client=f.connect(f.broadcast.issue(recipient).ticket,'alice');await completeFor(f,[client]);
+  // The real player sends played, resolves playback and closes in finally.
+  // Database authorization can still be awaiting its response then.
+  client.socket.send(JSON.stringify({t:'played',id:planId}));client.socket.close();
+  await until(()=>checks===2);await client.close;assert.equal(calls,0);
+  if(outcome==='room-left')f.room.alice.abort();
+  release();await until(()=>f.broadcast.listeners.size===0);
+  assert.equal(calls,outcome==='authorized'?1:0);
+});
+
+for (const ack of ['missing','invalid']) test(`closing without a valid played acknowledgement creates no fact: ${ack}`, async t => {
+  let calls=0;const f=await setup(t,{playbackMs:1000,onPlayed:async()=>calls++});
+  const client=f.connect(f.broadcast.issue(f.recipient('alice')).ticket,'alice');await completeFor(f,[client]);
+  if(ack==='invalid')client.socket.send(JSON.stringify({t:'played',id:'another-plan'}));
+  client.socket.close();await client.close;await until(()=>f.broadcast.listeners.size===0);assert.equal(calls,0);
+});
+
 test('a failed condition transaction may retry through another valid listener',async t=>{
   let calls=0;const f=await setup(t,{playbackMs:1000,onPlayed:async()=>{if(++calls===1)throw Error('rollback');}});
   const [a,b]=['alice','bob'].map(name=>f.connect(f.broadcast.issue(f.recipient(name)).ticket,name));
