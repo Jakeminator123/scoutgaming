@@ -77,6 +77,8 @@ export function divergenceAdvice(plan, branch) {
   return ` (open a pull request from ${branch} with base ${plan.branch}, merged with node tools/merge-pr.mjs <nr> --head <sha> --base ${plan.branch}; never merge origin/${plan.branch} into ${branch})`;
 }
 
+const patternsOf = policy => featurePatterns(policy).join(', ');
+
 function gitRunner(cwd) {
   return (...args) => {
     const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -98,8 +100,10 @@ export function deliver({ args = [], policy, git, log = console.log }) {
   }
   const local = git('rev-parse', 'HEAD');
   const remote = git('ls-remote', '--heads', urls[0], plan.ref).split(/\s+/)[0] || '';
-  if (remote && plan.environment && promotionChain(policy).enabled) {
-    throw new Error(`Promotion chain is on: ${plan.branch} is updated only through pull requests (gh pr create --repo ${policy.repository} --base ${plan.branch} --head ${branch}), never by direct push.`);
+  const chain = promotionChain(policy);
+  if (remote && plan.environment && chain.enabled && chain.order.includes(plan.branch)) {
+    const head = branch === plan.branch ? `<${patternsOf(policy)} or ${policy.branch}>` : branch;
+    throw new Error(`Promotion chain is on: ${plan.branch} is updated only through pull requests (gh pr create --repo ${policy.repository} --base ${plan.branch} --head ${head}), never by direct push.`);
   }
   if (remote) {
     try { git('merge-base', '--is-ancestor', remote, local); }

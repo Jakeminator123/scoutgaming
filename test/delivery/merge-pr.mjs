@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   BASELINE_FOREIGN_BRANCHES, PR_FIELDS, REVIEW_MISSING, changedPaths, evaluateMerge, foreignBranchPatterns, freshnessVerdict, main,
-  matchesGlob, packageRoot, parseArgs, readCiBase, readDocumentationMerge, readFreshness, readIsolation, readPrFiles, reviewVerdict, securityVerdict, SECURITY_RETRY_MS,
+  matchesGlob, packageRoot, parseArgs, readCiBase, readDocumentationMerge, readFreshness, readHeadProtection, readIsolation, readPrFiles, reviewVerdict, securityVerdict, SECURITY_RETRY_MS,
 } from '../../tools/merge-pr.mjs';
 import { environmentBranches, featurePatterns } from '../../tools/check-push-target.mjs';
 import { foreignBranchGuard } from '../../tools/foreign-branch-guard.mjs';
@@ -31,6 +31,7 @@ const cleanSecurity = { status: 0, stdout: JSON.stringify({ purpose: 'gitguardia
 const ciRun = (overrides = {}) => ({ __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS', workflowName: WORKFLOW, detailsUrl: CI_URL, ...overrides });
 const currentMain = { base: MAIN, main: MAIN, behind: 0, files: [] };
 const isolated = { ok: true, reason: 'head delar ingen historik med origin/preview utöver sin egen' };
+const protectedHead = { ok: true, reason: 'headbranchen skyddas mot radering' };
 const goodFiles = [{ filename: 'tools/merge-pr.mjs', status: 'added', previous_filename: null },
   { filename: 'docs/README.md', status: 'modified', previous_filename: null }];
 const goodPr = (overrides = {}) => ({
@@ -41,7 +42,7 @@ const goodPr = (overrides = {}) => ({
 });
 const decide = (pr, extra = {}) => evaluateMerge({ pr, files: goodFiles, head: HEAD, jakobLogin: 'Jakeminator123',
   featureBranches: featurePatterns(policy), environments: environmentBranches(policy), foreignPatterns: foreignBranchPatterns({ policy, people }),
-  security: cleanSecurity, freshness: currentMain, isolation: isolated, ...extra });
+  security: cleanSecurity, freshness: currentMain, isolation: isolated, headProtection: protectedHead, ...extra });
 const failed = verdict => verdict.checks.filter(entry => !entry.ok).map(entry => entry.name);
 const withFiles = (files, extra = {}) => decide(goodPr({ changedFiles: files.length }), { files, ...extra });
 
@@ -132,6 +133,12 @@ test('--base preview merges into the environment branch with the same gate, and 
   assert.deepEqual(failed(decide(intoPreview(), { base: 'preview', environments: [] })), ['base']);
   // main may be merged into preview (sync), never into main; preview is never a head anywhere.
   assert.equal(decide(intoPreview({ headRefName: 'main' }), { base: 'preview' }).ok, true);
+  // A long-lived head (main here) is merged only while a deletion rule protects it from GitHub's auto-delete.
+  const sync = decide(intoPreview({ headRefName: 'main' }), { base: 'preview' });
+  assert.ok(sync.checks.some(entry => entry.name === 'protected' && entry.ok));
+  assert.deepEqual(failed(decide(intoPreview({ headRefName: 'main' }), { base: 'preview', headProtection: null })), ['protected']);
+  assert.deepEqual(failed(decide(intoPreview({ headRefName: 'main' }), { base: 'preview', headProtection: { ok: false, reason: 'main saknar en deletion-regel' } })), ['protected']);
+  assert.equal(decide(goodPr()).checks.some(entry => entry.name === 'protected'), false, 'a feature head is deleted after merge by design');
   assert.deepEqual(failed(decide(goodPr({ headRefName: 'main' }))), ['branch']);
   assert.deepEqual(failed(decide(intoPreview({ headRefName: 'preview' }), { base: 'preview' })), ['branch']);
   assert.deepEqual(failed(decide(goodPr({ headRefName: 'preview' }))), ['branch']);
@@ -176,12 +183,17 @@ test('with the promotion chain on, preview promotes to main, dev to preview, hig
     assert.equal(sync.ok, true, `${head} → ${base}: ${JSON.stringify(sync.checks)}`);
     assert.equal(reason(sync, 'branch'), `branch ${head} in i miljöbranchen ${base}`);
   }
-  // Skipping a step is refused with the chain named; an environment branch is never a head into itself.
+  // Skipping a step is refused with the chain named; an environment branch is never a head into itself,
+  // and a head that is not a chain head is isolated like a feature (fail closed, never skipped).
   const skipped = into('main', 'dev');
-  assert.deepEqual(failed(skipped), ['branch']);
+  assert.deepEqual(failed(skipped), ['branch', 'isolation']);
   assert.equal(reason(skipped, 'branch'), 'dev är inte ett giltigt steg i kedjan dev → preview → main mot main (tillåtna: preview)');
-  assert.deepEqual(failed(into('preview', 'preview')), ['branch']);
-  assert.deepEqual(failed(into('main', 'main')), ['branch']);
+  assert.deepEqual(failed(into('preview', 'preview')), ['branch', 'isolation']);
+  assert.deepEqual(failed(into('main', 'main')), ['branch', 'isolation']);
+  // A promotion or sync head must be protected against GitHub's automatic deletion of merged heads.
+  assert.deepEqual(failed(into('main', 'preview', { headProtection: null })), ['protected']);
+  assert.match(reason(into('main', 'preview', { headProtection: null }), 'protected'), /skyddet för preview kunde inte läsas/);
+  assert.deepEqual(failed(into('preview', 'dev', { headProtection: { ok: false, reason: 'dev saknar en deletion-regel' } })), ['protected']);
   // Feature heads keep every other gate, and isolation now runs for preview (from dev) as well as main.
   const feature = into('main', 'jakob/claude-x', { isolation: isolated });
   assert.equal(feature.ok, true, JSON.stringify(feature.checks));
@@ -190,13 +202,20 @@ test('with the promotion chain on, preview promotes to main, dev to preview, hig
   assert.equal(into('dev', 'jakob/claude-x').ok, true, 'nothing lies below dev');
   assert.equal(into('dev', 'jakob/claude-x').checks.some(entry => entry.name === 'isolation'), false);
   // Other people's branches and other authors are refused exactly as before.
-  assert.deepEqual(failed(into('preview', 'kevin/port')), ['branch']);
+  assert.deepEqual(failed(into('preview', 'kevin/port')), ['branch', 'isolation']);
   assert.deepEqual(failed(decide(goodPr({ baseRefName: 'main', headRefName: 'preview', author: { login: 'invoicesolv' } }), { chain: chainOn })), ['author']);
   // The real tool: isolation is skipped for a promotion head and the lower branches are read for a feature head into preview.
   const promoted = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
   assert.equal(promoted.run(['42', '--head', HEAD, '--dry-run']), 0, promoted.lines.join('\n'));
   assert.ok(promoted.lines.includes('ok  branch: branch preview promoveras till main'));
+  assert.ok(promoted.lines.includes('ok  protected: preview skyddas mot radering'), promoted.lines.join('\n'));
   assert.equal(promoted.calls.git.some(argv => argv[0] === 'ls-remote'), false, 'no isolation read for the promotion head');
+  assert.ok(promoted.calls.gh.some(argv => argv[0] === 'api' && argv[1] === 'repos/Jakeminator123/scoutgaming/rules/branches/preview'));
+  // Without a deletion rule on the head, GitHub would delete preview when the promotion merges: refused.
+  const unprotected = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), headRules: [{ type: 'pull_request' }], trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
+  assert.equal(unprotected.run(['42', '--head', HEAD]), 1);
+  assert.ok(unprotected.lines.some(line => line.startsWith('nej protected: preview saknar en deletion-regel')), unprotected.lines.join('\n'));
+  assert.equal(unprotected.calls.gh.filter(argv => argv[1] === 'merge').length, 0);
   const lower = harness({ pr: goodPr({ baseRefName: 'preview' }), sharedWithDev: [OTHER], trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
   assert.equal(lower.run(['42', '--head', HEAD, '--base', 'preview']), 1);
   assert.ok(lower.lines.some(line => line.startsWith('nej isolation: head innehåller 1 commits från origin/dev')), lower.lines.join('\n'));
@@ -544,6 +563,20 @@ test('arguments require a PR number and a full head SHA', () => {
   }
 });
 
+test('a chain head is merged only while GitHub forbids deleting it', () => {
+  const gh = rules => argv => {
+    assert.deepEqual(argv, ['api', 'repos/Jakeminator123/scoutgaming/rules/branches/preview']);
+    return rules;
+  };
+  assert.deepEqual(readHeadProtection(gh({ status: 0, stdout: JSON.stringify([{ type: 'deletion' }, { type: 'non_fast_forward' }]) }), 'preview'), { ok: true, reason: 'preview skyddas mot radering' });
+  assert.match(readHeadProtection(gh({ status: 0, stdout: JSON.stringify([{ type: 'non_fast_forward' }]) }), 'preview').reason, /saknar en deletion-regel/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: '[]' }), 'preview').reason, /saknar en deletion-regel/);
+  assert.match(readHeadProtection(gh({ status: 1, stdout: '' }), 'preview').reason, /kunde inte läsas/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: 'not json' }), 'preview').reason, /oläsbart svar/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: '{}' }), 'preview').reason, /oläsbart svar/);
+  assert.match(readHeadProtection(() => { throw Error('never called'); }, '../x').reason, /ogiltigt/);
+});
+
 test('the REST file list is read as JSON lines and fails closed', () => {
   const lines = goodFiles.map(file => JSON.stringify(file)).join('\n') + '\n';
   let argv;
@@ -558,7 +591,7 @@ test('the REST file list is read as JSON lines and fails closed', () => {
 function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { status: 0, stdout: '' }, fetch = { status: 0, stdout: '' },
   onMain = true, trusted = { 'inbox/people.json': people, 'tools/repository-policy.json': policy },
   securityResults = [cleanSecurity], testedMain = OLD_MAIN, mainChanged = ['tools/merge-pr.mjs'], sharedWithPreview = [], sharedWithDev = [],
-  remoteEnvironments = ['preview', 'dev'] } = {}) {
+  remoteEnvironments = ['preview', 'dev'], headRules = [{ type: 'deletion' }, { type: 'non_fast_forward' }] } = {}) {
   const calls = { gh: [], git: [], security: 0, sleeps: [] }, lines = [];
   const ci = ciGh().gh;
   return {
@@ -569,6 +602,7 @@ function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { stat
         calls.gh.push(argv);
         if (argv[1] === 'view') return view ?? { status: 0, stdout: JSON.stringify(pr) };
         if (argv[0] === 'api' && argv[1].includes('/pulls/')) return { status: 0, stdout: files.map(file => JSON.stringify(file)).join('\n') };
+        if (argv[0] === 'api' && argv[1].includes('/rules/branches/')) return { status: 0, stdout: JSON.stringify(headRules) };
         if (argv[0] === 'api') return ci(argv);
         return merge;
       },
@@ -786,7 +820,7 @@ test('readIsolation on a real repository: preview history never reaches main thr
   git('merge', '-q', '--no-ff', '-m', 'merge preview', 'origin/preview');
   const tainted = isolation(git('rev-parse', 'HEAD'));
   assert.equal(tainted.ok, false);
-  assert.match(tainted.reason, new RegExp(`^head innehåller 1 commits från origin/preview som inte ligger på branchens egen linje, t\\.ex\\. ${x1.slice(0, 12)}; origin/preview mergas aldrig in i en branch mot main, öppna i stället en PR mot preview$`));
+  assert.match(tainted.reason, new RegExp(`^head innehåller 1 commits från origin/preview som inte ligger på branchens egen linje, t\\.ex\\. ${x1.slice(0, 12)}; origin/preview mergas aldrig in i en branch mot main, öppna i stället en PR mot preview och låt preview promoveras$`));
   // A PR merged into preview (what GitHub does), then a branch cut from preview: the merged PR's commit is off its line.
   git('switch', '-q', '-c', 'preview', 'origin/preview');
   git('switch', '-q', '-c', 'jakob/z', m1);

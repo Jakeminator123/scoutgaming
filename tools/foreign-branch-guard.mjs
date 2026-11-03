@@ -16,7 +16,8 @@ import { foreignBranchPatterns, matchesGlob } from './merge-pr.mjs';
 
 // With the policy's promotionChain enabled, an environment branch (or main) is a valid head only
 // where the chain names it: dev → preview → main upwards, any higher branch downwards (sync).
-// Skipping a step, such as dev into main, is refused here too, so GitHub's merge button cannot do it.
+// Skipping a step, such as dev into main, is refused here too, so GitHub's merge button cannot do it
+// on the bases where the workflow runs and the ruleset requires this check.
 export function foreignBranchGuard({ head, author, base, policy, people }) {
   const reasons = [];
   const branch = String(head ?? '');
@@ -43,7 +44,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       policy: read('tools/repository-policy.json'), people: read('inbox/people.json') });
     for (const reason of verdict.reasons) console.log(`${verdict.ok ? 'ok' : '::error title=Foreign branch guard::'} ${reason}`);
     if (!verdict.ok) {
-      console.log('Nekad: den här PR:en får inte mergas till main eller preview. Arbetet förs över av Jakob på en egen jakob/*-branch.');
+      console.log(`Nekad: den här PR:en får inte mergas till ${process.env.BASE_REF || 'basbranchen'}. Arbetet förs över av Jakob på en egen jakob/*-branch, eller promoveras steg för steg i kedjan.`);
       process.exitCode = 1;
     }
   } catch (error) {

@@ -239,25 +239,31 @@ test('the promotion chain is declared, validated and off; on, environment branch
   assert.deepEqual(environmentSources('main', chainView(chainOn)), ['preview']);
   assert.deepEqual(environmentSources('preview', chainView(chainOn)), ['dev', 'main']);
   assert.deepEqual(environmentSources('dev', chainView(chainOn)), ['preview', 'main']);
-  // Isolation: off keeps every environment's history out of main; on keeps only the lower branches out.
+  // Isolation: main keeps every environment's history out; on, a chain member also keeps the lower members out.
   assert.deepEqual(isolationEnvironments('main', chainView(policy)), ['preview', 'dev']);
   assert.deepEqual(isolationEnvironments('preview', chainView(policy)), []);
-  assert.deepEqual(isolationEnvironments('main', chainView(chainOn)), ['dev', 'preview']);
+  assert.deepEqual(isolationEnvironments('main', chainView(chainOn)), ['preview', 'dev']);
   assert.deepEqual(isolationEnvironments('preview', chainView(chainOn)), ['dev']);
   assert.deepEqual(isolationEnvironments('dev', chainView(chainOn)), []);
-  // An environment branch outside the chain keeps the old rules even when the chain is on.
+  // An environment branch outside the chain keeps the old rules even when the chain is on, and its
+  // history stays out of main and of every chain member.
   const extra = { ...chainOn, environmentBranches: ['preview', 'dev', 'qa'] };
   assert.deepEqual(environmentSources('qa', chainView(extra)), ['main']);
   assert.deepEqual(isolationEnvironments('qa', chainView(extra)), []);
+  assert.deepEqual(isolationEnvironments('main', chainView(extra)), ['preview', 'dev', 'qa']);
+  assert.deepEqual(isolationEnvironments('preview', chainView(extra)), ['dev', 'qa']);
+  assert.deepEqual(isolationEnvironments('dev', chainView(extra)), ['qa']);
   // The hook: off, fast-forward of an existing environment branch passes (today's rule).
   const existing = name => `refs/heads/jakob/x ${sha('c')} refs/heads/${name} ${sha('d')}`;
   const creation = name => `refs/heads/main ${sha('a')} refs/heads/${name} ${sha('0')}`;
   for (const name of ['preview', 'dev']) {
     assert.doesNotThrow(() => validatePush(url, existing(name), policy, () => true), name);
     assert.doesNotThrow(() => validatePush(url, creation(name), policy, () => true), name);
-    // On: only the creation is a push; an existing environment branch takes pull requests.
+    // On: only the creation is a push, and only from a local main; an existing environment branch takes pull requests.
     assert.throws(() => validatePush(url, existing(name), chainOn, () => true), new RegExp(`Promotion chain is on: ${name} is updated only through pull requests`), name);
     assert.doesNotThrow(() => validatePush(url, creation(name), chainOn, () => true), `${name} creation`);
+    assert.throws(() => validatePush(url, `refs/heads/jakob/x ${sha('c')} refs/heads/${name} ${sha('0')}`, chainOn, () => true), /is created from a local main checkout only, not from jakob\/x/, `${name} from a feature tip`);
+    assert.throws(() => validatePush(url, `HEAD ${sha('c')} refs/heads/${name} ${sha('0')}`, chainOn, () => true), /not from a detached HEAD/, `${name} detached`);
     assert.throws(() => validatePush(url, `(delete) ${sha('0')} refs/heads/${name} ${sha('d')}`, chainOn, () => true, () => sha('e')), /deletion is not allowed for environment branch/, name);
   }
   assert.doesNotThrow(() => validatePush(url, update, chainOn, () => true), 'main itself is judged as before');
@@ -270,7 +276,8 @@ test('the promotion chain is declared, validated and off; on, environment branch
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => tips[name]));
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('preview'), name => tips[name]));
   assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('main'), name => tips[name]));
-  assert.throws(() => validatePush(url, deletion, chainOn, () => false, name => tips[name]), /not merged into main or dev, preview \(origin\/main\)/);
+  assert.throws(() => validatePush(url, deletion, chainOn, () => false, name => tips[name]), /not merged into main or dev, preview \(origin\/main\)\. Run git fetch origin main dev preview;/);
+  assert.throws(() => validatePush(url, deletion, policy, () => false, name => tips[name]), /Run git fetch origin main;/, 'off: the advice is unchanged');
   assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => name === 'main' ? tips.main : null), /not merged into main or dev, preview/, 'an unfetched environment tracking ref proves nothing');
   assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), () => null), /origin\/main is missing/);
   // push-github-work: the plan is unchanged, but delivering to an existing environment branch is refused when the chain is on.
@@ -285,6 +292,27 @@ test('the promotion chain is declared, validated and off; on, environment branch
   assert.throws(() => deliver({ args: ['--environment', 'preview'], policy: chainOn, git: refused.git, log() {} }),
     /Promotion chain is on: preview is updated only through pull requests \(gh pr create --repo Jakeminator123\/scoutgaming --base preview --head main\)/);
   assert.equal(refused.calls.some(call => call.startsWith('push ')), false);
+  // Standing on the local environment branch, the advice names the heads a PR may come from.
+  const onPreview = fakeGit({
+    'branch --show-current': 'preview',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    'ls-remote --heads https://github.com/Jakeminator123/scoutgaming refs/heads/preview': `${sha('d')}\trefs/heads/preview`,
+  });
+  assert.throws(() => deliver({ args: ['--environment', 'preview'], policy: chainOn, git: onPreview.git, log() {} }), /--base preview --head <jakob\/\* or main>\)/);
+  // An environment branch outside the chain is still fast-forwarded (the hook agrees).
+  const outside = { ...chainOn, environmentBranches: ['preview', 'dev', 'qa'] };
+  assert.doesNotThrow(() => validatePush(url, `refs/heads/jakob/x ${sha('c')} refs/heads/qa ${sha('d')}`, outside, () => true));
+  const qa = fakeGit({
+    'branch --show-current': 'jakob/x',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    'ls-remote --heads https://github.com/Jakeminator123/scoutgaming refs/heads/qa': `${sha('d')}\trefs/heads/qa`,
+    [`merge-base --is-ancestor ${sha('d')} ${local}`]: '',
+  });
+  const qaLogs = [];
+  deliver({ args: ['--environment', 'qa', '--check'], policy: outside, git: qa.git, log: line => qaLogs.push(line) });
+  assert.equal(JSON.parse(qaLogs[0]).branch, 'qa');
   const created = fakeGit({
     'branch --show-current': 'main',
     'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',

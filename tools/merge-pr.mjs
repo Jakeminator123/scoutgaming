@@ -243,7 +243,7 @@ export function securityVerdict(result) {
 
 // chain: the policy's validated promotionChain ({ enabled, order }), or null when the field is absent.
 export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environments = [], chain = null, allowWorkflowChange = false,
-  jakobLogin, featureBranches, foreignPatterns, security, securityRetried = false, freshness = null, isolation = null }) {
+  jakobLogin, featureBranches, foreignPatterns, security, securityRetried = false, freshness = null, isolation = null, headProtection = null }) {
   const checks = [];
   const check = (name, ok, reason) => checks.push({ name, ok: Boolean(ok), reason });
   check('pr', pr?.number !== undefined, pr ? `#${pr.number}` : 'PR kunde inte läsas');
@@ -287,9 +287,12 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
   const fresh = freshnessVerdict(freshness, paths ?? [], complete, knownBase ? base : MAIN_BRANCH, head);
   check('fresh', fresh.ok, fresh.reason);
   // Into main, the head must not carry the environment branches' own history (readIsolation).
-  // A feature head must not carry the lower environment branches' own history (readIsolation);
-  // a chain head is that environment, so its history is the point, and any other head fails `branch`.
-  if (knownBase && feature && isolationEnvironments(base, view).length) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
+  // Every head but a chain head must be proven free of the isolated environment branches' own
+  // history (readIsolation); a chain head is that environment, so its history is the point.
+  if (knownBase && !chainHead && isolationEnvironments(base, view).length) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
+  // A chain head is a long-lived branch: GitHub deletes a merged PR head unless a rule forbids
+  // deletion, so the merge waits for that rule (readHeadProtection) rather than lose the branch.
+  if (chainHead) check('protected', headProtection?.ok === true, headProtection?.reason ?? `skyddet för ${branch} kunde inte läsas`);
   const review = reviewVerdict(pr?.body);
   check('review', review.ok, review.reason);
   const sec = securityVerdict(security);
@@ -403,7 +406,8 @@ export function readIsolation(git, { head, environments, base = MAIN_BRANCH, pro
   if (!wanted.length) return { ok: true, reason: 'inga miljöbrancher i policyn' };
   if (!fullSha(head)) return { ok: false, reason: 'head är ingen full SHA' };
   // An environment branch the policy names before it exists on GitHub (dev) has no history to keep
-  // out; a listing failure is not the same thing and fails closed.
+  // out; a listing failure is not the same thing and fails closed. A branch created between this
+  // listing and the fetch starts from main (the hook allows nothing else) and has no history of its own yet.
   const listed = git(['ls-remote', '--heads', 'origin', ...wanted.map(name => `refs/heads/${name}`)]);
   if (listed.error || listed.status !== 0) return { ok: false, reason: `origin/${wanted.join(', origin/')} kunde inte listas` };
   const present = new Set(String(listed.stdout ?? '').split(/\r?\n/).map(row => row.trim().split(/\s+/)[1] ?? '').filter(ref => ref.startsWith('refs/heads/')).map(ref => ref.slice('refs/heads/'.length)));
@@ -434,7 +438,7 @@ export function readIsolation(git, { head, environments, base = MAIN_BRANCH, pro
     if (foreign) {
       const proof = promotion && readPromotion(git, { ...promotion, head, environment: name, base });
       if (proof?.ok) { promotions.push(proof.reason); continue; }
-      return { ok: false, reason: `head innehåller ${shared.length} commits från ${ref} som inte ligger på branchens egen linje, t.ex. ${foreign.slice(0, 12)}; origin/${name} mergas aldrig in i en branch mot ${base}, öppna i stället en PR mot ${name}${proof ? `; promotion inte styrkt: ${proof.reason}` : ''}` };
+      return { ok: false, reason: `head innehåller ${shared.length} commits från ${ref} som inte ligger på branchens egen linje, t.ex. ${foreign.slice(0, 12)}; origin/${name} mergas aldrig in i en branch mot ${base}, öppna i stället en PR mot ${name} och låt ${name} promoveras${proof ? `; promotion inte styrkt: ${proof.reason}` : ''}` };
     }
   }
   return { ok: true, reason: `head delar ingen historik med origin/${names.join(', origin/')} utöver sin egen${promotions.length ? `; ${promotions.join('; ')}` : ''}${missing}` };
@@ -515,6 +519,21 @@ export function readPromotion(git, { gh, head, branch, actor, environment, base 
   return { ok: true, reason: `${count} feature→preview-promotioner styrkta av GitHub till main-ankare` };
 }
 
+// The rules GitHub enforces on a branch (rulesets and classic protection combined). A chain head
+// (dev, preview, main) may be merged only while a `deletion` rule covers it: the repository deletes
+// merged PR heads automatically, and an environment branch must survive its own promotion.
+export function readHeadProtection(gh, branch) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(String(branch ?? ''))) return { ok: false, reason: 'headbranchens namn är ogiltigt' };
+  const result = gh(['api', `repos/${REPO}/rules/branches/${encodeURIComponent(branch)}`]);
+  if (result.error || result.status !== 0) return { ok: false, reason: `reglerna för ${branch} kunde inte läsas` };
+  let rules;
+  try { rules = JSON.parse(result.stdout); } catch { return { ok: false, reason: `reglerna för ${branch} gav oläsbart svar` }; }
+  if (!Array.isArray(rules)) return { ok: false, reason: `reglerna för ${branch} gav oläsbart svar` };
+  return rules.some(rule => rule?.type === 'deletion')
+    ? { ok: true, reason: `${branch} skyddas mot radering` }
+    : { ok: false, reason: `${branch} saknar en deletion-regel: GitHub raderar en mergad PR-head, så ett ruleset måste skydda miljöbranchen först` };
+}
+
 function readTrustedJson(git, path) {
   const result = git(['show', `origin/main:${path}`]);
   if (result.error || result.status !== 0) throw Error(`Kan inte läsa ${path} från origin/main; kör git fetch origin main`);
@@ -548,14 +567,16 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
     freshness.documentation = readDocumentationMerge(git, { main: freshness.main, head: options.head });
   }
   const sec = pr ? readSecurity(security, { sleep, log }) : { result: null, retried: false };
-  // Only a feature head is isolated, and only from the environment branches below the base.
+  // Every head but a chain head is isolated from the environment branches below the base; a chain
+  // head (promotion or sync) must instead be protected against GitHub's automatic deletion.
   const isolate = isolationEnvironments(options.base, branches);
-  const featureHead = featurePatterns(policy).some(pattern => matchesBranchPattern(String(pr?.headRefName ?? ''), pattern));
-  const isolation = pr && isolate.length && featureHead ? readIsolation(git, { head: options.head, environments: isolate, base: options.base,
+  const chainHead = environmentSources(options.base, branches).includes(pr?.headRefName);
+  const isolation = pr && isolate.length && !chainHead ? readIsolation(git, { head: options.head, environments: isolate, base: options.base,
     promotion: { gh, branch: pr.headRefName, actor: jakobLogin, expectedMain: freshness?.main } }) : null;
+  const headProtection = pr && chainHead ? readHeadProtection(gh, pr.headRefName) : null;
   const verdict = evaluateMerge({ pr, files, head: options.head, base: options.base, environments, chain: branches.chain,
     allowWorkflowChange: options.allowWorkflowChange, jakobLogin, featureBranches: featurePatterns(policy),
-    foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation });
+    foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation, headProtection });
   for (const entry of verdict.checks) log(`${entry.ok ? 'ok ' : 'nej'} ${entry.name}: ${entry.reason}`);
   if (!verdict.ok) { log(`nekad: PR #${options.number} mergas inte`); return 1; }
   if (options.dryRun) { log(`dry-run: PR #${options.number} skulle mergas på ${options.head}`); return 0; }

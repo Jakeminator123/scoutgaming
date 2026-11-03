@@ -126,11 +126,14 @@ export function environmentSources(base, { main, environments = [], chain = null
   return base !== main && environments.includes(base) ? [main] : [];
 }
 
-// Environment branches whose exclusive history must not reach `base` through a feature head.
+// Environment branches whose exclusive history must not reach `base` through a feature head: into
+// main every environment branch; into a chain member every lower member and every environment
+// branch outside the chain. Off, only main is isolated (today's rule).
 export function isolationEnvironments(base, { main, environments = [], chain = null }) {
+  if (base === main) return [...environments];
   const index = chain?.enabled ? chain.order.indexOf(base) : -1;
-  if (index >= 0) return chain.order.slice(0, index);
-  return base === main ? [...environments] : [];
+  if (index < 0) return [];
+  return environments.filter(name => name !== base && (!chain.order.includes(name) || chain.order.indexOf(name) < index));
 }
 
 // Long-lived and other owners' branches; `*` matches any characters, so `kevin*` covers kevin, kevin-x and kevin/x.
@@ -183,7 +186,8 @@ function validateDeletion(name, remoteSha, policy, isAncestor, mainSha) {
   });
   if (!merged) {
     const targets = chain.enabled ? `${policy.branch} or ${chain.order.slice(0, -1).join(', ')}` : policy.branch;
-    throw new Error(`Branch deletion refused: ${name} is not merged into ${targets} (origin/${policy.branch}). Run git fetch origin ${policy.branch}; unmerged branches are never deleted.`);
+    const fetch = chain.enabled ? [policy.branch, ...chain.order.slice(0, -1)].join(' ') : policy.branch;
+    throw new Error(`Branch deletion refused: ${name} is not merged into ${targets} (origin/${policy.branch}). Run git fetch origin ${fetch}; unmerged branches are never deleted.`);
   }
 }
 
@@ -213,9 +217,11 @@ export function validatePush(url, updates, policy, isAncestor = knownAncestor, m
     if (localName && isForeignBranch(localName, policy)) {
       throw new Error(`Pushing from protected branch ${localName} is not allowed: other people's branches are never pushed under another name or to an environment branch.`);
     }
-    // Promotion chain on: an existing environment branch moves only through pull requests.
-    if (chain.enabled && chain.order.includes(name) && name !== policy.branch && !zero(remoteSha)) {
-      throw new Error(`Promotion chain is on: ${name} is updated only through pull requests (gh pr create --base ${name}), never by direct push.`);
+    // Promotion chain on: an existing environment branch moves only through pull requests, and a
+    // new one starts from main (a feature tip would seed it with unreviewed history).
+    if (chain.enabled && chain.order.includes(name) && name !== policy.branch) {
+      if (!zero(remoteSha)) throw new Error(`Promotion chain is on: ${name} is updated only through pull requests (gh pr create --base ${name}), never by direct push.`);
+      if (localName !== policy.branch) throw new Error(`Promotion chain is on: ${name} is created from a local ${policy.branch} checkout only, not from ${localName || 'a detached HEAD'}.`);
     }
     if (!zero(remoteSha) && !isAncestor(remoteSha, sha)) {
       throw new Error('Push would rewrite history, or the remote commit is not known locally. Fetch and inspect divergence; no force push.');
