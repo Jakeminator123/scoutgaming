@@ -7,6 +7,7 @@ import {createNativePresentationMutationTransaction} from '../../lib/studio-nati
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
 import {createSharedRoomAccess} from '../../../../services/game/shared-room-access.mjs';
 import {assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 
 async function retirement(f){
  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
@@ -20,7 +21,13 @@ async function retirement(f){
  const snapshot=async()=>({...await f.snapshot(),media:(await f.pool.query('SELECT id,revision,record FROM croupier_studio.media_records ORDER BY id')).rows,
   drafts:(await f.pool.query('SELECT operator_id,draft_revision,base_package_revision,source_package_revision,branding FROM croupier_studio.operator_branding_drafts ORDER BY operator_id,draft_revision')).rows,
   audit:(await f.pool.query('SELECT action,subject,revision FROM croupier_studio.audit_events ORDER BY at,event_id')).rows});
- return {repository,read,apply,snapshot};
+ const origin='https://retirement.invalid',api=createStudioDealerApi({repository,videoRegistry,mutationTransaction,
+  config:{scope:f.scope,apiBase:'/api/admin',unifiedUi:true,allowedOrigins:[origin],publicHosts:['retirement.invalid']},
+  authorize:async()=>({user:'synthetic-admin',role:'admin',scope:f.scope})});
+ const request=async body=>{const response=await api.handle(new Request(origin+'/api/dealers/retire',{method:'POST',
+  headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
+  return {status:response.status,body:await response.json()};};
+ return {repository,read,apply,snapshot,request};
 }
 
 async function assertNewLaunch(f,room,version){
@@ -47,6 +54,9 @@ test('isolated SQL retires a roomless dealer restoration source and draft base a
  assert.ok(locked.impact.blockers.includes('studio_dealer_retirement_active_window'));
  const pinned=await r.snapshot();await assert.rejects(r.apply(locked,{discardRestore:true}),{code:'studio_dealer_retirement_active_window'});assert.deepEqual(await r.snapshot(),pinned);
  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+ const oldDraft=await f.store.getBrandingDraft('target');
+ await f.store.saveBrandingDraft({actor:'fixture',operatorId:'target',expectedPackageRevision:pack.revision,expectedDraftRevision:oldDraft.revision,
+  branding:{dealer:'dragan',lane:'target-lane',label:'retired choices'},sourcePackageRevision:current.revision});
  const plan=await r.read(null);assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.restoreRooms.length,1);assert.equal(plan.impact.drafts.length,1);
  const before=await r.snapshot();await assert.rejects(r.apply(plan),{code:'studio_dealer_retirement_restore_confirmation'});assert.deepEqual(await r.snapshot(),before);
  f.failPublication();await assert.rejects(r.apply(plan,{discardRestore:true}));assert.deepEqual(await r.snapshot(),before,'project, draft, package, head and journal all roll back');
@@ -58,6 +68,7 @@ test('isolated SQL retires a roomless dealer restoration source and draft base a
  assert.equal(after.media.length,before.media.length);
  for(const row of after.media){const old=before.media.find(item=>item.id===row.id);for(const key of ['pathname','sha256','size','deletion','retainedBank'])assert.deepEqual(row.record[key],old.record[key]);}
  const draft=await f.store.getBrandingDraft('target');assert.equal(draft.basePackageRevision,latest.revision);assert.equal(draft.sourcePackageRevision,null);
+ assert.deepEqual(draft.branding,{label:'retired choices'},'only the retired dealer and removed scene are cleared');
  assertLifecyclePackages(await f.raw.listLifecyclePackages(),{dealerId:'dragan'});
  await assertNewLaunch(f,neighbour,oldVersion);
 });
@@ -75,4 +86,22 @@ test('isolated SQL replaces the exact active dealer while preserving neighbour l
  assert.equal(latest.branding.roomGameConfigVersions[neighbour.id],pack.branding.roomGameConfigVersions[neighbour.id]);
  for(const config of before.configs)assert.deepEqual(after.configs.find(row=>row.version===config.version),config);
  await assertNewLaunch(f,neighbour,pack.branding.roomGameConfigVersions[neighbour.id]);
+});
+
+test('retirement API preserves unrelated bare branding and changes only the retired dealer choice',async t=>{
+ const f=await fixture(t,'table',{differentDealer:true,neighbour:true}),r=await retirement(f);
+ await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+ const source=await f.store.getCurrentPackage('source'),target=await f.store.getCurrentPackage('target');
+ const untouched=await f.store.saveBrandingDraft({actor:'fixture',operatorId:'source',expectedPackageRevision:source.revision,
+  expectedDraftRevision:0,branding:{dealer:'paow',lane:'standard-lane',label:'untouched source'}});
+ await f.store.saveBrandingDraft({actor:'fixture',operatorId:'target',expectedPackageRevision:target.revision,
+  expectedDraftRevision:0,branding:{dealer:'dragan',lane:'target-lane',label:'target draft'}});
+ const plan=await r.read('paow');assert.deepEqual(plan.impact.blockers,[]);
+ assert.deepEqual(plan.impact.drafts,[{operatorId:'target'}]);
+ const response=await r.request({dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision,
+  replacementDealerId:'paow',discardRestore:false,impactToken:plan.impact.token});
+ assert.equal(response.status,200,JSON.stringify(response.body));
+ assert.deepEqual(await f.store.getBrandingDraft('source'),untouched);
+ assert.deepEqual(await f.store.getCurrentPackage('source'),source);
+ assert.deepEqual((await f.store.getBrandingDraft('target')).branding,{dealer:'paow',lane:'target-lane',label:'target draft'});
 });

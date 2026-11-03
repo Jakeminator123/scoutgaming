@@ -36,16 +36,18 @@ export function verifyConnection(value,target){
   return value;
 }
 
-const packageColumns=roomParameter=>`p.operator_id,p.package_revision,
+const packageColumns=`p.operator_id,p.package_revision,
   CASE WHEN octet_length(p.lanes)<=8192 THEN p.lanes::jsonb END AS lanes,
   CASE WHEN octet_length(p.tables)<=150000 THEN p.tables::jsonb END AS tables,
-  CASE WHEN octet_length(p.branding)<=32768 THEN p.branding::jsonb->'${PRESENTATION_PACKAGE_KEY}' END AS presentation,
-  (SELECT COALESCE(jsonb_object_agg(key,value),'{}'::jsonb)
-   FROM jsonb_each(COALESCE(p.branding::jsonb->'roomGameConfigVersions','{}'::jsonb)) WHERE key=ANY(${roomParameter}::text[])) AS config_versions,
-  (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r->>'id','operatorId',r->>'operatorId','presentationLaneId',r->>'presentationLaneId')),'[]'::jsonb)
-   FROM (SELECT r FROM jsonb_array_elements(COALESCE((to_jsonb(p)->>'rooms')::jsonb,
-    (SELECT value->'rooms' FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind='administration'),'[]'::jsonb)) r
-   WHERE r->>'operatorId'=p.operator_id AND r->>'id'=ANY(${roomParameter}::text[]) LIMIT 257) selected) AS rooms`;
+  CASE WHEN octet_length(p.branding)<=32768 THEN p.branding::jsonb->'${PRESENTATION_PACKAGE_KEY}' END AS presentation`;
+// Only current packages grant room scope. Historical packages supply frozen media.
+const currentRoomColumns=`(SELECT COALESCE(jsonb_object_agg(key,value),'{}'::jsonb)
+   FROM jsonb_each(COALESCE(p.branding::jsonb->'roomGameConfigVersions','{}'::jsonb)) WHERE key=ANY($4::text[])) AS config_versions,
+  CASE WHEN jsonb_typeof((to_jsonb(p)->>'rooms')::jsonb)='array' THEN
+   (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',r->>'id','operatorId',r->>'operatorId','presentationLaneId',r->>'presentationLaneId')),'[]'::jsonb)
+    FROM (SELECT r FROM jsonb_array_elements((to_jsonb(p)->>'rooms')::jsonb) r
+     WHERE r->>'operatorId'=p.operator_id AND r->>'id'=ANY($4::text[]) LIMIT 257) selected)
+   END AS rooms`;
 
 export const SQL=Object.freeze({
   identity:`SELECT current_database() AS database, current_setting('transaction_read_only') AS read_only,
@@ -56,7 +58,7 @@ export const SQL=Object.freeze({
     FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind='project' LIMIT 2`,
   media:`SELECT id::text,revision,record->>'sha256' AS sha256 FROM croupier_studio.media_records
     WHERE environment_id=$1 AND workspace_id=$2 AND NOT(record ? 'deletion') ORDER BY id LIMIT 5001`,
-  latest:`SELECT DISTINCT ON(p.operator_id) ${packageColumns('$4')} FROM croupier_studio.operator_packages p
+  latest:`SELECT DISTINCT ON(p.operator_id) ${packageColumns},${currentRoomColumns} FROM croupier_studio.operator_packages p
     WHERE p.environment_id=$1 AND p.workspace_id=$2 AND p.operator_id=ANY($3::text[])
     ORDER BY p.operator_id,p.package_revision DESC LIMIT 5001`,
   heads:`SELECT room_id,version FROM croupier_game.shared_table_config_heads WHERE room_id=ANY($1::text[]) ORDER BY room_id LIMIT 5001`,
@@ -65,7 +67,7 @@ export const SQL=Object.freeze({
     c.body::jsonb->>'operatorId' AS operator_id,c.body::jsonb->>'packageRevision' AS package_revision,
     c.body::jsonb->>'presentationLaneId' AS lane_id,c.body::jsonb->'material'->'media' AS media
     FROM croupier_game.shared_table_configs c JOIN unnest($1::text[],$2::text[]) AS b(room_id,version) USING(room_id,version) ORDER BY c.room_id,c.version LIMIT 5001`,
-  packages:`SELECT ${packageColumns('$5')} FROM croupier_studio.operator_packages p
+  packages:`SELECT ${packageColumns} FROM croupier_studio.operator_packages p
     JOIN unnest($3::text[],$4::bigint[]) AS b(operator_id,package_revision) USING(operator_id,package_revision)
     WHERE p.environment_id=$1 AND p.workspace_id=$2 ORDER BY p.operator_id,p.package_revision LIMIT 5001`,
 });
@@ -97,7 +99,8 @@ export async function exportObservation(client,{target,readerRevision}){
       const key=configKey(room,version),entry=bindings.get(key)??{room,version,selections:new Set()};entry.selections.add(selection);bindings.set(key,entry);
     };
     for(const pack of latest){
-      need(operators.has(pack.operator_id)&&ids(pack.tables,1000)&&Array.isArray(pack.rooms)&&pack.rooms.length<=256,'atlas_export_package_scope');
+      need(Array.isArray(pack.rooms),'atlas_export_room_authority_unavailable');
+      need(operators.has(pack.operator_id)&&ids(pack.tables,1000)&&pack.rooms.length<=256,'atlas_export_package_scope');
       pack.package_revision=revision(pack.package_revision);pack.selections=['latest-package'];
       packages.set(packageKey(pack.operator_id,pack.package_revision),pack);
       for(const room of pack.rooms){
@@ -126,7 +129,7 @@ export async function exportObservation(client,{target,readerRevision}){
       const key=packageKey(config.operator_id,config.package_revision);if(!packages.has(key))missing.set(key,{operator:config.operator_id,revision:config.package_revision});
     }
     if(missing.size){
-      const wanted=[...missing.values()],old=rows(await client.query(SQL.packages,[...scope,wanted.map(r=>r.operator),wanted.map(r=>r.revision),target.roomIds]));
+      const wanted=[...missing.values()],old=rows(await client.query(SQL.packages,[...scope,wanted.map(r=>r.operator),wanted.map(r=>r.revision)]));
       need(old.length===missing.size,'atlas_export_package_missing');
       for(const pack of old){const key=packageKey(pack.operator_id,revision(pack.package_revision));need(missing.has(key)&&!packages.has(key),'atlas_export_package_scope');
         pack.package_revision=revision(pack.package_revision);pack.selections=['room-bound-package'];packages.set(key,pack);}

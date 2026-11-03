@@ -114,7 +114,7 @@ export async function readDealerFilmedProfile({repository,dealerId}) {
 }
 /** PUT ({expectedRevision, copyFrom} | {expectedRevision, measurement} | {expectedRevision, profile}) and DELETE ({expectedRevision}). */
 export async function changeDealerFilmedProfile({repository,gamePolicy,mutationTransaction,stillAuthorized,dealerId,body,remove=false}) {
-  if(typeof mutationTransaction!=='function'||typeof repository?.readDocument!=='function')fail('studio_mutation_transaction_required',503);
+  if(typeof mutationTransaction!=='function'||typeof repository?.readDocument!=='function'||typeof repository?.transaction!=='function')fail('studio_mutation_transaction_required',503);
   const fields=body&&typeof body==='object'?Object.keys(body).sort().join(','):'';
   if(!(remove?['expectedRevision']:['copyFrom,expectedRevision','expectedRevision,measurement','expectedRevision,profile']).includes(fields))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
@@ -127,7 +127,6 @@ export async function changeDealerFilmedProfile({repository,gamePolicy,mutationT
   let filmedProfile=null;
   if(remove) {
     if(!Object.hasOwn(dealer,'filmedProfile'))fail('studio_filmed_profile_missing');
-    assertLifecyclePackages(await repository.listLifecyclePackages(),{dealerId});
   } else {
     const records=await repository.listMedia({limit:5000});
     filmedProfile=body.copyFrom!==undefined?copyFilmedProfile({dealerId,from:body.copyFrom,records})
@@ -137,9 +136,12 @@ export async function changeDealerFilmedProfile({repository,gamePolicy,mutationT
   const next=structuredClone(before.value),row=next.dealers.find(item=>item.id===dealerId);
   if(remove)delete row.filmedProfile;else row.filmedProfile=filmedProfile;
   try{validateProject(next,{allowIncompatibleAnimations:true});}catch{fail('studio_filmed_profile_invalid',422);}
-  return mutationTransaction(async()=>{
+  return mutationTransaction(()=>repository.transaction(async()=>{
     const actor=await stillAuthorized();
+    // Publication and project writes acquire the same scope lock. Checking
+    // only before mutation admission lets a just-published package slip past.
+    if(remove)assertLifecyclePackages(await repository.listLifecyclePackages(),{dealerId});
     if(gamePolicy)return gamePolicy.projectStore({actor}).save(next,before.revision);
     return (await repository.saveDocument('project',{value:next,expectedRevision:before.revision,actor})).value;
-  },{presentationMutation:{kind:'project',value:next}});
+  }),{presentationMutation:{kind:'project',value:next}});
 }

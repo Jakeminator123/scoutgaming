@@ -62,18 +62,21 @@ function changedPresentation(presentation,dealerId,replacementId,mediaIds,captur
  return withoutPresentationLanes(next,[]);
 }
 
-function changedBranding(pack,presentation,dealerId,replacementId,removedRestoreIds){
+function changedBranding(pack,presentation,dealerId,replacementId,removedRestoreIds,removedLaneIds){
  let branding=structuredClone(pack.branding);
  if(branding.dealer===dealerId){if(replacementId)branding.dealer=replacementId;else delete branding.dealer;}
  for(const override of Object.values(branding.roomOverrides??{}))if(override.dealer===dealerId){
   if(replacementId)override.dealer=replacementId;else delete override.dealer;
  }
+ if(removedLaneIds.has(branding.lane))delete branding.lane;
  const lifecycle=readOperatorLifecycle(branding);
  lifecycle.rooms=lifecycle.rooms.filter(entry=>!removedRestoreIds.has(entry.room.id));
  for(const id of removedRestoreIds){if(branding.roomOverrides)delete branding.roomOverrides[id];if(branding.roomGameConfigVersions)delete branding.roomGameConfigVersions[id];}
  branding=withOperatorLifecycle(branding,lifecycle);
  if(presentation)return withPackagePresentation(branding,presentation,{allowExtended:pack.branding[PRESENTATION_PACKAGE_KEY]?.format===EXTENDED_PRESENTATION_FORMAT});
- delete branding[PRESENTATION_PACKAGE_KEY];delete branding.lane;delete branding.dealer;
+ // Partner drafts are partial branding, normally without a presentation.
+ // Its absence does not retire an unrelated dealer or scene selection.
+ delete branding[PRESENTATION_PACKAGE_KEY];
  return branding;
 }
 
@@ -184,7 +187,8 @@ function candidatePlan(context,{dealerId,replacementDealerId,inventory}){
    if(table&&!lane.composition?.blackjackTables?.some(row=>row.tableId===table))fail('studio_dealer_replacement_calibration_missing');
   }
   const nextPresentation=changedPresentation(presentation,dealerId,replacementDealerId,mediaIds,captured,retainedChoices);
-  const branding=changedBranding(pack,nextPresentation,dealerId,replacementDealerId,removedRestoreIds);
+  const removedLaneIds=new Set((presentation?.lanes??[]).filter(lane=>!nextPresentation?.lanes.some(row=>row.id===lane.id)).map(lane=>lane.id));
+  const branding=changedBranding(pack,nextPresentation,dealerId,replacementDealerId,removedRestoreIds,removedLaneIds);
   for(const room of pack.rooms??[]){
    const selected=resolvePackageRoomDealer(pack,room,presentation);
    if(selected&&selected!==dealerId&&uses(presentation?.lanes.find(lane=>lane.id===room.presentationLaneId),dealerId)){
@@ -216,7 +220,8 @@ function candidatePlan(context,{dealerId,replacementDealerId,inventory}){
   if(draft){
    const draftPack={...pack,branding:draft.branding},draftPresentation=readPackagePresentation(draftPack);
    const nextDraftPresentation=changedPresentation(draftPresentation,dealerId,replacementDealerId,mediaIds,captured,retainedChoices);
-   const nextBranding=changedBranding(draftPack,nextDraftPresentation,dealerId,replacementDealerId,removedRestoreIds);
+   const removedDraftLaneIds=new Set([...removedLaneIds,...(draftPresentation?.lanes??[]).filter(lane=>!nextDraftPresentation?.lanes.some(row=>row.id===lane.id)).map(lane=>lane.id)]);
+   const nextBranding=changedBranding(draftPack,nextDraftPresentation,dealerId,replacementDealerId,removedRestoreIds,removedDraftLaneIds);
    // Rebase even a clean/published draft when its old base or restoration source
    // would otherwise keep the retired dealer's immutable package reachable.
    if(changes.some(row=>row.operatorId===operator.id)||!same(draft.branding,nextBranding)||draftRetainsDealer)
