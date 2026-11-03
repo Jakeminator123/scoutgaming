@@ -1,6 +1,6 @@
 # Klipp, Neon och Blob
 
-Hur dealerklipp och övrigt material lagras, importeras och raderas. Produktbegreppen (dealer, bolag, rum, mall, paket, spelinställningar, klippkartan) står i [TERMINOLOGI](../../apps/studio/docs/TERMINOLOGI.md), uppspelningskontrakten i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md) och läget i [NEXT-AGENT](../NEXT-AGENT.md).
+Hur dealerklipp och övrigt material lagras, importeras och raderas. Produktbegreppen (bolag, spelbord, miljö, dealer, material, publicerad version, spelinställningar, klippkartan) står i [TERMINOLOGI](../TERMINOLOGI.md), uppspelningskontrakten i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md) och läget i [NEXT-AGENT](../NEXT-AGENT.md).
 
 ## Lagringsgränsen
 

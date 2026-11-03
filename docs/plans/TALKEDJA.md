@@ -115,11 +115,11 @@ ompublicering av produktionsrum. Om ett faktiskt publicerat materialkontrakt
 ## Vid återupptag
 
 Privata startunderlag för det pausade Jakob-2-arbetet är
-`.cache/jakob2-moving-probe-20261030/PAUSED-HANDOFF.md` och
-`.cache/jakob2-realtime-preview-20261030/PROVRUM-HANDOFF.md`.
+`C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/jakob2-moving-probe-20261030/PAUSED-HANDOFF.md` och
+`C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/jakob2-realtime-preview-20261030/PROVRUM-HANDOFF.md`.
 Det första skiljer senaste container-/proxyfelet HTTP 404 från tidigare
 `IMAGE_AUTH_ERROR`; det andra beskriver previewimporten och filmprofilen.
-Verifiera aktuellt läge före fortsättning. `.cache/elevenlabs-kevin-consolidation/`
+Verifiera aktuellt läge före fortsättning. `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/elevenlabs-kevin-consolidation/`
 är förberedelseunderlag, inte en genomförd röstflytt.
 
 Kostnadsram för GPU-prov samt beslut om eventuell produktionsaktivering

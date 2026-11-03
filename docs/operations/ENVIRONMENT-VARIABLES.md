@@ -58,7 +58,6 @@ Ett projekt med tre tjänster (`vercel.json`). Registret delar upp dem som `verc
 | `CROUPIER_STUDIO_MOVING_DRIFT_API`, `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` | villkorlig | web, studio | Driftväljaren för rörligt tal, se nedan |
 | `CROUPIER_VERCEL_FRONTEND_ORIGIN` | valfri | studio | Betrott proxyursprung för en separat förhandsfrontend; tom i produktionen |
 | `CROUPIER_GAME_ORIGIN` | sätts inte på Vercel | web (`vercel-entry`), studio | Behövs bara när `apps/web/tools/player-ui-build.mjs` körs fristående. Vercel-bygget (`prepare-platform-ui.mjs`) tar originen från `CROUPIER_BACKEND_ORIGIN`. Studio läser den bara i den lokala partnerreferensen (`partner-observer.mjs:41`, se nedan) |
-| `CROUPIER_MEDIA_BLOB_INDEX` | sätts inte | studio | Ignoreras: runtime-vägarna skickar alltid med `runtimeCatalog` från Neon (`registry-reader.mjs`, `media-runtime.mjs`), och `media/blob-index.json` utesluts från bundeln i `apps/studio/next.config.mjs` |
 | `CROUPIER_GENERATED_SPEECH`, `CROUPIER_CLOUD_GENERATED_SPEECH`, `CROUPIER_GENERATED_SPEECH_STREAMING` | sätts inte på Vercel | studio | Läses av den delade `generated-speech-runtime.mjs`, men kan aldrig slå på något på Vercel: talet kräver `HOST` `0.0.0.0` (eller `localhost` lokalt) och för molnet en `PUBLIC_URL`, och ingen av dem finns där. Talet körs på Render |
 | `BO_URL` | sätts inte | – | Läses inte på Vercel; bara spelmotorn härleder den |
 | `CROUPIER_ASTRID_CAMERA`, `CROUPIER_PLAYER_ACCOUNTS` | sätts inte | – | Läses bara av spelmotorn |
@@ -75,9 +74,7 @@ Ett projekt med tre tjänster (`vercel.json`). Registret delar upp dem som `verc
 
 **Var Studio och `/admin` läser data.** Datakällan väljs bara av `CROUPIER_GAME_DATABASE_URL` (värden måste sluta på `.neon.tech`, annars 503) och scopet `CROUPIER_STUDIO_ENVIRONMENT_ID`/`CROUPIER_STUDIO_WORKSPACE_ID` (`apps/studio/lib/studio-native-runtime.mjs:63-85`); dokumenten och runtimekatalogen läses per scope (`packages/studio-registry/server/repository.mjs:113-121`). Det finns ingen reserv till fil, JSON, SQLite, PGlite eller seed. `CROUPIER_NEON_*` (16 namn) och `CROUPIER_MEDIA_STORE_ID` är integrationsposter som ingen källfil läser. Ett namn läses i koden men gör ingenting i Vercel-driften och är inte satt där:
 
-- `CROUPIER_MEDIA_BLOB_INDEX`: `packages/studio-registry/server/media-blob-index.mjs:25`; katalogen från Neon (`runtimeCatalog`, `:17` och `media-runtime.mjs:57`) går alltid före.
-
-Studio läser inte längre `CROUPIER_STREAM_LANE` (Admins `connectedLane` är alltid `false`, ingen komponent läste den) eller `CROUPIER_DATABASE` (PostgreSQL är enda vägen).
+Studio läser inte längre `CROUPIER_MEDIA_BLOB_INDEX` (Blob-indexet kommer bara från Neons runtimekatalog), `CROUPIER_STREAM_LANE` (Admins `connectedLane` är alltid `false`, ingen komponent läste den) eller `CROUPIER_DATABASE` (PostgreSQL är enda vägen).
 
 Speech (`apps/speech`) läser `PORT` och samma transportnycklar som web; den har inga egna namn. Native Node-funktionerna `/speech-stream` och `/lipsync-worker` har 300 respektive 600 sekunders gräns i `vercel.json`. Inga `NEXT_PUBLIC_*`-variabler får innehålla hemligheter.
 
@@ -173,7 +170,7 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED` | nekas | Förs aldrig vidare till spelprocessen |
 | `CROUPIER_CLOUD_LAB_CHILD` | pensionerad | Annat än tomt eller `0` stoppar starten; borttagen ur produktionen |
 | `CROUPIER_DATA_DIR`, `LAB_STUDIO_DATA_DIR`, `CROUPIER_PRESENTATION_STUDIO_DIR`, `CROUPIER_GENERATIONS_DIR`, `CROUPIER_GENERATED_SPEECH_DIR` | pensionerad | Satt värde stoppar starten (SQLite- och diskvägarna är borta) |
-| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_MEDIA_BLOB_INDEX`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_STORAGE_EXPORT_SECRET`, `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Läses bara av vakter, den historiska `studio-export` eller tester |
+| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_STORAGE_EXPORT_SECRET`, `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Läses bara av vakter, den historiska `studio-export` eller tester |
 
 `LAB_REMOTE_URL`, `LAB_REMOTE_TOKEN` och `BETTALOTTO_PARTNER_*` läses inte av spelmotorns start.
 
@@ -185,7 +182,7 @@ Jakob har pausat Jakob-2:s genererade läppsynk. Detta är en avstämning och re
 - **ElevenLabs:** previews nyckel är samma som produktionens och API-listan innehåller Jakob och ABYDM, inte Paow/Dragan. Det bekräftar inte överlämningens uppgift om byte till Kevins vanliga konto. Inga nycklar eller röstprofiler har bytts av avslutsgranskningen.
 - **Workerautentisering:** `generated-speech-session.mjs` skickar aktuell worker-hemlighet som `input.ws_token` när en session begärs. Någon ny permanent kopia i RunPod/Vercel behövs inte för denna kodväg. Ticket-hemligheterna ligger kvar på respektive motor.
 - **Callback:** mall `5dkkc3wolw`, kopplad till `zjsdlni6cn8dvo`, ändrades med Jakobs uttryckliga godkännande 16:46 UTC till `MOVING_CALLBACK_ORIGIN=https://croupier-v3.onrender.com`. Image och övrig env återlästes oförändrade. Previews separata mall ska använda previews origin; den här mallen ska inte återanvändas mellan miljöerna.
-- **Rensat:** produktionens olästa `CROUPIER_MOVING_SPEECH_BANK_RECORD` och `CROUPIER_MOVING_SPEECH_ENDPOINT_ID` togs bort 16:50 UTC, 42 → 40 poster. Krypterad lokal återställningskopia finns i `.cache/closeout-20261030/`. Övriga värden är oförändrade; preview hade inte dessa namn.
+- **Rensat:** produktionens olästa `CROUPIER_MOVING_SPEECH_BANK_RECORD` och `CROUPIER_MOVING_SPEECH_ENDPOINT_ID` togs bort 16:50 UTC, 42 → 40 poster. Krypterad lokal återställningskopia finns i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/closeout-20261030/`. Övriga värden är oförändrade; preview hade inte dessa namn.
 - **Åtkomst:** produktionens stillbildspar `zsudl8tmzcmiv1` och rörliga par `zjsdlni6cn8dvo` gav autentiserad health 200, utan pågående eller köade jobb, 16:52 UTC. Lokal RunPod-nyckel når ett annat konto än produktionens movingnyckel; generell env-synk är fel.
 - **Återstår före ny aktivering:** matchad bankkarta `CROUPIER_MOVING_SPEECH_BANK_RECORDS`, dealerprofil/endpoint och faktiskt uppspelningsprov. Rörligt tal är av även i produktionen. Health 200 är inget genererings- eller läppsynkskvitto.
 

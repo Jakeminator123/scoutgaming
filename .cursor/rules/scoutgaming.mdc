@@ -3,6 +3,6 @@ description: "Scoutgaming: en ingång och ett regelverk"
 alwaysApply: true
 ---
 
-Läs `START-HERE.md` och `AGENTS.md` före arbete; aktuellt gemensamt läge finns i `docs/NEXT-AGENT.md`. Jakobs aktuella instruktioner går före.
+Läs `START-HERE.md` och `AGENTS.md` i repots rot före arbete; aktuellt gemensamt läge finns i `docs/NEXT-AGENT.md`. Jakobs aktuella instruktioner går före.
 
-Samma regler gäller i alla IDE:er. Nya worktrees ligger under `.worktrees/<uppdrag>`; Cursor använder `jakob/cursor-*`. Följ avsnittet "Byta IDE eller återuppta arbete" i START-HERE med valt uppdrags privata överlämning och färsk Git-status. Gemensamma leverans-, ägar-, underagents- och sekretessregler finns endast i AGENTS.md; skapa inga Cursor-specifika kopior av dem.
+Samma regler gäller i alla IDE:er. Arbeta i en egen worktree under `.worktrees/<uppdrag>` på `jakob/cursor-*`, aldrig i `~/.cursor/worktrees`, och ta bort den när uppdraget är mergat eller stängt (avsnittet "Lokala mappar" i START-HERE). Återuppta uppdrag i en ny tom session enligt avsnittet "Byta IDE eller återuppta arbete" i START-HERE. Gemensamma leverans-, ägar-, underagents- och sekretessregler finns endast i AGENTS.md; skapa inga verktygsspecifika kopior av dem.

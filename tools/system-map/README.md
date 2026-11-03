@@ -356,29 +356,17 @@ generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad
 
 ## Housekeeping
 
-Ny `.cache`-utdata ska vara regenererbart arbetsmaterial. Verkliga nya
-återställningskopior och icke återskapbara bevis hör till den externa platsen
-`C:/Users/jakob/dev/scoutgaming-recovery/<datum>/<ursprunglig-sökväg>` enligt
-[resursreglerna](../../AGENTS.md#lokala-resurser-och-privat-material), med hänvisning
-från befintlig uppdragshandoff. Äldre förseglade cachebackuper skyddas tills en
-separat granskad flytt eller avveckling; förbrukade rapporter gallras.
-
-`portable-workflows` registrerar uppdragsmetadata och ägd cache i samma privata
-handoff. `record --status done` självsanerar endast registrerade förbrukade
-temporära artefakter; `cache-clean` ger en läsande förhandsvisning och `--apply`
-verkställer. Äldre oregistrerade filer granskas med `cache-inspect` och kan bara
-tas över fil för fil med `cache-artifact --legacy-file`. Backup, beslutsunderlag,
-aktiva/okända resurser och hänvisningar från andra handoffs bevaras. Se
-[rutinen](../../START-HERE.md#självsanering-av-uppdragscache). Verktyget städar inga
-worktrees eller processer; deras ägar-, merge-, renhets- och länkkontroller i
-[START-HERE](../../START-HERE.md#byta-ide-eller-återuppta-arbete) gäller fortsatt.
+Atlas skriver bara regenererbar utdata till `.cache/system-map`; den får raderas när
+som helst. Vilka lokala mappar agenter använder och när de tas bort står i
+[START-HERE](../../START-HERE.md#lokala-mappar). Material som inte kan återskapas hör
+till den externa platsen `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/` enligt
+[resursreglerna](../../AGENTS.md#lokala-resurser-och-privat-material).
 
 `retention-archive.mjs` kräver en uttrycklig checkout-relativ `--data-dir` och
 begränsar urvalet till dess `history`/`observations`. Utan `--apply` visar det
 förslaget; arkivering och återställning kräver ett aktivt val. Policyn gäller inte
-oregistrerad cache, alla handoffs eller produktens Neon-/Blob-data. Hookens
+`.cache`, handoffs, worktrees eller produktens Neon-/Blob-data. Hookens
 `retention-archive`-registrering kör verktygets prov, inte automatisk arkivering.
-Ingen allmän åldersbaserad radering följer av att dessa kontroller är gröna.
 
 ## Underlag och underhåll
 

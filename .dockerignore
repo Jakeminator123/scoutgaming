@@ -8,11 +8,11 @@
 .github
 .githooks
 .cache
-.pnpm-store
 .worktrees
 .codex
 .claude
 .cursor
+.windsurf
 .vercel
 arkiv
 random-stuff-jakob

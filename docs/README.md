@@ -14,7 +14,8 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 
 | Fråga | Dokument | Uppdateras |
 | --- | --- | --- |
-| Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md), [ordlistan](../apps/studio/docs/TERMINOLOGI.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
+| Vad orden betyder i UI, dokument och kod | [ordlistan](TERMINOLOGI.md), repots enda | När ett begrepp eller dess kodnamn ändras |
+| Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/studio/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/studio/components/partner/README.md) | I samma PR som implementationen ändras |
@@ -70,6 +71,6 @@ Repots arbetsregler och undantag har en gemensam ingång här. Filerna ligger i 
 | Stora Git-filer | [repo-limits-allowlist.json](../tools/repo-limits-allowlist.json) | [check-repo-limits.mjs](../tools/check-repo-limits.mjs): exakt sökväg, storlek och motivering. Radera posten när filen tas bort eller hamnar under gränsen. |
 | Testhjälpare och uttryckliga opt-in-prov | [orphan-tests-exceptions.json](../tools/orphan-tests-exceptions.json) | [check-orphan-tests.mjs](../tools/check-orphan-tests.mjs): klassning och konkret anropare; inget generellt undantag från beteendeprov. |
 | Brancher och leveransägarskap | [repository-policy.json](../tools/repository-policy.json) | Push- och mergeverktygen läser den betrodda policyn; den styr branchskydd och ägargränser. |
-| Avgränsad lokal retention | [retention-policy.json](../tools/retention-policy.json) | Uttryckligen valda `history`/`observations` (`--data-dir`, verkställs med `--apply`) och egna registrerade, förbrukade `temporary`-cacheartefakter vid `portable-workflows record --status done`; se [cacheflödet](../START-HERE.md#självsanering-av-uppdragscache). Inget generellt raderingsmandat för `.cache`, handoffs, worktrees, andra uppdrag eller produktens papperskorgar; återställningsunderlag granskas separat. |
+| Avgränsad lokal retention | [retention-policy.json](../tools/retention-policy.json) | Uttryckligen valda `history`/`observations` (`--data-dir`, verkställs med `--apply`). Lokala agentmappar och när de tas bort står i [START-HERE](../START-HERE.md#lokala-mappar); policyn raderar inte `.cache`, handoffs, worktrees eller produktens papperskorgar. |
 
 Verktygsingångarna [CLAUDE](../CLAUDE.md), [GEMINI](../GEMINI.md), [Copilot](../.github/copilot-instructions.md), [Windsurf](../.windsurf/rules/scoutgaming.md) och [Cursor](../.cursor/rules/scoutgaming.mdc) pekar på START-HERE och AGENTS. Ändra arbetsreglerna i AGENTS.

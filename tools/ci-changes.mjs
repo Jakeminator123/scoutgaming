@@ -11,7 +11,7 @@ import { isDocumentationPath } from './documentation-paths.mjs';
 // matrix from the classifier output, so the leg table lives here, next to the
 // scope table that selects legs; test/delivery/ci-changes.mjs proves the legs partition
 // the suites of .githooks/pre-commit-full (engine and container run separately).
-// Each leg installs the toolchain once: shared setup (ffmpeg, npm, pnpm) costs
+// Each leg installs the toolchain once: shared setup (ffmpeg, npm) costs
 // about as much as a small suite. Group by measured cost without freezing the count.
 export const REGRESSION_LEGS = Object.freeze([
   { leg: 'studio', suites: 'studio' },

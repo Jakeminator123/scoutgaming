@@ -27,7 +27,6 @@ const guides = new Set([
   "services/openclaw/README.md",
   "services/openclaw/lab/README.md",
   "test/README.md",
-  "tools/media/README.md",
   "tools/system-map/README.md"
 ]);
 // Prose folders: every Markdown file under docs/ and apps/studio/docs/, and the cloud
