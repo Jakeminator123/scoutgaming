@@ -11,7 +11,7 @@ export const PNG = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
 export function fakeImages() {
   const normalize = async bytes => { const out = Buffer.concat([PNG, bytes.subarray(0, 8)]); return { bytes: out, width: 1080, height: 1920, contentType: 'image/png', sha256: sha(out), size: out.byteLength }; };
-  return { normalizeAnchor: normalize, poseFromGenerated: normalize, markCardTarget: async (bytes, point) => Buffer.concat([bytes, Buffer.from(`${point.cx},${point.cy}`)]),
+  return { inspectStudioImage:async()=>({width:1200,height:800}),normalizeAnchor: normalize, poseFromGenerated: normalize, markCardTarget: async (bytes, point) => Buffer.concat([bytes, Buffer.from(`${point.cx},${point.cy}`)]),
     tableGuide: async () => Buffer.from('guide-table'), backgroundGuide: async () => Buffer.from('guide-bg'),
     tableLayerFromMagenta: async bytes => { const out = Buffer.concat([Buffer.from('RIFF....WEBP'), bytes.subarray(0, 4)]); return { bytes: out, width: 1080, height: 1920, contentType: 'image/webp', sha256: sha(out), size: out.byteLength }; },
     backgroundLayer: async bytes => { const out = Buffer.concat([Buffer.from('RIFF....WEBP'), bytes.subarray(0, 4)]); return { bytes: out, width: 1920, height: 1080, contentType: 'image/webp', sha256: sha(out), size: out.byteLength }; } };
@@ -42,7 +42,7 @@ export function fakeStore(now = () => 1_700_000_000_000) {
     async listJobs(dealerId) { return [...jobs.values()].filter(job => job.dealerId === dealerId).map(job => structuredClone(job)).reverse(); } };
 }
 
-export function fixture({ runway: runwayOverrides = {}, project } = {}) {
+export function fixture({ runway: runwayOverrides = {}, project, images = fakeImages() } = {}) {
   const value = project ?? addDealer(createSeedProject(), 'paow', 'Paow');
   const documents = new Map([['project', { revision: 'rev-1', value: structuredClone(value) }]]);
   const media = new Map(), blobs = new Map(), registered = [];
@@ -87,7 +87,7 @@ export function fixture({ runway: runwayOverrides = {}, project } = {}) {
   const clock = { now: 1_700_000_000_000 };
   const store = fakeStore(() => clock.now);
   const service = createDealerForgeService({ repository, scope, env: { RUNWAY_API_KEY: 'test-key-0123456789abcdef', BLOB_READ_WRITE_TOKEN: 'x' }, mutationTransaction: async work => work(),
-    gamePolicy, videoRegistry, validateProjectBindings: async () => {}, now: () => clock.now, runwayFactory: () => runway, store, images: fakeImages(), privateMedia });
+    gamePolicy, videoRegistry, validateProjectBindings: async () => {}, now: () => clock.now, runwayFactory: () => runway, store, images, privateMedia });
   return { service, store, repository, runway, tasks, submitted, registered, blobs, documents, projectSaves, media, failPut, clock, privateMedia };
 }
 

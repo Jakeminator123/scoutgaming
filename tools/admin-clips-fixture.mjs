@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 
 const args=process.argv.slice(2),option=(name,fallback)=>args.includes(name)?args[args.indexOf(name)+1]:fallback;
-const sceneMode=args.includes('--scene');
+const sceneMode=args.includes('--scene'),studioMode=args.includes('--studio-v3');
 const port=Number(option('--port','4196')),host='127.0.0.1',origin=`http://${host}:${port}`;
 const ffmpeg=option('--ffmpeg','ffmpeg'),root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid loopback port');
@@ -110,6 +110,13 @@ try {
     return 'bo_jwt='+jwtHeader+'.'+jwtBody+'.'+createHmac('sha256',signer).update(jwtHeader+'.'+jwtBody).digest('base64url');
   }
   const cookie=createCookie();
+  // Same service as production, with synthetic repositories and no provider/network access.
+  let studio;
+  if(studioMode){
+    const {fixture,fakeImages}=await import('../apps/studio/test/fixtures/dealer-forge-fixture.mjs');
+    const {inspectStudioImage}=await import('../apps/studio/lib/dealers/dealer-forge-images.mjs');
+    studio=fixture({project,images:{...fakeImages(),inspectStudioImage}});
+  }
   const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const headers={'cache-control':'private, no-store','content-security-policy':csp,'x-content-type-options':'nosniff'};
   const json=(value,status=200)=>Response.json(value,{status,headers});
@@ -124,6 +131,25 @@ try {
     const previewModule=['/studio/preview/compositor.js','/studio/preview/geometry.js'].includes(url.pathname);
     const compositor=await compositionRuntimeResponse(previewModule?new Request(origin+'/composition-runtime/'+basename(url.pathname),request):request);if(compositor)return compositor;
     if(!['GET','HEAD'].includes(request.method)&&request.headers.get('origin')!==origin)return json({error:'fixture_origin_required'},403);
+    if(studio&&url.pathname.startsWith(`/studio/api/forge/${dealerId}/studio`)){
+      studio.documents.get('project').value=structuredClone(project);
+      const root=`/studio/api/forge/${dealerId}/studio`;
+      if(url.pathname===root&&request.method==='GET')return json(await studio.service.studio.state(dealerId));
+      if(url.pathname===root&&request.method==='POST'){
+        let body,imageBytes,contentType;
+        if(request.headers.get('content-type')?.startsWith('multipart/form-data;')){
+          const form=await request.formData(),file=form.get('file');body=JSON.parse(form.get('metadata'));
+          imageBytes=Buffer.from(await file.arrayBuffer());contentType=file.type;
+        }else body=await request.json();
+        try{return json(await studio.service.studio.create(dealerId,body,{actor:account.username,stillAuthorized:async()=>Boolean(await authorize(request)),imageBytes,contentType}));}
+        catch(error){return json({error:error.code,message:error.message},error.statusCode??400);}
+      }
+      const image=url.pathname.slice(root.length).match(/^\/([a-f0-9-]{36})\/image$/);
+      if(image&&['GET','HEAD'].includes(request.method))return studio.service.studio.image(dealerId,image[1],request);
+      const material=url.pathname.match(new RegExp('^/studio/api/forge/'+dealerId+'/studio/([a-f0-9-]+)/(background|table)$'));
+      if(material&&['GET','HEAD'].includes(request.method))return studio.service.studio.material(dealerId,material[1],material[2],request);
+      return json({error:'fixture_endpoint_not_available'},404);
+    }
     if(url.pathname==='/__fixture/state')return json({isolated:true,revision:project.revision,saves,conflicts,dealerId,rooms:rooms.length,compositions:project.lanes.length,project});
     if(url.pathname==='/__fixture/conflict'&&request.method==='POST'){
       const other=structuredClone(project);other.dealers[0].label='Elin · sparad från annan session';bump(other);return json({revision:project.revision});
@@ -202,7 +228,7 @@ try {
   project=structuredClone(seed);revision=1;saves=0;conflicts=0;
   serve=async(req,res)=>{
     try{
-      const body=[];let total=0;for await(const part of req){total+=part.length;if(total>1024*1024)throw Object.assign(Error('large'),{statusCode:413});body.push(part);}
+      const body=[];let total=0;for await(const part of req){total+=part.length;if(total>(studioMode?4:1)*1024*1024)throw Object.assign(Error('large'),{statusCode:413});body.push(part);}
       const request=new Request(origin+req.url,{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(body)}:{})});
       const response=await handle(request);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
     }catch(error){const status=error.statusCode??400;res.writeHead(status,{...headers,'content-type':'application/json'});res.end(JSON.stringify({error:status===401?'studio_login_required':'fixture_request_rejected'}));}

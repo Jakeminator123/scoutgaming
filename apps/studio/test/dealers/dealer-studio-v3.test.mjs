@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {fixture,PNG,MP4,sha} from '../fixtures/dealer-forge-fixture.mjs';
+import {validateProfile} from '../../lib/dealers/dealer-forge-catalog.mjs';
+import {validateStudioVersions} from '../../lib/dealers/dealer-studio-versions.mjs';
+import {createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {studioVersionCompatibility} from '../../lib/dealers/dealer-studio-versions.mjs';
+import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+
+const auth={actor:'tester',stillAuthorized:async()=>true};
+const draft=(patch={})=>({requestId:randomUUID(),expectedRevision:null,title:'Kevin',description:'Vit skjorta, lugnt uttryck',...patch});
+const layer=(role='background')=>{const id=randomUUID(),sha256='b'.repeat(64);return {schemaVersion:1,id,role,label:'Lounge',sha256,size:48,contentType:'image/png',pathname:`croupier/media/${role==='background'?'backgrounds':'tables'}/${id}/${sha256}.png`,width:1920,height:1080};};
+async function video(f,overrides={}) {
+  const id=randomUUID(),sha256=sha(MP4);
+  await f.repository.registerMedia({id,sha256,size:MP4.length,contentType:'video/mp4',pathname:`croupier/media/dealers/${overrides.dealerId??'paow'}/review/uploads/${id}/${sha256}.mp4`,
+    classification:{dealerId:'paow',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Kandidat',notes:'',...overrides}});
+  return id;
+}
+test('V3 freezes original image bytes, framing and description without publishing, generating or changing anchors',async()=>{
+  const f=fixture(),body=draft({framing:{fit:'contain',zoom:1.3,x:.1,y:-.1}});
+  const {version,revision}=await f.service.studio.create('paow',body,{...auth,imageBytes:PNG,contentType:'image/png'});
+  assert.equal(revision,1);assert.equal(version.standardVersion,3);assert.equal(version.source.sha256,sha(PNG));
+  assert.equal(version.source.width,1200);assert.deepEqual(version.framing,body.framing);
+  assert.deepEqual(f.blobs.get(version.source.pathname),PNG);
+  const response=await f.service.studio.image('paow',version.id,new Request('https://studio.test/image'));
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),PNG);
+  assert.equal(f.submitted.length,0);assert.equal(f.projectSaves.length,0);assert.equal(f.registered.length,0);
+  assert.deepEqual(f.store.profiles.get('paow').profile.anchors,{});
+  assert.deepEqual(validateProfile(f.store.profiles.get('paow').profile).studioVersions,[version]);
+});
+test('lost responses retry idempotently even after refresh; changed intent cannot reuse the version ID',async()=>{
+  const f=fixture(),body=draft();
+  const first=await f.service.studio.create('paow',body,auth);
+  assert.deepEqual(await f.service.studio.create('paow',{...body,expectedRevision:1},auth),first);
+  await assert.rejects(f.service.studio.create('paow',{...body,title:'En annan',expectedRevision:1},auth),{code:'studio_forge_conflict'});
+  assert.equal(f.store.profiles.get('paow').profile.studioVersions.length,1);
+});
+test('stale drafts cannot overwrite saved versions; a new version leaves the previous source and fields unchanged',async()=>{
+  const f=fixture(),first=await f.service.studio.create('paow',draft(),{...auth,imageBytes:PNG,contentType:'image/png'});
+  await assert.rejects(f.service.studio.create('paow',draft(),auth),{code:'studio_forge_conflict'});
+  const second=await f.service.studio.create('paow',draft({expectedRevision:1,sourceVersionId:first.version.id,title:'Kevin · närmare',framing:{zoom:1.5}}),auth);
+  const state=await f.service.studio.state('paow');assert.equal(state.versions.length,2);
+  assert.deepEqual(state.versions[0],first.version);assert.deepEqual(second.version.source,first.version.source);
+  assert.equal(second.version.framing.zoom,1.5);assert.equal(state.versions[0].framing.zoom,1);
+});
+test('revoked authorization and retired dealers cannot commit after image upload',async()=>{
+  for(const reason of ['authorization','retirement']) {
+    const f=fixture(),put=f.privateMedia.put;let allowed=true;
+    f.privateMedia.put=async(...args)=>{await put(...args);if(reason==='authorization')allowed=false;else f.documents.get('project').value=createSeedProject();};
+    await assert.rejects(f.service.studio.create('paow',draft(),{actor:'tester',stillAuthorized:async()=>allowed,imageBytes:PNG,contentType:'image/png'}),e=>['studio_request_rejected','forge_dealer_unknown'].includes(e.code));
+    assert.equal(f.store.profiles.size,0);
+  }
+});
+test('V3 accepts only this dealer\'s active video with the exact immutable bytes and current revision',async()=>{
+  for(const state of ['foreign','archived','deleted','changed-during-save']) {
+    const f=fixture(),id=await video(f,state==='foreign'?{dealerId:'anna-jonsson'}:{});
+    if(state==='archived')f.media.get(id).classification.archived=true;
+    if(state==='deleted')f.media.get(id).deletion={state:'pending'};
+    if(state==='changed-during-save')f.repository.transaction=async work=>{f.media.get(id).revision='m2';return work();};
+    await assert.rejects(f.service.studio.create('paow',draft({sourceMediaId:id}),auth),{code:'studio_forge_reference_conflict'});
+    assert.equal(f.store.profiles.size,0);
+  }
+  const f=fixture(),id=await video(f),result=await f.service.studio.create('paow',draft({sourceMediaId:id}),auth);
+  assert.equal(result.version.source.id,id);assert.equal(result.version.source.sha256,sha(MP4));
+});
+test('material snapshots are frozen and removed or changed material cannot be acquired during commit',async()=>{
+  const f=fixture(),asset=layer();f.documents.get('project').value.layerAssets=[asset];
+  const saved=await f.service.studio.create('paow',draft({backgroundId:asset.id}),auth);
+  assert.deepEqual(saved.version.background,asset);
+  f.repository.transaction=async work=>{f.documents.get('project').value.layerAssets=[];return work();};
+  await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:1,backgroundId:asset.id}),auth),{code:'studio_forge_reference_conflict'});
+  assert.equal((await f.service.studio.state('paow')).versions.length,1);
+});
+
+test('a saved material remains readable through its version after library archival',async()=>{
+  const f=fixture(),asset=layer();f.documents.get('project').value.layerAssets=[asset];f.blobs.set(asset.pathname,PNG);
+  const {version}=await f.service.studio.create('paow',draft({backgroundId:asset.id}),auth);
+  f.documents.get('project').value.layerAssets=[];
+  const response=await f.service.studio.material('paow',version.id,'background',new Request('https://studio.test/material'));
+  assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),PNG);
+  await assert.rejects(f.service.studio.material('paow',version.id,'table',new Request('https://studio.test/material')),{code:'forge_version_missing'});
+  await assert.rejects(f.service.studio.material('anna-jonsson',version.id,'background',new Request('https://studio.test/material')),{code:'forge_dealer_unknown'});
+});
+test('invalid, empty, mixed or invented source requests never create a candidate',async()=>{
+  for(const patch of [{description:''},{sourceMediaId:'https://evil.test/video.mp4'},{sourceVersionId:randomUUID()},{framing:{zoom:Infinity}},{expectedRevision:undefined},{source:{pathname:'anything'}}]) {
+    const f=fixture();await assert.rejects(f.service.studio.create('paow',draft(patch),auth));assert.equal(f.store.profiles.size,0);
+  }
+  const f=fixture();await assert.rejects(f.service.studio.create('paow',draft({sourceMediaId:randomUUID()}),{...auth,imageBytes:PNG,contentType:'image/png'}));
+  assert.equal(f.blobs.size,0);assert.throws(()=>validateStudioVersions([{standardVersion:2}]));
+});
+
+test('a V3 declaration must match its exact source and cannot manufacture a calibration pass',async()=>{
+  const f=fixture(),manifest={schemaVersion:1,standard:MEDIA_STANDARD_V3,kind:'dealer-reference',assetVersion:randomUUID(),sha256:sha(PNG),size:PNG.length,contentType:'image/png',width:1200,height:800,
+    binding:{sceneCanvas:{width:1920,height:1080},calibrationId:'claimed-calibration'}};
+  await assert.rejects(f.service.studio.create('paow',draft({manifests:{source:{...manifest,sha256:'f'.repeat(64)}}}),{...auth,imageBytes:PNG,contentType:'image/png'}),{code:'forge_invalid_version'});
+  assert.equal(f.blobs.size,0,'invalid metadata does not store unused source bytes');
+  const result=await f.service.studio.create('paow',draft({manifests:{source:manifest}}),{...auth,imageBytes:PNG,contentType:'image/png'});
+  assert.equal(result.version.manifests.source.assetVersion,manifest.assetVersion);
+  const report=studioVersionCompatibility(result.version).source;
+  assert.equal(report.status,'unverified');assert.equal(report.checks.find(row=>row.id==='sha256').status,'passed');
+  assert.equal(report.checks.find(row=>row.id==='binding.calibrationId').status,'unverified');
+  assert.equal(studioVersionCompatibility({...result.version,manifests:undefined}).source.status,'unverified');
+  await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:1,sourceVersionId:result.version.id,manifests:{source:{...manifest,binding:{...manifest.binding,calibrationId:'different'}}}}),auth),{code:'forge_invalid_version'});
+});
+
+test('source image inspection rejects a truncated pixel payload and preserves EXIF dimensions without changing bytes',async()=>{
+  const sharp=(await import('sharp')).default,{inspectStudioImage}=await import('../../lib/dealers/dealer-forge-images.mjs');
+  const bytes=await sharp({create:{width:40,height:60,channels:3,background:'#779988'}}).jpeg().withMetadata({orientation:6}).toBuffer();
+  assert.deepEqual(await inspectStudioImage(bytes,'image/jpeg'),{width:60,height:40});
+  await assert.rejects(inspectStudioImage(bytes.subarray(0,Math.floor(bytes.length*.9)),'image/jpeg'));
+});

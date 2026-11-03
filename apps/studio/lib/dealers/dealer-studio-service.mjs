@@ -1,0 +1,101 @@
+import {createHash} from 'node:crypto';
+import {canonicalStudioJson,validateActor} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {validatePrivateMedia} from '../cloud-media-store.mjs';
+import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-studio-versions.mjs';
+
+const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const digest=value=>createHash('sha256').update(value).digest('hex');
+
+/** The Forge profile owns candidates. Existing project/media registries own all playable material. */
+export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,now=Date.now}) {
+  async function context(dealerId) {
+    await ensureReady();
+    const saved=await project(),dealer=dealerOf(saved.value,dealerId),current=await profileOf(dealerId);
+    return {saved,dealer,current};
+  }
+  const checkRevision=(current,expected)=>{if(expected!==current.revision)fail('Studion har ändrats. Läs in senaste versionen; ditt utkast finns kvar.','studio_forge_conflict',409);};
+  async function authorized(stillAuthorized) {if(typeof stillAuthorized!=='function'||await stillAuthorized()!==true)fail('Behörigheten har ändrats.','studio_request_rejected',403);}
+  async function sourceMedia(dealerId,id) {
+    const row=await repository.getMedia(id);
+    if(!row||row.deletion||row.classification?.archived||row.classification?.dealerId!==dealerId||!['video/mp4','video/webm'].includes(row.contentType))
+      fail('Videon är inte tillgänglig för denna dealer.','studio_forge_reference_conflict',409);
+    return {kind:'video',...Object.fromEntries(['id','sha256','pathname','size','contentType','revision'].map(key=>[key,row[key]]))};
+  }
+  return {
+    async state(dealerId) {
+      const {saved,dealer,current}=await context(dealerId);
+      return {dealer,revision:current.revision,versions:current.profile.studioVersions??[],
+        materials:(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role))};
+    },
+    async create(dealerId,body,{actor,stillAuthorized,imageBytes,contentType}={}) {
+      actor=validateActor(actor);
+      const allowed=['requestId','expectedRevision','title','description','sourceMediaId','sourceVersionId','framing','backgroundId','tableId','manifests'];
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!allowed.includes(key))
+        ||!uuid.test(body.requestId)||!Object.hasOwn(body,'expectedRevision')||body.expectedRevision!==null&&(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1)) fail('Ogiltigt versionsunderlag.');
+      const title=studioText(body.title,120,true),description=studioText(body.description??'',2000),framing=validateStudioFraming(body.framing);
+      const sources=[Boolean(imageBytes),Boolean(body.sourceMediaId),Boolean(body.sourceVersionId)].filter(Boolean).length;
+      if(sources>1||!sources&&!description)fail('Välj ett foto, en video eller skriv en beskrivning.');
+      if([body.sourceMediaId,body.sourceVersionId,body.backgroundId,body.tableId].some(id=>id!==undefined&&id!==null&&!uuid.test(id)))fail('Ogiltig materialreferens.');
+      const {expectedRevision,...intent}=body;
+      const requestHash=digest(canonicalStudioJson({...intent,imageHash:imageBytes?digest(imageBytes):null,contentType:contentType??null}));
+      const {current,saved}=await context(dealerId);
+      const existing=current.profile.studioVersions?.find(row=>row.id===body.requestId);
+      if(existing) {if(existing.requestHash!==requestHash)fail('Versions-ID:t används redan för ett annat underlag.','studio_forge_conflict',409);return {version:existing,revision:current.revision};}
+      checkRevision(current,body.expectedRevision);
+      if((current.profile.studioVersions?.length??0)>=100)fail('Dealern har redan 100 sparade studioversioner.');
+      let source=null;
+      if(imageBytes) {
+        if(!imageBytes.length||imageBytes.length>4*1024*1024)fail('Bilden får vara högst 4 MB.');
+        const info=await inspectImage(imageBytes,contentType),sha256=digest(imageBytes);
+        const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[contentType];
+        source={kind:'image',pathname:`croupier/media/dealers/${dealerId}/source/studio-v3/${body.requestId}/${sha256}.${ext}`,sha256,size:imageBytes.length,contentType,...info};
+      } else if(body.sourceMediaId) source=await sourceMedia(dealerId,body.sourceMediaId);
+      else if(body.sourceVersionId) {
+        const prior=current.profile.studioVersions?.find(row=>row.id===body.sourceVersionId);
+        if(!prior)fail('Källversionen finns inte.');
+        source=prior.source;
+      }
+      const layer=role=>{
+        const id=body[role+'Id'];if(!id)return null;
+        const row=saved.value.layerAssets?.find(asset=>asset.id===id&&asset.role===role);
+        if(!row)fail('Materialet finns inte längre i det aktiva biblioteket.','studio_forge_reference_conflict',409);
+        return row;
+      };
+      const versions=validateStudioVersions([...(current.profile.studioVersions??[]),{id:body.requestId,standardVersion:3,sequence:(current.profile.studioVersions?.length??0)+1,
+        title,description,framing,source,background:layer('background'),table:layer('table'),manifests:body.manifests,requestHash,createdAt:now()}]);
+      const version=versions.at(-1);
+      for(const [role,manifest] of Object.entries(version.manifests)) {
+        const material=version[role],expectedKind=role==='source'?(source?.kind==='video'?'dealer-video':'dealer-reference'):role;
+        if(!material||manifest.kind!==expectedKind||['sha256','size','contentType','width','height'].some(key=>material[key]!==undefined&&manifest[key]!==material[key]))
+          fail('V3-manifestet hör inte till det valda materialets exakta bytes och format.');
+        if((current.profile.studioVersions??[]).some(prior=>Object.values(prior.manifests??{}).some(old=>old.assetVersion===manifest.assetVersion&&canonicalStudioJson(old)!==canonicalStudioJson(manifest))))
+          fail('Materialversionen finns redan med ett annat manifest. Skapa en ny materialversion för ändrade bytes eller bindningar.');
+      }
+      if(imageBytes){await authorized(stillAuthorized);await putImmutable(source.pathname,imageBytes,source);}
+      return repository.transaction(async()=>{
+        await authorized(stillAuthorized);
+        const fresh=await context(dealerId);checkRevision(fresh.current,body.expectedRevision);
+        // Reacquire the exact source inside the scope lock: archive/delete/reclassify cannot win between checks and save.
+        if(source?.kind==='video'&&canonicalStudioJson(await sourceMedia(dealerId,source.id))!==canonicalStudioJson(source))fail('Videon ändrades under sparningen.','studio_forge_reference_conflict',409);
+        for(const role of ['background','table']) {
+          const selected=versions.at(-1)[role];
+          if(selected&&!fresh.saved.value.layerAssets?.some(row=>canonicalStudioJson(row)===canonicalStudioJson(selected)))fail('Materialet ändrades under sparningen.','studio_forge_reference_conflict',409);
+        }
+        const result=await saveProfile(dealerId,fresh.current,{...fresh.current.profile,studioVersions:versions},actor);
+        return {version:versions.at(-1),revision:result.revision};
+      });
+    },
+    async image(dealerId,versionId,request) {
+      const {current}=await context(dealerId),source=current.profile.studioVersions?.find(row=>row.id===versionId)?.source;
+      if(source?.kind!=='image')fail('Bilden finns inte.','forge_version_missing',404);
+      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,source[key]]))}),request,mediaOptions);
+    },
+    async material(dealerId,versionId,role,request) {
+      const {current}=await context(dealerId),version=current.profile.studioVersions?.find(row=>row.id===versionId);
+      const material=['background','table'].includes(role)?version?.[role]:null;
+      if(!material)fail('Materialet finns inte i versionen.','forge_version_missing',404);
+      return privateMedia.get(validatePrivateMedia({provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,material[key]]))}),request,mediaOptions);
+    },
+  };
+}

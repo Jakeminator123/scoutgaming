@@ -4,6 +4,7 @@
 // packages/presentation (Paow catalog) and the layered player; desktop is a crop,
 // never a new camera. Prompts request geometry; they are not acceptance.
 import { blackjackMediaSlots } from './dealer-media-library.mjs';
+import { validateStudioVersions } from './dealer-studio-versions.mjs';
 
 export const FORGE_CANVAS = Object.freeze({ width: 1080, height: 1920, fps: 24 });
 export const FORGE_CARD = Object.freeze({ width: 79, height: 106 });
@@ -136,6 +137,7 @@ export function validateProfile(input) {
     positions: value.positions ? validatePositions(value.positions) : structuredClone(DEFAULT_POSITIONS),
     table: structuredClone(DEFAULT_TABLE_GEOMETRY),
     anchors, avatar,
+    ...(value.studioVersions ? {studioVersions:validateStudioVersions(value.studioVersions)} : {}),
     voice: { type: 'runway-live-preset', presetId: voicePreset },
     language: ['en', 'sv'].includes(value.language) ? value.language : 'en',
   };
