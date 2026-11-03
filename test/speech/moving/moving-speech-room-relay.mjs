@@ -29,7 +29,7 @@ async function setup(t, options = {}) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = `ws://127.0.0.1:${server.address().port}/moving-speech-stream`, sockets = [];
   t.after(async () => { for (const socket of sockets) socket.terminate(); relay.close(); wss.close(); await new Promise(resolve => server.close(resolve)); });
-  const broadcast = relay.open({ id, attemptId: 'attempt-1', nonce: 'nonce-1', planId, frames: 36, playbackMs: options.playbackMs ?? 0, owner: sessions.alice, playerId: 'alice', dealerId: 'paow', data: { rest: 'evidence' } });
+  const broadcast = relay.open({ id, attemptId: 'attempt-1', nonce: 'nonce-1', planId, frames: 36, playbackMs: options.playbackMs ?? 0, owner: sessions.alice, playerId: 'alice', dealerId: 'paow', data: { rest: 'evidence' },onPlayed:options.onPlayed??null });
   broadcast.push([[JSON.stringify({ t: 'ready', id }), false]]);
   broadcast.push([[JSON.stringify({ t: 'pcm', id, byteLength: 4 }), false], [Buffer.from([1, 2, 3, 4]), true]]);
   // Each room socket's lifetime: the channel aborts it when that socket closes.
@@ -187,4 +187,32 @@ test('idle ack never arriving has a hard transport plus playback bound even afte
   await until(()=>a.messages.some(m=>m.t==='done'));
   assert.equal(a.socket.readyState,WebSocket.OPEN);
   assert.notEqual(await a.close,1000);assert.equal(f.relay.get(id),null);
+});
+
+async function completeFor(f, clients) {
+  for (const client of clients) { await client.opened; client.credit(36); }
+  for (const n of [0,1,2]) f.broadcast.push(chunk(n,12),12);
+  f.broadcast.push([[JSON.stringify({t:'done',id:planId,frames:36}),false]]);f.broadcast.end();
+  await until(()=>clients.every(client=>client.messages.some(message=>message.t==='done')));
+}
+test('one broadcast commits one playback condition across concurrent listener acknowledgements', async t => {
+  let calls=0,release;const held=new Promise(resolve=>{release=resolve;});
+  const f=await setup(t,{playbackMs:1000,onPlayed:async()=>{calls++;await held;}});
+  const clients=['alice','bob'].map(name=>f.connect(f.broadcast.issue(f.recipient(name)).ticket,name));
+  await completeFor(f,clients);assert.equal(calls,0,'producer completion is not playback');
+  for(const client of clients)client.socket.send(JSON.stringify({t:'played',id:planId}));
+  await until(()=>calls===1);await pause(20);assert.equal(calls,1);release();
+  for(const client of clients)assert.equal(await client.close,1000);assert.equal(calls,1);
+});
+test('played acknowledgement rechecks its listener before invoking the condition port', async t => {
+  let current=true,calls=0;const f=await setup(t,{playbackMs:1000,onPlayed:async()=>calls++});
+  const recipient={...f.recipient('alice'),check:async()=>{if(!current)throw Error('left room');}};
+  const client=f.connect(f.broadcast.issue(recipient).ticket,'alice');await completeFor(f,[client]);current=false;
+  client.socket.send(JSON.stringify({t:'played',id:planId}));assert.notEqual(await client.close,1000);assert.equal(calls,0);
+});
+test('a failed condition transaction may retry through another valid listener',async t=>{
+  let calls=0;const f=await setup(t,{playbackMs:1000,onPlayed:async()=>{if(++calls===1)throw Error('rollback');}});
+  const [a,b]=['alice','bob'].map(name=>f.connect(f.broadcast.issue(f.recipient(name)).ticket,name));
+  await completeFor(f,[a,b]);a.socket.send(JSON.stringify({t:'played',id:planId}));assert.notEqual(await a.close,1000);
+  b.socket.send(JSON.stringify({t:'played',id:planId}));assert.equal(await b.close,1000);assert.equal(calls,2);
 });

@@ -1,6 +1,7 @@
 import { createDealerPersonaContext, dealerPersonaReceipt } from '../../director/engine.mjs';
 import { createHash } from 'node:crypto';
 import { StudioError } from '../../shared/studio-error.mjs';
+import { CHAT_CLIP_PATHS, dealerChatClipTriggers, isChatClipPath, matchChatClipConditions } from '../contracts/chat-clip-conditions.mjs';
 
 export const IDLE_ADVICE_LIMITS = Object.freeze({ ttlMs: 30000, capacity: 256, ledgerMs: 60000,
   channelIntervalMs: 10000, channelPerMinute: 6, concurrency: 2 });
@@ -92,7 +93,11 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
     let project, input;
     try { project = validateProject(body.project); } catch { fail('idle_advice_invalid_project'); }
     if (!project.dealers.some(dealer => dealer.id === body.dealerId)) fail('idle_advice_invalid_request');
-    try { input = normalizeInput({ requestId: body.requestId, event: { type: 'idle' }, mode: body.mode, context: { observedChat: chat } }); }
+    try {
+      const playerPhrases = committedChat ? matchChatClipConditions(dealerChatClipTriggers(project, body.dealerId), latestUser.text, CHAT_CLIP_PATHS.player).phrases : null;
+      input = normalizeInput({ requestId: body.requestId, event: { type: 'idle' }, mode: body.mode,
+        context: { observedChat: chat, ...(playerPhrases ? {chat:{playerPhrases}} : {}) } });
+    }
     catch { fail('idle_advice_invalid_observation'); }
     return { body: structuredClone({ ...body, project }), input, expiresAt: at + IDLE_ADVICE_LIMITS.ttlMs, reaction: null };
   }
@@ -136,6 +141,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
     // compatibility nodes have no file candidates, project labels or triggers.
     // Only renderer-idle is matched; no other media family leaves this adapter.
     const template = buildRuntimeCatalog(project, dealerId).events.find(node => node.id === 'idle.ready');
+    const definitions = project.lines.find(line => line.dealerId === dealerId && line.eventId === 'idle.ready').variants;
     const assetId = 'renderer-idle.noop';
     const baselineId = `${dealerId}.idle.ready.standard`;
     const reacting = reaction !== null;
@@ -143,8 +149,18 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       // The existing Director prefers an applicable contextual candidate with
       // higher priority. This is advice, not a rule match: baseline/abstention
       // remain valid and finalizeDecision never forces an alternative.
-      ...videos.map(video => ({ id: `${dealerId}.idle.ready.file-${video.id}`, label: video.adviceLabel,
-        priority: 10, when: { all: [] }, assetId }))];
+      ...videos.flatMap(video => {
+        const bindings = definitions.filter(variant => variant.videoGenerationId === video.id);
+        const authored = bindings.map(definition => template.variants.find(variant => variant.id === definition.id));
+        const hasPhrase = authored.some(variant => variant?.when.all.some(predicate => isChatClipPath(predicate.path)));
+        // A media alias cannot erase a condition on another binding of the same
+        // bytes. Ambiguous conditional aliases remain unavailable for advice.
+        if (bindings.length > 1 && hasPhrase) return [];
+        // Existing game-event rules are a separate selection method. Only a new
+        // explicit phrase gate opts this advice candidate into authored predicates.
+        return [{ id: `${dealerId}.idle.ready.file-${video.id}`, label: video.adviceLabel,
+          priority: hasPhrase ? bindings[0].priority : 10, when: hasPhrase ? authored[0].when : { all: [] }, assetId }];
+      })];
     const idle = reacting
       ? { id: `idle-reaction.${reaction}.${dealerId}`, label: 'Idle reaction to a game event',
         description: `One optional silent idle reaction after a committed public ${sourceType} (${reaction}). Baseline means no action.`,
@@ -230,6 +246,7 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
         configured = settings ?? settingsProvider();
         prepared = prepareDecision(selection.catalog, input);
       } catch { return result('idle_configuration_unavailable_baseline'); }
+      if (prepared.eligible.length === 1 && prepared.eligible[0].id === prepared.baseline.id) return result('only_standard_no_model');
       const deadline = Math.max(1, Math.min(30000, expiresAt - now()));
       const timeout = Number.isFinite(configured.adviceTimeoutMs) ? configured.adviceTimeoutMs : 2500;
       const deadlineSignal = AbortSignal.timeout(deadline);

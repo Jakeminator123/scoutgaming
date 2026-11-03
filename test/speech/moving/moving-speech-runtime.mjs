@@ -9,6 +9,8 @@ import { createMovingSpeechSourceSet } from '../../../services/game/moving-speec
 import { MOVING_SPEECH_MAX_PCM_BYTES } from '../../../services/game/moving-speech-timing.mjs';
 import { validateMovingSpeechStream } from '../../../packages/presentation/runtime/moving-speech-player.mjs';
 import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
+import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
 
 const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex'), h = 'a'.repeat(64), sessionId = '1'.repeat(32);
@@ -208,6 +210,26 @@ test('a shared-room context is accepted without presentationVersion: published i
   const other = await setup(t);
   await assert.rejects(other.runtime.forContext({ ...room, dealerId: 'paow' }, undefined, 's-room').prepare(other.input), error => error.code === 'moving_speech_input');
   assert.deepEqual(other.trace, []); assert.equal(other.state.reads, 0);
+});
+
+test('room played ACK carries exact server transcript and frozen persona into the authenticated transaction port',async t=>{
+  const profile=dealerPersonaProfileView({id:'dragan'}).profile,receipts=[];
+  const room={operatorSlug:'kasino',roomId:'room-a',packageRevision:2,dealerId:'dragan'};
+  const playbackScope={operatorId:'operator-a',configVersion:'room-config-00000000-0000-4000-8000-000000000001',personaRevision:dealerPersonaRevision('Dragan',profile)};
+  const f=await setup(t,{onEvidence:(_state,evidence)=>{
+    const project=evidence.frozenContext.project;
+    Object.assign(project.dealers[0],{label:'Dragan',personaProfile:profile});
+    project.triggers=[{id:'spoken-phrase',path:'context.chat.playedDealerPhrases',op:'includes',value:'Ulf Lundell'}];
+    project.lines[0].variants.push({id:'dragan.idle.ready.alternative',triggerIds:['spoken-phrase'],videoGenerationId:videoId});
+  }});
+  const service=f.runtime.forContext(room,undefined,'s-room',{room:true,playbackScope,onPlayed:async evidence=>{receipts.push(evidence);return{accepted:true,reason:'recorded'};}});
+  const descriptor=await service.prepare({...f.input,context:undefined,text:'ULF LUNDELL'});
+  await until(()=>f.state.chunks===3);assert.equal(receipts.length,0);
+  const client=f.connect(descriptor);await client.opened;await until(()=>client.messages.some(message=>message.t==='ready'));
+  client.send({t:'credit',id:client.messages[0].plan.start.id,frames:36});await client.played();
+  assert.equal((await client.close).code,1000);assert.equal(receipts.length,1);
+  assert.equal(receipts[0].eventId,descriptor.id);assert.equal(receipts[0].textSha256,digest('ULF LUNDELL'));
+  assert.deepEqual(receipts[0].triggerIds,['spoken-phrase']);assert.deepEqual(receipts[0].scope,{...room,...playbackScope});
 });
 
 test('room answer (PR 4): with a warm admission TTS starts after submit, before worker ready; one dispatch feeds the asker and another listener alike', async t => {

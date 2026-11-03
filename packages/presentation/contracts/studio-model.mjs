@@ -78,7 +78,7 @@ export const allowedPathDescriptors = Object.freeze([
   path('context.session.recentLosses', 'Redan avgjorda förluster', 'deterministic', 'number', { min: 0, max: 100 }),
   path('context.chat.signal', 'Simulerad chattsignal', 'social', 'enum', { values: ['none', 'praise', 'inappropriate'] }),
   path(CHAT_CLIP_PATHS.player, 'Spelarens aktuella meddelande innehåller frasen', 'social', 'array', { operators: ['includes'] }),
-  path(CHAT_CLIP_PATHS.playedDealer, 'Dealerns kvitterade uppspelning innehöll frasen', 'social', 'array', { operators: ['includes'] }),
+  path(CHAT_CLIP_PATHS.playedDealer, 'Dealern sade frasen (uppspelningen avslutad)', 'social', 'array', { operators: ['includes'] }),
   path('context.playerHistory.returning', 'Simulerad återkomst', 'social', 'boolean'),
   path('context.playerHistory.preferredLanguage', 'Godkänd språkpreferens (simulerad)', 'social', 'enum', { values: [null, 'en', 'sv', 'de', 'fr', 'es'] }),
   path('context.temperament.mood', 'Croupierns simulerade framtoning', 'temperament', 'enum', { values: ['calm', 'warm', 'playful', 'reserved'] })
