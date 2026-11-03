@@ -14,7 +14,8 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 
 | Fråga | Dokument | Uppdateras |
 | --- | --- | --- |
-| Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md), [ordlistan](../apps/studio/docs/TERMINOLOGI.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
+| Vad orden betyder i UI, dokument och kod | [ordlistan](TERMINOLOGI.md), repots enda | När ett begrepp eller dess kodnamn ändras |
+| Arbetssteg i Admin | [användarguiden](../apps/studio/docs/README.md) och Admins Hjälp `/admin/guide` | När flöde eller betydelse ändras |
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/studio/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/studio/components/partner/README.md) | I samma PR som implementationen ändras |

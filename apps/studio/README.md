@@ -2,7 +2,7 @@
 
 Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
 (`/admin/guide`) listar vad varje sida gör och länkar till guiden och till
-[TERMINOLOGI](docs/TERMINOLOGI.md). Läget står i
+[TERMINOLOGI](../../docs/TERMINOLOGI.md). Läget står i
 [överlämningen](../../docs/NEXT-AGENT.md).
 
 ## Vad tjänsten gör
@@ -99,7 +99,7 @@ policies/     guide till projektets gemensamma startregler
 schemas/      appens videomanifestschema
 test/         Studio-, API- och lagringsprov
 tools/        byggsteg för förhandsvisning och klient
-docs/         användarguiden och TERMINOLOGI (Admins Hjälp länkar hit)
+docs/         användarguiden (Admins Hjälp länkar hit); ordlistan ligger i rotens docs/
 ```
 
 Se också [policies](policies/README.md) och [scheman](schemas/README.md).
