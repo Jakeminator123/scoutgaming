@@ -66,6 +66,34 @@ test('a rejected push or replacement creates no history entry',()=>{
   assert.equal(h.api.navigate('/admin/scenes?tab=material&filter=bordsgrafik'),false);assert.equal(h.api.navigate('/admin/scenes?tab=material&filter=bordsgrafik',true),false);assert.deepEqual(h.snapshot(),before);
 });
 
+test('Admin Link href and ordinary click carry the same room context for every click mode',()=>{
+  const start='/admin/dealers/nora?operator=alpha&table=room-a&composition=scene-a&game=blackjack';
+  const href='/admin/dealers/nora?flik=klipp&tool=import#files';
+  const expected='/admin/dealers/nora?flik=klipp&tool=import&operator=alpha&table=room-a&composition=scene-a&game=blackjack#files';
+  for(const mode of [{},{ctrlKey:true},{metaKey:true},{button:1},{target:'_blank'}]){
+    const h=harness(start),link=h.api.default({href,...(mode.target?{target:mode.target}:{})});
+    assert.equal(link.props.href,expected);
+    const event={button:0,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...mode};
+    link.props.onClick(event);
+    const ordinary=Object.keys(mode).length===0;
+    assert.equal(event.defaultPrevented,ordinary);
+    assert.equal(h.location.pathname+h.location.search+h.location.hash,ordinary?expected:start);
+  }
+});
+
+test('Admin Link follows accepted context updates and respects explicit rooms and non-dealer destinations',()=>{
+  const h=harness('/admin/dealers/nora?operator=alpha&table=room-a&composition=scene-a&game=blackjack');
+  const link=href=>h.api.default({href}).props.href;
+  assert.equal(link('/admin/dealers/elin?operator=beta&table=room-b'),'/admin/dealers/elin?operator=beta&table=room-b');
+  assert.equal(link('/admin/scenes?tab=material'),'/admin/scenes?tab=material');
+  assert.equal(link('https://outside.invalid/admin/dealers/elin'),'https://outside.invalid/admin/dealers/elin');
+  link('/admin/dealers/elin');
+  const querySubscriber=h.observed.at(-1);
+  h.api.navigate('/admin/dealers/nora?operator=alpha&table=room-c&composition=scene-c',true);
+  assert.equal(querySubscriber.notifications,1,'a mounted link must rerender when its inherited context changes');
+  assert.equal(link('/admin/dealers/elin'),'/admin/dealers/elin?operator=alpha&table=room-c&composition=scene-c');
+});
+
 test('replaceContext keeps another consumer state and the index across a veto',()=>{
   const h=harness('/admin/dealers/dragan',{next:{tree:['kept']},custom:'keep'}),first=h.snapshot()[0];
   h.api.replaceContext('/admin/dealers/dragan?table=room-a#draft');const context=h.snapshot()[0];

@@ -44,21 +44,26 @@ export function installPublicAssistant({source,authorize,loadSdk=()=>import('@d-
  async function permitted(){const ok=await authorize();return ok&&!disposed;}
  async function open(){try{if(!await permitted())return;opened=true;panel.hidden=false;$('.launch').hidden=true;input.focus();void connect();}catch{status('Chatten kunde inte öppnas. Försök igen strax.');}}
  function close(){opened=false;panel.hidden=true;$('.launch').hidden=false;controller?.abort();stopAvatar();$('.launch').focus();}
- function add(role,text){const node=document.createElement('p');node.className='message '+role;node.textContent=(role==='user'?'Du':'Scoutguiden')+'\n'+text;$('.messages').append(node);$('.messages').scrollTop=$('.messages').scrollHeight;}
+ function add(role,text){const node=document.createElement('p');node.className='message '+role;node.textContent=(role==='user'?'Du':'Scoutguiden')+'\n'+text;$('.messages').append(node);$('.messages').scrollTop=$('.messages').scrollHeight;return node;}
  $('.launch').addEventListener('click',()=>void open());$('.close').addEventListener('click',close);
  $('.audio').addEventListener('click',()=>{video.muted=false;void play();});
  $('.toggle').addEventListener('click',()=>{avatarEnabled=!avatarEnabled;$('.toggle').textContent=avatarEnabled?'Stäng av avatar':'Slå på avatar';if(avatarEnabled)void connect();else stopAvatar();});
  $('.reset').addEventListener('click',()=>{controller?.abort();history=[];$('.messages').replaceChildren();input.value='';stopAvatar();status('Nytt samtal.');});
  $('form').addEventListener('submit',async event=>{
   event.preventDefault();if(busy||!input.value.trim())return;busy=true;$('.send').disabled=true;$('.reset').disabled=true;controller=new AbortController();const signal=controller.signal;
+  let pendingUser=null;
   try{
-   if(!await permitted())return;const message=input.value.trim();add('user',message);status('Väntar på svar…');
+   if(!await permitted()||signal.aborted)return;const message=input.value.trim();pendingUser=add('user',message);status('Väntar på svar…');
    const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({message,history}),signal});
    const value=await response.json();if(!response.ok)throw Error(value.error==='busy'?'Vänta en minut och försök igen.':'Chatten kunde inte svara. Försök igen strax.');
    if(!await permitted()||signal.aborted)return;add('assistant',value.reply);input.value='';$('.model').textContent=value.model.id;status('');
    history=[...history,{role:'user',content:message},{role:'assistant',content:value.reply}].slice(-8);while(history.reduce((sum,row)=>sum+row.content.length,0)>9000)history.splice(0,2);
+   pendingUser=null;
    const speaker=await connect();if(speaker&&!signal.aborted&&opened){try{await speaker.speak({type:'text',input:value.reply});idle();}catch{stopAvatar();status('Svaret finns i text. Avataren kunde inte läsa upp det.');}}
-  }catch(error){if(!signal.aborted&&!disposed)status(error.message);}finally{busy=false;$('.send').disabled=false;$('.reset').disabled=false;controller=null;}
+  }catch(error){if(!signal.aborted&&!disposed)status(error.message);}finally{
+   if(pendingUser){pendingUser.remove();if(signal.aborted&&!disposed)status('Svaret avbröts. Meddelandet finns kvar. Skicka igen när du vill.');}
+   busy=false;$('.send').disabled=false;$('.reset').disabled=false;controller=null;
+  }
  });
  function visibility(){if(document.hidden){controller?.abort();stopAvatar();}}
  document.addEventListener('visibilitychange',visibility);

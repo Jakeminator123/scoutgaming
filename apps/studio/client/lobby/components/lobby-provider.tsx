@@ -85,14 +85,14 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
   const choices = room && dealer ? roomSelection(room, preferred) : null;
   const selectOperator = useCallback((id: string | null, options?: SelectOptions) => {
     const next = catalog.operators.find(row => row.id === id);
-    if (!writeSelection(next?.id ?? null, null)) return;
+    if ((!next || next.id !== operator?.id) && !writeSelection(next?.id ?? null, null)) return;
     if (next && options?.advance) scrollToSection(STEP_IDS.room);
-  }, [catalog, writeSelection]);
+  }, [catalog, operator?.id, writeSelection]);
   const selectRoom = useCallback((key: string | null, options?: SelectOptions) => {
     const next = availableRooms.find(row => row.key === key);
-    if (!writeSelection(operator?.id ?? null, next?.id ?? null)) return;
+    if ((!next || next.key !== room?.key) && !writeSelection(operator?.id ?? null, next?.id ?? null)) return;
     if (next && options?.advance) scrollToSection(STEP_IDS.dealer);
-  }, [availableRooms, operator, writeSelection]);
+  }, [availableRooms, operator, room?.key, writeSelection]);
   const selectDealer = useCallback((id: string | null) => {
     const selected = room?.dealers.find(row => row.id === id);
     if (!operator || !room || !selected || selected.id === dealer?.id) return;

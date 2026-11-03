@@ -61,7 +61,7 @@ test('controlled room selection renders the current scope instead of its origina
   assert.match(company,/<h1>Bolagets standard<\/h1>/);
 });
 
-function sessionHarness({initialRoomId,initialRoomScope,path='/partner/north-casino/rooms?room=main-room',accessClass='internal-admin'}={}) {
+function sessionHarness({initialRoomId,initialRoomScope,path='/partner/north-casino/rooms?room=main-room',accessClass='internal-admin',snapshotValues={}}={}) {
   const sourceUrl=new URL('../../components/partner/partner-operator-workspace.jsx',import.meta.url);
   const {transformSync}=require('next/dist/build/swc');
   const code=transformSync(require('node:fs').readFileSync(sourceUrl,'utf8'),{filename:'partner-operator-workspace.jsx',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code;
@@ -83,7 +83,7 @@ function sessionHarness({initialRoomId,initialRoomScope,path='/partner/north-cas
   const nested=jsxRequire(sourceUrl,stubs),module={exports:{}};
   require('node:vm').runInNewContext(code,{module,exports:module.exports,URL,URLSearchParams,structuredClone,window,Intl,
     require:name=>name.endsWith('.css')?{}:Object.hasOwn(stubs,name)?stubs[name]:nested(name)});
-  const initialSnapshot={...snapshot,tables:snapshot.tables.filter(room=>room.operatorId===operator.id),preview:false,accessClass,operators:[operator,{id:'south',slug:'south-casino',name:'South'}],team:[],permissions:[...PARTNER_PERMISSIONS],role:{id:'partner-admin',label:'administratör'}};
+  const initialSnapshot={...snapshot,tables:snapshot.tables.filter(room=>room.operatorId===operator.id),preview:false,accessClass,operators:[operator,{id:'south',slug:'south-casino',name:'South'}],team:[],permissions:[...PARTNER_PERMISSIONS],role:{id:'partner-admin',label:'administratör'},...snapshotValues};
   const props={surface:'partner',initialSnapshot,initialRoomId,initialRoomScope,initialView:'rooms',apiBase:'/studio/api/partner/snapshot',user:'test'};
   const Session=module.exports.PartnerOperatorWorkspace(props).type;
   const walk=tree=>!tree||typeof tree!=='object'?[]:[tree,...React.Children.toArray(tree.props?.children).flatMap(walk)];
@@ -94,6 +94,37 @@ function sessionHarness({initialRoomId,initialRoomScope,path='/partner/north-cas
   return {window,history,view,lobby,render,nodes,settle,selection:()=>view().props.roomSelection,choose:id=>view().props.onRoomSelectionChange({roomId:id,unavailable:false}),
     go:view=>{const path=workspaceSurfacePath('partner',view,operator.slug);nodes().find(node=>node.type==='a'&&node.props.className==='nav'&&node.props.href.split('?')[0]===path).props.onClick({button:0,preventDefault(){}});}};
 }
+
+test('discard receipt updates the outer partner snapshot without a new published package',()=>{
+  const draft={revision:3,basePackageRevision:7,branding:{dealer:'elin'}};
+  const h=sessionHarness({snapshotValues:{packageRevision:'7',draft}});
+  const before=h.view().props.runtime.snapshot;
+  const saved={operatorId:'north',packageRevision:7,draftRevision:4,draft:null,branding:{},presentation:{lanes:[]}};
+  h.view().props.onAppearanceSaved(saved);
+  const after=h.view().props.runtime.snapshot;
+  assert.equal(after.draft,null);assert.equal(after.draftRevision,4);
+  assert.equal(after.packageRevision,'7');assert.equal(after.operator.packageRevision,'7');
+  assert.equal(after.tables,before.tables);assert.equal(after.branding,saved.branding);assert.equal(after.presentation,saved.presentation);
+  assert.equal(before.draft,draft,'the prior snapshot remains immutable');
+  h.go('overview');assert.equal(h.view().props.runtime.snapshot.draft,null);
+});
+
+test('appearance receipts cannot replace a newer package, draft or another company',()=>{
+  const h=sessionHarness({snapshotValues:{packageRevision:'7',draftRevision:5,draft:{revision:5,basePackageRevision:7,branding:{dealer:'elin'}}}});
+  const before=h.view().props.runtime.snapshot;
+  const receipt={operatorId:'north',packageRevision:7,draftRevision:6,draft:null,branding:{},presentation:{lanes:[]}};
+  for(const changes of [{operatorId:'south'},{packageRevision:6},{draftRevision:4},{draftRevision:5},{packageRevision:8,draftRevision:4},{draftRevision:undefined},{draft:{revision:6}}]){
+    h.view().props.onAppearanceSaved({...receipt,...changes});
+    assert.equal(h.view().props.runtime.snapshot,before,JSON.stringify(changes));
+  }
+  const publish={...receipt,packageRevision:8};
+  h.view().props.onAppearanceSaved(publish);
+  const published=h.view().props.runtime.snapshot;
+  assert.equal(published.packageRevision,'8');assert.equal(published.draftRevision,6);assert.equal(published.draft,null);
+  h.view().props.onAppearanceSaved(receipt);
+  h.view().props.onAppearanceSaved(publish);
+  assert.equal(h.view().props.runtime.snapshot,published,'late and repeated callbacks keep the accepted snapshot');
+});
 
 test('staff lobby follows current room through menu changes, reload and back/forward',()=>{
   const h=sessionHarness();h.settle();

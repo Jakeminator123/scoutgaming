@@ -57,7 +57,11 @@ export function PartnerJournal({ base, operatorSlug, operatorId, language = 'sv'
     setState(previous => ({ ...previous, status: 'loading', ...(cursor === null ? { entries: [], nextCursor: null } : {}) }));
     const result = await client.read(cursor);
     if (request.current !== serial) return;
-    if (!result.journal) { setState({ status: 'error', entries: [], nextCursor: null }); return; }
+    if (!result.journal) {
+      const transient = result.status === 0 || result.status === 408 || result.status === 429 || result.status >= 500;
+      setState(previous => cursor !== null && transient ? { ...previous, status: 'page-error' } : { status: 'error', entries: [], nextCursor: null });
+      return;
+    }
     setState(previous => ({ status: 'ready', nextCursor: result.journal.nextCursor,
       entries: cursor === null ? result.journal.entries : [...previous.entries, ...result.journal.entries.filter(row => !previous.entries.some(old => old.id === row.id))] }));
   }, [client]);
@@ -82,6 +86,7 @@ export function PartnerJournal({ base, operatorSlug, operatorId, language = 'sv'
       h('p', { className: 'note' }, publications
         ? (en ? 'When each version was published for the company. Logging starts when this feature is activated; older publications are not reconstructed.' : 'När varje version publicerades för bolaget. Loggningen börjar när funktionen aktiveras; äldre publiceringar återskapas inte.')
         : (en ? 'Saved changes for this operator. Logging starts when this feature is activated; older changes are not reconstructed.' : 'Bolagets journal. Loggningen börjar när funktionen aktiveras; äldre ändringar återskapas inte.')),
+      state.status === 'page-error' ? h('p', { className: 'note', role: 'alert' }, en ? 'Older entries could not be loaded. Previously loaded entries are still shown. Try loading older entries again.' : 'Äldre rader kunde inte hämtas. Tidigare hämtade rader visas fortfarande. Försök hämta äldre igen.') : null,
       state.status === 'error' ? h('p', { className: 'note', role: 'alert' }, publications ? (en ? 'The publications could not be loaded. Access may have changed. Refresh to try again.' : 'Publiceringarna kunde inte hämtas. Behörigheten kan ha ändrats. Uppdatera för att försöka igen.') : (en ? 'The journal could not be loaded. Access may have changed. Refresh to try again.' : 'Journalen kunde inte hämtas. Behörigheten kan ha ändrats. Uppdatera för att försöka igen.')) : null,
       state.status === 'loading' ? h('p', { className: 'note', role: 'status' }, publications ? (en ? 'Loading publications…' : 'Hämtar publiceringar…') : (en ? 'Loading changes…' : 'Hämtar ändringar…')) : null,
       state.status === 'ready' && state.entries.length === 0 ? h('p', { className: 'note' }, publications ? (en ? 'No recorded publications yet.' : 'Inga registrerade publiceringar ännu.') : (en ? 'No recorded changes yet.' : 'Inga registrerade ändringar ännu.')) : null,

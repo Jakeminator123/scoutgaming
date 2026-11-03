@@ -37,7 +37,8 @@ export function navigate(href: string, replace = false) {
   return historyOwner().push(href, replace);
 }
 export default function Link({ href = '', onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
-  const target = previewHref(href);
+  const search = useSearchParams();
+  const target = withAdminContext(previewHref(href), search.toString());
   return <a {...props} href={target} data-studio-navigation={!props.target && target.startsWith('/admin') && isInternalAdminPathname(new URL(target,location.origin).pathname) ? 'true' : undefined} onClick={event => {
     onClick?.(event);
     if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey

@@ -172,8 +172,11 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
           :<ViewBoundary key={`workspace:${snapshot.operator.id}:${snapshot.generatedAt}`}><PartnerOperatorView roomSelection={roomSelection} roomRequested={roomRequested} onRoomSelectionChange={onRoomSelectionChange} runtime={runtime} view={view} copy={copy} language={language} notify={notify} apiBase={apiBase} user={user} onAppearanceDirty={onAppearanceDirty} onAppearanceSaved={saved=>setSnapshot(current=>{
             if(current?.preview!==false||current.operator.id!==saved.operatorId||!saved.presentation)return current;
             const previous=Number(current.packageRevision??current.operator.packageRevision);
-            if(Number.isSafeInteger(previous)&&saved.packageRevision<=previous)return current;
-            return {...current,packageRevision:String(saved.packageRevision),operator:{...current.operator,packageRevision:String(saved.packageRevision)},draft:null,
+            const previousDraft=Math.max(current.draft?.revision??0,current.draftRevision??0);
+            if(!Number.isSafeInteger(saved.packageRevision)||saved.packageRevision<1||saved.draft!==null
+              ||!Number.isSafeInteger(saved.draftRevision)||saved.draftRevision<=previousDraft
+              ||Number.isSafeInteger(previous)&&saved.packageRevision<previous)return current;
+            return {...current,packageRevision:String(saved.packageRevision),operator:{...current.operator,packageRevision:String(saved.packageRevision)},draft:null,draftRevision:saved.draftRevision,
               branding:saved.branding,presentation:saved.presentation};
           })}/></ViewBoundary>}
       </main>
