@@ -106,6 +106,23 @@ test('valid round: stake, decisions, exactly one settlement', () => {
   assert.equal(t.log.filter(e => e.type === 'engine.collect').length, 1);
 });
 
+test('new main and side stakes require whole chips while a natural still returns half chips', () => {
+  const t = table('whole-chip-stakes');
+  const before = JSON.stringify(t.state);
+  for (const field of ['main', 'pp', 'tp']) for (const value of [5.01, 5.10, 5.5]) {
+    const bets = [{ ...ONE_BOX[0], [field]: value }, ...ONE_BOX.slice(1)];
+    assert.throws(() => t.send({ op: 'start', bets }), code('INVALID_STAKE'));
+    assert.equal(JSON.stringify(t.state), before);
+    assert.equal(t.wallet, 1000);
+  }
+  stack(t, [['A', '♠'], ['9', '♦'], ['K', '♥'], ['8', '♣']]);
+  t.send({ op: 'start', bets: ONE_BOX });
+  assert.equal(t.wallet, 995);
+  assert.equal(t.state.round.phase, 'settled');
+  assert.equal(t.complete().effects.find(effect => effect.kind === 'payout').amount, 12.5);
+  assert.equal(t.wallet, 1007.5);
+});
+
 test('invalid commands are rejected with typed errors and leave state untouched', () => {
   const t = table();
   const bad = bets => () => t.send({ op: 'start', bets });

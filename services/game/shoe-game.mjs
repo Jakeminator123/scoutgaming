@@ -49,7 +49,8 @@ export function command(g, req, balance) {
     const b = req.bets;
     if (!Array.isArray(b) || b.length !== 7 || !b.some(x => x?.main > 0)) throw new Error('Place a main bet');
     for (const x of b) {
-      for (const key of ['main','pp','tp']) if (!Number.isFinite(x?.[key]) || x[key] < 0 || x[key] > 2000 || !Number.isInteger(x[key] * 100)) throw new Error('Invalid stake');
+      // Match the shared table's whole-chip stakes; keep fractional returns and insurance.
+      for (const key of ['main','pp','tp']) if (!Number.isInteger(x?.[key]) || x[key] < 0 || x[key] > 2000) throw new Error('Invalid stake');
       if ((x.main > 0 && x.main < 5) || (!x.main && (x.pp || x.tp))) throw new Error('Side bets require a main bet of at least 5');
     }
     delta = -b.reduce((n,x) => n+x.main+x.pp+x.tp, 0);
