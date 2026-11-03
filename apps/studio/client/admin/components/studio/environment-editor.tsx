@@ -57,7 +57,7 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
           <StudioCompositionPanel inEnvironment operatorId={context?.operatorId} operatorSlug={context?.operatorSlug} operatorName={context?.operatorName} project={data.project} savedProject={base} inventory={data.inventory} compositionId={lane.id} game={game}
             dealerId={lane.layers.dealer.default} uses={compositionUses(data.catalog,lane.id)} roomChoicesPath={null} blocked={locked} projectDirty={dirty}
             onSelect={id=>navigate(environmentHref(id,{...keep,...(game==='roulette'?{game}:{})}))} onEdit={workspace.edit} onSaved={workspace.savedRemote} onBusyChange={workspace.setChildBusy}
-            onRegistered={(remote,id,role)=>workspace.registered(remote,id,role,lane.id)}/>
+            onRegistered={(remote,id,role,options)=>workspace.registered(remote,id,role,lane.id,options)}/>
           <details className="grid gap-3 border-t border-sg-line-2 pt-4" onToggle={event=>setPreviewOpen(event.currentTarget.open)}>
             <summary className="cursor-pointer text-[14px] font-semibold">Provspela sparad miljö</summary>
             <p className="text-[13px] text-sg-muted">Startar med testsaldo och senast sparad placering. Osparade ändringar visas bara i editorn ovan.</p>

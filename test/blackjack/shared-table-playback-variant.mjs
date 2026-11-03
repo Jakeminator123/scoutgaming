@@ -9,6 +9,7 @@ import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/
 import { planFilmedDealSequence, orderFilmedPresentationEvents } from '../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
+import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 
 const configVersion='room-config-11111111-1111-4111-8111-111111111111',roomId='variant-room';
 const scope={operatorId:'company-a',operatorSlug:'company-a',roomId,dealerId:'test-dealer',packageRevision:7,
@@ -17,7 +18,7 @@ const evidence={schemaVersion:1,source:'dealer-playback-ack',eventId:'played-a',
   triggerIds:['played-ulf'],issuedAt:1000,acknowledgedAt:1500,expiresAt:1801000};
 const triggers=[{id:'played-ulf',path:'context.chat.playedDealerPhrases',op:'includes',value:'Ulf Lundell'}];
 
-async function fixture({selection='valid',enabled=true,providedStore}={}) {
+async function fixture({selection='valid',enabled=true,providedStore,prepareHook,noVariants=false}={}) {
   const {material}=nativeRoomFilmedVariantsFixture(),variant=material.film.variants[0];
   // Synthetic complete pose bank lets an actual core-generated opening hand
   // exercise the transaction boundary, independently of the selector tests.
@@ -26,6 +27,7 @@ async function fixture({selection='valid',enabled=true,providedStore}={}) {
     variant.profile.takes[key]={...base,sha256,frames:84,contactFrame:52,landFrame:55,clearFrame:60};
     material.media.push({id:`alternate-${key}`,sha256});
   }
+  if(noVariants){material.film.schemaVersion=2;delete material.film.variants;}
   const store=providedStore??createMemoryTableStore();await store.test.fund('alice',1000);
   await store.test.publish(configVersion,{material,leadMs:material.leadMs,cardMs:material.cardMs,language:'sv',operatorId:scope.operatorId});
   let now=2000,calls=0,activeTx=null;
@@ -36,6 +38,7 @@ async function fixture({selection='valid',enabled=true,providedStore}={}) {
     authorizeDealerPlayback:async tx=>{assert.equal(tx,activeTx);return {scope,triggers,now};},
     ...(enabled?{prepareDealerPlaybackChoice:async(tx,value)=>{
       assert.equal(tx,activeTx);calls++;
+      await prepareHook?.(value);
       assert.equal(value.game,undefined);assert.equal(value.events.some(event=>event.faceDown&&event.card),false);
       if(selection==='missing')return null;
       const planning=nativeRoomFilmedPlanning(value.config.material);
@@ -110,8 +113,15 @@ test('a system closing tick uses the same atomic choice and duplicate tick canno
   assert.deepEqual(await h.durable(),committed);assert.equal(h.calls,1);
 });
 
-test('PostgreSQL adapter persists the private receipt and atomically rolls it back with wallet and outbox',async t=>{
+test('an ordinary frozen film never calls the optional material reader even with a pending chat condition',async()=>{
+  const h=await fixture({noVariants:true,prepareHook:()=>{throw Error('ordinary deal must not wait for optional material');}});
+  await h.ready();assert.equal(h.calls,0);assert.equal((await h.room()).presentationPlayback.pending.eventId,evidence.eventId);
+  assert.equal(h.store.test.outbox().at(-1).payload.presentation.filmedChoices,undefined);
+});
+
+test('shared scoped PostgreSQL transaction reads the frozen config and atomically commits or restores receipt, wallet and outbox',async t=>{
   const pool=await createPglitePool();t.after(()=>pool.end());
+  const studioScope={environment:'variant-test',workspaceId:'atomic'},repository=createStudioRepository({pool,scope:studioScope});
   const store=createPostgresTableStore({pool,walletMode:'demo'});
   store.test={fund:(id,balance)=>pool.query('INSERT INTO croupier_game.players(id,name,balance,created_at) VALUES($1,$1,$2,$3)',
     [id,balance,'2026-11-03T00:00:00.000Z']),publish:(version,config)=>store.config.publish(roomId,version,
@@ -121,15 +131,21 @@ test('PostgreSQL adapter persists the private receipt and atomically rolls it ba
     const put=tx.outbox.put;tx.outbox.put=async row=>{if(rejectOutbox)throw Error('outbox unavailable');return put(row);};
     return work(tx);
   });
-  const h=await fixture({providedStore:store});
+  let scopedReads=0;
+  const h=await fixture({providedStore:store,prepareHook:()=>repository.withTransactionClient(async client=>{
+    const result=await client.query('SELECT body FROM croupier_game.shared_table_configs WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND room_id=$3 AND version=$4',
+      [studioScope.environment,studioScope.workspaceId,roomId,configVersion]);
+    assert.equal(result.rows.length,1);assert.equal(JSON.parse(result.rows[0].body).operatorId,scope.operatorId);scopedReads++;
+  })});
+  const ready=()=>repository.sharedTransaction(()=>h.ready(),{serialize:true});
   const read=async()=>({room:await h.room(),player:(await pool.query('SELECT balance,wallet_gen FROM croupier_game.players WHERE id=$1',['alice'])).rows,
     outbox:(await pool.query('SELECT body FROM croupier_game.shared_table_outbox WHERE room_id=$1 ORDER BY ver',[roomId])).rows,
     audit:(await pool.query('SELECT body FROM croupier_game.shared_table_audit WHERE room_id=$1 ORDER BY seq',[roomId])).rows,
     reservations:(await pool.query('SELECT * FROM croupier_game.shared_wallet_reservations WHERE player_id=$1',['alice'])).rows});
   const before=await read();assert.equal(before.room.presentationPlayback.pending.eventId,evidence.eventId);
-  rejectOutbox=true;await assert.rejects(h.ready(),/outbox unavailable/);assert.deepEqual(await read(),before);
-  rejectOutbox=false;await h.ready();const committed=await read();
+  rejectOutbox=true;await assert.rejects(ready(),/outbox unavailable/);assert.deepEqual(await read(),before);
+  rejectOutbox=false;await ready();const committed=await read();
   assert.equal(committed.room.presentationPlayback.pending,null);assert.equal(Number(committed.player[0].balance),995);
   assert.equal(JSON.parse(committed.outbox.at(-1).body).payload.presentation.filmedChoices.length,1);
-  h.reload();assert.equal((await h.ready()).replay,true);assert.deepEqual(await read(),committed);
+  h.reload();assert.equal((await ready()).replay,true);assert.deepEqual(await read(),committed);assert.equal(scopedReads,2);
 });

@@ -17,6 +17,8 @@ import { resolveFrozenDealerIdle, validateFrozenRegisteredDealers } from './froz
 import { filmedProfileFor } from '../contracts/filmed-profiles/studio-profile.mjs';
 import {recordedSpeechProjection} from '../runtime/recorded-speech-selection.mjs';
 import {revalidatePrivateMedia} from '../../studio-registry/server/private-media-revalidation.mjs';
+import {currentPresentationMaterials,readCurrentPresentationMaterials} from './current-presentation-materials.mjs';
+import {retainAvailableLaneMaterials} from '../contracts/material-availability.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -47,9 +49,9 @@ function publicIdle(record, context) {
 /**
  * Callers authenticate the player before using this read-only service.
  * readCurrentContext must return one uncached, atomic operator/package/admin
- * snapshot; the ordinary game-entry cache must never authorize media here.
- * readPresentation is the server's validated package decoder. No live media
- * registry, project baseline or browser-supplied media record is consulted.
+ * snapshot including current scoped materials; the game-entry cache cannot
+ * authorize media here. Current records can revoke frozen bytes, never replace
+ * them. Engine-owned contexts may supply their separately captured availability.
  */
 export function createFrozenDealerPresentationContext({ readCurrentContext, readPresentation, privateMedia } = {}) {
   if (typeof readCurrentContext !== 'function' || typeof readPresentation !== 'function' || typeof privateMedia !== 'function') {
@@ -95,28 +97,33 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
     }
     const entries = presentation.registeredDealers.filter(entry => entry.id === context.dealerId);
     if (entries.length !== 1) fail('studio_presentation_idle_room_unavailable', 404);
-    const record = resolveFrozenDealerIdle(presentation.registeredDealers, {
+    let record = resolveFrozenDealerIdle(presentation.registeredDealers, {
       dealerId: context.dealerId, allowedDealerIds: lane.layers.dealer.allowed,
     });
     const project = presentation.schemaVersion === 3 ? frozenPlaybackProject(presentation.playback, {registeredDealers:presentation.registeredDealers, projectRevision:presentation.projectRevision}) : null;
-    const records = presentation.schemaVersion === 3 ? presentation.playback.media.filter(row => row.classification.dealerId === context.dealerId) : record ? [record] : [];
-    const inventoryRecords = presentation.schemaVersion === 3 ? presentation.playback.media : records;
+    const availability=saved.materials?currentPresentationMaterials(presentation,saved.materials,context.dealerId):saved.availability;
+    const allowed=row=>!availability||availability.media.some(live=>live.id===row.id);
+    const capturedRecords=presentation.schemaVersion === 3 ? presentation.playback.media.filter(row => row.classification.dealerId === context.dealerId) : record ? [record] : [];
+    const records=capturedRecords.filter(allowed),retiredMediaIds=capturedRecords.filter(row=>!allowed(row)).map(row=>row.id);
+    if(record&&!allowed(record))record=null;
+    const inventoryRecords = (presentation.schemaVersion === 3 ? presentation.playback.media : records).filter(allowed);
     const inventory = {families:[], videos:inventoryRecords.map(row => ({id:row.id, dealer:row.classification.dealerId, sha256:row.sha256, bytes:row.size,
       available:true, integrity:'verified', eventId:row.classification.eventId, playbackType:'once', fileName:row.classification.label, classification:structuredClone(row.classification),
       ...(row.classification.recordedSpeech?.schemaVersion===2?{contentType:row.contentType,
         ...(row.mediaTiming?{mediaTiming:structuredClone(row.mediaTiming)}:{})}:{})}))};
-    const idlePolicy = project ? registeredIdlePolicy(project,context.dealerId) : null;
+    const idlePolicy = project&&(!availability||availability.dealerAvailable) ? registeredIdlePolicy(project,context.dealerId) : null;
     const idleInventory = idlePolicy ? registeredIdleInventory(inventory,{dealerId:context.dealerId,policy:idlePolicy}) : {videos:[],families:[]};
     for (const video of idleInventory.videos) {
       const media = records.find(row => row.id === video.id);
       video.label = video.fileName; video.fileName = video.id + '.' + media.contentType.slice(6);
     }
     return { context, projectRevision: presentation.projectRevision, schemaVersion:presentation.schemaVersion, idlePolicy, idleInventory,
-      configurationSource:'operator-package-v' + presentation.schemaVersion, lane:structuredClone(lane), project, inventory, records,
+      configurationSource:'operator-package-v' + presentation.schemaVersion, lane:availability?retainAvailableLaneMaterials(structuredClone(lane),availability.assets):structuredClone(lane), project, inventory, records,
+      ...(availability?{availability}:{}),retiredMediaIds,
       dealer: { id: context.dealerId, label: entries[0].label }, record,
       // The dealer's own landings as frozen in its package row (compact and expanded). Without them the
       // engine keeps the code profile (dragan, paow), exactly as before.
-      ...(entries[0].filmedProfile ? { studioFilmedProfile: entries[0].filmedProfile,
+      ...(entries[0].filmedProfile&&(!availability||availability.dealerAvailable) ? { studioFilmedProfile: entries[0].filmedProfile,
         filmedProfile: filmedProfileFor(context.dealerId, { registeredDealers: entries }) } : {}) };
   }
   async function configuration(input) {
@@ -153,14 +160,21 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
     if (url.search || url.hash) return json(400, 'studio_presentation_idle_context_invalid');
     const parts = url.pathname.slice(eventMedia ? videoPrefix.length : prefix.length).split('/');
     if (parts.length !== (eventMedia ? 5 : 4) || eventMedia && !mediaIdPattern.test(parts[4]) || !/^[1-9][0-9]{0,15}$/.test(parts[2])) return json(400, 'studio_presentation_idle_context_invalid');
+    let media;
     try {
       const resolved = await resolve({ operatorSlug: parts[0], roomId: parts[1], packageRevision: Number(parts[2]), dealerId: parts[3] });
       const record = eventMedia ? (resolved.schemaVersion === 3 ? resolved.records.find(row => row.id === parts[4]) : null) : resolved.record;
-      if (!record) return json(404, 'studio_presentation_idle_media_unavailable');
+      if (!record) return json((eventMedia?resolved.retiredMediaIds.includes(parts[4]):resolved.retiredMediaIds.length>0)?410:404, 'studio_presentation_idle_media_unavailable');
       const { pathname, sha256, size, contentType } = record;
-      const media = await privateMedia({ provider: 'vercel-blob', pathname, sha256, size, contentType }, request);
+      media = await privateMedia({ provider: 'vercel-blob', pathname, sha256, size, contentType }, request);
+      const latest=await resolve(resolved.context),current=eventMedia?latest.records.find(row=>row.id===record.id):latest.record;
+      if(!current||canonicalStudioJson(current)!==canonicalStudioJson(record)){
+        try{await media.body?.cancel();}catch{}
+        return json(410,'studio_presentation_idle_media_unavailable');
+      }
       return await revalidatePrivateMedia(media, request, sha256, {immutable: immutable === true && eventMedia});
     } catch (error) {
+      try{await media?.body?.cancel();}catch{}
       const status = [400, 404, 409].includes(error?.statusCode) ? error.statusCode : 503;
       const code = typeof error?.code === 'string' && error.code.startsWith('studio_presentation_idle_') ? error.code : 'studio_presentation_idle_media_unavailable';
       return json(status, code);
@@ -209,7 +223,7 @@ export function createFrozenDealerContextReader({ pool, scope } = {}) {
         }
         const saved = await sql.query(`/* frozen-dealer:administration */ SELECT value FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind=$3`, [scope.environment, scope.workspaceId, 'administration']);
         if (saved.rows.length !== 1) throw new StudioStorageError('studio_document_missing', 503);
-        result = { operator, package: pack, roomAuthorityPackage, administration: validateStudioGameAdministration(saved.rows[0].value) };
+        result = { operator, package: pack, roomAuthorityPackage, administration: validateStudioGameAdministration(saved.rows[0].value),materials:await readCurrentPresentationMaterials(sql,scope) };
       }
       const committed = await client.query('COMMIT'); active = false;
       if (committed?.command === 'ROLLBACK') throw new StudioStorageError('studio_transaction_rolled_back', 503);

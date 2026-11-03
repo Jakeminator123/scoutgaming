@@ -2,6 +2,7 @@ import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
 import {validateFrozenDealerPlayback} from './frozen-dealer-playback.mjs';
 import {validateCompositionSettings} from './composition-settings.mjs';
 import {validateBackgroundPlayback, validateLayerPlayback} from './background-playback-policy.mjs';
+import {validateBackgroundExperience,backgroundExperienceAssetIds} from './background-experience.mjs';
 import {BASE_DEALER_IDS, MAX_DEALERS, isDealerId} from './dealer-identity.mjs';
 import {validateManagedStudioMedia} from '../../studio-registry/server/managed-media-contract.mjs';
 import {validateFrozenRouletteIdle} from './roulette-idle-contract.mjs';
@@ -56,11 +57,11 @@ function layer(value, role, authorisedDealers = dealers) {
 }
 /** Every material a frozen lane references: its background and table choices and its miljöbild. */
 export function laneMaterialIds(lane) {
-  return [...LAYER_ASSET_ROLES.flatMap(role => lane.layers[role].allowed), ...(typeof lane.illustration === 'string' ? [lane.illustration] : [])];
+  return [...new Set([...LAYER_ASSET_ROLES.flatMap(role => lane.layers[role].allowed), ...(typeof lane.illustration === 'string' ? [lane.illustration] : []),...backgroundExperienceAssetIds(lane.backgroundExperience)])];
 }
 export function validatePresentationLane(value, {dealerIds = [...dealers]} = {}) {
   const authorisedDealers = new Set(list(dealerIds, isDealerId, MAX_DEALERS));
-  exact(value, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration']);
+  exact(value, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration','backgroundExperience']);
   if (value.illustration !== undefined && !assetId(value.illustration)) reject();
   if (typeof value.id !== 'string' || value.id.length > 63 || !token.test(value.id)
     || ['original', 'constructor', 'prototype'].includes(value.id)) reject();
@@ -86,6 +87,10 @@ export function validatePresentationLane(value, {dealerIds = [...dealers]} = {})
     if (value.idle.variants !== undefined) list(value.idle.variants, id => typeof id === 'string' && id.length <= 200);
   }
   if(value.composition!==undefined)validateCompositionSettings(value.composition,{tableIds:layers.table.allowed});
+  if(value.backgroundExperience!==undefined){
+    validateBackgroundExperience(value.backgroundExperience,{allowed:layers.background.allowed});
+    if(!layers.background.enabled)reject();
+  }
   if (Object.hasOwn(value, 'backgroundPlayback')) {
     const policy = validateBackgroundPlayback(value.backgroundPlayback,
       { allowed: layers.background.allowed, defaultAssetId: layers.background.default });
@@ -172,6 +177,10 @@ export function validatePresentationPackage(value) {
   for (const lane of lanes) if (lane.illustration !== undefined) {
     if (byId.get(lane.illustration)?.role !== 'illustration') reject();
     used.add(lane.illustration);
+  }
+  for(const lane of lanes)if(lane.backgroundExperience){
+    validateBackgroundExperience(lane.backgroundExperience,{assets,allowed:lane.layers.background.allowed});
+    for(const id of backgroundExperienceAssetIds(lane.backgroundExperience))used.add(id);
   }
   if (assets.some(asset => !used.has(asset.id))) reject();
   for (const lane of lanes) if (Object.hasOwn(lane, 'backgroundPlayback')) {

@@ -1,6 +1,7 @@
 import {StudioStorageError} from './storage-contract.mjs';
 import {assertLayerAssetsAvailable} from './layer-asset-lifecycle.mjs';
 import {publicPackageBranding} from '../../presentation/server/presentation-package.mjs';
+import {canonicalStudioJson} from './document-contract.mjs';
 
 const fail=(code='studio_presentation_resource_unavailable',status=409)=>{throw new StudioStorageError(code,status);};
 const decode=value=>typeof value==='string'?JSON.parse(value):value;
@@ -11,7 +12,20 @@ const strings=value=>{const found=new Set();const visit=item=>{if(typeof item===
  * historical reads remain readable for already pinned game windows. The caller
  * holds the existing scope/transaction fence; this shares deletion's writer and
  * exact-object locks before checking durable tombstones. */
-export async function assertPresentationAvailable(query,scope,{presentation=null,branding={},...value}={}, {allowMissingMedia=false}={}){
+export async function assertPresentationAvailable(query,scope,{presentation=null,branding={},...value}={}, {allowMissingMedia=false,retainedPresentation=null,retainedBranding={}}={}){
+ // An unchanged current publication can be carried through room lifecycle or
+ // branding changes after visual retirement. Only its structurally captured
+ // identities are exempt; new/changed presentations still require live data.
+ if(presentation&&retainedPresentation&&canonicalStudioJson(presentation)===canonicalStudioJson(retainedPresentation)){
+  const ids=new Set([...presentation.lanes.flatMap(lane=>[...lane.dealers,...lane.layers.dealer.allowed]),
+   ...presentation.assets.flatMap(row=>[row.id,row.pathname]),
+   ...(presentation.registeredDealers??[]).flatMap(row=>row.idle?[row.idle.id,row.idle.pathname]:[]),
+   ...(presentation.playback?.media??[]).flatMap(row=>[row.id,row.pathname])]);
+  const retained=(value,old)=>typeof value==='string'&&ids.has(value)&&value===old?null:Array.isArray(value)?value.map((child,index)=>retained(child,old?.[index]))
+   :value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,child])=>[key,retained(child,old?.[key])])):value;
+  presentation=null;branding=retained(branding,retainedBranding);
+  delete branding._scoutPresentation;
+ }
  const playable={...value,presentation,branding:publicPackageBranding(branding)};
  await assertLayerAssetsAvailable(query,scope,playable);
  const refs=strings(playable),dealers=new Set(presentation?.lanes.flatMap(row=>[...row.dealers,...row.layers.dealer.allowed])??[]);

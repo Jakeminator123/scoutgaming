@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import {layerMeasurementAuthority as verifiedLayerMeasurement} from '../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { canonicalStudioJson, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, validatePresentationCapabilities } from '../../../packages/presentation/capability-contract.mjs';
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
@@ -42,6 +43,7 @@ export function presentationPackageRequiresV30(value) {
 // Require v39 readers; packages without shared configurations remain legacy.
 export const NATIVE_FILMED_PLANNING_MUTATION = Object.freeze({kind:'native-film-planning',value:Object.freeze({})});
 export const DEALER_RETIREMENT_MUTATION = Object.freeze({kind:'dealer-retirement',value:Object.freeze({})});
+export const PRESENTATION_RETIREMENT_MUTATION = Object.freeze({kind:'presentation-retirement',value:Object.freeze({})});
 export const ROOM_SCOPED_PUBLICATION_MUTATION = Object.freeze({kind:'room-scoped-publication',value:Object.freeze({})});
 export function nativeFilmedPlanningMutations(pack) {
   const bindings=pack?.branding?.roomGameConfigVersions;
@@ -58,6 +60,7 @@ function documentFeatures(kind, value) {
   // descriptor negotiates both codecs and the current table layout before SQL;
   // stored project trash fields alone do not imply that operation.
   const nativeFilmedPlanning=kind==='native-film-planning';
+  const presentationRetirement=kind==='presentation-retirement';
   const sceneRetirement=kind==='scene-retirement';
   const dealerRetirement=['dealer-retirement','room-scoped-publication'].includes(kind);
   const lifecycleOperation = ['dealer-retirement','scene-retirement','material-trash','resource-lifecycle','dealer-archive'].includes(kind);
@@ -125,6 +128,10 @@ function documentFeatures(kind, value) {
       .some(lane => object(lane) && Object.hasOwn(lane, 'backgroundPlayback'));
   const compositionLanes=['project','presentation-package','dealer-archive'].includes(kind)
     ?[...(value?.lanes??[]),...(value?.dealerTrash??[]).flatMap(entry=>entry.compositions??[])]:[];
+  const backgroundExperience=compositionLanes.some(lane=>object(lane)&&Object.hasOwn(lane,'backgroundExperience'))
+    ||['project','presentation-package'].includes(kind)&&[...(value?.layerAssets??[]),...(value?.assets??[]),
+      ...(value?.layerAssetTrash??[]).map(row=>row.asset),...(value?.layerAssetDeletions??[]).map(row=>row.asset)]
+      .some(asset=>asset?.role==='background-audio'||object(asset)&&Object.hasOwn(asset,'video'));
   // v24: a table playback policy or a jittered timer is rejected by older strict readers.
   const layerPlayback=compositionLanes.some(lane=>object(lane)&&(Object.hasOwn(lane,'tablePlayback')
     ||playbackUsesJitter(lane.backgroundPlayback)||playbackUsesJitter(lane.tablePlayback)));
@@ -157,8 +164,8 @@ function documentFeatures(kind, value) {
   // Unrelated lifecycle operations retain their existing capability requirement.
   const speechSlots=lines.some(line=>Array.isArray(line?.variants)
     &&(line.eventId==='speak.other'&&line.variants.length>5||line.variants.some(variant=>typeof variant?.id==='string'&&variant.id.includes('.slot-'))));
-  return { required: dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
-    dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
+  return { presentationRetirement,required: presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
+    backgroundExperience,dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
 }
 function mediaFeatures(metadata, hasTiming=false, timing) {
   const {mediaAlpha,rouletteMedia,recordedSpeech,recordedEmbeddedAv,clipPoses}=extendedDealerMediaFeatures(metadata);
@@ -172,6 +179,8 @@ function mutationFeatures(input) {
     ? mediaFeatures(value.metadata,Object.hasOwn(value,'mediaTiming'),value.mediaTiming) : documentFeatures(value.kind, value.value));
   return {
     required: features.some(value => value.required),
+    backgroundExperience:features.some(value=>value.backgroundExperience),
+    presentationRetirement:features.some(value=>value.presentationRetirement),
     nativeFilmedPlanning: features.some(value => value.nativeFilmedPlanning),
     filmedTakeSources: features.some(value => value.filmedTakeSources),
     filmedProfiles: features.some(value => value.filmedProfiles),
@@ -251,6 +260,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
   const origin = trustedOrigin(env), mutationContext = new AsyncLocalStorage();
   function covered(features, active) {
     return !features.required || Boolean(active?.verified
+      && (!features.presentationRetirement || active.features.presentationRetirement)
       && (!features.nativeFilmedPlanning || active.features.nativeFilmedPlanning)
       && (!features.filmedTakeSources || active.features.filmedTakeSources)
       && (!features.filmedProfiles || active.features.filmedProfiles)
@@ -268,6 +278,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
       && (!features.dealerSets || active.features.dealerSets)
       && (!features.materialTrash || active.features.materialTrash)
       && (!features.sceneRetirement || active.features.sceneRetirement)
+      && (!features.backgroundExperience || active.features.backgroundExperience)
       && (!features.dealerRetirement || active.features.dealerRetirement)
       && (!features.standardAppearance || active.features.standardAppearance)
       && (!features.layerAssetDeletion || active.features.layerAssetDeletion)
@@ -309,7 +320,7 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     let response;
     try {
       const endpoint = origin + CAPABILITY_PATH;
-      const requiredVersion = features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
+      const requiredVersion = features.presentationRetirement ? 41 : features.backgroundExperience ? 40 : features.dealerRetirement ? 39 : features.sceneRetirement ? 38 : features.standardAppearance ? 37 : features.layerAssetDeletion ? 36 : features.filmedTakeSources ? 35 : features.filmedProfiles ? 34 : features.laneIllustration ? 33 : features.idleRotationOffers ? 32 : features.nativeFilmedPlanning ? 31 : features.recordedEmbeddedAv ? 30 : features.mediaTiming || features.extendedPresentation ? 29 : features.idleRotation ? 28 : features.blackjackGameUi ? 27 : features.blackjackCardView ? 26 : features.blackjackAutoScale ? 25 : features.layerPlayback ? 24 : features.roomGameConfigs ? 23 : features.clipPoses ? 22 : features.blackjackAnchors ? 21 : features.speechSlots ? 20 : features.blackjackBetMode ? 19 : features.presentationCompression ? 18 : features.recordedSpeech || features.filmedDealVariants ? 17 : features.blackjackTableGeometry ? 16 : features.rouletteStart || features.rouletteIdle ? 15 : features.dealerCategoryTrash ? 14 : features.tableGame ? 13 : features.mediaAlpha || features.rouletteMedia ? 12 : features.materialTrash ? 11 : features.dealerSets ? 10 : features.roulette ? 9 : features.backgroundPlayback ? 8 : features.cascade ? 7 : features.resourceLifecycle ? 6 : features.lifecycle ? 5 : features.frozenEvents ? 4 : features.generic || features.frozen ? 3 : undefined;
       response = await fetchImpl(endpoint, {
         method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
         headers: { Accept: 'application/json', ...(requiredVersion ? { [PRESENTATION_CAPABILITY_VERSION_HEADER]: String(requiredVersion) } : {}) }, signal: AbortSignal.timeout(3000),
@@ -343,7 +354,8 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     withMutationContext,
     async saveDocument(kind, options = {}) {
       const features = documentFeatures(kind, options.value);
-      const proposed = features.required ? structuredClone(options) : options;
+      const {layerMeasurementAuthority,...serializable}=options;
+      const proposed = features.required ? {...structuredClone(serializable),...(layerMeasurementAuthority===verifiedLayerMeasurement?{layerMeasurementAuthority}:{})} : options;
       if (features.required) await ready(features);
       return repository.saveDocument.call(repository, kind, proposed);
     },

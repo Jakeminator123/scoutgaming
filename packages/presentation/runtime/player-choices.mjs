@@ -133,7 +133,7 @@ function choiceButton(document, label, pressed) {
 
 export function mountPlayerChoices(document, {
   choices, names = DEALER_NAMES, currentDealer, tableColor, backgroundValue,
-  isBusy = () => false, onDealer, onTableColor, onBackground, onTable, tableValue, composition, dealerAvailability = null, summaryLabel = 'Ditt bord',
+  isBusy = () => false, onDealer, onTableColor, onBackground, onTable, onBackgroundAudio, onBackgroundExperience, tableValue, composition, dealerAvailability = null, summaryLabel = 'Ditt bord',
 } = {}) {
   const anchor = document.querySelector?.('#hud-bottom');
   if (!choices || !anchor) return null;
@@ -218,6 +218,18 @@ export function mountPlayerChoices(document, {
     }
   }
   panel.append(backgroundRow, status);
+  if(composition?.backgroundExperience){
+    const row=document.createElement('div');row.className='choice-row';
+    if(onBackgroundExperience){
+      let enabled=true;const button=choiceButton(document,'Bakgrundseffekter: på',true);
+      button.onclick=()=>{enabled=!enabled;button.textContent='Bakgrundseffekter: '+(enabled?'på':'pausade');button.setAttribute('aria-pressed',String(enabled));onBackgroundExperience(enabled);};row.append(button);
+    }
+    if(composition.backgroundExperience.profile.experience?.audio.length&&onBackgroundAudio){
+      let enabled=false;const button=choiceButton(document,'Bakgrundsljud: av',false);
+      button.onclick=()=>{enabled=!enabled;button.textContent='Bakgrundsljud: '+(enabled?'på':'av');button.setAttribute('aria-pressed',String(enabled));onBackgroundAudio(enabled);};row.append(button);
+    }
+    panel.append(row);
+  }
   anchor.append(panel);
   return panel;
 }

@@ -92,6 +92,31 @@ export function validateStudioFilmedProfile(value,{dealerId}={}) {
 export function expandStudioFilmedProfile(value,{dealerId}={}) {
   return checked(value,dealerId);
 }
+/** One optional style belongs to one real player-deal clip. Its independent
+ * measured profile never derives another pose or copies a standard's timing. */
+export function studioFilmedVariant(variant,{dealerId,eventId,baselineVariantId}={}) {
+  if(!variant||!Object.hasOwn(variant,'filmedProfile'))return null;
+  if(variant.id===baselineVariantId||!/^deal\.player\.(left|centre|right)$/.test(eventId??'')
+    ||typeof variant.videoGenerationId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(variant.videoGenerationId)
+    ||variant.filmedProfile?.kind!=='measured')fail();
+  const measured=Object.values(variant.filmedProfile.takes??{});
+  if(measured.length!==1||!Number.isInteger(measured[0]?.contactFrame)||!Number.isInteger(measured[0]?.clearFrame))fail();
+  const profile=checked(variant.filmedProfile,dealerId),take=profile.takes[0];
+  if(profile.takes.length!==1||!/^[1-7]$/.test(take.target)||take.frames>profile.plane.fps*60||take.clearFrame>=take.frames-1)fail();
+  const box=Number(take.target)-1;
+  if(eventId!==`deal.player.${box<2?'left':box<5?'centre':'right'}`)fail();
+  return {profile,take};
+}
+/** Save/publication consumers pass a current, scoped media record. Container
+ * measurement and audio handover are checked by the native material producer. */
+export function assertStudioFilmedVariantMedia(variant,context,video) {
+  const result=studioFilmedVariant(variant,context);if(!result)return;
+  const {take}=result,metadata=video?.classification;
+  if(video?.id!==variant.videoGenerationId||video.sha256!==take.sha256||video.deletion||metadata?.archived
+    ||metadata?.dealerId!==context.dealerId||metadata.kind!=='action'||metadata.eventId!==context.eventId
+    ||metadata.situation!==`box${Number(take.target)-1}`||metadata.startPose!==take.startPose||metadata.endPose!==take.endPose
+    ||metadata.game==='roulette'||metadata.mediaType)fail();
+}
 /** A frozen package row (or saved project dealer) first, the code profile as seed and fallback. */
 export function filmedProfileFor(dealerId,{registeredDealers,project}={}) {
   const row=(registeredDealers??project?.dealers??[]).find(item=>item?.id===dealerId);

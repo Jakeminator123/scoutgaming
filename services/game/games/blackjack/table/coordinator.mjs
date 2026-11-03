@@ -158,7 +158,8 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     const presentation = publicPresentation('plan', r, { op: out.events.at(-1).type.slice('engine.'.length), action, before });
     const steps = assertNativePresentation(cfg, presentation, draws);
     let durationMs = steps ? nativeRoomSequenceDurationMs(cfg.material, steps) : null;
-    if (steps?.some(event => event.type === 'deal' && event.to === 'box') && r.presentationPlayback?.pending && prepareDealerPlaybackChoice) {
+    if (cfg.material?.film?.schemaVersion === 3 && steps?.some(event => event.type === 'deal' && event.to === 'box')
+      && r.presentationPlayback?.pending && prepareDealerPlaybackChoice) {
       const proposal = await prepareDealerPlaybackChoice(tx, { roomId: r.roomId, configVersion: r.configVersion,
         config: structuredClone(cfg), presentationPlayback: structuredClone(r.presentationPlayback), events: structuredClone(steps) });
       if (proposal?.choices?.length === 1) {

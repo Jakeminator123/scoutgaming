@@ -2,6 +2,7 @@ import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-polic
 import seed from './policies/project.seed.json' with { type: 'json' };
 import { validateProject } from './studio-model.mjs';
 import { validateManagedStudioMedia } from '../../studio-registry/server/managed-media-contract.mjs';
+import { assertStudioFilmedVariantMedia } from './filmed-profiles/studio-profile.mjs';
 
 // Portable frozen selection policy. No filesystem, registry or provider reads.
 const fail = () => { throw Object.assign(new Error('studio_invalid_presentation'), { code: 'studio_invalid_presentation', statusCode: 422 }); };
@@ -88,6 +89,9 @@ export function validateFrozenDealerPlayback(value, { registeredDealers, project
     seen.set(record.id, record); return record;
   });
   if (seen.size !== refs.size) fail();
+  for(const line of checked.lines)for(const variant of line.variants) {
+    try { assertStudioFilmedVariantMedia(variant,line,seen.get(variant.videoGenerationId)); } catch { fail(); }
+  }
   for (const dealer of registeredDealers) {
     const line = checked.lines.find(row => row.dealerId === dealer.id && row.eventId === 'idle.ready');
     const mediaId = line?.variants.find(row => row.id === line.baselineVariantId)?.videoGenerationId;

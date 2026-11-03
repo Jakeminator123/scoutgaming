@@ -60,10 +60,10 @@ export function useEnvironmentWorkspace({active,refreshKey,onChanged}:{active:bo
       setData({...remote,project:validateProject(result.project)});setBase(structuredClone(remote.project));setConflicts(result.conflicts);setStale(false);
       setNotice('Senaste revisionen är jämförd; dina ändringar är kvar.');});
   }
-  function registered(remote:StudioProject,id:string,role:'background'|'table'|'illustration',laneId:string){
+  function registered(remote:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',laneId:string,options:{select?:boolean}={}){
     try{
       if(!base||!data)throw Error('Utkastet saknas. Filen är registrerad; läs in sidan igen.');
-      const result=registerCompositionLayer(base,data.project,remote,{id,role,laneId});
+      const result=registerCompositionLayer(base,data.project,remote,{id,role,laneId,...options});
       setBase(structuredClone(remote));setData({...data,project:result.project});setConflicts(result.conflicts);
       if(result.conflicts.length)setError('Filen är registrerad. Dessa utkastfält behöver granskas: '+result.conflicts.join(', '));
       announce();

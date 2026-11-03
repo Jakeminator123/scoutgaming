@@ -244,7 +244,7 @@ async function seed(store, { operatorId = 'operator-unibet', slug = 'unibet', na
   return { operator, membership };
 }
 
-test('compressed immutable package is decoded before runtime identity fence and cannot be republished',async()=>{
+test('unchanged compressed history remains writable while changed presentation still checks retired runtime identity',async()=>{
  const sql=memorySql(),store=await open(north,sql);await seed(store);
  const fixture=cloudPresentationFixture({lanes:[defaultPresentationLane('nora')]}),media=fixture.presentation.playback.media[0];
  sql.tables.documents.push({environment_id:north.environment,workspace_id:north.workspaceId,kind:'project',value:fixture.project});
@@ -254,8 +254,9 @@ test('compressed immutable package is decoded before runtime identity fence and 
  const input={operatorId:'operator-unibet',actor,lanes:['mobile-phone'],games:['blackjack'],tables:[],rooms:[],branding,expectedRevision:null};
  await store.publishPackage(input);
  const entry=retiredObject({id:media.id,object:{provider:'vercel-blob',pathname:media.pathname.replace('/review/uploads/','/runtime/bank/'),sha256:media.sha256,size:media.size,contentType:media.contentType}});
- sql.runtimeRetirements=[retiredCatalog([entry])];const before=structuredClone(sql.tables);
- await assert.rejects(store.publishPackage({...input,expectedRevision:1}),refusal('studio_runtime_object_retired'));
+ sql.runtimeRetirements=[retiredCatalog([entry])];await store.publishPackage({...input,expectedRevision:1});
+ const before=structuredClone(sql.tables),changed=structuredClone(fixture.presentation);changed.lanes[0].label='Changed';
+ await assert.rejects(store.publishPackage({...input,expectedRevision:2,branding:withPackagePresentation({name:'North'},changed)}),refusal('studio_runtime_object_retired'));
  assert.deepEqual(sql.tables,before);
 });
 

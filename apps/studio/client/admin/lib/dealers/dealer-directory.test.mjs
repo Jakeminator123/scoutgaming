@@ -62,6 +62,7 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
   runInNewContext(tsx('dealer-retirement-dialog'),{...shared,module:retirementModule,exports:retirementModule.exports,require:name=>name==='../ui/dialog'?dialogModule.exports:name==='../ui/kit'?kitModule.exports:name.includes('studio-lifecycle')?{lifecycleMessage}:require(name)});
   runInNewContext(tsx('dealer-directory'),{...shared,module,exports:module.exports,require:name=>{
     if(name==='react')return hooks;
+    if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
     if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(name==='../ui/dialog')return dialogModule.exports;
     if(name==='../ui/kit')return kitModule.exports;
@@ -75,6 +76,7 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
     if(name==='../ui/hub')return hub;
     if(name==='./dealer-identity-portrait')return{DealerAvatar:()=>null};
     if(name==='./dealer-retirement-dialog')return retirementModule.exports;
+    if(name==='./dealer-create-dialog')return{DealerCreateDialog:props=>React.createElement('dealer-create',props)};
     if(name.includes('dealer-coverage'))return dealerCoverage;
     return require(name);
   }});
@@ -89,6 +91,7 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
     /** The confirm button of a ConfirmDialog: the one action that is not its cancel button. */
     confirm(){return nodes(h.dialog(),node=>node.type==='button'&&!('data-dialog-cancel' in node.props))[0];},
     cancel(){return nodes(h.dialog(),node=>node.type==='button'&&'data-dialog-cancel' in node.props)[0];},
+    creation(){return nodes(h.render(),node=>node.type==='dealer-create')[0];},
     form(){return nodes(h.render(),node=>node.type==='form'&&node.props.id==='dealer-create')[0];},
     submit(){return nodes(h.dialog(),node=>node.type==='button'&&node.props.type==='submit')[0];},
     input(){const form=h.form();return form&&nodes(form,node=>node.type==='input')[0];},
@@ -201,27 +204,11 @@ test('cancelling dealer creation restores focus to its initiating button without
   const trigger=h.button('create');
   if(trigger.props.ref)trigger.props.ref.current=target;
   trigger.props.onClick();
-  assert.ok(h.input());
-  h.button('cancel').props.onClick();
-  assert.equal(h.input(),undefined);
+  assert.equal(h.creation().props.open,true);
+  h.creation().props.onClose();
+  assert.equal(h.creation().props.open,false);
   assert.equal(focused,target);
   assert.equal(h.saves.length,0);assert.equal(h.changes.length,0);assert.equal(h.navigations.length,0);
-});
-test('create asks only for the name, saves the identity once without copying media, voice or room membership',async()=>{
-  const h=harness();await h.settle();h.button('create').props.onClick();
-  assert.deepEqual(nodes(h.dialog(),node=>node.type==='input').map(node=>node.props.type??'text'),['text'],'one name field and no id field');
-  h.input().props.onChange({target:{value:'Nora'}});
-  assert.equal(h.submit().props.disabled,false);
-  await h.form().props.onSubmit({preventDefault(){}});await h.settle();
-  assert.equal(h.saves.length,1);const saved=h.saves[0];
-  assert.deepEqual(saved.dealers.find(row=>row.id==='nora'),{id:'nora',label:'Nora'});
-  assert.ok(saved.lines.filter(row=>row.dealerId==='nora').every(row=>row.variants.every(variant=>variant.videoGenerationId===null)));
-  assert.equal(saved.lanes?.some(lane=>lane.dealers.includes('nora'))??false,false);
-  assert.equal(h.form(),undefined,'the dialog moves on from the name form');assert.ok(h.dialogButton('intake'));
-  assert.equal(h.navigations.length,0,'the dialog offers the next step instead of leaving');
-  h.dialogButton('intake').props.onClick();
-  assert.deepEqual(h.navigations,['/admin/dealers/nora?flik=klipp&panel=intake'],'the next step opens the new dealer on its own clip intake');
-  assert.equal(h.toasts.length,1);assert.match(h.toasts[0],/Nora/);
 });
 test('the id is made from the name by the validation rule and never clashes with active or trashed dealers',async()=>{
   const active=addDealer(addDealer(createEmptyProject(),'nora','Nora'),'ake','Åke');
@@ -232,22 +219,17 @@ test('the id is made from the name by the validation rule and never clashes with
   assert.equal(dealerIdFromName(project,'Admin'),'admin-2','reserved names get a suffix');assert.equal(dealerIdFromName(project,'Vera'),'vera-2','retired names get a suffix');
   assert.equal(dealerIdFromName(project,'!!!'),'dealer');assert.equal(dealerIdFromName(project,'x'.repeat(80)).length,40);
   for(const name of ['Nora','Åke','Admin','Vera','7even','x'.repeat(80)])assert.doesNotThrow(()=>addDealer(active,dealerIdFromName(active,name),name));
-  const h=harness([],[{id:'nora',label:'Nora'}]);await h.settle();h.button('create').props.onClick();h.input().props.onChange({target:{value:'Nora'}});
-  await h.form().props.onSubmit({preventDefault(){}});await h.settle();
-  assert.deepEqual(h.saves[0].dealers.map(row=>row.id),['dragan','nora','nora-2'],'a second Nora gets the next free id');
 });
-test('lost create acknowledgement is reconciled without a duplicate write',async()=>{
-  const h=harness();await h.settle();h.setSaveFailure('lost');h.button('create').props.onClick();h.input().props.onChange({target:{value:'Nora'}});
-  h.form().props.onSubmit({preventDefault(){}});await h.settle();
-  assert.equal(h.saves.length,1);assert.equal(h.form(),undefined,'the read-back confirmed the dealer');assert.ok(h.dialogButton('intake'));
-  assert.equal(h.alert(),'');
+test('creation receives current workspace, blocking and busy state without duplicating writes',async()=>{
+  const h=harness();await h.settle();h.button('create').props.onClick();
+  const dialog=h.creation();assert.equal(dialog.props.open,true);assert.equal(dialog.props.workspace.project.dealers[0].id,'dragan');
+  dialog.props.onBusyChange(true);assert.equal(h.button('archive').props.disabled,true);
+  dialog.props.onBusyChange(false);h.props.blocked=true;assert.equal(h.creation().props.blocked,true);
+  const next={...dialog.props.workspace,project:{...dialog.props.workspace.project,revision:'confirmed'}};
+  dialog.props.onWorkspaceChange(next);assert.equal(h.creation().props.workspace.project.revision,'confirmed');
+  dialog.props.onChanged();assert.equal(h.changes.length,1);assert.equal(h.saves.length,0);
 });
-test('revision conflicts preserve the creation form and never replay its write',async()=>{
-  const h=harness();await h.settle();h.setSaveFailure('conflict');h.button('create').props.onClick();h.input().props.onChange({target:{value:'Nora'}});
-  h.form().props.onSubmit({preventDefault(){}});await h.settle();
-  assert.equal(h.saves.length,1);assert.equal(h.input().props.value,'Nora');assert.equal(h.navigations.length,0);
-  assert.match(h.alert(),/En annan ändring/,'the server refusal is shown');
-});
+
 test('removal opens one dialog, checks the server impact inside it, then sends its exact revision and token',async()=>{
   const h=harness();await h.settle();assert.equal(h.dialog(),undefined);
   h.button('archive').props.onClick();
@@ -314,7 +296,7 @@ test('template dealer choices remain explicit, preserve unrelated state and requ
 
 test('home create link opens the existing dealer form without a write and contextual tools retain their dealer',async()=>{
   const h=harness([],[],'?view=create');await h.settle();
-  assert.ok(h.input());assert.equal(h.saves.length,0);
+  assert.equal(h.creation().props.open,true);assert.equal(h.saves.length,0);
   h.button('open').props.onClick();h.button('intake').props.onClick();
   const destinations=[...nodes(h.render(),row=>row.type==='a').map(link=>link.props.href),...h.navigations].map(href=>new URL(href,'https://test.invalid'));
   assert.ok(destinations.some(url=>url.searchParams.get('panel')==='intake'),'clip intake is reachable');

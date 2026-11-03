@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountDealerPicker,populateRehearsalDealers} from '../../services/game/public/dealer-picker.mjs';
 import {mountPlayerReturn} from '../../services/game/public/player-entry-controls.mjs';
+import {availableMaterialSelection} from '../../packages/presentation/contracts/material-availability.mjs';
 import {
   applyTableColor, choicesStorageKey, lobbyChoiceText, mountPlayerChoices, parseStoredChoices,
   readChoices, resolvePlayerSelection, writeChoices,
@@ -130,6 +131,22 @@ test('baked background is disabled and an empty colour list hides the swatches',
   mountPlayerChoices(hidden, { choices: { ...choices, tableColors: [] }, currentDealer: 'astrid' });
   const labels = hidden.anchor.panel.children.filter(child => child.className === 'choice-row').map(row => row.children[0].textContent);
   assert.deepEqual(labels, ['Dealer', 'Bakgrund']);
+});
+
+test('retired background leaves the player picker and stored choice while its permitted fallback remains',()=>{
+  const background={enabled:true,mode:'image',default:'removed',allowed:['removed','retained']};
+  const assets=['removed','retained'].map(id=>({id,role:'background',contentType:'image/png',label:id}));
+  const original={choices:{...choices,background:structuredClone(background)},composition:{background:structuredClone(background),table:{enabled:false,default:null,allowed:[]},assets}};
+  const filtered=availableMaterialSelection(original,{assets:[assets[1]]});
+  assert.equal(original.choices.background.default,'removed','the captured package stays unchanged');
+  const selection=resolvePlayerSelection({...filtered,currentDealer:'astrid',stored:{background:'removed'}});
+  assert.equal(selection.backgroundValue,'retained');assert.equal(selection.nextStored.background,undefined);
+  const panel=mountPlayerChoices(dom(),{...filtered,...selection,currentDealer:'astrid'});
+  const row=panel.children.find(row=>row.children?.[0]?.textContent==='Bakgrund');
+  assert.deepEqual(row.children.filter(row=>row.tag==='button').map(row=>row.dataset.background),['retained']);
+  const empty=availableMaterialSelection(original,{assets:[]});
+  assert.equal(resolvePlayerSelection({...empty,stored:{background:'removed'}}).backgroundValue,null);
+  assert.deepEqual(empty.choices.background.allowed,[]);
 });
 
 test('table colour paints the felt mark, wallet and chip row and leaves the film alone', () => {

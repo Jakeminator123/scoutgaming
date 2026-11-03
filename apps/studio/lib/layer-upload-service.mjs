@@ -2,9 +2,10 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
+import {layerMeasurementAuthority} from '../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { isCloudMediaConfigured, validatePrivateMedia } from './cloud-media-store.mjs';
 import { inspectLayerMedia } from './layer-media-inspection.mjs';
-import { validateLayerAsset, layerAssetPath, LAYER_ASSET_ROLES, LAYER_ASSET_TYPES, MAX_LAYER_ASSET_BYTES } from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import { validateLayerAsset, layerAssetPath, UPLOAD_MATERIAL_ROLES, LAYER_ASSET_TYPES, MAX_LAYER_ASSET_BYTES } from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 
 const fail = (code, statusCode = 503) => {throw new StudioStorageError(code,statusCode);};
 const exact = (value,keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
@@ -26,7 +27,7 @@ export function createLayerUploadService({repository,scope,ticketKey,env = proce
   const mediaOptions = {...options,env:checkedEnv,cacheDir:options.cacheDir ?? join(tmpdir(),'croupier-private-media')};
   function configured() {if (!isCloudMediaConfigured(checkedEnv)) fail('studio_media_storage_unavailable');}
   async function ready(record) {
-    if(record.game===undefined)return;
+    if(record.game===undefined&&record.audio===undefined&&record.video===undefined)return;
     if(typeof repository.withMutationContext!=='function')fail('studio_presentation_runtime_update_required');
     await repository.withMutationContext(()=>{}, {kind:'project',value:{layerAssets:[record]}});
   }
@@ -44,22 +45,23 @@ export function createLayerUploadService({repository,scope,ticketKey,env = proce
       || canonicalStudioJson(data.scope) !== canonicalStudioJson(scope) || !Number.isSafeInteger(data.expiresAt)
       || data.expiresAt <= now() || data.expiresAt > now()+TTL) fail('studio_upload_grant_invalid',403);
     const record = validateLayerAsset(data.record);
-    // Only scene layers travel through this upload; a miljöbild is stored by scene export after its v33 check.
-    if (!LAYER_ASSET_ROLES.includes(record.role)) fail('studio_upload_grant_invalid',403);
+    // A miljöbild is still created only by scene export; scene audio is a
+    // separately typed material and can never be selected as a visual layer.
+    if (!UPLOAD_MATERIAL_ROLES.includes(record.role)) fail('studio_upload_grant_invalid',403);
     return record;
   }
   return Object.freeze({
     async prepare(body,{actor} = {}) {
       configured(); actor = validateActor(actor);
-      if (!exact(body,['operation','sha256','size','contentType','role','label','width','height',...(Object.hasOwn(body??{},'game')?['game']:[])]) || body.operation !== 'prepare') fail('studio_invalid_request',400);
+      if (!exact(body,['operation','sha256','size','contentType','role','label','width','height',...['game','video','audio'].filter(key=>Object.hasOwn(body??{},key))]) || body.operation !== 'prepare') fail('studio_invalid_request',400);
       if (!LAYER_ASSET_TYPES[body.contentType] || !Number.isSafeInteger(body.size)
         || body.size < 16 || body.size > MAX_LAYER_ASSET_BYTES || !/^[a-f0-9]{64}$/.test(body.sha256)) fail('studio_invalid_media',422);
       // A layer upload is a background or a table. The material role `illustration` (miljöbild) is
       // created only by scene export, which negotiates capability v33 before any byte is stored.
-      if (!LAYER_ASSET_ROLES.includes(body.role)) fail('studio_invalid_media',422);
+      if (!UPLOAD_MATERIAL_ROLES.includes(body.role)) fail('studio_invalid_media',422);
       const id = randomUUID();
       const draft = {schemaVersion:1,id,sha256:body.sha256,size:body.size,contentType:body.contentType,
-        role:body.role,label:body.label,width:body.width,height:body.height,...(Object.hasOwn(body,'game')?{game:body.game}:{})};
+        role:body.role,label:body.label,width:body.width,height:body.height,...Object.fromEntries(['game','video','audio'].filter(key=>Object.hasOwn(body,key)).map(key=>[key,body[key]]))};
       const record = validateLayerAsset({...draft,pathname:layerAssetPath(draft)});
       await ready(record);
       const expiresAt = now()+TTL;
@@ -80,9 +82,10 @@ export function createLayerUploadService({repository,scope,ticketKey,env = proce
       await ready(record);
       // Parse actual format/dimensions from the fully hashed open descriptor.
       // Inspection, including worker shutdown, finishes before either SQL lock.
-      const inspected=await inspectMedia(storage,{...mediaOptions,signal:request.signal});
+      const inspected=await inspectMedia(storage,{...mediaOptions,signal:request.signal,studio:Boolean(record.video)});
       if(inspected.contentType!==record.contentType)fail('studio_invalid_media_format',415);
       if(inspected.width!==record.width||inspected.height!==record.height)fail('studio_media_dimensions_mismatch',422);
+      for(const kind of ['video','audio'])if(record[kind]&&canonicalStudioJson(inspected[kind]??null)!==canonicalStudioJson(record[kind]))fail('studio_media_facts_mismatch',422);
       // Capture the real project and exact verified grant before either SQL lock.
       // The native gate must cover this write without fetching under a lock.
       const captured = await repository.readDocument('project');
@@ -105,7 +108,7 @@ export function createLayerUploadService({repository,scope,ticketKey,env = proce
           }
           if (saved.revision !== captured.revision) fail('studio_conflict',409);
           const next = await repository.saveDocument('project',{expectedRevision:saved.revision,
-            value:{...saved.value,layerAssets:[...assets,record]},actor});
+            value:{...saved.value,layerAssets:[...assets,record]},actor,layerMeasurementAuthority});
           return {id:record.id,duplicate:false,project:next.value};
         }, {presentationMutation});
       }, {presentationMutation});

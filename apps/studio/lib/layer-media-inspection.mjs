@@ -58,9 +58,9 @@ export async function inspectVerifiedLayerFile(handle,record,{signal,timeoutMs=L
 }
 
 export async function inspectLayerMedia(record,options={}) {
-  const key=JSON.stringify([record.pathname,record.sha256,record.size,record.contentType]);
+  const key=JSON.stringify([record.pathname,record.sha256,record.size,record.contentType,Boolean(options.studio)]);
   if(pending){if(pending.key===key)return pending.promise;fail('studio_media_inspection_busy',503);}
-  const promise=withVerifiedPrivateMediaFile(record,handle=>inspectVerifiedLayerFile(handle,record,{signal:options.signal}),options);
+  const promise=withVerifiedPrivateMediaFile(record,handle=>inspectVerifiedLayerFile(handle,record,{signal:options.signal,studio:Boolean(options.studio)}),options);
   pending={key,promise};
   try{return await promise;}finally{pending=null;}
 }

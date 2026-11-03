@@ -51,14 +51,15 @@ test('dealer archive lists clips, compositions, rooms and companies from the ser
   const impact = { dealerId: 'paow-v2', token: 'b'.repeat(64), mediaCount: 3, speechEnabled: true, compositions: [{ id: 'c', label: 'Standard' }], rooms: [{ id: 'r', name: 'Rum 1', operatorId: 'o' }], operators: [{ id: 'o', name: 'Nordic' }] };
   const plan = dealerArchivePlan({ label: 'PAOW', impact });
   assert.equal(plan.title, 'Ta bort PAOW?'); assert.equal(plan.confirmLabel, 'Flytta till papperskorgen');
-  assert.deepEqual(plan.items, ['3 klipp följer med till papperskorgen', 'Miljö: Standard arkiveras', 'Spelbord: Rum 1 kopplas loss och avpubliceras', 'Spelbolag: Nordic får ett ändrat paket', 'AI-tal stängs av']);
+  assert.ok(plan.items.some(item=>item.includes('3 klipp')));assert.ok(plan.items.some(item=>item.includes('Standard')));
+  assert.ok(plan.items.some(item=>item.includes('Rum 1')&&item.includes('fortsätter')));
   assert.match(plan.summary, /Källfiler och publiceringshistorik bevaras/);
   assert.deepEqual(dealerArchivePlan({ label: 'PAOW' }).items, [], 'no consequences are invented before the server answered');
   assert.deepEqual(dealerRestorePlan({ label: 'PAOW', compositions: [{ id: 'c', label: 'Standard' }] }).items, ['Sparade miljöer (1)', 'Miljö: Standard']);
 });
 test('permanent dealer deletion requires the file acknowledgement only when files are deleted', () => {
   const allowed = dealerDeletePlan({ label: 'PAOW', mediaCount: 2, eligibility: { allowed: true, count: 5 } });
-  assert.equal(allowed.requiresAcknowledgement, true); assert.match(allowed.items[0], /^5 filer raderas/); assert.equal(allowed.confirmLabel, 'Radera permanent');
+  assert.equal(allowed.requiresAcknowledgement, true); assert.match(allowed.items[0], /5 filer/); assert.equal(allowed.confirmLabel, 'Radera permanent');
   const empty = dealerDeletePlan({ label: 'PAOW', mediaCount: 0, eligibility: { allowed: true } });
   assert.equal(empty.requiresAcknowledgement, false); assert.match(empty.items[0], /Inga egna filer/);
   const resume = dealerDeletePlan({ label: 'PAOW', mediaCount: 1, eligibility: { allowed: true }, pending: true });

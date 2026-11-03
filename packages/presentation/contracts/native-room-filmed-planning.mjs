@@ -20,7 +20,8 @@ export function nativeRoomFilmedPlanning(material) {
   const dealerId=material.dealerId;
   const inventory={videos:material.media.map(row=>({...row,available:true,classification:{dealerId}}))};
   const variants=material.film.schemaVersion===3?material.film.variants.map(row=>{
-    if(row.profile.kind!=='measured')throw Error('native_room_film_variant_unmeasured');
+    if(row.profile.kind!=='measured'||Object.values(row.profile.takes??{}).some(take=>
+      !Number.isInteger(take?.contactFrame)||!Number.isInteger(take?.clearFrame)))throw Error('native_room_film_variant_unmeasured');
     return {id:row.id,profile:expandStudioFilmedProfile(row.profile,{dealerId})};
   }):[];
   const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)

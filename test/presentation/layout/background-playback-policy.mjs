@@ -81,7 +81,7 @@ test('publication freezes rules and asset hashes, transports them to the game, a
   assert.deepEqual(selection.composition.backgroundPlayback,policy());
   assert.match(selection.composition.assets.find(asset=>asset.id===id(2)).src,/^\/api\/presentation\/layers\/north\//);
   let reads=0;
-  const serve=createPublishedLayerAssets({packages:{resolve:async slug=>slug==='north'?{operator:{id:'north'},package:pack}:null},privateMedia:async()=>{reads++;return new Response('verified');}});
+  const serve=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?{operator:{id:'north'},package:pack,materials:{project:captured.project,mediaRows:[]}}:null,privateMedia:async()=>{reads++;return new Response('verified');}});
   assert.equal((await serve(new Request(`https://example.invalid/api/presentation/layers/north/${id(2)}`))).status,200);
   for(const [slug,assetId] of [['south',id(2)],['north',id(3)]]) assert.equal((await serve(new Request(`https://example.invalid/api/presentation/layers/${slug}/${assetId}`))).status,404);
   assert.equal(reads,1);

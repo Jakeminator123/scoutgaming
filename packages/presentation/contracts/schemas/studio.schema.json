@@ -1433,6 +1433,20 @@
       },
       "oneOf": [
         {
+          "properties": {"path": {"const": "context.chat.playerPhrases"}, "category": {"const": "social"}, "op": {"enum": ["includes"]}},
+          "allOf": [{"if": {"properties": {"op": {"const": "exists"}}}, "then": {"properties": {"value": {"type": "boolean"}}}, "else": {
+            "if": {"properties": {"op": {"const": "in"}}}, "then": {"properties": {"value": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 100}}}},
+            "else": {"properties": {"value": {"type": "string", "minLength": 1, "maxLength": 100}}}
+          }}]
+        },
+        {
+          "properties": {"path": {"const": "context.chat.playedDealerPhrases"}, "category": {"const": "social"}, "op": {"enum": ["includes"]}},
+          "allOf": [{"if": {"properties": {"op": {"const": "exists"}}}, "then": {"properties": {"value": {"type": "boolean"}}}, "else": {
+            "if": {"properties": {"op": {"const": "in"}}}, "then": {"properties": {"value": {"type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 100}}}},
+            "else": {"properties": {"value": {"type": "string", "minLength": 1, "maxLength": 100}}}
+          }}]
+        },
+        {
           "properties": {
             "path": {
               "const": "event.type"
@@ -3008,6 +3022,13 @@
             "model": { "type": "boolean" },
             "random": { "type": "boolean" }
           }
+        },
+        "filmedProfile": {
+          "type": "object",
+          "description": "Own measured single-take profile of a nonstandard player-deal variant. Runtime validates dealer, clip identity, position, poses, measurements and unique profile limits.",
+          "required": ["schemaVersion", "id", "kind", "plane", "card", "positions", "takes", "measuredAt"],
+          "properties": {"schemaVersion": {"const": 1}, "kind": {"const": "measured"}, "takes": {"type": "object", "minProperties": 1, "maxProperties": 1,
+            "additionalProperties": {"type": "object", "required": ["sha256", "frames", "startPose", "endPose", "contactFrame", "landFrame", "clearFrame"]}}}
         },
         "videoGenerationId": {
           "oneOf": [

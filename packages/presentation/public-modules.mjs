@@ -10,6 +10,8 @@ const browserContracts = [
 ];
 // One canonical source per browser module; legacy URLs keep resolving its imports.
 export const presentationPublicModules = Object.freeze([
+  ...['background-audio','background-animation-profile','background-scene-experience','background-scene-schedule','background-experience','media-standard-v3']
+    .map(name=>({source:'packages/presentation/contracts/'+name+'.mjs',paths:['/packages/presentation/contracts/'+name+'.mjs']})),
   // Pure hand mathematics only: no RNG, wallet, saved state or server factory.
   {source: 'services/game/games/blackjack/round.mjs',
     paths: ['/games/blackjack/round.mjs', '/services/game/games/blackjack/round.mjs']},
@@ -26,6 +28,9 @@ export const presentationPublicModules = Object.freeze([
   {source: 'packages/presentation/contracts/studio-speech.mjs', paths: ['/studio-speech.mjs', '/packages/presentation/contracts/studio-speech.mjs']},
   {source: 'packages/presentation/contracts/room-environment.mjs', paths: ['/room-environment.mjs', '/packages/presentation/contracts/room-environment.mjs']},
   {source: 'packages/presentation/runtime/background-playback.mjs', paths: ['/background-playback.mjs', '/packages/presentation/runtime/background-playback.mjs']},
+  {source:'packages/presentation/runtime/background-experience-clock.mjs',paths:['/packages/presentation/runtime/background-experience-clock.mjs']},
+  {source:'packages/presentation/runtime/background-experience.mjs',paths:['/packages/presentation/runtime/background-experience.mjs']},
+  {source:'packages/presentation/runtime/background-experience-controls.mjs',paths:['/packages/presentation/runtime/background-experience-controls.mjs']},
   {source: 'packages/presentation/contracts/speech-reply-library.mjs', paths: ['/speech-reply-library.mjs', '/packages/presentation/contracts/speech-reply-library.mjs']},
   {source: 'packages/presentation/contracts/layer-upload-errors.mjs', paths: ['/layer-upload-errors.mjs', '/packages/presentation/contracts/layer-upload-errors.mjs']},
   {source: 'packages/presentation/runtime/generated-speech-player.mjs', paths: ['/generated-speech-player.mjs', '/packages/presentation/runtime/generated-speech-player.mjs']},

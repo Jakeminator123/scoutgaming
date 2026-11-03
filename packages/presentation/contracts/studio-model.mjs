@@ -7,6 +7,7 @@ import { validateLayerAsset, validateLayerAssetDeletion } from './layer-asset-co
 import { isDealerId, isActiveDealerId, MAX_DEALERS } from './dealer-identity.mjs';
 import { validateCompositionSettings } from './composition-settings.mjs';
 import { validateBackgroundPlayback, validateLayerPlayback } from './background-playback-policy.mjs';
+import {validateBackgroundExperience} from './background-experience.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
 import contract from './policies/studio-contract.json' with { type: 'json' };
 import { createDefaultIdlePolicy, validateIdlePolicy, MAX_IDLE_VARIANTS } from '../runtime/idle-policy.mjs';
@@ -15,7 +16,7 @@ import { PROBE_MODELS, createDefaultProbePolicy, validateProbePolicy } from './p
 import { dealerSetErrors } from './dealer-sets.mjs';
 import { validateRouletteIdleBinding } from './roulette-idle-contract.mjs';
 import { validateRouletteStartBinding } from './roulette-start-contract.mjs';
-import { validateStudioFilmedProfile } from './filmed-profiles/studio-profile.mjs';
+import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profiles/studio-profile.mjs';
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
 
 
@@ -159,7 +160,11 @@ function laneErrors(lanes, projectDealerIds) {
   lanes.forEach((lane, index) => {
     const at = `lanes[${index}]`;
     // probe and idle may be absent. A missing probe leaves openclaw.probe in force; this check does not copy it.
-    if (!exactFields(lane, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], at, fail, ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration'])) return;
+    if (!exactFields(lane, ['id', 'label', 'dealers', 'layers', 'openclaw', 'operatorAdjustable'], at, fail, ['probe', 'idle', 'renderer', 'composition', 'backgroundPlayback', 'tablePlayback', 'illustration','backgroundExperience'])) return;
+    if(Object.hasOwn(lane,'backgroundExperience')){
+      try{validateBackgroundExperience(lane.backgroundExperience,{allowed:lane.layers?.background?.allowed});}
+      catch{fail(`${at}.backgroundExperience`,'ogiltig bakgrundsupplevelse');}
+    }
     if (Object.hasOwn(lane, 'illustration') && (typeof lane.illustration !== 'string' || !MATERIAL_ID.test(lane.illustration))) fail(`${at}.illustration`, 'ska vara ett material-id');
     if (Object.hasOwn(lane, 'backgroundPlayback')) {
       try { validateBackgroundPlayback(lane.backgroundPlayback); }
@@ -493,7 +498,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     if (typeof asset.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(asset.color)) error(`${at}.color`, 'ska vara en sexsiffrig hex-färg');
     if (!Number.isInteger(asset.durationMs) || asset.durationMs < 200 || asset.durationMs > 10000) error(`${at}.durationMs`, 'ska vara 200–10000 millisekunder');
   });
-  const lineIds = new Set(), variantIds = new Set();
+  const lineIds = new Set(), variantIds = new Set(), filmedIds = new Set((Array.isArray(project.dealers)?project.dealers:[]).map(row=>row?.filmedProfile?.id).filter(Boolean)), filmedCounts = new Map();
   if (array(project.lines, 'lines', dealerIds.size * contractEvents.length, dealerIds.size * contractEvents.length)) project.lines.forEach((line, i) => {
     const at = `lines[${i}]`;
     if (!keys(line, ['dealerId', 'eventId', 'label', 'baselineVariantId', 'variants'], at)) return;
@@ -507,7 +512,14 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     catch { error(`${at}.variants`, 'talfack kräver unika, ovillkorliga standardval för exakt replik och högst fyra vanliga alternativ'); }
     line.variants.forEach((variant, vi) => {
       const vp = `${at}.variants[${vi}]`;
-      if (!keys(variant, ['id', 'label', 'priority', 'triggerIds', 'assetId', 'videoGenerationId'], vp, ['selection'])) return;
+      if (!keys(variant, ['id', 'label', 'priority', 'triggerIds', 'assetId', 'videoGenerationId'], vp, ['selection','filmedProfile'])) return;
+      if(Object.hasOwn(variant,'filmedProfile')) {
+        try {
+          const {profile}=studioFilmedVariant(variant,{dealerId:line.dealerId,eventId:line.eventId,baselineVariantId:line.baselineVariantId});
+          if(filmedIds.has(profile.id)||(filmedCounts.get(line.dealerId)??0)>=16)throw Error('duplicate or excessive profile');
+          filmedIds.add(profile.id);filmedCounts.set(line.dealerId,(filmedCounts.get(line.dealerId)??0)+1);
+        } catch { error(`${vp}.filmedProfile`,'kräver ett eget uppmätt spelargivsklipp, unik profil och högst 16 profiler per dealer'); }
+      }
       if (Object.hasOwn(variant, 'selection')) {
         if (keys(variant.selection, ['rules', 'model', 'random'], `${vp}.selection`)) {
           for (const value of Object.values(variant.selection)) if (typeof value !== 'boolean') error(`${vp}.selection`, 'urvalsval ska vara booleska');
@@ -561,6 +573,12 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
           allowed: table?.allowed, defaultAssetId: table?.default });
         if (policy.rules.length && table?.enabled !== true) throw Error();
       } catch { error(`lanes[${index}].tablePlayback`, 'kräver aktiverat bord med tillåten basbild eller basvideo och regelvideor'); }
+    }
+    if(Object.hasOwn(lane??{},'backgroundExperience')){
+      try{
+        validateBackgroundExperience(lane.backgroundExperience,{assets:project.layerAssets??[],allowed:lane.layers?.background?.allowed});
+        if(lane.layers?.background?.enabled!==true)throw Error();
+      }catch{error(`lanes[${index}].backgroundExperience`,'kräver exakt bakgrund och registrerade ljud- och videofiler');}
     }
     if (!Object.hasOwn(lane ?? {}, 'backgroundPlayback')) continue;
     try {

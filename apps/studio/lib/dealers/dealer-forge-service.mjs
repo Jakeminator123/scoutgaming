@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StudioStorageError, validateActor, canonicalStudioJson } from '../../../../packages/studio-registry/server/document-contract.mjs';
+import { layerMeasurementAuthority } from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { validateLayerAsset, layerAssetPath } from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { SPEECH_LINES } from '../../../../packages/presentation/contracts/speech-lines.mjs';
 import { isDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
@@ -287,7 +288,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
         // Inside the repository transaction only StudioStorageError codes survive sanitization.
         if (!saved || saved.revision !== captured.revision) throw new StudioStorageError('studio_forge_conflict', 409);
         const next = withAsset(saved.value);
-        return next ? repository.saveDocument('project', { expectedRevision: saved.revision, value: next, actor: job.actor }) : saved;
+        return next ? repository.saveDocument('project', { expectedRevision: saved.revision, value: next, actor: job.actor, layerMeasurementAuthority }) : saved;
       }), { presentationMutation });
     }
     return { assetId: id, sha256: record.sha256, size: record.size, width: record.width, height: record.height, credits, label: record.label };

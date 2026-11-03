@@ -6,9 +6,11 @@ import {isPresentationRoom,roomGame} from '../../packages/presentation/contracts
 import {isGameLaneId} from '../../packages/presentation/contracts/game-lane-id.mjs';
 import {gameLaneConfiguration} from '../../packages/presentation/contracts/game-lanes.mjs';
 import {isPresentationRoomLaneCompatible} from '../../packages/presentation/server/frozen-presentation-capture.mjs';
+import {laneMaterialIds} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {assertPublishedRoomGameConfig,roomPresentationEffect} from '../../packages/presentation/server/room-game-publication.mjs';
 import {canonicalStudioJson,validateStudioScope,validateStudioMedia,StudioStorageError} from '../../packages/studio-registry/server/document-contract.mjs';
 import {PARTNER_KEY_UNBOUND,PARTNER_OPERATOR_MISMATCH} from './partner-operator.mjs';
+import {backgroundExperienceAssetIds} from '../../packages/presentation/contracts/background-experience.mjs';
 
 const deny=()=>{throw new StudioStorageError('studio_forbidden',403);};
 const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable',503);};
@@ -165,9 +167,21 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     // a query/body. Null means no engine window: use the current published head.
     // Revalidate on the same G/S/R/P/A owner, including the current session.
     await revalidateLocked(binding,{signal});aborted(signal);
+    return presentationContextLocked(binding.roomId,{operatorId:binding.operatorId,configVersion,signal});
+  }
+  async function readPlanPresentationContextLocked({roomId,operatorId,configVersion,signal}={}) {
+    // Internal coordinator port, never a player grant. The caller already owns
+    // the scoped outer transaction and R/P/A locks and supplies its frozen config.
+    // Requiring its existing client here prevents a new transaction/pool checkout.
+    if(!isGameLaneId(roomId)||!id(operatorId)||typeof configVersion!=='string'||!/^room-config-[a-f0-9-]{36}$/.test(configVersion))deny();
+    aborted(signal);
+    return repository.withTransactionClient(()=>presentationContextLocked(roomId,{operatorId,configVersion,signal}));
+  }
+  async function presentationContextLocked(roomId,{operatorId,configVersion,signal}) {
     return repository.transaction(()=>repository.withTransactionClient(async client=>{
-      const saved=await current(binding.roomId,signal,true);aborted(signal);
+      const saved=await current(roomId,signal,true);aborted(signal);
       const {operator,pack,room,presentation,administration}=saved;
+      if(operator.id!==operatorId)deny();
       let config=saved.config;
       if(configVersion!==null) {
         if(typeof configVersion!=='string'||!/^room-config-[a-f0-9-]{36}$/.test(configVersion))deny();
@@ -186,28 +200,43 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       const frozen=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,frozen);
       configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});
       const liveLane=presentation.lanes.find(row=>row.id===room.presentationLaneId),lane=frozen.lanes.find(row=>row.id===sourceRoom.presentationLaneId);
-      if((configVersion===null||sourceRoom.presentationLaneId===room.presentationLaneId)&&(!liveLane?.dealers.includes(dealerId)||!liveLane.layers.dealer.allowed.includes(dealerId)
+      if(configVersion===null&&(!liveLane?.dealers.includes(dealerId)||!liveLane.layers.dealer.allowed.includes(dealerId)
         ||!presentation.registeredDealers.some(row=>row.id===dealerId)))deny();
       const project=await repository.readDocument('project');aborted(signal);
-      if(!project?.value?.dealers?.some(row=>row.id===dealerId))deny();
-      // A frozen asset may outlive a changed default, but never its ordinary
-      // trash/deletion or approval. Provider bytes are fetched after COMMIT.
+      if(!project?.value)unavailable();
+      const dealerRegistered=project.value.dealers?.some(row=>row.id===dealerId)===true;
+      // The config owns the hand; the current scoped registry owns permission
+      // to display visuals. Retirement removes visuals, never room access.
       const records=[...(frozen.playback?.media??[]),...(frozen.registeredDealers??[]).flatMap(row=>row.idle?[row.idle]:[])]
         .filter(row=>row.classification?.dealerId===dealerId);
       const expected=new Map(records.map(row=>[row.id,validateStudioMedia(row)]));
-      if(!expected.size)deny();
       const rows=await client.query(`/* shared-room-access:active-media */ SELECT id,record FROM croupier_studio.media_records
         WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])`,[...parameters,[...expected.keys()]]);aborted(signal);
-      if(rows.rows.length!==expected.size||new Set(rows.rows.map(row=>row.id)).size!==rows.rows.length)deny();
+      if(new Set(rows.rows.map(row=>row.id)).size!==rows.rows.length)deny();
+      const media=[];
       for(const row of rows.rows) {
         let value;try{value=validateStudioMedia(typeof row.record==='string'?JSON.parse(row.record):row.record);}catch{deny();}
-        if(value.id!==row.id||value.deletion||value.classification.archived===true||!expected.has(row.id)
-          ||!same(mediaIdentity(value),mediaIdentity(expected.get(row.id))))deny();
+        if(value.id!==row.id||!expected.has(row.id)||value.classification.dealerId!==dealerId)deny();
+        if(value.deletion||value.classification.archived===true)continue;
+        if(!same(mediaIdentity(value),mediaIdentity(expected.get(row.id))))deny();
+        if(dealerRegistered)media.push(expected.get(row.id));
       }
-      const assets=frozen.assets.filter(asset=>lane.layers[asset.role]?.allowed.includes(asset.id));
-      for(const asset of assets)if(!project.value.layerAssets?.some(row=>row.id===asset.id&&same(layerIdentity(row),layerIdentity(asset))))deny();
+      const assets=[];
+      for(const asset of frozen.assets.filter(asset=>laneMaterialIds(lane).includes(asset.id))){
+        const registered=project.value.layerAssets?.find(row=>row.id===asset.id);
+        if(!registered)continue;
+        if(!same(layerIdentity(registered),layerIdentity(asset)))deny();
+        assets.push(asset);
+      }
+      const idle=frozen.registeredDealers.find(row=>row.id===dealerId)?.idle;
+      const availability={dealerAvailable:dealerRegistered&&Boolean(idle&&media.some(row=>row.id===idle.id)),assets,media};
       let presentationAdministration=administration;
       const adapters=gameLaneConfiguration(administration).gameLanes;
+      if(configVersion!==null&&source.revision<pack.revision&&!adapters.some(row=>row.id===sourceRoom.gameLaneId)){
+        const capturedAdapter={schemaVersion:1,id:sourceRoom.gameLaneId,label:sourceRoom.gameLaneId,renderer:'portrait-video',dealer:dealerId,mediaCollection:dealerId+'-presentation'};
+        if(!isPresentationRoomLaneCompatible(capturedAdapter,lane,frozen,'blackjack'))deny();
+        presentationAdministration={...administration,gameLanes:[...adapters,capturedAdapter]};
+      }
       if(sourceRoom.gameLaneId!==room.gameLaneId&&version===saved.config.configVersion
         &&same(roomPresentationEffect(source,sourceRoom,frozen),roomPresentationEffect(pack,room,presentation))){
         const currentAdapter=adapters.find(row=>row.id===room.gameLaneId);
@@ -220,10 +249,10 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
         if(!existing)presentationAdministration={...administration,gameLanes:[...adapters,{...currentAdapter,id:sourceRoom.gameLaneId}]};
       }
       aborted(signal);
-      return {config,context:{operatorSlug:operator.slug,roomId:room.id,packageRevision:source.revision,dealerId},
+      return {config,availability,context:{operatorSlug:operator.slug,roomId:room.id,packageRevision:source.revision,dealerId},
         saved:{operator,package:source,roomAuthorityPackage:pack,administration:presentationAdministration},
         authority:{administrationRevision:saved.administrationRevision,projectRevision:project.revision,
-          media:[...expected.values()],assets}};
+          media,assets}};
     }));
   }
   // Speech lag (28 Oct 2026): the immutable package a room's frozen config is bound to, read on this scoped
@@ -238,5 +267,5 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       return (await createOperatorStore({sql,scope,now})).getPackage(operatorId,packageRevision);
     }));
   }
-  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readPackage});
+  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readPlanPresentationContextLocked,readPackage});
 }

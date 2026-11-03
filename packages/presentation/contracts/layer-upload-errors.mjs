@@ -1,6 +1,7 @@
 // Only these server-owned codes may supply upload details to the browser.
 const inspectionMessages=Object.freeze({
   studio_media_dimensions_mismatch:'Filens bildmått stämmer inte med uppladdningen. Välj filen igen.',
+  studio_media_facts_mismatch:'Filens uppmätta längd, bildfrekvens eller ljudinnehåll avviker från profilen. Välj den exporterade filen och dess metadata.',
   studio_invalid_media_format:'Filen kunde inte verifieras. Välj en giltig bild eller video.',
   studio_media_inspection_limit:'Filen är för stor eller komplex för kontrollen. Välj en mindre fil.',
   studio_media_inspection_busy:'En fil kontrolleras redan. Försök igen om en stund.',

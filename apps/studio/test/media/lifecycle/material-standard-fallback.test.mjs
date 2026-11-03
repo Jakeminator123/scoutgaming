@@ -25,7 +25,11 @@ for(const role of ['background','table'])test('standard '+role+' replacement use
  assert.equal(project.value.lanes.find(row=>row.id==='target-lane').layers[role].default,f.replacement.id);
  assert.ok(project.value.layerAssets.some(row=>row.id===f.original.id),'source bytes stay available for the old pin');
  const trash=await f.request('material-trash-check',{id:f.original.id,archived:true,expectedRevision:project.revision});
- assert.equal(trash.status,200,JSON.stringify(trash.body));assert.equal(trash.body.impact.archiveBlocked,true);
+ assert.equal(trash.status,200,JSON.stringify(trash.body));assert.equal(trash.body.impact.archiveBlocked,false);
+ const archived=await f.request('material-trash',{id:f.original.id,archived:true,expectedRevision:project.revision,impactToken:trash.body.impact.token});
+ assert.equal(archived.status,200,JSON.stringify(archived.body));
+ assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.original.id),false);
+ assert.deepEqual((await f.oldContext()).config,oldContext.config,'logical archival preserves the immutable game configuration');
 });
 
 test('standard fallback rejects missing source, stale plans, unknown pins and source archival',async t=>{

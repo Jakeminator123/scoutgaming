@@ -215,82 +215,66 @@ kalibrering: dess egna tillåtna val och geometri måste redan finnas. Paketens
 oförändrade dealer-/mediebank återanvänds. Tidigare paket, spelkonfigurationer,
 betalningshistorik och Blobobjekt skrivs aldrig om. Nästa spelfönster hämtar
 den nya konfigurationen; en pågående runda behåller sin låsta version och åtkomst
-till originalet. Separat `material-trash-check`/`material-trash` läser motorns
-faktiska `shared_table_rooms.configVersion` i JSON-fältet `body` och följer dess
-frysta källpaket. Under scope-, bolags- och rumslås spärras arkivering så länge
-originalet ingår i fönstrets tillåtna material. Historiska konfigurationer utan
-aktuell rumspinning blockerar inte. Kontrollen följer både aktuella `pack.rooms`
-och arkiverade `lifecycle.rooms` med verifierad bolagsägare och `sourcePackageRevision`.
-Pausat eller arkiverat rum/bolag räknas när dess faktiska spelfönster har kvar
-referensen; enbart ett arkiverat rum skapar ingen pin. Okänd konfiguration eller källpaket stoppar
-kontrollen. Kontrollen upprepas vid bekräftelse och låsen hålls till commit.
-Pausade eller äldre importerade inställningar kan neka publiceringen och rullar
-då tillbaka hela ändringen. Permanent radering använder fortfarande sina
-vanliga referenskontroller; ersättning är inget generellt raderingstillstånd.
+till originalet tills det tas bort. Separat `material-trash-check`/`material-trash`
+kräver inte att pågående eller arkiverade spelfönster släpper materialet.
+Levande projektval kopplas loss atomiskt. Frysta konfigurationer och paket
+behålls; presentationen använder ett redan tillåtet, tillgängligt val i samma
+scen eller ett tomt lager. En reservbordsgrafik behöver egen sparad geometri.
+Behörighet, bolagsägare och färska revisions-/plantoken kontrolleras fortfarande.
 Ersättning nekar berörda publicerade rouletterum tills deras säkra bytesgräns
 har ett eget verifierat kontrakt.
 Prov: `apps/studio/test/media/lifecycle/material-trash.test.mjs` och
 `test/rooms/shared-room-access.mjs` och `test/blackjack/blackjack-table.mjs`.
 
-Bakgrunds- och bordsbilder i materialpapperskorgen har en egen permanent väg:
+Materialpapperskorgen erbjuder **Radera permanent** för bord och bakgrunder.
 `POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,
-pathname, sha256, size}`. `POST /studio/api/layer-assets/delete` tar samma tuple
-och checksvarets `planHash`. Bara redan arkiverade bilder tillåts. Check binder
-projektets revision och alla lästa referenser; en ändrad plan kräver ny check.
-Första tombstoneskrivningen kräver Render-kapabilitet v36; äldre läsare
-spärrar apply före SQL och Blob. Leverera läsaren och verifiera readiness först.
-Arkiveringens 15 minuter måste först löpa ut så gamla uppladdningsgrants dräneras.
+pathname, sha256, size}`. Apply tar samma tuple och kontrollens `planHash`.
+Även ett aktivt material kan tas bort genom API:t; kopplingarna frikopplas i
+samma transaktion. Capabilitet **41**, `presentationRetirement:
+'scoped-absence-v1'`, krävs före första skrivningen. Leverera alla läsare först.
 
-Apply flyttar bilden från återställbar `layerAssetTrash` till serverägda
-`layerAssetDeletions` med `pending`, committar och kontrollerar referenser och
-behörighet igen före exakt Blob-delete. Därefter sparas `deleted`; id, sökväg,
-hash och storlek består som spärr mot återimport. Provider- eller slutföringsfel
-lämnar pending: läs ny projektrevision, kör ny check och återuppta samma objekt.
-Vanlig projektsparning, dealerrestore och snapshotimport får inte förfalska,
-radera eller återställa dessa tombstones. Materialrestore återöppnar inga rum.
+Apply tar bort valet direkt och skriver en beständig `layerAssetDeletions`-post
+med `pending`. Svaret `deleted: true, cleanupPending: true` betyder att
+produktvalet är borta men filen ännu väntar. Admin visar detta. Blob är ingen
+SQL-transaktion: exakt fysisk delete görs först efter ny behörighets- och
+ägarprövning, därefter sätts `deleted`. Tombstonen hindrar återimport och
+förfalskad återställning med samma ID, sökväg, hash och storlek.
 
-Referenskontrollen omfattar aktuella dokument i alla scopes, senaste paket och
-bolagsutkast samt äldre paket som dessa uttryckligen behöver för återställning
-eller låsta spel. Aktuella konfigurationshuvuden och motorns kvarvarande
-rumsfönster kontrolleras mot sina fullständiga frysta källor; deras medieägande
-gäller rummets valda dealer och material, inte alla tillåtna dealers i paketet.
-Obunden paket- och utkasthistorik är inte ett permanent raderingsveto.
-Kontrollen omfattar även bolagsmaterialets alla revisioner,
-runtimekataloger, mediaalias och befintliga Forge-/talägare. Aktiva Forge-jobbs
-framtida lager-ID härleds även före sparad resultatmetadata; terminaliserade
-jobb behåller spärren i 15 minuter för att dränera pågående byteskrivningar. Projekt-, paket-,
-utkast-, bolagsmaterial-, Forge- och runtimeimportskrivarna kontrollerar samma
-beständiga tombstones under scopelås och gemensamma ID-/objektlås. En smal
-lagerfence serialiserar transaktioner som utökar sin objektmängd över flera
-sparningar, så objektlås aldrig behöver bytas mot ett annat scopes lås.
-Historiska projektdokument är läshistorik; återaktivering går genom dessa
-skrivarskydd. Okänd eller ofullständig täckning stoppar radering.
-SQL-/fel-/resumeproven finns i `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
+Admins dealer- och materialbibliotek kör befintlig `POST /studio/api/videos/rescan`
+varje minut när det finns väntande filer och sidan är synlig och ledig. Varje
+körning återprövar högst två objekt per kö, med roterande urval och aktuell
+administratörsbehörighet. Nästa öppnade bibliotek återupptar beständiga pending-
+poster. Ingen manuell upplåsning behövs. Stängd Admin betyder att fysisk
+städning väntar tills biblioteket öppnas igen.
+
+Uppladdningsgrants dräneras i 15 minuter innan bytes tas bort. Andra scopes,
+mediaalias, bolagsmaterial, runtimekataloger och pågående Forge-/talägare kan
+skjuta upp fysisk städning; okänd täckning gör samma sak. Egna frysta
+presentationspaket, utkast och rumspins är historiska bildval och låser inte
+produktvalet eller filen. Historik, spelbevis och pengajournaler raderas inte.
+Samma scope-/objektlås och tombstones skyddar alla återimporterande skrivare.
+Prov: `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
 
 ### Avveckla en dealer i Admin
 
-`POST /studio/api/dealers/retire-check` kontrollerar det valda dealer-id:t,
-projektrevisionen och en uttryckligen vald ersättare (eller `null` när inga
-aktuella spelbord använder dealern). Svaret visar rum, bolag, miljöer,
-återställningskopplingar och konkreta hinder. `retire` kräver samma urval,
-kontrollens token och uttrycklig bekräftelse innan återställningskopplingar
-släpps. Behörighet, revisioner och berörda rum kontrolleras igen i transaktionen.
-Avvecklingen kräver motorns kapabilitet v39 (`dealerRetirement`:
-`room-scoped-bindings-v1`) innan någon skrivning. Samma versionskontroll gäller
-publicering som kan bevara ett rums konfiguration från ett äldre källpaket.
+`retire-check` och `archive-check` läser det valda dealer-ID:t och aktuell
+projektrevision. En ny tom dealer kräver varken administrationsdokument eller
+register över aktiva spelfönster. Kontrollstegen gör inga runtime-readiness-
+anrop; kapabilitet 41 krävs före apply. Auth, bolagsisolering, CAS och plantoken
+gäller även när inga filer finns.
 
-Aktuella paket och utkast frikopplas atomiskt; berörda spelbord får den valda
-kompatibla dealern med sina spelinställningar bevarade. Pågående spel med den
-gamla dealern måste först dräneras. Grannrummens oförändrade konfigurationer
-och frysta källpaket behålls. Avvecklingen lämnar en tom dealeridentitet i
-papperskorgen så originalen fortfarande kan hanteras i Admin. Ingen Blob-fil,
-pengajournal eller talreservation raderas. Permanent mediaradering är en
-separat åtgärd med färsk referenskontroll.
+Utan uttrycklig ersättare tas dealern bort från produktvalen och visas inte
+längre i pågående eller framtida spel. Rum, frysta konfigurationer och paket
+skrivs inte om. En uttrycklig ersättare måste redan ingå i samma bolags
+publicerade presentation och passa spelet. En annan bolagsdealer lånas aldrig.
+Spelregler, insatsgränser, tider, kort och pengar förblir serverägda.
 
-Historisk återställning och publicering måste verifiera dealers, medier och
-lagerspärrar mot dagens scoped register. Ett gammalt paket får därför inte
-återinföra en avvecklad dealer eller redan borttaget innehåll. Riktade SQL-prov
-finns i `test/storage/reachable-package-references.mjs`.
+Permanent dealerradering tar bort identiteten ur papperskorgen direkt och
+skriver pending på dess filer atomiskt. Samma automatiska rescan städar dem;
+providerfel återför inte dealern till valen. Andra dealers och främmande
+byteägare behålls. Exakt oförändrad aktuell presentation kan följa med senare
+rumsarkivering eller branding utan att de pensionerade filerna återaktiveras.
+Nya eller ändrade referenser måste fortfarande finnas i dagens scoped register.
 
 ## Avveckling av produktdata och original
 

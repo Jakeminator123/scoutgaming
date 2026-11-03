@@ -33,6 +33,13 @@ test('all viewers and retries derive the same locked choice from existing channe
   assert.deepEqual(a,b);assert.equal(a.realEndMs,4280);
 });
 
+test('an alternative must contain its own contact and clear measurements without implicit defaults',()=>{
+  for(const field of ['contactFrame','clearFrame']) {
+    const f=setup();delete f.material.film.variants[0].profile.takes['4:iu'][field];
+    assert.throws(()=>nativeRoomFilmedPlanning(f.material),/unmeasured/);
+  }
+});
+
 test('a longer style adds its measured delta to speech allowance; a shorter one never removes that allowance',()=>{
   const f=setup(),events=[{type:'speak',line:'goodluck'},f.event],choice={...f.choice,eventIndex:1};
   const frozen=f.material.leadMs+f.material.cardMs;

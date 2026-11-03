@@ -9,7 +9,7 @@ import {createLayerAssetDeletion} from './layer-asset-deletion.mjs';
 export function createLayerAssetApi(runtime, {privateMedia = getPrivateMedia} = {}) {
   const base = runtime.config.apiBase === '/api/admin' ? '/api' : '/studio/api';
   const media = createStudioMediaApi({...runtime, uploads:runtime.layerUploads,
-    layerDeletion:createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),
+    layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),
     videoRegistry: async () => ({assets:(await runtime.repository.readDocument('project'))?.value.layerAssets ?? []}),
     videoResponse: async (id, request) => {
       const asset = (await runtime.repository.readDocument('project'))?.value.layerAssets?.find(row => row.id === id);

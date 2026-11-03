@@ -1,4 +1,5 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
+import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_HALF_PX, fallbackSeatLayout, seatWindow } from './shared-room-layout.mjs';
@@ -355,7 +356,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   const sound=document.getElementById('sound-btn');
   // Preview 28 Oct 2026: the toggle restarted the presentation (state({}) stops the film that plays), so it cut the
   // line it was meant to make heard. Now only the playing line's video.muted changes.
-  const onSound=()=>{muted=!muted;writeSound(window,!muted);paintSound();media?.sound?.();};
+  const onSound=()=>{muted=!muted;writeSound(window,!muted);paintSound();media?.sound?.();composition?.setBackgroundAudioMuted?.(muted);};
   const paintSound=()=>{if(sound){sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-label',muted?'Slå på dealerljud':'Stäng av dealerljud');sound.setAttribute('aria-pressed',String(!muted));}};
   try {
     player=new PerformancePlayer({host});
@@ -428,13 +429,19 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   }
   const unGeometry=composition?.onGeometryChange(layout);
   const resize=()=>layout();window.addEventListener('resize',resize);sound?.addEventListener('click',onSound);paintSound();
+  composition?.setBackgroundAudioMuted?.(muted);
+  const clearBackgroundControls=mountBackgroundExperienceControls(document,selection.composition?.backgroundExperience,{
+    onEffects:enabled=>composition?.setBackgroundExperienceEnabled?.(enabled),
+    onAudio:enabled=>{if(enabled&&muted)onSound();composition?.setBackgroundAudioEnabled?.(enabled);}});
+  const visibility=()=>composition?.setBackgroundVisible?.(!document.hidden);
+  document.addEventListener?.('visibilitychange',visibility);visibility();
   let closed=false;
   const reactions=createSharedRoomReactionPlayer({
     context:{operatorSlug:selection.operator,roomId:selection.roomId,packageRevision:selection.packageRevision,dealerId:dealer.id},
     snapshot:()=>latest,connected:()=>!closed&&!signal?.aborted&&Boolean(currentConnection)&&!currentConnection.aborted&&!document.hidden,
     offer:value=>media.offerChatReaction?.(value)===true,
   });
-  const close=()=>{if(closed)return;closed=true;reactions.clear();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
+  const close=()=>{if(closed)return;closed=true;reactions.clear();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
     restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},

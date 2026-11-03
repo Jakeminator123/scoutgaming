@@ -13,6 +13,7 @@ import {normalizeProject} from '../../packages/presentation/contracts/studio-mod
 import {ownDealerIdle} from '../../packages/presentation/runtime/registered-idle.mjs';
 import {canonicalStudioJson, validateRevision, validateStudioScope, validateStudioMedia} from '../../packages/studio-registry/server/document-contract.mjs';
 import {revalidatePrivateMedia} from '../../packages/studio-registry/server/private-media-revalidation.mjs';
+import {availableMaterialSelection} from '../../packages/presentation/contracts/material-availability.mjs';
 
 const uuid='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 const apiPattern=new RegExp(`^/api/studio-preview/(${uuid})(?:/(.*))?$`);
@@ -55,7 +56,26 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
   function expire(){for(const s of sessions.values())if(s.expires<=now())dispose(s);}
   function available(s,dealerId){const row=s.dealerAvailability.find(row=>row.id===dealerId);if(!row)fail('studio_preview_dealer_not_found',404);if(!row.playable)fail(row.reason,422);return row;}
   function live(s){if(closed||s.closed||s.expires<=now()){dispose(s);fail('studio_preview_expired',410);}}
-  function inventoryFor(s){return {...s.inventory,videos:s.inventory.videos.map(video=>({...video,previewUrl:`/api/studio-preview/${s.id}/videos/${video.id}`}))};}
+  function inventoryFor(s){return {...s.inventory,videos:s.inventory.videos.filter(video=>!s.availability||s.availability.media.some(row=>row.id===video.id)).map(video=>({...video,previewUrl:`/api/studio-preview/${s.id}/videos/${video.id}`}))};}
+  async function refreshAvailability(s){
+    const current=await repository.readPresentationSnapshot();
+    if(!same(current.scope,scope))fail('studio_preview_forbidden',403);
+    const project=current.projectDocument?.value;if(!project)fail('studio_preview_snapshot_unavailable',503);
+    const dealers=new Set(project.dealers.map(row=>row.id)),media=[];
+    for(const expected of s.records.values()){
+      const row=current.mediaRows.find(row=>row.id===expected.id);
+      if(!row||row.deletion||row.classification.archived||!dealers.has(row.classification.dealerId))continue;
+      if(row.classification.dealerId!==expected.classification.dealerId)fail('studio_preview_media_mismatch',409);
+      media.push(expected);
+    }
+    const assets=s.assets.filter(expected=>{
+      const row=project.layerAssets?.find(row=>row.id===expected.id);if(!row)return false;
+      if(row.role!==expected.role)fail('studio_preview_media_mismatch',409);
+      return true;
+    });
+    for(const video of s.inventory.videos)if(!s.records.has(video.id)&&dealers.has(video.classification?.dealerId??video.dealer))media.push(video);
+    s.availability={assets,media,dealers};
+  }
   function selection(s,params) {
     if([...params.keys()].some(key=>key!=='dealer')||params.getAll('dealer').length>1)fail('studio_preview_invalid_selection');
     const dealer=params.get('dealer')??s.lane.layers.dealer.default;available(s,dealer);
@@ -81,8 +101,11 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
       ...(lane.composition?{settings:lane.composition}:{}),
       ...(lane.backgroundPlayback?{backgroundPlayback:structuredClone(lane.backgroundPlayback)}:{}),
       ...(lane.tablePlayback?{tablePlayback:structuredClone(lane.tablePlayback)}:{}),
-      assets:s.assets.map(({id,role,label,contentType})=>({id,role,label,contentType,src:`/api/studio-preview/${s.id}/layers/${id}`}))};
-    return {lane:lane.id,dealer,presentation,...(presentation==='local'?{localDealer:dealer}:{}),registeredDealers:registry,choices,composition};
+      ...(lane.backgroundExperience?{backgroundExperience:structuredClone(lane.backgroundExperience)}:{}),
+      assets:s.assets.filter(asset=>asset.role!=='background-audio'||lane.backgroundExperience?.media.some(row=>row.assetId===asset.id)).map(asset=>({id:asset.id,role:asset.role,label:asset.label,contentType:asset.contentType,src:`/api/studio-preview/${s.id}/layers/${asset.id}`,
+        ...(lane.backgroundExperience?Object.fromEntries(['sha256','size','width','height','video','audio'].filter(key=>Object.hasOwn(asset,key)).map(key=>[key,asset[key]])):{} )}))};
+    const value={lane:lane.id,dealer,presentation,...(presentation==='local'?{localDealer:dealer}:{}),registeredDealers:registry,choices,composition};
+    return s.availability?availableMaterialSelection(value,{...s.availability,dealerAvailable:s.availability.dealers.has(dealer)}):value;
   }
   async function capture(actor,body,request) {
     fields(body,['presentationLaneId','expectedProjectRevision']);
@@ -133,16 +156,19 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
   async function media(s,kind,id,request) {
     if(!['GET','HEAD'].includes(request.method))fail('studio_preview_method_not_allowed',405);
     if(new URL(request.url).search)fail('studio_preview_invalid_media');
+    const available=()=>!s.availability||(kind==='layers'?s.availability.assets:s.availability.media).some(row=>row.id===id);
     let response,expected;
     if(kind==='layers'){
       expected=s.assets.find(row=>row.id===id);if(!expected)fail('studio_preview_media_not_found',404);
+      if(!available())return new Response(null,{status:410,headers});
       response=await privateMedia(privateRecord(expected),request);
     }else{
       expected=s.inventory.videos.find(row=>row.id===id&&row.available);if(!expected)fail('studio_preview_media_not_found',404);
+      if(!available())return new Response(null,{status:410,headers});
       const record=s.records.get(id);
       response=record?await privateMedia(privateRecord(record),request):await bankVideoResponse(id,request,s.snapshot);
     }
-    try{live(s);}catch(error){await response.body?.cancel();throw error;}
+    try{live(s);await refreshAvailability(s);if(!available()){await response.body?.cancel();return new Response(null,{status:410,headers});}}catch(error){await response.body?.cancel();throw error;}
     if([200,206,304].includes(response.status)&&response.headers.get('etag')!==`"sha256-${expected.sha256}"`){await response.body?.cancel();fail('studio_preview_media_mismatch',409);}
     const resultHeaders=new Headers(response.headers);for(const [key,value]of Object.entries(headers))resultHeaders.set(key,value);resultHeaders.delete('set-cookie');
     const result=await revalidatePrivateMedia(new Response(response.body,{status:response.status,headers:resultHeaders}),request,expected.sha256);
@@ -186,6 +212,7 @@ export function createStudioPreview({authorize,scope,repository,registryLoader,p
       if(creating){if(request.method!=='POST')fail('studio_preview_method_not_allowed',405);if(url.search)fail('studio_preview_invalid_request');return await capture(actor,await readBody(request),request);}
       s=sessions.get((entry??api)[1]);if(!s)fail('studio_preview_not_found',404);
       if(s.owner!==actor.user)fail('studio_preview_not_found',404);live(s);s.active++;acquired=true;
+      await refreshAvailability(s);
       if(entry){
         if(!['GET','HEAD'].includes(request.method))fail('studio_preview_method_not_allowed',405);
         const selected={...selection(s,url.searchParams),studioPreview:metadata(s)},decorated=decorateGameEntryHtml(await readHtml(),selected,{offline:true});live(s);
