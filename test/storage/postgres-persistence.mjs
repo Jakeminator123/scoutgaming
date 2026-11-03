@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { randomUUID, randomBytes, scryptSync } from 'node:crypto';
 import { createHash, createHmac } from 'node:crypto';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
@@ -17,7 +18,7 @@ import { createPlayerProbeStore } from '../../services/game/storage/async-player
 import { createDefaultProbePolicy } from '../../packages/presentation/contracts/probe-policy.mjs';
 import { installPartnerApi } from '../../services/game/storage/async-partner-api.mjs';
 import { depositAmount } from '../../services/game/storage/deposit-amount.mjs';
-import { createPgliteStore } from '../fixtures/pglite-pool.mjs';
+import { createPgliteStore, WITH_API_KEY_OPERATOR } from '../fixtures/pglite-pool.mjs';
 import { command as shoeCommand, newGame } from '../../services/game/shoe-game.mjs';
 
 async function invoke(handler,url,{cookie='',body='',headers={},method='GET'}={}){
@@ -208,6 +209,108 @@ test('both partner deposit routes reject sub-cent amounts and journal exactly th
       assert.equal((await db.prepare('SELECT balance FROM players WHERE id=?').get(mapping.player_id)).balance,expected);
     }
   }
+});
+
+for (const bound of [false, true]) test(`signed partner history compares ISO instants and preserves scope (company column: ${bound})`, async t => {
+  const store = await createPgliteStore(bound ? { migrations: WITH_API_KEY_OPERATOR } : undefined);
+  t.after(() => store.close());
+  const { db, boDb } = store;
+  const forbidden = () => assert.fail('History must not reach play, auth token creation, or money writes');
+  const partner = installPartnerApi({ db, boDb, shoeCommand: forbidden, newGame: forbidden,
+    getPlayer: forbidden, logTx: forbidden, jwtSign: forbidden, publicUrl: 'https://partner.example.invalid' });
+  async function seedKey(name, scopes, operatorId) {
+    const id = randomUUID(), key = `synthetic-${id}`, secret = `synthetic-secret-${id}`;
+    await boDb.prepare(`INSERT INTO api_keys (id,name,key,secret,scopes,created_at${bound ? ',operator_id' : ''}) VALUES (?,?,?,?,?,?${bound ? ',?' : ''})`)
+      .run(id, name, key, secret, JSON.stringify(scopes), '2026-11-03T00:00:00.000Z', ...(bound ? [operatorId] : []));
+    return { id, key, secret };
+  }
+  const key = await seedKey('Synthetic history', ['history'], 'history-company');
+  const otherKey = await seedKey('Other company history', ['history'], 'other-company');
+  const noHistory = await seedKey('No history scope', ['lobby'], 'history-company');
+  await db.prepare('INSERT INTO players (id,name,currency,balance,created_at) VALUES (?,?,?,?,?)')
+    .run('history-player', 'Synthetic', 'EUR', 0, '2026-11-03T00:00:00.000Z');
+  const samples = [
+    ['before', '2026-11-03T00:59:59.999Z'], ['boundary', '2026-11-03T01:00:00.000Z'],
+    ['after', '2026-11-03T01:00:00.001Z'], ['last', '2026-11-03T01:00:00.999Z'], ['next', '2026-11-03T01:00:01.000Z'],
+  ];
+  async function seed(owner, playerId, requestId, at) {
+    await db.prepare('INSERT INTO partner_rounds (key_id,player_id,partner_player,op,request_id,view,at) VALUES (?,?,?,?,?,?,?)')
+      .run(owner.id, 'history-player', playerId, 'start', requestId, JSON.stringify({ phase: 'settled' }), at);
+  }
+  for (const [requestId, at] of samples) await seed(key, 'same-external-id', requestId, at);
+  await seed(key, 'other-player', 'other-player', samples[1][1]);
+  await seed(otherKey, 'same-external-id', 'other-company', samples[1][1]);
+  const server = createServer((req, res) => {
+    partner.handle(req, res, new URL(req.url, 'http://127.0.0.1').pathname).catch(error => res.destroy(error));
+  });
+  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/history`;
+  async function signed(input, owner = key, validSignature = true) {
+    const body = JSON.stringify(input), ts = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', owner.secret).update(`${ts}.POST./api/v1/history.${body}`).digest('hex');
+    const response = await fetch(url, { method: 'POST', body, headers: { 'content-type': 'application/json',
+      'x-api-key': owner.key, 'x-timestamp': ts, 'x-signature': validSignature ? signature : 'invalid' } });
+    return { status: response.status, ...await response.json() };
+  }
+  async function expectRounds(input, expected, owner = key) {
+    const result = await signed({ playerId: 'same-external-id', ...input }, owner);
+    assert.equal(result.status, 200, JSON.stringify(input));
+    assert.equal(result.count, expected.length, JSON.stringify(input));
+    assert.deepEqual(result.rounds.map(round => round.requestId), expected, JSON.stringify(input));
+    assert(result.rounds.every(round => round.round.phase === 'settled'));
+  }
+  await t.test('inclusive seconds and equivalent UTC offsets', async () => {
+    await expectRounds({ from: '2026-11-03T01:00:00Z' }, ['next', 'last', 'after', 'boundary']);
+    await expectRounds({ to: '2026-11-03T01:00:00Z' }, ['boundary', 'before']);
+    for (const instant of ['2026-11-03T01:00:00Z', '2026-11-03T01:00:00.0Z', '2026-11-03T01:00:00.00Z',
+      '2026-11-03T01:00:00.000Z', '2026-11-03T02:00:00+01:00', '2026-11-02T20:00:00-05:00', '2026-11-03T06:30:00+05:30']) {
+      await expectRounds({ from: instant, to: instant }, ['boundary']);
+    }
+  });
+  await t.test('sub-millisecond bounds never round across a stored instant', async () => {
+    for (const fraction of ['0001', '000999999999999999', '0000000000000000001']) {
+      const instant = `2026-11-03T01:00:00.${fraction}Z`;
+      await expectRounds({ from: instant }, ['next', 'last', 'after']);
+      await expectRounds({ to: instant }, ['boundary', 'before']);
+      await expectRounds({ from: instant, to: instant }, []);
+    }
+    await expectRounds({ from: '2026-11-03T02:00:00.0001+01:00' }, ['next', 'last', 'after']);
+    await expectRounds({ to: '2026-11-02T20:00:00.0001-05:00' }, ['boundary', 'before']);
+    await expectRounds({ from: '2026-11-03T01:00:00.9999999Z' }, ['next']);
+    await expectRounds({ to: '2026-11-03T01:00:00.9999999Z' }, ['last', 'after', 'boundary', 'before']);
+    await expectRounds({ from: '2026-11-03T01:00:00.0000000Z', to: '2026-11-03T01:00:00.0000000Z' }, ['boundary']);
+    await expectRounds({ from: '2026-11-03T01:00:00.0010000Z', to: '2026-11-03T01:00:00.0010000Z' }, ['after']);
+    await expectRounds({ from: '2026-11-03T00:59:59.9999Z', to: '2026-11-03T01:00:00Z' }, ['boundary']);
+    await expectRounds({ from: '9999-12-31T23:59:59.9999Z' }, []);
+    await expectRounds({ from: '2026-11-03T01:00:00.1Z' }, ['next', 'last']);
+    await expectRounds({ from: '2026-11-03T01:00:00.0001Z', to: '2026-11-03T01:00:00.0009Z' }, []);
+  });
+  await t.test('invalid dates and values are rejected explicitly', async () => {
+    for (const value of ['', null, false, 0, [], {}, 'not-a-date', '2026-11-03', '2026-11-03T01:00:00',
+      '2026-02-29T01:00:00Z', '2026-04-31T01:00:00Z', '2026-13-01T01:00:00Z', '2026-11-00T01:00:00Z',
+      '2026-11-03T24:00:00Z', '2026-11-03T01:00:60Z', '2026-11-03T01:00:00+24:00', '2026-11-03T01:00:00+01:60',
+      '2026-11-03T01:00:00Z ', '2026-11-03T01:00:00Z\n', '0000-01-01T00:00:00+01:00', '9999-12-31T23:59:59-01:00']) {
+      for (const name of ['from', 'to']) {
+        const result = await signed({ [name]: value });
+        assert.equal(result.status, 400, `${name}: ${JSON.stringify(value)}`);
+        assert.match(result.error, new RegExp(`${name} must be an ISO timestamp`));
+      }
+    }
+    await expectRounds({ from: '2024-02-29T01:00:00Z', to: '2024-02-29T01:00:00Z' }, []);
+  });
+  await t.test('unfiltered history, player filters, key isolation and auth are unchanged', async () => {
+    await expectRounds({}, ['next', 'last', 'after', 'boundary', 'before']);
+    await expectRounds({ playerId: undefined }, ['other-player', 'next', 'last', 'after', 'boundary', 'before']);
+    await expectRounds({ limit: 2 }, ['next', 'last']);
+    await expectRounds({ playerId: 'other-player' }, ['other-player']);
+    await expectRounds({}, ['other-company'], otherKey);
+    await expectRounds({ from: '2026-11-03T01:00:00Z', to: '2026-11-03T01:00:00Z' }, ['other-company'], otherKey);
+    assert.equal((await signed({ from: 'invalid' }, key, false)).status, 401);
+    assert.equal((await signed({ from: 'invalid' }, noHistory)).status, 403);
+    await partner.keys.revoke(otherKey.id);
+    assert.equal((await signed({}, otherKey)).status, 401);
+  });
 });
 
 const enabled=Boolean(process.env.CROUPIER_POSTGRES_QA_CONFIG);
