@@ -151,3 +151,22 @@ test('dealer versions freeze a table and chair pair and distinguish incompatible
   await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:3,chairId:chair.material.id,manifests:{chair:{...chair.material.manifest,assetVersion:randomUUID()}}}),auth),{code:'forge_invalid_version'});
   assert.equal((await f.service.studio.material('paow',version.id,'chair',new Request('https://studio.test/material'))).status,200);
 });
+
+test('Studio refuses audible or unmeasured video even when a client manifest claims silence',async()=>{
+  for(const hasAudio of [true,undefined]){
+    const f=fixture({inspectVideo:async()=>({width:720,height:1280,video:{hasAudio}})}),id=await video(f);
+    const manifest={schemaVersion:1,standard:MEDIA_STANDARD_V3,kind:'dealer-video',assetVersion:randomUUID(),sha256:sha(MP4),size:MP4.length,contentType:'video/mp4',width:720,height:1280,
+      video:{fps:24,frames:120,durationMs:5000,hasAudio:false},binding:{sceneCanvas:{width:1920,height:1080}}};
+    await assert.rejects(f.service.studio.create('paow',draft({sourceMediaId:id,manifests:{source:manifest}}),auth),{code:hasAudio===true?'forge_video_has_audio':'forge_video_unverified'});
+    assert.equal(f.store.profiles.size,0);
+  }
+});
+test('video measurements are immutable snapshot facts and copy must still pass silence and fresh authorization',async()=>{
+  let audible=false;
+  const f=fixture({inspectVideo:async()=>({width:720,height:1280,video:{hasAudio:audible,fps:24,frames:48,durationMs:2000}})}),id=await video(f);
+  const first=await f.service.studio.create('paow',draft({sourceMediaId:id}),auth);
+  assert.deepEqual(first.version.source.video,{hasAudio:false,fps:24,frames:48,durationMs:2000});
+  audible=true;
+  await assert.rejects(f.service.studio.create('paow',draft({expectedRevision:1,sourceVersionId:first.version.id}),auth),{code:'forge_video_has_audio'});
+  assert.equal((await f.service.studio.state('paow')).versions.length,1);
+});

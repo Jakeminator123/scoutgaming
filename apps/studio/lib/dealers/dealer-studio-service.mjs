@@ -9,7 +9,7 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest=value=>createHash('sha256').update(value).digest('hex');
 
 /** The Forge profile owns candidates. Existing project/media registries own all playable material. */
-export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,now=Date.now}) {
+export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,inspectVideo,now=Date.now}) {
   async function context(dealerId) {
     await ensureReady();
     const saved=await project(),dealer=dealerOf(saved.value,dealerId),current=await profileOf(dealerId);
@@ -92,6 +92,14 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         if(!prior)fail('Källversionen finns inte.');
         source=prior.source;
       }
+      if(source?.kind==='video'){
+        // Measure before the transaction. Neither the browser nor a sidecar can
+        // declare a film silent. Copies acquire fresh byte evidence as well.
+        const measured=await inspectVideo(source,mediaOptions);
+        if(measured.video?.hasAudio===true)fail('Underlagsvideon ska sakna ljudspår. Välj ett tyst klipp.','forge_video_has_audio');
+        if(measured.video?.hasAudio!==false)fail('Videons ljudspår kunde inte verifieras. Välj MP4 med fast bildfrekvens.','forge_video_unverified');
+        source={...source,width:measured.width,height:measured.height,video:measured.video};
+      }
       const layer=role=>{
         const id=body[role+'Id'];if(!id)return null;
         const row=materials({saved,current}).find(asset=>asset.id===id&&asset.role===role);
@@ -109,7 +117,8 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
       const version=versions.at(-1);
       for(const [role,manifest] of Object.entries(version.manifests)) {
         const material=version[role],expectedKind=role==='source'?(source?.kind==='video'?'dealer-video':'dealer-reference'):role;
-        if(!material||manifest.kind!==expectedKind||['sha256','size','contentType','width','height'].some(key=>material[key]!==undefined&&manifest[key]!==material[key]))
+        if(!material||manifest.kind!==expectedKind||['sha256','size','contentType','width','height'].some(key=>material[key]!==undefined&&manifest[key]!==material[key])
+          ||manifest.video&&['fps','frames','durationMs','hasAudio'].some(key=>material.video?.[key]!==undefined&&manifest.video[key]!==material.video[key]))
           fail('V3-manifestet hör inte till det valda materialets exakta bytes och format.');
         sameManifestIdentity(current.profile,manifest);
       }
@@ -118,7 +127,10 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         await authorized(stillAuthorized);
         const fresh=await context(dealerId);checkRevision(fresh.current,body.expectedRevision);
         // Reacquire the exact source inside the scope lock: archive/delete/reclassify cannot win between checks and save.
-        if(source?.kind==='video'&&canonicalStudioJson(await sourceMedia(dealerId,source.id))!==canonicalStudioJson(source))fail('Videon ändrades under sparningen.','studio_forge_reference_conflict',409);
+        if(source?.kind==='video'){
+          const freshSource=await sourceMedia(dealerId,source.id);
+          if(Object.keys(freshSource).some(key=>freshSource[key]!==source[key]))fail('Videon ändrades under sparningen.','studio_forge_reference_conflict',409);
+        }
         for(const role of STUDIO_MATERIAL_ROLES) {
           const selected=versions.at(-1)[role];
           if(selected&&!materials(fresh).some(row=>canonicalStudioJson(row)===canonicalStudioJson(selected)))fail('Materialet ändrades under sparningen.','studio_forge_reference_conflict',409);

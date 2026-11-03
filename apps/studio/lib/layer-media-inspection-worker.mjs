@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { Input,MP4,WEBM,CustomSource,EncodedPacketSink } from 'mediabunny';
 import { inspectMp4Timing } from './mp4-media-timing.mjs';
 
-const {fd,size,contentType,limits,timing=false}=workerData;
+const {fd,size,contentType,limits,timing=false,studio=false}=workerData;
 const invalid=()=>{throw Error('studio_invalid_media_format');};
 const limited=()=>{throw Error('studio_media_inspection_limit');};
 let reads=0,total=0;
@@ -67,6 +67,20 @@ async function inspectVideo() {
     const first=await packets.getFirstPacket(options),last=await packets.getPacket(Infinity,options);
     for(const packet of [first,last])if(!packet||!packet.data.byteLength||!Number.isFinite(packet.timestamp)||!Number.isFinite(packet.duration)||packet.duration<0)invalid();
     if(timing) return measured;
+    if(studio){
+      const audio=await input.getAudioTracks();if(audio.length>16)limited();
+      // A demuxer may omit disabled/encrypted/unsupported tracks. Presence is
+      // evidence, but absence needs the complete MP4 track inventory below.
+      const video=audio.length?{hasAudio:true}:{};
+      if(contentType==='video/mp4'){
+        let exact;
+        try{exact=inspectMp4Timing(read,size);}catch(error){if(error?.message!=='studio_media_timing_unsupported')throw error;}
+        if(exact)Object.assign(video,{hasAudio:audio.length>0||exact.audio.length>0,fps:exact.video.fps,frames:exact.video.frameCount,durationMs:exact.video.endUs/1000});
+        // Unknown MP4 sample descriptions must not hide an unrecognized audio
+        // track. Absence is evidence only when every track is accounted for.
+      }
+      return {...value,contentType,video};
+    }
     return {...value,contentType};
   } finally {input.dispose();}
 }

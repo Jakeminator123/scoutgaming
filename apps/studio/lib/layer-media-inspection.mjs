@@ -21,7 +21,7 @@ function workerPath() {
   return existsSync(direct)?direct:join(studioRoots().appRoot,'lib','layer-media-inspection-worker.mjs');
 }
 
-export async function inspectVerifiedLayerFile(handle,record,{signal,timeoutMs=LAYER_INSPECTION_LIMITS.timeoutMs,timing=false}={}) {
+export async function inspectVerifiedLayerFile(handle,record,{signal,timeoutMs=LAYER_INSPECTION_LIMITS.timeoutMs,timing=false,studio=false}={}) {
   if(!Number.isSafeInteger(record.size)||record.size<16||record.size>LAYER_INSPECTION_LIMITS.fileBytes)fail('studio_media_inspection_limit');
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>LAYER_INSPECTION_LIMITS.timeoutMs)fail('studio_media_inspection_configuration',503);
   if(signal?.aborted)fail('studio_media_inspection_cancelled',408);
@@ -31,7 +31,7 @@ export async function inspectVerifiedLayerFile(handle,record,{signal,timeoutMs=L
   active++;
   let worker,timer;
   try {
-    worker=new Worker(workerPath(),{workerData:{fd:handle.fd,size:record.size,contentType:record.contentType,limits:LAYER_INSPECTION_LIMITS,timing},stdout:true,stderr:true,
+    worker=new Worker(workerPath(),{workerData:{fd:handle.fd,size:record.size,contentType:record.contentType,limits:LAYER_INSPECTION_LIMITS,timing,studio},stdout:true,stderr:true,
       resourceLimits:{maxOldGenerationSizeMb:96,maxYoungGenerationSizeMb:16,stackSizeMb:4}});
     worker.stdout.resume();worker.stderr.resume(); // Parser diagnostics never expose uploaded metadata.
     return await new Promise((resolve,reject)=>{
@@ -63,6 +63,14 @@ export async function inspectLayerMedia(record,options={}) {
   const promise=withVerifiedPrivateMediaFile(record,handle=>inspectVerifiedLayerFile(handle,record,{signal:options.signal}),options);
   pending={key,promise};
   try{return await promise;}finally{pending=null;}
+}
+
+// The scoped caller selects the immutable source. Facts come only from its
+// fully hashed bytes; optional unsupported timing stays unknown, never guessed.
+export async function inspectStudioVideo(record,options={}) {
+  if(!['video/mp4','video/webm'].includes(record.contentType))fail('studio_invalid_media_format');
+  const source={provider:'vercel-blob',...Object.fromEntries(['pathname','sha256','size','contentType'].map(key=>[key,record[key]]))};
+  return withVerifiedPrivateMediaFile(source,handle=>inspectVerifiedLayerFile(handle,source,{signal:options.signal,studio:true}),options);
 }
 
 

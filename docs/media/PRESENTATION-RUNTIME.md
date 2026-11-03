@@ -65,6 +65,13 @@ format måste höra till exakt valt material. Befintliga material utan V3-metada
 blir inte automatiskt kompatibla. Detta ändrar inga publicerade paket eller
 serverns val av utfall, kort, sko eller klipp.
 
+Nya video-underlag måste sakna ljudspår. Servern verifierar Blob-filens hash,
+läser spåren i en begränsad worker och fryser uppmätta bildmått och ljudstatus
+med revisionen. MP4:s fasta bildruteplan ger även fps, antal bildrutor och längd;
+saknad säker spåravläsning stoppar sparningen. WebM:s demuxer kan utelämna
+spår och bevisar därför inte tystnad. Kopiering läser om originalet. Gamla
+revisioner utan mätfakta behålls och får inte automatiskt godkänd kompatibilitet.
+
 Privata bakgrunds-, bords- och stolsversioner lagras i samma Forge-profils
 `studioMaterials`, med originalbytes i privat Blob. Ett manifest binds efter
 serverns bildavkodning och hashkontroll. Samma materialversion får inte byta

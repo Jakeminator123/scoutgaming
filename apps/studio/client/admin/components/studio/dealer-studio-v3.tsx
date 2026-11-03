@@ -20,7 +20,7 @@ const materialRoles=['background','table','chair'] as const;
 const materialLabels={background:'Bakgrund',table:'Bord',chair:'Stol'};
 const blank=():Draft=>({requestId:crypto.randomUUID(),title:'',description:'',framing:{fit:'contain',zoom:1,x:0,y:0}});
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm text-sg-text focus:outline-none focus:ring-2 focus:ring-sg-accent';
-const accept='image/png,image/jpeg,image/webp,video/mp4,video/webm';
+const accept='image/png,image/jpeg,image/webp,video/mp4';
 async function json<T>(url:string,init:RequestInit={}):Promise<T> {
   const response=await fetch(labUrl(url),{credentials:'same-origin',...init});
   const body=await response.json();if(!response.ok)throw Error(body.message??body.error??'Studion kunde inte nås.');return body;
@@ -52,7 +52,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
   function choose(next?:File){
     if(!next||locked)return;
     if(!accept.split(',').includes(next.type)||next.size<16||next.size>(next.type.startsWith('image/')?3.9*1024*1024:128*1024*1024)) {
-      setError('Välj PNG, JPEG eller WebP under 3,9 MB, eller MP4/WebM under 128 MB.');return;
+      setError('Välj PNG, JPEG eller WebP under 3,9 MB, eller tyst MP4 under 128 MB.');return;
     }
     const {source:oldManifest,...manifests}=draft.manifests??{};
     setFile(next);uploaded.current=null;setError('');change({title:draft.title||next.name.replace(/\.[^.]+$/,''),sourceVersionId:undefined,sourceMediaId:undefined,manifests});
@@ -113,7 +113,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
   }
   return <section className="mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8" aria-label="Studio V3">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">STANDARD V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealerstudio'}</span></div>
-      <h2 className="m-0 text-2xl font-semibold tracking-tight">Från idé till dealer</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Börja med ett foto, en video eller en beskrivning. Spara varje försök som en egen version.</p></div>
+      <h2 className="m-0 text-2xl font-semibold tracking-tight">Från idé till dealer</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Börja med ett foto, en tyst video eller en beskrivning. Spara varje försök som en egen version.</p></div>
       <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>
     {error&&<div role="alert"><Note tone="warn">{error} <button className="underline" disabled={locked} onClick={()=>void load().then(()=>setError('Senaste versionerna är inlästa. Ditt utkast finns kvar.')).catch(e=>setError(e.message))}>Läs in senaste</button></Note></div>}
     {notice&&<p role="status" className="m-0 text-sm text-sg-ok">{notice}</p>}
@@ -124,7 +124,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
           <label className="grid gap-1.5 text-sm">Beskrivning<textarea className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Utseende, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
           <div tabIndex={0} role="group" aria-label="Klistra in eller släpp dealerunderlag" className="rounded-xl border border-dashed border-sg-border bg-sg-bg p-5 text-center focus:outline-none focus:ring-2 focus:ring-sg-accent"
             onPaste={e=>{const item=[...e.clipboardData.files][0];if(item){e.preventDefault();choose(item);}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files[0]);}}>
-            <ImagePlus className="mx-auto mb-2 size-7 text-sg-muted" aria-hidden="true"/><p className="m-0 text-sm">Släpp ett foto eller en video här</p><p className="mb-3 mt-1 text-xs text-sg-muted">Du kan också klistra in med Ctrl + V.</p>
+            <ImagePlus className="mx-auto mb-2 size-7 text-sg-muted" aria-hidden="true"/><p className="m-0 text-sm">Släpp ett foto eller en tyst video här</p><p className="mb-3 mt-1 text-xs text-sg-muted">Du kan också klistra in med Ctrl + V.</p>
             <input ref={input} type="file" accept={accept} aria-label="Välj dealerfoto eller video" className="sr-only" onChange={e=>choose(e.target.files?.[0])}/><button className={buttonVariants()} onClick={()=>input.current?.click()}><Upload aria-hidden="true"/>Välj fil</button>
             {file&&<p className="mb-0 mt-3 break-all text-xs text-sg-muted">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>}
           </div>
@@ -137,7 +137,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged}:{dealerId:string;w
             {Object.entries(draft.manifests??{}).map(([role,value])=><p key={role} className="break-all text-xs text-sg-muted">{role} · {value.assetVersion} <button className="underline" onClick={()=>removeManifest(role)}>Ta bort metadata för {role}</button></p>)}
           </details>
           <div className="flex flex-wrap gap-2"><button className={buttonVariants({variant:'primary'})} disabled={!draft.title.trim()||!file&&!draft.sourceVersionId&&!draft.description.trim()&&!materialRoles.some(role=>draft[(role+'Id') as 'backgroundId'|'tableId'|'chairId'])} onClick={()=>void save()}><Save aria-hidden="true"/>{busy?progress===null?'Sparar…':`Överför ${progress} %`:'Spara ny version'}</button><button className={buttonVariants({variant:'ghost'})} disabled={!dirty} onClick={clear}>Kasta utkast</button></div>
-          <p className="m-0 text-xs text-sg-muted">Ingen generering beställs när du sparar. Videon förhandsvisas utan ljud. Tal och spelpublicering hanteras senare.</p>
+          <p className="m-0 text-xs text-sg-muted">Ingen generering beställs när du sparar. Videon ska sakna ljudspår. Originalet bevaras; tal och spelpublicering hanteras senare.</p>
         </fieldset>}
       </Card>
       <div className="grid gap-5"><Card title="2 · Förhandsvisning" aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>

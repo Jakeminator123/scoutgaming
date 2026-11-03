@@ -112,11 +112,13 @@ tom dealeridentitet; gamla spelbord, klippkopplingar och tal återaktiveras inte
 
 ### Studio: underlag och versioner
 
-I **Studio** börjar du med ett foto, en video, en beskrivning eller en kombination.
+I **Studio** börjar du med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
-som en alternativ vilokandidat och förhandsvisas med ljudet avstängt. Originalets
-eventuella ljudspår ändras inte. Ingen version kopplas automatiskt till ett spel.
+som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
+saknar ljudspår, även när du utgår från en sparad version. Välj MP4 med fast
+bildfrekvens; en fil vars ljudspår inte kan verifieras stoppas.
+Ingen version kopplas automatiskt till ett spel.
 
 **Spara ny version** fryser beskrivning, underlag, bildutsnitt och valda material.
 **Utgå från denna version** skapar ett nytt utkast; föregående version behålls.
