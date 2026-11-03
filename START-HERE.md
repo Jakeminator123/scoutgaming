@@ -77,7 +77,7 @@ Git-gren, Vercel-projekt, Render-tjänst och Neon-projekt/branch är olika ident
 
 En godkänd leverans når produktion i denna ordning. Grön CI visar kodkontroller; ändringens uppdrag och relevanta driftvillkor avgör release:
 
-1. Schemamigrering före kravhöjning: Jakob applicerar SQL i `ops/neon-*` (`node tools/check-migration-readiness.mjs --apply`) innan kod som kräver schemat mergas. CI läser produktionens migreringsledger.
+1. Schemamigrering före kravhöjning: Jakob applicerar SQL i `ops/neon-*` som migratorrollen (`node tools/check-migration-readiness.mjs --apply`) innan kod som kräver schemat mergas. CI läser produktionens migreringsledger med läsrollen ([databasroller](docs/operations/DATABASE-ROLES.md)).
 2. Merge till `main` efter grön full CI. Vercel deployar `main` automatiskt.
 3. Render `croupier-v3` deployas manuellt (Render MCP) efter varje grön merge; kontrollera `https://croupier-v3.onrender.com/__cloud/version` och `/__cloud/health`. Director och Gateway deployas om när deras kod ändras.
 4. Admin-publicering (paket och rummets spelinställningar) sist, när koden är live.
