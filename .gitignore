@@ -16,6 +16,8 @@ Thumbs.db
 desktop.ini
 # tools/retention-archive.mjs output; recovery material lives outside the checkout.
 /arkiv/
+# Jakob's private folder, kept outside the checkout; never commit it if restored.
+/random-stuff-jakob/
 # Per-checkout inbox identity; account email and local paths stay off GitHub.
 /inbox/local-device.json
 /inbox/local-device.json.*.tmp

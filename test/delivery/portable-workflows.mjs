@@ -142,3 +142,13 @@ test('handoff survives IDE changes and a missing checkout is reported, not recre
   assert.equal(existsSync(f.file), true);
   assert.equal(existsSync(f.worktree), false);
 });
+
+test('retired cache commands and cache fields in a handoff are rejected', t => {
+  const f = fixture(t);
+  f.record();
+  for (const command of ['cache-artifact', 'cache-inspect', 'cache-clean']) {
+    assert.throws(() => run([command, '--repo', f.repo]), /list, record eller resume/);
+  }
+  f.mutate({ cacheArtifacts: [] });
+  assert.throws(() => f.resume(), /ogiltigt överlämningsformat/);
+});

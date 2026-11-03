@@ -113,7 +113,14 @@ Agenter använder bara dessa platser för eget material. Allt annat ignorerat i 
 
 Verktygens egna worktreemappar, som `.claude/worktrees`, `~/.codex/worktrees` och `~/.cursor/worktrees`, används inte för uppdrag som ska levereras eller lämnas över. Skapar ett verktyg en sådan internt städar samma verktyg den.
 
-Ta bort en egen arbetskopia så här: kontrollera att `git status` är ren och att HEAD finns i `origin/main` eller på sin fjärrbranch. Lossa egna junctions till delade `node_modules` utan att följa dem, till exempel med `[IO.Directory]::Delete('<länk>', $false)` i PowerShell, som tar bort länken men inte målet. Kör sedan `git worktree remove .worktrees/<uppdrag>`, `git branch -d <branch>` och radera uppdragets överlämning. Ta aldrig bort någon annans pågående arbetskopia.
+Ta bort en egen arbetskopia så här:
+
+1. Kör `git fetch origin` och `git pull --ff-only` i huvudcheckouten. Kontrollera sedan att arbetskopians `git status` är ren och att dess HEAD finns i `origin/main` eller på fjärrbranchen enligt färsk fetch; en gammal lokal trackingref bevisar inte att commiten finns på GitHub.
+2. Stäng egna servrar och processer som använder arbetskopian. Flytta loggar eller kvitton som ett aktivt beslut fortfarande behöver till återställningsmappen; `git worktree remove` raderar ignorerade filer utan varning.
+3. Lossa egna junctions till delade `node_modules` utan att följa dem, till exempel med `[IO.Directory]::Delete('<länk>', $false)` i PowerShell, som tar bort länken men inte målet.
+4. Kör `git worktree remove .worktrees/<uppdrag>` och `git branch -d <branch>`, och radera uppdragets överlämning.
+
+Ta aldrig bort någon annans pågående arbetskopia.
 
 ### Ignoreringsfiler
 
