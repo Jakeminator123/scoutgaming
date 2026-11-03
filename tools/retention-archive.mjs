@@ -5,7 +5,6 @@ import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve, relative, sep, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {validateAgentArtifactPolicy} from './portable-workflows.mjs';
 
 export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // The checkout keeps no local Studio data folder. Callers name the checkout-relative
@@ -41,8 +40,7 @@ async function checkedPath(root, path) {
 
 export async function readPolicy(root = repositoryRoot) {
   const value = await json(join(root, 'tools/retention-policy.json'));
-  if (!['observations,projectHistory','agentArtifacts,observations,projectHistory'].includes(Object.keys(value).sort().join(','))) fail('retention_policy_invalid');
-  if(Object.hasOwn(value,'agentArtifacts'))try{validateAgentArtifactPolicy(value.agentArtifacts);}catch{fail('retention_policy_invalid');}
+  if (Object.keys(value).sort().join(',') !== 'observations,projectHistory') fail('retention_policy_invalid');
   for (const limits of [value.projectHistory,value.observations]) {
     if (Object.keys(limits).sort().join(',') !== 'keepNewest,maxBytes,maxEntries'
       || !Object.values(limits).every(n => Number.isSafeInteger(n) && n > 0)
