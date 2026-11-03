@@ -184,6 +184,25 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       rapport(g, roomOf(b.table)[0], b);
       json(res, 200, { ok: true }); return true;
     }
+    // a reply whose mouth was not there in time on a fast connection: the same voice laid again, a little later (Emil 3 Nov)
+    const om = /^roulette\/lip\/([0-9a-f-]{36})\/igen$/.exec(route);
+    if (om) {
+      if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
+      if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
+      const g = guestOf(req, res), now = Date.now(), tider = (rapTider.get("igen:" + g) ?? []).filter((t) => now - t < 60_000);
+      if (tider.length >= 6) { json(res, 429, { error: "Slow down a little" }); return true; }
+      rapTider.set("igen:" + g, [...tider, now]);
+      let b;
+      try { b = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
+      const [rkey, ropt] = roomOf(b?.table), v = b?.vila ?? {}, sn = Number(v.startAt);
+      let talk = null;
+      try {
+        talk = await lip.igen(om[1], { key: rkey, gast: g, round: rounds.lage(rkey, g, ropt).rundor.at(-1),
+          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) },
+          styck: Math.max(0, Math.min(3000, Number(v.styck) || 0)) });
+      } catch (e) { console.error("roulette läppsynk igen:", e.message); }
+      json(res, talk ? 200 : 404, talk ? { talk } : { error: "Not again" }); return true;
+    }
     if (route === "roulette/lip/rapporter") { json(res, 200, { ...sammanfattning(), senaste: rapporter.slice(-40).reverse() }); return true; }
     if (route === "roulette/lip/warm") {
       if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }

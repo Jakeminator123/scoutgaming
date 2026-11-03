@@ -54,3 +54,11 @@ test('small talk only with players at the table, nobody chatting, never during a
   for (let i = 0; i < 20; i++) { c.t += 30000; p.sedd('demo', 'g1'); p.tick('demo', tyst); await tick(); }
   assert.equal(said.length, n, 'quiet after 5 min without activity');
 });
+
+test('now and then a joke instead of a question or a musing (Emil 3 Nov)', async () => {
+  const { c, said, p } = rig();
+  const tyst = { rundor: [{ nr: 5, kastAt: c.t + 60000, spelas: null, spelare: 0 }], historik: [3, 8] };
+  p.aktiv('demo', 'g1', null);                              // a player without a name: no question, the dice say joke
+  c.t += 31000; p.sedd('demo', 'g1'); p.tick('demo', tyst); await tick();
+  assert.equal(said.length, 1); assert.equal(said[0].kind, 'smaprat'); assert.match(said[0].text, /"skamt":"roulette"/);
+});

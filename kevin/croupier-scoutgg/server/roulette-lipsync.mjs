@@ -194,9 +194,30 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       let pcm;
       try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
+      return this.lagg({ pcm, text, lang, vila, round, key, styck, gast });
+    },
+
+    /**
+     * Emil 3 Nov ("she may wait with a reply, better than text only, unless the player's internet is slow"): the page had no
+     * mouth for a reply when its voice was due, on a fast connection (the worker was late or lost the job). The same voice
+     * is laid again from what the page shows now, a little later, as a new talk. Once per reply. → the new talk, or null
+     */
+    async igen(id, { vila, round, key, styck = 0, gast = null }) {
+      const v = talks.get(id), pcm = rorlig.talks?.get(id)?.pcm;
+      if (!v || v.igen || !pcm || v.key !== key || (v.gast && gast && v.gast !== gast) || !on() || !rorlig.ready(AVATAR)) return null;
+      if (!vila?.fil || !/^(idle|kast|reak)_[a-z0-9_]+\.mp4$/.test(vila.fil)) return null;
+      v.igen = true;
+      log(`roulette läppsynk: svaret ${id.slice(0, 8)} hade ingen mun i tid: läggs om`);
+      return this.lagg({ pcm, text: v.talk.text, lang: v.talk.lang, vila, round, key, styck, gast, omgjord: true });
+    },
+
+    // a reply's talk from its voice: when it is said (lead for the asker's internet, clear of her other lines and of No more
+    // bets), the chain of clips from what the page shows, the worker's job
+    async lagg({ pcm, text, lang, vila, round, key, styck, gast, omgjord = false }) {
       const dur = pcm.length / 48000, lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck)));
       const now = Date.now(), startAt = undvik(round ?? runda(key), Math.max(now + lead, ledig(key) + 400), dur), endAt = startAt + dur * 1000;
-      if (startAt - now > 15_000) return null;                          // she is busy talking to the table: text only
+      // Emil 3 Nov: she may wait with a reply rather than give text only (busy talking to the table, No more bets)
+      if (startAt - now > 25_000) return null;
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
       const antog = round && round.kastAt > Math.max(now, vila.startAt) && round.kastAt < endAt + 1000 ? antagande(round) : false;
@@ -216,7 +237,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       // calm clips while it waits for the reply, so it cuts over to this chain the moment it arrives, calm to calm
       const kedja = [...fore, ...laggKedja({ idle: idle.filter((f) => /_(vantar|lugn)_/.test(f)), forst, till: endAt + 1500,
         kast: round && antog ? kastFor(round, true) : null, seed: id })];
-      const talk = { id, kind: "answer", event: "roulettesvar", text, lang, dur, startAt, endAt, kartaStart, ljud: `/api/roulette/lip/${id}/ljud` };
+      const talk = { id, kind: "answer", event: "roulettesvar", text, lang, dur, startAt, endAt, kartaStart, ljud: `/api/roulette/lip/${id}/ljud`, omgjord };
       talks.set(id, { talk, kedja, key, gast, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
       for (const [k, v] of talks) if (now - v.at > 600_000) { talks.delete(k); lagre.delete(k); onskad.delete(k); }
       rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
@@ -268,6 +289,11 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       for (const v of talks.values()) {
         const r = v.round;
         if (!r || r.key !== key || r.nr !== U.nr || r.antog === U.spelas || Date.now() > v.talk.endAt) continue;
+        // Emil 3 Nov (a reply lost its mouth): a talk said before the throw keeps its chain (the page follows its own clips
+        // after the voice), and a late throw (just after the close) has its own time; a new map only when the throw falls
+        // while she speaks (her lines keep clear of it, so hardly ever)
+        if (U.kastAt != null) r.kastAt = U.kastAt;
+        if (r.kastAt >= v.talk.endAt) { r.antog = U.spelas; continue; }
         r.antog = U.spelas;
         // the clip that plays at the throw stays; from it the chain is laid again with (or without) the throw
         const i = v.kedja.findIndex((k) => k.endAt > r.kastAt - 1);

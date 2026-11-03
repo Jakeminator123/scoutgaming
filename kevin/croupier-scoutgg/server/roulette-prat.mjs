@@ -119,9 +119,11 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       // what they already told her
       const medNamn = [...B.sedda.entries()].filter(([, v]) => t - v.at < 12_000 && t - (v.aktiv ?? 0) < AKTIV_MS && v.namn);
       const vald = medNamn.length && random() < 0.55 ? medNamn[Math.floor(random() * medNamn.length)] : null;
+      // Emil 3 Nov: a joke now and then (about one in five quiet-table lines), mostly roulette, sometimes something else
+      const skamt = !vald && random() < 0.35 ? (random() < 0.7 ? 'roulette' : 'annat') : null;
       // 7 s ahead (Emil 3 Nov: the mouth came late in her lines): nobody waits for small talk, and every page gets time to
       // let a gesture end and settle in a calm clip, which it cuts over to the line's clips when she starts
-      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null }, { ...opt, round: cur, startAt: t + 7_000 });
+      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null, skamt }, { ...opt, round: cur, startAt: t + 7_000 });
     },
   };
 }

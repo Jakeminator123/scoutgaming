@@ -389,8 +389,20 @@ async function medTal(j, visa) {
   const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
-    console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
+    // Emil 3 nov: "hon kan vänta med chattsvar, det är bättre än bara text om det inte beror på segt internet": ett svar vars
+    // mun inte kom fast nätet är snabbt (arbetaren var sen eller tappade jobbet) läggs om en gång, samma röst, lite senare
+    const segt = lips.styck() > 350 || h.orsak === "for-langsam";
+    if (t.kind === "answer" && !t.omgjord && !segt && h.orsak !== "no-more-bets") {
+      const ny = await fetch(`/api/roulette/lip/${t.id}/igen`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ table: Q.get("table") ?? "", vila: vilaNu() }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (ny?.talk) {
+        console.warn(`läppsynken hann inte (${h.orsak}, ${h.redo}/${h.behov} rutor): svaret läggs om ${((ny.talk.startAt - bordet.nu()) / 1000).toFixed(1)} s fram`);
+        rapportera({ ...rap, orsak: `${h.orsak}+omlagd` });
+        return medTal({ talk: { ...ny.talk, omgjord: true } }, visa);
+      }
+    }
+    console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
     if (t.kind === "answer") vila.vantaSvar(0);
     rapportera(rap); visa(); return;
   }
