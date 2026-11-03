@@ -81,12 +81,13 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set();
   let referenceFraming=null,lastGeometry='';
-  const hasBoardGeometry=()=>Boolean(current?.settings?.blackjackTables?.length);
   function compositionScene(){
-    // Opt-in board layouts use the same breakpoint as the actual server-seat UI.
-    // Existing compositions keep their orientation-based scene untouched.
-    const layout=hasBoardGeometry()?((compactQuery?.matches??host.clientWidth<=860)?'mobile':'desktop')
-      :host.clientWidth<host.clientHeight?'mobile':'desktop';
+    // A board's three-anchor scene needs both portrait and compact controls.
+    // Landscape phones use the desktop scene; wider portraits still need all
+    // seven desktop anchors. Compositions without a board keep their orientation.
+    const portrait=host.clientWidth<host.clientHeight;
+    const compact=compactQuery?.matches??host.clientWidth<=860;
+    const layout=portrait&&(!current?.settings?.blackjackTables?.length||compact)?'mobile':'desktop';
     // A prepared alpha clip composes layers without chroma key or board anchors.
     const layersVisible=Boolean(key);
     return sceneForComposition(current?.settings??defaultCompositionSettings(),layout,

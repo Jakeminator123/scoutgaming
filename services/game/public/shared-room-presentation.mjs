@@ -1,5 +1,5 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
-import { combineAbortSignals } from './abort-signals.mjs';
+import { combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_HALF_PX, fallbackSeatLayout, seatWindow } from './shared-room-layout.mjs';
 import { frozenFilmedProfile } from './dealer-filmed-profiles.mjs';
@@ -370,7 +370,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
       }
       const requestPort=transport?.request??window.fetch.bind(window);
       return requestPort(url,{...options,credentials:'same-origin',mode:'same-origin',redirect:'error',
-        signal:combineAbortSignals([signal,currentConnection,options.signal,AbortSignal.timeout(10000)])});
+        signal:combineTimedAbortSignals([signal,currentConnection,options.signal],10000)});
     };
     // K04 (comparison with Kevin's table, B4): the idle rotation learns when a player decides, as on the native table.
     // Its idle films skip the per-play package read (two passes through the engine's global lock per player and

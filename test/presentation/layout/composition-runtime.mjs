@@ -175,28 +175,50 @@ test('runtime geometry follows only the selected exact table and warns for uncon
   c.close();
 });
 
-for(const [width,height]of [[844,390],[900,1200]])test(`board scene, saved format and visible server seats agree at ${width}x${height}; legacy orientation stays unchanged`,async()=>{
-  for(const configured of [false,true]){
+test('saved scenes and board anchors follow phone rotation in both directions while controls keep their compact breakpoint',async()=>{
+  for(const mode of ['legacy','board','hidden-table']){
+    const configured=mode!=='legacy';
     const settings=defaultCompositionSettings();
     if(configured)settings.blackjackTables=[defaultBlackjackTableGeometry(asset('table',2).id)];
     const {descriptor}=fixture('nora','Nora',settings),renders=[];
-    const host={dataset:{},clientWidth:width,clientHeight:height,append(){}};
-    const compact=width<=860;
-    const document={defaultView:{matchMedia(query){assert.equal(query,BLACKJACK_COMPACT_QUERY);return {matches:compact};}},documentElement:{dataset:{}},querySelector:()=>host,
+    if(mode==='hidden-table')descriptor.table.enabled=false;
+    const saved=structuredClone(descriptor),host={dataset:{},clientWidth:390,clientHeight:844,append(){}};
+    const document={defaultView:{matchMedia(query){assert.equal(query,BLACKJACK_COMPACT_QUERY);return {get matches(){return host.clientWidth<=860;}};}},documentElement:{dataset:{}},querySelector:()=>host,
       createElement:tag=>({tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:1672,naturalHeight:941,setAttribute(){},remove(){},addEventListener(){},removeEventListener(){},getContext:()=>({clearRect(){},drawImage(){}})})};
     class SharedCompositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}render(scene){renders.push(scene);}dispose(){}}
     const c=createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor:SharedCompositor})});
-    await c.prepareClip(key,undefined,{kind:'idle'});c.renderFrame({videoWidth:1080,videoHeight:1920});
-    const expected=configured?(compact?'mobile':'desktop'):(width<height?'mobile':'desktop');
-    assert.equal(renders.at(-1).layout,expected);
-    if(configured){
-      const plane=c.referencePlane();assert.equal(plane.tableLayout,expected);
-      const boxes=compact?[4,5,6]:[0,1,2,3,4,5,6];
-      const result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact});
-      assert.deepEqual(result.seats.map(row=>row.box),boxes);
-      assert.equal(Object.keys(result.positions).length,boxes.length+1);
-    }
-    c.close();
+    try{
+      await c.prepareClip(key,undefined,{kind:'idle'});
+      for(const [width,height]of [[390,844],[844,390],[390,844],[412,915],[915,412],[412,915],[900,1200],[860,1200],[861,1200],[860,390],[861,390]]){
+        host.clientWidth=width;host.clientHeight=height;c.renderFrame({videoWidth:1080,videoHeight:1920});
+        const compact=width<=860,expected=width<height&&(!configured||compact)?'mobile':'desktop',where=`${mode} ${width}x${height}`;
+        assert.equal(renders.at(-1).layout,expected,where);
+        assert.deepEqual(c.gameUi(),settings[compact?'mobile':'desktop'].gameUi,`${where}: compact controls`);
+        if(mode!=='board'){
+          const plane=c.referencePlane();assert.equal(plane.tableGeometry,undefined);
+          for(const boxes of compact?[[0,1,2],[2,3,4],[4,5,6]]:[[0,1,2,3,4,5,6]]){
+            const result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact});
+            assert.deepEqual(result.seats.map(row=>row.box),boxes);
+          }
+          continue;
+        }
+        const plane=c.referencePlane();assert.equal(plane.tableLayout,expected,where);
+        const geometry=settings.blackjackTables[0][expected],cardFrame=plane.cardsRect??plane.rect,betFrame=plane.betsRect??plane.rect;
+        for(const boxes of compact?[[0,1,2],[2,3,4],[4,5,6]]:[[0,1,2,3,4,5,6]]){
+          const result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact});
+          assert.deepEqual(result.seats.map(row=>row.box),boxes);
+          assert.equal(Object.keys(result.positions).length,boxes.length+1);
+          boxes.forEach((box,index)=>{
+            const anchor=geometry.seats[expected==='mobile'?index:box],card=result.positions[String(box+1)],bet=result.seats[index];
+            const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${where} box ${box}: ${a} != ${b}`);
+            close(result.x+card.cx*result.scale,cardFrame.x+anchor.card.x*cardFrame.width);
+            close(result.y+card.cy*result.scale,cardFrame.y+anchor.card.y*cardFrame.height);
+            close(bet.x,betFrame.x+anchor.bet.x*betFrame.width);close(bet.y,betFrame.y+anchor.bet.y*betFrame.height);
+          });
+        }
+      }
+      assert.deepEqual(descriptor,saved,'rotation never rewrites the published settings');
+    }finally{c.close();}
   }
 });
 

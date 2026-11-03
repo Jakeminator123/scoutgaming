@@ -1,6 +1,6 @@
 import { gameLaneFromDocument } from '../../../packages/presentation/contracts/game-selection.mjs';
 import { createPresentationStartup } from './presentation-startup.mjs';
-import { combineAbortSignals } from './abort-signals.mjs';
+import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { createSharedRoomClient, ROOM_CONFIG_MISSING } from './shared-room-client.mjs';
 import { createSharedRoomCommandClient } from './shared-room-command-client.mjs';
 import { createSharedRoomController, ROOM_NOT_READY } from './shared-room-controller.mjs';
@@ -70,7 +70,7 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
   }
   async function readOnce(snapshot,requestSignal){
     const request=new AbortController();
-    const combined=combineAbortSignals([signal,requestSignal,request.signal,AbortSignal.timeout(10000)]);
+    const combined=combineTimedAbortSignals([signal,requestSignal,request.signal],10000);
     try{
       combined.throwIfAborted();
       const query=new URLSearchParams({configVersion:snapshot.configVersion,windowId:snapshot.windowId});

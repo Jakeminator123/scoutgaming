@@ -251,6 +251,62 @@ async function bindingHarness(t,{fetchImpl=async url=>bindingResponse(url),creat
     restore:(value,signal=new AbortController().signal)=>socketOptions.restoreSnapshot(value,{signal})};
 }
 
+function withoutTimeout(t){
+  const descriptor=Object.getOwnPropertyDescriptor(AbortSignal,'timeout');
+  Object.defineProperty(AbortSignal,'timeout',{value:undefined,configurable:true});
+  t.after(()=>Object.defineProperty(AbortSignal,'timeout',descriptor));
+}
+
+test('binding mounts and confirms without native timeout; each completed JSON read releases its deadline',async t=>{
+  withoutTimeout(t);
+  const timers=new Map(),schedule=globalThis.setTimeout,cancel=globalThis.clearTimeout;
+  t.mock.method(globalThis,'setTimeout',(callback,ms,...args)=>{if(ms!==10000)return schedule(callback,ms,...args);const timer={};timers.set(timer,callback);return timer;});
+  t.mock.method(globalThis,'clearTimeout',timer=>{if(!timers.delete(timer))cancel(timer);});
+  let reads=0;
+  const h=await bindingHarness(t,{fetchImpl:async url=>{reads++;return bindingResponse(url);}});
+  await h.restore(seated(1));
+  assert.equal(reads,2);assert.equal(h.mounts.length,1);assert.equal(h.controller.state.connected,true);
+  assert.equal(timers.size,0,'both reads consumed their JSON and disposed the timers');
+});
+
+test('fallback binding deadline retries a timed-out fetch and still confirms before enabling controls',async t=>{
+  withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
+  let reads=0,firstSignal;
+  const h=await bindingHarness(t,{bindingRetryDelaysMs:[1],fetchImpl:async(url,{signal})=>{
+    if(++reads!==1)return bindingResponse(url);
+    firstSignal=signal;return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  }});
+  const restoring=h.restore(seated(1));await turn();
+  t.mock.timers.tick(9999);await turn();assert.equal(reads,1);assert.equal(h.controller.state.connected,false);
+  t.mock.timers.tick(1);await turn();assert.equal(firstSignal.reason.name,'TimeoutError');
+  t.mock.timers.tick(1);await restoring;
+  assert.equal(reads,3);assert.equal(h.mounts.length,1);assert.equal(h.controller.state.connected,true);
+});
+
+test('fallback binding owner cancellation keeps its reason and never retries or mounts',async t=>{
+  withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
+  const owner=new AbortController(),reason=new DOMException('connection replaced','AbortError');let reads=0;
+  const h=await bindingHarness(t,{bindingRetryDelaysMs:[1],fetchImpl:async(_url,{signal})=>{
+    reads++;return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  }});
+  const restoring=h.restore(seated(1),owner.signal),rejected=assert.rejects(restoring,error=>error===reason);
+  await turn();owner.abort(reason);await rejected;t.mock.timers.tick(20000);
+  assert.equal(reads,1);assert.equal(h.mounts.length,0);assert.equal(h.controller.state.connected,false);
+});
+
+test('fallback binding deadline remains active after headers while JSON is pending',async t=>{
+  withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
+  let requestSignal,reads=0;
+  const h=await bindingHarness(t,{fetchImpl:async(_url,{signal})=>{
+    reads++;requestSignal=signal;
+    return new Response(new ReadableStream({start(controller){signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true});}}));
+  }});
+  const restoring=h.restore(seated(1)),rejected=assert.rejects(restoring,{name:'TimeoutError'});
+  await turn();t.mock.timers.tick(9999);assert.equal(requestSignal.aborted,false);
+  t.mock.timers.tick(1);await rejected;
+  assert.equal(requestSignal.reason.name,'TimeoutError');assert.equal(reads,1);assert.equal(h.mounts.length,0);
+});
+
 // K04 at 400 kbit/s: the idle clip alone outlasted the 30 s render/startup limits.
 // The binding is still read twice around the mount; the dealer's first frame is not a gate.
 test('new shared client ignores a newer HTML dealer and opens controls once the active binding is confirmed after mounting, before any dealer frame',async t=>{
@@ -713,12 +769,14 @@ test('all seven seats remain selectable through a native control when the visual
   view.close();picker.value='0';picker.dispatchEvent(new Event('change'));assert.equal(calls.length,1);
 });
 
-test('registered local presentation reuses exact media and card ports without AbortSignal.any and disposes its resources',async t=>{
+for(const nativeTimeout of [true,false])
+test(`registered local presentation reuses exact media and card ports without AbortSignal.any (native timeout ${nativeTimeout}) and disposes its resources`,async t=>{
   const descriptor=Object.getOwnPropertyDescriptor(AbortSignal,'any');
   Object.defineProperty(AbortSignal,'any',{value:undefined,configurable:true});
   t.after(()=>Object.defineProperty(AbortSignal,'any',descriptor));
   const timeout=AbortSignal.timeout;
-  t.mock.method(AbortSignal,'timeout',ms=>{assert.equal(ms,10000);return timeout(ms);});
+  if(nativeTimeout)t.mock.method(AbortSignal,'timeout',ms=>{assert.equal(ms,10000);return timeout(ms);});
+  else withoutTimeout(t);
   const {document,nodes}=documentFixture(),window=new EventTarget(),requests=[];window.matchMedia=()=>({matches:true});window.fetch=(url,init)=>{requests.push({url,init});return Promise.resolve(Response.json({}));};
   nodes.set('table2d',new Element());nodes.get('scene').getBoundingClientRect=nodes.get('table2d').getBoundingClientRect=()=>({left:0,top:0,width:1080,height:1920});
   const events=[];let options,shown;
@@ -752,6 +810,26 @@ test('registered local presentation reuses exact media and card ports without Ab
   assert.ok(events.includes('cards-restore'));assert.ok(events.includes('cards-setProjection'));port.close();
   assert.deepEqual(events.slice(-3),['media-close','cards-close','player-close']);
   await assert.rejects(mountSharedRoomPresentation({document,window,selection:{...selection,registeredDealers:[]},onReady(){},onError(){}}),/binding_missing/);
+});
+
+for(const cancellation of ['deadline','owner'])
+test(`fallback media ${cancellation} still aborts JSON after fetch has returned headers`,async t=>{
+  withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
+  const {document,nodes}=documentFixture(),window=new EventTarget(),owner=new AbortController();
+  const reason=new DOMException('media owner closed','AbortError');let requestSignal,reads=0,closed=0;
+  window.fetch=async(_url,{signal})=>{reads++;requestSignal=signal;
+    return new Response(new ReadableStream({start(controller){signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true});}}));};
+  nodes.set('table2d',new Element());
+  const selection={presentation:'local',dealer:'paow',localDealer:'paow',operator:'north',roomId,packageRevision:1,registeredDealers:[{id:'paow',label:'PAOW'}]};
+  const mounting=mountSharedRoomPresentation({document,window,selection,signal:owner.signal,onReady(){},onError(){},createComposition:()=>null,
+    loadAdapters:async()=>[{PerformancePlayer:class{dispose(){closed++;}}},{createLocalPresentation:async options=>{
+      const response=await options.transport.request('/api/presentation/config');await response.json();throw Error('body must abort');
+    }},{createLocalCardOverlay(){throw Error('unconfirmed media cannot mount cards');}}]});
+  const rejected=assert.rejects(mounting,error=>cancellation==='owner'?error===reason:error.name==='TimeoutError');
+  await turn();assert.equal(reads,1);t.mock.timers.tick(9999);assert.equal(requestSignal.aborted,false);
+  if(cancellation==='owner')owner.abort(reason);else t.mock.timers.tick(1);
+  await rejected;const firstReason=requestSignal.reason;owner.abort();t.mock.timers.tick(10000);
+  assert.equal(requestSignal.reason,firstReason);assert.equal(closed,1);assert.equal(reads,1);
 });
 
 test('bound shared presentation applies only its published room branding and restores its owned colour on close',async()=>{

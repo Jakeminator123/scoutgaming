@@ -15,3 +15,20 @@ export function combineAbortSignals(signals) {
   }
   return controller.signal;
 }
+
+// Safari without AbortSignal.timeout still bounds the complete request, including
+// its response body. Owners may abort on completion; a returned Response alone
+// does not finish the request. Unconsumed responses remain bounded by the deadline.
+export function combineTimedAbortSignals(signals, milliseconds) {
+  if (typeof AbortSignal.timeout === 'function') {
+    return combineAbortSignals([...signals, AbortSignal.timeout(milliseconds)]);
+  }
+  const deadline = new AbortController();
+  const signal = combineAbortSignals([...signals, deadline.signal]);
+  if (!signal.aborted) {
+    const timer = setTimeout(() => deadline.abort(new DOMException('The operation timed out.', 'TimeoutError')), milliseconds);
+    timer?.unref?.();
+    signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
+  }
+  return signal;
+}
