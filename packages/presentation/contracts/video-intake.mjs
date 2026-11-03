@@ -5,6 +5,7 @@ import schema from './schemas/video.schema.json' with { type: 'json' };
 import { MEDIA_FAMILY_DEFINITIONS } from '../runtime/media-families.mjs';
 import { isDealerId } from './dealer-identity.mjs';
 import { validateDealerFraming } from './dealer-framing.mjs';
+import { validateDealerSourceFit } from './dealer-source-fit.mjs';
 import { assertDealerCompositingWrite } from './dealer-compositing.mjs';
 import { normalizeRecordedSpeech } from './recorded-speech.mjs';
 
@@ -48,6 +49,10 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
   if (event.sourceType === 'speak' && !input.situation) throw new Error('En talvideo måste ha ett exakt replik-ID.');
   if (input.compositing !== undefined) validateVideoCompositing(input.compositing);
   if (input.framing !== undefined) validateDealerFraming(input.framing);
+  // A measured clip placement belongs to a blackjack dealer video (capability v44).
+  if (input.sourceFit !== undefined && (input.game === 'roulette' || input.mediaType !== undefined
+    || rouletteMediaEvent(input.eventId) || !['idle', 'action'].includes(input.kind))) throw new Error('Klippassning gäller bara blackjackens vilo- och handlingsklipp.');
+  const sourceFit = input.sourceFit === undefined ? undefined : validateDealerSourceFit(input.sourceFit);
   if (!rouletteMediaEvent(input.eventId)) validateClipPoses(input, event);
   let recordedSpeech;
   if (Object.hasOwn(input, 'recordedSpeech')) {
@@ -55,7 +60,7 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
     recordedSpeech = normalizeRecordedSpeech(input.recordedSpeech, {dealerId:input.dealerId,lineId:input.situation});
   }
   return { ...input, label: input.label.trim(), notes: input.notes.trim(),
-    ...(recordedSpeech ? {recordedSpeech} : {}),
+    ...(recordedSpeech ? {recordedSpeech} : {}), ...(sourceFit ? {sourceFit} : {}),
     ...(forWrite && input.mediaType !== 'audio' ? {compositing:assertDealerCompositingWrite(input.compositing)} : {}) };
 }
 // A declared hand pose chain is authoring metadata for deal, reveal and shoe

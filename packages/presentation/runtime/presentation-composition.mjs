@@ -1,5 +1,6 @@
 import {defaultCompositionSettings,validateCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {drawDealerFrame,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {validateDealerSourceFit,sourceFitFrame,sourceFitHolds} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {validateLayerPlayback} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
@@ -80,7 +81,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   connection=globalThis.navigator?.connection??null}={}) {
   const host=document.querySelector('#scene');if(!host)return null;
   document.documentElement.dataset.presentationStandard='three-layer';
-  let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,frameNumber=0,preparation=0,raf=null,closed=false;
+  let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,frameNumber=0,preparation=0,raf=null,closed=false;
   const mounts=new Map(),selected=new Map(),pending=new Map(),cancelLoads=new Map();
   // deferred: a background film that waits for the dealer's first frame on a slow link (dealerShown).
   const deferred=new Map();let dealerShown=false,deferredTimer;
@@ -267,8 +268,11 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     host.dataset.dealerLayerEnabled=String(current.dealer.enabled);host.dataset.presentationClipMode='pending';
     for(const role of PLAYBACK_ROLES)configureLayerPlayback(role);
   }
-  async function prepareClip(compositing,sourceFraming,{kind}={}) {
+  // sourceFit is the clip's measured placement on its reference plane. It moves
+  // only the dealer's pixels; framing, the card plane and every landing stay.
+  async function prepareClip(compositing,sourceFraming,{kind,sourceFit:fit}={}) {
     const revision=++preparation;stopAnimation();key=null;framing=sourceFraming?validateDealerFraming(sourceFraming):null;
+    sourceFit=fit?validateDealerSourceFit(fit):null;
     const nextKey=clipCompositing(compositing);
     runtime??=loadRuntime();const {Compositor}=await runtime;
     if(closed||revision!==preparation)return false;
@@ -283,12 +287,21 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(signature!==lastGeometry){lastGeometry=signature;for(const listener of geometryListeners)listener();}
     return true;
   }
-  function renderFrame(video,presented) {
+  // mediaTime: the presented frame's own time (requestVideoFrameCallback), so a
+  // measured cut or lead hold applies to the exact source frame on screen.
+  function renderFrame(video,presented,mediaTime) {
     if(closed)return false;
     if(!key||!compositor){host.dataset.presentationClipMode='unavailable';if(compositor)compositor.canvas.style.visibility='hidden';throw Error('Dealer background removal unavailable');}
     if(!video.videoWidth||!video.videoHeight)throw Error('Dealer frame unavailable');
     const targetWidth=1920,targetHeight=1080;
     if(actorFrame.width!==targetWidth||actorFrame.height!==targetHeight){actorFrame.width=targetWidth;actorFrame.height=targetHeight;}
+    const sourceFrame=sourceFit?sourceFitFrame(sourceFit,Number.isFinite(mediaTime)?mediaTime:video.currentTime):0;
+    // A measured lead is never presented: keep the previous presented frame.
+    if(sourceFitHolds(sourceFit,sourceFrame)&&frameNumber>0&&!movingSpeech){
+      paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
+      if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
+      return true;
+    }
     const context=actorFrame.getContext('2d');
     // Mouth pixels belong to the source dealer before framing, keying, table
     // occlusion and authoritative cards. No independent foreground overlay.
@@ -296,9 +309,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(source!==video){
       unpatchedFrame??=document.createElement('canvas');
       unpatchedFrame.width=targetWidth;unpatchedFrame.height=targetHeight;
-      drawDealerFrame(unpatchedFrame.getContext('2d'),video,targetWidth,targetHeight,framing??undefined);
+      drawDealerFrame(unpatchedFrame.getContext('2d'),video,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);
     }else if(unpatchedFrame){unpatchedFrame.width=unpatchedFrame.height=0;unpatchedFrame=null;}
-    drawDealerFrame(context,source,targetWidth,targetHeight,framing??undefined);
+    drawDealerFrame(context,source,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);
     actorFrame.src=`presented-frame-${++frameNumber}`;
     paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
     if(!dealerShown){dealerShown=true;releaseDeferred();}

@@ -450,7 +450,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         if (current.status === 409) throw await configurationConflict(current);
         if (!current.ok) throw new Error('Dealerns film är inte längre tillgänglig');
       }
-      if(composition)await composition.prepareClip(video.compositing ?? video.classification?.compositing,video.framing ?? video.classification?.framing,{kind});
+      if(composition)await composition.prepareClip(video.compositing ?? video.classification?.compositing,video.framing ?? video.classification?.framing,
+        {kind,sourceFit:video.sourceFit ?? video.classification?.sourceFit});
       if(own.signal.aborted)throw new DOMException('Presentation cancelled','AbortError');
       onPrepared?.();
       onProgress?.({phase:'play'});
@@ -467,7 +468,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           else if (!waiting) releaseGestureWait(own);
         },
         onFrame: onMediaFrame || onProgress ? time => { onProgress?.({phase:'frame',time}); onMediaFrame?.(time); } : undefined,
-        renderFrame: composition ? source => composition.renderFrame(source) : undefined,
+        renderFrame: composition ? (source, metadata) => composition.renderFrame(source, undefined, metadata?.mediaTime) : undefined,
         onReceipt: event => { host.dataset.presentationState = event.state;
           if (audible && event.state === 'start') { soundUnlocked = true; removeSoundButton(); }
           receipt({ event: kind, ...details, ...event, mediaId: video.id, mediaSha256: video.sha256, fileName: video.fileName, packageRevision: context?.packageRevision, renderer: 'performance-local' });

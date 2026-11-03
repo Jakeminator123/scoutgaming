@@ -15,5 +15,7 @@ export function extendedDealerMediaFeatures(metadata) {
     // A declared VILA/REDO hand chain on a blackjack clip (capability v22).
     // Pose fields on a roulette-marked record remain roulette media.
     clipPoses:poses&&!roulette,
+    // A measured per-clip placement on the reference plane (capability v44).
+    dealerSourceFit:Boolean(object&&Object.hasOwn(metadata,'sourceFit')),
   };
 }

@@ -161,7 +161,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v43). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v44). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -198,6 +198,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
 | 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
 | 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
+| 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns referensplan; flyttar bara dealerns pixlar) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
@@ -208,6 +209,25 @@ ett äldre verifierat sammanhang ger inte rätt att skriva det nya filmformatet.
 Variantens väntande minne förbrukas först när serverns givplan committas.
 V3 på dealer eller material är en mediestandard, skild från dessa
 förhandlade versionsnummer för spelserverns läsförmågor.
+
+### Klippassning (v44)
+
+Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
+inramningen kan ändras vid en hård klippning inne i klippet. Klippkartans
+uppmätta `clipFit` sparas därför per klipp som `classification.sourceFit`
+(`packages/presentation/contracts/dealer-source-fit.mjs`): `plane` (källplanets
+bredd, höjd och fps), `lead`, `cuts` och en `fits`-rad `[s, tx, ty]` per segment,
+där R = s·C + (tx, ty) i källplanets pixlar. Kompositören ritar dealerns pixlar
+med segmentet för den ruta som faktiskt visas (`requestVideoFrameCallback`).
+Inramningen (`framing`), kortplanet, landningar, kortspår och insatser ändras
+inte. De första `lead` källrutorna visas inte: föregående presenterade ruta hålls
+kvar, så varje händelse ligger kvar på sin ursprungliga källruta. Fältet gäller
+bara blackjackens vilo- och handlingsklipp. Uppladdning, klassning, sparning och
+publicering med fältet kräver v44 på Render. Admins förhandsvisningar och
+lobbyns förhandsbild ritar ännu utan klippassning.
+
+Kapabilitetssvaret är nu 2044 av högst 2048 byte (`JSON_LIMIT` i readiness).
+Nästa nya förmåga kräver att gränsen höjs i samma leverans.
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar

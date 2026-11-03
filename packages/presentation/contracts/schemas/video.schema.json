@@ -571,6 +571,86 @@
       },
       "additionalProperties": false
     },
+    "sourceFit": {
+      "description": "Measured clip placement on the dealer's reference plane (clip map clipFit): per segment between source-frame cuts, R = s*C + (tx, ty) in plane pixels. Moves only the dealer's pixels; landings and card tracks keep reference coordinates. lead leading source frames are not presented (the previous frame is held). Blackjack idle and action clips only; requires presentation capability v44.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "plane",
+        "lead",
+        "cuts",
+        "fits"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "plane": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "fps"
+          ],
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 8192
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 8192
+            },
+            "fps": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 240
+            }
+          }
+        },
+        "lead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 240
+        },
+        "cuts": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 28800
+          }
+        },
+        "fits": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 65,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 2
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        }
+      }
+    },
     "game": {
       "const": "roulette"
     },

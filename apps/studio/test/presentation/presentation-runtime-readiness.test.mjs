@@ -193,9 +193,9 @@ test('anchor presence gates active, archived and frozen geometry on v21 before a
 test('a declared VILA/REDO pose chain on a blackjack clip gates media writes on v22, not on the roulette v12 feature',async()=>{
   const chained={label:'Plats 1',dealerId:'dragan',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',notes:'',playback:'once',startPose:'VILA',endPose:'REDO'};
   const plain={...chained};delete plain.startPose;delete plain.endPose;
-  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true});
-  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false});
-  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false});
+  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true,dealerSourceFit:false});
+  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false,dealerSourceFit:false});
+  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false,dealerSourceFit:false});
   for(const version of [21,22]){
     const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
     const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000001',classification:chained});
@@ -206,6 +206,30 @@ test('a declared VILA/REDO pose chain on a blackjack clip gates media writes on 
   const f=fixture({fetcher:async(_url,init)=>Response.json(presentationCapabilitiesForVersion(Number(init.headers['X-Presentation-Capability-Version']??2)))});
   await f.wrapped.withMutationContext(async()=>{await assert.rejects(f.wrapped.registerMedia({classification:chained}),blocked);},{metadata:plain});
   assert.equal(f.writes.length,0);
+});
+test('a measured clip placement gates media writes and frozen packages on v44 before SQL; older permission cannot widen',async()=>{
+  const sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:1,cuts:[1],fits:[[0.9681,17,14],[0.9893,5.7,8]]};
+  const fitted={dealerId:'astrid',eventId:'deal.dealer',kind:'action',role:'alternative',situation:'dealer-up',label:'Fit',notes:'',playback:'once',
+    compositing:{mode:'green-screen',threshold:.23,softness:.15,despill:0},startPose:'REDO',endPose:'REDO',sourceFit};
+  const {sourceFit:_omitted,...plain}=fitted;
+  assert.equal(extendedDealerMediaFeatures(fitted).dealerSourceFit,true);
+  for(const version of [43,44]){
+    const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
+    const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000044',classification:fitted});
+    if(version===43)await assert.rejects(work,blocked);else await work();
+    assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'44');
+    assert.equal(f.writes.length,version===44?1:0);
+  }
+  const f=fixture({fetcher:async(_url,init)=>Response.json(presentationCapabilitiesForVersion(Number(init.headers['X-Presentation-Capability-Version']??2)))});
+  await f.wrapped.withMutationContext(async()=>{await assert.rejects(f.wrapped.registerMedia({classification:fitted}),blocked);},{metadata:plain});
+  assert.equal(f.writes.length,0);
+  const frozen=frozenPackage(value=>bindFrozenMedia(value,frozenMedia({compositing:fitted.compositing,startPose:'REDO',endPose:'REDO',sourceFit},'video/mp4',44)));
+  for(const version of [43,44]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'44');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('presentation-package',{value:frozen});
+    if(version===43)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===44?1:0);
+  }
 });
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
   const illustration={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',role:'illustration',label:'Miljö · miljöbild v1',sha256:'b'.repeat(64),size:4096,contentType:'image/webp',width:1920,height:1080};

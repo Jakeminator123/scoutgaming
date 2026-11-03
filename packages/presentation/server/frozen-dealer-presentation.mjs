@@ -43,6 +43,7 @@ function publicIdle(record, context) {
   return { id: record.id, sha256: record.sha256, fileName: record.classification.label,
     src: idlePath(context), ...(record.classification.compositing ? { compositing: structuredClone(record.classification.compositing) } : {}),
     ...(record.classification.framing ? {framing:structuredClone(record.classification.framing)} : {}),
+    ...(record.classification.sourceFit ? {sourceFit:structuredClone(record.classification.sourceFit)} : {}),
     ...recordedSpeechProjection(record) };
 }
 

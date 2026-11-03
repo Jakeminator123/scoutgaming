@@ -27,6 +27,7 @@ const publicVideo = item => item ? {
   src: `/api/presentation/videos/${item.id}`,
   ...(item.classification?.compositing ? { compositing: structuredClone(item.classification.compositing) } : {}),
   ...(item.classification?.framing ? { framing: structuredClone(item.classification.framing) } : {}),
+  ...(item.classification?.sourceFit ? { sourceFit: structuredClone(item.classification.sourceFit) } : {}),
   ...recordedSpeechProjection(item),
 } : null;
 
