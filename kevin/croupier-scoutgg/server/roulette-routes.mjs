@@ -41,6 +41,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       publicDir, katalog: JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8")), voice: lipsync.voice,
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
   } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
+  // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
+  if (lip) lip.setRunda((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor.at(-1) ?? null; });
   // the dealer talks on her own (roulette-prat.mjs): congratulates, comments on the action, small talk and questions
   const prat = chat && lip ? createRoulettePrat({ chat, lip, log: lipsync?.log ?? console.log }) : null;
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
@@ -147,7 +149,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   function rapport(g, key, b) {
     const r = { at: new Date().toISOString(), bord: key, spelare: createHash("sha256").update(String(g)).digest("hex").slice(0, 6), kind: ord(b.kind),
       rost: Boolean(b.rost), orsak: ord(b.orsak), dur: tal(b.dur, 60), styck: tal(b.styck, 1e4), redo: tal(b.redo, 1e4), behov: tal(b.behov, 1e4), fore: tal(b.fore, 60),
-      takt: tal(b.takt, 1e4), sen: tal(b.sen, 6e4), rostVid: tal(b.rostVid, 6e4), rostFel: ord(b.rostFel), rutor: tal(b.rutor), mun: tal(b.mun), lant: tal(b.lant),
+      takt: tal(b.takt, 1e4), sen: tal(b.sen, 6e4), rostVid: tal(b.rostVid, 6e4), rostFel: ord(b.rostFel), rutor: tal(b.rutor), mun: tal(b.mun), lant: tal(b.lant), kroppSen: tal(b.kroppSen),
       tyst: tal(b.tyst), ingaBitar: tal(b.ingaBitar), falKlipp: tal(b.falKlipp), mobil: Boolean(b.mobil), natet: ord(b.natet, 8), downlink: tal(b.downlink, 1e4),
       niva: tal(b.niva, 9), nivaer: Array.isArray(b.nivaer) ? b.nivaer.slice(0, 3).map((x) => tal(x, 1e4) ?? 0) : null, startKbps: tal(b.startKbps, 1e7) };
     rapporter.push(r); if (rapporter.length > 300) rapporter.shift();

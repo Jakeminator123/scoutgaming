@@ -4,7 +4,7 @@
 export const HJULPARAM = { spel: "1", kam: "S1", pr: "1", pdb: "0", skugga: "1024", geo: "lag", tex: "0.5", env: "0.5" };
 
 // Det delade bordets nedräkning: så många ms före stängningen syns mätaren (Emil 2 nov: 15 s, bättre förvarning)
-export const NEDRAKNING_MS = 15000;
+export const NEDRAKNING_MS = 20000;   // Emil 3 nov: hela insatstiden (20 s) räknas ned, alltid synlig
 // Förra rundornas nummer vid start (första = numret som ligger i fickan)
 export const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];
 // Markernas färger per valör (vilka valörer som visas bestäms av bordets gränser)

@@ -135,6 +135,12 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   const kastFil = [].concat(d.kast).map((u) => JSON.parse(readFileSync(path.join(publicDir, u), "utf8")).klipp);   // index -> clip file
   const talks = new Map();      // id -> { talk, kedja, karta info, round: {key, nr, antog} }
 
+  // "No more bets" (Emil 3 Nov, js/utrop.mjs): she throws 5 s before the close and says it at the close, in the calm clip
+  // the throw glides into (made in advance). From just before the throw until she has said it no reply and no line of
+  // hers is said; one that would be is said after it (the camera is on the wheel then), and a round that will not spin
+  // leaves the time free. runda(key): the table's open round (routes)
+  let runda = () => null;
+  const undvik = (U, startAt, dur) => (U && antagande(U) && startAt < U.kastAt + 7200 && startAt + dur * 1000 > U.kastAt - 500 ? U.kastAt + 7200 : startAt);
   const kastFor = (U, antog) => (antog ? { at: U.kastAt, fil: kastFil[U.kast] ?? kastFil[0] } : null);
   // the throw is in the chain when the round spins (decided), or before the decision when someone has bets
   const antagande = (U) => (U.spelas === null ? U.spelare > 0 : U.spelas);
@@ -153,6 +159,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
 
   return {
     avatar: AVATAR,
+    /** The table's open round, for "No more bets" (roulette-routes.mjs): fn(key) -> round or null. */
+    setRunda(fn) { runda = (key) => { try { return fn(key); } catch { return null; } }; },
     handles: (a) => a === AVATAR,
     adopt: (ws, url) => rorlig.adoptWorker(ws, url),
     /** A player did something (a bet, a chat message, the chat field's focus): keep (or order) a worker for 5 min. */
@@ -175,7 +183,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
       const dur = pcm.length / 48000, lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck)));
-      const now = Date.now(), startAt = Math.max(now + lead, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const now = Date.now(), startAt = undvik(round ?? runda(key), Math.max(now + lead, ledig(key) + 400), dur), endAt = startAt + dur * 1000;
       if (startAt - now > 15_000) return null;                          // she is busy talking to the table: text only
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
@@ -192,7 +200,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
         const i = pa.kedja.findIndex((k) => k.endAt > pa.talk.endAt);
         if (i >= 0 && !pa.kedja.slice(0, i + 1).some((k) => /^kast_/.test(k.fil))) { fore = pa.kedja.slice(0, i); forst = { fil: pa.kedja[i].fil, startAt: pa.kedja[i].startAt }; }
       }
-      const kedja = [...fore, ...laggKedja({ idle: vila.lugn ? idle.filter((f) => /_(vantar|lugn)_/.test(f)) : idle, forst, till: endAt + 1500,
+      // only calm clips after the one on screen (Emil 3 Nov: the mouth came a second into the replies): the page plays only
+      // calm clips while it waits for the reply, so it cuts over to this chain the moment it arrives, calm to calm
+      const kedja = [...fore, ...laggKedja({ idle: idle.filter((f) => /_(vantar|lugn)_/.test(f)), forst, till: endAt + 1500,
         kast: round && antog ? kastFor(round, true) : null, seed: id })];
       const talk = { id, kind: "answer", event: "roulettesvar", text, lang, dur, startAt, endAt, kartaStart, ljud: `/api/roulette/lip/${id}/ljud` };
       talks.set(id, { talk, kedja, key, gast, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
@@ -218,7 +228,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
         catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); pcm = null; }
       }
       const now = Date.now(), dur = pcm ? pcm.length / 48000 : Math.max(2, text.split(/\s+/).length / 2.6);
-      const startAt = Math.max(now + (pcm ? Math.min(MAX_LEAD, Math.max(LEAD + 700, BORD_LEAD, forsprang(dur, styck))) : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const startAt = undvik(round ?? runda(key), Math.max(now + (pcm ? Math.min(MAX_LEAD, Math.max(LEAD + 700, BORD_LEAD, forsprang(dur, styck))) : 800), vill, ledig(key) + 400), dur), endAt = startAt + dur * 1000;
       if (startAt - now > 25_000) return null;
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;

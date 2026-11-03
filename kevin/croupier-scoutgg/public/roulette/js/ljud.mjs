@@ -150,18 +150,21 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
   };
   return api;
 }
+// Emil 3 nov (cheferna: snurret lät inte verkligt och ekade): snurrljudet, rotorns sus och kulans rullning, på 10 % av
+// sin volym; studsarna, klonket i facket, markerna och vinsttonen som förut
+const SNURR = 0.1;
 function satt(G, t, rotorFart, kulFart, rull, tau) {
   const r = Math.min(1, Math.abs(rotorFart) / 200);
-  G.rG.gain.setTargetAtTime(0.045 * r, t, tau * 2);
+  G.rG.gain.setTargetAtTime(SNURR * 0.045 * r, t, tau * 2);
   G.rBp.frequency.setTargetAtTime(120 + 220 * r, t, tau * 2);
   G.rLp.frequency.setTargetAtTime(70 + 120 * r, t, tau * 2);
-  G.rLuftG.gain.setTargetAtTime(0.003 * r * r, t, tau * 2);
+  G.rLuftG.gain.setTargetAtTime(SNURR * 0.003 * r * r, t, tau * 2);
   G.rLfo.frequency.setTargetAtTime(Math.max(0.05, Math.abs(rotorFart) / 360), t, tau * 2);   // ett svep per varv
   G.rOsc.frequency.setTargetAtTime(32 + 30 * r, t, tau * 2);
-  G.rOg.gain.setTargetAtTime(0.02 * r, t, tau * 2);
+  G.rOg.gain.setTargetAtTime(SNURR * 0.02 * r, t, tau * 2);
   // kulan: kulFart i världsenheter/s (banans radie ≈ 0,64 → 4,6 ≈ 410 °/s)
   const v = Math.min(1.1, kulFart / 4.6);
-  G.kG.gain.setTargetAtTime(0.3 * Math.pow(v, 0.8) * rull, t, tau);
+  G.kG.gain.setTargetAtTime(SNURR * 0.3 * Math.pow(v, 0.8) * rull, t, tau);
   G.kSrc.playbackRate.setTargetAtTime(0.55 + 0.55 * v, t, tau);
   G.kLp.frequency.setTargetAtTime(900 + 5200 * v * v, t, tau);
   G.lfo.frequency.setTargetAtTime(Math.max(0.2, kulFart / 4.02), t, tau);                 // ett varv per puls

@@ -99,8 +99,11 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
         B.gjorda.add(forra.nr);
         if (B.gjorda.size > 20) B.gjorda.delete(B.gjorda.values().next().value);
         if (t > forra.kastAt + SPELAD_TILL - 3_000) return;           // too late to say it in time (a worker came up after it)
-        const vinnare = (forra.vinnare ?? []).map((v) => v.namn).filter(Boolean);
-        sag(key, "resultat", { nummer: forra.mal, farg: farg(forra.mal), vinnare, antalVinnare: forra.antalVinnare ?? vinnare.length, monster: monster(s.historik) },
+        // only players who came out ahead this round are congratulated (Emil 3 Nov): a hit that paid back less than the
+        // player bet in all is no win
+        const ahead = (forra.vinnare ?? []).filter((v) => (v.netto ?? v.belopp) > 0);
+        const vinnare = ahead.map((v) => v.namn).filter(Boolean);
+        sag(key, "resultat", { nummer: forra.mal, farg: farg(forra.mal), vinnare, antalVinnare: ahead.length, monster: monster(s.historik) },
           { ...opt, startAt: forra.kastAt + SPELAD_TILL, round: cur });
         B.nasta = Math.max(B.nasta, forra.kastAt + SPELAD_TILL + 20_000);
         return;

@@ -36,6 +36,11 @@
    },
    "thumb": "/media/roulette/dealers/astrid2.jpg",
    "lapprutor": "/media/dealers/astrid2/roulette/lapprutor.json",
+   "utrop": {
+    "mapp": "/media/dealers/astrid2/roulette/utrop/",
+    "klipp": "idle_vantar_f90_s31001_gron.mp4",
+    "nomorebets": ["nomorebets-1", "nomorebets-2", "nomorebets-3"]
+   },
    "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
   }
  },

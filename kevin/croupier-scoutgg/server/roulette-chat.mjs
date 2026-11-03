@@ -38,6 +38,15 @@ const OUT_SCHEMA = { type: 'OBJECT', properties: {
 }, required: ['say', 'memory', 'lore_used'] };
 
 const DEFAULT_NAME = /^(guest|visitor|player|friend|newcomer|regular)\s*\d+$/i;
+// Emil 3 Nov: she asked "are you usually up this late?" at 14:30. Her clock is Swedish time (the studio is in Sweden): the
+// weekday, the time and the part of the day go with every prompt, and the players may be anywhere (another time zone).
+export function klockan(nu = new Date()) {
+  const f = (o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Stockholm', ...o }).format(nu);
+  const h = +f({ hour: '2-digit', hourCycle: 'h23' });
+  const del = h < 5 ? 'night' : h < 10 ? 'morning' : h < 12 ? 'late morning' : h < 14 ? 'midday' : h < 18 ? 'afternoon' : h < 22 ? 'evening' : 'late evening';
+  return `YOUR LOCAL TIME (Sweden): ${f({ weekday: 'long' })} ${f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}, ${del}. ` +
+    `Speak as fits this time of day (no "tonight", "this late" or "good evening" in the afternoon). The players may be in other time zones: never assume their time.`;
+}
 const words = (s) => new Set(String(s).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
 const keyRe = (k) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu');
 // a question about the dealer herself (then one general 'about' entry may be offered even without a topic word)
@@ -128,6 +137,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     const days = me.row ? Math.round((Date.now() - me.row.last_seen) / 86400000) : null;
     const prompt = [
       `Language: ${LANGS[lang] ?? 'English'}.`,
+      klockan(),
       `TABLE NOW: ${phase}.${last ? ` Last numbers (newest first): ${last}.` : ''}${state.result && state.result !== 'none' ? ` This player ${state.result} the last round (never mention amounts).` : ''}`,
       `PLAYER: ${who}. ${me.row ? `You have met before: ${me.row.visits} visit(s), last ${days ? `${days} day(s) ago` : 'today'}.` : 'First time you meet.'}` +
         (notes.length ? ` You remember: ${notes.join('; ')}. Use only if it fits naturally.` : '') +
@@ -184,7 +194,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
            : 'Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the wheel, your evening or something light from your life. Not a question.',
          'One or two short sentences, at most 20 words, spoken out loud.'].filter(Boolean).join('\n');
     // the table's recent chat, both sides (her own lines included): never repeat herself, never ask what was answered
-    const prompt = [`Language: ${LANGS[lang] ?? 'English'}.`, uppdrag,
+    const prompt = [`Language: ${LANGS[lang] ?? 'English'}.`, klockan(), uppdrag,
       `RECENT CHAT AND YOUR OWN LINES AT THIS TABLE (never repeat yourself, vary the wording, never ask what was already asked or answered):\n${t.history.slice(-12).map((h) => `${h.who}: ${h.text}`).join('\n') || '(nothing yet)'}`].join('\n\n');
     for (const retry of [false, true]) {
       const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },

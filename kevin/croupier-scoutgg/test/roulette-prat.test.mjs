@@ -23,12 +23,13 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test('after a round that spun she says one line, timed for when the picture is back on her', async () => {
   const { c, said, p } = rig();
-  const r1 = { nr: 1, kastAt: c.t - 6000, spelas: true, mal: 17, vinnare: [{ namn: 'Emil', belopp: 360 }], antalVinnare: 1 };
+  const r1 = { nr: 1, kastAt: c.t - 6000, spelas: true, mal: 17, vinnare: [{ namn: 'Emil', belopp: 360, netto: 350 }, { namn: 'Rickard', belopp: 500, netto: -500 }], antalVinnare: 2 };
   const s = { rundor: [r1, { nr: 2, kastAt: r1.kastAt + 35000, spelas: null, spelare: 0 }], historik: [17, 4, 17] };
   p.aktiv('demo', 'g1', 'Emil'); p.tick('demo', s); await tick(); p.tick('demo', s); await tick();
   assert.equal(said.length, 1);
   assert.equal(said[0].kind, 'resultat'); assert.equal(said[0].startAt, r1.kastAt + 21000);
-  assert.match(said[0].text, /"vinnare":\["Emil"\]/); assert.match(said[0].text, /black 3 times in a row; 17 again/);
+  // Rickard hit but lost in all (500 back on 1000): not congratulated (Emil 3 Nov)
+  assert.match(said[0].text, /"vinnare":\["Emil"\],"antalVinnare":1/); assert.match(said[0].text, /black 3 times in a row; 17 again/);
 });
 
 test('small talk only with players at the table, nobody chatting, never during a spin', async () => {

@@ -24,6 +24,7 @@ import { skapaDealer, videoKalla, bildKalla } from "./dealer.mjs";
 import { skapaVila } from "./vila.mjs";
 import { skapaBordet } from "./bordet.mjs";
 import { createLipTracks } from "./lappar.mjs";
+import { skapaUtrop } from "./utrop.mjs";
 import { tagning } from "./kedja.mjs";
 import { skapaLjud } from "./ljud.mjs";
 import { renderaPjas } from "./pjas.mjs";
@@ -215,7 +216,7 @@ const lerp = (a, b, u) => a + (b - a) * u;
 const lerpVinkel = (a, b, u) => a + ((((b - a) % 360) + 540) % 360 - 180) * u;
 const vinkel = (x, z) => (Math.atan2(-x, z) * 180) / Math.PI;
 // regin: när kameran klipper, ur planen (ms från klippets start)
-function tider(P) {
+function tider(P, minS3 = 0) {   // minS3: S1 minst hit (hon säger "No more bets")
   const I = P.info, sl = KONTRAKT.ballReleaseMs, b = [0, 0, 0];
   // S1 tills kulan gått 1,5 varv på banan (då har man sett den gå runt bakom tornet), men inte före klippets sista rutor
   let varv = 0, forr = null, tS3 = sl + 3500;
@@ -224,7 +225,7 @@ function tider(P) {
     if (forr !== null) varv += Math.abs((((v - forr) % 360) + 540) % 360 - 180) / 360;
     forr = v; if (varv >= 1.5) { tS3 = t; break; }
   }
-  tS3 = Math.max(tS3, KONTRAKT.durationMs - 150) + (SP.s1Extra ?? 2000);   // Emil: 2 s längre med Astrid i bild medan kulan snurrar
+  tS3 = Math.max(Math.max(tS3, KONTRAKT.durationMs - 150) + (SP.s1Extra ?? 2000), minS3);   // Emil: 2 s längre med Astrid i bild medan kulan snurrar
   const RYTM = Q.get("rytm") ?? K.KAMERA_RYTM;
   const tFolj = RYTM === "zooma_tidigt"
     ? Math.max(tS3 + 1400, I.kontaktMs - (SP.foljForeKontakt ?? 5400))   // närbilden börjar tidigt: kulan följs de sista varven
@@ -306,6 +307,9 @@ if (START_KBPS) { lips?.setBandbredd(START_KBPS); console.log(`nätet vid start:
 if (lips && BORD.dealer.lapprutor) fetch(BORD.dealer.lapprutor).then((r) => (r.ok ? r.json() : null)).then((p) => lips.setPlaces(p)).catch(() => {});
 let talNu = null, varmVid = 0, foljId = null;
 const tal = new Map();                                                  // id -> talk (de kända, tills de är över)
+// "No more bets" vid stängningen (Emil 3 nov), med munnen inbakad i förväg (js/utrop.mjs)
+const utrop = DELAD && !INSPELNING ? skapaUtrop({ cfg: BORD.dealer.utrop, niva: () => lips?.niva() ?? 0, volym: () => (ljud?.pa === false ? 0 : Math.min(1, ljud?.volym ?? 0.7)) }) : null;
+let utropU = null, utropOk = false;                                     // rundan vars stängning utropet hör till; dess klipp visas
 const varm = () => { if (!DELAD || performance.now() - varmVid < 60000) return; varmVid = performance.now(); fetch("/api/roulette/lip/warm", { method: "POST" }).catch(() => {}); };
 const foljKedja = (k) => vila.folj(k.map((x) => ({ fil: x.fil, start: bordet.lokalt(x.startAt), slut: bordet.lokalt(x.endAt) })));
 // varje bildruta (styr): kedjan för det tal som pågår eller kommer härnäst
@@ -337,6 +341,7 @@ function bordetsTal(lista) {
 // det dealern visar nu, i serverns tid: kastklippet under kastet, annars idle-klippet (stillbilden: ingen läppsynk)
 function vilaNu() {
   if (!DELAD) return null;
+  vila.vantaSvar(15000);                                              // (anropas när spelaren skickar: svaret väntas)
   const sn = bordet.nu();
   const styck = lips?.styck() ?? 0;                                   // segt internet: servern ger svaret större försprång
   if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true, styck };
@@ -378,11 +383,12 @@ async function medTal(j, visa) {
   let h = hinner(t);
   const grans = performance.now() + 150;
   while (!h.ok && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
-  const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
+  const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
     console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
+    if (t.kind === "answer") vila.vantaSvar(0);
     rapportera(rap); visa(); return;
   }
   console.log(`läppsynk: ${h.redo}/${h.behov} rutor mun klara när rösten börjar (${h.fore} s före, takt ${h.takt ?? "-"})`);
@@ -393,6 +399,7 @@ async function medTal(j, visa) {
   rost.play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
   rapNu = { t, rap };
   visa();
+  if (t.kind === "answer") vila.vantaSvar(0);                         // kedjan styr nu
   await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
   if (talNu === t) talNu = null;
   if (rapNu?.t === t) rapNu = null;
@@ -404,14 +411,15 @@ function rakna(l) {
   const r = rapNu; if (!r) return;
   const n = bordet.nu(); if (n < r.t.startAt || n >= r.t.endAt) return;
   const R2 = r.rap; R2.rutor++;
-  if (l) { R2.mun++; if (l.lant) R2.lant++; return; }
+  if (l) { R2.mun++; if (l.lant) R2.lant++; if (l.lant && l.avstand > 3) R2.kroppSen++; return; }
   if (lips.silentNow()) { R2.tyst++; return; }
   if (lips.ready(r.t.id) <= Math.floor(((n - r.t.kartaStart) * 24) / 1000)) R2.ingaBitar++; else R2.falKlipp++;
 }
 const ljud_pa = () => ljud?.pa !== false;
 // munlappen för det som visas (källa A, eller B under en övertoning): tagningen och rutan på skärmen
 function lappNu() {
-  if (!lips || !lips.active()) { dealer.lapp(null); return; }
+  const medUtrop = Boolean(utrop?.aktiv?.klar), medLips = Boolean(lips?.active());
+  if (!medUtrop && !medLips) { dealer.lapp(null); return; }
   for (const sida of ["A", "B"]) {
     const k = sida === "A" ? dealer.a : dealer.b;
     if (!k) continue;
@@ -422,7 +430,9 @@ function lappNu() {
       if (!fil) continue;
       take = tagning(fil); ruta = Math.floor(k.video.currentTime * 24 + 0.01);
     }
-    const l = lips.at(take, ruta, rest);
+    const u = medUtrop && utropOk && k === vila.cur ? utrop.at(take, ruta) : null;   // "No more bets": lappen för rutan
+    if (u) { dealer.lapp(sida, u); return; }
+    const l = medLips ? lips.at(take, ruta, rest) : null;
     if (l) { dealer.lapp(sida, l); rakna(l); return; }
   }
   dealer.lapp(null); rakna(null);
@@ -489,13 +499,25 @@ function nyttLage(s) {                                                 // server
 function styr(nu) {
   if (bordet.lage?.tal) bordetsTal(bordet.lage.tal);                  // hennes nya repliker till bordet
   foljTal();
+  if (utropU) {
+    // rösten på utropsklippets klocka, bara när det är just det klippet som kastet gled över i (utropOk)
+    utropOk = Boolean(R && R.runda === utropU.nr && R.t0 !== null && vila.fil === utrop.klipp && vila.startTid !== null &&
+      Math.abs(vila.startTid - (R.t0 + KONTRAKT.durationMs - 350)) < 900);
+    utrop.styr(vila.fil, vila.cur?.video?.currentTime ?? null, utropOk);
+    if (bordet.nu() > utropU.kastAt + 9000) { utrop.slapp(); utropU = null; utropOk = false; }
+  }
   const sn = bordet.nu(), U = bordet.aktuell;
   if (!U) return;
   const egen = U.nr === R?.runda;
-  // nedräkningen: de sista 15 s före stängningen, när någon vid bordet (eller man själv) har satsat och rundan inte är avblåst
+  // nedräkningen (Emil 3 nov): hela insatstiden, 20 s från att satsningen öppnar, alltid synlig. Har ingen satsat när den når
+  // noll börjar den om på 20 direkt (servern öppnar en ny runda), utan "No more bets" emellan
   const kvar = U.stangerAt - sn, harSatsat = U.spelare > 0 || (ui.S.fas === "satsa" && ui.S.insatser.size > 0);
+  const oppen = sn >= (U.oppnarAt ?? U.stangerAt - NEDRAKNING_MS) - 300;
+  const visas = kvar > 0 ? kvar : !harSatsat && U.spelas !== true ? kvar + NEDRAKNING_MS : 0;
   // (en låst runda räknar aldrig ner igen: klockans uppskattning kan backa några ms när ett nytt svar kommer)
-  ui.nedrakning(kvar > 0 && kvar <= NEDRAKNING_MS && U.spelas !== false && harSatsat && (egen ? !R.stangd : U.nr > sistSpelad) ? kvar : null);
+  ui.nedrakning(visas > 0 && oppen && (egen ? !R.stangd : U.nr > sistSpelad) ? Math.min(visas, NEDRAKNING_MS) : null);
+  // "No more bets" (Emil 3 nov): när någon vid bordet satsat laddas rundans variant (lappar och röst) i god tid före kastet
+  if (utrop && !R && U.nr > sistSpelad && harSatsat && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
     if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); }      // stängt: insatserna låses (servern bekräftar strax)
@@ -518,7 +540,10 @@ function startaDelad(U, sn, nu) {
   ui.nyRunda();
   valjKast(U.kast);
   const plan = nasta.klar;
-  R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan), gjort: new Set(), t0: null, t: 0,
+  // "No more bets": Astrid i bild tills hon sagt det (utropsklippet börjar där kastklippet glider över, rösten slutar dur in)
+  const ua = utrop?.aktiv?.nr === U.nr && utrop.aktiv.klar ? utrop.aktiv.meta : null;
+  const minS3 = ua ? k.durationMs - 350 + ((ua.ljudFore ?? 0.22) + ua.dur) * 1000 + 250 : 0;
+  R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan, minS3), gjort: new Set(), t0: null, t: 0,
     studsar: studsar(plan), ljudT: -1, vrid: null };
   nasta = null;
   ljud.spela("stopp");
@@ -570,6 +595,9 @@ async function starta(insatser) {
 }
 async function borjaKast() {
   vila.pausa(); vila.lugn(true);
+  // "No more bets" (Emil 3 nov): kastklippet glider över i utropets lugna klipp från ruta 0, där rösten ligger så att den
+  // hörs vid stängningen (5 s efter kastet) och lappen gjord för varje ruta ritas (js/utrop.mjs)
+  if (R?.delad && utrop?.aktiv?.nr === R.runda && utrop.aktiv.klar && !R.sen) vila.nastaBlir(utrop.klipp);
   kast.video.currentTime = R.sen ? Math.min(R.sen, KONTRAKT.durationMs - 400) / 1000 : 0;
   if (INSPELNING) { await sokKast(0); R.t0 = virt; }
   else {                                                                // avvisas play() går rundan ändå (tidslinjen på egen klocka)
@@ -736,7 +764,7 @@ window.__spel = {
   // kulbanan i skärmkoordinater för en kamera (prov av att bordet inte skymmer kulan)
   banaPaSkarm(k, r = 0.866, yy = -0.038) { stallKamera(H, k); cam.updateMatrixWorld(); const ut = []; for (let th = 0; th < 360; th += 5) { const [x, z] = polar(r, th), p = new THREE.Vector3(x, yy, z).project(cam); ut.push([th, (p.x + 1) * 960, (1 - p.y) * 540]); } return ut; },
   get runda() { return R; }, get nasta() { return nasta; }, ftid, bordet, DELAD, get sistSpelad() { return sistSpelad; },
-  lips, get talNu() { return talNu; },
+  lips, get talNu() { return talNu; }, utrop, get utropU() { return utropU; },
   // läppsynken just nu (prov): vad som visas och varför en lapp väljs eller inte
   lappLage() {
     const k = dealer.a, i = kastKallor.indexOf(k), fil = k?.typ === "bild" ? "vila" : i >= 0 ? kastCfgs[i].klipp : k?.fil;

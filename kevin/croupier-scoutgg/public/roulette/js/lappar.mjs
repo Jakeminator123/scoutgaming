@@ -37,7 +37,7 @@ export function splitAccessUnits(buf) {
 
 export const lipsSupported = () => typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function' && typeof createImageBitmap === 'function';
 
-async function decode(buf) {
+export async function decode(buf) {   // (även js/utrop.mjs)
   const units = splitAccessUnits(buf), frames = [];
   let failed = null;
   const dec = new VideoDecoder({ output: f => frames.push(createImageBitmap(f).finally(() => f.close())), error: e => { failed = e; } });
@@ -216,8 +216,12 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         const k = Math.floor((n - t.kartaStart) * FPS / 1000);
         const nearest = (key, reach = REACH) => { let b = -1; for (const j of t.index.get(key) ?? []) if (Math.abs(j - k) <= reach && (b < 0 || Math.abs(j - k) < Math.abs(b - k))) b = j; return b; };
         const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };
-        // this very frame's patch
-        let best = nearest(`${take}:${frame}`);
+        // this very frame's patch, when it was made for this moment of the sound. Rouletten (Emil 3 Nov: "the first second
+        // of a line has no lip sync, then it is perfect"): a clip that runs behind the chain at the start of a line (the cut
+        // over to it, a slow decoder) used to get the patch made for its frame from up to 2 s earlier in the talk, a mouth
+        // saying what was said a second ago, until the clip caught up. The mouth now follows the voice: else the patch of
+        // this moment from the nearest frame of the same take, drawn at this frame's place (below)
+        let best = nearest(`${take}:${frame}`, SAME_SOUND);
         if (best >= 0) return hit(best, own);
         // Emil 28 Oct (a table's tempo): else the patch of the nearest body frame of the same take that has one (at 2x the
         // next frame, on a held last frame the take's last), at this frame's place (own); without the table, between the
@@ -234,7 +238,7 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         if (lo >= 0 || hi >= 0) {
           const use = hi < 0 || (lo >= 0 && dl <= dh) ? lo : hi;
           const between = lo >= 0 && hi >= 0 ? t.frames[use].tag.rect.map((_, i) => t.frames[lo].tag.rect[i] + (t.frames[hi].tag.rect[i] - t.frames[lo].tag.rect[i]) * dl / (dl + dh)) : null;
-          return hit(use, own ?? between ?? t.frames[use].tag.rect, { lant: true });
+          return hit(use, own ?? between ?? t.frames[use].tag.rect, { lant: true, avstand: use === lo ? dl : dh });
         }
         // at rest: his still's patch
         if (rest && (best = nearest('vila')) >= 0) return hit(best);

@@ -122,3 +122,18 @@ other page keeps the global policy.
 - No phone layout.
 - One dealer.
 - The green clips are regenerated later, which also closes the small gap between Astrid's side and the wheel rim.
+
+**Tempo, No more bets and more (Emil 3 Nov).**
+- **Rounds** (`server/roulette-rounds.mjs`): betting opens when a round is done and lasts 20 s (`BETTING`). The countdown shows the whole 20 s.
+  - The throw is at `stangerAt` − 5 s (`LEAD`), as on a real table. The decision is 1.5 s before it (`BESLUT`).
+  - Nobody bet by then: no throw, and when the countdown runs out the next 20 s open at once. Bets placed in between wait for that window.
+  - The number is drawn at the close. Betting opens again 23 s after the throw (`SNURR`).
+- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close of a round that spins, in the calm clip `idle_vantar_f90_s31001` that the throw glides into.
+  - It is made in advance by `mockups/26_…/gor-utrop.mjs`: Cartesia Freja and the roulette lip sync, with 1.38 s of silence so the voice falls on the close. There are three variants, each also in the lighter levels.
+  - The voice starts on the clip's clock, and each frame gets the patch made for it. The camera stays on her until she has said it.
+  - Her replies and lines keep clear of it (`roulette-lipsync.mjs undvik`).
+- **The mouth follows the voice:** a frame's own patch is used only when it was made for this moment (±3 frames). Otherwise the patch of this moment is borrowed from the nearest frame of the same take and drawn at this frame's place. Reports count `kroppSen`.
+- **While a reply is awaited** only calm clips play, and replies get calm chains.
+- **Winners:** each has `netto`. She congratulates only those ahead.
+- **Her clock:** Swedish time (`roulette-chat.mjs klockan`).
+- **Spin sound:** the rotor and the rolling ball at 10 % (`ljud.mjs SNURR`).

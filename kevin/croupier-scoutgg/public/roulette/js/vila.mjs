@@ -44,6 +44,10 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
   // Kastets tid (det delade bordet, Emil 2 nov): klippen väljs så att ett slutar inom ±1 s från kastet, eller så att det som
   // pågår då är lugnt (väntar/lugn bryts med en kort övertoning). En gest eller stolsvridning får aldrig dra över mer än 1 s.
   let malT = null;
+  // Emil 3 nov (munnen kom en sekund in i chattsvaren): medan en spelare väntar på hennes svar spelas bara lugna klipp, så
+  // att sidan kan klippa över till svarets kedja (lugn till lugn) i samma stund som den kommer, i stället för att låta en
+  // gest som valts under väntan spela klart medan rösten redan hörs
+  let lugnTill = 0;
   const TOL = 1000, KORTAST = Math.min(...filer.map(langd), 1e9);
   const nastaStart = () => (cur ? start + langd(cur.fil) : performance.now());
   function passar(f, kvar) {                             // kvar: ms från klippets start till kastet
@@ -66,6 +70,10 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     if (fk) return fk;
     // en kedja börjar snart (hennes replik till bordet): ett lugnt klipp, som klipps över till kedjan när den börjar
     if (kedja && tid < kedja[0].start && !bara) {
+      const k = filer.filter((f) => f !== senaste && LUGN.has(handling(f)));
+      if (k.length) return valjUr(k, (f) => (spelade.has(f) ? antalSpelade - spelade.get(f) : undefined), slump);
+    }
+    if (performance.now() < lugnTill && !bara) {
       const k = filer.filter((f) => f !== senaste && LUGN.has(handling(f)));
       if (k.length) return valjUr(k, (f) => (spelade.has(f) ? antalSpelade - spelade.get(f) : undefined), slump);
     }
@@ -186,6 +194,13 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       else if (!fk && !bara && nasta && ns < kedja[0].start && !LUGN.has(nasta.handling) && ns + langd(nasta.fil) > kedja[0].start - 400) forbered();
     },
     get foljer() { return Boolean(kedja); },
+    // nästa klipp blir just det här (utropet "No more bets" efter kastet, Emil 3 nov)
+    nastaBlir(fil) { if (!filer.includes(fil) || (nasta?.fil === fil && !nasta.fel)) return; slapp(nasta); senaste = fil; nasta = ladda(fil); },
+    // ett chattsvar väntas (ms, 0 släpper): bara lugna klipp tills dess, och ett köat gestklipp byts mot ett lugnt
+    vantaSvar(ms) {
+      lugnTill = ms > 0 ? performance.now() + ms : 0;
+      if (ms > 0 && nasta && !LUGN.has(nasta.handling) && !urKedjan(nastaStart())) forbered();
+    },
     get baraLugna() { return Boolean(bara); },
     get fil() { return cur?.fil ?? null; },
     get startTid() { return cur ? start : null; },
