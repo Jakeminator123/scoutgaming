@@ -140,7 +140,9 @@ Events: `hello` on connect, then `round` with `{ op, requestId, version, phase, 
 `{ playerId }` → `{ playerId, balance, currency }` from the internal demo wallet. Keys with a wallet URL receive HTTP 503; no external wallet is contacted.
 
 ### POST /api/v1/history (scope: history)
-`{ playerId?, from?, to?, limit? }` (ISO timestamps, limit ≤ 1000) → `{ rounds:[{ id, playerId, tableVersion, shoeId, op, requestId, stake, delta, currency, round, at }] }`. Every bet, action and settlement is logged with the full round state at that moment. Use this for reconciliation and regulator exports.
+`{ playerId?, from?, to?, limit? }` (limit ≤ 1000) → `{ rounds:[{ id, playerId, tableVersion, shoeId, op, requestId, stake, delta, currency, round, at }] }`. Every bet, action and settlement is logged with the full round state at that moment. Use this for reconciliation and regulator exports.
+
+`from` and `to` are inclusive instants in `YYYY-MM-DDTHH:mm:ss[.fraction]Z` or `YYYY-MM-DDTHH:mm:ss[.fraction]±HH:mm` format. Equivalent timezone offsets match the same rounds, including when milliseconds are omitted. Rounds have millisecond precision; a `from` between stored milliseconds matches only later rounds, while `to` includes earlier rounds. For example, `from: "2026-11-03T01:00:00.0001Z"` excludes a round at `.000Z`, and `to` at that same instant includes it. Invalid calendar dates, missing timezones, non-string or empty bounds, and bounds outside UTC years 0000–9999 return HTTP 400. Omit either field to leave that side unbounded.
 
 ## 3. Wallet availability
 

@@ -9,6 +9,26 @@ import { normalizeDisplayName } from '../../../packages/studio-access/display-na
 import { activeKeyOperator, keyOperator } from '../partner-operator.mjs';
 import { depositAmount } from './deposit-amount.mjs';
 
+function historyTimeBound(value, name) {
+  if (value === undefined) return null;
+  const invalid = () => new Error(`${name} must be an ISO timestamp with a timezone and a UTC year from 0000 to 9999`);
+  const parts = typeof value === 'string' && /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!parts || parts[0] !== value) throw invalid();
+  const [, seconds, fraction = '', zone] = parts;
+  const milliseconds = fraction.padEnd(3, '0').slice(0, 3);
+  const calendar = `${seconds}.${milliseconds}Z`, date = new Date(calendar);
+  // Date accepts some impossible days and 24:00 by rolling into the next date.
+  if (!Number.isFinite(date.getTime()) || date.toISOString() !== calendar) throw invalid();
+  const instant = new Date(`${seconds}.${milliseconds}${zone}`);
+  if (!Number.isFinite(instant.getTime())) throw invalid();
+  const normalized = instant.toISOString();
+  if (normalized.length !== 24) throw invalid(); // Extended UTC years do not sort with the stored format.
+  // Stored rounds have millisecond precision. A finer from excludes its floored
+  // millisecond; to includes it. A strict lower comparison also avoids overflow
+  // when the next millisecond would enter an extended UTC year.
+  return { at: normalized, exclusive: name === 'from' && /[1-9]/.test(fraction.slice(3)) };
+}
+
 export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl, publicGamePath = '/', operatorById,
   // Neon is the one registry on every deployment; legacy partner sessions are off.
   allowLegacyPartnerSessions = false }) {
@@ -204,8 +224,9 @@ export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, l
       }
       if (pathname === '/api/v1/history') { const e = need(k, 'history'); if (e) return send(e.status, e);
         const { playerId, from, to, limit } = input; const n = Math.min(Number(limit) || 100, 1000);
-        const rows = (await db.prepare(`SELECT id, partner_player AS playerId, table_version AS tableVersion, shoe_id AS shoeId, op, request_id AS requestId, stake, delta, currency, view, at FROM partner_rounds WHERE key_id=? ${playerId ? 'AND partner_player=?' : ''} ${from ? 'AND at>=?' : ''} ${to ? 'AND at<=?' : ''} ORDER BY id DESC LIMIT ?`)
-          .all(k.id, ...[playerId, from, to].filter(Boolean), n)).map(r => ({ ...r, round: r.view ? JSON.parse(r.view) : null, view: undefined }));
+        const fromAt = historyTimeBound(from, 'from'), toAt = historyTimeBound(to, 'to');
+        const rows = (await db.prepare(`SELECT id, partner_player AS playerId, table_version AS tableVersion, shoe_id AS shoeId, op, request_id AS requestId, stake, delta, currency, view, at FROM partner_rounds WHERE key_id=? ${playerId ? 'AND partner_player=?' : ''} ${fromAt ? `AND at${fromAt.exclusive ? '>' : '>='}?` : ''} ${toAt ? 'AND at<=?' : ''} ORDER BY id DESC LIMIT ?`)
+          .all(k.id, ...[playerId, fromAt?.at, toAt?.at].filter(Boolean), n)).map(r => ({ ...r, round: r.view ? JSON.parse(r.view) : null, view: undefined }));
         return send(200, { rounds: rows, count: rows.length }); }
       if (pathname === '/api/v1/demo-credit') { const e = need(k, 'wallet'); if (e) return send(e.status, e); if (k.wallet_url) return send(400, { error: 'not available with seamless wallet' });
         const { playerId } = input, amount = depositAmount(input.amount);
