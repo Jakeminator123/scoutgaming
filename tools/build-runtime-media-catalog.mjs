@@ -2,7 +2,6 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {repositoryRoot,readMediaLayout,PRESENTATION_BANK_PATH} from './media-layout.mjs';
-import {runtimeCatalogPaths} from './runtime-media-catalog.mjs';
 import {createEmptyPresentationManifest} from '../packages/studio-registry/server/video-manifest.mjs';
 
 // The catalogue serves exactly the layout's public and private JSON metadata.
@@ -17,7 +16,8 @@ function presentationManifest(layout){
 }
 
 export async function buildRuntimeMediaCatalog(root=repositoryRoot,{check=false}={}) {
-  const paths=runtimeCatalogPaths(root),layout=readMediaLayout(root),entries={};
+  const paths={manifest:join(root,'media/catalog/presentation.json'),legacy:join(root,'media/catalog/legacy.json')};
+  const layout=readMediaLayout(root),entries={};
   const sources=layout.files.filter(servedJson);
   for(const row of sources){
     const value=await readFile(join(root,'media',row.canonicalPath??row.path),'utf8');

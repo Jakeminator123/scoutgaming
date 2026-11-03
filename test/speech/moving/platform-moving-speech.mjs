@@ -32,18 +32,18 @@ function transported(request) {
   return vercelIngressRequest({...request,headers:{...request.headers,host:new URL(config.backendOrigin).host}},ingress);
 }
 
-test('moving routes remain exact and carry bank/rest requests through actual signed Next middleware',async()=>{
+test('moving routes remain exact and carry bank/rest requests through the actual signed Next proxy',async()=>{
   const paths = ['/api/moving-speech/'+'a'.repeat(32)+'/rest', ...['archive','receipt'].map(kind=>'/api/moving-speech/bank/'+'b'.repeat(64)+'/'+kind)];
   const require = createRequire(new URL('../../../apps/web/package.json',import.meta.url));
-  const {transpileModule,ModuleKind,ScriptTarget}=require('typescript'), {NextRequest}=require('next/server');
-  const compiled=transpileModule(await readFile(new URL('../../../apps/web/middleware.ts',import.meta.url),'utf8'),{compilerOptions:{module:ModuleKind.CommonJS,target:ScriptTarget.ES2022}}).outputText;
+  const {transformSync}=require('esbuild'), {NextRequest}=require('next/server');
+  const compiled=transformSync(await readFile(new URL('../../../apps/web/proxy.ts',import.meta.url),'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
   const module={exports:{}};new Function('require','module','exports',compiled)(require,module,module.exports);
   const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   try {
     Object.assign(process.env,env);
     for (const path of paths) {
       assert.equal(backendPlatformPath(path),true);
-      const response=module.exports.middleware(new NextRequest(config.publicOrigin+path,{headers:{cookie:owner.cookie,'x-croupier-vercel-secret':'spoof'}}));
+      const response=module.exports.proxy(new NextRequest(config.publicOrigin+path,{headers:{cookie:owner.cookie,'x-croupier-vercel-secret':'spoof'}}));
       assert.equal(response.headers.get('x-middleware-rewrite'),config.backendOrigin+path);
       assert.equal(response.headers.get('x-middleware-request-cookie'),owner.cookie);
       assert.equal(response.headers.get('x-middleware-request-x-croupier-vercel-secret'),config.secret);
@@ -53,7 +53,7 @@ test('moving routes remain exact and carry bank/rest requests through actual sig
     for (const path of ['/api/moving-speech/','/api/moving-speech/random/rest',paths[0]+'/',paths[1]+'/other',paths[1].replace('/bank/','/%62ank/')]) assert.equal(backendPlatformPath(path),false);
     const path='/moving-speech-stream';
     assert.deepEqual(platformRoute(new URL(config.publicOrigin+path),config),{kind:'socket',destination:config.publicOrigin+PLATFORM_SOCKET_ENDPOINTS[path]});
-    assert.equal(module.exports.middleware(new NextRequest(config.publicOrigin+PLATFORM_SOCKET_ENDPOINTS[path])).status,400);
+    assert.equal(module.exports.proxy(new NextRequest(config.publicOrigin+PLATFORM_SOCKET_ENDPOINTS[path])).status,400);
     const deployment=JSON.parse(await readFile(new URL('../../../vercel.json',import.meta.url),'utf8'));
     for (const source of [path,'/lipsync-moving/:path*']) assert.deepEqual(deployment.rewrites.find(rule=>rule.source===source||rule.source==='/(.*)'),{source,destination:{service:'speech'}});
   } finally {for (const [key,value] of Object.entries(previous)) {if(value===undefined)delete process.env[key];else process.env[key]=value;}}

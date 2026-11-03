@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "croupier.lab.v1",
-  "description": "Technical media/event contract and clip terminology. Product terms and UX direction are defined only in apps/studio/docs/TERMINOLOGI.md. This is not a product inventory or the complete engine/player signal model.",
+  "description": "Technical media/event contract and clip terminology. Product terms and UX direction are defined only in docs/TERMINOLOGI.md. This is not a product inventory or the complete engine/player signal model.",
   "dealers": [
     "astrid",
     "vera",

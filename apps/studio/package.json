@@ -1,5 +1,5 @@
 {
-  "volta": { "node": "24.21.0" },
+  "volta": { "node": "24.22.2" },
   "name": "croupier-lab-studio",
   "version": "0.2.0",
   "private": true,

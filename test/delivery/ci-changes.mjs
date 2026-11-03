@@ -143,7 +143,7 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   for (const key of Object.keys(outputs)) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
 });
 test('only ordinary prose qualifies; runtime, config, mixed changes and file types run full CI', () => {
-  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/TERMINOLOGI.md')]), true);
+  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/README.md')]), true);
   for (const path of ['.github/workflows/croupier.yml', 'docs/environment-variables.json',
     'services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md', 'services/game/public/docs/partner-api.md',
     'docs/../web/app.md', 'docs\\guide.md', '.githooks/pre-commit-full', 'apps/studio/app/page.tsx']) {
@@ -351,7 +351,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
     ['targeted', yaml.split('\n  targeted:\n')[1]?.split('\n  dealer-regression:\n')[0]]]) {
     assert.equal(job.match(/uses: \.\/\.github\/actions\/setup-ffmpeg/g)?.length, 1, `${name}: ffmpeg once`);
     assert.equal(job.match(/uses: \.\/\.github\/actions\/install-dependencies/g)?.length, 1, `${name}: package trees once`);
-    assert.doesNotMatch(job, /npm --prefix \S+ ci|pnpm --dir apps\/web install|pnpm\/action-setup/, `${name}: no second install outside the shared action`);
+    assert.doesNotMatch(job, /npm --prefix \S+ ci|pnpm/, `${name}: no second install outside the shared action`);
   }
   // Each soft step is a timing receipt or main's cache upkeep; checks themselves never fail softly.
   const soft = yaml.split('\n      - ').filter(step => /\n\s+continue-on-error: true/.test(step));
@@ -458,8 +458,9 @@ test('repository limits tests execute once across changes and regression, and on
 
 test('the shared package-tree cache is keyed on every installed lockfile and manifest and saves only a clean install', () => {
   const action = readFileSync(new URL('../../.github/actions/install-dependencies/action.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }))
-    .concat([...action.matchAll(/pnpm --dir (\S+) install --frozen-lockfile/g)].map(match => ({ dir: match[1], lock: 'pnpm-lock.yaml' })));
+  // One package manager: every tree is an npm lockfile installed with npm ci.
+  assert.doesNotMatch(action, /pnpm|yarn/);
+  const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
   assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/studio/client', 'apps/web',
     'services/astrid-gpu-worker/gateway', 'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
@@ -482,12 +483,14 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
       if (!String(spec).startsWith('file:')) continue;
       const source = posix.normalize(posix.join(dir, String(spec).slice(5)));
       assert.ok(hashed.includes(`${source}/**`), `key hashes the copied ${source} of ${dir}`);
+      // install-links in the consumer's .npmrc decides copy or symlink.
+      assert.ok(hashed.includes(`${dir}/.npmrc`), `key hashes ${dir}/.npmrc`);
     }
   }
   assert.doesNotMatch(action, /restore-keys/, 'only an exact key skips the install');
   const steps = action.split('\n    - ').slice(1);
-  const installSteps = steps.filter(step => /npm --prefix|pnpm\/action-setup|pnpm --dir|actions\/cache\/save/.test(step));
-  assert.equal(installSteps.length, 4, 'npm trees, pnpm setup, pnpm tree, save');
+  const installSteps = steps.filter(step => /npm --prefix|actions\/cache\/save/.test(step));
+  assert.equal(installSteps.length, 2, 'npm trees, save');
   for (const step of installSteps) {
     assert.match(step, /\n\s+if: steps\.cache\.outputs\.cache-hit != 'true'\n/, 'install and save run only on a miss');
   }

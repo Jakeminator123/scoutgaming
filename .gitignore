@@ -24,7 +24,6 @@ desktop.ini
 
 # Generated dependencies, build caches and local verification output.
 node_modules/
-/.pnpm-store/
 .next/
 .cache/
 coverage/
@@ -36,31 +35,25 @@ __pycache__/
 *.tsbuildinfo
 *.log
 
-# Studio build output; never source.
+# Studio build output (apps/studio/tools/prepare-*.mjs); never source. The
+# Scoutguide bundle lands in public/assistant/ so one line covers it.
 /apps/studio/preview-build/
 /apps/studio/design-preview-build/
-/apps/studio/public/public-assistant.js
-/apps/studio/public/did-chunks/
+/apps/studio/public/assistant/
 # Local Studio data: private migration receipts, local videos and
 # private platform files.
 /apps/studio/data/
 
-# Web build output: apps/web/tools/player-ui-build.mjs (standalone dist/) and
-# the copies written by prepare-platform-ui.mjs.
+# Web build output. apps/web/tools/prepare-platform-ui.mjs writes the player UI
+# into public/ (Next serves it at the site root, so it cannot move) and into
+# runtime-ui/; player-ui-build.mjs writes tools/dist/. Only images/ and videos/
+# under public/ are source; everything else there is generated.
 /apps/web/tools/dist/
 /apps/web/next-env.d.ts
 /apps/web/runtime-ui/
-/apps/web/public/*.mjs
-/apps/web/public/*.js
-/apps/web/public/*.css
-/apps/web/public/dealer-voice-catalog.json
-/apps/web/public/card-presentation/
-/apps/web/public/composition-runtime/
-/apps/web/public/lab/
-/apps/web/public/packages/
-/apps/web/public/presentation-runtime/
-/apps/web/public/vendor/
-/apps/web/public/web/
+/apps/web/public/*
+!/apps/web/public/images/
+!/apps/web/public/videos/
 
 # Moving worker: only the two reviewed vendor modules are source; a local
 # MuseTalk checkout and the build folder stay local.
