@@ -28,8 +28,16 @@ export function loadPolicy(text) {
     if (!Array.isArray(check.args ?? []) || (check.args ?? []).some(arg => typeof arg !== 'string')) throw Error(`${POLICY_PATH}: ${check.id} args must be strings`);
     if (!FORMATS.has(check.format ?? 'auto')) throw Error(`${POLICY_PATH}: ${check.id} has an unknown format`);
     if (!Array.isArray(check.registers ?? []) || (check.registers ?? []).some(path => typeof path !== 'string')) throw Error(`${POLICY_PATH}: ${check.id} registers must be paths`);
+    if (check.category !== undefined && (typeof check.category !== 'string' || !check.category.trim())) throw Error(`${POLICY_PATH}: ${check.id} category must be a word`);
   }
-  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, registers: [], ...check })) };
+  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, registers: [], category: 'övrigt', ...check })) };
+}
+
+// A tool that exits 1 with a stack trace or an uncaught error did not report
+// findings; it crashed. Findings are lines or JSON, never "Error: ... at ...".
+export function looksLikeCrash(stdout, stderr) {
+  const text = `${stderr}\n${stdout}`;
+  return /\n\s+at\s+\S+.*\(?(?:node:|file:|[A-Za-z]:\\|\/)/.test(text) || /^(?:\w*Error|Error \[\w+\]):/m.test(text) || /requires the locked|Cannot (?:find|inspect)|ENOENT|EACCES/.test(text);
 }
 
 const location = text => {
@@ -43,12 +51,19 @@ function parseLines(check, stdout, stderr) {
     .map(line => ({ category: check.id, ...location(line) }));
 }
 
-// Each tool keeps its own output; this is the one place that reads it.
+// Each tool keeps its own output; this is the one place that reads it. Besides
+// warnings and errors a JSON tool may carry data (check-environments: environments,
+// branches, Blob counts); everything but warnings/errors/counts is kept for Atlas.
 export function normalizeFindings(check, { status, stdout, stderr }) {
   const parsed = (() => { try { return JSON.parse(stdout); } catch { return null; } })();
   const format = check.format === 'auto' ? (Array.isArray(parsed?.warnings) ? 'json-warnings' : Array.isArray(parsed?.errors) ? 'json-errors' : 'lines') : check.format;
+  if (format.startsWith('json') && parsed === null && status === 1) {
+    return { warnings: [], errors: [], data: null, crashed: true };
+  }
   let warnings = [];
   const errors = Array.isArray(parsed?.errors) && format === 'json-warnings' ? parsed.errors.map(String) : [];
+  const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? Object.fromEntries(Object.entries(parsed).filter(([key]) => !['warnings', 'errors', 'counts', 'schemaVersion'].includes(key))) : null;
   if (format === 'json-warnings' && Array.isArray(parsed?.warnings)) {
     warnings = parsed.warnings.map(warning => ({ file: warning.file ?? null, line: Number.isInteger(warning.line) ? warning.line : null,
       category: warning.category ?? warning.kind ?? check.id,
@@ -61,29 +76,36 @@ export function normalizeFindings(check, { status, stdout, stderr }) {
   }
   if (status === 1 && !warnings.length && !errors.length) warnings = parseLines(check, stdout, stderr);
   if (!warnings.length && !errors.length && status === 1) warnings = [{ file: null, line: null, category: check.id, detail: 'Verktyget gav exitkod 1 utan läsbara fynd.' }];
-  return { warnings, errors };
+  const crashed = status === 1 && format === 'lines' && looksLikeCrash(stdout, stderr);
+  return { warnings, errors, data: data && Object.keys(data).length ? data : null, crashed };
 }
 
 export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = isolatedGitEnvironment() } = {}) {
   const started = Date.now();
   const tool = resolve(root, check.tool);
-  const base = { id: check.id, label: check.label, tool: check.tool, args: check.args, optional: check.optional, registers: check.registers };
+  const base = { id: check.id, label: check.label, category: check.category, tool: check.tool, args: check.args, optional: check.optional, registers: check.registers };
   if (!existsSync(tool)) {
-    return { ...base, status: check.optional ? 'skipped' : 'failed', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {},
+    return { ...base, status: check.optional ? 'skipped' : 'failed', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
       note: check.optional ? 'Valfritt verktyg saknas; kontrollen hoppas över.' : 'Verktyget saknas.' };
   }
   const result = run(process.execPath, [tool, ...check.args], { cwd: root, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   const durationMs = Date.now() - started;
+  const firstError = () => String(result.stderr ?? '').split(/\r?\n/).find(line => line.trim()) ?? String(result.stdout ?? '').split(/\r?\n/).find(line => line.trim()) ?? '';
   if (result.error || result.signal || ![0, 1].includes(result.status)) {
     const reason = result.error?.message ?? (result.signal ? `avbröts av ${result.signal}` : `exitkod ${result.status}`);
-    const first = String(result.stderr ?? '').split(/\r?\n/).find(Boolean) ?? '';
-    return { ...base, status: 'failed', exitCode: result.status ?? null, durationMs, warnings: [], errors: [first].filter(Boolean), counts: {},
+    return { ...base, status: 'failed', exitCode: result.status ?? null, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
       note: `Kontrollen kunde inte köras: ${reason}.` };
   }
-  const { warnings, errors } = normalizeFindings(check, { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' });
+  const { warnings, errors, data, crashed } = normalizeFindings(check, { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' });
+  if (crashed) {
+    return { ...base, status: 'failed', exitCode: result.status, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
+      note: 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
+  }
   const counts = {};
   for (const warning of warnings) counts[warning.category] = (counts[warning.category] ?? 0) + 1;
-  return { ...base, status: errors.length && !warnings.length ? 'failed' : warnings.length ? 'warnings' : 'ok', exitCode: result.status, durationMs, warnings, errors, counts,
+  // Registry or input errors fail the check even when it also produced warnings:
+  // a broken register means the comparison is not trustworthy.
+  return { ...base, status: errors.length ? 'failed' : warnings.length ? 'warnings' : 'ok', exitCode: result.status, durationMs, warnings, errors, counts, data,
     note: errors.length ? 'Registret eller indata behöver rättas; se errors.' : '' };
 }
 
@@ -108,10 +130,10 @@ export function renderMarkdown(report) {
   const lines = [`# Kretsloppsrapport`, '', `Genererad ${report.generatedAt} på ${report.revision ? report.revision.slice(0, 12) : 'okänd revision'}`
     + (report.workingTree.changedTrackedFiles ? ` med ${report.workingTree.changedTrackedFiles} ändrade spårade filer` : '') + `. ${report.totals.warnings} varningar från ${report.totals.checks} kontroller`
     + (report.totals.failed ? `, ${report.totals.failed} kunde inte köras` : '') + (report.totals.skipped ? `, ${report.totals.skipped} hoppade` : '') + '.', '',
-    '| Kontroll | Verktyg | Utfall | Varningar | Per kategori |', '| --- | --- | --- | --- | --- |'];
+    '| Kontroll | Kategori | Verktyg | Utfall | Varningar | Per kategori |', '| --- | --- | --- | --- | --- | --- |'];
   for (const check of report.checks) {
     const categories = Object.entries(check.counts).map(([name, count]) => `${name} ${count}`).join(', ') || '–';
-    lines.push(`| ${check.label} | \`${check.tool}\` | ${statusWord[check.status]}${check.note ? ` (${check.note})` : ''} | ${check.warnings.length} | ${categories} |`);
+    lines.push(`| ${check.label} | ${check.category ?? 'övrigt'} | \`${check.tool}\` | ${statusWord[check.status]}${check.note ? ` (${check.note})` : ''} | ${check.warnings.length} | ${categories} |`);
   }
   for (const check of report.checks.filter(item => item.warnings.length || item.errors.length)) {
     lines.push('', `## ${check.label}`, '');
@@ -124,9 +146,15 @@ export function renderMarkdown(report) {
   lines.push('', '## Så läser du rapporten', '',
     '- En varning är en avvikelse mellan repot och dess register (ordlistan, miljövariabelregistret, svitregistret, undantagslistorna). Den blockerar inget.',
     '- Rätta avvikelsen eller registret, aldrig genom att stänga av kontrollen. Ett avsiktligt undantag registreras med motivering i respektive undantagsfil.',
-    '- `report.json` i samma mapp har varje varning med fil och rad. Atlas (`python tools/atlas.py`) visar samma utfall under Kodkedjor → Kretslopp.',
+    '- `report.json` i samma mapp har varje varning med fil och rad. Atlas (`python tools/atlas.py --check`) kör kontrollerna och visar utfallet under Kodkedjor → Kretslopp och Miljöer.',
     `- ${report.limits}`);
   return lines.join('\n') + '\n';
+}
+
+// One line per check for a PR comment or step summary; the full report stays in the artifact.
+export function renderSummary(report) {
+  const parts = report.checks.map(check => `${check.label}: ${check.status === 'warnings' ? `${check.warnings.length} varningar` : statusWord[check.status]}`);
+  return `Kretslopp ${report.revision ? report.revision.slice(0, 12) : ''}: ${report.totals.warnings} varningar, ${report.totals.failed} kunde inte köras. ${parts.join(' · ')}.`;
 }
 
 export function parseArgs(args) {
@@ -159,6 +187,7 @@ export function writeReport(report, { root = repositoryRoot, outputDir = report.
   const markdown = renderMarkdown(report);
   writeFileSync(resolve(directory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   writeFileSync(resolve(directory, 'report.md'), markdown);
+  writeFileSync(resolve(directory, 'summary.txt'), renderSummary(report) + '\n');
   return { directory, markdown };
 }
 

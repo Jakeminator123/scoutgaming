@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDocumentationSource } from './documentation-paths.mjs';
+import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './repository-files.mjs';
 
 // Old words come from one place: the glossary's column "Gamla ord som inte längre
 // används". Names the glossary lists under "Drift- och infrastrukturnamn" stay
@@ -12,12 +12,12 @@ export const GLOSSARY_CANDIDATES = Object.freeze(['docs/TERMINOLOGI.md', 'apps/s
 const OLD_WORDS_HEADER = /^gam(?:la|malt) ord/i;
 const UI_WORD_HEADER = /^ord i ui|^(?:nytt|rätt) ord/i;
 const RETAINED_HEADER = /^namn i kod eller drift/i;
-// Swedish and English inflections of a listed word count as the same word.
-const INFLECTIONS = '(?:en|et|er|ar|or|n|t|s|es|na|ens|ets|ers|ars|ors|erna|arna|orna|ernas|arnas|ornas)?';
+// Definite, plural and genitive forms of a listed word count as the same word
+// (rum, rummet, rummen, rooms, paketets). Endings that build other words (rumor) are left out.
+const INFLECTIONS = '(?:en|et|er|ar|n|t|s|na|ens|ets|ers|ars|erna|arna|ernas|arnas)?';
 const BOUNDARY_BEFORE = '(?<![\\p{L}\\p{N}_\\-/])';
 const BOUNDARY_AFTER = '(?![\\p{L}\\p{N}_\\-/])';
-const MAX_BYTES = 1024 * 1024;
-const unsafe = path => path.split('/').some(part => /^(?:\.env(?:\..*)?|\.git|\.aws|\.ssh|\.codex|\.claude|node_modules|arkiv|random-stuff-jakob)$/i.test(part));
+const unsafe = unsafePath;
 const blank = text => text.replace(/[^\n]/g, ' ');
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -78,7 +78,10 @@ export function parseGlossary(source) {
   // A word the glossary qualifies, "bord (för bilden)", is old only in that sense;
   // the lint cannot read the sense, so such words are checked only on request.
   const active = words.filter(entry => !retained.has(entry.word.toLowerCase()));
-  for (const entry of active) entry.ambiguous = Boolean(entry.note);
+  for (const entry of active) {
+    entry.ambiguous = Boolean(entry.note);
+    entry.pattern = wordPattern(entry.word);
+  }
   return { words: active, retained: [...retained].sort(), suppressed: words.length - active.length, hasColumn };
 }
 
@@ -112,7 +115,12 @@ export function proseOf(source) {
 const CODE_LIKE = value => !/\s/.test(value) && (/^[^\p{Lu}]/u.test(value) || /[^\p{L}]/u.test(value));
 const CODE_TOKEN = /\S*[\p{L}\d][_./][\p{L}\d]\S*|\b[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+\b/gu;
 export function* visibleTexts(source) {
-  const lineOf = index => source.slice(0, index).split('\n').length;
+  // Tokens arrive in source order, so the line is counted forward from the last token.
+  let cursor = 0, line = 1;
+  const lineOf = index => {
+    for (; cursor < index; cursor++) if (source.charCodeAt(cursor) === 10) line++;
+    return line;
+  };
   const tokens = source.matchAll(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`|(?<![=-])>([^<>{}`]*[\p{L}][^<>{}`]*)(?=[<{])/gu);
   for (const token of tokens) {
     const { 0: text, index } = token;
@@ -140,7 +148,7 @@ export function findOldWords(text, glossary, { file, kind, lineOffset = 0, inclu
   const lines = text.split('\n');
   for (const entry of glossary.words) {
     if (entry.ambiguous && !includeAmbiguous) continue;
-    const pattern = wordPattern(entry.word);
+    const pattern = entry.pattern ?? wordPattern(entry.word);
     lines.forEach((line, index) => {
       const candidate = kind === 'ui' ? line.replace(CODE_TOKEN, match => ' '.repeat(match.length)) : line;
       for (const match of candidate.matchAll(pattern)) {
@@ -209,22 +217,15 @@ export function parseArgs(args) {
 
 export function main(args = process.argv.slice(2)) {
   const options = parseArgs(args);
-  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean);
-  const tracked = new Set(files);
-  const read = file => {
-    if (unsafe(file) || !tracked.has(file)) return null;
-    try {
-      const path = resolve(root, file);
-      if (statSync(path).size > MAX_BYTES) return null;
-      return readFileSync(path, 'utf8');
-    } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  };
+  const root = repositoryRootOf();
+  const files = trackedFiles(root);
+  const read = trackedReader(root, files);
   let glossaryPath = options.glossary;
   let glossarySource = null;
+  // An explicit --glossary is the operator's own file (for example another branch's copy).
   if (glossaryPath) glossarySource = readFileSync(resolve(root, glossaryPath), 'utf8');
   else {
-    glossaryPath = GLOSSARY_CANDIDATES.find(candidate => tracked.has(candidate)) ?? null;
+    glossaryPath = GLOSSARY_CANDIDATES.find(candidate => files.includes(candidate)) ?? null;
     glossarySource = glossaryPath ? read(glossaryPath) : null;
   }
   const result = checkTerminology({ files, read, glossaryPath, glossarySource, scope: options.scope, includeAmbiguous: options.includeAmbiguous });

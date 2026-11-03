@@ -342,17 +342,54 @@ deploy eller mänsklig AV-acceptans; sådana livekontroller är separata steg.
 
 ## Kretslopp
 
-Kodkedjan **Kretslopp: register → kontroll → varning** byggs vid generering av
-[kretslopp.py](kretslopp.py) ur `tools/kretslopp-policy.json` och den senast
-sparade rapporten `.cache/check-all/report.json` från `tools/check-all.mjs`.
+Ett kommando: `python tools/atlas.py --check` kör först kretsloppets läsande
+kontroller (`node tools/check-all.mjs`, som skriver `.cache/check-all/report.json`,
+`report.md` och `summary.txt`) och bygger sedan kartan med utfallet inbakat;
+`--no-open` låter webbläsaren vara. Utan `--check` visar kartan den senast
+sparade rapporten. Varningar stoppar inte kartan; en kontroll som inte kunde
+köras ger exitkod 1 efter att kartan ändå skrivits.
+
+Kodkedjan **Kretslopp: register → kontroll → varning** byggs av
+[kretslopp.py](kretslopp.py) ur `tools/kretslopp-policy.json` och rapporten.
 Noderna är registren, kontrollerna, rapporten och Atlas; varje kontroll visar
 senaste utfall (inga varningar, antal varningar, hoppad, kunde inte köras) eller
 **ingen körning** när rapporten saknas, med knappar till verktyget och registren.
-Samma kort finns överst i **Prov & kontroller**, och **Granskning** får fyndet
-`kretslopp-not-run` eller `kretslopp-warnings`. Atlas kör inga kontroller,
-återskapar inga varningar och friskförklarar ingen gammal rapport; kör
-`node tools/check-all.mjs` och generera om. Regeln står i
-[START-HERE](../../START-HERE.md#så-håller-sig-repot-rent).
+Samma kort finns överst i **Prov & kontroller**, och **Granskning** får fynden
+`kretslopp-not-run`, `kretslopp-warnings`, `kretslopp-failed` (kontroller som
+avbröts) och `kretslopp-stale` (rapporten skrevs på en annan revision än kartan).
+Atlas kör inga kontroller själv, återskapar inga varningar och friskförklarar
+ingen gammal rapport. Regeln står i [START-HERE](../../START-HERE.md#så-håller-sig-repot-rent).
+
+### Miljöer och brancher
+
+Kodkedjan **Miljöer: branch → Vercel → Render → Neon → Blob** byggs av
+[environments.py](environments.py). Brancherna läses ur den lokala kopian av
+`origin` (`git for-each-ref`, ingen hämtning) och får ägare från
+`inbox/people.json` (personens `branch`, eller personens namn som del av
+branchnamnet, som `codex/kevin-*`) och `tools/repository-policy.json`
+(`environmentBranches`). En branch utan match blir fyndet `branch-owner-unknown`
+i **Granskning**. Varje ägare är en nod med sin branchlista.
+
+Miljöernas koppling och Blob-räkningarna kommer från den sparade rapportens
+post för kontrollen `environments` (`tools/check-environments.mjs`, som
+`tools/check-all.mjs` kör när filen finns och sparar under `checks[].data`).
+Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
+
+```json
+{"schemaVersion": 1, "warnings": [],
+ "environments": [{"id": "production", "label": "Produktion", "branch": "main",
+   "vercel": {"project": "scoutgaming", "domain": "www.scoutgaming.tech", "projectId": "prj_…"},
+   "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com", "serviceId": "srv-…"}],
+   "neon": {"project": "croupier-production", "branch": "br-…", "database": "croupier_game", "projectId": "…"},
+   "blob": {"store": "croupier-media-private", "storeId": "store_…", "files": 1234, "folders": 12,
+            "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list"}}],
+ "branches": [{"name": "main", "owner": "jakob", "environment": "production"}]}
+```
+
+`render` får vara ett objekt eller en lista. `files`/`folders` är en läsande
+räkning (Vercel CLI), aldrig en nedladdning; `observedAt` är räkningens tid, inte
+kartans. Utan sparad körning får **Granskning** fyndet `environments-unknown`.
+Inget i vyn bevisar deploy, driftstatus eller att en branch är mergad.
 
 ## Aktuella läsarvägar och livscykellås
 

@@ -216,10 +216,28 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
         if not run:
             add("not-analyzed", "kretslopp-not-run", "Kretsloppsrapport saknas",
                 "Ingen sparad körning av tools/check-all.mjs lästes in; kontrollernas utfall är okänt.", "tools/kretslopp-policy.json")
-        elif run.get("warnings"):
-            add("review-needed", "kretslopp-warnings", "Kretsloppet rapporterar varningar",
-                f"{run['warnings']} varningar i den senast sparade rapporten ({run.get('generatedAt') or 'okänd tid'}). "
-                "Avvikelser mot register, inte verifierade produktfel.", "tools/kretslopp-policy.json", key=run.get("generatedAt"))
+        else:
+            if run.get("warnings"):
+                add("review-needed", "kretslopp-warnings", "Kretsloppet rapporterar varningar",
+                    f"{run['warnings']} varningar i den senast sparade rapporten ({run.get('generatedAt') or 'okänd tid'}). "
+                    "Avvikelser mot register, inte verifierade produktfel.", "tools/kretslopp-policy.json", key=run.get("generatedAt"))
+            if run.get("failed"):
+                add("review-needed", "kretslopp-failed", "Kontroller i kretsloppet kunde inte köras",
+                    f"{run['failed']} kontroller i den senast sparade rapporten avbröts utan fynd; deras utfall är okänt tills de körs igen.",
+                    "tools/kretslopp-policy.json", key=run.get("generatedAt"))
+            if run.get("stale"):
+                add("not-analyzed", "kretslopp-stale", "Kretsloppsrapporten gäller en annan revision",
+                    "Rapporten skrevs på en annan commit än kartan; kör node tools/check-all.mjs igen innan utfallet används.",
+                    "tools/kretslopp-policy.json", key=run.get("revision"))
+    environments = data.get("environments") or {}
+    # Environment links need a saved check-environments run; branch owners need only people.json.
+    if circulation and circulation.get("policyState") == "read" and environments.get("state") in ("not-run", "skipped", "no-data"):
+        add("not-analyzed", "environments-unknown", "Miljöernas koppling är inte läst",
+            "Branch ↔ Vercel ↔ Render ↔ Neon ↔ Blob och Blob-räkningar kommer från tools/check-environments.mjs; ingen sparad körning finns.", "inbox/people.json")
+    for branch in environments.get("branches", []):
+        if branch.get("owner") == "okänd ägare":
+            add("review-needed", "branch-owner-unknown", "Branch utan känd ägare",
+                f"origin/{branch['name']} matchar ingen person i inbox/people.json och ingen miljöbranch i policyn.", "inbox/people.json", key=branch["name"])
     order = {"map-error": 0, "review-needed": 1, "not-analyzed": 2}
     items = sorted(findings.values(), key=lambda f: (order[f["category"]], f["kind"], f["id"]))
     counts = Counter(item["category"] for item in items)
@@ -278,9 +296,16 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     kretslopp_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(kretslopp_module)
     # The circulation: checks from the policy, outcomes from the last saved report, never a run.
-    data["kretslopp"] = kretslopp_module.build_kretslopp(root, {item["id"] for item in data["catalogue"]["files"]})
+    data["kretslopp"] = kretslopp_module.build_kretslopp(root, {item["id"] for item in data["catalogue"]["files"]}, revision)
     if data["kretslopp"]["graph"]:
         data["graphs"].append(data["kretslopp"]["graph"])
+    spec = importlib.util.spec_from_file_location("system_map_environments", support / "environments.py")
+    environments_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(environments_module)
+    # Branches and owners from the local origin copy; environment links from the saved report.
+    data["environments"] = environments_module.build_environments(root, data["kretslopp"])
+    if data["environments"]["graph"]:
+        data["graphs"].append(data["environments"]["graph"])
     table_errors, table_warnings = list(errors), list(warnings)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")

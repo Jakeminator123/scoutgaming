@@ -73,7 +73,8 @@ class KretsloppTests(Fixture):
         (self.root / ".cache/check-all/report.json").write_text(json.dumps(report), encoding="utf-8")
         data, summary, graph = self.kretslopp()
         self.assertEqual(summary["reportState"], "read")
-        self.assertEqual(summary["run"], {"generatedAt": "2026-11-03T22:00:00Z", "revision": "b" * 40, "warnings": 5})
+        self.assertEqual(summary["run"], {"generatedAt": "2026-11-03T22:00:00Z", "revision": "b" * 40, "warnings": 5, "failed": 0, "stale": True})
+        self.assertEqual(summary["checkData"], {}, "checks without data carry none")
         statuses = {c["id"]: (c["status"], c["warnings"], c["counts"]) for c in summary["checks"]}
         self.assertEqual(statuses["documentation"], ("ok", 0, {}))
         self.assertEqual(statuses["terminology"], ("warnings", 5, {"document": 4, "ui": 1}))

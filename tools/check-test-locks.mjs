@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './repository-files.mjs';
 
 // A test that asserts a stored hash, a Blob address, a counted inventory, a
 // commit, an environment identity or a version number locks data instead of
@@ -21,8 +20,7 @@ export const CATEGORIES = Object.freeze({
 });
 export const TEST_ROOTS = /^(?:test|apps\/[^/]+\/test|services\/(?:[^/]+\/)+test|ops\/cloud\/test)\//;
 const TEST_EXTENSIONS = /\.(?:mjs|js|cjs|ts|mts|cts|tsx)$/;
-const MAX_BYTES = 1024 * 1024;
-const unsafe = path => path.split('/').some(part => /^(?:\.env(?:\..*)?|\.git|\.aws|\.ssh|\.codex|\.claude|node_modules|arkiv|random-stuff-jakob)$/i.test(part));
+const unsafe = unsafePath;
 const SYNTHETIC_HOST = /fixture|example|synthetic|localhost|\.test\b|\.invalid\b|\.local\b/i;
 // Real Render/Vercel hosts carry the product's names (the glossary's infrastructure
 // table); isolated.onrender.com or other.vercel.app are made up by the test.
@@ -79,7 +77,8 @@ function* detect(line, { latestVersion }) {
   for (const match of line.matchAll(/\b[a-z0-9-]+\.(?:onrender\.com|vercel\.app)\b/g)) {
     if (PRODUCT_HOST.test(match[0]) && !SYNTHETIC_HOST.test(match[0])) yield { category: 'environment-id', detail: `fast identitet ${match[0]}` };
   }
-  for (const match of line.matchAll(/(?<![\w-])v(\d{2})(?![\w-])|[Cc]apabilit\w*[-_ ]?[Vv]ersion\W{1,6}(\d{2})\b/g)) {
+  // v38 as a capability gate, not node v20, PostgreSQL v16 or a dotted release v22.1.0.
+  for (const match of line.matchAll(/(?<![\w-])(?<!(?:node|npm|pnpm|postgres|postgresql|pg|python|chrome|playwright|react|next)\s{0,2})v(\d{2})(?![\w.-])|[Cc]apabilit\w*[-_ ]?[Vv]ersion\W{1,6}(\d{2})\b/gi)) {
     const pinned = Number(match[1] ?? match[2]);
     if (latestVersion === null) yield { category: 'version-gate', detail: `pinnar v${pinned}; capability-contract kunde inte läsas` };
     else if (pinned < latestVersion) yield { category: 'version-gate', detail: `pinnar v${pinned}; capability-contract är på v${latestVersion}` };
@@ -162,17 +161,9 @@ export function parseArgs(args) {
 
 export function main(args = process.argv.slice(2)) {
   const options = parseArgs(args);
-  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean);
-  const tracked = new Set(files);
-  const read = file => {
-    if (unsafe(file) || !tracked.has(file)) return null;
-    try {
-      const path = resolve(root, file);
-      if (statSync(path).size > MAX_BYTES) return null;
-      return readFileSync(path, 'utf8');
-    } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  };
+  const root = repositoryRootOf();
+  const files = trackedFiles(root);
+  const read = trackedReader(root, files);
   const result = checkTestLocks({ files, read, exceptionsText: read(EXCEPTIONS_PATH), capabilitySource: read(CAPABILITY_CONTRACT_PATH) });
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else {

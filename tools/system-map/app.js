@@ -311,6 +311,15 @@
     d.append(note(kretslopp.limits));
   }
   function showKretslopp(){state.chain='kretslopp';setView('chains');}
+  // Environments and branch owners: details come prepared from the generator, no identities are derived here.
+  function environmentsDetail(node){
+    const env=data.environments||{};
+    const d=showDetail(node.label,node.id.startsWith('owner:')?'BRANCHER / ÄGARE':'MILJÖ / TJÄNST',node.place);
+    for(const [label,value] of node.details||[]){const block=el('div','proof');block.append(el('strong','',label),el('code','breakable',String(value)));d.append(block);}
+    if(node.list){d.append(el('h3','','Brancher · '+node.list.length));pagedList(d,node.list,item=>el('div','proof',item),12);}
+    if(!node.id.startsWith('owner:'))d.append(note(env.state==='read'?'Uppgift ur den sparade rapporten från tools/check-environments.mjs; ingen läsning gjordes vid genereringen.':'Ingen sparad miljörapport: kör node tools/check-all.mjs med tools/check-environments.mjs på plats.',env.state==='read'?'':'warn'));
+    d.append(note(env.limits||''));
+  }
   function selectNode(node){
     state.selected=node.id;markSelection();
     if(state.graph.kind==='groups'){openGroup(node.id);return;}
@@ -318,6 +327,7 @@
     if(state.graph.kind==='file'){fileDetail(node.id);return;}
     if(state.graph.kind==='controls'){controlDetail(node.id);return;}
     if(state.graph.kind==='kretslopp'){kretsloppDetail(node);return;}
+    if(state.graph.kind==='environments'){environmentsDetail(node);return;}
     const d=showDetail(node.label,'DEL I HANDGRANSKAD KEDJA',node.place);
     d.append(badge('Semantiskt samband','semantic'));
     const ins=state.graph.edges.filter(e=>e.target===node.id),outs=state.graph.edges.filter(e=>e.source===node.id);
@@ -330,9 +340,10 @@
     state.selected=edge.id;markSelection();
     const from=state.graph.nodes.find(n=>n.id===edge.source),to=state.graph.nodes.find(n=>n.id===edge.target);
     const d=showDetail(from.label+' → '+to.label,'RIKTAD RELATION',edge.explanation||edge.label);
-    if(edge.level==='kretslopp'){
+    if(edge.level==='kretslopp'||edge.level==='environments'){
       d.append(badge(edge.kind),badge(edge.label,edge.kind==='Varningar'&&/\d/.test(edge.label)&&!/^0 /.test(edge.label)?'warn':''));
-      d.append(note('Relationen kommer från tools/kretslopp-policy.json och den senast sparade rapporten. Den är inget kodankare och bevisar ingen körning vid genereringen.'));
+      if(edge.conditional)d.append(badge('Uppgift saknas','warn'));
+      d.append(note(edge.level==='kretslopp'?'Relationen kommer från tools/kretslopp-policy.json och den senast sparade rapporten. Den är inget kodankare och bevisar ingen körning vid genereringen.':'Relationen kommer från den sparade rapporten från tools/check-environments.mjs och inbox/people.json. Den bevisar ingen deploy eller driftstatus.'));
       d.append(button('Öppna '+from.label,()=>selectNode(from)),button('Öppna '+to.label,()=>selectNode(to)));return;
     }
     if(edge.level==='control'||edge.level==='document'){
@@ -599,7 +610,7 @@
   $('#edge-filter').onchange=event=>{state.filter=event.target.value;draw();};
   const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
-  for(const graph of data.graphs.filter(g=>g.category==='code'||g.category==='kretslopp')){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
+  for(const graph of data.graphs.filter(g=>['code','kretslopp','environments'].includes(g.category))){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
   $('#chain').onchange=event=>{state.chain=event.target.value;setView('chains');};
   $('#domain-count').textContent=String(data.contracts.length);
   data.contracts.forEach((c,i)=>{const b=el('button','domain');b.dataset.contract=c.id;const label=el('span');label.append(el('strong','',c.name),el('small','',c.files.length+' kodingångar · '+c.tests.length+' provlänkar'));b.append(el('span','index',String(i+1).padStart(2,'0')),label);b.onclick=()=>openContract(c);$('#domains').append(b);});

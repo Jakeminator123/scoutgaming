@@ -48,8 +48,9 @@ Kontrollera kvarvarande delar mot aktuell kod före start. Genomförda steg och 
 `operations/` samlar drift, återställning och miljökontrakt. `media/` samlar
 presentationsruntime, bankkörning och GPU-underlag; övriga sakområden framgår
 av tabellerna ovan. Roten innehåller bara detta index, den aktuella
-överlämningen och `environment-variables.json`. JSON-registret ligger kvar
-som stabil maskiningång för miljökontrollen; det är inte en proseguide.
+överlämningen, ordlistan `TERMINOLOGI.md` och `environment-variables.json`.
+JSON-registret ligger kvar som stabil maskiningång för miljökontrollen; det är
+inte en proseguide.
 
 ## Underhåll
 
@@ -77,6 +78,6 @@ Repots arbetsregler och undantag har en gemensam ingång här. Filerna ligger i 
 
 ### Kretslopp
 
-`node tools/check-all.mjs` kör de läsande kontrollerna i [kretslopp-policy.json](../tools/kretslopp-policy.json) och skriver `.cache/check-all/report.md` och `report.json` (regenererbar utdata). Varningar ger exit 0; bara en kontroll som inte kunde köras ger exit 1. Gamla ord kontrolleras av `tools/check-terminology.mjs` mot ordlistans kolumn *Gamla ord som inte längre används*; ord med förbehåll, som "bord (för bilden)", kontrolleras bara med `--include-ambiguous`, och namnen i ordlistans tabell över drift- och infrastrukturnamn rapporteras aldrig. Nattjobbet [kretslopp.yml](../.github/workflows/kretslopp.yml) kör samma kommando, laddar upp rapporten som artifact och skriver den in i det öppna ärendet med titeln **Kretsloppsrapport** och etiketten `kretslopp` om det finns. Jobbet skapar varken etikett eller ärende; Jakob gör det en gång: `gh label create kretslopp --description "Nattlig kretsloppsrapport" --color 0E8A16` och `gh issue create --title Kretsloppsrapport --label kretslopp --body "Uppdateras av workflowen Kretslopp."`. Regeln bakom står i [START-HERE](../START-HERE.md#så-håller-sig-repot-rent).
+`python tools/atlas.py --check` är det enda kommandot: det kör `node tools/check-all.mjs`, som kör de läsande kontrollerna i [kretslopp-policy.json](../tools/kretslopp-policy.json) och skriver `.cache/check-all/report.md`, `report.json` och `summary.txt` (regenererbar utdata), och bygger sedan Atlas med utfallet, brancherna och miljöerna inbakade ([Atlas-guiden](../tools/system-map/README.md#kretslopp)). Varningar ger exit 0; bara en kontroll som inte kunde köras ger exit 1. En ny läsande kontroll registreras med en rad i policyn (id, label, category, tool, args, format) utan kodändring; `optional: true` betyder att den hoppas över tills verktyget finns, som miljöarkitektens `tools/check-environments.mjs` och UI/UX-agentens planerade `tools/check-ui-rules.mjs` (varnar per vy mot designreglerna). Gamla ord kontrolleras av `tools/check-terminology.mjs` mot ordlistans kolumn *Gamla ord som inte längre används*; ord med förbehåll, som "bord (för bilden)", kontrolleras bara med `--include-ambiguous`, och namnen i ordlistans tabell över drift- och infrastrukturnamn rapporteras aldrig. Workflowen [kretslopp.yml](../.github/workflows/kretslopp.yml) kör samma sak vid PR, push till `main` och nattligen, laddar upp rapport och karta som artifact, skriver sammanfattningen som en kommentar i PR:en (uppdateras på plats) och nattligen in i det öppna ärendet med titeln **Kretsloppsrapport** och etiketten `kretslopp` om det finns. Jobbet skapar varken etikett eller ärende; Jakob gör det en gång: `gh label create kretslopp --description "Nattlig kretsloppsrapport" --color 0E8A16` och `gh issue create --title Kretsloppsrapport --label kretslopp --body "Uppdateras av workflowen Kretslopp."`. Regeln bakom står i [START-HERE](../START-HERE.md#så-håller-sig-repot-rent).
 
 Verktygsingångarna [CLAUDE](../CLAUDE.md), [GEMINI](../GEMINI.md), [Copilot](../.github/copilot-instructions.md), [Windsurf](../.windsurf/rules/scoutgaming.md) och [Cursor](../.cursor/rules/scoutgaming.mdc) pekar på START-HERE och AGENTS. Ändra arbetsreglerna i AGENTS.

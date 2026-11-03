@@ -48,16 +48,17 @@ def _report_results(report) -> dict[str, dict] | None:
         warnings = item.get("warnings") if isinstance(item.get("warnings"), list) else []
         counts = item.get("counts") if isinstance(item.get("counts"), dict) else {}
         results[item["id"]] = {"status": item["status"], "warnings": len(warnings), "counts": {str(k): v for k, v in counts.items() if type(v) is int},
-                               "note": item.get("note") if isinstance(item.get("note"), str) else ""}
+                               "note": item.get("note") if isinstance(item.get("note"), str) else "",
+                               "data": item.get("data") if isinstance(item.get("data"), dict) else None}
     return results
 
 
-def build_kretslopp(root: Path, allowed: set[str]) -> dict:
+def build_kretslopp(root: Path, allowed: set[str], revision: str | None = None) -> dict:
     """Summarize policy and the last report without exposing file contents or paths outside the inventory."""
     policy, policy_state = _read_json(root / POLICY, 1024 * 1024)
     checks = _policy_checks(policy) if policy_state == "read" else None
     result = {"policy": POLICY, "policyState": "read" if checks is not None else policy_state if policy_state != "read" else "invalid",
-              "reportPath": REPORT, "reportState": "missing", "run": None, "checks": [], "graph": None, "statusNames": STATUSES, "limits": LIMITS}
+              "reportPath": REPORT, "reportState": "missing", "run": None, "checks": [], "checkData": {}, "graph": None, "statusNames": STATUSES, "limits": LIMITS}
     if checks is None:
         return result
     report, report_state = _read_json(root / REPORT, MAX_REPORT_BYTES)
@@ -65,9 +66,13 @@ def build_kretslopp(root: Path, allowed: set[str]) -> dict:
     result["reportState"] = "read" if results is not None else "invalid" if report_state != "missing" else "missing"
     if results is not None:
         totals = report.get("totals") if isinstance(report.get("totals"), dict) else {}
-        revision = report.get("revision") if isinstance(report.get("revision"), str) else None
+        report_revision = report.get("revision") if isinstance(report.get("revision"), str) else None
         result["run"] = {"generatedAt": report.get("generatedAt") if isinstance(report.get("generatedAt"), str) else None,
-                         "revision": revision, "warnings": totals.get("warnings") if type(totals.get("warnings")) is int else None}
+                         "revision": report_revision, "warnings": totals.get("warnings") if type(totals.get("warnings")) is int else None,
+                         "failed": sum(1 for item in results.values() if item["status"] == "failed"),
+                         # A report from another commit describes another tree; the map says so instead of trusting it.
+                         "stale": bool(revision and report_revision and revision != report_revision)}
+        result["checkData"] = {check_id: item["data"] for check_id, item in results.items() if item["data"]}
     for check in checks:
         outcome = (results or {}).get(check["id"])
         result["checks"].append({**check, "toolTracked": check["tool"] in allowed,
@@ -85,6 +90,7 @@ def _graph(summary: dict) -> dict:
             if path not in registers:
                 registers.append(path)
     nodes, edges = [], []
+    run = summary["run"] or {}
     for row, path in enumerate(registers):
         nodes.append({"id": "register:" + path, "label": Path(path).name, "place": path, "col": 0, "row": row, "files": [path]})
     for row, check in enumerate(checks):
@@ -99,11 +105,14 @@ def _graph(summary: dict) -> dict:
                       "type": "call", "level": "kretslopp", "status": "anchored", "conditional": check["optional"], "evidence": [],
                       "explanation": "tools/check-all.mjs kör " + check["tool"] + " och lägger dess fynd som varningar i rapporten."})
     middle = max(0, (max(len(checks), len(registers)) - 1) // 2)
-    run = summary["run"] or {}
     warnings = run.get("warnings")
     generated = run.get("generatedAt") or ""
     report_note = ("ingen körning" if summary["reportState"] == "missing" else "ogiltig rapport" if summary["reportState"] == "invalid"
                    else (str(warnings) if warnings is not None else "?") + " varningar " + generated).strip()
+    if run.get("stale"):
+        report_note += " (från en annan revision än kartan)"
+    if run.get("failed"):
+        report_note += " · " + str(run["failed"]) + " kontroller kunde inte köras"
     nodes.append({"id": "report", "label": "Kretsloppsrapport", "place": summary["reportPath"] + " · " + report_note, "col": 2, "row": middle, "files": ["tools/check-all.mjs"]})
     nodes.append({"id": "atlas", "label": "Atlas visar utfallet", "place": "tools/system-map/kretslopp.py", "col": 3, "row": middle, "files": ["tools/system-map/kretslopp.py"]})
     edges.append({"id": "report->atlas", "source": "report", "target": "atlas", "kind": "Rapport", "label": "report.json", "type": "data", "level": "kretslopp",

@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
-  "description": "Kretsloppets läsande kontroller. tools/check-all.mjs kör dem i ordning och skriver rapporten till reportDirectory; Atlas läser samma rapport. Varje kontroll jämför repot mot sitt register och ger varningar, inga nya lås.",
+  "description": "Kretsloppets läsande kontroller. tools/check-all.mjs kör dem i ordning och skriver rapporten till reportDirectory; Atlas läser samma rapport. En ny kontroll registreras här med en rad (id, label, tool, args, format, category) utan kodändring; optional betyder att verktyget hoppas över tills filen finns. Varje kontroll jämför repot mot sitt register och ger varningar, inga nya lås.",
   "reportDirectory": ".cache/check-all",
   "checks": [
     {
       "id": "documentation",
       "label": "Dokumentlänkar och ankare",
+      "category": "dokument",
       "tool": "tools/check-documentation.mjs",
       "args": ["--json"],
       "format": "json-errors",
@@ -14,6 +15,7 @@
     {
       "id": "environment-variables",
       "label": "Miljövariabler mot registret",
+      "category": "miljö",
       "tool": "tools/check-environment-variables.mjs",
       "args": [],
       "format": "lines",
@@ -22,6 +24,7 @@
     {
       "id": "orphan-tests",
       "label": "Prov utan körregistrering",
+      "category": "prov",
       "tool": "tools/check-orphan-tests.mjs",
       "args": [],
       "format": "lines",
@@ -30,6 +33,7 @@
     {
       "id": "terminology",
       "label": "Gamla ord i dokument och UI",
+      "category": "dokument",
       "tool": "tools/check-terminology.mjs",
       "args": ["--json"],
       "format": "json-warnings",
@@ -38,6 +42,7 @@
     {
       "id": "test-locks",
       "label": "Datalås i prov",
+      "category": "prov",
       "tool": "tools/check-test-locks.mjs",
       "args": ["--json"],
       "format": "json-warnings",
@@ -45,12 +50,23 @@
     },
     {
       "id": "environments",
-      "label": "Miljöer mot förteckningen",
+      "label": "Miljöer: branch, Vercel, Render, Neon och Blob",
+      "category": "miljö",
       "tool": "tools/check-environments.mjs",
       "args": ["--json"],
       "format": "auto",
       "optional": true,
-      "registers": ["docs/operations/ENVIRONMENT-VARIABLES.md"]
+      "registers": ["docs/operations/ENVIRONMENT-VARIABLES.md", "inbox/people.json"]
+    },
+    {
+      "id": "ui-rules",
+      "label": "Designregler per vy",
+      "category": "ui",
+      "tool": "tools/check-ui-rules.mjs",
+      "args": ["--json"],
+      "format": "auto",
+      "optional": true,
+      "registers": []
     }
   ]
 }

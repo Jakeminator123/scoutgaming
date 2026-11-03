@@ -1,12 +1,19 @@
-name: Kretslopp (nattlig rapport)
+name: Kretslopp
 
-# Runs every reading check in tools/kretslopp-policy.json through tools/check-all.mjs,
-# uploads .cache/check-all/ as an artifact and, when the repository already has an
-# open issue titled "Kretsloppsrapport" with the label kretslopp, replaces that
-# issue's body with the Markdown report. Warnings never fail the job; a check that
-# could not run does. The job never creates labels or issues: Jakob creates the
-# issue once (docs/README.md, "Kretslopp").
+# The circulation: every reading check in tools/kretslopp-policy.json runs through
+# tools/check-all.mjs, Atlas is built with the outcome baked in, and both are
+# uploaded as one artifact. On a pull request from this repository the one-line
+# summary is posted as a comment (updated in place); on the nightly run the open
+# issue "Kretsloppsrapport" (label kretslopp) gets the Markdown report when it
+# exists. Warnings never fail the job and nothing here is a required check; a
+# check that could not run does fail it. The job never creates labels or issues:
+# Jakob creates the issue once (docs/README.md, "Kretslopp").
 on:
+  pull_request:
+    branches: [main, preview]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
   schedule:
     - cron: '30 3 * * *'
   workflow_dispatch:
@@ -14,10 +21,11 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: write
 
 concurrency:
-  group: kretslopp-${{ github.ref }}
-  cancel-in-progress: false
+  group: kretslopp-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   report:
@@ -32,17 +40,42 @@ jobs:
       - name: Install the locked environment-check parser
         run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
       - name: Run every reading check and write the report
+        id: checks
         run: node tools/check-all.mjs
-      - name: Save the report
+      - name: Build Atlas with the report baked in
+        if: always()
+        run: python tools/system-map.py --strict-anchors
+      - name: Save report and map
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: kretsloppsrapport-${{ github.sha }}
+          name: kretslopp-${{ github.sha }}
           retention-days: 30
           if-no-files-found: warn
-          path: .cache/check-all/
+          path: |
+            .cache/check-all/
+            .cache/system-map/index.html
+            .cache/system-map/report.json
+      - name: Summarize in the pull request
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          summary=$(cat .cache/check-all/summary.txt 2>/dev/null || echo "Kretslopp: rapporten kunde inte skrivas; se körningen.")
+          body="<!-- kretslopp --> $summary Rapport och Atlas finns som artifact: $RUN_URL. Varningar blockerar inget."
+          # One comment per PR, edited in place; the marker finds the previous one.
+          existing=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate --jq '[.[] | select(.body | startswith("<!-- kretslopp -->"))] | .[0].id // empty')
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$GH_REPO/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --body "$body"
+          fi
       - name: Update the standing issue "Kretsloppsrapport" when it exists
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -62,7 +95,7 @@ jobs:
           node -e '
             const fs = require("node:fs");
             let body = fs.readFileSync(".cache/check-all/report.md", "utf8");
-            const footer = "\n\n_Uppdaterad av workflowen Kretslopp " + process.env.GITHUB_RUN_ID + " på " + process.env.GITHUB_SHA.slice(0, 12) + ". Hela rapporten finns som artifact på körningen._\n";
+            const footer = "\n\n_Uppdaterad av workflowen Kretslopp " + process.env.GITHUB_RUN_ID + " på " + process.env.GITHUB_SHA.slice(0, 12) + ". Hela rapporten och Atlas finns som artifact på körningen._\n";
             if (body.length + footer.length > 60000) body = body.slice(0, 60000 - footer.length) + "\n\n… rapporten är förkortad här; se artifacten.";
             fs.writeFileSync(".cache/check-all/issue-body.md", body + footer);
           '

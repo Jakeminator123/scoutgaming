@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { buildReport, checkAll, loadPolicy, normalizeFindings, renderMarkdown, runCheck, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
+import { buildReport, checkAll, loadPolicy, looksLikeCrash, normalizeFindings, renderMarkdown, renderSummary, runCheck, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
 import { isolatedGitEnvironment } from '../../tools/precommit-checks.mjs';
 
 const committedPolicy = () => readFileSync(new URL('../../tools/kretslopp-policy.json', import.meta.url), 'utf8');
@@ -17,7 +17,8 @@ test('the committed policy is valid, names existing tools and keeps the report u
     if (!check.optional) assert.ok(existsSync(new URL('../../' + check.tool, import.meta.url)), `${check.id}: ${check.tool}`);
     for (const path of check.registers) assert.ok(!path.includes('..') && !path.startsWith('/'), path);
   }
-  assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments']);
+  assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments', 'ui-rules']);
+  for (const check of policy.checks) assert.match(check.category, /^(?:dokument|miljö|prov|ui)$/, `${check.id}: category`);
 });
 
 test('policy validation refuses missing ids, tools outside tools/ and report folders outside .cache', () => {
@@ -30,6 +31,8 @@ test('policy validation refuses missing ids, tools outside tools/ and report fol
   assert.throws(() => loadPolicy(base({ format: 'xml' })), /unknown format/);
   assert.throws(() => loadPolicy(base({ args: [1] })), /args must be strings/);
   assert.throws(() => loadPolicy(JSON.stringify({ schemaVersion: 1, checks: [{ id: 'a', label: 'A', tool: 'tools/a.mjs' }, { id: 'a', label: 'B', tool: 'tools/b.mjs' }] })), /unique/);
+  assert.throws(() => loadPolicy(base({ category: '' })), /category must be a word/);
+  assert.equal(loadPolicy(base({})).checks[0].category, 'övrigt', 'a check without category is still a one-line registration');
 });
 
 test('every tool output shape becomes the same warning records', () => {
@@ -51,7 +54,17 @@ test('every tool output shape becomes the same warning records', () => {
   assert.deepEqual(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 1, stdout: 'not json\n', stderr: '' }).warnings, [{ category: 'auto', file: null, line: null, detail: 'not json' }]);
   assert.equal(normalizeFindings({ id: 'silent', format: 'lines' }, { status: 1, stdout: '', stderr: '' }).warnings[0].detail, 'Verktyget gav exitkod 1 utan läsbara fynd.');
   const registry = normalizeFindings(warnings, { status: 1, stdout: JSON.stringify({ warnings: [], errors: ['tools/x.json: bad entry'] }), stderr: '' });
-  assert.deepEqual(registry, { warnings: [], errors: ['tools/x.json: bad entry'] });
+  assert.deepEqual(registry, { warnings: [], errors: ['tools/x.json: bad entry'], data: null, crashed: false });
+  // Structured data beside the findings (check-environments) is kept for Atlas; the findings themselves are not duplicated.
+  const withData = normalizeFindings({ id: 'environments', format: 'auto' }, { status: 0, stdout: JSON.stringify({ schemaVersion: 1, warnings: [], environments: [{ id: 'production' }], branches: [] }), stderr: '' });
+  assert.deepEqual(withData.data, { environments: [{ id: 'production' }], branches: [] });
+  assert.equal(normalizeFindings(warnings, { status: 0, stdout: JSON.stringify({ warnings: [] }), stderr: '' }).data, null);
+  // A JSON tool that exits 1 without JSON crashed; a lines tool that prints a stack trace did too.
+  assert.equal(normalizeFindings(warnings, { status: 1, stdout: '', stderr: 'TypeError: boom\n    at main (file:///tools/x.mjs:3:5)\n' }).crashed, true);
+  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'Environment check requires the locked Studio dependencies: npm --prefix apps/studio ci\n' }).crashed, true);
+  assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'studio: NEW_KEY is read in apps/studio/x.mjs but missing from registry\n' }).crashed, false);
+  assert.equal(looksLikeCrash('', 'Orphan JavaScript/TypeScript tests:\ntest/new.mjs\n'), false);
+  assert.equal(looksLikeCrash('', 'Error: Cannot inspect test registrations in index: fatal\n'), true);
 });
 
 function fixture(t) {
@@ -62,11 +75,13 @@ function fixture(t) {
   write('tools/warn.mjs', "console.log(JSON.stringify({ warnings: [{ file: 'docs/a.md', line: 2, category: 'document', detail: 'gammalt ord' }, { file: 'docs/b.md', line: 1, category: 'ui', detail: 'gammalt ord' }] }));\nprocess.exitCode = 0;\n");
   write('tools/lines.mjs', "console.error('docs/c.md:7: broken: lost.md');\nprocess.exitCode = 1;\n");
   write('tools/crash.mjs', "console.error('TypeError: boom');\nprocess.exit(2);\n");
+  write('tools/throws.mjs', "console.error('TypeError: boom\\n    at main (file:///tools/throws.mjs:1:1)');\nprocess.exit(1);\n");
+  write('tools/data.mjs', "console.log(JSON.stringify({ schemaVersion: 1, warnings: [{ file: 'docs/e.md', line: 1, category: 'environment', detail: 'x' }], environments: [{ id: 'production', branch: 'main' }], branches: [] }));\n");
   write(POLICY_PATH, JSON.stringify({ schemaVersion: 1, reportDirectory: '.cache/check-all', checks: [
-    { id: 'ok', label: 'Grön', tool: 'tools/ok.mjs', args: [], format: 'json-warnings', registers: ['docs/README.md'] },
-    { id: 'warn', label: 'Varnar', tool: 'tools/warn.mjs', args: [], format: 'json-warnings', registers: ['docs/TERMINOLOGI.md'] },
-    { id: 'lines', label: 'Rader', tool: 'tools/lines.mjs', args: [], format: 'lines' },
-    { id: 'missing', label: 'Valfri', tool: 'tools/missing.mjs', optional: true },
+    { id: 'ok', label: 'Grön', category: 'dokument', tool: 'tools/ok.mjs', args: [], format: 'json-warnings', registers: ['docs/README.md'] },
+    { id: 'warn', label: 'Varnar', category: 'dokument', tool: 'tools/warn.mjs', args: [], format: 'json-warnings', registers: ['docs/TERMINOLOGI.md'] },
+    { id: 'lines', label: 'Rader', category: 'prov', tool: 'tools/lines.mjs', args: [], format: 'lines' },
+    { id: 'missing', label: 'Valfri', category: 'ui', tool: 'tools/missing.mjs', optional: true },
   ] }));
   return { root, write };
 }
@@ -88,8 +103,23 @@ test('runCheck runs real tools in a fixture root and classifies ok, warnings, sk
   const stubbed = runCheck(policy.checks[0], { root, run: () => ({ error: Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }), status: null, stdout: '', stderr: '' }) });
   assert.equal(stubbed.status, 'failed');
   assert.match(stubbed.note, /EACCES/);
+  // A JSON tool that exits 1 without JSON did not report findings: the check failed, the nightly job must say so.
+  const throws = runCheck({ id: 'throws', label: 'Kastar', tool: 'tools/throws.mjs', args: [], format: 'json-warnings', optional: false, registers: [] }, { root });
+  assert.equal(throws.status, 'failed');
+  assert.deepEqual(throws.errors, ['TypeError: boom']);
+  assert.match(throws.note, /avbröts med ett fel/);
   write('tools/ok.mjs', "console.log('{');\nprocess.exitCode = 1;\n");
-  assert.deepEqual(runCheck(policy.checks[0], { root }).warnings, [{ category: 'ok', file: null, line: null, detail: '{' }], 'unparseable output on exit 1 is still kept as a finding');
+  assert.equal(runCheck(policy.checks[0], { root }).status, 'failed', 'unparseable output from a JSON tool on exit 1 is a failed run, not a finding');
+  // Registry errors fail the check even beside warnings, and structured data travels with the check.
+  write('tools/warn.mjs', "console.log(JSON.stringify({ warnings: [{ file: 'docs/a.md', line: 2, category: 'document', detail: 'x' }], errors: ['tools/x.json: stale entry'] }));\nprocess.exitCode = 1;\n");
+  const stale = runCheck(policy.checks[1], { root });
+  assert.equal(stale.status, 'failed');
+  assert.equal(stale.warnings.length, 1);
+  assert.deepEqual(stale.errors, ['tools/x.json: stale entry']);
+  const data = runCheck({ id: 'environments', label: 'Miljöer', category: 'miljö', tool: 'tools/data.mjs', args: [], format: 'auto', optional: true, registers: [] }, { root });
+  assert.equal(data.status, 'warnings');
+  assert.equal(data.category, 'miljö');
+  assert.deepEqual(data.data, { environments: [{ id: 'production', branch: 'main' }], branches: [] });
 });
 
 test('the report is one JSON and one bounded Markdown file under .cache, with exit 0 for warnings only', t => {
@@ -106,9 +136,11 @@ test('the report is one JSON and one bounded Markdown file under .cache, with ex
   assert.equal(directory, join(root, '.cache', 'check-all'));
   assert.deepEqual(JSON.parse(readFileSync(join(directory, 'report.json'), 'utf8')).totals, report.totals);
   assert.equal(readFileSync(join(directory, 'report.md'), 'utf8'), markdown);
+  assert.equal(readFileSync(join(directory, 'summary.txt'), 'utf8'), renderSummary(report) + '\n');
+  assert.match(renderSummary(report), /^Kretslopp : 3 varningar, 0 kunde inte köras\. Grön: inga varningar · Varnar: 2 varningar · Rader: 1 varningar · Valfri: hoppad\.$/);
   assert.match(markdown, /^# Kretsloppsrapport\n/);
-  assert.match(markdown, /\| Varnar \| `tools\/warn\.mjs` \| varningar \| 2 \| document 1, ui 1 \|/);
-  assert.match(markdown, /\| Valfri \| `tools\/missing\.mjs` \| hoppad \(Valfritt verktyg saknas; kontrollen hoppas över\.\) \| 0 \| – \|/);
+  assert.match(markdown, /\| Varnar \| dokument \| `tools\/warn\.mjs` \| varningar \| 2 \| document 1, ui 1 \|/);
+  assert.match(markdown, /\| Valfri \| ui \| `tools\/missing\.mjs` \| hoppad \(Valfritt verktyg saknas; kontrollen hoppas över\.\) \| 0 \| – \|/);
   assert.match(markdown, /- `docs\/a\.md:2` \[document\] gammalt ord/);
   assert.match(markdown, /## Så läser du rapporten/);
   assert.throws(() => writeReport(report, { root, outputDir: 'docs/report' }), /under repots \.cache/);
