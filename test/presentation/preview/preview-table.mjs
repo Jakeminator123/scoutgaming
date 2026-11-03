@@ -18,9 +18,9 @@ function seededGame(cards=draws){
 }
 // The same player, seed and requests for the preview table and the production
 // PostgreSQL command; only the ledger timestamp and row encoding differ.
-function bothTables(game=seededGame()){
-  const preview=createPreviewTable({players:[{id:'p1',name:'Fixture',currency:'EUR',balance:1000}],tables:{p1:game}});
-  const {pool,store}=fakeNativeTablePool({state:{players:{p1:{id:'p1',name:'Fixture',currency:'EUR',balance:'1000',status:'active'}},tables:{p1:JSON.stringify(game)}}});
+function bothTables(game=seededGame(),balance=1000){
+  const preview=createPreviewTable({players:[{id:'p1',name:'Fixture',currency:'EUR',balance}],tables:{p1:game}});
+  const {pool,store}=fakeNativeTablePool({state:{players:{p1:{id:'p1',name:'Fixture',currency:'EUR',balance:String(balance),status:'active'}},tables:{p1:JSON.stringify(game)}}});
   const product=createPostgresNativeTableCommand({pool});
   const outcome=async run=>{try{return {ok:await run()};}catch(error){return {error:error.message};}};
   return {
@@ -68,12 +68,20 @@ test('preview table matches the production command for a scripted table, replay 
 });
 
 test('a command that fails after drawing leaves both tables exactly as committed',async()=>{
-  // Three cards cannot finish an opening deal, so the shoe is exhausted mid-command.
-  const game=seededGame();game.shoe.cards=game.shoe.cards.slice(-3);
-  const tables=bothTables(game),before=(await step(tables,{op:'state'})).ok;
-  assert.deepEqual(await step(tables,{op:'start',version:0,requestId:'round-1',bets}),{error:'Shoe exhausted; round paused. No mid-round shuffle.'});
+  const game=seededGame(['8♠','6♥','8♣','10♦']);
+  const started=shoeCommand(game,{op:'start',version:0,requestId:'round-1',bets},1000);
+  assert.equal(started.delta,-5);
+  // Inject an exhausted in-flight shoe, not an inadmissible short new round.
+  // Split draws its first replacement, then fails on its second replacement.
+  game.shoe.cards=[card('3♠')];game.shoe.dealt=415;game.shoe.cutReached=true;
+  const request={op:'act',action:'split',version:game.version,requestId:'failed-split'};
+  const partial=structuredClone(game);
+  assert.throws(()=>shoeCommand(partial,request,995),/Shoe exhausted/);
+  assert.equal(partial.shoe.cards.length,0);assert.equal(partial.shoe.dealt,416,'failure occurred after an actual draw');
+  const tables=bothTables(game,995),before=(await step(tables,{op:'state'})).ok;
+  assert.deepEqual(await step(tables,request),{error:'Shoe exhausted; round paused. No mid-round shuffle.'});
   assert.deepEqual((await step(tables,{op:'state'})).ok,before);
-  assert.deepEqual(tables.preview.committed(),{balance:1000,receipt:null,ledger:[]});
+  assert.deepEqual(tables.preview.committed(),{balance:995,receipt:null,ledger:[]});
 });
 
 test('preview table hands out copies, rejects unknown players and is unusable after close',()=>{

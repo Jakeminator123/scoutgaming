@@ -413,14 +413,15 @@ function auditView(table, view) {
   }
 }
 
-function noteShoe(table, req, view) {
+function noteShoe(table, req, view, previousShoe) {
   if (req.op === 'start') {
     if (!table.shoeId) {
       if (view.shuffled !== false) fuzzFail('first shoe set shuffled', { actual: view.shuffled });
-    } else if (table.pendingCut) {
-      if (view.shuffled !== true || view.shoe.id === table.shoeId) fuzzFail('cut did not shuffle', { actual: view.shoe.id });
+    } else if (table.pendingCut || previousShoe.remaining < [80,114,141,164,184,202,219][req.bets.filter(b => b.main > 0).length - 1]) {
+      // Fixed public policy vector, independent of the implementation helper.
+      if (view.shuffled !== true || view.shoe.id === table.shoeId) fuzzFail('cut or reserve did not shuffle', { actual: view.shoe.id });
     } else if (view.shuffled || view.shoe.id !== table.shoeId) {
-      fuzzFail('shoe changed before the cut', { expected: table.shoeId, actual: view.shoe.id });
+      fuzzFail('shoe changed without cut or insufficient reserve', { expected: table.shoeId, actual: view.shoe.id });
     }
     table.shoeId = view.shoe.id;
   } else if (view.shoe.id !== table.shoeId || view.shuffled) {
@@ -461,13 +462,14 @@ function send(table, req, expectDelta) {
     fuzzFail('version did not increase by 1', { expected: prev + 1, actual: next.version });
   }
   const view = JSON.parse(JSON.stringify(out.view));
+  const previousShoe = gameView(table.g).shoe;
   table.g = next;
   table.wallet = wallet;
   table.lastReq = req;
   table.lastView = view;
   auditShoe(table);
   auditView(table, view);
-  noteShoe(table, req, view);
+  noteShoe(table, req, view, previousShoe);
   if (ctx.label === 'fuzz') {
     if (expectDelta < 0) stats.wagered += -expectDelta;
     if (expectDelta > 0) stats.returned += expectDelta;

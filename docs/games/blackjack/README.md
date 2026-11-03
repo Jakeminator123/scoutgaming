@@ -4,10 +4,28 @@ Produktens spel i drift: Johns Bet med dealern PAOW. Spelmotorn (`services/game`
 
 ## Regler
 
-- Åtta kortlekar (416 kort), ett brännkort och cut efter 312 dragna kort. Ny blandning sker inför nästa runda, aldrig mitt i en runda. Servern behåller kortordning, brännkort och dolt hålkort.
+- Åtta kortlekar (416 kort), ett brännkort och cut efter 312 dragna kort. Inför nästa runda blandas en ny sko om cut nåtts eller om den offentliga kortreserven nedan inte räcker. Ingen blandning sker mitt i en runda. Servern behåller kortordning, brännkort och dolt hålkort.
 - S17, amerikanskt hålkort med peek, blackjack 3:2, försäkring 2:1, dubblering på två kort och efter split, högst fyra händer per plats. Delade ess får ett kort vardera. Ingen surrender. 21 efter split är vanlig 21.
 - Sidoinsatser (nettovinst): Perfect Pairs 25:1 perfekt, 12:1 samma färg, 6:1 blandad färg. 21+3 100:1 suited trips, 40:1 straight flush, 30:1 trips, 10:1 straight, 5:1 flush.
 - Sju insatsplatser (box 0–6), som kan ägas av samma eller olika spelare. Efter första platsvalet kan en spelare lägga huvudinsats på varje ledig ruta; servern tar rutan och reserverar insatsen atomiskt. En annan spelares ruta är spärrad. Vald vy/fokus styr vilka kontroller som visas, inte vilka lediga rutor som får spelas. På mobil kan de sju rutorna visas tre åt gången. ”Alla egna” lägger insats på spelarens redan ägda rutor. Det delade bordets insatsgränser kommer från rummets frysta spelkonfiguration. Den kvarvarande nativeadaptern har minst 5 och högst 2 000 per insatsfält. Sidoinsats kräver huvudinsats i båda fallen.
+
+## Kortreserv mellan rundor
+
+Policyn `blackjack-shoe-reserve/1` gäller både V3 och native. Efter validerade och finansierade huvudinsatser räknar servern antalet aktiva boxar. Den jämför antalet kvarvarande kort med en konservativ reserv, utan att läsa deras valörer eller ordning. Exakt tillräcklig reserv behåller skon om cut inte nåtts; ett kort mindre ger en ny sko före giv. `shufflePending` visar fortfarande cut; nästa rundas boxantal är ännu inte känt i insatsfönstret.
+
+| Finansierade boxar | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Minsta reserv, kort | 80 | 114 | 141 | 164 | 184 | 202 | 219 |
+
+Beviset räknar ess som ett: varje slutlig spelarhand kan förbruka högst 30 poäng (högst 20 före sista kortet), högst fyra händer per box, och S17-dealern högst 26. Budgeten är `boxar × 4 × 30 + 26`. Åtta lekar innehåller 32 kort per valör 1–9 och 128 tiopoängskort. Det största antal av dessa kort som ryms i budgeten ger reserven. För sju boxar är budgeten 866; de 220 billigaste korten väger 868. 219 är alltså en tillräcklig övre gräns, inte ett påstående om den snävaste uppnåeliga maxhanden. Ändrade handregler, antal lekar eller splitgränser kräver en ny bedömning och policyversion.
+
+Nya V3-skor får bevisversion 2 som binder policyidentiteten i öppningscommitment. `SHOE_RULES` och version 1:s hashmaterial behåller exakt tidigare JSON-form och ordning. En redan öppen v1-sko får avslutas enligt reservpolicyn med sitt ursprungliga commitment; policyn är då redovisad vid avslut, inte retroaktivt bunden vid öppning. Gamla avslutade v1-bevis fortsätter verifieras oförändrade.
+
+Avslutsorsaken är `cut-card` när cut nåtts, annars `round-reserve` med `{policy, boxes, minimum}`. Verifieraren kontrollerar tröskeln, avslutsorsaken, full kortredovisning, RNG-transkript, ordning och kommandonas drag. Reservavslut före cut är inte ett påstående att cut nåtts. Native sparar policyidentiteten på nya skor men har inte V3:s commit/reveal-kontrakt. Befintliga pågående rundor byter aldrig sko eller återbetalas av denna policy.
+
+För v2 och alla reservavslut krävs dessutom separat betrodd avslutskontext. Koordinatorn binder de exakta bevisbytenas hash, orsak, policy, boxantal och nästa sko/runda till `shoe.closed` i samma transaktion som de faktiska insatsreservationerna förbrukas. Admin verifierar hela auditkedjan och kopplar avslutet till rätt trigger, nästa `shoe.opened`, `engine.start` och `round.started`; deras insatser, ägare och ledgerreferenser måste stämma. Antalet boxar hämtas från den finansierade starten. Att byta både 7/219 till 6/202 i ett bevis med 107 kort kvar får därför inte verifieras bara för att båda trösklarna är matematiskt möjliga. Saknad avslutsbinding ger `incomplete`, motstridiga uppgifter `failed`. Historiska v1-cut-bevis behåller sitt äldre verifieringskontrakt och sina exakta bytes. En fristående reserv-/v2-proof utan den separata kontexten är inte fullständigt verifierad.
+
+Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reserve-policy.json` är separat: dess frysta bas återger först de gamla kort-, penga- och bevishasharna exakt; därefter ändras bara mellanrundepredikatet till reservgränsen 114 för testets två boxar. Samma handregler, effekter och slumptranskript används. Proveniens och seed står i fixturen; inga produktionsdata ingår.
 
 ## Kodkarta
 
@@ -50,7 +68,7 @@ Delat bord (`table/coordinator.mjs`) samordnar platser, insatsfönster, turer, d
 
 Admins Provspel använder `preview-table.mjs`; partnerintegration, nativa presentations-/talkonsumenter och sparade `blackjack_tables` har andra kontrakt än delade bord. Kontrollera aktuellt läge före avveckling; en tom tabell eller genomförd Neon-migrering räcker inte som bevis.
 
-Native och V3 delar nu handregler genom `round.mjs`. Kompatibilitetsmodulen behåller bara den tidigare konstruktorns standardsko och utelämnar V3:s `sideResults` ur nativehänder. Båda skornas slumpanrop, sparformat, API:er, plånboksadaptrar och V3:s commit/reveal-bevis är oförändrade. Reglerna för split och utbetalning ska inte återinföras i kompatibilitetsmodulen.
+Native och V3 delar handregler genom `round.mjs`. Kompatibilitetsmodulen behåller den tidigare konstruktorns standardsko och utelämnar V3:s `sideResults` ur nativehänder. Slumpalgoritm, handregler, API-svar och plånboksadaptrar är gemensamt skyddade beteenden. Reservpolicyn ovan ändrar när en ny sko öppnas och versionsmärker nya bevis. Reglerna för split och utbetalning ska inte återinföras i kompatibilitetsmodulen.
 
 Nästa avveckling kräver att provspel och partnerflöden har ersättningar, att sparade rundor och saldon är hanterade samt att talkonsumenter och återgång är verifierade. Den kräver separat granskning; denna samordning av handregler migrerar eller raderar inga produktionsdata.
 

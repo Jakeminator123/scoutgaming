@@ -1,23 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSharedTableProofReadout } from '../../lib/shared-table-proof-readout.mjs';
-import { openProof, replayShuffle } from '../../../../services/game/games/blackjack/shoe-proof.mjs';
+import { digest, openProof, replayShuffle, verifyShoe } from '../../../../services/game/games/blackjack/shoe-proof.mjs';
 import { chainRow, GENESIS } from '../../../../services/game/games/blackjack/table/audit-chain.mjs';
 import { createTableCoordinator } from '../../../../services/game/games/blackjack/table/coordinator.mjs';
 import { createMemoryTableStore } from '../../../../test/fixtures/blackjack/table-memory-store.mjs';
-import { deterministicRandom } from '../../../../test/fixtures/blackjack/deterministic-random.mjs';
+import { capacityShoeFixture, deterministicRandom } from '../../../../test/fixtures/blackjack/deterministic-random.mjs';
+import { SHOE_RESERVE_POLICY } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
 
 const scope = { environment: 'proof_fixture', workspaceId: 'croupier' };
 const room = { schemaVersion: 2, id: 'room-test', name: 'Test', operatorId: 'op-test', presentationLaneId: 'lane-test', gameLaneId: 'game-test', state: 'live' };
-function fixture() {
+function fixture({ policy = null, reserve = false } = {}) {
   const samples = Array(415).fill(0), cards = replayShuffle(samples);
-  const proof = openProof('shoe-test', { decks:8, cutAfter:312, total:416, burn:1 }, samples, 'a'.repeat(64));
-  proof.draws = cards.slice(0,313).map((card,i) => ({position:i+1,kind:i?'deal':'burn',card}));
-  Object.assign(proof, { remaining:cards.slice(313), commandDraws:proof.draws.slice(1), closed:true, reason:'cut-card' });
+  const proof = openProof('shoe-test', { decks:8, cutAfter:312, total:416, burn:1 }, samples, 'a'.repeat(64), policy);
+  const count = reserve ? 198 : 313;
+  proof.draws = cards.slice(0,count).map((card,i) => ({position:i+1,kind:i?'deal':'burn',card}));
+  Object.assign(proof, { remaining:cards.slice(count), commandDraws:proof.draws.slice(1), closed:true, reason:reserve?'round-reserve':'cut-card',
+    ...(reserve ? {reserve:{policy:SHOE_RESERVE_POLICY,boxes:7,minimum:219}} : {}) });
   const audit = [{ seq:1, ...chainRow(GENESIS,{room:room.id,at:1,type:'engine.start',payload:{shoeId:proof.shoeId,draws:proof.commandDraws}}) }];
+  if(policy || reserve) {
+    const boxes=reserve?7:1, bets=Array.from({length:7},(_,i)=>({main:i<boxes?5:0,pp:0,tp:0}));
+    const append=(type,payload,parent=null,roundId=null)=>audit.push({seq:audit.length+1,
+      ...chainRow(audit.at(-1).hash,{room:room.id,at:audit.length+1,type,payload,parent,roundId})});
+    append('player.ready',{});
+    append('round.started',{triggerEvent:2,configVersion:'v1',bets,owners:bets.map(b=>b.main?'fixture-player':null)});
+    append('shoe.closed',{shoeId:proof.shoeId,closure:{proofDigest:digest(proof),reason:proof.reason,
+      policy:SHOE_RESERVE_POLICY,boxes,nextShoeId:'shoe-next',nextRoundId:'round-next',triggerEvent:2}},2);
+    append('shoe.opened',{shoeId:'shoe-next',policy:SHOE_RESERVE_POLICY});
+    append('engine.start',{shoeId:'shoe-next',bets,draws:[],ledgerIds:['stake-receipt']},2,'round-next');
+  }
   const shoe = { room:room.id, shoeId:proof.shoeId, commitment:proof.commitment, openedAt:1, closedAt:2, proof, verdict:'verified' };
   let reads = 0, queries = 0;
-  const state = { room, shoe, audit, total:1, operator:true, published:true };
+  const state = { room, shoe, audit, total:audit.length, operator:true, published:true };
   const client = { async query(sql, args) {
     queries++; assert.deepEqual(args.slice(0,2),[scope.environment,scope.workspaceId]);
     const ownership = { environment_id:scope.environment,workspace_id:scope.workspaceId,operator_id:room.operatorId };
@@ -42,6 +56,17 @@ test('closed shoe reconciles with persisted global engine audit, preserving proo
   assert.equal(result.selected.rawProof,JSON.stringify(f.state.shoe.proof));
   assert.ok(!Object.hasOwn(result,'audit'));
   assert.equal(result.shoes[0].proof,undefined);
+});
+test('Admin verifies both v1 and v2 with cut and reserve closure, and rejects a falsified reserve reason',async()=>{
+  for(const policy of [null,SHOE_RESERVE_POLICY]) for(const reserve of [false,true]) {
+    const f=fixture({policy,reserve}), result=await f.call();
+    assert.equal(result.selected.verification.status,'verified');
+    assert.equal(result.selected.rawProof,JSON.stringify(f.state.shoe.proof));
+    if(reserve) {
+      f.state.shoe.proof.reason='cut-card';
+      assert.equal((await f.call()).selected.verification.status,'failed');
+    }
+  }
 });
 test('open shoe never exposes nonce, samples, remaining cards or embedded proof',async()=>{
   const f=fixture(); delete f.state.shoe.closedAt;
@@ -82,21 +107,26 @@ test('shoe data from another room is rejected even after legitimate room authori
   await assert.rejects(f.call(),e=>e.code==='studio_shared_proof_corrupt');
 });
 
-let recordedShoe;
-async function coordinatorShoe() {
+const recordedShoes=new Map();
+async function coordinatorShoe(capacity=false) {
   // Generate the real coordinator's audit shape, including round.started with
   // null round_id and its explicit triggerEvent shared with engine.start.parent.
-  recordedShoe??=(async()=>{
+  if(!recordedShoes.has(capacity))recordedShoes.set(capacity,(async()=>{
     const store=createMemoryTableStore(),player='proof-player';
     store.test.fund(player,100000);store.test.publish('proof-config-old',{});
     let time=100000,command=0;
-    const table=createTableCoordinator({store,clock:{now:()=>time},random:deterministicRandom('j08-proof-references')});
+    const table=createTableCoordinator({store,clock:{now:()=>time},random:capacity?capacityShoeFixture().random():deterministicRandom('j08-proof-references')});
     const send=(op,extra={})=>table.command({actorId:player},{roomId:room.id,commandId:'proof-'+(++command),op,...extra});
     await send('join',{seats:[0,1,2,3,4,5,6],seatGens:{0:0,1:0,2:0,3:0,4:0,5:0,6:0},memberGen:0});
     const shoeId=(await store.read.room(room.id)).game.shoe.id,references=[];
-    for(let round=0;round<40&&!store.test.audit().some(row=>row.type==='shoe.closed');round++) {
+    for(let round=0;round<(capacity?79:40)&&!store.test.audit().some(row=>row.type==='shoe.closed');round++) {
+      if(capacity&&round===77) {
+        const s=await table.snapshot(room.id,player),old=(await store.read.room(room.id)).game.shoe;
+        assert.equal(old.dealt,309);assert.equal(old.cards.length,107);assert.equal(old.cutReached,false);
+        await send('join',{seats:[0,1,2,3,4,5,6],memberGen:s.me.memberGen,seatGens:s.seatGen});
+      }
       const windowId=(await table.snapshot(room.id,player)).windowId;
-      for(let seat=0;seat<7;seat++)await send('bet',{seat,field:'main',chip:5,windowId});
+      for(let seat=0;seat<(capacity&&round<77?1:7);seat++)await send('bet',{seat,field:'main',chip:5,windowId});
       if(round===1) {
         time=(await table.snapshot(room.id,player)).deadline;await table.seen(room.id,player);
         const close=(await table.dueTicks()).find(tick=>tick.roomId===room.id&&tick.kind==='window.close');
@@ -123,11 +153,11 @@ async function coordinatorShoe() {
     // A subsequent configuration is deliberately not represented in this proof.
     store.test.publish('proof-head-not-used',{});
     return {shoe,audit:store.test.audit(),references};
-  })();
-  return structuredClone(await recordedShoe);
+  })());
+  return structuredClone(await recordedShoes.get(capacity));
 }
-async function tracedFixture() {
-  const f=fixture(),evidence=await coordinatorShoe();
+async function tracedFixture(capacity=false) {
+  const f=fixture(),evidence=await coordinatorShoe(capacity);
   Object.assign(f.state,{shoe:evidence.shoe,audit:evidence.audit,total:evidence.audit.length});
   return {...f,references:evidence.references};
 }
@@ -138,6 +168,67 @@ function rechain(state) {
     previous=next.hash;return next;
   });
 }
+
+test('107-card reserve is bound to the actual seven-box funded start, not a self-declared possible threshold',async()=>{
+  const original=await tracedFixture(true),first=await original.call();
+  assert.equal(original.state.shoe.proof.remaining.length,107);
+  assert.equal(first.selected.verification.status,'verified');
+  assert.equal(first.selected.traceability.status,'verified');
+  assert.equal(verifyShoe(original.state.shoe.proof,original.state.shoe.commitment).status,'incomplete');
+  const auditBytes=JSON.stringify(original.state.audit),commitment=original.state.shoe.commitment;
+  for(const mutate of [
+    proof=>{proof.reserve.boxes=6;proof.reserve.minimum=202;},
+    proof=>{proof.reserve.minimum=202;},
+    proof=>{proof.reserve.policy='unknown';},
+    proof=>{proof.reason='cut-card';},
+  ]) {
+    const f=await tracedFixture(true);mutate(f.state.shoe.proof);
+    assert.equal(JSON.stringify(f.state.audit),auditBytes);assert.equal(f.state.shoe.commitment,commitment);
+    const result=await f.call();assert.equal(result.chain.ok,true);
+    assert.equal(result.selected.verification.status,'failed');
+    assert.equal(result.selected.traceability.status,'failed');
+  }
+  // Even changing the closing receipt consistently cannot turn seven funded
+  // boxes into six: engine.start and round.started still authenticate seven.
+  const changed=await tracedFixture(true),p=changed.state.shoe.proof;
+  p.reserve.boxes=6;p.reserve.minimum=202;
+  const row=changed.state.audit.find(row=>row.type==='shoe.closed'),value=JSON.parse(row.payload);
+  value.closure.boxes=6;value.closure.proofDigest=digest(p);row.payload=JSON.stringify(value);rechain(changed.state);
+  assert.equal((await changed.call()).selected.verification.status,'failed');
+});
+
+test('missing closing evidence is incomplete; conflicting command, room, shoe, funding or causal evidence fails',async()=>{
+  const closing=state=>state.audit.find(row=>row.type==='shoe.closed');
+  const next=state=>{const c=JSON.parse(closing(state).payload).closure;return state.audit.find(row=>row.type==='engine.start'&&row.round_id===c.nextRoundId);};
+  const changePayload=(row,work)=>{const value=JSON.parse(row.payload);work(value);row.payload=JSON.stringify(value);};
+  for(const [status,mutate] of [
+    ['incomplete',s=>changePayload(closing(s),v=>delete v.closure)],
+    ['incomplete',s=>{const row=next(s);row.type='historical.start';}],
+    ['failed',s=>{next(s).type='engine.hit';}],
+    ['failed',s=>{next(s).room='foreign-room';}],
+    ['failed',s=>changePayload(next(s),v=>v.shoeId='foreign-shoe')],
+    ['failed',s=>{next(s).parent++;}],
+    ['failed',s=>changePayload(next(s),v=>v.ledgerIds=[])],
+    ['failed',s=>changePayload(next(s),v=>v.bets[6].main=0)],
+    ['failed',s=>changePayload(closing(s),v=>v.closure.policy='unknown')],
+  ]) {
+    const f=fixture({policy:SHOE_RESERVE_POLICY,reserve:true});mutate(f.state);rechain(f.state);
+    const result=await f.call();assert.equal(result.chain.ok,true);
+    assert.equal(result.selected.verification.status,status);
+    assert.deepEqual(result.selected.traceability,status==='incomplete'
+      ? {status:'unavailable',reason:'closing_binding_missing'} : {status:'failed',reason:'proof_unverified'});
+  }
+  const later=fixture({policy:SHOE_RESERVE_POLICY,reserve:true}),row=structuredClone(next(later.state));
+  row.round_id='later-round';row.parent=2;row.seq=later.state.audit.length+1;
+  later.state.audit.push(row);later.state.total++;rechain(later.state);
+  assert.equal((await later.call()).selected.verification.status,'verified','future starts in the new shoe cannot replace or confuse the linked start');
+  // Existing authenticated metadata cannot be bypassed by relabeling a new
+  // cut proof as historical v1 and replacing the unauthenticated receipt hash.
+  const downgraded=fixture({policy:SHOE_RESERVE_POLICY}),p=downgraded.state.shoe.proof;
+  p.version=1;delete p.policy;p.commitment=openProof(p.shoeId,p.rules,p.samples,p.nonce).commitment;
+  downgraded.state.shoe.commitment=p.commitment;
+  assert.equal((await downgraded.call()).selected.verification.status,'failed');
+});
 
 test('closed proof references follow real coordinator rounds and their frozen versions, never the current head',async()=>{
   const f=await tracedFixture(),result=await f.call();
