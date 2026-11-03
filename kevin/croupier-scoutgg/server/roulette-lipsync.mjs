@@ -242,7 +242,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     return r.status === 204 ? null : r.json();
   }
   async function vakta() {
-    if (!on() || !rorlig.ready(AVATAR)) return;
+    // no worker connected (Emil 3 Nov: the studio page still listed one RunPod had stopped minutes before): none is
+    // running for the players, the list is emptied (one that starts is listed again once it connects)
+    if (!on() || !rorlig.ready(AVATAR)) { vakt.arbetare.clear(); return; }
     const st = rorlig.status()[AVATAR] ?? {};
     const ep = await rp(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeWorkers=true`);
     const igang = (ep?.workers ?? []).filter((w) => w.desiredStatus === "RUNNING");

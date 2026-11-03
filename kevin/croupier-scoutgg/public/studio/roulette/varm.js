@@ -14,7 +14,7 @@ async function visa() {
     (v.forsok?.length ? `<table><tr><th>Försök</th><th>Arbetare</th><th>Plats</th><th>GPU</th><th>Provet</th><th>Omdöme</th></tr>${v.forsok.map((f, i) =>
       `<tr><td>${i + 1}</td><td>${esc(f.id)}</td><td>${esc(f.dc)}</td><td>${esc(f.gpu)}</td><td>${prov(f.prov)}</td><td>${betyg(f.betyg)}</td></tr>`).join("")}</table>` : "");
   const arb = k.arbetare ?? [];
-  $("arbetare").innerHTML = (s?.workers?.length ? `<p class="dim">Ansluten: ${esc(s.workers[0].gpu)}, ${s.workers[0].rutor_per_s ?? "?"} rutor/s.</p>` : `<p class="dim">Ingen GPU ansluten.</p>`) +
+  $("arbetare").innerHTML = (s?.workers?.length ? `<p class="dim">Ansluten: ${esc(s.workers[0].gpu)}, ${s.workers[0].rutor_per_s ?? "?"} rutor/s.</p>` : `<p class="dim">Ingen GPU ansluten: ingen arbetare kör för spelarna (listan töms inom 20 s efter att den sista stängts).</p>`) +
     (arb.length ? `<table><tr><th>Arbetare</th><th>Plats</th><th>GPU</th><th>USD/h</th><th>Provet</th><th>Repliker (median första)</th><th>Omdöme</th></tr>${arb.map((a) =>
       `<tr><td>${esc(a.id)}</td><td>${esc(a.dc)}</td><td>${esc(a.gpu)}</td><td>${esc(a.pris)}</td><td>${prov(a.prov)}</td><td>${a.matt ? `${a.matt.repliker} (${ms(a.matt.medianForsta)})` : "–"}</td><td>${betyg(a.betyg)}</td></tr>`).join("")}</table>` : "") +
     `<p class="dim">Gränser: under ${k.grans?.rutorPerS} rutor/s, provets första bit över ${k.grans?.provForstaMs} ms, ping över ${k.grans?.rttMs} ms, repliker (median) över ${k.grans?.forstaMs} ms, utanför ${esc((k.europa ?? []).join(", "))}.</p>`;
