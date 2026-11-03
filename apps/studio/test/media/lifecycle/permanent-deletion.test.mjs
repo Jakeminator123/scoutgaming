@@ -9,7 +9,7 @@ import {partnerPostgresFixture} from '../../fixtures/partner-postgres.mjs';
 import {createResourceLifecycleApi} from '../../../lib/resource-lifecycle-api.mjs';
 import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mjs';
 import {createStudioAdminApi} from '../../../lib/studio-admin-api.mjs';
-import {readOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
+import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
 import {STANDARD_OPERATOR_ROLES} from '../../../lib/operator-admin-api.mjs';
 import {addDealer} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
@@ -141,6 +141,35 @@ test('an empty company in the trash is deleted with its own rows; an active one 
  assert.equal((await f.lifecycle()).operators.some(row=>row.id==='empty'),false);
  // The other companies are untouched.
  assert.ok(await f.count('operator_packages','north')>0);assert.ok(await f.count('operator_audit_events','south')>0);
+});
+
+test('a suspended company without an archive marker is neither in the trash nor permanently deletable',async t=>{
+ const f=await fixture(t),target={kind:'operator',id:'suspended'};
+ await f.direct.createOperator({actor:'fixture',operatorId:target.id,slug:target.id,name:'Avstängt bolag',status:'suspended'});
+ assert.equal((await f.lifecycle()).operators.find(row=>row.id===target.id).archivedAt,null);
+ const before=await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='suspended'`);
+ const {check,result}=await f.remove(target);
+ assert.equal(check.allowed,false);assert.deepEqual(check.blockers,[{code:'operator_not_in_trash',items:[]}]);
+ assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
+ assert.deepEqual(await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='suspended'`),before);
+});
+
+test('removing the archive marker after a check invalidates deletion even when the company stays suspended',async t=>{
+ const f=await fixture(t),target={kind:'operator',id:'empty'};
+ await emptyCompanyInTrash(f);await f.archiveOperator(target.id);
+ const check=(await f.send('resource-delete-check',target)).body;assert.equal(check.allowed,true);
+ const pack=await f.pack(target.id),lifecycle=readOperatorLifecycle(pack.branding);lifecycle.operator=null;
+ await f.direct.publishPackage({actor:'fixture',operatorId:target.id,expectedRevision:pack.revision,
+  lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:withOperatorLifecycle(pack.branding,lifecycle),
+  lifecycle:{resourceType:'operator',resourceId:target.id,archived:false}});
+ const before=await f.count('operator_packages',target.id);
+ const stale=await f.send('resource-delete',{...target,confirmName:check.name,token:check.token});
+ assert.equal(stale.status,409);assert.equal(stale.body.code,'studio_conflict');
+ const fresh=await f.remove(target);assert.equal(fresh.check.allowed,false);
+ assert.deepEqual(fresh.check.blockers,[{code:'operator_not_in_trash',items:[]}]);
+ assert.equal(fresh.result.status,409);assert.equal(fresh.result.body.code,'studio_resource_delete_blocked');
+ assert.equal(await f.count('operators',target.id),1);assert.equal(await f.count('operator_packages',target.id),before);
+ assert.equal((await f.lifecycle()).operators.find(row=>row.id===target.id).status,'suspended');
 });
 
 test('a company with a published package is refused with the published versions and its archived rooms listed',async t=>{

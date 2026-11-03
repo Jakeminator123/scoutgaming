@@ -169,6 +169,7 @@ async function companiesPageHtml({page,id,search='',previews=false,fetchImpl=nul
     :name.startsWith('../ui/')?uiRequire('./'+name.slice('../ui/'.length)):name.startsWith('.')?componentRequire(name):require(name));
   // `dialog` renders Nytt spelbord itself (its hooks run in the fake renderer, as the page's do).
   const render=()=>{hooks.reset();const tree=dialog?module.CreateRoomDialog(dialog):module.CompaniesPage({page,id,active:true,disabled:false,onChanged(){}});hooks.flush();return tree;};
+  capture.render=render;
   render();await settle(1);
   // A stubbed fetch lets reads made after mount (Nytt spelbord) land before the final render.
   if(fetchImpl)for(let round=0;round<3;round++){render();await settle(6);}
@@ -379,6 +380,88 @@ test('Nytt spelbord is one dialog with every choice preselected and one Skapa oc
   assert.ok(hrefs(html).includes('/admin/companies'),'the action leads to explicit standard selection');assert.match(html,/Roulette · enkel nolla/);
   assert.match(html,/<option value="prive" selected="">/,'Privé is the bet profile');assert.match(html,/<option value="en" selected="">Engelska/);
   assert.match(html,/Skapa och publicera/);assert.match(html,/blir öppet/);assert.doesNotMatch(html,/skapas pausat|Nästa: välj scenmall/);
+});
+
+// Keep the real default reader, quick-create chain and HTTP clients; only the network is synthetic.
+async function deferredRoomDialog(){
+  const {addDealer,createEmptyProject,defaultPresentationLane}=await import('../../../../../packages/presentation/contracts/studio-model.mjs');
+  const {presentationCapabilitiesForVersion}=await import('../../../../../packages/presentation/capability-contract.mjs');
+  const standardAppearance={operatorId:'source',roomId:'source-room',packageRevision:1,configVersion:'room-config-00000000-0000-4000-8000-000000000080',presentationLaneId:'one'};
+  const project={...addDealer(createEmptyProject(),'astrid','Astrid'),revision:'p1',lanes:[{...defaultPresentationLane('astrid'),id:'one',label:'Standard'}],standardAppearance};
+  const value=registry({compositions}),pending=[],posts=[],capture={};
+  const dialog={open:true,operators:value.administration.operators,initialOperator:'a',disabled:false,onChanged(){},onClose(){}};
+  const fetchImpl=async(path,init={})=>{
+    const url=new URL(path,'https://studio.invalid');
+    if(url.pathname.endsWith('/room-game-config'))return new Promise(resolve=>pending.push({resolve,signal:init.signal,operatorId:url.searchParams.get('operatorId'),roomId:url.searchParams.get('roomId')}));
+    if(url.pathname.endsWith('/presentation-room')){
+      if(init.method==='POST'){
+        const body=JSON.parse(init.body);posts.push(body);
+        return Response.json({ok:true,duplicate:false,room:{schemaVersion:2,id:'room-00000000-0000-4000-8000-000000000099',name:body.name,operatorId:body.operatorId,presentationLaneId:'one',gameLaneId:'room-lane-new',state:'live'},
+          administrationRevision:'a2',packageRevision:2,playUrl:`/play/blackjack?operator=${body.operatorId}&table=room-00000000-0000-4000-8000-000000000099`,
+          published:{configVersion:'v2',packageRevision:2,gameConfig:body.gameConfig,betMs:20000,actionMs:15000}});
+      }
+      const operator=dialog.operators.find(row=>row.id===url.searchParams.get('operatorId'));
+      return Response.json({ok:true,operator,presentationLaneId:'one',projectRevision:'p1',administrationRevision:'a1',packageRevision:1,
+        ready:true,reason:null,capabilities:presentationCapabilitiesForVersion(15),rooms:[],standardAppearance});
+    }
+    return Response.json(url.pathname==='/studio/api/project'?{project}:url.pathname==='/studio/api/videos'?{videos:[]}:value);
+  };
+  await companiesPageHtml({page:'company',id:'a',dialog,capture,fetchImpl});
+  const button=()=>walk(capture.render().props.footer,node=>node.props?.children==='Skapa och publicera')[0];
+  const select=label=>walk(capture.render(),node=>node.type==='label'&&node.props.children[0]===label)[0]?.props.children[1];
+  const reply=(read,language)=>read.resolve(Response.json({ok:true,operatorId:read.operatorId,roomId:read.roomId,administrationRevision:'a1',packageRevision:1,draft:null,
+    published:{configVersion:'v1',packageRevision:1,gameConfig:{language,limitPreset:'prive'},betMs:20000,actionMs:15000},publication:{ready:true}}));
+  return {dialog,pending,posts,button,select,reply,render:capture.render};
+}
+
+test('quick create waits for its language read before exposing choices or allowing publication',async()=>{
+  const h=await deferredRoomDialog();assert.equal(h.pending.length,1);
+  assert.equal(h.button().props.disabled,true);assert.equal(h.select('Bordsspråk'),undefined);
+  // Invoke the handler as well: the start guard must reject pending defaults independently of the button.
+  h.button().props.onClick();await settle();assert.equal(h.posts.length,0);
+  h.reply(h.pending[0],'sv');await settle(6);
+  assert.equal(h.button().props.disabled,false);assert.equal(h.select('Bordsspråk').props.value,'sv');
+  const create=h.button().props.onClick;create();create();await settle(12);
+  assert.equal(h.posts.length,1);assert.deepEqual(h.posts[0].gameConfig,{language:'sv',limitPreset:'prive'});
+  assert.equal(h.select('Bordsspråk').props.value,'sv');assert.equal(h.select('Bordsspråk').props.disabled,true);
+  assert.match(renderToStaticMarkupOf(h),/är öppet och publicerat/);
+});
+
+test('quick create keeps the intentional English fallback after a failed language read',async()=>{
+  const h=await deferredRoomDialog();assert.equal(h.button().props.disabled,true);
+  h.pending[0].resolve(new Response('{}',{status:503}));await settle(6);
+  assert.equal(h.select('Bordsspråk').props.value,'en');assert.equal(h.button().props.disabled,false);
+  h.button().props.onClick();await settle(12);
+  assert.equal(h.posts.length,1);assert.equal(h.posts[0].gameConfig.language,'en');
+});
+
+test('late language reads from another company or a closed dialog cannot overwrite explicit choices or publication',async()=>{
+  const h=await deferredRoomDialog(),first=h.pending[0];
+  h.dialog.open=false;h.render();assert.equal(first.signal.aborted,true);
+  h.dialog.open=true;h.render();await settle(6);h.render();await settle(6);h.render();
+  const second=h.pending.at(-1);assert.notEqual(second,first);
+  h.reply(second,'sv');await settle(6);
+  h.select('Bolag').props.onChange({target:{value:'b'}});h.render();await settle(6);h.render();
+  const third=h.pending.at(-1);assert.equal(third.operatorId,'b');
+  h.reply(third,'en');await settle(6);
+  h.select('Bordsspråk').props.onChange({target:{value:'sv'}});h.render();
+  h.button().props.onClick();h.reply(first,'en');await settle(12);
+  assert.equal(h.posts.length,1);assert.equal(h.posts[0].operatorId,'b');assert.equal(h.posts[0].gameConfig.language,'sv');
+  assert.equal(h.select('Bordsspråk').props.value,'sv');
+});
+
+test('permanent-delete lists archived companies and keeps suspended companies outside the trash',async()=>{
+  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+  const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild'),hooks=fakeHooks(React);
+  const data={operators:[{id:'active',name:'Aktivt',status:'active',archivedAt:null},{id:'suspended',name:'Avstängt',status:'suspended',archivedAt:null},
+    {id:'archived',name:'Arkiverat',status:'suspended',archivedAt:'2026-11-03T00:00:00.000Z'}],rooms:[]};
+  const module={exports:{}},ui=new Proxy({},{get:()=>()=>null});
+  const source=readFileSync(new URL('../components/studio/permanent-delete.tsx',import.meta.url),'utf8');
+  runInNewContext(transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,AbortController,
+    fetch:async()=>Response.json(data),require:name=>name==='react'?hooks.react:name.startsWith('../ui/')?ui:name.endsWith('standard-appearance.mjs')?{}:require(name)});
+  const render=()=>{hooks.reset();const tree=module.exports.TrashPermanentDelete({onChanged(){}});hooks.flush();return tree;};
+  render();await settle(6);
+  assert.deepEqual(walk(render(),node=>node.props?.text==='Bolag').map(node=>node.props.title),['Arkiverat']);
 });
 
 // Papperskorg (the kit's pilot, docs/plans/DESIGNSYSTEM.md): the tab names the state, so rows carry no trash
