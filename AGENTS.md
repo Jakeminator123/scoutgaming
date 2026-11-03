@@ -35,6 +35,7 @@ Raderingsskyddet för aktiva referenser är inte ett krav att spara allt. Radera
 ## Molnverktyg
 
 - Render MCP: deploy, loggar, metrik och skrivning av miljövariabler, men ingen läsning av env-värden. En env-skrivning sammanfogar nycklar och startar en deploy automatiskt. `RENDER_API_KEY` i gitignorerad `.env.local` ger läsning via Renders REST-API.
+- Render-deploy låst till commit: `node tools/render-deploy.mjs --service <namn|srv-id> --commit <40 hex> [--production] [--wait] [--dry-run]` (register `tools/render-services.json`); förstahandsval före MCP `trigger_deploy`, se [START-HERE](START-HERE.md#publiceringsordning).
 - Neon MCP: läsning är fri; destruktiva verktyg bara efter Jakobs ja.
 - Vercel: CLI-token på Jakobs dator. Produktion deployar `main`, preview deployar branchen `preview` ([START-HERE](START-HERE.md#preview)); ingen deploy via API eller CLI behövs.
 - Inloggningar och nycklar finns lokalt i `.env.local`, aldrig i Git eller chatt.
