@@ -43,6 +43,7 @@ export async function copyOpenClawRuntime(root) {
     'packages/director/speech-routing.mjs',
     'packages/director/studio-admin-contract.mjs',
     'packages/presentation/contracts/dealer-chat-persona.mjs',
+    'packages/presentation/contracts/chat-clip-conditions.mjs',
     'packages/director/node/settings-reader.mjs',
 
     'packages/studio-access/server/account-credentials.mjs', 'packages/studio-access/display-name.mjs',

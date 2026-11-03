@@ -1,4 +1,5 @@
 import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
+import { CHAT_CLIP_PATHS, isChatClipPath, validChatClipPredicate } from './chat-clip-conditions.mjs';
 import { normalizeDealerSpeechProfile } from './dealer-speech-profile.mjs';
 import { validateStandardAppearance } from './standard-appearance.mjs';
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
@@ -76,6 +77,8 @@ export const allowedPathDescriptors = Object.freeze([
   path('context.session.recentWins', 'Redan avgjorda vinster', 'deterministic', 'number', { min: 0, max: 100 }),
   path('context.session.recentLosses', 'Redan avgjorda förluster', 'deterministic', 'number', { min: 0, max: 100 }),
   path('context.chat.signal', 'Simulerad chattsignal', 'social', 'enum', { values: ['none', 'praise', 'inappropriate'] }),
+  path(CHAT_CLIP_PATHS.player, 'Spelarens aktuella meddelande innehåller frasen', 'social', 'array', { operators: ['includes'] }),
+  path(CHAT_CLIP_PATHS.playedDealer, 'Dealerns kvitterade uppspelning innehöll frasen', 'social', 'array', { operators: ['includes'] }),
   path('context.playerHistory.returning', 'Simulerad återkomst', 'social', 'boolean'),
   path('context.playerHistory.preferredLanguage', 'Godkänd språkpreferens (simulerad)', 'social', 'enum', { values: [null, 'en', 'sv', 'de', 'fr', 'es'] }),
   path('context.temperament.mood', 'Croupierns simulerade framtoning', 'temperament', 'enum', { values: ['calm', 'warm', 'playful', 'reserved'] })
@@ -466,6 +469,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     if (!keys(trigger, ['id', 'label', 'category', 'path', 'op', 'value'], at)) return;
     id(trigger.id, `${at}.id`); duplicate(triggerIds, trigger.id, `${at}.id`); label(trigger.label, `${at}.label`);
     const descriptor = descriptorByPath.get(trigger.path);
+    if (isChatClipPath(trigger.path) && !validChatClipPredicate(trigger)) error(at, 'chattvillkor kräver includes och en fras med högst 100 tecken');
     if (!descriptor) { error(`${at}.path`, 'fältet är inte tillåtet: bara publicerade events, historik, chattsignal och framtoning'); return; }
     if (trigger.category !== descriptor.category) error(`${at}.category`, `fältet tillhör kategorin ${descriptor.category}`);
     if (!descriptor.operators.includes(trigger.op)) { error(`${at}.op`, 'operatorn stöds inte för fältet'); return; }
