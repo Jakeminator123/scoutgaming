@@ -315,11 +315,11 @@ function contains(polygon,[x,y]) {
 }
 // Runs the actual roulette client against an inert document and returns what it sends and links.
 let clientImport=0;
-async function rouletteClient(search) {
+async function rouletteClient(search,{respond,exercise}={}) {
   class Element {
-    constructor(){this.style={setProperty(){}};this.dataset={};this.children=[];this.hidden=true;this.open=false;this.classList={toggle(){},add(){},remove(){},contains:()=>false};}
+    constructor(){this.style={setProperty(){}};this.dataset={};this.children=[];this.listeners={};this.hidden=true;this.open=false;this.classList={toggle(){},add(){},remove(){},contains:()=>false};}
     append(...nodes){this.children.push(...nodes);} replaceChildren(...nodes){this.children=nodes;}
-    addEventListener(){} setAttribute(){} focus(){} close(){this.open=false;} showModal(){this.open=true;}
+    addEventListener(name,listener){this.listeners[name]=listener;} setAttribute(){} focus(){} close(){this.open=false;} showModal(){this.open=true;}
   }
   const elements=new Map(),requests=[];let requested;const sent=new Promise(resolve=>{requested=resolve;});
   const original=new Map(['document','location','fetch','sessionStorage'].map(key=>[key,globalThis[key]]));
@@ -332,12 +332,82 @@ async function rouletteClient(search) {
       getElementById:id=>elements.get(id)??elements.set(id,new Element()).get(id)};
     globalThis.location={href:'https://game.example.invalid/play/roulette'+search,search};
     globalThis.sessionStorage={getItem:()=>null,setItem(){},removeItem(){}};
-    globalThis.fetch=async(url,init)=>{requests.push([url,JSON.parse(init.body)]);requested();return Response.json({error:'roulette_room_not_found'},{status:404});};
+    globalThis.fetch=async(url,init)=>{requests.push([url,JSON.parse(init.body)]);requested();return respond?respond(requests.at(-1)[1],requests.length):Response.json({error:'roulette_room_not_found'},{status:404});};
     await import(new URL('../../services/game/public/roulette/app.mjs?fixture='+ ++clientImport,import.meta.url));
     await sent;await new Promise(resolve=>setImmediate(resolve));
+    await exercise?.({elements,requests,tick:()=>new Promise(resolve=>setImmediate(resolve))});
     return {requests,login:elements.get('login').href};
   } finally {imports.deregister();for(const [key,value] of original){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
 }
+
+test('actual roulette controls use spendable funds and tolerate servers without the optional field',async()=>{
+ const last={id:'old',currency:'USD',bets:[{id:'red',amount:5}],wagered:5,returned:0,net:-5,
+  event:{occurredAt:new Date().toISOString(),outcome:{number:2,color:'black'}}};
+ for(const availableBalance of [0,5,undefined]){
+  const snapshot={schemaVersion:1,version:1,player:{id:'synthetic'},currency:'USD',balance:100,
+   ...(availableBalance===undefined?{}:{availableBalance}),room:{id:'synthetic',name:'Synthetic roulette'},rounds:[last]};
+  await rouletteClient('',{respond:async()=>Response.json(snapshot),exercise:async({elements,requests})=>{
+   const red=elements.get('board').children.find(node=>node.dataset.bet==='red');
+   const click=element=>element.listeners.click({detail:0});
+   assert.equal(elements.get('rebet').disabled,availableBalance===0);
+   click(red);
+   assert.equal(elements.get('spin').disabled,availableBalance===0);
+   assert.equal(elements.get('bet-count').textContent,availableBalance===0?'0':'1');
+   if(availableBalance===0){
+    assert.match(elements.get('status').textContent,/tillgängliga demosaldo/);
+    click(elements.get('rebet'));assert.equal(elements.get('bet-count').textContent,'0');
+    click(elements.get('spin'));assert.equal(requests.length,1);
+   } else {
+    click(elements.get('rebet'));assert.equal(elements.get('bet-count').textContent,'1');
+    if(availableBalance===5){click(red);assert.match(elements.get('status').textContent,/reserverat/);}
+   }
+   const shown=availableBalance??100;
+   assert.equal(elements.get('balance').textContent,new Intl.NumberFormat('sv-SE',{style:'currency',currency:'USD'}).format(shown));
+  }});
+ }
+});
+
+test('roulette refreshes spendable funds after refusal and keeps rebet locked while a receipt is pending',async()=>{
+ const last={id:'old',currency:'USD',bets:[{id:'red',amount:5}],wagered:5,returned:0,net:-5,
+  event:{occurredAt:new Date().toISOString(),outcome:{number:2,color:'black'}}};
+ const snapshot={schemaVersion:1,version:1,player:{id:'synthetic'},currency:'USD',balance:100,availableBalance:5,
+  room:{id:'synthetic',name:'Synthetic roulette'},rounds:[last]};
+ let finish;
+ await rouletteClient('',{respond:async(request,index)=>{
+  if(request.op==='state')return Response.json({...snapshot,availableBalance:index===1?5:0});
+  await new Promise(resolve=>{finish=resolve;});return Response.json({error:'insufficient_balance'},{status:400});
+ },exercise:async({elements,requests,tick})=>{
+  const click=element=>element.listeners.click({detail:0});
+  click(elements.get('board').children.find(node=>node.dataset.bet==='red'));
+  click(elements.get('spin'));assert.equal(requests.length,2);assert.equal(elements.get('rebet').disabled,true);
+  click(elements.get('rebet'));click(elements.get('spin'));assert.equal(requests.length,2);
+  finish();await tick();await tick();
+  assert.equal(requests.length,3);assert.equal(requests[2][1].op,'state');
+  assert.equal(elements.get('spin').disabled,true);assert.equal(elements.get('rebet').disabled,true);
+  assert.match(elements.get('status').textContent,/tillgängliga demosaldo/);
+  // Even a synthetic invocation of the disabled spin handler cannot submit an oversized draft.
+  click(elements.get('spin'));assert.equal(requests.length,3);
+ }});
+});
+
+test('new and replayed roulette receipts render current spendable funds rather than historical round balances',async()=>{
+ for(const replayed of [false,true]){
+  const round={id:'receipt',currency:'USD',bets:[{id:'red',amount:5}],wagered:5,returned:0,net:-5,balanceAfter:95,
+   event:{occurredAt:new Date().toISOString(),outcome:{number:2,color:'black'}}};
+  const snapshot={schemaVersion:1,version:0,player:{id:'synthetic'},currency:'USD',balance:100,availableBalance:5,
+   room:{id:'synthetic',name:'Synthetic roulette'},rounds:[]};
+  await rouletteClient('',{respond:async request=>Response.json(request.op==='state'?snapshot:{...snapshot,version:1,
+   balance:80,availableBalance:0,rounds:[round],round,requestId:request.requestId,replayed}),exercise:async({elements,requests,tick})=>{
+   const click=element=>element.listeners.click({detail:0});
+   click(elements.get('board').children.find(node=>node.dataset.bet==='red'));click(elements.get('spin'));
+   await tick();await tick();assert.equal(requests.length,2);
+   assert.equal(elements.get('balance').textContent,new Intl.NumberFormat('sv-SE',{style:'currency',currency:'USD'}).format(0));
+   assert.equal(elements.get('rebet').disabled,true);assert.equal(elements.get('spin').disabled,true);
+   assert.equal(elements.get('bet-count').textContent,'0');
+   assert.match(elements.get('status').textContent,replayed?/sparade rundan/:/Ingen vinst/);
+  }});
+ }
+});
 test('extra address keys never become roulette room context, so the client reaches the same table',async()=>{
   const {createRouletteRoomAccess,validateRoomContext}=await import('../../services/game/games/roulette/access.mjs');
   const {cloudPresentationFixture}=await import('../../apps/studio/test/fixtures/cloud-presentation.mjs');
