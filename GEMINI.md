@@ -1,7 +1,5 @@
 # Scoutgaming: instruktioner för Gemini CLI och Antigravity
 
-Läs `START-HERE.md` (produktväg, hur man testar och levererar), `docs/NEXT-AGENT.md` (läget) och `AGENTS.md` (regler) i repots rot innan du ändrar något. Jakobs aktuella instruktioner går före.
+Läs [START-HERE.md](START-HERE.md) och [AGENTS.md](AGENTS.md) före arbete; aktuellt gemensamt läge finns i [NEXT-AGENT](docs/NEXT-AGENT.md). Jakobs aktuella instruktioner går före.
 
-- Egen branch `jakob/gemini-*` från färsk `origin/main`, PR mot `main`; aldrig `--no-verify`. Verifierade Jakobs agenter får merga inom sin tilldelning enligt `AGENTS.md`, endast via `tools/merge-pr.mjs` med ägar-, SHA- och CI-kontroller. En tilldelning kan begränsa uppdraget till implementation och PR.
-- Rör aldrig `kevin*`, `codex/kevin-*`, `john*`, `codex/john-*`, `emil*`, `codex/emil-*`.
-- Ord: se `docs/TERMINOLOGI.md` (referens). Sök hoppar över `.gitignore`, `.ignore` och `.cursorignore`; inventera med `git ls-files` (AGENTS.md).
+Samma regler gäller i alla IDE:er. Arbeta i en egen worktree under `.worktrees/<uppdrag>` på `jakob/gemini-*` och ta bort den när uppdraget är mergat eller stängt ([lokala mappar](START-HERE.md#lokala-mappar)). Återuppta uppdrag i en ny tom session enligt [Byta IDE eller återuppta arbete](START-HERE.md#byta-ide-eller-återuppta-arbete). Gemensamma leverans-, ägar-, underagents- och sekretessregler finns endast i AGENTS.md; skapa inga verktygsspecifika kopior av dem.

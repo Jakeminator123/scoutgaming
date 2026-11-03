@@ -3,8 +3,6 @@ trigger: always_on
 description: "Scoutgaming: en ingång och ett regelverk"
 ---
 
-Läs `START-HERE.md` (produktväg, hur man testar och levererar), `docs/NEXT-AGENT.md` (läget) och `AGENTS.md` (regler) i repots rot innan du ändrar något. Jakobs aktuella instruktioner går före.
+Läs `START-HERE.md` och `AGENTS.md` i repots rot före arbete; aktuellt gemensamt läge finns i `docs/NEXT-AGENT.md`. Jakobs aktuella instruktioner går före.
 
-- Egen branch `jakob/windsurf-*` från färsk `origin/main`, PR mot `main`; aldrig `--no-verify`. Verifierade Jakobs agenter får merga inom sin tilldelning enligt `AGENTS.md`, endast via `tools/merge-pr.mjs` med ägar-, SHA- och CI-kontroller. En tilldelning kan begränsa uppdraget till implementation och PR.
-- Rör aldrig `kevin*`, `codex/kevin-*`, `john*`, `codex/john-*`, `emil*`, `codex/emil-*`.
-- Ord: se `docs/TERMINOLOGI.md` (referens). Sök hoppar över `.gitignore`, `.ignore` och `.cursorignore`; inventera med `git ls-files` (AGENTS.md).
+Samma regler gäller i alla IDE:er. Arbeta i en egen worktree under `.worktrees/<uppdrag>` på `jakob/windsurf-*` och ta bort den när uppdraget är mergat eller stängt (avsnittet "Lokala mappar" i START-HERE). Återuppta uppdrag i en ny tom session enligt avsnittet "Byta IDE eller återuppta arbete" i START-HERE. Gemensamma leverans-, ägar-, underagents- och sekretessregler finns endast i AGENTS.md; skapa inga verktygsspecifika kopior av dem.
