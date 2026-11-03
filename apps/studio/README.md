@@ -68,8 +68,9 @@ npm --prefix apps/studio run dev:client   # bygger om klienten när källan änd
 ```
 
 `npm --prefix apps/studio run prepare:preview` kopierar renderarmodulerna
-`compositor.js` och `geometry.js` till `/preview/`. `.next/`, `node_modules/`, `preview-build/` och
-`design-preview-build/` är genererade och Git-ignorerade.
+`compositor.js` och `geometry.js` till `/preview/`. `.next/`, `node_modules/`, `preview-build/`,
+`design-preview-build/` och `public/assistant/` (Scoutguidens bundle från `prepare-public-assistant.mjs`)
+är genererade och Git-ignorerade; i `public/` är bara `assistant-widget.js` källa.
 
 ## Var saker ägs
 

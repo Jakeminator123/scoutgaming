@@ -54,7 +54,7 @@ En vald dealer, en miljö, ett spelbord och ett publicerat paket är olika ident
 | `/control`, `/lab` | Redirect till Admin |
 | `services/openclaw/lab`, `croupier-lab-*` | Talkedjans Director och Gateway |
 | `bo_*`, `bo_jwt`, `operator`, `room`, `lane` | Tekniska namn; UI beskriver sakens betydelse |
-| `k06-k07-staging`, `croupier_staging` | Preview; vissa lagrings- och värdnamn är kvar |
+| `croupier-k06-k07-staging` (Render-/Vercel-adress), `croupier_staging` (Neon-databas och roll), `staging_k06_k07` (Studio-miljö-ID i databasrader), `STAGING_ADMIN_LOGIN_*` | Preview. K06/K07 var arbetspaketen som skapade miljön; namnen är driftidentiteter och byts bara i molnet med Jakobs ja (miljö-ID:t kräver dessutom datamigrering) |
 | K0x, J0x, O0x | Äldre aktivitets-ID:n; använd begriplig saktext i UI |
 
 Visa tekniska detaljer när de hjälper användarens beslut. Använd samma ord för samma sak och skilj en bild av ett bord från ett spelbord.
