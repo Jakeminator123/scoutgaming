@@ -26,17 +26,16 @@ test('new Blob hierarchy and older private uploads validate without weakening ha
 
 test('verified public Blob aliases honor exact hashes and ranges without an export writer',async t=>{
   const {options,objects}=await fixture(t),root=options.cacheDir,path='game/runtime/fixture/take.mp4';
-  await writeMediaLayoutFixture(root,{files:[{path,legacyPath:'web/public/take.mp4',access:'public',publicUrl:'/take.mp4',body:bytes.toString()}]});
+  const layout=await writeMediaLayoutFixture(root,{files:[{path,legacyPath:'web/public/take.mp4',access:'public',publicUrl:'/take.mp4',body:bytes.toString()}]});
   const storage={provider:'vercel-blob',pathname:mediaBlobPath('game/runtime/fixture',randomUUID(),sha256,'mp4'),sha256,size:bytes.length,contentType};
   objects.set(storage.pathname,bytes);
-  const indexPath=join(root,'verified-index.json');
-  await writeFile(indexPath,JSON.stringify({schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files:[{logicalPath:path,access:'public',sha256,size:bytes.length,storage}]}));
+  const runtimeCatalog={layout,blobIndex:{schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files:[{logicalPath:path,access:'public',sha256,size:bytes.length,storage}]}};
   for(const alias of ['/take.mp4','/media/'+path]){
-    const response=await getPublicMediaBlobResponse(alias,new Request('http://localhost'+alias,{headers:{range:'bytes=0-7'}}),{...options,repositoryRoot:root,indexPath,cacheDir:join(root,'read-cache')});
+    const response=await getPublicMediaBlobResponse(alias,new Request('http://localhost'+alias,{headers:{range:'bytes=0-7'}}),{...options,repositoryRoot:root,runtimeCatalog,cacheDir:join(root,'read-cache')});
     assert.equal(response.status,206);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes.subarray(0,8));
     assert.equal(response.headers.get('etag'),`"sha256-${sha256}"`);
   }
-  assert.equal(await getPublicMediaBlobResponse('/media/game/source/secret.mp4',request(),{...options,repositoryRoot:root,indexPath}),null);
+  assert.equal(await getPublicMediaBlobResponse('/media/game/source/secret.mp4',request(),{...options,repositoryRoot:root,runtimeCatalog}),null);
   assert.equal(await getPublicMediaBlobResponse('/take.mp4',request(),{repositoryRoot:root,env:{}}),null);
 });
 

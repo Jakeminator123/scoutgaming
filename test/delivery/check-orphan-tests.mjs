@@ -27,13 +27,13 @@ function git(root, args, env = isolatedGitEnvironment(), input) {
 test('discovers uncovered domains without mistaking a direct glob or printed command for recursive coverage', t => {
   const audit = fixture(t, {
     '.githooks/pre-commit-full': 'run_node_tests studio components apps/studio/components/*.test.mjs\n',
-    '.github/workflows/check.yml': 'steps:\n  - run: echo node --test tools/media/test-filter.mjs\n  - run: node --check services/openclaw/lab/deploy/config.test.mjs\n',
+    '.github/workflows/check.yml': 'steps:\n  - run: echo node --test packages/ui/filter.test.mjs\n  - run: node --check services/openclaw/lab/deploy/config.test.mjs\n',
     'tools/precommit-checks.mjs': "const unrelated = 'ops/cloud/test/entry.test.mjs';\n",
     'apps/studio/components/view.test.mjs': '',
     'apps/studio/components/nested/access.test.mjs': '',
     'apps/studio/lib/scheduler.test.mjs': '',
     'apps/studio/client/admin/view.test.mjs': '',
-    'tools/media/test-filter.mjs': '',
+    'packages/ui/filter.test.mjs': '',
     'apps/frontend/test/login.mjs': '',
     'services/worker/gateway/test/relay.test.mjs': '',
     'services/openclaw/lab/deploy/config.test.mjs': '',
@@ -51,8 +51,8 @@ test('discovers uncovered domains without mistaking a direct glob or printed com
   assert.equal(result.covered[0].kind, 'full-regression');
   assert.deepEqual(result.orphans, [
     'apps/frontend/test/login.mjs', 'apps/studio/client/admin/view.test.mjs', 'apps/studio/components/nested/access.test.mjs', 'apps/studio/lib/scheduler.test.mjs',
-    'ops/cloud/test/entry.test.mjs', 'packages/ui/view.test.mjs', 'services/openclaw/lab/deploy/config.test.mjs',
-    'services/worker/gateway/test/relay.test.mjs', 'tools/media/test-filter.mjs',
+    'ops/cloud/test/entry.test.mjs', 'packages/ui/filter.test.mjs', 'packages/ui/view.test.mjs', 'services/openclaw/lab/deploy/config.test.mjs',
+    'services/worker/gateway/test/relay.test.mjs',
   ]);
 });
 

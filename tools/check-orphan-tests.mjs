@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const testExtensions = new Set(['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts']);
-const discoveryRoots = ['test', 'apps/studio/test', 'apps/studio/components', 'apps/studio/lib', 'apps/studio/client', 'packages', 'tools/media', 'ops', 'apps', 'services'];
-const coverageRoots = /^(?:test|lab|ops|apps|services|packages|tools\/media)\//;
+const discoveryRoots = ['test', 'apps/studio/test', 'apps/studio/components', 'apps/studio/lib', 'apps/studio/client', 'packages', 'ops', 'apps', 'services'];
+const coverageRoots = /^(?:test|lab|ops|apps|services|packages)\//;
 const skippedDirectories = new Set(['node_modules', '.git', '.next', '.nuxt', '.cache', '.turbo', 'coverage',
   'playwright-report', 'test-results', '__pycache__', '.venv', '.lipsync-venv', 'vendor', 'arkiv',
   'data', 'media', 'staging', 'fixtures', '__fixtures__']);
@@ -19,7 +19,6 @@ function isTestFile(rel) {
   const dot = name.lastIndexOf('.');
   const extensionOk = dot > 0 && testExtensions.has(name.slice(dot));
   if (extensionOk && /\.(?:test|spec)\.[^.]+$/.test(name)) return true;
-  if (rel.startsWith('tools/media/') && extensionOk && name.startsWith('test-')) return true;
   if (!parts.slice(0, -1).some(part => part === 'test' || part === 'tests')) return false;
   return extensionOk;
 }
