@@ -6,7 +6,7 @@ import {adminNavigationGroups,adminDealerSteps,adminDealerTabs,adminCompanyTabs,
 
 // Hjälp (/admin/guide): the menu, who may change what, the words, the dealer flow and where the data comes from.
 const GUIDE='https://github.com/Jakeminator123/scoutgaming/blob/main/apps/studio/docs/README.md';
-const GLOSSARY='https://github.com/Jakeminator123/scoutgaming/blob/main/apps/studio/docs/TERMINOLOGI.md';
+const GLOSSARY='https://github.com/Jakeminator123/scoutgaming/blob/main/docs/TERMINOLOGI.md';
 // Per page/tab: the read that fills it, and where that read ends up. Update this map with the current page consumers; completed inventories live in Git.
 const sources:[string,string,string][]=[
   ['Översikt','GET /admin/_data/catalog + /studio/api/videos','doc.project, doc.administration, operators, operator_packages, media_records'],

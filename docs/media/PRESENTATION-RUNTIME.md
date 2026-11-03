@@ -1,6 +1,6 @@
 # Scoutgaming: lagring och uppspelning av presentationen
 
-Det här är det tekniska kontraktet för hur dealerns media lagras, fryses vid publicering och spelas upp i spelet. Det beskriver vad koden på `main` gör i dag. Produktord står i [TERMINOLOGI](../../apps/studio/docs/TERMINOLOGI.md), användarsteg i [Studio-guiden](../../apps/studio/docs/README.md) och aktuellt restarbete i [NEXT-AGENT](../NEXT-AGENT.md). PR:er och nödvändiga driftkvitton bär daterade leveransbevis.
+Det här är det tekniska kontraktet för hur dealerns media lagras, fryses vid publicering och spelas upp i spelet. Det beskriver vad koden på `main` gör i dag. Produktord står i [TERMINOLOGI](../TERMINOLOGI.md), användarsteg i [Studio-guiden](../../apps/studio/docs/README.md) och aktuellt restarbete i [NEXT-AGENT](../NEXT-AGENT.md). PR:er och nödvändiga driftkvitton bär daterade leveransbevis.
 
 Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/contracts/` (rena format och validering), `packages/presentation/server/` (publicering, frysning, urval), `packages/presentation/runtime/` (spelarens scen) och `services/game/` (spelmotorn och spelarens sida).
 
