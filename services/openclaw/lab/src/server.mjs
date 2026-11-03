@@ -75,7 +75,9 @@ async function relay(path, method, body, settings, fetchImpl) {
 export async function createLabServer({ settings: settingsProvider = readSettings, fetchImpl = fetch, root = LAB_ROOT, batchBudgetMs = 25000,
   onSpeechRouting = entry => console.info(JSON.stringify({ event: 'product_speech_route', ...entry })),
   studioAdmin = createStudioOpenClawAdmin(),
+  decisionCacheCapacity = 1000,
 } = {}) {
+  if (!Number.isSafeInteger(decisionCacheCapacity) || decisionCacheCapacity < 1 || decisionCacheCapacity > 1000) throw new TypeError('decisionCacheCapacity must be between 1 and 1000');
   const initial = { ...settingsProvider() };
   if (!isLoopback(initial.host) && !initial.apiToken) throw new Error('LAB_API_TOKEN is required when HOST is not loopback.');
   // This is a native-auth transport, never a relay authenticated with our keys.
@@ -101,6 +103,12 @@ export async function createLabServer({ settings: settingsProvider = readSetting
       if (previous.digest !== digest) throw new GatewayError('request_id_reused_with_different_input', 409);
       return previous.promise;
     }
+    if (decisions.size >= decisionCacheCapacity) {
+      const settled = [...decisions].find(([, entry]) => entry.settled);
+      if (!settled) throw new GatewayError('decision_capacity', 429);
+      decisions.delete(settled[0]);
+    }
+    const entry = { digest, promise: null, settled: false };
     const promise = (async () => {
       const prepared = prepareDecision(catalog, input);
       let result = { advice: null, provider: { status: 'off' } };
@@ -125,9 +133,11 @@ export async function createLabServer({ settings: settingsProvider = readSetting
       response.trace.splice(adviceIndex < 0 ? response.trace.length : adviceIndex, 0, { stage: 'openclaw', status: result.provider.status, detail: `OpenClaw: ${result.provider.status}` });
       return { ...response, provider: result.provider };
     })();
-    decisions.set(key, { digest, promise });
-    if (decisions.size > 1000) decisions.delete(decisions.keys().next().value);
-    try { return await promise; } catch (error) { decisions.delete(key); throw error; }
+    entry.promise = promise;
+    decisions.set(key, entry);
+    try { return await promise; }
+    catch (error) { if (decisions.get(key) === entry) decisions.delete(key); throw error; }
+    finally { entry.settled = true; }
   };
   const server = createServer(async (req, res) => {
     if (dashboard?.handles(req)) return dashboard.handleRequest(req, res);

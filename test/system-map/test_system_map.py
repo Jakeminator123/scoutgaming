@@ -527,6 +527,107 @@ await import(`./${choice}.mjs`);
         for marker in ["PRIVATE_RESOURCE_BYTES", "PRIVATE_RULE_BYTES", "SENSITIVE.mjs", "@private/package"]:
             self.assertNotIn(marker, json.dumps(data))
 
+    def test_type_references_resolve_tracked_declarations_and_preserve_import_mode(self):
+        self.add({"apps/ui/tsconfig.json": json.dumps({"compilerOptions": {"paths": {"@/*": ["./*"]}}}),
+                  "apps/ui/main.ts": "import type { Value } from './contract.mjs';\nexport type { Value } from './contract.mjs';\nimport type { Value as Alias } from '@/contract.mjs';\nimport './runtime.mjs';",
+                  "apps/ui/contract.d.mts": "export interface Value { value: string }",
+                  "apps/ui/runtime.mjs": "export const value = 1;"})
+        data = self.build()
+        refs = [e for e in data["edges"] if e["source"] == "apps/ui/main.ts"]
+        self.assertEqual([(e["target"], e["mode"]) for e in refs],
+                         [("apps/ui/contract.d.mts", "type")] * 3 + [("apps/ui/runtime.mjs", "import")])
+        self.assertEqual(data["unknown"], [])
+
+    def test_type_references_never_supply_declarations_to_executable_imports(self):
+        self.add({"apps/ui/main.mjs": "import { Value } from './contract.mjs';\nimport './contract.mjs';\nexport { Value } from './contract.mjs';\nrequire('./contract.mjs');\nimport('./contract.mjs');\nimport type from './contract.mjs';\nimport type, { Value } from './contract.mjs';",
+                  "apps/ui/contract.d.mts": "export interface Value { value: string }"})
+        data = self.build()
+        self.assertEqual(data["edges"], [])
+        self.assertEqual([u["mode"] for u in data["unknown"]], ["import", "import", "export", "require", "dynamic", "import", "import"])
+        self.assertTrue(all(u["reason"] == "olöst lokal referens" for u in data["unknown"]))
+
+    def test_type_references_reject_explicit_executable_declaration_targets(self):
+        self.add({"apps/ui/main.ts": "import './contract.d.mts';\nexport { Value } from './contract.d.mts';\nrequire('./contract.d.mts');\nimport('./contract.d.mts');\nimport type { Value } from './contract.d.mts';",
+                  "apps/ui/contract.d.mts": "export interface Value { value: string }"})
+        data = self.build()
+        self.assertEqual([(e["line"], e["mode"]) for e in data["edges"]], [(5, "type")])
+        self.assertEqual([u["line"] for u in data["unknown"]], [1, 2, 3, 4])
+
+    def test_type_references_keep_private_and_untracked_declarations_hidden(self):
+        self.add({".gitignore": "/apps/ui/private/\n",
+                  "apps/ui/main.ts": "import type { Value } from './private/contract.mjs';\nimport type { Value as Other } from './untracked.mjs';\nimport type { Value as Secret } from './.env.mjs';"})
+        hidden = ["apps/ui/private/contract.d.mts", "apps/ui/untracked.d.mts", "apps/ui/.env.d.mts"]
+        for path in hidden:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("PRIVATE_DECLARATION_CONTENT", encoding="utf-8")
+        self.command("add", "-f", "--", hidden[0], hidden[2])
+        read_text = Path.read_text
+        def checked_read(path, *args, **kwargs):
+            self.assertNotIn(path, {self.root / name for name in hidden}, "declaration content must stay private")
+            return read_text(path, *args, **kwargs)
+        with patch.object(Path, "read_text", checked_read):
+            data = self.build()
+        self.assertEqual(data["edges"], [])
+        self.assertEqual(len(data["unknown"]), 3)
+        for marker in [*hidden, "PRIVATE_DECLARATION_CONTENT"]:
+            self.assertNotIn(marker, json.dumps(data))
+
+    def test_type_references_mark_generated_targets_unanalyzed_without_reading_them(self):
+        self.add({"apps/ui/next-env.d.ts": "import './.next/types/routes.d.ts';\nimport './.next/types/absent.d.ts';"})
+        generated = self.root / "apps/ui/.next/types/routes.d.ts"
+        generated.parent.mkdir(parents=True, exist_ok=True)
+        generated.write_text("GENERATED_CONTENT_MUST_NOT_BE_READ", encoding="utf-8")
+        self.command("add", "-f", "--", "apps/ui/.next/types/routes.d.ts")
+        read_text = Path.read_text
+        def checked_read(path, *args, **kwargs):
+            self.assertNotEqual(path, generated, "even tracked generated content must not be read")
+            return read_text(path, *args, **kwargs)
+        with patch.object(Path, "read_text", checked_read):
+            self.assertEqual(self.invoke("--strict-anchors")[0], 0)
+        data = self.artifact_data()
+        self.assertEqual(data["edges"], [])
+        self.assertEqual([(u["boundary"], u["availability"]) for u in data["unknown"]],
+                         [("generated-output", "unknown")] * 2)
+        findings = [f for f in data["reviewSummary"]["findings"] if f["kind"] == "code-reference"]
+        self.assertEqual([f["category"] for f in findings], ["not-analyzed"] * 2)
+        self.assertEqual(data["reviewSummary"]["productStatus"], "unknown")
+        self.assertNotIn("GENERATED_CONTENT_MUST_NOT_BE_READ", json.dumps(data))
+        self.assertNotIn("apps/ui/.next/types/routes.d.ts", json.dumps(data))
+        report = json.loads((self.root / ".cache/system-map/report.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["reviewSummary"], report["reviewSummary"])
+
+    def test_type_references_mark_dependency_targets_unanalyzed_without_reading_them(self):
+        self.add({"apps/ui/main.mjs": "import './node_modules/example/index.mjs';\nimport './node_modules/absent/index.mjs';"})
+        dependency = self.root / "apps/ui/node_modules/example/index.mjs"
+        dependency.parent.mkdir(parents=True, exist_ok=True)
+        dependency.write_text("INSTALLED_CONTENT_MUST_NOT_BE_READ", encoding="utf-8")
+        self.command("add", "-f", "--", "apps/ui/node_modules/example/index.mjs")
+        read_text = Path.read_text
+        def checked_read(path, *args, **kwargs):
+            self.assertNotEqual(path, dependency, "dependency content must not be read")
+            return read_text(path, *args, **kwargs)
+        with patch.object(Path, "read_text", checked_read):
+            self.assertEqual(self.invoke("--strict-anchors")[0], 0)
+        data = self.artifact_data()
+        self.assertEqual(data["edges"], [])
+        self.assertEqual([(u["boundary"], u["availability"]) for u in data["unknown"]],
+                         [("installed-dependency", "unknown")] * 2)
+        findings = [f for f in data["reviewSummary"]["findings"] if f["kind"] == "code-reference"]
+        self.assertEqual([f["category"] for f in findings], ["not-analyzed"] * 2)
+        self.assertNotIn("INSTALLED_CONTENT_MUST_NOT_BE_READ", json.dumps(data))
+        self.assertNotIn("apps/ui/node_modules/example/index.mjs", json.dumps(data))
+
+    def test_type_references_keep_ordinary_missing_sources_for_review(self):
+        self.add({"apps/ui/main.mjs": "import './missing.mjs';\nimport './.next/../missing.mjs';\nimport './node_modules-helper.mjs';"})
+        self.assertEqual(self.invoke("--strict-anchors")[0], 0)
+        data = self.artifact_data()
+        self.assertEqual(len(data["unknown"]), 3)
+        self.assertTrue(all(u["reason"] == "olöst lokal referens" and "boundary" not in u for u in data["unknown"]))
+        findings = [f for f in data["reviewSummary"]["findings"] if f["kind"] == "code-reference"]
+        self.assertEqual([f["category"] for f in findings], ["review-needed"] * 3)
+        self.assertEqual(data["reviewSummary"]["productStatus"], "unknown")
+
     def test_content_filters_keep_metadata_but_private_and_untracked_paths_stay_hidden(self):
         self.add({".ignore": "/apps/private/\n", ".gitignore": "/apps/ignored/\n",
                   "apps/private/secret.mjs": "import './SENSITIVE.mjs';",

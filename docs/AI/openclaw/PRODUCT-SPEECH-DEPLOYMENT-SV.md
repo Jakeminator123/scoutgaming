@@ -72,17 +72,56 @@ token och deploya om spelmotorn; övriga roller lämnas orörda.
 
 ## Dealerpersona
 
-Persona och svarsspråk kommer från
-[dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs):
-dealer-id → `displayName`, `language` (`sv`/`en`), kort `persona` och
-`replyStyle` (högst två meningar, 220 tecken). `packages/director/product-speech.mjs`
-lägger persona, språkregel och den gemensamma gränsen (inga spelråd,
-oddslöften eller uppmaningar att spela) efter adapterns spel-, integritets-
-och JSON-regler. Paow, Dragan och Jakob-2 svarar på svenska, Astrid på engelska, och en
-oregistrerad dealer får den generiska prompten. Svarsbiblioteket sparar
-dealerns registrerade språk (annars `en`). Ny dealer: lägg en post i registret
-och ett fall i `services/openclaw/lab/test/dealer-chat-persona.test.mjs`.
-Prompten byggs i Director, så ändringen når spelet först efter Director-deploy.
+**Läsarfas:** server och kontrakt kan läsa en framtida normaliserad profil i
+`registeredDealers`, men vanlig publicering fortsätter skriva samma paket som
+tidigare, utan persona eller personahash. Detta gäller även om projektutkastet
+innehåller `dealers[].personaProfile`. Ingen ny Adminpanel eller sparroute
+ingår i läsarfasen.
+
+Den efterföljande aktiveringsfasen får en egen granskad leverans: Admin sparar
+personlighet med projektets CAS, behörighet och audit; paketpubliceringen fryser
+normaliserat innehåll och SHA-256 över namn + innehåll, även standardförslaget.
+Delad blackjackchatt och Director/idle läser då den frysta kopian. Utkastet får
+inte ändra ett publicerat rums personlighet. Äldre paket utan fält och äldre
+solo-/provspelschatt behåller de statiska standarderna i
+[dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
+
+Personan är begränsad data i modellens användarmeddelande, aldrig systemtext.
+Den får bara påverka ton, språk och preferens inom redan godkända kandidater.
+Spelregler, serverkort, sko, pengar, verktygsförbud och JSON-gränser gäller alltid.
+Inga nya klipp eller filmade giv-/poseval skapas. Vanlig spelarchatt föredrar
+ett kort textsvar; silence, busy och driftfel förblir synliga terminala besked.
+Ingen automatisk betald retry tillkommer och AI väntar utanför speltransaktionen.
+
+Director kvitterar profilen med `personaReceipt` bundet till normaliserat
+innehåll och anropets scope. Gammal eller felaktig kvittens ger fel i chatten
+och standard/ingen reaktion i presentationen, aldrig en annan tyst persona.
+Spelmotorn kontrollerar bolag, rum, paket, konfiguration och profil igen före
+publicerat chattsvar. Befintliga låsta presentationskontroller gäller även råd.
+
+Idle-rådens anropsgräns och konsumerade request-/message-id hör till en stabil
+bolags-/rumsidentitet. Profil-, händelse-, paket- och konfigurationsrevisioner
+binder svarets kvitto och requestens innehåll, men skapar ingen ny anropsbudget.
+
+Lab-vägen `/api/decide` och `/api/presentation` har separat, processlokal
+deduplicering med högst 1000 poster. Pågående jobb får inte evikteras för att
+ge plats; om alla poster pågår returneras HTTP 429 före ett nytt provideranrop.
+Felstädning får bara ta bort det egna jobbet. Detta skydd beskriver inte
+produktspeech eller `/api/studio/advice`, som har andra anropsvägar.
+
+**Utrullning i två kodleveranser:**
+
+1. Merga läsarfasen. Vercels automatiska main-deploy fortsätter skriva det gamla
+   paketformatet; inga manuella publiceringsinstruktioner behövs som skydd.
+2. ETT deployar Gateway manuellt och verifierar rollbundle `2026-11-03.1` samt
+   konfiguration, sedan Director och Game. Verifiera faktiskt driftsatt kod och
+   kontrakt för samtliga läsare; enbart grönt CI eller en startad deploy räcker inte.
+3. Först efter detta öppnas och mergas aktiveringsfasens PR med Admin, CAS-route
+   och ny paketfrysning. Då får Vercels automatiska deploy exponera skrivarna.
+
+En gammal läsare kan avvisa profilpaket. Vid återställning efter aktivering
+krävs läsare som fortfarande förstår profilen. Detta kodprov är inte en live-
+publicering eller acceptans av betalda modellsvar, svarsfrekvens, tal eller video.
 
 `adaptive` gäller alla dealerprofiler: en första Luna-passering på låg
 resonemangsnivå kan begära en enda Sol 6.1-passering på hög nivå inom samma

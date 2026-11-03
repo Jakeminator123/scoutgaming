@@ -1,3 +1,4 @@
+import { dealerPersonaReceipt, normalizeDealerPersonaContext } from '../../packages/director/engine.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createChatResponseStream } from './chat-response-stream.mjs';
 import { openClawChat } from './openclaw-chat.mjs';
@@ -31,10 +32,11 @@ export function openClawChatReadiness(settings) {
 
 /** Explicit public status for OpenClaw, built from the client snapshot (already without the hole
  * card). Never spreads the snapshot; room/session ids reach the gateway only as digests. */
-export function sharedRoomChatStatus({ dealerId, binding, snapshot }) {
+export function sharedRoomChatStatus({ dealerId, binding, snapshot, persona }) {
   const round = snapshot.round ?? null, hole = round?.phase !== 'settled' ? round?.holeDraw : null;
   const card = value => ({ r: value?.r ?? null, s: value?.s ?? null });
   return {
+    ...(persona ? {persona:normalizeDealerPersonaContext(persona)} : {}),
     dealerId, sessionRevision: 's' + digest(binding.sessionId),
     roundRevision: 'r' + digest(binding.roomId + '\n' + sharedRoomChatRound(snapshot)),
     displayName: 'spelaren', roundPhase: snapshot.phase,
@@ -175,7 +177,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       const seat = Number.isSafeInteger(snapshot.me.seats?.[0]) ? snapshot.me.seats[0] + 1 : null;
       service.emitChat(roomId, { lineId: questionLineId, requestId: input.requestId, actorId, seat, text: input.message, at });
       stream.frame({ type: 'progress', stage: 'text', elapsedMs: 0 });
-      const key = roomId + '\n' + actorId, history = turns.get(key) ?? [];
+      const profileReceipt=context.persona?dealerPersonaReceipt(context.persona):null;
+      const key = JSON.stringify([context.binding.operatorId,roomId,actorId,context.presentationContext,snapshot.configVersion,profileReceipt]), history = turns.get(key) ?? [];
       // The answer and its speech are for this round and this member only (review fix: the room lock
       // is global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above;
       // only the publication check after the answer locks again. Speech preparation and every
@@ -188,7 +191,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         const after = stage === 'answer' ? await service.chatContext(request, { roomId, signal }) : await service.chatMember(request, { roomId, signal });
         latest = after;
         if (after.binding.actorId !== actorId || after.binding.sessionId !== owner || after.snapshot.me?.active !== true
-          || (stage === 'answer' && after.dealerId !== context.dealerId) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
+          || after.binding.operatorId !== context.binding.operatorId || after.binding.roomId !== context.binding.roomId
+          || (stage === 'answer' && (after.dealerId !== context.dealerId || after.snapshot.configVersion !== snapshot.configVersion
+            || JSON.stringify(after.presentationContext) !== JSON.stringify(context.presentationContext)
+            || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt)) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
         return after;
       };
       let published = null;
