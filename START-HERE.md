@@ -130,10 +130,10 @@ Ta aldrig bort någon annans pågående arbetskopia.
 | `.ignore` | Bara sökbrus för ripgrep: spårad binär media, vendorkod och stora genererade JSON-filer. Påverkar inte Git, bygge eller deploy. Inventera med `git ls-files` och följ konsumenter med `git grep`. |
 | [`.cursorignore`](https://cursor.com/docs/reference/ignore-file) | Cursors AI-åtkomst till hemligheter och privat lokalt tillstånd. Ingen OS-behörighet för terminal eller MCP. |
 | [`.dockerignore`](https://docs.docker.com/build/concepts/context/#dockerignore-files) | Byggkontexten för rotens spelbygge. |
-| `.gitattributes` | Ingen ignorering: LF för shell och hookar, oförändrade bytes under `media/`. |
+| `.gitattributes` | Ingen ignorering: LF för shell, hookar och `media/layout.json`; övriga bytes under `media/` normaliseras inte. |
 | `.gitguardian.yaml` | ggshields konfiguration; inga undantagna sökvägar. Dashboardens egna undantag styrs där. |
 
-Byggskript skriver bara till ignorerade mappar: `apps/web/public/` (allt utom `images/` och `videos/`), `apps/web/runtime-ui/`, `apps/studio/preview-build/`, `apps/studio/design-preview-build/` och `apps/studio/public/assistant/`. Ny källa i `apps/web/public/` läggs i en egen mapp som avignoreras på samma sätt.
+Byggskript skriver bara till Git-ignorerade platser (`.gitignore` räknar upp dem). De som ligger inne i källmappar är `apps/web/public/` (allt utom `images/` och `videos/`, som är källa), `apps/web/runtime-ui/`, `apps/studio/preview-build/`, `apps/studio/design-preview-build/` och `apps/studio/public/assistant/`. Ny källa i `apps/web/public/` läggs i en egen mapp som avignoreras på samma sätt; en lös fil i roten där ignoreras tyst.
 
 ### Överlämning med portable-workflows
 
