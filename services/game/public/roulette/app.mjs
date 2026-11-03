@@ -9,6 +9,7 @@ const roomQuery = new URLSearchParams(location.search);
 const context = Object.fromEntries(['operator','table','dealer'].filter(key=>roomQuery.getAll(key).length===1).map(key=>[key,roomQuery.get(key)]));
 const colourNames = { red:'Röd', black:'Svart', green:'Grön' };
 let state, pending, pendingKey, busy = true, chip = 5;
+let refreshing = false, lastRefreshAt = 0;
 let displayedRound;
 let roomScene=null,tableDesignId=null,tablePlacement={width:.8,x:0,y:.2};
 let roomSceneReady=Promise.resolve(null);
@@ -16,6 +17,10 @@ let draft = new Map(), undo = [];
 const betButtons = new Map();
 const money = (value, currency = state?.currency ?? 'USD') => new Intl.NumberFormat('sv-SE', { style:'currency', currency }).format(value);
 const sum = () => [...draft.values()].reduce((a,b)=>a+b,0);
+// Optional on older servers during rollout; the server always rechecks funding.
+function availableCents() {
+  return Math.round((state?.availableBalance ?? state?.balance ?? 0)*100);
+}
 function syncStatusVisibility() {
   document.querySelector('.status-row').classList.toggle('quiet',!busy&&!pending&&!$('status').classList.contains('error')&&$('retry').hidden&&$('login').hidden);
 }
@@ -26,7 +31,7 @@ function addBet(id) {
   if (busy || pending || !state) return;
   const amount = (draft.get(id) ?? 0) + chip*100;
   if (amount > LIMITS.maxPerBet*100 || sum()+chip*100 > LIMITS.maxTotal*100) return message('Satsningen skulle överskrida bordets gräns.',true);
-  if (sum()+chip*100 > Math.round(state.balance*100)) return message('Demosaldot räcker inte till den satsningen.',true);
+  if (sum()+chip*100 > availableCents()) return void refreshState({required:sum()+chip*100});
   undo.push(new Map(draft)); draft.set(id,amount); renderDraft(); message('Satsningarna är redo. Snurra när du vill.');
 }
 
@@ -130,11 +135,12 @@ function renderDraft() {
     remove.addEventListener('click',()=>{undo.push(new Map(draft));draft.delete(id);renderDraft();});row.append(remove);return row;
   }));
   $('undo').disabled=locked||!undo.length; $('clear').disabled=locked||!draft.size;
-  $('rebet').disabled=locked||!state?.rounds.length;
-  $('spin').disabled=locked||!draft.size||sum()>Math.round(state.balance*100);
+  $('rebet').disabled=locked||!state?.rounds.length||state.rounds[0].bets.reduce((n,bet)=>n+Math.round(bet.amount*100),0)>availableCents();
+  $('spin').disabled=locked||!draft.size||sum()>availableCents();
   $('show-inside').disabled=locked; $('add-inside').disabled=locked;
   $('inside-chip').textContent='Lägg en marker på '+money(chip)+'.';
-  $('phase').textContent=busy?(state?'RUNDAN PÅGÅR':'ANSLUTER'):pending?'INVÄNTAR KVITTO':state?'SATSNINGAR ÖPPNA':'EJ ANSLUTEN';
+  $('retry').textContent=pending?'Kontrollera rundan igen':'Uppdatera saldot';$('retry').disabled=busy;
+  $('phase').textContent=refreshing?'UPPDATERAR SALDO':busy?(state?'RUNDAN PÅGÅR':'ANSLUTER'):pending?'INVÄNTAR KVITTO':state?'SATSNINGAR ÖPPNA':'EJ ANSLUTEN';
   syncStatusVisibility();
   $('board').setAttribute('aria-busy',String(busy));
   roomScene?.setRoundActive(Boolean(busy||pending));
@@ -149,7 +155,7 @@ function showResult(round) {
 }
 function renderState() {
   $('player-name').textContent=state.player.name;
-  $('balance').textContent=money(state.balance);
+  $('balance').textContent=money(availableCents()/100);
   $('room-name').textContent=state.room.name;
   document.title=state.room.name+' · '+(state.room.operatorName ?? 'Scoutgaming');
   $('history').replaceChildren(...state.rounds.map(round=>{
@@ -161,7 +167,7 @@ function renderState() {
 }
 const errorText = {
   currency_changed:'Kontots valuta har ändrats. Saldot har uppdaterats; kontrollera dina satsningar igen.',
-  insufficient_balance:'Demosaldot räcker inte. Saldot har hämtats på nytt.', room_changed:'En annan flik har spelat en runda. Kontrollera dina satsningar igen.',
+  insufficient_balance:'Ditt tillgängliga demosaldo räcker inte. Saldo kan vara reserverat vid blackjack. Kontrollera dina satsningar igen.', room_changed:'En annan flik har spelat en runda. Kontrollera dina satsningar igen.',
   request_id_reused:'Rundan kan inte återanvändas med ändrade satsningar.', roulette_room_changed:'Rummets publicering har ändrats. Öppna rummet på nytt från lobbyn.',
   roulette_room_not_found:'Rummet är inte längre tillgängligt. Välj ett publicerat rum i lobbyn.',
   roulette_not_ready:'Roulette förbereds på servern. Försök igen om en stund.', roulette_room_unavailable:'Rummet kunde inte hämtas just nu.',
@@ -174,9 +180,32 @@ async function command(request) {
   const data=await response.json();
   if(!response.ok||data.error) throw Object.assign(Error(data.error ?? 'server_error'),{status:response.status});
   if(data.schemaVersion!==1||!Number.isSafeInteger(data.version)||!data.player?.id||!Array.isArray(data.rounds)||!Number.isFinite(data.balance)) throw Error('invalid_response');
+  if(Object.hasOwn(data,'availableBalance')&&(!Number.isFinite(data.availableBalance)||data.availableBalance<0||data.availableBalance>data.balance)) throw Error('invalid_response');
   return data;
 }
 function clearPending() { sessionStorage.removeItem(pendingKey);pending=null;$('retry').hidden=true; }
+async function refreshState({required=0,automatic=false}={}) {
+  // Serialize reads with round submission/recovery. Never replace a pending receipt,
+  // replay a bet automatically, or let paired focus/visibility events queue reads.
+  if(busy||pending||!state||(automatic&&Date.now()-lastRefreshAt<1000)) return;
+  const before=state;
+  lastRefreshAt=Date.now();refreshing=true;busy=true;$('retry').hidden=true;renderDraft();
+  message(required?'Ditt tillgängliga demosaldo räcker inte. Kontrollerar aktuellt saldo…':'Hämtar aktuellt saldo…',Boolean(required));
+  try {
+    const result=await command({op:'state'});
+    if(state!==before||pending) return;
+    if(result.player.id!==before.player.id||result.room.id!==before.room.id||result.room.operatorId!==before.room.operatorId) throw Error('session_changed');
+    if(result.version<before.version) throw Error('room_changed');
+    state=result;renderState();
+    const blocked=Math.max(required,sum())>availableCents();
+    message(blocked?'Ditt tillgängliga demosaldo räcker inte. Saldo kan vara reserverat vid blackjack. Försök uppdatera saldot igen när reservationen har släppts.':'Saldot är uppdaterat. Kontrollera dina satsningar och försök igen.',blocked);
+    // The retry is also the explicit refresh path when funding still blocks play.
+    $('retry').hidden=!blocked;
+  } catch(error) {
+    message(errorText[error.message]??'Saldot kunde inte uppdateras. Försök igen med Uppdatera saldot.',true);
+    $('retry').hidden=false;if(error.status===401)$('login').hidden=false;
+  } finally {refreshing=false;busy=false;renderDraft();}
+}
 const {submit}=createRouletteRoundController({state:{
   get busy(){return busy;},set busy(v){busy=v;},get pending(){return pending;},
   get state(){return state;},set state(v){state=v;},get draft(){return draft;},set draft(v){draft=v;},
@@ -216,16 +245,21 @@ $('show-inside').addEventListener('click',()=>openOption('inside'));
 $('undo').addEventListener('click',()=>{draft=undo.pop()??new Map();renderDraft();});
 $('clear').addEventListener('click',()=>{undo.push(new Map(draft));draft=new Map();$('more').close();message('Satsningarna är rensade.');renderDraft();});
 $('rebet').addEventListener('click',()=>{
+  if(busy||pending||!state) return;
   $('more').close();
   const bets=state.rounds[0]?.bets;if(!bets) return;
-  if(bets.reduce((n,bet)=>n+Math.round(bet.amount*100),0)>Math.round(state.balance*100)) return message('Demosaldot räcker inte för att upprepa satsningarna.',true);
+  const required=bets.reduce((n,bet)=>n+Math.round(bet.amount*100),0);
+  if(required>availableCents()) return void refreshState({required});
   undo.push(new Map(draft));draft=new Map(bets.map(bet=>[bet.id,Math.round(bet.amount*100)]));renderDraft();message('Föregående satsningar är utlagda. Snurra när du vill.');
 });
 $('spin').addEventListener('click',()=>{
   if(busy||pending||!state||!draft.size) return;
+  if(sum()>availableCents()) return void refreshState({required:sum()});
   const request={op:'spin',playerId:state.player.id,currency:state.currency,requestId:crypto.randomUUID(),version:state.version,bets:[...draft].map(([id,amount])=>({id,amount:amount/100}))};
   try {sessionStorage.setItem(pendingKey,JSON.stringify(request));} catch {return message('Webbläsaren kan inte spara rundans kvitto. Tillåt sessionslagring och försök igen.',true);}
   pending=request;void submit();
 });
-$('retry').addEventListener('click',()=>void submit());
+$('retry').addEventListener('click',()=>void (pending?submit():refreshState()));
+globalThis.addEventListener('focus',()=>void refreshState({automatic:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshState({automatic:true});});
 buildBoard();renderDraft();void init();

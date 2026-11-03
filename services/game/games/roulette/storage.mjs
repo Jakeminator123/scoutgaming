@@ -5,8 +5,8 @@ function playerBalance(player) {
   if (!player || player.status && player.status !== 'active') throw Error('player_unavailable');
   const balance = Number(player.balance); cents(balance); return balance;
 }
-function response(result, player, balance, requestId) {
-  return { ...result.view, player:{ id:player.id, name:player.name }, balance, currency:player.currency,
+function response(result, player, balance, availableBalance, requestId) {
+  return { ...result.view, player:{ id:player.id, name:player.name }, balance, availableBalance, currency:player.currency,
     requestId:requestId ?? null, replayed:result.replayed ?? false, round:result.round ?? null };
 }
 function ledger(round) {
@@ -38,7 +38,9 @@ export function createPostgresRouletteCommand({ pool, draw }) {
       }
       await recheck(client);
       await client.query('COMMIT');
-      return response(result,player,balance,request.requestId);
+      // Reservations remain unchanged by roulette. Project current funds even for
+      // an old receipt: its historical balanceAfter is not the wallet's balance.
+      return response(result,player,balance,(cents(balance)-cents(Number(held.reserved)))/100,request.requestId);
     } catch (error) {
       try { await client.query('ROLLBACK'); } catch { /* Preserve original failure. */ }
       if (error.code === '42P01') throw unavailable();
