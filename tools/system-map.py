@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
+import webbrowser
 
 HEADERS = ("Produktväg / ansvar", "Kod att börja i", "Data och drift", "Verifiering av gränsen")
 SOURCE = "START-HERE.md"
@@ -198,6 +199,7 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
     parser.add_argument("--media-observation", type=Path, help="Minimerad, daterad observation under .cache; inga nät- eller databasläsningar görs.")
     parser.add_argument("--environment", choices=("preview", "production", "fixture"), help="Krävs för exportformat 2; måste motsvara medieunderlagets miljö.")
     parser.add_argument("--report", type=Path, default=Path(".cache/system-map/report.json"), help="Maskinläsbar privat rapport under .cache (ersätts vid generering).")
+    parser.add_argument("--open", action="store_true", help="Öppna den nyskrivna kartan i standardwebbläsaren, även om underlaget har referensfel.")
     args = parser.parse_args(argv)
     root = (root or Path(__file__).resolve().parent.parent).resolve()
     try:
@@ -223,6 +225,8 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
             if args.environment:
                 command += " --environment " + args.environment
         report_data = {}
+        if args.open:
+            print("Uppdaterar Atlas från arbetskopian. Vänta tills webbläsaren öppnas...", flush=True)
         html, errors, warnings = render(root, strict_anchors=args.strict_anchors, media_observation=args.media_observation,
             expected_environment=args.environment, report_data=report_data, regenerate_command=command)
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -234,6 +238,13 @@ def main(argv: list[str] | None = None, *, root: Path | None = None) -> int:
         for label, items in (("FEL", errors), ("VARNING", warnings)):
             for issue in items:
                 print(f"{label}: {issue}", file=sys.stderr)
+        if args.open:
+            try:
+                opened = webbrowser.open(output.as_uri(), new=2)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                print(f"VARNING: Webbläsaren kunde inte öppnas. Öppna kartan själv: {output}", file=sys.stderr)
         return 1 if errors else 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"Systemkarta: {error} Ingen karta skrevs.", file=sys.stderr)

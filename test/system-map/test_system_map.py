@@ -80,6 +80,37 @@ class Fixture(unittest.TestCase):
 
 
 class SystemMapTests(Fixture):
+    def test_open_uses_new_output_and_preserves_reference_error_status(self):
+        for broken, expected in [(False, 0), (True, 1)]:
+            with self.subTest(broken=broken):
+                self.write_table(code="[Koden](missing.py)" if broken else "[Koden](src/main.py)")
+                output = self.root / ".cache/atlas with space/index.html"
+                def open_generated(url, *, new):
+                    self.assertEqual(url, output.as_uri())
+                    self.assertTrue(output.is_file())
+                    self.assertEqual(new, 2)
+                    return True
+                with patch.object(system_map.webbrowser, "open", side_effect=open_generated) as browser:
+                    status, _, _ = self.invoke("--open", "--output", ".cache/atlas with space/index.html")
+                self.assertEqual(status, expected)
+                browser.assert_called_once()
+
+    def test_open_does_not_open_old_map_after_invalid_input(self):
+        self.assertEqual(self.invoke()[0], 0)
+        with patch.object(system_map.webbrowser, "open") as browser:
+            status, _, _ = self.invoke("--open", "--environment", "preview")
+        self.assertEqual(status, 2)
+        browser.assert_not_called()
+
+    def test_browser_failure_keeps_generated_map_and_reports_manual_open(self):
+        for result in [False, OSError("No browser")]:
+            with self.subTest(result=result):
+                with patch.object(system_map.webbrowser, "open", side_effect=[result]):
+                    status, _, error = self.invoke("--open")
+                self.assertEqual(status, 0)
+                self.assertTrue((self.root / ".cache/system-map/index.html").is_file())
+                self.assertIn("Öppna kartan själv", error)
+
     def test_missing_relations_manifest_fails_without_replacing_previous_artifact(self):
         self.assertEqual(self.invoke()[0], 0)
         artifact = self.root / ".cache/system-map/index.html"

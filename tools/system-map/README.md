@@ -1,6 +1,26 @@
 # Systemkartan: lokal Atlas
 
-Kör från repot med Python 3.10+ och Git:
+**Uppdatera och öppna** med Python 3.10+ och Git:
+
+```text
+python tools/atlas.py
+```
+
+[`atlas.py`](../atlas.py) ligger i befintliga `tools/` tillsammans med
+generatorn; ingen separat `scripts/`-mapp behövs. Skriptet hittar repot från
+sin egen plats, så det går också att köra med absolut sökväg från en annan
+mapp. Det genererar kartan med strikt ankarkontroll och öppnar den nyskrivna
+HTML-filen i standardwebbläsaren. Kör samma kommando för att uppdatera igen.
+Det startar ingen server, hämtar inga Git-ändringar och kör inga produkttester.
+Ingen databas läses; medieuppgifter kräver explicit underlag enligt nedan.
+
+Alla generatorns argument fungerar även med startskriptet, exempelvis
+`--media-observation`, `--environment`, `--output` och `--report`.
+En karta med referensfel öppnas för granskning men behåller exitkod 1.
+Ogiltiga indata öppnar inte en tidigare, inaktuell karta. Om webbläsaren
+inte kan startas skrivs filens sökväg ut för manuell öppning.
+
+Generera utan att öppna webbläsaren:
 
 ```text
 python tools/system-map.py
@@ -31,6 +51,38 @@ generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrol
 Ändrade ansvar eller kodankare uppdateras i samma PR som koden;
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
+
+### Vad betyder varningarna, och kan de vara fel?
+
+Atlas är ett läs- och granskningsverktyg. **Det ersätter varken beteendetester,
+CI, säkerhetskontroller eller driftprov**, och visar inte deras körresultat.
+Källankare och placeringsavvikelser visas med text och gul/orange varningar;
+färgen är inget generellt besked om att produktens logik är rätt eller fel.
+
+| Fynd | Konsekvens |
+| --- | --- |
+| Saknad filreferens i ansvarstabellen | Referensfel; generatorn ger exit 1. |
+| Saknat eller tvetydigt kod-/regelankare | Behöver granskas; exit 1 med `--strict-anchors`, som startskriptet och CI använder. |
+| Placeringsavvikelse, okänd filtyp eller olöst automatisk referens | Granskningsunderlag; stoppar inte ensamt genereringen/CI. |
+| Möjligt `skip`-/`todo`-villkor i ett prov eller dess beroenden | Atlas håller tillbaka kommandoförslaget; provet tas inte bort ur den riktiga sviten. |
+
+Atlas egna Pythonprov och strikta ankarkontroll körs i kontraktssviten och
+dokumentationsjobbet i CI. Övriga test-, bygg- och leveranskontroller fortsätter
+via sina befintliga runners. Ett fel i kartans underlag kan alltså stoppa
+dess CI-kontroll även om produktkoden är riktig.
+
+Vid misstänkt falsklarm: följ fil/rad och faktisk konsument, jämför med
+avsikten i sakguiden och rätta sedan ansvarstabellen, `relations.json`,
+`organization.json` eller analyskoden där felet finns. Flyttad kod eller ett
+sökmönster som matchar flera rader kan kräva ett nytt, entydigt ankare.
+Ta bort ett förbrukat samband; återinför inte pensionerad kod för kartans skull.
+Ett parserfel får ett litet reproducerande prov. Kör berörda beteendeprov när
+produktkod ändras, samt kartans prov och strikta generering efter kartändringen.
+Stäng inte av kontrollen generellt för att få grönt.
+
+Även det omvända är möjligt: en felaktig handskriven tolkning kan ha giltiga
+kodankare. Grön kartkontroll bevisar därför inte att tolkningen eller
+produktlogiken är korrekt; dynamiska körvägar kan också saknas i kartan.
 
 ## Täckning och dokument
 
