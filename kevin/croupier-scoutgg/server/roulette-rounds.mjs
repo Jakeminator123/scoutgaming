@@ -2,9 +2,10 @@
 //
 // The cycle (Emil 3 Nov: betting and the spin apart, so it is simple to follow), per table, round after round:
 //   oppnarAt                     betting opens; the countdown shows the whole 20 s from here
-//   beslutAt = kastAt - 1.5 s    the round spins if anyone has bets on the table now; nobody has: no throw, the countdown
-//                                runs out and 20 s more open at once (bets placed from now go to that next window)
+//   beslutAt = kastAt - 1.5 s    bets on the table now: the round spins and she throws at kastAt
 //   kastAt = stangerAt - 5 s     she throws the ball while bets are still open (Emil 3 Nov: as on a real table)
+//   (no bets at beslutAt: the countdown still runs to 0 and bets are taken to the last second (Emil 3 Nov); a bet came:
+//   she throws just after the close (kastAt = stangerAt + 1 s, the round says sen); none: 20 s more open at once)
 //   stangerAt = oppnarAt + 20 s  no more bets: the number is drawn now, never before; Astrid says "No more bets" (in the
 //                                calm clip after the throw, made in advance: js/utrop.mjs)
 //   next oppnarAt = kastAt + 23 s   the spin, the number, the winners and the payout are done: betting opens again
@@ -17,7 +18,7 @@
 import { randomInt } from "node:crypto";
 import { BET_BY_ID, WHEEL, LIMITS } from "../public/roulette/js/regler.mjs";
 
-export const BETTING = 20000, LEAD = 5000, BESLUT = 1500, SNURR = 23000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen
+export const BETTING = 20000, LEAD = 5000, BESLUT = 1500, SNURR = 23000, SEN_KAST = 1000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen
 const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];   // as the page's konfig.mjs
 const cents = (v) => Math.round(v * 100);
 
@@ -42,8 +43,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     R.sistaKast = kast;
     const stangerAt = oppnarAt + betting, kastAt = stangerAt - lead;
     const r = { nr, oppnarAt, stangerAt, beslutAt: kastAt - beslut, kastAt, seed: rnd(1, 100001), kast,
-      forra: R.historik[0], spelas: null, mal: null, insatser: R.vantande ?? new Map(), vinnare: null };
-    R.vantande = null;                                                  // bets placed after the last window's decision
+      forra: R.historik[0], spelas: null, mal: null, insatser: new Map(), vinnare: null };
     R.rundor.set(nr, r); R.cur = nr;
     return r;
   }
@@ -51,10 +51,15 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   function framat(R, t) {
     let r = R.rundor.get(R.cur);
     // a quiet table (nobody bet for a long while): straight to the betting window that is open at t
-    if (!r.insatser.size && !R.vantande && t - r.stangerAt > 2 * betting) { const n = Math.floor((t - r.oppnarAt) / betting); R.rundor.delete(r.nr); r = ny(R, r.nr, r.oppnarAt + n * betting); }
+    if (!r.insatser.size && t - r.stangerAt > 2 * betting) { const n = Math.floor((t - r.oppnarAt) / betting); R.rundor.delete(r.nr); r = ny(R, r.nr, r.oppnarAt + n * betting); }
     for (;;) {
-      if (r.spelas === null && t >= r.beslutAt) r.spelas = r.insatser.size > 0;
+      // bets placed before the decision point: the throw at kastAt (bets that came after it are late: r.sena)
+      if (r.spelas === null && t >= r.beslutAt && r.insatser.size > 0 && !r.sena) r.spelas = true;
       if (t < r.stangerAt) break;
+      if (r.spelas === null) {                                          // nobody had bet in time for the throw
+        r.spelas = r.insatser.size > 0;
+        if (r.spelas) { r.kastAt = r.stangerAt + SEN_KAST; r.sen = true; }   // a late bet: she throws just after the close
+      }
       if (r.spelas) {
         r.mal = WHEEL[rnd(0, 37)];
         R.historik.unshift(r.mal); R.historik.length = Math.min(R.historik.length, 100);
@@ -76,7 +81,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   function publik(r, t, gast) {
     const stangd = t >= r.stangerAt;
     return { nr: r.nr, oppnarAt: r.oppnarAt, kastAt: r.kastAt, beslutAt: r.beslutAt, stangerAt: r.stangerAt, seed: r.seed, kast: r.kast, forra: r.forra,
-      spelas: r.spelas, spelare: r.insatser.size,
+      spelas: r.spelas, sen: Boolean(r.sen), spelare: r.insatser.size,
       mal: stangd ? r.mal : null, vinnare: stangd && r.vinnare ? r.vinnare.slice(0, 60) : null, antalVinnare: stangd && r.vinnare ? r.vinnare.length : null,
       mina: gast && r.insatser.get(gast) ? r.insatser.get(gast).lista : [] };
   }
@@ -107,13 +112,8 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     if (tot > L.maxTotal) throw Error(`Max ${L.maxTotal} per round`);
     const n = String(namn ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18) || "Guest";
     const nr = framat(R, t), r = R.rundor.get(nr);                  // the open round (also while the last one spins)
-    // this window decided not to spin (nobody had bet in time): the bets wait for the next 20 s, which open at its close
-    if (r.spelas === false) {
-      R.vantande ??= new Map();
-      if (lista.length) R.vantande.set(gast, { namn: n, lista, tot }); else R.vantande.delete(gast);
-      return { nu: t, nr: nr + 1, stangerAt: r.stangerAt + betting, antal: lista.length };
-    }
     if (lista.length) r.insatser.set(gast, { namn: n, lista, tot }); else r.insatser.delete(gast);
+    if (lista.length && r.spelas === null && t >= r.beslutAt) r.sena = true;   // no throw yet: she throws after the close
     return { nu: t, nr, stangerAt: r.stangerAt, antal: lista.length };
   }
 

@@ -383,6 +383,9 @@ async function medTal(j, visa) {
   let h = hinner(t);
   const grans = performance.now() + 150;
   while (!h.ok && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
+  // "No more bets" går före (Emil 3 nov): en replik vars röst skulle höras medan hon säger det blir text
+  const uR = utropU ? bordet.runda(utropU.nr) ?? utropU : null;
+  if (uR && uR.spelas !== false && t.startAt < uR.kastAt + 7200 && t.endAt > uR.kastAt + 3000) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
   const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
@@ -526,6 +529,16 @@ function styr(nu) {
     return;
   }
   if (R || U.nr <= sistSpelad) return;
+  // en sen insats (Emil 3 nov): ingen hade satsat i tid för kastet och någon satsade de sista sekunderna; servern har då
+  // redan nästa runda som aktuell, och den här kastas strax efter stängningen
+  const senR = bordet.lage?.rundor?.find((r) => r.sen && r.spelas === true && r.nr > sistSpelad && r.nr < U.nr);
+  if (senR) {
+    if (nasta?.runda !== senR.nr) planeraDelad(senR);
+    if (utrop) { if (utropU?.nr !== senR.nr) utrop.forbered(senR.nr, senR.seed); utropU = senR; }   // (kastAt flyttad)
+    vila.kastVid(lokalt(senR.kastAt));
+    if (sn >= senR.kastAt && nasta?.klar && nasta.runda === senR.nr) startaDelad(senR, sn, nu);
+    return;
+  }
   if (U.forra !== null) planeraDelad(U);
   vila.kastVid(lokalt(U.kastAt));
   if (sn < U.kastAt) return;
@@ -541,7 +554,8 @@ function startaDelad(U, sn, nu) {
   valjKast(U.kast);
   const plan = nasta.klar;
   // "No more bets": Astrid i bild tills hon sagt det (utropsklippet börjar där kastklippet glider över, rösten slutar dur in)
-  const ua = utrop?.aktiv?.nr === U.nr && utrop.aktiv.klar ? utrop.aktiv.meta : null;
+  if (utrop) { if (utropU?.nr !== U.nr) utrop.forbered(U.nr, U.seed); utropU = U; }   // (en sen insats: laddas nu, ~3 s i tid)
+  const ua = utrop?.aktiv?.nr === U.nr ? utrop.aktiv.meta ?? { ljudFore: 0.22, dur: 3.1 } : null;
   const minS3 = ua ? k.durationMs - 350 + ((ua.ljudFore ?? 0.22) + ua.dur) * 1000 + 250 : 0;
   R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan, minS3), gjort: new Set(), t0: null, t: 0,
     studsar: studsar(plan), ljudT: -1, vrid: null };
@@ -595,9 +609,7 @@ async function starta(insatser) {
 }
 async function borjaKast() {
   vila.pausa(); vila.lugn(true);
-  // "No more bets" (Emil 3 nov): kastklippet glider över i utropets lugna klipp från ruta 0, där rösten ligger så att den
-  // hörs vid stängningen (5 s efter kastet) och lappen gjord för varje ruta ritas (js/utrop.mjs)
-  if (R?.delad && utrop?.aktiv?.nr === R.runda && utrop.aktiv.klar && !R.sen) vila.nastaBlir(utrop.klipp);
+
   kast.video.currentTime = R.sen ? Math.min(R.sen, KONTRAKT.durationMs - 400) / 1000 : 0;
   if (INSPELNING) { await sokKast(0); R.t0 = virt; }
   else {                                                                // avvisas play() går rundan ändå (tidslinjen på egen klocka)
@@ -622,6 +634,9 @@ function studsar(P) {
 function handelser(t) {
   const T = R.T, en = (namn, vid, f) => { if (t >= vid && !R.gjort.has(namn)) { R.gjort.add(namn); f(); } };
   en("vilaIgen", KONTRAKT.durationMs - 350, () => {                  // klippets sista rutor glider mot vilan: tona över 350 ms
+    // "No more bets" (Emil 3 nov): kastklippet glider över i utropets lugna klipp från ruta 0, där rösten ligger så att den
+    // hörs vid stängningen (5 s efter kastet) och lappen gjord för varje ruta ritas (js/utrop.mjs); det går före en replik
+    if (R.delad && utrop?.aktiv?.nr === R.runda && utrop.aktiv.klar && !R.sen) vila.nastaBlir(utrop.klipp);
     const k = vila.borja(klocka());
     const tona = () => { dealer.tonaTill(vila.kalla); R.dealerTon = { t0: R.t, ms: Math.max(80, KONTRAKT.durationMs - R.t) }; };
     k?.then ? k.then(tona) : tona();

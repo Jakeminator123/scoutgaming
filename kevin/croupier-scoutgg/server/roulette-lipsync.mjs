@@ -139,8 +139,20 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   // the throw glides into (made in advance). From just before the throw until she has said it no reply and no line of
   // hers is said; one that would be is said after it (the camera is on the wheel then), and a round that will not spin
   // leaves the time free. runda(key): the table's open round (routes)
+  // Emil 3 Nov: "No more bets goes before chat replies" (a reply made before anyone bet ran over it): every throw that can
+  // still happen is kept free, the one 5 s before the close while bets can still come in time for it, and the late one just
+  // after the close (roulette-rounds.mjs SEN_KAST) while nobody has bet in time
   let runda = () => null;
-  const undvik = (U, startAt, dur) => (U && antagande(U) && startAt < U.kastAt + 7200 && startAt + dur * 1000 > U.kastAt - 500 ? U.kastAt + 7200 : startAt);
+  const SEN = 1000;
+  function undvik(U, startAt, dur) {
+    if (!U || U.spelas === false || U.mal != null) return startAt;
+    const t = Date.now(), fonster = [];
+    if (U.spelas === true || t < U.beslutAt) fonster.push([U.kastAt - 500, U.kastAt + 7200]);           // the throw at kastAt
+    if (U.spelas !== true) fonster.push([U.stangerAt + SEN - 500, U.stangerAt + SEN + 7200]);           // a late throw
+    if (U.sen) fonster.push([U.kastAt - 500, U.kastAt + 7200]);
+    for (let i = 0; i < 3; i++) for (const [a, b] of fonster) if (startAt < b && startAt + dur * 1000 > a) startAt = b;
+    return startAt;
+  }
   const kastFor = (U, antog) => (antog ? { at: U.kastAt, fil: kastFil[U.kast] ?? kastFil[0] } : null);
   // the throw is in the chain when the round spins (decided), or before the decision when someone has bets
   const antagande = (U) => (U.spelas === null ? U.spelare > 0 : U.spelas);

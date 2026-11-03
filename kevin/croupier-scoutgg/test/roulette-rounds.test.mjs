@@ -3,7 +3,7 @@
 // test/roulette-rounds.test.mjs.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRouletteRounds, BETTING, LEAD, BESLUT, SNURR } from '../server/roulette-rounds.mjs';
+import { createRouletteRounds, BETTING, LEAD, BESLUT, SNURR, SEN_KAST } from '../server/roulette-rounds.mjs';
 import { planera, WHEEL, STEG, UPPHAMT, fickaVid } from '../public/roulette/3d/roulette-fysik.mjs';
 
 const T0 = 1_800_000_000_000;                               // the table is opened here
@@ -15,8 +15,8 @@ test('20 s of betting from the moment it opens, the throw 5 s before the close; 
   let cur = r.lage('demo', 'g1', opt).rundor.at(-1);
   assert.equal(cur.nr, 1); assert.equal(cur.oppnarAt, T0); assert.equal(cur.stangerAt, T0 + BETTING);
   assert.equal(cur.kastAt, cur.stangerAt - LEAD); assert.equal(cur.beslutAt, cur.kastAt - BESLUT); assert.equal(cur.spelas, null);
-  c.t = cur.beslutAt;                                       // nobody has bet: the round does not spin
-  assert.equal(r.lage('demo', 'g1', opt).rundor.at(-1).spelas, false);
+  c.t = cur.beslutAt;                                       // nobody has bet: no throw, but bets are still taken
+  assert.equal(r.lage('demo', 'g1', opt).rundor.at(-1).spelas, null);
   c.t = T0 + BETTING;                                       // the countdown ran out: the next 20 s open now
   const s = r.lage('demo', 'g1', opt);
   assert.equal(s.rundor.find((x) => x.nr === 1).mal, null);
@@ -55,23 +55,27 @@ test('the number is drawn when betting closes, never shown before; the spin, the
   assert.equal(nasta.oppnarAt, cur.kastAt + SNURR);            // betting opens again when the spin is done
 });
 
-test('bets after a window decided not to spin wait for the next 20 s; during the spin to the next round; after the close refused', () => {
+test('a bet in the last seconds (after the throw would have been) still plays: she throws just after the close', () => {
   const c = klocka(), r = createRouletteRounds({ now: c.now });
   const u = r.lage('demo', 'g1', opt).rundor.at(-1);
-  c.t = u.beslutAt + 10;
+  c.t = u.stangerAt - 800;                                  // nobody bet before; Ann bets with 0.8 s left
   r.lage('demo', 'g1', opt);
-  const a = r.satsa('demo', 'g1', { namn: 'Ann', insatser: [{ id: 'red', amount: 5 }] }, opt);
-  assert.equal(a.nr, 2); assert.equal(a.stangerAt, u.stangerAt + BETTING);
-  c.t = u.stangerAt;                                        // the next window has Ann's bet from its start
-  const v = r.lage('demo', 'g1', opt).rundor.at(-1);
-  assert.equal(v.nr, 2); assert.equal(v.spelare, 1);
-  c.t = v.beslutAt;
-  assert.equal(r.lage('demo', 'g1', opt).rundor.at(-1).spelas, true);
-  c.t = v.stangerAt + 3000;                                 // round 2 spins: bets go to round 3
-  assert.equal(r.satsa('demo', 'g2', { namn: 'Bo', insatser: [{ id: 'odd', amount: 5 }] }, opt).nr, 3);
-  const st = r.lage('demo', 'g1', opt).rundor.at(-1).stangerAt;
-  c.t = st + 400;
-  assert.throws(() => r.satsa('demo', 'g2', { namn: 'Bo', insatser: [], stanger: st }, opt), /closed/);
+  const a = r.satsa('demo', 'g1', { namn: 'Ann', insatser: [{ id: 'red', amount: 5 }], stanger: u.stangerAt }, opt);
+  assert.equal(a.nr, u.nr); assert.equal(a.stangerAt, u.stangerAt);
+  c.t = u.stangerAt;
+  const s = r.lage('demo', 'g1', opt), v = s.rundor.find((x) => x.nr === u.nr);
+  assert.equal(v.spelas, true); assert.equal(v.sen, true); assert.notEqual(v.mal, null);
+  assert.equal(v.kastAt, u.stangerAt + SEN_KAST);             // the throw just after the close
+  assert.equal(s.rundor.at(-1).oppnarAt, v.kastAt + SNURR);
+  // a round with bets before the throw keeps its timing; during its spin bets go to the next round; after a close refused
+  c.t = s.rundor.at(-1).oppnarAt - 3000;
+  assert.equal(r.satsa('demo', 'g2', { namn: 'Bo', insatser: [{ id: 'odd', amount: 5 }] }, opt).nr, u.nr + 1);
+  const w = r.lage('demo', 'g1', opt).rundor.at(-1);
+  c.t = w.beslutAt;
+  const w2 = r.lage('demo', 'g1', opt).rundor.at(-1);
+  assert.equal(w2.spelas, true); assert.equal(w2.sen, false); assert.equal(w2.kastAt, w2.stangerAt - LEAD);
+  c.t = w.stangerAt + 400;
+  assert.throws(() => r.satsa('demo', 'g2', { namn: 'Bo', insatser: [], stanger: w.stangerAt }, opt), /closed/);
 });
 
 test('bets are checked against the table\'s limits', () => {

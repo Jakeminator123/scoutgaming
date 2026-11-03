@@ -110,7 +110,7 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     borja(nu) {
       if (!filer.length) return false;
       this.pausad = false;
-      const fk = urKedjan(nu + 350);                    // pratar hon: kedjans klipp efter kastet (vilaIgen är 350 ms före slutet)
+      const fk = nasta?.tvingad ? null : urKedjan(nu + 350);   // pratar hon: kedjans klipp efter kastet (utom ett tvingat)
       if (fk) { if (nasta?.fil !== fk || nasta.fel) forbered(nu + 350); }
       else if (!nasta || nasta.fel || !LUGN.has(nasta.handling)) { ko = [...LUGN]; forbered(); }
       if (nasta.redo) { this.byt(nu); return true; }
@@ -136,7 +136,7 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       if (!cur) { if (this.pausad === false && nasta?.redo) { this.byt(nu); return true; } return false; }   // startade utan klipp
       if (this.pausad) return false;
       // pratar hon: klippet är slut när kedjan säger det (en avkodare som stannat får inte hålla kvar kroppen)
-      const ep = !inspelning && kedja ? kedja.filter((k) => k.fil === cur.fil && k.start - 600 <= nu).at(-1) : null;
+      const ep = !inspelning && kedja && !cur.tvingad ? kedja.filter((k) => k.fil === cur.fil && k.start - 600 <= nu).at(-1) : null;
       const kedjanSlut = Boolean(ep) && nu > ep.slut + 250 && nasta?.redo;
       const slut = inspelning ? nu - start >= cur.rutor * 1000 / fps : kedjanSlut || cur.video.ended || cur.video.currentTime >= cur.video.duration - 0.004;
       if (slut && nasta?.redo) { this.byt(inspelning ? start + cur.rutor * 1000 / fps : nu); return true; }
@@ -146,13 +146,13 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
         return false;
       }
       // kedjan har börjat men det lugna klippet som spelas hör inte till den: klipp över till kedjans klipp (en gest spelar klart)
-      const fkNu = !inspelning && urKedjan(nu);
+      const fkNu = !inspelning && !cur.tvingad && urKedjan(nu);       // (ett tvingat klipp, No more bets, spelar klart)
       if (fkNu && !kedjePost(cur.fil, nu) && LUGN.has(cur.handling)) {
         if (nasta?.fil === fkNu && nasta.redo) { this.byt(nu); return true; }
         if (nasta?.fil !== fkNu) forbered(nu);
       }
       // pratar hon och har klippet halkat efter kedjan (en långsam avkodare): ikapp, så att kroppsrutan är den munlappen gjordes för
-      const e = !inspelning && kedjePost(cur.fil, nu);
+      const e = !inspelning && !cur.tvingad && kedjePost(cur.fil, nu);
       if (e && !cur.video.seeking) {
         const bor = (nu - e.start) / 1000;
         if (bor - cur.video.currentTime > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
@@ -195,7 +195,8 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     },
     get foljer() { return Boolean(kedja); },
     // nästa klipp blir just det här (utropet "No more bets" efter kastet, Emil 3 nov)
-    nastaBlir(fil) { if (!filer.includes(fil) || (nasta?.fil === fil && !nasta.fel)) return; slapp(nasta); senaste = fil; nasta = ladda(fil); },
+    // (det går före en replik vars kedja säger annat: No more bets prioriteras, Emil 3 nov)
+    nastaBlir(fil) { if (!filer.includes(fil)) return; if (!(nasta?.fil === fil && !nasta.fel)) { slapp(nasta); senaste = fil; nasta = ladda(fil); } nasta.tvingad = true; },
     // ett chattsvar väntas (ms, 0 släpper): bara lugna klipp tills dess, och ett köat gestklipp byts mot ett lugnt
     vantaSvar(ms) {
       lugnTill = ms > 0 ? performance.now() + ms : 0;

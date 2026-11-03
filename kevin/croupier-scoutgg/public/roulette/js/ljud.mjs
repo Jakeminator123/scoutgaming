@@ -150,9 +150,9 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
   };
   return api;
 }
-// Emil 3 nov (cheferna: snurret lät inte verkligt och ekade): snurrljudet, rotorns sus och kulans rullning, på 10 % av
-// sin volym; studsarna, klonket i facket, markerna och vinsttonen som förut
-const SNURR = 0.1;
+// Emil 3 nov (cheferna: snurret lät inte verkligt och ekade): snurrljudet, rotorns sus och kulans rullning, nästan tyst
+// (först 10 %, sedan 90 % lägre än så: 1 % av sin volym); studsarna, klonket i facket, markerna och vinsttonen som förut
+const SNURR = 0.01;
 function satt(G, t, rotorFart, kulFart, rull, tau) {
   const r = Math.min(1, Math.abs(rotorFart) / 200);
   G.rG.gain.setTargetAtTime(SNURR * 0.045 * r, t, tau * 2);
