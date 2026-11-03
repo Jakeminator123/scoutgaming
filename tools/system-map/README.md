@@ -340,6 +340,20 @@ högst 2 MB och utan länkade sökvägar. En rapport eller målfil är ingen gil
 ersättningsfil. SQL testar inte auth-/RLS-policy, nät/TLS, Blob-tillgänglighet,
 deploy eller mänsklig AV-acceptans; sådana livekontroller är separata steg.
 
+## Kretslopp
+
+Kodkedjan **Kretslopp: register → kontroll → varning** byggs vid generering av
+[kretslopp.py](kretslopp.py) ur `tools/kretslopp-policy.json` och den senast
+sparade rapporten `.cache/check-all/report.json` från `tools/check-all.mjs`.
+Noderna är registren, kontrollerna, rapporten och Atlas; varje kontroll visar
+senaste utfall (inga varningar, antal varningar, hoppad, kunde inte köras) eller
+**ingen körning** när rapporten saknas, med knappar till verktyget och registren.
+Samma kort finns överst i **Prov & kontroller**, och **Granskning** får fyndet
+`kretslopp-not-run` eller `kretslopp-warnings`. Atlas kör inga kontroller,
+återskapar inga varningar och friskförklarar ingen gammal rapport; kör
+`node tools/check-all.mjs` och generera om. Regeln står i
+[START-HERE](../../START-HERE.md#så-håller-sig-repot-rent).
+
 ## Aktuella läsarvägar och livscykellås
 
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna

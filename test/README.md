@@ -49,3 +49,16 @@ och deras delade eller lokala fixturer,
 utan att läsa länkar/junctions eller köra hjälpmoduler som egna prov.
 Atlas visar körkedjan i **Leverans och verifiering**. Registrering och statiska
 samband är inte i sig bevis för ett godkänt prov eller driftacceptans.
+
+## Datalås
+
+Ett prov låser beteende, inte data. Som datalås räknas en bokstavlig SHA-256 eller
+MD5 av innehåll, en fast commit-SHA, en Blob-sökväg, Blob-URL eller ett lagrings-id,
+ett räknat antal externt innehåll ("447 poster"), en fast miljö- eller tjänsteidentitet
+(`staging_k06_k07`, `croupier-v3.onrender.com`) och en versionsgrind (v38/v39/v41)
+som är äldre än `packages/presentation/capability-contract.mjs`. Ett sådant prov
+går sönder när data byts, inte när produkten gör fel. `node tools/check-test-locks.mjs`
+rapporterar fil, rad och kategori som varningar, blockerar inte och läser
+[undantagsregistret](../tools/test-locks-exceptions.json): där står de prov vars hash
+eller version är själva kontraktet, med motivering. Syntetiska värden (`fixture.`-värdar,
+`aaaa…`) räknas inte. Hela kretsloppet beskrivs i [START-HERE](../START-HERE.md#så-håller-sig-repot-rent).

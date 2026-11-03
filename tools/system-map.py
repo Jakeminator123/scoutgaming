@@ -210,6 +210,16 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
         add("not-analyzed", "media-not-observed", "Medieunderlag saknas", "Ingen registerobservation har lästs in.")
     add("not-analyzed", "test-results-not-collected", "Testresultat och runtime ingår inte",
         "Testreferenser och registreringar är sökingångar. Inga körresultat, beteendetäckning eller driftbevis har samlats in.")
+    circulation = data.get("kretslopp")
+    if circulation and circulation.get("policyState") == "read":
+        run = circulation.get("run")
+        if not run:
+            add("not-analyzed", "kretslopp-not-run", "Kretsloppsrapport saknas",
+                "Ingen sparad körning av tools/check-all.mjs lästes in; kontrollernas utfall är okänt.", "tools/kretslopp-policy.json")
+        elif run.get("warnings"):
+            add("review-needed", "kretslopp-warnings", "Kretsloppet rapporterar varningar",
+                f"{run['warnings']} varningar i den senast sparade rapporten ({run.get('generatedAt') or 'okänd tid'}). "
+                "Avvikelser mot register, inte verifierade produktfel.", "tools/kretslopp-policy.json", key=run.get("generatedAt"))
     order = {"map-error": 0, "review-needed": 1, "not-analyzed": 2}
     items = sorted(findings.values(), key=lambda f: (order[f["category"]], f["kind"], f["id"]))
     counts = Counter(item["category"] for item in items)
@@ -264,6 +274,13 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
     data["mediaObservation"] = observation
+    spec = importlib.util.spec_from_file_location("system_map_kretslopp", support / "kretslopp.py")
+    kretslopp_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kretslopp_module)
+    # The circulation: checks from the policy, outcomes from the last saved report, never a run.
+    data["kretslopp"] = kretslopp_module.build_kretslopp(root, {item["id"] for item in data["catalogue"]["files"]})
+    if data["kretslopp"]["graph"]:
+        data["graphs"].append(data["kretslopp"]["graph"])
     table_errors, table_warnings = list(errors), list(warnings)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")

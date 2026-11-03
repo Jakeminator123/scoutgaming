@@ -1,0 +1,70 @@
+name: Kretslopp (nattlig rapport)
+
+# Runs every reading check in tools/kretslopp-policy.json through tools/check-all.mjs,
+# uploads .cache/check-all/ as an artifact and, when the repository already has an
+# open issue titled "Kretsloppsrapport" with the label kretslopp, replaces that
+# issue's body with the Markdown report. Warnings never fail the job; a check that
+# could not run does. The job never creates labels or issues: Jakob creates the
+# issue once (docs/README.md, "Kretslopp").
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: kretslopp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      # The environment check parses executable reads with Next's locked Babel parser.
+      - name: Install the locked environment-check parser
+        run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
+      - name: Run every reading check and write the report
+        run: node tools/check-all.mjs
+      - name: Save the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kretsloppsrapport-${{ github.sha }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: .cache/check-all/
+      - name: Update the standing issue "Kretsloppsrapport" when it exists
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          [ -f .cache/check-all/report.md ] || { echo "::warning title=Kretsloppsrapport::Ingen rapport skrevs; inget ärende uppdateras."; exit 0; }
+          if ! gh label list --limit 200 --json name --jq '.[].name' | grep -qx kretslopp; then
+            echo "::notice title=Kretsloppsrapport::Etiketten kretslopp saknas. Skapa etikett och ärende en gång enligt docs/README.md (Kretslopp); jobbet skapar inget själv."
+            exit 0
+          fi
+          number=$(gh issue list --state open --label kretslopp --limit 20 --json number,title --jq '[.[] | select(.title == "Kretsloppsrapport")] | sort_by(.number) | .[0].number // empty')
+          if [ -z "$number" ]; then
+            echo "::notice title=Kretsloppsrapport::Inget öppet ärende med titeln Kretsloppsrapport och etiketten kretslopp. Skapa det en gång enligt docs/README.md (Kretslopp)."
+            exit 0
+          fi
+          # GitHub caps an issue body at 65536 characters; the artifact keeps the complete report.
+          node -e '
+            const fs = require("node:fs");
+            let body = fs.readFileSync(".cache/check-all/report.md", "utf8");
+            const footer = "\n\n_Uppdaterad av workflowen Kretslopp " + process.env.GITHUB_RUN_ID + " på " + process.env.GITHUB_SHA.slice(0, 12) + ". Hela rapporten finns som artifact på körningen._\n";
+            if (body.length + footer.length > 60000) body = body.slice(0, 60000 - footer.length) + "\n\n… rapporten är förkortad här; se artifacten.";
+            fs.writeFileSync(".cache/check-all/issue-body.md", body + footer);
+          '
+          gh issue edit "$number" --body-file .cache/check-all/issue-body.md
+          echo "Ärende #$number uppdaterat."

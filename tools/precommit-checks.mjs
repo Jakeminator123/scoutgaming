@@ -366,6 +366,9 @@ export function focusedTests(changes, root = repositoryRoot) {
     if (path === '.githooks/pre-commit-full') add('test/delivery/regression-group.mjs');
     // The merge guard reads the branch policy.
     if (path === 'tools/repository-policy.json') add('test/delivery/merge-pr.mjs');
+    // The circulation's registries are read by their checks.
+    if (path === 'tools/test-locks-exceptions.json') add('test/delivery/check-test-locks.mjs');
+    if (path === 'tools/kretslopp-policy.json') add('test/delivery/check-all.mjs');
     if (!own && consumerSource.test(path) && !isDocumentationPath(path)) withoutOwnTests.push(path);
   }
   for (const path of fixtureConsumerTests(changes, root, rootTests)) selected.add(path);

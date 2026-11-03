@@ -1,0 +1,37 @@
+[
+  {
+    "path": "test/presentation/runtime/presentation-capability-contract.mjs",
+    "categories": ["version-gate"],
+    "reason": "Provet är själva kontraktet för varje capability-version: det kontrollerar vad v38, v39 och v41 lägger till och att äldre svar är oförändrade. Versionsnumren är beteendet, inte data."
+  },
+  {
+    "path": "test/presentation/runtime/presentation-capabilities.mjs",
+    "categories": ["version-gate"],
+    "reason": "Förhandlingsprovet för capability-huvudet: varje version måste ge exakt sitt kontrakt. Versionsnumren är beteendet."
+  },
+  {
+    "path": "apps/studio/test/presentation/presentation-runtime-readiness.test.mjs",
+    "categories": ["version-gate"],
+    "reason": "Readiness-provet kontrollerar att varje skrivväg kräver sin lägsta motorversion före SQL-skrivning. Grindens nummer är det prövade beteendet; höjs kravet ändras provet med koden."
+  },
+  {
+    "path": "test/storage/migration-ledgers.mjs",
+    "categories": ["content-hash"],
+    "reason": "Ledgerns checksumma per migrering är kontraktet: en ändrad SQL-fil måste ge en ny checksumma och nekas av readiness-kontrollen."
+  },
+  {
+    "path": "test/storage/studio-migrations.mjs",
+    "categories": ["content-hash"],
+    "reason": "Migreringsledgerns evolution-checksumma är kontraktet mot produktionens ledger (tools/check-migration-readiness.mjs)."
+  },
+  {
+    "path": "test/storage/shared-schema-upgrade.mjs",
+    "categories": ["content-hash"],
+    "reason": "Hashen identifierar den frysta produkt-v1-dumpen som uppgraderingsprovet utgår från; den är provets indata, inte ett påstående om produktionen."
+  },
+  {
+    "path": "test/presentation/filmed/filmed-profile.mjs",
+    "categories": ["content-hash", "commit-sha"],
+    "reason": "Den frysta filmade profilen är ett godkänt mätresultat; hash och källcommit är dess identitet (AGENTS.md: lagrade kryptografiska bevis kan kräva exakt kompatibilitet)."
+  }
+]
