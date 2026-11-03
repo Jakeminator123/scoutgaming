@@ -90,9 +90,20 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   });
   const archive = join(root, 'media/dealers/astrid/runtime/presentation'); await mkdir(archive, {recursive:true});
   const pool = createStudioMemoryPool();
-  // This registry fixture has no operators or packages. Keep real archive checks,
-  // while supplying the scoped empty directory used by the lifecycle test fixture.
-  const connect=pool.connect.bind(pool);pool.connect=async()=>{const client=await connect(),query=client.query.bind(client);client.query=(sql,values)=>sql.includes('/* operator-store:list-operators */')?Promise.resolve({rows:[]}):query(sql,values);return client;};
+  // This registry fixture has no operators, packages or persisted game rooms.
+  // Keep real archive checks while supplying their scoped empty inventories.
+  const connect=pool.connect.bind(pool);
+  pool.connect=async()=>{
+    const client=await connect(),query=client.query.bind(client);
+    client.query=(sql,values)=>{
+      if(sql.includes('/* operator-store:list-operators */')||sql.includes('/* studio:material-persisted-rooms */')){
+        assert.deepEqual(values,[scope.environment,scope.workspaceId]);
+        return Promise.resolve({rows:[]});
+      }
+      return query(sql,values);
+    };
+    return client;
+  };
   const repository = createStudioRepository({ pool, scope });
   if(empty||bankless)seedSavedVideoProject(pool,scope,createEmptyProject());else seedSavedVideoProject(pool,scope);
   const bank = !empty && !bankless, objects = new Map(), items = [], files = [], layout = [];
