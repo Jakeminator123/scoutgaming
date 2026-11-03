@@ -5,7 +5,8 @@
 // run by an independent scheduler (dueTicks + tick). Behaviour reference: Kevin's
 // server/shared-table.mjs @ 5aa7ed1 (`:NNN` below), changed where O01 2.x decides otherwise.
 import { BlackjackCoreError, newGame, publicView, step } from '../core.mjs';
-import { verifyShoe } from '../shoe-proof.mjs';
+import { digest, verifyShoe } from '../shoe-proof.mjs';
+import { SHOE_RESERVE_POLICY } from '../../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { LockSetExceeded, TableError, WalletDenied, fingerprint, ledgerKey, tickIdOf } from './ports.mjs';
 import { presentationEvents } from '../../../partner-presentation.mjs';
 import { assertNativeRoomSequenceBudget, isNativeRoomMaterial, nativeRoomSequenceDurationMs } from '../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
@@ -64,13 +65,19 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   }
   // Kevin's audit.sync (game-audit.mjs:9-17): the closed proof is checked against the stored
   // commitment and the engine draws recorded in the global audit.
-  async function closeShoe(tx, room, { shoeId, proof }) {
+  async function closeShoe(tx, room, { shoeId, proof }, start, parent) {
     const stored = await tx.audit.shoe(shoeId);
     const full = { ...proof, commandDraws: await tx.audit.engineDraws(room, shoeId) };
-    const verification = stored?.commitment ? verifyShoe(full, stored.commitment)
+    // pay() has consumed the actual reservations in this same transaction.
+    // Bind the receipt to that start and to the exact closed proof bytes.
+    if(start?.type!=='engine.start') throw Error('Shoe closure requires a funded start');
+    const closure = { proofDigest:digest(full), reason:proof.reason, policy:SHOE_RESERVE_POLICY,
+      boxes:start.payload.bets.filter(b=>b.main>0).length, nextShoeId:start.payload.shoeId,
+      nextRoundId:start.roundId, triggerEvent:parent };
+    const verification = stored?.commitment ? verifyShoe(full, stored.commitment, { status:'verified',...closure })
       : { status: 'incomplete', checks: [], disclaimer: 'Shoe began before audit capture; no historical proof is claimed.' };
     await tx.audit.closeShoe({ shoeId, room, proof: full, verdict: verification.status, closedAt: now() });
-    await audit(tx, room, null, 'shoe.closed', { shoeId, verification });
+    await audit(tx, room, null, 'shoe.closed', { shoeId, verification, closure }, parent);
   }
 
   // K02 funding (core.mjs fund()): stake and insurance are funded only by the open reservation
@@ -111,7 +118,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     let engineSeq = null, draws = 0;
     for (const e of out.events) {
       if (e.type === 'shoe.opened') await openShoe(tx, r.roomId, e.payload);
-      else if (e.type === 'shoe.closed') await closeShoe(tx, r.roomId, e.payload);
+      else if (e.type === 'shoe.closed') await closeShoe(tx, r.roomId, e.payload, out.events.find(row=>row.type==='engine.start'), parent);
       else {
         const { shoeId, version, draws: d, phase, ...params } = e.payload;
         draws += d.length;

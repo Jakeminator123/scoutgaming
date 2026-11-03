@@ -6,7 +6,9 @@ import { createTableCoordinator } from '../../services/game/games/blackjack/tabl
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
 import { ledgerKey, WalletDenied } from '../../services/game/games/blackjack/table/ports.mjs';
 import { DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
-import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { capacityShoeFixture, deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { shoeClosingEvidence } from '../../services/game/games/blackjack/table/audit-chain.mjs';
+import { verifyShoe } from '../../services/game/games/blackjack/shoe-proof.mjs';
 
 function worker(port, time) {
   const env = { ...process.env };
@@ -284,6 +286,68 @@ export async function runPostgresSharedTableChecks({ pool, createPool, restart }
       assert.deepEqual(await stable('process', 'table-process'), saved);
       const failed = await table.deliverOutbox(async () => { throw Error('synthetic media unavailable'); });
       assert.ok(failed.failed.length > 0); assert.deepEqual(await stable('process', 'table-process'), saved);
+    });
+    await check('shared-table-reserve-full-shoe-sql-rollback-retry-and-replay', async () => {
+      const room = 'capacity-sql', actor = 'table-capacity';
+      await pool.query('INSERT INTO croupier_game.players(id,name,balance,created_at) VALUES($1,$2,$3,$4)', [actor,'Synthetic reserve player',100000,'2026-11-03T00:00:00.000Z']);
+      await store.config.publish(room, 'reserve-v1', structuredClone(DEFAULT_CONFIG));
+      let now = 100000, n = 0, fail = false;
+      const guarded = { ...store, runLocked: (plan, work) => store.runLocked(plan, tx => work({ ...tx,
+        outbox: { ...tx.outbox, put: async row => {
+          await tx.outbox.put(row); if (fail) { fail = false; throw Error('reserve SQL rollback'); }
+        } },
+      })) };
+      const engine = createTableCoordinator({ store: guarded, clock: { now: () => now }, random: capacityShoeFixture().random() });
+      const snapshot = () => engine.snapshot(room, actor);
+      const apply = (op, fields = {}, commandId = `capacity-${++n}`) => engine.command({ actorId: actor }, { roomId: room, op, commandId, ...fields });
+      const seats = async values => {
+        const s = await snapshot(); return apply('join', { seats: values, memberGen: s?.me.memberGen ?? 0,
+          seatGens: Object.fromEntries(values.map(i => [i,s?.seatGen[i] ?? 0])) });
+      };
+      const act = async action => {
+        const s = await snapshot(); now = Math.max(now,s.plan.turnAt);
+        return apply('act', { action, roundId:s.roundId,turnSeq:s.turnSeq,handIndex:s.round.active,box:s.round.hands[s.round.active].box });
+      };
+      const finish = async () => {
+        const s = await snapshot(); now = s.plan.endAt;
+        const due = (await engine.dueTicks()).find(tick => tick.roomId === room && tick.kind === 'round.settle');
+        assert.ok(due); assert.equal((await engine.tick(due)).outcome,'applied');
+        assert.equal((await snapshot()).phase,'settled');
+      };
+      await seats([0]); const first = (await store.read.room(room)).game.shoe.id;
+      for (let i = 0; i < 77; i++) {
+        const windowId = (await snapshot()).windowId;
+        await apply('bet', { seat:0,field:'main',chip:5,windowId }); await apply('ready', {windowId});
+        if ((await snapshot()).round.phase === 'decisions') await act('stand');
+        await finish(); await apply('next', {roundId:(await snapshot()).roundId});
+      }
+      const old = (await store.read.room(room)).game.shoe;
+      assert.equal(old.dealt,309); assert.equal(old.cards.length,107); assert.equal(old.cutReached,false);
+      await seats([0,1,2,3,4,5,6]); const windowId = (await snapshot()).windowId;
+      for (let seat = 0; seat < 7; seat++) await apply('bet', {seat,field:'main',chip:5,windowId});
+      const before = await stable(room,actor); fail = true;
+      await assert.rejects(apply('ready', {windowId}, 'capacity-start'), /reserve SQL rollback/);
+      assert.deepEqual(await stable(room,actor),before);
+      await apply('ready', {windowId}, 'capacity-start');
+      const committed = await stable(room,actor);
+      assert.equal(committed.balance,before.balance-35); assert.notEqual(committed.room.game.shoe.id,first);
+      const proof = await store.runLocked({ rooms:[room],players:[] },tx=>tx.audit.shoe(first));
+      assert.equal(proof.verdict,'verified'); assert.equal(proof.proof.reason,'round-reserve');
+      assert.equal(proof.proof.reserve.minimum,219);
+      const audit=(await pool.query('SELECT body FROM croupier_game.shared_table_audit ORDER BY seq')).rows.map(row=>JSON.parse(row.body));
+      const closing=shoeClosingEvidence(audit,room,first);
+      assert.equal(closing.status,'verified');assert.equal(closing.boxes,7);
+      assert.equal(verifyShoe(proof.proof,proof.commitment,closing).status,'verified');
+      const tampered=structuredClone(proof.proof);tampered.reserve.boxes=6;tampered.reserve.minimum=202;
+      assert.equal(verifyShoe(tampered,proof.commitment,closing).status,'failed');
+      assert.equal((await apply('ready', {windowId}, 'capacity-start')).replay,true);
+      assert.deepEqual(await stable(room,actor),committed);
+      if ((await snapshot()).round.phase === 'insurance') {
+        const s=await snapshot();now=Math.max(now,s.plan.turnAt);
+        await apply('insurance',{take:false,roundId:s.roundId,phase:'insurance'});
+      }
+      while ((await snapshot()).round.phase === 'decisions') await act('stand');
+      await finish(); assert.equal((await store.read.room(room)).game.shoe.id,committed.room.game.shoe.id);
     });
     assert.equal((await store.audit.verifyChain()).ok, true);
     return { pool, checks };

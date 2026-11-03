@@ -39,9 +39,12 @@ assert.throws(()=>send('start',{bets:bets.map(b=>({...b,main:2001}))}));checks++
 assert.throws(()=>send('start',{bets,version:-1}));checks++;
 // Exercise persisted games across cut boundaries and verify conservation.
 for(let i=0;i<180;i++) {send('start',{bets});complete();check(g.shoe.cards.length+g.shoe.dealt===SHOE_RULES.total,'card conservation');}
-// Exhaustion must fail rather than quietly replacing the shoe.
+// Existing in-flight exhausted rounds still fail; the guard only admits starts.
+g=newGame();wallet=1000;send('state');
+g.shoe.cards.splice(-4,4,...['5','6','6','10'].map(r=>({r,s:'♣'})).reverse());
+send('start',{bets});
 g.shoe.cards=[];g.shoe.cutReached=false;
-const before=JSON.stringify(g);assert.throws(()=>send('start',{bets}),/exhausted/);check(JSON.stringify(g)===before,'rollback on exhaustion');
+const before=JSON.stringify(g);assert.throws(()=>send('act',{action:'hit'}),/exhausted/);check(JSON.stringify(g)===before,'rollback on exhaustion');
 console.log(`${checks} shoe/service checks passed`);
 // Split and double through JSON persistence, including hidden hole consumption.
 g=newGame();wallet=1000;send('state');
@@ -67,6 +70,34 @@ import test from 'node:test';
 import { Round, freshShoe, handValue } from '../../services/game/public/blackjack.mjs';
 import { Round as RuleRound, handValue as ruleValue } from '../../services/game/games/blackjack/round.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
+import { capacityShoeFixture } from '../fixtures/blackjack/deterministic-random.mjs';
+import { SHOE_RESERVE_POLICY } from '../../packages/shared/blackjack-shoe-rules.mjs';
+
+test('native full legal shoe replaces the 107-card reserve before seven-box admission', t => {
+  const random = capacityShoeFixture().random();
+  t.mock.method(globalThis.crypto, 'getRandomValues', buffer => { buffer[0] = random.uint32(); return buffer; });
+  let state = newGame(), balance = 100000, id = 0;
+  const apply = (op, extra = {}) => {
+    const next = JSON.parse(JSON.stringify(state));
+    const output = command(next, { op, version: next.version, requestId: `capacity-${++id}`, ...extra }, balance);
+    state = JSON.parse(JSON.stringify(next)); balance += output.delta; return output;
+  };
+  const finish = () => {
+    if (state.round.phase === 'insurance') apply('insurance', { take: false });
+    while (state.round.phase === 'decisions') apply('act', { action: 'stand' });
+    apply('collect');
+  };
+  apply('state'); const first = state.shoe.id;
+  for (let i = 0; i < 77; i++) { apply('start', { bets }); finish(); }
+  assert.equal(state.shoe.dealt, 309); assert.equal(state.shoe.cards.length, 107);
+  assert.equal(state.shoe.cutReached, false); assert.equal(state.shoe.id, first);
+  const output = apply('start', { bets: bets.map(() => ({ main: 5, pp: 0, tp: 0 })) });
+  assert.equal(output.view.shuffled, true); assert.notEqual(state.shoe.id, first);
+  assert.equal(state.shoe.policy, SHOE_RESERVE_POLICY);
+  const second = state.shoe.id; finish();
+  assert.equal(state.shoe.id, second); assert.equal(state.paid, true);
+  assert.equal(state.shoe.dealt + state.shoe.cards.length, 416);
+});
 
 const card = value => ({ r: value.slice(0, -1), s: value.slice(-1) });
 const shoe = order => [...Array.from({ length: 100 }, () => card('5♣')), ...order.map(card).reverse()];
