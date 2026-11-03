@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "note": "Dagens miljöer: en rad per Git-branch med dess Vercel-projekt, Render-tjänster, Neon-databas och Blob-lager. tools/check-environments.mjs läser manifestet och jämför med plattformarna (bara läsning, aldrig värden). Målbilden med tre miljöer står i docs/plans/MILJOER.md; manifestet uppdateras i samma PR som en identitet ändras.",
+  "vercelTeam": "team_Scxorb9qtZHjNae1YEQnFCaT",
+  "environments": [
+    {
+      "id": "main",
+      "label": "Produktion",
+      "branch": "main",
+      "scope": { "environmentId": "production", "workspaceId": "croupier" },
+      "vercel": {
+        "project": "scoutgaming",
+        "projectId": "prj_VwxGpN2kOJ5gXStgM9wMWE0EbULD",
+        "target": "production",
+        "gitBranch": null,
+        "domains": ["www.scoutgaming.tech"],
+        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry"]
+      },
+      "render": {
+        "engine": { "name": "croupier-v3", "id": "srv-dbd6nfon74is73aiblf0", "url": "https://croupier-v3.onrender.com", "registryService": "render-game" },
+        "director": { "name": "croupier-lab-director", "id": "srv-danhlpjtqb8s73bv530g", "url": "https://croupier-lab-director.onrender.com", "registryService": "render-openclaw-director" },
+        "gateway": { "name": "croupier-lab-openclaw", "id": "srv-danhiv3tqb8s73burkq0", "url": null, "registryService": "render-openclaw-gateway" }
+      },
+      "neon": {
+        "project": "croupier-production",
+        "projectId": "wandering-hill-60561912",
+        "branchId": "br-flat-fog-b161a6r8",
+        "endpoint": "ep-fragrant-meadow-b1qzb0qv",
+        "database": "croupier_game",
+        "role": "croupier_game",
+        "databaseUrlVariable": "CROUPIER_GAME_DATABASE_URL"
+      },
+      "blob": { "store": "croupier-media-private", "storeId": "store_AqwvebTbBHarOjvG" }
+    },
+    {
+      "id": "preview",
+      "label": "Preview",
+      "branch": "preview",
+      "scope": { "environmentId": "staging_k06_k07", "workspaceId": "croupier" },
+      "vercel": {
+        "project": "scoutgaming-preview",
+        "projectId": "prj_7dgyvW5zakx1qJ8YaH5pueVTVi14",
+        "target": "production",
+        "gitBranch": null,
+        "domains": ["preview.scoutgaming.tech"],
+        "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry"]
+      },
+      "render": {
+        "engine": { "name": "scoutgaming-preview-engine", "id": "srv-dbf61l0m7kps73ft7mk0", "url": "https://croupier-k06-k07-staging.onrender.com", "registryService": "render-game" },
+        "director": null,
+        "gateway": null
+      },
+      "neon": {
+        "project": "scoutgaming-preview",
+        "projectId": "red-violet-36066351",
+        "branchId": "br-plain-voice-b9yu49xi",
+        "endpoint": "ep-billowing-surf-b93x7p3c",
+        "database": "croupier_staging",
+        "role": "croupier_staging_app",
+        "databaseUrlVariable": "CROUPIER_PREVIEW_DATABASE_URL"
+      },
+      "blob": { "store": "scoutgaming-preview-blob", "storeId": "store_7E06N1P4w9Mu1dZD" }
+    }
+  ]
+}

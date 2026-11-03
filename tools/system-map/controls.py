@@ -7,7 +7,8 @@ import shlex
 IGNORE_NAMES = {".gitignore", ".ignore", ".cursorignore", ".dockerignore"}
 CONTROL_TOOLS = {"tools/precommit-checks.mjs", "tools/ci-changes.mjs", "tools/merge-pr.mjs",
                  "tools/push-github-work.mjs", "tools/security-status.mjs", "tools/repository-policy.json",
-                 "tools/check-orphan-tests.mjs", "tools/regression-group.mjs"}
+                 "tools/check-orphan-tests.mjs", "tools/regression-group.mjs",
+                 "tools/check-environments.mjs", "tools/environments.json"}
 IGNORE_MEANING = {
     ".gitignore": "Git: oregistrerade filer undantas normalt. Redan spårade filer försvinner inte ur Git.",
     ".ignore": "Textsökning: ripgrep följer denna fil. Git, bygg och deploy påverkas inte.",

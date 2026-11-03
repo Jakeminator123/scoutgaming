@@ -1,0 +1,47 @@
+name: Environment check
+
+# Nightly, read-only comparison of every environment in tools/environments.json with GitHub,
+# Vercel, Render and the migration ledger (tools/check-environments.mjs): branch head against the
+# deployed commit, variable names against docs/environment-variables.json, Blob store against its
+# project, domain → project → branch. Deviations are warnings in the log and in the uploaded JSON;
+# the job fails only for an unusable manifest. A missing secret skips its checks with a note.
+# Nothing is written to any platform and no secret value is printed.
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: environment-check
+  cancel-in-progress: false
+
+jobs:
+  environments:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/studio/package-lock.json
+      # The ledger check runs tools/check-migration-readiness.mjs, which needs Studio's locked driver.
+      - run: npm --prefix apps/studio ci
+      - name: Compare each environment with the platforms (read-only)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          CROUPIER_GAME_DATABASE_URL: ${{ secrets.CROUPIER_GAME_DATABASE_URL }}
+          CROUPIER_PREVIEW_DATABASE_URL: ${{ secrets.CROUPIER_PREVIEW_DATABASE_URL }}
+        run: node tools/check-environments.mjs --report "$RUNNER_TEMP/environments.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-check
+          path: ${{ runner.temp }}/environments.json
+          retention-days: 14
+          if-no-files-found: ignore

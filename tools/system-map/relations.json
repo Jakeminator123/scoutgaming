@@ -1666,6 +1666,125 @@
           ]
         }
       ]
+    },
+    {
+      "id": "environments",
+      "category": "miljö",
+      "title": "Miljöer: branch, Vercel, Render, Neon och Blob",
+      "note": "Dagens två miljöer enligt tools/environments.json, en rad per Git-branch. Kartan visar manifestet, inte en körning: node tools/check-environments.mjs jämför det med plattformarna (bara läsning, varningar). Målbilden med tre miljöer står i docs/plans/MILJOER.md; manifestet och den här grafen uppdateras när en identitet ändras.",
+      "nodes": [
+        { "id": "check", "label": "Läsande miljökontroll", "place": "tools/check-environments.mjs", "col": 0, "row": 2 },
+        { "id": "main-branch", "label": "Branch main", "place": "GitHub · produktion", "col": 0, "row": 0 },
+        { "id": "main-vercel", "label": "Vercel scoutgaming", "place": "Production · www.scoutgaming.tech", "col": 1, "row": 0 },
+        { "id": "main-engine", "label": "Render croupier-v3", "place": "Spelmotor · croupier-v3.onrender.com", "col": 2, "row": 0 },
+        { "id": "main-director", "label": "Render Director", "place": "croupier-lab-director", "col": 3, "row": 0 },
+        { "id": "main-gateway", "label": "Render Gateway", "place": "croupier-lab-openclaw (privat)", "col": 4, "row": 0 },
+        { "id": "main-neon", "label": "Neon croupier_game", "place": "croupier-production · scope production", "col": 5, "row": 0 },
+        { "id": "main-blob", "label": "Blob croupier-media-private", "place": "store_AqwvebTbBHarOjvG", "col": 6, "row": 0 },
+        { "id": "preview-branch", "label": "Branch preview", "place": "GitHub · preview", "col": 0, "row": 1 },
+        { "id": "preview-vercel", "label": "Vercel scoutgaming-preview", "place": "Production · preview.scoutgaming.tech", "col": 1, "row": 1 },
+        { "id": "preview-engine", "label": "Render scoutgaming-preview-engine", "place": "Spelmotor · croupier-k06-k07-staging.onrender.com", "col": 2, "row": 1 },
+        { "id": "preview-neon", "label": "Neon croupier_staging", "place": "scoutgaming-preview · scope staging_k06_k07", "col": 5, "row": 1 },
+        { "id": "preview-blob", "label": "Blob scoutgaming-preview-blob", "place": "store_7E06N1P4w9Mu1dZD", "col": 6, "row": 1 }
+      ],
+      "edges": [
+        {
+          "id": "main-branch-vercel", "source": "main-branch", "target": "main-vercel", "kind": "Deploy",
+          "label": "Vercel deployar main", "conditional": false,
+          "explanation": "Projektets productionBranch är main; varje push blir produktionsdeploy. Kontrollen jämför branch-head med senaste READY-deploy.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"projectId\": \"prj_VwxGpN2kOJ5gXStgM9wMWE0EbULD\"," }]
+        },
+        {
+          "id": "main-branch-engine", "source": "main-branch", "target": "main-engine", "kind": "Deploy",
+          "label": "Manuell Render-deploy efter grön merge", "conditional": false,
+          "explanation": "Spelmotorn byggs från main men deployas manuellt; /__cloud/version visar vilken commit som kör.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"engine\": { \"name\": \"croupier-v3\", \"id\": \"srv-dbd6nfon74is73aiblf0\", \"url\": \"https://croupier-v3.onrender.com\", \"registryService\": \"render-game\" }," }]
+        },
+        {
+          "id": "main-engine-neon", "source": "main-engine", "target": "main-neon", "kind": "SQL",
+          "label": "Spel, saldo och register", "conditional": false,
+          "explanation": "CROUPIER_GAME_DATABASE_URL väljer databasen; manifestet namnger endpoint, databas och roll som kontrollen verifierar via readiness.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"database\": \"croupier_game\"," }]
+        },
+        {
+          "id": "main-vercel-neon", "source": "main-vercel", "target": "main-neon", "kind": "SQL",
+          "label": "Admin, lobby och konton", "conditional": false,
+          "explanation": "Studio och web läser samma databas med samma roll som motorn; scopet production/croupier väljer produktionsdatan.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"role\": \"croupier_game\"," }]
+        },
+        {
+          "id": "main-engine-blob", "source": "main-engine", "target": "main-blob", "kind": "Media",
+          "label": "Mediebytes", "conditional": false,
+          "explanation": "Motorn och Studio läser samma privata lager med en handsatt token; kontrollen verifierar att lagret är kopplat till projektet eller noterar handsatt token.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"blob\": { \"store\": \"croupier-media-private\", \"storeId\": \"store_AqwvebTbBHarOjvG\" }" }]
+        },
+        {
+          "id": "main-vercel-blob", "source": "main-vercel", "target": "main-blob", "kind": "Media",
+          "label": "Uppladdning och uppspelning", "conditional": false,
+          "explanation": "Admin skriver och läser samma lager som motorn.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"blob\": { \"store\": \"croupier-media-private\", \"storeId\": \"store_AqwvebTbBHarOjvG\" }" }]
+        },
+        {
+          "id": "main-engine-director", "source": "main-engine", "target": "main-director", "kind": "HTTP",
+          "label": "Spelchatt, tal och kamera", "conditional": true,
+          "explanation": "OPENCLAW_PRODUCT_SPEECH_URL/_TOKEN pekar på produktionens Director; preview lånar i dag samma par, vilket planen ersätter med egna tjänster.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"director\": { \"name\": \"croupier-lab-director\", \"id\": \"srv-danhlpjtqb8s73bv530g\", \"url\": \"https://croupier-lab-director.onrender.com\", \"registryService\": \"render-openclaw-director\" }," }]
+        },
+        {
+          "id": "main-director-gateway", "source": "main-director", "target": "main-gateway", "kind": "HTTP",
+          "label": "OpenClaw-agenter", "conditional": false,
+          "explanation": "Directorn når den privata Gatewayn på dess interna värdnamn; Gatewayns disk bär chattens minne per miljö.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"gateway\": { \"name\": \"croupier-lab-openclaw\", \"id\": \"srv-danhiv3tqb8s73burkq0\", \"url\": null, \"registryService\": \"render-openclaw-gateway\" }" }]
+        },
+        {
+          "id": "preview-branch-vercel", "source": "preview-branch", "target": "preview-vercel", "kind": "Deploy",
+          "label": "Vercel deployar preview", "conditional": false,
+          "explanation": "Det separata projektet har productionBranch preview; planen flyttar domänen till projektet scoutgaming med branchvariabler.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"projectId\": \"prj_7dgyvW5zakx1qJ8YaH5pueVTVi14\"," }]
+        },
+        {
+          "id": "preview-branch-engine", "source": "preview-branch", "target": "preview-engine", "kind": "Deploy",
+          "label": "Autodeploy från preview", "conditional": false,
+          "explanation": "Previewmotorn byggs automatiskt vid push; adressen är en legacy-slug som planen ersätter med en ny tjänst.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"engine\": { \"name\": \"scoutgaming-preview-engine\", \"id\": \"srv-dbf61l0m7kps73ft7mk0\", \"url\": \"https://croupier-k06-k07-staging.onrender.com\", \"registryService\": \"render-game\" }," }]
+        },
+        {
+          "id": "preview-engine-neon", "source": "preview-engine", "target": "preview-neon", "kind": "SQL",
+          "label": "Previews egna data", "conditional": false,
+          "explanation": "Egen databas och approll i ett eget Neon-projekt; scopet staging_k06_k07 är previewdatans identitet tills den nya databasen tar över.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"database\": \"croupier_staging\"," }]
+        },
+        {
+          "id": "preview-vercel-neon", "source": "preview-vercel", "target": "preview-neon", "kind": "SQL",
+          "label": "Previews Admin och lobby", "conditional": false,
+          "explanation": "Samma databas och roll som previewmotorn.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"role\": \"croupier_staging_app\"," }]
+        },
+        {
+          "id": "preview-engine-blob", "source": "preview-engine", "target": "preview-blob", "kind": "Media",
+          "label": "Previews mediebytes", "conditional": false,
+          "explanation": "Eget lager, kopplat bara till previewprojektet.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"blob\": { \"store\": \"scoutgaming-preview-blob\", \"storeId\": \"store_7E06N1P4w9Mu1dZD\" }" }]
+        },
+        {
+          "id": "preview-vercel-blob", "source": "preview-vercel", "target": "preview-blob", "kind": "Media",
+          "label": "Uppladdning i preview", "conditional": false,
+          "explanation": "Admin i preview skriver till samma lager som previewmotorn läser.",
+          "evidence": [{ "path": "tools/environments.json", "match": "\"blob\": { \"store\": \"scoutgaming-preview-blob\", \"storeId\": \"store_7E06N1P4w9Mu1dZD\" }" }]
+        },
+        {
+          "id": "check-main", "source": "check", "target": "main-branch", "kind": "Kontroll",
+          "label": "Jämför manifest med plattformarna", "conditional": true,
+          "explanation": "Läser branch-head, Vercel, Render, Blob och ledger för varje miljö i manifestet; hemligheter bara för anropen, aldrig i utdata. Körs manuellt och nattligen.",
+          "evidence": [{ "path": "tools/check-environments.mjs", "match": "const MANIFEST = 'tools/environments.json';" }]
+        },
+        {
+          "id": "check-preview", "source": "check", "target": "preview-branch", "kind": "Kontroll",
+          "label": "Samma kontroll per miljö", "conditional": true,
+          "explanation": "--environment väljer en miljö; utan flaggan kontrolleras alla.",
+          "evidence": [{ "path": "tools/check-environments.mjs", "match": "const selected = manifest.environments.filter(environment => !options.environment || environment.id === options.environment);" }]
+        }
+      ]
     }
   ]
 }
