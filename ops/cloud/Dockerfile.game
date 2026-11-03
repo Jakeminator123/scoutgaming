@@ -2,7 +2,7 @@
 #   docker build -f ops/cloud/Dockerfile.game .
 # Cloud starts only services/game/server.mjs; Admin and Studio run on Vercel.
 # Gateway, signed ingress, session checks, health and version stay on Render.
-FROM node:24-bookworm-slim
+FROM node:24.22.2-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
