@@ -299,8 +299,8 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
       });
     },
     // Server-only lifecycle entry point. HTTP project PUT cannot mint this authority.
-    saveDealerLifecycle(value, {expectedRevision,actor} = {}) {
-      return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority});
+    saveDealerLifecycle(value, {expectedRevision,actor,layerMeasurementAuthority} = {}) {
+      return api.saveDocument('project', {value,expectedRevision,actor,lifecycleAuthority,layerMeasurementAuthority});
     },
     // The planned retirement alone can move a standard-room pointer to the
     // exact package/config it just published in this same transaction.

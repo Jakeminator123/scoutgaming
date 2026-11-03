@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { createSeedProject, addDealer } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { forgeSlots, slotById, slotPlan, slotPrompt, anchorsFor, validateProfile, validatePositions, DEFAULT_POSITIONS } from '../../lib/dealers/dealer-forge-catalog.mjs';
 import {dealerMediaSlots} from '../../lib/dealers/dealer-media-library.mjs';
 import {ROULETTE_MEDIA_EVENTS} from '../../../../packages/presentation/contracts/roulette-media.mjs';
-import { ForgeError } from '../../lib/dealers/dealer-forge-service.mjs';
+import { createDealerForgeService, ForgeError } from '../../lib/dealers/dealer-forge-service.mjs';
+import { createStudioDocumentApi } from '../../lib/studio-document-api.mjs';
+import { layerAssetPath, validateLayerAsset } from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { fixture, sha, scope, PNG, MP4 } from '../fixtures/dealer-forge-fixture.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { createRunwayClient, RunwayError } from '../../lib/runway-client.mjs';
@@ -445,6 +448,45 @@ test('pose job adopts the generated REDO anchor; table and background jobs becom
   const state = await service.state('paow');
   assert.equal(state.slots.find(slot => slot.id === 'layer/table').status.level, 'ready');
   assert.equal(state.layers.length, 2);
+});
+
+test('Forge commits normalized table and background bytes through the real repository while ordinary project PUT remains blocked', async () => {
+  const pool = createStudioMemoryPool(), repository = createStudioRepository({ pool, scope });
+  await repository.initializeDocument('project', { value: addDealer(createSeedProject(), 'paow', 'Paow'), ...actor });
+  const generated = await sharp({ create: { width: 320, height: 180, channels: 4, background: '#305080' } }).png().toBuffer();
+  // Only the provider, job journal and private storage are stand-ins; image normalization and document writes are real.
+  const f = fixture({ runway: { download: async () => Buffer.from(generated) } });
+  const service = createDealerForgeService({ repository, scope, store: f.store, now: () => f.clock.now,
+    env: { RUNWAY_API_KEY: 'test-key-0123456789abcdef', BLOB_READ_WRITE_TOKEN: 'x' }, runwayFactory: () => f.runway,
+    privateMedia: f.privateMedia, videoRegistry: async () => ({ videos: [] }), mutationTransaction: work => repository.transaction(work) });
+  const origin = 'https://studio.example.invalid', config = { scope, apiBase: '/studio/api/admin', authBase: '/studio/api/auth',
+    allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+  const api = createStudioDocumentApi({ repository, config, authorize: async () => ({ user: actor.actor, role: 'admin', scope }),
+    validateProjectBindings: async () => {}, mutationTransaction: work => repository.transaction(work) });
+  for (const [role, width, height] of [['table', 1080, 1920], ['background', 1920, 1080]]) {
+    const job = await service.createJob('paow', { requestId: randomUUID(), slotId: `layer/${role}`, quality: '1080' }, actor);
+    f.tasks.set(job.taskId, { id: job.taskId, status: 'SUCCEEDED', output: [`https://provider.example.invalid/${role}.png`], credits: 8 });
+    const done = await service.pollJob('paow', job.jobId, actor);
+    assert.equal(done.status, 'succeeded');
+    const saved = await repository.readDocument('project'), asset = saved.value.layerAssets.find(row => row.id === done.result.assetId);
+    assert.equal(validateLayerAsset(asset).role, role);
+    assert.deepEqual([asset.contentType, asset.width, asset.height], ['image/webp', width, height]);
+    const bytes = f.blobs.get(asset.pathname), metadata = await sharp(bytes).metadata();
+    assert.equal(sha(bytes), asset.sha256); assert.equal(bytes.length, asset.size);
+    assert.deepEqual([metadata.format, metadata.width, metadata.height], ['webp', width, height]);
+    assert.equal((await service.pollJob('paow', job.jobId, actor)).result.assetId, asset.id, 'retry keeps one registered result');
+    assert.equal((await repository.readDocument('project')).revision, saved.revision);
+    assert.equal(pool.snapshot().audits.at(-1).actor, actor.actor);
+    const unmeasured = { ...asset, id: randomUUID() }; unmeasured.pathname = layerAssetPath(unmeasured);
+    const before = pool.snapshot();
+    const response = await api.handle(new Request(`${origin}/studio/api/project`, { method: 'PUT',
+      headers: { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' },
+      body: JSON.stringify({ expectedRevision: saved.revision, project: { ...saved.value, layerAssets: [...saved.value.layerAssets, unmeasured] } }) }));
+    assert.equal(response.status, 409); assert.equal((await response.json()).error, 'studio_layer_measurement_required');
+    assert.deepEqual(pool.snapshot(), before, 'rejected client writes leave the project, history and audit unchanged');
+  }
+  assert.deepEqual((await repository.readDocument('project')).value.layerAssets.map(asset => asset.role), ['table', 'background']);
+  assert.equal(f.blobs.size, 2); assert.equal(f.submitted.length, 2);
 });
 
 test('speech job creates the avatar once, waits for READY, then submits an avatar video with the line text', async () => {
