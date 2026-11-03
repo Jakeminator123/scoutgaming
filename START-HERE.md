@@ -108,14 +108,14 @@ Agenter använder bara dessa platser för eget material. Allt annat ignorerat i 
 | --- | --- | --- |
 | `.worktrees/<uppdrag>` | Agentens arbetskopia på `jakob/<verktyg>-*`, för alla verktyg. Den ligger i checkouten eftersom varje IDE:s sandlåda får skriva där. Uppdragets loggar och provutdata läggs i arbetskopians egen `.cache/`. | Av agenten när PR:en är mergad eller branchen pushad och uppdraget stängt, enligt stegen nedan. Arbetskopians `.cache/` försvinner med den. |
 | `.worktrees/.handoffs/<uppdrag>.json` | Privat överlämning: mål, scope, ägare, senaste verifiering och nästa steg. | Raderas när uppdraget är mergat eller stängt; PR och Git bär historiken. |
-| `.cache/` i huvudcheckouten | Bara regenererbar verktygsutdata, till exempel Atlas (`.cache/system-map`). | Får raderas när som helst. Inga kvitton, rapporter, backuper eller nedladdningar här. |
+| `.cache/` i huvudcheckouten | Bara regenererbar verktygsutdata, till exempel Atlas (`.cache/system-map`). Agenter lägger inget eget material här. | Verktygsutdata får raderas när som helst. Annat material här tillhör en annan session och flyttas till återställningsmappen i stället för att raderas. |
 | `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/` | Material som Jakob uttryckligen vill behålla och som inte kan återskapas, till exempel nedladdade original, driftkvitton och backuper. En `README.md` anger ägare, syfte och gallringsvillkor. | Enligt README:ns gallringsvillkor. |
 
 Verktygens egna worktreemappar, som `.claude/worktrees`, `~/.codex/worktrees` och `~/.cursor/worktrees`, används inte för uppdrag som ska levereras eller lämnas över. Skapar ett verktyg en sådan internt städar samma verktyg den.
 
 Ta bort en egen arbetskopia så här:
 
-1. Kör `git fetch origin` och `git pull --ff-only` i huvudcheckouten. Kontrollera sedan att arbetskopians `git status` är ren och att dess HEAD finns i `origin/main` eller på fjärrbranchen enligt färsk fetch; en gammal lokal trackingref bevisar inte att commiten finns på GitHub.
+1. Kör `git fetch --prune origin` och `git pull --ff-only` i huvudcheckouten. Kontrollera sedan att arbetskopians `git status` är ren och att dess HEAD finns i `origin/main`, eller på fjärrbranchen enligt `git ls-remote origin refs/heads/<branch>`; en lokal trackingref bevisar inte att commiten finns på GitHub.
 2. Stäng egna servrar och processer som använder arbetskopian. Flytta loggar eller kvitton som ett aktivt beslut fortfarande behöver till återställningsmappen; `git worktree remove` raderar ignorerade filer utan varning.
 3. Lossa egna junctions till delade `node_modules` utan att följa dem, till exempel med `[IO.Directory]::Delete('<länk>', $false)` i PowerShell, som tar bort länken men inte målet.
 4. Kör `git worktree remove .worktrees/<uppdrag>` och `git branch -d <branch>`, och radera uppdragets överlämning.
