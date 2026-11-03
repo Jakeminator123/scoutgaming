@@ -8,7 +8,7 @@ import { filmedProfileOrPaow } from '../contracts/filmed-profiles/registry.mjs';
 import { validateFilmedDealProfile } from '../contracts/filmed-profile.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../contracts/media-timing.mjs';
 import { recordedSpeechForVideo } from '../contracts/recorded-speech.mjs';
-import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
+import { SPEECH_SLOT_IDS, silentGestureForVideo, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
 import { transitionClipsForDealer } from '../runtime/shoe-transitions.mjs';
 import { requiredNativeFilmedTakes } from '../runtime/filmed-deal-coverage.mjs';
 import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../contracts/native-room-filmed-planning.mjs';
@@ -102,8 +102,10 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
         || !['video/mp4','video/webm'].includes(row.contentType)) fail('native_material_video_unavailable');
       if (sizes.has(row.sha256) && sizes.get(row.sha256) !== row.size) fail('native_material_size_mismatch');
       sizes.set(row.sha256,row.size);
-      const speech = metadata.kind === 'speech' ? recordedSpeechForVideo(row, {dealerId,language,lineId:metadata.situation,takeId:metadata.recordedSpeech?.takeId}) : null;
-      if (metadata.kind === 'speech' && (!speech || !SPEECH_SLOT_IDS.includes(metadata.situation)
+      // A speech slot holds an approved exact take or an explicit silent gesture (v45).
+      const gesture = metadata.kind === 'speech' && silentGestureForVideo(row, {dealerId,lineId:metadata.situation});
+      const speech = metadata.kind === 'speech' && !gesture ? recordedSpeechForVideo(row, {dealerId,language,lineId:metadata.situation,takeId:metadata.recordedSpeech?.takeId}) : null;
+      if (metadata.kind === 'speech' && (!speech && !gesture || !SPEECH_SLOT_IDS.includes(metadata.situation)
         || metadata.eventId !== speechSlotEventId(metadata.situation))) fail('native_material_speech_unbound');
       if (speech && (speech.entryPose !== 'VILA' || speech.exitPose !== 'VILA')) fail('native_material_speech_pose_unsupported');
       if (!row.mediaTiming) fail('native_material_measurement_missing');
@@ -120,6 +122,10 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
       if (speech) {
         if (timing.video.fps !== speech.fps || timing.video.frameCount !== speech.frameCount || !timing.audio.length) fail('native_material_speech_timing_mismatch');
         speeches.set(row.id,speech);
+      } else if (gesture) {
+        // No sound, so nothing to wait for; its measured length is budgeted as speech.
+        if (timing.audio.length) fail('native_material_gesture_audio');
+        speeches.set(row.id,{lineId:metadata.situation});
       } else if (metadata.kind === 'action') {
         const take = takeByHash.get(row.sha256);
         if (take) {

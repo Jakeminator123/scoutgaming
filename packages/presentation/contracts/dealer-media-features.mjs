@@ -17,5 +17,7 @@ export function extendedDealerMediaFeatures(metadata) {
     clipPoses:poses&&!roulette,
     // A measured per-clip placement on the reference plane (capability v44).
     dealerSourceFit:Boolean(object&&Object.hasOwn(metadata,'sourceFit')),
+    // A silent gesture in an exact speech slot (capability v45).
+    silentGesture:Boolean(object&&Object.hasOwn(metadata,'silentGesture')),
   };
 }

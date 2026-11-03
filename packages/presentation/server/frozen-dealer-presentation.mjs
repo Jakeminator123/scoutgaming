@@ -44,6 +44,7 @@ function publicIdle(record, context) {
     src: idlePath(context), ...(record.classification.compositing ? { compositing: structuredClone(record.classification.compositing) } : {}),
     ...(record.classification.framing ? {framing:structuredClone(record.classification.framing)} : {}),
     ...(record.classification.sourceFit ? {sourceFit:structuredClone(record.classification.sourceFit)} : {}),
+    ...(record.classification.silentGesture === true ? {silentGesture:true} : {}),
     ...recordedSpeechProjection(record) };
 }
 

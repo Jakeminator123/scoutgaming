@@ -10,6 +10,6 @@ export async function assertNativeMediaReadiness(repository,metadata) {
     return;
   }
   const features=extendedDealerMediaFeatures(metadata);
-  if(features.mediaAlpha||features.rouletteMedia||features.recordedSpeech||features.clipPoses||features.dealerSourceFit)
+  if(features.mediaAlpha||features.rouletteMedia||features.recordedSpeech||features.clipPoses||features.dealerSourceFit||features.silentGesture)
     throw new StudioStorageError(PRESENTATION_RUNTIME_UPDATE_REQUIRED,503);
 }

@@ -86,12 +86,16 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!speechChecks.has(key)) speechChecks.set(key, recordedSpeechForVideo(row, { dealerId, lineId: line, language: wanted, takeId: speech.takeId, requireApproved: !preview }) !== null);
     return speechChecks.get(key);
   };
+  // A silent gesture (capability v45) fills a speech slot without recorded speech. The server bound it to the
+  // slot (speechTake or select); the browser plays it without sound, so nothing waits for audio or a click.
+  const silentOf = row => (row?.silentGesture ?? row?.classification?.silentGesture) === true && speechOf(row) === undefined;
+  const gestureFits = row => silentOf(row) && row.available === true && owned(row) && typeof row.sha256 === 'string' && /^[a-f0-9]{64}$/.test(row.sha256);
   const lineVideos = line => config.inventory.videos.filter(row => speechOf(row)?.lineId === line && speechFits(row, line, speechLanguage));
   const plannedSpeech = event => {
     if (event?.type !== 'speak' || typeof event.line !== 'string') return null;
     const ref = event.speechTake;
     if (typeof ref?.sha256 === 'string' && typeof ref.id === 'string')
-      return config.inventory.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && speechFits(row, event.line, null)) ?? null;
+      return config.inventory.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && (speechFits(row, event.line, null) || gestureFits(row))) ?? null;
     const rows = lineVideos(event.line);
     return rows.length === 1 ? rows[0] : null;
   };
@@ -121,17 +125,21 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const lines = [...new Set(config.inventory.videos.map(row => speechOf(row)?.lineId).filter(line => typeof line === 'string'))]
       .sort((a, b) => (SPEECH_WARM_ORDER.indexOf(a) + 1 || 99) - (SPEECH_WARM_ORDER.indexOf(b) + 1 || 99));
     let bytes = 0;
+    const add = row => {
+      if (seen.has(row.sha256)) return true;
+      bytes += Number.isSafeInteger(row.bytes) && row.bytes > 0 ? row.bytes : 0;
+      if (bytes > SPEECH_WARM_BYTES) return false;
+      seen.add(row.sha256); rows.push(row); return true;
+    };
     for (const line of lines) {
       const takes = lineVideos(line);
       // Without the room's language only an unambiguous line is warmed.
       if (!speechLanguage && takes.length !== 1) continue;
-      for (const row of takes) {
-        if (seen.has(row.sha256)) continue;
-        bytes += Number.isSafeInteger(row.bytes) && row.bytes > 0 ? row.bytes : 0;
-        if (bytes > SPEECH_WARM_BYTES) return rows;
-        seen.add(row.sha256); rows.push(row);
-      }
+      for (const row of takes) if (!add(row)) return rows;
     }
+    // Silent gestures have no line in the browser's row and no language: after the lines,
+    // each distinct gesture file (often one file in every slot) is warmed once.
+    for (const row of config.inventory.videos.filter(gestureFits)) if (!add(row)) return rows;
     return rows;
   };
   function warmSpeech() {
@@ -455,10 +463,10 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if(own.signal.aborted)throw new DOMException('Presentation cancelled','AbortError');
       onPrepared?.();
       onProgress?.({phase:'play'});
-      const audible = kind === 'speech' && !muted();
+      const audible = kind === 'speech' && !muted() && !silentOf(video);
       await player.playLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } }, {
         signal: own.signal, muted: !audible, hold, ...timing,
-        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element }; },
+        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element, silent: silentOf(video) }; },
         // Arriving bytes are progress: a slow download is never cut by a whole-file limit.
         ...(onProgress ? { onDownloadProgress: value => onProgress({ phase: 'download', received: value?.received }) } : {}),
         ...(audible ? { onSoundBlocked: resume => offerSound(own, () => stillCurrent() && resume()) } : {}),
@@ -735,7 +743,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     get idleBackground() { return !closed && !action && !speech && presentationKind === 'idle'; },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its
     // video.muted changes, inside the player's click, so the line is never stopped, restarted or selected again.
-    // Every other film is silent anyway, and the next line reads muted() when it starts.
-    sound() { if (!closed && playing?.kind === 'speech' && playing.video && !playing.own.signal.aborted) playing.video.muted = muted(); },
+    // Every other film, a silent gesture included, stays muted, and the next line reads muted() when it starts.
+    sound() { if (!closed && playing?.kind === 'speech' && !playing.silent && playing.video && !playing.own.signal.aborted) playing.video.muted = muted(); },
     close() { pendingRule = null; closed = true; pauseSpeechWarm(); upcoming = []; dropAhead(); idleFirst?.controller.abort(); deferredPrepare = null; player.cancelLocalPreparation?.(); adviceController?.abort(); ++serial; stop(); idle?.close(); document.removeEventListener('visibilitychange', visibility); status.remove(); control.remove(); still.remove(); soundRetry = null; removeSoundButton(); } };
 }

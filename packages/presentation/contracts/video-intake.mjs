@@ -59,6 +59,9 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
     if (event.sourceType !== 'speak' || input.mediaType !== undefined || input.game === 'roulette') throw new Error('Inspelat tal kräver en egen talvideo med exakt replik.');
     recordedSpeech = normalizeRecordedSpeech(input.recordedSpeech, {dealerId:input.dealerId,lineId:input.situation});
   }
+  // A silent gesture fills a blackjack speech slot without recorded speech (capability v45).
+  if (Object.hasOwn(input, 'silentGesture') && (input.silentGesture !== true || event.sourceType !== 'speak' || input.kind !== 'speech'
+    || input.mediaType !== undefined || input.game === 'roulette' || Object.hasOwn(input, 'recordedSpeech'))) throw new Error('En tyst gest är en egen talvideo utan inspelat tal.');
   return { ...input, label: input.label.trim(), notes: input.notes.trim(),
     ...(recordedSpeech ? {recordedSpeech} : {}), ...(sourceFit ? {sourceFit} : {}),
     ...(forWrite && input.mediaType !== 'audio' ? {compositing:assertDealerCompositingWrite(input.compositing)} : {}) };

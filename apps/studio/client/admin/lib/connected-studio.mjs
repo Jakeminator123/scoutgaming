@@ -193,7 +193,7 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     variant.videoGenerationId = videoId;
   } else if (slot.sourceType==='speak') {
     if(!speechSlotVideoFits(video,{dealerId,eventId:slot.eventId,situation:slot.situation,requireRecordedSpeech:slot.eventId==='speak.other'}))
-      throw Error('Talfacket kräver en tillgänglig film med exakt dealer, replik och inspelningsidentitet.');
+      throw Error('Talfacket kräver en tillgänglig film med exakt dealer och replik, med inspelningsidentitet eller som tyst gest.');
     const standardId=speechSlotVariantId(dealerId,slot.eventId,slot.situation);
     if(!variantId||variantId===line.baselineVariantId||variantId===standardId)
       return validateProject(bindSpeechSlotStandard(draft,{dealerId,eventId:slot.eventId,situation:slot.situation,videoId}));

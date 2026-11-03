@@ -120,6 +120,46 @@ Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`
 
 Text, ljud, bild, bildindex och godkännande hör ihop. Använd aldrig ungefärlig klipplängd, en loopad mening eller en fristående munanimation som ersättning. Hash, vågform, första munrörelse eller ett testpass bevisar inte läppsynk; det bedömer Jakob.
 
+## Tyst gestklipp i talfack
+
+Ett blackjacktalfack kan hålla ett tyst gestklipp i stället för en inspelad
+replik: dealern gör en gest, till exempel hyschar. Det är en synlig platshållare
+som senare kan få egen logik. Fack kan blandas fritt; ett fack kan ha godkänt tal
+och ett annat en gest. Ett fack utan både tal och gest spärrar publiceringen som
+tidigare (`native_material_speech_slot_missing`).
+
+- **Datamodell.** Klippet är en vanlig talvideo (`kind: 'speech'`, exakt
+  `eventId`/`situation` för facket) med `classification.silentGesture: true` och
+  utan `recordedSpeech` (`video-intake.mjs`; `silentGestureForVideo` och
+  `speechSlotClipAdmitted` i `speech-slot-bindings.mjs`). Klassningen binder
+  posten till ett fack, och en post kan vara standard i högst ett fack. Samma
+  gest i tio fack är därför tio poster med samma bytes: ladda upp eller
+  registrera filen en gång per fack. Ingen ny pekare från
+  facket till klippet behövs, och fackets standard väljs som förut
+  (`bindSpeechSlotStandard`).
+- **Publicering.** Grinden (`native-room-game-material.mjs`) godtar gesten i
+  stället för godkänt tal. Inget språk, ingen tagning, inget godkännande och
+  ingen pose kontrolleras. Gesten ska börja och sluta i VILA, men det kontrolleras
+  inte eftersom talklipp saknar posemetadata. Klippet måste vara uppmätt och sakna
+  ljudspår (`native_material_gesture_audio`). Dess uppmätta längd räknas i
+  talbudgeten (`speechUs`, `placebets`, `leadMs`) precis som en inspelad replik.
+  Spelregler, slump, kort och pengar ändras inte.
+- **Uppspelning.** Rummets talklipp (`native-room-speech-clips.mjs`, planens
+  `speechTake`) och POST select tar med gesten. Projektionen till webbläsaren bär
+  `silentGesture: true`. Klienten (`local-presentation.mjs`) spelar gesten
+  ljudlöst även när ljudet är på. Ingen ljudspärr, ingen ljudknapp och inget
+  klick behövs, och ljudreglaget slår aldrig på gesten. Steget slutar när filmen
+  är slut. Mellan händerna laddas varje gestfil i förväg en gång, efter replikerna.
+  Gesten saknar repliktext, så ingen text visas. Spelets talfack visar i dag ingen
+  textning för inspelade repliker heller.
+- **Admin.** Ett talfack godtar gesten som standard (`speechSlotVideoFits`).
+  Rumsutgivningens kvitto visar facket som "tyst gest" utan krav på godkännande.
+  Det finns ännu inget reglage i Admin för att märka en film som gest. Fältet
+  sätts i klassningen vid uppladdning eller registrering. Röst och tal visar
+  gesten som "Tyst gest · inget tal att granska".
+- **Kapabilitet.** Uppladdning, klassning, sparning och frysta paket med fältet
+  kräver v45 på Render. Äldre läsare nekar fältet.
+
 ## Uppmätt tidslinje (`mediaTiming`)
 
 `POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/studio/lib/mp4-media-timing.mjs`).
@@ -161,7 +201,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v44). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v45). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -199,6 +239,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
 | 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
 | 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns referensplan; flyttar bara dealerns pixlar) |
+| 45 | `silentGesture: 'speech-slot-gesture-v1'` (ett tyst gestklipp `classification.silentGesture` i ett blackjacktalfack, utan inspelat tal, ljudspår eller replikgodkännande) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
@@ -231,8 +272,8 @@ En rendition med annat bildformat ritas utan passning i stället för att stoppa
 klippet. Admins förhandsvisningar, lobbyns förhandsbild och rörligt tal ritar
 ännu utan klippassning.
 
-Kapabilitetssvaret är nu 2044 av högst 2048 byte (`JSON_LIMIT` i readiness).
-Nästa nya förmåga kräver att gränsen höjs i samma leverans.
+Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
+(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar

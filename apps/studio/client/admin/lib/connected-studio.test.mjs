@@ -360,6 +360,16 @@ test('speech binding retains pending and rejected review gates and rejects missi
     assert.throws(()=>bindClip(f.project,inventory,'dragan',slot,video.id),/inspelningsidentitet|passar inte/);
   }
 });
+test('a silent gesture binds every speech slot with one record per slot; a speech clip with neither tuple nor gesture still cannot',()=>{
+  const f=speechFixture();
+  for(const row of f.inventory.videos){delete row.classification.recordedSpeech;row.classification.silentGesture=true;row.sha256='e'.repeat(64);}
+  let draft=f.project;
+  for(const [index,slot] of f.slots.entries())draft=bindClip(draft,f.inventory,'dragan',slot,f.inventory.videos[index].id);
+  for(const [index,slot] of f.slots.entries())assert.equal(currentClipId(draft,'dragan',slot,undefined,f.inventory),f.inventory.videos[index].id,slot.situation);
+  const other=f.slots.find(row=>row.eventId==='speak.other'),plain=structuredClone(f.inventory),row=plain.videos.find(item=>item.classification.situation===other.situation);
+  delete row.classification.silentGesture;
+  assert.throws(()=>bindClip(f.project,plain,'dragan',other,row.id),/inspelningsidentitet|passar inte/);
+});
 test('runtime readiness 503 retains its explicit explanation and status',async()=>{
   const f=fixture(),client=createStudioClient({fetchImpl:async()=>Response.json({error:'studio_presentation_runtime_update_required'},{status:503})});
   await assert.rejects(client.save(f.project),error=>error.statusCode===503&&/Spelmotorn behöver uppdateras/.test(error.message));

@@ -193,9 +193,9 @@ test('anchor presence gates active, archived and frozen geometry on v21 before a
 test('a declared VILA/REDO pose chain on a blackjack clip gates media writes on v22, not on the roulette v12 feature',async()=>{
   const chained={label:'Plats 1',dealerId:'dragan',eventId:'deal.player.left',kind:'action',role:'alternative',situation:'box0',notes:'',playback:'once',startPose:'VILA',endPose:'REDO'};
   const plain={...chained};delete plain.startPose;delete plain.endPose;
-  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true,dealerSourceFit:false});
-  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false,dealerSourceFit:false});
-  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false,dealerSourceFit:false});
+  assert.deepEqual(extendedDealerMediaFeatures(chained),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:true,dealerSourceFit:false,silentGesture:false});
+  assert.deepEqual(extendedDealerMediaFeatures(plain),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:false,clipPoses:false,dealerSourceFit:false,silentGesture:false});
+  assert.deepEqual(extendedDealerMediaFeatures({eventId:'roulette.reference',game:'roulette',action:'reference',startPose:'VILA',endPose:'VILA'}),{recordedSpeech:false,recordedEmbeddedAv:false,mediaAlpha:false,rouletteMedia:true,clipPoses:false,dealerSourceFit:false,silentGesture:false});
   for(const version of [21,22]){
     const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
     const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000001',classification:chained});
@@ -229,6 +229,29 @@ test('a measured clip placement gates media writes and frozen packages on v44 be
     const save=()=>g.wrapped.saveDocument('presentation-package',{value:frozen});
     if(version===43)await assert.rejects(save,blocked);else await save();
     assert.equal(g.writes.length,version===44?1:0);
+  }
+});
+test('a silent gesture in a speech slot gates media writes and frozen packages on v45 before SQL; older permission cannot widen',async()=>{
+  const gesture={dealerId:'astrid',eventId:'speak.goodluck',kind:'speech',role:'alternative',situation:'goodluck',label:'Hyssj',notes:'',playback:'once',
+    compositing:{mode:'opaque'},silentGesture:true};
+  const {silentGesture:_omitted,...plain}=gesture;
+  assert.equal(extendedDealerMediaFeatures(gesture).silentGesture,true);assert.equal(extendedDealerMediaFeatures(plain).silentGesture,false);
+  for(const version of [44,45]){
+    const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(version))});
+    const work=()=>f.wrapped.registerMedia({id:'40000000-0000-4000-8000-000000000045',classification:gesture});
+    if(version===44)await assert.rejects(work,blocked);else await work();
+    assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'45');
+    assert.equal(f.writes.length,version===45?1:0);
+  }
+  const f=fixture({fetcher:async(_url,init)=>Response.json(presentationCapabilitiesForVersion(Number(init.headers['X-Presentation-Capability-Version']??2)))});
+  await f.wrapped.withMutationContext(async()=>{await assert.rejects(f.wrapped.registerMedia({classification:gesture}),blocked);},{metadata:plain});
+  assert.equal(f.writes.length,0);
+  const frozen=frozenPackage(value=>bindFrozenMedia(value,frozenMedia(gesture,'video/mp4',45)));
+  for(const version of [44,45]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'45');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument('presentation-package',{value:frozen});
+    if(version===44)await assert.rejects(save,blocked);else await save();
+    assert.equal(g.writes.length,version===45?1:0);
   }
 });
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
