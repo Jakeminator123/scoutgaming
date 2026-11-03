@@ -15,8 +15,9 @@ export const CHAT_CLIP_SOURCES = Object.freeze([
   {id:'playedDealer',label:'Dealern har faktiskt sagt',path:CHAT_CLIP_PATHS.playedDealer},
 ]);
 export const CHAT_PHRASE_MAX = CHAT_CLIP_LIMITS.phraseChars;
-const triggerUsers = project => [...project.lines.flatMap(line=>line.variants),
-  ...(project.mediaPolicy??[]).flatMap(family=>family.variants)];
+// Archived dealers retain the same trigger definitions for restoration.
+const triggerUsers = project => [project,...(project.dealerTrash??[])].flatMap(source=>[
+  ...source.lines.flatMap(line=>line.variants),...(source.mediaPolicy??[]).flatMap(family=>family.variants)]);
 
 // Resolve the same exact clip binding as Körregel. Never edit the shared
 // trigger definition of another clip, dealer or media family as a side effect.

@@ -7,6 +7,7 @@ import { clipSlots } from './connected-studio.mjs';
 import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from './studio-policy.mjs';
 import {selectRegisteredIdleRule} from '../../../../../services/game/presentation-selection.mjs';
 import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from './studio-policy.mjs';
+import {lifecycleProject} from '../../../lib/dealers/dealer-lifecycle.mjs';
 
 const ids=[1,2,3,4,5,6].map(number=>`${String(number).repeat(8)}-${String(number).repeat(4)}-4${String(number).repeat(3)}-8${String(number).repeat(3)}-${String(number).repeat(12)}`);
 
@@ -64,6 +65,39 @@ test('editing a shared phrase copies it for this binding and preserves the other
   assert.deepEqual(project,before);
   assert.equal(f.read(f.write(next,{triggerId:f.read(next)[0].id,remove:true})).length,0);
 });
+
+for(const archivedBinding of ['line','mediaPolicy'])for(const operation of ['edit','remove']){
+  test(`${operation} a phrase preserves archived ${archivedBinding} and its restored meaning`,()=>{
+    const f=phraseFixture(false);
+    let project=f.write(f.project,{source:'player',value:'Ulf Lundell'});
+    const [phrase]=f.read(project),savedTrigger=structuredClone(project.triggers.find(row=>row.id===phrase.id));
+    project=addDealer(project,'paow','Paow');
+    if(archivedBinding==='line'){
+      project=addVariant(project,'paow','transition.shoe','Arkiverat alternativ');
+      Object.assign(project.lines.find(row=>row.dealerId==='paow'&&row.eventId==='transition.shoe').variants.at(-1),
+        {videoGenerationId:ids[2],triggerIds:[phrase.id]});
+    }else project.mediaPolicy=[{familyId:'paow/transition.shoe/to-shoe',variants:[{
+      videoId:ids[2],priority:13,selection:{rules:true,model:false,random:false},triggerIds:[phrase.id]}]}];
+    const records=[{...f.inventory.videos[2],classification:{...f.inventory.videos[2].classification,
+      dealerId:'paow',eventId:'transition.shoe',kind:'transition',situation:'to-shoe'}}];
+    const archived=lifecycleProject(project,{dealerId:'paow',archived:true,records,now:'2026-11-03T19:00:00.000Z'});
+    const before=structuredClone(archived),next=f.write(archived,operation==='edit'
+      ?{triggerId:phrase.id,source:'playedDealer',value:'Hej'}:{triggerId:phrase.id,remove:true});
+    assert.deepEqual(archived,before);
+    assert.deepEqual(next.dealerTrash,before.dealerTrash);
+    assert.deepEqual(next.triggers.find(row=>row.id===phrase.id),savedTrigger);
+    if(operation==='edit'){
+      assert.notEqual(f.read(next)[0].id,phrase.id);
+      assert.equal(f.read(next)[0].value,'Hej');
+    }else assert.deepEqual(f.read(next),[]);
+    const restored=lifecycleProject(next,{dealerId:'paow',archived:false,
+      records:records.map(row=>({...row,classification:{...row.classification,archived:true}}))});
+    assert.deepEqual(restored.lines.filter(row=>row.dealerId==='paow'),project.lines.filter(row=>row.dealerId==='paow'));
+    assert.deepEqual(restored.mediaPolicy??[],project.mediaPolicy??[]);
+    assert.deepEqual(restored.triggers.find(row=>row.id===phrase.id),savedTrigger);
+    assert.deepEqual(f.read(restored),f.read(next));
+  });
+}
 
 test('phrases enforce 1–100 NFC characters, exact sources, single lines and owned existing trigger IDs',()=>{
   const f=phraseFixture();
