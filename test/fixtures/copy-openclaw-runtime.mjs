@@ -102,8 +102,6 @@ export async function copyOpenClawRuntime(root) {
   await cp(new URL('../../packages/studio-registry/', import.meta.url), join(root, 'packages/studio-registry'), {recursive:true});
   await cp(new URL('../../packages/storage/', import.meta.url), join(root, 'packages/storage'), {recursive:true});
   await cp(new URL('../../packages/operators/', import.meta.url), join(root, 'packages/operators'), {recursive:true});
-  await mkdir(join(root,'tools'),{recursive:true});
-  await copyFile(new URL('../../tools/media-blob-index-reader.mjs', import.meta.url),join(root,'tools/media-blob-index-reader.mjs'));
   const rouletteTarget = join(root, 'services/game/games/roulette');
   await mkdir(rouletteTarget, { recursive: true });
   for (const file of ['index.mjs', 'room.mjs', 'storage.mjs', 'http.mjs', 'access.mjs', 'rules.mjs']) {

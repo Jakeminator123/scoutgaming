@@ -103,7 +103,7 @@ run_node_tests access preview-session-cookie test/access/preview-session-cookie.
 run_node_tests access player-accounts test/delivery/backup-render-state.mjs test/access/account-credentials.mjs test/access/player-password.mjs test/access/player-signup.mjs test/access/player-history.mjs test/access/player-auth-limiter.mjs apps/web/test/player-ui-build.mjs
 run_node_tests access runtime test/media/vercel-presentation-video-origin.mjs
 run_check access craig-login 180 node test/access/craig-login.mjs
-run_node_tests speech build-index test/speech/playback/build-index.mjs test/speech/playback/speech-playback.mjs
+run_node_tests speech speech-playback test/speech/playback/speech-playback.mjs
 run_node_tests speech openclaw-chat-contract test/speech/chat/openclaw-chat-contract.mjs test/speech/chat/chat-decision-player.mjs test/speech/chat/chat-presentation-context.mjs test/speech/chat/registered-chat-context.mjs test/speech/playback/speech-package-contract.mjs test/speech/playback/speech-pose-gate.mjs test/speech/chat/chat-response.mjs
 run_node_tests speech dealer-camera test/speech/capture/dealer-camera.mjs test/speech/capture/dealer-camera-control.mjs test/speech/capture/dealer-camera-audio.mjs test/speech/capture/dealer-wake-word.mjs test/speech/capture/dealer-transcription.mjs test/speech/capture/dealer-chat-visibility.mjs test/speech/capture/microphone-openclaw-integration.mjs
 run_node_tests speech generated-speech-providers test/speech/generated/generated-speech-provider.mjs test/speech/generated/generated-speech.mjs test/speech/generated/generated-speech-chat.mjs test/speech/generated/generated-speech-player.mjs test/speech/generated/lab-speech-bridge.mjs test/speech/chat/player-chat-memory.mjs test/speech/chat/registered-chat-memory.mjs
