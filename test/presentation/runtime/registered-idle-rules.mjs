@@ -232,6 +232,12 @@ test('admitted room chat selects exact frozen media by description, never by a v
 });
 
 test('room chat excludes undescribed/manual/unavailable clips and modes, and suppresses shadow, abstention and stale recipients', async () => {
+  for (const long of ['message','reply']) {
+    const f=chatReactionFixture();
+    assert.equal(await f.react({request:{},context:f.context,questionLineId:'q-'+'a'.repeat(24),message:'Hej!',reply:'Välkommen!',
+      [long]:'x'.repeat(601)}),null,'incomplete observations abstain instead of truncating a sentence');
+    assert.equal(f.asked.length,0);
+  }
   for (const change of [f => delete f.policy.variants[0].description, f => f.policy.variants[0].description = f.idleInventory.videos[1].fileName,
     f => { f.idleInventory.videos[1].label = 'nick-v4'; f.policy.variants[0].description = 'nick-v4'; },
     f => f.policy.variants[0].use = 'manual', f => f.idleInventory.videos[1].available = false]) {
