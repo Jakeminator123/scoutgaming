@@ -301,6 +301,18 @@ test('exact rational presentation ends are rounded upward only at the microsecon
   assert.equal(result.video.endUs,1333334);assert.equal(result.endUs,1333334);
 });
 
+test('Studio preserves fractional milliseconds from the measured 24fps grid without lowering the AV end budget',async t=>{
+  const bytes=layerVideo();bytes.write('free',bytes.indexOf('edts'),'ascii');
+  bytes.writeUInt32BE(24,bytes.indexOf('mvhd')+16);bytes.writeUInt32BE(2,bytes.indexOf('mvhd')+20);
+  bytes.writeUInt32BE(2,bytes.indexOf('tkhd')+24);
+  bytes.writeUInt32BE(24,bytes.indexOf('mdhd')+16);bytes.writeUInt32BE(2,bytes.indexOf('mdhd')+20);
+  bytes.writeUInt32BE(1,bytes.indexOf('stts')+16);
+  const f=await timedMedia(t,bytes),studio=await inspectStudioVideo(f.record,f.options),av=await inspectMediaTiming(f.record,f.options);
+  assert.deepEqual(studio.video,{fps:24,frames:2,durationMs:2/24*1000,hasAudio:false});
+  assert.equal(av.video.endUs,83334);assert.equal(av.endUs,83334);
+  assert.notEqual(studio.video.durationMs,av.video.endUs/1000,'the conservative AV ceiling is not the material duration');
+});
+
 test('timing mode preserves worker deadline, cancellation and exclusive descriptor ownership',async t=>{
   const folder=await mkdtemp(join(tmpdir(),'croupier-timing-fd-'));
   t.after(async()=>{assert.equal(dirname(resolve(folder)),resolve(tmpdir()));assert.match(basename(folder),/^croupier-timing-fd-/);await rm(folder,{recursive:true,force:true});});

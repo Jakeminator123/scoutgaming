@@ -68,7 +68,9 @@ serverns val av utfall, kort, sko eller klipp.
 Nya video-underlag måste sakna ljudspår. Servern verifierar Blob-filens hash,
 läser spåren i en begränsad worker och fryser uppmätta bildmått och ljudstatus
 med revisionen. MP4:s fasta bildruteplan ger även fps, antal bildrutor och längd;
-saknad säker spåravläsning stoppar sparningen. WebM:s demuxer kan utelämna
+`durationMs` följer den uppmätta CFR-planen, även för delar av en millisekund.
+AV-budgetens separat uppåtrundade `endUs` ändras inte.
+Saknad säker spåravläsning stoppar sparningen. WebM:s demuxer kan utelämna
 spår och bevisar därför inte tystnad. Kopiering läser om originalet. Gamla
 revisioner utan mätfakta behålls och får inte automatiskt godkänd kompatibilitet.
 
