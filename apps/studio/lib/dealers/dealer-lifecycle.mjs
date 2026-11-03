@@ -1,4 +1,4 @@
-import {nativeFilmedPlanningMutations} from '../presentation-runtime-readiness.mjs';
+import {nativeFilmedPlanningMutations,PRESENTATION_RETIREMENT_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {isActiveDealerId} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import {canonicalStudioJson,StudioStorageError,validateRevision} from '../../../../packages/studio-registry/server/document-contract.mjs';
@@ -26,12 +26,13 @@ export function lifecycleProject(project,{dealerId,archived,records,now=new Date
     const dealer=next.dealers.find(row=>row.id===dealerId);
     if(!dealer)fail('studio_dealer_missing');
     const owned=records.filter(row=>row.classification.dealerId===dealerId&&row.deletion?.state!=='deleted');
-    if(owned.some(row=>row.deletion))fail('studio_media_deletion_pending');
     const mediaIds=new Set(owned.map(row=>row.id)),owns=value=>[...mediaIds].some(id=>contains(value,id));
     const compositionIds=new Set(dealerArchiveCompositionIds(next,dealerId,records));
+    const archivedCompositionIds=new Set((next.lanes??[]).filter(lane=>compositionIds.has(lane.id)
+      &&(lane.layers.dealer.default===dealerId||!lane.dealers.some(id=>id!==dealerId))).map(lane=>lane.id));
     const entry={schemaVersion:2,dealer:speechOff(dealer),lines:next.lines.filter(row=>row.dealerId===dealerId),
       idlePolicy:next.dealerIdlePolicies?.find(row=>row.dealerId===dealerId)?.policy??null,
-      compositions:(next.lanes??[]).filter(row=>compositionIds.has(row.id)),
+      compositions:(next.lanes??[]).filter(row=>archivedCompositionIds.has(row.id)),
       activeMediaIds:owned.filter(row=>!row.classification.archived).map(row=>row.id),archivedAt:now};
     const categories=next.dealerSets?.filter(row=>row.dealerId===dealerId)??[];
     if(categories.length){entry.dealerSets=categories;next.dealerSets=next.dealerSets.filter(row=>row.dealerId!==dealerId);if(!next.dealerSets.length)delete next.dealerSets;}
@@ -45,7 +46,11 @@ export function lifecycleProject(project,{dealerId,archived,records,now=new Date
     next.dealerTrash=[...(next.dealerTrash??[]),entry];
     next.dealers=next.dealers.filter(row=>row.id!==dealerId);
     next.lines=next.lines.filter(row=>row.dealerId!==dealerId);
-    if(next.lanes)next.lanes=next.lanes.filter(row=>!compositionIds.has(row.id));
+    if(next.lanes)next.lanes=next.lanes.filter(row=>!archivedCompositionIds.has(row.id));
+    for(const lane of next.lanes??[])if(compositionIds.has(lane.id)){
+      lane.dealers=lane.dealers.filter(id=>id!==dealerId);lane.layers.dealer.allowed=lane.layers.dealer.allowed.filter(id=>id!==dealerId);
+      if(lane.idle?.variants)lane.idle.variants=lane.idle.variants.filter(id=>!mediaIds.has(id));
+    }
     if(next.dealerIdlePolicies)next.dealerIdlePolicies=next.dealerIdlePolicies.filter(row=>row.dealerId!==dealerId);
     const {dealerTrash,...active}=next;
     // An unrelated active dealer cannot keep using this dealer's archived media.
@@ -112,7 +117,7 @@ export async function changeDealerLifecycle({repository,mutationTransaction,stil
   const records=plan?.records??await repository.listMedia({limit:5000});
   const next=lifecycleProject(before.value,{...body,records});
   const cascade=body.archived||before.value.dealerTrash?.find(entry=>entry.dealer.id===body.dealerId)?.schemaVersion===2;
-  const descriptors=[...(cascade?[{kind:'dealer-archive',value:next}]:[]),{kind:'project',value:next},
+  const descriptors=[...(body.archived?[PRESENTATION_RETIREMENT_MUTATION]:[]),...(cascade?[{kind:'dealer-archive',value:next}]:[]),{kind:'project',value:next},
     ...(plan?[{kind:'administration',value:plan.administration}]:[]),
     ...(plan?.packageChanges??[]).flatMap(change=>{
       const presentation=readPackagePresentation(change);

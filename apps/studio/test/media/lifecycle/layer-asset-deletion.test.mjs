@@ -32,7 +32,7 @@ function withAsset(presentation,target){
  const layer=next.lanes[0].layers.background;layer.allowed.push(target.id);layer.enabled=true;layer.default=target.id;layer.mode=target.contentType.startsWith('video/')?'video':'image';return next;
 }
 async function fixture(t,{active=false,published=false,target=asset(),purge=async()=>{}}={}){
- const f=await partnerPostgresFixture(t),clock=f.config.now(),saved=await f.raw.readDocument('project'),initialBranding=(await f.direct.getCurrentPackage('north')).branding;
+ const f=await partnerPostgresFixture(t);let clock=f.config.now();const saved=await f.raw.readDocument('project'),initialBranding=(await f.direct.getCurrentPackage('north')).branding;
  await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...(saved.value.layerAssets??[]),target]},expectedRevision:saved.revision,actor});
  // Capture the package and its exact restore source before archival; new writes must then fail closed.
  if(published){const pack=await f.direct.getCurrentPackage('north');await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
@@ -53,7 +53,7 @@ async function fixture(t,{active=false,published=false,target=asset(),purge=asyn
  }});
  const body=async()=>({id:target.id,pathname:target.pathname,sha256:target.sha256,size:target.size,expectedRevision:(await f.raw.readDocument('project')).revision});
  const apply=async()=>{const input=await body(),plan=await service.check(input);return service.remove({...input,planHash:plan.planHash},{stillAuthorized:async()=>actor});};
- return {...f,service,target,purges,fault,body,apply,repository,initialBranding};
+ return {...f,service,target,purges,fault,body,apply,repository,initialBranding,advance:ms=>{clock+=ms;}};
 }
 
 test('safe layer deletion persists pending, fences stale and foreign writers, resumes provider/final failures and retains an immutable tombstone',async t=>{
@@ -65,7 +65,7 @@ test('safe layer deletion persists pending, fences stale and foreign writers, re
  await assert.rejects(f.service.remove({...input,planHash:'0'.repeat(64)},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});assert.equal(f.purges.length,0);
  await assert.rejects(f.service.remove({...input,planHash:plan.planHash},{stillAuthorized:async()=>{throw new StudioStorageError('studio_request_rejected',403);}}),{statusCode:403});
  f.fault.pending=true;await assert.rejects(f.apply());assert.equal((await f.raw.readDocument('project')).revision,before.revision);assert.equal(f.purges.length,0,'pending transaction rollback precedes provider');f.fault.pending=false;
- f.fault.provider=true;await assert.rejects(f.apply(),{code:'studio_layer_asset_delete_pending'});
+ f.fault.provider=true;assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});f.advance(16*60*1000);
  const pending=await f.raw.readDocument('project');assert.equal(pending.value.layerAssetTrash.length,0);assert.equal(pending.value.layerAssetDeletions[0].state,'pending');
  await assert.rejects(f.raw.saveDocument('project',{value:{...pending.value,layerAssetDeletions:[]},expectedRevision:pending.revision,actor}),{code:'studio_layer_asset_lifecycle_required'});
  await assert.rejects(f.raw.saveDealerLifecycle({...pending.value,layerAssetDeletions:[]},{expectedRevision:pending.revision,actor}),{code:'studio_layer_asset_lifecycle_required'});
@@ -119,57 +119,37 @@ test('archived MP4 and WebM backgrounds and tables use the typed pending lifecyc
 });
 
 test('active assets, stale revisions and exact identity mismatches never reach the provider; ordinary clients cannot mint tombstones',async t=>{
- const f=await fixture(t,{active:true,target:asset(undefined,{contentType:'video/mp4'})}),input=await f.body();assert.ok((await f.service.check(input)).blockers.includes('studio_media_archive_required'));
- await assert.rejects(f.apply(),{code:'studio_media_archive_required'});
+ const f=await fixture(t,{active:true,target:asset(undefined,{contentType:'video/mp4'})}),input=await f.body();assert.equal((await f.service.check(input)).allowed,true);
  for(const change of [{pathname:f.target.pathname+'x'},{sha256:'a'.repeat(64)},{size:129}])await assert.rejects(f.service.check({...input,...change}),{code:'studio_conflict'});
  const saved=await f.raw.readDocument('project'),next={...saved.value,layerAssetDeletions:[{asset:asset('eb000000-0000-4000-8000-000000000099'),state:'pending',requestedAt:new Date(f.config.now()).toISOString()}]};
  await assert.rejects(f.raw.saveDocument('project',{value:next,expectedRevision:saved.revision,actor}),{code:'studio_layer_asset_lifecycle_required'});
  await f.raw.saveDocument('project',{value:saved.value,expectedRevision:saved.revision,actor});await assert.rejects(f.service.check(input),{code:'studio_conflict'});assert.equal(f.purges.length,0);
 });
 
-test('surviving frozen packages, restore drafts, foreign current documents, aliases and decoded runtime JSON block layers',async t=>{
- const f=await fixture(t,{published:true}),pack=await f.direct.getCurrentPackage('north'),presentation=readPackagePresentation(pack);
- const allowed=await f.service.check(await f.body()),staleInput=await f.body();
- await assert.rejects(f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:1,branding:{...pack.branding,background:f.target.id}}),{code:'studio_presentation_resource_unavailable'});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'),'restore draft retains its material');
- const changed=await f.raw.readDocument('project');await f.raw.saveDocument('project',{value:changed.value,expectedRevision:changed.revision,actor});
- await assert.rejects(f.service.remove({...staleInput,planHash:allowed.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
- await assert.rejects(f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
-  branding:withPackagePresentation(pack.branding,presentation,{allowExtended:true})}),{code:'studio_presentation_resource_unavailable'});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
- await assert.rejects(f.apply(),{code:'studio_media_published'});assert.equal(f.purges.length,0);
- // The historical package remains reachable through the saved restore source after a newer head drops its asset.
- const current=await f.direct.getCurrentPackage('north');await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:current.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:f.initialBranding});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
- const foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-live',workspaceId:'other'}});
- await foreign.initializeDocument('project',{value:{...createSeedProject(),layerAssets:[f.target]},actor});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'));
- const catalog=runtimeCatalogJsonFixture({storage:{pathname:f.target.pathname}});
- await f.pool.query('INSERT INTO croupier_studio.runtime_media_catalogs(environment_id,workspace_id,revision,value) VALUES($1,$2,$3,$4::jsonb)',
-  ['foreign-runtime','other',runtimeCatalogRevision(catalog),runtimeCatalogJson(catalog)]);
- assert.ok((await f.raw.inspectLayerAssetDeletion(f.target)).references.some(row=>row.source==='runtime-catalog'));
- const ownerScope={environment:'company-owned',workspaceId:'other'},operators=await createOperatorStore({sql:f.pool,scope:ownerScope});
- await operators.createOperator({actor,operatorId:'north',slug:'north',name:'Other company'});
- const materials=createOperatorMaterialStore({sql:f.pool,scope:ownerScope});
- await materials.appendMaterial({actor,operatorId:'north',materialId:f.target.id,expectedRevision:0,state:'pending',source:'upload',asset:f.target});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_owned_elsewhere'),'all company material revisions are owners');
+test('frozen own packages and restore drafts do not block logical or physical layer deletion',async t=>{
+ const f=await fixture(t,{published:true}),pack=await f.direct.getCurrentPackage('north'),before=structuredClone(pack);
+ const check=await f.service.check(await f.body());assert.equal(check.allowed,true);assert.deepEqual(check.physicalBlockers,[]);
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id});assert.equal(f.purges.length,1);
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),before);
 });
 
-test('archived video backgrounds retained by restore drafts and frozen packages never reach Blob',async t=>{
- const f=await fixture(t,{published:true,target:asset(undefined,{contentType:'video/mp4'})}),pack=await f.direct.getCurrentPackage('north');
- await assert.rejects(f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:1,branding:{...pack.branding,background:f.target.id}}),{code:'studio_presentation_resource_unavailable'});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'));
- await assert.rejects(f.apply(),{code:'studio_media_published'});assert.equal(f.purges.length,0);
- await assert.rejects(f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,
-  branding:pack.branding}),{code:'studio_presentation_resource_unavailable'});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_published'));
- await assert.rejects(f.apply());assert.equal(f.purges.length,0);
+test('foreign owners defer physical cleanup while logical deletion succeeds, then rescan drains automatically',async t=>{
+ const f=await fixture(t,{published:true,target:asset(undefined,{contentType:'video/mp4'})});
+ const foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-live',workspaceId:'other'}});
+ const foreignDoc=await foreign.initializeDocument('project',{value:{...createSeedProject(),layerAssets:[f.target]},actor});
+ const check=await f.service.check(await f.body());assert.equal(check.allowed,true);assert.ok(check.physicalBlockers.includes('studio_media_in_use'));
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});assert.equal(f.purges.length,0);
+ assert.equal((await f.raw.readDocument('project')).value.layerAssetTrash.length,0);
+ await foreign.saveDealerLifecycle({...foreignDoc.value,layerAssets:[]},{expectedRevision:foreignDoc.revision,actor});
+ f.advance(16*60*1000);
+ const api=createStudioMediaApi({repository:f.repository,authorize:async()=>({user:actor,role:'admin',scope:f.scope}),config:{unifiedUi:true,apiBase:'/studio/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},layerDeletion:f.service,videoRegistry:async()=>({videos:[]})});
+ const response=await api.handle(new Request(origin+'/studio/api/videos/rescan',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:'{}'}));
+ assert.equal(response.status,200);assert.equal(f.purges.length,1);assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'deleted');
 });
 
 test('non-layer roles and malformed persisted video MIME references fail closed before pending or provider IO',async t=>{
  const f=await fixture(t,{target:asset(undefined,{role:'illustration'})}),input=await f.body();
- assert.deepEqual((await f.service.check(input)).blockers,['studio_invalid_media']);
- await assert.rejects(f.apply(),{code:'studio_invalid_media'});
+ assert.equal((await f.service.check(input)).allowed,true,'illustrations use the same exact owned deletion contract');
  const saved=await f.raw.readDocument('project');
  for(const contentType of ['video/quicktime','application/octet-stream','video/mp4']){
   // A MIME/path mismatch is invalid even for an otherwise supported video type.
@@ -192,9 +172,9 @@ test('active and recently terminal Forge layer outputs block purge by their dete
  const id=`${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-${((Number.parseInt(hex[16],16)&3)|8).toString(16)}${hex.slice(17,20)}-${hex.slice(20,32)}`;
  const f=await fixture(t,{target:asset(id)}),forge=createDealerForgeStore({repository:f.raw,scope:f.scope,now:f.config.now});
  await forge.insertJob({jobId,dealerId:'dragan',slotId:'layer/background',kind:'background',status:'committing',request:{},actor});
- const check=await f.service.check(await f.body());assert.ok(check.blockers.includes('studio_media_in_use'));await assert.rejects(f.apply());assert.equal(f.purges.length,0);
+ const check=await f.service.check(await f.body());assert.equal(check.allowed,true);assert.ok(check.physicalBlockers.includes('studio_media_in_use'));assert.equal(f.purges.length,0);
  await forge.updateJob(jobId,{expectedStatus:'committing',status:'cancelled'});
- assert.ok((await f.service.check(await f.body())).blockers.includes('studio_media_in_use'),'terminal transition drains outstanding byte writers too');
+ assert.ok((await f.service.check(await f.body())).physicalBlockers.includes('studio_media_in_use'),'terminal transition drains outstanding byte writers too');
  await f.pool.query('UPDATE croupier_studio.forge_jobs SET updated_at_ms=$3 WHERE environment_id=$1 AND workspace_id=$2 AND job_id=$4::uuid',
   [f.scope.environment,f.scope.workspaceId,f.config.now()-16*60*1000,jobId]);
  assert.equal((await f.service.check(await f.body())).allowed,true);await f.apply();
@@ -213,8 +193,8 @@ test('server archive drains an actual signed upload grant before any delete; exp
  await f.raw.saveDealerLifecycle(changeMaterialTrash(saved.value,{id:target.id,archived:true,now:()=>clock}),{expectedRevision:saved.revision,actor});
  const deletion=createLayerAssetDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,env,now:()=>clock,purge:async()=>{purges++;}});
  const body=async()=>({id:target.id,pathname:target.pathname,sha256:target.sha256,size:target.size,expectedRevision:(await f.raw.readDocument('project')).revision});
- const early=await body(),check=await deletion.check(early);assert.ok(check.blockers.includes('studio_media_upload_grant_active'));
- await assert.rejects(deletion.remove({...early,planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_media_upload_grant_active'});assert.equal(purges,0);
+ const early=await body(),check=await deletion.check(early);assert.ok(check.physicalBlockers.includes('studio_media_upload_grant_active'));
+ assert.deepEqual(await deletion.remove({...early,planHash:check.planHash},{stillAuthorized:async()=>actor}),{deleted:true,id:target.id,cleanupPending:true});assert.equal(purges,0);
  await assert.rejects(uploads.commit({operation:'commit',ticket:grant.ticket},context),'still-valid replay cannot restore an archived asset');
  clock=grant.expiresAt+1;const input=await body(),ready=await deletion.check(input);assert.equal(ready.allowed,true);
  await deletion.remove({...input,planHash:ready.planHash},{stillAuthorized:async()=>actor});assert.equal(purges,1);

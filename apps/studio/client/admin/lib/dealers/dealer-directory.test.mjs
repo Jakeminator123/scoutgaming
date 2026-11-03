@@ -62,6 +62,7 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
   runInNewContext(tsx('dealer-retirement-dialog'),{...shared,module:retirementModule,exports:retirementModule.exports,require:name=>name==='../ui/dialog'?dialogModule.exports:name==='../ui/kit'?kitModule.exports:name.includes('studio-lifecycle')?{lifecycleMessage}:require(name)});
   runInNewContext(tsx('dealer-directory'),{...shared,module,exports:module.exports,require:name=>{
     if(name==='react')return hooks;
+    if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
     if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(name==='../ui/dialog')return dialogModule.exports;
     if(name==='../ui/kit')return kitModule.exports;

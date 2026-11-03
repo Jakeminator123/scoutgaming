@@ -3,7 +3,7 @@ import type { DealerArchiveImpact } from '../../../lib/dealers/dealer-archive-im
 import type { Catalog, VideoEntry, VideoInventory } from './connected-studio.mjs';
 export type LifecycleVideo = VideoEntry & { sha256?: string; revision?: string; dealer?: string; retainedBank?: boolean; bindingScope?: string; deletion?: { state: 'pending'|'deleted'; requestedAt: string } };
 export type LifecycleBank = { dealer: StudioProject['dealers'][number]; archived: boolean; deletionPending: boolean; videos: LifecycleVideo[]; compositions: NonNullable<StudioProject['lanes']>; rooms: Catalog['administration']['rooms'] };
-export type DeletionPlan = { allowed: boolean; reason?: string; count?: number; retryAfterMs?: number };
+export type DeletionPlan = { allowed: boolean; reason?: string; count?: number; retryAfterMs?: number; cleanupPending?:boolean };
 export type DealerRetirementImpact = {
   token: string; dealerId: string; mediaCount: number;
   rooms: { id: string; name: string; operatorId: string }[];

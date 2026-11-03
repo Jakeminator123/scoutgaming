@@ -14,6 +14,7 @@ import {materialLabel} from '../../../../../../packages/presentation/contracts/m
 import {layerAssetFitsGame} from '../../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {createStudioClient,type Room,type VideoInventory} from '../../lib/connected-studio.mjs';
 import {environmentHref} from '../../lib/admin-navigation';
+import {requestJson} from '../../../../components/studio-types';
 
 type MaterialReference={id:string;label:string;href:string|null};
 const client=createStudioClient();
@@ -40,6 +41,14 @@ export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,on
     if(!controller.signal.aborted){setProject(value.project);setInventory(value.inventory??null);setRooms(value.catalog?.administration?.rooms??[]);}
   }).catch(()=>{if(!controller.signal.aborted)setError('Biblioteket kunde inte läsas. Kontrollera inloggningen och läs om.');})
     .finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[refreshKey,busy,reload]);
+  useEffect(()=>{
+    if(!visible||busy||disabled||!project?.layerAssetDeletions?.some(row=>row.state==='pending'))return;
+    let running=false;
+    const controller=new AbortController(),timer=window.setInterval(()=>{if(document.hidden||running)return;running=true;
+      void requestJson('/api/videos/rescan',{method:'POST',body:'{}',signal:controller.signal}).then(()=>{if(!controller.signal.aborted)setReload(value=>value+1);}).catch(()=>{}).finally(()=>{running=false;});
+    },60_000);
+    return()=>{window.clearInterval(timer);controller.abort();};
+  },[visible,busy,disabled,project]);
   useEffect(()=>{const unload=(event:BeforeUnloadEvent)=>{if(busyRef.current){event.preventDefault();event.returnValue='';}};
     const leave=(event:Event)=>{if(busyRef.current)event.preventDefault();};
     window.addEventListener('beforeunload',unload);window.addEventListener('scout:navigate',leave);
@@ -48,6 +57,7 @@ export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,on
   function operation(key:string,value:boolean){if(value)active.current.add(key);else active.current.delete(key);busyRef.current=active.current.size>0;setBusy(busyRef.current);}
   function saved(remote:StudioProject){validateProject(remote);setProject(remote);setError('');onChanged();}
   const noun=role==='background'?'bakgrunder':'bordsgrafik';
+  const pendingCleanup=project?.layerAssetDeletions?.filter(row=>row.state==='pending'&&row.asset.role===role).length??0;
   const reference=(row:{id:string;label:string}):MaterialReference=>({...row,href:project?.lanes?.some(lane=>lane.id===row.id)?environmentHref(row.id,{game})+'#lager':null});
   // Upload and AI register through the same layer-asset commit; the returned project must hold the
   // new asset with this role, fitting the chosen game, before the library accepts it.
@@ -56,22 +66,22 @@ export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,on
   }
   const planDialog=(plan:MaterialTrashPlanView)=>{const impact=plan.impact,rooms=impact.rooms.map(room=>`${room.name} · ${impact.operators.find(operator=>operator.id===room.operatorId)?.name??'okänt bolag'}`);
     return <ConfirmDialog open title={impact.replacement?`Ersätt ${impact.label}?`:impact.archived?`Flytta ${impact.label} till papperskorgen?`:`Återställ ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
-      description={impact.replacement?`Aktiva val ersätts med ${impact.replacement.label}. Originalet finns kvar för pågående spel och kan arkiveras separat när det inte längre används. Historiken behålls.`:impact.archived?'Filen kopplas loss där den används. Berörda publicerade spelbord stängs och flyttas till papperskorgen. Originalfilen och historiken behålls.':'Filen blir valbar igen. Miljöer och spelbord förblir oförändrade.'}
+      description={impact.replacement?`Aktiva val ersätts med ${impact.replacement.label}. Originalet kan tas bort separat. Historiken behålls.`:impact.archived?'Filen tas bort ur valen. Spelborden fortsätter med tillåtet reservmaterial eller utan lagret. Originalfilen ligger i papperskorgen.':'Filen blir valbar igen. Miljöer och spelbord förblir oförändrade.'}
       consequences={impact.archived||impact.replacement?[`${impact.replacement?'Ersätts i':'Kopplas loss från'} ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
-        rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} ${impact.replacement?'får nytt material och behålls':'avpubliceras och flyttas till papperskorgen'}: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
+        rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} fortsätter: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
         ...(impact.replacement?['Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.']:[]),
         ...(impact.standardAppearance?[`Standardutseendets ${impact.role==='table'?'bord':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
-        ...(impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]:[]}
+        ...(impact.replacement&&impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]:[]}
       confirmLabel={impact.replacement?'Ersätt':impact.archived?'Flytta till papperskorgen':'Återställ'} confirmDisabled={impact.archiveBlocked} danger={impact.archived} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
       {plan.replacementControl}
-      {impact.archiveBlocked&&<p role="status">Originalet används av ett pågående spelfönster. Välj en ersättare eller försök arkivera igen när spelet har bytt material.</p>}
-      {impact.archived&&!plan.busy&&impact.compositions.length>0&&<div className="grid gap-2"><p className="m-0">Välj en ersättare ovan. Bordsgrafiken måste redan vara tillåten och ha sin egen kalibrering där den behövs. Du kan förbereda det via länkarna.</p>
+      {impact.archived&&!plan.busy&&impact.compositions.length>0&&<div className="grid gap-2"><p className="m-0">Du kan välja en ersättare ovan, eller ta bort materialet direkt.</p>
         <div className="grid max-h-40 gap-2 overflow-y-auto">{impact.compositions.map(reference).filter(row=>row.href).map(row=><Link key={row.id} href={row.href!} className="font-semibold text-inherit underline">Byt material i {row.label}</Link>)}</div>
       </div>}
     </ConfirmDialog>;};
   return <section className="grid gap-5" aria-label={trashOnly?'Papperskorg · '+noun:role==='background'?'Bakgrunder':'Bordsgrafik'} onPlayCapture={event=>{const media=event.target as HTMLMediaElement;if(preview.current!==media)preview.current?.pause();preview.current=media;if(!visible||document.hidden)media.pause();}}>
     {!trashOnly&&<p className="m-0 max-w-[72ch] text-sg-muted">{role==='background'?'Bakgrunder':'Bordsgrafik'} är delat material: ladda upp här, tillåt i en miljö och välj per spelbord.</p>}
     {disabled&&<p role="status" className="m-0 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">Spara klippkartans utkast innan du ändrar biblioteket.</p>}
+    {pendingCleanup>0&&<p role="status" className="m-0 text-[13px] text-sg-muted">{pendingCleanup} borttagna material väntar på fysisk städning. Den fortsätter automatiskt medan biblioteket är öppet.</p>}
     {error&&<p role="alert" className="m-0 flex flex-wrap items-center gap-3 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">{error} <Button size="sm" disabled={busy||loading} onClick={()=>setReload(value=>value+1)}>Läs om biblioteket</Button></p>}
     {loading&&!project&&<div role="status" aria-label="Läser biblioteket…" className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">{[0,1,2,3].map(index=><div key={index} className="aspect-[4/3] animate-pulse rounded-xl border border-sg-border bg-sg-surface-2"/>)}</div>}
     {!trashOnly&&role==='table'&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bordets spel">{(['blackjack','roulette'] as const).map(value=><button key={value} type="button" aria-pressed={game===value} disabled={blocked} onClick={()=>select('game',value)}

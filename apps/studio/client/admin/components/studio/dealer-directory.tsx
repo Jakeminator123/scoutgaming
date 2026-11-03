@@ -14,6 +14,7 @@ import { DealerRetirementDialog, type DealerRetirementReview } from './dealer-re
 import { HubPage, Card, Chip, ActionMenu, Empty } from '../ui/hub';
 import { Button, cn, focusRing, plural } from '../ui/kit';
 import { toast } from '../ui/toast';
+import {requestJson} from '../../../../components/studio-types';
 
 const client = createStudioClient(), lifecycle = createLifecycleClient();
 const dealerHref=(id:string,flik='klipp',extra:Record<string,string>={})=>'/admin/dealers/'+encodeURIComponent(id)+'?'+new URLSearchParams({flik,...extra});
@@ -45,6 +46,14 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
       .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
     return ()=>abort.abort();
   },[active,refresh,refreshKey]);
+  useEffect(()=>{
+    if(!active||busy||blocked||review||retirement||!workspace?.inventory?.videos.some(row=>row.deletion?.state==='pending'))return;
+    let running=false;
+    const controller=new AbortController(),timer=window.setInterval(()=>{if(document.hidden||running)return;running=true;
+      void requestJson('/api/videos/rescan',{method:'POST',body:'{}',signal:controller.signal}).then(()=>{if(!controller.signal.aborted)setRefresh(value=>value+1);}).catch(()=>{}).finally(()=>{running=false;});
+    },60_000);
+    return()=>{window.clearInterval(timer);controller.abort();};
+  },[active,busy,blocked,review,retirement,workspace]);
   useEffect(()=>{
     const leave=(event:Event)=>{if(lock.current){event.preventDefault();if(event.type==='beforeunload')(event as BeforeUnloadEvent).returnValue='';}};
     window.addEventListener('scout:navigate',leave); window.addEventListener('beforeunload',leave);
@@ -108,7 +117,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
       confirmed=target.kind==='archive'?trashed&&!active:target.kind==='restore'?active&&!trashed:!active&&!trashed;
     } catch {setWorkspace(null);setError('Registret kunde inte läsas om. Åtgärden upprepas inte automatiskt; läs om för att se resultatet.');confirmed=false;}
     lock.current=false;setBusy(false);setReview(null);onChanged();
-    if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} och dealerns egna filer är permanent raderade.`);}
+    if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} är borttagen. Egna filer städas automatiskt.`);}
   }
   async function checkRetirement(dealerId:string,label:string,replacementDealerId:string|null=null) {
     if(disabled||lock.current||!workspace||!active)return;
@@ -142,6 +151,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     if(confirmed){setError('');setNotice(`${target.name} är avvecklad och finns i papperskorgen. Mediefilerna bevaras tills du väljer separat permanent radering.`);}
   }
   const dealers=workspace?.project.dealers??[], trash=workspace?.project.dealerTrash??[];
+  const pendingCleanup=workspace?.inventory.videos.filter(row=>row.deletion?.state==='pending').length??0;
   const trashEntry=review?trash.find(row=>row.dealer.id===review.id):undefined;
   const mediaCount=review?(workspace?.inventory.videos.filter(video=>(video.classification?.dealerId??(video as {dealer?:string}).dealer)===review.id&&(video as {deletion?:{state?:string}}).deletion?.state!=='deleted').length??0):0;
   const deletePlan=review?.kind==='delete'?dealerDeletePlan({label:review.name,mediaCount,eligibility:review.eligibility,pending:Boolean(trashEntry?.deletion)}):null;
@@ -157,6 +167,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     {blocked&&<p role="note" className={warn}>Spara det öppna utkastet i klippkartan eller avsluta den pågående importen innan du ändrar dealers.</p>}
     {error&&!creating&&<p role="alert" className={warn}>{error}</p>}
     {notice&&<p role="status" className="mb-4 rounded-lg bg-sg-accent-bg px-3.5 py-2.5 text-[13px] text-sg-text">{notice}</p>}
+    {pendingCleanup>0&&<p role="status" className="mb-4 text-[13px] text-sg-muted">{pendingCleanup} borttagna mediefiler väntar på fysisk städning. Den fortsätter automatiskt medan sidan är öppen.</p>}
     {loading&&!workspace&&<ul aria-label="Läser dealers…" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 p-0">{[0,1,2].map(index=><li key={index} className="h-[188px] animate-pulse rounded-xl border border-sg-border bg-sg-surface-2"/>)}</ul>}
     {!loading&&workspace&&!dealers.length&&<Empty chip={null} title="Inga dealers ännu" text="Välj Ny dealer för att skapa den första."/>}
     <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 p-0" aria-label="Registrerade dealers">{dealers.map(dealer=>{

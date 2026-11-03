@@ -46,6 +46,11 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         || !['same-origin','none'].includes(request.headers.get('sec-fetch-site')))) fail('studio_request_rejected',403);
       if (path === base && request.method === 'GET' || legacyRefresh) {
         if (typeof videoRegistry !== 'function') fail('studio_media_registry_unavailable');
+        // An earlier explicit delete owns these durable jobs. Library refresh
+        // resumes at most two objects per queue, with this same admin/scope
+        // rechecked before each provider call. No dependency-unlock UI is needed.
+        const stillAuthorized=async()=>{await refresh();return actor;};
+        if(legacyRefresh){await layerDeletion?.drain?.({stillAuthorized});await mediaDeletion?.drain?.({stillAuthorized});}
         return json({...await videoRegistry(),...(uploads ? {uploadMode:'private-client-blob'} : {})});
       }
       if (path === `${base}/upload` && request.method === 'POST') {

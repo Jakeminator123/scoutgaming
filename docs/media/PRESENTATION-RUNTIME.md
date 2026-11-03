@@ -189,8 +189,8 @@ historiska konfigurationer och aktiva pins skrivs inte om. Materialbibliotekets
 befintliga ersättningsplan kan även välja standardens bord eller bakgrund via
 `useStandard: true`. Den planen kontrollerar källa, målurval och gamla pins igen;
 standardkällan och konfigurerade grannspel utanför urvalet får inte påverkas.
-Originalet behålls tills separat arkivering och ordinarie referensgrind tillåter
-mer. `resource-delete-check` / `resource-delete` med `kind: 'composition'` och
+Originalet behålls tills separat arkivering eller permanent radering.
+`resource-delete-check` / `resource-delete` med `kind: 'composition'` och
 `useStandard: true` byter granskade blackjackrum till standarden och tar bort
 scenmallen ur katalogen atomiskt. Bekräftelsen binder standard, dokumentrevisioner,
 bolagspaket, konfigurationshuvuden och verkliga pins. Källan och bolagen läses igen
@@ -198,7 +198,7 @@ efter låsning. En ny konfiguration behåller språk, insatsgränser och speltid
 
 Låsta spel hämtar sin gamla scen- och adapterbindning ur konfigurationens
 oförändrade källpaket. Dagens bolag, rum, tillstånd och session bestämmer fortfarande
-åtkomsten; aktiv dealer, godkända medieposter och lagerfiler kontrolleras fortsatt.
+åtkomsten. Aktuellt scoped register avgör vilka visuella delar som visas.
 Historik kan därför inte återöppna ett borttaget eller pausat rum eller återaktivera
 en dealer eller tal. Äldre källpaket utan egen rumsbindning (`rooms:null`),
 arkiverade återställningsberoenden, andra grannspel, roulette och
@@ -207,8 +207,16 @@ med icke-native material kan fortfarande spelas, men scenplanen nekar dem med
 `studio_scene_replacement_material_incompatible` före namnbekräftelsen: deras
 material kan inte byggas om för standardscenen. Apply gör samma kontroll under
 lås, även om materialformatet ändrats efter en tidigare kontroll. Runtime v38 krävs före bytet.
-Dealerradering med standardbyte och fallback vid fysisk radering återstår; se
-[materialets livscykel](../storage/BLOB-NEON.md).
+Kapabilitet **41**, `presentationRetirement: 'scoped-absence-v1'`, tillåter
+avveckling utan att frysta konfigurationer eller aktiva spel först dräneras.
+En borttagen dealer visas inte; en annan bolagsdealer hämtas aldrig som reserv.
+Ett borttaget bord eller en bakgrund ersätts med ett redan tillåtet, tillgängligt
+val i samma frysta scen, med egen sparad bordsgeometri, eller ett tomt lager.
+En bakgrundsupplevelse där en bunden fil saknas utelämnas i sin helhet.
+Historiska konfigurationer och deras hash ändras inte. Kända avvecklade
+medieportar svarar 410 utan Blob-anrop; spelauktoritet, kort och pengar fortsätter.
+Adminpreview gör samma aktuella tillgänglighetskontroll. Läsaren måste vara
+driftsatt innan Admin tillåts skriva avvecklingen; se [materialets livscykel](../storage/BLOB-NEON.md).
 
 ## Fryst paket och presentationskuvert
 
@@ -416,8 +424,8 @@ OpenClaw får fortsatt föreslå valbara uttrycks-, vilo- och talvarianter genom
 ## Livscykel
 
 - Arkivering av ett rum påverkar bara den spelbara ingången; dealer, mall och delade filer raderas inte. Ett återställt bolag öppnar inga rum, och ett återställt rum blir `pending` tills det öppnas uttryckligen (`apps/studio/lib/resource-lifecycle-api.mjs`).
-- Papperskorgen flyttar egna uppladdningar till Borttagna med återställbar metadata. Aktuella dokumentreferenser stoppar borttagning, och historik och Blob-bytes bevaras. Återställning återställer utkast, aldrig tyst ompublicering eller betald talgenerering.
-- Fysisk radering kräver att inga skyddade eller delade referenser finns och en separat uttrycklig handling. Visa objekttyp, ID, användningar och berörda publiceringar före bekräftelse.
+- Dealer- och materialpapperskorgen kopplar loss levande val atomiskt. Frysta rum och historik behöver inte låsas upp. Återställning återöppnar inga rum eller betald talgenerering.
+- Permanent radering tar bort produktvalet direkt och köar exakt fysisk städning. Andra scopes och pågående byteägare kan skjuta upp filstädningen; Admin visar detta och återkontrollerar automatiskt. Historik, auth och spelutfall ändras inte.
 - Livscykeländringar som rör frysta paket kontrollerar paketens faktiska fält mot runtimekapabiliteten före SQL och igen under låset.
 
 ## Rörligt tal (Dragan)
