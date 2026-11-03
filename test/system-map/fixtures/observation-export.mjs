@@ -38,7 +38,7 @@ try{
     const branding={[PRESENTATION_PACKAGE_KEY]:presentation?encodePresentationPackage(presentation,{allowExtended:true}):{invalid:'unbound-history'},
       roomGameConfigVersions:rev===3?{room:'config-new'}:{},private:'PRIVATE_SENTINEL'};
     await db.query('INSERT INTO croupier_studio.operator_packages VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-      [scope,'fixture','op',rev,JSON.stringify([lane]),JSON.stringify(['room']),JSON.stringify(branding),JSON.stringify(rooms)]);
+      [scope,'fixture','op',rev,JSON.stringify([lane]),JSON.stringify(['room']),JSON.stringify(branding),rev===1?null:JSON.stringify(rooms)]);
   }
   for(const [version,packageRevision] of [['config-old',1],['config-new',3]])await db.query('INSERT INTO croupier_game.shared_table_configs VALUES ($1,$2,$3)',
     ['room',version,JSON.stringify({roomId:'room',configVersion:version,operatorId:'op',packageRevision,presentationLaneId:lane,material:{media,private:'PRIVATE_SENTINEL'}})]);
@@ -77,9 +77,37 @@ try{
   }
   // With no explicit operators/rooms the registry alone is the full declared scope.
   const registry=await run({operatorIds:[],roomIds:[]});assert.equal(registry.consumers.length,0);assert.equal(registry.assets.length,3);
-  // Optional Studio 023 must not be necessary to read the historical fallback contract.
+  // Latest package rooms alone own scope. The bound old package above has no rooms,
+  // but its exact frozen media remains readable through that current authority.
+  const setLatestRooms=value=>db.query('UPDATE croupier_studio.operator_packages SET rooms=$1 WHERE environment_id=$2 AND package_revision=3',[value,'fixture']);
+  const setAdmin=value=>db.query("UPDATE croupier_studio.documents SET value=$1 WHERE environment_id=$2 AND kind='administration'",[JSON.stringify(value),'fixture']);
+  const rejectAuthority=async(code='atlas_export_room_authority_unavailable')=>{
+    await assert.rejects(run(),expectCode(code));
+    assert.equal((await db.query("SELECT current_setting('transaction_read_only') AS value")).rows[0].value,'off');
+  };
+  await setLatestRooms(null);
+  await rejectAuthority(); // SQL NULL must not borrow still-stored Admin rooms.
+  await setAdmin({});
+  await rejectAuthority(); // Today's stored Admin document has no room registry.
+  await setAdmin({rooms});
+  await setLatestRooms('[]');
+  await rejectAuthority('atlas_export_room_scope');
+  for(const value of ['null','{}','"not-an-array"']){
+    await setLatestRooms(value);
+    await rejectAuthority(); // Invalid JSON shapes give the same explicit authority error.
+  }
+  await setLatestRooms(JSON.stringify([{...rooms[0],operatorId:'foreign'}]));
+  await rejectAuthority('atlas_export_room_scope');
+  await setLatestRooms(JSON.stringify(rooms));
+  await setAdmin({});
+  const withoutAdminRooms=await run();
+  assert.deepEqual(withoutAdminRooms.consumers,result.consumers);
+  assert.deepEqual(withoutAdminRooms.assets,result.assets);
+  assert.deepEqual(withoutAdminRooms.relations,result.relations);
+  await setAdmin({rooms});
   await db.exec('ALTER TABLE croupier_studio.operator_packages DROP COLUMN rooms');
-  assert.deepEqual((await run()).consumers,result.consumers);
+  await rejectAuthority(); // Missing column cannot revive the retired fallback.
+  assert.deepEqual((await run({operatorIds:[],roomIds:[]})).consumers,[]);
 
   const connection=`postgresql://fixture:PRIVATE_SENTINEL@${target.hostname}/${database}?sslmode=require`;
   assert.equal(verifyConnection(connection,target),connection);
