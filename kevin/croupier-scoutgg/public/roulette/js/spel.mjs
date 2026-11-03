@@ -85,7 +85,7 @@ console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)
 // det delade bordet: läget hämtas medan resten laddas; svarar inte servern spelar sidan ensam (SPELA-knappen)
 const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => nyttLage(s),
-  buffert: () => { try { return lips?.buffert() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
+  styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
 const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
 const KASTFILER = Q.has("kast") ? [Q.get("kast")] : [].concat(BORD.dealer.kast);
@@ -122,6 +122,16 @@ scen.prepend(renderer.domElement);
 renderer.domElement.style.width = "1920px"; renderer.domElement.style.height = "1080px";
 steg("astrid", 0.3, "Dealer");
 await klippen;
+// Emil 3 nov (segt internet): nätets fart ur spelets egna nedladdningar (klippen som faktiskt hämtades över nätet, inte ur
+// webbläsarens cache), kbit/s; läppsynkens första kvalitetsnivå väljs ur den (js/lappar.mjs setBandbredd)
+const START_KBPS = (() => {
+  try {
+    const e = performance.getEntriesByType("resource").filter((x) => x.transferSize > 100_000 && /\.mp4(\?|$)/.test(x.name));
+    if (!e.length) return null;
+    const b = e.reduce((a, x) => a + x.transferSize, 0), t = Math.max(...e.map((x) => x.responseEnd)) - Math.min(...e.map((x) => x.requestStart || x.startTime));
+    return t > 200 ? Math.round((b * 8) / t) : null;
+  } catch { return null; }
+})();
 const dealer = skapaDealer(H, BORD.room.grad, BORD.dealer.vila.underlag);
 // en videokälla per kastklipp; avkodas formatet inte (trots MediaCapabilities) spelas originalet och besöket byter till H.264
 const kastKallor = await Promise.all(kastCfgs.map(async (c) => {
@@ -289,6 +299,11 @@ ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance
 // varandra på bordets talspår; vilan följer alltid kedjan för det tal som pågår eller kommer härnäst.
 const lips = DELAD ? createLipTracks({ base: "/api/roulette/lip", onIndex: (id, ix) => { const t = tal.get(id); if (ix.kedja && t) { t.kedja = ix.kedja; foljId = null; } } }) : null;
 lips?.setClock(() => bordet.nu());
+if (START_KBPS) { lips?.setBandbredd(START_KBPS); console.log(`nätet vid start: ${START_KBPS} kbit/s, munnens kvalitetsnivå ${lips?.niva()}`); }
+// D (Emil 3 nov): var munnen sitter på varje kroppsruta (lapprutor.json ur hennes avatarpaket, metodik lapprutor.py), så att
+// en ruta utan egen lapp lånar närmaste rutas lapp i samma klipp (upp till 2 s bort, samma ljud) och ritar den på sin egen
+// plats: ett klipp som ligger några rutor fel får ändå munnen
+if (lips && BORD.dealer.lapprutor) fetch(BORD.dealer.lapprutor).then((r) => (r.ok ? r.json() : null)).then((p) => lips.setPlaces(p)).catch(() => {});
 let talNu = null, varmVid = 0, foljId = null;
 const tal = new Map();                                                  // id -> talk (de kända, tills de är över)
 const varm = () => { if (!DELAD || performance.now() - varmVid < 60000) return; varmVid = performance.now(); fetch("/api/roulette/lip/warm", { method: "POST" }).catch(() => {}); };
@@ -300,7 +315,9 @@ function foljTal() {
   let nasta = null;
   for (const [id, t] of tal) {
     if (sn > t.endAt + 1500) { tal.delete(id); continue; }
-    if (t.lapp !== false && t.kedja && (!nasta || t.startAt < nasta.startAt)) nasta = t;
+    // en replik som sagts klart släpper kedjan till nästa direkt (Emil 3 nov: ett svar som kom under välkomsthälsningen fick
+    // fel klipp i början, sidan följde hälsningens kedja 1,5 s in i svaret); munnens svans efter rösten är tyst ändå
+    if (t.lapp !== false && t.kedja && sn < t.endAt + 200 && (!nasta || t.startAt < nasta.startAt)) nasta = t;
   }
   if (!nasta) { if (foljId) { foljId = null; vila.folj(null); } return; }
   if (nasta.id !== foljId) { foljId = nasta.id; foljKedja(nasta.kedja); }
@@ -321,35 +338,75 @@ function bordetsTal(lista) {
 function vilaNu() {
   if (!DELAD) return null;
   const sn = bordet.nu();
-  const buffert = lips?.buffert() ?? 0;                               // segt internet: större försprång för den här spelaren
-  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true, buffert };
+  const styck = lips?.styck() ?? 0;                                   // segt internet: servern ger svaret större försprång
+  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true, styck };
   if (!vila.fil || vila.startTid === null) return null;
   // var i klippet hon faktiskt är (videons tid, inte när det startade: en långsam avkodare halkar efter)
   const pos = vila.cur?.video ? vila.cur.video.currentTime * 1000 : performance.now() - vila.startTid;
-  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna, buffert };
+  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna, styck };
 }
+// A (Emil 3 nov: "ljud ska aldrig spelas utan att munnen rör sig"): rösten börjar bara när munnen för HELA repliken redan
+// finns här, eller bevisligen hinner fram: minst 0,5 s mun före rösten, och munnen kommer i en takt (uppmätt under
+// repliken) som håller den före rösten till sista ordet. Annars visas bara texten, utan röst. Rösten väntas aldrig in
+// (då klipps början av repliken eller hamnar munnen ur synk): försprånget som gör att den hinner sätter servern (B).
+function hinner(t) {
+  const redo = lips.ready(t.id), behov = Math.ceil(((t.endAt - t.kartaStart) * 24) / 1000), st = lips.state(t.id);
+  // takten under repliken, annars den här sidans uppmätta tid per bit (12 rutor)
+  const nuK = ((bordet.nu() - t.kartaStart) * 24) / 1000, s = lips.styck(), takt = lips.rate(t.id) ?? (s ? 12000 / s : null);
+  const ut = { redo, behov, fore: +((redo - nuK) / 24).toFixed(2), takt: takt === null ? null : Math.round(takt) };
+  if (redo >= behov) return { ok: true, ...ut };                                                        // hela munnen är här
+  if (st?.fel) return { ok: false, orsak: "arbetaren", ...ut };
+  if (redo < nuK + 12) return { ok: false, orsak: redo > 0 ? "for-lite-mun" : "ingen-mun", ...ut };
+  if (takt === null) return { ok: false, orsak: "okand-takt", ...ut };
+  // takten räcker: snabbare än rösten (24 rutor/s), eller så når resten fram före sista rutan behövs (med 0,25 s marginal)
+  if (takt >= 24 || redo + (takt * (behov - nuK)) / 24 >= behov + 6) return { ok: true, ...ut };
+  return { ok: false, orsak: "for-langsam", ...ut };
+}
+// E (Emil 3 nov): vad varje replik blev hos den här spelaren, till servern när den är slut (GET /api/roulette/lip/rapporter)
+let rapNu = null;
+const rapportera = (r) => fetch("/api/roulette/lip/rapport", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+  body: JSON.stringify({ table: Q.get("table") ?? "", ...r, mobil: matchMedia("(pointer: coarse)").matches, natet: navigator.connection?.effectiveType ?? null,
+    downlink: navigator.connection?.downlink ?? null }) }).catch(() => {});
 async function medTal(j, visa) {
   const t = j.talk, vanta = (ms) => new Promise((ok) => setTimeout(ok, Math.max(0, ms)));
-  if (!lips?.supported) { await vanta(bordet.lokalt(t.startAt) - performance.now()); visa(); return; }
+  if (!lips?.supported) { rapportera({ kind: t.kind, dur: t.dur, rost: false, orsak: "webcodecs-saknas" }); await vanta(bordet.lokalt(t.startAt) - performance.now()); visa(); return; }
   talNu = t; lips.talk(t); tal.set(t.id, t); foljTal();
-  const rost = new Audio(t.ljud); rost.preload = "auto"; rost.volume = ljud_pa() ? Math.min(1, ljud?.volym ?? 1) : 0;
+  // på lägsta nivån (mycket segt internet) rösten i 32 kb/s, så att den inte tar munnens bandbredd
+  const rost = new Audio(lips.niva() >= 2 ? `${t.ljud}?q=2` : t.ljud); rost.preload = "auto"; rost.volume = ljud_pa() ? Math.min(1, ljud?.volym ?? 1) : 0;
   await vanta(bordet.lokalt(t.startAt) - performance.now() - 30);
-  // rösten börjar på sin tid (att vänta skulle klippa början av repliken); munnen ska redan vara där: 2,4 s försprång och
-  // bitarna levereras i samma stund som de görs (lappar.mjs ?efter). Högst 0,4 s extra för den allra första lappen.
-  const grans = performance.now() + 400;
-  while (!lips.has(t.id) && performance.now() < grans) await vanta(40);
-  if (lips.has(t.id)) console.log(`läppsynk: ${lips.ready(t.id)} rutor mun klara när rösten börjar`);
-  if (!lips.has(t.id)) {                                               // läppsynken hann inte: bara texten (Emil)
-    console.warn("läppsynken hann inte: svaret visas som text");
+  // en bit som håller på att landa får 150 ms; mer väntan än så klipper början av rösten
+  let h = hinner(t);
+  const grans = performance.now() + 150;
+  while (!h.ok && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
+  const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
+  rap.nivaer = lips.nivaer(t.id);
+  if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
+    console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
-    visa(); return;
+    rapportera(rap); visa(); return;
   }
+  console.log(`läppsynk: ${h.redo}/${h.behov} rutor mun klara när rösten börjar (${h.fore} s före, takt ${h.takt ?? "-"})`);
   const sen = (bordet.nu() - t.startAt) / 1000;
   if (sen > 0.05) rost.currentTime = sen;
-  rost.play().catch((e) => console.warn("rösten spelas inte:", e.message));
+  rap.sen = Math.round(sen * 1000);
+  rost.addEventListener("playing", () => { rap.rostVid ??= Math.round(bordet.nu() - t.startAt); }, { once: true });   // ms efter startAt (ljudfilen sen?)
+  rost.play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
+  rapNu = { t, rap };
   visa();
   await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
   if (talNu === t) talNu = null;
+  if (rapNu?.t === t) rapNu = null;
+  rap.nivaer = lips.nivaer(t.id);
+  rapportera(rap);
+}
+// E: varje bildruta med dealern i bild medan rösten hörs: munlapp (egen eller lånad), tyst med flit, eller saknad och varför
+function rakna(l) {
+  const r = rapNu; if (!r) return;
+  const n = bordet.nu(); if (n < r.t.startAt || n >= r.t.endAt) return;
+  const R2 = r.rap; R2.rutor++;
+  if (l) { R2.mun++; if (l.lant) R2.lant++; return; }
+  if (lips.silentNow()) { R2.tyst++; return; }
+  if (lips.ready(r.t.id) <= Math.floor(((n - r.t.kartaStart) * 24) / 1000)) R2.ingaBitar++; else R2.falKlipp++;
 }
 const ljud_pa = () => ljud?.pa !== false;
 // munlappen för det som visas (källa A, eller B under en övertoning): tagningen och rutan på skärmen
@@ -366,9 +423,9 @@ function lappNu() {
       take = tagning(fil); ruta = Math.floor(k.video.currentTime * 24 + 0.01);
     }
     const l = lips.at(take, ruta, rest);
-    if (l) { dealer.lapp(sida, l); return; }
+    if (l) { dealer.lapp(sida, l); rakna(l); return; }
   }
-  dealer.lapp(null);
+  dealer.lapp(null); rakna(null);
 }
 // GPU bara för aktiva spelare (Emil 2 nov): en insats eller ett chattmeddelande värmer arbetaren på servern; sidan värmer
 // bara när man ställer sig i chattrutan, aldrig av sig själv (en flik som glömts öppen i dagar kostar ingenting)

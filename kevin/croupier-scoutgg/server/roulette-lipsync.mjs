@@ -26,12 +26,12 @@ export { aac as _aac };   // (prov: verktyg/aac-prov.mjs)
 // Emil 3 Nov (slow internet: the voice came, the mouth later): the voice as AAC 48 kb/s (~6 kB/s) instead of WAV (48 kB/s),
 // so it no longer takes the bandwidth the mouth's pieces need. Made with ffmpeg next to the lip sync; null on any failure
 // (the page then gets the WAV, as before).
-function aac(pcm) {
+function aac(pcm, kbps = 48) {
   return new Promise((ok) => {
     const ut = path.join(os.tmpdir(), `rost-${randomUUID()}.m4a`);
     let p;
     try {
-      p = spawn("ffmpeg", ["-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart", ut],
+      p = spawn("ffmpeg", ["-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-c:a", "aac", "-b:a", `${kbps}k`, "-movflags", "+faststart", ut],
         { stdio: ["pipe", "ignore", "ignore"] });
     } catch { ok(null); return; }
     const t = setTimeout(() => { p.kill(); ok(null); }, 5000);
@@ -47,25 +47,83 @@ function aac(pcm) {
     p.stdin.end(pcm);
   });
 }
+// Emil 3 Nov (players below 1 Mbit/s): the mouth pieces in a lower quality for a page whose internet is slow. The worker
+// sends 256x512 at crf 20 (~25 kB a piece of 0.5 s talk, ~400 kbit/s); the server codes a piece again for a page that asks
+// for a level (?q=), once per piece and level (cached with the talk). Level 1: the same size at crf 30 (~9 kB, ~150 kbit/s,
+// hardly visible); level 2: 128x256 at crf 32 (~3.3 kB, ~55 kbit/s, a little softer: the face is ~260 px on a full HD
+// screen and far smaller on a phone). Same format as the worker's (baseline, an access unit delimiter before every frame,
+// a key frame first, BT.709), so the page decodes it the same way; ~50 ms of one core a piece. null on any failure (the
+// page then gets the original).
+export const NIVAER = [null, { w: 256, crf: 30 }, { w: 128, crf: 32 }];
+function koda(bytes, q) {
+  const n = NIVAER[q];
+  if (!n) return Promise.resolve(null);
+  return new Promise((ok) => {
+    let p;
+    try {
+      p = spawn("ffmpeg", ["-v", "error", "-r", "24", "-f", "h264", "-i", "pipe:0", "-vf", `scale=${n.w}:${n.w * 2}:flags=bicubic`,
+        "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "baseline", "-level", "3.1", "-crf", String(n.crf),
+        "-pix_fmt", "yuv420p", "-g", "12", "-x264-params", "aud=1:keyint=12:min-keyint=12:scenecut=0:repeat-headers=1:sliced-threads=0", "-threads", "1",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-f", "h264", "pipe:1"],
+      { stdio: ["pipe", "pipe", "ignore"] });
+    } catch { ok(null); return; }
+    const ut = [], t = setTimeout(() => { p.kill(); ok(null); }, 4000);
+    p.stdout.on("data", (d) => ut.push(d));
+    p.on("error", () => { clearTimeout(t); ok(null); });
+    p.on("close", (kod) => { clearTimeout(t); const b = Buffer.concat(ut); ok(kod === 0 && b.length ? b : null); });
+    p.stdin.on("error", () => {});
+    p.stdin.end(bytes);
+  });
+}
+export { koda as _koda };   // (prov)
+
 // ms from the reply to the voice: the worker's first patch comes ~0.4–0.7 s after the job. ROULETTE_LIP_LEAD_MS only for
 // the local bridge (verktyg/lapp-brygga.mjs), whose test jobs deliver the whole reply at once after ~4 s
 // Emil 2 Nov: 1.8 s gave the voice a start before the page had the first second of mouth (the mouth caught up after a
 // moment): 2.4 s, and the pieces now reach the page the moment they exist (a waiting index request, onPiece below)
 const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 2400);
 const VOICE_MS = 6000;          // the voice must be made within this, otherwise text only
+const MAX_LEAD = 10_000;
+// a line to the whole table is said at least this long after it is made (Emil 3 Nov: the welcome had no mouth): every page
+// learns of it within a poll (1 s) and a gesture it is in (at most 5.9 s) ends before it starts, so all are in calm clips
+const BORD_LEAD = 6_500;        // longer than this nobody waits: the page shows the text (its rule: never the voice without the mouth)
+
+/**
+ * B (Emil 3 Nov): the lead a line needs on the slowest page, ms from now to its voice. The worker's first piece comes
+ * ~0.75 s after the job (1.2 s with a margin for a busy worker), then the page needs styck ms to fetch and decode each
+ * piece (12 frames, 0.5 s of talk); a page slower than 0.5 s a piece falls further behind with every piece, so a long line
+ * needs more lead than a short one. The page measures styck (js/lappar.mjs styck()) and sends it.
+ */
+export function forsprang(durS, styckMs = 0) {
+  const p = Math.max(0, Math.min(3000, +styckMs || 0)), bitar = Math.ceil(Math.max(0, +durS || 0) * 2) + 1;
+  return Math.round(LJUD_FORE * 1000 + 1200 + p + (bitar - 1) * Math.max(0, p - 450));
+}
 
 export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch }) {
   if (!apiKey || !endpointId || !voice) return null;
   // a page waiting for a talk's next piece is answered the moment the worker sends it (no 400 ms polling at the start)
   const vantare = new Map();     // talk id -> [resolve]
-  const vacka = (id) => { for (const f of vantare.get(id) ?? []) f(); vantare.delete(id); };
+  // lower quality pieces (NIVAER): talk id -> Map("del:ver:q" -> Promise<Buffer|null>); the levels some page of a talk
+  // asked for are made the moment a piece arrives, so the page's request finds it ready
+  const lagre = new Map(), onskad = new Map();   // onskad: talk id -> Set(q)
+  const lagreAv = (id, del, ver, q) => {
+    const p = rorlig.piece(id, del, ver);
+    if (!p) return null;
+    const m = lagre.get(id) ?? lagre.set(id, new Map()).get(id), k = `${del}:${p.meta?.ver ?? ver}:${q}`;
+    if (!m.has(k)) m.set(k, koda(p.bytes, q));
+    return m.get(k).then((b) => ({ ...p, bytes: b ?? p.bytes, q: b ? q : 0 }));
+  };
+  const vacka = (id, meta) => {
+    for (const q of onskad.get(id) ?? []) if (meta && meta.del != null) lagreAv(id, meta.del, meta.ver ?? 0, q)?.catch(() => {});
+    for (const f of vantare.get(id) ?? []) f(); vantare.delete(id);
+  };
   // GPU only for active players (Emil 2 Nov): a worker is ordered and kept by a bet or a chat (and the chat field's focus),
   // never by an open page; it leaves 5 min after the last of them (inactivityMs), and at once when nobody has had the
   // game open for 3 min (no round polls). Her own lines never count as activity.
   const AKTIV_MS = 300_000, TOM_MS = 180_000;
   let sistaNarvaro = 0;
-  const rorlig = new RorligLipsync({ endpointId, apiKey, publicBase, publicDir, dealers: [AVATAR], log, alert, fetchImpl, onPiece: (room, id) => vacka(id), inactivityMs: AKTIV_MS,
-    ...(process.env.ROULETTE_LIP_LEAD_MS ? { horizonMs: LEAD + 2000 } : {}) });   // the bridge: the job goes at once
+  const rorlig = new RorligLipsync({ endpointId, apiKey, publicBase, publicDir, dealers: [AVATAR], log, alert, fetchImpl, onPiece: (room, id, meta) => vacka(id, meta), inactivityMs: AKTIV_MS,
+    horizonMs: Math.max(12_000, LEAD + 2000) });   // a line is made as soon as it is known (a long lead for a slow page is no use if the job waits)
   // nobody in the game for 3 min: the session's activity is set back, so its next tick (5 s) sends the worker away
   const tom = setInterval(() => {
     const s = rorlig.s.get(AVATAR);
@@ -108,27 +166,37 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * A reply with lip sync, or null (text only). vila: what the page shows now, { fil, startAt (server ms), lugn }
      * (lugn: during the spin only calm clips); round: the table's current round (roulette-rounds.mjs, public form).
      */
-    // extra: the asker's own extra lead (its page measured slow internet, 0–3000 ms): the voice waits for its mouth
-    async svar({ text, lang = "en", vila, round, key, extra = 0 }) {
+    // styck: the asker's page's time per piece (ms, measured): the lead is laid for its internet (forsprang)
+    // gast: who asked (a reply continues the chain of the asker's own reply still being said)
+    async svar({ text, lang = "en", vila, round, key, styck = 0, gast = null }) {
       if (!on() || !rorlig.ready(AVATAR) || !vila?.fil || !/^(idle|kast|reak)_[a-z0-9_]+\.mp4$/.test(vila.fil)) return null;
       rorlig.activity(AVATAR);
       let pcm;
       try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
-      const lead = LEAD + Math.max(0, Math.min(3000, +extra || 0));
-      const dur = pcm.length / 48000, now = Date.now(), startAt = Math.max(now + lead, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const dur = pcm.length / 48000, lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck)));
+      const now = Date.now(), startAt = Math.max(now + lead, ledig(key) + 400), endAt = startAt + dur * 1000;
       if (startAt - now > 15_000) return null;                          // she is busy talking to the table: text only
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
       const antog = round && round.kastAt > Math.max(now, vila.startAt) && round.kastAt < endAt + 1000 ? antagande(round) : false;
       // what she shows now, from its real start: the page's next clip starts where this one ends (also before the voice
       // starts), so the chain is laid from there; the map only takes the frames from kartaStart on
-      const forst = { fil: vila.fil, startAt: Math.max(vila.startAt, now - 60_000) };
-      const kedja = laggKedja({ idle: vila.lugn ? idle.filter((f) => /_(vantar|lugn)_/.test(f)) : idle, forst, till: endAt + 1500,
-        kast: round && antog ? kastFor(round, true) : null, seed: id });
+      let forst = { fil: vila.fil, startAt: Math.max(vila.startAt, now - 60_000) }, fore = [];
+      // a line still being said at this table (a welcome, small talk, the asker's own reply): the page follows its chain
+      // until it ends, so this reply's chain continues that one (the same clips), not the clip the page showed when it asked
+      // (Emil 3 Nov: a reply during the welcome got the wrong clips in its first second)
+      const pa = [...talks.values()].filter((v) => v.key === key && (v.talk.bord || (gast && v.gast === gast)) && v.talk.endAt > now && v.kedja?.length)
+        .sort((a, b) => b.talk.endAt - a.talk.endAt)[0];
+      if (pa) {
+        const i = pa.kedja.findIndex((k) => k.endAt > pa.talk.endAt);
+        if (i >= 0 && !pa.kedja.slice(0, i + 1).some((k) => /^kast_/.test(k.fil))) { fore = pa.kedja.slice(0, i); forst = { fil: pa.kedja[i].fil, startAt: pa.kedja[i].startAt }; }
+      }
+      const kedja = [...fore, ...laggKedja({ idle: vila.lugn ? idle.filter((f) => /_(vantar|lugn)_/.test(f)) : idle, forst, till: endAt + 1500,
+        kast: round && antog ? kastFor(round, true) : null, seed: id })];
       const talk = { id, kind: "answer", event: "roulettesvar", text, lang, dur, startAt, endAt, kartaStart, ljud: `/api/roulette/lip/${id}/ljud` };
-      talks.set(id, { talk, kedja, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
-      for (const [k, v] of talks) if (now - v.at > 600_000) talks.delete(k);
+      talks.set(id, { talk, kedja, key, gast, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
+      for (const [k, v] of talks) if (now - v.at > 600_000) { talks.delete(k); lagre.delete(k); onskad.delete(k); }
       rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
         aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
       return { ...talk, kedja };
@@ -139,8 +207,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * the chain from a calm clip at startAt (every page cuts its calm clip there, or lets a gesture end and catches up).
      * Without a worker or a voice: a talk without lip sync (the pages show the text at startAt). → the talk, or null.
      */
-    // extra: the slowest active player's extra lead (their pages measured slow internet, 0–3000 ms)
-    async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null, extra = 0 }) {
+    // styck: the slowest active player's time per piece (ms, measured by their pages): the lead is laid for them
+    async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null, styck = 0 }) {
       if (!on()) return null;
       const now0 = Date.now();
       if (ledig(key) > now0 + 20_000) return null;
@@ -150,7 +218,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
         catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); pcm = null; }
       }
       const now = Date.now(), dur = pcm ? pcm.length / 48000 : Math.max(2, text.split(/\s+/).length / 2.6);
-      const startAt = Math.max(now + (pcm ? LEAD + 700 + Math.max(0, Math.min(3000, +extra || 0)) : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
+      const startAt = Math.max(now + (pcm ? Math.min(MAX_LEAD, Math.max(LEAD + 700, BORD_LEAD, forsprang(dur, styck))) : 800), vill, ledig(key) + 400), endAt = startAt + dur * 1000;
       if (startAt - now > 25_000) return null;
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
@@ -161,7 +229,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const lista = (bordTal.get(key) ?? []).filter((t) => t.endAt > now - 5000);
       lista.push(talk); bordTal.set(key, lista);
       if (pcm) {
-        talks.set(id, { talk, kedja, idle: "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
+        talks.set(id, { talk, kedja, key, idle: "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
         rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
         aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
       }
@@ -201,10 +269,26 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       return this.index(id);
     },
     piece: (id, del, ver) => rorlig.piece(id, del, ver),
+    /** A piece in quality level q (NIVAER; 0 = the worker's own): → Promise<{meta, bytes, q}> or null. From now on the talk's
+     *  next pieces are made in that level as they arrive. */
+    async pieceQ(id, del, ver, q) {
+      q = Math.max(0, Math.min(NIVAER.length - 1, Math.floor(+q) || 0));
+      if (!q) { const p = rorlig.piece(id, del, ver); return p ? { ...p, q: 0 } : null; }
+      if (talks.has(id)) (onskad.get(id) ?? onskad.set(id, new Set()).get(id)).add(q);
+      return (await lagreAv(id, del, ver, q)) ?? null;
+    },
     wav: (id) => rorlig.wav(id),
-    /** The voice for the pages: AAC when it is made (~8x smaller), else the WAV. → {data, type} or null */
-    rost(id) {
-      const a = talks.get(id)?.aac;
+    /** The voice for the pages: AAC when it is made (~8x smaller), else the WAV. → {data, type} or null. q 2 (a page on
+     *  very slow internet, NIVAER): 32 kb/s instead of 48, made on the first request, so it does not take the bandwidth
+     *  the mouth needs. */
+    async rost(id, q = 0) {
+      const v = talks.get(id);
+      if (v && q >= 2) {
+        if (!v.aac32) { const w = rorlig.wav(id); v.aac32 = w ? aac(w.subarray(44), 32) : Promise.resolve(null); }
+        const b = await v.aac32;
+        if (b) return { data: b, type: "audio/mp4" };
+      }
+      const a = v?.aac;
       if (a) return { data: a, type: "audio/mp4" };
       const w = rorlig.wav(id);
       return w ? { data: w, type: "audio/wav" } : null;

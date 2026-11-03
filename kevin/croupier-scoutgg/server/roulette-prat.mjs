@@ -42,19 +42,20 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
     B.igang = true;
     try {
       const r = await chat.prat({ tableId: key, kind, facts, lang: opt.lang ?? "en" });
-      // the slowest active player's extra lead (slow internet): everyone hears it a little later, all with the mouth in time
-      const extra = Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.buffert ?? 0));
-      if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null, extra });
+      // the slowest active player's time per mouth piece (slow internet): the lead is laid for them, so everyone hears it a
+      // little later and all with the mouth in time
+      const styck = Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.styck ?? 0));
+      if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null, styck });
     } catch (e) { log(`roulette prat: ${e.message}`); }
     finally { B.igang = false; }
   }
 
   return {
     /** A guest has the game open (a round poll). Not activity: a page left open for days never makes her talk. */
-    sedd(key, guest, buffert = 0) {
+    sedd(key, guest, styck = 0) {
       if (!guest) return;
       const B = tab(key), g = B.sedda.get(guest) ?? { aktiv: 0, namn: null };
-      B.sedda.set(guest, { ...g, at: now(), buffert });
+      B.sedda.set(guest, { ...g, at: now(), styck });
     },
     /** A guest did something (a bet, a chat message), with the name they play under: active for 5 min (Emil 2 Nov). */
     aktiv(key, guest, namn = null) {

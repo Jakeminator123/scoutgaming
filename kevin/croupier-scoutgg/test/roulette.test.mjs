@@ -1,6 +1,6 @@
 // Roulette beside the blackjack (Emil 30 Oct): its tables, share links and game page live apart from the blackjack's.
 // (Copied into kevin-staging as test/roulette.test.mjs.)
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,4 +101,24 @@ test('a roulette without its files turns itself off instead of stopping the serv
   assert.equal(await r.http({ url: '/roulette/', headers: {} }, fakeRes()), false);
   assert.equal(await r.api({ method: 'GET', url: '/', headers: {} }, fakeRes(), 'studio/roulette-table'), false);
   assert.equal(r.tables.get('x'), null);
+});
+
+test('the lip sync reports (E): stored without names or guest token, summed, rate limited, same origin only', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  try {
+    const r = routes({ chat: null, guest: req => req.headers.g ?? null, sameOrigin: req => !req.headers.annan,
+      lipsync: { apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', voice: async () => Buffer.alloc(0), log: () => {} } });
+    const post = async (body, headers = { g: 'gast-hemlig' }) => { const res = fakeRes(); await r.api({ method: 'POST', url: '/api/roulette/lip/rapport', headers, body }, res, 'roulette/lip/rapport'); return res; };
+    assert.equal((await post({ kind: 'smaprat', rost: true, rutor: 100, mun: 96, lant: 10, ingaBitar: 4, falKlipp: 0, styck: 320, namn: 'Rickard' })).status, 200);
+    assert.equal((await post({ kind: 'answer', rost: false, orsak: 'for-langsam<script>' })).status, 200);
+    assert.equal((await post({ kind: 'x' }, { g: 'g', annan: 1 })).status, 403);
+    const res = fakeRes();
+    await r.api({ method: 'GET', url: '/api/roulette/lip/rapporter', headers: {} }, res, 'roulette/lip/rapporter');
+    assert.equal(res.body.repliker, 2); assert.equal(res.body.medRost, 1); assert.equal(res.body.munAndel, 0.96);
+    assert.deepEqual(res.body.orsaker, { 'for-langsamscript': 1 });
+    const text = JSON.stringify(res.body);
+    assert.ok(!text.includes('Rickard') && !text.includes('gast-hemlig'));
+    for (let i = 0; i < 18; i++) await post({ kind: 'smaprat' });
+    assert.equal((await post({ kind: 'smaprat' })).status, 429);
+  } finally { mock.timers.reset(); }
 });

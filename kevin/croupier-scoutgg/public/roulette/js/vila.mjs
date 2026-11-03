@@ -148,6 +148,9 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       if (e && !cur.video.seeking) {
         const bor = (nu - e.start) / 1000;
         if (bor - cur.video.currentTime > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
+        // före (Emil 3 nov: småpratet fick fel rutor): sidan spelade redan samma lugna klipp som kedjan börjar med, men längre
+        // in; ett lugnt klipp spolas tillbaka till kedjans ruta (hon står nästan still i det, det syns inte)
+        else if (cur.video.currentTime - bor > 0.3 && bor >= 0 && LUGN.has(cur.handling)) cur.video.currentTime = bor;
       }
       vakta(nu);
       return false;
@@ -176,8 +179,11 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     folj(k) {
       kedja = k?.length ? k : null;
       if (!kedja || !cur) return;
-      const fk = urKedjan(nastaStart());
+      const ns = nastaStart(), fk = urKedjan(ns);
       if (fk && nasta?.fil !== fk) forbered();
+      // Emil 3 nov (välkomsten fick ingen mun): nästa klipp valdes när det pågående började, innan repliken var känd; en gest
+      // som skulle dra in över kedjans början byts mot ett lugnt (det klipps över till kedjan när den börjar)
+      else if (!fk && !bara && nasta && ns < kedja[0].start && !LUGN.has(nasta.handling) && ns + langd(nasta.fil) > kedja[0].start - 400) forbered();
     },
     get foljer() { return Boolean(kedja); },
     get baraLugna() { return Boolean(bara); },

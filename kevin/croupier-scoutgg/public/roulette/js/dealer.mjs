@@ -120,6 +120,9 @@ export function skapaDealer(H, GRAD, UNDERLAG) {                        // GRAD:
       if (!kalla) { u.uLappSida.value = 0; return; }
       if (l.key !== lappNyckel) {
         lappNyckel = l.key;
+        // en lapp i en annan storlek (läppsynkens kvalitetsnivåer, segt internet: 256x512 eller 128x256) får en ny textur;
+        // three.js allokerar texturens minne en gång och kan inte byta storlek på den
+        if (lappTex && (lappTex.image?.width !== l.bitmap.width || lappTex.image?.height !== l.bitmap.height)) { lappTex.dispose(); lappTex = null; }
         if (!lappTex) { lappTex = new THREE.Texture(l.bitmap); lappTex.flipY = false; lappTex.generateMipmaps = false;
           lappTex.minFilter = lappTex.magFilter = THREE.LinearFilter; lappTex.colorSpace = THREE.NoColorSpace; }
         else lappTex.image = l.bitmap;

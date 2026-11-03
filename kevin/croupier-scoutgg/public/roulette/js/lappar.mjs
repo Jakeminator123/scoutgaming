@@ -77,24 +77,55 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
   let places = null;
   const placeOf = (take, frame) => { const ids = places?.takes[take]; const i = ids?.[Math.min(frame, ids.length - 1)]; return i == null ? null : places.pool[i]; };
 
-  // rouletten (Emil 3 nov, segt internet): hur lång tid en bit tar att hämta och avkoda här (glidande medel och spridning),
-  // så att servern kan ge den här spelaren större försprång (buffert())
-  let lat = null, latDev = 0;
-  const matt = (ms) => { if (lat === null) { lat = ms; return; } latDev = 0.8 * latDev + 0.2 * Math.abs(ms - lat); lat = 0.8 * lat + 0.2 * ms; };
+  // rouletten (Emil 3 nov, segt internet): hur lång tid en bit (12 rutor = 0,5 s tal) tar att hämta och avkoda här, räknat
+  // som bitar efter varandra (en bit som hämtas medan en annan pågår räknas från när den förra blev klar: samma ledning),
+  // glidande medel och spridning. Servern ger den här spelaren ett försprång efter replikens längd ur det (styck()).
+  // Emil 3 nov (spelare under 1 Mbit/s): bitarna finns i tre kvaliteter (servern kodar om, roulette-lipsync.mjs NIVAER):
+  // 0 arbetarens egna (~25 kB per bit), 1 samma storlek hårdare komprimerad (~9 kB, knappt synligt), 2 halva storleken
+  // (~3,3 kB, lite mjukare). Sidan tar den bästa nivå där en bit hämtas och avkodas på högst ~300 ms (bitens tal räcker
+  // 500 ms): sjunker ett steg när den inte hinner, stiger när nivån över bevisligen skulle hinna. Varje nivå mäts för sig.
+  const BYTES = [25000, 9000, 3300];
+  const lat = [null, null, null], dev = [0, 0, 0], latVid = [0, 0, 0];
+  let niva = 1, sistKlar = 0, bytt = 0, startKbps = null;
+  function valjNiva(ms, q) {
+    const nu = performance.now();
+    // en bit som tog för lång tid: ned direkt (två steg när den tog mer än dubbla sin tid), utan att vänta ut förra bytet
+    if (q === niva && ms > 450 && niva < BYTES.length - 1) { niva = Math.min(BYTES.length - 1, niva + (ms > 1000 ? 2 : 1)); bytt = nu; return; }
+    const l = lat[niva];
+    if (l === null || nu - bytt < 1500) return;                     // efter ett byte: nya bitar mäts först
+    if (l + dev[niva] > 300 && niva < BYTES.length - 1) { niva++; bytt = nu; return; }
+    if (niva > 0) {
+      const over = (l * BYTES[niva - 1]) / BYTES[niva];               // som om hela tiden vore bytes (försiktigt)
+      const provadNyss = lat[niva - 1] !== null && nu - latVid[niva - 1] < 60_000;   // den nivån räckte inte för en stund sedan
+      if (over < 220 && l + dev[niva] < 150 && !provadNyss) { niva--; bytt = nu; }
+    }
+  }
+  const matt = (start, q) => {
+    const nu = performance.now(), ms = nu - Math.max(start, sistKlar); sistKlar = nu;
+    if (lat[q] === null) lat[q] = ms;
+    else { dev[q] = 0.8 * dev[q] + 0.2 * Math.abs(ms - lat[q]); lat[q] = 0.8 * lat[q] + 0.2 * ms; }
+    latVid[q] = nu;
+    valjNiva(ms, q);
+  };
   // A new map for a talk (the plan changed under it) is a new version: its patches replace older ones, never the reverse.
   async function piece(t, meta, bytes = null) {
     const ver = meta.ver ?? 1, seen = `${ver}:${meta.del}`;
     if (t.seen.has(seen) || !supported || ver < t.ver) return;
     t.seen.add(seen); t.ver = Math.max(t.ver, ver);
     const start = performance.now();
+    let q = 0;
     try {
-      if (!bytes) {   // catching up (joined mid-line, missed a push): fetch it
-        const r = await fetch(`${base}/${t.id}/${meta.del}?v=${ver}`);
+      if (!bytes) {   // catching up (joined mid-line, missed a push): fetch it, in this page's quality level
+        q = niva;
+        const r = await fetch(`${base}/${t.id}/${meta.del}?v=${ver}${q ? `&q=${q}` : ''}`);
         if (!r.ok) throw new Error(r.status);
         bytes = new Uint8Array(await r.arrayBuffer());
+        q = Number(r.headers.get('X-Lapp-Q') ?? q) || 0;              // the server could not make it: the original
       }
       const bitmaps = await decode(bytes);
-      matt(performance.now() - start);
+      matt(start, q);
+      t.nivaer[q] = (t.nivaer[q] ?? 0) + 1;
+      t.ankomst.push([performance.now(), meta.fran + bitmaps.length]);   // takten under repliken (rate())
       trace?.push(`${Math.round(time() - t.kartaStart)} bit ${meta.del} v${ver} klar`);
       if (!talks.has(t.id)) { bitmaps.forEach(b => b.close()); return; }
       bitmaps.forEach((bitmap, i) => {
@@ -105,6 +136,23 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         else { bitmap.close(); t.frames[k] = undefined; t.silent.add(k); }
       });
     } catch { t.seen.delete(seen); }
+  }
+
+  // Emil 3 nov (segt internet): bitarna hämtas i ordning, högst två åt gången, och var och en i den kvalitetsnivå som gäller
+  // när den hämtas. Förut hämtades alla som fanns på en gång: ett svar vars bitar redan var klara korkade igen ett segt nät
+  // i högsta kvalitet innan nivån hann sänkas, och den första biten kom sist.
+  function koa(t, meta) {
+    const k = `${meta.ver ?? 1}:${meta.del}`;
+    if (t.seen.has(k) || t.koade.has(k)) return;
+    t.koade.add(k); t.ko.push(meta); pumpa(t);
+  }
+  function pumpa(t) {
+    while (t.igang < 2 && t.ko.length) {
+      const meta = t.ko.shift(); t.koade.delete(`${meta.ver ?? 1}:${meta.del}`);
+      if ((meta.ver ?? 1) < t.ver) continue;                         // en äldre karta: ersatt
+      t.igang++;
+      piece(t, meta).finally(() => { t.igang--; pumpa(t); });
+    }
   }
 
   // A viewer who joins mid-line, or misses a push, catches up from the index until the line is done.
@@ -118,7 +166,8 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
         const r = await fetch(`${base}/${t.id}${antal >= 0 ? `?efter=${antal}` : ''}`).catch(() => null);
         const ix = r?.ok ? await r.json() : null;
         if (ix) { onIndex(t.id, ix); if (ix.ver !== ver) { ver = ix.ver; antal = -1; } }
-        for (const meta of ix?.delar ?? []) piece(t, { ...meta, ver: meta.ver ?? ix.ver });
+        for (const meta of ix?.delar ?? []) koa(t, { ...meta, ver: meta.ver ?? ix.ver });
+        if (ix) { t.antalDelar = ix.delar.length; t.klar = Boolean(ix.klar); t.fel = Boolean(ix.fel); }
         if (ix?.klar || ix?.fel) break;
         if (!ix) { await new Promise(res => setTimeout(res, 400)); continue; }
         antal = ix.delar.length;
@@ -136,7 +185,7 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     talk(t, lips = true, shift = 0) {
       let x = talks.get(t.id);
       if (!x) {
-        x = { ...t, frames: [], index: new Map(), last: new Map(), silent: new Set(), seen: new Set(), polling: false, ver: 0, lips, shift }; talks.set(t.id, x);
+        x = { ...t, frames: [], index: new Map(), last: new Map(), silent: new Set(), seen: new Set(), polling: false, ver: 0, lips, shift, ankomst: [], klar: false, nivaer: [], ko: [], koade: new Set(), igang: 0 }; talks.set(t.id, x);
         trace?.push(`${Math.round(time() - t.kartaStart)} replik ${t.kind}/${t.event ?? ''} känd, ${early.get(t.id)?.length ?? 0} bitar väntade`);
         for (const [m, bytes] of early.get(t.id) ?? []) piece(x, m, bytes);
         early.delete(t.id);
@@ -216,10 +265,31 @@ export function createLipTracks({ base = '/api/lip', onIndex = () => {} } = {}) 
     },
     /** Rouletten: how many patches of a talk are here (decoded), and dropping a talk (its text was shown without voice). */
     has(id) { const t = talks.get(id); return t ? t.frames.filter(Boolean).length : 0; },
-    /** Extra lead this viewer needs (ms, 0–3000): its pieces' fetch and decode time, measured, with margin. */
-    buffert() { return lat === null ? 0 : Math.max(0, Math.min(3000, Math.round(2 * lat + 3 * latDev - 300))); },
+    /** ms this viewer needs to fetch and decode one piece (12 frames, 0.5 s of talk), measured with margin; 0 = not known. */
+    styck() {
+      const l = lat[niva] ?? lat.map((x, i) => (x === null ? null : (x * BYTES[niva]) / BYTES[i])).find((x) => x !== null)
+        ?? (startKbps ? 80 + (BYTES[niva] * 8) / startKbps : null);
+      return l === null ? 0 : Math.max(0, Math.min(3000, Math.round(l + 2 * dev[niva])));
+    },
+    /** The quality level the next pieces are fetched in (0 best, 2 lightest). */
+    niva() { return niva; },
+    /** The levels a talk's pieces came in so far ([count per level]). */
+    nivaer(id) { return talks.get(id)?.nivaer ?? []; },
+    /** A first estimate of the connection (kbit/s, from the game's own downloads): the starting level before any piece. */
+    setBandbredd(kbps) {
+      if (!(kbps > 0) || lat.some((x) => x !== null)) return;
+      startKbps = kbps; niva = 0; while (niva < BYTES.length - 1 && 80 + (BYTES[niva] * 8) / kbps > 250) niva++;
+    },
     /** How far from the talk's start the mouth is ready without a gap (map frames, silent frames count as ready). */
     ready(id) { const t = talks.get(id); if (!t) return 0; let k = 0; while (t.frames[k] || t.silent.has(k)) k++; return k; },
+    /** The talk's pieces as the server knows them: all made (klar), failed (fel), how many. */
+    state(id) { const t = talks.get(id); return t ? { klar: t.klar, fel: Boolean(t.fel), delar: t.antalDelar ?? 0 } : null; },
+    /** Map frames per second the mouth has arrived here over the last ~1.5 s of this talk (null: too few pieces to say). */
+    rate(id) {
+      const a = talks.get(id)?.ankomst; if (!a || a.length < 2) return null;
+      const nu = performance.now(), i = Math.max(0, a.findIndex(([t]) => nu - t < 1500) - 1), [t0, f0] = a[i], [t1, f1] = a[a.length - 1];
+      return t1 - t0 < 150 ? null : ((f1 - f0) * 1000) / (t1 - t0);
+    },
     drop(id) { const t = talks.get(id); if (t) { t.frames.forEach(e => e?.bitmap.close()); talks.delete(id); } },
     /** Lines of finished plans: their bitmaps go. */
     prune() {

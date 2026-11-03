@@ -35,6 +35,7 @@
     }
    },
    "thumb": "/media/roulette/dealers/astrid2.jpg",
+   "lapprutor": "/media/dealers/astrid2/roulette/lapprutor.json",
    "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
   }
  },

@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRouletteLipsync } from '../server/roulette-lipsync.mjs';
+import { createRouletteLipsync, forsprang, _koda, NIVAER } from '../server/roulette-lipsync.mjs';
+import { spawnSync } from 'node:child_process';
+import { splitAccessUnits } from '../public/roulette/js/lappar.mjs';
 
 test('GPU only for active players: an open page orders nothing, a bet does, released 5 min after it or 3 min after the last poll', async () => {
   mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1_000_000 });
@@ -72,4 +74,29 @@ test('the worker map covers exactly the frames on screen', () => {
   assert.deepEqual(karta[0], ['idle_vantar_f141_s36003_gron', 24, 48]);   // 1000 ms → frame 24, until the throw at 3000
   assert.deepEqual(karta[1], ['kast_v13_s13104_gron', 0, 72]);
   assert.deepEqual(rutaVid(k, 3000 + 1000 * 10 / 24 + 1), ['kast_v13_s13104_gron', 10]);
+});
+
+test('the lead is laid for the slowest page: a fast one gets the short lead, a slow one more for a longer line (Emil 3 Nov)', () => {
+  assert.ok(forsprang(4, 0) < 2400, 'a fast page: within the minimum lead');
+  assert.equal(forsprang(2, 400), forsprang(8, 400), 'a page faster than the talk: the line length does not matter');
+  assert.ok(forsprang(8, 900) > forsprang(2, 900) + 5000, 'slower than the talk: every piece adds');
+  assert.ok(forsprang(3, 900) > 2400 && forsprang(3, 900) < 6000);
+  assert.equal(forsprang(3, 'x'), forsprang(3, 0));
+});
+
+test('a mouth piece in a lower quality keeps its frames and format, and is smaller (slow internet, Emil 3 Nov)', async (t) => {
+  // a piece like the worker's: 12 frames 256x512, baseline, an access unit delimiter before every frame
+  const g = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=256x512:rate=24', '-frames:v', '12', '-c:v', 'libx264', '-profile:v', 'baseline',
+    '-crf', '20', '-pix_fmt', 'yuv420p', '-g', '12', '-x264-params', 'aud=1:keyint=12:min-keyint=12:scenecut=0:repeat-headers=1', '-f', 'h264', 'pipe:1'], { maxBuffer: 1 << 24 });
+  if (g.error || g.status !== 0) { t.skip('no ffmpeg with libx264 here'); return; }
+  const orig = new Uint8Array(g.stdout);
+  assert.equal(NIVAER.length, 3);
+  for (const q of [1, 2]) {
+    const b = await _koda(Buffer.from(orig), q);
+    assert.ok(b && b.length < orig.length, `level ${q} is smaller`);
+    const units = splitAccessUnits(new Uint8Array(b));
+    assert.equal(units.length, 12, `level ${q}: 12 frames`);
+    assert.ok(units[0].key, `level ${q}: a key frame first`);
+  }
+  assert.equal(await _koda(Buffer.from(orig), 0), null, 'level 0 is the original');
 });

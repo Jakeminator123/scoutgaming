@@ -73,6 +73,30 @@ after the throw. With players at the table and no chat: small talk or a polite q
 never during the spin. One talk track per table (replies and lines never overlap). Only while a worker is warm. The
 pieces reach the page the moment they are made (`GET /api/roulette/lip/<id>?efter=n` waits for the next piece).
 
+**Never the voice without the mouth (Emil 3 Nov).**
+- The page starts her voice only when the whole line's mouth is already there, or provably arrives in time. It must be at least 0.5 s ahead of the voice, arriving at a rate (measured during the line) that keeps it ahead to the last word. Otherwise the line is text only (`spel.mjs hinner`).
+- The lead is laid for the slowest page. Each page measures how long a mouth piece (12 frames, 0.5 s of talk) takes to fetch and decode (`lappar.mjs styck()`) and sends it with the chat and the round polls (`&styck=`).
+- `roulette-lipsync.mjs forsprang(dur, styck)` gives a reply, or a line to the table, the lead its slowest active page needs for its length. It is at least the old 2.4 s, at most 10 s.
+- The worker starts a line as soon as it is known (`horizonMs` 12 s).
+- A body frame without its own patch borrows the nearest frame's patch in the same clip, from the same moment of the talk, and draws it at its own place. The mouth places come from `media/dealers/astrid2/roulette/lapprutor.json`, made from avatar `astrid2r` by metodik `lapprutor.py`.
+- Every page reports what each line became when it is over:
+  - voice or text only, and why
+  - how much of the mouth was there when the voice started
+  - while the voice was heard, frames with a mouth (own or borrowed), silent on purpose, or without one (pieces not there yet, or the wrong clip on screen)
+- Reports go to `POST /api/roulette/lip/rapport`. They carry no names and no guest token, are limited to 20 per minute per guest, and the server keeps the last 300. The summary and the last 40 are at `GET /api/roulette/lip/rapporter`.
+
+**Slow internet, below 1 Mbit/s (Emil 3 Nov).**
+- The mouth pieces come in three quality levels (`roulette-lipsync.mjs NIVAER`, `GET /api/roulette/lip/<id>/<del>?q=`):
+  - 0: the worker's own, 256x512 crf 20, ~25 kB a piece (~400 kbit/s while she talks)
+  - 1: the same size at crf 30, ~9 kB, hardly visible
+  - 2: 128x256 at crf 32, ~3.3 kB, a little softer
+- The server codes a piece again with ffmpeg, once per piece and level, as it arrives, in ~50 ms of one core. On any failure the page gets the original (`X-Lapp-Q`).
+- The page picks the best level where a piece takes at most ~300 ms to fetch and decode. It steps down at once when one is slow, and up when the level above would provably make it. The first level comes from the game's own downloads at load (Resource Timing).
+- Pieces are fetched in order, at most two at a time, each in the level that holds when it is fetched.
+- At level 2 the voice is AAC 32 kb/s (`.../ljud?q=2`).
+- Tested through the bridge: at 400 and 250 kbit/s every line had voice and the mouth on 100 % of the frames. Only the first line after the connection got slower mid-game was text, while the page found its level.
+- A line to the table is said at least 6.5 s after it is made, so a gesture a page is in ends before it. A page also swaps a gesture it has queued for a calm clip when a line is coming, and seeks a calm clip back to the chain's frame.
+
 **Number calls (Emil 2 Nov).** Astrid calls the number ("6, black.", "Zero.") in her voice (Cartesia Freja) when it
 shows full screen over the wheel, where she is not on screen, so no lip sync: `media/dealers/astrid2/roulette/nummer/<lang>/
 <n>.mp3` (37 files, -16 LUFS), the catalogue's `nummer: {mapp, sprak}`. Loaded as soon as the number is known.

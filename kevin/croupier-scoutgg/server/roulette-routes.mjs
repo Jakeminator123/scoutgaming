@@ -77,9 +77,10 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       const g = guestOf(req, res), s = rounds.lage(key, g, opt);
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // a reply's chain assumed the other decision: remapped
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
-      // buffert: the page's extra lead for its lip sync (slow internet, measured by the page), for her lines to the table
-      const buf = Math.max(0, Math.min(3000, Number(new URL(req.url, "http://x").searchParams.get("buffert")) || 0));
-      if (prat) { prat.sedd(key, g, buf); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
+      // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
+      // lead the slowest active player needs (roulette-lipsync.mjs forsprang)
+      const styck = Math.max(0, Math.min(3000, Number(new URL(req.url, "http://x").searchParams.get("styck")) || 0));
+      if (prat) { prat.sedd(key, g, styck); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
       // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then)
       json(res, 200, lip ? { ...s, tal: lip.bordTal(key) } : s); return true;
     }
@@ -130,18 +131,58 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
         const v = input.vila, sn = Number(v.startAt);
         talk = await lip.svar({ text: r.text, lang: t?.lang ?? "en", key: rkey, round: cur,
           vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) },
-          extra: Math.max(0, Math.min(3000, Number(v.buffert) || 0)) });
+          styck: Math.max(0, Math.min(3000, Number(v.styck) || 0)), gast: g });
       } catch (e) { console.error("roulette läppsynk:", e.message); talk = null; }
     }
     json(res, 200, talk ? { text: r.text, talk } : { text: r.text });
     return true;
   }
 
+  // E (Emil 3 Nov): what each line became on each player's screen, sent by the page when the line is over (voice or text
+  // only and why, how much of the mouth was there when the voice started, frames with and without a mouth while it was
+  // heard). No names and no guest token: a short hash groups one player's lines. The last 300 in memory.
+  const rapporter = [], rapTider = new Map();
+  const tal = (x, max = 1e6) => (Number.isFinite(+x) ? Math.max(-max, Math.min(max, Math.round(+x * 100) / 100)) : null);
+  const ord = (x, n = 24) => (typeof x === "string" ? x.replace(/[^\w.:-]/g, "").slice(0, n) : null);
+  function rapport(g, key, b) {
+    const r = { at: new Date().toISOString(), bord: key, spelare: createHash("sha256").update(String(g)).digest("hex").slice(0, 6), kind: ord(b.kind),
+      rost: Boolean(b.rost), orsak: ord(b.orsak), dur: tal(b.dur, 60), styck: tal(b.styck, 1e4), redo: tal(b.redo, 1e4), behov: tal(b.behov, 1e4), fore: tal(b.fore, 60),
+      takt: tal(b.takt, 1e4), sen: tal(b.sen, 6e4), rostVid: tal(b.rostVid, 6e4), rostFel: ord(b.rostFel), rutor: tal(b.rutor), mun: tal(b.mun), lant: tal(b.lant),
+      tyst: tal(b.tyst), ingaBitar: tal(b.ingaBitar), falKlipp: tal(b.falKlipp), mobil: Boolean(b.mobil), natet: ord(b.natet, 8), downlink: tal(b.downlink, 1e4),
+      niva: tal(b.niva, 9), nivaer: Array.isArray(b.nivaer) ? b.nivaer.slice(0, 3).map((x) => tal(x, 1e4) ?? 0) : null, startKbps: tal(b.startKbps, 1e7) };
+    rapporter.push(r); if (rapporter.length > 300) rapporter.shift();
+    const andel = r.rutor ? Math.round((100 * r.mun) / r.rutor) : null;
+    console.log(`roulette läppsynk rapport [${key}] ${r.kind} ${r.rost ? `röst, mun ${andel ?? "-"} % (${r.mun}/${r.rutor}, utan bitar ${r.ingaBitar}, fel klipp ${r.falKlipp})` : `bara text (${r.orsak})`} styck ${r.styck} ms, nivå ${r.niva} (bitar per nivå ${JSON.stringify(r.nivaer)}), ${r.redo}/${r.behov} rutor, takt ${r.takt}`);
+  }
+  function sammanfattning() {
+    const m = rapporter.filter((r) => r.rost), sum = (k, l = m) => l.reduce((a, r) => a + (r[k] ?? 0), 0), orsaker = {};
+    for (const r of rapporter) if (!r.rost) orsaker[r.orsak ?? "?"] = (orsaker[r.orsak ?? "?"] ?? 0) + 1;
+    const rutor = sum("rutor");
+    return { repliker: rapporter.length, medRost: m.length, baraText: rapporter.length - m.length, orsaker,
+      munAndel: rutor ? +(sum("mun") / rutor).toFixed(3) : null, lanade: rutor ? +(sum("lant") / rutor).toFixed(3) : null,
+      utanBitar: rutor ? +(sum("ingaBitar") / rutor).toFixed(3) : null, felKlipp: rutor ? +(sum("falKlipp") / rutor).toFixed(3) : null };
+  }
+
   // the lip sync's pieces for the page (it polls, like the blackjack's catch-up): GET roulette/lip/<id> the index (and the
   // chain), roulette/lip/<id>/<del>?v= one piece (H.264), roulette/lip/<id>/ljud the voice (WAV); POST roulette/lip/warm
-  // keeps a worker warm while someone is at the table; GET roulette/lip/status the worker
+  // keeps a worker warm while someone is at the table; GET roulette/lip/status the worker; POST roulette/lip/rapport and
+  // GET roulette/lip/rapporter the measurements (E)
   async function lipApi(req, res, route) {
     if (!lip) { json(res, 404, { error: "Lip sync is off" }); return true; }
+    if (route === "roulette/lip/rapport") {
+      if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
+      if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
+      const g = guestOf(req, res), now = Date.now(), tider = (rapTider.get(g) ?? []).filter((t) => now - t < 60_000);
+      if (tider.length >= 20) { json(res, 429, { error: "Slow down a little" }); return true; }
+      rapTider.set(g, [...tider, now]);
+      if (rapTider.size > 5000) for (const [k, v] of rapTider) if (now - v.at(-1) > 60_000) rapTider.delete(k);
+      let b;
+      try { b = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
+      if (!b || typeof b !== "object") { json(res, 400, { error: "Invalid body" }); return true; }
+      rapport(g, roomOf(b.table)[0], b);
+      json(res, 200, { ok: true }); return true;
+    }
+    if (route === "roulette/lip/rapporter") { json(res, 200, { ...sammanfattning(), senaste: rapporter.slice(-40).reverse() }); return true; }
     if (route === "roulette/lip/warm") {
       if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
       if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -167,13 +208,15 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       if (!i) json(res, 404, { error: "No such talk" }); else json(res, 200, i); return true;
     }
     if (del === "ljud") {
-      const r = lip.rost(id);                                              // AAC when made (slow internet), else WAV
+      const r = await lip.rost(id, +(new URL(req.url, "http://x").searchParams.get("q") ?? 0) || 0);   // AAC when made, else WAV
       if (!r) { json(res, 404, { error: "No voice" }); return true; }
       res.writeHead(200, { "Content-Type": r.type, "Content-Length": r.data.length, "Cache-Control": "private, max-age=600" }); res.end(r.data); return true;
     }
-    const p = lip.piece(id, +del, +(new URL(req.url, "http://x").searchParams.get("v") ?? 0) || 0);
+    // ?q=1|2: the piece in a lower quality for a page with slow internet (roulette-lipsync.mjs NIVAER, Emil 3 Nov)
+    const sp = new URL(req.url, "http://x").searchParams;
+    const p = await lip.pieceQ(id, +del, +(sp.get("v") ?? 0) || 0, +(sp.get("q") ?? 0) || 0);
     if (!p) { json(res, 404, { error: "No such piece" }); return true; }
-    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": p.bytes.length, "Cache-Control": "private, max-age=600", "X-Lapp": encodeURIComponent(JSON.stringify(p.meta)) });
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": p.bytes.length, "Cache-Control": "private, max-age=600", "X-Lapp": encodeURIComponent(JSON.stringify(p.meta)), "X-Lapp-Q": String(p.q ?? 0) });
     res.end(p.bytes); return true;
   }
 
