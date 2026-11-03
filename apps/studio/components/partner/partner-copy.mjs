@@ -5,7 +5,7 @@ import { applyThemeMode, defaultThemeMode, readThemeMode, themeModes } from '../
 // Rollens ord bor i en ren modul (ingen React) så att servern kan läsa dem.
 export { PARTNER_ROLE_WORDS, partnerRoleWord } from '../../lib/partner-words.mjs';
 
-// Orden följer apps/studio/docs/TERMINOLOGI.md: Partnerportalen, bolag, spelbord,
+// Orden följer docs/TERMINOLOGI.md: Partnerportalen, bolag, spelbord,
 // bordsgrafik, miljö, tilldelning, version, utkast/publicerad,
 // administratör/redaktör/läsare. Menyvalens namn kommer ur packages/navigation/partner-navigation.mjs.
 const viewLabels = language => Object.fromEntries(partnerNavigationItems.map(item => [item.id, item.label[language]]));

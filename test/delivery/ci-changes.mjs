@@ -143,7 +143,7 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   for (const key of Object.keys(outputs)) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
 });
 test('only ordinary prose qualifies; runtime, config, mixed changes and file types run full CI', () => {
-  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/TERMINOLOGI.md')]), true);
+  assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/README.md')]), true);
   for (const path of ['.github/workflows/croupier.yml', 'docs/environment-variables.json',
     'services/openclaw/lab/deploy/runtime-bundle/knowledge/croupier-model.md', 'services/game/public/docs/partner-api.md',
     'docs/../web/app.md', 'docs\\guide.md', '.githooks/pre-commit-full', 'apps/studio/app/page.tsx']) {

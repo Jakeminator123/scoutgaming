@@ -1,4 +1,4 @@
-// Shared menu, tab lists and dealer steps for the Admin shell and Hjälp. Words follow apps/studio/docs/TERMINOLOGI.md.
+// Shared menu, tab lists and dealer steps for the Admin shell and Hjälp. Words follow docs/TERMINOLOGI.md.
 export const adminNavigationGroups = [
   {id:'content',label:'Innehåll',description:'Dealers, klipp, tal, miljöer och material.',links:[
     {label:'Dealers',href:'/admin/dealers',description:'Ett nav per dealer: klippkarta, röst och tal, landningar, används av och inställningar.'},
