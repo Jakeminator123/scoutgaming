@@ -188,8 +188,9 @@ def markdown_links(text):
 def build_catalogue(root, allowed, excluded, sources, control_texts, bounded_text, proof, dirty):
     documents, unknown, edges, texts = [], [], [], {}
     reasons = dict(excluded)
-    # A link to a directory resolves when it holds allowed tracked files (the START-HERE table
-    # check accepts the same). Derived from `allowed`, so private directories never resolve.
+    # A link to a directory (or the repository root) resolves when it holds inventoried tracked
+    # files, as the START-HERE table check accepts. Derived from `allowed`: a directory whose paths
+    # are already listed (even with unread content) can resolve; private, unlisted ones never do.
     tracked_directories = {str(parent) for path in allowed for parent in PurePosixPath(path).parents}
     for path in sorted(allowed):
         if PurePosixPath(path).suffix.lower() not in MARKDOWN or path in excluded:

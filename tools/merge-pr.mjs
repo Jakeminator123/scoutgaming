@@ -241,13 +241,16 @@ export function securityVerdict(result, head, repository = null) {
   // Only the app's run counts: a workflow job could carry the same name. Status and conclusion
   // are security-status's fixed enumerations (or null), never scanner text.
   const runs = (Array.isArray(report.checks) ? report.checks : []).filter(check => check?.app === 'gitguardian' && check.name === GITGUARDIAN_CHECK);
+  // retry: the run is only missing or not finished yet, which one later read may settle.
+  let retry = false;
   if (!fullSha(head) || report.commitSha !== head) errors.push(`rapporten gäller inte head ${String(head).slice(0, 12)}`);
   else if (repository !== null && report.repository !== repository) errors.push(`rapporten gäller inte repot ${repository}`);
-  else if (!runs.length) errors.push(`${GITGUARDIAN_CHECK} saknas på head`);
+  else if (!runs.length) { errors.push(`${GITGUARDIAN_CHECK} saknas på head`); retry = errors.length === 1; }
   else if (!runs.every(check => check.status === 'completed' && check.conclusion === 'success')) {
     errors.push(`${GITGUARDIAN_CHECK} ${[...new Set(runs.map(check => check.conclusion ?? check.status ?? 'okänd'))].join('/')}`);
+    retry = errors.length === 1 && runs.some(check => check.status !== 'completed');
   }
-  return errors.length ? { ok: false, reason: `${errors.join(', ')} (${summary})` } : { ok: true, reason: `${GITGUARDIAN_CHECK} success på head; ${summary}` };
+  return errors.length ? { ok: false, retry, reason: `${errors.join(', ')} (${summary})` } : { ok: true, reason: `${GITGUARDIAN_CHECK} success på head; ${summary}` };
 }
 
 export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environments = [], allowWorkflowChange = false,
@@ -300,11 +303,12 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
 export const SECURITY_RETRY_MS = 10000;
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// One retry after ~10 s when security-status could not run or be parsed; never on attention codes.
+// One retry after ~10 s when security-status could not run or be parsed, or when GitGuardian's run on
+// the head is missing or still running; never on attention codes or a finished non-green run.
 export function readSecurity(security, { head, sleep = sleepSync, log = () => {} } = {}) {
   const first = security(head);
   const verdict = securityVerdict(first, head);
-  if (verdict.ok || !verdict.unreadable) return { result: first, retried: false };
+  if (verdict.ok || !(verdict.unreadable || verdict.retry)) return { result: first, retried: false };
   log(`omförsök security: ${verdict.reason}; nytt försök om ${SECURITY_RETRY_MS / 1000} s`);
   sleep(SECURITY_RETRY_MS);
   return { result: security(head), retried: true };

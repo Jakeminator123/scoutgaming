@@ -12,7 +12,7 @@
 //   node tools/inbox.mjs labels
 // Reaches people and their agents in other branches and on other machines through GitHub Issues.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,11 +31,13 @@ export const LABELS = Object.freeze({ inbox: 'inbox', decision: 'beslut', to: na
 // registration (Git's common directory). Outside Git the script's own checkout is used.
 export function mainCheckout(checkout = root, git = args => execFileSync('git', args,
   { cwd: checkout, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })) {
+  let workspace = resolve(checkout);
   try {
     const common = resolve(checkout, git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim());
-    if (basename(common) === '.git') return dirname(common);
+    if (basename(common) === '.git') workspace = dirname(common);
   } catch { /* Not a Git checkout. */ }
-  return resolve(checkout);
+  // The real path's own letter case: a worktree's gitdir may spell the drive or folders differently.
+  try { return realpathSync.native(workspace); } catch { return workspace; }
 }
 const localIdentityFile = (workspace = mainCheckout()) => resolve(workspace, 'inbox/local-device.json');
 

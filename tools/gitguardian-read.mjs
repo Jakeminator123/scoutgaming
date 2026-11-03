@@ -17,7 +17,8 @@ function readBinding(){
   const policy=JSON.parse(readFileSync(new URL('./repository-policy.json',import.meta.url),'utf8'));
   const binding={workspaceId:policy?.gitguardian?.workspaceId,sourceId:policy?.gitguardian?.sourceId,repository:policy?.repository};
   if(!Number.isSafeInteger(binding.workspaceId)||binding.workspaceId<1||!Number.isSafeInteger(binding.sourceId)||binding.sourceId<1
-    ||typeof binding.repository!=='string'||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(binding.repository))
+    ||typeof binding.repository!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+$/.test(binding.repository)
+    ||binding.repository.split('/').some(part=>/^\.+$/.test(part)))
     throw Error('repository-policy.json needs repository and gitguardian.workspaceId/sourceId');
   return Object.freeze(binding);
 }

@@ -703,6 +703,22 @@ test('an unreadable security-status is retried once after ~10 s; attention codes
   assert.equal(clean.run(['42', '--head', HEAD]), 0);
   assert.deepEqual(clean.calls.sleeps, []);
   assert.ok(clean.lines.every(line => !/omförsök/.test(line)));
+  // GitGuardian's run on a fresh head may still be missing or running: one retry, then the verdict stands.
+  for (const early of [securityReport({ checks: [] }), securityReport({ checks: [ggRun({ status: 'in_progress', conclusion: null })] })]) {
+    const settled = harness({ securityResults: [early, cleanSecurity] });
+    assert.equal(settled.run(['42', '--head', HEAD]), 0, settled.lines.join('\n'));
+    assert.deepEqual(settled.calls.sleeps, [SECURITY_RETRY_MS]);
+    assert.deepEqual(settled.calls.securityHeads, [HEAD, HEAD]);
+    const still = harness({ securityResults: [early, early] });
+    assert.equal(still.run(['42', '--head', HEAD]), 1);
+    assert.equal(merges(still), 0);
+  }
+  // A finished non-green run or a report for another head is final: no retry.
+  for (const final of [securityReport({ checks: [ggRun({ conclusion: 'failure' })] }), securityReport({ commitSha: OTHER })]) {
+    const refused = harness({ securityResults: [final, cleanSecurity] });
+    assert.equal(refused.run(['42', '--head', HEAD]), 1);
+    assert.deepEqual(refused.calls.sleeps, []);
+  }
 });
 
 test('readIsolation on a real repository: preview history never reaches main through a PR head', async t => {

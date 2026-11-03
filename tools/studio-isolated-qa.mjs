@@ -12,14 +12,16 @@ import { createServer } from 'node:net';
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const owner = randomUUID();
 // A timed-out child is killed and awaited: its exit is known before cleanup decides anything.
+// SIGKILL follows SIGTERM after a grace period, so a child that ignores SIGTERM cannot hang the run.
 function run(command, args, { cwd, env = process.env, timeout = 60000 } = {}) {
   return new Promise((resolveRun, reject) => {
     const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let output = '', timedOut = false;
+    let output = '', timedOut = false, kill;
     child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { output += chunk; });
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, timeout);
-    child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('exit', code => { clearTimeout(timer); code === 0 && !timedOut ? resolveRun(output)
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); kill = setTimeout(() => child.kill('SIGKILL'), 10000); }, timeout);
+    const settle = () => { clearTimeout(timer); clearTimeout(kill); };
+    child.once('error', error => { settle(); reject(error); });
+    child.once('exit', code => { settle(); code === 0 && !timedOut ? resolveRun(output)
       : reject(Object.assign(new Error(timedOut ? 'isolated_qa_process_timeout' : `isolated_qa_process_failed:${command}:${code}:${output.slice(-1800)}`), { exitCode: code, timedOut })); });
   });
 }
