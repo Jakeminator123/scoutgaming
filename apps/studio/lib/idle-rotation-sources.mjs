@@ -18,7 +18,7 @@ function rotationPolicy(source, familyId, rows) {
   return { schemaVersion: 1, familyId,
     base: [{ videoId: baseline.videoId, durationMs: baseline.take.durationMs, weight: 100 }],
     variants: rows.filter(row => row !== baseline).map(({ take, videoId }) => ({ videoId, durationMs: take.durationMs,
-      use: 'rotation', automatic: null, description: take.id })),
+      use: 'rotation', automatic: null })),
     rotation: { clips: rows.map(({ take, videoId }) => ({ videoId, phase: take.phase, from: take.from, to: take.to,
       weight: take.weight, head: take.head, calm: take.calm })) } };
 }

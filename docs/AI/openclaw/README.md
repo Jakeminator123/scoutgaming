@@ -28,6 +28,47 @@ dokumentationen och ger inga nya verktyg.
 
 ## Kodens ansvar
 
+### Spelarchatt och tysta reaktioner
+
+`services/game/shared-room-chat-reactions.mjs` skapar högst ett råd efter ett
+validerat chattsvar, från rummets exakta frysta paket. Linnea och andra profiler
+får bara kandidater ur vald dealers `idlePolicy.variants` med `use: openclaw`
+och en beskrivning av **vad klippet visar och när det passar**, exempelvis
+”Ler och nickar vid en vänlig hälsning. Inte vid förlust.” Beskrivningen fylls i
+i Admins körregler; utan den deltar klippet inte i chatturvalet. En beskrivning
+som bara upprepar klippets etikett, filnamn eller UUID räknas inte. Persona styr
+ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
+
+Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
+`assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och paketrevision
+har olika betydelser. Varje publicerat paket fryser beskrivning, medie-UUID
+och hash; ett nytt namn eller nya bytes ärver inte ett äldre klipps godkännande.
+Kandidatversioner blir inte spelbara genom att sparas. Se
+[runtimeguiden](../../media/PRESENTATION-RUNTIME.md) för publicering och urval.
+
+Rådet delas med anslutna spelare som annonserar stöd via
+`?chat-reactions=1`; frågeställaren får samma råd i chattsvaret. Det sparas inte
+för återanslutning. Klienten deduplicerar och kontrollerar rum, dealer, paket,
+konfiguration, fönster, runda och högst 30 sekunders giltighet. Det erbjuds till
+befintlig vilokö vid säker klippgräns; tal och spelhändelser behåller företräde.
+En gemensam rumsbudget begränsar chatt- och spelhändelseråd. `shadow` spelar
+inget råd; andra vilolägen frågar inte modellen. Modellfel påverkar inte chattexten.
+
+Offlineproven använder stubbar. Kod och instruktioner måste granskas och
+publiceras separat innan detta gäller ett faktiskt rum; tester är inte
+visuell acceptans eller bevis på modellens semantiska träffsäkerhet.
+HTTP-klienten begär reaktioner med `Accept: application/x-ndjson; chat-reactions=1`.
+JSON-kroppen behåller det äldre chattformatet. En äldre motor ignorerar parametern
+och levererar vanlig chatt; inget återförsök eller dubbelt modellanrop behövs.
+Vid senare driftsättning bör publika socketproxyn först acceptera den exakta
+opt-in-parametern, därefter motorn och dess spelarklient. Om en äldre proxy eller
+motor nekar parametern före anslutning återgår klienten till originaladressen
+inom samma återanslutningsbudget. Samma behörighetskontroller gäller; explicita
+behörighetsavslag ändrar aldrig format. Då får endast frågeställaren ett möjligt
+råd via HTTP tills klienten laddas om med den nya transporten. Äldre klienter behåller
+sin ursprungliga adress och får inga nya reaktionsramar. Gateway-paketets
+versionsnummer ändrar inte dealerns medieversion eller rummets publicerade paket.
+
 [packages/director](../../../packages/director/) äger beslutsmotor, tal- och
 provkontrakt, operatörschatt och rena inställningar; Studio och
 spelmotorn importerar biblioteket direkt. Tjänstens `src/` äger HTTP,

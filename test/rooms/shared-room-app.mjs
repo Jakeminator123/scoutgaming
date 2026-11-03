@@ -1906,3 +1906,53 @@ test('a replayed placebets that shows no frame within a step\'s wait is left wit
   t.mock.timers.tick(1);await playing;
   assert.equal(signals[0].reason?.late,true,'left as late');assert.deepEqual(errors,[]);ports.close();
 });
+
+
+import { createSharedRoomReactionPlayer } from '../../services/game/public/shared-room-chat-reaction.mjs';
+import { validChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+
+const reactionContext = { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' };
+const reactionFixtureValue = () => ({ requestId: 'q-' + 'a'.repeat(24), videoId: '20000000-0000-4000-8000-000000000002', sha256: '2'.repeat(64),
+  presentationContext: { ...reactionContext }, configVersion: 'config-a', windowId: 'window-a', roundRevision: 'round-a', expiresAt: 20000 });
+
+test('mounted shared presentation binds reaction context to the operator entry and clears a disconnected queue',async()=>{
+  const {document,nodes}=documentFixture(),window=new EventTarget(),offered=[];window.matchMedia=()=>({matches:true});
+  nodes.set('table2d',new Element());nodes.get('scene').getBoundingClientRect=nodes.get('table2d').getBoundingClientRect=()=>({left:0,top:0,width:1080,height:1920});
+  const cards=Object.fromEntries(['restore','sync','clear','show','reveal','setProjection','close'].map(key=>[key,()=>{}]));
+  const selection={presentation:'local',dealer:'linnea',localDealer:'linnea',operator:'north',roomId,packageRevision:7,registeredDealers:[{id:'linnea',label:'Linnea'}]};
+  const port=await mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},createComposition:()=>null,
+    loadAdapters:async()=>[{PerformancePlayer:class{dispose(){}}},{createLocalPresentation:async()=>({state(){},start(){},close(){},offerChatReaction:value=>{offered.push(value);return true;}})},{createLocalCardOverlay:()=>cards}]});
+  try{
+    const signal=new AbortController();port.restoreSnapshot(seated(),{signal:signal.signal});
+    const value={...reactionFixtureValue(),configVersion:'cfg-1',windowId:'window-1',roundRevision:'window:window-1',expiresAt:Date.now()+20000};
+    assert.equal(port.react(value),true);assert.deepEqual(offered,[value]);
+    signal.abort();assert.equal(port.react({...value,requestId:'q-'+'b'.repeat(24)}),false);assert.equal(offered.length,1);
+  }finally{port.close();}
+});
+
+function reactionPlayerFixture() {
+  let state = { roomId: 'room-a', configVersion: 'config-a', windowId: 'window-a', roundId: 'round-a' }, active = true, busy = true, clock = 1000;
+  const offered = [];
+  const player = createSharedRoomReactionPlayer({ context: reactionContext, snapshot: () => state, connected: () => active, now: () => clock,
+    offer: value => { if (busy) return false; offered.push(value); return true; } });
+  return { player, offered, state: patch => Object.assign(state, patch), online: value => active = value, busy: value => busy = value, at: value => clock = value };
+}
+test('one pending reaction waits for a safe boundary and HTTP/WS duplicates never replay it', () => {
+  const f = reactionPlayerFixture();
+  assert.equal(f.player.receive(reactionFixtureValue()), false); assert.equal(f.offered.length, 0);
+  f.busy(false); assert.equal(f.player.flush(), true); assert.equal(f.offered.length, 1);
+  assert.equal(f.player.receive(reactionFixtureValue()), false); assert.equal(f.player.flush(), false); assert.equal(f.offered.length, 1);
+});
+test('pending reactions expire or are discarded on disconnect, round, config, window and room changes', () => {
+  for (const mutate of [f => f.at(20000), f => f.online(false), f => f.state({ roundId: 'round-b' }), f => f.state({ configVersion: 'new' }),
+    f => f.state({ windowId: 'new' }), f => f.state({ roomId: 'other' }), f => f.player.clear()]) {
+    const f = reactionPlayerFixture(); f.player.receive(reactionFixtureValue()); mutate(f); f.busy(false); assert.equal(f.player.flush(), false); assert.equal(f.offered.length, 0);
+  }
+});
+test('another package, dealer, company, malformed identity or unbounded TTL is never offered', () => {
+  for (const mutate of [v => v.presentationContext.packageRevision++, v => v.presentationContext.dealerId = 'other', v => v.presentationContext.operatorSlug = 'other',
+    v => v.expiresAt = 31001, v => v.videoId = '-'.repeat(36), v => v.sha256 = 'bad', v => v.extra = true]) {
+    const f = reactionPlayerFixture(), value = reactionFixtureValue(); mutate(value); f.busy(false); assert.equal(f.player.receive(value), false); assert.equal(f.offered.length, 0);
+  }
+  assert.equal(validChatReaction(reactionFixtureValue()), true);
+});

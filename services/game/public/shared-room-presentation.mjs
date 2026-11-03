@@ -7,6 +7,7 @@ import { frozenFilmedProfile } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { resolvePlayerSelection, applyTableColor } from '../../../packages/presentation/runtime/player-choices.mjs';
+import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -434,11 +435,18 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   const visibility=()=>composition?.setBackgroundVisible?.(!document.hidden);
   document.addEventListener?.('visibilitychange',visibility);visibility();
   let closed=false;
-  const close=()=>{if(closed)return;closed=true;clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
+  const reactions=createSharedRoomReactionPlayer({
+    context:{operatorSlug:selection.operator,roomId:selection.roomId,packageRevision:selection.packageRevision,dealerId:dealer.id},
+    snapshot:()=>latest,connected:()=>!closed&&!signal?.aborted&&Boolean(currentConnection)&&!currentConnection.aborted&&!document.hidden,
+    offer:value=>media.offerChatReaction?.(value)===true,
+  });
+  const close=()=>{if(closed)return;closed=true;reactions.clear();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   return Object.freeze({
-    restoreSnapshot(snapshot,options){latest=snapshot;currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;return ports.restoreSnapshot(snapshot,options);},
-    present:ports.present,layout,speak:ports.speak,
+    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
+    async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
+    async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
+    react:reactions.receive,
     // The chat's "Slå på ljud" for a text-only answer: the same toggle as the sound button.
     enableSound(){if(!closed&&muted)onSound();},
     close,

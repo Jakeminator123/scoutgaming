@@ -170,6 +170,8 @@ import { normalizeInput, prepareDecision, finalizeDecision, SOURCE_TYPES } from 
 import { buildRuntimeCatalog } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { selectSharedRoomPresentation } from '../../../services/game/shared-room-presentation-selection.mjs';
+import { createSharedRoomChatReactions } from '../../../services/game/shared-room-chat-reactions.mjs';
+import { createHash } from 'node:crypto';
 
 const settle = (hands, dealerTotal = 19) => ({ type: 'settle', dealerTotal, dealerBlackjack: false, hands });
 const hand = (outcome, stake = 10, returned = { win: 20, blackjack: 25, push: 10, lose: 0 }[outcome]) => ({ box: 3, stake, returned, outcome });
@@ -193,6 +195,69 @@ function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.
 const gameBody = (f, event, patch = {}) => ({ requestId: 'game-1', project: structuredClone(f.project), dealerId: 'linnea', mode: 'active',
   sourceRef: { kind: 'game-event', channel: 'room:a', revision: 4, messageId: 'event:1', at: new Date().toISOString(), event: idleGameEvent(event) },
   gameEvent: event, ...patch });
+
+function chatReactionFixture({ mode = 'active', change = () => {}, fresh = value => value, answer } = {}) {
+  const f = adviceFixture({ answer });
+  change(f);
+  const context = { binding: { operatorId: 'company-a', roomId: 'room-a', actorId: 'alice', sessionId: 'session-a', packageRevision: 7 }, dealerId: 'linnea',
+    presentationContext: { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' },
+    snapshot: { roomId: 'room-a', configVersion: 'config-a', windowId: 'window-a', roundId: 'round-a', presentationVer: 4, me: { active: true } } };
+  const frozen = { project: f.project, projectRevision: 'frozen-7', idlePolicy: f.policy, idleInventory: f.idleInventory, lane: { openclaw: { idle: mode } } };
+  const service = {
+    withActiveRoomPresentation: async (request, select) => {
+      assert.deepEqual(request.expected, { configVersion: 'config-a', windowId: 'window-a' });
+      assert.deepEqual(request.presentationContext, context.presentationContext);
+      return select({ configVersion: 'config-a', windowId: 'window-a' }, { signal: request.signal, frozenDealerContext: { resolve: async () => frozen } });
+    }, chatMember: async () => fresh(structuredClone(context)),
+  };
+  const react = createSharedRoomChatReactions({ service, adviseIdle: f.service });
+  return { ...f, context, react, run: () => react({ request: {}, context, questionLineId: 'q-' + 'a'.repeat(24),
+    message: 'Hej Linnea!', reply: 'Hej, välkommen!', signal: new AbortController().signal }) };
+}
+
+test('admitted room chat selects exact frozen media by description, never by a versioned filename; game events share its budget', async () => {
+  const f = chatReactionFixture();
+  f.idleInventory.videos[1].fileName = 'v99-arg.mp4';
+  const result = await f.run();
+  assert.equal(result.videoId, uuid(2)); assert.equal(result.sha256, '2'.repeat(64));
+  assert.deepEqual(result.presentationContext, f.context.presentationContext);
+  assert.equal(f.asked.length, 1); assert.equal(f.asked[0].node.id, 'room-chat.linnea');
+  assert.equal(f.asked[0].eligible.find(row => row.priority === 10).label, 'jublar kort med händerna');
+  assert.deepEqual(f.asked[0].context.observedChat.messages.map(row => row.text), ['Hej Linnea!', 'Hej, välkommen!']);
+  const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const body = gameBody(f, settle([hand('win')]));
+  body.sourceRef.channel = 'room:' + digest('room-a').slice(0,32);
+  const limited = await f.service(body, { committedEvent: true, ledgerScope: digest(['company-a','room-a']) });
+  assert.equal(limited.provider, 'idle_advice_rate_limited_baseline'); assert.equal(f.asked.length, 1);
+});
+
+test('room chat excludes undescribed/manual/unavailable clips and modes, and suppresses shadow, abstention and stale recipients', async () => {
+  for (const long of ['message','reply']) {
+    const f=chatReactionFixture();
+    assert.equal(await f.react({request:{},context:f.context,questionLineId:'q-'+'a'.repeat(24),message:'Hej!',reply:'Välkommen!',
+      [long]:'x'.repeat(601)}),null,'incomplete observations abstain instead of truncating a sentence');
+    assert.equal(f.asked.length,0);
+  }
+  for (const change of [f => delete f.policy.variants[0].description, f => f.policy.variants[0].description = f.idleInventory.videos[1].fileName,
+    f => { f.idleInventory.videos[1].label = 'nick-v4'; f.policy.variants[0].description = 'nick-v4'; },
+    f => f.policy.variants[0].use = 'manual', f => f.idleInventory.videos[1].available = false]) {
+    const f = chatReactionFixture({ change }); assert.equal(await f.run(), null); assert.equal(f.asked.length, 0);
+  }
+  for (const mode of ['off','rules','random']) { const f = chatReactionFixture({ mode }); assert.equal(await f.run(), null); assert.equal(f.asked.length, 0); }
+  for (const options of [{ mode: 'shadow' }, { answer: () => null },
+    { fresh: c => ({ ...c, snapshot: { ...c.snapshot, roundId: 'new-round' } }) },
+    { fresh: c => ({ ...c, snapshot: { ...c.snapshot, configVersion: 'new-config' } }) },
+    { fresh: c => ({ ...c, binding: { ...c.binding, sessionId: 'other' } }) },
+    { fresh: c => ({ ...c, binding: { ...c.binding, operatorId: 'other' } }) },
+    { fresh: c => ({ ...c, binding: { ...c.binding, packageRevision: 8 } }) }]) {
+    const f = chatReactionFixture(options); assert.equal(await f.run(), null); assert.equal(f.asked.length, 1);
+  }
+  const f = chatReactionFixture(); await f.run();
+  const prepared = f.asked[0];
+  const body = { requestId: 'forged', project: f.project, dealerId: 'linnea', mode: 'active', sourceRef: {
+    kind: 'room-chat', channel: 'room:a', revision: 4, messageId: 'm', at: prepared.context.observedChat.before }, observedChat: prepared.context.observedChat };
+  await assert.rejects(f.service(body), /idle_advice_invalid_source/, 'HTTP cannot assert committedChat');
+});
 
 test('a committed turn or settlement is named for its idle reaction; stakes size the win only', () => {
   assert.equal(idleGameEvent({ type: 'turn', box: 3, handIndex: 0, legalActions: ['stand'] }), 'turn');

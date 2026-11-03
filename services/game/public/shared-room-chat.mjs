@@ -1,4 +1,5 @@
 import { CHAT_STAGES, readChatResponse } from '../../../packages/presentation/contracts/chat-response.mjs';
+import { CHAT_REACTION_ACCEPT } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 
 // Chat in the shared table (PR 1b): a small panel that can be folded away. Lines arrive from the room
 // socket (shared-room-client onChat) for everyone; the asker's own POST result fills in a line the
@@ -20,10 +21,11 @@ const round = snapshot => snapshot.roundId ?? 'window:' + snapshot.windowId;
 
 // speak(descriptor): presentation.speak of the room (PR 3); everyone plays the dealer's answer through it (PR 4).
 // A muted player gets the text and a "Slå på ljud" button (enableSound).
-export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, randomId = () => globalThis.crypto.randomUUID(), speak = null, enableSound = null } = {}) {
+export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, randomId = () => globalThis.crypto.randomUUID(), speak = null, react = null, enableSound = null } = {}) {
   if (typeof document?.createElement !== 'function' || !/^[a-z0-9_-]{1,128}$/.test(roomId ?? '')
     || typeof state !== 'function' || typeof fetchImpl !== 'function' || typeof randomId !== 'function'
-    || (speak !== null && typeof speak !== 'function') || (enableSound !== null && typeof enableSound !== 'function')) throw new TypeError('shared_room_chat_invalid_options');
+    || (speak !== null && typeof speak !== 'function') || (react !== null && typeof react !== 'function')
+    || (enableSound !== null && typeof enableSound !== 'function')) throw new TypeError('shared_room_chat_invalid_options');
   const make = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text !== undefined) node.textContent = text; return node; };
   const panel = make('section', 'room-chat'), toggle = make('button', 'room-chat-toggle', 'Chatt'), unreadBadge = make('span', 'room-chat-unread');
   const body = make('div', 'room-chat-body'), log = make('ol', 'room-chat-log'), status = make('p', 'room-chat-status');
@@ -92,7 +94,7 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     try {
       const response = await fetchImpl(`/api/shared-room/${roomId}/chat`, { method: 'POST', credentials: 'same-origin', mode: 'same-origin',
         redirect: 'error', cache: 'no-store', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+        headers: { 'Content-Type': 'application/json', Accept: react ? CHAT_REACTION_ACCEPT : 'application/x-ndjson' },
         body: JSON.stringify({ requestId, message, roundRevision: round(snapshot), acceptsSpeechStream: Boolean(speak) }) });
       const decision = await readChatResponse(response);
       if (closed) return;
@@ -101,6 +103,7 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
       if (decision?.kind === 'generatedText' && typeof decision.exactText === 'string') receive({ lineId: decision.lineId, requestId, who: 'dealer', seat: null, text: decision.exactText,
         ...(decision.speechStream ? { speech: decision.speechStream } : {}) });
       else status.textContent = 'Dealern lät frågan vara.';
+      if (react && decision?.reaction) try { react(decision.reaction); } catch { /* Optional presentation cannot fail the answer. */ }
     } catch (error) {
       if (!closed && !controller.signal.aborted) status.textContent = notices[error?.message] ?? failure;
     } finally {

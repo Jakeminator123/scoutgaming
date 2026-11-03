@@ -87,7 +87,7 @@ test('Admin binds a subset: the baseline always stays and clasped hands need bot
   assert.equal(chosen.error,null);assert.equal(chosen.selected,4);
   assert.deepEqual(chosen.policy.rotation.clips.map(row=>f.inventory.videos.find(video=>video.id===row.videoId).sha256),
     subset.map(id=>f.source.clips.find(take=>take.id===id).sha256),'source order, exact bytes');
-  assert.equal(chosen.policy.variants.length,3);assert.deepEqual(chosen.policy.variants.map(row=>row.description),subset.slice(1));
+  assert.equal(chosen.policy.variants.length,3);assert.ok(chosen.policy.variants.every(row=>row.description===undefined),'take IDs are not semantic descriptions');
   assert.deepEqual(savedIdleRotationSelection(chosen,chosen.policy),{ids:subset,outside:0});
   const calm=prepareIdleRotation(f.base,f.inventory,{selection:['andas','djupandetag','fingrar']});
   assert.equal(calm.policy.rotation.clips.length,3);

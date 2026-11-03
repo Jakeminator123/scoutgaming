@@ -19,7 +19,7 @@ export const IDLE_USES:readonly {id:IdleVariantUse;label:string;hint:string}[]=O
   {id:'manual',label:'Av',hint:'Spelas bara vid manuellt prov. Grundloopen fortsätter.'},
   {id:'automatic',label:'Ibland · intervall',hint:'Startar av sig själv med jämna mellanrum medan dealern väntar, och återgår sedan till grundloopen.'},
   {id:'rules',label:'Vid spelhändelse',hint:'Startar efter en vald spelhändelse när spelbordet kör klippvalsläget Regler.'},
-  {id:'openclaw',label:'OpenClaw',hint:'OpenClaw får välja klippet vid tur eller resultat när miljöns vila står på OpenClaw. Beskriv vad klippet visar.'},
+  {id:'openclaw',label:'OpenClaw',hint:'OpenClaw får välja klippet vid chatt, tur eller resultat när miljöns vila står på OpenClaw. Beskriv vad det visar och när det passar.'},
 ]);
 const automatic:IdleAutomaticPolicy={averageEveryMs:25000,jitterMs:5000,cooldownMs:15000,maxPerMinute:3};
 const seconds=(ms:number)=>(ms/1000).toLocaleString('sv-SE',{maximumFractionDigits:1});
@@ -109,7 +109,7 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
           <h3>Sammanhängande vilosekvens</h3>
           <p>{savedRotation&&policy?.rotation?`${policy.rotation.clips.length} klipp är kopplade i utkastet.`:`Koppla Kevins urval för dealern. Befintliga original återanvänds.`} {rotationSource.matched} av {rotationSource.total} original finns i biblioteket (källa {rotationSource.ref.slice(0,8)}).</p>
           <p>Knäppta händer följer insatsfasen. Händerna mot bordet följer spelarens beslut. Övergångsklipp spelas färdigt före nästa pose. Bocka ur ett klipp för att lämna det utanför sekvensen.</p>
-          {savedRotation&&<p>Ett kopplat klipp som börjar och slutar i vila kan också föreslås av OpenClaw vid tur och resultat. Det spelas då en gång och sekvensen fortsätter.</p>}
+          {savedRotation&&<p>Ett kopplat klipp som börjar och slutar i vila kan också föreslås av OpenClaw vid chatt, tur och resultat. Det spelas då en gång och sekvensen fortsätter.</p>}
           <div className="studio-policy-triggers" role="group" aria-label="Klipp i vilosekvensen">{rotationSource.clips.map(row=>{const rule=rotationRule(row);return <div key={row.id} className="grid gap-2">
             <label className="studio-policy-trigger">
               <input type="checkbox" checked={rotationSelection.includes(row.id)} disabled={locked||row.baseline} onChange={event=>toggleRotationClip(row.id,event.target.checked)}/>
@@ -210,10 +210,10 @@ function BehaviourClip({item,label,rule,onRule,onChange,onRemove}:{item:IdleVari
     <button type="button" className="studio-policy-link is-remove" onClick={onRemove}>Ta bort ur schemat</button>
   </div>;
 }
-// The text OpenClaw reads when it chooses: what the clip shows, not when to play it.
+// Meaning and suitable situations; the player still owns safe playback timing.
 function DescriptionField({item,label,onChange}:{item:IdleVariantPolicy;label:string;onChange:(patch:Partial<IdleVariantPolicy>)=>void}){
-  return <Field label="Vad klippet visar" hint={`Högst ${IDLE_DESCRIPTION_MAX} tecken. OpenClaw väljer klippet utifrån beskrivningen.`}>
-    <Input value={item.description??''} maxLength={IDLE_DESCRIPTION_MAX} aria-label={`Vad ${label} visar`} placeholder="Till exempel: ler och nickar mot spelaren"
+  return <Field label="Vad klippet visar och när det passar" hint={`Högst ${IDLE_DESCRIPTION_MAX} tecken. Krävs för reaktioner på spelarchatt. Filnamnet styr inte valet.`}>
+    <Input value={item.description??''} maxLength={IDLE_DESCRIPTION_MAX} aria-label={`Vad ${label} visar och när det passar`} placeholder="Ler och nickar vid en vänlig hälsning. Inte vid förlust."
       onChange={event=>onChange({description:event.target.value})}/>
   </Field>;
 }
