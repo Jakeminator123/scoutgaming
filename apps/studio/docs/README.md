@@ -131,8 +131,17 @@ kalibrering. Ett sparat underlag, filnamn eller en V3-märkning ger inget
 spel-/bildgodkännande. Se [standard och materialversioner](../../../docs/media/PRESENTATION-RUNTIME.md#v3-standard-och-materialversioner).
 
 Bakgrunder kan skapas med det befintliga AI-flödet och väljas som underlag.
-Bordsgrafik och placering hanteras i **Miljöer och material**. Sparning av en
-dealerversion beställer inga betalda AI-jobb. Versionerna ligger i den befintliga
+**Lägg till material** tar emot bakgrund, bord och stol som PNG, JPEG eller WebP
+under 3,9 MB. Välj bilden och dess eventuella V3-manifest; originalets transparens
+och bytes behålls. Varje uppladdning får en egen materialversion som väljs i
+utkastet. En revisionskonflikt kan uppdateras i dialogen utan att välja om filen.
+
+Bord och stol kan visas tillsammans enligt manifestens sparade placering på
+scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
+en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
+studion. Spelplacering och det spelbara biblioteket hanteras fortfarande i
+**Miljöer och material**. Sparning av en dealerversion beställer inga betalda
+AI-jobb. Versionerna ligger i den befintliga
 Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
 ### Klippkarta

@@ -68,7 +68,7 @@ for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisio
   assert.equal(new URL(page.url()).pathname,'/admin/dealers/paow');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
   await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
-  assert.equal(await page.getByText('Ej verifierad',{exact:true}).count(),3);
+  assert.equal(await page.getByText('Ej verifierad',{exact:true}).count(),4);
   await page.getByRole('button',{name:'Utgå från denna version',exact:true}).click();
   await page.getByRole('textbox',{name:'Beskrivning',exact:true}).fill('Andra versionens beskrivning.');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
@@ -135,3 +135,39 @@ test('changing a material removes its former manifest; imported metadata can als
     assert.equal(versions[1].background,null);assert.deepEqual(versions[1].manifests,{});
   },f=>{f.documents.get('project').value.layerAssets=[asset];});
 });
+
+test('table and chair uploads remain versioned after a conflict and freeze their paired manifests on save',{skip},()=>withPage(390,async({page,f,failNextSave})=>{
+  const sharp=(await import('sharp')).default,bytes=await sharp({create:{width:80,height:48,channels:4,background:{r:10,g:50,b:20,alpha:.5}}}).webp({lossless:true}).toBuffer();
+  for(const role of ['table','chair']){
+    await page.getByRole('button',{name:'Lägg till material',exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:'Ny materialversion'});
+    await dialog.getByLabel('Materialbild',{exact:true}).setInputFiles({name:role+'.webp',mimeType:'image/webp',buffer:bytes});
+    if(role==='table'){
+      await dialog.getByLabel('Materialbild',{exact:true}).setInputFiles({name:'too-large.webp',mimeType:'image/webp',buffer:Buffer.alloc(4*1024*1024)});
+      await dialog.getByRole('alert').getByText(/Välj PNG/).waitFor();
+      assert.equal(await dialog.getByRole('button',{name:'Spara materialversion',exact:true}).isDisabled(),true);
+      await dialog.getByLabel('Materialbild',{exact:true}).setInputFiles({name:role+'.webp',mimeType:'image/webp',buffer:bytes});
+    }
+    const manifest={schemaVersion:1,standard:{id:'scoutgaming-media-v3',revision:1},kind:role,assetVersion:randomUUID(),sha256:sha(bytes),size:bytes.length,contentType:'image/webp',width:80,height:48,binding:{sceneCanvas:{width:1920,height:1080},tableId:'paired-table',transform:[1,0,0,1,300,600]}};
+    await dialog.getByLabel('Materialets V3-manifest',{exact:true}).setInputFiles({name:role+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))});
+    await dialog.getByRole('button',{name:'Ta bort metadata',exact:true}).waitFor();
+    if(role==='chair')failNextSave();
+    await dialog.getByRole('button',{name:'Spara materialversion',exact:true}).click();
+    if(role==='chair'){
+      await dialog.getByRole('alert').getByText(/Samtidig ändring/).waitFor();
+      await dialog.getByRole('button',{name:'Uppdatera versioner',exact:true}).click();
+      await dialog.getByText(/Senaste versionen är inläst/).waitFor();
+      await dialog.getByRole('button',{name:'Spara materialversion',exact:true}).click();
+    }
+    await dialog.waitFor({state:'hidden'});
+  }
+  await page.getByRole('textbox',{name:'Namn',exact:true}).fill('Mitt möbelpar');
+  await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
+  await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
+  const profile=f.store.profiles.get('paow').profile,version=profile.studioVersions[0];
+  assert.equal(profile.studioMaterials.length,2);assert.equal(f.blobs.size,2);
+  assert.equal(version.manifests.table.binding.tableId,version.manifests.chair.binding.tableId);
+  assert.equal(f.projectSaves.length,0);assert.equal(f.submitted.length,0);
+  await page.reload();await page.getByRole('button',{name:/Version 1.*Mitt möbelpar/}).click();
+  await page.getByLabel('Stol i underlagsvyn',{exact:true}).waitFor();
+}));
