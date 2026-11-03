@@ -220,11 +220,16 @@ bredd, höjd och fps), `lead`, `cuts` och en `fits`-rad `[s, tx, ty]` per segmen
 där R = s·C + (tx, ty) i källplanets pixlar. Kompositören ritar dealerns pixlar
 med segmentet för den ruta som faktiskt visas (`requestVideoFrameCallback`).
 Inramningen (`framing`), kortplanet, landningar, kortspår och insatser ändras
-inte. De första `lead` källrutorna visas inte: föregående presenterade ruta hålls
-kvar, så varje händelse ligger kvar på sin ursprungliga källruta. Fältet gäller
-bara blackjackens vilo- och handlingsklipp. Uppladdning, klassning, sparning och
-publicering med fältet kräver v44 på Render. Admins förhandsvisningar och
-lobbyns förhandsbild ritar ännu utan klippassning.
+inte. De första `lead` källrutorna visas inte när kompositionen redan visat en ruta:
+den rutan hålls kvar, så varje händelse ligger kvar på sin ursprungliga
+källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
+eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp.
+Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
+Render. Publiceringen kontrollerar dessutom att `plane.fps`, `lead` och `cuts`
+stämmer med klippets servermätta rutor (`native_material_source_fit_mismatch`).
+En rendition med annat bildformat ritas utan passning i stället för att stoppa
+klippet. Admins förhandsvisningar, lobbyns förhandsbild och rörligt tal ritar
+ännu utan klippassning.
 
 Kapabilitetssvaret är nu 2044 av högst 2048 byte (`JSON_LIMIT` i readiness).
 Nästa nya förmåga kräver att gränsen höjs i samma leverans.

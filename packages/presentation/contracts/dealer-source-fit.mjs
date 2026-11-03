@@ -4,8 +4,10 @@
 // between cuts has R = s·C + (tx, ty) in source pixels of `plane`.
 // The fit moves only the dealer's pixels. Landings, card tracks, seats and the
 // card plane stay in reference coordinates and never receive this transform.
-// `lead` leading source frames are not presented: the previous presented frame
-// is held, so every event stays on its original source frame. Browser-safe.
+// `lead` leading source frames are not presented when a previous frame of the
+// same composition exists: that frame is held, so every event stays on its
+// original source frame. The very first frame after a (re)start is drawn with
+// its own segment instead of leaving the dealer empty. Browser-safe.
 const MAX_CUTS = 64, MAX_LEAD = 240, MAX_FRAME = 28_800;
 const fail = () => { throw Object.assign(Error('Ogiltig klippassning.'), { code: 'invalid_dealer_source_fit', statusCode: 422 }); };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -51,13 +53,22 @@ export function sourceFitAt(fit, frame) {
   for (const cut of fit.cuts) if (frame >= cut) index++;
   return fit.fits[index];
 }
+/** True when a source of this size has the fit's plane aspect (any rendition). */
+export function sourceFitMatches(fit, sourceWidth, sourceHeight) {
+  return Boolean(fit) && Number.isFinite(sourceWidth) && Number.isFinite(sourceHeight) && sourceWidth > 0 && sourceHeight > 0
+    && Math.abs(sourceWidth / sourceHeight - fit.plane.width / fit.plane.height) <= 1e-3;
+}
+/** Bounds against the clip's server measurement (frame grid and length). */
+export function sourceFitFitsTiming(fit, { fps, frameCount }) {
+  return Boolean(fit) && fps === fit.plane.fps && Number.isSafeInteger(frameCount)
+    && fit.lead < frameCount && fit.cuts.every(cut => cut < frameCount);
+}
 /** Apply one segment to the rectangle the whole source would be drawn in.
  * The translation is in plane pixels, so any source with the plane's aspect
  * (a smaller rendition too) keeps the same placement. */
 export function fittedDealerRect(rect, fit, frame, sourceWidth, sourceHeight) {
   const [x, y, w, h] = rect;
-  if (!Number.isFinite(sourceWidth) || !Number.isFinite(sourceHeight) || sourceWidth <= 0 || sourceHeight <= 0
-    || Math.abs(sourceWidth / sourceHeight - fit.plane.width / fit.plane.height) > 1e-3) throw Error('Klippets bildformat stämmer inte med klippassningen.');
+  if (!sourceFitMatches(fit, sourceWidth, sourceHeight)) throw Error('Klippets bildformat stämmer inte med klippassningen.');
   const [s, tx, ty] = sourceFitAt(fit, frame);
   return [x + tx * w / fit.plane.width, y + ty * h / fit.plane.height, w * s, h * s];
 }

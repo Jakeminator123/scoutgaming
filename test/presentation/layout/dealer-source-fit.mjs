@@ -63,6 +63,8 @@ test('only blackjack idle and action clips may carry a fit, and it selects the n
     assert.equal(presentationPublicSource(path),'packages/presentation/contracts/dealer-source-fit.mjs','browser can resolve the framing import');
 });
 
+const compositionFixtureDescriptor=()=>({schemaVersion:1,dealer:{enabled:true,compatibility:'per-clip'},background:{enabled:false,mode:'image',default:null,allowed:[]},
+  table:{enabled:false,default:null,allowed:[]},settings:defaultCompositionSettings(),assets:[]});
 function compositionFixture(){
   const host={dataset:{},clientWidth:1920,clientHeight:1080,append(){}},renders=[],canvases=[];
   const document={documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>{
@@ -72,9 +74,7 @@ function compositionFixture(){
     if(tag==='canvas')canvases.push(node);return node;
   },defaultView:{requestAnimationFrame:()=>1,cancelAnimationFrame(){}}};
   class Compositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}render(scene,actor){renders.push(actor.src);}dispose(){}}
-  const descriptor={schemaVersion:1,dealer:{enabled:true,compatibility:'per-clip'},background:{enabled:false,mode:'image',default:null,allowed:[]},
-    table:{enabled:false,default:null,allowed:[]},settings:defaultCompositionSettings(),assets:[]};
-  return {composition:createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor})}),renders,canvases};
+  return {composition:createLayerComposition(document,compositionFixtureDescriptor(),{loadRuntime:async()=>({Compositor})}),renders,canvases};
 }
 
 test('the game compositor moves only dealer pixels, holds the measured lead and never moves the card plane',async()=>{
@@ -107,5 +107,19 @@ test('the very first presented frame is drawn even inside a lead, with its own s
   assert.equal(c.renderFrame({videoWidth:1080,videoHeight:1920,currentTime:0},undefined,0),true);
   const draws=canvases.find(node=>node.getContext().draws.length).getContext().draws;
   assert.deepEqual(draws.at(-1).slice(1),fittedDealerRect(dealerFrameRect(1080,1920,1920,1080),kevinShoe,0,1080,1920));
+  c.close();
+});
+
+test('a replaced composition never holds an earlier frame, and another aspect draws unfitted instead of failing',async()=>{
+  const {composition:c,canvases}=compositionFixture(),video={videoWidth:1080,videoHeight:1920,currentTime:0};
+  await c.prepareClip(key,undefined,{kind:'idle'});c.renderFrame(video,undefined,0);
+  const draws=canvases.find(node=>node.getContext().draws.length).getContext().draws,count=draws.length;
+  c.replace(compositionFixtureDescriptor());
+  await c.prepareClip(key,undefined,{kind:'action',sourceFit:kevinShoe});
+  assert.equal(c.renderFrame(video,undefined,0),true);
+  assert.equal(draws.length,count+1,'the lead frame is drawn after replace, not the old frame');
+  assert.deepEqual(draws.at(-1).slice(1),fittedDealerRect(dealerFrameRect(1080,1920,1920,1080),kevinShoe,0,1080,1920));
+  assert.equal(c.renderFrame({videoWidth:1920,videoHeight:1080,currentTime:2/24},undefined,2/24),true);
+  assert.deepEqual(draws.at(-1).slice(1),dealerFrameRect(1920,1080,1920,1080),'wrong aspect: unfitted, clip continues');
   c.close();
 });

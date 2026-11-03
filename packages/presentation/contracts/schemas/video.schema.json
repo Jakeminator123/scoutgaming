@@ -572,7 +572,7 @@
       "additionalProperties": false
     },
     "sourceFit": {
-      "description": "Measured clip placement on the dealer's reference plane (clip map clipFit): per segment between source-frame cuts, R = s*C + (tx, ty) in plane pixels. Moves only the dealer's pixels; landings and card tracks keep reference coordinates. lead leading source frames are not presented (the previous frame is held). Blackjack idle and action clips only; requires presentation capability v44.",
+      "description": "Measured clip placement on the dealer's reference plane (clip map clipFit): per segment between source-frame cuts, R = s*C + (tx, ty) in plane pixels. Moves only the dealer's pixels; landings and card tracks keep reference coordinates. lead leading source frames are not presented (the previous frame is held). Blackjack idle and action clips only; requires presentation capability v44. The runtime validator is stricter than this schema: cuts strictly ascend, fits has cuts.length+1 rows, |tx| and |ty| stay within the plane, and publication binds plane.fps, lead and cuts to the clip's measured frames.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -624,7 +624,8 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 28800
-          }
+          },
+          "uniqueItems": true
         },
         "fits": {
           "type": "array",

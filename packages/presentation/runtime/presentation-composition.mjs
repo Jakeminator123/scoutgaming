@@ -81,7 +81,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   connection=globalThis.navigator?.connection??null}={}) {
   const host=document.querySelector('#scene');if(!host)return null;
   document.documentElement.dataset.presentationStandard='three-layer';
-  let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,frameNumber=0,preparation=0,raf=null,closed=false;
+  let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,framePresented=false,frameNumber=0,preparation=0,raf=null,closed=false;
   const mounts=new Map(),selected=new Map(),pending=new Map(),cancelLoads=new Map();
   // deferred: a background film that waits for the dealer's first frame on a slow link (dealerShown).
   const deferred=new Map();let dealerShown=false,deferredTimer;
@@ -256,6 +256,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   }}
   function replace(value) {
     if(closed)return;
+    framePresented=false; // A lead hold never shows a frame from an earlier composition.
     setMovingSpeechLayer(null);
     closePlayers();
     if(experiencePlayer){compositor?.release?.(experiencePlayer.canvas);experiencePlayer.close();experiencePlayer=null;}
@@ -297,7 +298,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(actorFrame.width!==targetWidth||actorFrame.height!==targetHeight){actorFrame.width=targetWidth;actorFrame.height=targetHeight;}
     const sourceFrame=sourceFit?sourceFitFrame(sourceFit,Number.isFinite(mediaTime)?mediaTime:video.currentTime):0;
     // A measured lead is never presented: keep the previous presented frame.
-    if(sourceFitHolds(sourceFit,sourceFrame)&&frameNumber>0&&!movingSpeech){
+    if(sourceFitHolds(sourceFit,sourceFrame)&&framePresented&&!movingSpeech){
       paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
       if(raf===null&&view.requestAnimationFrame)raf=view.requestAnimationFrame(animate);
       return true;
@@ -311,7 +312,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       unpatchedFrame.width=targetWidth;unpatchedFrame.height=targetHeight;
       drawDealerFrame(unpatchedFrame.getContext('2d'),video,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);
     }else if(unpatchedFrame){unpatchedFrame.width=unpatchedFrame.height=0;unpatchedFrame=null;}
-    drawDealerFrame(context,source,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);
+    drawDealerFrame(context,source,targetWidth,targetHeight,framing??undefined,false,sourceFit,sourceFrame);framePresented=true;
     actorFrame.src=`presented-frame-${++frameNumber}`;
     paintHeld();compositor.canvas.style.visibility='';host.dataset.presentationClipMode='green-screen';
     if(!dealerShown){dealerShown=true;releaseDeferred();}

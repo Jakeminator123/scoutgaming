@@ -1,4 +1,4 @@
-import {fittedDealerRect} from './dealer-source-fit.mjs';
+import {fittedDealerRect,sourceFitMatches} from './dealer-source-fit.mjs';
 // One height-based source transform for both viewports. Mobile crops the
 // horizontal centre of this wide plane; it never rescales the actor.
 export const DEFAULT_DEALER_FRAMING = Object.freeze({scale:1,x:0,y:0});
@@ -18,12 +18,14 @@ export function dealerFrameRect(sourceWidth,sourceHeight,width,height,framing=DE
 }
 // sourceFit (validated) places this clip's pixels on its reference plane for
 // the given source frame. The framing rectangle, and so every card, is unchanged.
+// A rendition with another aspect is drawn unfitted rather than failing the clip;
+// publication rejects such a fit against the measured media.
 export function drawDealerFrame(context,video,width,height,framing,green=false,sourceFit=null,frame=0) {
   context.clearRect(0,0,width,height);
   if(green){context.fillStyle='#00ff00';context.fillRect(0,0,width,height);}
   const sourceWidth=video.videoWidth??video.naturalWidth??video.width,sourceHeight=video.videoHeight??video.naturalHeight??video.height;
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
-  context.drawImage(video,...(sourceFit?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
+  context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
 }
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 // Matches the shared compositor's key. Soft alpha and spill correction preserve
