@@ -3,7 +3,7 @@ import { isPresentationRoom, roomGame } from '../../../packages/presentation/con
 import { validateStudioScope, canonicalStudioJson, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { isAdministratorRole } from '../../../packages/studio-access/account-role.mjs';
 import { verifyShoe } from '../../../services/game/games/blackjack/shoe-proof.mjs';
-import { verifyChain } from '../../../services/game/games/blackjack/table/audit-chain.mjs';
+import { shoeClosingEvidence, verifyChain } from '../../../services/game/games/blackjack/table/audit-chain.mjs';
 
 const fail = (code, status = 503) => { throw new StudioStorageError(code, status); };
 const id = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(value);
@@ -11,12 +11,12 @@ const parse = value => { try { return JSON.parse(value); } catch { fail('studio_
 const summary = shoe => ({ shoeId: shoe.shoeId, commitment: shoe.commitment, openedAt: shoe.openedAt,
   ...(shoe.closedAt != null ? { closedAt: shoe.closedAt, verdict: shoe.verdict } : {}) });
 
-function traceRounds(audit, roomId, shoeId, { checked, complete, proofVerified }) {
+function traceRounds(audit, roomId, shoeId, { checked, complete, proofVerified, proofIncomplete=false }) {
   const unavailable = reason => ({ status: 'unavailable', reason });
   const invalid = reason => ({ status: 'failed', reason });
   if (!checked.ok) return invalid('audit_invalid');
   if (!complete) return unavailable('audit_incomplete');
-  if (!proofVerified) return invalid('proof_unverified');
+  if (!proofVerified) return proofIncomplete ? unavailable('closing_binding_missing') : invalid('proof_unverified');
   const sequence = value => Number.isSafeInteger(value) && value > 0;
   const payload = row => { try { const value = JSON.parse(row.payload); return value && typeof value === 'object' && !Array.isArray(value) ? value : null; } catch { return null; } };
   const rows = new Map(audit.map(row => [row.seq, row]));
@@ -87,18 +87,21 @@ function project(row, roomId, shoeId) {
   let view = selected ? summary(selected) : null;
   if (selected?.closedAt != null) {
     const proof = selected.proof;
-    const verification = verifyShoe(proof, selected.commitment);
+    const closing=shoeClosingEvidence(audit,roomId,selected.shoeId,{complete});
+    const needsClosing = proof?.version===2 || proof?.reason==='round-reserve' || closing.required;
+    const verification = verifyShoe(proof, selected.commitment, needsClosing?closing:null);
     const own = [...verification.checks, { name: 'Shoe identity matches stored receipt', pass: proof?.shoeId === selected.shoeId }];
     const checks = [...own, { name: 'Complete persisted global audit chain', pass: chain.ok }];
     const draws = audit.filter(a => a.room === roomId && a.type?.startsWith('engine.'))
       .map(a => parse(a.payload)).filter(p => p.shoeId === selected.shoeId).flatMap(p => p.draws ?? []);
-    checks.push({ name: 'Proof draws match persisted engine events', pass: chain.ok && JSON.stringify(draws) === JSON.stringify(proof?.commandDraws) });
+    const drawsMatch=JSON.stringify(draws)===JSON.stringify(proof?.commandDraws);
+    checks.push({ name: 'Proof draws match persisted engine events', pass: chain.ok && drawsMatch });
     // An intact chain prefix beyond the bounded window cannot verify the draws,
     // but it is not evidence of tampering either: report it as incomplete.
-    const incomplete = checked.ok && !complete && own.every(c => c.pass);
+    const incomplete = checked.ok && (!complete || verification.status==='incomplete' && drawsMatch) && own.every(c => c.pass || c.incomplete);
     const status = checks.every(c => c.pass) ? 'verified' : incomplete ? 'incomplete' : 'failed';
     view = { ...view, proof, rawProof: JSON.stringify(proof), verification: { ...verification, checks, status },
-      traceability: traceRounds(audit, roomId, selected.shoeId, { checked, complete, proofVerified: status === 'verified' }) };
+      traceability: traceRounds(audit, roomId, selected.shoeId, { checked, complete, proofVerified: status === 'verified', proofIncomplete: status==='incomplete' }) };
   }
   return { roomId, shoes: shoes.map(summary), selected: view, chain };
 }

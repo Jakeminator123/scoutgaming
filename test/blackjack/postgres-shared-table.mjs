@@ -7,6 +7,8 @@ import { createPostgresTableStore } from '../../services/game/games/blackjack/ta
 import { ledgerKey, WalletDenied } from '../../services/game/games/blackjack/table/ports.mjs';
 import { DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
 import { capacityShoeFixture, deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { shoeClosingEvidence } from '../../services/game/games/blackjack/table/audit-chain.mjs';
+import { verifyShoe } from '../../services/game/games/blackjack/shoe-proof.mjs';
 
 function worker(port, time) {
   const env = { ...process.env };
@@ -332,6 +334,12 @@ export async function runPostgresSharedTableChecks({ pool, createPool, restart }
       const proof = await store.runLocked({ rooms:[room],players:[] },tx=>tx.audit.shoe(first));
       assert.equal(proof.verdict,'verified'); assert.equal(proof.proof.reason,'round-reserve');
       assert.equal(proof.proof.reserve.minimum,219);
+      const audit=(await pool.query('SELECT body FROM croupier_game.shared_table_audit ORDER BY seq')).rows.map(row=>JSON.parse(row.body));
+      const closing=shoeClosingEvidence(audit,room,first);
+      assert.equal(closing.status,'verified');assert.equal(closing.boxes,7);
+      assert.equal(verifyShoe(proof.proof,proof.commitment,closing).status,'verified');
+      const tampered=structuredClone(proof.proof);tampered.reserve.boxes=6;tampered.reserve.minimum=202;
+      assert.equal(verifyShoe(tampered,proof.commitment,closing).status,'failed');
       assert.equal((await apply('ready', {windowId}, 'capacity-start')).replay,true);
       assert.deepEqual(await stable(room,actor),committed);
       if ((await snapshot()).round.phase === 'insurance') {

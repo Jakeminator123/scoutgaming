@@ -34,8 +34,11 @@ export function replayShuffle(samples, decks=8) {
   return cards.reverse(); // The engine pops from the end.
 }
 
-export function verifyShoe(proof, expectedCommitment=proof?.commitment) {
+// closingEvidence is supplied by the atomic writer or by a verified audit chain,
+// never read from the proof itself. Historical v1 cut proofs need no new fields.
+export function verifyShoe(proof, expectedCommitment=proof?.commitment, closingEvidence=null) {
   const checks=[];
+  let incomplete=false;
   const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
   try {
     check('Closed shoe',proof.closed===true && ['cut-card','round-reserve'].includes(proof.reason));
@@ -56,6 +59,18 @@ export function verifyShoe(proof, expectedCommitment=proof?.commitment) {
     check('Contiguous draws match RNG order',drawn.every((d,i)=>d.position===i+1 && d.kind===(i===0?'burn':'deal') && d.card.r===order[i]?.r && d.card.s===order[i]?.s && d.card.serial===order[i]?.serial));
     check('Action log matches every dealt card',JSON.stringify(proof.commandDraws)===JSON.stringify(drawn.slice(1)));
     check('Unused cards match remaining shoe',remaining.every((c,i)=>c.r===order[drawn.length+i]?.r && c.s===order[drawn.length+i]?.s && c.serial===order[drawn.length+i]?.serial));
+    if(proof.version===2 || proof.reason==='round-reserve' || closingEvidence) {
+      if(!closingEvidence || closingEvidence.status==='incomplete') {
+        incomplete=true;
+        checks.push({name:'Authenticated closing context',pass:false,incomplete:true});
+      } else {
+        check('Authenticated closing context',closingEvidence.status==='verified'
+          && closingEvidence.proofDigest===digest(proof) && closingEvidence.reason===proof.reason
+          && closingEvidence.policy===SHOE_RESERVE_POLICY
+          && Number.isInteger(closingEvidence.boxes) && closingEvidence.boxes>=1 && closingEvidence.boxes<=7
+          && (proof.reason!=='round-reserve' || closingEvidence.boxes===reserve.boxes && closingEvidence.policy===reserve.policy));
+      }
+    }
   } catch(error){checks.push({name:error.message,pass:false});}
-  return {status:checks.every(c=>c.pass)?'verified':'failed',checks,disclaimer:'Reconciles this recorded shuffle and shoe. Not independent RNG certification or proof against an operator rewriting all records.'};
+  return {status:checks.some(c=>!c.pass&&!c.incomplete)?'failed':incomplete?'incomplete':'verified',checks,disclaimer:'Reconciles this recorded shuffle and shoe. Not independent RNG certification or proof against an operator rewriting all records.'};
 }

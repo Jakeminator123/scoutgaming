@@ -15,6 +15,10 @@ const ONE_BOX = [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => (
 const TWO_BOXES = [{ main: 10, pp: 5, tp: 5 }, { ...EMPTY }, { ...EMPTY }, { main: 25, pp: 0, tp: 2 }, { ...EMPTY }, { ...EMPTY }, { ...EMPTY }];
 const code = expected => error => error instanceof BlackjackCoreError && error.code === expected;
 const serials = value => JSON.stringify(value).match(/"serial":\d+/g)?.map(s => Number(s.slice(9))) ?? [];
+// Simulates the caller's separately trusted, already funded command context.
+// Stored/audit consumers must derive this from the authenticated start instead.
+const closingFor = (proof,bets) => ({status:'verified',proofDigest:digest(proof),reason:proof.reason,
+  policy:SHOE_RESERVE_POLICY,boxes:bets.filter(b=>b.main>0).length});
 
 // What K03 would have reserved before this command (O01-svar 2.5): the exact stake per box
 // before start and the exact insurance per accepted box before the insurance decision.
@@ -248,7 +252,8 @@ test('shoe transition: no mid-round shuffle, closed proof only after cut, new co
   assert.deepEqual(Object.keys(closed.payload.proof), ['version','shoeId','rules','nonce','samples','draws','policy','commitment','closed','reason','remaining']);
   assert.equal(JSON.stringify(closed.payload.proof.rules), '{"decks":8,"cutAfter":312,"total":416,"burn":1}');
   const proof = { ...closed.payload.proof, commandDraws: t.commandDraws(first) };
-  assert.equal(verifyShoe(proof, t.log[0].payload.commitment).status, 'verified');
+  assert.equal(verifyShoe(proof, t.log[0].payload.commitment).status, 'incomplete');
+  assert.equal(verifyShoe(proof, t.log[0].payload.commitment,closingFor(proof,ONE_BOX)).status, 'verified');
 });
 
 test('tampered nonce, draw, remaining shoe or action log fail verification', () => {
@@ -257,10 +262,11 @@ test('tampered nonce, draw, remaining shoe or action log fail verification', () 
   const commitment = t.log[0].payload.commitment, shoeId = t.state.shoe.id;
   const closed = t.send({ op: 'start', bets: ONE_BOX }).events[0].payload.proof;
   const proof = { ...closed, commandDraws: t.commandDraws(shoeId) };
-  assert.equal(verifyShoe(proof, commitment).status, 'verified');
+  const closing=closingFor(proof,ONE_BOX);
+  assert.equal(verifyShoe(proof, commitment,closing).status, 'verified');
   const failed = (mutate, check) => {
     const copy = structuredClone(proof); mutate(copy);
-    const result = verifyShoe(copy, commitment);
+    const result = verifyShoe(copy, commitment,closing);
     assert.equal(result.status, 'failed');
     assert.equal(result.checks.find(c => c.name === check)?.pass, false, check);
   };
@@ -378,7 +384,8 @@ test('reserve uses funded boxes and public count: exact minimum survives, one be
       const p = out.events[0].payload.proof;
       assert.equal(p.reason, 'round-reserve');
       assert.deepEqual(p.reserve, { policy: SHOE_RESERVE_POLICY, boxes, minimum });
-      assert.equal(verifyShoe({ ...p, commandDraws: p.draws.slice(1) }).status, 'verified');
+      const proof={...p,commandDraws:p.draws.slice(1)};
+      assert.equal(verifyShoe(proof,proof.commitment,closingFor(proof,bets)).status, 'verified');
     }
   }
 });
@@ -391,7 +398,7 @@ test('full legal shoe: 77 completed rounds then seven funded boxes replace the 1
   const start = t.send({ op: 'start', bets: ONE_BOX.map(() => ({ main: 5, pp: 0, tp: 0 })) });
   const proof = { ...start.events[0].payload.proof, commandDraws: t.commandDraws(first) };
   assert.equal(proof.reason, 'round-reserve'); assert.equal(proof.reserve.minimum, 219);
-  assert.equal(verifyShoe(proof, t.log[0].payload.commitment).status, 'verified');
+  assert.equal(verifyShoe(proof, t.log[0].payload.commitment,closingFor(proof,ONE_BOX.map(()=>({main:5})))).status, 'verified');
   assert.deepEqual(start.events.map(e => e.type), ['shoe.closed','shoe.opened','engine.start']);
   const id = t.state.shoe.id; t.complete();
   assert.equal(t.state.shoe.id, id); assert.equal(t.state.paid, true);
@@ -414,16 +421,19 @@ test('v1 open shoes adopt reserve closure without rewriting commitments; policy,
       const p = t.state.shoe.proof;
       t.state.shoe.proof = { ...openProof(p.shoeId, p.rules, p.samples, p.nonce), draws: p.draws };
     }
-    consumed(t, 218);
+    consumed(t, 107);
     const commitment = t.state.shoe.proof.commitment;
     const p = t.send({ op: 'start', bets: ONE_BOX.map(() => ({ main: 5, pp: 0, tp: 0 })) }).events[0].payload.proof;
     const proof = { ...p, commandDraws: p.draws.slice(1) };
     assert.equal(proof.version, version); assert.equal(proof.commitment, commitment);
-    assert.equal(verifyShoe(proof, commitment).status, 'verified');
+    const closing=closingFor(proof,ONE_BOX.map(()=>({main:5})));
+    assert.equal(verifyShoe(proof, commitment).status, 'incomplete');
+    assert.equal(verifyShoe(proof, commitment,closing).status, 'verified');
     for (const change of [x => x.reserve.minimum++, x => x.reserve.boxes--, x => x.reserve.policy='unknown',
+      x => {x.reserve.boxes=6;x.reserve.minimum=202;},
       x => x.reason='cut-card', x => x.remaining.pop(), x => x.commandDraws.pop(), x => x.policy='unknown']) {
       const bad = structuredClone(proof); change(bad);
-      assert.equal(verifyShoe(bad, commitment).status, 'failed');
+      assert.equal(verifyShoe(bad, commitment,closing).status, 'failed');
     }
   }
 });
@@ -477,7 +487,7 @@ function migrationRun(decorate = () => {}) {
       const commandDraws = log.filter(e => e.type.startsWith('engine.') && e.payload.shoeId === p.shoeId).flatMap(e => e.payload.draws);
       const proof = { ...p, commandDraws };
       const commitment = log.find(e => e.type === 'shoe.opened' && e.payload.shoeId === p.shoeId).payload.commitment;
-      proofs.push({ proof, commitment });
+      proofs.push({ proof, commitment,closing:closingFor(proof,command.bets) });
     }
   };
   while (proofs.length < 2) {
@@ -513,7 +523,7 @@ function assertMigration({ records, proofs }) {
     insuranceOffers: records.filter(r => r.command.op === 'insurance').length,
   }, { rounds: policyVector.rounds, steps: policyVector.steps, net: policyVector.net, actions: policyVector.actions, insuranceOffers: policyVector.insuranceOffers });
   // New v2 proofs bind the policy; unchanged v1 byte contracts are tested above.
-  for (const { proof, commitment } of proofs) assert.equal(verifyShoe(proof, commitment).status, 'verified', 'migration proof verifies against its opening commitment');
+  for (const { proof, commitment,closing } of proofs) assert.equal(verifyShoe(proof, commitment,closing).status, 'verified', 'migration proof verifies against its opening commitment and funded closing context');
   assert.deepEqual(proofs.map(({ proof }) => ({ draws:proof.draws.length,samplesDigest:digest(proof.samples),cardsDigest:digest([...proof.draws.map(d=>d.card),...proof.remaining]) })), policyVector.proofs, 'policy preserves reference RNG transcript and physical cards');
 }
 
