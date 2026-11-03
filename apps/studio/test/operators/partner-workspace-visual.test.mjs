@@ -244,7 +244,7 @@ test('a verified own-company saved receipt updates the package view and clears t
   const view = () => { reset(); return walk(session(props)).find(node => node.type?.name === 'PartnerOperatorView'); };
   const before = view().props.runtime.snapshot;
   const lane = defaultPresentationLane('astrid'); lane.dealers = ['astrid', 'vera']; lane.layers.dealer.allowed = ['astrid', 'vera'];
-  const receipt = { operatorId: 'john', packageRevision: 8, branding: { lane: lane.id, dealer: 'vera' }, presentation: { schemaVersion: 1, projectRevision: 'frozen-r1', lanes: [lane], assets: [] } };
+  const receipt = { operatorId: 'john', packageRevision: 8, draftRevision: 3, draft: null, branding: { lane: lane.id, dealer: 'vera' }, presentation: { schemaVersion: 1, projectRevision: 'frozen-r1', lanes: [lane], assets: [] } };
   view().props.onAppearanceSaved({ ...receipt, operatorId: 'other' }); assert.deepEqual(view().props.runtime.snapshot, before);
   view().props.onAppearanceSaved(receipt); const after = view().props.runtime.snapshot;
   assert.equal(after.packageRevision, '8'); assert.equal(after.operator.packageRevision, '8'); assert.equal(after.branding.dealer, 'vera'); assert.equal(after.presentation, receipt.presentation); assert.equal(after.presentations, undefined); assert.equal(after.draft, null);

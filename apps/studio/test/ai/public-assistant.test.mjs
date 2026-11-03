@@ -83,7 +83,73 @@ test('a fast model reply waits for avatar connection; closing during startup sup
    assert.equal(speaks,0,'model can answer while SDK is still connecting');
    if(closeEarly)elements.get('.close').emit('click');start();await sending;
    assert.equal(speaks,closeEarly?0:1);
+   assert.equal(elements.get('.messages').children.length,2,'an accepted text reply survives an interrupted avatar connection');
+   assert.equal(elements.get('textarea').value,'');
    if(closeEarly)assert.ok(disconnects>=1);
   }finally{chat.dispose();fetchMock.mock.restore();if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;}
  }
+});
+
+function assistantDom() {
+ const elements=new Map(),listeners=new Map();
+ function element(){return {value:'',children:[],listeners:new Map(),hidden:false,
+  append(node){node.parent=this;this.children.push(node);},replaceChildren(){for(const child of this.children)child.parent=null;this.children=[];},
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);this.parent=null;},
+  removeAttribute(){},focus(){},pause(){},play:async()=>{},addEventListener(name,fn){this.listeners.set(name,fn);},emit(name,event={}){return this.listeners.get(name)?.(event);}};}
+ const root={querySelector(selector){if(!elements.has(selector))elements.set(selector,element());return elements.get(selector);}},host=element();host.attachShadow=()=>root;
+ const previous=globalThis.document;
+ const document={hidden:false,body:element(),createElement:name=>name==='div'?host:element(),addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
+ globalThis.document=document;
+ return {document,elements,hidden(){document.hidden=true;listeners.get('visibilitychange')();},
+  restore(){if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}};
+}
+const settleAssistant=()=>new Promise(setImmediate);
+
+for(const interrupt of ['minimize','hidden']) for(const lateReply of [false,true]) test(`public assistant ${interrupt} abort ${lateReply?'with late reply':'with rejection'} keeps the draft and completed history without retrying`,async t=>{
+ const dom=assistantDom(),requests=[];let finish;
+ const fetchMock=t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  if(options?.method!=='POST')return Response.json({avatar:PUBLIC_AVATAR,model:PUBLIC_MODEL});
+  requests.push({body:JSON.parse(options.body),signal:options.signal});
+  if(requests.length===2)return new Promise((resolve,reject)=>{
+   if(lateReply)finish=()=>resolve(Response.json({reply:'Late ignored reply',model:PUBLIC_MODEL}));
+   else options.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});
+  });
+  return Response.json({reply:'Öppna spellobbyn.',model:PUBLIC_MODEL});
+ });
+ const chat=installPublicAssistant({source:origin+'/studio/assistant-widget.js',authorize:async()=>true,loadSdk:async()=>{throw Error('text only fixture');}});
+ const get=selector=>dom.elements.get(selector),submit=()=>get('form').emit('submit',{preventDefault(){}});
+ try{
+  await chat.open();await settleAssistant();get('.toggle').emit('click');
+  get('textarea').value='Första frågan';await submit();
+  get('textarea').value='Nästa fråga';const pending=submit();await settleAssistant();
+  assert.equal(requests.length,2);assert.equal(get('.send').disabled,true);
+  if(interrupt==='minimize')get('.close').emit('click');else dom.hidden();
+  finish?.();
+  await pending;
+  assert.equal(requests[1].signal.aborted,true);
+  assert.match(get('.status').textContent,/avbröts/);assert.doesNotMatch(get('.status').textContent,/Väntar/);
+  assert.equal(get('textarea').value,'Nästa fråga');assert.equal(get('.send').disabled,false);assert.equal(get('.reset').disabled,false);
+  assert.equal(get('.messages').children.length,2,'only the completed turn remains in the transcript');
+  dom.document.hidden=false;await chat.open();await settleAssistant();
+  assert.equal(requests.length,2,'reopening never buys an automatic retry');
+  await submit();
+  assert.equal(requests.length,3);assert.equal(requests[2].body.message,'Nästa fråga');
+  assert.deepEqual(requests[2].body.history,[{role:'user',content:'Första frågan'},{role:'assistant',content:'Öppna spellobbyn.'}]);
+  assert.equal(get('.messages').children.filter(node=>node.textContent.startsWith('Du\n')).length,2);
+  assert.equal(get('textarea').value,'');assert.equal(get('.status').textContent,'');
+ }finally{chat.dispose();fetchMock.mock.restore();dom.restore();}
+});
+
+test('closing while authorization is pending never starts a public assistant POST',async t=>{
+ const dom=assistantDom();let allow,calls=0,posts=0;
+ const fetchMock=t.mock.method(globalThis,'fetch',async(_url,options)=>{if(options?.method==='POST')posts++;return Response.json({avatar:PUBLIC_AVATAR,model:PUBLIC_MODEL,reply:'Svar'});});
+ const chat=installPublicAssistant({source:origin+'/studio/assistant-widget.js',authorize:()=>++calls===2?new Promise(resolve=>{allow=resolve;}):true,loadSdk:async()=>{throw Error('text only fixture');}});
+ try{
+  await chat.open();await settleAssistant();dom.elements.get('.toggle').emit('click');
+  dom.elements.get('textarea').value='Behåll frågan';
+  const pending=dom.elements.get('form').emit('submit',{preventDefault(){}});
+  dom.elements.get('.close').emit('click');allow(true);await pending;
+  assert.equal(posts,0);assert.equal(dom.elements.get('.messages')?.children.length??0,0);
+  assert.equal(dom.elements.get('textarea').value,'Behåll frågan');assert.equal(dom.elements.get('.send').disabled,false);
+ }finally{chat.dispose();fetchMock.mock.restore();dom.restore();}
 });
