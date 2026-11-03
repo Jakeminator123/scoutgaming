@@ -3,7 +3,7 @@ export interface VideoRegistryOptions {
   archiveDir?: string | null; snapshotPath?: string; uploadDir?: string;
   project?: import('../../presentation/contracts/studio-model.mjs').StudioProject;
   projectStore?: {load(): Promise<import('../../presentation/contracts/studio-model.mjs').StudioProject>};
-  strict?: boolean; repositoryRoot?: string; indexPath?: string; cacheDir?: string;
+  strict?: boolean; repositoryRoot?: string; cacheDir?: string;
   env?: Record<string, string | undefined>;
   runtimeCatalog?: { schemaVersion: 1; layout: any; blobIndex: any; presentation: any; legacy: any };
   readUploads?(options: VideoRegistryOptions): Promise<any[]>;

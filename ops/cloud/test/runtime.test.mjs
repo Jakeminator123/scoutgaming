@@ -195,9 +195,6 @@ test('Postgres, Neon and private Blob can start without a persistent product mou
     assert.equal(specs.web.env[name], undefined);
   }
   assert.equal(specs.web.env.BO_URL, config.boOrigin);
-  for(const server of Object.values(specs))assert.equal(server.env.CROUPIER_MEDIA_BLOB_INDEX,undefined);
-  const obsolete={...env,CROUPIER_MEDIA_BLOB_INDEX:join(tmpdir(),'ignored-retired-index.json')};
-  assert.equal(childSpecifications(validateCloudConfig(obsolete),obsolete).web.env.CROUPIER_MEDIA_BLOB_INDEX,undefined);
   for (const patch of [
     {CROUPIER_STUDIO_ENVIRONMENT_ID:''},{CROUPIER_STUDIO_WORKSPACE_ID:''},
     {BLOB_READ_WRITE_TOKEN:''},{CROUPIER_CLOUD_DATA_ROOT:''}]) {

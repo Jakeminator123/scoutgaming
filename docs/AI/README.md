@@ -13,7 +13,7 @@ gränser.
 | Runtimepaketet som Gateway-rollerna får | [Runtime-bundle](../../services/openclaw/lab/deploy/runtime-bundle/README.md) |
 | Medier och uppspelning | [Runtime-referensen](../media/PRESENTATION-RUNTIME.md) |
 | Miljövariabler | [Variabelregistret](../operations/ENVIRONMENT-VARIABLES.md) |
-| Begrepp | [Ordlistan](../../apps/studio/docs/TERMINOLOGI.md) |
+| Begrepp | [Ordlistan](../TERMINOLOGI.md) |
 | Läge och nästa steg | [NEXT-AGENT](../NEXT-AGENT.md) |
 
 ## Vem anropar vad
