@@ -13,6 +13,36 @@ import { addDealer, createSeedProject } from '../../../../../packages/presentati
 import { wrapNativePresentationRepository } from '../../../lib/presentation-runtime-readiness.mjs';
 import { negotiatePresentationCapabilityVersion, presentationCapabilitiesForVersion, PRESENTATION_CAPABILITY_VERSION_HEADER } from '../../../../../packages/presentation/capability-contract.mjs';
 import { createStudioUploadService } from '../../../lib/studio-upload-service.mjs';
+import {fixture as publicationFixture} from '../../fixtures/standard-appearance.mjs';
+import {createNativePresentationMutationTransaction} from '../../../lib/studio-native-runtime.mjs';
+import {readPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
+
+test('video archive API preserves a frozen-only clip through current publication and a saved game pin',async t=>{
+  const f=await publicationFixture(t,'table',{differentDealer:true}),pack=await f.store.getCurrentPackage('target');
+  const frozen=readPackagePresentation(pack).playback.media,clip=frozen.find(row=>row.classification.kind==='action');
+  const project=await f.raw.readDocument('project');
+  for(const line of project.value.lines)for(const variant of line.variants)if(variant.videoGenerationId===clip.id)variant.videoGenerationId=null;
+  await f.raw.saveDocument('project',{value:project.value,expectedRevision:project.revision,actor:'fixture'});
+  assert.equal((await f.raw.findMediaReferences(clip.id)).references.some(row=>!row.historical),false);
+  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
+    fetchImpl:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
+  const api=createStudioMediaApi({repository,config:{...config,scope:f.scope},authorize:async()=>({user:'Admin',role:'admin',scope:f.scope}),
+    videoRegistry:async()=>({videos:await f.raw.listMedia()}),
+    mutationTransaction:createNativePresentationMutationTransaction({repository,pool:f.pool,scope:f.scope,boDb:{transaction:async work=>work()}})});
+  const current=await f.raw.getMedia(clip.id),body={id:current.id,sha256:current.sha256,previous:current.classification,archived:true};
+  const archive=async()=>{const response=await api.handle(request('/studio/api/videos/archive','POST',body));return {status:response.status,body:await response.json()};};
+  await f.oldContext();const before=await f.snapshot();
+  const published=await archive();assert.equal(published.status,409);assert.equal(published.body.code,'studio_media_published');
+  assert.deepEqual(await f.raw.getMedia(clip.id),current);assert.deepEqual(await f.snapshot(),before);await f.oldContext();
+  // Leave the genuine old config pin while unpublishing its package; history alone is not a consumer.
+  await f.store.publishPackage({actor:'fixture',operatorId:'target',expectedRevision:pack.revision,lanes:[],games:['blackjack'],tables:[],rooms:[],branding:{}});
+  const pinned=await archive();assert.equal(pinned.status,409);assert.equal(pinned.body.code,'studio_media_published');
+  assert.deepEqual(await f.raw.getMedia(clip.id),current);
+  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+  const unbound=await archive();assert.equal(unbound.status,200,JSON.stringify(unbound.body));
+  assert.equal((await f.raw.getMedia(clip.id)).classification.archived,true);
+  assert.deepEqual(await f.store.getPackage('target',pack.revision),pack);
+});
 
 test('native classify blocks alpha and roulette on v11 before SQL, bytes or transaction admission',async()=>{
   for(const change of [{compositing:{mode:'alpha'}},{kind:'action',eventId:'roulette.wheel-start',situation:'wheel-start',game:'roulette',action:'wheel-start',startPose:'VILA',endPose:'WHEEL'}]){

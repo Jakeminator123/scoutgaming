@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {combinedPool} from '../fixtures/lifecycle-pool.mjs';
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
-import {defaultPresentationLane} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {addDealer,defaultPresentationLane} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {dealerArchiveCompositionIds,readDealerArchiveImpact,applyDealerArchiveImpact,withoutPresentationLanes} from '../../lib/dealers/dealer-archive-impact.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -17,8 +17,78 @@ import {readOperatorLifecycle} from '../../../../packages/operators/server/opera
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {changeDealerLifecycle} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {fixture as sqlFixture} from '../fixtures/standard-appearance.mjs';
+import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
+import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
+import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
+import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
+import {roomGameLockKeys} from '../../../../packages/presentation/server/room-game-publication.mjs';
+import {createPostgresTableStore} from '../../../../services/game/games/blackjack/table/postgres-store.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
+
+test('archive API protects persisted windows, rechecks after preflight and permits an unpinned unpublication',async t=>{
+  const f=await sqlFixture(t,'table',{differentDealer:true,neighbour:true}),origin='https://archive.invalid';
+  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
+    fetchImpl:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
+  const normal=createNativePresentationMutationTransaction({repository,pool:f.pool,scope:f.scope,boDb:{transaction:async work=>work()}});
+  let startWindow=false;
+  const api=createStudioDealerApi({repository,config:{scope:f.scope,apiBase:'/api/admin',unifiedUi:true,allowedOrigins:[origin],publicHosts:['archive.invalid']},
+    authorize:async()=>({user:'synthetic-admin',role:'admin',scope:f.scope}),videoRegistry:async()=>({videos:[]}),
+    mutationTransaction:async(work,options)=>{if(startWindow){startWindow=false;
+      await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',[f.target.room.id,f.pin]);}
+      return normal(work,options);}});
+  const post=async(path,body)=>{const response=await api.handle(new Request(origin+'/api/dealers/'+path,{method:'POST',
+    headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
+    return {status:response.status,body:await response.json()};};
+  const body={dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision};
+  await f.oldContext();const before=await f.snapshot(),media=await f.raw.listMedia();
+  const blocked=await post('archive-check',body);
+  assert.equal(blocked.status,409);assert.equal(blocked.body.code,'studio_dealer_published');
+  assert.deepEqual(await f.snapshot(),before);assert.deepEqual(await f.raw.listMedia(),media);await f.oldContext();
+  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+  const checked=await post('archive-check',body);assert.equal(checked.status,200,JSON.stringify(checked.body));
+  startWindow=true;
+  const stale=await post('archive',{...body,archived:true,impactToken:checked.body.impact.token});
+  assert.equal(stale.status,409);assert.equal(stale.body.code,'studio_dealer_published');
+  assert.deepEqual(await f.snapshot(),before);assert.deepEqual(await f.raw.listMedia(),media);await f.oldContext();
+  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
+  // A different dealer/operator's saved window must not veto this archive.
+  await f.pool.query('INSERT INTO croupier_game.shared_table_rooms(room_id,body) VALUES($1,$2)',
+    [f.source.room.id,JSON.stringify({roomId:f.source.room.id,configVersion:f.source.published.configVersion})]);
+  const unrelated=await f.store.getCurrentPackage('source'),trace=[],connect=f.pool.connect.bind(f.pool);
+  f.pool.connect=async()=>{const client=await connect(),query=client.query.bind(client),id=Symbol();
+    client.query=async(sql,values=[])=>{trace.push({id,sql,values});return query(sql,values);};return client;};
+  // Execute the engine's real lock path read-only and compare its actual SQL
+  // key with lifecycle below. PGlite does not prove cross-session contention.
+  const table=createPostgresTableStore({pool:f.pool,walletMode:'demo'});
+  await table.runLocked({rooms:[f.target.room.id],players:[]},async tx=>assert.equal(await tx.rooms.read(f.target.room.id),null));
+  const engineLock=trace.find(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer,$2::integer)').values;
+  const archived=await post('archive',{...body,archived:true,impactToken:checked.body.impact.token});
+  assert.equal(archived.status,200,JSON.stringify(archived.body));
+  assert.deepEqual(await f.store.getCurrentPackage('source'),unrelated);
+  assert.ok((await f.raw.listMedia()).filter(row=>row.classification.dealerId==='dragan').every(row=>row.classification.archived));
+  const write=trace.find(row=>row.sql.includes('studio:save-document'));
+  assert.ok(write,'archive actually writes the administration/project');
+  const locked=trace.filter(row=>row.id===write.id),roomIndex=locked.findIndex(row=>row.sql.includes('studio:material-round-lock')
+    &&row.values.slice(2).join(',')===roomGameLockKeys(f.target.room.id).join(','));
+  const scopeIndex=locked.findIndex(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer, $2::integer)');
+  const operatorIndex=locked.findIndex(row=>row.sql.includes('operator-store:lock-operator'));
+  assert.ok(scopeIndex>=0&&operatorIndex>scopeIndex&&roomIndex>operatorIndex);
+  assert.deepEqual(locked[roomIndex].values.slice(2),engineLock);
+  assert.ok(locked.findIndex(row=>row.sql.includes('studio:material-round-state')&&row.values[2]===f.target.room.id)>roomIndex);
+  assert.ok(locked.indexOf(write)>roomIndex);assert.equal(locked.at(-1).sql,'COMMIT');
+});
+
+test('archive protects a removed room even when its frozen dealer differs from the affected draft scene',async t=>{
+  const f=await sqlFixture(t,'table'),saved=await f.raw.readDocument('project');
+  const project=addDealer(saved.value,'dragan','Dragan'),lane=project.lanes.find(row=>row.id==='target-lane');
+  lane.dealers.push('dragan');lane.layers.dealer.allowed.push('dragan');
+  const next=await f.raw.saveDocument('project',{value:project,expectedRevision:saved.revision,actor:'fixture'});
+  await f.oldContext();const before=await f.snapshot();
+  await assert.rejects(readDealerArchiveImpact({repository:f.raw,dealerId:'dragan',expectedRevision:next.revision}),{code:'studio_dealer_published'});
+  assert.deepEqual(await f.snapshot(),before);await f.oldContext();
+});
 
 const scope={environment:'dealer-archive-impact',workspaceId:'isolated'};
 const lane=(dealerId)=>({...defaultPresentationLane(dealerId),id:dealerId+'-room',label:dealerId+' scene'});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createPglitePool} from '../../../../test/fixtures/pglite-pool.mjs';
-import {measuredFixtureRecord} from '../../../../test/fixtures/native-room-game-material.mjs';
+import {measuredFixtureRecord,nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {planStudioMigrations,applyStudioMigrations} from '../../../../ops/neon-studio/migrations.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {addDealer,createSeedProject,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
@@ -11,6 +11,9 @@ import {filmedTakePlacement} from '../../../../packages/presentation/contracts/f
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../lib/presentation-runtime-readiness.mjs';
 import {presentationCapabilitiesForVersion} from '../../../../packages/presentation/capability-contract.mjs';
+import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
+import {readPackagePresentation,withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 
 // Admin › Dealers › Landningar on real PostgreSQL SQL (PGlite with the Studio
 // migrations). Synthetic clip records; no Neon, no Blob, no published room.
@@ -50,6 +53,54 @@ async function fixture(t,{role='admin',records=clips(),packages=[],sessionScope=
   return {api,repository:stored,revision:saved.revision,journal,fetches};
 }
 const json=async response=>({status:response.status,body:await response.json()});
+
+test('DELETE checks real publication under its project lock and leaves unbound frozen history intact',async t=>{
+  const pool=await createPglitePool();t.after(()=>pool.end());
+  const migration=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:migration.target,confirm:true});
+  const raw=createStudioRepository({pool,scope}),bank=nativeRoomMaterialFixture({dealerId:'jakob-2',copyOf:'paow',capture:false});
+  bank.project.dealers.find(row=>row.id==='jakob-2').filmedProfile=structuredClone(bank.presentation.registeredDealers.find(row=>row.id==='jakob-2').filmedProfile);
+  const project=await raw.initializeDocument('project',{value:bank.project,actor:'fixture'});
+  await raw.initializeDocument('administration',{value:{rooms:[]},actor:'fixture'});
+  for(const {revision,updatedAt,mediaTiming,...record} of bank.records){const saved=await raw.registerMedia(record,{actor:'fixture'});
+    await raw.saveMediaTiming(record.id,{sha256:record.sha256,expectedRevision:saved.media.revision,mediaTiming,actor:'fixture'});}
+  const store=await createOperatorStore({sql:pool,scope});
+  await store.createOperator({actor:'fixture',operatorId:'profile-op',slug:'profile-op',name:'Profile op'});
+  const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
+    fetchImpl:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])))});
+  const normal=createNativePresentationMutationTransaction({repository,pool,scope,boDb:{transaction:async work=>work()}});
+  const trace=[],connect=pool.connect.bind(pool);
+  pool.connect=async()=>{const client=await connect(),query=client.query.bind(client),id=Symbol();
+    client.query=async(sql,values=[])=>{trace.push({id,sql,values});return query(sql,values);};return client;};
+  let publication=null;
+  const api=createStudioDealerApi({repository,config,authorize:async()=>({user:'Admin',role:'admin',scope}),videoRegistry:async()=>({videos:[]}),
+    mutationTransaction:async(work,options)=>{
+      if(!publication)publication=await store.publishPackage({actor:'fixture',operatorId:'profile-op',expectedRevision:null,
+        lanes:bank.presentation.lanes.map(row=>row.id),games:['blackjack'],tables:[],rooms:[],
+        branding:withPackagePresentation({dealer:'jakob-2'},bank.presentation,{allowExtended:true})});
+      return normal(work,options);}});
+  const deleted=await json(await api.handle(req('jakob-2','DELETE',{expectedRevision:project.revision})));
+  assert.equal(deleted.status,409);assert.equal(deleted.body.code,'studio_dealer_published');
+  assert.ok(publication);assert.deepEqual(await raw.readDocument('project'),project);
+  const publicationLock=trace.find(row=>row.sql.includes('studio:layer-scope-lock')).values.slice(2);
+  const checked=trace.find(row=>row.sql.includes('studio:reachable-packages'));
+  assert.ok(checked,'the real reachable package reader ran');
+  const checkTrace=trace.filter(row=>row.id===checked.id);
+  const lock=checkTrace.find(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer, $2::integer)');
+  assert.ok(lock&&checkTrace.indexOf(lock)<checkTrace.indexOf(checked));assert.deepEqual(lock.values,publicationLock);
+  assert.equal(checkTrace.at(-1).sql,'ROLLBACK');
+  const frozen=await store.getPackage('profile-op',publication.revision);
+  await store.publishPackage({actor:'fixture',operatorId:'profile-op',expectedRevision:publication.revision,lanes:[],games:['blackjack'],tables:[],rooms:[],branding:{}});
+  trace.length=0;
+  const removed=await json(await api.handle(req('jakob-2','DELETE',{expectedRevision:project.revision})));
+  assert.equal(removed.status,200,JSON.stringify(removed.body));
+  assert.equal(Object.hasOwn((await raw.readDocument('project')).value.dealers.find(row=>row.id==='jakob-2'),'filmedProfile'),false);
+  assert.deepEqual(await store.getPackage('profile-op',publication.revision),frozen);
+  assert.ok(readPackagePresentation(frozen).registeredDealers.find(row=>row.id==='jakob-2').filmedProfile);
+  const save=trace.find(row=>row.sql.includes('studio:save-document')),mutation=trace.filter(row=>row.id===save.id);
+  assert.ok(mutation.findIndex(row=>row.sql.includes('studio:reachable-packages'))<mutation.indexOf(save));
+  assert.deepEqual(mutation.find(row=>row.sql==='SELECT pg_advisory_xact_lock($1::integer, $2::integer)').values,publicationLock);
+  assert.equal(mutation.at(-1).sql,'COMMIT');
+});
 
 test('copy from PAOW binds every take to the dealer\'s own exact clip, is journalled and survives validateProject',async t=>{
   const f=await fixture(t);
