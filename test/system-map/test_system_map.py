@@ -79,7 +79,87 @@ class Fixture(unittest.TestCase):
              "conditional": False, "evidence": [{"path": "apps/ui/main.mjs", "match": "run();"}]}]}]}
 
 
+class ReviewSummaryTests(unittest.TestCase):
+    def source(self):
+        return {"revision": "a" * 40, "generatedAt": "2026-11-03T00:00:00Z", "dirtyFiles": [], "sourceDirty": False,
+                "stats": {"workingChanges": 0, "excluded": 0}, "mediaObservation": None,
+                "catalogue": {"files": [{"id": "START-HERE.md", "analysis": "document", "status": "läst"},
+                                         {"id": "src/code.mjs", "analysis": "code", "status": "läst"},
+                                         {"id": "docs/data.sqlite", "analysis": "metadata", "status": "enbart metadata"}], "unknown": []},
+                "organization": {"files": [{"id": "docs/data.sqlite", "status": "deviation"}]},
+                "unknown": [{"source": "src/code.mjs", "line": 4, "reason": "dynamisk import"}],
+                "issues": [{"graph": "code", "edge": "a-b", "path": "src/code.mjs", "reason": "ambiguous"}]}
+
+    def test_review_summary_separates_anchor_failures_from_uncertainty_and_analysis_limits(self):
+        data = self.source()
+        result = system_map.review_summary(data, table_errors=["START-HERE.md:12: saknad referens"], strict_anchors=True)
+        kinds = {item["kind"]: item for item in result["findings"]}
+        self.assertEqual(result["schemaVersion"], 1)
+        self.assertEqual(result["productStatus"], "unknown")
+        self.assertEqual(result["counts"], {"map-error": 2, "review-needed": 2, "not-analyzed": 3})
+        self.assertEqual(kinds["source-anchor"]["check"], "strict-anchors")
+        for kind in ["code-reference", "placement-deviation"]:
+            self.assertEqual(kinds[kind]["category"], "review-needed")
+            self.assertEqual(kinds[kind]["check"], "none")
+        self.assertIsNone(kinds["source-anchor"]["evidence"][0]["line"])
+        self.assertEqual(kinds["code-reference"]["evidence"][0]["revision"], "a" * 40)
+        private = system_map.review_summary(data, table_errors=["START-HERE.md:12: .env.private nekas"])
+        self.assertNotIn(".env.private", json.dumps(private))
+        data["generatedAt"] = "2026-11-04T00:00:00Z"
+        later = system_map.review_summary(data, table_errors=["START-HERE.md:12: saknad referens"], strict_anchors=True)
+        self.assertEqual([f["id"] for f in result["findings"]], [f["id"] for f in later["findings"]])
+
+    def test_review_summary_missing_git_and_dirty_state_never_claim_exact_commit_evidence(self):
+        for state in ("missing", "dirty", "private-change"):
+            with self.subTest(state=state):
+                data = self.source()
+                if state == "missing":
+                    del data["revision"], data["dirtyFiles"], data["stats"]["workingChanges"]
+                else:
+                    data["dirtyFiles"] = ["src/code.mjs" if state == "dirty" else ".env.private"]
+                    data["stats"]["workingChanges"] = 1
+                result = system_map.review_summary(data)
+                self.assertEqual(result["source"]["workingTree"]["state"], "unknown" if state == "missing" else "dirty")
+                self.assertTrue(all(p["revision"] is None for f in result["findings"] for p in f["evidence"]))
+                self.assertNotIn(".env.private", json.dumps(result))
+                self.assertEqual(result["productStatus"], "unknown")
+
+    def test_review_summary_old_media_has_separate_date_and_no_current_runtime_or_test_claim(self):
+        data = self.source()
+        data["mediaObservation"] = {"observedAt": "2026-01-01T00:00:00Z", "environment": "fixture"}
+        result = system_map.review_summary(data)
+        media = result["source"]["media"]
+        self.assertEqual(media["observedAt"], "2026-01-01T00:00:00Z")
+        self.assertGreater(media["ageSecondsAtGeneration"], 300 * 86400)
+        self.assertFalse(media["runtimeObserved"])
+        self.assertFalse(result["source"]["atomicSnapshot"])
+        self.assertEqual(result["testResults"], "not-collected")
+        self.assertEqual(result["runtimeEvidence"], "not-collected")
+        self.assertEqual(next(f for f in result["findings"] if f["kind"] == "media-observation")["category"], "review-needed")
+
+
 class SystemMapTests(Fixture):
+    def test_missing_git_cannot_refresh_an_old_review_snapshot(self):
+        self.assertEqual(self.invoke()[0], 0)
+        report = self.root / ".cache/system-map/report.json"
+        original = report.read_bytes()
+        with patch.object(system_map, "git", side_effect=ValueError("Git kan inte läsas")):
+            status, _, error = self.invoke("--strict-anchors")
+        self.assertEqual(status, 2)
+        self.assertIn("Ingen karta skrevs", error)
+        self.assertEqual(report.read_bytes(), original)
+
+    def test_review_summary_in_generated_html_matches_report_and_supports_filters_and_evidence(self):
+        self.write_table(code="[Koden](missing.py)")
+        self.assertEqual(self.invoke("--strict-anchors")[0], 1)
+        data = self.artifact_data()
+        report = json.loads((self.root / ".cache/system-map/report.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["reviewSummary"], report["reviewSummary"])
+        result = subprocess.run(["node", str(Path(__file__).with_name("fixtures") / "ui.cjs"),
+                                 str(self.root / ".cache/system-map/index.html"), "--review"],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_open_uses_new_output_and_preserves_reference_error_status(self):
         for broken, expected in [(False, 0), (True, 1)]:
             with self.subTest(broken=broken):
