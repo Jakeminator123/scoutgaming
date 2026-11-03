@@ -33,8 +33,16 @@ export function availableMaterialSelection(selection,{assets,dealerAvailable=tru
   ...(composition.backgroundExperience?{backgroundExperience:composition.backgroundExperience}:{})};
  retainAvailableLaneMaterials(lane,assets);
  if(next.choices?.background)Object.assign(next.choices.background,structuredClone(composition.background));
- if(composition.backgroundExperience&&!lane.backgroundExperience)delete composition.backgroundExperience;
  composition.assets=composition.assets.filter(asset=>available.has(asset.id));
+ if(composition.backgroundExperience&&!lane.backgroundExperience){
+  delete composition.backgroundExperience;
+  // The ordinary browser composition has only granted visual layers. An
+  // incomplete V3 experience cannot leave audio, private motion clips or its
+  // measured-only fields in that older projection. Keep the frozen input intact.
+  const visible=new Set([...composition.background.allowed,...composition.table.allowed]);
+  composition.assets=composition.assets.filter(asset=>visible.has(asset.id)&&['background','table'].includes(asset.role))
+   .map(({id,role,label,contentType,src})=>({id,role,label,contentType,src}));
+ }
  if(!dealerAvailable&&composition.dealer)composition.dealer.enabled=false;
  // Branding overrides are choices, too. A removed default may not survive
  // there after the composition selected its allowed fallback.

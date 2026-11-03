@@ -10,6 +10,7 @@ import {validateComposition} from '../../../packages/presentation/runtime/presen
 import {createBackgroundExperience} from '../../../packages/presentation/runtime/background-experience.mjs';
 import {changeMaterialTrash} from '../../../apps/studio/lib/material-trash.mjs';
 import {replacePresentationMaterial} from '../../../apps/studio/lib/material-replacement.mjs';
+import {availableMaterialSelection} from '../../../packages/presentation/contracts/material-availability.mjs';
 
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 function fixture(){
@@ -71,6 +72,39 @@ test('browser composition permits only the scoped media URLs with the complete f
     const value=structuredClone(composition);mutate(value);assert.throws(()=>validateComposition(value));
   }
 });
+
+for(const removedRole of ['source','audio','motion'])test(`retiring V3 ${removedRole} leaves a valid scoped browser composition`,()=>{
+  for(const scope of ['published','room','studio'])for(const withFallback of [false,true]){
+    const {experience,assets,source,audio}=fixture();
+    const motion={schemaVersion:1,id:id(7),role:'background',label:'Rörelse',sha256:'c'.repeat(64),size:128,contentType:'video/mp4',width:32,height:18,
+      video:{fps:24,frames:24,durationMs:1000,hasAudio:false}};motion.pathname=layerAssetPath(motion);
+    const table={...source,id:id(5),role:'table',label:'Bord',sha256:'d'.repeat(64)};table.pathname=layerAssetPath(table);
+    const fallback={...source,id:id(6),label:'Reservbakgrund',sha256:'e'.repeat(64)};fallback.pathname=layerAssetPath(fallback);
+    assets.push(motion,table,...(withFallback?[fallback]:[]));
+    experience.profile.effects=[{id:'move',zoneId:'lamp',kind:'motion-clip',enabled:true,intensity:1,cycleSeconds:8,color:'#ffffff',trigger:{mode:'toggle',initialOn:true},
+      clip:{name:motion.sha256+'.mp4',sha256:motion.sha256,backgroundSha256:source.sha256,width:32,height:18,fps:24,durationMs:1000,zoneRect:[0,0,1,1]}}];
+    experience.media.push({sha256:motion.sha256,assetId:motion.id});
+    const prefix=scope==='room'?'/api/presentation/room-layers/demo/room-1/1/':scope==='studio'?`/api/studio-preview/${id(8)}/layers/`:'/api/presentation/layers/demo/';
+    const composition={schemaVersion:1,background:{enabled:true,mode:'image',default:source.id,allowed:[source.id,...(withFallback?[fallback.id]:[])]},
+      table:{enabled:true,default:table.id,allowed:[table.id]},dealer:{enabled:true,compatibility:'per-clip'},backgroundExperience:experience,
+      assets:assets.map(({pathname,schemaVersion,...asset})=>({...asset,src:prefix+asset.id}))};
+    assert.doesNotThrow(()=>validateComposition(composition));
+    const selection={composition,choices:{background:structuredClone(composition.background)},branding:{background:source.id,table:table.id}},before=structuredClone(selection);
+    assert.deepEqual(availableMaterialSelection(selection,{assets}),selection,'available V3 facts stay intact');
+    const removed={source,audio,motion}[removedRole],remaining=assets.filter(asset=>asset.id!==removed.id);
+    const projected=availableMaterialSelection(selection,{assets:remaining}),view=validateComposition(projected.composition);
+    assert.equal(view.backgroundExperience,undefined);
+    const expectedBackground=removedRole==='source'?(withFallback?fallback.id:null):source.id;
+    assert.equal(view.background.default,expectedBackground);assert.equal(view.background.enabled,expectedBackground!==null);
+    assert.equal(projected.branding.background,expectedBackground??undefined);assert.equal(view.table.default,table.id);
+    assert.deepEqual(projected.choices.background,view.background);
+    assert.deepEqual(new Set(view.assets.map(asset=>asset.id)),new Set([...view.background.allowed,...view.table.allowed]));
+    assert.ok(view.assets.every(asset=>Object.keys(asset).sort().join(',')==='contentType,id,label,role,src'));
+    assert.ok(view.assets.every(asset=>asset.src.startsWith(prefix)));
+    const foreign=structuredClone(view);foreign.assets[0].src='https://foreign.invalid/material.webp';assert.throws(()=>validateComposition(foreign));
+    assert.deepEqual(selection,before,'projecting current availability never changes the frozen selection');
+  }
+});
 test('scheduled events use active visible time, wait initially and never catch up after a long tick',()=>{
   const {profile}=fixture(),heard=[];const clock=createBackgroundExperienceClock(profile,{random:()=>.5,onAudio:track=>heard.push(track.id)});
   clock.tick(0,{audioEnabled:true});assert.equal(clock.isOn(profile.effects[0]),false);
@@ -91,16 +125,15 @@ test('reduced motion and disabled sound drop occurrences; chance zero and active
   const sequence=clock.snapshot().effects.glow.sequence;clock.tick(12000,{audioEnabled:true});assert.equal(clock.snapshot().effects.glow.sequence,sequence);
   profile.effects[0].trigger.schedule.chancePercent=0;const never=createBackgroundExperienceClock(profile,{random:()=>0});never.tick(0);never.tick(100000);assert.equal(never.isOn(profile.effects[0]),false);
 });
-test('trash creates a detached background revision; restore never reactivates its sound and replacement never reuses source zones',()=>{
+test('trash detaches an incomplete background experience; restore never reactivates it and replacement never reuses source zones',()=>{
   const {source,audio,experience,assets}=fixture(),project=createSeedProject(),lane=defaultPresentationLane(project.dealers[0].id);
   lane.layers.background={enabled:true,mode:'image',default:source.id,allowed:[source.id]};lane.backgroundExperience=experience;project.lanes=[lane];project.layerAssets=assets;
   const before=JSON.stringify(project),removed=changeMaterialTrash(project,{id:audio.id,archived:true,now:()=>0});
-  assert.equal(removed.lanes[0].backgroundExperience.profile.experience.audio.length,0);
-  assert.equal(removed.lanes[0].backgroundExperience.media.length,0);
-  assert.notEqual(removed.lanes[0].backgroundExperience.versionId,experience.versionId);
-  assert.equal(changeMaterialTrash(project,{id:audio.id,archived:true,now:()=>0}).lanes[0].backgroundExperience.versionId,removed.lanes[0].backgroundExperience.versionId);
+  assert.equal(removed.lanes[0].backgroundExperience,undefined);
+  assert.equal(removed.lanes[0].layers.background.default,source.id);
+  assert.ok(removed.layerAssetTrash.some(row=>row.asset.id===audio.id));
   const restored=changeMaterialTrash(removed,{id:audio.id,archived:false});
-  assert.equal(restored.lanes[0].backgroundExperience.profile.experience.audio.length,0);assert.equal(JSON.stringify(project),before);
+  assert.equal(restored.lanes[0].backgroundExperience,undefined);assert.ok(restored.layerAssets.some(row=>row.id===audio.id));assert.equal(JSON.stringify(project),before);
   const replacement={...source,id:id(4),sha256:'d'.repeat(64)};replacement.pathname=layerAssetPath(replacement);
   const pack=buildPresentationPackage(project,[lane.id],assets),next=replacePresentationMaterial(pack,source,replacement);
   assert.equal(next.lanes[0].backgroundExperience,undefined);assert.deepEqual(next.assets.map(row=>row.id),[replacement.id]);
