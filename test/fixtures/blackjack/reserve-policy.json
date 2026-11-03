@@ -1,0 +1,30 @@
+{
+  "source": "c1a6b41545b2fd06f8c9c7c0b7bac1df92c65455",
+  "policy": "blackjack-shoe-reserve/1",
+  "seed": "blackjack-regression-v1",
+  "capture": "First reproduce unchanged regression.json including both v1 proof digests from frozen source. Then change ONLY core start predicate from cutReached to cutReached || cards.length < 114 (two funded boxes). Harness UUID shoe labeling follows that predicate. Round, effects, RNG and v1 proof generation are unchanged. New v2 proof encoding is verified separately.",
+  "rounds": 64,
+  "steps": 362,
+  "net": -339,
+  "actions": [
+    "double",
+    "hit",
+    "split",
+    "stand"
+  ],
+  "insuranceOffers": 4,
+  "behaviorTrace": "a49e6347d041f05bacafb72a36ee31635fc3ebd1349c486c2ce56de9b48a7d69",
+  "moneyTrace": "4c9b4fb427297f86aec7af87957081cd3a69e0c92576272daddf98037509e3b2",
+  "proofs": [
+    {
+      "draws": 303,
+      "samplesDigest": "0565f6669fdedbdb6c72b23dd69f1e599a18274576a81b3d625d819e6a04c844",
+      "cardsDigest": "deacfdc83e047b1dd24062bffc4446322c1cfadbd6758db653f97ba279494dd4"
+    },
+    {
+      "draws": 308,
+      "samplesDigest": "2c9999cab15770f5b848a1fc1ebf84ad921e356efbb067e24a7ff3520eb6ae07",
+      "cardsDigest": "76f5654c54a586271fe0b4b07d44bb2688b47fe82aad1c2e831a5c5bfc83087c"
+    }
+  ]
+}

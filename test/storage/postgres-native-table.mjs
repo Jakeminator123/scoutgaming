@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPostgresNativeTableCommand } from '../../services/game/postgres-native-table.mjs';
 import { fakeNativeTablePool } from '../fixtures/native-table-fake-pool.mjs';
+import { newGame, command as nativeCommand } from '../../services/game/shoe-game.mjs';
 
 const bets = [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))];
 
@@ -51,4 +52,25 @@ test('a stale request rolls back and cannot charge twice', async () => {
   assert.equal(store.state.players.p1.balance, '995');
   assert.equal(store.state.transactions.length, 1);
   assert.equal(JSON.parse(store.state.tables.p1).version, 1);
+});
+
+test('native reserve boundary survives SQL rollback, retry and idempotent receipt replay', async () => {
+  for (const remaining of [218,219]) {
+    const state = newGame(); nativeCommand(state, { op: 'state' }, 1000);
+    state.shoe.cards = state.shoe.cards.slice(0, remaining); state.shoe.dealt = 416 - remaining;
+    const oldId = state.shoe.id, serialized = JSON.stringify(state);
+    const initial = { players: { p1: { id: 'p1', name: 'Fixture', currency: 'USD', balance: '1000.00' } }, tables: { p1: serialized } };
+    const request = { id: 'p1', op: 'start', version: 0, requestId: 'reserve-start', bets: bets.map(() => ({ main: 5, pp: 0, tp: 0 })) };
+    const failed = fakeNativeTablePool({ state: structuredClone(initial), failOn: 'INSERT INTO native_presentations' });
+    await assert.rejects(createPostgresNativeTableCommand({ pool: failed.pool })(request), /synthetic SQL failure/);
+    assert.equal(failed.store.state.tables.p1, serialized); assert.equal(failed.store.state.players.p1.balance, '1000.00');
+    assert.equal(failed.store.state.transactions.length, 0);
+    const f = fakeNativeTablePool({ state: structuredClone(initial) }), publications = [];
+    const apply = createPostgresNativeTableCommand({ pool: f.pool, publish: value => publications.push(value) });
+    const result = await apply(request), committed = structuredClone(f.store.state);
+    assert.equal(result.balance, 965); assert.equal(result.shuffled, remaining < 219);
+    assert.equal(JSON.parse(committed.tables.p1).shoe.id === oldId, remaining === 219);
+    assert.deepEqual(await apply(request), result); assert.deepEqual(f.store.state, committed);
+    assert.equal(publications.length, 1); assert.equal(f.store.state.transactions.length, 1);
+  }
 });

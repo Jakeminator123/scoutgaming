@@ -1,17 +1,21 @@
 // Shoe proof commit/reveal, ported from Kevin's vendor/croupier/shoe-proof.mjs @ 5aa7ed1.
-// Only change: the nonce is an explicit argument instead of randomBytes() here.
-// Key order of every hashed or compared object is part of the contract: existing
-// commitments and stored proofs (TEXT, not jsonb) must keep verifying.
+// v1 material remains byte-compatible. v2 binds the between-round reserve policy
+// to new commitments; a legacy open v1 shoe can adopt it only at closure.
+// Key order of hashed objects is part of the persisted TEXT contract.
 import { createHash } from 'node:crypto';
+import { SHOE_RULES, SHOE_RESERVE_POLICY, roundCardReserve } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
 
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 const suits = ['♠','♥','♦','♣'];
-const material = p => ({version:p.version,shoeId:p.shoeId,rules:p.rules,nonce:p.nonce,samples:p.samples});
+const material = p => ({version:p.version,shoeId:p.shoeId,rules:p.rules,nonce:p.nonce,samples:p.samples,
+  ...(p.version === 2 ? {policy:p.policy} : {})});
 
-export function openProof(shoeId, rules, samples, nonce) {
+export function openProof(shoeId, rules, samples, nonce, policy = null) {
   if (typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce)) throw Error('Invalid shoe nonce');
-  const proof = {version:1,shoeId,rules:{...rules},nonce,samples,draws:[]};
+  if (policy !== null && policy !== SHOE_RESERVE_POLICY) throw Error('Unknown shoe policy');
+  const proof = {version:policy === null ? 1 : 2,shoeId,rules:{...rules},nonce,samples,draws:[],
+    ...(policy === null ? {} : {policy})};
   proof.commitment = digest(material(proof));
   return proof;
 }
@@ -34,14 +38,20 @@ export function verifyShoe(proof, expectedCommitment=proof?.commitment) {
   const checks=[];
   const check=(name,pass)=>checks.push({name,pass:Boolean(pass)});
   try {
-    check('Closed shoe',proof.closed===true && proof.reason==='cut-card');
-    check('Eight decks / 416 cards / one burn / cut at 312',JSON.stringify(proof.rules)===JSON.stringify({decks:8,cutAfter:312,total:416,burn:1}));
-    check('Opening commitment',proof.version===1 && /^[a-f0-9]{64}$/.test(proof.nonce) && digest(material(proof))===expectedCommitment && proof.commitment===expectedCommitment);
+    check('Closed shoe',proof.closed===true && ['cut-card','round-reserve'].includes(proof.reason));
+    check('Eight decks / 416 cards / one burn / cut at 312',JSON.stringify(proof.rules)===JSON.stringify(SHOE_RULES));
+    const knownPolicy = proof.version===1 ? proof.policy===undefined : proof.version===2 && proof.policy===SHOE_RESERVE_POLICY;
+    check('Opening commitment',knownPolicy && /^[a-f0-9]{64}$/.test(proof.nonce) && digest(material(proof))===expectedCommitment && proof.commitment===expectedCommitment);
     const order=replayShuffle(proof.samples);
     check('416 unique physical cards',new Set(order.map(c=>c.serial)).size===416);
     check('Eight of every rank and suit',suits.every(s=>ranks.every(r=>order.filter(c=>c.r===r&&c.s===s).length===8)));
     const drawn=proof.draws,remaining=proof.remaining;
-    check('Cut reached; complete accounting',drawn.length>=312 && drawn.length<=416 && drawn.length+remaining.length===416);
+    check('Complete accounting',drawn.length>=1 && drawn.length<=416 && drawn.length+remaining.length===416);
+    const reserve = proof.reserve;
+    const reserveValid = reserve && JSON.stringify(Object.keys(reserve).sort())===JSON.stringify(['boxes','minimum','policy'])
+      && reserve.policy===SHOE_RESERVE_POLICY && Number.isInteger(reserve.boxes) && reserve.boxes>=1 && reserve.boxes<=7
+      && reserve.minimum===roundCardReserve(reserve.boxes) && remaining.length<reserve.minimum && drawn.length<SHOE_RULES.cutAfter;
+    check('Closing condition',proof.reason==='cut-card' ? drawn.length>=SHOE_RULES.cutAfter && reserve===undefined : reserveValid);
     check('Physical card identities are unique',new Set([...drawn.map(d=>d.card),...remaining].map(c=>c.serial)).size===416);
     check('Contiguous draws match RNG order',drawn.every((d,i)=>d.position===i+1 && d.kind===(i===0?'burn':'deal') && d.card.r===order[i]?.r && d.card.s===order[i]?.s && d.card.serial===order[i]?.serial));
     check('Action log matches every dealt card',JSON.stringify(proof.commandDraws)===JSON.stringify(drawn.slice(1)));

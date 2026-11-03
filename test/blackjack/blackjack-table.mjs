@@ -9,7 +9,7 @@ import { chainRow, GENESIS } from '../../services/game/games/blackjack/table/aud
 import { tickIdOf, WalletDenied, LockSetExceeded } from '../../services/game/games/blackjack/table/ports.mjs';
 import { createPresentationGate } from '../fixtures/blackjack/presentation-gate.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
-import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
+import { capacityShoeFixture, deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 import { nativeRoomMaterialFixture, withNativeFilmTransitions } from '../fixtures/native-room-game-material.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
 import { presentationForRow } from '../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
@@ -17,11 +17,10 @@ import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/
 import { planFilmedTimeline, filmedStepPhase } from '../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { reconnectPresentation } from '../../packages/presentation/contracts/shared-room-replay.mjs';
 
-function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 } } = {}) {
+function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 }, random = deterministicRandom('k03-table') } = {}) {
   const store = createMemoryTableStore({ hooks });
   let time = 100000, n = 0;
   const clock = { now: () => time };
-  const random = deterministicRandom('k03-table');
   let table = createTableCoordinator({ store, clock, random });
   for (const [p, amount] of Object.entries(funds)) store.test.fund(p, amount);
   const t = {
@@ -77,6 +76,42 @@ async function durableState(t) {
     balance: t.store.test.balance('kevin'), ledger: t.store.test.ledger(), reservations: t.store.test.reservations(),
     audit: t.store.test.audit(), outbox: t.store.test.outbox(), receipts: t.store.test.receipts(), ticks: t.store.test.ticks() };
 }
+
+test('full capacity shoe closes before seven-box start; rollback and receipt replay cannot duplicate shoes or money', async () => {
+  const t = setup({ random: capacityShoeFixture().random(), funds: { kevin: 100000 } });
+  t.store.test.publish('capacity-native', nativeConfig());
+  await t.join('kevin', [0]);
+  const first = (await t.store.read.room('party')).game.shoe.id;
+  for (let i = 0; i < 77; i++) {
+    await t.bet('kevin', 0, 5); await t.ready('kevin');
+    if ((await t.snap()).round.phase === 'decisions') await t.act('kevin', 'stand');
+    await t.finish(); const s = await t.snap(); assert.equal(s.phase, 'settled');
+    await t.send('kevin', 'next', { roundId: s.roundId });
+  }
+  const old = (await t.store.read.room('party')).game.shoe;
+  assert.equal(old.dealt, 309); assert.equal(old.cards.length, 107); assert.equal(old.cutReached, false);
+  await t.join('kevin', [0,1,2,3,4,5,6]);
+  for (let i = 0; i < 7; i++) await t.bet('kevin', i, 5);
+  const input = { windowId: (await t.snap()).windowId }, before = await durableState(t);
+  t.store.test.failOnce('outbox.put');
+  await assert.rejects(t.send('kevin', 'ready', input, 'party', 'capacity-start'), /injected failure/);
+  assert.deepEqual(await durableState(t), before, 'shoe, money, audit, reservations and receipts all roll back');
+  await t.send('kevin', 'ready', input, 'party', 'capacity-start');
+  const committed = await durableState(t), next = committed.room.game.shoe.id;
+  assert.notEqual(next, first); assert.equal(committed.balance, before.balance - 35);
+  const proof = await t.store.runLocked({ rooms: ['party'], players: [] }, tx => tx.audit.shoe(first));
+  assert.equal(proof.verdict, 'verified'); assert.equal(proof.proof.reason, 'round-reserve');
+  assert.equal(proof.proof.reserve.minimum, 219);
+  assert.equal((await t.send('kevin', 'ready', input, 'party', 'capacity-start')).replay, true);
+  assert.deepEqual(await durableState(t), committed, 'receipt replay does not reshuffle or debit');
+  if ((await t.snap()).round.phase === 'insurance') await t.insurance('kevin', false);
+  while ((await t.snap()).round.phase === 'decisions') await t.act('kevin', 'stand');
+  await t.finish();
+  assert.equal((await t.snap()).phase, 'settled');
+  assert.equal((await t.store.read.room('party')).game.shoe.id, next);
+  assert.equal(t.store.test.audit().filter(row => row.type === 'shoe.closed').length, 1);
+  assert.equal((await t.store.audit.verifyChain()).ok, true);
+});
 
 test('native material drives real start, double, insurance and next-window presentation without changing wallet ownership', async () => {
   for (const scenario of ['double', 'insurance']) {

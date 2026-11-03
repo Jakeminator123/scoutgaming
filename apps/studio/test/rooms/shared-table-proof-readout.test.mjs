@@ -6,14 +6,17 @@ import { chainRow, GENESIS } from '../../../../services/game/games/blackjack/tab
 import { createTableCoordinator } from '../../../../services/game/games/blackjack/table/coordinator.mjs';
 import { createMemoryTableStore } from '../../../../test/fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../../../../test/fixtures/blackjack/deterministic-random.mjs';
+import { SHOE_RESERVE_POLICY } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
 
 const scope = { environment: 'proof_fixture', workspaceId: 'croupier' };
 const room = { schemaVersion: 2, id: 'room-test', name: 'Test', operatorId: 'op-test', presentationLaneId: 'lane-test', gameLaneId: 'game-test', state: 'live' };
-function fixture() {
+function fixture({ policy = null, reserve = false } = {}) {
   const samples = Array(415).fill(0), cards = replayShuffle(samples);
-  const proof = openProof('shoe-test', { decks:8, cutAfter:312, total:416, burn:1 }, samples, 'a'.repeat(64));
-  proof.draws = cards.slice(0,313).map((card,i) => ({position:i+1,kind:i?'deal':'burn',card}));
-  Object.assign(proof, { remaining:cards.slice(313), commandDraws:proof.draws.slice(1), closed:true, reason:'cut-card' });
+  const proof = openProof('shoe-test', { decks:8, cutAfter:312, total:416, burn:1 }, samples, 'a'.repeat(64), policy);
+  const count = reserve ? 198 : 313;
+  proof.draws = cards.slice(0,count).map((card,i) => ({position:i+1,kind:i?'deal':'burn',card}));
+  Object.assign(proof, { remaining:cards.slice(count), commandDraws:proof.draws.slice(1), closed:true, reason:reserve?'round-reserve':'cut-card',
+    ...(reserve ? {reserve:{policy:SHOE_RESERVE_POLICY,boxes:7,minimum:219}} : {}) });
   const audit = [{ seq:1, ...chainRow(GENESIS,{room:room.id,at:1,type:'engine.start',payload:{shoeId:proof.shoeId,draws:proof.commandDraws}}) }];
   const shoe = { room:room.id, shoeId:proof.shoeId, commitment:proof.commitment, openedAt:1, closedAt:2, proof, verdict:'verified' };
   let reads = 0, queries = 0;
@@ -42,6 +45,17 @@ test('closed shoe reconciles with persisted global engine audit, preserving proo
   assert.equal(result.selected.rawProof,JSON.stringify(f.state.shoe.proof));
   assert.ok(!Object.hasOwn(result,'audit'));
   assert.equal(result.shoes[0].proof,undefined);
+});
+test('Admin verifies both v1 and v2 with cut and reserve closure, and rejects a falsified reserve reason',async()=>{
+  for(const policy of [null,SHOE_RESERVE_POLICY]) for(const reserve of [false,true]) {
+    const f=fixture({policy,reserve}), result=await f.call();
+    assert.equal(result.selected.verification.status,'verified');
+    assert.equal(result.selected.rawProof,JSON.stringify(f.state.shoe.proof));
+    if(reserve) {
+      f.state.shoe.proof.reason='cut-card';
+      assert.equal((await f.call()).selected.verification.status,'failed');
+    }
+  }
 });
 test('open shoe never exposes nonce, samples, remaining cards or embedded proof',async()=>{
   const f=fixture(); delete f.state.shoe.closedAt;

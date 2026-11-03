@@ -1,11 +1,11 @@
 import { Round, freshShoe } from './public/blackjack.mjs';
 
-import { SHOE_RULES } from '../../packages/shared/blackjack-shoe-rules.mjs';
+import { SHOE_RULES, SHOE_RESERVE_POLICY, roundCardReserve } from '../../packages/shared/blackjack-shoe-rules.mjs';
 export function newGame() { return { version: 0, shoe: null, round: null, paid: false, last: null }; }
 function shuffle(g) {
   const cards = freshShoe(SHOE_RULES.decks);
   cards.pop(); // one face-down burn, excluded from playable cards
-  g.shoe = { id: crypto.randomUUID(), cards, dealt: 1, cutReached: false };
+  g.shoe = { id: crypto.randomUUID(), cards, dealt: 1, cutReached: false, policy: SHOE_RESERVE_POLICY };
 }
 export function shoeView(g) {
   const s = g.shoe;
@@ -54,7 +54,7 @@ export function command(g, req, balance) {
     }
     delta = -b.reduce((n,x) => n+x.main+x.pp+x.tp, 0);
     if (balance + delta < 0) throw new Error('Insufficient balance');
-    if (g.shoe.cutReached) { shuffle(g); shuffled = true; }
+    if (g.shoe.cutReached || g.shoe.cards.length < roundCardReserve(b.filter(bet => bet.main > 0).length)) { shuffle(g); shuffled = true; }
     const r = new Round(b, []); g.round = r; g.paid = false;
     const live = restoreRound(g); live.deal(); g.round = live;
   } else {
