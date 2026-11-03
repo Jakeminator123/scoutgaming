@@ -37,8 +37,8 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, others = {}, contextOverride = () => ({}) } = {}) {
-  const emitted = [], decided = [], contexts = [], members = [], spoken = [];
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, others = {}, contextOverride = () => ({}) } = {}) {
+  const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
   // the player's FOR UPDATE row and the audit advisory lock), counted in contexts.
@@ -57,6 +57,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
       return { binding, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
+    emitReaction: (roomId, reaction) => reactions.push({ roomId, reaction }),
     // Every room socket: the asker's own and one per other member, as shared-room-channel.mjs emitSpeech does.
     emitSpeech: (roomId, entry, issue) => {
       for (const member of [binding, ...Object.values(others)]) {
@@ -70,18 +71,39 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   engineOrigin = `http://127.0.0.1:${server.address().port}`;
-  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech,
+  chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react,
     decide: decide ?? (async (request, status) => { decided.push({ request, status });
       return { kind: 'generatedText', requestId: request.requestId, exactText: 'Du har sexton, jag skulle stanna.' }; }) });
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
   const post = (body, { headers = {}, method = 'POST', room = 'room-a', signal } = {}) => fetch(`${engineOrigin}/api/shared-room/${room}/chat`, {
     method, headers: { origin, cookie, 'content-type': 'application/json', ...headers }, signal,
     ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
-  return { post, emitted, decided, contexts, members, spoken, close: () => chat.close(), tick: ms => { clock += ms; } };
+  return { post, emitted, decided, contexts, members, spoken, reactions, close: () => chat.close(), tick: ms => { clock += ms; } };
 }
 const ask = (over = {}) => ({ requestId: 'chat-1', message: '  Vad har jag?  ', roundRevision: 'shared-room-a-round-4', acceptsSpeechStream: false, ...over });
 const frames = async response => (await response.text()).trim().split('\n').map(line => JSON.parse(line));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('one admitted answer makes one optional reaction job and shares that exact result; older clients do not request it', async t => {
+  const calls=[];
+  const h=await fixture(t,{react:async value=>{calls.push(value);return {
+    requestId:value.questionLineId,videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),presentationContext:roomContext,
+    configVersion:'config-a',windowId:'window-a',roundRevision:'shared-room-a-round-4',expiresAt:20000};}});
+  const body=await frames(await h.post(ask({acceptsReactions:true})));
+  assert.equal(calls.length,1);assert.equal(calls[0].message,'Vad har jag?');assert.match(calls[0].reply,/sexton/);
+  assert.equal(h.reactions.length,1);assert.deepEqual(body.at(-1).decision.reaction,h.reactions[0].reaction);
+  const old=await fixture(t,{react:()=>assert.fail('old client does not opt in')});await frames(await old.post(ask()));
+  const failed=await fixture(t,{react:async()=>{throw Error('offline');}});
+  assert.equal((await frames(await failed.post(ask({acceptsReactions:true})))).at(-1).decision.kind,'generatedText');
+  assert.equal(failed.reactions.length,0);
+});
+
+test('a reaction made stale while waiting is discarded without failing the delivered text',async t=>{
+  const h=await fixture(t,{react:async value=>({requestId:value.questionLineId,videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+    presentationContext:roomContext,configVersion:'old-config',windowId:'window-a',roundRevision:'shared-room-a-round-4',expiresAt:20000})});
+  const result=(await frames(await h.post(ask({acceptsReactions:true})))).at(-1);
+  assert.equal(result.decision.kind,'generatedText');assert.equal(result.decision.reaction,undefined);assert.equal(h.reactions.length,0);
+});
 
 test('a member question streams NDJSON and reaches the room as question and dealer answer', async t => {
   const h = await fixture(t);

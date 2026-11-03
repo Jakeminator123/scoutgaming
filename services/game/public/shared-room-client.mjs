@@ -1,4 +1,5 @@
 import { reconnectPresentation } from '../../../packages/presentation/contracts/shared-room-replay.mjs';
+import { CHAT_REACTION_QUERY, validChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 import { MAX_RECORDED_SPEECH_SECONDS } from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
@@ -118,7 +119,7 @@ const eventTarget = value => value && typeof value.addEventListener === 'functio
  */
 export function createSharedRoomClient({
   roomId, browserOrigin, WebSocket = globalThis.WebSocket,
-  restoreSnapshot, present, onChat = () => {}, onError = () => {}, now = Date.now,
+  restoreSnapshot, present, onChat = () => {}, onReaction = null, onError = () => {}, now = Date.now,
   maxMessageBytes = 256 * 1024, maxPendingStates = 4,
   maxReconnectAttempts = 20, reconnectDelayMs = 250, maxReconnectDelayMs = 5000, reconnectBudgetMs = 60000,
   connectTimeoutMs = 5000, callbackTimeoutMs = 10000,
@@ -130,6 +131,7 @@ export function createSharedRoomClient({
   if (!id(roomId) || origin.origin !== browserOrigin || !['http:', 'https:'].includes(origin.protocol)
     || (globalThis.location && globalThis.location.origin !== browserOrigin)
     || ![WebSocket, restoreSnapshot, present, onChat, onError, now].every(port => typeof port === 'function')
+    || onReaction !== null && typeof onReaction !== 'function'
     || !Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 256 || maxMessageBytes > 1024 * 1024
     || !Number.isSafeInteger(maxPendingStates) || maxPendingStates < 1 || maxPendingStates > 32
     || !Number.isSafeInteger(maxReconnectAttempts) || maxReconnectAttempts < 0 || maxReconnectAttempts > 60
@@ -141,7 +143,7 @@ export function createSharedRoomClient({
     || ![network, page].every(value => value === null || eventTarget(value))) {
     throw new TypeError('shared_room_invalid_options');
   }
-  const socketURL = `${origin.protocol === 'https:' ? 'wss:' : 'ws:'}//${origin.host}/shared-room/${roomId}`;
+  const socketURL = `${origin.protocol === 'https:' ? 'wss:' : 'ws:'}//${origin.host}/shared-room/${roomId}${onReaction ? CHAT_REACTION_QUERY : ''}`;
   let state = 'idle', connection, retryTimer, pumping = false, queue = [], playing = null;
   let retries = 0, outageAt, outage, reauthorizing = false, configRetried = false, snapshotVersion = -1, snapshotPresentationVer = -1, appliedVer = 0, actorId;
   const timers = new Set();
@@ -277,6 +279,12 @@ export function createSharedRoomClient({
     let frame;
     try {
       frame = readFrame(event.data, maxMessageBytes);
+      if (object(frame) && frame.type === 'shared-room-reaction') {
+        if (!onReaction || Object.keys(frame).sort().join(',') !== 'reaction,roomId,type' || frame.roomId !== roomId
+          || !validChatReaction(frame.reaction) || frame.reaction.presentationContext.roomId !== roomId) invalid();
+        try { onReaction(frame.reaction); } catch {}
+        return;
+      }
       if (object(frame) && frame.type === 'shared-room-chat') {
         const line = readChat(frame, roomId);
         try { onChat(line); } catch {}
@@ -304,7 +312,7 @@ export function createSharedRoomClient({
   function connect() {
     let socket;
     try {
-      // A single URL argument: no bearer, query capability or custom protocol.
+      // The optional flag negotiates only a server-to-client frame, never access.
       socket = new WebSocket(socketURL);
       if (!socket || !['addEventListener', 'removeEventListener', 'close'].every(key => typeof socket[key] === 'function')) {
         throw new TypeError('Invalid WebSocket');

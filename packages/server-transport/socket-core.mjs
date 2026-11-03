@@ -16,10 +16,10 @@ function closeDetails(code, reason = 'Transport closed') {
 // Host/Connection/Upgrade/key/extensions handshake to the configured backend.
 export function platformSocketRequest(request, configuration) {
   const url = new URL(request.url), path = canonicalPlatformPath(url.pathname);
-  const room = sharedRoomSocketPath(path);
+  const room = sharedRoomSocketPath(path + url.search);
   const movingClient = path === '/moving-speech-stream', movingWorker = movingWorkerSocketPath(path);
   const moving = movingClient || movingWorker;
-  if ((!room && !moving && ![CLIENT_PATH, WORKER_PATH].includes(path)) || (!movingWorker && url.search) || url.hash) return {status: 400};
+  if ((!room && !moving && ![CLIENT_PATH, WORKER_PATH].includes(path)) || (!room && !movingWorker && url.search) || url.hash) return {status: 400};
   if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return {status: 426};
   const origin = request.headers.get('origin');
   const headers = {'x-croupier-vercel-secret': configuration.secret, 'x-croupier-public-origin': configuration.publicOrigin,

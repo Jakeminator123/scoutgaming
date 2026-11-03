@@ -64,6 +64,16 @@ test('construction is idle; explicit start uses only the exact same-origin room 
   assert.equal(h.sockets[0].closed.length, 1);
 });
 
+test('reaction support opts in explicitly and validated frames do not alter the room snapshot',async t=>{
+  const seen=[],h=setup(t,{onReaction:value=>seen.push(value)});h.client.start();
+  assert.deepEqual(h.sockets[0].args,['wss://game.invalid/shared-room/room-a?chat-reactions=1']);
+  h.sockets[0].message(frame());await until(()=>h.calls.length===2);
+  const reaction={requestId:'q-'+'a'.repeat(24),videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+    presentationContext:{operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'},configVersion:'config-a',windowId:'window-a',roundRevision:'window:window-a',expiresAt:Date.now()+20000};
+  h.sockets[0].message({type:'shared-room-reaction',roomId:'room-a',reaction});await turn();
+  assert.deepEqual(seen,[reaction]);assert.equal(h.calls.length,2);assert.equal(h.errors.length,0);
+});
+
 test('invalid or foreign origin, encoded/credential room paths and unbounded options fail before connection', t => {
   const valid = { roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {} };
   for (const roomId of ['', '.', '..', 'room/a', '%72oom-a', 'room?a=b', 'room#token', 'a'.repeat(129)]) {

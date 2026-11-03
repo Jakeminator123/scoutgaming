@@ -5,6 +5,7 @@ import { openClawChat } from './openclaw-chat.mjs';
 import { completeChatWithSpeech } from './generated-speech-chat.mjs';
 import { chatFailureCode } from '../../packages/presentation/contracts/chat-response.mjs';
 import { unsafeChatText } from './shared-room-channel.mjs';
+import { currentChatReaction } from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 
 // Shared-room chat: POST /api/shared-room/<roomId>/chat -> OpenClaw text (PR 1) and, for the asker
 // only, a speech ticket in result.decision.speechStream (PR 2); speech failure keeps the text.
@@ -51,15 +52,16 @@ export function sharedRoomChatStatus({ dealerId, binding, snapshot, persona }) {
 function parse(buffer) {
   let value;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer)); } catch { fail('shared_room_invalid_request'); }
-  const keys = ['requestId', 'message', 'roundRevision', 'acceptsSpeechStream'];
+  const keys = ['requestId', 'message', 'roundRevision', 'acceptsSpeechStream', 'acceptsReactions'];
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))
     || typeof value.requestId !== 'string' || !requestIdPattern.test(value.requestId) || typeof value.message !== 'string'
     || typeof value.roundRevision !== 'string' || !value.roundRevision || value.roundRevision.length > 200
-    || (value.acceptsSpeechStream !== undefined && typeof value.acceptsSpeechStream !== 'boolean')) fail('shared_room_invalid_request');
+    || (value.acceptsSpeechStream !== undefined && typeof value.acceptsSpeechStream !== 'boolean')
+    || (value.acceptsReactions !== undefined && typeof value.acceptsReactions !== 'boolean')) fail('shared_room_invalid_request');
   const message = value.message.trim().replace(/\r\n?/g, '\n');
   // Control, bidi override/isolate and zero-width characters never reach the room (review fix).
   if (!message || message.length > 1000 || unsafeChatText.test(message)) fail('shared_room_invalid_request');
-  return { requestId: value.requestId, message, roundRevision: value.roundRevision, acceptsSpeechStream: value.acceptsSpeechStream === true };
+  return { requestId: value.requestId, message, roundRevision: value.roundRevision, acceptsSpeechStream: value.acceptsSpeechStream === true, acceptsReactions: value.acceptsReactions === true };
 }
 
 // Public reason for a text-only answer: only application-owned codes, never provider detail.
@@ -116,11 +118,11 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, historyChars = 8000, speech = null, react = null } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
-    || (speech !== null && typeof speech !== 'function')) {
+    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), turns = new Map(), open = new Set();
@@ -137,7 +139,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    let limit, owner, ports, delivered = false;
+    let limit, owner, ports, delivered = false, reactionPromise;
     try {
       if (req.method !== 'POST') fail('shared_room_method_not_allowed');
       const h = req.headers;
@@ -212,6 +214,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             const next = [...history, { role: 'user', text: input.message }, { role: 'assistant', text }];
             while (next.length > 30 || next.reduce((sum, turn) => sum + turn.text.length, 0) > historyChars) next.shift();
             remember(turns, key, next);
+            // One server-owned observation, never one model call per listener.
+            if (input.acceptsReactions && react && !reactionPromise) reactionPromise = Promise.resolve().then(() => react({
+              request, context, questionLineId, message: input.message, reply: text, signal,
+            })).catch(() => null);
           } });
       } catch (error) {
         // Text already reached the room: speech failure (busy, no bank, endpoint) never fails the answer.
@@ -223,8 +229,18 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (signal.aborted) fail('shared_room_chat_cancelled');
       const text = decision?.kind === 'generatedText' && typeof decision.exactText === 'string' ? decision.exactText : null;
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
+      let reaction = reactionPromise ? await reactionPromise : null;
+      if (reaction) {
+        try {
+          const fresh = await readStatus('reaction');
+          if (fresh.binding.packageRevision !== context.binding.packageRevision
+            || !currentChatReaction(reaction, fresh.snapshot, context.presentationContext, now())) reaction = null;
+        } catch { reaction = null; }
+      }
+      if (signal.aborted) fail('shared_room_chat_cancelled');
       stream.frame({ type: 'result', decision: { kind: text ? 'generatedText' : 'silence', requestId: input.requestId,
         dealerId: context.dealerId, questionLineId, ...(text ? { exactText: text, lineId } : {}),
+        ...(reaction ? { reaction } : {}),
         ...(speechStream ? { visualMode: decision.visualMode, speechStream } : {}) },
         ...(text && input.acceptsSpeechStream && !speechStream ? { speech: 'text-only', reason: selected.reason ?? 'moving_speech_unavailable' } : {}) });
       delivered = true;
@@ -244,6 +260,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
         } catch {}
       }
+      if (reaction) try { service.emitReaction?.(roomId, reaction); } catch {}
     } catch (error) {
       if (owner && !delivered) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
@@ -251,6 +268,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }
       res.writeHead(status, headers); res.end(JSON.stringify({ error: code }));
     } finally {
+      if (!delivered) controller.abort(); // Cancels optional work if text/speech failed first.
       if (limit) limit.open = false;
       open.delete(controller);
       stream.close(); res.removeListener('close', disconnected);
