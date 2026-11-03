@@ -4,6 +4,27 @@ import { createServer } from 'node:http';
 import { handleSharedRoomHttp } from '../../services/game/shared-room-http.mjs';
 import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/shared-room-chat.mjs';
 import { projectOpenClawGameStatus } from '../../services/game/openclaw-chat.mjs';
+import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
+
+test('published persona reaches text chat without speech; changed profile, package, config or company blocks its late answer',async t=>{
+  const profile=dealerPersonaProfileView({id:'paow'}).profile;
+  const persona=createDealerPersonaContext({label:'Paow',personaProfile:profile},['operator-a','room-a',2,'config-a']);
+  const good=await fixture(t,{contextOverride:()=>({persona})});
+  const response=await good.post(ask());await response.text();
+  assert.deepEqual(good.decided[0].status.persona,persona);assert.equal(good.emitted.length,2);assert.equal(good.spoken.length,0);
+  const changes=[
+    {persona:createDealerPersonaContext({label:'Paow',personaProfile:{...profile,persona:'Ny ton.'}},['operator-a','room-a',2,'config-a'])},
+    {presentationContext:{...roomContext,packageRevision:3}},
+    {snapshot:snapshot({configVersion:'config-b'})},
+    {binding:{...binding,operatorId:'other'}},
+  ];
+  for(const change of changes){
+    const f=await fixture(t,{contextOverride:n=>({persona,...(n>1?change:{})})});
+    const result=await f.post(ask());const text=await result.text();
+    assert.match(text,/stale_round_revision/);assert.equal(f.emitted.length,1,'only question, no stale answer');
+  }
+});
 
 const origin = 'https://player.example.test', cookie = 'croupier_session=alice';
 const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-a', version: 9, presentationVer: 3, configVersion: 'config-a',
@@ -16,7 +37,7 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, others = {} } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, others = {}, contextOverride = () => ({}) } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
@@ -33,7 +54,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
     async chatContext(request, { roomId }) {
       contexts.push(roomId);
       if (request.headers.get('cookie') !== cookie) throw Object.assign(Error('private'), { statusCode: 401 });
-      return { binding, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length) };
+      return { binding, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
     // Every room socket: the asker's own and one per other member, as shared-room-channel.mjs emitSpeech does.

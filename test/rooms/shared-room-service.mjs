@@ -2,6 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
+import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
+import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
+import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
+import {dealerPersonaRevision} from '../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
+
+test('chat uses the locked package persona, scoped by company, config, room and package revision',async t=>{
+  const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});
+  const future=cloud.presentation.registeredDealers.find(d=>d.id==='paow');
+  future.personaProfile=dealerPersonaProfileView(future).profile;future.personaRevision=dealerPersonaRevision(future.label,future.personaProfile);
+  let configVersion='config-a',packageRevision=3,operatorId='operator-a';
+  const pack={operatorId,revision:packageRevision,lanes:cloud.presentation.lanes.map(l=>l.id),branding:withPackagePresentation({},cloud.presentation)};
+  const h=setup(t,{repository:{sharedTransaction:work=>work()},
+    authorize:()=>({...h.binding,operatorId}),
+    lockedRead:(_spec,work)=>work({room:async()=>({configVersion})}),
+    presentationContext:()=>({config:{configVersion},context:{operatorSlug:'company-a',roomId:'room-a',packageRevision,dealerId:'paow'},saved:{package:pack}}),
+    snapshot:()=>({contract:'blackjack-table/1',roomId:'room-a',version:1,presentationVer:1,configVersion:'config-a',windowId:'window-a',phase:'idle',roundId:null,round:null,me:{id:'actor-a',seats:[0],active:true}})});
+  await h.service.start();
+  const first=await h.service.chatContext(request(),{roomId:'room-a'});
+  assert.equal(first.persona.revision,dealerPersonaRevision('Paow',first.persona.profile));
+  cloud.project.dealers.find(d=>d.id==='paow').personaProfile={...first.persona.profile,persona:'Nytt opublicerat utkast.'};
+  assert.deepEqual((await h.service.chatContext(request(),{roomId:'room-a'})).persona,first.persona);
+  packageRevision=4;const newer=await h.service.chatContext(request(),{roomId:'room-a'});assert.notEqual(newer.persona.scope,first.persona.scope);
+  operatorId='operator-b';assert.notEqual((await h.service.chatContext(request(),{roomId:'room-a'})).persona.scope,newer.persona.scope);
+  configVersion='changed-during-snapshot';await assert.rejects(h.service.chatContext(request(),{roomId:'room-a'}),{statusCode:503});
+});
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const request = () => new Request('https://engine.invalid/shared-room/room-a', { headers: { origin: 'https://player.invalid' } });

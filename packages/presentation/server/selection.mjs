@@ -1,3 +1,4 @@
+import { createDealerPersonaContext, dealerPersonaReceipt } from '../../director/engine.mjs';
 // Server selection core. App composition supplies model, Director and media rules.
 import { randomUUID, createHash } from 'node:crypto';
 import { StudioError } from '../../shared/studio-error.mjs';
@@ -22,7 +23,7 @@ export function createPresentationSelection({ projectModel, director, videoRules
     return catalog;
   }
 
-  async function selectPresentation(body, { settings = {}, fetchImpl = fetch, videoRegistry, random = Math.random } = {}) {
+  async function selectPresentation(body, { settings = {}, fetchImpl = fetch, videoRegistry, random = Math.random, personaScope = null } = {}) {
     if (!['off', 'rules', 'random', 'shadow', 'active'].includes(body?.mode)) throw new StudioError('Välj standard, regler, slump, shadow eller active.');
     const savedProject = validateProject(body.project);
     await validateVideoBindings(savedProject, { registry: videoRegistry });
@@ -33,7 +34,7 @@ export function createPresentationSelection({ projectModel, director, videoRules
     if (observed && Object.hasOwn(body, 'exampleEvent')) throw new StudioError('Välj ett mottaget event eller ett labbexempel.');
     // Both routes use the same input projection, matching and variant gate. A
     // recorded instruction must never be replaced by the editor's example.
-    const input = { requestId: body.requestId ?? randomUUID(), event: observed ? body.sourceEvent : (body.exampleEvent ?? event.exampleEvent), context: body.context, mode: ['rules', 'random'].includes(body.mode) ? 'active' : body.mode };
+    const input = { requestId: body.requestId ?? randomUUID(), event: observed ? body.sourceEvent : (body.exampleEvent ?? event.exampleEvent), context: { ...body.context }, mode: ['rules', 'random'].includes(body.mode) ? 'active' : body.mode };
     const slot = event.id === 'speak.other' && input.event?.type === 'speak' && OTHER_SPEECH_SLOT_IDS.includes(input.event.line)
       ? speechSlotStandard(savedProject, body.dealerId, event.id, input.event.line) : null;
     // Project-authored standards take precedence for this exact source line only.
@@ -51,6 +52,11 @@ export function createPresentationSelection({ projectModel, director, videoRules
         slot && variant.id === line.baselineVariantId ? { ...variant, label: slot.label, assetId: slot.assetId, videoGenerationId: slot.videoGenerationId } : variant) };
     }) };
     const catalog = decisionCatalog(project, body.dealerId, body.mode);
+    // The validated project is authoritative; a caller cannot supply a second persona.
+    delete input.context.persona;
+    const persona=createDealerPersonaContext(savedProject.dealers.find(row=>row.id===body.dealerId),
+      [personaScope,catalog.revision,body.dealerId,input.requestId]);
+    if(persona)input.context.persona=persona;
     let prepared = prepareDecision(catalog, input);
     if (prepared.node.id !== body.eventId) throw new StudioError('Källeventet matchar inte vald eventgrupp.');
     // Reject incompatible explicit alternatives BEFORE asking the adviser. The
@@ -86,6 +92,9 @@ export function createPresentationSelection({ projectModel, director, videoRules
         }
         catch { reply = { advice: null, provider: { status: 'remote_unavailable_baseline' } }; }
       } else reply = await askDirector(prepared, settings, fetchImpl);
+    }
+    if (persona && reply?.provider?.status === 'responded' && reply.provider.personaReceipt!==dealerPersonaReceipt(persona)) {
+      reply={advice:null,provider:{status:'persona_context_not_supported_baseline'}};
     }
     const result = finalizeDecision(prepared, reply?.advice ?? null, input.mode);
     const line = project.lines.find(item => item.eventId === event.id && item.dealerId === body.dealerId);

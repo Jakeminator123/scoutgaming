@@ -1,3 +1,4 @@
+import { createDealerPersonaContext, dealerPersonaReceipt } from '../../director/engine.mjs';
 import { createHash } from 'node:crypto';
 import { StudioError } from '../../shared/studio-error.mjs';
 
@@ -176,13 +177,21 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
   // distributed exactly-once guarantee; the client also consumes each native ID.
   const jobs = new Map();
   let active = 0;
-  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, videoRegistry: requestRegistry, committedEvent = false } = {}) {
+  return async function advise(body, { signal, fetchImpl: requestFetch = fetchImpl, cacheScope, ledgerScope = cacheScope, videoRegistry: requestRegistry, committedEvent = false } = {}) {
     if (cacheScope !== undefined && (typeof cacheScope !== 'string' || !/^[a-f0-9]{64}$/.test(cacheScope))) fail('idle_advice_invalid_owner_scope');
+    if (ledgerScope !== undefined && (typeof ledgerScope !== 'string' || !/^[a-f0-9]{64}$/.test(ledgerScope))) fail('idle_advice_invalid_owner_scope');
     const checked = validateBody(body, now(), committedEvent);
     const { body: inputBody, input, expiresAt } = checked;
-    const scoped = value => cacheScope === undefined ? value : canonical([cacheScope, value]);
+    const persona=createDealerPersonaContext(inputBody.project.dealers.find(row=>row.id===inputBody.dealerId),
+      [cacheScope??null,inputBody.project.revision,inputBody.dealerId,inputBody.sourceRef.channel,inputBody.sourceRef.revision]);
+    if(persona)input.context.persona=persona;
+    const profileReceipt=persona?dealerPersonaReceipt(persona):null;
+    // Cost reservations and consumed IDs belong to the stable owner/channel.
+    // Profiles, publication and event revisions only bind the request fingerprint
+    // and provider receipt; changing them must not create another spending budget.
+    const scoped = value => ledgerScope === undefined ? value : canonical([ledgerScope,value]);
     const jobKey = scoped(inputBody.requestId),channel = scoped(inputBody.sourceRef.channel);
-    const fingerprint = hash(inputBody), messageKey = canonical([channel, inputBody.sourceRef.messageId]);
+    const fingerprint = hash([cacheScope??null,inputBody]), messageKey = canonical([channel, inputBody.sourceRef.messageId]);
     for (const [key, entry] of jobs) if (entry.settled && entry.until <= now()) jobs.delete(key);
     const prior = jobs.get(jobKey);
     if (prior) {
@@ -236,11 +245,12 @@ export function createIdleAdviceService({ director, projectModel, settings, sett
       if (now() >= expiresAt) return result('idle_advice_expired_baseline');
       const status = publicProvider(reply?.provider?.status);
       if (status !== 'responded') return result(status);
+      if (persona && reply.provider.personaReceipt!==profileReceipt) return result('persona_context_not_supported_baseline');
       const count = prepared.context.observedChat?.messages.length ?? 0;
       if (reply.provider.contextContractVersion !== 2 || reply.provider.observedChatMessages !== count) {
         return result(configured.remoteUrl ? 'remote_context_not_supported_baseline' : 'context_not_supported_baseline');
       }
-      const receipt = { contractVersion: 2, observedChatMessages: count };
+      const receipt = { contractVersion: 2, observedChatMessages: count, ...(persona?{personaReceipt:profileReceipt}:{}) };
       const finalized = finalizeDecision(prepared, reply.advice ?? null, input.mode);
       const chosen = selection.videos.get(finalized.advice?.variantId) ?? null;
       if (!['accepted', 'shadow_only', 'abstained'].includes(finalized.gate.reason)) return result('invalid_advice_baseline', receipt);

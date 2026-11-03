@@ -1,3 +1,4 @@
+import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
 import {validateFrozenDealerPlayback} from './frozen-dealer-playback.mjs';
 import {validateCompositionSettings} from './composition-settings.mjs';
 import {validateBackgroundPlayback, validateLayerPlayback} from './background-playback-policy.mjs';
@@ -106,7 +107,7 @@ export function validateFrozenRegisteredDealers(entries, {dealerIds} = {}) {
   const expected = selected.filter(id => !BASE_DEALER_IDS.includes(id) || entries.some(row => row?.id === id));
   const checked = [], seen = new Set();
   for (const entry of entries) {
-    exact(entry, ['id', 'label', 'idle'], ['rouletteIdle','rouletteStart','filmedProfile']);
+    exact(entry, ['id', 'label', 'idle'], ['rouletteIdle','rouletteStart','filmedProfile','personaProfile','personaRevision']);
     if (!expected.includes(entry.id) || seen.has(entry.id) || typeof entry.label !== 'string'
       || !entry.label.trim() || entry.label.length > 120 || /[\u0000-\u001f\u007f-\u009f]/u.test(entry.label)) reject();
     seen.add(entry.id);
@@ -131,7 +132,12 @@ export function validateFrozenRegisteredDealers(entries, {dealerIds} = {}) {
     if(Object.hasOwn(entry,'filmedProfile')) {
       try {filmedProfile=validateStudioFilmedProfile(entry.filmedProfile,{dealerId:entry.id});} catch {reject();}
     }
-    checked.push({id:entry.id, label:entry.label, idle,...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),...(filmedProfile?{filmedProfile}:{})});
+    let personaProfile;
+    if (Object.hasOwn(entry,'personaProfile') || Object.hasOwn(entry,'personaRevision')) {
+      try { personaProfile=normalizeDealerPersonaProfile(entry.personaProfile); } catch { reject(); }
+      if (!/^[a-f0-9]{64}$/.test(entry.personaRevision??'')) reject();
+    }
+    checked.push({id:entry.id, label:entry.label, idle,...(personaProfile?{personaProfile,personaRevision:entry.personaRevision}:{}),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),...(filmedProfile?{filmedProfile}:{})});
   }
   if (seen.size !== expected.length) reject();
   return checked;

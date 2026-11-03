@@ -6,6 +6,17 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createLabServer } from '../src/server.mjs';
 import { LAB_ROOT, readSettings } from '../src/settings.mjs';
+import {createDealerPersonaContext,dealerPersonaReceipt} from '../../../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+
+test('new Director echoes its persona receipt; legacy requests retain their existing response shape',async t=>{
+  const calls=[],{base}=await running(t,stubGateway(calls)),body=studioBody();
+  body.input.context.persona=createDealerPersonaContext({label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['company','room','package']);
+  const result=await (await post(base,'/api/studio/advice',body)).json();
+  assert.equal(result.provider.personaReceipt,dealerPersonaReceipt(body.input.context.persona));
+  assert.deepEqual(JSON.parse(calls[0].payload.messages[1].content).context.persona,body.input.context.persona);
+  const old=studioBody();const legacy=await (await post(base,'/api/studio/advice',old)).json();assert.equal(legacy.provider.personaReceipt,undefined);
+});
 
 const seed = JSON.parse(await readFile(join(LAB_ROOT, 'config/catalog.json'), 'utf8'));
 const auth = { Authorization: 'Bearer fixture-studio-api-token' };

@@ -163,13 +163,62 @@ test('gateway receives only eligible public opportunity; repeated request ids do
     return completion(JSON.stringify({ requestId: data.requestId, catalogRevision: data.catalogRevision, variantId: data.candidates.at(-1).variantId }));
   };
   const { base } = await running(t, { baseUrl: 'http://localhost:18789', gatewayKey: 'test-gateway' }, fake);
-  const input = { requestId: 'dedupe-123', event: { type: 'idle', shoe: ['A', 'K'] }, context: { private: 'hidden' }, mode: 'active' };
+  const input = { requestId: 'dedupe-123', event: { type: 'idle', shoe: ['A', 'K'] }, context: { private: 'fixture-private-context-not-for-model-1103' }, mode: 'active' };
   const [a, b] = await Promise.all([post(base, '/api/decide', input), post(base, '/api/decide', input)]);
   assert.equal(a.status, 200); assert.deepEqual(await a.json(), await b.json()); assert.equal(calls, 1);
-  assert.equal(JSON.stringify(captured).includes('hidden'), false);
+  assert.equal(JSON.stringify(captured).includes('fixture-private-context-not-for-model-1103'), false);
+  const opportunity = JSON.parse(captured.messages[1].content);
+  assert.equal(opportunity.context.private, undefined);
+  assert.equal(opportunity.event.shoe, undefined);
   assert.equal(captured.user, undefined);
   assert.equal(captured.tool_choice, 'none');
   assert.equal((await post(base, '/api/decide', { ...input, mode: 'shadow' })).status, 409);
+});
+
+function pendingGateway() {
+  const waiting=[],queued=[];let calls=0;
+  return {get calls(){return calls},next:()=>queued.length?Promise.resolve(queued.shift()):new Promise(resolve=>waiting.push(resolve)),
+    fetch:async(_url,options)=>{calls++;const data=JSON.parse(JSON.parse(options.body).messages[1].content);
+      return new Promise(resolve=>{const finish=()=>resolve(completion(JSON.stringify({requestId:data.requestId,catalogRevision:data.catalogRevision,variantId:null})));
+        if(waiting.length)waiting.shift()(finish);else queued.push(finish)});
+    }};
+}
+
+test('Lab cache pressure preserves pending IDs and a failed original cannot discard its retry',async t=>{
+  const gateway=pendingGateway(),{base,store}=await running(t,{baseUrl:'http://localhost:18789',gatewayKey:'test-gateway',adviceTimeoutMs:30000},gateway.fetch);
+  const input={requestId:'pending-pressure',event:{type:'idle'},mode:'active'};
+  const first=post(base,'/api/decide',input),finishFirst=await gateway.next();
+  for(let i=0;i<16;i++){
+    const response=await post(base,'/api/presentation',{requestId:'pressure-'+i,mode:'off',presentation:Array.from({length:64},()=>({type:'idle'}))});
+    assert.equal(response.status,200);await response.json();
+  }
+  const originalLoad=store.load;let observed,failOnce=false;
+  store.load=async(...args)=>{if(failOnce){failOnce=false;throw Error('synthetic catalog failure')}const result=await originalLoad(...args);observed?.();observed=null;return result};
+  const read=new Promise(resolve=>{observed=resolve}),duplicate=post(base,'/api/decide',input);
+  await read;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(gateway.calls,1,'1024 completed decisions cannot evict an in-flight provider request');
+  assert.equal((await post(base,'/api/decide',{...input,mode:'shadow'})).status,409);
+  failOnce=true;finishFirst();assert.deepEqual((await Promise.all([first,duplicate])).map(r=>r.status),[500,500]);
+  const retry=post(base,'/api/decide',input),finishRetry=await gateway.next();
+  const retryRead=new Promise(resolve=>{observed=resolve}),retryDuplicate=post(base,'/api/decide',input);
+  await retryRead;await new Promise(resolve=>setImmediate(resolve));assert.equal(gateway.calls,2,'failure cleanup cannot remove the new pending entry');
+  finishRetry();assert.deepEqual((await Promise.all([retry,retryDuplicate])).map(r=>r.status),[200,200]);
+});
+
+test('a full pending Lab cache refuses new work before provider invocation and safely reclaims settled work',async t=>{
+  const gateway=pendingGateway(),{base}=await running(t,{baseUrl:'http://localhost:18789',gatewayKey:'test-gateway',adviceTimeoutMs:30000},gateway.fetch,{decisionCacheCapacity:1});
+  const input={requestId:'capacity-one',event:{type:'idle'},mode:'active'};
+  const first=post(base,'/api/decide',input),finish=await gateway.next();
+  const rejected=await post(base,'/api/decide',{...input,requestId:'capacity-two'});
+  assert.equal(rejected.status,429);assert.equal((await rejected.json()).error,'decision_capacity');assert.equal(gateway.calls,1);
+  assert.equal((await post(base,'/api/decide',{...input,mode:'shadow'})).status,409,'fingerprint remains authoritative even at capacity');
+  finish();assert.equal((await first).status,200);
+  const second=post(base,'/api/decide',{...input,requestId:'capacity-two'}),finishSecond=await gateway.next();
+  assert.equal(gateway.calls,2);finishSecond();assert.equal((await second).status,200);
+});
+
+test('Lab decision cache capacity stays positive and never exceeds the production ceiling',async()=>{
+  for(const decisionCacheCapacity of [0,-1,1001,1.5,Infinity])await assert.rejects(createLabServer({decisionCacheCapacity}),/decisionCacheCapacity/);
 });
 
 test('malformed or late OpenClaw answers safely fall back', async () => {
