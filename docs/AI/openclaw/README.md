@@ -57,8 +57,12 @@ inget råd; andra vilolägen frågar inte modellen. Modellfel påverkar inte cha
 Offlineproven använder stubbar. Kod och instruktioner måste granskas och
 publiceras separat innan detta gäller ett faktiskt rum; tester är inte
 visuell acceptans eller bevis på modellens semantiska träffsäkerhet.
-Vid senare driftsättning måste publika socketproxyn först acceptera den exakta
-opt-in-parametern, därefter motorn och dess spelarklient. Äldre klienter behåller
+Vid senare driftsättning bör publika socketproxyn först acceptera den exakta
+opt-in-parametern, därefter motorn och dess spelarklient. Om en äldre proxy eller
+motor nekar parametern före anslutning återgår klienten till originaladressen
+inom samma återanslutningsbudget. Samma behörighetskontroller gäller; explicita
+behörighetsavslag ändrar aldrig format. Då får endast frågeställaren ett möjligt
+råd via HTTP tills klienten laddas om med den nya transporten. Äldre klienter behåller
 sin ursprungliga adress och får inga nya reaktionsramar. Gateway-paketets
 versionsnummer ändrar inte dealerns medieversion eller rummets publicerade paket.
 

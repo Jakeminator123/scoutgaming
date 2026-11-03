@@ -143,7 +143,8 @@ export function createSharedRoomClient({
     || ![network, page].every(value => value === null || eventTarget(value))) {
     throw new TypeError('shared_room_invalid_options');
   }
-  const socketURL = `${origin.protocol === 'https:' ? 'wss:' : 'ws:'}//${origin.host}/shared-room/${roomId}${onReaction ? CHAT_REACTION_QUERY : ''}`;
+  const socketURL = `${origin.protocol === 'https:' ? 'wss:' : 'ws:'}//${origin.host}/shared-room/${roomId}`;
+  let reactionFrames = Boolean(onReaction);
   let state = 'idle', connection, retryTimer, pumping = false, queue = [], playing = null;
   let retries = 0, outageAt, outage, reauthorizing = false, configRetried = false, snapshotVersion = -1, snapshotPresentationVer = -1, appliedVer = 0, actorId;
   const timers = new Set();
@@ -198,6 +199,10 @@ export function createSharedRoomClient({
   // The socket closed, failed or never opened (code 1006 for the last two).
   function lost(candidate, code, reason) {
     if (!current(candidate)) return;
+    // A previous proxy/engine may reject the optional frame flag before101.
+    // Retry its original URL within the same budget and authentication gates.
+    // Explicit authorization refusals and already opened sockets never downgrade.
+    if (code === 1006 && !candidate.opened) reactionFrames = false;
     if ([1002, 1003, 1007, 1009].includes(code)) { finish('shared_room_invalid_state'); return; }
     if (code === 1008 && partnerRefusals.has(reason)) { finish(reason); return; }
     if (code === 1008 && reason === ROOM_CONFIG_MISSING) {
@@ -313,14 +318,14 @@ export function createSharedRoomClient({
     let socket;
     try {
       // The optional flag negotiates only a server-to-client frame, never access.
-      socket = new WebSocket(socketURL);
+      socket = new WebSocket(socketURL + (reactionFrames ? CHAT_REACTION_QUERY : ''));
       if (!socket || !['addEventListener', 'removeEventListener', 'close'].every(key => typeof socket[key] === 'function')) {
         throw new TypeError('Invalid WebSocket');
       }
     } catch { try { socket?.close(); } catch {} retry(); return; }
-    const candidate = { socket, controller: new AbortController(), listeners: {} };
+    const candidate = { socket, opened: socket.readyState === 1, controller: new AbortController(), listeners: {} };
     candidate.listeners = {
-      open: () => { if (current(candidate)) clearTimeout(candidate.connectTimer); },
+      open: () => { if (current(candidate)) { candidate.opened = true; clearTimeout(candidate.connectTimer); } },
       message: event => receive(candidate, event),
       close: event => lost(candidate, event.code, event.reason),
       error: () => lost(candidate, 1006),
