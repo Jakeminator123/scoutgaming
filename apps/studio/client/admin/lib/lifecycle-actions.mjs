@@ -56,8 +56,7 @@ export function dealerArchivePlan({ label, impact }) {
   const items = impact ? [
     `${plural(impact.mediaCount, 'klipp', 'klipp')} följer med till papperskorgen`,
     ...impact.compositions.map(row => `Miljö: ${row.label} arkiveras`),
-    ...impact.rooms.map(row => `Spelbord: ${row.name} kopplas loss och avpubliceras`),
-    ...impact.operators.map(row => `Spelbolag: ${row.name} får ett ändrat paket`),
+    ...impact.rooms.map(row => `Spelbord: ${row.name} fortsätter utan den borttagna dealern`),
     impact.speechEnabled ? 'AI-tal stängs av' : 'AI-tal är redan avstängt',
   ] : [];
   return {
@@ -82,9 +81,9 @@ export function dealerDeletePlan({ label, mediaCount = 0, eligibility, pending =
   return {
     kind: 'dealer-delete', allowed, reason: allowed ? '' : eligibility?.reason ?? '',
     title: pending ? `Slutför raderingen av ${label}?` : `Radera ${label} permanent?`,
-    summary: allowed ? 'Dealeridentiteten och alla dess egna filer raderas för alltid. Det går inte att ångra.' : 'Servern tillåter inte permanent radering just nu. Dealern ligger kvar i papperskorgen.',
+    summary: allowed ? 'Dealern tas bort direkt. Egna filer raderas automatiskt när de inte längre har andra ägare. Det går inte att återställa dealern.' : 'Servern tillåter inte permanent radering just nu. Dealern ligger kvar i papperskorgen.',
     items: allowed ? [
-      files > 0 ? `${plural(files, 'fil', 'filer')} raderas från lagringen` : 'Inga egna filer finns kvar att radera',
+      files > 0 ? `${plural(files, 'fil', 'filer')} läggs i den automatiska raderingskön` : 'Inga egna filer finns kvar att radera',
       'Delad originalmedia och publicerade paket rörs inte; servern har kontrollerat beroendena.',
     ] : [],
     error: allowed || !eligibility ? '' : lifecycleMessage(eligibility.reason) + retryHint(eligibility),

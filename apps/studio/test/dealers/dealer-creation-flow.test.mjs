@@ -45,6 +45,9 @@ test('creation waits for one confirmed save, then intake and navigation use the 
   await h.settle();h.name('Saga');await h.settle();const submit=h.find(node=>node.type==='form').props.onSubmit;
   submit({preventDefault(){}});submit({preventDefault(){}});await h.settle();
   assert.equal(h.writes.length,1);assert.equal(h.intake(),undefined);assert.deepEqual(h.routes,[]);
+  const candidate=h.writes[0];assert.deepEqual(candidate.dealers.find(row=>row.id==='saga-2'),{id:'saga-2',label:'Saga'});
+  assert.ok(candidate.lines.filter(row=>row.dealerId==='saga-2').every(row=>row.variants.every(variant=>variant.videoGenerationId===null)));
+  assert.equal(candidate.lanes?.some(lane=>lane.dealers.includes('saga-2'))??false,false);
   release();await h.settle();assert.equal(h.intake().props.dealerId,'saga-2');assert.equal(h.changes(),1);
   submit({preventDefault(){}});await h.settle();assert.equal(h.writes.length,1,'a stale submit cannot recreate a confirmed dealer');
   h.button('Öppna klipp').props.onClick();assert.deepEqual(h.routes,['/admin/dealers/saga-2?flik=klipp&panel=intake']);assert.equal(h.props.open,false);

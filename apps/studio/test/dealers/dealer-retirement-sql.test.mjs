@@ -39,43 +39,32 @@ async function assertNewLaunch(f,room,version){
  assert.equal(context.context.roomId,room.id);
 }
 
-test('isolated SQL retires a roomless dealer restoration source and draft base atomically without touching bytes or a neighbour config',async t=>{
+test('isolated SQL retires an archived room dealer despite its pinned window and preserves frozen history',async t=>{
  const f=await fixture(t,'background',{differentDealer:true,neighbour:true}),r=await retirement(f);
  const current=await f.store.getCurrentPackage('target'),neighbour=current.rooms.find(room=>room.id!==f.target.room.id);
  const oldVersion=current.branding.roomGameConfigVersions[neighbour.id];
- // A real persisted old window fences retirement even after room archival.
+ // A real persisted old window remains proof, never a visual deletion lock.
  const admin=await f.raw.readDocument('administration');
  const archived=await f.request('room-lifecycle',{operatorId:'target',roomId:f.target.room.id,archived:true,
   expectedAdministrationRevision:admin.revision,expectedPackageRevision:current.revision});
  assert.equal(archived.status,200,JSON.stringify(archived.body));
  const pack=await f.store.getCurrentPackage('target');
  await f.store.saveBrandingDraft({actor:'fixture',operatorId:'target',expectedPackageRevision:pack.revision,expectedDraftRevision:0,branding:pack.branding,sourcePackageRevision:current.revision});
- const locked=await r.read(null);assert.equal(locked.impact.rooms.length,0);assert.equal(locked.impact.retainedWindows,1);
- assert.ok(locked.impact.blockers.includes('studio_dealer_retirement_active_window'));
- const pinned=await r.snapshot();await assert.rejects(r.apply(locked,{discardRestore:true}),{code:'studio_dealer_retirement_active_window'});assert.deepEqual(await r.snapshot(),pinned);
- await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
- const oldDraft=await f.store.getBrandingDraft('target');
- await f.store.saveBrandingDraft({actor:'fixture',operatorId:'target',expectedPackageRevision:pack.revision,expectedDraftRevision:oldDraft.revision,
-  branding:{dealer:'dragan',lane:'target-lane',label:'retired choices'},sourcePackageRevision:current.revision});
- const plan=await r.read(null);assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.restoreRooms.length,1);assert.equal(plan.impact.drafts.length,1);
- const before=await r.snapshot();await assert.rejects(r.apply(plan),{code:'studio_dealer_retirement_restore_confirmation'});assert.deepEqual(await r.snapshot(),before);
- f.failPublication();await assert.rejects(r.apply(plan,{discardRestore:true}));assert.deepEqual(await r.snapshot(),before,'project, draft, package, head and journal all roll back');
- const result=await r.apply(plan,{discardRestore:true}),after=await r.snapshot(),latest=await f.store.getCurrentPackage('target');
+ const plan=await r.read(null);assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.replacementRequired,false);
+ const before=await r.snapshot(),oldDraft=await f.store.getBrandingDraft('target');
+ const result=await r.apply(plan),after=await r.snapshot(),latest=await f.store.getCurrentPackage('target');
  assert.equal(result.impact.physicalDeletion,false);assert.equal(result.project.dealers.some(row=>row.id==='dragan'),false);
  assert.equal(latest.branding.roomGameConfigVersions[neighbour.id],oldVersion);
  assert.deepEqual(after.configs,before.configs);assert.deepEqual(after.heads,before.heads);
- assert.deepEqual(after.packages.filter(row=>row.operator_id==='source'),before.packages.filter(row=>row.operator_id==='source'));
+ assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.pins,before.pins);
  assert.equal(after.media.length,before.media.length);
  for(const row of after.media){const old=before.media.find(item=>item.id===row.id);for(const key of ['pathname','sha256','size','deletion','retainedBank'])assert.deepEqual(row.record[key],old.record[key]);}
- const draft=await f.store.getBrandingDraft('target');assert.equal(draft.basePackageRevision,latest.revision);assert.equal(draft.sourcePackageRevision,null);
- assert.deepEqual(draft.branding,{label:'retired choices'},'only the retired dealer and removed scene are cleared');
- assertLifecyclePackages(await f.raw.listLifecyclePackages(),{dealerId:'dragan'});
+ assert.deepEqual(await f.store.getBrandingDraft('target'),oldDraft);
  await assertNewLaunch(f,neighbour,oldVersion);
 });
 
 test('isolated SQL replaces the exact active dealer while preserving neighbour launch, original snapshots and server settings',async t=>{
  const f=await fixture(t,'table',{differentDealer:true,neighbour:true}),r=await retirement(f);
- await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
  const before=await r.snapshot(),pack=await f.store.getCurrentPackage('target'),neighbour=pack.rooms.find(room=>room.id!==f.target.room.id);
  const plan=await r.read('paow');assert.deepEqual(plan.impact.blockers,[]);assert.deepEqual(plan.impact.rooms.map(row=>row.id),[f.target.room.id]);
  const old=JSON.parse(before.configs.find(row=>row.version===pack.branding.roomGameConfigVersions[f.target.room.id]).body);
@@ -85,6 +74,7 @@ test('isolated SQL replaces the exact active dealer while preserving neighbour l
  for(const key of ['language','limitPreset','limits','chips','refill','betMs','actionMs'])assert.deepEqual(changed[key],old[key]);
  assert.equal(latest.branding.roomGameConfigVersions[neighbour.id],pack.branding.roomGameConfigVersions[neighbour.id]);
  for(const config of before.configs)assert.deepEqual(after.configs.find(row=>row.version===config.version),config);
+ await assertNewLaunch(f,f.target.room,pack.branding.roomGameConfigVersions[f.target.room.id]);
  await assertNewLaunch(f,neighbour,pack.branding.roomGameConfigVersions[neighbour.id]);
 });
 

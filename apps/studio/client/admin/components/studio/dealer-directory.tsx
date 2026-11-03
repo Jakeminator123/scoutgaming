@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Plus, RefreshCw, Upload } from 'lucide-react';
-import { addDealer } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, RefreshCw } from 'lucide-react';
 import type { DealerArchiveImpact } from '../../../../lib/dealers/dealer-archive-impact.mjs';
 import { createStudioClient, type Workspace } from '../../lib/connected-studio.mjs';
 import { createLifecycleClient, lifecycleMessage, type DeletionPlan } from '../../lib/studio-lifecycle.mjs';
 import { dealerArchivePlan, dealerDeletePlan, dealerRestorePlan } from '../../lib/lifecycle-actions.mjs';
 import { dealerCoverage, dealerStill, dealerTemplates, dealerUses } from '../../lib/dealers/dealer-coverage.mjs';
-import { dealerIdFromName } from '../../lib/dealers/dealer-directory.mjs';
 import Link, { navigate, useSearchParams } from '../../../runtime/navigation';
-import { ConfirmAcknowledgement, ConfirmDialog, Dialog, DialogSteps } from '../ui/dialog';
+import { ConfirmAcknowledgement, ConfirmDialog } from '../ui/dialog';
 import { DealerAvatar } from './dealer-identity-portrait';
 import { DealerRetirementDialog, type DealerRetirementReview } from './dealer-retirement-dialog';
 import { HubPage, Card, Chip, ActionMenu, Empty } from '../ui/hub';
-import { Button, cn, focusRing, plural } from '../ui/kit';
-import { toast } from '../ui/toast';
+import { Button, plural } from '../ui/kit';
+import { DealerCreateDialog } from './dealer-create-dialog';
+import {requestJson} from '../../../../components/studio-types';
 
 const client = createStudioClient(), lifecycle = createLifecycleClient();
 const dealerHref=(id:string,flik='klipp',extra:Record<string,string>={})=>'/admin/dealers/'+encodeURIComponent(id)+'?'+new URLSearchParams({flik,...extra});
@@ -25,7 +24,6 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
   const [workspace,setWorkspace] = useState<Workspace|null>(null);
   const [loading,setLoading] = useState(true), [busy,setBusy] = useState(false);
   const [error,setError] = useState(''), [notice,setNotice] = useState('');
-  const [name,setName] = useState(''), [created,setCreated] = useState<{id:string;name:string}|null>(null);
   const [creating,setCreating] = useState(false), [review,setReview] = useState<Review|null>(null);
   const [retirement,setRetirement] = useState<DealerRetirementReview|null>(null);
   const [refresh,setRefresh] = useState(0);
@@ -46,34 +44,19 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     return ()=>abort.abort();
   },[active,refresh,refreshKey]);
   useEffect(()=>{
+    if(!active||busy||blocked||review||retirement||!workspace?.inventory?.videos.some(row=>row.deletion?.state==='pending'))return;
+    let running=false;
+    const controller=new AbortController(),timer=window.setInterval(()=>{if(document.hidden||running)return;running=true;
+      void requestJson('/api/videos/rescan',{method:'POST',body:'{}',signal:controller.signal}).then(()=>{if(!controller.signal.aborted)setRefresh(value=>value+1);}).catch(()=>{}).finally(()=>{running=false;});
+    },60_000);
+    return()=>{window.clearInterval(timer);controller.abort();};
+  },[active,busy,blocked,review,retirement,workspace]);
+  useEffect(()=>{
     const leave=(event:Event)=>{if(lock.current){event.preventDefault();if(event.type==='beforeunload')(event as BeforeUnloadEvent).returnValue='';}};
     window.addEventListener('scout:navigate',leave); window.addEventListener('beforeunload',leave);
     return ()=>{window.removeEventListener('scout:navigate',leave);window.removeEventListener('beforeunload',leave);};
   },[]);
 
-  async function create(event:FormEvent) {
-    event.preventDefault(); if(disabled || lock.current || !workspace)return;
-    // The id is made from the name (dealerIdFromName) by the same rule addDealer validates.
-    const targetName=name.trim();
-    let next, targetId='';
-    try {targetId=dealerIdFromName(workspace.project,targetName);next=addDealer(workspace.project,targetId,targetName);}
-    catch {setError('Dealern kunde inte skapas med det namnet. Prova ett annat namn.');return;}
-    lock.current=true;setBusy(true);setError('');setNotice('');
-    let confirmed=false;
-    try {
-      const saved=await client.save(next);
-      confirmed=saved.dealers.some(row=>row.id===targetId&&row.label===targetName);
-      if(!confirmed)throw Error('Den nya dealern kunde inte bekräftas.');
-      setWorkspace({...workspace,project:saved});
-    } catch(cause) {
-      // A lost response can follow a successful write. Read; never repeat it.
-      try {const fresh=await client.load();setWorkspace(fresh);confirmed=fresh.project.dealers.some(row=>row.id===targetId&&row.label===targetName);}
-      catch {setWorkspace(null);}
-      if(!confirmed)setError((cause as Error).message+' Läs om innan du försöker igen.');
-    } finally {lock.current=false;setBusy(false);}
-    // The dialog turns into its last step and offers the next one in the dealer flow: Lägg till klipp.
-    if(confirmed){setName('');setCreated({id:targetId,name:targetName});onChanged();}
-  }
   function patchReview(request:number,patch:Partial<Review>) {
     setReview(value=>value&&value.request===request&&value.checking?{...value,checking:false,...patch}:value);
   }
@@ -108,7 +91,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
       confirmed=target.kind==='archive'?trashed&&!active:target.kind==='restore'?active&&!trashed:!active&&!trashed;
     } catch {setWorkspace(null);setError('Registret kunde inte läsas om. Åtgärden upprepas inte automatiskt; läs om för att se resultatet.');confirmed=false;}
     lock.current=false;setBusy(false);setReview(null);onChanged();
-    if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} och dealerns egna filer är permanent raderade.`);}
+    if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} är borttagen. Egna filer städas automatiskt.`);}
   }
   async function checkRetirement(dealerId:string,label:string,replacementDealerId:string|null=null) {
     if(disabled||lock.current||!workspace||!active)return;
@@ -142,6 +125,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
     if(confirmed){setError('');setNotice(`${target.name} är avvecklad och finns i papperskorgen. Mediefilerna bevaras tills du väljer separat permanent radering.`);}
   }
   const dealers=workspace?.project.dealers??[], trash=workspace?.project.dealerTrash??[];
+  const pendingCleanup=workspace?.inventory.videos.filter(row=>row.deletion?.state==='pending').length??0;
   const trashEntry=review?trash.find(row=>row.dealer.id===review.id):undefined;
   const mediaCount=review?(workspace?.inventory.videos.filter(video=>(video.classification?.dealerId??(video as {dealer?:string}).dealer)===review.id&&(video as {deletion?:{state?:string}}).deletion?.state!=='deleted').length??0):0;
   const deletePlan=review?.kind==='delete'?dealerDeletePlan({label:review.name,mediaCount,eligibility:review.eligibility,pending:Boolean(trashEntry?.deletion)}):null;
@@ -149,16 +133,15 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
   const stale=Boolean(review&&workspace&&review.revision!==workspace.project.revision);
   const reviewError=stale?'Registret har ändrats sedan dialogen öppnades. Stäng och försök igen.':review?.error||plan?.error||'';
   const confirmLabel=review&&!review.checking&&!reviewError?plan?.confirmLabel:undefined;
-  const closeCreate=()=>{if(busy)return;setCreating(false);setCreated(null);setName('');setError('');if(active&&!disabled)createButton.current?.focus();};
-  const openNext=(href:string)=>{const done=created;setCreating(false);setCreated(null);if(done)toast(`${done.name} är sparad.`);navigate(href);};
   const warn='mb-4 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn';
   return <HubPage title="Dealers" intro="Dealern bär allt innehåll: klipp, tal och landningar. En dealer vars klipp och tal räcker för spel kan tilldelas bolag."
-    actions={<><Button ref={createButton} variant="primary" data-action="create" disabled={disabled} onClick={()=>{setCreated(null);setError('');setCreating(true);}}><Plus aria-hidden="true"/>Ny dealer</Button><Button size="icon" aria-label="Uppdatera dealers" title="Uppdatera" disabled={busy||loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true"/></Button></>}>
+    actions={<><Button ref={createButton} variant="primary" data-action="create" disabled={disabled} onClick={()=>{if(disabled)return;setError('');setCreating(true);}}><Plus aria-hidden="true"/>Skapa dealer</Button><Button size="icon" aria-label="Uppdatera dealers" title="Uppdatera" disabled={busy||loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true"/></Button></>}>
     {blocked&&<p role="note" className={warn}>Spara det öppna utkastet i klippkartan eller avsluta den pågående importen innan du ändrar dealers.</p>}
     {error&&!creating&&<p role="alert" className={warn}>{error}</p>}
     {notice&&<p role="status" className="mb-4 rounded-lg bg-sg-accent-bg px-3.5 py-2.5 text-[13px] text-sg-text">{notice}</p>}
+    {pendingCleanup>0&&<p role="status" className="mb-4 text-[13px] text-sg-muted">{pendingCleanup} borttagna mediefiler väntar på fysisk städning. Den fortsätter automatiskt medan sidan är öppen.</p>}
     {loading&&!workspace&&<ul aria-label="Läser dealers…" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 p-0">{[0,1,2].map(index=><li key={index} className="h-[188px] animate-pulse rounded-xl border border-sg-border bg-sg-surface-2"/>)}</ul>}
-    {!loading&&workspace&&!dealers.length&&<Empty chip={null} title="Inga dealers ännu" text="Välj Ny dealer för att skapa den första."/>}
+    {!loading&&workspace&&!dealers.length&&<Empty chip={null} title="Inga dealers ännu" text="Välj Skapa dealer för att skapa den första."/>}
     <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 p-0" aria-label="Registrerade dealers">{dealers.map(dealer=>{
       const coverage=dealerCoverage(workspace!.project,workspace!.inventory,dealer.id),uses=dealerUses(workspace!.catalog,dealer.id),templates=dealerTemplates(workspace!.project,dealer.id);
       const parts=[['Giv',coverage.deal],['Tal',coverage.speech],['Vila',coverage.idle]] as const;
@@ -191,23 +174,9 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
         <Button size="sm" variant="danger" data-action="delete" disabled={disabled} aria-haspopup="dialog" onClick={()=>void openReview(row.dealer.id,row.dealer.label,'delete')}>{row.deletion?'Slutför radering':'Radera permanent'}</Button></div>
       </li>)}</ul>}
     </Card>}
-    <Dialog open={creating} title={created?`${created.name} är sparad`:'Ny dealer'} onClose={closeCreate} busy={busy}
-      description={created?'Nästa steg är dealerns klipp. Tal och landningar lägger du till på dealerns sida.':'Ge dealern ett namn. Klipp, tal och landningar lägger du till efteråt.'}
-      footer={created?<><Button onClick={closeCreate}>Stäng</Button><Button variant="primary" data-action="intake" onClick={()=>openNext(dealerHref(created.id,'klipp',{panel:'intake'}))}><Upload aria-hidden="true"/>Lägg till klipp</Button></>
-        :<><Button data-action="cancel" disabled={busy} onClick={closeCreate}>Avbryt</Button><Button variant="primary" type="submit" form="dealer-create" disabled={disabled||!name.trim()}>{busy?'Sparar…':'Skapa dealer'}{!busy&&<ArrowRight aria-hidden="true"/>}</Button></>}>
-      <DialogSteps steps={['Namn','Klipp','Tal och landningar']} current={created?1:0}/>
-      {!created?<form id="dealer-create" className="grid gap-4" onSubmit={event=>void create(event)}>
-        <div className="flex items-center gap-4">
-          <DealerAvatar dealer={{id:'new',label:name.trim()||'?'}} size={64}/>
-          <label className="grid min-w-0 flex-1 gap-1.5 text-[13px] font-semibold text-sg-text">Namn<input autoFocus required maxLength={120} value={name} disabled={disabled} placeholder="Till exempel Nora" onChange={event=>setName(event.target.value)}
-            className={cn('h-10 rounded-lg border border-sg-border bg-sg-surface px-3 text-[14px] font-normal text-sg-text placeholder:text-sg-faint',focusRing)}/></label>
-        </div>
-        {error&&<p role="alert" className="m-0 rounded-lg bg-sg-warn-bg px-3 py-2 text-[13px] text-sg-warn">{error}</p>}
-      </form>:<div className="flex items-center gap-4 rounded-xl border border-sg-border bg-sg-surface-2 p-4">
-        <DealerAvatar dealer={{id:created.id,label:created.name}} size={56}/>
-        <div className="min-w-0 text-[13.5px] text-sg-muted"><div className="font-semibold text-sg-text">{created.name}</div>Ingen miljö och inget bolag ännu. Dealern kan tilldelas när klipp och tal räcker för spel.</div>
-      </div>}
-    </Dialog>
+    <DealerCreateDialog open={creating} workspace={workspace} blocked={blocked||loading}
+      onClose={()=>{setCreating(false);setError('');if(active&&!disabled)createButton.current?.focus();}}
+      onWorkspaceChange={setWorkspace} onChanged={onChanged} onBusyChange={setBusy}/>
     <ConfirmDialog open={review!==null} title={plan?.title??'Granska åtgärden'} description={plan?.summary} consequences={plan?.items??[]}
       checking={review?.checking??false} checkingLabel={review?.kind==='delete'?'Kontrollerar lagring och beroenden…':'Kontrollerar klipp, spelbord, bolag och miljöer…'}
       error={reviewError} busy={busy&&review!==null&&!review.checking} busyLabel={plan?.busyLabel}

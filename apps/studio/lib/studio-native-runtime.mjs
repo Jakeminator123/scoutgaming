@@ -2,13 +2,14 @@ import {studioRoots} from './studio-roots.mjs';
 import * as savedGameDocumentContract from '../../../packages/studio-registry/server/document-contract.mjs';
 
 import {createStudioMediaDeletion} from './studio-media-deletion.mjs';
+import {createLayerAssetDeletion} from './layer-asset-deletion.mjs';
 import {createSpeechReplyRepository} from '../../../packages/presentation/server/speech-reply-repository.mjs';
 import {STUDIO_MEDIA_TYPE_UNSUPPORTED,STUDIO_MEDIA_TYPE_MESSAGE} from '../../../packages/studio-registry/server/stored-media-types.mjs';
 import {createHmac} from 'node:crypto';
 import { createLayerUploadService } from './layer-upload-service.mjs';
 import { layerMediaInspectionMessage } from '../../../packages/presentation/contracts/layer-upload-errors.mjs';
 import { inspectMediaTiming } from './layer-media-inspection.mjs';
-import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
+import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, PRESENTATION_RETIREMENT_MUTATION, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
 import { createPostgresStore, validateGameConnection } from '../../../packages/storage/server/postgres-store.mjs';
 import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';
 import { planStudioMigrations, isStudioMigrationPlanReady } from '../../../ops/neon-studio/migrations.mjs';
@@ -138,6 +139,7 @@ export function createNativePresentationMutationTransaction({repository,boDb,poo
       for(const change of plan.changes)descriptors.push(...nativeFilmedPlanningMutations(change),{kind:'presentation-package',value:readPackagePresentation(change)});
     }
     if(materialTrash!==undefined){
+      if(materialTrash.archived&&!materialTrash.replacementId&&!materialTrash.useStandard)descriptors.push(PRESENTATION_RETIREMENT_MUTATION);
       const operators=await createOperatorStore({sql:pool,scope});
       const plan=await materialTrashPlan({repository,operators,...materialTrash});
       // Only retained presentations that this deletion republishes matter.
@@ -196,6 +198,7 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     // Project consumers validate/read the saved project when they use it. Team,
     // company creation and authentication need the installed schema, not media.
     const mediaDeletion=createStudioMediaDeletion({repository,mutationTransaction,env,options:{repositoryRoot}});
+    const layerDeletion=createLayerAssetDeletion({repository,mutationTransaction,env,options:{repositoryRoot}});
     const signer = await store.boDb.prepare("SELECT v FROM meta WHERE k='jwt_secret'").get();
     if (!/^[a-f0-9]{64}$/i.test(signer?.v || '')) unavailable();
     // Stable across instances sharing the native account store. Scope and a
@@ -254,7 +257,7 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     for (const [key,gate] of drift.gates) { if(gates.has(key)) unavailable(); gates.set(key,gate); }
     const api = createStudioAdminApi({ authorize, handlers, gates, preparations, allowedOrigins: config.allowedOrigins,
       publicHosts: config.publicHosts, apiBase: config.apiBase, mutationTransaction });
-    const native={ api, authorize, config, repository, gamePolicy, authActions, uploads, layerUploads, mediaDeletion,
+    const native={ api, authorize, config, repository, gamePolicy, authActions, uploads, layerUploads, mediaDeletion,layerDeletion,
       replyRepository:createSpeechReplyRepository({sql:pool,scope:config.scope}),
       readDesignCatalog: withMovingSpeechDealers(createDesignCatalogReader({ pool, scope: config.scope, policy: gamePolicy }), env),
       movingSpeechDealers: () => movingDriftDealerIds(env),

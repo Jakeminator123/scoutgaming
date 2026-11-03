@@ -24,7 +24,7 @@ function harness(props={}){
  const react={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},
   useRef(value){return slots[cursor++]??={current:value};},useEffect(fn,deps){const i=cursor++,old=effects[i];if(!old||deps.some((v,j)=>v!==old.deps[j]))queued.push(()=>{old?.cleanup?.();effects[i]={deps,cleanup:fn()};});}};
  const module={exports:{}};
- vm.runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?react:name==='./studio-types'?{requestJson:(path,options)=>new Promise((resolve,reject)=>requests.push({path,options,resolve,reject}))}:localRequire(name)});
+ vm.runInNewContext(output.code,{module,exports:module.exports,require:name=>name==='react'?react:name==='./layer-asset-delete-action'?{LayerAssetDeleteAction:()=>null}:name==='./studio-types'?{requestJson:(path,options)=>new Promise((resolve,reject)=>requests.push({path,options,resolve,reject}))}:localRequire(name)});
  const render=()=>{cursor=0;queued=[];const tree=module.exports.LayerAssetManager(input);for(const fn of queued)fn();return tree;};
  const all=node=>!node||typeof node!=='object'?[]:[node,...React.Children.toArray(node.props?.children).flatMap(all)];
  return {...f,input,requests,saved,busy,render,button:action=>all(render()).find(node=>node.type==='button'&&node.props['data-action']===action),find:predicate=>all(render()).find(predicate),html:()=>renderToStaticMarkup(render()),
@@ -64,14 +64,13 @@ test('choosing a replacement obtains a new impact and submits only that confirme
  assert.equal(h.requests[2].path,'/api/admin/material-replace');
  const project=changeMaterialTrash(h.input.project,{id:h.asset.id,archived:true,replacementId:replacement.id});project.revision='replaced';
  await h.reply(2,{ok:true,impact,project});await h.reply(3,{project});
- assert.equal(h.saved[0].layerAssets.length,2);assert.match(h.html(),/Originalet finns kvar/);
+ assert.equal(h.saved[0].layerAssets.length,2);
 });
 
-test('an active window blocks archival but still permits selecting a replacement',async()=>{
- const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,archiveBlocked:true}});
- assert.equal(h.button('confirm').props.disabled,true);h.button('confirm').props.onClick();assert.equal(h.requests.length,1);
- const select=h.find(node=>node.type==='select');assert.equal(select.props.disabled,false);assert.match(h.html(),/pågående spelfönster/);
- select.props.onChange({target:{value:'22222222-2222-4222-8222-222222222222'}});assert.equal(h.requests[1].path,'/api/admin/material-replace-check');
+test('a used material can be archived directly without choosing a replacement',async()=>{
+ const h=harness();h.button('trash').props.onClick();await h.reply(0,{impact:{...h.impact,archiveBlocked:false,rooms:[{id:'room',name:'Room',operatorId:'north'}],operators:[{id:'north',name:'North'}]}});
+ assert.equal(h.button('confirm').props.disabled,false);h.button('confirm').props.onClick();assert.equal(h.requests.length,2);
+ assert.equal(h.requests[1].path,'/api/admin/material-trash');assert.equal(JSON.parse(h.requests[1].options.body).replacementId,undefined);
 });
 
 test('standard replacement binds the server-resolved asset and standard reference through confirmation',async()=>{

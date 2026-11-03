@@ -4,6 +4,8 @@ import {createGameEntrySelector} from '../../packages/presentation/server/game-e
 import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {validateLayerAsset} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {revalidatePrivateMedia} from '../../packages/studio-registry/server/private-media-revalidation.mjs';
+import {availableMaterialSelection} from '../../packages/presentation/contracts/material-availability.mjs';
+import {laneMaterialIds} from '../../packages/presentation/contracts/presentation-layers.mjs';
 
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
 const fail=()=>{throw Object.assign(Error('shared_room_presentation_stale'),{code:'shared_room_presentation_stale',statusCode:409});};
@@ -14,7 +16,7 @@ const videoForRoom=video=>video?{...video,src:urlForRoom(video.src)}:video;
 /** Request-local view of the one active config's exact package. This factory
  * owns no SQL reader and cannot choose another historical package. Its caller
  * captures current authority before and after any unlocked provider work. */
-export function createActiveRoomPresentationContext({saved,context,privateMedia,signal,request:activeRequest}={}) {
+export function createActiveRoomPresentationContext({saved,context,availability,privateMedia,signal,request:activeRequest}={}) {
   if(typeof privateMedia!=='function')throw new TypeError('Explicit private media port required');
   async function fetchPrivate(record,request) {
     signal?.throwIfAborted();
@@ -28,11 +30,24 @@ export function createActiveRoomPresentationContext({saved,context,privateMedia,
       signal?.throwIfAborted();if(slug!==context.operatorSlug||revision!==context.packageRevision)fail();return saved;
     },readPresentation:readPackagePresentation,privateMedia:fetchPrivate,
   });
-  const resolve=async input=>{if(!same(input,context))fail();return frozen.resolve(input);};
+  const mediaAllowed=id=>!availability||availability.media.some(row=>row.id===id);
+  const unavailable=()=>new Response(null,{status:410,headers:{'Cache-Control':'private, no-store'}});
+  const resolve=async input=>{
+    if(!same(input,context))fail();const value=await frozen.resolve(input);
+    if(availability){
+      value.records=value.records.filter(row=>mediaAllowed(row.id));
+      value.inventory.videos=value.inventory.videos.filter(row=>mediaAllowed(row.id));
+      value.idleInventory.videos=value.idleInventory.videos.filter(row=>mediaAllowed(row.id));
+      if(value.record&&!mediaAllowed(value.record.id))value.record=null;
+      if(!availability.dealerAvailable){delete value.filmedProfile;delete value.studioFilmedProfile;}
+    }
+    return value;
+  };
   async function configuration(input) {
     await resolve(input);const value=await frozen.configuration(input);
-    value.dealerIdle=Object.fromEntries(Object.entries(value.dealerIdle).map(([id,video])=>[id,videoForRoom(video)]));
-    if(value.inventory)value.inventory.videos=value.inventory.videos.map(videoForRoom);
+    value.dealerIdle=Object.fromEntries(Object.entries(value.dealerIdle).filter(([,video])=>video&&mediaAllowed(video.id)).map(([id,video])=>[id,videoForRoom(video)]));
+    if(value.inventory)value.inventory.videos=value.inventory.videos.filter(video=>mediaAllowed(video.id)).map(videoForRoom);
+    if(availability&&!availability.dealerAvailable){delete value.filmedProfile;value.idlePolicy=null;}
     return value;
   }
   async function selection() {
@@ -42,7 +57,7 @@ export function createActiveRoomPresentationContext({saved,context,privateMedia,
     const result=await select(new URLSearchParams({operator:context.operatorSlug,table:context.roomId}));
     if(result.status!==200||result.selection?.roomId!==context.roomId||result.selection.packageRevision!==context.packageRevision
       ||result.selection.dealer!==context.dealerId)fail();
-    const value=structuredClone(result.selection);
+    const value=availability?availableMaterialSelection(result.selection,availability):structuredClone(result.selection);
     if(value.composition)value.composition.assets=value.composition.assets.map(asset=>({...asset,
       src:'/api/presentation/room-layers/'+[context.operatorSlug,context.roomId,context.packageRevision,asset.id].join('/')}));
     return value;
@@ -52,7 +67,8 @@ export function createActiveRoomPresentationContext({saved,context,privateMedia,
     if(!['GET','HEAD'].includes(request.method))fail();
     const parts=/^\/api\/presentation\/room-(idle|video)\/([^/]+)\/([^/]+)\/([1-9][0-9]{0,15})\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
     if(!parts||url.search||url.hash||parts[1]==='idle'&&parts[6]||parts[1]==='video'&&!parts[6])fail();
-    await resolve({operatorSlug:parts[2],roomId:parts[3],packageRevision:Number(parts[4]),dealerId:parts[5]});
+    const resolved=await resolve({operatorSlug:parts[2],roomId:parts[3],packageRevision:Number(parts[4]),dealerId:parts[5]});
+    if(parts[1]==='idle'?!resolved.record:!resolved.records.some(row=>row.id===parts[6]))return unavailable();
     url.pathname=url.pathname.replace('/api/presentation/room-'+parts[1]+'/','/api/presentation/registered-'+parts[1]+'/');
     // A room-video URL names an immutable package revision, its dealer and a media id: the record it resolves to (and
     // its sha256, the ETag the reader verified the served bytes against) can never change, so the browser may keep the
@@ -64,8 +80,9 @@ export function createActiveRoomPresentationContext({saved,context,privateMedia,
     if(!parts||url.search||url.hash||!['GET','HEAD'].includes(request.method)
       ||parts[1]!==context.operatorSlug||parts[2]!==context.roomId||Number(parts[3])!==context.packageRevision)fail();
     const resolved=await resolve(context),presentation=readPackagePresentation(saved.package);
-    const asset=presentation.assets.find(row=>row.id===parts[4]&&resolved.lane.layers[row.role]?.allowed.includes(row.id));
+    const asset=presentation.assets.find(row=>row.id===parts[4]&&laneMaterialIds(resolved.lane).includes(row.id));
     if(!asset)fail();
+    if(availability&&!availability.assets.some(row=>row.id===asset.id))return unavailable();
     const {pathname,sha256,size,contentType}=validateLayerAsset(asset);
     signal?.throwIfAborted();
     const response=await fetchPrivate({provider:'vercel-blob',pathname,sha256,size,contentType},request);

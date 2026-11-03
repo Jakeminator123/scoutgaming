@@ -15,9 +15,10 @@ import {EXTENDED_PRESENTATION_FORMAT} from '../../../../packages/presentation/se
 import {assertPublishedRoomGameConfig} from '../../../../packages/presentation/server/room-game-publication.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {isNativeRoomMaterial} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import {activeMaterialPins} from '../material-active-rounds.mjs';
+import {readDealerArchiveImpact} from './dealer-archive-impact.mjs';
+import {lifecycleProject} from './dealer-lifecycle.mjs';
 import {lanePlan} from '../rooms/presentation-room-api.mjs';
-import {nativeFilmedPlanningMutations,DEALER_RETIREMENT_MUTATION} from '../presentation-runtime-readiness.mjs';
+import {nativeFilmedPlanningMutations,DEALER_RETIREMENT_MUTATION,PRESENTATION_RETIREMENT_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
@@ -27,7 +28,7 @@ const contains=(value,id)=>value===id||Boolean(value&&typeof value==='object'&&O
 const code=error=>typeof error?.code==='string'?error.code:'studio_dealer_replacement_incompatible';
 const view=room=>({id:room.id,name:room.name,operatorId:room.operatorId});
 const readJson=value=>typeof value==='string'?JSON.parse(value):value;
-const archivesRecord=(row,dealerId)=>row.classification.dealerId===dealerId&&!row.classification.archived&&!row.deletion&&!row.retainedBank;
+const archivesRecord=(row,dealerId)=>row.classification.dealerId===dealerId&&!row.classification.archived&&!row.deletion;
 
 function changedLane(lane,dealerId,replacementId,mediaIds,retainedChoices=new Map()){
  const next=structuredClone(lane);
@@ -126,7 +127,7 @@ async function readContext(repository,{dealerId,expectedRevision}){
    const pack=await store.getCurrentPackage(operator.id);
    entries.push({operator,pack,presentation:readPackagePresentation(pack),draft:await store.getBrandingDraft(operator.id)});
   }
-  const pins=await activeMaterialPins({repository,entries,dealerId});
+  const pins=[];
   for(const entry of entries)if(!same(entry.pack,await store.getCurrentPackage(entry.operator.id))||!same(entry.draft,await store.getBrandingDraft(entry.operator.id)))fail('studio_conflict');
   for(const entry of entries)if(entry.draft){
    entry.draftRetainsDealer=false;
@@ -182,6 +183,7 @@ function candidatePlan(context,{dealerId,replacementDealerId,inventory}){
    const lane=presentation?.lanes.find(row=>row.id===room.presentationLaneId);
    if(roomGame(room)!=='blackjack'||!['live','pending'].includes(room.state))fail('studio_dealer_replacement_room_incompatible');
    if(!lane)fail('studio_dealer_retirement_scope_conflict');
+   if(!presentation.registeredDealers?.some(row=>row.id===replacementDealerId))fail('studio_dealer_replacement_incompatible');
    const selected=resolveRoomBranding({lane:presentation.lanes[0].id,...pack.branding},room.id,lane.id);
    const table=selected.table??lane.layers.table.default;
    if(table&&!lane.composition?.blackjackTables?.some(row=>row.tableId===table))fail('studio_dealer_replacement_calibration_missing');
@@ -243,6 +245,19 @@ function candidatePlan(context,{dealerId,replacementDealerId,inventory}){
 
 export async function dealerRetirementPlan({repository,inventory,includeReplacements=true,...input}){
  validateRevision(input.expectedRevision);
+ if(!input.replacementDealerId)return repository.transaction(async()=>{
+  const projectDocument=await repository.readDocument('project');
+  if(!projectDocument||projectDocument.revision!==input.expectedRevision)fail('studio_conflict');
+  const active=projectDocument.value.dealers.some(row=>row.id===input.dealerId);
+  if(!active&&!projectDocument.value.dealerTrash?.some(entry=>entry.dealer.id===input.dealerId))fail('studio_dealer_missing');
+  const archived=active?await readDealerArchiveImpact({repository,dealerId:input.dealerId,expectedRevision:input.expectedRevision}):null;
+  const records=archived?.records??await repository.listMedia({limit:5000}),administrationDocument=archived?.administrationDocument??await repository.readDocument('administration')??{revision:null,value:{rooms:[]}};
+  const impact=archived?.impact??{dealerId:input.dealerId,mediaCount:records.filter(row=>row.classification.dealerId===input.dealerId).length,rooms:[],compositions:[],operators:[],
+   token:createHash('sha256').update(canonicalStudioJson({scope:repository.scope,...input,revision:projectDocument.revision,media:records.map(row=>({id:row.id,revision:row.revision}))})).digest('hex')};
+  return {projectDocument,records,administrationDocument,administration:administrationDocument.value,
+   project:active?lifecycleProject(projectDocument.value,{dealerId:input.dealerId,archived:true,records}):projectDocument.value,
+   rooms:impact.rooms,changes:[],draftChanges:[],impact:{...impact,restoreRooms:[],drafts:[],replacements:[],replacementRequired:false,blockers:[],retainedWindows:0,physicalDeletion:false}};
+ });
  return repository.transaction(async()=>{
   const context=await readContext(repository,input),replacements=[],candidatePlans=new Map();
   for(const candidate of includeReplacements?context.projectDocument.value.dealers.filter(row=>row.id!==input.dealerId):[]){
@@ -251,7 +266,6 @@ export async function dealerRetirementPlan({repository,inventory,includeReplacem
   }
   let plan=null,blockers=[];
   try{plan=candidatePlans.get(input.replacementDealerId)??candidatePlan(context,{...input,inventory});}catch(error){blockers.push(code(error));}
-  if(context.pins.length)blockers.push('studio_dealer_retirement_active_window');
   const fingerprint={scope:repository.scope,...input,project:context.projectDocument.revision,administration:context.administrationDocument.revision,
    media:context.records.map(row=>({id:row.id,revision:row.revision})),packages:context.entries.map(({operator,pack,draft})=>({id:operator.id,status:operator.status,package:pack?.revision??null,draft:draft?.revision??null})),pins:context.pins,configs:context.configs};
   const impact={token:createHash('sha256').update(canonicalStudioJson(fingerprint)).digest('hex'),dealerId:input.dealerId,
@@ -274,15 +288,14 @@ function request(body,apply){
 }
 export async function checkDealerRetirement({repository,videoRegistry,body}){
  const input=request(body,false),inventory=await videoRegistry();
- const read=()=>dealerRetirementPlan({repository,inventory,...input});
- return {impact:(await (repository.withMutationContext?repository.withMutationContext(read,DEALER_RETIREMENT_MUTATION):read())).impact};
+ return {impact:(await dealerRetirementPlan({repository,inventory,...input})).impact};
 }
 export async function retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized,body}){
  const input=request(body,true),inventory=await videoRegistry(),before=await dealerRetirementPlan({repository,inventory,includeReplacements:false,...input});
  if(before.impact.token!==body.impactToken)fail('studio_conflict');
  if(before.impact.blockers.length)fail(before.impact.blockers[0]);
  if(before.impact.restoreRooms.length&&!body.discardRestore)fail('studio_dealer_retirement_restore_confirmation');
- const descriptors=[DEALER_RETIREMENT_MUTATION,{kind:'dealer-archive',value:before.project},{kind:'project',value:before.project},{kind:'administration',value:before.administration},
+ const descriptors=[PRESENTATION_RETIREMENT_MUTATION,DEALER_RETIREMENT_MUTATION,{kind:'dealer-archive',value:before.project},{kind:'project',value:before.project},{kind:'administration',value:before.administration},
   ...before.records.filter(row=>archivesRecord(row,input.dealerId)).map(row=>({metadata:{...row.classification,archived:true}})),
   ...before.changes.flatMap(change=>[...nativeFilmedPlanningMutations(change),...(readPackagePresentation(change)?[{kind:'presentation-package',value:readPackagePresentation(change)}]:[])])];
  return mutationTransaction(()=>repository.transaction(async()=>{

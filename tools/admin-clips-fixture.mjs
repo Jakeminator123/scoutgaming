@@ -149,25 +149,28 @@ try {
     const previewModule=['/studio/preview/compositor.js','/studio/preview/geometry.js'].includes(url.pathname);
     const compositor=await compositionRuntimeResponse(previewModule?new Request(origin+'/composition-runtime/'+basename(url.pathname),request):request);if(compositor)return compositor;
     if(!['GET','HEAD'].includes(request.method)&&request.headers.get('origin')!==origin)return json({error:'fixture_origin_required'},403);
-    if(studio&&url.pathname.startsWith(`/studio/api/forge/${dealerId}/studio`)){
+    const studioPath=url.pathname.match(/^\/studio\/api\/forge\/([^/]+)\/studio(?:\/|$)/);
+    if(studio&&studioPath){
+      const targetDealerId=studioPath[1];
+      if(!project.dealers.some(row=>row.id===targetDealerId))return json({error:'studio_dealer_missing'},404);
       studio.documents.get('project').value=structuredClone(project);
-      const root=`/studio/api/forge/${dealerId}/studio`;
-      if(url.pathname===root&&request.method==='GET')return json(await studio.service.studio.state(dealerId));
+      const root=`/studio/api/forge/${targetDealerId}/studio`;
+      if(url.pathname===root&&request.method==='GET')return json(await studio.service.studio.state(targetDealerId));
       if([root,root+'/materials'].includes(url.pathname)&&request.method==='POST'){
         let body,imageBytes,contentType;
         if(request.headers.get('content-type')?.startsWith('multipart/form-data;')){
           const form=await request.formData(),file=form.get('file');body=JSON.parse(form.get('metadata'));
           imageBytes=Buffer.from(await file.arrayBuffer());contentType=file.type;
         }else body=await request.json();
-        try{return json(await studio.service.studio[url.pathname.endsWith('/materials')?'createMaterial':'create'](dealerId,body,{actor:account.username,stillAuthorized:async()=>Boolean(await authorize(request)),imageBytes,contentType}));}
+        try{return json(await studio.service.studio[url.pathname.endsWith('/materials')?'createMaterial':'create'](targetDealerId,body,{actor:account.username,stillAuthorized:async()=>Boolean(await authorize(request)),imageBytes,contentType}));}
         catch(error){return json({error:error.code,message:error.message},error.statusCode??400);}
       }
       const image=url.pathname.slice(root.length).match(/^\/([a-f0-9-]{36})\/image$/);
-      if(image&&['GET','HEAD'].includes(request.method))return studio.service.studio.image(dealerId,image[1],request);
-      const material=url.pathname.match(new RegExp('^/studio/api/forge/'+dealerId+'/studio/([a-f0-9-]+)/(background|table|chair)$'));
-      if(material&&['GET','HEAD'].includes(request.method))return studio.service.studio.material(dealerId,material[1],material[2],request);
+      if(image&&['GET','HEAD'].includes(request.method))return studio.service.studio.image(targetDealerId,image[1],request);
+      const material=url.pathname.match(new RegExp('^/studio/api/forge/'+targetDealerId+'/studio/([a-f0-9-]+)/(background|table|chair)$'));
+      if(material&&['GET','HEAD'].includes(request.method))return studio.service.studio.material(targetDealerId,material[1],material[2],request);
       const candidate=url.pathname.slice(root.length).match(/^\/materials\/([a-f0-9-]{36})$/);
-      if(candidate&&['GET','HEAD'].includes(request.method))return studio.service.studio.materialImage(dealerId,candidate[1],request);
+      if(candidate&&['GET','HEAD'].includes(request.method))return studio.service.studio.materialImage(targetDealerId,candidate[1],request);
       return json({error:'fixture_endpoint_not_available'},404);
     }
     if(url.pathname==='/__fixture/state')return json({isolated:true,revision:project.revision,saves,conflicts,dealerId,rooms:rooms.length,compositions:project.lanes.length,project});

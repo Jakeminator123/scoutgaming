@@ -80,9 +80,9 @@ test('rehearsal freezes background rules and serves their captured layers throug
   const response=await f.api.handle(f.request(session.entryUrl));assert.equal(response.status,200);
   const html=await response.text(),raw=html.match(/data-game-composition="([^"]+)"/)[1];
   const composition=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'));
-  assert.deepEqual(composition.backgroundPlayback,captured);
-  assert.equal(composition.assets.find(asset=>asset.id===id).src,`/api/studio-preview/${session.sessionId}/layers/${id}`);
-  assert.equal((await f.api.handle(f.request(`/api/studio-preview/${session.sessionId}/layers/${id}`))).status,200);
+  assert.deepEqual(composition.backgroundPlayback,{...captured,rules:[]});
+  assert.equal(composition.assets.find(asset=>asset.id===id),undefined);
+  assert.equal((await f.api.handle(f.request(`/api/studio-preview/${session.sessionId}/layers/${id}`))).status,410);
   f.state.actor='another-admin';
   assert.equal((await f.api.handle(f.request(`/api/studio-preview/${session.sessionId}/layers/${id}`))).status,404);
 });
@@ -110,7 +110,7 @@ test('preview captures saved project and media once without consulting legacy po
   const config=await f.api.handle(f.request(base+'/presentation/config?dealerId=linnea'));
   assert.equal(config.status,200);const body=await config.json();assert.equal(body.projectRevision,session.projectRevision);
   assert.equal(body.dealerIdle.linnea.src,base+'/videos/'+videoId);assert.equal(body.inventory.videos[0].previewUrl,base+'/videos/'+videoId);
-  assert.equal(body.inventory.videos[0].sha256,'a'.repeat(64));assert.deepEqual([f.state.reads,f.state.registryReads],[1,1]);
+  assert.equal(body.inventory.videos[0].sha256,'a'.repeat(64));assert.deepEqual([f.state.reads,f.state.registryReads],[2,1]);
   const player=await f.api.handle(f.request(base+'/player','POST',{id:'real-player'}));assert.equal(player.status,200);
   const value=await player.json();assert.equal(value.id,'studio-preview:'+session.sessionId);assert.equal(value.balance,10000);assert.equal(player.headers.get('set-cookie'),null);
 });
@@ -169,7 +169,7 @@ test('cached preview bytes still require current owner, authorization and an ope
 
 test('captured immutable bank UUID must retain its expected SHA and never borrows current uploads',async t=>{
   let captured;const f=fixture(t,{bankVideoResponse:async(id,req,snapshot)=>{captured=snapshot;f.state.bank.push(id);return new Response('bank',{headers:{ETag:`"sha256-${f.state.mediaHash??'c'.repeat(64)}"`}});}});f.snapshot.runtimeCatalog={revision:'catalog.1',value:{frozen:true}};
-  const id='30000000-0000-4000-8000-000000000001';f.inventory.videos.push({id,sha256:'c'.repeat(64),bytes:4,available:true,source:'emil',dealer:'astrid'});
+  const id='30000000-0000-4000-8000-000000000001';f.inventory.videos.push({id,sha256:'c'.repeat(64),bytes:4,available:true,source:'emil',dealer:'linnea'});
   const session=await start(f),path='/api/studio-preview/'+session.sessionId+'/videos/'+id;
   f.snapshot.runtimeCatalog.revision='catalog.2';
   assert.equal((await f.api.handle(f.request(path))).status,200);assert.deepEqual(f.state.bank,[id]);assert.equal(f.state.media.length,0);

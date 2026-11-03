@@ -95,8 +95,12 @@ det sidorna redan har läst eller sparat (`shareWorkspace` i
 ## Dealers
 
 Listan visar varje dealer med mätarna Giv, Tal och Vila, **Redo för spel**
-eller **Klipp saknas**, och vilka bolag som använder den. **Ny dealer** ber
-bara om ett namn; därefter leder **Lägg till klipp** vidare. Under listan
+eller **Klipp saknas**, och vilka bolag som använder den. **Skapa dealer**
+börjar med namnet och fortsätter i samma dialog med foto, tyst video eller
+beskrivning. Släpp en fil, välj den eller klistra in med Ctrl + V. Underlaget
+sparas som en egen version för den bekräftade dealern. **Öppna klipp** tar dig
+vidare till samma dealers klippkarta. Ett misslyckat försök behåller utkastet;
+en osäker sparning kontrolleras innan en ny dealer kan skapas. Under listan
 ligger **Papperskorg** (se [Ta bort och återställa](#ta-bort-och-återställa)).
 
 **Avveckla** flyttar en dealer till papperskorgen och visar vilka spelbord, bolag och miljöer
@@ -497,7 +501,9 @@ av om någon av dess bundna filer saknas. Pågående spel hindrar inte
 arkiveringen; originalfilen och historiken behålls i papperskorgen.
 Ett uttryckligt byte till en viss ersättare kontrollerar fortfarande dess
 speltyp och kalibrering. Återställning gör filen valbar igen utan att
-återställa miljöval eller aktivera ljud. **Radera permanent** är ett eget steg.
+återställa redigerbara miljöval eller slå på tal. En oförändrad, fryst spelvy
+kan visa sitt original igen när det åter finns tillgängligt. **Radera permanent**
+är ett eget steg.
 
 #### Bord och bakgrund med AI
 

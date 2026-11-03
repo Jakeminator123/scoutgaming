@@ -30,6 +30,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
   const source=readFileSync(new URL('../components/studio/registered-material-library.tsx',import.meta.url),'utf8');
   runInNewContext(require('esbuild').transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,URLSearchParams,AbortController,document:doc,location:{search},window:{addEventListener(){},removeEventListener(){}},require:name=>{
     if(name==='react')return hooks;
+    if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
     if(name.endsWith('/runtime/navigation'))return {__esModule:true,default:'a',useSearchParams:()=>new URLSearchParams(search),navigate:href=>{navigated.push(href);search=new URL(href,'https://fixture.invalid').search;}};
     if(name==='../../lib/admin-navigation')return {environmentHref};
     if(name.includes('studio-model.mjs'))return {validateProject};
@@ -231,14 +232,14 @@ test('material usage links use exact environment identities, keep the game and l
   }finally{h.close();}
 });
 
-test('material deletion explains closed tables and offers the existing editor before confirmation',async()=>{
+test('material deletion names affected rooms and permits direct confirmation with an optional editor link',async()=>{
   const h=await harness();try{
     const asset=h.project.layerAssets[0],lane={...defaultPresentationLane(h.project.dealers[0].id),id:'scene-a',label:'Miljö A'};
     h.project.lanes=[lane];let confirmed=0;
     const manager=nodes(h.render(),node=>node.type===h.LayerAssetManager)[0];
     const plan={impact:{archived:true,label:asset.label,compositions:[{id:lane.id,label:lane.label}],rooms:[{id:'room-a',name:'Bord A',operatorId:'company-a'}],operators:[{id:'company-a',name:'Bolag A'}]},busy:false,onConfirm:()=>confirmed++,onCancel(){}};
     const dialog=manager.props.renderPlan(plan);
-    assert.match(dialog.props.description,/spelbord stängs och flyttas till papperskorgen/);
+    assert.notEqual(dialog.props.confirmDisabled,true);
     assert.ok(dialog.props.consequences.some(value=>value.includes('Bord A · Bolag A')));
     assert.equal(nodes(dialog,node=>node.type==='a')[0].props.href,environmentHref(lane.id,{game:'roulette'})+'#lager');
     assert.equal(confirmed,0);assert.equal(h.changed(),0);

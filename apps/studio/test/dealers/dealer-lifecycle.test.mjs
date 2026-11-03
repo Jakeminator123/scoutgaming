@@ -406,76 +406,57 @@ test('losing authorization after pending commit does not call Blob or restore th
  assert.equal(deletes,0);assert.equal((await f.repository.getMedia(oldId)).deletion.state,'pending');
 });
 
-test('pending deletion blocks dealer archive until its provider operation has been completed',async()=>{
+test('pending clip cleanup never blocks dealer archive',async()=>{
  const f=await fixture(),row=await f.repository.getMedia(oldId),service=deletionFixture(f,{del:async()=>{throw Error('failed');}});
  await assert.rejects(service.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'}));
- const current=await f.repository.readDocument('project'),before=f.pool.snapshot();
- await assert.rejects(f.change(f.operation(true,current.revision)),{code:'studio_media_deletion_pending'});assert.deepEqual(f.pool.snapshot(),before);
+ const current=await f.repository.readDocument('project'),archived=await f.change(f.operation(true,current.revision));
+ assert.equal(archived.dealers.some(row=>row.id==='paow'),false);assert.equal((await f.repository.getMedia(oldId)).deletion.state,'pending');
 });
 
 const dealerDeleteInput=(project,dealerId='paow')=>({dealerId,expectedRevision:project.revision});
 const afterArchive=project=>Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;
-
-test('whole retained dealer purge resumes a partial Blob failure and leaves six durable tombstones with other dealers intact',async()=>{
- const f=await retainedFixture({bind:true}),archived=await f.change(),paths=[];
- const service=deletionFixture(f,{now:()=>afterArchive(archived),del:async path=>{
-  paths.push(path);
-  const rows=(await f.repository.listMedia()).filter(row=>row.classification.dealerId==='astrid');assert.ok(rows.every(row=>row.deletion));
-  assert.equal(rows.find(row=>row.pathname===path).deletion.state,'pending');
-  assert.equal((await f.repository.readDocument('project')).value.dealerTrash[0].deletion.state,'pending');
-  if(paths.length===2)throw Error('fixture provider failure');
- }});
- assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'astrid')),{allowed:true,count:6});
- await assert.rejects(service.removeDealer(dealerDeleteInput(archived,'astrid'),{stillAuthorized:async()=> 'Admin'}),{code:'studio_dealer_delete_pending'});
- const pending=(await f.repository.readDocument('project')).value;
- await assert.rejects(f.change(f.operation(false,pending.revision)),{code:'studio_dealer_delete_pending'});
- const removed=await service.removeDealer(dealerDeleteInput(pending,'astrid'),{stillAuthorized:async()=> 'Admin'});
- assert.equal(paths.length,7);assert.deepEqual([...new Set(paths)].sort(),f.records.map(row=>row.pathname).sort());
- assert.equal(removed.dealers.some(row=>row.id==='astrid'),false);assert.deepEqual(removed.dealerTrash,[]);assert.equal(removed.idlePolicy,undefined);
- assert.deepEqual(removed.dealerIdlePolicies,f.project.dealerIdlePolicies);
+test('whole retained dealer deletion removes product choices immediately and retries partial physical failures automatically',async()=>{
+ const f=await retainedFixture({bind:true}),archived=await f.change(),paths=[];let clock=afterArchive(archived),failOnce=true;
+ const service=deletionFixture(f,{now:()=>clock,del:async path=>{paths.push(path);assert.deepEqual((await f.repository.readDocument('project')).value.dealerTrash,[]);if(failOnce){failOnce=false;throw Error('fixture failure');}}});
+ assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'astrid')),{allowed:true,cleanupPending:true,count:6});
+ const removed=await service.removeDealer(dealerDeleteInput(archived,'astrid'),{stillAuthorized:async()=> 'Admin'});
+ assert.deepEqual(removed.dealerTrash,[]);assert.equal(paths.length,0);
+ for(let i=0;i<8;i++){clock+=16*60*1000;await service.drain({stillAuthorized:async()=> 'Admin'});}
+ assert.deepEqual([...new Set(paths)].sort(),f.records.map(row=>row.pathname).sort());
  for(const original of f.records){const {revision,updatedAt,deletion,...row}=await f.repository.getMedia(original.id);assert.equal(deletion.state,'deleted');assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}
- assert.equal((await f.repository.getMedia(id)).classification.archived,undefined);assert.equal((await f.repository.getMedia(id)).deletion,undefined);
+ assert.equal((await f.repository.getMedia(id)).deletion,undefined);
 });
-test('whole dealer purge removes its saved bindings and all own uploads, keeping durable media tombstones',async()=>{
- const f=await fixture({bind:true}),archived=await f.change();let calls=0;
- const service=deletionFixture(f,{now:()=>afterArchive(archived),del:async()=>{
-   calls++;const project=(await f.repository.readDocument('project')).value;assert.equal(project.dealerTrash[0].deletion.state,'pending');
-   const rows=await f.repository.listMedia();assert.ok(rows.every(row=>row.deletion));
- }});
- assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived)),{allowed:true,count:2});
+
+test('whole dealer deletion commits durable tombstones before any provider work',async()=>{
+ const f=await fixture({bind:true}),archived=await f.change();let calls=0,clock=afterArchive(archived);
+ const service=deletionFixture(f,{now:()=>clock,del:async()=>{calls++;assert.deepEqual((await f.repository.readDocument('project')).value.dealerTrash,[]);assert.ok((await f.repository.listMedia()).every(row=>row.deletion));}});
  const removed=await service.removeDealer(dealerDeleteInput(archived),{stillAuthorized:async()=> 'Admin'});
- assert.equal(calls,2);assert.deepEqual(removed.dealerTrash,[]);assert.ok((await f.repository.listMedia()).every(row=>row.deletion.state==='deleted'));
- const next=addDealer(removed,'paow','New empty PAOW');assert.equal(next.lines.filter(line=>line.dealerId==='paow').every(line=>line.variants.every(variant=>variant.videoGenerationId===null)),true);
+ assert.equal(calls,0);assert.deepEqual(removed.dealerTrash,[]);assert.ok((await f.repository.listMedia()).every(row=>row.deletion.state==='pending'));
+ await f.repository.saveDocument('project',{value:addDealer(removed,'paow','New empty PAOW'),expectedRevision:removed.revision,actor:'Admin'});
+ clock+=16*60*1000;await service.drain({stillAuthorized:async()=> 'Admin'});
+ assert.equal(calls,2);assert.ok((await f.repository.listMedia()).every(row=>row.deletion.state==='deleted'));
 });
-test('partial provider failure is visible as one pending dealer batch; resume skips completed objects and blocks restore',async()=>{
- const f=await fixture({bind:true}),archived=await f.change();let calls=0;
- const service=deletionFixture(f,{now:()=>afterArchive(archived),del:async()=>{if(++calls===2)throw Error('provider failed');}});
- await assert.rejects(service.removeDealer(dealerDeleteInput(archived),{stillAuthorized:async()=> 'Admin'}),{code:'studio_dealer_delete_pending'});
- const current=(await f.repository.readDocument('project')).value,rows=await f.repository.listMedia();
- assert.equal(current.dealerTrash[0].deletion.mediaIds.length,2);assert.equal(rows.filter(row=>row.deletion.state==='deleted').length,1);
- await assert.rejects(f.change(f.operation(false,current.revision)),{code:'studio_dealer_delete_pending'});
- const pending=rows.find(row=>row.deletion.state==='pending');assert.deepEqual(await service.check(deletionInput(pending)),{allowed:false,reason:'studio_dealer_delete_pending'});
- const done=await service.removeDealer(dealerDeleteInput(current),{stillAuthorized:async()=> 'Admin'});assert.equal(calls,3);assert.deepEqual(done.dealerTrash,[]);
+
+test('foreign byte owners defer cleanup without retaining a dealer choice',async()=>{
+ const f=await fixture({bind:true}),archived=await f.change();let calls=0,clock=afterArchive(archived);
+ const row=await f.repository.getMedia(oldId);f.pool.journalOwners=[{source:'speech-package',environment_id:'foreign',value:{mediaId:row.id}}];
+ const service=deletionFixture(f,{now:()=>clock,del:async()=>calls++});
+ const removed=await service.removeDealer(dealerDeleteInput(archived),{stillAuthorized:async()=> 'Admin'});assert.deepEqual(removed.dealerTrash,[]);
+ clock+=16*60*1000;await service.drain({stillAuthorized:async()=> 'Admin'});assert.equal(calls,1);assert.equal((await f.repository.getMedia(oldId)).deletion.state,'pending');
+ f.pool.journalOwners=[];await service.drain({stillAuthorized:async()=> 'Admin'});assert.equal(calls,2);
 });
-test('one external dependency prevents every file in a dealer batch from entering deletion',async()=>{
- const f=await fixture({bind:true}),archived=await f.change(),admin=await f.repository.readDocument('administration');
- await f.repository.saveDocument('administration',{expectedRevision:admin.revision,value:{genLandings:{file:oldId}},actor:'Admin'});
- let calls=0;const service=deletionFixture(f,{now:()=>afterArchive(archived),del:async()=>calls++}),before=f.pool.snapshot();
- assert.equal((await service.checkDealer(dealerDeleteInput(archived))).reason,'studio_media_in_use');
- await assert.rejects(service.removeDealer(dealerDeleteInput(archived),{stillAuthorized:async()=> 'Admin'}),{code:'studio_media_in_use'});
- assert.equal(calls,0);assert.deepEqual(f.pool.snapshot(),before);
-});
+
 test('last-file metadata failure rolls back the entire dealer batch before any external delete',async()=>{
  const f=await fixture({bind:true}),archived=await f.change();let calls=0;
  const service=deletionFixture(f,{now:()=>afterArchive(archived),del:async()=>calls++}),before=f.pool.snapshot();f.pool.failNext('classify-media',Error('fault'),1);
  await assert.rejects(service.removeDealer(dealerDeleteInput(archived),{stillAuthorized:async()=> 'Admin'}));assert.equal(calls,0);assert.deepEqual(f.pool.snapshot(),before);
 });
-test('dealer ID reuse drains uncommitted upload grants even for an empty dealer',async()=>{
- const f=await fixture();const project=addDealer(f.project,'empty','Empty');seedSavedVideoProject(f.pool,scope,project);
- const archived=await f.change({dealerId:'empty',expectedRevision:project.revision,archived:true}),entry=archived.dealerTrash.find(row=>row.dealer.id==='empty'),at=Date.parse(entry.archivedAt);
- const early=deletionFixture(f,{now:()=>at+899999});assert.deepEqual(await early.checkDealer(dealerDeleteInput(archived,'empty')),{allowed:false,reason:'studio_media_upload_grant_active',retryAfterMs:1,count:0});
- await assert.rejects(early.removeDealer(dealerDeleteInput(archived,'empty'),{stillAuthorized:async()=> 'Admin'}),{code:'studio_media_upload_grant_active'});
- const ready=deletionFixture(f,{now:()=>at+900000}),done=await ready.removeDealer(dealerDeleteInput(archived,'empty'),{stillAuthorized:async()=> 'Admin'});assert.deepEqual(done.dealerTrash,[]);assert.equal(addDealer(done,'empty','New').dealers.at(-1).id,'empty');
+test('empty dealer deletion needs no upload-grant wait or provider',async()=>{
+ const f=await fixture(),project=addDealer(f.project,'empty','Empty');seedSavedVideoProject(f.pool,scope,project);
+ const archived=await f.change({dealerId:'empty',expectedRevision:project.revision,archived:true});
+ const service=deletionFixture(f,{now:()=>Date.parse(archived.dealerTrash[0].archivedAt),del:async()=>assert.fail('empty dealer has no objects')});
+ assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'empty')),{allowed:true,cleanupPending:false,count:0});
+ const done=await service.removeDealer(dealerDeleteInput(archived,'empty'),{stillAuthorized:async()=> 'Admin'});assert.deepEqual(done.dealerTrash,[]);
 });
 
 test('empty trashed Jakob can be purged when his username only attests another dealer, preserving active Jakob and publication history',async()=>{
@@ -491,7 +472,7 @@ test('empty trashed Jakob can be purged when his username only attests another d
  const packages=structuredClone(f.pool.packages),records=await f.repository.listMedia();
  const at=Date.parse(archived.dealerTrash.find(entry=>entry.dealer.id==='jakob').archivedAt);
  let deletes=0;const service=deletionFixture(f,{now:()=>at+900000,del:async()=>deletes++});
- assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'jakob')),{allowed:true,count:0});
+ assert.deepEqual(await service.checkDealer(dealerDeleteInput(archived,'jakob')),{allowed:true,cleanupPending:false,count:0});
  const removed=await service.removeDealer(dealerDeleteInput(archived,'jakob'),{stillAuthorized:async()=> 'Admin'});
  assert.equal(removed.dealerTrash.some(entry=>entry.dealer.id==='jakob'),false);
  assert.deepEqual(removed.dealers,archived.dealers);
@@ -515,30 +496,20 @@ async function archivedDealerDependency({pending=false}={}){
  const service=deletionFixture({repository,context:{mutationTransaction:work=>work()}},{now:()=>Date.parse('2026-10-16T01:00:00.000Z')});
  return {pool,repository,archived,service};
 }
-test('another archived composition blocks empty dealer deletion before any pending marker',async()=>{
- const f=await archivedDealerDependency(),before=f.pool.snapshot(),input=dealerDeleteInput(f.archived,'mei');
- assert.deepEqual(await f.repository.listMedia(),[]);
- assert.deepEqual(await f.service.checkDealer(input),{allowed:false,reason:'studio_dealer_in_use',count:0});
- await assert.rejects(f.service.removeDealer(input,{stillAuthorized:async()=> 'Admin'}),{code:'studio_dealer_in_use'});
- assert.deepEqual(f.pool.snapshot(),before);
+test('archived compositions and old pending batches do not block empty dealer deletion',async()=>{
+ for(const pending of [false,true]){
+  const f=await archivedDealerDependency({pending}),input=dealerDeleteInput(f.archived,'mei');
+  assert.deepEqual(await f.service.checkDealer(input),{allowed:true,cleanupPending:false,count:0});
+  const done=await f.service.removeDealer(input,{stillAuthorized:async()=> 'Admin'});
+  assert.ok(!done.dealerTrash.some(row=>row.dealer.id==='mei'));assert.ok(done.dealerTrash.every(row=>!row.compositions.some(lane=>lane.dealers.includes('mei'))));
+  assert.deepEqual(done.dealers,f.archived.dealers);assert.deepEqual(await f.repository.listMedia(),[]);
+ }
 });
-test('an existing pending empty dealer can finish after the dependent archive is explicitly deleted',async()=>{
- const f=await archivedDealerDependency({pending:true}),pending=f.archived.dealerTrash.find(row=>row.dealer.id==='mei').deletion;
- assert.equal((await f.service.checkDealer(dealerDeleteInput(f.archived,'mei'))).reason,'studio_dealer_in_use');
- assert.deepEqual(await f.service.checkDealer(dealerDeleteInput(f.archived,'vera')),{allowed:true,count:0});
- const withoutVera=await f.service.removeDealer(dealerDeleteInput(f.archived,'vera'),{stillAuthorized:async()=> 'Admin'});
- assert.deepEqual(withoutVera.dealerTrash.find(row=>row.dealer.id==='mei').deletion,pending);
- assert.deepEqual(await f.service.checkDealer(dealerDeleteInput(withoutVera,'mei')),{allowed:true,count:0});
- const done=await f.service.removeDealer(dealerDeleteInput(withoutVera,'mei'),{stillAuthorized:async()=> 'Admin'});
- assert.deepEqual(done.dealerTrash,[]);
- assert.deepEqual(done.dealers,f.archived.dealers);
- assert.deepEqual((await f.repository.readDocument('administration')).value,{rooms:[]});
- assert.deepEqual(await f.repository.listMedia(),[]);
-});
+
 test('dealer purge routes return preflight and fenced project/inventory without an archive-restore detour',async()=>{
  const f=await fixture({bind:true}),archived=await f.change(),mediaDeletion=deletionFixture(f,{now:()=>afterArchive(archived)}),api=createStudioDealerApi({...f.context,mediaDeletion});
  const check=await api.handle(req('/api/dealers/delete-check',dealerDeleteInput(archived)));assert.equal(check.status,200);assert.equal((await check.json()).allowed,true);
- const result=await api.handle(req('/api/dealers/delete',dealerDeleteInput(archived)));assert.equal(result.status,200);const body=await result.json();assert.deepEqual(body.project.dealerTrash,[]);assert.equal(body.inventory.videos.filter(row=>row.deletion.state==='deleted').length,2);
+ const result=await api.handle(req('/api/dealers/delete',dealerDeleteInput(archived)));assert.equal(result.status,200);const body=await result.json();assert.deepEqual(body.project.dealerTrash,[]);assert.equal(body.inventory.videos.filter(row=>row.deletion.state==='pending').length,2);
 });
 
 test('archive plan API is read-only and confirmation requires the same current token',async()=>{
@@ -591,7 +562,7 @@ test('foreign active dealer clip bindings remain a safe archive blocker',()=>{
  assert.throws(()=>lifecycleProject(project,{dealerId:'paow',archived:true,records:[media()]}),{code:'studio_media_in_use'});
 });
 
-test('dealer, media, room and current publication changes commit together and roll back together',async()=>{
+test('dealer and media changes commit atomically while published rooms remain unchanged',async()=>{
  for(const failure of [null,'classify-media','save-document']){
   const pool=combinedPool(scope),repository=createStudioRepository({pool,scope}),lane={...defaultPresentationLane('paow'),id:'paow-scene'};
   const cloud=cloudPresentationFixture({lanes:[lane]}),project=await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
@@ -603,21 +574,21 @@ test('dealer, media, room and current publication changes commit together and ro
   const execute=()=>changeDealerLifecycle({repository,mutationTransaction:work=>work(),stillAuthorized:async()=> 'Admin',body:{dealerId:'paow',expectedRevision:project.revision,archived:true,impactToken:impact.token}});
   if(failure){pool.fail(failure);await assert.rejects(execute());assert.deepEqual(pool.snapshot(),before);continue;}
   const archived=await execute();assert.equal(archived.dealers.length,0);assert.equal(archived.dealerTrash[0].compositions.length,1);
-  assert.equal((await repository.getMedia(cloud.mediaRows[0].id)).classification.archived,true);assert.deepEqual((await repository.readDocument('administration')).value.rooms,[]);
-  const pack=await stored(store=>store.getCurrentPackage('north'));assert.deepEqual(pack.lanes,[]);assert.deepEqual(pool.snapshot().packages[0],before.packages[0]);
+  assert.equal((await repository.getMedia(cloud.mediaRows[0].id)).classification.archived,true);assert.deepEqual((await repository.readDocument('administration')).value.rooms,[{schemaVersion:2,id:'paow-room',name:'PAOW room',operatorId:'north',presentationLaneId:'paow-scene',gameLaneId:'paow-adapter',state:'live'}]);
+  const pack=await stored(store=>store.getCurrentPackage('north'));assert.deepEqual(pack.lanes,['paow-scene']);assert.deepEqual(pool.snapshot().packages[0],before.packages[0]);
   await changeDealerLifecycle({repository,mutationTransaction:work=>work(),stillAuthorized:async()=> 'Admin',body:{dealerId:'paow',expectedRevision:archived.revision,archived:false}});
-  assert.deepEqual((await repository.readDocument('administration')).value.rooms,[]);assert.equal((await stored(store=>store.getCurrentPackage('north'))).revision,pack.revision);
+  assert.deepEqual((await repository.readDocument('administration')).value.rooms,[{schemaVersion:2,id:'paow-room',name:'PAOW room',operatorId:'north',presentationLaneId:'paow-scene',gameLaneId:'paow-adapter',state:'live'}]);assert.equal((await stored(store=>store.getCurrentPackage('north'))).revision,pack.revision);
  }
 });
 
-test('permanent deletion of cascade trash needs v7 before tombstones or provider work',async()=>{
- for(const version of [5,6,7]){
+test('permanent deletion requires v41 before tombstones or provider work',async()=>{
+ for(const version of [7,40,41]){
   const f=await fixture();await f.change();const row=await f.repository.getMedia(id),before=f.pool.snapshot();let calls=0,requested;
   const wrapped=wrapNativePresentationRepository(f.repository,{env:{CROUPIER_BACKEND_ORIGIN:'https://render.example.invalid'},fetchImpl:async(_url,options)=>{requested=options.headers['X-Presentation-Capability-Version'];return Response.json(presentationCapabilitiesForVersion(version));}});
   const service=createStudioMediaDeletion({repository:wrapped,mutationTransaction:(work,options)=>wrapped.withMutationContext(work,options.presentationMutation),readIndex:()=>new Map(),env:{BLOB_READ_WRITE_TOKEN:'fake-fixture-token'},options:{blobClient:{del:async()=>calls++}}});
-  if(version<7){await assert.rejects(service.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'}),{code:'studio_presentation_runtime_update_required'});assert.deepEqual(f.pool.snapshot(),before);assert.equal(calls,0);}
+  if(version<41){await assert.rejects(service.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'}),{code:'studio_presentation_runtime_update_required'});assert.deepEqual(f.pool.snapshot(),before);assert.equal(calls,0);}
   else{await service.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'});assert.equal((await f.repository.getMedia(id)).deletion.state,'deleted');assert.equal(calls,1);}
-  assert.equal(requested,'7');
+  assert.equal(requested,'41');
  }
 });
 
@@ -635,7 +606,7 @@ function dealerArchiveAnchors(input,laneId='retained-astrid'){
  for(const layout of ['mobile','desktop'])geometry[layout].anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}},bets:{target:'dealer',rect:{x:0,y:0,width:1,height:1}}};
  lane.layers.table={enabled:true,default:table.id,allowed:[table.id]};lane.composition={...defaultCompositionSettings(),blackjackTables:[geometry]};return presentation;
 }
-async function frozenDealerArchiveFixture({version=21,anchors=true,anchorLane='retained-astrid'}={}){
+async function frozenDealerArchiveFixture({version=41,anchors=true,anchorLane='retained-astrid'}={}){
  const pool=combinedPool(scope),repository=createStudioRepository({pool,scope});
  const removed={...defaultPresentationLane('paow'),id:'removed-paow'},retained={...defaultPresentationLane('astrid'),id:'retained-astrid'};
  const cloud=cloudPresentationFixture({lanes:[removed,retained]}),project=await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
@@ -661,58 +632,37 @@ async function frozenDealerArchiveFixture({version=21,anchors=true,anchorLane='r
  return {pool,repository,native,stored,cloud,project,body,gates,change};
 }
 
-test('dealer archive rejects v19/v20 before writes when only a retained frozen scene has anchors',async()=>{
- for(const version of [19,20]){
-  const f=await frozenDealerArchiveFixture({version}),before=f.pool.snapshot(),offset=f.pool.trace.length;
-  assert.ok(!JSON.stringify(f.project.value).includes('anchors'));
-  await assert.rejects(f.change(),{code:'studio_presentation_runtime_update_required'});
-  assert.deepEqual(f.gates.fetches,[21]);assert.deepEqual(f.pool.snapshot(),before);
-  assert.ok(!f.pool.trace.slice(offset).some(row=>['save-document','publish-package','classify-media','history','audit','audit-write'].includes(row.marker)));
- }
+test('dealer archive requires v41 before any mutation even with frozen anchors',async()=>{
+ for(const version of [19,40]){const f=await frozenDealerArchiveFixture({version}),before=f.pool.snapshot();await assert.rejects(f.change(),{code:'studio_presentation_runtime_update_required'});assert.deepEqual(f.gates.fetches,[41]);assert.deepEqual(f.pool.snapshot(),before);}
 });
 
-test('v21 dealer archive preserves retained frozen anchors and rolls back publication, audit and media failures',async()=>{
+test('v41 dealer archive keeps frozen anchors and rolls back audit or media failures',async()=>{
  const f=await frozenDealerArchiveFixture(),before=f.pool.snapshot(),original=await f.stored(store=>store.getCurrentPackage('north'));
- for(const failure of ['publish-package','audit-write','classify-media']){
-  f.pool.fail(failure);await assert.rejects(f.change());assert.deepEqual(f.pool.snapshot(),before);
- }
- const archived=await f.change(),pack=await f.stored(store=>store.getCurrentPackage('north'));
- assert.equal(archived.dealers.some(row=>row.id==='paow'),false);assert.deepEqual(pack.lanes,['retained-astrid']);assert.deepEqual(pack.tables,['room-1']);
- assert.deepEqual(readPackagePresentation(pack).lanes,[readPackagePresentation(original).lanes[1]]);
- assert.deepEqual((await f.repository.readDocument('administration')).value.rooms.map(row=>row.id),['room-1']);
- assert.deepEqual(f.pool.snapshot().packages[0],before.packages[0]);assert.deepEqual(f.gates.fetches,[21,21,21,21]);
+ for(const failure of ['audit','classify-media']){f.pool.fail(failure);await assert.rejects(f.change());assert.deepEqual(f.pool.snapshot(),before);}
+ const archived=await f.change();assert.ok(!archived.dealers.some(row=>row.id==='paow'));assert.deepEqual(await f.stored(store=>store.getCurrentPackage('north')),original);assert.deepEqual(f.pool.snapshot().packages,before.packages);assert.deepEqual(f.gates.fetches,[41,41,41]);
 });
 
-test('dealer archive cannot acquire anchors from a changed frozen plan after preflight and writes nothing',async()=>{
+test('a concurrent frozen presentation change invalidates the archive plan without writes',async()=>{
  const f=await frozenDealerArchiveFixture({anchors:false});let afterConcurrent,offset;
  f.gates.beforeMutation=async()=>{
   await f.stored(async store=>{const pack=await store.getCurrentPackage('north');await store.publishPackage({...pack,actor:'fixture',expectedRevision:pack.revision,branding:withPackagePresentation(pack.branding,dealerArchiveAnchors(readPackagePresentation(pack)))});});
   afterConcurrent=f.pool.snapshot();offset=f.pool.trace.length;
  };
- await assert.rejects(f.change(),{code:'studio_presentation_runtime_update_required'});
- assert.deepEqual(f.pool.snapshot(),afterConcurrent);assert.equal(f.gates.fetches.length,1);assert.ok(f.gates.fetches[0]<21);
+ await assert.rejects(f.change(),{code:'studio_conflict'});
+ assert.deepEqual(f.pool.snapshot(),afterConcurrent);assert.deepEqual(f.gates.fetches,[41]);
  assert.ok(!f.pool.trace.slice(offset).some(row=>['save-document','publish-package','classify-media','history','audit','audit-write'].includes(row.marker)));
 });
 
-test('v21 coverage never authorizes a stale dealer archive confirmation after a concurrent publication',async()=>{
+test('v41 coverage never authorizes a stale dealer archive confirmation after a concurrent publication',async()=>{
  const f=await frozenDealerArchiveFixture();let afterConcurrent,offset;
  f.gates.beforeMutation=async()=>{
   await f.stored(async store=>{const pack=await store.getCurrentPackage('north');await store.publishPackage({...pack,actor:'fixture',expectedRevision:pack.revision});});
   afterConcurrent=f.pool.snapshot();offset=f.pool.trace.length;
  };
- await assert.rejects(f.change(),{code:'studio_conflict'});assert.deepEqual(f.gates.fetches,[21]);assert.deepEqual(f.pool.snapshot(),afterConcurrent);
+ await assert.rejects(f.change(),{code:'studio_conflict'});assert.deepEqual(f.gates.fetches,[41]);assert.deepEqual(f.pool.snapshot(),afterConcurrent);
  assert.ok(!f.pool.trace.slice(offset).some(row=>['save-document','publish-package','classify-media','history','audit','audit-write'].includes(row.marker)));
 });
 
-test('dealer archive does not require v21 for unrelated or removed frozen anchors',async()=>{
- for(const anchorLane of ['unrelated','removed-paow']){
-  const f=await frozenDealerArchiveFixture({version:19,anchors:anchorLane==='removed-paow',anchorLane});
-  let unrelated;
-  if(anchorLane==='unrelated')unrelated=await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'other',expectedRevision:null,lanes:['retained-astrid'],games:['blackjack'],tables:[],branding:withPackagePresentation({},withoutPresentationLanes(dealerArchiveAnchors(f.cloud.presentation),['removed-paow']))}));
-  // The confirmation is current even when an unrelated tenant published later.
-  const {impact}=await checkDealerArchive({repository:f.repository,body:{dealerId:'paow',expectedRevision:f.project.revision}});f.body.impactToken=impact.token;
-  await f.change();assert.ok(f.gates.fetches.every(version=>version<21));
-  assert.equal(readPackagePresentation(await f.stored(store=>store.getCurrentPackage('north'))).lanes[0].composition?.blackjackTables,undefined);
-  if(unrelated)assert.deepEqual(await f.stored(store=>store.getCurrentPackage('other')),unrelated);
- }
+test('archive preserves unrelated companies and removed dealers frozen geometry',async()=>{
+ const f=await frozenDealerArchiveFixture({anchorLane:'removed-paow'}),before=f.pool.snapshot();await f.change();assert.deepEqual(f.pool.snapshot().packages,before.packages);assert.deepEqual(f.gates.fetches,[41]);
 });

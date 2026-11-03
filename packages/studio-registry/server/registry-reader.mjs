@@ -28,7 +28,7 @@ export function createNeonVideoRegistry({ repository, scope, env = process.env, 
       const checked = validateStudioMedia(record);
       if (seen.has(checked.id)) throw new StudioStorageError('studio_media_registry_unavailable');
       seen.add(checked.id);
-      if (checked.deletion?.state!=='deleted' && !dealerIds.has(checked.classification.dealerId) && !(checked.classification.archived && trashIds.has(checked.classification.dealerId))) throw new StudioStorageError('studio_dealer_not_registered', 503);
+      if (!checked.deletion && !dealerIds.has(checked.classification.dealerId) && !(checked.classification.archived && trashIds.has(checked.classification.dealerId))) throw new StudioStorageError('studio_dealer_not_registered', 503);
       const storage = validatePrivateMedia({provider:'vercel-blob', pathname:checked.pathname,
         sha256:checked.sha256, size:checked.size, contentType:checked.contentType});
       return {id:checked.id, sha256:checked.sha256, size:checked.size, extension:MEDIA_FILE_TYPES[checked.contentType],
