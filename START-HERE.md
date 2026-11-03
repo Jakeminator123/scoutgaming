@@ -66,7 +66,7 @@ Uppdatera och öppna den lokala, interaktiva **Atlas** med `python tools/atlas.p
 | Preview | Vercel | projekt `scoutgaming-preview` `prj_7dgyvW5zakx1qJ8YaH5pueVTVi14` (bytte namn 2026-10-29), preview.scoutgaming.tech (`CROUPIER_PUBLIC_ORIGIN`); den gamla adressen `croupier-k06-k07-staging.vercel.app` finns kvar som alias, och Vercels inloggningsskydd gäller alla adresser utom den egna domänen; deployar branchen `preview` automatiskt. Projektets "Ignored Build Step" släpper bara igenom `preview` (samma `vercel.json` som produktionen; filtret per projekt får inte tas bort) |
 | Preview | Render | spelmotor `scoutgaming-preview-engine` `srv-dbf61l0m7kps73ft7mk0` (bytte namn 2026-10-29; adressen är fortfarande `https://croupier-k06-k07-staging.onrender.com`), byggs automatiskt från branchen `preview`; `CROUPIER_SHARED_TABLE_ENABLED=1` sedan 2026-10-27 |
 | Preview | Neon | projekt `scoutgaming-preview` `red-violet-36066351` (verifierat 2026-10-30), branch `br-plain-voice-b9yu49xi`, databas `croupier_staging` |
-| Preview | Blob | `croupier-k06-k07-staging` `store_7E06N1P4w9Mu1dZD` (riktigt, godkänt material får ligga här; aldrig produktionstoken eller riktiga spelardata) |
+| Preview | Blob | `scoutgaming-preview-blob` `store_7E06N1P4w9Mu1dZD` (tidigare `croupier-k06-k07-staging`; riktigt, godkänt material får ligga här; aldrig produktionstoken eller riktiga spelardata) |
 | Raderat | Render | `croupier-v2` och `croupier-vercel-preview-qa` raderades 2026-10-27 (Jakobs beslut). Äldre dokument som nämner dem beskriver historik. |
 
 Andra tjänster i samma Render-workspace och Neon-orgen `org-lucky-cake-48388035` hör till andra projekt; rör dem inte. Kevin har läsrollen `kevin_migration_readonly` i produktionens Neon och sin GitHub-åtkomst (Jakobs beslut 2026-10-27). Hans brancher (`kevin*`, `codex/kevin-*`) rörs aldrig; bra beteenden skrivs om i mains moduler.
@@ -86,7 +86,7 @@ En godkänd leverans når produktion i denna ordning. Grön CI visar kodkontroll
 
 ## Preview
 
-Två miljöer räcker (Jakobs beslut 2026-10-29): `main` är produktion och branchen `preview` är preview. Preview är den tidigare stagingen, som behålls efter O03 (Jakobs beslut D5, 2026-10-28); Vercel-projektet heter `scoutgaming-preview` och Render-tjänsten `scoutgaming-preview-engine` (adressen `croupier-k06-k07-staging.onrender.com` är oförändrad), Neon-projektet heter `scoutgaming-preview` och Blob-lagret heter fortfarande `croupier-k06-k07-staging`. Källan är branchen `preview` på GitHub, inte längre en låst SHA via API: Vercel-projektet `scoutgaming-preview` deployar varje push till `preview` till preview.scoutgaming.tech, och Render-tjänsten byggs från samma branch. Till `preview` får bara `main` och `jakob/*` pushas (pre-push-hooken tillåter fast-forward, nekar radering, force-push och push från en lokal `kevin*`-checkout), aldrig Kevins arbete; `preview` är ingen featurebranch och mergas aldrig till `main`, inte heller indirekt: `origin/preview` mergas aldrig in i `main` eller en `jakob/*`-branch, och `merge-pr.mjs` nekar en PR mot `main` vars head bär previews historik. `preview` innehåller alltid `main`: så länge `preview` inte divergerat fast-forwardas den från `main` (`node tools/push-github-work.mjs --environment preview` på `main`), annars synkas den med en PR från `main` med bas `preview` som mergas med `node tools/merge-pr.mjs <nr> --head <full-sha> --base preview`. Preview är inget obligatoriskt steg före produktion: orkestratorn avgör när en visuell koll behövs. Jakob startar och stoppar Render-tjänsten; en agent startar den bara under ett prov och säger till när provet är klart. Testkonton är syntetiska, utöver Jakobs egna inloggningar (Admin och spelare) som speglats dit från produktionen (Jakobs beslut 2026-10-28). Previews Admin-inloggning ligger i gitignorerad `.env.local` under nycklarna `STAGING_ADMIN_LOGIN_UN` och `STAGING_ADMIN_LOGIN_PW`. Lösenord skrivs aldrig i Git eller chatt. Produktion och Johns Bet-demon rörs aldrig vid prov. Nödvändiga acceptanskvitton hör till sitt sakområde under `docs/`, med versions-, deploy- och databasidentiteter; behåll dem bara medan ett aktivt beslut använder bevisen.
+Två miljöer räcker (Jakobs beslut 2026-10-29): `main` är produktion och branchen `preview` är preview. Preview är den tidigare stagingen, som behålls efter O03 (Jakobs beslut D5, 2026-10-28); Vercel-projektet heter `scoutgaming-preview` och Render-tjänsten `scoutgaming-preview-engine` (adressen `croupier-k06-k07-staging.onrender.com` är oförändrad), Neon-projektet heter `scoutgaming-preview` och Blob-lagret heter `scoutgaming-preview-blob`. Källan är branchen `preview` på GitHub, inte längre en låst SHA via API: Vercel-projektet `scoutgaming-preview` deployar varje push till `preview` till preview.scoutgaming.tech, och Render-tjänsten byggs från samma branch. Till `preview` får bara `main` och `jakob/*` pushas (pre-push-hooken tillåter fast-forward, nekar radering, force-push och push från en lokal `kevin*`-checkout), aldrig Kevins arbete; `preview` är ingen featurebranch och mergas aldrig till `main`, inte heller indirekt: `origin/preview` mergas aldrig in i `main` eller en `jakob/*`-branch, och `merge-pr.mjs` nekar en PR mot `main` vars head bär previews historik. `preview` innehåller alltid `main`: så länge `preview` inte divergerat fast-forwardas den från `main` (`node tools/push-github-work.mjs --environment preview` på `main`), annars synkas den med en PR från `main` med bas `preview` som mergas med `node tools/merge-pr.mjs <nr> --head <full-sha> --base preview`. Preview är inget obligatoriskt steg före produktion: orkestratorn avgör när en visuell koll behövs. Jakob startar och stoppar Render-tjänsten; en agent startar den bara under ett prov och säger till när provet är klart. Testkonton är syntetiska, utöver Jakobs egna inloggningar (Admin och spelare) som speglats dit från produktionen (Jakobs beslut 2026-10-28). Previews Admin-inloggning ligger i gitignorerad `.env.local` under nycklarna `STAGING_ADMIN_LOGIN_UN` och `STAGING_ADMIN_LOGIN_PW`. Lösenord skrivs aldrig i Git eller chatt. Produktion och Johns Bet-demon rörs aldrig vid prov. Nödvändiga acceptanskvitton hör till sitt sakområde under `docs/`, med versions-, deploy- och databasidentiteter; behåll dem bara medan ett aktivt beslut använder bevisen.
 
 ## Köra och testa
 
@@ -112,43 +112,44 @@ Två miljöer räcker (Jakobs beslut 2026-10-29): `main` är produktion och bran
 
 ## Byta IDE eller återuppta arbete
 
-Samma Git-worktree kan öppnas i Claude, Codex, Cursor eller valfri IDE. Git visar koden; en kort privat överlämning visar uppdraget. Ingen gammal chatthistorik, global installation eller personlig konfiguration behövs. Nya worktrees ligger under `.worktrees/<uppdrag>`; överlämningen ligger utanför själva worktreen i huvudcheckoutens ignorerade `.worktrees/.handoffs/<uppdrag>.json`.
+Reglerna är desamma i Claude, Codex, Cursor, Windsurf, Gemini, Copilot och andra IDE:er. Git bär koden och en kort privat överlämning bär uppdraget; ingen chatthistorik, global installation eller personlig konfiguration behövs.
 
-Ignoreringsfilerna har olika uppgifter: `.gitignore` håller ospårade lokala filer utanför vanliga Git-tillägg men tar inte bort redan spårade filer. `.ignore` minskar sökbrus; inventera spårad kod med `git ls-files` eller `git ls-tree` och följ konsumenter med `git grep`. [Cursors `.cursorignore`](https://cursor.com/docs/reference/ignore-file) begränsar dess AI-åtkomst, men är ingen OS-behörighet för terminal eller MCP. [Dockers `.dockerignore`](https://docs.docker.com/build/concepts/context/#dockerignore-files) styr separat vad byggkontexten får innehålla; rotens spelbygge utesluter även `.cache`, `.worktrees` och `.codex`. Att radera en ignorerad lokal fil ändrar inte GitHub; genererade cacher kan återskapas av verktygen.
+### Lokala mappar
 
-| Plats och skapare | Livslängd och ansvar |
+Agenter använder bara dessa platser för eget material. Allt annat ignorerat i huvudcheckouten är beroenden, byggutdata och hemligheter enligt `.gitignore`.
+
+| Plats | Innehåll | Tas bort |
+| --- | --- | --- |
+| `.worktrees/<uppdrag>` | Agentens arbetskopia på `jakob/<verktyg>-*`, för alla verktyg. Den ligger i checkouten eftersom varje IDE:s sandlåda får skriva där. Uppdragets loggar och provutdata läggs i arbetskopians egen `.cache/`. | Av agenten när PR:en är mergad eller branchen pushad och uppdraget stängt, enligt stegen nedan. Arbetskopians `.cache/` försvinner med den. |
+| `.worktrees/.handoffs/<uppdrag>.json` | Privat överlämning: mål, scope, ägare, senaste verifiering och nästa steg. | Raderas när uppdraget är mergat eller stängt; PR och Git bär historiken. |
+| `.cache/` i huvudcheckouten | Bara regenererbar verktygsutdata, till exempel Atlas (`.cache/system-map`). Agenter lägger inget eget material här. | Verktygsutdata får raderas när som helst. Annat material här tillhör en annan session och flyttas till återställningsmappen i stället för att raderas. |
+| `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/` | Material som Jakob uttryckligen vill behålla och som inte kan återskapas, till exempel nedladdade original, driftkvitton och backuper. En `README.md` anger ägare, syfte och gallringsvillkor. | Enligt README:ns gallringsvillkor. |
+
+Verktygens egna worktreemappar, som `.claude/worktrees`, `~/.codex/worktrees` och `~/.cursor/worktrees`, används inte för uppdrag som ska levereras eller lämnas över. Skapar ett verktyg en sådan internt städar samma verktyg den.
+
+Ta bort en egen arbetskopia så här:
+
+1. Kör `git fetch --prune origin` och `git pull --ff-only` i huvudcheckouten. Kontrollera sedan att arbetskopians `git status` är ren och att dess HEAD finns i `origin/main`, eller på fjärrbranchen enligt `git ls-remote origin refs/heads/<branch>`; en lokal trackingref bevisar inte att commiten finns på GitHub.
+2. Stäng egna servrar och processer som använder arbetskopian. Flytta loggar eller kvitton som ett aktivt beslut fortfarande behöver till återställningsmappen; `git worktree remove` raderar ignorerade filer utan varning.
+3. Lossa egna junctions till delade `node_modules` utan att följa dem, till exempel med `[IO.Directory]::Delete('<länk>', $false)` i PowerShell, som tar bort länken men inte målet.
+4. Kör `git worktree remove .worktrees/<uppdrag>` och `git branch -d <branch>`, och radera uppdragets överlämning.
+
+Ta aldrig bort någon annans pågående arbetskopia.
+
+### Ignoreringsfiler
+
+| Fil | Uppgift |
 | --- | --- |
-| `.cache`: verktyg, tester och uppdragets agent | Regenererbart arbetsmaterial, exempelvis karta, provutdata och temporära loggar. Registrerade förbrukade temporära artefakter självsaneras vid uppdragsavslut enligt rutinen nedan. Äldre skyddade återställningsunderlag bevaras tills separat granskad flytt eller avveckling. |
-| `.worktrees/<uppdrag>`: uppdragets agent/verktyg | Arbetskopian behålls tills ägare, HEAD, merge och osparade ändringar kontrollerats enligt [AGENTS](AGENTS.md#lokala-resurser-och-privat-material). Följ inte junctions till delade beroenden vid städning. |
-| `.worktrees/.handoffs`: `portable-workflows record` | Privat uppdragsstatus med ägare, scope och nästa steg. Uppdatera samma överlämning; behåll den medan uppdraget behöver återupptas eller lämnas över. Ospårat innehåll återställs inte av Git. |
+| `.gitignore` | Repots enda Git-ignorering: hemligheter, lokalt IDE- och agenttillstånd, beroenden och byggutdata. Den tar inte bort redan spårade filer. |
+| `.ignore` | Bara sökbrus för ripgrep: spårad binär media, vendorkod och stora genererade JSON-filer. Påverkar inte Git, bygge eller deploy. Inventera med `git ls-files` och följ konsumenter med `git grep`. |
+| [`.cursorignore`](https://cursor.com/docs/reference/ignore-file) | Cursors AI-åtkomst till hemligheter och privat lokalt tillstånd. Ingen OS-behörighet för terminal eller MCP. |
+| [`.dockerignore`](https://docs.docker.com/build/concepts/context/#dockerignore-files) | Byggkontexten för rotens spelbygge. |
+| `.gitattributes` | Ingen ignorering: LF för shell, hookar och `media/layout.json`; övriga bytes under `media/` normaliseras inte. |
+| `.gitguardian.yaml` | ggshields konfiguration; inga undantagna sökvägar. Dashboardens egna undantag styrs där. |
 
-Ange resurser i befintligt uppdragsunderlag. [Retentionpolicyn](tools/retention-policy.json) styr både uttryckligen valda `history`/`observations` i [arkivverktyget](tools/retention-archive.mjs) och agentens registrerade temporära cache via `portable-workflows`. Den ger ingen generell åldersradering av `.cache`, handoffs eller worktrees. Inget mappnamn eller en viss ålder visar i sig att innehållet är förbrukat.
+Byggskript skriver bara till Git-ignorerade platser (`.gitignore` räknar upp dem). De som ligger inne i källmappar är `apps/web/public/` (allt utom `images/` och `videos/`, som är källa), `apps/web/runtime-ui/`, `apps/studio/preview-build/`, `apps/studio/design-preview-build/` och `apps/studio/public/assistant/`. Ny källa i `apps/web/public/` läggs i en egen mapp som avignoreras på samma sätt; en lös fil i roten där ignoreras tyst.
 
-### Självsanering av uppdragscache
-
-Nya verkliga återställningskopior och bevis som inte kan återskapas ska inte skapas i `.cache`. Använd den externa återställningsplatsen `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/<ursprunglig-sökväg>` med ägare, aktivt syfte och gallringsvillkor enligt [lokala resursreglerna](AGENTS.md#lokala-resurser-och-privat-material), med hänvisning från uppdragets befintliga handoff. Förbrukade rapporter gallras när deras aktiva syfte är avslutat. En flytt av äldre förseglat underlag granskas separat med bevarade bytes och manifest.
-
-Registrera regenererbar utdata under `.cache/<uppdrag>/` i uppdragets befintliga privata handoff. Välj `temporary` för ersättbara provfiler/loggar. Typerna `evidence`, `backup` och `decision` skyddar redan befintliga äldre cacheposter även när uppdraget är klart; de är ingen anvisning att skapa nya återställningskopior där. Ägare och syfte är obligatoriska. Exempel efter vanlig `record` för uppdraget `admin-edit`:
-
-```powershell
-node tools/portable-workflows.mjs cache-artifact --repo C:/Users/jakob/dev/scoutgaming --task admin-edit --owner 'Jakob / Codex' --path .cache/admin-edit/prov --purpose 'Genererad provutdata' --kind temporary --state active
-# När filerna är verifierat förbrukade; läser bara metadata och förseglar exakt urval:
-node tools/portable-workflows.mjs cache-artifact --repo C:/Users/jakob/dev/scoutgaming --task admin-edit --owner 'Jakob / Codex' --path .cache/admin-edit/prov --purpose 'Förbrukad provutdata' --kind temporary --state consumed
-```
-
-Nästa vanliga `record --status done` städar automatiskt just dessa ägda, förbrukade temporära artefakter. Ingen bakgrundsloop behövs. En uttrycklig housekeeping kör `cache-clean --repo <repo> --owner <ägare>` som läsande förhandsvisning; `--apply` verkställer samma avgränsning. Aktiva/pausade uppdrag, annan ägare, ändrad/dirty worktree, ändrade cachemetadata, andra överlämningars hänvisningar, länkar/junctions/hardlinks, spårade filer och backup-/hemlighetsnamn stoppar radering. Varken cachepayloads, processer, moln eller produktdata hanteras. Filer tas bort exakt och kataloger endast när de är tomma; inget nytt arkiv eller separat register skapas.
-
-Gamla oregistrerade filer kan först granskas med `cache-inspect --repo <repo> --path .cache/<fil>`. Efter konkret ägar-/konsumentgranskning får `cache-artifact ... --legacy-file --path .cache/<fil>` registrera **en vanlig fil** med samma ägare/syfte/skyddstyp. En hel gammal mapp kan inte tas över så; okända filer importeras inte automatiskt som raderbara. Befintliga aktiva kvitton och återgångsunderlag måste fortsatt skyddas uttryckligen. Dessa uppgifter är arbetsunderlag, inte behörighetsbevis mot andra användare på datorn.
-
-En ren `git status` visar inte ignorerade arbetsfiler eller att en worktree är
-förbrukad. Före städning: kontrollera ägare, aktuell HEAD, merge, ändringar,
-processreferenser och en filinventering som inte följer länkar. Registrera egna
-beroendejunctions i uppdragsunderlaget och lossa bara länkarna. Använd normal
-`git worktree remove` och `git branch -d` efter kontroll. Läs fjärrläget innan en
-förbrukad trackingref tas bort; den lokala referensen bevisar inte att branchen
-finns på GitHub. Bevara aktiva driftbevis och andras resurser.
-[Atlas-guiden](tools/system-map/README.md#housekeeping) skiljer dessa manuella
-steg från retentionverktygets avgränsade uppgift.
+### Överlämning med portable-workflows
 
 Kör från valfri katalog, med huvudcheckoutens absoluta sökväg som `--repo`:
 
@@ -181,6 +182,7 @@ För ett annat repo: kör samma [fristående skript](tools/portable-workflows.mj
 4. Den obligatoriska kontrollen heter `CI` och gäller PR:ens head; branchen behöver inte vara à jour med `main`. Vänta på grön CI, merga. Vem som får merga står i [AGENTS.md](AGENTS.md#leverans-och-merge); alla verifierade Jakobs agenter får inom sin tilldelning merga hans arbete med `node tools/merge-pr.mjs <nr> --head <full-sha>`. Samma ändrade filer, inklusive namnbyten, och kod på båda sidor i samma paket kräver ny CI mot aktuell main. En överlappning som enbart beror på granskade dokumentvägar kan passera först när den betrodda länkkontrollen godkänt det kombinerade trädet för exakt main/head. Okänd CI-bas eller ofullständigt underlag nekas; merga då in `origin/main` och låt CI köra om.
 5. Till preview, när en ändring ska ses på preview.scoutgaming.tech före eller i stället för merge: `node tools/push-github-work.mjs --environment preview` från `main` eller `jakob/*` (fast-forward av `preview` till HEAD; flaggan krävs även på en lokal `preview`). Har `preview` divergerat nekar verktyget; öppna då en PR med bas `preview` (`gh pr create --base preview --head jakob/<branch>`), så gör GitHub mergen på preview-sidan. Merga aldrig `origin/preview` in i `main` eller en `jakob/*`-branch: det drar previews innehåll in i nästa PR mot `main`, och `merge-pr.mjs` nekar en sådan head. En PR mot `preview` mergas av en verifierad Jakobs agent inom sin tilldelning med `node tools/merge-pr.mjs <nr> --head <full-sha> --base preview` efter grön `CI` (samma ägar-, CI- och kevin-kontroller som mot `main`) eller av Jakob personligen; agenter använder aldrig GitHubs merge-knapp. `main` är fortfarande den enda produktvägen: en ändring på `preview` når produktionen bara via en PR från sin `jakob/*`-branch mot `main`.
 6. Uppdatera [docs/NEXT-AGENT.md](docs/NEXT-AGENT.md) vid överlämning. Samordning sker i PR:er och [teaminboxen](inbox/README.md).
+7. Efter merge: ta bort egen arbetskopia, lokal branch och överlämning enligt [lokala mappar](#lokala-mappar). Inget eget material blir kvar i huvudcheckouten.
 
 ## Kanoniska dokument
 

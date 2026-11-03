@@ -657,7 +657,7 @@
             ],
             "beforeCount": 42,
             "afterCleanupCount": 40,
-            "backup": ".cache/closeout-20261030/ (encrypted local backup)",
+            "backup": "C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/.cache/closeout-20261030/ (encrypted local backup)",
             "verification": "Existing 16:50 UTC closeout receipt in revisionNote and ENVIRONMENT-VARIABLES.md: both unread names removed; unrelated values unchanged. Reclassified during documentation audit, no new provider call."
           }
         ]
