@@ -61,6 +61,7 @@ const browserFixture = `
     createSocket:options=>socket=createSharedRoomClient(options),
     createPresentation:async options=>{
       const media={state(){},prepareSequence(){},start(){options.onReady(options.selection.dealer);},
+        offerChatReaction(value){trace.push({kind:'chat-reaction',videoId:value.videoId,requestId:value.requestId});return true;},
         async present(event,{signal,onSelected,onFrame}){signal.throwIfAborted();trace.push({kind:'media-present',type:event.type,draw:event.shoeDraw??null});
           onSelected?.({id:'isolated-media'},event);onFrame?.(0);return true;},close(){resources.mediaClosed++;}};
       const presentation=await mountSharedRoomPresentation({...options,createComposition:()=>null,
@@ -185,14 +186,19 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
     who: entry.actorId === null ? 'dealer' : entry.actorId === actorId ? 'you' : 'player', seat: entry.seat, text: entry.text, at: entry.at });
   chat = createSharedRoomChat({ origin, cooldownMs: 0, settingsProvider: () => chatSettings,
     decide: async request => { chatAsked.push(request.message); return { kind: 'generatedText', requestId: request.requestId, exactText: 'Lycka till vid bordet.' }; },
+    react:async({questionLineId,context})=>({requestId:questionLineId,videoId:'20000000-0000-4000-8000-000000000002',sha256:'2'.repeat(64),
+      presentationContext:context.presentationContext,configVersion:snapshot.configVersion,windowId:snapshot.windowId,
+      roundRevision:snapshot.roundId??'window:'+snapshot.windowId,expiresAt:Date.now()+20000}),
     service: { async chatMember(request) { assert.equal(request.headers.get('cookie'), cookie);
       return { binding: { actorId, sessionId: 'browser-session', roomId }, snapshot: structuredClone(snapshot) }; },
     async chatContext(request) { assert.equal(request.headers.get('cookie'), cookie);
-      return { binding: { actorId, sessionId: 'browser-session', roomId }, dealerId: 'astrid', snapshot: structuredClone(snapshot) }; },
+      return { binding: { actorId, sessionId: 'browser-session', roomId }, dealerId: 'astrid',
+        presentationContext:{operatorSlug:selection.operator,roomId,packageRevision:selection.packageRevision,dealerId:selection.dealer},snapshot: structuredClone(snapshot) }; },
+    emitReaction:(room,reaction)=>{for(const socket of sockets)socket.send(JSON.stringify({type:'shared-room-reaction',roomId:room,reaction}));},
     emitChat: (room, entry) => { for (const socket of sockets) socket.send(chatFrame(room, entry)); } } });
   wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
-    assert.equal(req.url, `/shared-room/${roomId}`); assert.equal(req.headers.origin, origin); assert.equal(req.headers.cookie, cookie);
+    assert.equal(req.url, `/shared-room/${roomId}?chat-reactions=1`); assert.equal(req.headers.origin, origin); assert.equal(req.headers.cookie, cookie);
     wss.handleUpgrade(req, socket, head, client => {
       sockets.add(client); const connection = { client, close: deferred() }; wsConnections.push(connection);
       client.once('close', () => { sockets.delete(client); connection.close.resolve(); }); client.send(stateFrame());
@@ -250,6 +256,8 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
     assert.equal(await page.locator('#shared-room-chat img').count(), 0, 'chat text is never parsed as HTML');
     assert.deepEqual(await page.locator('.room-chat-who').allTextContents(), ['du', 'dealern', 'plats 3']);
     assert.equal(await chatInput.inputValue(), ''); assert.equal(chatAsked.at(-1), 'Hej dealern');
+    await page.waitForFunction(()=>window.fixture.trace.some(row=>row.kind==='chat-reaction'));
+    assert.equal(await page.evaluate(()=>window.fixture.trace.filter(row=>row.kind==='chat-reaction').length),1,'HTTP and WS deliver one offer to the idle port');
     const chatBox = await page.locator('#shared-room-chat').boundingBox();
     assert.ok(chatBox.x >= 0 && chatBox.x + chatBox.width <= viewport.width, 'chat panel stays inside the viewport');
     await chatToggle.click(); await chatBody.waitFor({ state: 'hidden' });

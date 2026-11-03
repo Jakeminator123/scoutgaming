@@ -162,6 +162,7 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
     present(value,options){if(closed||!current?.authorized)throw new Error('shared_room_media_authority_unavailable');return current.port.present(value,options);},
     // A chat answer's speech descriptor plays only through the confirmed binding's dealer (shared-room-presentation.mjs speak).
     async speak(value,options){if(closed||!current?.authorized||!current.port.speak)throw new Error('shared_room_media_authority_unavailable');return current.port.speak(value,options);},
+    react(value){return !closed&&current?.authorized?current.port.react?.(value)===true:false;},
     enableSound(){if(!closed&&current?.authorized)current.port.enableSound?.();},
     layout(value){current?.port.layout?.(value);},
     close(){if(closed)return;closed=true;++generation;job?.abort();for(const owned of pending)dispose(owned);dispose(current);current=null;},
