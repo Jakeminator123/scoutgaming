@@ -242,6 +242,8 @@
                               "event.hands.box",
                               "event.legalActions",
                               "context.chat.signal",
+                              "context.chat.playerPhrases",
+                              "context.chat.playedDealerPhrases",
                               "context.playerHistory.returning",
                               "context.playerHistory.preferredLanguage",
                               "context.session.recentWins",
