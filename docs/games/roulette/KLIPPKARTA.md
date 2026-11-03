@@ -6,7 +6,7 @@
 
 En dealer behåller samma dealer-ID i båda spelen, men blackjack och roulette har egna filmfack, händelsekartor och bordsgeometrier. Roulette registreras med `game: roulette` och exakta `roulette.*`-fack; blackjackens `idle.ready`, `speak.goodluck`, utdelningar och skosekvenser används aldrig som reserv. `dealerSets` väljer inte spel.
 
-Bakgrunder kan återanvändas mellan rum; samma bakgrund gör inte två rum till ett. Bord registreras med ett beständigt spelval; äldre otaggade bord räknas som blackjack. Se [ordlistan](../../TERMINOLOGI.md).
+Bakgrunder kan återanvändas mellan spelbord; samma bakgrund gör inte två spelbord till ett. Bordsgrafik registreras med ett beständigt spelval; äldre otaggad bordsgrafik räknas som blackjack. Se [ordlistan](../../TERMINOLOGI.md).
 
 ## Signaler och reaktion
 

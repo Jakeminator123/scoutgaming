@@ -2,7 +2,7 @@
 
 Det här är repots enda ordlista. Samma sak ska heta samma sak i Admin, partnerportalen, lobbyn, dokumenten och koden. UI och dokument använder orden i kolumnen *Ord i UI*. Kod och kommentarer får behålla sina kodnamn, men förklarar dem med samma ord. Ett kodnamn byts bara tillsammans med sina konsumenter och lagrade data.
 
-UI-texterna byts i en separat ändring. Tills den är klar kan Admin fortfarande visa ett gammalt ord.
+Där UI eller ett dokument ännu visar ett gammalt ord gäller ordet i den här listan.
 
 Ytor: Admin `/admin` används av Scoutgamings personal, partnerportalen `/partner/<bolag>` av bolagets team, lobbyn `/lobby` och spelet `/game?game=…` av spelaren.
 
@@ -26,6 +26,7 @@ Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Miljö**,
 | Spelinställningar | Utkast: `administration.roomGameConfigs`. Publicerat: `croupier_game.shared_table_configs` med huvudet `shared_table_config_heads`; versionen pekar ut dem med `roomGameConfigVersions` | Språk, tider, gränser och insatsprofil för just detta spelbord | Publicerad version | |
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
 | Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade miljön | Material, Miljö | utseende, branding |
+| Delat bord | `services/game`, `shared-table`, `croupier_game.shared_table_*` | Flera spelare vid samma spelbord; enda spelvägen. Servern äger regler, kort, sko och saldo. | Spelinställningar | |
 | (visas inte) | `gameLaneId` → `administration.gameLanes[]`, genereras som `room-lane-<hash>` | Spelbordets uppspelningsbindning, se Interna begrepp | Dealer | |
 
 Spelbordet bär alltså tre saker: sina spelinställningar (utkast, publicerad version och huvud), sitt materialval och sin uppspelningsbindning.
@@ -42,7 +43,7 @@ I UI heter det första alltid *spelbord* och det andra *bordsgrafik*.
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Miljö | I dag Dealer Studio-versionen: `forge_dealers.profile.studioVersions[]` ([dealer-studio-service.mjs](../apps/studio/lib/dealers/dealer-studio-service.mjs), [dealer-studio-versions.mjs](../apps/studio/lib/dealers/dealer-studio-versions.mjs)) med `source`, `background`, `table`, `chair`, `framing` och V3-manifest (`manifests`) | En versionerad och uppmätt uppsättning: dealerversion, bakgrund, bordsgrafik, stol och bordsgeometri med kortspår. Varje sparning blir en ny, oföränderlig version med löpnummer (`sequence`). | Dealer, Material, Spelbord | Dealer Studio-version, lane, composition, sammansättning, scen, scenmall, mall |
-| Bindning | `manifests.<roll>.binding`: `tableId`, `calibrationId`, `transform`, `dealerVersion` | Vilket bord, vilken kalibrering och vilken dealerversion varje fil är gjord för | Material | |
+| Bindning | `manifests.<roll>.binding`: `tableId`, `calibrationId`, `transform`, `dealerVersion`; V3-standarden `scoutgaming-media-v3` | Vilket bord, vilken kalibrering och vilken dealerversion varje fil är gjord för | Material | |
 | Kontroll | `checkMediaStandardV3` mot serverns egen mätning (`inspectImage`, `inspectVideo`) | Om filens bytes, mått och film stämmer med manifestet. Placering och fysisk passning står kvar som ej verifierade tills de granskats. | | |
 
 En version är en kandidat: den är inget godkännande och binder ännu inte något spelbord. Bordsgeometri och kortspår ligger i dag i dealerns filmade profil (`filmedProfile`), inte i versionen; kortspår lagras aldrig i Studio.
@@ -55,6 +56,8 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Placering | `lane.composition`: `mobile` och `desktop` med `dealer`, `background`, `table`; bordsgrafik per `tableId` | Lagrens läge och skala på dator och mobil, satt för hand |
 | Lobbybild | `lane.illustration`, materialrollen `illustration` | Bild i lobbyn och Admin; ritas aldrig i spelet |
 
+**Spara utkast** sparar den gemensamma sammansättningen; publiceringen görs från spelbordet.
+
 ## 4. Dealer
 
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
@@ -62,7 +65,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Dealer | `project.dealers[]` (`id`, `label`) | Filmad person med egna klipp, röst och repliker | Miljö, Spelbord | |
 | Dealerversion | Versionens `source`; V3-typerna `dealer-reference` och `dealer-video` | Den fotograferade eller filmade dealern som en miljö bygger på | Miljö | |
 | Klipp och klippkarta | `clip`, `media_records`, klippens platser (`slots`) | Filmad situation och vilken händelse i spelet den hör till | | |
-| Vila | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies` | Dealerns grundloop och viloklipp mellan händelserna | Klipp | |
+| Vila och körregel | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies`, `mediaPolicy` | Dealerns grundloop och viloklipp mellan händelserna, och villkoren för uppspelning | Klipp | |
 | Replik och tagning | `lines`, `take` | Exakt text och en godkänd inspelning av den | Röst | |
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
 | Persona | `personaProfile` | Ton och svarsspråk i dealerns chattsvar | | |
@@ -123,14 +126,14 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 | Huvud / pekare | `shared_table_config_heads`, `standardAppearance` | Pekar ut vilken oföränderlig version som gäller nu. |
 | Tombstone | låst markering före radering (`layer-asset-deletion.mjs`, `runtime-object-retirement.mjs`) | Spärrar alla skrivare innan bytes tas bort ur Blob. |
 | gameLane | `administration.gameLanes[]`, id `room-lane-<hash>` | Spelbordets uppspelningsbindning: renderare och mediesamling för dealern. Ingen miljö och inget att redigera. |
-| Capability-version | `X-Presentation-Capability-Version`, version 1–43 ([capability-contract.mjs](../packages/presentation/capability-contract.mjs)) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
+| Capability-version | `X-Presentation-Capability-Version`, i dag version 1–43 ([capability-contract.mjs](../packages/presentation/capability-contract.mjs)) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
 | dealerSets | `project.dealerSets` | Ordnar dealerreferenser; inga personer och inget uppspelningsval. |
 
 **Tre betydelser av "version".** Håll dem isär:
 
 1. *Miljöns version*, i dag Dealer Studio-version: en kandidat med löpnummer (`studioVersions[].sequence`).
 2. *Materialversion* och V3-standarden: en exakt fil (`sha256`, `assetVersion`) och formatet `scoutgaming-media-v3`.
-3. *Runtimekapabilitet*: capability-versionen 1–43 ovan.
+3. *Runtimekapabilitet*: capability-versionen ovan.
 
 Ingen av dem är *Publicerad version*, som är bolagets versionsnummer (`package_revision`).
 
@@ -141,11 +144,11 @@ Ingen av dem är *Publicerad version*, som är bolagets versionsnummer (`package
 | Ord | I koden | Betydelse |
 | --- | --- | --- |
 | Papperskorg | `project.dealerTrash`, `project.layerAssetTrash`, spelbordets `archived` | Arkiverat som kan återställas. Ett återställt spelbord kommer tillbaka pausat. |
-| Arkiv | `archivedAt`, `_scoutLifecycle` i den publicerade versionens branding | När och vad som arkiverades. |
+| Arkiv | `archivedAt`; `_scoutLifecycle` (komprimerat och hashat) i den publicerade versionens branding | När och vad som arkiverades. |
 | Pensionera / avveckla | `retire*`, `*-retirement` | Ta ur bruk. En avvecklad dealer hamnar i papperskorgen; mediefilerna bevaras tills permanent radering väljs. |
-| Pausat | spelbord: `room.state` är inte `live`; bolag: `operators.status = 'suspended'` | Spelbordet syns inte i lobbyn. Ett pausat bolag är ett arkiverat bolag. |
+| Pausat | spelbord: `room.state` är inte `live`; bolag: `operators.status = 'suspended'` | Spelbordet syns inte i lobbyn. Ett bolag som pausas arkiveras samtidigt. |
 
-Ett pausat bolag lagras två gånger: som `operators.status = 'suspended'` och som `_scoutLifecycle.operator.archivedAt` i den publicerade versionen. Servern nekar en ändring där de två inte stämmer överens.
+Ett pausat bolag lagras två gånger: som `operators.status = 'suspended'` och som arkivtid (`operator.archivedAt`) i den komprimerade `_scoutLifecycle`. När ett bolag pausas eller öppnas nekar servern en ändring där de två inte stämmer överens. Admins klientmodell tillåter också ett avstängt bolag utan arkivtid; det ligger inte i papperskorgen.
 
 ## Drift- och infrastrukturnamn
 
