@@ -1,3 +1,4 @@
+import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
 import { normalizeDealerSpeechProfile } from './dealer-speech-profile.mjs';
 import { validateStandardAppearance } from './standard-appearance.mjs';
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
@@ -424,7 +425,10 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const dealerIds = new Set();
   if (array(project.dealers, 'dealers', 0, MAX_DEALERS)) project.dealers.forEach((dealer, i) => {
     const at = `dealers[${i}]`;
-    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile'])) return;
+    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile'])) return;
+    if (Object.hasOwn(dealer,'personaProfile')) {
+      try { normalizeDealerPersonaProfile(dealer.personaProfile); } catch { error(at + '.personaProfile', 'ogiltig personlighet'); }
+    }
     if (Object.hasOwn(dealer,'filmedProfile')) {
       try { validateStudioFilmedProfile(dealer.filmedProfile,{dealerId:dealer.id}); }
       catch { error(at + '.filmedProfile', 'ogiltig filmad profil (landningar)'); }

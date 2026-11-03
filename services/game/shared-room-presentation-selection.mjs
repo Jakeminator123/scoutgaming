@@ -49,6 +49,8 @@ function narrow(frozen,capture,body){
   return {project,inventory:{videos:structuredClone(videos),families:structuredClone(families)},allowed};
 }
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// Server capture, never the browser: same company/room/config/package boundary as the final locked check.
+const personaScope=capture=>[capture.operatorId,capture.roomId,capture.packageRevision,capture.configVersion];
 // The room's idle mode active/shadow: a committed turn or settlement asks OpenClaw
 // for one idle reaction (no chat needed). Shadow only records the would-be choice.
 // Advice is optional: a refusal, rate limit or provider error answers null.
@@ -68,7 +70,8 @@ async function gameEventAdvice({adviseIdle,frozen,project,capture,body,sourceEve
     const result=await adviseIdle({requestId:'game:'+digest([key,body.dealerId,mode]).slice(0,40),project,dealerId:body.dealerId,mode,
       sourceRef:{kind:'game-event',channel:'room:'+digest(capture.roomId).slice(0,32),revision:capture.version,
         messageId:'event:'+digest(key).slice(0,40),at:new Date(capture.publishedAt).toISOString(),event:reaction},gameEvent:sourceEvent},
-      {signal,committedEvent:true,videoRegistry:frozen.idleInventory,cacheScope:digest([body.presentationContext,fetchImpl?.cacheScope??null]),...(fetchImpl?{fetchImpl}:{})});
+      {signal,committedEvent:true,videoRegistry:frozen.idleInventory,ledgerScope:digest([capture.operatorId,capture.roomId]),
+        cacheScope:digest([personaScope(capture),body.presentationContext,fetchImpl?.cacheScope??null]),...(fetchImpl?{fetchImpl}:{})});
     const own=id=>typeof id==='string'&&frozen.idleInventory.videos.some(row=>row.id===id&&row.role==='variant')?id:null;
     const advice={requestId,mode,event:reaction,videoId:mode==='active'?own(result?.videoId):null,wouldChooseId:own(result?.wouldChooseId),
       provider:typeof result?.provider==='string'?result.provider:'idle_advice_unavailable_baseline',expiresAt:result?.expiresAt??null,
@@ -134,7 +137,7 @@ export async function selectSharedRoomPresentation({capture,body,frozenDealerCon
   const eventId=prepareDecision(buildRuntimeCatalog(project,body.dealerId),{event:sourceEvent,mode:'off'}).node.id;
   const fetchImpl=directorFetchFactory?await directorFetchFactory({req:request,playerId,project,readProject:async()=>project,signal}):null;
   if(fetchImpl!==null&&typeof fetchImpl!=='function')fail();signal.throwIfAborted();
-  const result=await select({requestId,project,dealerId:body.dealerId,eventId,sourceEvent,mode},{settings,videoRegistry:inventory,...(fetchImpl?{fetchImpl}:{})});
+  const result=await select({requestId,project,dealerId:body.dealerId,eventId,sourceEvent,mode},{settings,videoRegistry:inventory,personaScope:personaScope(capture),...(fetchImpl?{fetchImpl}:{})});
   signal.throwIfAborted();
   const chosen=inventory.videos.find(row=>row.id===result.videoGenerationId);
   if(result.videoGenerationId&&!chosen)fail();

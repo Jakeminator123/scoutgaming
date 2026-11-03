@@ -1,3 +1,4 @@
+import { normalizeDealerPersonaContext, dealerPersonaReceipt } from '../../packages/director/engine.mjs';
 import { createHash } from 'node:crypto';
 import { normalizeConversationMemory } from '../../packages/director/conversation-memory.mjs';
 import { normalizeGeneratedSpeechText } from '../../packages/director/generated-speech-text.mjs';
@@ -148,6 +149,7 @@ export function projectOpenClawGameStatus(authoritative) {
   const policy = normalizePolicy(authoritative.policy);
   const displayName = safeText(authoritative.displayName, 40) ? authoritative.displayName : 'spelaren';
   return {
+    ...(authoritative.persona === undefined ? {} : {persona:normalizeDealerPersonaContext(authoritative.persona)}),
     dealerId: authoritative.dealerId, sessionRevision, roundRevision, roundPhase: phase,
     displayName, publishedEvents: eventsSource.map(projectPublishedEvent),
     visibleCards: { hands, dealer: { cards: dealerCards, publicTotal: publicTotal(dealerCards) } },
@@ -189,7 +191,8 @@ function normalizeRequest(value, dealerId) {
 
 function validateChoice(value, request, status) {
   if (!object(value) || !OPENCLAW_SPEECH_KINDS.includes(value.kind)) fail('invalid_openclaw_speech_choice', 502);
-  const common = ['kind', 'requestId', 'dealerId', 'sessionRevision', 'roundRevision'];
+  const common = ['kind', 'requestId', 'dealerId', 'sessionRevision', 'roundRevision', ...(status.persona?['personaReceipt']:[])];
+  if (status.persona && value.personaReceipt!==dealerPersonaReceipt(status.persona)) fail('stale_openclaw_speech_choice',409);
   if (value.requestId !== request.requestId || value.dealerId !== status.dealerId
     || value.sessionRevision !== status.sessionRevision || value.roundRevision !== status.roundRevision) fail('stale_openclaw_speech_choice', 409);
   if (value.kind === 'recordedLine') {

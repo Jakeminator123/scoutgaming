@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { SOURCE_TYPES, CONDITION_OPERATORS, CONDITION_PATHS, normalizeInput, validateCatalog, prepareDecision, finalizeDecision } from '../../../../packages/director/engine.mjs';
+import {createDealerPersonaContext} from '../../../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+
+test('Director carries a verified persona as bounded data without expanding eligible choices',()=>{
+  const persona=createDealerPersonaContext({label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['frozen-context']);
+  const base=prepareDecision(catalog,{requestId:'persona-1',event:{type:'idle'},mode:'active'});
+  const withProfile=prepareDecision(catalog,{requestId:'persona-1',event:{type:'idle'},mode:'active',context:{persona}});
+  assert.deepEqual(withProfile.context.persona,persona);assert.deepEqual(withProfile.eligible,base.eligible);
+  assert.throws(()=>normalizeInput({event:{type:'idle'},context:{persona:{...persona,revision:'0'.repeat(64)}}}));
+  assert.throws(()=>normalizeInput({event:{type:'idle'},context:{persona:{...persona,tools:['wallet']}}}));
+});
 
 const catalog = JSON.parse(readFileSync(new URL('../config/catalog.json', import.meta.url), 'utf8'));
 const scenarios = JSON.parse(readFileSync(new URL('../fixtures/scenarios.json', import.meta.url), 'utf8'));

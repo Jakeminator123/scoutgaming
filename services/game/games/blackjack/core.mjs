@@ -3,7 +3,7 @@
 // file, network, timer, wallet, video or lipsync work and reads no clock or ambient
 // randomness. Every random sample, nonce and id comes from `inputs.random`; the caller
 // (K03 coordinator) owns balances, receipts, audit writes and timing.
-import { SHOE_RULES } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
+import { SHOE_RULES, SHOE_RESERVE_POLICY, roundCardReserve } from '../../../../packages/shared/blackjack-shoe-rules.mjs';
 import { Round, RANKS, SUITS } from './round.mjs';
 import { openProof } from './shoe-proof.mjs';
 
@@ -52,12 +52,12 @@ function readLimits(config) {
 
 // Fisher-Yates with rejection sampling, identical to Kevin's freshShoe(decks, record, true):
 // every sample, including rejected ones, is recorded so replayShuffle can rebuild the order.
-function shuffle(g, rnd, events) {
+function shuffle(g, rnd, events, closure = { reason: 'cut-card' }) {
   if (g.shoe) {
     const old = g.shoe;
     const proof = old.proof
-      ? { ...old.proof, closed: true, reason: 'cut-card', remaining: [...old.cards].reverse() }
-      : { shoeId: old.id, closed: true, reason: 'cut-card', legacy: true, dealt: old.dealt, remainingCount: old.cards.length };
+      ? { ...old.proof, closed: true, ...closure, remaining: [...old.cards].reverse() }
+      : { shoeId: old.id, closed: true, ...closure, legacy: true, dealt: old.dealt, remainingCount: old.cards.length };
     events.push({ type: 'shoe.closed', roundId: null, payload: { shoeId: old.id, proof } });
   }
   const samples = [], cards = [];
@@ -72,12 +72,12 @@ function shuffle(g, rnd, events) {
     const j = value % n;
     [cards[i], cards[j]] = [cards[j], cards[i]];
   }
-  const id = rnd.uuid(), proof = openProof(id, SHOE_RULES, samples, rnd.nonce());
+  const id = rnd.uuid(), proof = openProof(id, SHOE_RULES, samples, rnd.nonce(), SHOE_RESERVE_POLICY);
   // The commitment exists before the burn and before any dealt card.
   proof.draws.push({ position: 1, kind: 'burn', card: cards.pop() });
   g.shoe = { id, cards, dealt: 1, cutReached: false, proof };
   events.push({ type: 'shoe.opened', roundId: null,
-    payload: { shoeId: id, commitment: proof.commitment, rules: SHOE_RULES, coverage: 'complete from shuffle' } });
+    payload: { shoeId: id, commitment: proof.commitment, rules: SHOE_RULES, policy: SHOE_RESERVE_POLICY, coverage: 'complete from shuffle' } });
 }
 
 function restoreRound(g) {
@@ -194,8 +194,13 @@ export function step(state, command, config, inputs) {
     bets.forEach((x, box) => { const amount = x.main + x.pp + x.tp; if (amount) effects.push({ kind: 'stake', direction: 'debit', source: 'reservation', box, amount }); });
     fund(inputs, effects);
     const rnd = randomPort(inputs?.random);
+    const boxes = bets.filter(bet => bet.main > 0).length, minimum = roundCardReserve(boxes);
     if (!g.shoe) shuffle(g, rnd, events);
-    else if (g.shoe.cutReached) { shuffle(g, rnd, events); shuffled = true; }
+    else if (g.shoe.cutReached || g.shoe.cards.length < minimum) {
+      const closure = g.shoe.cutReached ? { reason: 'cut-card' }
+        : { reason: 'round-reserve', reserve: { policy: SHOE_RESERVE_POLICY, boxes, minimum } };
+      shuffle(g, rnd, events, closure); shuffled = true;
+    }
     g.roundId = rnd.uuid(); g.turnSeq = 0;
     g.round = new Round(bets, []); g.paid = false;
     const live = restoreRound(g); live.deal(); g.round = live;

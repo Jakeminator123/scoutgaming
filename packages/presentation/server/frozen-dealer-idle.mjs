@@ -1,3 +1,4 @@
+import { dealerPersonaRevision } from '../../director/engine.mjs';
 // Server-only boundary: StudioMediaRecord is validated by the existing storage
 // contract. Do not import this module into presentation-layers/studio-model.
 import { MAX_DEALERS, isDealerId, isActiveDealerId } from '../contracts/dealer-identity.mjs';
@@ -58,7 +59,11 @@ function rowMap(rows) {
  * The enclosing server-authored package supplies registration authority. */
 export function validateFrozenRegisteredDealers(entries, { dealerIds: selectedIds } = {}) {
   const ids = dealerIds(selectedIds), copied = cloneStudioJson(array(entries));
-  try { return freeze(validatePortableRegistry(copied, {dealerIds:ids})); }
+  try {
+    const checked=validatePortableRegistry(copied, {dealerIds:ids});
+    for (const row of checked) if (row.personaProfile && row.personaRevision!==dealerPersonaRevision(row.label,row.personaProfile)) fail();
+    return freeze(checked);
+  }
   catch { fail(); }
 }
 

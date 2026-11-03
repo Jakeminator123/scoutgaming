@@ -41,7 +41,7 @@ function projectFrom(playback, { registeredDealers, projectRevision }) {
   const eventIds = new Set(playback.lines.map(line => line?.eventId));
   project.events = project.events.filter(event => event.id !== 'transition.shoe' || eventIds.has(event.id));
   project.revision = projectRevision;
-  project.dealers = registeredDealers.map(({ id, label }) => ({ id, label }));
+  project.dealers = registeredDealers.map(({ id, label, personaProfile }) => ({ id, label, ...(personaProfile ? {personaProfile:structuredClone(personaProfile)} : {}) }));
   project.lines = structuredClone(playback.lines);
   project.triggers = structuredClone(playback.triggers);
   project.assets = [...new Map([...project.assets, ...playback.assets].map(asset => [asset.id, structuredClone(asset)])).values()];
@@ -105,7 +105,7 @@ function scopedPlayback(presentation, dealer) {
   const triggers = new Set(variants.flatMap(row => row.triggerIds)), media = new Set(variants.map(row => row.videoGenerationId).filter(Boolean));
   const dealerIdlePolicies = (presentation.playback?.dealerIdlePolicies ?? []).filter(row => row.dealerId === dealer.id);
   for (const {policy} of dealerIdlePolicies) for (const item of [...policy.base,...policy.variants]) media.add(item.videoId);
-  return { lines, dealerIdlePolicies, assets: (presentation.playback?.assets ?? seed.assets).filter(row => assets.has(row.id)),
+  return { ...(dealer.personaProfile?{personaProfile:dealer.personaProfile,personaRevision:dealer.personaRevision}:{}), lines, dealerIdlePolicies, assets: (presentation.playback?.assets ?? seed.assets).filter(row => assets.has(row.id)),
     triggers: (presentation.playback?.triggers ?? []).filter(row => triggers.has(row.id)),
     media: (presentation.playback?.media ?? (dealer.idle ? [dealer.idle] : [])).filter(row => media.has(row.id)) };
 }

@@ -4,6 +4,22 @@ import { openClawChat, projectOpenClawGameStatus } from '../../../services/game/
 import { completeChatWithSpeech } from '../../../services/game/generated-speech-chat.mjs';
 import { readChatResponse } from '../../../packages/presentation/contracts/chat-response.mjs';
 import { validateProductSpeechChoice } from '../../../packages/director/product-speech.mjs';
+import {createDealerPersonaContext,dealerPersonaReceipt} from '../../../packages/director/engine.mjs';
+import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+
+test('profile projection stays closed and an old Director reply cannot impersonate the published persona',async()=>{
+  const state=authoritative();state.dealerId='paow';
+  state.persona=createDealerPersonaContext({label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['company','room','package','config']);
+  const projected=projectOpenClawGameStatus(state);
+  assert.deepEqual(projected.persona,state.persona);assert.equal(projected.wallet,undefined);
+  assert.equal(JSON.stringify(projected).includes('private-key'),false);
+  const reply={kind:'generatedText',requestId:request().requestId,dealerId:'paow',sessionRevision:projected.sessionRevision,roundRevision:projected.roundRevision,text:'Hej!'};
+  const relay={...settings,speechUrl:'https://director.example.test',speechToken:'fixture-token'};
+  await assert.rejects(openClawChat(request(),state,{settingsProvider:()=>relay,fetchImpl:async()=>Response.json(reply)}),{code:'stale_openclaw_speech_choice'});
+  reply.personaReceipt=dealerPersonaReceipt(state.persona);
+  assert.equal((await openClawChat(request(),state,{settingsProvider:()=>relay,fetchImpl:async()=>Response.json(reply)})).exactText,'Hej!');
+  assert.throws(()=>projectOpenClawGameStatus({...state,persona:{...state.persona,secret:'forbidden'}}));
+});
 
 const policy = () => ({
   recordedLines: [{ lineId: 'goodluck', exactText: 'Good luck.', familyId: 'speak.goodluck', variantIds: ['goodluck.warm'] }],

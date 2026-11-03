@@ -20,7 +20,7 @@ function catalog() {
   };
 }
 function harness(href = '/lobby?operator=alpha&room=shared-room', state = { consumer: 'preserved' }) {
-  const origin = 'https://lobby.fixture.invalid', entries = [{ href, state }], listeners = new Map(), requests = [];
+  const origin = 'https://lobby.fixture.invalid', entries = [{ href, state }], listeners = new Map(), requests = [], scrolled = [];
   let entry = 0, url = new URL(href, origin), cursor = 0, queue = [], tree;
   const slots = [], effects = [];
   const window = {
@@ -44,7 +44,7 @@ function harness(href = '/lobby?operator=alpha&room=shared-room', state = { cons
       window.dispatchEvent(new Event('popstate'));
     },
   };
-  Object.assign(window, { location, history });
+  Object.assign(window, { location, history, matchMedia: () => ({ matches: false }) });
   const hooks = { ...React, useCallback: fn => fn,
     useState(initial) {
       const index = cursor++;
@@ -58,6 +58,7 @@ function harness(href = '/lobby?operator=alpha&room=shared-room', state = { cons
   };
   const module = { exports: {} };
   runInNewContext(source, { module, exports: module.exports, window, URL, URLSearchParams, AbortController,
+    document: { getElementById: id => ({ scrollIntoView: options => scrolled.push({ id, options }) }) },
     require: name => name === 'react' ? hooks : name.includes('catalog.mjs') ? {
       ...catalogModule, loadLobbyCatalog: options => new Promise(resolve => requests.push({ options, resolve })),
     } : name.includes('studio-history.mjs') ? historyModule : require(name) });
@@ -70,7 +71,7 @@ function harness(href = '/lobby?operator=alpha&room=shared-room', state = { cons
     }
     await new Promise(setImmediate); return render();
   };
-  return { window, history, location, requests, render, settle, get tree() { return tree; },
+  return { window, history, location, requests, scrolled, render, settle, get tree() { return tree; },
     async ready(value = catalog()) { await settle(); requests.at(-1).resolve(value); await new Promise(setImmediate); return render(); },
     unmount() { for (const effect of effects) effect?.cleanup?.(); },
   };
@@ -122,6 +123,26 @@ test('company changes clear room and dealer while reload and back/forward retain
   assert.equal((await reloaded.ready()).room.key, 'beta:shared-room');
   assert.equal(h.history.state.consumer, 'preserved');
   h.unmount(); reloaded.unmount();
+});
+
+test('reselecting the company or room preserves downstream choices and can still advance', async () => {
+  for (const select of ['operator', 'room']) {
+    const href = '/lobby?operator=alpha&room=shared-room&dealer=nora&tableAsset=blue&background=dark#spelbord';
+    const h = harness(href);
+    await h.ready();
+    for (const advance of [false, true]) {
+      const value = h.render();
+      if (select === 'operator') value.selectOperator('alpha', { advance });
+      else value.selectRoom('alpha:shared-room', { advance });
+      assert.equal(h.location.pathname + h.location.search + h.location.hash, href);
+      assert.equal(h.render().dealer.id, 'nora');
+      assert.equal(h.history.length, 1);
+    }
+    assert.deepEqual(h.scrolled.map(row => row.id), [select === 'operator' ? 'spelbord' : 'dealers']);
+    h.render().selectRoom(null);
+    assert.equal(h.location.search, '?operator=alpha', 'clearing a room still clears its dependent choices');
+    h.unmount();
+  }
 });
 
 test('catalog refresh revokes a removed room and cancelled responses cannot restore it', async () => {

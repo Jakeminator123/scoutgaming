@@ -16,6 +16,37 @@ import {createHash} from 'node:crypto';
 import {createPresentationApi} from '../../../services/game/presentation-api.mjs';
 import {Readable} from 'node:stream';
 import {EventEmitter} from 'node:events';
+import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
+
+test('reader rollout keeps package writers byte-identical even when a draft contains a persona',()=>{
+  const input=fixture(),before=captureFrozenPresentation(input).presentation;
+  input.snapshot.projectDocument.value.dealers.find(d=>d.id==='linnea').personaProfile={...dealerPersonaProfileView({id:'linnea'}).profile,persona:'Not activated.'};
+  const after=captureFrozenPresentation(input).presentation;
+  assert.deepEqual(after,before);assert.deepEqual(encodePresentationPackage(after),encodePresentationPackage(before));
+  for(const row of after.registeredDealers){assert.equal(Object.hasOwn(row,'personaProfile'),false);assert.equal(Object.hasOwn(row,'personaRevision'),false);}
+});
+
+test('a future published persona remains pinned through package encoding and frozen project reconstruction',async()=>{
+  const input=fixture(),dealer=input.snapshot.projectDocument.value.dealers.find(d=>d.id==='linnea');
+  dealer.personaProfile={...dealerPersonaProfileView(dealer).profile,persona:'Lugn och vänlig.',presentationStyle:'En diskret nickning.'};
+  const expected=structuredClone(dealer.personaProfile);
+  // Reader compatibility fixture only; phase-one publication must not emit it.
+  const future=structuredClone(captureFrozenPresentation(input).presentation),row=future.registeredDealers.find(d=>d.id==='linnea');
+  row.personaProfile=structuredClone(expected);row.personaRevision=dealerPersonaRevision(row.label,row.personaProfile);
+  const frozen=decodePresentationPackage(encodePresentationPackage(future));
+  const copied=frozen.registeredDealers.find(d=>d.id==='linnea');
+  assert.deepEqual(copied.personaProfile,expected);assert.equal(copied.personaRevision,dealerPersonaRevision('Linnea',expected));
+  dealer.personaProfile.persona='Nytt utkast.';
+  const {service}=serviceFor(frozen),resolved=await service.resolve(context);
+  assert.deepEqual(resolved.project.dealers.find(d=>d.id==='linnea').personaProfile,expected);
+  const old=structuredClone(frozen);for(const row of old.registeredDealers){delete row.personaProfile;delete row.personaRevision;}
+  const legacy=await serviceFor(old).service.resolve(context);
+  assert.equal(legacy.project.dealers.find(d=>d.id==='linnea').personaProfile,undefined);
+  const changed=structuredClone(future),changedRow=changed.registeredDealers.find(d=>d.id==='linnea');
+  changedRow.personaProfile=dealer.personaProfile;changedRow.personaRevision=dealerPersonaRevision(changedRow.label,changedRow.personaProfile);
+  assert.throws(()=>mergeFrozenDealerPlayback(frozen,changed,{registeredDealers:changed.registeredDealers}),{code:'studio_shared_dealer_playback_conflict'});
+});
 
 const uuid = n => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 function record(dealerId, eventId, n, situation = '') {

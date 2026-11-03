@@ -1,4 +1,26 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { canonicalDealerPersona } from '../presentation/contracts/dealer-chat-persona.mjs';
+
+export function dealerPersonaRevision(displayName, profile) {
+  return createHash('sha256').update(canonicalDealerPersona(displayName, profile)).digest('hex');
+}
+export function createDealerPersonaContext(dealer, scope) {
+  if (!Object.hasOwn(dealer ?? {}, 'personaProfile')) return null; // Old packages keep the legacy prompt.
+  const { displayName, profile } = JSON.parse(canonicalDealerPersona(dealer.label, dealer.personaProfile));
+  return normalizeDealerPersonaContext({ displayName, profile, revision: dealerPersonaRevision(displayName, profile),
+    scope: createHash('sha256').update(JSON.stringify(scope)).digest('hex') });
+}
+export function normalizeDealerPersonaContext(value) {
+  if (!value || Object.keys(value).sort().join(',') !== 'displayName,profile,revision,scope'
+    || !/^[a-f0-9]{64}$/.test(value.scope ?? '') || value.revision !== dealerPersonaRevision(value.displayName, value.profile)) {
+    throw new LabInputError('invalid_persona_context', 'Dealer persona context is invalid.');
+  }
+  return { ...JSON.parse(canonicalDealerPersona(value.displayName, value.profile)), revision: value.revision, scope: value.scope };
+}
+export function dealerPersonaReceipt(context) {
+  const checked = normalizeDealerPersonaContext(context);
+  return createHash('sha256').update(JSON.stringify(checked)).digest('hex');
+}
 
 // The only runtime event types verified in web/partner-presentation.mjs.
 export const SOURCE_TYPES = Object.freeze(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);
@@ -89,6 +111,7 @@ function projectContext(value) {
   requireInput(value === undefined || record(value), 'context must be an object.');
   const source = value ?? {};
   const context = { chat: { signal: 'none' }, playerHistory: { returning: false, preferredLanguage: null }, session: { recentWins: 0, recentLosses: 0 } };
+  if (own(source, 'persona')) context.persona = normalizeDealerPersonaContext(source.persona);
   for (const key of ['chat', 'playerHistory', 'session', 'temperament']) requireInput(!own(source, key) || record(source[key]), `context.${key} must be an object.`);
   // An explicit bounded lab signal, not an inferred emotional diagnosis or memory.
   if (own(source, 'temperament')) {

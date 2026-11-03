@@ -1,3 +1,5 @@
+import { createDealerPersonaContext, dealerPersonaRevision } from '../../packages/director/engine.mjs';
+import { readPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { createSharedRoomAccess } from './shared-room-access.mjs';
 import { createSharedRoomPresentationAccess } from './shared-room-presentation-access.mjs';
 import { createSharedRoomChannel, projectSharedRoomSnapshot } from './shared-room-channel.mjs';
@@ -208,7 +210,14 @@ export function createSharedRoomService({
       // presentationContext {operatorSlug,roomId,packageRevision,dealerId} is the published room
       // context (PR 2: speech reads evidence with it); the binding itself carries none.
       const presentationContext = context?.context ? Object.freeze({ ...context.context }) : null;
-      return Object.freeze({ binding, dealerId: presentationContext?.dealerId, presentationContext, snapshot });
+      const dealerId=presentationContext?.dealerId;
+      const presentation=context?.saved?.package ? readPackagePresentation(context.saved.package) : null;
+      const dealer=presentation?.registeredDealers?.find(row=>row.id===dealerId);
+      if (dealer?.personaProfile && (dealer.personaRevision!==dealerPersonaRevision(dealer.label,dealer.personaProfile)
+        || context.config?.configVersion!==snapshot.configVersion)) throw unavailable();
+      const persona=createDealerPersonaContext(dealer,[scope?.environment,scope?.workspaceId,binding.operatorId,roomId,
+        presentationContext?.packageRevision,context?.config?.configVersion,dealerId]);
+      return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona}:{}) });
     }, combined);
   }
   // Chat admission (review fix): socket authorization and the in-memory client snapshot, without
