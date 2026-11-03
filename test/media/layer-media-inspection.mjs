@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { open,writeFile,mkdtemp,rm } from 'node:fs/promises';
 import { join,dirname,resolve,basename } from 'node:path';
 import { tmpdir } from 'node:os';
-import { inspectLayerMedia,inspectVerifiedLayerFile,LAYER_INSPECTION_LIMITS } from '../../apps/studio/lib/layer-media-inspection.mjs';
-import { layerImage,layerAnimation,layerVideo,layerBlobFixture } from '../fixtures/layer-media.mjs';
+import { inspectLayerMedia,inspectVerifiedLayerFile,inspectStudioVideo,LAYER_INSPECTION_LIMITS } from '../../apps/studio/lib/layer-media-inspection.mjs';
+import { layerImage,layerAnimation,layerVideo,layerBlobFixture,timingVideo } from '../fixtures/layer-media.mjs';
 import { createLayerUploadService } from '../../apps/studio/lib/layer-upload-service.mjs';
 import { createStudioMemoryPool } from '../fixtures/studio-memory-pool.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
@@ -19,6 +19,23 @@ async function media(t,bytes,contentType='image/png') {
     sha256:fixture.sha256,size:fixture.size,contentType}};
 }
 const rejected=error=>['studio_invalid_media_format','studio_media_inspection_limit'].includes(error.code);
+
+test('Studio measures real audio tracks and exact supported MP4 timing from verified bytes',async t=>{
+  const silent=await media(t,layerVideo(),'video/mp4');
+  const facts=await inspectStudioVideo(silent.record,silent.options);
+  assert.equal(facts.width,32);assert.equal(facts.height,24);assert.equal(facts.video.hasAudio,false);
+  assert.equal(facts.video.frames,2);assert.equal(facts.video.fps,2);assert.equal(facts.video.durationMs,1000);
+  const spoken=await media(t,timingVideo(),'video/mp4');
+  const av=await inspectStudioVideo(spoken.record,spoken.options);
+  assert.equal(av.video.hasAudio,true);assert.equal(av.video.fps,24);assert.equal(av.video.frames,6);
+  const unknown=timingVideo();let at=0;
+  while((at=unknown.indexOf('mp4a',at))!==-1){unknown.write('zzzz',at);at+=4;}
+  const opaque=await media(t,unknown,'video/mp4');
+  assert.notEqual((await inspectStudioVideo(opaque.record,opaque.options)).video.hasAudio,false,'unrecognized audio must never prove silence');
+  const webm=await media(t,layerVideo('webm'),'video/webm');
+  assert.deepEqual((await inspectStudioVideo(webm.record,webm.options)).video,{},'WebM demuxer absence is not a complete track inventory');
+  await assert.rejects(inspectStudioVideo({...silent.record,sha256:'0'.repeat(64)},silent.options));
+});
 
 test('actual PNG/JPEG/WebP pixels and oriented JPEG dimensions are inspected',async t=>{
   for(const [format,type,orientation,width,height]of [['png','image/png',undefined,32,24],['jpeg','image/jpeg',undefined,32,24],['webp','image/webp',undefined,32,24],['jpeg','image/jpeg',6,24,32]]){
@@ -98,7 +115,6 @@ import {inspectMediaTiming} from '../../apps/studio/lib/layer-media-inspection.m
 import {normalizeMediaTiming,mediaTimingSpeechIdentity} from '../../packages/presentation/contracts/media-timing.mjs';
 import {recordedSpeechIdentity,recordedSpeechForVideo} from '../../packages/presentation/contracts/recorded-speech.mjs';
 import {recordedSpeechProjection} from '../../packages/presentation/runtime/recorded-speech-selection.mjs';
-import {timingVideo} from '../fixtures/layer-media.mjs';
 
 async function timedMedia(t,bytes=timingVideo()) {
   const f=await media(t,bytes,'video/mp4');

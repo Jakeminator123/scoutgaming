@@ -19,6 +19,7 @@ import { validateVideoMetadata } from '../../../../packages/presentation/contrac
 import { anchorsFor, forgeSlots, slotById, slotPlan, slotPrompt, validateProfile, FORGE_GROUPS, speechTextFor } from './dealer-forge-catalog.mjs';
 import { backgroundGuide, backgroundLayer, markCardTarget, normalizeAnchor, poseFromGenerated, tableGuide, tableLayerFromMagenta, inspectStudioImage } from './dealer-forge-images.mjs';
 import { createDealerStudioService } from './dealer-studio-service.mjs';
+import { inspectStudioVideo } from '../layer-media-inspection.mjs';
 import { createDealerForgeStore, ACTIVE_STATUSES } from './dealer-forge-store.mjs';
 import { createRunwayClient, runwayConfigured, RunwayError, TASK_ID } from '../runway-client.mjs';
 
@@ -44,6 +45,7 @@ function forgeUuid(jobId, purpose) {
 export function createDealerForgeService({ repository, scope, env = process.env, mutationTransaction, gamePolicy, videoRegistry, validateProjectBindings,
   now = Date.now, runwayFactory = options => createRunwayClient(options), fetchImpl = fetch, store = createDealerForgeStore({ repository, scope, now }),
   images = { normalizeAnchor, markCardTarget, tableGuide, backgroundGuide, tableLayerFromMagenta, backgroundLayer, poseFromGenerated, inspectStudioImage },
+  inspectVideo = inspectStudioVideo,
   privateMedia = { get: getPrivateMedia, put: putPrivateMedia } } = {}) {
   if (!repository?.readDocument || !repository?.registerMedia || typeof mutationTransaction !== 'function' || typeof videoRegistry !== 'function') fail('Forge-tjänsten saknar repository, transaktion eller mediaregister.', 503, 'forge_configuration');
   const mediaOptions = { env: Object.freeze({ ...env }), cacheDir: join(tmpdir(), 'croupier-private-media') };
@@ -304,7 +306,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
 
   const api = Object.freeze({
     studio: createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,
-      inspectImage:images.inspectStudioImage,now}),
+      inspectImage:images.inspectStudioImage,inspectVideo,now}),
     async status() { return { migrationReady: await store.ready(), runwayConfigured: runwayConfigured(env), priceChecked: '2026-10-12' }; },
 
     async listDealers() {

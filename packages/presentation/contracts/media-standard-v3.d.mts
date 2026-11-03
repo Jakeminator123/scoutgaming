@@ -4,4 +4,4 @@ export type MediaStandardV3={schemaVersion:1;standard:typeof MEDIA_STANDARD_V3;k
 export type V3Check={id:string;status:'passed'|'failed'|'unverified';detail:string};
 export type V3Report={status:V3Check['status'];checks:V3Check[]};
 export function validateMediaStandardV3(value:unknown):MediaStandardV3;
-export function checkMediaStandardV3(value:unknown,measured?:Partial<MediaStandardV3>,binding?:{dealerVersion?:string;tableId?:string;calibrationId?:string;requireSilent?:boolean}):V3Report;
+export function checkMediaStandardV3(value:unknown,measured?:Partial<Omit<MediaStandardV3,'video'>>&{video?:Partial<NonNullable<MediaStandardV3['video']>>},binding?:{dealerVersion?:string;tableId?:string;calibrationId?:string;requireSilent?:boolean}):V3Report;

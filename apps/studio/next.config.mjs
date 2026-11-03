@@ -22,11 +22,11 @@ export default {
     '../../.croupier-inbox/**', '../../arkiv/**', '../../media/dealers/**',
     '../../media/layout.json', '../../media/blob-index.json', '../../media/catalog/**'] },
   outputFileTracingIncludes: appTraceRoutes({
-    ...Object.fromEntries(['/api/replies/**', '/api/layer-assets/**', '/', '/administration', '/partner/[[...path]]', '/partner/login', '/partner/set-password', '/api/partner-preview', '/api/partner/[...action]', '/admin/login', '/admin/set-password', '/api/assistant', '/api/openclaw/admin', '/api/admin/**', '/api/auth/**', '/api/project', '/api/videos/**', '/api/dealers/**', '/api/zones/reference']
+    ...Object.fromEntries(['/api/replies/**', '/api/layer-assets/**', '/', '/administration', '/partner/[[...path]]', '/partner/login', '/partner/set-password', '/api/partner-preview', '/api/partner/[...action]', '/admin/login', '/admin/set-password', '/api/assistant', '/api/openclaw/admin', '/api/admin/**', '/api/auth/**', '/api/project', '/api/videos/**', '/api/forge/**', '/api/dealers/**', '/api/zones/reference']
       .map(route => [route, ['../../ops/neon-game/product-schema.sql', '../../ops/neon-studio/*.sql',
         // This worker runs as an unbundled Node module. Trace its runtime imports
         // explicitly, including Sharp's native binaries and transitive helpers.
-        ...(['/api/layer-assets/**','/api/videos/**'].includes(route)?['./lib/layer-media-inspection-worker.mjs','./lib/mp4-media-timing.mjs',
+        ...(['/api/layer-assets/**','/api/videos/**','/api/forge/**'].includes(route)?['./lib/layer-media-inspection-worker.mjs','./lib/mp4-media-timing.mjs',
           './node_modules/mediabunny/package.json','./node_modules/mediabunny/dist/modules/**/*.js',
           './node_modules/sharp/package.json','./node_modules/sharp/dist/**/*',
           './node_modules/@img/**/*','./node_modules/detect-libc/**/*','./node_modules/semver/**/*']:[])]])),

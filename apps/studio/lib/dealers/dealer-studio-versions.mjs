@@ -38,6 +38,15 @@ export function validateStudioVersions(input = []) {
       } else {
         if (!uuid.test(row.id) || !['video/mp4','video/webm'].includes(row.contentType) || typeof row.revision !== 'string') fail();
         Object.assign(source,{id:row.id,revision:row.revision});
+        if(row.video!==undefined){
+          const v=row.video;
+          if(![row.width,row.height].every(n=>Number.isSafeInteger(n)&&n>0&&n<=16384)||!v||typeof v.hasAudio!=='boolean'
+            ||Object.keys(v).some(key=>!['hasAudio','fps','frames','durationMs'].includes(key)))fail();
+          const fields=['fps','frames','durationMs'];
+          if(fields.some(key=>v[key]!==undefined)&&(!fields.every(key=>Number.isFinite(v[key])&&v[key]>0)||!Number.isSafeInteger(v.frames)||v.fps>240
+            ||Math.abs(v.frames/v.fps*1000-v.durationMs)>1000/v.fps+1))fail();
+          Object.assign(source,{width:row.width,height:row.height,video:{...v}});
+        }
       }
     }
     const layer = (role) => {
