@@ -517,7 +517,7 @@ async function prepareTable() {
     if (round.dealer.length === 1) { const el=cardEl(null,true); el.style.setProperty('--ci',1); dc.appendChild(el); }
     updateBadge(dc,round.dealer); renderBets();
     localCards?.restore(round);
-    if (round.phase === 'insurance') { $('#insurance').hidden=false; busy=false; }
+    if (round.phase === 'insurance') { $('#insurance').hidden=false; busy=false; renderBets(); }
     else if (round.phase === 'settled') { busy=true; await finish(); }
     else { busy=false; activeBoxHighlight(); }
   }
@@ -747,6 +747,9 @@ function renderBets() {
   // Splits/doubles change server hand stakes, not the original betting draft.
   $('#total-bet').textContent = fmt(round ? round.hands.reduce((sum,h)=>sum+h.stake+(h.pp??0)+(h.tp??0)+(h.insured??0),0) : betTotal());
   $('#balance').textContent = fmt(balance);
+  const insurance = round?.phase === 'insurance';
+  $('#ins-yes').disabled = !insurance || busy || balance < round.live().reduce((sum, hand) => sum + hand.stake / 2, 0);
+  $('#ins-no').disabled = !insurance || busy;
   renderBetControls();
   layoutDealControl();
 }
@@ -1108,8 +1111,6 @@ async function dealSequence() {
 
 
   if (round.phase === 'insurance') {
-    const cost = round.live().reduce((a, b) => a + b.stake / 2, 0);
-    $('#ins-yes').disabled = balance < cost;
     $('#insurance').hidden = false; busy = false; renderBets();
     voice.say('insurance', { force: true });
     return;
@@ -1120,17 +1121,19 @@ async function dealSequence() {
 $('#ins-yes').onclick = () => resolveIns(true);
 $('#ins-no').onclick = () => resolveIns(false);
 async function resolveIns(yes) {
-  if (!round || round.phase !== 'insurance') return;
-  const beforeBalance=balance;
+  if (busy || !round || round.phase !== 'insurance') return;
+  const cost = yes ? round.live().reduce((sum, hand) => sum + hand.stake / 2, 0) : 0;
+  if (yes && balance < cost) {
+    hint('INSURANCE', `Insurance costs ${fmt(cost)}. Add demo funds or choose No.`);
+    renderBets();
+    return;
+  }
   $('#insurance').hidden = true;
   busy = true;
-  if (yes) {
-    const cost = round.live().reduce((a, b) => a + b.stake / 2, 0);
-    if (balance < cost) yes = false;
-    else { balance -= cost; ledger('insurance', -cost); }
-  }
+  renderBets();
   try { const out=await tableCommand('insurance',{take:yes}); round=roundView(out.round); balance=out.balance; }
-  catch(e) { balance=beforeBalance; tableError(e); return; }
+  catch(e) { tableError(e); return; }
+  if (yes) ledger('insurance', -cost);
   renderBets();
   void afterDealChoreo();
 }

@@ -24,6 +24,63 @@ function clickHandler(selector){
  assert.ok(statement,`actual ${selector} handler must exist`);
  const node=statement.expression.right;return appSource.slice(node.start,node.end);
 }
+function appFunction(name){
+ const node=appTree.body.find(node=>node.type==='FunctionDeclaration'&&node.id.name===name);
+ assert.ok(node,`actual ${name} function must exist`);return appSource.slice(node.start,node.end);
+}
+function insuranceClient({balance=5,stakes=[20],command}={}){
+ const elements=new Map(),sent=[],hints=[],entries=[];
+ const $=selector=>{if(!elements.has(selector))elements.set(selector,{disabled:false,hidden:false,value:'123456789012',classList:{add(){},remove(){}}});return elements.get(selector);};
+ const runtime=Function('$','initial','sent','hint','ledger','command',`
+  let {balance,stakes}=initial,busy=false,round={phase:'insurance',hands:stakes.map(stake=>({stake})),boxes:stakes.map(stake=>({stake})),dealer:[],live(){return this.hands;}};
+  let bets=[];const seatEls=[],studioPreview=false,depositAmt=20,LIMITS={max:100};
+  const ensureLogin=async()=>true,api=async()=>({balance:balance+20}),toast=()=>{},sfx={play(){}},fmt=String;
+  const renderBetControls=()=>{},layoutDealControl=()=>{},betTotal=()=>0,roundView=x=>x,afterDealChoreo=()=>{};
+  const gameApi={session:async()=>({authenticated:true})},document={body:{classList:{add(){}}}},localCards=null;
+  const showShoe=()=>{},setBanner=()=>{},clearTable=()=>{},renderBoxHands=()=>{},updateBadge=()=>{};
+  const tableError=()=>{busy=true;renderBets();};
+  const tableCommand=async(op,payload)=>{if(op==='state')return {round,balance};sent.push({op,...payload});return command?command():{round:{phase:'decisions',hands:[]},balance:balance-(payload.take?stakes.reduce((n,v)=>n+v/2,0):0)};};
+  ${appFunction('renderBets')}
+  ${appFunction('resolveIns')}
+  ${appFunction('prepareTable')}
+  $('#cashier-pay').onclick=${clickHandler('#cashier-pay')};
+  $('#ins-yes').onclick=${clickHandler('#ins-yes')};$('#ins-no').onclick=${clickHandler('#ins-no')};
+  renderBets();
+  return {resolveIns,restore:()=>{busy=true;return prepareTable();},setBalance:value=>{balance=value;renderBets();},state:()=>({balance,busy,phase:round.phase})};
+ `)($,{balance,stakes},sent,(...args)=>hints.push(args),(...args)=>entries.push(args),command);
+ return {...runtime,sent,hints,entries,$,click:selector=>{const node=$(selector);if(!node.disabled)return node.onclick();}};
+}
+
+test('actual insurance buttons refresh after deposit and preserve explicit Yes or No',async()=>{
+ const f=insuranceClient();assert.equal(f.$('#ins-yes').disabled,true);
+ await f.click('#ins-yes');assert.deepEqual(f.sent,[]);
+ await f.click('#cashier-pay');assert.equal(f.state().balance,25);assert.equal(f.$('#ins-yes').disabled,false);
+ await f.click('#ins-yes');assert.deepEqual(f.sent,[{op:'insurance',take:true}]);
+ assert.equal(f.state().balance,15);assert.deepEqual(f.entries,[['deposit',20],['insurance',-10]]);
+ const low=insuranceClient({balance:14,stakes:[20,10]});
+ await low.resolveIns(true);assert.deepEqual(low.sent,[]);assert.match(low.hints[0][1],/15/);
+ assert.equal(low.$('#insurance').hidden,false);assert.equal(low.state().busy,false);
+ await low.click('#ins-no');assert.deepEqual(low.sent,[{op:'insurance',take:false}]);assert.deepEqual(low.entries,[]);
+});
+
+test('restoring an insurance offer enables only the choices funded by the current balance',async()=>{
+ for(const balance of [5,10]){
+  const f=insuranceClient({balance});await f.restore();
+  assert.equal(f.$('#ins-yes').disabled,balance<10);assert.equal(f.$('#ins-no').disabled,false);
+  assert.equal(f.state().busy,false);assert.equal(f.$('#insurance').hidden,false);
+ }
+});
+
+test('insurance locks both choices in flight and a failed command cannot undo a later balance update',async()=>{
+ let reject;
+ const pending=new Promise((_resolve,no)=>{reject=no;}),f=insuranceClient({balance:25,command:()=>pending});
+ const first=f.click('#ins-yes');assert.equal(f.state().balance,25);
+ assert.equal(f.$('#ins-yes').disabled,true);assert.equal(f.$('#ins-no').disabled,true);
+ await f.resolveIns(true);await f.resolveIns(false);assert.equal(f.sent.length,1);
+ f.setBalance(45);assert.equal(f.$('#ins-yes').disabled,true);
+ reject(Error('Failed to fetch'));await first;
+ assert.equal(f.state().balance,45);assert.deepEqual(f.entries,[]);assert.equal(f.$('#ins-no').disabled,true);
+});
 function bettingButtons({bets=[{main:0,pp:0,tp:0}],balance=10000,selected=5,undoStack=[],round=null,busy=false}={}){
  const renders=[],sounds=[],hints=[];
  const runtime=Function('initial','LIMITS','sfx','hint','fmt','renderBets',`

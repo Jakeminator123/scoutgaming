@@ -11,7 +11,9 @@ Semantic relations are re-anchored; static references do not prove runtime use o
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
+from hashlib import sha256
 from html import escape
 import importlib.util
 import json
@@ -127,6 +129,104 @@ def inline(text: str, references: dict) -> str:
     return "".join(output)
 
 
+def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anchors=False) -> dict:
+    """Describe existing evidence only; never select tests or change generator exit codes."""
+    allowed = {f["id"] for f in data.get("catalogue", {}).get("files", [])}
+    revision = data.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", revision):
+        revision = None
+    dirty = data.get("dirtyFiles")
+    changed = data.get("stats", {}).get("workingChanges")
+    known = isinstance(dirty, list) and type(changed) is int and changed >= len(dirty) >= 0
+    tree_state = ("dirty" if changed or data.get("sourceDirty") else "clean") if known else "unknown"
+
+    def timestamp(value):
+        try:
+            return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError):
+            return None
+
+    generated = timestamp(data.get("generatedAt"))
+    observation = data.get("mediaObservation")
+    observed = timestamp(observation.get("observedAt")) if observation else None
+    age = int((generated - observed).total_seconds()) if generated and observed and generated >= observed else None
+    findings = {}
+
+    def add(category, kind, title, detail, path=None, line=None, *, key=None, check="none"):
+        # Reuse the filtered inventory. No private paths, raw source or unresolved expressions.
+        path = path if path in allowed else None
+        line = line if path and type(line) is int and line > 0 else None
+        identity = json.dumps([kind, path, line, key], ensure_ascii=False, separators=(",", ":"))
+        identifier = kind + ":" + sha256(identity.encode("utf-8")).hexdigest()[:20]
+        evidence = [{"path": path, "line": line, "revision": revision if tree_state == "clean" else None,
+                     "basis": "commit" if revision and tree_state == "clean" else "working-tree"}] if path else []
+        findings[identifier] = {"id": identifier, "category": category, "kind": kind, "title": title,
+                                "detail": detail, "check": check, "evidence": evidence}
+
+    for category, kind, entries, check in (("map-error", "responsibility-reference", table_errors, "always"),
+                                          ("review-needed", "responsibility-warning", table_warnings, "none")):
+        for text in entries:
+            match = re.match(r"START-HERE\.md:(\d+):", text)
+            detail = ("Ansvarstabellens rad innehåller en referens som inte kunde verifieras." if category == "map-error"
+                      else "Ansvarstabellens rad innehåller olänkad kodtext; den texten är inte filverifierad.")
+            add(category, kind, "Ansvarstabellens referens behöver översyn", detail, SOURCE,
+                int(match[1]) if match else None, key=text, check=check)
+    for issue in data.get("issues", []):
+        add("map-error", "source-anchor", "Kod- eller regelankare behöver översyn", issue["reason"],
+            issue["path"], key=[issue["graph"], issue["edge"]], check="strict-anchors")
+    for kind, entries in (("code-reference", data.get("unknown", [])),
+                          ("document-reference", data.get("catalogue", {}).get("unknown", []))):
+        for item in entries:
+            outside = (kind == "code-reference" and item.get("boundary") in {"generated-output", "installed-dependency"}
+                       and item.get("availability") == "unknown")
+            add("not-analyzed" if outside else "review-needed", kind,
+                "Referensmålet är utanför inventeringen" if outside else "Referens kunde inte lösas", item["reason"],
+                item["source"], item.get("line"), key=item["reason"])
+    placements = {"deviation": ("review-needed", "Placering avviker från läsmodellen"),
+                  "uncertain": ("review-needed", "Placeringsregeln är osäker"),
+                  "unclassified": ("not-analyzed", "Filtypen är oklassificerad"),
+                  "unruled": ("not-analyzed", "Ingen placeringsregel för filen")}
+    for item in data.get("organization", {}).get("files", []):
+        if item["status"] in placements:
+            category, title = placements[item["status"]]
+            add(category, "placement-" + item["status"], title,
+                "Avser endast placering/klassning. Ingen slutsats om produktfel, användning eller testtäckning.", item["id"])
+    for item in data.get("catalogue", {}).get("files", []):
+        if item["analysis"] == "metadata":
+            add("not-analyzed", "content-not-analyzed", "Filens innehåll har inte analyserats", item["status"], item["id"])
+    excluded = data.get("stats", {}).get("excluded", 0)
+    if excluded:
+        add("not-analyzed", "excluded-paths", "Sökvägar är undantagna", f"{excluded} spårade sökvägar undantagna. Privata namn visas inte.")
+    if not revision or not generated or tree_state == "unknown":
+        add("review-needed", "snapshot-metadata", "Ögonblicksbildens ursprung är ofullständigt",
+            "Git-SHA, genereringstid eller arbetskopiestatus saknas. Aktualitet kan inte fastställas.")
+    if tree_state == "dirty":
+        add("review-needed", "working-tree-changes", "Arbetskopian innehåller ändringar",
+            f"{changed} spårade filer är ändrade. HEAD identifierar inte ensam innehållet i kartan.")
+    if observation:
+        add("review-needed", "media-observation", "Medieuppgifter är en daterad observation",
+            "Registerreferenser lästes inte om när kartan genererades. Kontrollera observationstid och urval; uppspelning är inte verifierad.")
+    else:
+        add("not-analyzed", "media-not-observed", "Medieunderlag saknas", "Ingen registerobservation har lästs in.")
+    add("not-analyzed", "test-results-not-collected", "Testresultat och runtime ingår inte",
+        "Testreferenser och registreringar är sökingångar. Inga körresultat, beteendetäckning eller driftbevis har samlats in.")
+    order = {"map-error": 0, "review-needed": 1, "not-analyzed": 2}
+    items = sorted(findings.values(), key=lambda f: (order[f["category"]], f["kind"], f["id"]))
+    counts = Counter(item["category"] for item in items)
+    return {"schemaVersion": 1, "productStatus": "unknown", "testResults": "not-collected", "runtimeEvidence": "not-collected",
+            "source": {"revision": revision, "generatedAt": data.get("generatedAt") if generated else None,
+                       "workingTree": {"state": tree_state, "changedTrackedFiles": changed if known else None,
+                                       "visibleChangedPaths": sorted(set(dirty if isinstance(dirty, list) else []) & allowed), "untrackedFiles": "not-inventoried"},
+                       "freshness": "snapshot-only", "atomicSnapshot": False,
+                       "media": {"state": "dated-observation" if observation else "not-provided",
+                                 "observedAt": observation.get("observedAt") if observed else None,
+                                 "ageSecondsAtGeneration": age, "environment": observation.get("environment") if observation else None,
+                                 "runtimeObserved": False}},
+            "generatorMode": "strict-anchors" if strict_anchors else "standard",
+            "counts": {category: counts[category] for category in order}, "findings": items,
+            "limits": "Antal avser fynd, inte unika filer eller buggar. Härlett ur befintliga källor; inga nya kontroller eller CI-grindar. Ögonblicksbild, ingen livekontroll eller atomisk frysning av arbetskopian."}
+
+
 def render(root: Path, *, strict_anchors: bool = False, media_observation: Path | None = None,
            expected_environment: str | None = None, report_data: dict | None = None,
            regenerate_command: str = "python tools/system-map.py --strict-anchors") -> tuple[str, list[str], list[str]]:
@@ -164,6 +264,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
     data["mediaObservation"] = observation
+    table_errors, table_warnings = list(errors), list(warnings)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
     issues = "".join(f"<li>{escape(issue)}</li>" for issue in [*errors, *warnings])
@@ -174,12 +275,15 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
                           "files": [unquote(m[2]) for m in TOKENS.finditer(cells[1]) if m[2] and references[m[2]][1]],
                           "tests": [unquote(m[2]) for m in TOKENS.finditer(cells[3]) if m[2] and references[m[2]][1] and graph_module.is_test(unquote(m[2]))]}
                          for i, (line, cells) in enumerate(rows)]
-    data["generated"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    generated = datetime.now(timezone.utc)
+    data["generated"] = generated.strftime("%Y-%m-%d %H:%M UTC")
+    data["generatedAt"] = generated.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["sourceDirty"] = dirty
     data["referenceErrors"] = errors
     data["referenceWarnings"] = warnings
     data["reportSchemaVersion"] = 1
     data["regenerateCommand"] = regenerate_command
+    data["reviewSummary"] = review_summary(data, table_errors=table_errors, table_warnings=table_warnings, strict_anchors=strict_anchors)
     if report_data is not None:
         report_data.update(data)
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")

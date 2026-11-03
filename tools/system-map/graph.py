@@ -18,6 +18,11 @@ ROOTS = {"apps", "packages", "services", "test", "tools", "ops"}
 EXTENSIONS = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
 OTHER_EXTENSIONS = {".py", ".sql", ".sh", ".bash", ".ps1", ".css", ".scss", ".json", ".html", ".yml", ".yaml", ".toml", ".dockerfile"}
 MAX_BYTES = 1_000_000
+DECLARATIONS = (".d.ts", ".d.mts", ".d.cts")
+INVENTORY_BOUNDARIES = {
+    ".next": ("generated-output", "genererad byggutdata utanför inventeringen; tillgänglighet okänd"),
+    "node_modules": ("installed-dependency", "paketberoende utanför inventeringen; tillgänglighet okänd"),
+}
 WORD = re.compile(r"[A-Za-z_$][\w$]*")
 OPERATORS = re.compile(r"\.\.\.|>>>=?|\*\*=?|&&=?|\|\|=?|\?\?=?|===?|!==?|<<=?|>>=?|=>|\+\+|--|\?\.|[+*/%&|^!<>=-]=?")
 EXPRESSION_PREFIXES = {"=", "(", "[", ":", ",", "?", "!", "~", ";", "{", "=>", "...",
@@ -37,7 +42,7 @@ def run(root, *args):
 def safe_path(root, path):
     parts = PurePosixPath(path).parts
     if (not parts or path.startswith(("/", "\\")) or ":" in path or "\\" in path
-            or any(p in {"..", ".git", "node_modules", ".claude", ".codex", "arkiv", "random-stuff-jakob"}
+            or any(p in {"..", ".git", ".next", "node_modules", ".claude", ".codex", "arkiv", "random-stuff-jakob"}
                    or p.startswith(".env") for p in parts)):
         return False
     resolved = (root / path).resolve()
@@ -204,7 +209,10 @@ def references(text):
                 if token[:2] == ("word", "from") and offset + 1 < len(tail):
                     spec = tail[offset + 1]
                     if spec[0] == "string":
-                        found.append({"line": line, "mode": "type" if tail[0][1] == "type" else value,
+                        # `import type from 'x'` binds a runtime value named type.
+                        type_only = tail[0][:2] == ("word", "type") and len(tail) > 1 and (
+                            tail[1][1] in {"{", "*"} or tail[1][0] == "word" and tail[1][1] != "from")
+                        found.append({"line": line, "mode": "type" if type_only else value,
                                       "specifier": spec[1]})
                     break
     return found
@@ -255,7 +263,7 @@ def resolver_configs(root, allowed):
     return sorted(aliases, key=lambda item: -len(item[0])), packages
 
 
-def resolve_spec(source, spec, allowed, aliases, packages):
+def resolve_spec(source, spec, allowed, aliases, packages, *, mode="import"):
     if spec is None:
         return None, "dynamiskt uttryck"
     if any(c in spec for c in "\\?#%\x00") or re.match(r"^[a-zA-Z]+:", spec) or spec.startswith("/"):
@@ -289,6 +297,11 @@ def resolve_spec(source, spec, allowed, aliases, packages):
                 candidate = posixpath.normpath(posixpath.join(base, target or sub or main or "index"))
             else:
                 return None, "inbyggd/extern" if not spec.startswith(("@/", "~/", "#")) else "olöst alias"
+    # These paths name build/installation inputs, not tracked source evidence.
+    # Classify only the normalized path; never inspect its existence or contents.
+    for part in PurePosixPath(candidate).parts:
+        if part in INVENTORY_BOUNDARIES:
+            return None, INVENTORY_BOUNDARIES[part][1]
     options = [candidate]
     suffix = PurePosixPath(candidate).suffix
     if not suffix:
@@ -296,7 +309,10 @@ def resolve_spec(source, spec, allowed, aliases, packages):
         options += [candidate + "/index" + ext for ext in (".ts", ".tsx", ".mjs", ".js")]
     elif suffix in {".js", ".jsx", ".mjs"} and candidate not in allowed:
         options += [candidate[:-len(suffix)] + ext for ext in (".ts", ".tsx", ".mts")]
-    matches = [p for p in options if p in allowed]
+    if mode == "type" and suffix == ".mjs":
+        options.append(candidate[:-len(suffix)] + ".d.mts")
+    # A declaration describes types; it cannot satisfy an executable import.
+    matches = [p for p in options if p in allowed and (mode == "type" or not p.endswith(DECLARATIONS))]
     if matches:
         return matches[0], None
     return None, "olöst lokal referens"
@@ -401,7 +417,7 @@ def build_graph(root, revision, manifest):
               "dirty": path in dirty, "lines": text.count("\n") + 1} for path, text in sources.items()]
     for path, text in sources.items():
         for ref in references(text):
-            target, reason = resolve_spec(path, ref["specifier"], allowed, aliases, packages)
+            target, reason = resolve_spec(path, ref["specifier"], allowed, aliases, packages, mode=ref["mode"])
             if target:
                 edges.append({"source": path, "target": target, "type": "test" if is_test(path) else "import",
                               "mode": ref["mode"], "line": ref["line"]})
@@ -411,7 +427,11 @@ def build_graph(root, revision, manifest):
                 external += 1
             else:
                 # Never export unresolved expression text, tokens, URLs or private paths.
-                unknown.append({"source": path, "line": ref["line"], "mode": ref["mode"], "reason": reason})
+                item = {"source": path, "line": ref["line"], "mode": ref["mode"], "reason": reason}
+                boundary = next((code for code, message in INVENTORY_BOUNDARIES.values() if message == reason), None)
+                if boundary:
+                    item.update(boundary=boundary, availability="unknown")
+                unknown.append(item)
     nodes.extend({"id": path, "label": PurePosixPath(path).name, "module": module_for(path), "test": is_test(path), "testRole": test_role(path),
                   "dirty": path in dirty, "lines": None, "analysis": "metadata",
                   "status": excluded_content.get(path, "filtyp utanför JS/TS-analysen")} for path in sorted(resources))

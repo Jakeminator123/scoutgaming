@@ -56,6 +56,42 @@ vm.runInNewContext(script,{document,ResizeObserver:class{observe(){}},setTimeout
 const byText=(parent,tag,text)=>parent.querySelectorAll(tag).find(n=>n.textContent.includes(text));
 const view=name=>document.querySelectorAll('[data-view]').find(n=>n.dataset.view===name).click();
 const detail=()=>document.querySelector('#detail');
+const reviewPayload=JSON.parse(payload),review=reviewPayload.reviewSummary;
+view('review');
+assert.equal(review.schemaVersion,1);
+assert.match(document.querySelector('#coverage').textContent,/Ingen livejämförelse/);
+assert.ok(document.querySelector('#coverage').textContent.includes(review.source.generatedAt));
+assert.ok(document.querySelector('#coverage').textContent.includes(review.source.media.observedAt||'Saknas'));
+const reviewFilter=document.querySelector('[aria-label="Filtrera granskningskategori"]');
+for(const category of Object.keys(review.counts)){
+  reviewFilter.change(category);
+  assert.match(document.querySelector('.review-count').textContent,new RegExp('^'+review.counts[category]+' fynd'));
+  const buttons=document.querySelectorAll('[data-review-id]');
+  assert.equal(buttons.length,Math.min(25,review.counts[category]));
+  assert.ok(buttons.every(b=>review.findings.find(f=>f.id===b.getAttribute('data-review-id')).category===category));
+}
+reviewFilter.change('all');
+const reviewSearch=document.querySelector('[aria-label="Sök granskningsfynd"]');
+reviewSearch.input('no-matching-finding-123');
+assert.match(document.querySelector('.review-results').textContent,/Det säger inte att produktlogiken är korrekt/);
+reviewSearch.input('');
+const proofFinding=review.findings.find(f=>f.evidence.some(p=>p.line));
+if(proofFinding){
+  reviewSearch.input(proofFinding.evidence[0].path);
+  const found=document.querySelectorAll('[data-review-id]').find(b=>b.getAttribute('data-review-id')===proofFinding.id);
+  assert.ok(found);found.click();assert.ok(detail().textContent.includes(proofFinding.id));
+  const proof=proofFinding.evidence.find(p=>p.line);
+  assert.ok(detail().querySelectorAll('a').some(a=>a.href?.includes(proof.revision||proof.path.split('/').map(encodeURIComponent).join('/'))));
+  byText(detail(),'button','Öppna filens bevis').click();assert.ok(detail().textContent.includes(proof.path));
+}
+view('review');
+const reviewDownload=document.querySelectorAll('a').find(a=>a.download==='atlas-report.json');
+assert.deepEqual(JSON.parse(decodeURIComponent(reviewDownload.href.split(',').slice(1).join(','))).reviewSummary,review);
+if(process.argv[3]==='--review'){
+  assert.ok(review.counts['map-error']>0);
+  assert.equal(review.productStatus,'unknown');
+  console.log('Atlas review filters, evidence and JSON export passed');process.exit(0);
+}
 if(process.argv[3]==='--smoke'){
   const data=JSON.parse(payload);
   view('inventory');

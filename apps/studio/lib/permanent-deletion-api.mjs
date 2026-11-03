@@ -32,7 +32,7 @@ const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value);
 const KINDS=['operator','room','composition'];
 // Fasta hinderkoder; klienten översätter dem och listar `items` (id och namn) under texten.
-export const RESOURCE_DELETE_BLOCKERS=Object.freeze(['operator_active','operator_published','operator_rooms_in_trash','operator_api_keys','operator_players','operator_materials','operator_check_unreadable',
+export const RESOURCE_DELETE_BLOCKERS=Object.freeze(['operator_active','operator_not_in_trash','operator_published','operator_rooms_in_trash','operator_api_keys','operator_players','operator_materials','operator_check_unreadable',
  'room_not_in_trash','composition_used_by_rooms','composition_used_by_archived_rooms','composition_assigned','composition_project_reference']);
 const rows=result=>Array.isArray(result)?result:Array.isArray(result?.rows)?result.rows:fail('studio_storage_unavailable',503);
 const parse=value=>typeof value==='string'?JSON.parse(value):value;
@@ -128,6 +128,7 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
   if(!company)fail('studio_operator_not_found',404);
   const {operator,lifecycle}=company,blockers=[];
   if(operator.status==='active')blockers.push({code:'operator_active',items:[]});
+  else if(!lifecycle.operator)blockers.push({code:'operator_not_in_trash',items:[]});
   const history=rows(await client.query(`SELECT package_revision,lanes,tables,branding FROM croupier_studio.operator_packages
    WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 ORDER BY package_revision`,[...params,operator.id]));
   // Every revision counts: a version that once reached players is history other records point at.
@@ -245,10 +246,12 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
   // Bolag: lås raden, radera beroenden i FK-ordning och sist bolaget, som måste vara kvar i papperskorgen.
   const operatorId=value.company.operator.id;
   const locked=rows(await client.query(`SELECT status FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 FOR UPDATE`,[...params,operatorId]));
-  if(locked.length!==1||locked[0].status==='active')fail('studio_conflict');
+  const currentPackage=await operators.getCurrentPackage(operatorId);
+  if(locked.length!==1||locked[0].status!=='suspended'||!readOperatorLifecycle(currentPackage?.branding).operator
+   ||currentPackage?.revision!==value.company.pack?.revision)fail('studio_conflict');
   for(const table of ['operator_branding_drafts','operator_audit_events','operator_packages','operator_memberships','operator_roles',...value.extra])
    await client.query(`DELETE FROM croupier_studio.${table} WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3`,[...params,operatorId]);
-  const removed=rows(await client.query(`DELETE FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND status<>'active' RETURNING operator_id`,[...params,operatorId]));
+  const removed=rows(await client.query(`DELETE FROM croupier_studio.operators WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND status='suspended' RETURNING operator_id`,[...params,operatorId]));
   if(removed.length!==1)fail('studio_conflict');
   return {};
  }
