@@ -258,7 +258,29 @@ function mountScenePlacement(){
     disabled:()=>editorProps.disabled};
 }
 
-async function mountClipMap(h,{scene=false}={}){
+// Real dealer forms run with independent hook state, just as their mounted parents do.
+function mountDealerForm(file,exportName,fetch){
+  const React=require('react'),url=new URL('../admin/components/studio/'+file,import.meta.url),localRequire=createRequire(url);
+  const slots=[],cleanups=[];let cursor=0,queue=[],tree;
+  const changed=(a,b)=>!a||!b||a.length!==b.length||b.some((value,i)=>!Object.is(value,a[i]));
+  const hooks={...React,
+    useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},
+    useRef(initial){return slots[cursor++]??={current:initial};},
+    useMemo(fn,deps){const i=cursor++;if(!slots[i]||changed(slots[i].deps,deps))slots[i]={deps,value:fn()};return slots[i].value;},
+    useCallback(fn,deps){return hooks.useMemo(()=>fn,deps);},
+    useEffect(fn,deps){const i=cursor++;if(changed(slots[i],deps)){slots[i]=deps;queue.push(()=>{cleanups[i]?.();cleanups[i]=fn();});}},
+  };
+  const module={exports:{}},source=readFileSync(url,'utf8').replace('function DealerSetManager(','export function DealerSetManager(');
+  runInNewContext(transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,fetch,AbortController,structuredClone,URL,crypto:globalThis.crypto,
+    require:name=>name==='react'?hooks:name==='react/jsx-runtime'||name.endsWith('.mjs')?localRequire(name):new Proxy({},{get:(_,key)=>String(key)})});
+  const nodes=(node,predicate)=>Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):!node||typeof node!=='object'?[]:[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
+  const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
+  return {render(props){cursor=0;tree=module.exports[exportName](props);for(const effect of queue.splice(0))effect();return tree;},
+    nodes:predicate=>nodes(tree,predicate),button:label=>nodes(tree,node=>node.type==='button'&&text(node)===label)[0],
+    unmount(){for(const cleanup of cleanups)cleanup?.();}};
+}
+
+async function mountClipMap(h,{scene=false,forms=false}={}){
   const React=require('react'),componentUrl=new URL('../admin/components/studio/connected-clip-map.tsx',import.meta.url),componentRequire=createRequire(componentUrl);
   const {createSeedProject,defaultPresentationLane,addDealer}=componentRequire('../../../../../../packages/presentation/contracts/studio-model.mjs');
   const project=addDealer(createSeedProject(),'nora','Nora');
@@ -278,7 +300,7 @@ async function mountClipMap(h,{scene=false}={}){
     rooms:['a','b'].map(id=>({id:'room-'+id,operatorId:id,name:id,game:id==='a'?'blackjack':'roulette',compositionId:'scene-'+id,state:'draft',published:false,dealerIds:['astrid','nora']})),
     dealers:[{id:'astrid'},{id:'nora'}],
   }}};
-  const slots=[],effects=[],cleanups=[],saveAttempts=[];let cursor=0;
+  const slots=[],effects=[],cleanups=[],saveAttempts=[];let cursor=0,loadCount=0;
   const depsChanged=(before,next)=>!before||next.some((dep,j)=>!Object.is(dep,before[j]));
   const react={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
     useRef(initial){return slots[cursor++]??={current:initial};},
@@ -293,7 +315,7 @@ async function mountClipMap(h,{scene=false}={}){
     confirm:()=>assert.fail('ordinary pane navigation must not discard its draft'),
     require:name=>name==='react'?react:name==='@xyflow/react'?flow:name.endsWith('.css')?{}
       :name==='../../../runtime/navigation'?h.api:name==='../../../runtime/admin-routing.mjs'?routing
-      :name==='../../lib/connected-studio.mjs'?{...componentRequire(name),clipSlots:()=>[],createStudioClient:()=>({load:async()=>structuredClone(workspace),save:async next=>{
+      :name==='../../lib/connected-studio.mjs'?{...componentRequire(name),clipSlots:forms?componentRequire(name).clipSlots:()=>[],createStudioClient:()=>({load:async()=>{loadCount++;return structuredClone(workspace);},save:async next=>{
         saveAttempts.push(structuredClone(next));
         if(next.revision!==workspace.project.revision)throw Object.assign(new Error('Revision conflict'),{statusCode:409});
         workspace.project=structuredClone({...next,revision:'fixture.scene.saved'});return structuredClone(workspace.project);}})}
@@ -306,12 +328,28 @@ async function mountClipMap(h,{scene=false}={}){
   const mapRoute=()=>{const {page,id}=routing.parseAdminPath(h.location.pathname);
     const next=page==='dealer'?{kind:'dealer',dealerId:id,base:'/admin/dealers/'+encodeURIComponent(id)}:null;
     if(next&&(next.kind!==route?.kind||next.dealerId!==route?.dealerId))route=next;return route;};
-  let scenePanel=null,sceneMounts=0;
+  let scenePanel=null,sceneMounts=0,speechPanel=null,personaPanel=null,setPanel=null,formDealer='';
+  const personaRequests=[];
+  const formFetch=(path,init)=>new Promise(resolve=>personaRequests.push({path,init,resolve}));
   const render=()=>{cursor=0;const element=module.exports.ConnectedClipMap({route:mapRoute()}).props.children,tree=element.type(element.props);
     if(scene){const panel=all(tree,node=>node.type==='StudioCompositionPanel')[0];
       if(!panel)scenePanel=null;
       else{if(!scenePanel){scenePanel=mountScenePlacement();sceneMounts++;}scenePanel.render(panel.props);}
-    }return tree;};
+    }
+    if(forms){
+      const speech=all(tree,node=>node.type==='StudioSpeechPanel')[0];
+      if(!speech||formDealer!==speech.props.dealerId){personaPanel?.unmount();speechPanel?.unmount();personaPanel=speechPanel=null;formDealer=speech?.props.dealerId??'';}
+      if(speech){
+        speechPanel??=mountDealerForm('studio-speech-panel.tsx','StudioSpeechPanel',formFetch);
+        personaPanel??=mountDealerForm('dealer-persona-profile.tsx','DealerPersonaProfile',formFetch);
+        const content=speechPanel.render(speech.props),persona=all(content,node=>node.type==='DealerPersonaProfile')[0];
+        personaPanel.render(persona.props);
+      }
+      const settings=all(tree,node=>node.type==='StudioLifecyclePanel')[0];
+      if(settings){setPanel??=mountDealerForm('studio-lifecycle-panel.tsx','DealerSetManager',formFetch);setPanel.render({...settings.props,disabled:settings.props.editBlocked});}
+      else{setPanel?.unmount();setPanel=null;}
+    }
+    return tree;};
   const nodes=predicate=>all(render(),predicate),settle=async()=>{for(let i=0;i<5;i++){render();for(const effect of effects.splice(0))effect();await new Promise(resolve=>setImmediate(resolve));}};
   const textWithoutControls=tree=>typeof tree==='string'||typeof tree==='number'?String(tree)
     :!tree||tree.type==='select'?'':React.Children.toArray(tree.props?.children).map(textWithoutControls).join('');
@@ -335,6 +373,13 @@ async function mountClipMap(h,{scene=false}={}){
     const flow=raw(render(),node=>node.type==='Flow');return flow.length?String(flow[0].key).split(':')[0]:'';};
   await settle();
   return {settle,selection:()=>({operator:select('Bolag').props.value,game:select('Spel').props.value,room:select('Spelbord').props.value,dealer:shownDealer()}),
+    forms:{persona:()=>personaPanel,speech:()=>speechPanel,sets:()=>setPanel,requests:personaRequests,
+      panel:name=>nodes(node=>node.type===name)[0],button,
+      async tab(name){const query=new URLSearchParams(h.location.search);query.set('flik',name);query.delete('panel');assert.equal(h.api.navigate('/admin/dealers/nora?'+query),true);await settle();},
+      async answerPersona(ok=true){const request=personaRequests.at(-1),body=JSON.parse(request.init.body);
+        if(ok){workspace.project=structuredClone(workspace.project);workspace.project.dealers.find(row=>row.id===body.dealerId).personaProfile=body.personaProfile;workspace.project.revision='fixture.persona.saved';}
+        request.resolve({ok,json:async()=>ok?{project:structuredClone(workspace.project)}:{code:'studio_conflict'}});await settle();},
+      saved:()=>structuredClone(workspace.project),loads:()=>loadCount},
     registeredRooms:()=>structuredClone(workspace.catalog.administration.rooms),
     composition:()=>nodes(node=>node.type==='StudioCompositionPanel')[0]?.props.compositionId,
     scene:{mounts:()=>sceneMounts,isMounted:()=>Boolean(scenePanel),snapshot:()=>scenePanel.project(),
@@ -359,8 +404,73 @@ async function mountClipMap(h,{scene=false}={}){
       draft.dealers.find(row=>row.id==='nora').label='Nora draft';panel.props.onEdit(draft);await settle();
     },
     hasDraft:()=>nodes(node=>(node.type==='option'||node.type==='strong')&&node.props.children==='Nora draft').length>0,
-    unmount(){for(const cleanup of cleanups)cleanup?.();}};
+    unmount(){personaPanel?.unmount();speechPanel?.unmount();setPanel?.unmount();for(const cleanup of cleanups)cleanup?.();}};
 }
+
+for(const outcome of ['saved','failed','cancelled'])test(`persona draft survives other tabs without competing category edits, then ${outcome}`,async()=>{
+  const h=harness('/admin/dealers/nora?flik=installningar'),map=await mountClipMap(h,{forms:true}),ui=map.forms;
+  const staleSettings=ui.panel('StudioLifecyclePanel').props;
+  const staleCard=ui.panel('Flow').props.nodes[0].data;
+  await ui.tab('tal');
+  ui.persona().button('Ändra personlighet').props.onClick();await map.settle();
+  const draft='Min personlighet ska vara kvar mellan flikarna.';
+  ui.persona().nodes(node=>node.type==='textarea')[0].props.onChange({target:{value:draft}});await map.settle();
+  assert.equal(ui.persona().button('Spara personlighet').props.disabled,false);
+  await ui.tab('installningar');
+  assert.equal(ui.panel('StudioLifecyclePanel').props.blocked,true,'lifecycle writes must also be blocked');
+  const input=ui.sets().nodes(node=>node.type==='input'&&node.props.placeholder==='Exempel: PAOW3')[0];
+  assert.equal(input.props.disabled,true);input.props.onChange({target:{value:'Competing category'}});await map.settle();
+  assert.equal(ui.sets().button('Skapa').props.disabled,true);ui.sets().button('Skapa').props.onClick();
+  const changed=structuredClone(staleSettings.project);changed.dealers.find(row=>row.id==='nora').label='Competing edit';staleSettings.onEdit(changed);
+  const loads=ui.loads();await staleSettings.onReload();assert.equal(ui.loads(),loads,'an earlier reload callback cannot replace the active form');
+  await map.settle();
+  assert.equal(ui.panel('StudioLifecyclePanel').props.project.dealers.find(row=>row.id==='nora').label,'Nora','even an earlier callback cannot introduce a competing draft');
+  assert.equal(ui.panel('StudioLifecyclePanel').props.project.dealerSets?.length??0,0);
+  await ui.tab('klipp');
+  assert.ok(ui.panel('Flow').props.nodes.length);assert.ok(ui.panel('Flow').props.nodes.every(node=>node.data.busy),'clip writers reflect the retained speech draft');
+  staleCard.onBindNative();staleCard.onUnbind();staleCard.onFile({name:'competing.mp4',type:'video/mp4'});await map.settle();
+  assert.equal(ui.requests.length,0,'competing clip actions cannot start work');
+  assert.equal(ui.panel('ClipIntakePanel').props.blocked,true);
+  await map.scene.open();
+  assert.equal(ui.panel('StudioCompositionPanel').props.blocked,true);
+  assert.equal(JSON.stringify(ui.panel('StudioCompositionPanel').props.project),JSON.stringify(ui.saved()),'no competing action changed the project');
+  const composition=ui.panel('StudioCompositionPanel').props;composition.onEdit(changed);await map.settle();
+  assert.equal(ui.panel('StudioCompositionPanel').props.project.dealers.find(row=>row.id==='nora').label,'Nora');
+  await ui.tab('tal');
+  assert.equal(ui.persona().nodes(node=>node.type==='textarea')[0].props.value,draft);
+  assert.equal(ui.persona().button('Spara personlighet').props.disabled,false,'the owning form keeps its save path');
+  if(outcome==='cancelled'){ui.persona().button('Avbryt').props.onClick();await map.settle();}
+  else{
+    ui.persona().nodes(node=>node.type==='form')[0].props.onSubmit({preventDefault(){}});await map.settle();
+    assert.equal(ui.requests.length,1);assert.equal(ui.button('Spara utkast').props.disabled,true);
+    const before=h.location.href;const target=new URL(before);target.searchParams.set('flik','installningar');assert.equal(h.api.navigate(target.pathname+target.search),false);assert.equal(h.location.href,before,'pending save prevents navigation');
+    await ui.answerPersona(outcome==='saved');
+    if(outcome==='failed'){
+      assert.equal(ui.persona().nodes(node=>node.type==='textarea')[0].props.value,draft);
+      assert.equal(ui.persona().button('Spara personlighet').props.disabled,false,'a failed request leaves retry available');
+      await ui.tab('installningar');assert.equal(ui.panel('StudioLifecyclePanel').props.editBlocked,true);
+      await ui.tab('tal');ui.persona().button('Avbryt').props.onClick();await map.settle();
+    }else assert.equal(ui.saved().dealers.find(row=>row.id==='nora').personaProfile.persona,draft);
+  }
+  await ui.tab('installningar');assert.equal(ui.panel('StudioLifecyclePanel').props.editBlocked,false);
+  ui.sets().nodes(node=>node.type==='input'&&node.props.placeholder==='Exempel: PAOW3')[0].props.onChange({target:{value:'Allowed category'}});await map.settle();
+  assert.equal(ui.sets().button('Skapa').props.disabled,false);ui.sets().button('Skapa').props.onClick();await map.settle();
+  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.scene.save();
+  assert.equal(ui.saved().dealerSets.at(-1).name,'Allowed category');map.unmount();
+});
+
+test('speech draft keeps its own apply and project-save path after reading Settings',async()=>{
+  const h=harness('/admin/dealers/nora?flik=installningar'),map=await mountClipMap(h,{forms:true}),ui=map.forms;
+  await ui.tab('tal');
+  const voice=ui.speech().nodes(node=>node.type==='DealerVoicePicker')[0];
+  assert.ok(voice,'the real speech panel supplies its voice form');
+  voice.props.onChange({...voice.props.value,provider:'elevenlabs',voiceId:'draft-voice',modelId:'eleven_v3'});await map.settle();
+  await ui.tab('installningar');assert.equal(ui.panel('StudioLifecyclePanel').props.editBlocked,true);
+  await ui.tab('tal');
+  const current=ui.speech().nodes(node=>node.type==='DealerVoicePicker')[0];assert.equal(current.props.value.voiceId,'draft-voice');
+  const apply=ui.speech().nodes(node=>node.props?.['data-action']==='stage-profile')[0];assert.equal(apply.props.disabled,false);apply.props.onClick();await map.settle();
+  assert.equal(ui.button('Spara utkast').props.disabled,false);await map.scene.save();map.unmount();
+});
 
 const sceneGeometry=project=>project.lanes[0].composition.blackjackTables[0];
 function movedGeometry(source,offset){
