@@ -123,7 +123,9 @@ export function createPlatformNativeWebSocketServer(publicPath, {env = process.e
           reply.resume(); resolve(BACKEND_FAILURES.has(reply.statusCode) ? reply.statusCode : 502);
         });
       });
-      if (upstreamStatus !== 101 || socket.destroyed || upstream.readyState !== WebSocket.OPEN) {
+      // open proves the handshake even if the same read already delivered a
+      // close frame. The bridge retains that close until the public peer attaches.
+      if (upstreamStatus !== 101 || socket.destroyed || closed) {
         bridge.cancel(); reject(socket, upstreamStatus === 101 ? 502 : upstreamStatus); return;
       }
       if ((input.protocols.length && upstream.protocol !== input.protocols[0]) || (input.room && upstream.protocol)) {bridge.cancel(); reject(socket, 502); return;}

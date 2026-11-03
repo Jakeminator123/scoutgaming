@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
 import {access, mkdtemp, copyFile, cp, mkdir, symlink, unlink, rm, realpath, readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -16,6 +18,7 @@ import {PLATFORM_SOCKET_ENDPOINTS, MOVING_WORKER_SOCKET, SHARED_ROOM_SOCKET} fro
 import {issueTicket, ticketAuthenticator} from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
 import {vercelIngressRequest} from '../../../ops/cloud/vercel-ingress.mjs';
 import {createSpeechIngress} from '../../../apps/speech/service.mjs';
+import {createSharedRoomClient} from '../../../services/game/public/shared-room-client.mjs';
 
 const env = {CROUPIER_VERCEL_UI: '1', CROUPIER_PUBLIC_ORIGIN: 'https://public.example.test',
   CROUPIER_BACKEND_ORIGIN: 'https://isolated.onrender.com',
@@ -161,6 +164,116 @@ test('disconnect during authentication cannot produce public101 and cleans up wi
   } finally {
     client?.terminate(); for (const socket of pending) socket.destroy();
     await Promise.all([closeServer(backend), ...(frontend ? [closeServer(frontend)] : [])]);
+  }
+});
+
+function closeFrame(code, reason) {
+  const text = Buffer.from(reason), payload = Buffer.alloc(2 + text.length);
+  payload.writeUInt16BE(code); text.copy(payload, 2);
+  return Buffer.concat([Buffer.from([0x88, payload.length]), payload]);
+}
+async function settled(check) {
+  for (let i = 0; i < 100 && !check(); i++) await delay(5);
+  assert.ok(check(), 'Owned transport did not settle within 500 ms');
+}
+async function rawCloseFixture(t, {coalesced = true, code = 1008, reason = 'partner_operator_mismatch',
+  status, corruptAccept = false, rawFrame, policy = false} = {}) {
+  const backend = createServer(), rawSockets = new Set(), upstreams = [], clients = [], closes = [], errors = [];
+  let frontend, peer, player, opens = 0;
+  const track = server => server.on('connection', socket => {
+    rawSockets.add(socket); socket.once('close', () => rawSockets.delete(socket));
+  });
+  track(backend);
+  t.after(async () => {
+    player?.stop(); for (const socket of [...clients, ...upstreams]) socket.terminate();
+    for (const socket of rawSockets) socket.destroy();
+    await Promise.all([backend, frontend].filter(Boolean).map(closeServer));
+  });
+  const frame = rawFrame ?? closeFrame(code, reason);
+  backend.on('upgrade', (request, socket) => {
+    peer = socket; socket.on('error', () => {}); socket.on('end', () => socket.end()); socket.resume();
+    if (status) {socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); return;}
+    const accept = corruptAccept ? 'invalid' : createHash('sha1')
+      .update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    const response = Buffer.from(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    // One write deterministically puts the upgrade and first close in the same read.
+    socket.write(coalesced ? Buffer.concat([response, frame]) : response);
+  });
+  const backendBase = await listen(backend);
+  class LocalUpstream extends WebSocket {
+    constructor(url, protocols, options) {
+      super(backendBase + new URL(url).pathname, protocols, options); upstreams.push(this);
+    }
+  }
+  frontend = createPlatformNativeWebSocketServer(SHARED_ROOM_SOCKET, {env, WebSocketImpl: LocalUpstream,
+    handshakeMs: 500, bridgeOptions: {closeTimeoutMs: 20}});
+  track(frontend); const frontendBase = await listen(frontend);
+  class PublicClient extends WebSocket {
+    constructor(url) {
+      super(frontendBase + new URL(url).pathname, {headers: {host: 'public.example.test', ...ownerHeaders}});
+      clients.push(this); this.on('open', () => {opens++; if (!coalesced) peer.write(frame);});
+      this.on('error', error => errors.push(error.message));
+      this.on('close', (closedCode, closedReason) => closes.push({code: closedCode, reason: closedReason.toString()}));
+    }
+  }
+  const reports = [];
+  if (policy) {
+    player = createSharedRoomClient({roomId: 'fixture', browserOrigin: env.CROUPIER_PUBLIC_ORIGIN, WebSocket: PublicClient,
+      restoreSnapshot() {}, present() {}, onError: error => reports.push(error.code), network: null, page: null,
+      reconnectDelayMs: 1, maxReconnectDelayMs: 1, maxReconnectAttempts: 2, reconnectBudgetMs: 100});
+    player.start(); await settled(() => ['failed', 'offline'].includes(player.status().state));
+  } else {
+    const client = new PublicClient(env.CROUPIER_PUBLIC_ORIGIN + '/shared-room/fixture');
+    await new Promise(resolve => client.once('close', resolve));
+  }
+  await settled(() => rawSockets.size === 0 && upstreams.every(socket => socket.readyState === WebSocket.CLOSED));
+  return {opens, closes, errors, reports, connections: clients.length, state: player?.status().state};
+}
+
+test('verified101 and close in one TCP write retain the same code/reason as a close after open', {timeout: 10000}, async t => {
+  for (const coalesced of [true, false]) for (const [code, reason] of [
+    [1008, 'partner_operator_mismatch'], [1008, 'room_config_missing'], [1012, 'shared_room_restart'],
+    [4001, 'å'.repeat(59) + '😀!'], [1000, ''],
+  ]) await t.test(`${coalesced ? 'same-write' : 'after-open'} ${code} ${reason.slice(0, 30)}`, async sub => {
+    const result = await rawCloseFixture(sub, {coalesced, code, reason});
+    assert.equal(result.opens, 1); assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.closes, [{code, reason}]); assert.equal(result.connections, 1);
+  });
+});
+
+test('pre-upgrade failures remain HTTP failures; invalid wire close data is never reflected', {timeout: 10000}, async t => {
+  for (const [name, options, expected] of [
+    ['auth', {status: 403}, 403], ['backend error', {status: 500}, 502], ['invalid accept', {corruptAccept: true}, 502],
+  ]) await t.test(name, async sub => {
+    const result = await rawCloseFixture(sub, options);
+    assert.equal(result.opens, 0); assert.deepEqual(result.closes, [{code: 1006, reason: ''}]);
+    assert.deepEqual(result.errors, [`Unexpected server response: ${expected}`]);
+  });
+  for (const rawFrame of [closeFrame(1004, 'invalid-code'), closeFrame(1008, Buffer.from([0xc3, 0x28]))]) {
+    await t.test('invalid close frame', async sub => {
+      const result = await rawCloseFixture(sub, {rawFrame});
+      assert.equal(result.opens, 1); assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.closes, [{code: 1011, reason: 'Transport closed'}]);
+    });
+  }
+});
+
+test('a wire close flood preserves the first cause and releases every owned socket', {timeout: 5000}, async t => {
+  const rawFrame = Buffer.concat([closeFrame(1008, 'partner_operator_mismatch'),
+    ...Array.from({length: 1000}, () => closeFrame(1012, 'later'))]);
+  const result = await rawCloseFixture(t, {rawFrame});
+  assert.equal(result.opens, 1); assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.closes, [{code: 1008, reason: 'partner_operator_mismatch'}]);
+});
+
+test('actual shared-room client reports named refusals through the public bridge within its existing retry policy', {timeout: 5000}, async t => {
+  for (const [reason, connections] of [['partner_operator_mismatch', 1], ['room_config_missing', 2]]) {
+    await t.test(reason, async sub => {
+      const result = await rawCloseFixture(sub, {reason, policy: true});
+      assert.equal(result.state, 'failed'); assert.deepEqual(result.reports, [reason]);
+      assert.equal(result.connections, connections); assert.equal(result.opens, connections); assert.deepEqual(result.errors, []);
+      assert.ok(result.closes.every(close => close.code === 1008 && close.reason === reason));
+    });
   }
 });
 

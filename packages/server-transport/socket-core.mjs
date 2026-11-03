@@ -1,11 +1,17 @@
 import WebSocket from 'ws';
+import {isUtf8} from 'node:buffer';
 import {canonicalPlatformPath, movingWorkerSocketPath, sharedRoomSocketPath} from './paths.mjs';
 
 const CLIENT_PATH = '/speech-stream', WORKER_PATH = '/lipsync-worker';
 const MAX_BUFFERED = 8 * 1024 * 1024;
 const MAX_MESSAGES = 256;
-const closeCode = code => code === 1000 || (code >= 1001 && code <= 1014 && ![1004, 1005, 1006].includes(code)) || (code >= 3000 && code <= 4999) ? code : 1011;
+const closeCode = code => Number.isInteger(code) && ((code >= 1000 && code <= 1014 && ![1004, 1005, 1006].includes(code)) || (code >= 3000 && code <= 4999)) ? code : 1011;
 const byteLength = data => Buffer.byteLength(data);
+function closeDetails(code, reason = 'Transport closed') {
+  const valid = typeof reason === 'string' ? reason.isWellFormed() && byteLength(reason) <= 123
+    : Buffer.isBuffer(reason) && reason.length <= 123 && isUtf8(reason);
+  return {code: closeCode(code), reason: closeCode(code) === code && valid ? reason.toString() : 'Transport closed'};
+}
 // Only application credentials cross this boundary. ws constructs a fresh
 // Host/Connection/Upgrade/key/extensions handshake to the configured backend.
 export function platformSocketRequest(request, configuration) {
@@ -66,7 +72,7 @@ export function platformSocketRequest(request, configuration) {
 }
 
 export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED, maxMessages = MAX_MESSAGES, lifetimeMs = 290000, attachTimeoutMs = 10000, closeTimeoutMs = 2000} = {}) {
-  let frontend, terminal, queuedBytes = 0, finished = false, closing = false;
+  let frontend, terminal, queuedBytes = 0, finished = false, closing = false, cancelled = false;
   const queue = [];
   let resolveDone;
   const done = new Promise(resolve => {resolveDone = resolve;});
@@ -76,20 +82,25 @@ export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED,
     finished = true; clearTimeout(attachTimer); clearTimeout(lifetimeTimer); clearTimeout(closeTimer);
     queue.length = 0; queuedBytes = 0; resolveDone();
   };
-  const shut = (code = 1011) => {
-    if (finished || closing) return;
-    closing = true;
-    for (const socket of [frontend, upstream]) if (socket && socket.readyState < WebSocket.CLOSING) {
-      try {socket.close(closeCode(code), 'Transport closed');} catch {socket.terminate();}
+  const closePeer = socket => {
+    if (socket && socket.readyState < WebSocket.CLOSING) {
+      try {socket.close(terminal.code, terminal.reason);} catch {socket.terminate();}
     }
+  };
+  const shut = (code = 1011, reason) => {
+    if (finished || closing) return;
+    terminal ??= closeDetails(code, reason); closing = true;
+    // Arm before close(), which may synchronously emit close and finish.
     closeTimer = setTimeout(() => {
       for (const socket of [frontend, upstream]) if (socket && socket.readyState !== WebSocket.CLOSED) socket.terminate();
       finish();
     }, closeTimeoutMs);
     closeTimer.unref?.();
-    if (!frontend && upstream.readyState === WebSocket.CLOSED) finish();
+    closePeer(frontend); closePeer(upstream);
+    if ((frontend?.readyState === WebSocket.CLOSED || (!frontend && cancelled)) && upstream.readyState === WebSocket.CLOSED) finish();
   };
   const send = (socket, data, binary) => {
+    if (finished || closing) return false;
     if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount + byteLength(data) > maxBufferedBytes) {shut(1013); return false;}
     try {
       socket.send(data, {binary}, error => {if (error) shut(1011);});
@@ -100,7 +111,7 @@ export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED,
   const lifetimeTimer = setTimeout(() => shut(1001), lifetimeMs);
   attachTimer.unref?.(); lifetimeTimer.unref?.();
   upstream.on('message', (data, binary) => {
-    if (finished || closing) return;
+    if (finished || closing || terminal) return;
     if (frontend) {send(frontend, data, binary); return;}
     const bytes = byteLength(data);
     if (queuedBytes + bytes > maxBufferedBytes || queue.length >= maxMessages) {shut(1013); return;}
@@ -108,31 +119,36 @@ export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED,
     queue.push({data, binary}); queuedBytes += bytes;
   });
   upstream.on('error', () => shut(1011));
-  upstream.on('close', code => {
+  upstream.on('close', (code, reason) => {
+    if (finished) return;
     // K04 F10: an engine that went away without a close frame (1005/1006, e.g. a Render restart) is a service
     // restart, 1012, not an internal error. Clients reconnect on both; receipts can tell the two apart.
-    terminal = code === 1005 || code === 1006 ? 1012 : closeCode(code);
+    terminal ??= code === 1005 || code === 1006 ? closeDetails(1012) : closeDetails(code, reason);
     if (frontend) {
-      shut(terminal);
+      shut();
       if (frontend.readyState === WebSocket.CLOSED) finish();
-    }
+    } else if (cancelled) finish();
   });
   return {
     done,
-    cancel: () => shut(1011),
+    cancel() {
+      cancelled = true; shut(1011);
+      if (!frontend && upstream.readyState === WebSocket.CLOSED) finish();
+    },
     attach(socket) {
       if (frontend) throw Error('Socket transport already attached.');
       frontend = socket; clearTimeout(attachTimer);
       frontend.on('error', () => shut(1011));
-      frontend.on('close', code => {
-        shut(code);
+      frontend.on('close', (code, reason) => {
+        shut(code, reason);
         if (upstream.readyState === WebSocket.CLOSED) finish();
       });
       frontend.on('message', (data, binary) => {if (!finished && !closing) send(upstream, data, binary);});
-      if (finished || closing) {socket.close(1011, 'Transport closed'); return done;}
+      if (finished) {socket.terminate(); return done;}
+      if (closing) {closePeer(socket); return done;}
       for (const item of queue) if (!send(frontend, item.data, item.binary)) break;
       queue.length = 0; queuedBytes = 0;
-      if (terminal) shut(terminal);
+      if (terminal) shut();
       return done;
     },
   };

@@ -80,9 +80,9 @@ async function rejected(url, protocols, options = {}) {
 }
 
 class FakeSocket extends EventEmitter {
-  readyState = WebSocket.OPEN; bufferedAmount = 0; sent = []; codes = [];
+  readyState = WebSocket.OPEN; bufferedAmount = 0; sent = []; codes = []; reasons = [];
   send(data, options, callback) {this.sent.push({data, binary: options.binary}); callback?.();}
-  close(code) {this.codes.push(code); this.readyState = WebSocket.CLOSED; this.emit('close', code);}
+  close(code, reason = '') {this.codes.push(code); this.reasons.push(reason); this.readyState = WebSocket.CLOSED; this.emit('close', code, reason);}
   terminate() {this.close(1006);}
 }
 
@@ -149,6 +149,77 @@ test('an upstream gone without a close frame reaches the client as service resta
   await bridge.attach(frontend); assert.deepEqual(frontend.codes, [1012]);
 });
 
+test('bridge relays only valid close codes and UTF-8 reasons within the 123-byte control-frame limit', async () => {
+  const valid = [1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 3000, 4001, 4999];
+  const invalid = [999, 1004, 1015, 2999, 5000, 1008.5, '1008', null, undefined, NaN];
+  const bounded = 'å'.repeat(59) + '😀!';
+  assert.equal(Buffer.byteLength(bounded), 123);
+  const cases = [
+    ...valid.map(code => [code, Buffer.from('partner_operator_mismatch'), code, 'partner_operator_mismatch']),
+    ...invalid.map(code => [code, 'untrusted', 1011, 'Transport closed']),
+    [1005, 'untrusted', 1012, 'Transport closed'], [1006, 'untrusted', 1012, 'Transport closed'],
+    [1008, bounded, 1008, bounded], [1012, Buffer.from(bounded), 1012, bounded],
+    [1000, Buffer.alloc(0), 1000, ''], [1008, 'a'.repeat(124), 1008, 'Transport closed'],
+    [1008, '😀'.repeat(31), 1008, 'Transport closed'], [1008, '\ud800', 1008, 'Transport closed'],
+    [1008, Buffer.from([0xc3, 0x28]), 1008, 'Transport closed'], [1008, {}, 1008, 'Transport closed'],
+  ];
+  for (const [code, reason, expectedCode, expectedReason] of cases) {
+    const upstream = new FakeSocket(), frontend = new FakeSocket();
+    const bridge = bridgePlatformSocket(upstream, {closeTimeoutMs: 5}); bridge.attach(frontend);
+    upstream.close(code, reason); await bridge.done;
+    assert.deepEqual(frontend.codes, [expectedCode], `code ${String(code)}`);
+    assert.deepEqual(frontend.reasons, [expectedReason], `reason for ${String(code)}`);
+  }
+});
+
+test('first close survives delayed attachment and repeated closes without forwarding more frames or closing twice', async () => {
+  const upstream = new FakeSocket(), frontend = new FakeSocket();
+  const bridge = bridgePlatformSocket(upstream, {closeTimeoutMs: 5});
+  let completions = 0; bridge.done.then(() => completions++);
+  upstream.emit('message', Buffer.from('ready'), false);
+  upstream.close(1008, Buffer.from('room_config_missing'));
+  for (let i = 0; i < 1000; i++) upstream.emit('close', 1012, Buffer.from('later'));
+  upstream.emit('message', Buffer.from('after-close'), false);
+  await bridge.attach(frontend);
+  for (let i = 0; i < 1000; i++) {upstream.emit('close', 1012, 'later'); frontend.emit('close', 1000, 'later');}
+  upstream.emit('message', Buffer.from('after-finish'), false); frontend.emit('message', Buffer.from('after-finish'), false);
+  assert.deepEqual(frontend.codes, [1008]); assert.deepEqual(frontend.reasons, ['room_config_missing']);
+  assert.deepEqual(frontend.sent.map(item => item.data.toString()), ['ready']); assert.deepEqual(upstream.sent, []);
+  assert.equal(completions, 1);
+  const client = new FakeSocket(), backend = new FakeSocket(), reverse = bridgePlatformSocket(backend, {closeTimeoutMs: 5});
+  reverse.attach(client); client.close(4001, 'client_finished'); await reverse.done;
+  assert.deepEqual(backend.codes, [4001]); assert.deepEqual(backend.reasons, ['client_finished']);
+});
+
+test('a pending transport shutdown retains its cause on attach and terminates unresponsive peers within the bound', async () => {
+  class SlowSocket extends FakeSocket {
+    terminations = 0;
+    close(code, reason) {this.codes.push(code); this.reasons.push(reason); this.readyState = WebSocket.CLOSING;}
+    terminate() {this.terminations++; this.readyState = WebSocket.CLOSED; this.emit('close', 1006);}
+  }
+  const upstream = new SlowSocket(), frontend = new SlowSocket();
+  const bridge = bridgePlatformSocket(upstream, {maxMessages: 1, closeTimeoutMs: 10});
+  upstream.emit('message', Buffer.from('one'), false); upstream.emit('message', Buffer.from('two'), false);
+  bridge.attach(frontend);
+  await new Promise(resolve => setTimeout(resolve, 30)); await bridge.done;
+  assert.deepEqual(frontend.codes, [1013]); assert.deepEqual(upstream.codes, [1013]);
+  assert.equal(frontend.terminations, 1); assert.equal(upstream.terminations, 1); assert.deepEqual(frontend.sent, []);
+});
+
+test('attachment and lifetime deadlines still close once and expired bridges cannot revive', async () => {
+  for (const attached of [false, true]) {
+    const upstream = new FakeSocket(), frontend = new FakeSocket();
+    const bridge = bridgePlatformSocket(upstream, {attachTimeoutMs: 10, lifetimeMs: 10, closeTimeoutMs: 5});
+    if (attached) bridge.attach(frontend);
+    await new Promise(resolve => setTimeout(resolve, 35)); await bridge.done;
+    assert.deepEqual(upstream.codes, [attached ? 1001 : 1011]);
+    if (attached) assert.deepEqual(frontend.codes, [1001]);
+    else {await bridge.attach(frontend); assert.deepEqual(frontend.codes, [1006]);}
+    upstream.emit('message', Buffer.from('late'), false); frontend.emit('message', Buffer.from('late'), false);
+    assert.deepEqual(frontend.sent, []); assert.deepEqual(upstream.sent, []);
+  }
+});
+
 test('early ready is retained once, close drains it, and bounded queue/backpressure closes both sides', async () => {
   const upstream = new FakeSocket(), frontend = new FakeSocket();
   const bridge = bridgePlatformSocket(upstream, {maxBufferedBytes: 10, closeTimeoutMs: 5});
@@ -158,7 +229,9 @@ test('early ready is retained once, close drains it, and bounded queue/backpress
   assert.deepEqual(frontend.codes, [1000]);
   const overflow = new FakeSocket(), overflowBridge = bridgePlatformSocket(overflow, {maxBufferedBytes: 3, closeTimeoutMs: 5});
   overflow.emit('message', Buffer.from('oversized'), true);
+  const overflowFrontend = new FakeSocket(); overflowBridge.attach(overflowFrontend);
   await overflowBridge.done; assert.equal(overflow.codes[0], 1013);
+  assert.deepEqual(overflowFrontend.codes, [1013]);
   const slowUpstream = new FakeSocket(), slowFrontend = new FakeSocket();
   const slow = bridgePlatformSocket(slowUpstream, {maxBufferedBytes: 3, closeTimeoutMs: 5});
   slow.attach(slowFrontend); slowFrontend.bufferedAmount = 3;
