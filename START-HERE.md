@@ -7,7 +7,7 @@ Läsordning:
 1. **START-HERE** (den här filen): produktväg, identiteter, publiceringsordning, hur man kör, testar och levererar.
 2. **[docs/NEXT-AGENT.md](docs/NEXT-AGENT.md)**: aktuellt läge, återstående aktiviteter och vem som agerar.
 
-Reglerna står i [AGENTS.md](AGENTS.md). [Ordlistan](apps/studio/docs/TERMINOLOGI.md) förklarar produktens identiteter och deras kodnamn. Dokument och historiska planer beskriver arbetet; de fryser inte UX, mappar eller implementationer.
+Reglerna står i [AGENTS.md](AGENTS.md). [Ordlistan](docs/TERMINOLOGI.md) förklarar produktens identiteter och deras kodnamn. Dokument och historiska planer beskriver arbetet; de fryser inte UX, mappar eller implementationer.
 
 ## En produktväg
 
@@ -49,7 +49,7 @@ Ansvar nedan betyder kodens beslut, inte en fryst mapp eller en permanent agent�
 
 Bolagsvyns route väljer bolaget: [CompaniesPage](apps/studio/client/admin/components/studio/companies-page.tsx) → [CompanyTeam](apps/studio/components/company-team.tsx) → [scopead teamläsning](apps/studio/lib/admin-workspace-data.mjs) → [bolags-API](apps/studio/lib/operator-admin-api.mjs). [Skapaformuläret](apps/studio/components/company-create.tsx) använder API-svarets bolags-id. Team behöver inte läsa projekt eller video; schema, kontoåtkomst och signer måste fortfarande vara tillgängliga.
 
-Admins isolerade Provspel går från [förhandsvisningen](apps/studio/client/admin/components/studio/saved-scene-preview.tsx) via [startklienten](apps/studio/lib/studio-preview-client.mjs) till [serverns sessionshanterare](services/game/studio-preview.mjs) och [tabellen i minnet](services/game/preview-table.mjs). Det är en levande klient-/lagringsadapter skild från det delade bordet; [gränsproven](test/presentation/preview/studio-preview.mjs) kontrollerar bland annat scope och återkallad åtkomst. Avveckling kräver att konsumenten ersätts; se [spelbackendens guide](services/game/README.md). Tekniska ord som `operator`, `lane`, `studio` och `croupier` översätts i [ordlistan](apps/studio/docs/TERMINOLOGI.md). Namnet ensamt avgör inte om koden används.
+Admins isolerade Provspel går från [förhandsvisningen](apps/studio/client/admin/components/studio/saved-scene-preview.tsx) via [startklienten](apps/studio/lib/studio-preview-client.mjs) till [serverns sessionshanterare](services/game/studio-preview.mjs) och [tabellen i minnet](services/game/preview-table.mjs). Det är en levande klient-/lagringsadapter skild från det delade bordet; [gränsproven](test/presentation/preview/studio-preview.mjs) kontrollerar bland annat scope och återkallad åtkomst. Avveckling kräver att konsumenten ersätts; se [spelbackendens guide](services/game/README.md). Tekniska ord som `operator`, `lane`, `studio` och `croupier` översätts i [ordlistan](docs/TERMINOLOGI.md). Namnet ensamt avgör inte om koden används.
 
 Uppdatera och öppna den lokala, interaktiva **Atlas** med `python tools/atlas.py` (Python 3.10+ och Git). Skriptet genererar `.cache/system-map/index.html` och öppnar den i standardwebbläsaren; ingen server eller installation av paket behövs. Överblick, kodkedjor, sökbart kodnät och prov/luckor finns i samma karta. Välj en nod eller pil för konsumenter, kodankare och provreferenser. Ansvar kommer från tabellen ovan, handgranskade samband från kartans manifest och statiska JS/TS-referenser från spårad kod. Inget av detta bevisar runtimeanvändning eller godkända tester. [Kartans guide](tools/system-map/README.md) beskriver underhåll och begränsningar. Utdata är privat arbetsmaterial och ska inte publiceras som en produktvy.
 
@@ -186,7 +186,7 @@ För ett annat repo: kör samma [fristående skript](tools/portable-workflows.mj
 | --- | --- |
 | Läge, återstående arbete, kända fällor | [NEXT-AGENT](docs/NEXT-AGENT.md) |
 | Regler för agenter | [AGENTS](AGENTS.md) |
-| Vad orden betyder | [TERMINOLOGI](apps/studio/docs/TERMINOLOGI.md) och Admins Hjälp `/admin/guide` |
+| Vad orden betyder | [TERMINOLOGI](docs/TERMINOLOGI.md) och Admins Hjälp `/admin/guide` |
 | Arbetssteg i Admin | [användarguiden](apps/studio/docs/README.md) |
 | Drift, moln och återställning | [CLOUD-DELIVERY](docs/operations/CLOUD-DELIVERY.md), [ENVIRONMENT-RESTORATION](docs/operations/ENVIRONMENT-RESTORATION.md), [RENDER-V3](ops/cloud/RENDER-V3.md) |
 | Miljövariabler | [ENVIRONMENT-VARIABLES](docs/operations/ENVIRONMENT-VARIABLES.md) |

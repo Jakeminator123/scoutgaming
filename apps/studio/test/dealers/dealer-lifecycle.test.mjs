@@ -14,7 +14,6 @@ import {createStudioRepository} from '../../../../packages/studio-registry/serve
 import {validateStudioMedia,createRetainedStudioMedia,RETAINED_BANK_VARIANTS,StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioMemoryPool} from '../../../../test/fixtures/studio-memory-pool.mjs';
 import {readRuntimeCatalogFixture,runtimeCatalogJsonFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
-import {fileURLToPath} from 'node:url';
 import {seedSavedVideoProject} from '../fixtures/video-dealer-project.mjs';
 import {savedVideoDealerOwnership} from '../../../../packages/studio-registry/server/video-dealer-registration.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
@@ -366,9 +365,9 @@ test('unknown bank index or an upload pointer inside it cannot authorize deletio
  }assert.equal(calls,0);
 });
 
-test('default deletion coverage reads Neon every time and never falls back to a configured disk index',async()=>{
+test('default deletion coverage reads Neon every time and has no disk index fallback',async()=>{
  const f=await fixture(),row=await f.repository.getMedia(oldId);
- const env={BLOB_READ_WRITE_TOKEN:'fake-fixture-token',CROUPIER_MEDIA_BLOB_INDEX:fileURLToPath(new URL('../../../../media/blob-index.json',import.meta.url))};
+ const env={BLOB_READ_WRITE_TOKEN:'fake-fixture-token'};
  const service=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.context.mutationTransaction,env,purge:async()=>assert.fail('check must never delete')});
  const before=f.pool.snapshot();
  await assert.rejects(service.check(deletionInput(row)),{code:'studio_media_delete_coverage_incomplete'});

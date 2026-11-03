@@ -3,7 +3,7 @@
 // PARTNER_VIEW_PERMISSIONS (packages/studio-access/server/partner-access-policy.mjs), så att menyn
 // och servern aldrig har två kartor. Dealers har ingen egen sida: dealern väljs under
 // Spelbord › Dealer. Spelare visas med ett ärligt tomläge tills spelare kopplats till bolaget.
-// Orden följer apps/studio/docs/TERMINOLOGI.md.
+// Orden följer docs/TERMINOLOGI.md.
 import { adminRoomTabs } from './admin-navigation.mjs';
 
 const item = (id, icon, sv, en, descriptionSv, descriptionEn) => Object.freeze({ id, icon,

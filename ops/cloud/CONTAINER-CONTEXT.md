@@ -14,7 +14,7 @@ Imagen kör `services/game/server.mjs` bakom gatewayn i `ops/cloud`. Admin, lobb
 | `packages/` | Delade kontrakt, register-, medie- och publiceringstjänster |
 | `services/astrid-gpu-worker/gateway/` | Talreläet; bygger eller startar ingen GPU-worker |
 | `ops/cloud/`, `ops/neon-game/`, `ops/neon-studio/` | Start, gateway och schemakontrakt; bygget applicerar inga migreringar |
-| Tre uttryckliga `tools/`-moduler | Layout-, runtimekatalog- och Blob-indexadaptrar enligt Dockerfilen |
+| En uttrycklig `tools/`-modul | Medielayoutadaptern `tools/media-layout.mjs` enligt Dockerfilen |
 
 `apps/`, `media/` och lokal bootstrapdata ingår inte. `ops/cloud/test/game-image.test.mjs` kontrollerar spelserverns importer mot COPY-listan. Manifest och låsfiler kopieras före koden, så en ren källändring återanvänder beroendelagret. Produktionsberoenden installeras med `--omit=dev`; PGlite stannar utanför imagen.
 

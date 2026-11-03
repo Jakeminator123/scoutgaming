@@ -112,11 +112,10 @@ export function changesTestRegistration(changes) {
   return changes.some(({ status, path }) => /^(?:\.githooks\/|\.github\/workflows\/.*\.ya?ml$|tools\/(?:check-orphan-tests\.mjs|orphan-tests-exceptions\.json)$)/.test(path)
     || /(?:^|\/)package\.json$/.test(path)
     || (status !== 'M'
-    && /^(?:test|apps|services|packages|ops|tools\/media)\//.test(path)
+    && /^(?:test|apps|services|packages|ops)\//.test(path)
     && !path.split('/').some(part => ['fixtures', '__fixtures__', 'node_modules'].includes(part))
     && /\.(?:mjs|js|cjs|ts|mts|cts)$/.test(path)
-    && (status !== 'A' || /\.(?:test|spec)\.[^.]+$/.test(path) || path.split('/').slice(0, -1).some(part => part === 'test' || part === 'tests')
-      || (path.startsWith('tools/media/') && basename(path).startsWith('test-')))));
+    && (status !== 'A' || /\.(?:test|spec)\.[^.]+$/.test(path) || path.split('/').slice(0, -1).some(part => part === 'test' || part === 'tests'))));
 }
 
 // Printed after a failed check whose plain output does not say what to do.
