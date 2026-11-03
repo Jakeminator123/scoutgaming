@@ -14,6 +14,7 @@ import {defaultCompositionSettings} from '../../../../../packages/presentation/c
 import {buildPresentationPackage,layerAssetPath,validateLayerAsset,validatePresentationPackage} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../../lib/material-trash.mjs';
 import {createSceneExportApi,illustrationLabel,validateSceneExportRequest} from '../../../lib/scene-export-api.mjs';
+import {createStudioDocumentApi} from '../../../lib/studio-document-api.mjs';
 import {desktopSceneStill} from '../../../../../packages/presentation/runtime/scene-still.mjs';
 import {validatePrivateMedia} from '../../../../../packages/studio-registry/server/private-media-contract.mjs';
 
@@ -34,7 +35,7 @@ async function dealerFrame(){
   return 'data:image/png;base64,'+png.toString('base64');
 }
 
-async function fixture(t,{version=33}={}){
+async function fixture(t,{version=33,extraAssets=[]}={}){
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   const raw=createStudioRepository({pool,scope}),fetches=[];
@@ -47,7 +48,7 @@ async function fixture(t,{version=33}={}){
   const lane={...defaultPresentationLane('astrid'),id:'studion',label:'Studion',composition:defaultCompositionSettings()};
   lane.layers.background={enabled:true,mode:'image',default:background.id,allowed:[background.id]};
   lane.layers.table={enabled:true,default:table.id,allowed:[table.id]};
-  const project={...createSeedProject(),lanes:[lane],layerAssets:[background,table]};
+  const project={...createSeedProject(),lanes:[lane],layerAssets:[background,table,...extraAssets]};
   await raw.initializeDocument('project',{value:validateProject(project),revision:'project-1',actor:'fixture'});
   const blobs=new Map([[background.pathname,backgroundBytes],[table.pathname,tableBytes]]),puts=[];
   const privateMedia={
@@ -70,6 +71,19 @@ async function pixel(bytes,x,y){
 
 test('export renders the saved scene on a computer screen and saves a new illustration material, nothing else',async t=>{
   const f=await fixture(t),frame=await dealerFrame();
+  const documentApi=createStudioDocumentApi({repository:f.repository,config,authorize:async()=>({user:'Personal',role:'admin',scope}),
+    validateProjectBindings:async()=>{},mutationTransaction:(work,{presentationMutation}={})=>f.repository.withMutationContext(work,presentationMutation)});
+  const rejectUnmeasuredCopy=async(saved,asset)=>{
+    const copy={...asset,id:'00000000-0000-4000-8000-000000000099'};copy.pathname=layerAssetPath(copy);
+    const value={...saved.value,layerAssets:[...saved.value.layerAssets,copy]};
+    const response=await documentApi.handle(new Request(origin+'/studio/api/project',{method:'PUT',
+      headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin'},body:JSON.stringify({expectedRevision:saved.revision,project:value})}));
+    assert.equal(response.status,409);assert.equal((await response.json()).error,'studio_layer_measurement_required');
+    for(const layerMeasurementAuthority of [undefined,'verified-layer-measurement',Symbol('verified-layer-measurement')])
+      await assert.rejects(f.raw.saveDealerLifecycle(value,{expectedRevision:saved.revision,actor:'Personal',layerMeasurementAuthority}),
+        {code:'studio_layer_measurement_required'},'lifecycle authority or a forged capability cannot register new image bytes');
+    assert.deepEqual(await f.raw.readDocument('project'),saved);
+  };
   const before=await f.raw.readDocument('project');
   const response=await f.api().handle(f.post({laneId:'studion',expectedRevision:before.revision,dealer:{videoId,frame}}));
   assert.equal(response.status,200);
@@ -92,6 +106,7 @@ test('export renders the saved scene on a computer screen and saves a new illust
   assert.ok(blue[2]>180&&blue[0]<80,'the table sits at its saved placement, not on the lower half: '+blue);
   assert.ok(white.every(value=>value>220),'the dealer stays in front: '+white);
   assert.ok(f.fetches.includes(33),'storing an illustration negotiates the v33 runtime first');
+  await rejectUnmeasuredCopy(saved,asset);
   // A second export is the next version and replaces the first, which no environment shows: it moves to the archive.
   const again=await f.api().handle(f.post({laneId:'studion',expectedRevision:saved.revision}));
   assert.equal(again.status,200);
@@ -100,6 +115,7 @@ test('export renders the saved scene on a computer screen and saves a new illust
   assert.deepEqual(after.value.layerAssets.filter(row=>row.role==='illustration').map(row=>row.label),['Studion · miljöbild v2']);
   assert.deepEqual(after.value.layerAssetTrash.map(row=>row.asset),[asset]);
   assert.deepEqual(after.value.layerAssets.filter(row=>row.role!=='illustration'),saved.value.layerAssets.filter(row=>row.role!=='illustration'));
+  await rejectUnmeasuredCopy(after,after.value.layerAssets.find(row=>row.id===second.id));
 });
 
 test('a miljöbild is chosen on the environment, travels in the package and can never be a background or a table',async t=>{
@@ -141,12 +157,12 @@ test('a miljöbild is chosen on the environment, travels in the package and can 
 });
 
 test('repeated exports keep the shown picture, archive the rest and never fill the shared library',async t=>{
-  const f=await fixture(t),export_=async()=>{const current=await f.raw.readDocument('project');const response=await f.api().handle(f.post({laneId:'studion',expectedRevision:current.revision}));assert.equal(response.status,200);return response.json();};
-  const first=await export_(),current=await f.raw.readDocument('project');
-  // The environment shows v1 (saved); a picture of another environment and its layers are never touched.
   const other={...material(9,'illustration',Buffer.alloc(4096,1),1920,1080),label:'Annan miljö · miljöbild v1',contentType:'image/webp'};other.pathname=layerAssetPath(other);
+  const f=await fixture(t,{extraAssets:[other]}),export_=async()=>{const current=await f.raw.readDocument('project');const response=await f.api().handle(f.post({laneId:'studion',expectedRevision:current.revision}));assert.equal(response.status,200);return response.json();};
+  const first=await export_(),current=await f.raw.readDocument('project');
+  // The environment shows v1 (saved); a pre-existing picture of another environment and its layers are never touched.
   await f.repository.saveDocument('project',{expectedRevision:current.revision,actor:'Personal',
-    value:{...current.value,layerAssets:[...current.value.layerAssets,other],lanes:current.value.lanes.map(lane=>({...lane,illustration:first.id}))}});
+    value:{...current.value,lanes:current.value.lanes.map(lane=>({...lane,illustration:first.id}))}});
   for(let n=0;n<5;n++)await export_();
   const after=await f.raw.readDocument('project'),pictures=after.value.layerAssets.filter(row=>row.role==='illustration');
   assert.deepEqual(pictures.map(row=>row.label).sort(),['Annan miljö · miljöbild v1','Studion · miljöbild v1','Studion · miljöbild v6']);
