@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +17,12 @@ test('the synthetic contract bank writes a valid, hash-stable v2 manifest', asyn
   const written = await writeSyntheticPresentationBank(root);
   assert.deepEqual(written, syntheticPresentationManifest());
   assert.equal(written.families.length, MEDIA_FAMILY_DEFINITIONS.length);
-  for (const item of written.items) assert.equal(item.id, videoIdFromSha256(item.sha256));
+  for (const item of written.items) {
+    const bytes = await readFile(join(root, ...item.relativePath.split('/')));
+    assert.equal(bytes.length, item.size, item.relativePath);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), item.sha256, item.relativePath);
+    assert.equal(item.id, videoIdFromSha256(item.sha256));
+  }
   assert.deepEqual(JSON.parse(await readFile(join(root, 'lab-video-manifest.json'), 'utf8')), validateLabVideoManifest(written));
 });
 

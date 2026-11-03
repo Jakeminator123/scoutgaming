@@ -130,7 +130,7 @@ async function fixture(t,{empty=false,bankless=false}={}) {
   pool.seedRuntimeCatalog(scope,runtimeCatalog);
   await writeFile(join(archive,'lab-video-manifest.json'), JSON.stringify(runtimeCatalog.presentation));
   await writeFile(join(root,'media/layout.json'), JSON.stringify(runtimeCatalog.layout));
-  await writeFile(join(root,'media/blob-index.json'), JSON.stringify({schemaVersion:1,namespace:'croupier/media',verification:'readback-sha256',files}));
+  await writeFile(join(root,'media/blob-index.json'), 'retired disk Blob index must not be read');
   const uploadDir = join(root,'retired-uploads'); await mkdir(uploadDir);
   await writeFile(join(uploadDir,'index.json'), 'deliberately invalid old register must not be read');
   await writeFile(join(uploadDir,'classifications.json'), 'retired classifications must not be read');
