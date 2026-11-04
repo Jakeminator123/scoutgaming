@@ -33,6 +33,8 @@ export function useScenePreviewMedia({project,inventory,lane,game='blackjack',de
     background,table,
     compositing:video?effectiveDealerCompositing(video.classification?.compositing):undefined,
     framing:video?.classification?.framing,
+    // The idle's saved klippassning, so the preview places the dealer like the game.
+    fit:video?.classification?.sourceFit??null,
     settings:lane?.composition??defaultCompositionSettings(),
   };
 }

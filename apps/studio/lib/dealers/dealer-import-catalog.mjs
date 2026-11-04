@@ -65,6 +65,7 @@ export function dealerSlotStandard(project, dealerId, slot) {
   return line.variants.find(row => row.id === `${dealerId}.${slot.eventId}.slot.${slot.situation}`)?.videoGenerationId ?? null;
 }
 export const DEALER_IMPORT_STORAGE_WARNING = 'Endast MP4 och WebM kan sparas i klippbanken just nu. Bilder och ljud kan få rådgivande fack eller vara lokala referenser, men måste tas bort ur importlistan innan videor sparas, även om raden har ett tidigare fel.';
+export const DEALER_IMPORT_FIT_NOTE = 'Speltid och passning mot dealerns basloop mäts automatiskt efter uppladdningen. En avvikelse eller en mätning som inte gick visas som varning på klippet; inget spärras och Mät om upprepar mätningen.';
 const TYPES = new Set(['video/mp4', 'video/webm', 'audio/mpeg', 'audio/wav', 'image/png', 'image/jpeg', 'image/webp']);
 const exact = (value, required, optional = []) => value && typeof value === 'object' && !Array.isArray(value)
   && required.every(key => Object.hasOwn(value, key)) && Object.keys(value).every(key => [...required, ...optional].includes(key));
@@ -83,7 +84,9 @@ export function dealerImportCatalog(project) {
   const standards = Object.fromEntries(dealers.map(dealer => [dealer.id, Object.fromEntries(slots.filter(slot => slot.kind !== 'pose').map(slot => [slot.id, dealerSlotStandard(project, dealer.id, slot)]))]));
   // The naming guide only lists slots that exist in this saved project.
   const naming = clipNamingGuide().filter(row => slots.some(slot => slot.id === row.slotId));
-  return { dealers, slots, groups: DEALER_IMPORT_GROUPS.map(row => ({ ...row })), standards, limits: DEALER_IMPORT_LIMITS, naming, poseVariants: Object.entries(CLIP_POSE_VARIANTS).map(([id, row]) => ({ id, ...row })) };
+  return { dealers, slots, groups: DEALER_IMPORT_GROUPS.map(row => ({ ...row })), standards, limits: DEALER_IMPORT_LIMITS, naming, poseVariants: Object.entries(CLIP_POSE_VARIANTS).map(([id, row]) => ({ id, ...row })),
+    // What the product measures by itself after an upload, so the assistant and its users can rely on it.
+    measurement: { automatic: ['timing', 'clipFit'], note: DEALER_IMPORT_FIT_NOTE } };
 }
 
 export function supportedDealerImportSlots(project, candidates) {
@@ -316,6 +319,8 @@ export function finishDealerImportRows(rows, input, catalog) {
       if (slot.kind === 'speech') warnings.push('Kontrollera exakt manus, ljud, läppsynk och cue-data. Replik-ID eller filnamn bevisar inte att talet stämmer.');
       if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bord inbakade i filen. Ingen friläggning; klippet ritas över hela scenen. Kontrollera att miljön i klippet stämmer med spelbordets.');
       else if (!audio) warnings.push('Kontrollera grön bakgrund och mobilformat. Frilagda alfaklipp kan förhandsvisas men är spärrade för import tills assistentens kontroll och granskning är färdig. Ingen beskärning eller formatkonvertering utförs.');
+      // Rest, deal, shoe and silent gesture clips get their klippassning measured right after the upload.
+      if (!audio && !scene && slot.kind !== 'speech') warnings.push(DEALER_IMPORT_FIT_NOTE);
       // The first video into a slot without a saved standard is offered as the
       // standard; the saved draft still decides when the person approves.
       if (!audio) { role = standards[slot.id] || filled.has(slot.id) ? 'variant' : 'standard'; filled.add(slot.id); }

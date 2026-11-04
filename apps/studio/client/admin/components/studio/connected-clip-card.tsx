@@ -10,8 +10,11 @@ import { slotCaption, slotExplanation, isRenderedOutcome, type ClipGroup, type C
 import { INTAKE_DRAG_TYPE } from '../../lib/dealers/clip-intake.mjs';
 import {registeredFilmedProfile} from '../../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
+import type {ClipFitDescription} from '../../../../../../packages/presentation/contracts/clip-fit-status.mjs';
 export type CardData = Record<string, unknown> & { group:ClipGroup; slot:ClipSlot; clips:VideoEntry[]; boundId:string; boundIds:string[]; busy:boolean;
   filmedProfile?:{takes:{sha256:string}[]}|null;
+  // Klippassning of the selected clip (missing, stale and deviating are warnings, never blocks).
+  fit?:ClipFitDescription;
   localPreviewUrl?:string; usage?:StudioClipUsage; usageChanged?:boolean; active?:boolean; onOpen?:()=>void;
   library?:ClipLibraryGroup[]; variants:{id:string;label:string;baseline?:boolean}[]; variantId:string; selectedId:string; onSelect:(id:string)=>void; onSlot:(id:string)=>void;
   onVariant:(id:string)=>void; onBind:(asAlternative?:boolean)=>void; onBindNative?:()=>void; onUnbind?:()=>void; onFile:(file:File)=>void; onFiles?:(files:File[])=>void; onSettings:()=>void;
@@ -86,7 +89,9 @@ export function ConnectedClipDetails({ data, settingsOpen=false, active=true }:{
         <div className="studio-card-summary"><span className="studio-card-eyebrow">{image?'Bild':'Valt klipp'}</span>
           <p title={selected?.label}>{selected?.label??(planned?'Återstår att ansluta':image?'Dra in en PNG':'Dra in ett klipp')}</p>
           {chain&&<span className={`studio-pose-chain ${chain.declared?'':'is-missing'}`} data-pose-chain={chain.declared?chain.text:''} title={chain.declared?'Angiven vid import · inte kontrollerad mot bildrutorna':undefined}>{chain.declared?<>Poskedja <strong>{chain.text}</strong></>:chain.text}</span>}
-          <span className={`studio-card-status ${ready?'is-ready':''}`} data-status={status}>{ready?<Check size={11}/>:<span className="studio-empty-dot"/>}{CLIP_STATUS_LABEL[status]}</span></div></div>
+          <span className={`studio-card-status ${ready?'is-ready':''}`} data-status={status}>{ready?<Check size={11}/>:<span className="studio-empty-dot"/>}{CLIP_STATUS_LABEL[status]}</span>
+          {selected&&data.fit&&data.fit.state!=='not-applicable'&&<span className={`text-xs ${data.fit.state==='ok'?'text-sg-muted':'text-sg-amber'}`} data-fit-state={data.fit.state} title={data.fit.warning}>Passning: {data.fit.summary}</span>}</div></div>
+      {selected&&data.fit?.warning&&<p role="note" className="m-0 text-xs text-sg-amber" data-fit-warning={data.fit.state}>{data.fit.warning}{data.fit.advice?' '+data.fit.advice:''}</p>}
       {recording&&<section className="studio-recorded-speech" data-recorded-speech={recording.language} aria-label="Inspelad replik"><strong>Inspelat tal · originalets ljud</strong><p>{recording.exactText}</p><small>Språk: {recording.language}. Text, ljud och video hör ihop; ny generering är ett separat val i Röst &amp; tal.</small></section>}
       {data.variants.length>1&&<label className="studio-card-select">Standard och varianter<select aria-label={`Variant ${data.slot.id}`} value={data.variantId} disabled={data.busy} onChange={event=>data.onVariant(event.target.value)}>{data.variants.map(row=><option key={row.id} value={row.id}>{row.baseline?'Standardklipp':row.label}</option>)}</select></label>}
       {!planned&&data.slot.game!=='roulette'&&data.library?.length?<div className="studio-clip-library" aria-label="Klipp i vald situation">{data.library.map(group=><section key={group.id}><h3>{group.label}<span>{group.clips.length}</span></h3><div>{group.clips.map(clip=><button key={clip.id} type="button" disabled={data.busy} aria-pressed={clip.id===data.selectedId} onClick={()=>data.onSelect(clip.id)}><Film size={15} aria-hidden="true"/><span>{clip.label}<small>{clip.id===data.selectedId?'Visas i förhandsvisningen':data.boundIds.includes(clip.id)?'Ingår i utkastet':'Välj för att förhandsvisa'}</small></span></button>)}</div></section>)}</div>:!planned&&<label className="studio-card-select">Välj klipp<select aria-label={`Befintligt klipp ${data.slot.id}`} value={data.selectedId} disabled={data.busy} onChange={event=>data.onSelect(event.target.value)}><option value="">Välj registrerad video…</option>{data.clips.map(row=><option key={row.id} value={row.id}>{row.label}{data.boundIds.includes(row.id)?' · används i utkast':''}</option>)}</select></label>}
@@ -143,6 +148,7 @@ export function ConnectedClipCard({data}:NodeProps<CardNode>) {
         <div>
           <p className="studio-map-card-file">{selected?.label??(rendered?'Ritas i spelet':data.slot.planned?'Planerat fack':'Inget klipp valt')}</p>
           <p className={`studio-card-status ${ready||rendered?'is-ready':''}`} data-status={status}>{CLIP_STATUS_LABEL[status]}</p>
+          {selected&&data.fit&&!['not-applicable','ok'].includes(data.fit.state)&&<p className="m-0 text-xs text-sg-amber" data-fit-state={data.fit.state} title={data.fit.warning}>Passning: {data.fit.summary}</p>}
         </div>
       </div>
       <button id={`studio-card-open-${data.group.id}`} type="button" className="studio-card-open" data-action="open" aria-controls="studio-clip-inspector" disabled={data.busy} aria-expanded={Boolean(data.active)} onClick={data.onOpen}><Film size={17}/>{rendered?'Visa funktion':'Förhandsvisa och redigera'}</button>

@@ -305,8 +305,8 @@ förhandlade versionsnummer för spelserverns läsförmågor.
 ### Klippassning (v44)
 
 Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
-inramningen kan ändras vid en hård klippning inne i klippet. Klippkartans
-uppmätta `clipFit` sparas därför per klipp som `classification.sourceFit`
+inramningen kan ändras vid en hård klippning inne i klippet. Klippets uppmätta
+passning sparas därför per klipp som `classification.sourceFit`
 (`packages/presentation/contracts/dealer-source-fit.mjs`): `plane` (källplanets
 bredd, höjd och fps), `lead`, `cuts` och en `fits`-rad `[s, tx, ty]` per segment,
 där R = s·C + (tx, ty) i källplanets pixlar. Kompositören ritar dealerns pixlar
@@ -317,11 +317,61 @@ den rutan hålls kvar, så varje händelse ligger kvar på sin ursprungliga
 källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
 eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp och tysta gestklipp i talfack (v45), som ritas på samma sätt.
 Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
-Render. Publiceringen kontrollerar dessutom att `plane.fps`, `lead` och `cuts`
-stämmer med klippets servermätta rutor (`native_material_source_fit_mismatch`).
-En rendition med annat bildformat ritas utan passning i stället för att stoppa
-klippet. Admins förhandsvisningar, lobbyns förhandsbild och rörligt tal ritar
-ännu utan klippassning.
+Render. En rendition med annat bildformat ritas utan passning i stället för att
+stoppa klippet. Samma passning följer rutan på skärmen i Admins
+miljöförhandsvisning (`composition-preview.tsx`, `dealerFit`), i den publicerade
+scenens renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
+skickar stegvideons `sourceFit` till kompositören en gång och varje kroppsruta
+sin egen medietid (`moving-speech-player.mjs`, `sequenceGeometryChanged`,
+`sequenceMediaTime`).
+
+**Dealerns ram.** Alla passningar uttrycks i en gemensam ram: den ram givklippen
+landades i (landningar och kort ligger där). Ramen bärs av basloopens egen
+sparade passning (`dealerFitFrame` i `clip-fit-measure.mjs`): ett klipp mäts mot
+basloopens första ruta (R = s·C + t) och sätts sedan samman med ramen innan det
+sparas. En basloop utan passning definierar ramen själv (identitet). Mäts
+basloopen om behåller den sin ram, så övriga passningar förblir giltiga. Byts
+basloopen mot ett nytt klipp i en annan kameraram ska dealerns klipp mätas om
+(*Mät om alla* i kartan); det upptäcks inte automatiskt.
+
+**Mätningen är automatisk.** Spelmotorn (ffmpeg i Render-bilden) mäter varje
+vilo-, handlings-, sko- och tyst gestklipp mot dealerns basloop: hårda klippningar
+(rutskillnad ≥ 6 och ≥ 4× den lokala medianen), överhoppad nyckelruta i början
+(`lead`, högst 4 rutor i ett klipp som börjar i VILA), skala (medianen av
+krona→list, huvudbredd och huvudhöjd) och ankare (listen vertikalt, halsens mitt
+horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade. Ett
+REDO-segment har ingen egen ruta att mäta och lånar blockets ram av det
+syskonklipp (same fack först) som slutar i VILA och delar REDO-rutan vid sin
+segmentgräns (`borrowFromSiblings`); en överhoppad nyckelruta lånar aldrig ut
+sin ram. Ett klipp vars första ruta är basloopens, eller en tyst gest gjord på
+basloopen, ritas exakt som basloopen (`asBase`). Maskinen:
+`packages/presentation/contracts/clip-fit-measure.mjs` (ren matematik, i
+webbläsaren och på servern) och `packages/presentation/server/clip-fit-measurement.mjs`
+(avkodning: alla rutor i kvartsupplösning strömmas, bara de rutor som mäts läses
+i full upplösning). Mätningen är ingen visuell acceptans.
+
+**Vägen.** Admin anropar `POST /api/studio-clip-fit` med `id`, `sha256` och
+`expectedRevision` (samma signerade transport och administratörssession som
+Provspel, `platform-routing.mjs`); spelmotorn (`services/game/studio-clip-fit.mjs`)
+läser registrets ögonblicksbild, kräver klippets `mediaTiming` (rutnätet),
+hittar basloopen (`ownDealerIdle`) och syskonen, mäter ett klipp i taget
+(`studio_clip_fit_busy` annars) och svarar med `sourceFit`, segment, lånade
+rutor och varningar utan att skriva något. Admin sparar passningen med den
+vanliga klassningsskrivningen (CAS på klippets revision,
+`apps/studio/client/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
+kartan och i intaget, med *Mät om passning* per klipp och *Mät passningar* /
+*Mät om alla* per dealer (`clip-fit.tsx`). Speltiden mäts först om den saknas.
+
+**Varningar, aldrig spärrar** (Jakobs beslut). `describeClipFit`
+(`clip-fit-status.mjs`) läser passningen i klara ord: *saknas* (klippet ritas i
+sin egen ram), *inaktuell* (mätt på ett annat rutnät än klippets servermätta;
+spelet ritar då klippet utan passning, `usableSourceFit` i
+`frozen-dealer-presentation.mjs`), *avviker* (mer än 2 % skala eller 20 px
+förskjutning i ramen i något visat segment: vad, hur mycket, åt vilket håll och
+vad man gör) eller *ok*. Publiceringen stoppar inte längre på en passning i
+otakt med rutnätet; `native_material_source_fit_mismatch` utgår. Importkatalogen
+och assistentens prompt vet att mätningen sker automatiskt
+(`DEALER_IMPORT_FIT_NOTE`, `measurement` i katalogen).
 
 Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
 (`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).

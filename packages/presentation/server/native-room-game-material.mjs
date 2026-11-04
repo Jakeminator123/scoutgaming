@@ -16,7 +16,6 @@ import { requiredNativeFilmedTakes } from '../runtime/filmed-deal-coverage.mjs';
 import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../contracts/native-room-filmed-planning.mjs';
 import { FILMED_OPEN_LEAD_MS, FILMED_TAKE_GAP_MS, FILMED_HANDOVER_FRAMES } from '../runtime/filmed-deal-timeline.mjs';
 import { validateRoomGameMaterial } from '../contracts/room-game-config.mjs';
-import { sourceFitFitsTiming } from '../contracts/dealer-source-fit.mjs';
 import { NATIVE_ROOM_MATERIAL_PREFIX, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_SPEECH_SLOTS } from '../contracts/native-room-game-budget.mjs';
 
 export { NATIVE_ROOM_MATERIAL_PREFIX } from '../contracts/native-room-game-budget.mjs';
@@ -122,8 +121,8 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
       // The inspector only admits rounded clocks that divide a millisecond.
       // Round each serialized clip before summing, preserving every allowance.
       durations.set(row.id,Math.ceil(timing.endUs/1000)*1000);
-      // A measured clip placement must use this exact clip's frame grid and length.
-      if (metadata.sourceFit && !sourceFitFitsTiming(metadata.sourceFit, timing.video)) fail('native_material_source_fit_mismatch');
+      // A measured clip placement on another frame grid than this clip's is stale, not a publication block: the
+      // published player draws the clip unfitted (frozen-dealer-presentation's usableSourceFit) and Admin warns.
       if (speech) {
         if (timing.video.fps !== speech.fps || timing.video.frameCount !== speech.frameCount || !timing.audio.length) fail('native_material_speech_timing_mismatch');
         speeches.set(row.id,speech);
