@@ -20,6 +20,7 @@
     "web": {
       "root": "apps/web",
       "framework": "nextjs",
+      "installCommand": "npm ci --ignore-scripts",
       "buildCommand": "npm run build",
       "functions": {
         "api/platform-speech-stream.mjs": { "maxDuration": 300 },

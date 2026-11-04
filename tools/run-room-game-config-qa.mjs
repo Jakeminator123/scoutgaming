@@ -6,8 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { runSharedTableQa } from './run-shared-table-qa.mjs';
 import { runRoomGameConfigSqlChecks } from '../test/fixtures/room-game-config-sql-checks.mjs';
 
+// The Node version is pinned by CI's setup-node and the package engines/Volta fields, not here.
 export function runRoomGameConfigQa(options = {}) {
-  if (Number(process.versions.node.split('.')[0]) !== 24) throw Error('J08 Studio verification requires Node24.x');
   return runSharedTableQa({ ...options, runChecks: async context => {
     // 007 (required in the Studio registry, so present in every deployment): since plan L3 PR 3 every
     // package publication reads the company's open appearance draft under the operator lock

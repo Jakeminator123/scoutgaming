@@ -1,5 +1,5 @@
 name: Locked package trees
-description: Restore every package tree the regression uses from one cache keyed on the lockfiles, manifests and Node ABI; install them (npm ci, pnpm --frozen-lockfile) only on an exact miss.
+description: Restore every package tree the regression uses from one cache keyed on the lockfiles, manifests and Node ABI; install them (npm ci) only on an exact miss.
 inputs:
   warm:
     description: "'true' only checks that the cache entry exists (no download) and installs and saves it when missing; used on main so pull requests restore a current entry."
@@ -9,9 +9,10 @@ runs:
   using: composite
   steps:
     # The key covers each lockfile and its package.json, so a manifest that drifts
-    # from its lockfile always misses and npm ci / pnpm --frozen-lockfile reject it.
-    # npm and pnpm copy a file: dependency (packages/server-transport) into the tree, so
-    # its sources are part of the key; otherwise a restored tree runs the old copy.
+    # from its lockfile always misses and npm ci rejects it.
+    # npm copies a file: dependency (packages/server-transport) into the tree (install-links in the
+    # consumer's .npmrc), so its sources and that .npmrc are part of the key; otherwise a restored
+    # tree runs the old copy or a symlink.
     - name: Identify the Node ABI
       id: node
       shell: bash
@@ -29,7 +30,7 @@ runs:
           services/astrid-gpu-worker/gateway/node_modules
           apps/speech/node_modules
           apps/web/node_modules
-        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/studio/package-lock.json', 'apps/studio/package.json', 'apps/studio/client/package-lock.json', 'apps/studio/client/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'services/astrid-gpu-worker/gateway/package-lock.json', 'services/astrid-gpu-worker/gateway/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/web/pnpm-lock.yaml', 'apps/web/package.json', 'packages/server-transport/**') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/studio/package-lock.json', 'apps/studio/package.json', 'apps/studio/client/package-lock.json', 'apps/studio/client/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'services/astrid-gpu-worker/gateway/package-lock.json', 'services/astrid-gpu-worker/gateway/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/speech/.npmrc', 'apps/web/package-lock.json', 'apps/web/package.json', 'apps/web/.npmrc', 'packages/server-transport/**') }}
     - name: Install every locked package tree
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -41,16 +42,8 @@ runs:
         npm --prefix services/astrid-gpu-worker/gateway ci --ignore-scripts
         # The speech service's own locked transport.
         npm --prefix apps/speech ci --ignore-scripts
-    - name: Install pnpm for the real Next middleware used by frontend regression tests
-      if: steps.cache.outputs.cache-hit != 'true'
-      uses: pnpm/action-setup@v6
-      with:
-        version: 10.33.2
-        run_install: false
-    - name: Install the frontend package tree
-      if: steps.cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: pnpm --dir apps/web install --frozen-lockfile
+        # The frontend tree with the real Next proxy used by frontend regression tests.
+        npm --prefix apps/web ci --ignore-scripts
     # Saved right after a clean install, before any test or build can write into the trees.
     - name: Save installed package trees
       if: steps.cache.outputs.cache-hit != 'true'

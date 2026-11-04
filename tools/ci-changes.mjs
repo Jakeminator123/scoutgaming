@@ -11,7 +11,7 @@ import { isDocumentationPath } from './documentation-paths.mjs';
 // matrix from the classifier output, so the leg table lives here, next to the
 // scope table that selects legs; test/delivery/ci-changes.mjs proves the legs partition
 // the suites of .githooks/pre-commit-full (engine and container run separately).
-// Each leg installs the toolchain once: shared setup (ffmpeg, npm, pnpm) costs
+// Each leg installs the toolchain once: shared setup (ffmpeg, npm) costs
 // about as much as a small suite. Group by measured cost without freezing the count.
 export const REGRESSION_LEGS = Object.freeze([
   { leg: 'studio', suites: 'studio' },
@@ -186,6 +186,8 @@ export function draftPullRequest({ env = process.env } = {}) {
 }
 
 // The complete, verified push range of a main/preview push, or null when it cannot be proven.
+// The changes job checks out two commits; its repository size step runs first and completes the
+// commit/tree history (check-repo-limits.mjs --ci, blob:none), so a multi-commit push is provable.
 function pushRange(env, git) {
   if (!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || '') || !env.GITHUB_EVENT_PATH) return null;
   try {
@@ -214,8 +216,9 @@ export function ciSelection({ env = process.env, cwd = process.cwd() } = {}) {
         draft: false, browser: 'none'};
     }
     // Preview: the complete product. Rebuilding an unchanged isolated worker image adds
-    // no new acceptance, so only a complete, verified push range may skip that build.
-    return changes ? {...complete, moving: movingWorkerRequired(changes)} : complete;
+    // no new acceptance, so only a complete, verified push range may skip that build; a
+    // verified range with an empty diff changed no worker input either.
+    return changes ? {...complete, moving: changes.length > 0 && movingWorkerRequired(changes)} : complete;
   }
   // Schedule (nightly on main), manual runs and unknown events verify the complete product.
   if (env.GITHUB_EVENT_NAME !== 'pull_request') return complete;
