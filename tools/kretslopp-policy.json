@@ -57,7 +57,7 @@
       "tool": "tools/check-environments.mjs",
       "args": ["--json"],
       "format": "auto",
-      "expects": { "schemaVersion": 1, "lists": ["warnings", "environments"] },
+      "expects": { "schemaVersion": 1, "lists": ["warnings", "environments", "stores"] },
       "optional": true,
       "local": true,
       "registers": ["tools/environments.json", "docs/environment-variables.json"]

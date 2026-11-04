@@ -16,11 +16,20 @@ REPORT_DATA = {"environments": [
      "vercel": {"project": "scoutgaming", "domain": "www.scoutgaming.tech"},
      "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com"}, {"service": "croupier-lab-director"}],
      "neon": {"project": "croupier-production", "database": "croupier_game"},
-     "blob": {"store": "croupier-media-private", "files": 446, "folders": 12, "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list"}},
+     "blob": {"store": "croupier-media-private", "storeId": "store_prod", "region": "arn1", "size": 1283541464, "count": 1130, "projects": ["scoutgaming"],
+              "files": 446, "folders": 12, "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list",
+              "objects": 1130, "bytes": 1283541464, "roles": {"game/runtime": {"objects": 2, "bytes": 30}, "dealers": {"objects": 310, "bytes": 600000000}, "old": {"objects": 1, "bytes": 1}},
+              "dealers": {"kevin-v3": {"objects": 250, "bytes": 400000000}, "astrid": {"objects": 60, "bytes": 200000000}},
+              "outside": {"objects": 7, "bytes": 1000, "examples": ["old/x.bin", "has space.png"]}}},
     {"id": "preview", "label": "Preview", "branch": "preview", "vercel": {"project": "scoutgaming-preview"},
      "blob": {"store": "scoutgaming-preview-blob", "storeId": "store_x", "registryPaths": 2, "registryFound": 1}},
     {"id": "../evil", "branch": "x"}],
-    "branches": [{"name": "preview", "owner": "miljöbranch", "environment": "preview"}]}
+    "branches": [{"name": "preview", "owner": "miljöbranch", "environment": "preview"}],
+    "stores": [{"id": "store_prod", "name": "croupier-media-private", "type": "blob", "region": "arn1", "size": 1283541464, "count": 1130, "projects": [{"projectId": "prj_1", "name": "scoutgaming"}], "environment": "production"},
+               {"id": "store_x", "name": "scoutgaming-preview-blob", "type": "blob", "size": 486652760, "count": 266, "projects": [], "environment": "preview"},
+               {"id": "store_neon", "name": "croupier-production", "type": "integration", "product": "neon", "projects": [{"projectId": "prj_1", "name": "scoutgaming"}], "environment": "production"},
+               {"id": "store_old", "name": "gammalt-lager", "type": "blob", "region": "fra1", "size": 2048, "count": 3, "projects": [], "environment": None},
+               {"id": "bad id", "name": "x", "type": "blob"}]}
 
 
 class EnvironmentsTests(Fixture):
@@ -82,9 +91,28 @@ class EnvironmentsTests(Fixture):
         self.assertEqual(next(b for b in summary["branches"] if b["name"] == "preview")["environment"], "preview")
         nodes = {n["id"]: n for n in graph["nodes"]}
         self.assertEqual(nodes["env:production:render"]["label"], "Render · 2 tjänster")
-        self.assertIn("446 filer · 12 mappar", nodes["env:production:blob"]["place"])
+        self.assertEqual(nodes["env:production:blob"]["place"], "croupier-media-private · 1,3 GB · 1130 objekt · 446 filer · 12 mappar")
         self.assertEqual(nodes["env:preview:blob"]["place"], "scoutgaming-preview-blob · 1 av 2 registersökvägar", "the check-environments register count")
         self.assertEqual(nodes["env:preview:neon"]["place"], "okänt · ingen uppgift i rapporten")
+        # The Blob node carries the store list's size and project, then the roles in contract order, the dealers by size
+        # and the objects outside the contract; only plain example paths are named.
+        details = nodes["env:production:blob"]["details"]
+        self.assertEqual(details[:5], [["store", "croupier-media-private"], ["storeId", "store_prod"], ["region", "arn1"], ["Storlek", "1,3 GB"], ["Objekt enligt lagerlistan", "1130"]])
+        self.assertIn(["Kopplat projekt", "scoutgaming"], details)
+        self.assertEqual([row for row in details if row[0].startswith("Roll ")], [["Roll dealers", "310 objekt · 600,0 MB · 2 dealers"], ["Roll game/runtime", "2 objekt · 30 byte"], ["Roll old", "1 objekt · 1 byte"]])
+        self.assertEqual([row for row in details if row[0].startswith("Dealer ")], [["Dealer kevin-v3", "250 objekt · 400,0 MB"], ["Dealer astrid", "60 objekt · 200,0 MB"]])
+        self.assertEqual(details[-1], ["Utanför croupier/media/", "7 objekt · 1,0 kB · t.ex. old/x.bin"])
+        self.assertEqual(nodes["env:preview:blob"]["details"], [["store", "scoutgaming-preview-blob"], ["storeId", "store_x"], ["Registersökvägar", "1 av 2"]])
+        # The team's stores: the integration row beside its environment's Neon node, an unknown blob store as its own
+        # node in the Blob column below the environments, and a row with an unsafe id dropped.
+        self.assertEqual([s["id"] for s in summary["stores"]], ["store_prod", "store_x", "store_neon", "store_old"])
+        self.assertIn(["Vercel-integration", "croupier-production (neon)"], nodes["env:production:neon"]["details"])
+        loose = nodes["store:store_old"]
+        self.assertEqual((loose["label"], loose["place"], loose["col"], loose["row"]), ("Blob-lager utan miljö i manifestet", "gammalt-lager · 2,0 kB · 3 objekt · inget kopplat projekt", 4, 2))
+        self.assertIn(["Miljö enligt manifestet", "ingen (okänt lager)"], loose["details"])
+        self.assertNotIn("store:store_prod", nodes, "an owned store is shown on its environment's row only")
+        self.assertIn("4 lager i Vercel-teamet enligt rapporten, varav 1 utan miljö i manifestet.", graph["note"])
+        self.assertEqual(nodes["owner:jakob"]["row"], 3, "owners start below the environments and the loose stores")
         edges = {(e["source"], e["target"]): e for e in graph["edges"]}
         self.assertFalse(edges[("env:production:branch", "env:production:vercel")]["conditional"])
         self.assertTrue(edges[("env:preview:render", "env:preview:neon")]["conditional"], "a missing provider is drawn as an open question")

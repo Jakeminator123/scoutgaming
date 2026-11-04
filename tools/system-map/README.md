@@ -381,8 +381,8 @@ branchnamnet, som `codex/kevin-*`) och `tools/repository-policy.json`
 (`environmentBranches`). En branch utan match blir fyndet `branch-owner-unknown`
 i **Granskning**. Varje ägare är en nod med sin branchlista.
 
-Miljöernas koppling och Blob-räkningarna kommer från den sparade rapportens
-post för kontrollen `environments` (`tools/check-environments.mjs`, som
+Miljöernas koppling, Blob-räkningarna och teamets lager kommer från den sparade
+rapportens post för kontrollen `environments` (`tools/check-environments.mjs`, som
 `tools/check-all.mjs` kör när filen finns och sparar under `checks[].data`).
 Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
 
@@ -392,16 +392,30 @@ Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
    "vercel": {"project": "scoutgaming", "domain": "www.scoutgaming.tech", "projectId": "prj_…"},
    "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com", "serviceId": "srv-…"}],
    "neon": {"project": "croupier-production", "branch": "br-…", "database": "croupier_game", "projectId": "…"},
-   "blob": {"store": "croupier-media-private", "storeId": "store_…", "files": 1234, "folders": 12,
-            "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list"}}],
- "branches": [{"name": "main", "owner": "jakob", "environment": "production"}]}
+   "blob": {"store": "croupier-media-private", "storeId": "store_…", "size": 1283541464, "count": 1130,
+            "region": "arn1", "projects": ["scoutgaming"], "registryPaths": 2, "registryFound": 2,
+            "objects": 1130, "bytes": 1283541464, "roles": {"dealers": {"objects": 310, "bytes": 600000000}},
+            "dealers": {"kevin-v3": {"objects": 250, "bytes": 400000000}},
+            "outside": {"objects": 7, "bytes": 1000, "examples": ["old/x.bin"]}}}],
+ "branches": [{"name": "main", "owner": "jakob", "environment": "production"}],
+ "stores": [{"id": "store_…", "name": "croupier-media-private", "type": "blob", "region": "arn1", "size": 1283541464,
+             "count": 1130, "projects": [{"projectId": "prj_…", "name": "scoutgaming"}], "environment": "production"}]}
 ```
 
-`render` får vara ett objekt eller en lista. `files`/`folders` är en läsande
-räkning (Vercel CLI), aldrig en nedladdning; `observedAt` är räkningens tid, inte
-kartans. `registryPaths`/`registryFound` är hur många av `media/blob-index.json`:s
-sökvägar miljökontrollen hittade med registrets storlek. Övriga fält som
-kontrollen skriver (commit, roller) visas inte i grafen men får finnas.
+`render` får vara ett objekt eller en lista. `size`/`count` är lagrets storlek
+och antal objekt enligt Vercels lagerlista, `projects` de kopplade projekten;
+`registryPaths`/`registryFound` är hur många av `media/blob-index.json`:s
+sökvägar miljökontrollen hittade med registrets storlek; `objects`/`bytes`,
+`roles` (per toppnivåroll under `croupier/media/`), `dealers` (per dealer-id) och
+`outside` (utanför sökvägskontraktet, med högst tre exempelsökvägar) är
+listningens räkningar när miljöns Blob-token fanns. De äldre fälten
+`files`/`folders`/`observedAt`/`source` (Vercel CLI-räkning) visas om de finns.
+Blob-noden visar storlek, antal objekt, kopplat projekt och roll-raderna i
+detaljpanelen. `stores` är teamets alla lager: ett lager vars `environment` är en
+miljö i rapporten visas på miljöns rad (en integrationspost vid Neon-noden), ett
+lager utan miljö får en egen nod under miljöerna i Blob-kolumnen (okänt lager).
+Övriga fält som kontrollen skriver (commit, roller) visas inte i grafen men får
+finnas.
 
 Vyns `state` säger varför miljödata finns eller saknas, och `stateNote` säger
 det i klartext: `read`, `not-run` (ingen sparad körning), `missing` (verktyget

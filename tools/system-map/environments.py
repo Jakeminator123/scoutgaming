@@ -2,7 +2,8 @@
 
 Brancherna kommer från den lokala kopian av origin (inga hämtningar) och ägarna
 från inbox/people.json och tools/repository-policy.json. Miljöernas koppling
-branch ↔ Vercel ↔ Render ↔ Neon ↔ Blob och Blob-räkningarna kommer från den
+branch ↔ Vercel ↔ Render ↔ Neon ↔ Blob, Blob-räkningarna (storlek, objekt per roll
+och dealer, objekt utanför sökvägskontraktet) och teamets alla lager kommer från den
 senast sparade kretsloppsrapporten när tools/check-environments.mjs har kört;
 utan den visas miljöerna som okända. Allt är läsning; inget skrivs eller hämtas.
 """
@@ -17,12 +18,35 @@ PEOPLE = "inbox/people.json"
 POLICY = "tools/repository-policy.json"
 ENVIRONMENTS_CHECK = "environments"
 PROVIDERS = (("vercel", "Vercel", ("project", "domain", "projectId")), ("render", "Render", ("service", "host", "serviceId")),
-             ("neon", "Neon", ("project", "branch", "database", "projectId")), ("blob", "Blob", ("store", "storeId", "files", "folders", "registryPaths", "registryFound", "observedAt", "source")))
+             ("neon", "Neon", ("project", "branch", "database", "projectId")),
+             ("blob", "Blob", ("store", "storeId", "region", "size", "count", "projects", "files", "folders", "registryPaths", "registryFound", "objects", "bytes", "roles", "dealers", "outside", "observedAt", "source")))
+# The path contract's roles in display order (tools/check-environments.mjs MEDIA_ROLES); other folders follow.
+MEDIA_ROLES = ("dealers", "backgrounds", "tables", "portraits", "illustrations", "site", "game/runtime")
+MEDIA_PREFIX = "croupier/media/"
 LIMITS = ("Brancher läses ur den lokala kopian av origin utan hämtning; ägare följer inbox/people.json och branchpolicyn. "
-          "Miljöernas identiteter och Blob-räkningar är den senast sparade rapporten från tools/check-environments.mjs, inte en läsning vid genereringen. "
+          "Miljöernas identiteter, teamets lager och Blob-räkningar är den senast sparade rapporten från tools/check-environments.mjs, inte en läsning vid genereringen. "
           "Inget här bevisar deploy, driftstatus eller att en branch är mergad.")
 SAFE = re.compile(r"^[\w./@+-]{1,200}$")
 ENVIRONMENT_ID = re.compile(r"^[A-Za-z0-9][\w-]{0,63}$")
+
+
+def _count(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _bytes(value) -> str | None:
+    """Bytes as the check prints them: decimal units, one decimal, Swedish comma."""
+    if _count(value) is None:
+        return None
+    for unit, label in ((10**9, "GB"), (10**6, "MB"), (10**3, "kB")):
+        if value >= unit:
+            return f"{value / unit:.1f} {label}".replace(".", ",")
+    return f"{value} byte"
+
+
+def _bucket(value) -> tuple[int, int] | None:
+    objects, size = (_count(value.get("objects")), _count(value.get("bytes"))) if isinstance(value, dict) else (None, None)
+    return (objects, size) if objects is not None and size is not None else None
 
 
 def _fallback_read_json(path: Path, limit: int = 1024 * 1024):
@@ -104,6 +128,86 @@ def _environment_rows(data) -> list[dict] | None:
     return rows
 
 
+def _store_rows(data) -> list[dict]:
+    """The team's stores as the check listed them: identity, type, region, size, object count, connected projects and
+    the manifest environment that owns the store (None for an unknown store). Nothing else of the row is kept."""
+    stores = data.get("stores") if isinstance(data, dict) else None
+    rows = []
+    for item in stores if isinstance(stores, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not SAFE.match(item["id"]):
+            continue
+        projects = item.get("projects") if isinstance(item.get("projects"), list) else []
+        names = [project.get("name") or project.get("projectId") for project in projects if isinstance(project, dict)]
+        text = lambda field, default=None: item.get(field) if isinstance(item.get(field), str) and SAFE.match(item[field]) else default  # noqa: E731
+        rows.append({"id": item["id"], "name": text("name", item["id"]), "type": text("type", "okänd"), "region": text("region"), "product": text("product"),
+                     "size": _count(item.get("size")), "count": _count(item.get("count")), "projects": [name for name in names if isinstance(name, str) and SAFE.match(name)],
+                     "environment": item["environment"] if isinstance(item.get("environment"), str) and ENVIRONMENT_ID.match(item["environment"]) else None})
+    return rows
+
+
+def _blob_place(entry: dict) -> str:
+    """The Blob node's one-line summary: size, object count, legacy file/folder counts and the register paths."""
+    count = _count(entry.get("count"))
+    objects = count if count is not None else _count(entry.get("objects"))
+    paths, found = _count(entry.get("registryPaths")), _count(entry.get("registryFound"))
+    parts = [_bytes(entry.get("size")), f"{objects} objekt" if objects is not None else None,
+             f"{entry['files']} filer" if _count(entry.get("files")) is not None else None, f"{entry['folders']} mappar" if _count(entry.get("folders")) is not None else None,
+             f"{found} av {paths} registersökvägar" if paths is not None and found is not None else None]
+    return " · ".join(part for part in parts if part) or "filer okänt"
+
+
+def _blob_details(entry: dict) -> list[list[str]]:
+    """Detail rows for a Blob node: identity, size and project from the store list, the register paths, and when the
+    listing ran, the counts per role, per dealer and outside the path contract (counts and example paths only)."""
+    rows = [[field, _text(entry[field])] for field in ("store", "storeId", "region") if entry.get(field) is not None]
+    if _bytes(entry.get("size")):
+        rows.append(["Storlek", _bytes(entry["size"])])
+    if _count(entry.get("count")) is not None:
+        rows.append(["Objekt enligt lagerlistan", str(entry["count"])])
+    projects = [project for project in entry.get("projects", []) if isinstance(project, str)] if isinstance(entry.get("projects"), list) else []
+    if projects:
+        rows.append(["Kopplat projekt", ", ".join(projects)])
+    for field, label in (("files", "Filer"), ("folders", "Mappar"), ("observedAt", "Räknat"), ("source", "Källa")):
+        if entry.get(field) is not None:
+            rows.append([label, _text(entry[field])])
+    paths, found = _count(entry.get("registryPaths")), _count(entry.get("registryFound"))
+    if paths is not None and found is not None:
+        rows.append(["Registersökvägar", f"{found} av {paths}"])
+    listed = _bucket(entry)
+    if listed:
+        rows.append(["Objekt listade", f"{listed[0]} objekt · {_bytes(listed[1])}"])
+    roles = entry.get("roles") if isinstance(entry.get("roles"), dict) else {}
+    dealers = {name: bucket for name, bucket in (entry.get("dealers") or {}).items() if isinstance(name, str) and _bucket(bucket)} if isinstance(entry.get("dealers"), dict) else {}
+    order = lambda role: (MEDIA_ROLES.index(role) if role in MEDIA_ROLES else len(MEDIA_ROLES), role)  # noqa: E731
+    for role in sorted((role for role in roles if isinstance(role, str) and _bucket(roles[role])), key=order):
+        objects, size = _bucket(roles[role])
+        rows.append([f"Roll {role}", f"{objects} objekt · {_bytes(size)}" + (f" · {len(dealers)} dealers" if role == "dealers" and dealers else "")])
+    for name, bucket in sorted(dealers.items(), key=lambda item: (-_bucket(item[1])[1], item[0])):
+        objects, size = _bucket(bucket)
+        rows.append([f"Dealer {name}", f"{objects} objekt · {_bytes(size)}"])
+    outside = entry.get("outside") if isinstance(entry.get("outside"), dict) else None
+    if outside and _bucket(outside):
+        objects, size = _bucket(outside)
+        examples = [path for path in outside.get("examples", []) if isinstance(path, str) and SAFE.match(path)] if isinstance(outside.get("examples"), list) else []
+        rows.append([f"Utanför {MEDIA_PREFIX}", f"{objects} objekt · {_bytes(size)}" + (f" · t.ex. {', '.join(examples[:3])}" if examples else "")])
+    return rows or [["Uppgift", "okänt"]]
+
+
+def _store_details(store: dict) -> list[list[str]]:
+    rows = [["Lager", store["name"]], ["Lager-id", store["id"]], ["Typ", store["type"]]]
+    if store.get("product"):
+        rows.append(["Produkt", store["product"]])
+    if store.get("region"):
+        rows.append(["Region", store["region"]])
+    if _bytes(store.get("size")):
+        rows.append(["Storlek", _bytes(store["size"])])
+    if store.get("count") is not None:
+        rows.append(["Objekt enligt lagerlistan", str(store["count"])])
+    rows.append(["Kopplat projekt", ", ".join(store["projects"]) if store["projects"] else "inget"])
+    rows.append(["Miljö enligt manifestet", store["environment"] or "ingen (okänt lager)"])
+    return rows
+
+
 # Why the environment links are or are not known, from the circulation's result for check-environments.
 STATE_NOTES = {
     "read": "Miljöuppgifter från den sparade rapporten.",
@@ -140,6 +244,7 @@ def build_environments(root: Path, kretslopp: dict, read_json=_fallback_read_jso
     check_data = (kretslopp.get("checkData") or {}).get(ENVIRONMENTS_CHECK)
     check = next((item for item in kretslopp.get("checks", []) if item["id"] == ENVIRONMENTS_CHECK), None)
     environments = _environment_rows(check_data)
+    stores = _store_rows(check_data) if environments is not None else []
     reported_branches = check_data.get("branches") if isinstance(check_data, dict) and isinstance(check_data.get("branches"), list) else []
     reported = {item["name"]: item for item in reported_branches if isinstance(item, dict) and isinstance(item.get("name"), str)}
     for branch in branches:
@@ -152,8 +257,8 @@ def build_environments(root: Path, kretslopp: dict, read_json=_fallback_read_jso
         owners.setdefault(branch["owner"], []).append(branch)
     summary = {"people": PEOPLE, "policy": POLICY, "state": state, "stateNote": STATE_NOTES[state], "run": kretslopp.get("run"), "branches": branches,
                "owners": [{"owner": owner, "name": next((p["name"] for p in people if p["key"] == owner), owner), "count": len(items)} for owner, items in sorted(owners.items())],
-               "environments": environments or [], "limits": LIMITS}
-    summary["graph"] = _graph(summary) if branches or environments else None
+               "environments": environments or [], "stores": stores, "limits": LIMITS}
+    summary["graph"] = _graph(summary) if branches or environments or stores else None
     return summary
 
 
@@ -169,23 +274,34 @@ def _graph(summary: dict) -> dict:
             entries = environment["providers"].get(key, [])
             first = entries[0] if entries else {}
             primary = next((first.get(field) for field in fields if first.get(field) is not None), None)
-            count = ""
-            if key == "blob" and first:
-                files, folders = first.get("files"), first.get("folders")
-                paths, found = first.get("registryPaths"), first.get("registryFound")
-                parts = [f"{files} filer" if isinstance(files, int) else None, f"{folders} mappar" if isinstance(folders, int) else None,
-                         f"{found} av {paths} registersökvägar" if isinstance(paths, int) and isinstance(found, int) else None]
-                count = " · ".join(part for part in parts if part) or "filer okänt"
+            count = _blob_place(first) if key == "blob" and first else ""
             node_id = "env:" + environment["id"] + ":" + key
             place = _text(primary) if entries else "okänt · ingen uppgift i rapporten"
-            details = [[field, _text(entry.get(field))] for entry in entries for field in fields if entry.get(field) is not None] or [["Uppgift", "okänt"]]
+            if key == "blob" and first:
+                details = _blob_details(first)
+            else:
+                details = [[field, _text(entry.get(field))] for entry in entries for field in fields if entry.get(field) is not None] or [["Uppgift", "okänt"]]
+            # The team's integration rows (Neon) that stand for this environment are listed beside its Neon node, never judged.
+            if key == "neon":
+                details.extend(["Vercel-integration", store["name"] + (" (" + store["product"] + ")" if store.get("product") else "")]
+                               for store in summary.get("stores", []) if store["type"] == "integration" and store["environment"] == environment["id"])
             nodes.append({"id": node_id, "label": label + (" · " + str(len(entries)) + " tjänster" if len(entries) > 1 else ""), "place": place + (" · " + count if count else ""),
                           "col": col, "row": row, "details": details, "files": []})
             edges.append({"id": previous + "->" + node_id, "source": previous, "target": node_id, "kind": "Miljö", "label": "deployar" if key == "vercel" else "använder",
                           "type": "data", "level": "environments", "status": "anchored", "conditional": not entries, "evidence": [],
                           "explanation": environment["label"] + ": " + label + " enligt den sparade rapporten från tools/check-environments.mjs."})
             previous = node_id
-    base_row = len(environments)
+    # Stores of the team that no listed environment owns: one node each in the Blob column (integration rows in
+    # the Neon column), so an unknown store is seen where its environment's store would be.
+    known = {environment["id"] for environment in environments}
+    loose = [store for store in summary.get("stores", []) if store["environment"] not in known]
+    for index, store in enumerate(loose):
+        kind = "integration" if store["type"] == "integration" else "blob"
+        place = " · ".join(part for part in (store["name"], _bytes(store.get("size")), f"{store['count']} objekt" if store.get("count") is not None else None,
+                                             "kopplat till " + ", ".join(store["projects"]) if store["projects"] else "inget kopplat projekt") if part)
+        nodes.append({"id": "store:" + store["id"], "label": ("Integration" if kind == "integration" else "Blob-lager") + " utan miljö i manifestet", "place": place,
+                      "col": 3 if kind == "integration" else 4, "row": len(environments) + index, "details": _store_details(store), "files": []})
+    base_row = len(environments) + len(loose)
     for index, owner in enumerate(summary["owners"]):
         items = [branch for branch in summary["branches"] if branch["owner"] == owner["owner"]]
         nodes.append({"id": "owner:" + owner["owner"], "label": owner["name"] + " · " + str(owner["count"]) + " brancher", "place": "ägare enligt " + PEOPLE,
@@ -198,5 +314,7 @@ def _graph(summary: dict) -> dict:
                               "kind": "Branch", "label": environment["branch"], "type": "data", "level": "environments", "status": "anchored", "conditional": False, "evidence": [],
                               "explanation": "Miljöns branch tillhör den här ägaren enligt " + PEOPLE + "."})
     state_note = summary["stateNote"]
+    stores = summary.get("stores", [])
+    store_note = (" " + str(len(stores)) + " lager i Vercel-teamet enligt rapporten" + (", varav " + str(len(loose)) + " utan miljö i manifestet" if loose else "") + ".") if stores else ""
     return {"id": "environments", "category": "environments", "kind": "environments", "title": "Miljöer: branch → Vercel → Render → Neon → Blob",
-            "note": state_note + " " + str(len(summary["branches"])) + " brancher i den lokala kopian av origin. " + LIMITS, "nodes": nodes, "edges": edges}
+            "note": state_note + " " + str(len(summary["branches"])) + " brancher i den lokala kopian av origin." + store_note + " " + LIMITS, "nodes": nodes, "edges": edges}

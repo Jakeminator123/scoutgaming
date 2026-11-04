@@ -249,12 +249,15 @@ och `ops/cloud/test/` ger inga träffar: ingen spårad test läser ett lager liv
 - Git-branchens head (`git ls-remote`) mot det domänen servar på Vercel (projektets produktionsmål `GET /v9/projects/{id}`, eller för en branchdomän dess alias `GET /v4/aliases/{domän}` och deployen bakom; inte senaste bygget) och mot Render (publika `/__cloud/version` för körande commit, `GET /v1/services/{id}/deploys?limit=1` för senaste deploy).
 - Migreringsledgern i varje databas mot `ops/neon-*` genom att köra `tools/check-migration-readiness.mjs` med miljöns `*_DATABASE_URL` som `CROUPIER_GAME_DATABASE_URL`, och kontrollera att `database` är manifestets och `role` läsrollen `neon.readinessRole`; kör adressen som approllen `neon.appRole` blir det en varning tills läsrollen finns ([DATABASE-ROLES](../operations/DATABASE-ROLES.md)).
 - Miljövariabelnamn per tjänst (Render REST, Vercel `GET /v9/projects/{id}/env` utan `decrypt`, bara `key`, `target` och `gitBranch`) mot `docs/environment-variables.json`; namn som tjänstens Dockerfile sätter med `ENV` (manifestets `render.*.dockerfile`) räknas som satta.
-- Blob-lager kopplat till rätt projekt (`GET /v1/storage/stores`), och varje sökväg ur `media/blob-index.json` i miljöns lager med registrets storlek (metadatauppslag med miljöns token `blob.tokenVariable`; en token till ett annat lager används inte).
+- Blob-lager kopplat till rätt projekt (`GET /v1/storage/stores`, med lagrets storlek och antal objekt), och varje sökväg ur `media/blob-index.json` i miljöns lager med registrets storlek (metadatauppslag med miljöns token `blob.tokenVariable`; en token till ett annat lager används inte).
+- Alla lager i Vercel-teamet, en gång per körning (kontrollen `blob-stores`): varje lager med namn, typ, region, storlek, antal objekt och kopplade projekt (`projectsMetadata`). Ett blob-lager som ingen miljö i manifestet äger blir varningen "okänt lager", ett lager utan kopplat projekt noteras, storleken rapporteras alltid; integrationsposter (Neon) listas vid sin miljö men bedöms inte.
+- Lagrets innehåll per roll, när miljöns Blob-token finns (kontrollen `blob-contents`): objekten listas sida för sida (`GET https://vercel.com/api/blob?limit=1000&cursor=…`, samma anrop som `@vercel/blob` gör; bara `pathname` och `size` läses) och räknas i antal och byte per toppnivåroll under `croupier/media/` enligt [sökvägskontraktet](../storage/BLOB-NEON.md#sökvägar-i-blob) (`dealers`, `backgrounds`, `tables`, `portraits`, `illustrations`, `site`, `game/runtime`), för `dealers` också per `<dealer-id>`, samt objekt utanför kontraktet (sökväg som inte börjar med `croupier/media/`; en varning med räkning och högst tre exempelsökvägar). Saknas token hoppas kontrollen över med noten "ingen token"; inga objektlistor eller URL:er skrivs ut.
 - Domän → projekt → branch (`GET /v9/projects/{id}/domains`, fältet `gitBranch`).
 
 Avvikelser skrivs som varningar (exit 0; exit 2 bara vid ogiltigt manifest), inget skrivs någonstans,
 hemligheter används bara för anslutning och skrivs aldrig ut. Saknas en nyckel hoppas den kontrollen
-över med en notering. Körs lokalt (`node tools/check-environments.mjs [--environment <namn>] [--json] --env-file .env.local`) och i CI
+över med en notering. Vercel-token läses som `VERCEL_TOKEN`, eller `VERCEL_TOKEN_SCOUTGAMING` (namnet i Jakobs
+`.env.local`) när den saknas. Körs lokalt (`node tools/check-environments.mjs [--environment <namn>] [--json] --env-file .env.local`) och i CI
 från `.github/workflows/environments.yml` (kräver `--allow-workflow-change` vid merge): jobbet `keyless` nattligen och
 manuellt utan nycklar, jobbet `cloud` bara manuellt, med nycklarna enligt nästa avsnitt.
 
@@ -291,9 +294,11 @@ avstängd, branchregeln `main` och den enda secreten `VERCEL_TOKEN` enligt stege
 Manifestet beskriver dagens två miljöer och får `dev` och de nya identiteterna i 6.5. `NODE_ENV` står som krävt i
 registret och sätts av `ops/cloud/Dockerfile.game`; kontrollen läser Dockerfilen och räknar namnet som satt.
 
-Verktygets rapport (`--json`, `--report`) har formen `{"schemaVersion":1,"warnings":[…],"environments":[…],"branches":[…]}`:
+Verktygets rapport (`--json`, `--report`) har formen `{"schemaVersion":1,"warnings":[…],"environments":[…],"branches":[…],"stores":[…]}`:
 varningarna läses av `tools/check-all.mjs`, och miljöerna med manifestets identiteter och det körningen läste
-(commit, ledgerroll, hittade sökvägar) visas i Atlas-vyn för miljöer som PR #918 levererar.
+(commit, ledgerroll, hittade sökvägar, lagrets storlek och roll-räkningar) samt teamets lager (`stores`: namn, typ, storlek,
+antal objekt, kopplat projekt och miljö enligt manifestet) visas i Atlas-vyn för miljöer (PR #918; lagren och rollerna
+i uppföljningen). Ett lager utan miljö får en egen nod under miljöerna.
 
 ## Dokumentation och städning av gamla identiteter
 
