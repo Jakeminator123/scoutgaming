@@ -2,7 +2,11 @@ import {canonicalStudioJson,StudioStorageError,validateDocumentValue,validateStu
 
 const fail=()=>{throw new StudioStorageError('studio_presentation_idle_context_unavailable',503);};
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
-const mediaIdentity=value=>({...value,classification:Object.fromEntries(Object.entries(value.classification).filter(([key])=>!['label','notes'].includes(key)))});
+// A frozen media record stays the room's source of metadata and exact bytes. Editorial text and a re-measured
+// klippassning (`sourceFit`, v44: a warning, never a block) change the registry row without changing the bytes,
+// so neither may revoke a frozen room; the room keeps playing its frozen fit until it is published again.
+const MUTABLE_CLASSIFICATION=new Set(['label','notes','sourceFit']);
+export const frozenMediaIdentity=value=>({...value,classification:Object.fromEntries(Object.entries(value.classification).filter(([key])=>!MUTABLE_CLASSIFICATION.has(key)))});
 const layerIdentity=({label,...value})=>value;
 
 // The caller owns one scoped repeatable-read transaction for publication and
@@ -29,7 +33,7 @@ export function currentPresentationMaterials(presentation,{project,mediaRows},de
   const live=validateStudioMedia(typeof row.record==='string'?JSON.parse(row.record):row.record);
   if(live.id!==row.id)fail();
   if(live.deletion||live.classification.archived===true)continue;
-  if(!same(mediaIdentity(live),mediaIdentity(expected.get(row.id))))fail();
+  if(!same(frozenMediaIdentity(live),frozenMediaIdentity(expected.get(row.id))))fail();
   if(dealerIds.has(live.classification.dealerId))media.push(expected.get(row.id));
  }
  const assets=[];

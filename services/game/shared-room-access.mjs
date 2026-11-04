@@ -11,13 +11,13 @@ import {assertPublishedRoomGameConfig,roomPresentationEffect} from '../../packag
 import {canonicalStudioJson,validateStudioScope,validateStudioMedia,StudioStorageError} from '../../packages/studio-registry/server/document-contract.mjs';
 import {PARTNER_KEY_UNBOUND,PARTNER_OPERATOR_MISMATCH} from './partner-operator.mjs';
 import {backgroundExperienceAssetIds} from '../../packages/presentation/contracts/background-experience.mjs';
+import {frozenMediaIdentity} from '../../packages/presentation/server/current-presentation-materials.mjs';
 
 const deny=()=>{throw new StudioStorageError('studio_forbidden',403);};
 const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable',503);};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const keys=['actorId','sessionId','operatorId','roomId','packageRevision','expiresAt'];
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
-const mediaIdentity=value=>({...value,classification:Object.fromEntries(Object.entries(value.classification).filter(([key])=>!['label','notes'].includes(key)))});
 const layerIdentity=({label,...value})=>value;
 const aborted=signal=>{if(signal?.aborted)throw signal.reason??new DOMException('Aborted','AbortError');};
 const refuse=code=>{throw new StudioStorageError(code,403);};
@@ -218,7 +218,8 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
         let value;try{value=validateStudioMedia(typeof row.record==='string'?JSON.parse(row.record):row.record);}catch{deny();}
         if(value.id!==row.id||!expected.has(row.id)||value.classification.dealerId!==dealerId)deny();
         if(value.deletion||value.classification.archived===true)continue;
-        if(!same(mediaIdentity(value),mediaIdentity(expected.get(row.id))))deny();
+        // Labels, notes and a re-measured fit do not revoke access (frozenMediaIdentity); the frozen record is served.
+        if(!same(frozenMediaIdentity(value),frozenMediaIdentity(expected.get(row.id))))deny();
         if(dealerRegistered)media.push(expected.get(row.id));
       }
       const assets=[];
