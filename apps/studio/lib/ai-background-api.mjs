@@ -1,21 +1,26 @@
-// "Skapa bakgrund med AI" and filmed table graphics: one staff-only route that
+// "Skapa bakgrund med AI", filmed table graphics and chairs: one staff-only route that
 // proposes 1-3 images and saves nothing. Off unless CROUPIER_AI_IMAGE_ENABLED=1. A person picks a proposal and clicks
 // "Använd"; the browser then registers it through the existing layer-asset
 // upload (prepare/commit), so the material reaches no operator until a scene
-// template lists it and is published. The key, the provider's responses and its
+// template lists it and is published. A chair is a V3 studio material: its
+// proposal carries the server's V3 manifest for Dealer Studio's material intake.
+// The key, the provider's responses and its
 // error texts stay on this server; the browser only receives fixed codes.
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {openAiModelConnection} from './dealers/dealer-import-model.mjs';
 import {canonicalStudioJson,StudioStorageError,validateActor,validateStudioScope} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {assertNativeStudioRequest,nativeStudioErrorResponse,studioNativeRuntime} from './studio-native-runtime.mjs';
 import {normalizeNativeStudioRequest} from './studio-native-request.mjs';
 import {defaultCompositionSettings,validateCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {backgroundRect,stageGeometry} from '../../../packages/presentation/compositor/geometry.js';
-import {AI_BACKGROUND_CAMERA,AI_BACKGROUND_SIZE,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PRESETS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,AI_IMAGE_ROLES,aiPlacementHash} from './ai-image-contract.mjs';
+import {MEDIA_STANDARD_V3,validateMediaStandardV3} from '../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {AI_BACKGROUND_CAMERA,AI_BACKGROUND_SIZE,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PRESETS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_PROPOSAL_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,AI_IMAGE_REQUEST_ROLES,aiPlacementHash} from './ai-image-contract.mjs';
 import {filmedTableRequestSize,filmedTableSvg,filmedTableTemplate} from './filmed-table-template.mjs';
+import {filmedChairBinding,filmedChairRequestSize,filmedChairSvg,filmedChairTemplate} from './filmed-chair-template.mjs';
 import {BACKGROUND_TABLE_TOP,backgroundLandingZones,floorCheck,landingCheck,tableLandingZones} from './ai-table-landing-check.mjs';
 
 import {aiTableBrief,aiTableLookFromColour,aiTableStyle} from './ai-table-style.mjs';
+import {aiChairBrief,aiChairStyle} from './ai-chair-style.mjs';
 // The orchestrating model writes the image prompt from the fixed frame and the
 // references, then calls the Responses API's image tool. Jakob 2026-10-28:
 // gpt-6.1-sol at "extra hög"; OpenAI lists low, medium, high, xhigh and max for it.
@@ -24,7 +29,18 @@ export const AI_IMAGE_DEFAULT_REASONING='xhigh';
 export const AI_IMAGE_REASONING_LEVELS=Object.freeze(['low','medium','high','xhigh','max']);
 export const AI_IMAGE_DEFAULT_DAILY_LIMIT=20;
 // The image tool's renderer (CROUPIER_AI_IMAGE_RENDERER): OpenAI's documented default GPT Image model.
+// Each role can override it (CROUPIER_AI_IMAGE_RENDERER_BACKGROUND, _TABLE, _CHAIR).
 export const AI_IMAGE_RENDERER='gpt-image-2.5-sunburst';
+// Approximate price per proposal for Admin's "modell · pris", read 2026-11-04 on
+// https://developers.openai.com/api/docs/pricing and the image generation guide:
+// GPT Image 2 and both 2.5 renderers bill image output at 30 USD per million
+// tokens, and the guide's high-quality 1024 x 1024 GPT Image 2 image costs
+// 0.211 USD. Custom sizes and the orchestrating model's reasoning move it a few
+// cents; another renderer has no estimate (null).
+export const AI_IMAGE_ESTIMATE_USD=Object.freeze({'gpt-image-2':.21,'gpt-image-2.5-sunburst':.21,'gpt-image-2.5-flare':.21});
+// The chair's V3 provenance (media-standard-v3.mjs): this recipe and the mock-up's hash.
+export const AI_CHAIR_RECIPE=Object.freeze({recipeId:'scoutgaming-ai-chair',recipeVersion:1});
+const V3_TOKEN=/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
 // Renderer sizes are multiples of 16; the server crops this to 1920 x 1080.
 const BACKGROUND_REQUEST=Object.freeze({width:1920,height:1088});
 const BODY_LIMIT=4_400_000,PROVIDER_LIMIT=40*1024*1024,PROVIDER_ERROR_LIMIT=64*1024;
@@ -56,10 +72,18 @@ export function aiImageConfiguration(env=process.env) {
   const model=(env.CROUPIER_AI_IMAGE_MODEL??'').trim()||AI_IMAGE_DEFAULT_MODEL;
   const reasoning=(env.CROUPIER_AI_IMAGE_REASONING??'').trim()||AI_IMAGE_DEFAULT_REASONING;
   const renderer=(env.CROUPIER_AI_IMAGE_RENDERER??'').trim()||AI_IMAGE_RENDERER;
+  // A renderer per role, so a role can change model without code; unset follows CROUPIER_AI_IMAGE_RENDERER.
+  const renderers=Object.freeze({background:(env.CROUPIER_AI_IMAGE_RENDERER_BACKGROUND??'').trim()||renderer,
+    table:(env.CROUPIER_AI_IMAGE_RENDERER_TABLE??'').trim()||renderer,chair:(env.CROUPIER_AI_IMAGE_RENDERER_CHAIR??'').trim()||renderer});
   const limit=(env.CROUPIER_AI_IMAGE_DAILY_LIMIT??'').trim();
   const dailyLimit=limit===''?AI_IMAGE_DEFAULT_DAILY_LIMIT:/^\d{1,4}$/.test(limit)&&Number(limit)<=1000?Number(limit):null;
-  if (!MODEL_NAME.test(model)||!MODEL_NAME.test(renderer)||!AI_IMAGE_REASONING_LEVELS.includes(reasoning)||dailyLimit===null) return null;
-  return Object.freeze({apiKey:connection.apiKey,endpoint:`${connection.baseUrl}/responses`,model,renderer,reasoning,dailyLimit});
+  if (!MODEL_NAME.test(model)||![renderer,...Object.values(renderers)].every(name=>MODEL_NAME.test(name))||!AI_IMAGE_REASONING_LEVELS.includes(reasoning)||dailyLimit===null) return null;
+  return Object.freeze({apiKey:connection.apiKey,endpoint:`${connection.baseUrl}/responses`,model,renderer,renderers,reasoning,dailyLimit});
+}
+// What each role orders, for "modell · pris" before a person orders: never the key.
+export function aiImageModels(settings) {
+  return Object.fromEntries(AI_IMAGE_REQUEST_ROLES.map(role=>{const renderer=settings.renderers?.[role]??settings.renderer;
+    return [role,{model:settings.model,renderer,reasoning:settings.reasoning,quality:'high',estimateUsd:AI_IMAGE_ESTIMATE_USD[renderer]??null}];}));
 }
 
 // Without a schema change there is no shared counter: this cap holds per server
@@ -92,17 +116,20 @@ function sceneTemplateOf(value) {
 }
 
 export function validateAiImageRequest(body) {
-  const allowed=['role','prompt','preset','count','dealerId','reference','sceneTemplate'];
+  const allowed=['role','prompt','preset','count','dealerId','reference','sceneTemplate','tableId'];
   if (!plain(body)||Object.keys(body).some(key=>!allowed.includes(key))||['role','prompt','preset','count'].some(key=>!Object.hasOwn(body,key))) invalid();
   const {role,prompt,preset,count}=body;
-  if (!AI_IMAGE_ROLES.includes(role)||!AI_IMAGE_PRESETS.some(row=>row.id===preset)||!Number.isSafeInteger(count)||count<1||count>AI_IMAGE_MAX_PROPOSALS
+  if (!AI_IMAGE_REQUEST_ROLES.includes(role)||!AI_IMAGE_PRESETS.some(row=>row.id===preset)||!Number.isSafeInteger(count)||count<1||count>AI_IMAGE_MAX_PROPOSALS
     ||typeof prompt!=='string'||prompt.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(prompt)) invalid();
   const text=prompt.replace(/\s+/g,' ').trim();
   if (text.length<AI_IMAGE_PROMPT_LENGTH.min||text.length>AI_IMAGE_PROMPT_LENGTH.max) invalid();
-  // Table graphics follow a filmed dealer's landings; backgrounds have no dealer.
-  if (role==='table'?typeof body.dealerId!=='string'||!/^[a-z0-9-]{1,100}$/.test(body.dealerId):Object.hasOwn(body,'dealerId')||Object.hasOwn(body,'sceneTemplate')) invalid();
+  // Table graphics and chairs follow a filmed dealer's profile; backgrounds have no dealer.
+  const filmed=role!=='background';
+  if (filmed?typeof body.dealerId!=='string'||!/^[a-z0-9-]{1,100}$/.test(body.dealerId):Object.hasOwn(body,'dealerId')||Object.hasOwn(body,'sceneTemplate')) invalid();
+  // A chair may name its V3 table (the table manifest's binding.tableId); nothing else takes one.
+  if (Object.hasOwn(body,'tableId')&&body.tableId!==null&&(role!=='chair'||typeof body.tableId!=='string'||!V3_TOKEN.test(body.tableId))) invalid();
   // Without a scene template the composition defaults apply.
-  const sceneTemplate=role==='table'&&Object.hasOwn(body,'sceneTemplate')&&body.sceneTemplate!==null?sceneTemplateOf(body.sceneTemplate):null;
+  const sceneTemplate=filmed&&Object.hasOwn(body,'sceneTemplate')&&body.sceneTemplate!==null?sceneTemplateOf(body.sceneTemplate):null;
   let reference=null;
   if (Object.hasOwn(body,'reference')&&body.reference!==null) {
     const match=typeof body.reference==='string'&&body.reference.length<=Math.ceil(AI_IMAGE_REFERENCE_MAX_BYTES/3)*4+32?REFERENCE.exec(body.reference):null;
@@ -111,7 +138,7 @@ export function validateAiImageRequest(body) {
     if (bytes.length<16||bytes.length>AI_IMAGE_REFERENCE_MAX_BYTES||!signature(bytes,match[1])) invalid();
     reference={contentType:match[1],bytes};
   }
-  return Object.freeze({role,prompt:text,preset,count,dealerId:role==='table'?body.dealerId:null,sceneTemplate,reference});
+  return Object.freeze({role,prompt:text,preset,count,dealerId:filmed?body.dealerId:null,sceneTemplate,reference,tableId:role==='chair'&&typeof body.tableId==='string'?body.tableId:null});
 }
 
 // Inspirationsbild: type, bytes and dimensions checked, re-encoded in memory
@@ -175,6 +202,7 @@ function brief({role,prompt,preset,reference,template,sceneTemplate,size,index,c
       `FORBIDDEN anywhere: ${FORBIDDEN}, gaming tables, other tables, chairs, stools, sofas, counters, bars, felt or betting layouts.`,
       `PRESET: ${STYLE[preset].background??'none; follow the staff description only.'}`,staff,inspiration,variation].filter(Boolean).join('\n');
   }
+  if (role==='chair') return aiChairBrief({preset,staff,inspiration,template,size,sceneTemplate,variation,forbidden:FORBIDDEN});
   return aiTableBrief({preset,staff,inspiration,template,size,sceneTemplate,variation,forbidden:FORBIDDEN});
 }
 
@@ -231,10 +259,10 @@ async function askProvider(settings,body,{fetchImpl,signal,log}) {
   try { json=JSON.parse((await readBounded(response,PROVIDER_LIMIT)).toString('utf8')); } catch { log({status:response.status,code:'invalid_body'}); return aiFail('ai_image_unavailable'); }
   return providerImage(json,log);
 }
-export function aiImageProviderBody(settings,{text,images,size,action}) {
+export function aiImageProviderBody(settings,{text,images,size,action,renderer=settings.renderer}) {
   return {model:settings.model,store:false,stream:false,reasoning:{effort:settings.reasoning},max_output_tokens:MAX_OUTPUT_TOKENS,instructions:INSTRUCTIONS,
     input:[{role:'user',content:[{type:'input_text',text},...images.map(image_url=>({type:'input_image',image_url,detail:'high'}))]}],
-    tools:[{type:'image_generation',model:settings.renderer,size:`${size.width}x${size.height}`,quality:'high',output_format:'png',action}],
+    tools:[{type:'image_generation',model:renderer,size:`${size.width}x${size.height}`,quality:'high',output_format:'png',action}],
     tool_choice:{type:'image_generation'}};
 }
 
@@ -270,6 +298,12 @@ export async function renderAiProposal(bytes,{role,template,preset},{sharp}) {
       if (check) check.floor=await floorCheck(sharp(base),frame,AI_BACKGROUND_SIZE,AI_BACKGROUND_CAMERA).catch(()=>null);
       return {...await encodeWithin(sharp(base),AI_BACKGROUND_SIZE),check};
     }
+    if (role==='chair') {
+      // Cut along the chair's silhouette; no landings, so no landing check.
+      const shaped=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).resize(template.canvas.width,template.canvas.height,{fit:'fill'}).ensureAlpha()
+        .composite([{input:Buffer.from(filmedChairSvg(template,'mask')),blend:'dest-in'}]).png().toBuffer();
+      return {...await encodeWithin(sharp(shaped),template.canvas,{alphaQuality:100}),check:null};
+    }
     const {width,height}=template.canvas,{stroke}=aiTableStyle(preset);
     const fitted=sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).resize(width,height,{fit:'fill'});
     const check=await checkLandings(fitted.clone(),tableLandingZones(template),{stroke});
@@ -281,6 +315,21 @@ export async function renderAiProposal(bytes,{role,template,preset},{sharp}) {
   } catch (error) { if (error instanceof AiImageError) throw error; return aiFail('ai_image_unavailable'); }
 }
 const loadSharp=async()=>(await import('sharp')).default;
+const sha256Of=bytes=>createHash('sha256').update(bytes).digest('hex');
+/**
+ * The chair's V3 manifest over the exact bytes the dialog uploads to Dealer
+ * Studio's material intake, which checks hash, size, type and its own measured
+ * size against it. The binding places the image on the 1920 x 1080 scene from
+ * the filmed profile (calibrationId) and, when named, the chair's table. The
+ * assetVersion follows bytes and binding: the same bytes for another table are
+ * another version. Placement stays "ej verifierad" until reviewed.
+ */
+export function aiChairManifest(bytes,{template,width,height,tableId=null,sourceSha256=null}) {
+  const sha256=sha256Of(bytes),binding=filmedChairBinding(template,{width,height,tableId});
+  const assetVersion='ai-chair-'+sha256Of(canonicalStudioJson({sha256,binding})).slice(0,24);
+  return validateMediaStandardV3({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'chair',assetVersion,sha256,size:bytes.length,
+    contentType:'image/webp',width,height,binding,provenance:{...AI_CHAIR_RECIPE,...(sourceSha256?{sourceSha256}:{})}});
+}
 // The 3D mock-up's colours: the style's, or with "Fri" and an inspiration image
 // its dominant colour on a neutral table.
 async function tableLook({preset,reference},sharp) {
@@ -303,7 +352,9 @@ async function tableLook({preset,reference},sharp) {
   catch { return undefined; }
 }
 
-export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup(),limiter=instanceLimit,fetchImpl=fetch,imageLibrary=loadSharp,enabled=()=>aiImageEnabled(),log=logAiProviderFailure,templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,composition?{composition}:{})}={}) {
+export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup(),limiter=instanceLimit,fetchImpl=fetch,imageLibrary=loadSharp,enabled=()=>aiImageEnabled(),log=logAiProviderFailure,
+  templateFor=(dealerId,composition)=>filmedTableTemplate(dealerId,composition?{composition}:{}),
+  chairTemplateFor=(dealerId,composition)=>filmedChairTemplate(dealerId,composition?{composition}:{})}={}) {
   if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)) throw new StudioStorageError('studio_invalid_configuration',503);
   const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/layer-assets/generate`;
   // The same staff gate as the layer-asset upload: admin or superadmin in this scope.
@@ -322,35 +373,46 @@ export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup()
       const principal=await staff(request);
       if (request.method==='GET') {
         const on=enabled(),{settings,problem}=on?setup():{settings:null,problem:null};
-        return Response.json({enabled:on,configured:Boolean(settings),problem,dailyLimit:settings?.dailyLimit??0,remaining:settings?limiter.remaining(settings.dailyLimit):0},{headers:HEADERS});
+        return Response.json({enabled:on,configured:Boolean(settings),problem,dailyLimit:settings?.dailyLimit??0,remaining:settings?limiter.remaining(settings.dailyLimit):0,
+          ...(settings?{models:aiImageModels(settings)}:{})},{headers:HEADERS});
       }
       if (request.headers.get('origin')!==new URL(request.url).origin
         ||!['same-origin','none'].includes(request.headers.get('sec-fetch-site'))) throw new StudioStorageError('studio_request_rejected',403);
       if (!enabled()) aiFail('ai_image_disabled');
       const input=validateAiImageRequest(await readRequestJson(request));
-      const template=input.role==='table'?templateFor(input.dealerId,input.sceneTemplate?.composition??null):null;
-      if (input.role==='table'&&!template) invalid();
+      const composition=input.sceneTemplate?.composition??null;
+      const template=input.role==='table'?templateFor(input.dealerId,composition):input.role==='chair'?chairTemplateFor(input.dealerId,composition):null;
+      if (input.role!=='background'&&!template) invalid();
       const {settings,problem}=setup();
       if (!settings) aiFail(problem==='invalid_setting'?'ai_image_misconfigured':'ai_image_unavailable');
       const image=await imageLibrary();
       const images=[];
-      if (template) {
+      let mockupSha256=null;
+      if (input.role==='table') {
         const size=filmedTableRequestSize(template);
         const png=await image(Buffer.from(filmedTableSvg(template,'reference',{look:await tableLook(input,image)}))).resize(size.width,size.height,{fit:'fill'}).png().toBuffer();
         images.push('data:image/png;base64,'+png.toString('base64'));
+      }
+      if (input.role==='chair') {
+        const size=filmedChairRequestSize(template);
+        const png=await image(Buffer.from(filmedChairSvg(template,'reference',{look:aiChairStyle(input.preset).look??undefined}))).resize(size.width,size.height,{fit:'fill'}).png().toBuffer();
+        mockupSha256=sha256Of(png);images.push('data:image/png;base64,'+png.toString('base64'));
       }
       if (input.reference) images.push(await referenceDataUrl(input.reference,image));
       // Re-authorize right before money is spent, as the upload does before commit.
       const current=await staff(request);
       if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);
       if (!limiter.reserve(settings.dailyLimit,input.count)) aiFail('ai_image_limit_reached');
-      const size=template?filmedTableRequestSize(template):BACKGROUND_REQUEST,action=template?'edit':'generate';
+      const size=input.role==='table'?filmedTableRequestSize(template):input.role==='chair'?filmedChairRequestSize(template):BACKGROUND_REQUEST;
+      const action=template?'edit':'generate',renderer=settings.renderers?.[input.role]??settings.renderer;
       const results=await Promise.allSettled(Array.from({length:input.count},async (_,index)=>{
         const text=brief({...input,template,size,index,count:input.count});
-        const bytes=await askProvider(settings,aiImageProviderBody(settings,{text,images,size,action}),{fetchImpl,signal:request.signal,log});
+        const bytes=await askProvider(settings,aiImageProviderBody(settings,{text,images,size,action,renderer}),{fetchImpl,signal:request.signal,log});
         const proposal=await renderAiProposal(bytes,{role:input.role,template,preset:input.preset},{sharp:image});
+        // A chair's manifest is written here, over the exact bytes the dialog receives.
+        const manifest=input.role==='chair'?aiChairManifest(proposal.bytes,{template,width:proposal.width,height:proposal.height,tableId:input.tableId,sourceSha256:mockupSha256}):null;
         // check: the landing warning for the dialog; null when it could not be measured.
-        return {id:randomUUID(),dataUrl:'data:image/webp;base64,'+proposal.bytes.toString('base64'),width:proposal.width,height:proposal.height,check:proposal.check};
+        return {id:randomUUID(),dataUrl:'data:image/webp;base64,'+proposal.bytes.toString('base64'),width:proposal.width,height:proposal.height,check:proposal.check,...(manifest?{manifest}:{})};
       }));
       const proposals=results.filter(row=>row.status==='fulfilled').map(row=>row.value);
       if (!proposals.length) {
@@ -359,8 +421,10 @@ export function createAiBackgroundApi({authorize,config,setup=()=>aiImageSetup()
       }
       // A table graphic records the dealer and the placement it was drawn for;
       // the dialog writes both into the material's label.
-      const fit=template?{dealerId:template.dealerId,placement:aiPlacementHash(input.sceneTemplate?.composition??defaultCompositionSettings())}:null;
-      return Response.json({ok:true,images:proposals,remaining:limiter.remaining(settings.dailyLimit),...(fit?{fit}:{})},{headers:HEADERS});
+      const fit=input.role==='table'?{dealerId:template.dealerId,placement:aiPlacementHash(input.sceneTemplate?.composition??defaultCompositionSettings())}:null;
+      const chair=input.role==='chair'?{dealerId:template.dealerId,profileId:template.profileId,tableId:input.tableId}:null;
+      return Response.json({ok:true,images:proposals,remaining:limiter.remaining(settings.dailyLimit),model:{model:settings.model,renderer,reasoning:settings.reasoning},
+        ...(fit?{fit}:{}),...(chair?{chair}:{})},{headers:HEADERS});
     } catch (error) {
       if (error instanceof AiImageError) return aiResponse(error.code);
       return nativeStudioErrorResponse(error);

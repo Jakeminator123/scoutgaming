@@ -82,7 +82,8 @@ test('the daily cap answers ai_image_limit_reached before any provider call',asy
   const handler=api({calls,limiter,settings});
   assert.equal((await handler.handle(post({...background,count:2}))).status,200);
   assert.equal(calls.length,2);
-  assert.deepEqual(await (await handler.handle(get())).json(),{enabled:true,configured:true,problem:null,dailyLimit:2,remaining:0});
+  const status=await (await handler.handle(get())).json(),row={model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',quality:'high',estimateUsd:.21};
+  assert.deepEqual(status,{enabled:true,configured:true,problem:null,dailyLimit:2,remaining:0,models:{background:row,table:row,chair:row}});
   const refused=await handler.handle(post(background));
   assert.equal(refused.status,429);assert.equal((await refused.json()).code,'ai_image_limit_reached');
   assert.equal(calls.length,2,'no call once the cap is reached');
@@ -170,9 +171,16 @@ test('the mocked provider gives 1920 x 1080 proposals from gpt-6.1-sol with the 
 });
 
 test('model, reasoning and cap are configurable; invalid values switch the feature off',()=>{
-  assert.deepEqual({...aiImageConfiguration(env)},{apiKey:KEY,endpoint:'https://api.openai.com/v1/responses',model:'gpt-6.1-sol',renderer:'gpt-image-2.5-sunburst',reasoning:'xhigh',dailyLimit:20});
+  const sunburst='gpt-image-2.5-sunburst';
+  assert.deepEqual({...aiImageConfiguration(env)},{apiKey:KEY,endpoint:'https://api.openai.com/v1/responses',model:'gpt-6.1-sol',renderer:sunburst,
+    renderers:{background:sunburst,table:sunburst,chair:sunburst},reasoning:'xhigh',dailyLimit:20});
   assert.equal(aiImageConfiguration({...env,CROUPIER_AI_IMAGE_RENDERER:'gpt-image-2.5-flare'}).renderer,'gpt-image-2.5-flare');
   assert.equal(aiImageConfiguration({...env,CROUPIER_AI_IMAGE_RENDERER:'Bild 2'}),null);
+  // A renderer per role; an unset role follows CROUPIER_AI_IMAGE_RENDERER, an invalid one switches the feature off.
+  assert.deepEqual({...aiImageConfiguration({...env,CROUPIER_AI_IMAGE_RENDERER:'gpt-image-2',CROUPIER_AI_IMAGE_RENDERER_TABLE:'gpt-image-2.5-flare',CROUPIER_AI_IMAGE_RENDERER_CHAIR:' '}).renderers},
+    {background:'gpt-image-2',table:'gpt-image-2.5-flare',chair:'gpt-image-2'});
+  for (const key of ['CROUPIER_AI_IMAGE_RENDERER_BACKGROUND','CROUPIER_AI_IMAGE_RENDERER_TABLE','CROUPIER_AI_IMAGE_RENDERER_CHAIR'])
+    assert.equal(aiImageConfiguration({...env,[key]:'Bild 2'}),null,key);
   assert.deepEqual((({model,reasoning,dailyLimit})=>({model,reasoning,dailyLimit}))(aiImageConfiguration({...env,CROUPIER_AI_IMAGE_MODEL:'gpt-6.1-terra',CROUPIER_AI_IMAGE_REASONING:'max',CROUPIER_AI_IMAGE_DAILY_LIMIT:'5'})),
     {model:'gpt-6.1-terra',reasoning:'max',dailyLimit:5});
   for (const extra of [{CROUPIER_AI_IMAGE_REASONING:'extreme'},{CROUPIER_AI_IMAGE_MODEL:'GPT 6'},{CROUPIER_AI_IMAGE_DAILY_LIMIT:'-1'},{CROUPIER_AI_IMAGE_DAILY_LIMIT:'1001'},{CROUPIER_AI_IMAGE_DAILY_LIMIT:'tio'},

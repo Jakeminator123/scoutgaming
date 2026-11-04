@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import sharp from 'sharp';
+import {AI_MOTION_MODELS,aiMotionClip,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionZone,createAiMotionLoopApi,measureMotionClip,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
+import {createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
+import {createRunwayClient} from '../../lib/runway-client.mjs';
+import {normalizeBackgroundAnimationProfile,resolveBackgroundAnimationProfile,createBackgroundAnimationEffect} from '../../../../packages/presentation/contracts/background-animation-profile.mjs';
+import {layerVideo} from '../../../../test/fixtures/layer-media.mjs';
+
+// No real provider call anywhere: the Runway client gets a stubbed fetch.
+const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
+const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
+const KEY='fixture-runway-key-not-real-000000';
+const env={RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1'};
+const url=origin+'/studio/api/layer-assets/motion-loop';
+const post=(body,headers={})=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin',...headers},body:JSON.stringify(body)});
+const get=()=>new Request(url,{headers:{'sec-fetch-site':'same-origin'}});
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+const BACKGROUND_ID='4c1e9a2b-7d3f-4e5a-9b8c-1d2e3f4a5b6c',CLIP_ID='9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const clipBytes=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypisom'),Buffer.alloc(64,7)]);
+const measured={width:1280,height:720,contentType:'video/mp4',video:{hasAudio:false,fps:24,frames:120,durationMs:5000}};
+
+async function fixtureProject({width=1920,height=1080,extra=[]}={}) {
+  const bytes=await sharp({create:{width,height,channels:3,background:{r:80,g:40,b:30}}}).png().toBuffer();
+  const background={schemaVersion:1,id:BACKGROUND_ID,role:'background',label:'Varm lounge',sha256:sha(bytes),size:bytes.length,contentType:'image/png',
+    pathname:`croupier/media/backgrounds/${BACKGROUND_ID}/${sha(bytes)}.png`,width,height};
+  return {bytes,background,project:{layerAssets:[background,...extra]}};
+}
+// A Runway stub: records every call; `task` decides the GET /v1/tasks answer.
+function runway(calls,{submit=()=>Response.json({id:'task_fixture_1'}),task=()=>Response.json({id:'task_fixture_1',status:'RUNNING',progress:.4}),download=()=>new Response(clipBytes)}={}) {
+  return async (target,init={})=>{
+    const href=String(target);calls.push({href,init,body:typeof init.body==='string'?JSON.parse(init.body):null});
+    if (href.endsWith('/v1/image_to_video')) return submit(calls.length);
+    if (href.includes('/v1/tasks/')) return task(calls.length);
+    if (href.startsWith('https://cdn.runway.example.invalid/')) return download(calls.length);
+    return new Response('unexpected',{status:500});
+  };
+}
+async function api({calls=[],settings=env,role='admin',limiter=createAiImageDailyLimit(),project,readAsset,registered=[],measures=[],answers={},logs=[],...rest}={}) {
+  const fixture=project?{project}:await fixtureProject();
+  return {fixture,handler:createAiMotionLoopApi({authorize:async()=>({user:'Personal',role,scope}),config,setup:()=>aiMotionSetup(settings),enabled:()=>aiMotionEnabled(settings),
+    limiter,runwayFor:()=>createRunwayClient({env:settings,fetchImpl:runway(calls,answers)}),log:event=>logs.push(event),
+    readProject:async()=>fixture.project,readAsset:readAsset??(async()=>fixture.bytes),
+    measure:async bytes=>{measures.push(bytes);return measured;},register:async input=>{registered.push(input);return CLIP_ID;},...rest})};
+}
+
+test('wrong role, foreign origin and a missing login are refused without a provider call',async()=>{
+  for (const role of ['partner','viewer','player']) {
+    const calls=[],{handler}=await api({calls,role});
+    for (const request of [post({action:'start',backgroundId:BACKGROUND_ID}),get()]) assert.equal((await handler.handle(request)).status,403,role);
+    assert.equal(calls.length,0);
+  }
+  const calls=[],{handler}=await api({calls});
+  for (const headers of [{origin:'https://foreign.example.invalid'},{'sec-fetch-site':'cross-site'}])
+    assert.equal((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID},headers))).status,403);
+  const anonymous=await api({calls,authorize:async()=>{throw Object.assign(Error('studio_login_required'),{statusCode:401});}});
+  assert.equal((await anonymous.handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,401);
+  assert.equal(calls.length,0);
+});
+
+test('off without CROUPIER_AI_MOTION_ENABLED=1; a missing key and an unknown model are told apart; status shows model and price',async()=>{
+  for (const flag of [undefined,'','0','true']) {
+    const calls=[],{handler}=await api({calls,settings:{RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:flag}});
+    const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}));
+    assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'ai_motion_disabled',code:'ai_motion_disabled'});
+    assert.deepEqual(await (await handler.handle(get())).json(),{enabled:false,configured:false,problem:null,dailyLimit:0,remaining:0});
+    assert.equal(calls.length,0);
+  }
+  const missing=(await api({settings:{CROUPIER_AI_MOTION_ENABLED:'1'}})).handler;
+  assert.equal((await (await missing.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_unavailable');
+  assert.equal((await (await missing.handle(get())).json()).problem,'missing_key');
+  for (const extra of [{CROUPIER_AI_MOTION_MODEL:'veo3.1_fast'},{CROUPIER_AI_MOTION_MODEL:'kling3.0_standard'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'101'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'}]) {
+    const {handler}=await api({settings:{...env,...extra}});
+    assert.equal((await (await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured',JSON.stringify(extra));
+    assert.equal((await (await handler.handle(get())).json()).problem,'invalid_setting');
+  }
+  const {handler}=await api();
+  assert.deepEqual(await (await handler.handle(get())).json(),{enabled:true,configured:true,problem:null,dailyLimit:4,remaining:4,model:'gen4.5',seconds:5,credits:60,usd:.6,loop:'prompt'});
+  const turbo=aiMotionSetup({...env,CROUPIER_AI_MOTION_MODEL:'gen4_turbo',CROUPIER_AI_MOTION_DAILY_LIMIT:'0'}).settings;
+  assert.deepEqual([turbo.credits,turbo.usd,turbo.dailyLimit],[25,.25,0]);
+  assert.deepEqual(Object.keys(AI_MOTION_MODELS),['gen4.5','gen4_turbo']);
+});
+
+test('start sends the background zone to gen4.5 as the first frame with a loop prompt and answers the task',async()=>{
+  const calls=[],logs=[],{handler}=await api({calls,logs});
+  const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID,prompt:'Lampor som flimrar mjukt'}));
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.deepEqual(body,{ok:true,status:'running',taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1,1],model:'gen4.5',seconds:5,credits:60,usd:.6,loop:'prompt',remaining:3});
+  assert.equal(calls.length,1);
+  const [{href,init,body:sent}]=calls;
+  assert.equal(href,'https://api.dev.runwayml.com/v1/image_to_video');assert.equal(init.method,'POST');
+  assert.equal(init.headers.Authorization,`Bearer ${KEY}`);assert.equal(init.headers['X-Runway-Version'],'2024-11-06');
+  assert.deepEqual(Object.keys(sent).sort(),['duration','model','promptImage','promptText','ratio']);
+  assert.equal(sent.model,'gen4.5');assert.equal(sent.ratio,'1280:720');assert.equal(sent.duration,5);
+  assert.equal(sent.promptImage.length,1);assert.equal(sent.promptImage[0].position,'first');
+  const frame=await sharp(Buffer.from(sent.promptImage[0].uri.split(',')[1],'base64')).metadata();
+  assert.deepEqual([frame.format,frame.width,frame.height],['jpeg',1280,720]);
+  for (const phrase of ['Seamless looping','locked off','The last frame returns to the same composition','"Lampor som flimrar mjukt"']) assert.ok(sent.promptText.includes(phrase),phrase);
+  assert.ok(sent.promptText.length<=1000);
+  assert.ok(!JSON.stringify(body).includes(KEY));assert.ok(!JSON.stringify(logs).includes(KEY));
+  assert.deepEqual(logs,[{step:'submitted',taskId:'task_fixture_1',model:'gen4.5',credits:60,actor:'Personal'}]);
+});
+
+test('the daily cap, a missing background and a zone no ratio fits stop before any paid call',async()=>{
+  const calls=[],limiter=createAiImageDailyLimit(),{handler}=await api({calls,limiter,settings:{...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'1'}});
+  assert.equal((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,200);
+  const refused=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}));
+  assert.equal(refused.status,429);assert.equal((await refused.json()).code,'ai_motion_limit_reached');
+  assert.equal(calls.filter(row=>row.href.endsWith('/v1/image_to_video')).length,1);
+  const other=[],second=(await api({calls:other})).handler;
+  const missing=await second.handle(post({action:'start',backgroundId:'0f0e0d0c-0b0a-4908-8706-050403020100'}));
+  assert.equal(missing.status,404);assert.equal((await missing.json()).code,'ai_motion_background_missing');
+  const narrow=await second.handle(post({action:'start',backgroundId:BACKGROUND_ID,zoneRect:[0,0,.3,1]}));
+  assert.equal(narrow.status,422);assert.equal((await narrow.json()).code,'ai_motion_zone_aspect');
+  for (const body of [{action:'start'},{action:'start',backgroundId:'bakgrund'},{action:'start',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1.2,1]},
+    {action:'start',backgroundId:BACKGROUND_ID,taskId:'x'},{action:'collect',backgroundId:BACKGROUND_ID,taskId:'bad id'},{action:'collect',backgroundId:BACKGROUND_ID,taskId:'t1'},
+    {action:'delete',backgroundId:BACKGROUND_ID},{action:'start',backgroundId:BACKGROUND_ID,prompt:'a\u0000'}]) {
+    const response=await second.handle(post(body));
+    assert.equal(response.status,400,JSON.stringify(body));assert.equal((await response.json()).code,'ai_motion_invalid_request');
+  }
+  assert.equal(other.length,0);
+});
+
+test('the zone follows the model ratios: whole 16:9 images, centred crops otherwise, given zones within the profile tolerance',()=>{
+  const {ratios}=AI_MOTION_MODELS['gen4.5'];
+  assert.deepEqual(aiMotionZone({width:1920,height:1080},ratios),{zoneRect:[0,0,1,1],ratio:'1280:720',size:{width:1280,height:720}});
+  const wide=aiMotionZone({width:2400,height:1000},ratios);
+  assert.equal(wide.ratio,'1584:672');assert.ok(wide.zoneRect[0]>=0&&wide.zoneRect[0]+wide.zoneRect[2]<=1);
+  assert.ok(Math.abs(wide.zoneRect[2]*2400/(wide.zoneRect[3]*1000)/(1584/672)-1)<.001);
+  assert.equal(aiMotionZone({width:1000,height:1000},ratios).ratio,'960:960');
+  assert.equal(aiMotionZone({width:1920,height:1080},ratios,[.25,.25,.5,.5]).ratio,'1280:720');
+  assert.equal(aiMotionZone({width:1920,height:1080},ratios,[0,0,.3,1]),null);
+  assert.equal(aiMotionPrompt().includes('Mood'),false);
+  assert.deepEqual(validateAiMotionRequest({action:'start',backgroundId:BACKGROUND_ID,prompt:'  mjukt   ljus '}).prompt,'mjukt ljus');
+});
+
+test('collect answers running and failed tasks without registering anything',async()=>{
+  const calls=[],registered=[],{handler}=await api({calls,registered});
+  const collect={action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]};
+  assert.deepEqual(await (await handler.handle(post(collect))).json(),{ok:true,status:'running',taskId:'task_fixture_1',progress:.4});
+  const leak='Prompt "hemlig" rejected for org-private';
+  const failed=(await api({calls,registered,answers:{task:()=>Response.json({id:'task_fixture_1',status:'FAILED',failure:leak,failureCode:'SAFETY.INPUT.TEXT'})}})).handler;
+  const response=await failed.handle(post(collect));
+  assert.equal(response.status,422);const text=await response.text();
+  assert.deepEqual(JSON.parse(text),{error:'ai_motion_failed',code:'ai_motion_failed'});assert.ok(!text.includes('hemlig'));
+  assert.equal(registered.length,0);
+});
+
+test('a finished task is downloaded without the key, measured, checked as a motion-clip and registered once',async()=>{
+  const calls=[],registered=[],measures=[],succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
+  const {handler,fixture}=await api({calls,registered,measures,answers:succeeded});
+  const response=await handler.handle(post({action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]}));
+  assert.equal(response.status,200);
+  const body=await response.json(),clipSha=sha(clipBytes);
+  assert.deepEqual(body,{ok:true,status:'registered',taskId:'task_fixture_1',assetId:CLIP_ID,duplicate:false,credits:60,
+    clip:{name:`${clipSha}.mp4`,sha256:clipSha,backgroundSha256:fixture.background.sha256,width:1280,height:720,fps:24,durationMs:5000,zoneRect:[0,0,1,1]}});
+  const download=calls.find(row=>row.href.startsWith('https://cdn.runway.example.invalid/'));
+  assert.equal(download.init.headers?.Authorization,undefined,'the provider URL never gets the key');
+  assert.equal(measures.length,1);assert.equal(registered.length,1);
+  const [input]=registered;
+  assert.deepEqual({...input,bytes:undefined,request:undefined,stillAuthorized:undefined},{bytes:undefined,sha256:clipSha,label:'AI-loop · Varm lounge',width:1280,height:720,
+    video:{fps:24,frames:120,durationMs:5000,hasAudio:false},actor:'Personal',request:undefined,stillAuthorized:undefined});
+  assert.equal(await input.stillAuthorized(),true);
+  // The answer's clip resolves as ready in a real animation profile on this background.
+  const source={assetVersion:'v1',sha256:fixture.background.sha256,width:1920,height:1080};
+  const profile=normalizeBackgroundAnimationProfile({schemaVersion:1,source,quality:{target:'high'},playback:{enabled:true},zones:[{id:'zon',label:'Hela',rect:[0,0,1,1]}],
+    effects:[{...createBackgroundAnimationEffect('motion-clip','zon'),clip:body.clip}]});
+  assert.equal(resolveBackgroundAnimationProfile(profile,source).effects[0].status,'ready');
+  // Collected again: the registered material is found by its bytes, not registered twice.
+  const registeredAsset={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop · Varm lounge',sha256:clipSha,size:clipBytes.length,contentType:'video/mp4',
+    pathname:`croupier/media/backgrounds/${CLIP_ID}/${clipSha}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}};
+  const again=await api({calls,registered,measures,answers:succeeded,project:{layerAssets:[fixture.background,registeredAsset]},readAsset:async()=>fixture.bytes});
+  const second=await (await again.handler.handle(post({action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]}))).json();
+  assert.equal(second.duplicate,true);assert.equal(second.assetId,CLIP_ID);assert.equal(registered.length,1);assert.equal(measures.length,1);
+});
+
+test('a clip with sound, the wrong aspect or no MP4 header is refused before registration',async()=>{
+  const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4']})};
+  const collect={action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]};
+  for (const [label,override] of [['audio',{measure:async()=>({...measured,video:{...measured.video,hasAudio:true}})}],
+    ['square',{measure:async()=>({...measured,width:960,height:960})}],['unknown timing',{measure:async()=>({...measured,video:{hasAudio:false}})}],
+    ['not mp4',{answers:{...succeeded,download:()=>new Response(Buffer.alloc(64,1))}}]]) {
+    const registered=[],{handler}=await api({registered,answers:succeeded,...override});
+    const response=await handler.handle(post(collect));
+    assert.equal(response.status,422,label);assert.equal((await response.json()).code,'ai_motion_unusable',label);
+    assert.equal(registered.length,0,label);
+  }
+});
+
+test('Runway refusals become fixed codes; an unknown submit says the job may have started',async()=>{
+  const leak=`Invalid key ${KEY} for org-private`;
+  for (const [submit,status,code] of [[()=>Response.json({error:leak},{status:402}),429,'ai_motion_budget_exhausted'],
+    [()=>Response.json({error:leak},{status:400}),422,'ai_motion_rejected'],[()=>new Response(leak,{status:500}),503,'ai_motion_submit_unknown'],
+    [()=>Response.json({error:leak},{status:401}),503,'ai_motion_unavailable'],[()=>{throw Error(leak);},503,'ai_motion_submit_unknown']]) {
+    const logs=[],{handler}=await api({logs,answers:{submit}});
+    const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}));
+    const text=await response.text();
+    assert.equal(response.status,status,code);assert.deepEqual(JSON.parse(text),{error:code,code});
+    assert.ok(!text.includes(KEY)&&!text.includes('org-private'));assert.ok(!JSON.stringify(logs).includes(KEY));
+  }
+});
+
+test('the clip is measured by the layer upload inspection worker from its own bytes',async()=>{
+  const bytes=layerVideo(),facts=await measureMotionClip(bytes);
+  assert.deepEqual([facts.contentType,facts.width,facts.height],['video/mp4',32,24]);
+  assert.deepEqual(facts.video,{hasAudio:false,fps:2,frames:2,durationMs:1000});
+  // That fixture is 4:3, so it is no motion-clip for a 16:9 zone.
+  assert.equal(aiMotionClip({sha256:'a'.repeat(64),width:1920,height:1080},{sha256:sha(bytes),width:32,height:24,video:facts.video},[0,0,1,1]),null);
+});

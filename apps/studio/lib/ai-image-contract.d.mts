@@ -1,10 +1,12 @@
 import type {CompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 export type AiImageErrorCode='ai_image_disabled'|'ai_image_misconfigured'|'ai_image_unavailable'|'ai_image_limit_reached'|'ai_image_budget_exhausted'|'ai_image_rejected'|'ai_image_invalid_request';
 export type AiImageRole='background'|'table';
+export type AiImageRequestRole=AiImageRole|'chair';
 export type AiImagePresetId='dark-luxury'|'neon'|'casino'|'dark-studio'|'warm-lounge'|'light-studio'|'free';
 export type AiTableFit={dealerId:string;placement:string};
 export const AI_IMAGE_ERROR_CODES: readonly AiImageErrorCode[];
 export const AI_IMAGE_ROLES: readonly AiImageRole[];
+export const AI_IMAGE_REQUEST_ROLES: readonly AiImageRequestRole[];
 export const AI_IMAGE_PROMPT_LENGTH: {readonly min:number;readonly max:number};
 export const AI_IMAGE_MAX_PROPOSALS: number;
 export const AI_IMAGE_PROPOSAL_MAX_BYTES: number;
