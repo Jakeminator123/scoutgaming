@@ -760,7 +760,7 @@ function renderBets() {
 let depositAmt = 500;
 const setDeposit = amt => {
   depositAmt = amt;
-  $('#cashier-pay').textContent = Number.isFinite(amt) && amt >= 1 ? `ADD ${fmt(amt)}` : 'ADD FUNDS';
+  $('#cashier-pay').textContent = Number.isFinite(amt) && amt >= 1 ? `Lägg till ${fmt(amt)}` : 'Lägg till demosaldo';
 };
 $('#add-funds').onclick = async () => { if(studioPreview)return; try { if(!await ensureLogin('Sign in to add demo funds.'))return; refreshCashierAmounts(); $('#cashier').hidden = false; } catch(e){hint('SIGN IN',e.message);} };
 $('#cashier-close').onclick = () => { $('#cashier').hidden = true; };
@@ -777,7 +777,7 @@ function refreshCashierAmounts() {
   document.querySelectorAll('#cashier .amt').forEach(x => x.classList.remove('sel'));
   sel.classList.add('sel');
   depositAmt = Number(sel.dataset.amt);
-  $('#cashier-pay').textContent = `ADD ${fmt(depositAmt)}`;
+  $('#cashier-pay').textContent = `Lägg till ${fmt(depositAmt)}`;
 }
 
 document.querySelectorAll('#cashier .amt').forEach(b => {
