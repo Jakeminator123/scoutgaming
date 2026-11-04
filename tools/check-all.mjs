@@ -86,7 +86,7 @@ export function unreadableReason(check, stdout, parsed) {
 
 // Each tool keeps its own output; this is the one place that reads it. Besides
 // warnings and errors a JSON tool may carry data (check-environments: environments,
-// branches, Blob counts); everything but warnings/errors/counts is kept for Atlas.
+// branches, the team's Blob stores and their counts); everything but warnings/errors/counts is kept for Atlas.
 // A JSON report in another shape is never "no warnings": it becomes the warning
 // "Rapporten kunde inte läsas (...)" with unreadable: true, which Atlas shows as such.
 export function normalizeFindings(check, { status, stdout, stderr }) {
