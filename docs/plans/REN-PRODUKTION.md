@@ -45,7 +45,7 @@ Varje steg som rör produktionen kräver Jakobs ja och får ett kvitto i återst
 | --- | --- | --- |
 | 0.1 | #935 (START-HERE: ny dator, byta verktyg eller konto) mergas. | Mergad |
 | 0.2 | Blob-lagren i miljökontrollen och Atlas (egen PR) mergas. | Mergad |
-| 0.3 | Denna plan, [NEXT-AGENT](../NEXT-AGENT.md) och designguidens standardregel mergas. | Mergad |
+| 0.3 | Denna plan, [NEXT-AGENT](../NEXT-AGENT.md) och designguidens standardregel mergas. Branchen bygger på #935 och mergas efter den. | Mergad |
 | 0.4 | Jakob byter Claude-konto. Nästa session börjar i NEXT-AGENT och denna plan; minne, inställningar och plugins ligger kvar på datorn. | |
 
 ### Fas 1: stäng läckan och bruset
@@ -65,9 +65,10 @@ Godkänt av Jakob 2026-11-03 (miljöplanens fas 1); kommandona står där. Kräv
 | Steg | Innehåll | Kontroll | Återgång |
 | --- | --- | --- | --- |
 | 2.1 Backup | Neon-snapshot av `croupier_game` (raderar inget). Hela `croupier-media-private` tankas hem till återställningsmappen med SHA-256-kvitto per objekt; lagrets token hämtas ur spelmotorns Render-miljö via API och skrivs bara till `.env.local`. | Kvittot utan avvikelser; antal objekt = lagrets | Ingen behövs |
-| 2.2 Databas | Ny databas `scoutgaming_main` i projektet `croupier-production` med rollerna enligt [DATABASE-ROLES](../operations/DATABASE-ROLES.md); schema med `product-schema.sql`, spelmigreringarna och `node tools/check-migration-readiness.mjs --apply` som migratorn; bootstrap-Admin (`CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` vid första start, tas bort efteråt). | Readiness `ready: true`, `database: scoutgaming_main` | `DROP DATABASE` så länge inget pekar dit |
-| 2.3 Lager | Nytt privat lager `scoutgaming-main-media` (`vercel blob store add --region arn1 --scope scoutgaming`). Registrets två publika objekt (`media/blob-index.json`: `cardback.png`, `ambience.mp3`) kopieras dit från det gamla lagret med hash-kontroll. | `blob-paths` i miljökontrollen grön mot nya lagret | Lagret tas bort så länge det är tomt |
-| 2.4 Omkoppling | Kort fönster. Vercel Production: `CROUPIER_GAME_DATABASE_URL` (pooler, `_app`) och `BLOB_READ_WRITE_TOKEN`; Render `croupier-v3`: samma två, sedan deploy från `main`-head (tar också in #934). Johns demo och Jakobs speglade inloggningar försvinner tills de laddats upp eller skapats igen; Jakob har sagt ja. De gamla resurserna kopplas loss från projektet (Vercel Storage → Connected Projects) men raderas inte. | `/__cloud/version` = `main`-head, `/__cloud/health` ok, Admin-login via bootstrap, tom Admin, `node tools/check-environments.mjs --environment main` utan avvikelser (manifestet `tools/environments.json` och `docs/environment-variables.json` uppdateras i samma leverans), Atlas visar lagren | Byt tillbaka de fyra variablerna och deploya samma SHA; gammal data är orörd |
+| 2.2 Rollfiler (PR) | `ops/neon-game/roles/01-roles.sql`, `03-grants.sql`, Studios `01-grants.sql`, deras prov och [DATABASE-ROLES](../operations/DATABASE-ROLES.md) känner i dag bara `croupier_game` och `croupier_staging` och avbryter med `roles_unknown_database` för andra databaser. En PR lägger till raden `scoutgaming_main` → `scoutgaming_main_migrator`, `_app`, `_readonly` och samma i readinessens rolltabell. | Mergad PR; proven gröna | Revert |
+| 2.3 Databas | Ny databas `scoutgaming_main` i projektet `croupier-production`, ägd av migratorn; rollerna med filerna från 2.2; schema med `product-schema.sql`, spelmigreringarna och `node tools/check-migration-readiness.mjs --apply` som migratorn; bootstrap-Admin (`CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` vid första start, tas bort efteråt). | Readiness som läsrollen: `ready: true`, `database: scoutgaming_main`, `role: scoutgaming_main_readonly` | `DROP DATABASE` och rollerna så länge inget pekar dit |
+| 2.4 Lager och runtimekatalog | Nytt lager `scoutgaming-main-media` (`vercel blob store add --region arn1 --scope scoutgaming`) med samma åtkomstläge som `croupier-media-private` (läs det i panelen; publika spelobjekt serveras via produktens public-allowlist, se [BLOB-NEON](../storage/BLOB-NEON.md#sökvägar-i-blob)). Registrets två objekt (`media/blob-index.json`: `cardback.png`, `ambience.mp3`) kopieras dit med bevarad `storage.pathname` och hash-kontroll. Därefter runtimekatalogen i den nya databasen med `ops/neon-studio/runtime-media-import-run.mjs` (variablerna i [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md), `local-runtime-media-import`), eftersom runtime aldrig faller tillbaka till lokala filer. | `blob-paths` i miljökontrollen grön mot nya lagret; `runtime_media_catalogs` har en rad för `production`/`croupier` | Lagret tas bort så länge det är tomt; katalograden raderas med databasen |
+| 2.5 Omkoppling | Kort fönster. **Vercel:** koppla loss `croupier-media-private` från projektet `scoutgaming` (Storage → Connected Projects; den integrationsstyrda `BLOB_READ_WRITE_TOKEN` och `CROUPIER_MEDIA_STORE_ID` försvinner med kopplingen), koppla `scoutgaming-main-media` till projektet för Production (Vercel skapar posterna på nytt; kontrollera namn och scope i panelen), byt `CROUPIER_GAME_DATABASE_URL` (pooler, `_app`) och gör en redeploy av aktuell produktionsdeploy, eftersom variabler bara gäller nya deployer. **Render `croupier-v3`:** samma två värden (lagrets token kopieras ur panelen, skrivs aldrig ut), sedan deploy av `main`-head (tar också in #934). **CI:** `gh secret set CROUPIER_GAME_DATABASE_URL` med `scoutgaming_main` och läsrollen, värdet från stdin, så att readiness på PR:er läser den nya databasen. Johns demo och Jakobs speglade inloggningar försvinner tills de laddats upp eller skapats igen; Jakob har sagt ja. Gamla `croupier_game` och `croupier-media-private` raderas inte. | Render `/__cloud/version` = `main`-head och `/__cloud/health` ok; Vercels nya deploy READY; Admin-login via bootstrap visar tom Admin; `node tools/check-environments.mjs --environment main --env-file .env.local` utan avvikelser (manifestet `tools/environments.json` och `docs/environment-variables.json` uppdateras i samma leverans); readiness-jobbet på nästa PR loggar `database: scoutgaming_main`; Atlas visar lagren | I omvänd ordning: koppla tillbaka det gamla lagret, återställ databasadressen och CI-secreten, redeploy i Vercel och deploy av samma SHA i Render; gammal data är orörd |
 
 ### Fas 3: uppladdning från noll
 
@@ -85,7 +86,7 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 | Steg | Innehåll |
 | --- | --- |
-| 4.1 | PR 8, raderingsmodellen enligt [UI/UX-planen](UI-UX.md#33-raderingsmodell-pr-8-väntar-på-q7): Ta bort → konsekvensen visas → Ångra i 24 h → orefererat material raderas automatiskt efter fönstret. Kräver Q7; förval (b) om Jakob inte säger annat. |
+| 4.1 | PR 8, raderingsmodellen enligt [UI/UX-planen](UI-UX.md#33-raderingsmodell-pr-8-väntar-på-q7): Ta bort → konsekvensen visas → Ångra i 24 h → orefererat material raderas automatiskt efter fönstret. Kräver Q7, som är två delbeslut: (a) modellen med Ångra och automatisk radering, (b) spärr för material i bolagets aktuella publicerade version. Förvalet i [UI/UX-planen](UI-UX.md#5-beslut) är ja på båda. |
 | 4.2 | PR 3, 4a och 4c enligt [UI/UX-planen](UI-UX.md#4-pr-ordning). |
 | 4.3 | Ordtvätt i tre lager: dokumenten i en mekanisk PR (cirka 500 av de 693 gamla orden ligger i `docs/`, mest `paket`, `rum`, `scen`, `mall`), Admin-UI via PR 3 och följande (regel R7), kodens identifierare (`lane`, `package`, `room`, `operator`) bara när modulen ändå rörs, med [ordlistan](../TERMINOLOGI.md) som karta. Ordlistans avsnitt om driftnamn krymper när de gamla namnen försvinner i fas 2 och 5. |
 
@@ -93,13 +94,13 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 | Steg | Innehåll |
 | --- | --- |
-| 5.1 | CI:s `CROUPIER_GAME_DATABASE_URL` byts till läsrollen `scoutgaming_main_readonly` (finns från 2.2). Repot är publikt; inga plattformsnycklar som repository secrets ([AGENTS](../../AGENTS.md#molnverktyg)). |
+| 5.1 | CI:s `CROUPIER_GAME_DATABASE_URL` pekar på läsrollen från 2.5. Kontrollera att ingen annan secret eller workflow läser en skrivande roll. Repot är publikt; inga plattformsnycklar som repository secrets ([AGENTS](../../AGENTS.md#molnverktyg)). |
 | 5.2 | Beslut om privat repo enligt [övergångsplanen](../incidents/2026-10-31-clean-repository-plan.md). |
-| 5.3 | Tidigast en vecka efter 2.4 utan återgång, med Jakobs ja per resurs: gamla previewprojektet, `croupier_staging`, `scoutgaming-preview-blob` och preview-motorn; `croupier_game` och `croupier-media-private` sist, efter att backupen i 2.1 verifierats. Ordlistans driftnamn och alla dokumentrader om de gamla namnen tas bort i samma leverans (`node tools/check-documentation.mjs`). |
+| 5.3 | Tidigast en vecka efter 2.5 utan återgång, med Jakobs ja per resurs: gamla previewprojektet, `croupier_staging`, `scoutgaming-preview-blob` och preview-motorn; `croupier_game` och `croupier-media-private` sist, efter att backupen i 2.1 verifierats. Ordlistans driftnamn och alla dokumentrader om de gamla namnen tas bort i samma leverans (`node tools/check-documentation.mjs`). |
 
 ## Jakob gör
 
-- Svarar på Q7 (a eller b).
+- Svarar på Q7 (a) och (b).
 - Säger ja per steg i fas 2 och fas 5.
 - Laddar upp själv i Admin, eller låter en agent göra det med recepten.
 - Bedömer bild och video.

@@ -11,11 +11,13 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - Jakobs beslut 2026-11-04: **allt arbete sker i produktionen på `main` med en nystart av
   produktdata**; preprod och dev är uppskjutna. Ordningen står i
   [REN-PRODUKTION](plans/REN-PRODUKTION.md) och gäller före [MILJOER](plans/MILJOER.md).
-- 29 PR:er mergades 2026-11-03/04, senast #934 (frysta spelbord tål en ommätt klippassning).
+- 30 PR:er mergades 2026-11-03/04, senast #933 (överlämningen) och #934 (frysta spelbord tål en ommätt klippassning).
   #935 (START-HERE för fler datorer, verktyg och konton) och Blob-lagren i miljökontrollen och
   Atlas är fas 0 i planen.
-- Spelmotorn i produktion (Render `croupier-v3`) kör `1d22b37` (#917); `main` har därutöver #918
-  (verktyg), #933 (dokument) och #934 (motorrättelse). Deploy sker manuellt i planens steg 2.4.
+- Spelmotorn i produktion (Render `croupier-v3`) kör `1d22b37` (#917) enligt
+  `https://croupier-v3.onrender.com/__cloud/version` 2026-11-04 kväll; `main` har därutöver #918
+  (verktyg), #933 (dokument) och #934 (motorrättelse). Läs versionen på nytt före deploy; den
+  sker manuellt i planens steg 2.5.
   Branchen `preview` står på `439e8d64a` och är parkerad; previews data (Kevin V3, mannen i
   blått, bakgrunder) följer inte med av sig själv utan laddas upp igen i produktionen (fas 3).
 - Kevin tog 2026-11-04 bort de tre felnamnade `jakob/claude-*`-brancherna; deras arbete ligger i
@@ -33,7 +35,7 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Väntar på Jakob
 
-- Q7, raderingsmodellen: två delbeslut i [UI/UX-planen](plans/UI-UX.md#5-beslut); planens förval är (b).
+- Q7, raderingsmodellen: två delbeslut, (a) och (b), i [UI/UX-planen](plans/UI-UX.md#5-beslut); förvalet där är ja på båda.
 - Ja per steg i [REN-PRODUKTION](plans/REN-PRODUKTION.md) fas 2 (backup, ny databas, nytt lager, omkoppling, deploy) och fas 5.
 - Om Jakob laddar upp själv i Admin eller låter en agent göra det med recepten (fas 3).
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
@@ -56,11 +58,12 @@ En daterad uppgift här är inte aktuell molnacceptans.
 | Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar är förslag. |
 | Tal och Jakob-2 | **Pausat enligt Jakob.** Ingen GPU-, bank- eller talaktivering ingår. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md); konton och endpointägarskap verifieras före byte. |
 | Bolagsbindning | Game-012/014 och samtliga skap-/startvägar är ännu inte fullt kravhöjda. [Körplanen](plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans) bär ordning och beslut; [Partner-API](games/partner-api.md#company-binding) bär kontraktet. Extern partnerwallet saknar real-money-acceptans. |
-| Data och media | Den granskade raderingen i det gamla lagret (53 objekt raderade 2 november, 446 väntande) ersätts av nystarten: gamla `croupier_game` och `croupier-media-private` rörs inte förrän fas 5, och ingen initialapply körs om. Den okända Dragan-reservationen och dess referenser ligger kvar i det gamla underlaget. Se [lagringsguiden](storage/BLOB-NEON.md#avveckling-av-produktdata-och-original). |
+| Data och media | Den granskade raderingen stoppades kontrollerat den 2 november: 53 objekt raderade och kvitterade, 446 väntar med beständiga spärrar. **Återkör aldrig initialapply**, och kör inte de väntande raderingarna. Nystarten ersätter fortsättningen: gamla `croupier_game` och `croupier-media-private` rörs inte förrän planens fas 5. Den okända Dragan-reservationen och dess 50 referenser bevaras. Se [lagringsguiden](storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt). |
 | Materialersättning | Materialbyte, standardpekare, scen- och dealeravveckling är levererade; dealeravvecklingen kräver uttrycklig ersättare för berörda spelbord. Kontrollera aktuell motorrelease före skrivning. |
+| Dragan-test | Testspelbordet är suspenderat och arkiverat. Öppna det inte. Även arkiverade spelbord kan hålla en äldre versionsrevision för återställning. Gäller tills `croupier_game` inte längre är produktionens databas (planens steg 2.5). |
 | OpenClaw/Slack | `files:read` och ominstallation är godkända men inte utförda. Koppling till samtliga spelares namn/utbetalningar är inte verifierad. Privat underlag finns i återställningsmappen (`2026-11-03/.cache/agent-tva-openclaw`, på Jakobs bärbara). **Till Kevin-agenten:** Forge-prislistan i `apps/studio/lib/dealers/dealer-forge-catalog.mjs` behöver uppdateras enligt #931:s PR-text (Runway läst 2026-11-04): `gen4_image_turbo` 2 credits per bild finns som billigare stillbild, `gen4.5` 12/s om Forge ska erbjuda den, `avatar_videos` kostar `max(2, ceil(s/3))` plus `ceil(tecken/50)` vid textmanus i stället för sessionspriset, och `PRICE_CHECKED` blir `'2026-11-04'`. Övriga modeller är oförändrade. |
 | Miljöer | Tre miljöer enligt [MILJOER](plans/MILJOER.md) är parkerade; promoteringskedjan ligger bakom policyflaggan `promotionChain` (av). Inga plattformsnycklar läggs som repository secrets ([AGENTS](../AGENTS.md#molnverktyg)). |
-| Databasbehörighet | Rollfiler, verifiering och prov finns ([DATABASE-ROLES](operations/DATABASE-ROLES.md)). Den nya databasen får rollerna från start (planens steg 2.2); CI:s secret byts i 5.1. |
+| Databasbehörighet | Rollfiler, verifiering och prov finns ([DATABASE-ROLES](operations/DATABASE-ROLES.md)) för `croupier_game` och `croupier_staging`; `scoutgaming_main` läggs till i planens steg 2.2 (PR), rollerna skapas i 2.3 och CI:s secret byts i 2.5. |
 | Säkerhet och repo | GitGuardian-incident 39534753 avfärdades som falsk träff 2026-11-04. Noll öppna incidenter bevisar inte historisk täckning (skanningen stod som `too_large`); läs färsk status före push/merge. [Historikmätning](incidents/2026-10-31-repository-history.md) och [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) är separat beslutsunderlag. |
 | Lounge/prototyper | `local-test/bordmall` och `local-test/lounge` finns som worktrees på Jakobs bärbara (`dev/worktrees/scoutgaming/`); loungen har ocommittade ändringar i studiofiler, sparade som diff i räddningen 2026-11-04. Jakob avgör om de och `fable-organisation-1031` ska behållas; merga inte en gammal prototypbranch som hel produkt. |
 
