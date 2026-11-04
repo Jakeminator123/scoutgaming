@@ -270,7 +270,8 @@ class SystemMapTests(Fixture):
         self.assertFalse(any(tag == "a" and "ref" in attrs.get("class", "") for tag, attrs in parsed.tags))
 
     def test_unsafe_references_are_not_clickable(self):
-        for target in ["javascript:alert", "https://example.invalid/file", "../outside", "/absolute", "%2e%2e/outside", ".env.local", "src/main.py?x=1", "src/main.py#L3"]:
+        for target in ["javascript:alert", "https://example.invalid/file", "../outside", "/absolute", "%2e%2e/outside", ".env.local", "src/main.py?x=1", "src/main.py#L3",
+                       "random-stuff-jakob/jakob-docs/arkiv/private.md", "docs/arkiv/private.md"]:
             with self.subTest(target=target):
                 self.write_table(code=f"[Osäker]({target})")
                 html, errors, _ = system_map.render(self.root)

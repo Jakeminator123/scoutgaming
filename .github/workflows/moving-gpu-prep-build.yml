@@ -45,7 +45,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             services/moving-gpu-prep
-            services/astrid-gpu-worker/workers
             tools
       - name: Verify the staged source and focused integrity tests
         run: |

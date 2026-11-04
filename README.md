@@ -40,7 +40,7 @@ what Render (and the GPU hosts) run, `packages/` is code both sides import.
 | `tools/` | Repository tooling: hooks' checks, CI classification, merge/push guards, migrations prep, QA runners, Atlas (`system-map/`), media build scripts; policies as JSON | `.githooks/*`, `.github/workflows/croupier.yml`, agents |
 | [`test/`](test/README.md) | Cross-package regression suites and shared fixtures; app-local tests live in `apps/*/test` and `ops/cloud/test` | `pre-commit-full`, CI |
 | [`docs/`](docs/README.md) | Subject guides, operations, plans and the current handoff `NEXT-AGENT.md` | People and agents; `tools/check-documentation.mjs` |
-| `media/` | `layout.json` and `blob-index.json` (media registers), `catalog/` (runtime catalog inputs), four runtime game assets and the scene-footage guide; deployed bytes come from Blob | `tools/media-layout.mjs`, `tools/build-runtime-media-catalog.mjs`, media tests |
+| `media/` | `layout.json` and `blob-index.json` (media registers), `catalog/` (runtime catalog inputs), the game client's two runtime assets (card back, ambience); deployed bytes come from Blob | `tools/media-layout.mjs`, `tools/build-runtime-media-catalog.mjs`, media tests |
 | [`inbox/`](inbox/README.md) | Team registry: `people.json` and `devices.json` for ownership checks; the inbox itself is GitHub Issues | `tools/merge-pr.mjs`, `tools/foreign-branch-guard.mjs`, `tools/inbox.mjs` |
 | `.github/`, `.githooks/` | CI workflows, actions, CODEOWNERS, PR template; local pre-commit/pre-push hooks | GitHub Actions, Git |
 | `vercel.json` | The one Vercel config: services, routes and branch filter for both projects | Vercel |
