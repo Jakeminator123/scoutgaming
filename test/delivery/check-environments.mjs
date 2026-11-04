@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
 import { checkEnvironment, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, validateManifest } from '../../tools/check-environments.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
@@ -11,7 +12,13 @@ const registry = JSON.parse(readFileSync(new URL('../../docs/environment-variabl
 const HEAD = '9c4f2806c1234567890abcdef1234567890abcde';
 const OTHER = 'f'.repeat(40);
 const SECRET_TOKEN = 'vercel-token-EXAMPLE-not-real';
-const SECRET_URL = 'postgresql://croupier_game:pw-EXAMPLE@ep-fragrant-meadow-b1qzb0qv-pooler.c-5.eu-central-1.aws.neon.tech/croupier_game?sslmode=verify-full';
+// The connection string comes from the shared fixture (made-up host, a fresh random password per run), so no
+// credential-shaped Neon literal lies in the source; ENDPOINT is swapped for the endpoint each case expects.
+const ENDPOINT = 'ep-example-endpoint';
+const SECRET_URL = fixtureDatabaseUrl(`postgresql://${ENDPOINT}-pooler.c-0.eu-central-1.aws.neon.tech/croupier_game?sslmode=verify-full`, 'croupier_game');
+const SECRET_PASSWORD = new URL(SECRET_URL).password;
+// Any trace of a fake credential, including the generated database password.
+const SECRET = new RegExp(`EXAMPLE|pw-|${SECRET_PASSWORD}`);
 const prod = manifest.environments.find(environment => environment.id === 'main');
 const preview = manifest.environments.find(environment => environment.id === 'preview');
 const envNames = services => [...registryNames(registry, services).names];
@@ -53,11 +60,11 @@ function platform(environment, overrides = {}) {
     calls.push({ run: argv, env: Object.keys(extra) });
     return { status: 0, stdout: `${JSON.stringify({ database: environment.neon.database, role: environment.neon.role, ready: true, pending: [], optionalPending: ['game-013'] })}\n`, stderr: '' };
   };
-  const secrets = { vercelToken: SECRET_TOKEN, renderKey: 'render-key-EXAMPLE', databaseUrl: () => SECRET_URL.replace('ep-fragrant-meadow-b1qzb0qv', environment.neon.endpoint) };
+  const secrets = { vercelToken: SECRET_TOKEN, renderKey: 'render-key-EXAMPLE', databaseUrl: () => SECRET_URL.replace(ENDPOINT, environment.neon.endpoint) };
   return { calls, deps: { fetchJson, git, run, secrets } };
 }
 
-const leak = findings => findings.filter(finding => /EXAMPLE|pw-|Bearer/.test(finding.detail));
+const leak = findings => findings.filter(finding => SECRET.test(finding.detail) || /Bearer/.test(finding.detail));
 const byCheck = (findings, check) => findings.find(finding => finding.check === check);
 const context = { registry, team: manifest.vercelTeam };
 
@@ -107,7 +114,7 @@ test('a platform that matches the manifest yields only ok findings, with names a
     assert.ok(!calls.some(call => call.url?.includes('decrypt')), 'Vercel values are never requested decrypted');
     const lines = formatFindings(findings);
     assert.match(lines.at(-1), /^\d+ ok, 0 varningar, 0 hoppade$/);
-    assert.ok(lines.every(line => !/EXAMPLE|pw-/.test(line)));
+    assert.ok(lines.every(line => !SECRET.test(line)));
   }
   assert.equal(byCheck(await checkEnvironment(prod, { ...context, deps: platform(prod).deps }), 'render-director').detail, 'croupier-lab-director: /healthz svarade 200');
 });
@@ -180,11 +187,11 @@ test('the ledger check compares database, role and pending versions, never queri
   assert.match((await ledger(run(null, 2, 'migration_check_host_rejected\n'))).detail, /inget läsbart svar \(exit 2, migration_check_host_rejected\)/);
   assert.match((await ledger(run(null, 2, 'postgres://u:pw-EXAMPLE@h/db\n'))).detail, /inget läsbart svar \(exit 2\)$/, 'only safe codes are quoted');
   let ran = false;
-  const elsewhere = { ...deps, run: () => { ran = true; return { status: 0, stdout: '', stderr: '' }; }, secrets: { ...deps.secrets, databaseUrl: () => 'postgresql://u:pw-EXAMPLE@ep-other-b9yu49xi.c-7.eu-central-1.aws.neon.tech/croupier_game' } };
+  const elsewhere = { ...deps, run: () => { ran = true; return { status: 0, stdout: '', stderr: '' }; }, secrets: { ...deps.secrets, databaseUrl: () => SECRET_URL.replace(ENDPOINT, 'ep-other-example') } };
   const findings = await checkEnvironment(prod, { ...context, deps: elsewhere });
   const ledgers = findings.filter(finding => finding.check === 'migration-ledger');
   assert.equal(ledgers.length, 1);
-  assert.match(ledgers[0].detail, /pekar på en annan endpoint, väntat ep-fragrant-meadow-b1qzb0qv; ledgern läses inte/);
+  assert.match(ledgers[0].detail, new RegExp(`pekar på en annan endpoint, väntat ${prod.neon.endpoint}; ledgern läses inte`));
   assert.equal(ran, false, 'a misdirected URL is never used to connect');
   assert.deepEqual(leak(findings), []);
 });
@@ -203,7 +210,7 @@ test('missing credentials skip their checks with a note, and the branch head is 
 
 test('main selects environments, resolves the private file and report against the working directory, reads each URL once, and exits 2 only for usage errors', async () => {
   const lines = [];
-  const files = { 'tools/environments.json': JSON.stringify(manifest), 'docs/environment-variables.json': JSON.stringify(registry), 'secrets/.env.local': `VERCEL_TOKEN=${SECRET_TOKEN}\nRENDER_API_KEY=render-key-EXAMPLE\nCROUPIER_PREVIEW_DATABASE_URL=${SECRET_URL.replace('croupier_game', 'croupier_staging').replace('ep-fragrant-meadow-b1qzb0qv', preview.neon.endpoint)}\n` };
+  const files = { 'tools/environments.json': JSON.stringify(manifest), 'docs/environment-variables.json': JSON.stringify(registry), 'secrets/.env.local': `VERCEL_TOKEN=${SECRET_TOKEN}\nRENDER_API_KEY=render-key-EXAMPLE\nCROUPIER_PREVIEW_DATABASE_URL=${SECRET_URL.replace('croupier_game', 'croupier_staging').replace(ENDPOINT, preview.neon.endpoint)}\n` };
   const normalized = path => String(path).replaceAll('\\', '/');
   const read = path => { const key = Object.keys(files).find(name => normalized(path).endsWith(`/${name}`)); if (!key) throw Error(`missing ${normalized(path)}`); return files[key]; };
   const { calls, deps } = platform(preview);
@@ -213,11 +220,11 @@ test('main selects environments, resolves the private file and report against th
   assert.equal(code, 0, lines.join('\n'));
   assert.ok(lines.some(line => /^ok {5} preview vercel-domains: preview\.scoutgaming\.tech/.test(line)), lines.join('\n'));
   assert.ok(lines.every(line => !line.includes(' main ')), 'only the selected environment');
-  assert.ok(lines.every(line => !/EXAMPLE|pw-/.test(line)));
+  assert.ok(lines.every(line => !SECRET.test(line)));
   const reportPath = Object.keys(written).find(path => path.endsWith('/work/secrets/out/report.json'));
   assert.ok(reportPath, `report written next to the working directory, got ${Object.keys(written)}`);
   const report = JSON.parse(written[reportPath]);
-  assert.ok(Array.isArray(report) && report.every(finding => finding.environment === 'preview' && !/EXAMPLE|pw-/.test(finding.detail)));
+  assert.ok(Array.isArray(report) && report.every(finding => finding.environment === 'preview' && !SECRET.test(finding.detail)));
   const json = [];
   const both = platform(preview);
   const shared = async (url, headers) => (url.includes(prod.vercel.projectId) || url.includes(prod.render.engine.id) || url.includes(prod.blob.storeId)) ? platform(prod).deps.fetchJson(url, headers) : both.deps.fetchJson(url, headers);
@@ -244,7 +251,7 @@ test('main selects environments, resolves the private file and report against th
   assert.ok(skipped.filter(finding => !finding.check.startsWith('render-')).every(finding => finding.detail.includes(KEYLESS_NOTE)), 'each other skipped check says where it runs');
   assert.ok(keylessFindings.some(finding => finding.check === 'branch' && finding.status === 'ok'), 'the keyless checks still run');
   assert.ok(keylessUrls.every(url => !url.startsWith('https://api.vercel.com') && !url.startsWith('https://api.render.com')), keylessUrls.join(' '));
-  assert.ok(keylessHeaders.every(headers => !/EXAMPLE|Authorization/.test(headers)), 'no credential is sent');
+  assert.ok(keylessHeaders.every(headers => !SECRET.test(headers) && !/Authorization/.test(headers)), 'no credential is sent');
   // The cloud job: GitHub Actions with only VERCEL_TOKEN. The Vercel checks run; the Render API checks are
   // skipped as "körs lokalt", and a RENDER_API_KEY that someone added to GitHub anyway is never sent.
   const cloud = [];

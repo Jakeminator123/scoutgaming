@@ -695,6 +695,19 @@
       ],
       "blocked": []
     },
+    "local-render-deploy": {
+      "sources": [
+        "tools/render-deploy.mjs"
+      ],
+      "note": "Commit-pinned Render deploy run from Jakob's or an agent's terminal. RENDER_API_KEY is read only from the gitignored .env.local of this checkout or, in a worktree, of the main checkout (not from the process environment), used for the Render API requests and never printed. It gives full account access and is never stored in GitHub.",
+      "required": [
+        "RENDER_API_KEY"
+      ],
+      "firstBoot": [],
+      "conditional": [],
+      "managed": [],
+      "blocked": []
+    },
     "local-atlas-observation": {
       "sources": [
         "tools/system-map/export-observation.mjs"
