@@ -87,7 +87,7 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 | Steg | Innehåll |
 | --- | --- |
-| 4.1 | PR 8, raderingsmodellen enligt [UI/UX-planen](UI-UX.md#33-raderingsmodell-pr-8-väntar-på-q7): Ta bort → konsekvensen visas → Ångra i 24 h → orefererat material raderas automatiskt efter fönstret. Kräver Q7, som är två delbeslut: (a) modellen med Ångra och automatisk radering, (b) spärr för material i bolagets aktuella publicerade version. Förvalet i [UI/UX-planen](UI-UX.md#5-beslut) är ja på båda. |
+| 4.1 | PR 8, radering enligt Jakobs svar på Q7 ([UI/UX-planen](UI-UX.md#5-beslut)): ingen papperskorg, inget Ångra-fönster, ingen spärr. **Ta bort** → dialog med konsekvensen → **Bekräfta** → borta, bytes raderas när inget annat refererar dem. Ledger, journal och publiceringshistorik raderas aldrig. Görs tidigt i fas 4, eftersom uppladdningen i fas 3 annars bygger på dagens papperskorgar. |
 | 4.2 | PR 3, 4a och 4c enligt [UI/UX-planen](UI-UX.md#4-pr-ordning). |
 | 4.3 | Ordtvätt i tre lager: dokumenten i en mekanisk PR (cirka 500 av de 693 gamla orden ligger i `docs/`, mest `paket`, `rum`, `scen`, `mall`), Admin-UI via PR 3 och följande (regel R7), kodens identifierare (`lane`, `package`, `room`, `operator`) bara när modulen ändå rörs, med [ordlistan](../TERMINOLOGI.md) som karta. Ordlistans avsnitt om driftnamn krymper när de gamla namnen försvinner i fas 2 och 5. |
 
@@ -101,8 +101,9 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 ## Jakob gör
 
-- Svarar på Q7 (a) och (b).
-- Säger ja per steg i fas 2 och fas 5.
+- Q7 är besvarad (2026-11-04): ingen spärr, ingen papperskorg, dialog före radering.
+- Säger ja per steg i fas 2 och fas 5, och till PR-kravet på `preview` (1.4).
+- Kopplar Render och Neon till Claude-kontot (claude.ai → Inställningar → Connectors) om agenten ska använda dem; annars läser agenten `RENDER_API_KEY` och Vercel-token ur `.env.local`, och databasadresserna ur tjänsternas miljö.
 - Laddar upp själv i Admin, eller låter en agent göra det med recepten.
 - Bedömer bild och video.
 - Byter konto efter fas 0.

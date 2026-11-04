@@ -4,6 +4,9 @@ Aktuellt restarbete, uppdaterat 4 november 2026 (kväll).
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
+Kör först `node tools/clean-worktrees.mjs` (läsande): varje arbetskopia med ocommittade ändringar,
+ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
+överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Läget
@@ -35,7 +38,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Väntar på Jakob
 
-- Q7, raderingsmodellen: två delbeslut, (a) och (b), i [UI/UX-planen](plans/UI-UX.md#5-beslut); förvalet där är ja på båda.
+- Q7 är besvarad 2026-11-04 ([UI/UX-planen](plans/UI-UX.md#5-beslut)): ingen spärr, ingen papperskorg eller Ångra-fönster, en dialog med konsekvensen före radering.
+- Jakob bytte Claude-konto 2026-11-04. Kopplingarna claude.ai Render och claude.ai Neon är inte anslutna på det nya kontot; använd `RENDER_API_KEY` och `VERCEL_TOKEN_SCOUTGAMING` ur `.env.local` tills Jakob kopplat dem.
 - Ja per steg i [REN-PRODUKTION](plans/REN-PRODUKTION.md) fas 2 (backup, ny databas, nytt lager, omkoppling, deploy) och fas 5.
 - Om Jakob laddar upp själv i Admin eller låter en agent göra det med recepten (fas 3).
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
