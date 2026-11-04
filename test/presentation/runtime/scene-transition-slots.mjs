@@ -11,6 +11,7 @@ import { frozenPlaybackProject } from '../../../packages/presentation/contracts/
 import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
+import { lifecycleProject } from '../../../apps/studio/lib/dealers/dealer-lifecycle.mjs';
 
 // Dealer kommer in / går ut (capability v46): two whole-scene slots on the dealer's transition.scene line.
 // Synthetic records only; nothing here is a visual acceptance of any clip.
@@ -46,6 +47,16 @@ test('the slot is a deferred seed event: in the catalogue, absent from new proje
   const later = addDealer(ensured, 'linnea', 'Linnea');
   assert.equal(later.lines.filter(row => row.dealerId === 'linnea' && row.eventId === SCENE_TRANSITION_EVENT_ID).length, 1, 'a dealer registered afterwards gets the line too');
   assert.throws(() => ensureSeedEvent(project, 'speak.other'), /valfritt fack/);
+  // An archived dealer's snapshot is left as stored (an ordinary project save may not change dealerTrash);
+  // the project stays valid, and restoring the dealer brings the slot's standard line back.
+  const archived = lifecycleProject(project, { dealerId: 'photo-2b6f3f97bacb', archived: true, records: [], now: '2026-11-04T00:00:00.000Z' });
+  const adopted = ensureSeedEvent(archived, SCENE_TRANSITION_EVENT_ID);
+  assert.deepEqual(adopted.dealerTrash, archived.dealerTrash, 'the archived snapshot is untouched');
+  assert.equal(adopted.lines.filter(row => row.eventId === SCENE_TRANSITION_EVENT_ID).length, 1, 'only the active dealer gets a line');
+  assert.deepEqual(validateProject(structuredClone(adopted)), adopted);
+  const restored = lifecycleProject(adopted, { dealerId: 'photo-2b6f3f97bacb', archived: false, records: [] });
+  assert.equal(restored.lines.filter(row => row.dealerId === 'photo-2b6f3f97bacb' && row.eventId === SCENE_TRANSITION_EVENT_ID).length, 1, 'the restored dealer has the slot line');
+  assert.deepEqual(validateProject(structuredClone(restored)), restored);
   // A deferred slot that is simply missing stays a valid project; a stripped mandatory event does not.
   const stripped = structuredClone(ensured); stripped.events = stripped.events.filter(event => event.id !== SCENE_TRANSITION_EVENT_ID);
   stripped.lines = stripped.lines.filter(line => line.eventId !== SCENE_TRANSITION_EVENT_ID);

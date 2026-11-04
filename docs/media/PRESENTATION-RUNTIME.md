@@ -172,9 +172,11 @@ mannen i blått saknar båda.
 - **Fack och projekt.** Facket är ett uppskjutet seedfack
   (`seed-events.mjs`): klippkartan visar det ur seeden (`catalogEvents`) även
   när projektet saknar händelsen, och `ensureSeedEvent` lägger in händelsen med
-  en standardlinje per aktiv och arkiverad dealer först när ett klipp binds
-  (`bindClip`). Ett sparat projekt utan facket förblir giltigt och läses inte om;
-  nya projekt får det inte automatiskt. Varje riktning sparas som fackets
+  en standardlinje per aktiv dealer först när ett klipp binds (`bindClip`).
+  Arkiverade dealers snapshot rörs inte (en vanlig projektsparning får inte
+  ändra `dealerTrash`); valideringen och återställningen kompletterar deras
+  linjer (`withDeferredSeedLines`). Ett sparat projekt utan facket förblir
+  giltigt och läses inte om; nya projekt får det inte automatiskt. Varje riktning sparas som fackets
   standard på linjen (`<dealer>.transition.scene.slot.enter|exit`), som
   skoövergångarna. Ingen körregel, inga alternativ.
 - **Klassning.** `eventId: 'transition.scene'`, `kind: 'action'`, `situation`

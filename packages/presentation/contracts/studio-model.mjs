@@ -320,7 +320,21 @@ function insertSeedLine(lines, line) {
   lines.splice(insertAt, 0, line);
 }
 
-// eventIds: the exact seed events to add; by default every missing event that is not deferred.
+// Lines an archived snapshot may lack for a deferred slot the project adopted after the dealer was
+// archived: ensureSeedEvent leaves archived snapshots untouched (an ordinary project save may not
+// change dealerTrash), so validation and restoration complete them on the fly instead.
+export function withDeferredSeedLines(lines, dealerId, events) {
+  if (!Array.isArray(lines) || !isDealerId(dealerId)) return lines;
+  const present = new Set(lines.map(line => line?.eventId));
+  const missing = (Array.isArray(events) ? events : []).filter(event => DEFERRED_SEED_EVENT_IDS.has(event?.id) && !present.has(event.id));
+  if (!missing.length) return lines;
+  const next = [...lines];
+  for (const event of missing) insertSeedLine(next, standardLineFor(dealerId, event.id));
+  return next;
+}
+
+// eventIds: the exact seed events to add (an explicit adoption, active dealers only); by default
+// every missing event that is not deferred, appended on read for active and archived dealers alike.
 function upgradeSeedEvents(project, eventIds = null) {
   const present = new Set(project.events.map(event => event?.id));
   const missing = seed.events.filter(event => !present.has(event.id) && (eventIds ? eventIds.includes(event.id) : !DEFERRED_SEED_EVENT_IDS.has(event.id)));
@@ -334,7 +348,7 @@ function upgradeSeedEvents(project, eventIds = null) {
     if (asset && !project.assets.some(item => item.id === asset.id)) project.assets.push(clone(asset));
     const dealers = [
       ...(project.dealers ?? []).map(dealer => dealer?.id),
-      ...(project.dealerTrash ?? []).map(entry => entry?.dealer?.id),
+      ...(eventIds === null ? (project.dealerTrash ?? []).map(entry => entry?.dealer?.id) : []),
     ];
     for (const dealerId of dealers) {
       if (typeof dealerId !== 'string') continue;
@@ -375,9 +389,10 @@ export function createSeedProject() {
     idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
 }
 
-// Adds one optional seed slot (and its standard line for every active and archived
-// dealer) to a project that lacks it. Idempotent; the binding that needs the slot
-// follows in the same draft. Saving the result requires the engine that reads it.
+// Adds one optional seed slot (and its standard line for every active dealer) to a
+// project that lacks it. Archived snapshots are left as stored; validation and
+// restoration complete their lines (withDeferredSeedLines). Idempotent; the binding
+// that needs the slot follows in the same draft. Saving the result requires the engine that reads it.
 export function ensureSeedEvent(project, eventId) {
   if (!OPTIONAL_SEED_EVENT_IDS.has(eventId)) throw new StudioValidationError([`events: ${eventId} är inget valfritt fack`]);
   validateProject(project);
@@ -669,7 +684,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
           if(entry.dealerSets!==undefined && (dealerSetErrors(entry.dealerSets,new Set([dealerId])).length || entry.dealerSets.some(row=>row.dealerId!==dealerId)))throw Error();
           const restored = {...project,
             dealers:[...project.dealers,...trash.map(row=>row.dealer)],
-            lines:[...project.lines,...trash.flatMap(row=>Array.isArray(row.lines)?row.lines:[])],
+            lines:[...project.lines,...trash.flatMap(row=>Array.isArray(row.lines)?withDeferredSeedLines(row.lines,row.dealer?.id,project.events):[])],
             lanes:entry.compositions??[]};
           if(entry.legacyClipPolicy!==undefined)validateRetiredClipPolicy(entry.legacyClipPolicy);
           if(entry.mediaPolicy!==undefined)validateMediaPolicy(entry.mediaPolicy,project.triggers.map(row=>row.id));
