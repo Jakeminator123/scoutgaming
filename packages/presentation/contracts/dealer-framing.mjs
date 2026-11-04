@@ -18,8 +18,10 @@ export function dealerFrameRect(sourceWidth,sourceHeight,width,height,framing=DE
 }
 // sourceFit (validated) places this clip's pixels on its reference plane for
 // the given source frame. The framing rectangle, and so every card, is unchanged.
-// A rendition with another aspect is drawn unfitted rather than failing the clip;
-// publication rejects such a fit against the measured media.
+// A rendition with another aspect is drawn unfitted rather than failing the clip.
+// Publication never blocks on a fit; the player drops one off the clip's frame grid
+// (usableSourceFit). The server measurement has no picture size, so this draw is
+// the only aspect check.
 export function drawDealerFrame(context,video,width,height,framing,green=false,sourceFit=null,frame=0) {
   context.clearRect(0,0,width,height);
   if(green){context.fillStyle='#00ff00';context.fillRect(0,0,width,height);}

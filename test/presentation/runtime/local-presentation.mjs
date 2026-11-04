@@ -1886,6 +1886,22 @@ test('film selection binds card tracking only after clip framing is prepared', a
   f.jobs[0].resolve();assert.equal(await playing,true);
 });
 
+for(const where of ['video','classification'])test(`a selected clip placement (${where}.sourceFit) reaches the compositor with the presented frame time`, async t => {
+  const fit={schemaVersion:1,plane:{width:1080,height:1920,fps:30},lead:1,cuts:[16],fits:[[0.97,17,14],[1,0,0]]};
+  const base=(await loadVideoRegistry()).videos.find(video=>video.fileName==='deal_pos4.mp4');
+  const selectedVideo=where==='video'?{...base,sourceFit:fit}:{...base,classification:{...base.classification,sourceFit:fit}};
+  const prepared=[],frames=[];
+  const composition={prepareClip:async(...args)=>{prepared.push(args);},renderFrame:(...args)=>{frames.push(args);return true;},hold(){}};
+  const f=await controllerFixture(t,{composition,selectedVideo});
+  const playing=f.controller.present(source);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(prepared.at(-1)[2],{kind:'deal',sourceFit:fit});
+  const video={videoWidth:1080,videoHeight:1920,currentTime:9};
+  assert.equal(f.jobs[0].options.renderFrame(video,{mediaTime:0.533333,presentedFrames:17}),true);
+  assert.deepEqual(frames.at(-1),[video,undefined,0.533333],'the frame metadata.mediaTime, not the metadata object or the element clock');
+  f.jobs[0].resolve();assert.equal(await playing,true);
+});
+
 test('cancelled clip preparation cannot select a track or start media', async t => {
   let release,selected=0;const ready=new Promise(resolve=>{release=resolve;});
   const composition={prepareClip:async()=>ready,renderFrame:()=>true,hold(){}};

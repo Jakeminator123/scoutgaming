@@ -302,6 +302,9 @@ Variantens väntande minne förbrukas först när serverns givplan committas.
 V3 på dealer eller material är en mediestandard, skild från dessa
 förhandlade versionsnummer för spelserverns läsförmågor.
 
+Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
+(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
+
 ### Klippassning (v44)
 
 Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
@@ -318,7 +321,9 @@ källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
 eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp och tysta gestklipp i talfack (v45), som ritas på samma sätt.
 Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
 Render. En rendition med annat bildformat ritas utan passning i stället för att
-stoppa klippet. Samma passning följer rutan på skärmen i Admins
+stoppa klippet. Källrutans index är `Math.round(mediaTime · fps)`, samma regel som
+övriga rutlåsta spelare, eftersom rutornas tider är avrundade till hela
+mikrosekunder. Samma passning följer rutan på skärmen i Admins
 miljöförhandsvisning (`composition-preview.tsx`, `dealerFit`), i den publicerade
 scenens renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
 skickar stegvideons `sourceFit` till kompositören en gång och varje kroppsruta
@@ -373,8 +378,7 @@ otakt med rutnätet; `native_material_source_fit_mismatch` utgår. Importkatalog
 och assistentens prompt vet att mätningen sker automatiskt
 (`DEALER_IMPORT_FIT_NOTE`, `measurement` i katalogen).
 
-Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
-(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
+### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
