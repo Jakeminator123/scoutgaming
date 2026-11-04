@@ -76,6 +76,6 @@ export function reportsTruncatedNotice(figures, language = 'sv') {
 // Varför det inte finns siffror, med användarens ord.
 export function reportsUnavailableReason(reports, language = 'sv') {
   const en = language === 'en';
-  if (!reports) return en ? 'Shown to roles that may see finance.' : 'Visas för roller som får se ekonomi.';
+  if (!reports) return en ? 'Shown to roles that may see reports.' : 'Visas för roller som får se rapporter.';
   return en ? 'Figures for rounds and stakes are not available here yet.' : 'Siffror för rundor och insatser finns inte här ännu.';
 }

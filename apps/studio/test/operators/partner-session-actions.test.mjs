@@ -107,7 +107,7 @@ test('both live directory identities expose explicit localized auth buttons', ()
   for (const language of ['sv', 'en']) {
     const preferences = { usePartnerPreferences: () => ({ language, theme: 'dark', copy: partnerCopy(language), setLanguage() {}, setTheme() {} }) };
     const { PartnerWorkspace } = loadComponent('../../components/partner/partner-workspace.tsx', { dependencies: {
-      './partner-session-actions': actions, './partner-copy.mjs': preferences,
+      './partner-session-actions': actions, './partner-copy.mjs': preferences, './views/ui': loadComponent('../../components/partner/views/ui.tsx'),
     } });
     for (const accessClass of ['internal-admin', 'partner']) {
       const html = renderToStaticMarkup(React.createElement(PartnerWorkspace, { user: 'john', operators: [], accessClass, apiBase: defaults.apiBase }));
