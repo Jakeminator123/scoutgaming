@@ -308,6 +308,10 @@ test('Studio preview HTML, commands and media require signed ingress and preserv
   }
   for(const path of [base+'/chat',base+'/deposit',base+'/videos/../private',base+'/layers/'+id+'/more','/studio-preview/'+id+'/extra'])
     assert.equal(vercelIngressRequest(request(path),ingress).accepted,false,path);
+  // Klippassning rides the same signed transport with the administrator's own session cookie.
+  const fit=vercelIngressRequest({...request('/api/studio-clip-fit',{cookie:'bo_jwt=existing-admin'}),method:'POST'},ingress);
+  assert.equal(fit.transported,true);assert.equal(fit.headers.cookie,'bo_jwt=existing-admin');assert.equal(fit.headers['x-croupier-vercel-secret'],undefined);
+  assert.equal(vercelIngressRequest(request('/api/studio-clip-fit/'+id),ingress).accepted,false);
 });
 test('published company directory uses the exact existing signed public transport without exposing adjacent APIs',()=>{
   const accepted=vercelIngressRequest({...request('/api/operators'),method:'GET'},ingress);

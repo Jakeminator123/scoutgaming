@@ -1,8 +1,9 @@
 import { SPEECH_LINES } from '../../../../../packages/presentation/contracts/speech-lines.mjs';
 import { speechSlotStandard, speechSlotSituation } from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { SCENE_TRANSITION_CAPTIONS, isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { clipsForSlot, currentClipId } from './connected-studio.mjs';
 import { studioPolicyContext } from './studio-policy.mjs';
-const captions = { greeting:'Välkommen', placebets:'Lägg insatser', goodluck:'Lycka till', insurance:'Försäkring', double:'Dubbling', peek:'Kontrollera kort', blackjack:'Blackjack', dealerblackjack:'Dealerns blackjack', bust:'Spelaren över 21', dealerbust:'Dealern över 21', win:'Vinst', push:'Lika', lose:'Förlust', sidebet:'Sidospel', chatter1:'Småprat 1', chatter2:'Småprat 2', farewell:'Tack för spelet', 'to-shoe':'Till skon', 'from-shoe':'Från skon', 'dealer-up':'Öppet kort', 'dealer-hole':'Dolt kort' };
+const captions = { greeting:'Välkommen', placebets:'Lägg insatser', goodluck:'Lycka till', insurance:'Försäkring', double:'Dubbling', peek:'Kontrollera kort', blackjack:'Blackjack', dealerblackjack:'Dealerns blackjack', bust:'Spelaren över 21', dealerbust:'Dealern över 21', win:'Vinst', push:'Lika', lose:'Förlust', sidebet:'Sidospel', chatter1:'Småprat 1', chatter2:'Småprat 2', farewell:'Tack för spelet', 'to-shoe':'Till skon', 'from-shoe':'Från skon', 'dealer-up':'Öppet kort', 'dealer-hole':'Dolt kort', ...SCENE_TRANSITION_CAPTIONS };
 export function slotCaption(slot) {
   if(slot.game!=='roulette') {
     if(slot.eventId==='idle.ready')return 'Basloop och beteendeklipp';
@@ -31,6 +32,7 @@ export function slotExplanation(slot) {
   if(slot.eventId.startsWith('deal.player.')&&/^box[0-6]$/.test(slot.situation))return `När ett kort delas till spelarplats ${Number(slot.situation.slice(3))+1}.`;
   if(slot.eventId==='deal.dealer')return slot.situation==='dealer-hole'?'När dealerns dolda kort delas.':'När dealern får ett öppet kort, även tredje och senare kort.';
   if(slot.eventId==='transition.shoe')return slot.situation==='from-shoe'?'Dealern återgår till vila efter sista kortet.':'Dealern gör sig redo före första kortet.';
+  if(isSceneTransitionEvent(slot.eventId))return slot.situation==='exit'?'Dealern lämnar bordet. Helscensklipp i 16:9 över hela miljön, utan dealerplan.':'Dealern kommer in och sätter sig. Helscensklipp i 16:9 över hela miljön, utan dealerplan.';
   return ({'idle.ready':'Dealern väntar mellan spelhändelserna.','reveal.dealer':'När dealerns dolda kort vänds upp.',
     'turn.player':'Spelarens tur att välja nästa drag.','settle.blackjack':'Rundan avslutas med blackjack.',
     'settle.dealerBust':'Rundan avslutas när dealern har gått över 21.','settle.win':'Rundan avslutas med vinst.',
@@ -91,10 +93,12 @@ export function groupSlots(slots) {
   ].map(([id,title,subtitle,color,eventId])=>({id,title,subtitle,color,slots:slots.filter(slot=>slot.game==='roulette'&&slot.eventId===eventId)})).filter(group=>group.slots.length);
   const definitions = [
     ['wait','Vila','(idle) · bas och beteenden','#d6ff3a',slot=>slot.sourceType==='idle'],
-    ['ready','Redo','Till / från skon','#3ad6c4',slot=>slot.sourceType==='transition'],
+    ['ready','Redo','Till / från skon','#3ad6c4',slot=>slot.sourceType==='transition'&&!isSceneTransitionEvent(slot.eventId)],
     ['players','Dela till spelare','Plats 1–7','#ffb547',slot=>slot.eventId.startsWith('deal.player.')],
     ['dealer','Dealerns kort','Öppet · dolt · vända','#ffb547',slot=>slot.eventId==='deal.dealer'||slot.sourceType==='reveal'],
     ['speech','Talade repliker','Situation och språk','#9d8cff',slot=>slot.sourceType==='speak'],
+    // Whole-scene clips, never the dealer plane: own card so the shoe card keeps its pose chain meaning.
+    ['stage','Dealer kommer in / går ut','Helscen 16:9 · entré och utgång','#f28c6a',slot=>isSceneTransitionEvent(slot.eventId)],
   ];
   return definitions.map(([id,title,subtitle,color,matches])=>({id,title,subtitle,color,slots:slots.filter(matches)})).filter(group=>group.slots.length);
 }

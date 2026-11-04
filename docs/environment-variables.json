@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revisionNote": "Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
+  "revisionNote": "3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
   "hardcodedNames": {
     "names": [
       "CROUPIER_VERCEL_UNIFIED_UI",
@@ -429,6 +429,7 @@
         "apps/studio/lib/runway-client.mjs",
         "apps/studio/lib/dealers/dealer-import-model.mjs",
         "apps/studio/lib/ai-background-api.mjs",
+        "apps/studio/lib/ai-motion-loop.mjs",
         "packages/studio-registry/server/media-runtime.mjs",
         "apps/studio/lib/studio-media-runtime.mjs",
         "apps/studio/lib/studio-render-persistence.mjs",
@@ -444,6 +445,7 @@
       "gitBranch": "main",
       "rootDirectory": "apps/studio",
       "credentialPolicy": "Shared game/CRAIG credentials: admin has game/Studio/Backoffice access; player has game access. Native password changes use the signed Render authority and existing native/Neon flags; no new environment keys.",
+      "runwayKeyUse_2026_11_04": "RUNWAY_API_KEY is read by apps/studio/lib/runway-client.mjs for Dealer Forge and the AI motion loop, and by apps/studio/lib/ai-motion-loop.mjs to derive (HMAC, fixed label) the key that signs the loop's start-to-collect ticket. Limitation: rotating the Runway key ends open loop tickets; the task stays visible in Runway's portal but is not registered. Accepted for now because the loop is off by default and tickets live at most 24 h; a dedicated signing key can replace the derivation later. CROUPIER_AI_MOTION_MODEL has no default and must be set when the loop is on. No new environment key.",
       "codeOnlyNames_2026_10_29": {
         "note": "Read in code but never set in the Vercel project; none of them is a panel entry. Added after the 2026-10-29 read-only review so the checker covers their readers.",
         "CROUPIER_LAB_INTERNAL_SECRET": "Not set. Retired cloud-Lab boundary in apps/studio/lib/http-guard.mjs:19,30: with an https LAB_PUBLIC_URL and at least 32 bytes it admits x-croupier-lab-authorized requests to the local-only routes. Both are unset on Vercel, so those routes answer 403 there.",
@@ -476,8 +478,14 @@
         "CROUPIER_AI_IMAGE_ENABLED",
         "CROUPIER_AI_IMAGE_MODEL",
         "CROUPIER_AI_IMAGE_RENDERER",
+        "CROUPIER_AI_IMAGE_RENDERER_BACKGROUND",
+        "CROUPIER_AI_IMAGE_RENDERER_TABLE",
+        "CROUPIER_AI_IMAGE_RENDERER_CHAIR",
         "CROUPIER_AI_IMAGE_REASONING",
         "CROUPIER_AI_IMAGE_DAILY_LIMIT",
+        "CROUPIER_AI_MOTION_ENABLED",
+        "CROUPIER_AI_MOTION_MODEL",
+        "CROUPIER_AI_MOTION_DAILY_LIMIT",
         "CARTESIA_API_KEY",
         "CROUPIER_VERCEL_FRONTEND_ORIGIN",
         "CROUPIER_GENERATED_SPEECH",
@@ -672,6 +680,7 @@
       "sources": [
         "tools/check-migration-readiness.mjs"
       ],
+      "note": "Target state: both repository secrets hold the environment's read-only role (croupier_game_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. Current state: until Jakob's role switch they still hold croupier_staging_app and the owner role croupier_game. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
       "required": [],
       "firstBoot": [],
       "conditional": [

@@ -28,7 +28,7 @@ import {listPackageRooms,packageRoomsFor,resolvePackageRoom} from '../../../../p
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} from '../../../../packages/presentation/contracts/room-game-config.mjs';
-import {recordedSpeechForVideo} from '../../../../packages/presentation/contracts/recorded-speech.mjs';
+import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
 import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
@@ -186,7 +186,8 @@ function releaseAreas(pack, presentation, room, gameConfig) {
   const speech = media.filter(row => row.classification.kind === 'speech').map(row => {
     const recorded = row.classification.recordedSpeech ?? {};
     return {lineId:row.classification.situation ?? '', language:recorded.language ?? null, takeId:recorded.takeId ?? null,
-      approvedBy:recorded.review?.status === 'approved' && typeof recorded.review.by === 'string' ? recorded.review.by : null, mediaId:row.id};
+      approvedBy:recorded.review?.status === 'approved' && typeof recorded.review.by === 'string' ? recorded.review.by : null,
+      ...(row.classification.silentGesture === true ? {silentGesture:true} : {}), mediaId:row.id};
   }).sort((a, b) => `${a.lineId}\0${a.language}\0${a.mediaId}`.localeCompare(`${b.lineId}\0${b.language}\0${b.mediaId}`));
   const registered = presentation.registeredDealers?.find(row => row.id === dealerId);
   const policies = (presentation.playback?.dealerIdlePolicies ?? []).filter(row => row.dealerId === dealerId);
@@ -207,7 +208,7 @@ function releaseChanges(live, next, presentationChanged) {
   const changes = [];
   if (!next) return changes;
   const key = row => `${row.lineId}\0${row.language}`;
-  const take = row => row ? {takeId:row.takeId, approvedBy:row.approvedBy} : null;
+  const take = row => row ? {takeId:row.takeId, approvedBy:row.approvedBy, ...(row.silentGesture ? {silentGesture:true} : {})} : null;
   const before = new Map((live?.speech ?? []).map(row => [key(row), row])), after = new Map(next.speech.map(row => [key(row), row]));
   for (const id of [...new Set([...before.keys(), ...after.keys()])].sort()) {
     const was = before.get(id), now = after.get(id);
@@ -374,7 +375,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
         const {revision, updatedAt, ...input} = registered, record = validateStudioMedia(input);
         if (record.deletion || record.classification.archived === true || canonicalStudioJson(record) !== canonicalStudioJson(validateStudioMedia(frozen)))
           refuse('studio_room_game_material_unavailable', 422);
-        if (record.classification.kind === 'speech' && !recordedSpeechForVideo(record, {dealerId:value.dealerId, language:gameConfig.language,
+        if (record.classification.kind === 'speech' && !speechSlotClipAdmitted(record, {dealerId:value.dealerId, language:gameConfig.language,
           lineId:frozen.classification.situation, takeId:frozen.classification.recordedSpeech?.takeId})) refuse('studio_room_game_material_unavailable', 422);
         return {id:record.id, revision:validateRevision(revision), record};
       });

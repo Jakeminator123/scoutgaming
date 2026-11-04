@@ -2,14 +2,14 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
-import { attachSpeechRelay } from '../../services/astrid-gpu-worker/gateway/relay.mjs';
+import { attachSpeechRelay } from '../../services/game/speech/relay.mjs';
 import { installGracefulShutdown } from '../../services/game/graceful-shutdown.mjs';
 import { createSpeechJournal } from '../../services/game/postgres-speech-journal.mjs';
 import { createJournalSpeechSessionManager } from '../../services/game/speech-journal-runtime.mjs';
 import { SPEECH_SESSION_POLICY } from '../../services/game/generated-speech-session.mjs';
 import { speechMemoryPool } from './speech-memory-pool.mjs';
 
-const { WebSocket } = createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../services/game/package.json', import.meta.url))('ws');
 const [role, mode] = process.argv.slice(2);
 const emit = (phase, data = {}) => process.send?.({ phase, ...data });
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return server.address().port; };

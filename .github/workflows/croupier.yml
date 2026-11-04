@@ -432,9 +432,13 @@ jobs:
           node-version-file: apps/studio/package.json
           cache: npm
           cache-dependency-path: apps/studio/package-lock.json
-      # Push/manual preview and PRs into preview read the preview ledger with its own read-only
-      # migration role; everything else reads production. Each step receives only its own
-      # secret, and a missing preview secret fails here instead of reading production.
+      # Push/manual preview and PRs into preview read the preview ledger; everything else reads
+      # production. Target state: both secrets hold the environment's read-only role
+      # (croupier_staging_readonly, croupier_game_readonly; docs/operations/DATABASE-ROLES.md),
+      # never the app or owner role. Current state: until Jakob's role switch they still hold
+      # croupier_staging_app and the owner role croupier_game.
+      # Each step receives only its own secret, and a missing preview secret fails here instead
+      # of reading production.
       - name: Select the migration ledger (preview or production)
         id: ledger
         shell: bash
@@ -449,7 +453,7 @@ jobs:
             ledger=production
           fi
           if [ "$ledger" = preview ] && [ "$PREVIEW_SECRET_SET" != true ]; then
-            echo "::error title=Preview migration readiness::The repository secret CROUPIER_PREVIEW_DATABASE_URL (preview's read-only migration role) is missing. Preview never falls back to the production ledger."
+            echo "::error title=Preview migration readiness::The repository secret CROUPIER_PREVIEW_DATABASE_URL (preview's read-only role croupier_staging_readonly) is missing. Preview never falls back to the production ledger."
             exit 1
           fi
           echo "Migration ledger: $ledger"

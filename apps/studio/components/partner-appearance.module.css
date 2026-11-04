@@ -31,10 +31,10 @@
 
 /* Flikar (Radix Tabs). */
 .tabs { display:flex; gap:2px; border-bottom:1px solid var(--sg-border); overflow-x:auto; overflow-y:hidden; }
-.panel .tabs button { padding:10px 12px; margin-bottom:-1px; border:0; border-bottom:2px solid transparent; background:none; color:var(--sg-muted); font:inherit; font-weight:500; white-space:nowrap; cursor:pointer; }
+.panel .tabs button { min-height:40px; padding:10px 12px; margin-bottom:-1px; border:0; border-bottom:2px solid transparent; background:none; color:var(--sg-muted); font:inherit; font-weight:500; white-space:nowrap; cursor:pointer; }
 .panel .tabs button:hover { color:var(--sg-text); }
 .panel .tabs button[data-state=active] { color:var(--sg-text); border-bottom-color:var(--sg-text); font-weight:600; }
-.panel .tabs button:focus-visible, .panel .choice:focus-visible, .panel .linkButton:focus-visible, .panel .segment button:focus-visible { outline:2px solid var(--sg-text); outline-offset:2px; }
+.panel .tabs button:focus-visible, .panel .choice:focus-visible, .panel .linkButton:focus-visible, .panel .segment button:focus-visible { outline:2px solid var(--sg-mark); outline-offset:2px; }
 .tabPanel { display:grid; gap:16px; min-width:0; padding-top:16px; outline:none; }
 
 /* Välj till vänster, scenen till höger (klistrig på breda ytor; överst på smala). */
@@ -59,7 +59,7 @@
 .panel .choiceSummary { display:flex; align-items:center; gap:12px; padding:10px; list-style:none; cursor:pointer; }
 .choiceSummary::-webkit-details-marker { display:none; }
 .choiceSummary:hover { background:var(--sg-hover,var(--sg-surface-2)); }
-.choiceSummary:focus-visible { outline:2px solid var(--sg-text); outline-offset:-3px; border-radius:11px; }
+.choiceSummary:focus-visible { outline:2px solid var(--sg-mark); outline-offset:-3px; border-radius:11px; }
 .choiceSummary > .thumb, .choicePlaceholder { flex:0 0 72px; width:72px; height:48px; aspect-ratio:auto; }
 .choicePlaceholder { display:grid; place-items:center; border-radius:7px; background:var(--sg-surface-2); color:var(--sg-muted); }
 .currentChoice { display:grid; flex:1; min-width:0; gap:3px; }
@@ -96,7 +96,7 @@
 .previewHeader h4 { font-size:14px; font-weight:650; }
 .previewTools { display:flex; align-items:center; gap:12px; }
 .segment { display:inline-flex; overflow:hidden; border:1px solid var(--sg-border); border-radius:999px; }
-.panel .segment button { min-height:30px; padding:4px 12px; border:0; background:transparent; color:var(--sg-muted); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
+.panel .segment button { min-height:40px; padding:4px 14px; border:0; background:transparent; color:var(--sg-muted); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
 .panel .segment button[aria-pressed=true] { background:var(--sg-text); color:var(--sg-surface); }
 .stageEmpty { display:grid; place-content:center; justify-items:center; gap:10px; aspect-ratio:16/9; padding:20px; border:1px dashed var(--sg-border); border-radius:10px; background:var(--sg-surface-2); color:var(--sg-muted); font-size:13px; line-height:1.5; text-align:center; }
 .stageEmpty[data-layout=mobile] { aspect-ratio:9/16; max-height:62vh; margin:0 auto; }

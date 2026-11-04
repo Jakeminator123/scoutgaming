@@ -83,9 +83,10 @@ export function roomReleaseBlocker(blocker, {roomId = '', dealerId = null, deale
 export function roomReleaseAreas(preview, {dealerName, rooms = []} = {}) {
   const changes = Array.isArray(preview?.changes) ? preview.changes : [];
   const of = area => changes.filter(row => row?.area === area);
-  const take = value => value?.takeId ? 'tagning ' + value.takeId : 'ingen tagning';
+  // A silent gesture (v45) has no take and needs no approval.
+  const take = value => value?.silentGesture ? 'tyst gest' : value?.takeId ? 'tagning ' + value.takeId : 'ingen tagning';
   const speech = of('speech').map(row => (row.lineId || 'replik') + ' · ' + (row.language ?? '–') + ': ' + take(row.before) + ' → ' + take(row.after)
-    + (row.after?.approvedBy ? ', godkänd av ' + row.after.approvedBy : row.after ? ', inte godkänd' : ''));
+    + (row.after?.silentGesture ? '' : row.after?.approvedBy ? ', godkänd av ' + row.after.approvedBy : row.after ? ', inte godkänd' : ''));
   const clips = of('clips').map(row => (count(row.added) ? row.added : 0) + ' tillkommer, ' + (count(row.removed) ? row.removed : 0) + ' tas bort');
   const idle = of('idle').map(row => !row.before?.mediaId && !row.before?.policySha256 ? 'Vila läggs till' : !row.after?.mediaId && !row.after?.policySha256 ? 'Vila tas bort' : 'Vila byts');
   const placement = of('placement').map(() => 'Placeringen i miljön är ändrad');

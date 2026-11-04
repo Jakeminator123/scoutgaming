@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { ENGINE_QA_SKIP, createEngineDatabase, installStudioRuntime, startEngine } from '../../fixtures/engine-qa.mjs';
-const WebSocket = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const WebSocket = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const secret = 'isolated-http-worker-and-ticket-secret-32chars';
 function messages(ws) {
   const values = [], waiters = [];

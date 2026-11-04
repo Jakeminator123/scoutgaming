@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCartesiaSource } from '../cartesia-source.mjs';
+import { createCartesiaSource } from '../../../services/game/speech/cartesia-source.mjs';
 const config = { apiKey: 'private-test-key', voiceId: 'voice-id', modelId: 'sonic-3' };
 const text = 'A short test reply.';
 

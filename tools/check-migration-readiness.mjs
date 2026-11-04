@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyStudioMigrations, loadStudioMigrations, planStudioMigrations } from '../ops/neon-studio/migrations.mjs';
 import { planGameMigrations } from '../ops/neon-game/migrations.mjs';
+import { loadRoleMatrix, readAppGrants } from '../ops/neon-game/roles/matrix.mjs';
 
 const requireLab = createRequire(new URL('../apps/studio/package.json', import.meta.url));
 
@@ -90,6 +91,26 @@ function presentGame(state) {
   return { applied, pending, optionalPending, ready: pending.length === 0 };
 }
 
+function grantList(list) {
+  if (!Array.isArray(list) || list.some(item => typeof item !== 'string' || !/^[A-Za-z0-9_.$?-]{1,200}(?::[A-Z,]+)?$/.test(item))) return null;
+  return [...list];
+}
+
+/** Approllens rättigheter mot repots matris (ops/neon-game/roles/matrix.mjs). Saknade rättigheter
+ * blockerar som en saknad migrering; en roll som inte finns än eller en annan databas blockerar inte. */
+function presentGrants(state) {
+  if (!state || !['checked', 'role_missing', 'unknown_database'].includes(state.status)) return null;
+  const missing = grantList(state.missing), extra = grantList(state.extra), unlisted = grantList(state.unlisted);
+  const role = state.status === 'unknown_database' ? null : safeToken(state.app);
+  if (!missing || !extra || !unlisted || (state.status !== 'unknown_database' && !role)) return null;
+  return { status: state.status, role, missing, extra, unlisted, ready: state.status !== 'checked' || missing.length === 0 };
+}
+
+/** Läser approllens rättigheter med repots matris; CLI:t anger alltid denna. */
+export async function planAppGrants({ pool, matrix } = {}) {
+  return readAppGrants({ pool, matrix: matrix ?? await loadRoleMatrix() });
+}
+
 function fail(code, versions = []) {
   return { database: null, role: null, applied: [], pending: [], ready: false, exitCode: 2, code, versions, message: null };
 }
@@ -99,8 +120,9 @@ function failureCode(error) {
   return typeof code === 'string' && /^(?:studio|game_migration)_[a-z0-9_]+$/.test(code) ? code : 'migration_check_unreachable';
 }
 
-/** `game` är spel-ledgerns rapport när den lästs; den blockerar på samma sätt som Studio. */
-function present(state, appliedNow, game) {
+/** `game` är spel-ledgerns rapport när den lästs; den blockerar på samma sätt som Studio. `grants`
+ * är approllens rättigheter när de lästs; saknade rättigheter blockerar också. */
+function present(state, appliedNow, game, grants) {
   const database = safeToken(state?.target?.database);
   const role = safeToken(state?.target?.role);
   const applied = versionList(state?.applied);
@@ -108,9 +130,10 @@ function present(state, appliedNow, game) {
   // Deployment-optional versions never block readiness, but the operator must see them to run --apply.
   const optionalPending = versionList(state?.optionalPending ?? []);
   if (!database || !role || !applied || !pending || !optionalPending) return null;
-  const ready = pending.length === 0 && (game === undefined || game.ready);
+  const ready = pending.length === 0 && (game === undefined || game.ready) && (grants === undefined || grants.ready);
   const report = { database, role, applied, pending, optionalPending, ready };
   if (game !== undefined) report.game = game;
+  if (grants !== undefined) report.grants = grants;
   if (appliedNow !== undefined) {
     const now = versionList(appliedNow);
     if (!now) return null;
@@ -118,15 +141,21 @@ function present(state, appliedNow, game) {
   }
   if (!ready) {
     const missing = [...pending.map(studioLabel), ...(game?.pending ?? [])];
-    return { ...report, exitCode: 1, code: null, message: `Migration ${missing.join(', ')} saknas i måldatabasen. Kör migrationen innan deploy.` };
+    const messages = [];
+    if (missing.length) messages.push(`Migration ${missing.join(', ')} saknas i måldatabasen. Kör migrationen innan deploy.`);
+    if (grants !== undefined && !grants.ready) {
+      messages.push(`Approllen ${grants.role} saknar ${grants.missing.join(' ')}. Kör ops/neon-game/roles/03-grants.sql och ops/neon-studio/roles/01-grants.sql i miljön innan merge (docs/operations/DATABASE-ROLES.md).`);
+    }
+    return { ...report, exitCode: 1, code: null, message: messages.join(' ') };
   }
   return { ...report, exitCode: 0, code: null, message: null };
 }
 
-/** Studio-ledgern läses alltid. Spel-ledgern läses när `planGame` anges (CLI:t anger alltid
- * planGameMigrations); `--apply`, `--only` och `--skip` gäller bara Studios versioner. */
+/** Studio-ledgern läses alltid. Spel-ledgern läses när `planGame` anges och approllens rättigheter
+ * när `planGrants` anges (CLI:t anger alltid planGameMigrations och planAppGrants); `--apply`,
+ * `--only` och `--skip` gäller bara Studios versioner. */
 export async function checkMigrationReadiness({ pool, directory, connectionString, plan = planStudioMigrations, apply = false, confirm = false,
-  applyMigrations = applyStudioMigrations, only, skip, registry, onPlan, planGame } = {}) {
+  applyMigrations = applyStudioMigrations, only, skip, registry, onPlan, planGame, planGrants } = {}) {
   if (connectionString !== undefined) {
     const guard = migrationDatabaseGuard(connectionString);
     if (!guard.ok) return fail(guard.code);
@@ -141,7 +170,13 @@ export async function checkMigrationReadiness({ pool, directory, connectionStrin
     try { game = presentGame(await planGame({ pool })); } catch (error) { return fail(failureCode(error)); }
     if (!game) return fail('migration_check_unreachable');
   }
-  const report = present(planned, undefined, game);
+  let grants;
+  if (planGrants !== undefined) {
+    if (typeof planGrants !== 'function') return fail('migration_check_unreachable');
+    try { grants = presentGrants(await planGrants({ pool })); } catch { return fail('migration_check_grants_unreadable'); }
+    if (!grants) return fail('migration_check_grants_unreadable');
+  }
+  const report = present(planned, undefined, game, grants);
   if (!report) return fail('migration_check_unreachable');
   if (apply !== true && only === undefined) return report;
   let sources;
@@ -159,7 +194,12 @@ export async function checkMigrationReadiness({ pool, directory, connectionStrin
   let applied;
   try { applied = await applyMigrations({ pool, expectedTarget: planned?.target, confirm: true, deferOptional, expectedVersions: selected }); }
   catch (error) { return fail(failureCode(error)); }
-  const result = present(applied, applied?.appliedNow ?? [], game);
+  // The apply may have created tables: compare the grants again. A gap is the next step (the grant
+  // file), named in the message; it never stops the apply itself.
+  if (planGrants !== undefined) {
+    try { grants = presentGrants(await planGrants({ pool })) ?? grants; } catch { /* Keep the report read before the apply. */ }
+  }
+  const result = present(applied, applied?.appliedNow ?? [], game, grants);
   return result ? { ...result, selected } : fail('migration_check_unreachable');
 }
 
@@ -188,6 +228,7 @@ export function readinessOutput(result, { only, apply = false } = {}) {
     pending: [...result.pending.map(studioLabel), ...game.pending],
     optionalPending: [...result.optionalPending.map(studioLabel), ...game.optionalPending],
     ready: result.ready };
+  if (result.grants !== undefined) output.grants = { status: result.grants.status, role: result.grants.role, missing: result.grants.missing };
   if (only !== undefined) output.selected = (result.selected ?? []).map(studioLabel);
   if (apply) output.appliedNow = (result.appliedNow ?? []).map(studioLabel);
   return output;
@@ -225,6 +266,18 @@ export function packageRoomsLine(count) {
   return `paket utan rooms: ${count.total}${named ? ` (${count.scopes.map(row => `${row.scope}: ${row.missing}`).join(', ')})` : ''}`;
 }
 
+/** Upplysningsrader om approllen som inte blockerar: rollen saknas, rättigheter utöver matrisen
+ * (kör grant-filen igen efter merge för att snäva in) och tabeller utan matrisrad. */
+export function grantLines(grants) {
+  if (!grants) return [];
+  if (grants.status === 'unknown_database') return ['roles_grant_check_skipped: okänd databas, ingen approll att jämföra'];
+  if (grants.status === 'role_missing') return [`roles_app_missing ${grants.role}: grantkontrollen väntar på rollbytet (docs/operations/DATABASE-ROLES.md)`];
+  const lines = [];
+  if (grants.extra.length) lines.push(`roles_app_extra ${grants.role}: ${grants.extra.join(' ')}`);
+  if (grants.unlisted.length) lines.push(`roles_app_unlisted ${grants.role}: ${grants.unlisted.join(' ')}`);
+  return lines;
+}
+
 function safeLine(text) {
   return typeof text === 'string' && text.length > 0 && !text.includes('postgres://') && !text.includes('@') && !text.includes('\n') && !text.includes('\r');
 }
@@ -254,7 +307,8 @@ async function main() {
     pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10000 });
     // stderr namnger Studios versioner som rapportraden (studio-NNN); --only och --skip tar de nakna numren.
     const onPlan = versions => console.error(`migration_apply_plan ${versions.length ? versions.map(studioLabel).join(',') : 'none'}`);
-    const result = await checkMigrationReadiness({ pool, apply, confirm: apply && confirmed, only, skip, onPlan, planGame: planGameMigrations });
+    const result = await checkMigrationReadiness({ pool, apply, confirm: apply && confirmed, only, skip, onPlan, planGame: planGameMigrations,
+      planGrants: planAppGrants });
     if (result.exitCode === 2) {
       const named = Array.isArray(result.versions) && result.versions.length && result.versions.every(version => /^[0-9]{3}$/.test(version))
         ? `${result.code} ${result.versions.map(studioLabel).join(',')}` : result.code;
@@ -277,7 +331,10 @@ async function main() {
         code = 2;
       }
       // stderr like the other human lines: stdout stays the one JSON report line. Never blocks.
-      if (code !== 2) console.error(packageRoomsLine(await countPackagesWithoutRooms({ pool })));
+      if (code !== 2) {
+        for (const line of grantLines(result.grants)) console.error(line);
+        console.error(packageRoomsLine(await countPackagesWithoutRooms({ pool })));
+      }
     }
   } catch {
     console.error('migration_check_unreachable');

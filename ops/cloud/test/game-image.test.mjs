@@ -8,7 +8,9 @@ import { test } from 'node:test';
 // This test keeps that list honest: every module and file the game server or
 // the cloud launcher statically resolves must be inside a copied path, and
 // every package it loads (bare import or createRequire) must be a locked
-// dependency of a manifest that Dockerfile.game installs with `npm ci`.
+// dependency of a manifest that Dockerfile.game installs with `npm ci`. The
+// image installs exactly one manifest (services/game, where ws is locked) and
+// resolves nothing from the Astrid worker.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const dockerfile = readFileSync(resolve(root, 'ops/cloud/Dockerfile.game'), 'utf8');
 const copied = dockerfile.split('\n').filter(line => line.startsWith('COPY '))
@@ -86,6 +88,7 @@ test('bare package imports resolve from a locked installation that Dockerfile.ga
     assert.ok(owner, `${importer} imports ${name} outside an installed manifest (${manifests.join(', ')}); Node would not find a node_modules for it in the image`);
     assert.ok(lockedDependencies[owner].includes(name), `${name} is not a locked dependency of ${owner}`);
   }
+  assert.deepEqual(dockerfile.match(/npm --prefix \S+ ci/g), ['npm --prefix services/game ci'], 'the image installs exactly one package');
 });
 
 test('createRequire-loaded packages resolve from a copied, locked installation', () => {
@@ -101,15 +104,22 @@ test('createRequire-loaded packages resolve from a copied, locked installation',
     assert.ok(inside(`${manifest}/package.json`), `${manifest}/package.json is not copied into the image`);
     assert.ok(lockedDependencies[manifest].includes(name), `${name} is not a locked dependency of ${manifest}`);
   }
+  // The shared table and the moving speech runtime load ws through createRequire.
+  const wsImporters = required.filter(({ specifier }) => specifier === 'ws').map(({ importer }) => importer);
+  for (const importer of ['services/game/shared-room-upgrade.mjs', 'services/game/moving-speech-runtime.mjs'])
+    assert.ok(wsImporters.includes(importer), `${importer} loads ws through createRequire`);
 });
 
-test('Dockerfile.game includes the game launcher and excludes Studio dependencies and builds', () => {
+test('Dockerfile.game includes the game launcher and excludes Studio, the Astrid worker and builds', () => {
   const instructions = dockerfile.split('\n').filter(line => line && !line.startsWith('#')).join('\n');
-  assert.doesNotMatch(instructions, /apps\/|next build|npm --prefix apps/);
+  assert.doesNotMatch(instructions, /apps\/|next build|npm --prefix apps|astrid-gpu-worker/);
   assert.ok(copied.includes('ops/cloud') && copied.includes('services/game'));
   for (const manifest of manifests) assert.ok(inside(manifest), `${manifest} is installed but not copied`);
   assert.ok(copied.every(source => !source.startsWith('/') && !source.includes('..')));
   assert.match(dockerfile, /CMD \["node", "ops\/cloud\/container-entry\.mjs"\]/);
+  const { files } = closure();
+  assert.deepEqual(files.filter(path => path.startsWith('services/astrid-gpu-worker/')), [], 'the engine no longer resolves anything from the Astrid worker');
+  assert.ok(files.some(path => path.startsWith('services/game/speech/')), 'the speech transport is resolved from services/game/speech');
 });
 
 test('test-only database engines stay out of the game image', () => {

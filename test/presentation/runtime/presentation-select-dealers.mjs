@@ -66,3 +66,27 @@ test('select accepts every active registered dealer and does not reuse another d
   assert.equal(rejected.status, 400);
   assert.deepEqual(seen, active, 'rejected identities never reach selection or its cache');
 });
+
+test('a selected clip carries its measured placement to the player', async t => {
+  const sourceFit = { schemaVersion: 1, plane: { width: 1080, height: 1920, fps: 24 }, lead: 1, cuts: [1], fits: [[0.9681, 17, 14], [0.9893, 5.7, 8]] };
+  const framing = { scale: 1, x: 0, y: 0 }, id = '00000000-0000-4000-8000-000000000044';
+  const video = { id, sha256: 'a'.repeat(64), fileName: 'fit.mp4', dealer: 'astrid', available: true,
+    classification: { dealerId: 'astrid', eventId: 'speak.win', kind: 'action', role: 'standard', situation: 'win', framing, sourceFit } };
+  const handler = createPresentationApi({
+    db: nativeReceipts(new Map()), env: {}, store: { load: async () => createSeedProject() },
+    registryLoader: async () => ({ videos: [video], families: [], summary: {} }),
+    select: async body => ({ decision: { requestId: body.requestId, variantId: 'astrid', reason: 'ai_disabled', mode: body.mode, sourceEvent: body.sourceEvent, media: null, context: {}, simulated: false, presentationReplay: true },
+      trace: [], eligible: [], variant: { id: 'astrid', videoGenerationId: id }, asset: null, videoGenerationId: id, provider: 'off',
+      contextReceipt: { contractVersion: null, observedChatMessages: null } }),
+  });
+  const server = createServer(async (req, res) => { await handler(req, res, '/api/presentation/select', 'dealer-qa'); });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/presentation/select`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dealerId: 'astrid', version: 1, mode: 'off', event: { type: 'speak', line: 'win' } }) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.video.id, id);
+  assert.deepEqual(body.video.sourceFit, sourceFit, 'publicVideo projects classification.sourceFit');
+  assert.deepEqual(body.video.framing, framing);
+});

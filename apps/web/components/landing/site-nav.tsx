@@ -1,14 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useFantasyMode, type SiteMode } from "./fantasy-mode"
 import { LandingLogo } from "./landing-experience"
 
-const PRIMARY: { label: string; href: string; mode: SiteMode; isNew?: boolean }[] = [
-  { label: "Scout Gaming", href: "https://scoutgaminggroup.com/", mode: "fantasy" },
-  { label: "Blackjack", href: "/lobby", mode: "live", isNew: true },
+// Plain text links. "Välj bolag" below is an outline shortcut; the page's one filled primary is in the hero (R1).
+const PRIMARY: { label: string; href: string; mode: SiteMode; external?: boolean }[] = [
+  { label: "Scout Gaming", href: "https://scoutgaminggroup.com/", mode: "fantasy", external: true },
+  { label: "Blackjack", href: "/lobby", mode: "live" },
 ]
 
 const glow = "transition-all duration-300 hover:text-lime hover:drop-shadow-[0_0_8px_var(--scout-lime)]"
@@ -27,7 +28,8 @@ export function SiteNav() {
               <li key={item.label} className="relative">
                 <a
                   href={item.href}
-                  className={`cursor-pointer text-base font-bold tracking-[0.15em] text-off uppercase ${glow} ${
+                  {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  className={`inline-flex min-h-11 cursor-pointer items-center gap-1 text-base font-bold tracking-[0.15em] text-off uppercase ${glow} ${
                     mode === item.mode ? "text-lime drop-shadow-[0_0_8px_var(--scout-lime)]" : ""
                   }`}
                   onPointerEnter={() => setHover(item.mode)}
@@ -36,12 +38,11 @@ export function SiteNav() {
                   onBlur={() => setHover(null)}
                 >
                   {item.label}
+                  {item.external && <>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    <span className="sr-only"> (annan webbplats, öppnas i en ny flik)</span>
+                  </>}
                 </a>
-                {item.isNew && (
-                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 -rotate-6 rounded-sm bg-lime px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-widest text-ink uppercase">
-                    Ny
-                  </span>
-                )}
               </li>
             ))}
             <li><Link href="/about" className={`text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}>Om oss</Link></li>
@@ -52,7 +53,8 @@ export function SiteNav() {
         <Button
           asChild
           size="sm"
-          className="min-h-11 shrink-0 rounded-md bg-lime px-4 font-semibold text-ink transition-all duration-300 hover:bg-lime2 hover:shadow-[0_0_20px_var(--scout-lime)]"
+          variant="outline"
+          className="min-h-11 shrink-0 rounded-md border border-lime bg-transparent px-4 font-semibold text-lime transition-all duration-300 hover:bg-off/10 hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
         >
           <a href="/lobby">
             Välj bolag <ArrowRight className="h-4 w-4" aria-hidden="true" />

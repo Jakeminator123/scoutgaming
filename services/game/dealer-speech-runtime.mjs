@@ -3,8 +3,8 @@ import { normalizeDealerSpeechProfile, validateDealerSpeechReference } from '../
 import { effectiveDealerCompositing } from '../../packages/presentation/contracts/dealer-compositing.mjs';
 import { dealerSpeechProfileRevision } from './dealer-speech-reference.mjs';
 import { assertMovingSpeechSource, validateMovingSpeechSourceSet } from './moving-speech-bank.mjs';
-import { createCartesiaSource } from '../astrid-gpu-worker/gateway/cartesia-source.mjs';
-import { createElevenLabsSource } from '../astrid-gpu-worker/gateway/elevenlabs-source.mjs';
+import { createCartesiaSource } from './speech/cartesia-source.mjs';
+import { createElevenLabsSource } from './speech/elevenlabs-source.mjs';
 
 const fail = code => { throw Object.assign(Error(code), {code,statusCode:503}); };
 async function verifyVoice(voice, apiKey, fetchImpl, signal) {

@@ -8,7 +8,8 @@ import { openLayoutFixture, tableSnapshot, measureLayout } from './fixtures/shar
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser layout NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
-const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }];
+// 1280x720 (G8): a wide window of modest height keeps the bottom controls below the seat row.
+const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 720 }];
 const cards = own => own.map((box, i) => ({ box, cards: [{ r: 'K', s: 'S', shoeDraw: 2 + i * 2 }, { r: '7', s: 'H', shoeDraw: 3 + i * 2 }] }));
 const past = () => { const now = Date.now(); return { turnAt: now - 3000, endAt: now - 1000 }; };
 const decision = (own, version = 2) => tableSnapshot({ version, own, phase: 'round', bets: Object.fromEntries(own.map(i => [i, { main: 25 }])), plan: past(),
@@ -71,7 +72,7 @@ test('Chrome card projection: player and dealer stay at their screen anchors thr
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
-test('Chrome shared-table layout: no control covers another at 1440, 1920, 390 and 320 px with one, two and seven own seats', { skip, timeout: 300000 }, async t => {
+test('Chrome shared-table layout: no control covers another at 1440, 1920, 1280x720, 390 and 320 px with one, two and seven own seats', { skip, timeout: 300000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   for (const viewport of viewports) {
@@ -219,6 +220,7 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
     const { page, context, show, replyVersion } = await fixture.open(viewport, { plane: 'table' });
     await show(tableSnapshot());
     const seat = index => page.locator(`.seat[data-seat="${index}"] .seat-shared-join`);
+    const place = index => page.locator(`.seat[data-seat="${index}"] .seat-shared-place`);
     const commandCount = () => page.evaluate(() => window.fixture.sent.length);
     const membership = () => page.evaluate(() => window.fixture.app.controller.state.snapshot.me.active);
     await replyVersion(2);
@@ -235,7 +237,7 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
     await show(tableSnapshot({ version: 2, own: [3] }));
     assert.equal(await membership(), true);
     assert.equal(await seat(3).getAttribute('aria-busy'), 'false');
-    assert.match(await seat(3).textContent(), /Vald/);
+    assert.match(await place(3).textContent(), /Vald/);
     assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 4');
     await page.getByRole('button', { name: '25 USD', exact: true }).click();
     await replyVersion(3);
@@ -253,13 +255,13 @@ test('Chrome seat badges: join and chips wait for the server; selection and comp
 
     await seat(4).click();
     assert.equal(await commandCount(), 2, 'choosing a free box sends no command');
-    assert.match(await seat(4).textContent(), /Vald/);
-    assert.match(await seat(3).textContent(), /Din/);
+    assert.match(await place(4).textContent(), /Vald/);
+    assert.match(await place(3).textContent(), /Din/);
     assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 5');
     await show(tableSnapshot({ version: 4, own: [3], others: { 4: 'bob' }, bets: { 3: { main: 25 }, 4: { main: 50 } } }));
     assert.match(await seat(4).textContent(), /Upptagen/);
     assert.equal(await seat(4).isDisabled(), true);
-    assert.match(await seat(3).textContent(), /Vald/);
+    assert.match(await place(3).textContent(), /Vald/);
     assert.equal(await commandCount(), 2);
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: confirmed amounts and competing owner`);
     await show(tableSnapshot({ version: 5, own: [3], bets: { 3: { main: 25000 } }, settings: {
@@ -344,11 +346,13 @@ test('Chrome shared-table focus: choosing another own seat and a round that empt
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const { page, context, show } = await fixture.open(viewport);
     await show(tableSnapshot({ version: 1, own: [2, 3], bets: { 2: { main: 10 } } }));
-    const other = page.getByRole('button', { name: 'Välj satsningsruta 4, din ruta', exact: true });
+    const other = page.locator('.seat[data-seat="3"] .seat-shared-join');
+    assert.equal(await other.getAttribute('aria-label'), 'Välj satsningsruta 4, din ruta');
     await other.focus(); await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.seat[data-seat="3"]').classList.contains('primary'));
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Välj satsningsruta 4, din ruta', `${viewport.width}: circle keeps focus`);
-    assert.equal(await other.getAttribute('aria-disabled'), 'true');
+    // G7: the chosen box's betting spot keeps the focus and now takes the chip.
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Satsningsruta 4, huvudinsats, 0 USD', `${viewport.width}: circle keeps focus`);
+    assert.equal(await other.getAttribute('aria-pressed'), 'true');
     if (viewport.width < 860) {
       await page.getByRole('button', { name: 'Satsningsruta 4, huvudinsats, 0 USD', exact: true }).focus();
       await show(decision([2, 3], 2));
@@ -380,7 +384,7 @@ test('Chrome betting boxes: selection shows the box without betting; the dock be
       const selected = await state();
       assert.deepEqual(selected, { ...before, selected: seat, focus: seat, visible: selected.visible }, `${viewport.width}: selection changes only the target and view`);
       assert.ok(selected.visible.includes(seat), `${viewport.width}: chosen box ${seat + 1} is on screen`);
-      assert.equal(await page.getByRole('button', { name: new RegExp(`^Välj satsningsruta ${seat + 1}(,|$)`) }).isVisible(), true, `${viewport.width}: chosen circle ${seat + 1} is visible`);
+      assert.equal(await page.locator(`.seat[data-seat="${seat}"] .seat-shared-join`).isVisible(), true, `${viewport.width}: chosen circle ${seat + 1} is visible`);
       assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: free or owned box ${seat + 1} dock`);
       await page.getByRole('button', { name: `Satsningsruta ${seat + 1}, huvudinsats, 0 USD`, exact: true }).click();
       assert.deepEqual(await page.evaluate(() => window.fixture.sent.at(-1)), { op: 'bet', windowId: 'window-a', seat, field: 'main', chip: 5 });
@@ -462,9 +466,9 @@ test('Chrome shared-table dock: labelled bets, split clearance and stable pendin
     const { page, context, show, delay } = await fixture.open(viewport, { plane: 'table' });
     await show(tableSnapshot({ own: [3, 4], bets: { 3: { main: 5 }, 4: { main: 10 } } }));
     assert.deepEqual(await page.evaluate(measureLayout), [], `${viewport.width}: betting controls`);
-    assert.match(await page.locator('#shared-room-dock').textContent(), /Ruta 4/);
+    assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 4');
     await page.getByRole('button', { name: 'Välj satsningsruta 5, din ruta', exact: true }).click();
-    assert.match(await page.locator('#shared-room-dock').textContent(), /Ruta 5/);
+    assert.equal(await page.locator('#shared-room-dock').getAttribute('aria-label'), 'Insatser för satsningsruta 5');
     await context.close();
     // Restore an authoritative mid-round snapshot, including a split at box 4.
     const game = await fixture.open(viewport, { plane: 'table' });
@@ -487,6 +491,45 @@ test('Chrome shared-table dock: labelled bets, split clearance and stable pendin
     assert.equal(await game.page.locator('#actions-top').isVisible(), true, 'sending never removes the decision row');
     assert.equal(await game.page.locator('#actions-top [data-act="hit"]').isDisabled(), true, 'pending decisions remain server-gated');
     await game.context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// G7 (Jakob 3 Nov 2026): two markers per box in the betting window, read from one overlay layout. The place marker
+// stands on the box's card landing (on a phone in its spot's column), the betting spot on the layout's seat point;
+// the place marker leaves the felt during a round, and no control covers another.
+test('Chrome seat markers: the place marker stands on the card landing and the betting spot on the seat point', { skip, timeout: 120000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const viewport of [viewports[0], viewports[1], viewports[2], viewports[3]]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'composed' });
+    const compact = viewport.width <= 860, where = `${viewport.width}x${viewport.height}`;
+    await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
+    const rows = await page.evaluate(async () => {
+      const { layoutGameOverlay } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+      const { frozenFilmedProfile } = await import('/dealer-filmed-profiles.mjs');
+      const scene = document.getElementById('scene').getBoundingClientRect(), plane = window.fixture.referencePlane();
+      const boxes = [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat));
+      const expected = layoutGameOverlay(plane, boxes, { left: 12, right: scene.width - 12, top: 80, bottom: scene.height - 12 },
+        { compact: matchMedia('(max-width: 860px)').matches, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
+      const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      return boxes.map((box, index) => { const id = String(box + 1), p = expected.positions[id];
+        return { box, place: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-place`)),
+          spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
+          landing: { x: scene.left + expected.x + (p.cx + (expected.offsets?.[id] ?? 0)) * expected.scale, y: scene.top + expected.y + p.cy * expected.scale },
+          seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }; });
+    });
+    for (const row of rows) {
+      assert.ok(Math.abs(row.spot.x - row.seat.x) < 1, `${where} box ${row.box}: the betting spot on the seat point`);
+      assert.ok(Math.abs(row.place.x - (compact ? row.spot.x : row.landing.x)) < 1, `${where} box ${row.box}: the place marker's column`);
+      // A phone may lift the whole row above its bottom controls; the two markers keep the layout's distance.
+      assert.ok(Math.abs((row.place.y - row.spot.y) - (row.landing.y - row.seat.y)) < 1, `${where} box ${row.box}: the place marker on the landing`);
+    }
+    assert.match(await page.locator('.seat[data-seat="3"] .seat-shared-place').textContent(), /4Vald/);
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: two markers per box`);
+    await show(decision([3], 3));
+    assert.equal(await page.locator('.seat-shared-place:visible').count(), 0, `${where}: no place marker over the cards`);
+    await context.close();
   }
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });

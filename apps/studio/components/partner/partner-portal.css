@@ -15,7 +15,7 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal h1,.partner-portal h2,.partner-portal h3,.partner-portal h4,.partner-portal p{margin:0}
 .partner-portal code{font-family:var(--sg-font-mono);font-size:12px;background:var(--sg-surface-2);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 .partner-portal kbd{font-family:var(--sg-font-mono);font-size:11px;padding:1px 5px;border-radius:4px;border:1px solid var(--sg-side-line);color:var(--sg-side-muted)}
-.partner-portal :focus-visible{outline:2px solid var(--sg-text);outline-offset:2px}
+.partner-portal :focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}
 .partner-portal .side :focus-visible{outline-color:var(--sg-lime)}
 .partner-portal [hidden]{display:none!important}
 .partner-portal svg{flex:none}
@@ -52,7 +52,7 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .side .who>div>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .partner-portal .side .foot .small{color:var(--sg-side-muted)}
 .partner-portal .side .avatar{width:30px;height:30px;border-radius:50%;background:var(--sg-lime);color:var(--sg-on-accent);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
-.partner-portal .icon-button{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--sg-side-muted)}
+.partner-portal .icon-button{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--sg-side-muted)}
 .partner-portal .icon-button:hover{background:var(--sg-side-2);color:var(--sg-side-text)}
 .partner-portal .side .prefs{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;color:var(--sg-side-muted);font-size:12px}
 .partner-portal .side .prefs a{color:var(--sg-side-muted)}
@@ -176,12 +176,12 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .chart{width:100%;min-width:0}
 .partner-portal .recharts-text{font-family:var(--sg-font-body)}
 .partner-portal .seg{display:inline-flex;border:1px solid var(--sg-border);border-radius:999px;overflow:hidden;background:var(--sg-surface)}
-.partner-portal .seg button{padding:6px 12px;color:var(--sg-muted);font-size:12.5px;font-weight:600;min-height:32px}
+.partner-portal .seg button{padding:6px 14px;color:var(--sg-muted);font-size:12.5px;font-weight:600;min-height:40px}
 .partner-portal .seg button[aria-pressed="true"]{background:var(--sg-side);color:var(--sg-side-text)}
 
 /* Flikar (Radix Tabs) */
 .partner-portal .tabs{display:flex;gap:2px;border-bottom:1px solid var(--sg-border);overflow-x:auto}
-.partner-portal .tabs button{display:inline-flex;align-items:center;gap:6px;padding:10px 12px;color:var(--sg-muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.partner-portal .tabs button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:10px 12px;color:var(--sg-muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .partner-portal .tabs button:hover{color:var(--sg-text)}
 .partner-portal .tabs button[data-state="active"]{color:var(--sg-text);border-bottom-color:var(--sg-text);font-weight:600}
 .partner-portal .tabs .count{font-size:11px;color:var(--sg-faint)}
@@ -243,6 +243,17 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .room-card-text{min-width:0;display:grid;gap:2px}
 .partner-portal .room-card-text .strong{font-size:15px}
 .partner-portal .room-card-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* Dealers: varje kort listar spelborden där dealern står. Bolagslistan: ett kort per bolag. */
+.partner-portal .dealer-card .room-card-body{display:block}
+.partner-portal .dealer-card h2{font-size:15px;font-weight:650;margin:0 0 6px}
+.partner-portal .dealer-tables{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.partner-portal .dealer-tables li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.partner-portal .dealer-tables a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal a.company-card{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:100%;color:inherit}
+.partner-portal a.company-card:hover{border-color:var(--sg-faint)}
+.partner-portal a.company-card h2{font-size:18px;line-height:1.2;font-weight:650;overflow-wrap:anywhere;margin:0}
+.partner-portal a.company-card .link-quiet{margin-top:auto}
+.partner-portal .directory-search{width:min(340px,100%)}
 .partner-portal .room-default{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .partner-portal .room-default .link-quiet{font-weight:600;color:var(--sg-text)}
 
@@ -283,6 +294,8 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
   .partner-portal .room-grid{grid-template-columns:1fr}
   .partner-portal .stat .v{font-size:20px}
 }
+/* Klickytor minst 40 px på pekskärm (Johns regel); chips och flikar är redan 40 px. */
+@media (pointer:coarse){.partner-portal .btn,.partner-portal .sg-btn,.partner-portal .input{min-height:40px}.partner-portal .btn.icon{width:40px;min-width:40px}.partner-portal .side a.nav{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.partner-portal *{transition:none!important;animation:none!important}}
 /* Byt konto och Logga ut i sidomenyn (partner-session-actions.module.css) som lugna textknappar. */
 .partner-portal .side .foot [aria-busy]>div{display:flex;gap:14px;flex-wrap:wrap}
