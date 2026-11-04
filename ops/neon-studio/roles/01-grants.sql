@@ -1,11 +1,12 @@
 -- Databasroller för Studios schema croupier_studio. Kör efter ops/neon-game/roles/01-roles.sql
 -- och 03-grants.sql. Stegplan och rollmatris: docs/operations/DATABASE-ROLES.md.
 --
--- Kör som migratorn i miljöns databas: croupier_game i produktionen (rollen croupier_game)
--- eller croupier_staging i preview (croupier_staging_migrator). Filen ändrar bara tabeller
--- som den körande rollen äger och listar övriga i en NOTICE. I produktionen ägs
+-- Kör som migratorn i miljöns databas: croupier_game i produktionen (rollen croupier_game),
+-- scoutgaming_main i produktionen efter nystarten (scoutgaming_main_migrator) eller
+-- croupier_staging i preview (croupier_staging_migrator). Filen ändrar bara tabeller som den
+-- körande rollen äger och listar övriga i en NOTICE. I croupier_game ägs
 -- croupier_studio.moving_drift_control av neondb_owner (Studio 016 kördes som den rollen):
--- kör därför filen en andra gång som neondb_owner. Idempotent och atomisk per körning.
+-- kör därför filen en andra gång som neondb_owner där. Idempotent och atomisk per körning.
 --
 -- Studios migreringar får inte innehålla GRANT (ops/neon-studio/migrations.mjs), så en ny
 -- tabell får appens rättigheter via default privileges för den körande rollen: full DML tills
@@ -20,7 +21,8 @@ BEGIN
   PERFORM set_config('lock_timeout', '5s', true);
   SELECT m.migrator, m.app, m.readonly INTO migrator, app, readonly
   FROM (VALUES ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
+               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'),
+               ('scoutgaming_main', 'scoutgaming_main_migrator', 'scoutgaming_main_app', 'scoutgaming_main_readonly'))
     AS m(database_name, migrator, app, readonly)
   WHERE m.database_name = current_database();
   IF NOT FOUND THEN RAISE EXCEPTION 'roles_unknown_database: %', current_database(); END IF;

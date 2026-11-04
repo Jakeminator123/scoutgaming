@@ -435,6 +435,10 @@ test('delivery with a narrow fetch mapping creates only its own tracking branch 
   const approved = 'https://github.com/Jakeminator123/scoutgaming.git';
   const env = { ...process.env };
   for (const name of Object.keys(env)) if (name.startsWith('GIT_')) delete env[name];
+  // A machine-wide rewrite such as url.git@github.com:.insteadOf https://github.com/ would send the
+  // fixture's ls-remote to GitHub instead of the owned bare repository; only the fixture's own config counts.
+  await writeFile(join(temp, 'gitconfig'), '');
+  Object.assign(env, { GIT_CONFIG_GLOBAL: join(temp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' });
   const run = (cwd, args) => {
     const result = spawnSync('git', args, { cwd, env, encoding: 'utf8', timeout: 10000, windowsHide: true });
     assert.ifError(result.error);
