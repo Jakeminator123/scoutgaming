@@ -4,20 +4,24 @@ import { RoomChoices } from '../room-choices';
 import { useRef, useState } from 'react';
 import { ArrowRight, Check, Lock } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { CatalogueArtwork } from '@/components/catalogue-artwork';
-import { DealerPortrait } from '@/components/dealer-portrait';
+import { DealerPlaceholder, DealerPortrait } from '@/components/dealer-portrait';
 import { LockedOverlay } from '@/components/locked-overlay';
 import { STEP_IDS, scrollToSection, useLobby } from '@/components/lobby-provider';
 import { dealerCards, portraitFor, portraitBackdrop } from '@/lib/dealer-portraits.mjs';
 import { pad, playUrlFor, type Dealer } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
+/** The card picture. The published catalog carries no Lobbybild or Lobbyvideo per dealer (see
+ * lib/dealer-portraits.mjs), so only the lobby portrait registered for exactly this dealer ID is shown;
+ * every other dealer, or a portrait that fails to load, gets the name placeholder. */
 function DealerArtwork({ dealer, selected = false, available = false, detail = false }: {
   dealer: Dealer; selected?: boolean; available?: boolean; detail?: boolean;
 }) {
   const portrait = portraitFor(dealer);
-  if (!portrait) return <CatalogueArtwork name={dealer.name} kind="dealer" className="aspect-square" />;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!portrait || failed === portrait.image) return <DealerPlaceholder name={dealer.name} showName={detail} className="aspect-square" />;
   return <DealerPortrait
+    onImageError={() => setFailed(portrait.image)}
     dealer={portrait}
     backdrop={portraitBackdrop}
     interactive={available && !detail}
@@ -52,7 +56,7 @@ export function DealersSection() {
       </div>
       {!locked && <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-4">
         <p className="text-sm text-off">{room.name} <span className="text-muted-foreground">hos {operator.name}</span></p>
-        <button type="button" onClick={() => scrollToSection(STEP_IDS.room)} className="text-sm text-lime underline-offset-4 hover:underline">Byt spelbord</button>
+        <button type="button" onClick={() => scrollToSection(STEP_IDS.room)} className="-my-2 inline-flex min-h-11 items-center text-sm text-lime underline-offset-4 hover:underline">Byt spelbord</button>
       </div>}
       <div className="relative mt-8">
         <ul aria-label="Dealers" aria-hidden={locked} className={cn(
@@ -71,7 +75,7 @@ export function DealersSection() {
                   selectDealer(item.id);
                   setOpenFor(`${room.key}:${item.id}`);
                 }}
-                className={cn('group w-full text-left focus-visible:outline-lime', !available && 'cursor-not-allowed')}>
+                className={cn('group w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime', !available && 'cursor-not-allowed')}>
                 <div className={cn('relative overflow-hidden rounded-lg border transition-[border-color,transform] motion-reduce:transition-none',
                   selected ? 'border-lime' : 'border-border', available && 'group-hover:-translate-y-1 group-hover:border-lime',
                   !available && !locked && 'opacity-50 grayscale')}>
@@ -108,7 +112,7 @@ export function DealersSection() {
             <dl className="mt-6 grid gap-4 border-y border-border py-5"><div><dt className="eyebrow">Spel</dt><dd className="mt-1 text-off">{room.game === 'roulette' ? 'Roulette' : 'Blackjack'}</dd></div></dl>
             <RoomChoices />
             <p className="mt-5 text-sm text-muted-foreground">Du kan behöva logga in som spelare när bordet öppnas.</p>
-            {playUrl && <a href={playUrl} onClick={prepareLaunch} onAuxClick={prepareLaunch} className="mt-6 inline-flex items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink">Spela med {dealer.name}<ArrowRight size={16} aria-hidden /></a>}
+            {playUrl && <a href={playUrl} onClick={prepareLaunch} onAuxClick={prepareLaunch} className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">Spela med {dealer.name}<ArrowRight size={16} aria-hidden /></a>}
           </div>
         </div>}
       </DialogContent>

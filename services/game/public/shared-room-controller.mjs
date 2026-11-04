@@ -1,5 +1,5 @@
 // UI intents only. WebSocket snapshots remain the sole source of cards, funds and rules.
-import { availableBettingSeat, bettingSeat } from './shared-room-layout.mjs';
+import { LEAVING_TEXT, availableBettingSeat, bettingSeat } from './shared-room-layout.mjs';
 const seat = value => Number.isInteger(value) && value >= 0 && value < 7;
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -14,6 +14,7 @@ const messages = {
   NO_BETS:'Lägg en insats först.', NO_REPEAT:'Det finns ingen tidigare insats att upprepa.',
   REFILL_REFUSED:'Demosaldo kan inte fyllas på just nu.', CLEAR_FIRST:'Rensa dina insatser innan du släpper rutan.',
   NOT_YOUR_TURN:'Vänta på din tur.', DEADLINE_PASSED:'Tiden för ditt beslut har gått ut.',
+  LEAVING:LEAVING_TEXT,
   AUTHORITY_REJECTED:'Din inloggning eller rumsbehörighet har ändrats. Ladda om sidan.',
   shared_room_authentication_required:'Logga in igen för att fortsätta.', shared_room_forbidden:'Du har inte längre tillgång till rummet.',
 };
@@ -58,28 +59,31 @@ export function createSharedRoomController({ roomId, commands, view, presentatio
       ready:false, insurance:false, next:false, refill:false, pause:false, act:[] };
     if (!s || closed || !connected || activeSignal?.aborted || sending || waiting || commands.state !== 'idle') return result;
     const paused = s.me.pausedUntil > serverTime(), own = s.me.seats.length > 0;
+    // G6: a leaving player may only send leave (coordinator.mjs LEAVING). The server stands his hands and
+    // declines his insurance as soon as the turn reaches them, so no decision control is offered.
+    const leaving = s.players?.find(p => p.id === s.me.id)?.leaving === true;
     const turnAt = s.plan?.turnAt ?? 0, beforeDeadline = !s.actionDeadline || serverTime() < s.actionDeadline;
-    result.insurance = s.phase === 'round' && s.round?.phase === 'insurance' && s.me.insuranceDue === true && serverTime() >= turnAt && beforeDeadline;
+    result.insurance = !leaving && s.phase === 'round' && s.round?.phase === 'insurance' && s.me.insuranceDue === true && serverTime() >= turnAt && beforeDeadline;
     const hand = s.round?.hands?.[s.round.active];
-    if (s.phase === 'round' && s.round?.phase === 'decisions' && hand && s.owners[hand.box] === s.me.id && serverTime() >= turnAt && beforeDeadline)
+    if (!leaving && s.phase === 'round' && s.round?.phase === 'decisions' && hand && s.owners[hand.box] === s.me.id && serverTime() >= turnAt && beforeDeadline)
       result.act = (s.round.legalActions ?? []).filter(action => ['hit','stand','double','split'].includes(action) && (!paused || action === 'stand'));
     // K04 R2: the player's decision opens on the server's clock. A take that already shows frames at turnAt
     // plays to its end (shared-room-presentation.mjs), but no longer keeps hit/stand or insurance closed past
     // turnAt. Every other control still waits for the presentation.
     if (presenting) return result;
-    const player = s.players?.find(p => p.id === s.me.id), bets = s.phase === 'bets' && !player?.ready && !player?.leaving;
+    const player = s.players?.find(p => p.id === s.me.id), bets = s.phase === 'bets' && !player?.ready && !leaving;
     const inWindow = !s.deadline || serverTime() < s.deadline;
-    result.join = bets && !paused; result.leave = s.me.active && !player?.leaving;
+    result.join = bets && !paused; result.leave = s.me.active && !leaving;
     result.bet = bets && s.me.active && inWindow && !paused;
     result.undo = result.doubleBets = result.allSeats = result.repeat = result.bet && own;
     // Local guards before the server's NO_BETS and NO_REPEAT (coordinator.mjs stays the authority).
     result.repeat = result.repeat && previous(s);
     // K04 B5: the server lets clear through READY, the deadline and a pause, and clear withdraws ready
     // (coordinator.mjs BET_OPS); it refuses a leaving player. The server stays the authority.
-    result.clear = s.phase === 'bets' && own && !player?.leaving;
+    result.clear = s.phase === 'bets' && own && !leaving;
     result.ready = result.bet && s.me.seats.some(i => s.bets[i].main > 0);
-    result.next = s.phase === 'settled' && typeof s.roundId === 'string' && serverTime() >= (s.plan?.endAt ?? 0);
-    result.refill = !paused; result.pause = !paused;
+    result.next = !leaving && s.phase === 'settled' && typeof s.roundId === 'string' && serverTime() >= (s.plan?.endAt ?? 0);
+    result.refill = !paused && !leaving; result.pause = !paused;
     return result;
   }
   // Why a betting control stays closed while betting is open: the same texts as the server's NO_BETS and NO_REPEAT.

@@ -184,7 +184,7 @@ export function Header() {
         <button
           type="button"
           onClick={() => setIsMenuOpen((open) => !open)}
-          className="text-foreground md:hidden"
+          className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center text-foreground md:hidden"
           aria-expanded={isMenuOpen}
           aria-controls="mobile-menu"
           aria-label={isMenuOpen ? "Stäng meny" : "Öppna meny"}
@@ -215,7 +215,7 @@ export function Header() {
                           setIsMenuOpen(false);
                         }}
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors",
+                          "flex min-h-11 w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors",
                           selected ? "border-lime text-off" : "border-border text-muted-foreground",
                           soon && "opacity-50",
                         )}
@@ -256,13 +256,13 @@ export function Header() {
             {playUrl ? (
               <a
                 href={playUrl} onClick={prepareLaunch} onAuxClick={prepareLaunch}
-                className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink"
+                className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink"
               >
                 Spela med {dealer?.name}
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </a>
             ) : (
-              <a href={HOME_URL} className="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground">
+              <a href={HOME_URL} className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground">
                 Till startsidan
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
               </a>

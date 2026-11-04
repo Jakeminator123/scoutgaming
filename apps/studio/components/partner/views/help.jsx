@@ -1,6 +1,6 @@
 // Hjälp och kontakt: menyn (samma källa som skalet), vad rollen får göra, orden, och Begär material (öppnas som
 // e-post till Scoutgaming; inget skickas härifrån och inget hamnar i tilldelningen).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mail } from 'lucide-react';
 import { Btn, Card, KV, Note, Page } from './ui.tsx';
 import { partnerPermissionWord } from '../../../lib/partner-words.mjs';
@@ -16,6 +16,9 @@ const KINDS = [
   { id: 'key', sv: 'Ny eller roterad nyckel', en: 'New or rotated key' }, { id: 'other', sv: 'Annat', en: 'Other' },
 ];
 
+// The request kinds another view may choose with `?begar=<id>` (Begär annan dealer, Begär ett spelbord till).
+export const PARTNER_REQUEST_KINDS = Object.freeze(KINDS.map(item => item.id));
+
 export function materialRequestMailto({ operator, kind, description, user, field }, language = 'sv') {
   const en = language === 'en';
   const subject = en ? `Material request from ${operator.name}: ${kind}` : `Begäran om material från ${operator.name}: ${kind}`;
@@ -24,9 +27,12 @@ export function materialRequestMailto({ operator, kind, description, user, field
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-export function PartnerHelp({ snapshot, copy, language = 'sv', user }) {
+// `initialKind` chooses the request when another view links here (`?begar=dealer`, Begär annan dealer).
+export function PartnerHelp({ snapshot, copy, language = 'sv', user, initialKind = null }) {
   const en = language === 'en', t = (sv, english) => en ? english : sv, lang = en ? 1 : 0;
-  const [kindId, setKindId] = useState(KINDS[0].id);
+  const [kindId, setKindId] = useState(() => PARTNER_REQUEST_KINDS.includes(initialKind) ? initialKind : KINDS[0].id);
+  // A later link with another request chooses it without clearing what was written.
+  useEffect(() => { if (PARTNER_REQUEST_KINDS.includes(initialKind)) setKindId(initialKind); }, [initialKind]);
   const [description, setDescription] = useState('');
   const kind = KINDS.find(item => item.id === kindId) ?? KINDS[0], kindLabel = en ? kind.en : kind.sv;
   const may = (snapshot.permissions ?? []).map(permission => partnerPermissionWord(permission, language));
@@ -37,7 +43,7 @@ export function PartnerHelp({ snapshot, copy, language = 'sv', user }) {
         <div className="field"><label htmlFor="help-kind">{t('Vad behöver ni?', 'What do you need?')}</label>
           <select id="help-kind" className="input" value={kindId} onChange={event => setKindId(event.target.value)}>{KINDS.map(item => <option key={item.id} value={item.id}>{en ? item.en : item.sv}</option>)}</select></div>
         <div className="field mt"><label htmlFor="help-description">{kind.field ? kind.field[lang] : t('Beskrivning', 'Description')}</label>
-          <textarea id="help-description" className="input" rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder={kind.placeholder ? kind.placeholder[lang] : t('T.ex. en ljusare bakgrund till Privé-bordet, med vår logga.', 'E.g. a lighter background for the Privé table, with our logo.')} /></div>
+          <textarea id="help-description" className="input" rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder={kind.placeholder ? kind.placeholder[lang] : t('T.ex. en ljusare bakgrund till Privé-spelbordet, med vår logga.', 'E.g. a lighter background for the Privé table, with our logo.')} /></div>
         {kind.note ? <p className="small muted mt">{kind.note[lang]}</p> : null}
         <div className="actions mt"><Btn tone="primary" href={materialRequestMailto({ operator: snapshot.operator, kind: kindLabel, description, user, field: kind.field?.[lang] }, language)}><Mail size={14} aria-hidden="true" />{t('Öppna som e-post till Scoutgaming', 'Open as an email to Scoutgaming')}</Btn></div>
         <Note tone="accent">{t('Begäran öppnas som ett e-postutkast i ert e-postprogram; fyll i Scoutgamings adress och skicka. Inget ändras i era spelbord förrän Scoutgaming publicerat.', 'The request opens as an email draft in your mail program; add the Scoutgaming address and send. Nothing changes on your tables until Scoutgaming has published.')}</Note>

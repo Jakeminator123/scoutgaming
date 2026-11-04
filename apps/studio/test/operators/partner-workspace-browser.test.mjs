@@ -135,7 +135,7 @@ test('the styled table editor fits narrow screens and keeps actions, tabs and ma
     await tabs.waitFor({timeout:FIRST_RENDER});
     for(const width of [320,390,1440]){
       await page.setViewportSize({width,height:900});
-      await page.getByRole('tab',{name:'Utseende'}).click();
+      await page.getByRole('tab',{name:'Materialval'}).click();
       const bounds=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
       assert.ok(bounds.content<=bounds.viewport+1,`${width}px: page must not scroll sideways (${JSON.stringify(bounds)})`);
       for(const action of ['save-draft','review']){
@@ -143,7 +143,7 @@ test('the styled table editor fits narrow screens and keeps actions, tabs and ma
         assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=bounds.viewport+1,`${width}px: ${action} stays on screen`);
       }
       // Only the tab strip may scroll. Keyboard navigation must reveal the last tab.
-      await page.getByRole('tab',{name:'Utseende'}).focus();await page.keyboard.press('End');
+      await page.getByRole('tab',{name:'Materialval'}).focus();await page.keyboard.press('End');
       await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Historik');
       const history=await page.getByRole('tab',{name:'Historik'}).boundingBox();
       assert.ok(history.x>=0&&history.x+history.width<=bounds.viewport+1,`${width}px: last tab is reachable`);
@@ -166,10 +166,10 @@ test('the table editor works with the keyboard: tabs, card choices, review dialo
     // GET), so wait for the editor's own tab list with a longer timeout than the later steps.
     await page.getByRole('heading',{level:1,name:'VIP'}).waitFor({timeout:FIRST_RENDER});
     const tabs=page.getByRole('tablist',{name:'Spelbordets inställningar'});await tabs.waitFor({timeout:FIRST_RENDER});
-    assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(text=>text.trim()),['Utseende','Dealer','Spelinställningar','Tillgänglighet','Historik']);
+    assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(text=>text.trim()),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik']);
     // Tabs (Radix, manual activation): arrows move focus, Enter opens the panel.
     const dealers=page.getByRole('radiogroup',{name:'Dealer'});
-    await page.getByRole('tab',{name:'Utseende'}).focus();await page.keyboard.press('ArrowRight');
+    await page.getByRole('tab',{name:'Materialval'}).focus();await page.keyboard.press('ArrowRight');
     await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Dealer');await page.keyboard.press('Enter');
     const dealerDisclosure=page.locator('fieldset[data-kind="dealer"] summary');
     await dealerDisclosure.waitFor();assert.equal(await dealers.isVisible(),false,'current choice is shown before alternatives');

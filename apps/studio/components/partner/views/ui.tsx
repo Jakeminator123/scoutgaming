@@ -1,6 +1,7 @@
 // Partnerportalens primitiver med samma namn och props som Admins kit (client/admin/components/ui:
 // kit.tsx, hub.tsx, menu.tsx, dialog.tsx), så att en senare flytt in i Admin-klienten blir mekanisk.
-// Samma bibliotek (Radix, cva, lucide, recharts), stylade av partner-portal.css med --sg-* ur
+// Diagrammen ligger i charts.tsx, så att sidor utan siffror (bolagslistan) inte laddar recharts.
+// Samma bibliotek (Radix, cva, lucide), stylade av partner-portal.css med --sg-* ur
 // packages/ui/tokens.css. Inga data och inga anrop här; komponenterna laddas bara bakom skalets
 // 'use client'.
 import React, { type ReactNode } from 'react';
@@ -9,8 +10,7 @@ import { clsx } from 'clsx';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronRight, MoreHorizontal, Settings } from 'lucide-react';
 
 type Language = 'sv' | 'en' | string;
 export type Tone = '' | 'ok' | 'warn' | 'danger' | 'info' | 'accent' | 'ink';
@@ -19,10 +19,14 @@ export type Tone = '' | 'ok' | 'warn' | 'danger' | 'info' | 'accent' | 'ink';
 export const PortalRoot = React.createContext<HTMLElement | null>(null);
 const usePortal = () => React.useContext(PortalRoot) ?? undefined;
 
+// Sidmallen (Johns regel): eyebrow → titel → intro → åtgärder till höger. Skalet sätter eyebrow för
+// alla sidor (bolagets namn i bolagsvyn, Partnerportalen i bolagslistan); `eyebrow` ersätter den.
+export const PageEyebrow = React.createContext<ReactNode>(null);
 export function Page({ eyebrow, title, intro, actions, children }: { eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  const shared = React.useContext(PageEyebrow), above = eyebrow ?? shared;
   return <div className="page">
     <div className="page-head">
-      <div className="page-title">{eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}<h1>{title}</h1>{intro ? <p className="intro">{intro}</p> : null}</div>
+      <div className="page-title">{above ? <div className="eyebrow">{above}</div> : null}<h1>{title}</h1>{intro ? <p className="intro">{intro}</p> : null}</div>
       {actions ? <div className="actions">{actions}</div> : null}
     </div>
     {children}
@@ -100,40 +104,6 @@ export function Tip({ content, children, side = 'top' }: { content?: ReactNode; 
   </Tooltip.Root></Tooltip.Provider>;
 }
 
-// Spelbordets små staplar per dag och större diagram (recharts 3). Tomma dagar syns som stubbar.
-// Omslaget är role="img"; därför stängs recharts tangentbordslager av så att inget fokuserbart ligger inuti.
-export function Bars({ values, label, height = 36 }: { values: number[]; label: string; height?: number }) {
-  const max = Math.max(1, ...values);
-  const data = values.map((value, index) => ({ index, value, stub: value ? 0 : max * 0.08 }));
-  return <div className="bars" style={{ height }} role="img" aria-label={label}>
-    <ResponsiveContainer width="100%" height="100%"><BarChart accessibilityLayer={false} data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }} barCategoryGap={2}>
-      <YAxis hide domain={[0, max]} />
-      <Bar dataKey="value" stackId="day" fill="var(--sg-chart-1)" radius={[2, 2, 0, 0]} isAnimationActive={false} />
-      <Bar dataKey="stub" stackId="day" fill="var(--sg-border)" isAnimationActive={false} />
-    </BarChart></ResponsiveContainer>
-  </div>;
-}
-type Series = { key: string; label: string; color?: string; format?: (value: number, axis?: boolean) => string };
-// Rundor (staplar) och netto (linje, egen axel) per dag över perioden, med verktygstips där
-// staplarna står först (recharts 3 sorterar annars raderna efter namn).
-export function TrendChart({ data, bars, line, height = 240, label }: { data: Record<string, unknown>[]; bars: Series; line?: Series; height?: number; label: string }) {
-  const axis = { tickLine: false, axisLine: false, tick: { fill: 'var(--sg-faint)', fontSize: 11 } };
-  const names: Record<string, Series> = { [bars.key]: bars, ...(line ? { [line.key]: line } : {}) };
-  return <div className="chart" style={{ height }} role="img" aria-label={label}>
-    <ResponsiveContainer width="100%" height="100%"><ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: line ? 0 : 4, bottom: 0, left: -12 }} barCategoryGap="24%">
-      <CartesianGrid yAxisId="bars" vertical={false} stroke="var(--sg-line-2)" />
-      <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={16} />
-      <YAxis yAxisId="bars" {...axis} allowDecimals={false} width={40} />
-      {line ? <YAxis yAxisId="line" orientation="right" {...axis} width={56} tickFormatter={value => line.format ? line.format(value, true) : value} /> : null}
-      <ChartTooltip cursor={{ fill: 'var(--sg-surface-2)' }} contentStyle={{ background: 'var(--sg-surface)', border: '1px solid var(--sg-border)', borderRadius: 8, color: 'var(--sg-text)', fontSize: 12, boxShadow: 'var(--sg-shadow)' }} labelStyle={{ color: 'var(--sg-muted)', marginBottom: 4 }}
-        itemSorter={item => item.dataKey === bars.key ? 0 : 1}
-        formatter={(value, name) => { const series = name === undefined ? undefined : names[name]; return [series?.format ? series.format(Number(value)) : value, series?.label ?? name]; }} />
-      <Bar yAxisId="bars" dataKey={bars.key} fill={bars.color ?? 'var(--sg-chart-1)'} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-      {line ? <Line yAxisId="line" type="monotone" dataKey={line.key} stroke={line.color ?? 'var(--sg-chart-2)'} strokeWidth={2} dot={false} isAnimationActive={false} /> : null}
-    </ComposedChart></ResponsiveContainer>
-  </div>;
-}
-
 /** En åtgärd i ⋯-menyn. `disabled` är skälet i ord; bekräftelsen hör till anroparens ConfirmDialog. */
 export type MenuAction = { id: string; label: ReactNode; tone?: 'danger' | ''; disabled?: string; onSelect: () => void; icon?: ReactNode };
 // Åtgärdsmeny (⋯) per objekt (Radix DropdownMenu). Menyn gör inget själv; onSelect gör anropet
@@ -177,6 +147,26 @@ export function ConfirmDialog({ open, title, description, consequences = [], chi
         {confirmLabel ? <button type="button" className={clsx('btn', danger ? 'danger-solid' : 'primary')} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</button> : null}</div>
     </Dialog.Content></Dialog.Portal>
   </Dialog.Root>;
+}
+
+type PreferenceWords = { settings: string; language: string; theme: string; light: string; dark: string };
+type Preferences = { language: string; theme: string; setLanguage: (value: string) => void; setTheme: (value: string) => void };
+/** Språk och tema i sidomenyns fot (bolagsvyn och bolagslistan). Bara presentation; valet sparas i webbläsaren. */
+export function PreferencesMenu({ copy, preferences }: { copy: PreferenceWords; preferences: Preferences }) {
+  const container = usePortal();
+  const group = (value: string, onChange: (value: string) => void, options: [string, string][]) => <Dropdown.RadioGroup value={value} onValueChange={onChange}>
+    {options.map(([id, label]) => <Dropdown.RadioItem key={id} value={id} className="menu-item"><Dropdown.ItemIndicator className="menu-check"><Check size={14} /></Dropdown.ItemIndicator>{label}</Dropdown.RadioItem>)}
+  </Dropdown.RadioGroup>;
+  return <Dropdown.Root modal={false}>
+    <Dropdown.Trigger asChild><button type="button" className="icon-button" aria-label={copy.settings}><Settings size={16} aria-hidden="true" /></button></Dropdown.Trigger>
+    <Dropdown.Portal container={container}><Dropdown.Content className="menu-content" side="top" align="end" sideOffset={6}>
+      <Dropdown.Label className="menu-label">{copy.language}</Dropdown.Label>
+      {group(preferences.language, preferences.setLanguage, [['sv', 'Svenska'], ['en', 'English']])}
+      <Dropdown.Separator className="menu-separator" />
+      <Dropdown.Label className="menu-label">{copy.theme}</Dropdown.Label>
+      {group(preferences.theme, preferences.setTheme, [['light', copy.light], ['dark', copy.dark]])}
+    </Dropdown.Content></Dropdown.Portal>
+  </Dropdown.Root>;
 }
 
 // Böjning: "1 dealer", "2 dealers"; "1 miljö", "2 miljöer".
