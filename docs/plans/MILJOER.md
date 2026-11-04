@@ -106,7 +106,7 @@ Faserna körs i ordning; inom en fas kan steg köras parallellt där inget annat
 | --- | --- | --- |
 | 0.1 | Denna plan, rättad START-HERE (aliaset är publikt), NEXT-AGENT och CLOUD-DELIVERY. | `node tools/check-documentation.mjs` |
 | 0.2 | `dev` som miljöbranch i `tools/repository-policy.json` och promoteringskedjan bakom `promotionChain` (`enabled: false`) i `merge-pr.mjs`, `check-push-target.mjs`, `foreign-branch-guard.mjs` och `push-github-work.mjs`, med prov för både av och på. Inga rulesets ändras. Levereras i PR #913 (öppen) och gäller först efter merge; till dess gäller START-HERE. Med flaggan på: en kedjebranch skapas bara från en lokal `main`, uppdateras sedan bara via PR, och merge-pr mergar en promoterings- eller synkhead (`preview` → `main`, `dev` → `preview`, `main` → lägre) bara när GitHub har en `deletion`-regel för headbranchen (kontrollen `protected`), eftersom repot annars raderar den mergade PR-headen. | `node --test test/delivery/merge-pr.mjs test/delivery/github-workflow.mjs` |
-| 0.3 | Läsande kontrollverktyg `tools/check-environments.mjs` med manifestet `tools/environments.json`, nattlig workflow som bara varnar (`.github/workflows/environments.yml`, kräver `--allow-workflow-change`), och Atlas-vyn "Miljöer" i `tools/system-map/relations.json`. Levereras i PR #917 (öppen) och gäller först efter merge. Inga plattformsnycklar läggs som repository secrets; Vercel-kontrollen i CI kräver en environment-secret bakom Jakobs godkännande och Render-kontrollen körs aldrig med nyckel i GitHub ([Nycklar i CI](#nycklar-i-ci), som också är en punkt för #917). | `node tools/check-environments.mjs --environment preview --env-file .env.local` lokalt (verifierat mot dagens preview på #917:s branch); `python tools/atlas.py` |
+| 0.3 | Läsande kontrollverktyg `tools/check-environments.mjs` med manifestet `tools/environments.json`, workflow som bara varnar (`.github/workflows/environments.yml`, kräver `--allow-workflow-change`: nattligt jobb utan nycklar, manuellt jobb med Vercel-token), och Atlas-vyn "Miljöer" i `tools/system-map/relations.json`. Levereras i PR #917 (öppen) och gäller först efter merge. Inga plattformsnycklar läggs som repository secrets; Vercel-kontrollen i CI kräver environment-secreten `VERCEL_TOKEN` i GitHub-miljön `kretslopp-moln` bakom Jakobs godkännande och Render-kontrollen körs bara lokalt ([Nycklar i CI](#nycklar-i-ci)). | `node tools/check-environments.mjs --environment preview --env-file .env.local` lokalt (verifierat mot dagens preview på #917:s branch); `python tools/atlas.py` |
 
 ### Fas 1: ofarliga preview-rättelser
 
@@ -253,9 +253,9 @@ och `ops/cloud/test/` ger inga träffar: ingen spårad test läser ett lager liv
 
 Avvikelser skrivs som varningar (exit 0; exit 2 bara vid ogiltigt manifest), inget skrivs någonstans,
 hemligheter används bara för anslutning och skrivs aldrig ut. Saknas en nyckel hoppas den kontrollen
-över med en varning. Körs manuellt (`node tools/check-environments.mjs [--environment <namn>] [--json]`) och
-nattligen i CI från `.github/workflows/environments.yml` (kräver `--allow-workflow-change` vid merge), med nycklarna
-enligt nästa avsnitt.
+över med en varning. Körs lokalt (`node tools/check-environments.mjs [--environment <namn>] [--json] --env-file .env.local`) och i CI
+från `.github/workflows/environments.yml` (kräver `--allow-workflow-change` vid merge): jobbet `keyless` nattligen och
+manuellt utan nycklar, jobbet `cloud` bara manuellt, med nycklarna enligt nästa avsnitt.
 
 ### Nycklar i CI
 
@@ -264,24 +264,26 @@ som läser varje repository secret, så **inga plattformsnycklar (Vercel, Render
 repository secrets så länge repot är publikt**.
 
 - **Vercel-kontrollen i CI**: en egen Vercel-token begränsad till teamet `scoutgaming` och med utgångsdatum, som
-  environment-secret `VERCEL_TOKEN` i en GitHub-miljö `kretslopp` med Jakob som enda godkännare och `main` som enda
-  tillåtna deployment-branch. Vercels tokens kan inte göras läsande; skyddet är teamgränsen, utgångsdatumet och att
-  jobbet väntar på Jakobs godkännande vid varje körning.
-- **Render**: `RENDER_API_KEY` ger hela kontot och kan inte begränsas. Den läggs inte i GitHub alls, varken som
-  repository- eller environment-secret. Render-kontrollen körs lokalt (`--env-file .env.local`) eller från en separat
-  privat körmiljö utanför det publika repot.
+  environment-secret `VERCEL_TOKEN` i GitHub-miljön `kretslopp-moln` med Jakob som obligatorisk granskare och `main`
+  som enda tillåtna branch. Det är miljöns enda secret. Vercels tokens kan inte göras läsande; skyddet är teamgränsen,
+  utgångsdatumet och att jobbet väntar på Jakobs godkännande vid varje körning.
+- **Render**: `RENDER_API_KEY` ger full kontoåtkomst och kan inte begränsas. Den läggs aldrig i GitHub, varken som
+  repository- eller environment-secret. Render-delen av miljökontrollen körs bara lokalt (`--env-file .env.local`).
+- **Jobben**: det nattliga jobbet `keyless` körs utan nycklar. Jobbet `cloud` körs bara manuellt
+  (`workflow_dispatch` på `main`), så att Jakob inte får en godkännandefråga varje natt, och kör bara
+  Vercel-kontrollen (och ledgern med readiness-adresserna nedan); Render-kontrollen rapporteras där som hoppad med
+  noten "körs lokalt".
 - **Readiness-adresserna** (`CROUPIER_GAME_DATABASE_URL`, `CROUPIER_PREVIEW_DATABASE_URL`, `CROUPIER_DEV_DATABASE_URL`)
   ligger kvar som repository secrets, eftersom `croupier.yml` läser dem på varje PR, och får bara vara läsroller.
   Produktionens adress är det först när behörighetsuppdraget levererat läsrollen; bytet av den secreten väntar inte
   på fas 8 utan görs så snart läsrollen finns, eftersom adressen till dess kan läsas av alla med skrivrätt.
 - Blir repot privat gäller regeln tills Jakob beslutar annat; kontrollera då att GitHub-planen stöder godkännare för
-  miljöer i privata repon innan `kretslopp` förutsätts.
+  miljöer i privata repon innan `kretslopp-moln` förutsätts.
 
-**Punkt för PR #917** (en annan agent äger workflowen): `environments.yml` läser i dag `secrets.VERCEL_TOKEN` och
-`secrets.RENDER_API_KEY` på repository-nivå. Innan workflowen körs med någon nyckel ska den nattliga körningen gå utan
-plattformsnycklar (bara ledgern med läsrollerna), Vercel-kontrollen ligga i ett manuellt jobb med `environment: kretslopp`
-som läser `VERCEL_TOKEN` därifrån, och `RENDER_API_KEY` tas bort ur workflowen. Ett schemalagt jobb bakom godkännare
-skulle vänta på Jakob varje natt.
+PR #917 följer detta: `environments.yml` läser bara `VERCEL_TOKEN` och bara i jobbet `cloud` med
+`environment: kretslopp-moln`, inte `RENDER_API_KEY`, och kontrollen ignorerar Render-nyckeln under GitHub Actions.
+Jakob skapar miljön `kretslopp-moln` med sig själv som obligatorisk granskare, branchregeln `main` och den enda
+secreten `VERCEL_TOKEN` enligt stegen i `tools/system-map/README.md`, avsnittet "Miljöer och brancher", som #917 lägger till.
 
 Verktyget, manifestet, workflowen och Atlas-vyn levereras i PR #917 (öppen) och gäller först efter merge; manifestet beskriver dagens två miljöer och får `dev` och de nya identiteterna i 6.5. Första körningen mot preview gav en varning `saknar NODE_ENV`: registret listar namnet som krävt medan `ops/cloud/Dockerfile.game` sätter det i imagen, en registerfråga som rättas i 6.5.
 
