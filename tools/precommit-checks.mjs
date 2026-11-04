@@ -363,6 +363,8 @@ export function focusedTests(changes, root = repositoryRoot) {
       for (const file of ['test/delivery/precommit-checks.mjs', 'test/delivery/ci-changes.mjs', 'test/delivery/github-workflow.mjs']) add(file);
     }
     if (path === '.githooks/pre-commit-full') add('test/delivery/regression-group.mjs');
+    // One toolchain matrix: manifests, lockfiles, npm settings, Node images, workflows and START-HERE.
+    if (/(?:^|\/)(?:package(?:-lock)?\.json|\.npmrc|Dockerfile[^/]*)$|^\.github\/workflows\/|^START-HERE\.md$/.test(path)) add('test/delivery/toolchain-versions.mjs');
     // The merge guard reads the branch policy.
     if (path === 'tools/repository-policy.json') add('test/delivery/merge-pr.mjs');
     if (!own && consumerSource.test(path) && !isDocumentationPath(path)) withoutOwnTests.push(path);

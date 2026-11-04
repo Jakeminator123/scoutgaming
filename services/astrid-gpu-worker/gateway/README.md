@@ -10,7 +10,7 @@ The shared player in `services/game/public` owns playback. `browser-player.mjs` 
 
 ## Standalone protocol checks
 
-Node 22+, `npm ci`, then `npm test` or `npm start` in this directory. Configure:
+Node from the [version matrix](../../../START-HERE.md#köra-och-testa), `npm ci`, then `npm test` or `npm start` in this directory. Configure:
 
 - `WORKER_SECRET`: random server-only secret, at least 32 characters.
 - `TICKET_SECRET`: a different random server-only secret, at least 32 characters.
