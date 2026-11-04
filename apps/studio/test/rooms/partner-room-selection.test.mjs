@@ -39,14 +39,14 @@ test('unavailable room links render no default preview or appearance controls',(
   for(const initialRoomId of ['foreign-room','missing',['main-room','vip-room']]){
     const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId,apiBase:'/studio/api/partner/snapshot'}));
     assert.match(html,/Det begärda spelbordet är inte tillgängligt/);
-    assert.doesNotMatch(html,/Hämtar utseende|kevin-package/);
+    assert.doesNotMatch(html,/Hämtar materialval|kevin-package/);
   }
 });
 test('the exact room is selected in server markup before client hydration',()=>{
   const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'vip-room',apiBase:'/studio/api/partner/snapshot'}));
   assert.match(html,/<h1>VIP<\/h1>/);assert.match(html,/aria-current="page">VIP</);
   assert.doesNotMatch(html,/Foreign|Archived|Main|spelbordet är inte tillgängligt/i);
-  assert.match(html,/Hämtar utseende/);
+  assert.match(html,/Hämtar materialval/);
   // The list (no room requested) shows the company's rooms as cards, the paused one marked, never foreign or archived rooms.
   const list=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',list:true,apiBase:'/studio/api/partner/snapshot'}));
   assert.match(list,/aria-label="Öppna Main"/);assert.match(list,/aria-label="Öppna VIP"/);
