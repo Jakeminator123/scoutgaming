@@ -3,13 +3,15 @@ import { DEFAULT_DEALER_COMPOSITING } from '../../../../../../packages/presentat
 import { addDealer, validateProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import { MAX_DEALERS, isActiveDealerId } from '../../../../../../packages/presentation/contracts/dealer-identity.mjs';
 import { CLIP_POSE_VARIANTS, clipPosesForVariant, clipVariantForPoses } from '../../../../../../packages/presentation/contracts/clip-naming.mjs';
+import { SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 export { labUrl } from '../../../../lib/lab-url.mjs';
 export { CLIP_POSE_VARIANTS, clipPosesForVariant, clipVariantForPoses };
 
 // Pose chains apply to deal, reveal and shoe transition videos only. The
-// transition slots have a fixed chain; other slots never carry one.
+// transition slots have a fixed chain; other slots never carry one. A whole-scene
+// entry/exit clip (transition.scene) has no hand chain.
 export function slotAcceptsPoses(slot) {
-  return Boolean(slot) && !slot.pose && slot.kind === 'action' && /^(?:deal|reveal|transition)\./.test(slot.eventId ?? '');
+  return Boolean(slot) && !slot.pose && slot.kind === 'action' && /^(?:deal|reveal|transition)\./.test(slot.eventId ?? '') && !isSceneTransitionEvent(slot.eventId);
 }
 export function importRowPoses(row, slot) {
   if (!slotAcceptsPoses(slot) || importContentType(row.file.name).startsWith('audio/')) return null;
@@ -110,13 +112,16 @@ export function importClassification(row, dealerId, catalog) {
   if (!compatibleImportSlot(row.file, slot) || slot.pose) throw Error('Välj ett exakt fack för ljud eller video. Posebilder är endast lokala referenser.');
   if (importFileError(row.file, catalog.limits.maxFileBytes)) throw Error(importFileError(row.file, catalog.limits.maxFileBytes));
   const audio = importContentType(row.file.name).startsWith('audio/');
-  if (!audio && row.background === 'alpha') throw Error('Assistentens kontroll och granskning av transparent material är inte färdig. Filen finns kvar för lokal granskning; den sparas inte i denna import.');
-  if (!audio && row.background !== 'green-screen') throw Error('Bekräfta grön bakgrund för varje video.');
+  // Dealer kommer in / går ut is a whole scene with the environment baked in: it is saved opaque
+  // whatever the batch's background choice says, and it never asks for a green confirmation.
+  const scene = isSceneTransitionEvent(slot.eventId);
+  if (!audio && !scene && row.background === 'alpha') throw Error('Assistentens kontroll och granskning av transparent material är inte färdig. Filen finns kvar för lokal granskning; den sparas inte i denna import.');
+  if (!audio && !scene && row.background !== 'green-screen') throw Error('Bekräfta grön bakgrund för varje video.');
   const poses = importRowPoses(row, slot);
   return validateVideoMetadata({ dealerId, eventId: slot.eventId, situation: slot.situation,
     kind: slot.kind, label: row.label.trim(), role: 'alternative', playback: 'once', notes: row.notes ?? '',
     ...(poses ? {startPose:poses.start, endPose:poses.end} : {}),
-    ...(audio ? {mediaType:'audio'} : {compositing:{...DEFAULT_DEALER_COMPOSITING}}),
+    ...(audio ? {mediaType:'audio'} : {compositing:scene ? {...SCENE_TRANSITION_COMPOSITING} : {...DEFAULT_DEALER_COMPOSITING}}),
   }, {forWrite:true});
 }
 export function importRowError(row, dealerId, catalog) {

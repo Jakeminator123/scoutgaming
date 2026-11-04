@@ -70,6 +70,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
 | Persona | `personaProfile` | Ton och svarsspråk i dealerns chattsvar | | |
 | Landningar | `filmedProfile` (filmad profil) | Var dealerns hand lägger kort i bild; bär bordsgeometrin | Miljö | |
+| Dealer kommer in / går ut | `transition.scene` (`enter`, `exit`) på dealerns linje | Helscensklipp i 16:9 med inbakad miljö när dealern kommer till (entré) eller lämnar (utgång) bordet; ritas över hela scenen, inte som dealerlager. Tomma fack spärrar inget | Klipp, Miljö | |
 
 *Dealer Studio* är verktyget i Admin där miljöer byggs. Det är inget eget begrepp.
 

@@ -9,6 +9,7 @@ import type { StudioClipUsage } from '../../lib/studio-policy.mjs';
 import { slotCaption, slotExplanation, isRenderedOutcome, type ClipGroup, type ClipLibraryGroup } from '../../lib/studio-layout.mjs';
 import { INTAKE_DRAG_TYPE } from '../../lib/dealers/clip-intake.mjs';
 import {registeredFilmedProfile} from '../../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 export type CardData = Record<string, unknown> & { group:ClipGroup; slot:ClipSlot; clips:VideoEntry[]; boundId:string; boundIds:string[]; busy:boolean;
   filmedProfile?:{takes:{sha256:string}[]}|null;
   localPreviewUrl?:string; usage?:StudioClipUsage; usageChanged?:boolean; active?:boolean; onOpen?:()=>void;
@@ -67,7 +68,9 @@ export function ConnectedClipDetails({ data, settingsOpen=false, active=true }:{
   </article>;
   const exactBinding=!data.slot.family&&data.slot.eventId!=='idle.ready'&&data.slot.game!=='roulette';
   const ready=Boolean(selected&&(filmed?filmedVideoBound(data,selected):exactBinding?selected.id===data.boundId:(data.usage?.configured??data.boundIds.includes(selected.id))));
-  const ruleEditor=!intake&&data.slot.game!=='roulette'&&data.slot.sourceType!=='speak';
+  // Whole-scene entry/exit clips have no run rule and show no pose chain.
+  const fullScene=isSceneTransitionEvent(data.slot.eventId);
+  const ruleEditor=!intake&&data.slot.game!=='roulette'&&data.slot.sourceType!=='speak'&&!fullScene;
   const status=clipStatusKey(data,{selected,ready,exactBinding,empty:'none'});
   return <article className={`studio-clip-detail ${drag?'is-dragging':''}`} style={{'--clip-color':data.group.color} as CSSProperties}
     aria-label={`${data.group.title} ${data.group.subtitle}`} data-slot={data.slot.id} data-card={data.group.id}
@@ -103,7 +106,7 @@ export function ConnectedClipDetails({ data, settingsOpen=false, active=true }:{
         {!filmed&&ruleEditor&&!settingsOpen&&<button disabled={data.busy} className="studio-card-bind" data-action="edit-rule" onClick={data.onSettings}>Redigera körregel</button>}
       </section>
       <details className="studio-card-identity"><summary>Tekniska detaljer</summary><p>{data.usage?.when||data.slot.description}</p>{selected&&<dl><dt>ID</dt><dd>{selected.id}</dd><dt>Format</dt><dd>{selected.contentType||'Ej angivet'}</dd><dt>SHA-256</dt><dd>{selected.sha256||'Inte tillgänglig i registret'}</dd></dl>}</details>
-    </div><footer><span>{planned?'Spelkoppling återstår':image?'PNG · VILA':data.slot.sourceType==='speak'?'Exakt ljud + talvideo':drag?'Släpp videon här':'Släpp video på kortet'}</span><span>{data.clips.length} filer</span></footer>
+    </div><footer><span>{planned?'Spelkoppling återstår':image?'PNG · VILA':data.slot.sourceType==='speak'?'Exakt ljud + talvideo':fullScene?'Helscen 16:9 · inbakad miljö':drag?'Släpp videon här':'Släpp video på kortet'}</span><span>{data.clips.length} filer</span></footer>
   </article>;
 }
 

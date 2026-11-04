@@ -28,7 +28,8 @@ export function studioRecordedSpeech(project,inventory,dealerId,game='blackjack'
       &&(game==='roulette'?metadata.game==='roulette':metadata.game!=='roulette');
   }).map(video=>{
     const metadata=video.classification,declared=metadata.recordedSpeech;
-    let speech=null,review='missing-proof';
+    // A silent gesture (v45) has no speech to review; it is not a take missing its receipt.
+    let speech=null,review=metadata.silentGesture===true&&!declared?'silent-gesture':'missing-proof';
     if(declared)try{
       speech=normalizeRecordedSpeech(declared,{dealerId,lineId:metadata.situation,videoSha256:video.sha256});
       review=speech.review.status==='rejected'?'rejected':recordedSpeechSourceVerified(speech)&&speech.review.status==='approved'
@@ -86,6 +87,7 @@ export function studioRecordedSpeechStatus(row,formatTime=speechTime){
   if(row.review==='rejected')return review?.by?`Underkänd av ${review.by} · ${formatTime(review.at)}`:'Underkänd';
   if(row.review==='pending')return 'Väntar på granskning';
   if(row.review==='missing-proof')return 'Saknar talkvitto';
+  if(row.review==='silent-gesture')return 'Tyst gest · inget tal att granska';
   if(row.review==='unavailable')return 'Filen är otillgänglig';
   return 'Talkvittot matchar inte filen';
 }

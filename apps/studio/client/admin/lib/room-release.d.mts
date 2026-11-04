@@ -2,7 +2,7 @@ export type RoomReleaseGameConfig = { language: string; limitPreset: string };
 export type RoomReleaseBlocker = { area: string; code: string; step?: string; reason?: string; materialReason?: string; roomId?: string;
   draftRevision?: number; compositionId?: string|null; assetId?: string|null };
 export type RoomReleaseChange = { area: string; [key: string]: unknown };
-export type RoomReleaseAreasView = { dealerId: string|null; clips: { count: number }; speech: { lineId: string; language: string|null; takeId: string|null; approvedBy: string|null }[];
+export type RoomReleaseAreasView = { dealerId: string|null; clips: { count: number }; speech: { lineId: string; language: string|null; takeId: string|null; approvedBy: string|null; silentGesture?: true }[];
   idle: { mediaId: string|null; policySha256: string|null }; placement: { compositionSha256: string }; settings: RoomReleaseGameConfig|null;
   roomChoices: { dealer: string|null; table: string|null; background: string|null } };
 export type RoomReleasePreview = {

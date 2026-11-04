@@ -32,6 +32,7 @@ export interface StudioSpeechPanelProps {
 const recordedReview:Record<StudioRecordedSpeech['review'],string>={
   'missing-proof':'Ingen exakt text och ingen mätning av bild och ljud är registrerad ännu, så tagningen kan inte godkännas här.',
   'invalid-proof':'Granskningskvittot matchar inte den registrerade filen.',
+  'silent-gesture':'En tyst gest har inget tal och behöver inget godkännande. Den spelas utan ljud när talfacket används.',
   unavailable:'Filen är otillgänglig; godkännandet kan inte verifieras.',
   pending:'Spela tagningen med ljud och bedöm den nedan.',rejected:'En underkänd tagning spelas inte.',approved:'Godkännandet gäller exakt denna fil.',
 }

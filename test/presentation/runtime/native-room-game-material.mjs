@@ -390,3 +390,15 @@ test('a registered dealer without its own filmed profile inherits PAOW geometry 
   assert.ok(f.presentation.registeredDealers.some(row => row.id === 'jakob-2'));
   assert.throws(() => resolve(f), denied('native_material_bank_incomplete'));
 });
+
+test('a measured clip placement is published only on the clip\'s own measured frame grid', () => {
+  const fitted = (fit) => {
+    const f = nativeRoomMaterialFixture(), row = f.records.find(item => item.classification.kind === 'action');
+    const frames = row.mediaTiming.video.frameCount;
+    row.classification.sourceFit = {schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits:[[1,0,0]],...fit(frames)};
+    f.recapture(); return f;
+  };
+  assert.match(resolve(fitted(frames => ({lead:1,cuts:[frames-1],fits:[[0.97,17,14],[1,0,0]]}))).revision,/^native-film-v2-/);
+  for (const fit of [frames => ({lead:frames}), frames => ({cuts:[frames],fits:[[1,0,0],[1,0,0]]}), () => ({plane:{width:1080,height:1920,fps:25}})])
+    assert.throws(() => resolve(fitted(fit)), denied('native_material_source_fit_mismatch'));
+});
