@@ -496,6 +496,17 @@ test('fixture discovery does not follow linked directories, linked files or prod
   });
 });
 
+test('focused selection runs the delivery tests that read the policy, the shared CI actions and the ffmpeg installer', () => {
+  const delivery = ['test/delivery/ci-changes.mjs', 'test/delivery/github-workflow.mjs', 'test/delivery/precommit-checks.mjs'];
+  for (const path of ['.github/actions/setup-ffmpeg/action.yml', '.github/actions/install-dependencies/action.yml', 'tools/ci-install-ffmpeg.sh']) {
+    const selected = focusedTests([change(path)]);
+    for (const file of delivery) assert.ok(selected.includes(file), `${path} -> ${file}`);
+  }
+  const policy = focusedTests([change('tools/repository-policy.json')]);
+  for (const file of ['test/delivery/merge-pr.mjs', 'test/delivery/github-workflow.mjs', 'test/delivery/security-status.mjs',
+    'test/delivery/gitguardian-read.mjs', 'test/delivery/inbox.mjs']) assert.ok(policy.includes(file), file);
+});
+
 test('focused selection includes the microphone consumer for fixture and camera changes', () => {
   for (const path of ['test/fixtures/microphone-control.mjs', 'services/game/public/astrid-camera-control.mjs']) {
     assert.ok(focusedTests([change(path)]).includes('test/speech/capture/microphone-openclaw-integration.mjs'), path);

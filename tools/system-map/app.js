@@ -520,7 +520,7 @@
       group.append(svg('rect',{width:p.w,height:p.h,rx:13,class:'node-bg'}),svg('rect',{x:0,y:18,width:3,height:p.h-36,rx:1.5,fill:n.test?'#bc9df4':colors[index%colors.length]}));
       group.append(svg('circle',{cx:23,cy:26,r:9,fill:'#2b3c59'}),svg('text',{x:23,y:30,'text-anchor':'middle',class:'node-icon'},n.test?'✓':n.id==='neon'?'▤':n.id==='blob'?'◇':'↗'));
       group.append(svg('text',{x:40,y:30,class:'node-title'},shorten(n.label,24)),svg('text',{x:17,y:54,class:'node-subtitle'},shorten(n.place||n.module||'',34)));
-      if(p.h>80)group.append(svg('text',{x:17,y:77,class:'node-number'},n.count!==undefined?n.count+' filer':n.id==='engine'?'Kort · sko · saldo · utfall':n.id==='director'||n.id==='gateway'||n.id==='ingress'?'Talväg · villkorad / pausad':'Välj för konsumenter och bevis'));
+      if(p.h>80)group.append(svg('text',{x:17,y:77,class:'node-number'},n.count!==undefined?n.count+' filer':n.id==='engine'?'Kort · sko · saldo · utfall':n.id==='ingress'?'WebSocket · delat bord och tal':n.id==='director'||n.id==='gateway'?'Talväg · villkorad / pausad':'Välj för konsumenter och bevis'));
       const title=svg('title',{},n.label+'\n'+(n.place||n.module||n.id));group.append(title);
       group.onclick=event=>{event.stopPropagation();selectNode(n);};group.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();selectNode(n);}};scene.append(group);
     }
