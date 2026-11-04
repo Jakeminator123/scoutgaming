@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { PAOW_KEVIN_PROFILE as paow } from '../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
-import { SEAT_HALF_PX, bettingSeat, fallbackSeatLayout, primarySeat, seatWindow, tableProfileName, windowLabel } from '../../services/game/public/shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_HALF_PX, bettingSeat, fallbackSeatLayout, primarySeat, seatWindow, tableProfileName, windowLabel } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
@@ -114,6 +114,63 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
   const phone = await mountLayout('paow', null, { width: 390, height: 844 });
   assert.deepEqual(phone.seats.map(node => node.hidden), [true, true, false, false, false, true, true], 'a phone shows three boxes');
   phone.port.close();
+});
+
+// G7 (Jakob 3 Nov 2026): two markers per box, both on the overlay layout's own points. The betting spot (the seat root)
+// stands on the layout's seat point, the place marker on the box's card landing: its offset is set as CSS variables.
+test('seat markers: the place marker stands on the card landing, the betting spot on the bet point, on desktop and phone', async () => {
+  // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
+  for (const size of [undefined, { width: 390, height: 844 }]) {
+    const manual = await mountLayout('paow', plane({}), size), shown = manual.seats.filter(node => !node.hidden);
+    assert.equal(shown.length, size ? 3 : 7);
+    for (const node of shown) {
+      assert.ok(Math.abs(Number.parseFloat(node.style.top) - (450 + .45 * 450)) < 1e-6, 'the betting spot stands on the bet point');
+      assert.equal(node.style.getPropertyValue('--seat-place-dx'), '0px');
+      assert.ok(Math.abs(Number.parseFloat(node.style.getPropertyValue('--seat-place-dy')) - (.3 - .45) * 450) < 1e-6, 'the place marker stands on the card point');
+    }
+    manual.port.close();
+  }
+  // Automatic landing: the place marker stands on the dealer film's landing; the spot is below it.
+  const automatic = await mountLayout('paow', plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
+  for (const [box, node] of automatic.seats.entries()) {
+    const landing = paow.positions[String(box + 1)], dy = Number.parseFloat(node.style.getPropertyValue('--seat-place-dy'));
+    assert.ok(Math.abs(Number.parseFloat(node.style.left) + Number.parseFloat(node.style.getPropertyValue('--seat-place-dx')) - (420 + landing.cx * .55)) < 1e-6, `box ${box + 1} x`);
+    assert.ok(Math.abs(Number.parseFloat(node.style.top) + dy - (-40 + landing.cy * .55)) < 1e-6, `box ${box + 1} y`);
+    assert.ok(dy < -SEAT_HALF_PX, 'the betting spot lies below its landing');
+  }
+  automatic.port.close();
+});
+
+test('seat markers in the view: the place marker invites to take a free place, shows the state and leaves the felt during a round', () => {
+  const { document, nodes } = viewDocument(), calls = [];
+  const view = createSharedRoomView({ document }); view.bind({ dispatch: (...args) => calls.push(args), selectBetSeat: seat => calls.push(['select', seat]) });
+  const place = i => nodes.get('seats').children[i].children[1], spot = i => nodes.get('seats').children[i].children[0].children[0];
+  const viewer = snapshot({ owners: [null, null, null, null, null, 'bob', null], bets: snapshot().bets.map((bet, i) => i === 5 ? { ...bet, main: 25 } : bet) });
+  view.render({ snapshot: viewer, can: everything, notice: '', connected: true });
+  assert.equal(place(2).className, 'seat-shared-place');
+  assert.deepEqual([place(2).hidden, place(2).disabled, place(2).textContent, place(2).getAttribute('aria-label')], [false, false, '3Ta plats', 'Ta plats vid satsningsruta 3']);
+  assert.deepEqual([place(5).disabled, place(5).textContent], [true, '6Upptagen']);
+  place(2).click(); assert.deepEqual(calls, [['join', { seat: 2 }]], 'a viewer takes the place');
+  view.render({ snapshot: seatedAt([3]), betSeat: 3, chip: 5, can: everything, notice: '', connected: true });
+  assert.deepEqual([place(3).textContent, place(3).getAttribute('aria-pressed'), place(4).textContent], ['4Vald', 'true', '5Ledig']);
+  assert.equal(spot(3).getAttribute('aria-label'), 'Satsningsruta 4, huvudinsats, 0 USD'); assert.equal(spot(4).getAttribute('aria-label'), 'Välj satsningsruta 5');
+  spot(3).click(); assert.deepEqual(calls.at(-1), ['bet', { seat: 3, field: 'main' }], 'the chosen spot takes the chip');
+  view.render({ snapshot: seatedAt([3], { phase: 'round', roundId: 'r1' }), can: { ...everything, bet: false, join: false }, notice: '', connected: true });
+  assert.ok([0, 1, 2, 3, 4, 5, 6].every(i => place(i).hidden), 'no place marker covers a landing during a round');
+  view.close();
+});
+
+test('a leaving player sees why no decision is offered: his hands stand and he leaves after the round', () => {
+  const { document, nodes } = viewDocument();
+  const view = createSharedRoomView({ document });
+  const round = { phase: 'round', roundId: 'r1', plan: { turnAt: 900, endAt: 900 }, actionDeadline: 5000,
+    round: { phase: 'decisions', active: 0, hands: [{ box: 3, cards: [] }], dealer: [], legalActions: ['hit', 'stand'] } };
+  view.render({ snapshot: seatedAt([3], round), can: { ...everything, act: ['hit', 'stand'] }, notice: '', connected: true, serverNow: 1000 });
+  assert.equal(nodes.get('actions-top').hidden, false); assert.notEqual(nodes.get('banner').textContent, LEAVING_TEXT);
+  view.render({ snapshot: seatedAt([3], { ...round, players: [{ id: actor, seats: [3], ready: false, leaving: true }] }), can: { ...everything, act: [] }, notice: '', connected: true, serverNow: 1000 });
+  assert.equal(nodes.get('banner').textContent, 'Dina händer står; du lämnar efter rundan.');
+  assert.equal(nodes.get('actions-top').hidden, true); assert.equal(nodes.get('insurance').hidden, true);
+  view.close();
 });
 
 // Landningar 2/4: a new dealer (jakob-2) whose Admin copied PAOW's landings gets them through the room's locked
@@ -242,13 +299,16 @@ test('several own seats: the chosen one shows its side bets and Lämna, another 
   const view = createSharedRoomView({ document }); view.bind({ dispatch: (...args) => calls.push(args), selectBetSeat: seat => calls.push(['select', seat]) });
   view.render({ snapshot: seatedAt([2, 3]), focusSeat: null, can: everything, notice: '', connected: true });
   const [two, three] = [2, 3].map(i => nodes.get('seats').children[i].children[0].children[0]);
-  // The chosen circle stays focusable: aria-disabled, never disabled, so choosing a seat keeps the focus on it.
-  assert.deepEqual([two.disabled, two.attributes['aria-disabled'], two.attributes['aria-pressed']], [false, 'true', 'true'], 'the first own seat is the chosen one');
-  assert.deepEqual([three.disabled, three.attributes['aria-disabled']], [false, 'false']);
+  // G7: the chosen box's betting spot takes the chip; another own spot, like every place marker, chooses without a server write.
+  assert.deepEqual([two.disabled, two.attributes['aria-disabled'], two.attributes['aria-pressed']], [false, 'false', 'true'], 'the first own seat is the chosen one');
+  assert.equal(two.getAttribute('aria-label'), 'Satsningsruta 3, huvudinsats, 0 USD');
+  assert.deepEqual([three.disabled, three.attributes['aria-disabled'], three.getAttribute('aria-label')], [false, 'false', 'Välj satsningsruta 4, din ruta']);
   three.click(); assert.deepEqual(calls, [['select', 3]]);
+  nodes.get('seats').children[2].children[1].click(); assert.deepEqual(calls.at(-1), ['select', 2], 'the place marker chooses');
   view.render({ snapshot: seatedAt([2, 3], { phase: 'round', roundId: 'r1' }), focusSeat: 3, can: { ...everything, bet: false, join: false }, notice: '', connected: true });
-  const own = nodes.get('seats').children[3].children[0], [pp, main, tp] = own.children[1].children;
+  const own = nodes.get('seats').children[3].children[0], [pp, tp] = own.children[1].children, main = own.children[0];
   assert.deepEqual([pp.hidden, main.hidden, tp.hidden, own.children[2].hidden], [true, false, true, true], 'a round keeps the main stake only');
+  assert.equal(nodes.get('seats').children[3].children[1].hidden, true, 'no place marker over the cards during a round');
   view.close();
 });
 
@@ -259,11 +319,15 @@ test('selecting a free betting box opens the dock without ownership, money or a 
   const s = seatedAt([3]); s.bets[3].main = 25;
   view.render({ snapshot: s, focusSeat: 3, betSeat: 4, chip: 5, can: everything, notice: '', connected: true });
   assert.equal(bettingSeat(s, 4), 4);
-  const free = nodes.get('seats').children[4].children[0].children[0];
-  free.click(); assert.deepEqual(calls, [['select', 4]], 'selection alone sends no bet');
+  const free = nodes.get('seats').children[4].children[0].children[0], freePlace = nodes.get('seats').children[4].children[1];
+  freePlace.click(); assert.deepEqual(calls, [['select', 4]], 'selection alone sends no bet');
   const dock = nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-dock');
-  const [pp, main, tp] = dock.children.find(node => node.className === 'seat-shared-bets').children;
+  const [pp, tp] = dock.children.find(node => node.className === 'seat-shared-bets').children, main = free;
   assert.deepEqual([pp.disabled, main.disabled, tp.disabled], [true, false, true]);
+  assert.equal(main.getAttribute('aria-label'), 'Satsningsruta 5, huvudinsats, 0 USD', 'the chosen free box takes the chip on its betting spot');
+  const hint = dock.children.find(node => node.className === 'shared-room-dock-hint');
+  assert.equal(hint.hidden, false, 'the dock of a free box says where the chip goes'); assert.match(hint.textContent, /insatsruta på bordet/);
+  assert.equal(dock.children.find(node => node.className === 'seat-shared-bets').hidden, true, 'no side bets before the box is claimed');
   assert.equal(dock.children.find(node => node.className === 'seat-shared-leave').hidden, true, 'a free box is not claimed locally');
   main.click(); assert.deepEqual(calls.at(-1), ['bet', { seat: 4, field: 'main' }]);
   assert.deepEqual(s.me.seats, [3]); assert.equal(s.bets[4].main, 0);
@@ -355,8 +419,8 @@ test('money labels use the account unit and historical winnings retain their set
     assert.equal(nodes.get('last-win').textContent, '25,5 EUR');
     const chip = nodes.get('chips').children[0];
     assert.equal(chip.getAttribute('aria-label'), `5 ${currency}`); chip.click();
-    const fields = (nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-dock').children.find(node => node.className === 'seat-shared-bets') ?? nodes.get('seats').children[3].children[0].children[1]).children;
-    assert.ok(fields.some(node => node.getAttribute('aria-label')?.endsWith(`5 ${currency}`)));
+    const spot = nodes.get('seats').children[3].children[0].children[0];
+    assert.equal(spot.getAttribute('aria-label'), `Satsningsruta 4, huvudinsats, 5 ${currency}`);
   }
   assert.deepEqual(calls, [5, 5, 5], 'labelling changes no chip amount');
   const legacy = snapshot(); delete legacy.me.currency;
@@ -377,9 +441,8 @@ test('settled own stakes keep their receipt currency after a wallet change and r
   const stakes = currency => {
     assert.equal(nodes.get('total-bet').textContent, `25 ${currency}`);
     const fields = (nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-dock').children.find(node => node.className === 'seat-shared-bets') ?? nodes.get('seats').children[3].children[0].children[1]).children;
-    assert.deepEqual(fields.map(node => node.getAttribute('aria-label')), [
-      `Satsningsruta 4, par, 2 ${currency}`, `Satsningsruta 4, huvudinsats, 20 ${currency}`, `Satsningsruta 4, 21 plus 3, 3 ${currency}`,
-    ]);
+    assert.deepEqual(fields.map(node => node.getAttribute('aria-label')), [`Satsningsruta 4, par, 2 ${currency}`, `Satsningsruta 4, 21 plus 3, 3 ${currency}`]);
+    assert.match(nodes.get('seats').children[3].children[0].children[0].getAttribute('aria-description'), new RegExp(`huvudinsats 20 ${currency}$`));
   };
   render(); stakes('USD');
   s.phase = 'settled'; s.me.lastSettlement = { roundId: 'r1', returned: 50, currency: 'USD' };
@@ -406,8 +469,8 @@ test('settled stakes with an old receipt without currency never borrow the curre
   view.render({ snapshot: s, can: everything, notice: '', connected: true });
   assert.equal(nodes.get('total-bet').textContent, '25 · valuta saknas');
   assert.equal(nodes.get('last-win').textContent, '50 · valuta saknas');
-  const main = (nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-dock').children.find(node => node.className === 'seat-shared-bets') ?? nodes.get('seats').children[3].children[0].children[1]).children[1];
-  assert.equal(main.getAttribute('aria-label'), 'Satsningsruta 4, huvudinsats, 25 · valuta saknas');
+  const main = nodes.get('seats').children[3].children[0].children[0];
+  assert.match(main.getAttribute('aria-description'), /huvudinsats 25 · valuta saknas$/);
   assert.equal(nodes.get('balance').textContent.replace(/\s+/g, ' '), '1 000 EUR demo');
   view.close();
 });

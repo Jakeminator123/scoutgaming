@@ -98,8 +98,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   const geometryListeners=new Set();
   let referenceFraming=null,lastGeometry='';
   // presented: the scene the compositor paints. A full-scene clip hides background and table and
-  // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the whole viewport at
-  // either orientation). referencePlane() reads the unpainted scene, so cards keep their geometry.
+  // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the composed 16:9 or 9:16
+  // canvas at either orientation; the canvas sits in #scene exactly as every other scene does).
+  // referencePlane() reads the unpainted scene, so cards keep their geometry.
   function compositionScene(presented=false){
     // A board's three-anchor scene needs both portrait and compact controls.
     // Landscape phones use the desktop scene; wider portraits still need all
@@ -286,13 +287,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const revision=++preparation;stopAnimation();key=null;
     // kind 'scene' (Dealer kommer in / går ut): no key, framing or fit; the stored opaque compositing is not a dealer key.
     const scene=kind==='scene';
-    if(scene!==fullScene){fullScene=scene;actorFrame.width=actorFrame.height=0;framePresented=false;}
     framing=!scene&&sourceFraming?validateDealerFraming(sourceFraming):null;
     sourceFit=!scene&&fit?validateDealerSourceFit(fit):null;
     const nextKey=scene?{enabled:false,mode:'composite'}:clipCompositing(compositing);
     runtime??=loadRuntime();const {Compositor}=await runtime;
     if(closed||revision!==preparation)return false;
     await layersSettled();if(closed||revision!==preparation)return false;
+    // The mode switch belongs to the preparation that survives: a superseded call never leaves the flag flipped.
+    if(scene!==fullScene){fullScene=scene;actorFrame.width=actorFrame.height=0;framePresented=false;}
     if(!compositor){const canvas=document.createElement('canvas');canvas.className='presentation-composed-film';host.append(canvas);compositor=new Compositor(canvas);}
     // Talking/variant crops must not make bets and resting cards jump.
     if(referenceFraming===null&&(kind===undefined||kind==='idle'))referenceFraming=framing??{scale:1,x:0,y:0};

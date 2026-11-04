@@ -753,10 +753,11 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     // the clip is not in this dealer's verified media, or another presentation took over.
     async playSceneTransition(direction, { signal } = {}) {
       if (closed || packageChanged || !['enter', 'exit'].includes(direction)) return false;
+      // A deal, reveal or shoe film in flight is never cut short: the owner asks again when the step is done.
+      if (action) return false;
       const ref = config.sceneTransitions?.[direction];
-      const video = ref && config.inventory?.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
+      const video = ref && (config.inventory?.videos ?? []).find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
       if (!video) return false;
-      const previousAction = action;
       presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm();
       const token = ++serial; stop(); onBusy();
       let played = false;
@@ -772,7 +773,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           projectRevision: config.projectRevision || config.revision, configurationSource });
         return false;
       } finally {
-        if (token === serial && !closed) { action = previousAction; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
+        if (token === serial && !closed) { action = false; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
       }
     },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its

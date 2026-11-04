@@ -160,8 +160,15 @@ klippet i lådan, som har **Klipp**, **Körregel** och **Lägg till klipp**;
 **Klippguide** förklarar handlingen och poserna.
 
 Kategorierna är spelhandlingar (plats 1–7, dealerns öppna och dolda kort,
-vändning, **Övergångar**), **Vila** och **Talade repliker**. En position utan
-klipp hoppas över i spelet; kortet visas ändå.
+vändning, **Övergångar**), **Vila**, **Talade repliker** och **Dealer kommer
+in / går ut**. En position utan klipp hoppas över i spelet; kortet visas ändå.
+
+**Dealer kommer in / går ut** har två fack, entré och utgång, för
+helscensklipp i 16:9 med miljön inbakad (ingen grön bakgrund, ingen friläggning,
+ingen poskedja). Klippet ritas över hela scenen i stället för som dealerlager.
+Tomma fack spärrar varken spel eller publicering, och kortet visar ett
+uppladdat men obundet klipp som obundet. Första kopplingen lägger facket i
+projektutkastet; sparningen kräver att spelmotorn läser v46.
 
 #### Lägg till klipp
 
@@ -180,9 +187,12 @@ filer** och **Importera mapp**.
    utkast**.
 
 MP4 och WebM stöds, högst 128 MiB per fil. Grön bakgrund är förval;
-transparent bakgrund är spärrad för import. Talklipp väntar på granskning i
-talfacket. Filer med fel försöks inte om automatiskt. Roulettefilmer laddas
-upp via respektive kort.
+transparent bakgrund är spärrad för import. Klipp till **Dealer kommer in /
+går ut** sparas alltid opaka, oavsett valet av bakgrund i omgången, och intaget
+frågar inte efter grön bakgrund för dem; filnamn med `enter`, `entre`,
+`kommer-in`, `exit`, `utgang` eller `gar-ut` föreslår facket. Talklipp väntar på
+granskning i talfacket. Filer med fel försöks inte om automatiskt.
+Roulettefilmer laddas upp via respektive kort.
 
 **Importera mapp** (`?flik=klipp&tool=import`) tar upp till 30 filer: välj
 **Bakgrund för hela omgången** och **Sortera klippen**, granska facken och
@@ -641,12 +651,31 @@ väntar. **Öppna i spelet** startar spelbordet.
 
 Partnerportalen (`/partner`, `/partner/{bolag}`) är bolagets yta. Bolagets
 personal loggar in på `/partner/login` och ser bara sina aktiva medlemskap;
-intern personal når portalen med sin vanliga inloggning. På sina spelbord
-väljer bolaget bland det tilldelningen tillåter och publicerar med samma
-granskning som under Utseende; ändringar kräver rätt roll och version.
-Placeringen följer miljön. Bolagets egna API-nycklar visas maskerade.
-Spelare, transaktioner och rapporter från spelmotorn är ännu inte kopplade
-till portalen. Ett bolag utan medlemmar får ingen partnerinloggning.
+intern personal når portalen med sin vanliga inloggning. `/partner` listar
+bolagen kontot når, i samma skal som bolagsvyn. Ett bolag utan medlemmar får
+ingen partnerinloggning.
+
+Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** ·
+**Rapporter** · **Team** · **Integration** · **Hjälp och kontakt**. Ett menyval
+som rollen saknar behörighet för visas inte, och servern svarar med ett
+403-kort på dess adress.
+
+- **Spelbord**: spelbordets flikar **Materialval** (bakgrund och bordsgrafik),
+  **Dealer**, **Spelinställningar**, **Tillgänglighet** och **Historik**. Bolaget
+  väljer bland det tilldelningen tillåter, sparar ett utkast, granskar och
+  publicerar; ändringar kräver rätt roll och version. Placeringen följer miljön.
+- **Dealers**: de dealers Scoutgaming har tilldelat bolaget och vid vilka
+  spelbord de står, med bild när ett öppet spelbord har en publicerad bild.
+  Dealern byts under Spelbord › Dealer; **Begär annan dealer** öppnar Hjälp och
+  kontakt med den förfrågan vald. Kräver rätten att se dealers, miljöer och
+  materialval.
+- **Spelare**: ett tomläge tills spelare kopplats till bolaget.
+- **Rapporter**: rundor, insatser, utbetalt och netto per spelbord för
+  avslutade rundor, en valuta i taget, eller *Inte anslutet* när siffrorna
+  saknas.
+- **Integration**: startadressen och bolagets egna API-nycklar, maskerade.
+- **Hjälp och kontakt**: vad rollen får göra, orden och **Begär material**, som
+  öppnar ett e-postutkast till Scoutgaming.
 
 ## System
 
