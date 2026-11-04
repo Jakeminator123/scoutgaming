@@ -467,8 +467,8 @@ test('a table without a matrix row keeps the app role\'s default privileges and 
 
 // psql's \password and Neon's reset send only a SCRAM verifier. The file has no statement, so a
 // password never sits in statement text that pg_stat_statements keeps.
-function scramVerifier(password, salt = randomBytes(16), iterations = 4096) {
-  const salted = pbkdf2Sync(password.normalize('NFKC'), salt, iterations, 32, 'sha256');
+function scramVerifier(secret, salt = randomBytes(16), iterations = 4096) {
+  const salted = pbkdf2Sync(secret.normalize('NFKC'), salt, iterations, 32, 'sha256');
   const hmac = (key, text) => createHmac('sha256', key).update(text).digest();
   const stored = createHash('sha256').update(hmac(salted, 'Client Key')).digest();
   return `SCRAM-SHA-256$${iterations}:${salt.toString('base64')}$${stored.toString('base64')}:${hmac(salted, 'Server Key').toString('base64')}`;
