@@ -5,14 +5,14 @@
 // A worktree is removed only when it is clean, not locked, not mid-bisect/rebase/merge, all its
 // commits are on origin, its handoff (.worktrees/.handoffs/<name>.{json,md}, or any JSON handoff
 // whose `worktree` is this path) is missing or `status: done`, and one of these holds:
-//   - it is under .worktrees/ and its PR is MERGED (HEAD in origin/main or equal to a merged PR
+//   - it is directly under .worktrees/ or in the temp folder and its PR is MERGED (HEAD in origin/main or equal to a merged PR
 //     head) or CLOSED;
-//   - it is under .worktrees/, its upstream is [gone] (the branch had a remote) and HEAD is
+//   - it is directly under .worktrees/ or in the temp folder, its upstream is [gone] (the branch had a remote) and HEAD is
 //     reachable from origin/main;
 //   - it is a detached copy in the system temp folder whose last activity is older than 6 hours.
 // Kept with a reason: the main checkout, worktrees elsewhere (only listed), never pushed branches,
 // detached worktrees under .worktrees/, open PRs, protected and environment branches.
-// Before removal a non-empty .cache/ is moved to <recovery>/<YYYY-MM-DD>/worktree-cache/<name>/
+// Before removal a .cache/ with files is moved to <recovery>/<YYYY-MM-DD>/worktree-cache/<name>/
 // with a README line; if the move fails the worktree is kept. Links leaving the worktree (shared
 // node_modules junctions) are unlinked without being followed. A registration whose folder is
 // missing is removed per path with `git worktree remove <path>`; `git worktree prune` is never run.
