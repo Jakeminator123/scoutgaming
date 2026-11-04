@@ -1886,6 +1886,22 @@ test('film selection binds card tracking only after clip framing is prepared', a
   f.jobs[0].resolve();assert.equal(await playing,true);
 });
 
+for(const where of ['video','classification'])test(`a selected clip placement (${where}.sourceFit) reaches the compositor with the presented frame time`, async t => {
+  const fit={schemaVersion:1,plane:{width:1080,height:1920,fps:30},lead:1,cuts:[16],fits:[[0.97,17,14],[1,0,0]]};
+  const base=(await loadVideoRegistry()).videos.find(video=>video.fileName==='deal_pos4.mp4');
+  const selectedVideo=where==='video'?{...base,sourceFit:fit}:{...base,classification:{...base.classification,sourceFit:fit}};
+  const prepared=[],frames=[];
+  const composition={prepareClip:async(...args)=>{prepared.push(args);},renderFrame:(...args)=>{frames.push(args);return true;},hold(){}};
+  const f=await controllerFixture(t,{composition,selectedVideo});
+  const playing=f.controller.present(source);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(prepared.at(-1)[2],{kind:'deal',sourceFit:fit});
+  const video={videoWidth:1080,videoHeight:1920,currentTime:9};
+  assert.equal(f.jobs[0].options.renderFrame(video,{mediaTime:0.533333,presentedFrames:17}),true);
+  assert.deepEqual(frames.at(-1),[video,undefined,0.533333],'the frame metadata.mediaTime, not the metadata object or the element clock');
+  f.jobs[0].resolve();assert.equal(await playing,true);
+});
+
 test('cancelled clip preparation cannot select a track or start media', async t => {
   let release,selected=0;const ready=new Promise(resolve=>{release=resolve;});
   const composition={prepareClip:async()=>ready,renderFrame:()=>true,hold(){}};
@@ -2121,6 +2137,78 @@ test('the lookahead prepares a planned step exact take instead of the family sta
   assert.deepEqual(prepared.map(take=>take.media.sha256),[exact.sha256,standard.sha256],'without a planned take the family standard is prepared as before');
   controller.prepareSequence([{...source,filmedTake:{sha256:'0'.repeat(64)}}]);
   assert.deepEqual(prepared.map(take=>take.media.sha256),[exact.sha256,standard.sha256,standard.sha256],'a take outside the inventory falls back to the standard');
+});
+
+// Dealer kommer in / går ut (capability v46): the configuration names the frozen slot standard per direction; the
+// player draws it whole-scene (composition kind 'scene'), muted, and returns to idle. An empty slot plays nothing.
+test('playSceneTransition plays the configured whole-scene clip once, muted and unkeyed, then hands back to idle', async t => {
+  const inventory = await loadVideoRegistry(), prepared = [];
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const composition = { prepareClip: async (...args) => { prepared.push(args); return true; }, renderFrame: () => true, hold() {} };
+  const exit = { ...enter, id: 'scene-exit', fileName: 'kevin-exit-palma.mp4', sha256: 'e'.repeat(64), src: '/api/presentation/videos/scene-exit',
+    classification: { ...enter.classification, situation: 'exit', label: 'Kevin går ut' } };
+  const f = await controllerFixture(t, { composition, customInventory: { ...inventory, videos: [...inventory.videos, enter, exit] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: { id: exit.id, sha256: exit.sha256 } } } });
+  f.controller.start(); await settle();
+  const idleJobs = f.jobs.length; assert.ok(idleJobs >= 1, 'the idle plays first');
+  const played = f.controller.playSceneTransition('enter'); await settle();
+  const job = f.jobs.at(-1);
+  assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter'); assert.equal(job.take.media.sha256, enter.sha256);
+  assert.equal(job.options.muted, true, 'a whole-scene clip is silent');
+  assert.deepEqual(prepared.at(-1)[2], { kind: 'scene', sourceFit: undefined }, 'the composition enters full-scene mode');
+  assert.equal(prepared.at(-1)[0].mode, 'opaque');
+  assert.equal(f.controller.idleBackground, false);
+  // The clip owns the stage: a ready flag, a chat event or a visibility change while it plays does not restart idle.
+  f.controller.state({ ready: true }); f.controller.state({ ready: false }); await settle();
+  assert.equal(job.options.signal.aborted, false, 'state() while the scene plays leaves the clip alone');
+  assert.equal(f.jobs.at(-1), job, 'no idle was started under the scene clip');
+  job.resolve(); assert.equal(await played, true);
+  await settle();
+  assert.equal(f.receipts.filter(row => row.event === 'scene' && row.state === 'selected').length, 0, 'no selection is made: the clip is the frozen standard');
+  assert.ok(f.jobs.length > idleJobs + 1, 'idle resumes after the entry');
+  // The exit leaves the scene empty: no idle until the dealer enters again or a game step needs the dealer.
+  const left = f.controller.playSceneTransition('exit'); await settle();
+  const exitJob = f.jobs.at(-1); assert.equal(exitJob.take.media.src, '/api/presentation/videos/scene-exit');
+  exitJob.resolve(); assert.equal(await left, true); await settle();
+  const afterExit = f.jobs.length;
+  f.controller.state({}); await settle();
+  assert.equal(f.jobs.length, afterExit, 'no idle resumes after the exit');
+  const back = f.controller.playSceneTransition('enter'); await settle(); f.jobs.at(-1).resolve(); assert.equal(await back, true); await settle();
+  assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
+  assert.equal(await f.controller.playSceneTransition('sideways'), false);
+});
+test('playSceneTransition plays nothing for an empty slot', async t => {
+  const inventory = await loadVideoRegistry();
+  const f = await controllerFixture(t, { configExtra: { sceneTransitions: { enter: null, exit: null } } });
+  f.controller.start(); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('exit'), false, 'an empty slot plays nothing');
+  assert.equal(f.jobs.length, before); assert.equal(inventory.videos.length > 0, true);
+});
+test('playSceneTransition never cuts an action film short: it plays nothing while a step is in flight and plays once the step is done', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const f = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: null } } });
+  f.controller.start(); await settle();
+  f.controller.state({ action: true }); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('enter'), false, 'a deal or reveal in flight is left alone');
+  assert.equal(f.jobs.length, before, 'no scene clip started under the step');
+  f.controller.state({ action: false }); await settle();
+  const played = f.controller.playSceneTransition('enter'); await settle();
+  const job = f.jobs.at(-1); assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter');
+  job.resolve(); assert.equal(await played, true);
+});
+test('playSceneTransition plays nothing when the configured hash does not match the inventory', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const g = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: '0'.repeat(64) }, exit: null } } });
+  g.controller.start(); await settle(); const before = g.jobs.length;
+  assert.equal(await g.controller.playSceneTransition('enter'), false);
+  assert.equal(g.jobs.length, before);
 });
 
 // K04 F4 on top of #476: only shared_room_presentation_stale is a moved window. A package conflict, or any

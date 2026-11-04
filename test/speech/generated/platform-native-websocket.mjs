@@ -15,7 +15,7 @@ const WebSocket = frontendRequire('ws');
 const {createPlatformNativeWebSocketServer} = await import(pathToFileURL(frontendRequire.resolve('@croupier/server-transport/node-server')).href);
 import {platformConfiguration} from '../../../packages/navigation/server/platform-routing.mjs';
 import {PLATFORM_SOCKET_ENDPOINTS, MOVING_WORKER_SOCKET, SHARED_ROOM_SOCKET} from '../../../packages/server-transport/paths.mjs';
-import {issueTicket, ticketAuthenticator} from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
+import {issueTicket, ticketAuthenticator} from '../../../services/game/speech/auth.mjs';
 import {vercelIngressRequest} from '../../../ops/cloud/vercel-ingress.mjs';
 import {createSpeechIngress} from '../../../apps/speech/service.mjs';
 import {createSharedRoomClient} from '../../../services/game/public/shared-room-client.mjs';
@@ -306,8 +306,8 @@ test('native handlers carry actual relay media both ways with current owner, ing
   const authenticate = ticketAuthenticator(ticketSecret), backendRequests = [], workerReceived = [];
   try {
     // Keep the product relay's bytes unchanged, including its real auth module.
-    await copyFile(new URL('../../../services/astrid-gpu-worker/gateway/relay.mjs', import.meta.url), join(directory, 'relay.mjs'));
-    await copyFile(new URL('../../../services/astrid-gpu-worker/gateway/auth.mjs', import.meta.url), join(directory, 'auth.mjs'));
+    await copyFile(new URL('../../../services/game/speech/relay.mjs', import.meta.url), join(directory, 'relay.mjs'));
+    await copyFile(new URL('../../../services/game/speech/auth.mjs', import.meta.url), join(directory, 'auth.mjs'));
     await symlink(fileURLToPath(new URL('../../../apps/web/node_modules', import.meta.url)), join(directory, 'node_modules'), 'junction'); linked = true;
     const {attachSpeechRelay} = await import(pathToFileURL(join(directory, 'relay.mjs')).href);
     backend.on('upgrade', request => {

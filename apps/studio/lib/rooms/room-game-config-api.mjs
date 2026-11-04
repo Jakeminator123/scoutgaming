@@ -22,7 +22,7 @@ const ROOM_GAME_FALLBACK=Object.freeze({language:'en',limitPreset:'prive'});
 const materialReasons=new Set(['native_material_bank_incomplete','native_material_contract_unsupported','native_material_dealer_missing',
   'native_material_frozen_v3_required','native_material_gesture_audio','native_material_idle_missing','native_material_invalid_publication','native_material_measurement_mismatch',
   'native_material_measurement_missing','native_material_media_limit','native_material_profile_missing','native_material_room_mismatch',
-  'native_material_size_mismatch','native_material_slot_unsupported','native_material_speech_pose_unsupported','native_material_speech_slot_missing',
+  'native_material_scene_audio','native_material_size_mismatch','native_material_slot_unsupported','native_material_source_fit_mismatch','native_material_speech_pose_unsupported','native_material_speech_slot_missing',
   'native_material_speech_timing_mismatch','native_material_speech_unbound','native_material_take_audio_truncated','native_material_take_mismatch',
   'native_material_take_unrecognized','native_material_timing_limit','native_material_transition_pose_missing','native_material_video_unavailable']);
 // Den fasta listan av materialskäl som får visas (delas med room-release.mjs).

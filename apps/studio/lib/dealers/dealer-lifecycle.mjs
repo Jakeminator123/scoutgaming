@@ -1,5 +1,5 @@
 import {nativeFilmedPlanningMutations,PRESENTATION_RETIREMENT_MUTATION} from '../presentation-runtime-readiness.mjs';
-import {validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {validateProject,withDeferredSeedLines} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {isActiveDealerId} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import {canonicalStudioJson,StudioStorageError,validateRevision} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {readPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
@@ -70,7 +70,8 @@ export function lifecycleProject(project,{dealerId,archived,records,now=new Date
     // An archived environment's miljöbild needs no check here: validateProject above already
     // requires every trashed lane.illustration to be an `illustration` in the library.
     if(entry.dealerSets?.some(row=>next.dealerSets?.some(active=>active.id===row.id)))fail('studio_dealer_restore_conflict');
-    next.dealers.push(speechOff(entry.dealer));next.lines.push(...entry.lines);
+    // A slot the project adopted while the dealer was archived (transition.scene) gets its standard line back.
+    next.dealers.push(speechOff(entry.dealer));next.lines.push(...withDeferredSeedLines(entry.lines,dealerId,next.events));
     if(entry.dealerSets?.length)next.dealerSets=[...(next.dealerSets??[]),...entry.dealerSets];
     if(compositions.length)next.lanes=[...(next.lanes??[]),...compositions];
     if(entry.idlePolicy)next.dealerIdlePolicies=[...(next.dealerIdlePolicies??[]),{dealerId,policy:entry.idlePolicy}];

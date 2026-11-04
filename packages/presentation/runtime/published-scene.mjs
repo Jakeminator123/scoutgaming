@@ -1,5 +1,6 @@
 import {sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {drawDealerFrame,dealerFrameRect} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {sourceFitFrame} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 
 // One published, silent idle scene renderer for the lobby and game rooms.
 // Call close when replacing the scene to release media, GPU resources and listeners.
@@ -54,7 +55,9 @@ export function mountPublishedScene(stage, {dealer=null, background=null, table=
         if (renderer && actor && actorContext && scene) {
           const version = selected ? selected.el instanceof HTMLVideoElement ? `${selected.el.currentSrc}@${selected.el.currentTime}` : dealer.src : '';
           if (selected && actorVersion !== version) {
-            if (selected.profile?.framing) drawDealerFrame(actorContext,selected.el,actor.width,actor.height,selected.profile.framing);
+            // A saved klippassning follows the frame on screen, as in the game; without one the clip is drawn as is.
+            const fit = selected.profile?.sourceFit ?? null;
+            if (selected.profile?.framing) drawDealerFrame(actorContext,selected.el,actor.width,actor.height,selected.profile.framing,false,fit,fit&&selected.el instanceof HTMLVideoElement?sourceFitFrame(fit,selected.el.currentTime):0);
             else contain(actorContext,selected,actor.width,actor.height);
             actor.src = version;
             actorVersion = version;

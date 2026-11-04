@@ -19,6 +19,8 @@ import {recordedSpeechProjection} from '../runtime/recorded-speech-selection.mjs
 import {revalidatePrivateMedia} from '../../studio-registry/server/private-media-revalidation.mjs';
 import {currentPresentationMaterials,readCurrentPresentationMaterials} from './current-presentation-materials.mjs';
 import {retainAvailableLaneMaterials} from '../contracts/material-availability.mjs';
+import {sceneTransitionReferences} from '../runtime/scene-transitions.mjs';
+import {sourceFitFitsTiming} from '../contracts/dealer-source-fit.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -38,12 +40,21 @@ function validateContext(value) {
 function idlePath(context) {
   return `${prefix}${context.operatorSlug}/${context.roomId}/${context.packageRevision}/${context.dealerId}`;
 }
+// A klippassning measured on another frame grid than the clip's frozen timing is stale: the player gets the
+// clip without it (drawn in its own frame) rather than a wrong hold or cut. Admin shows the warning.
+export function usableSourceFit(record) {
+  const fit = record.classification?.sourceFit;
+  if (!fit) return null;
+  const timing = record.mediaTiming?.video;
+  return timing && !sourceFitFitsTiming(fit, timing) ? null : fit;
+}
 function publicIdle(record, context) {
   if (!record) return null;
+  const sourceFit = usableSourceFit(record);
   return { id: record.id, sha256: record.sha256, fileName: record.classification.label,
     src: idlePath(context), ...(record.classification.compositing ? { compositing: structuredClone(record.classification.compositing) } : {}),
     ...(record.classification.framing ? {framing:structuredClone(record.classification.framing)} : {}),
-    ...(record.classification.sourceFit ? {sourceFit:structuredClone(record.classification.sourceFit)} : {}),
+    ...(sourceFit ? {sourceFit:structuredClone(sourceFit)} : {}),
     ...(record.classification.silentGesture === true ? {silentGesture:true} : {}),
     ...recordedSpeechProjection(record) };
 }
@@ -142,7 +153,10 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
       ...(resolved.schemaVersion === 3 ? {idlePolicy:resolved.idlePolicy,inventory:{families:structuredClone(resolved.idleInventory.families),videos:resolved.records.map(row => {
         const idle = resolved.idleInventory.videos.find(video => video.id === row.id);
         return {...publicVideo(resolved,row.id),available:true,...(idle ? {familyId:idle.familyId,role:idle.role,dealer:resolved.dealer.id} : {})};
-      })}} : {}) };
+      })},
+      // Dealer kommer in / går ut (v46): the frozen slot standards per direction, by id and hash, or null.
+      // The clips themselves are listed in inventory like every other dealer record.
+      sceneTransitions:sceneTransitionReferences(resolved.project,resolved.inventory,resolved.dealer.id)} : {}) };
   }
   function publicVideo(resolved, mediaId) {
     const record = resolved.records.find(row => row.id === mediaId && row.classification.dealerId === resolved.context.dealerId);

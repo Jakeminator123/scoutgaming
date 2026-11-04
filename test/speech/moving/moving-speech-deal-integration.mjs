@@ -12,7 +12,7 @@ import {createMovingSpeechSourceSet} from '../../../services/game/moving-speech-
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {validateMovingSpeechStream} from '../../../packages/presentation/runtime/moving-speech-player.mjs';
 
-const {WebSocket}=createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
+const {WebSocket}=createRequire(new URL('../../../services/game/package.json',import.meta.url))('ws');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const h='a'.repeat(64),sessionId='1'.repeat(32),restId='11111111-1111-4111-8111-111111111111';
 const origin='https://moving-deal.fixture.invalid';

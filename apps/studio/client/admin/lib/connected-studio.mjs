@@ -1,7 +1,8 @@
 import { videoFitsLine, validateVideoMetadata, kindForEvent, situationsForEvent, MAX_VIDEO_BYTES } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import { upsertMediaVariantPolicy, mediaVariantPolicy } from '../../../../../packages/presentation/runtime/media-family-policy.mjs';
 import { createRegisteredIdlePolicy } from '../../../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { validateProject, allowedPathDescriptors, MAX_ALTERNATIVES, addVariant } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { validateProject, allowedPathDescriptors, MAX_ALTERNATIVES, addVariant, catalogEvents, ensureSeedEvent } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { uploadNativeVideo } from '../../../lib/upload-native-video.mjs';
 import {rouletteClipSlots,rouletteClipMatches,rouletteConfiguredClipIds,bindRouletteClip} from './roulette/roulette-clip-map.mjs';
 import {mediaClassification} from '../../../lib/dealers/dealer-media-library.mjs';
@@ -16,7 +17,8 @@ export function clipSlots(project, inventory, dealerId, game='blackjack') {
   // Turn and settlement are conditions for idle behaviour, not media slots.
   const embedded=hasEmbeddedShoeTransitions(dealerId,{project});
   const hasSeparateShoe=hasSeparateShoeTransitions(inventory,dealerId)||project.lines.some(line=>line.dealerId===dealerId&&line.eventId==='transition.shoe'&&line.variants.some(row=>row.videoGenerationId));
-  return project.events.filter(event => !['turn','settle'].includes(event.sourceType)
+  // catalogEvents: the deferred Dealer kommer in / går ut slots show even before the project carries the event.
+  return catalogEvents(project).filter(event => !['turn','settle'].includes(event.sourceType)
     && !(embedded&&!hasSeparateShoe&&event.id==='transition.shoe')).flatMap(event => {
     const families = (inventory.families ?? []).filter(row => row.dealerId === dealerId && row.eventId === event.id);
     const situations = families.length ? families.map(row => row.situation) : situationsForEvent(event);
@@ -35,7 +37,7 @@ export function clipsForSlot(inventory, dealerId, slot) {
       : video.classification.situation === slot.situation));
 }
 function slotConditions(project, slot) {
-  const event = project.events.find(row => row.id === slot.eventId);
+  const event = catalogEvents(project).find(row => row.id === slot.eventId);
   if (!event || !situationsForEvent(event).includes(slot.situation)) return null;
   if (event.sourceType === 'deal' && /^box[0-6]$/.test(slot.situation)) {
     const box = Number(slot.situation.slice(3)), action = box <= 1 ? 'deal-left' : box >= 5 ? 'deal-right' : 'deal-centre';
@@ -149,7 +151,9 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     const alternativeId = next.lines.find(row => row.dealerId === dealerId && row.eventId === slot.eventId).variants.at(-1).id;
     return bindClip(next, inventory, dealerId, slot, videoId, { variantId: alternativeId });
   }
-  const draft = structuredClone(project);
+  // Binding the first Dealer kommer in / går ut clip adds the deferred slot (and its standard
+  // lines) to the draft; saving then needs the engine that reads it (v46).
+  const draft = isSceneTransitionEvent(slot.eventId) ? ensureSeedEvent(structuredClone(project), slot.eventId) : structuredClone(project);
   const line = draft.lines.find(row => row.dealerId === dealerId && row.eventId === slot.eventId);
   if (!line) throw Error('Den registrerade klipplinjen saknas.');
   if (slot.eventId === 'idle.ready') {
@@ -168,10 +172,11 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     const policy = mediaVariantPolicy(draft, slot.family, videoId);
     if (Object.hasOwn(policy, 'frequencyPercent')) throw Error('Denna kortplats använder frekvensstyrning. Ändra frekvensen i den befintliga klippeditorn.');
     draft.mediaPolicy = upsertMediaVariantPolicy(draft.mediaPolicy, slot.family.id, { ...policy, selection: { ...policy.selection, rules: true } });
-  } else if (slot.eventId === 'transition.shoe') {
+  } else if (slot.eventId === 'transition.shoe' || isSceneTransitionEvent(slot.eventId)) {
     // These are saved presentation choices, not published game events. Keep
     // each direction separate without inventing a server predicate or enabling
     // automatic playback. Existing exact alternatives retain their own rules.
+    // Dealer kommer in / går ut uses the same one-standard-per-direction shape.
     const id = slotVariantId(dealerId, slot);
     const explicit = variantId && variantId !== line.baselineVariantId && variantId !== id;
     if (explicit && variantId.startsWith(`${dealerId}.${slot.eventId}.slot.`)) throw Error('Den valda varianten tillhör ett annat exakt fack.');
@@ -185,7 +190,7 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     if (!variant) {
       if (line.variants.length >= MAX_ALTERNATIVES + 1) throw Error('Högst fyra alternativ per eventgrupp. Frigör en variant innan du kopplar ett nytt fack.');
       const baseline = line.variants.find(row => row.id === line.baselineVariantId);
-      variant = { id, label: slot.situation === 'to-shoe' ? 'Till skon' : 'Från skon', priority: 0,
+      variant = { id, label: SCENE_TRANSITION_CAPTIONS[slot.situation] ?? (slot.situation === 'to-shoe' ? 'Till skon' : 'Från skon'), priority: 0,
         triggerIds: [], assetId: baseline.assetId, videoGenerationId: null,
         selection: { rules: false, model: false, random: false } };
       line.variants.push(variant);
@@ -290,14 +295,16 @@ export function uploadMetadata(project, dealerId, slot, file, compositing) {
     const metadata=mediaClassification(project,{dealerId,slotId:slot.id,label:file.name.replace(/\.[^.]+$/,'').slice(0,120),contentType});
     return validateVideoMetadata({...metadata,compositing:image?{mode:'alpha'}:compositing},{forWrite:true});
   }
-  const event = project.events.find(row => row.id === slot.eventId);
+  const event = catalogEvents(project).find(row => row.id === slot.eventId);
   if (!event || !project.dealers.some(row => row.id === dealerId)) throw Error('Välj en registrerad dealer och kortplats.');
   if (!file || file.size < 16 || file.size > MAX_VIDEO_BYTES || !/\.(mp4|webm)$/i.test(file.name)) throw Error('Välj MP4 eller WebM, högst 128 MB.');
   if (event.sourceType === 'speak') throw Error('Talmedia kräver exakt text, ljud, video och separat acceptans. Använd den befintliga taleditorn.');
   return validateVideoMetadata({ label: file.name.replace(/\.[^.]+$/, '').slice(0, 120), dealerId,
     eventId: slot.eventId, kind: kindForEvent(event), role: slot.family ? 'alternative' : 'standard',
     situation: slot.family?.playbackType === 'idle-pool' ? '' : slot.situation, playback: 'once', notes: '',
-    ...(slot.family ? { familyId: slot.family.id } : {}), compositing,
+    ...(slot.family ? { familyId: slot.family.id } : {}),
+    // A whole-scene entry/exit clip is always baked: the dialog's key choice does not apply.
+    compositing: isSceneTransitionEvent(slot.eventId) ? { ...SCENE_TRANSITION_COMPOSITING } : compositing,
   }, { forWrite: true });
 }
 
