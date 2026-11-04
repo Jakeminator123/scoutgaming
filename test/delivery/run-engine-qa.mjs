@@ -48,6 +48,17 @@ test('a harness run counts only complete, unskipped TAP results', () => {
     assert.throws(() => assertCompleteRun(tapSummary(broken)), /engine_qa_incomplete/);
 });
 
+test('the J08 room-game-config runner leaves the Node major to CI and the engines pin', async () => {
+  const { runRoomGameConfigQa } = await import('../../tools/run-room-game-config-qa.mjs');
+  const original = Object.getOwnPropertyDescriptor(process.versions, 'node');
+  Object.defineProperty(process.versions, 'node', { ...original, value: '26.0.0' });
+  try {
+    // A newer Node reaches the shared harness, which still refuses before creating anything.
+    await assert.rejects(runRoomGameConfigQa({}), error => !/Node24/.test(error.message)
+      && /explicit_postgres_bin_required|shared_table_qa_requires_nonroot_linux/.test(error.message));
+  } finally { Object.defineProperty(process.versions, 'node', original); }
+});
+
 test('the harness refuses implicit binaries and mixed sources before creating anything', async () => {
   await assert.rejects(runEngineQa({}), /explicit_postgres_bin_required|engine_qa_requires_nonroot_linux_or_windows/);
   await assert.rejects(runEngineQa({ postgresBin: 'relative/bin' }), /explicit_postgres_bin_required|engine_qa_requires_nonroot_linux_or_windows/);

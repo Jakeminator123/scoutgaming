@@ -2,7 +2,7 @@
 #   docker build -f ops/cloud/Dockerfile.game .
 # Cloud starts only services/game/server.mjs; Admin and Studio run on Vercel.
 # Gateway, signed ingress, session checks, health and version stay on Render.
-FROM node:24-bookworm-slim
+FROM node:24.22.2-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -14,7 +14,7 @@ RUN npm --prefix services/astrid-gpu-worker/gateway ci --omit=dev --ignore-scrip
 # Only what the game server and the cloud launcher resolve. The static closure
 # is checked by ops/cloud/test/game-image.test.mjs against this COPY list.
 COPY packages/ packages/
-COPY tools/media-layout.mjs tools/runtime-media-catalog.mjs tools/media-blob-index-reader.mjs tools/
+COPY tools/media-layout.mjs tools/
 COPY ops/neon-game/ ops/neon-game/
 COPY ops/neon-studio/ ops/neon-studio/
 COPY ops/cloud/ ops/cloud/

@@ -10,24 +10,22 @@ export function validateMediaBlobIndex(data){
   }
   return index;
 }
-export function createMediaBlobIndex({repositoryRoot,getPrivateMedia,readLocalIndex,readMediaLayout}) {
+// The scoped runtime catalogue from Neon is the only Blob index; there is no local-file fallback.
+export function createMediaBlobIndex({repositoryRoot,getPrivateMedia,readMediaLayout}) {
   if(typeof getPrivateMedia!=='function')throw new TypeError('Explicit private media reader required.');
   const {resolvePublicMedia}=createMediaLayout({repositoryRoot,readMediaLayout});
   function readMediaBlobIndex(options={}) {
-    if(Object.hasOwn(options,'runtimeCatalog'))return validateMediaBlobIndex(options.runtimeCatalog?.blobIndex);
-    if(!isMediaBlobIndexConfigured(options))return null;
-    if(typeof readLocalIndex!=='function')throw new Error('Explicit local Blob index reader required.');
-    return readLocalIndex(options);
+    return isMediaBlobIndexConfigured(options)?validateMediaBlobIndex(options.runtimeCatalog?.blobIndex):null;
   }
 
   function mediaBlobStorage(logicalPath,options={}){return readMediaBlobIndex(options)?.get(logicalPath)?.storage??null;}
   function isMediaBlobIndexConfigured(options={}){
-    return Object.hasOwn(options,'runtimeCatalog') || Boolean(options.indexPath||(options.env??process.env).CROUPIER_MEDIA_BLOB_INDEX);
+    return Object.hasOwn(options,'runtimeCatalog');
   }
   /** Callers first resolve an authenticated ID or a public allowlist entry. */
   function verifiedMediaBlobStorage(logicalPath,expected,options={}){
     if(!isMediaBlobIndexConfigured(options))return null;
-    const layout=Object.hasOwn(options,'runtimeCatalog')?validateMediaLayout(options.runtimeCatalog?.layout):options.layout??readMediaLayout(options.repositoryRoot??repositoryRoot);
+    const layout=validateMediaLayout(options.runtimeCatalog?.layout);
     const entry=layout.files.find(row=>row.path===logicalPath),row=readMediaBlobIndex(options)?.get(logicalPath);
     if(!entry||!row||row.access!==entry.access||row.sha256!==entry.sha256||row.size!==entry.size
       ||row.access!==expected.access||expected.sha256!==undefined&&row.sha256!==expected.sha256

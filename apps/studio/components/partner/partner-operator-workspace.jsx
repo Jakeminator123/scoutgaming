@@ -1,21 +1,21 @@
 'use client';
 
 import React from 'react';
-import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';
 import { Toaster, toast } from 'sonner';
-import { ChartColumn, Check, LayoutDashboard, LifeBuoy, Plug, Search, Settings, Spade, Users, UsersRound } from 'lucide-react';
+import { ChartColumn, LayoutDashboard, LifeBuoy, Plug, Search, Spade, UserRound, Users, UsersRound } from 'lucide-react';
 import { studioHistory } from '../../lib/studio-history.mjs';
 import { availablePartnerRooms, initialPartnerRoomSelection, partnerRoomRequest, partnerRoomQuery } from '../../lib/rooms/partner-room-selection.mjs';
 import { PartnerOverview } from './views/overview.jsx';
 import { PartnerRoomWorkspace } from './views/rooms.jsx';
+import { PartnerDealers } from './views/dealers.jsx';
 import { PartnerPlayers } from './views/players.jsx';
 import { PartnerReports } from './views/reports.jsx';
 import { PartnerIntegration } from './views/integration.jsx';
-import { PartnerHelp } from './views/help.jsx';
+import { PARTNER_REQUEST_KINDS, PartnerHelp } from './views/help.jsx';
 import { TeamView } from './views/team.jsx';
-import { Btn, Card, Badge, PortalRoot, TechnicalDetails, count } from './views/ui.tsx';
+import { Btn, Card, Badge, PageEyebrow, PortalRoot, PreferencesMenu, TechnicalDetails, count } from './views/ui.tsx';
 import { createPartnerWorkspaceContext, operatorPackageRevision, validatePartnerSnapshot } from './partner-workspace-context.mjs';
 import { partnerView, resolveWorkspaceSurfacePath, workspaceSurfacePath } from '../../../../packages/navigation/workspace-surfaces.mjs';
 import { partnerTeamView } from './partner-team-loader.mjs';
@@ -26,7 +26,10 @@ import { createPartnerLeaveGuard } from './partner-navigation-guard.mjs';
 import './partner-portal.css';
 
 // Ikonnamnen står i packages/navigation/partner-navigation.mjs.
-const ICONS = { 'layout-dashboard': LayoutDashboard, spade: Spade, users: Users, 'chart-column': ChartColumn, 'users-round': UsersRound, plug: Plug, 'life-buoy': LifeBuoy };
+// Hjälp och kontakt can open with a request chosen: `?begar=<kind>` in the address (Begär annan dealer).
+const requestKindOf = params => { const kind = params.get('begar'); return PARTNER_REQUEST_KINDS.includes(kind) ? kind : null; };
+const withRequestKind = (path, kind) => kind ? path + (path.includes('?') ? '&' : '?') + 'begar=' + encodeURIComponent(kind) : path;
+const ICONS = { 'layout-dashboard': LayoutDashboard, spade: Spade, 'user-round': UserRound, users: Users, 'chart-column': ChartColumn, 'users-round': UsersRound, plug: Plug, 'life-buoy': LifeBuoy };
 
 class ViewBoundary extends React.Component {
   state = { failed:false };
@@ -52,6 +55,8 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
   const [roomRequest,setRoomRequest]=React.useState(()=>({roomId:initialRoomId,scope:initialRoomScope}));
   const [portalRoot,setPortalRoot]=React.useState(null);
   const [finding,setFinding]=React.useState(false);
+  // "Begär annan dealer" and "Begär ett spelbord till" open Hjälp och kontakt with that request chosen (`?begar=`).
+  const [requestKind,setRequestKind]=React.useState(null);
   const roomSelection=initialPartnerRoomSelection(snapshot,roomRequest.roomId,roomRequest.scope);
   // Kvitton och korta besked visas som toasts (sonner); vyerna anropar notify.
   const notify=React.useCallback(value=>{if(value)toast(value);},[]);
@@ -84,9 +89,9 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
       if(!candidate){if(raw)toast(copy.notConnected);return;}
       // A view the role may not open is the server's decision: let it render the 403 card.
       if(!allowed(candidate)){if(candidate!==served)window.location.reload();return;}
-      const request=partnerRoomRequest(new URLSearchParams(window.location.search));
-      setView(candidate);setRoomRequest(request);
-      const destination=workspaceSurfacePath('partner',candidate,snapshot.operator.slug)+partnerRoomQuery(request);
+      const params=new URLSearchParams(window.location.search),request=partnerRoomRequest(params),kind=candidate==='help'?requestKindOf(params):null;
+      setView(candidate);setRoomRequest(request);setRequestKind(kind);
+      const destination=withRequestKind(workspaceSurfacePath('partner',candidate,snapshot.operator.slug)+partnerRoomQuery(request),kind);
       if(window.location.pathname+window.location.search!==destination||raw)history.replaceContext(destination);
     };
     const unsubscribe=history.subscribe(navigate);navigate();
@@ -102,12 +107,13 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
     return()=>{window.removeEventListener('beforeunload',beforeUnload);window.removeEventListener('pageshow',reset);window.removeEventListener('keydown',find);};
   },[]);
 
-  const go=(id,request=roomRequest)=>{
+  const go=(id,request=roomRequest,kind=null)=>{
     const next=partnerView(id);if(!next)return;
-    const destination=viewPath(next,request);if(!destination)return;
+    const path=viewPath(next,request);if(!path)return;
+    const destination=withRequestKind(path,next==='help'?kind:null);
     if(!allowed(next)){if(leaveGuard.current.requestLeave())window.location.assign(destination);return;}
     if(initialPartnerRoomSelection(snapshot,request.roomId,request.scope).unavailable&&!leaveGuard.current.requestLeave())return;
-    setView(next);setRoomRequest(request);
+    setView(next);setRoomRequest(request);setRequestKind(next==='help'?kind:null);
     if(window.location.pathname+window.location.search!==destination||window.location.hash)studioHistory(window).push(destination);
   };
   const onRoomSelectionChange=selection=>go('rooms',selection.roomId===''?{scope:'company'}:selection.roomId===null?{}:{roomId:selection.roomId});
@@ -119,7 +125,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
     if(url.origin===window.location.origin&&route?.surface==='partner'&&route.operatorSlug===snapshot.operator.slug&&route.view){
       event.preventDefault();
       // Spelbord utan spelbordsval är listan; andra vyer behåller det valda spelbordet.
-      go(route.view,url.searchParams.has('room')||url.searchParams.has('scope')?partnerRoomRequest(url.searchParams):route.view==='rooms'?{}:roomRequest);
+      go(route.view,url.searchParams.has('room')||url.searchParams.has('scope')?partnerRoomRequest(url.searchParams):route.view==='rooms'?{}:roomRequest,requestKindOf(url.searchParams));
     }
   };
   const switchOperator=operatorId=>{
@@ -129,14 +135,14 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
   };
   const revision=operatorPackageRevision(snapshot),assignment=snapshot.assignment;
   const role=snapshot.role?.label??(admin?copy.admin:copy.member);
-  const summary=assignment?[[assignment.dealers.length,copy.dealer,copy.dealers],[assignment.backgrounds.length,copy.background,copy.backgrounds],[assignment.tables.length,copy.table,copy.tables]].map(([value,one,many])=>count(value,one,many)).join(' · '):null;
+  const summary=assignment?[[assignment.dealers.length,copy.countDealer,copy.countDealers],[assignment.backgrounds.length,copy.countBackground,copy.countBackgrounds],[assignment.tables.length,copy.countTable,copy.countTables]].map(([value,one,many])=>count(value,one,many)).join(' · '):null;
   const deniedHere=denied&&denied.view===view?denied:null;
   const rooms=availablePartnerRooms(snapshot);
-  const counts={overview:(snapshot.draft?1:0)+(snapshot.invitations>0?snapshot.invitations:0),rooms:(snapshot.tables??[]).length,team:snapshot.invitations>0?snapshot.invitations:0};
+  const counts={overview:(snapshot.draft?1:0)+(snapshot.invitations>0?snapshot.invitations:0),rooms:(snapshot.tables??[]).length,dealers:assignment?.dealers.length??0,team:snapshot.invitations>0?snapshot.invitations:0};
   const roomRequested=roomRequest.roomId!==undefined||roomRequest.scope!==undefined;
   const pick=(id,request)=>{setFinding(false);go(id,request);};
   return <div className="partner-portal" onClick={navigateLink} data-surface="partner" data-theme={theme} lang={language} ref={setPortalRoot}>
-    <PortalRoot.Provider value={portalRoot}>
+    <PortalRoot.Provider value={portalRoot}><PageEyebrow.Provider value={snapshot.operator.name}>
     <div className="shell">
       <aside className="side">
         <div className="brand"><span className="mark" aria-hidden="true">{snapshot.operator.name.slice(0,1).toUpperCase()}</span><div><div className="name">{snapshot.operator.name}</div><div className="sub">{copy.portal}</div></div></div>
@@ -151,16 +157,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
           {Icon?<Icon size={16} aria-hidden="true" className="nav-icon"/>:null}<span className="label">{item.label}</span>{counts[item.id]?<span className="count">{counts[item.id]}</span>:null}</a>;})}</nav>
         <div className="foot">
           <div className="who"><span className="avatar" aria-hidden="true">{user.slice(0,2).toUpperCase()}</span><div><div><b>{user}</b></div><div className="small">{role}</div></div>
-            <Dropdown.Root modal={false}>
-              <Dropdown.Trigger asChild><button type="button" className="icon-button" aria-label={copy.settings}><Settings size={16} aria-hidden="true"/></button></Dropdown.Trigger>
-              <Dropdown.Portal container={portalRoot??undefined}><Dropdown.Content className="menu-content" side="top" align="end" sideOffset={6}>
-                <Dropdown.Label className="menu-label">{copy.language}</Dropdown.Label>
-                <Dropdown.RadioGroup value={language} onValueChange={preferences.setLanguage}>{[['sv','Svenska'],['en','English']].map(([value,label])=><Dropdown.RadioItem key={value} value={value} className="menu-item"><Dropdown.ItemIndicator className="menu-check"><Check size={14}/></Dropdown.ItemIndicator>{label}</Dropdown.RadioItem>)}</Dropdown.RadioGroup>
-                <Dropdown.Separator className="menu-separator"/>
-                <Dropdown.Label className="menu-label">{copy.theme}</Dropdown.Label>
-                <Dropdown.RadioGroup value={theme} onValueChange={preferences.setTheme}>{[['light',copy.light],['dark',copy.dark]].map(([value,label])=><Dropdown.RadioItem key={value} value={value} className="menu-item"><Dropdown.ItemIndicator className="menu-check"><Check size={14}/></Dropdown.ItemIndicator>{label}</Dropdown.RadioItem>)}</Dropdown.RadioGroup>
-              </Dropdown.Content></Dropdown.Portal>
-            </Dropdown.Root>
+            <PreferencesMenu copy={copy} preferences={preferences}/>
           </div>
           <PartnerSessionActions apiBase={apiBase} accessClass={snapshot.accessClass} language={language} returnTo={viewPath(view)} beforeNavigate={()=>leaveGuard.current.requestLeave()} onNavigationCancelled={()=>leaveGuard.current.reset()}/>
           {admin&&<div className="prefs"><a href="/admin">{copy.control} ↗</a>{lobbyHref?<a href={lobbyHref} onClick={leaveWorkspace}>{copy.player} ↗</a>:<span aria-disabled="true">{copy.player} ↗</span>}</div>}
@@ -169,7 +166,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
       <main className="main">
         {appearanceDirty&&view!=='rooms'&&<div className="page" style={{marginBottom:16}}><div className="note warn" role="status"><a href={viewPath('rooms')} style={{textDecoration:'underline'}}>{copy.draftKept} →</a></div></div>}
         {deniedHere?<DeniedView denied={deniedHere} copy={copy} language={language} href={viewPath('overview')}/>
-          :<ViewBoundary key={`workspace:${snapshot.operator.id}:${snapshot.generatedAt}`}><PartnerOperatorView roomSelection={roomSelection} roomRequested={roomRequested} onRoomSelectionChange={onRoomSelectionChange} runtime={runtime} view={view} copy={copy} language={language} notify={notify} apiBase={apiBase} user={user} onAppearanceDirty={onAppearanceDirty} onAppearanceSaved={saved=>setSnapshot(current=>{
+          :<ViewBoundary key={`workspace:${snapshot.operator.id}:${snapshot.generatedAt}`}><PartnerOperatorView roomSelection={roomSelection} roomRequested={roomRequested} onRoomSelectionChange={onRoomSelectionChange} runtime={runtime} view={view} requestKind={requestKind} copy={copy} language={language} notify={notify} apiBase={apiBase} user={user} onAppearanceDirty={onAppearanceDirty} onAppearanceSaved={saved=>setSnapshot(current=>{
             if(current?.preview!==false||current.operator.id!==saved.operatorId||!saved.presentation)return current;
             const previous=Number(current.packageRevision??current.operator.packageRevision);
             const previousDraft=Math.max(current.draft?.revision??0,current.draftRevision??0);
@@ -192,7 +189,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
       </Command.List>
     </Command.Dialog>
     <Toaster theme={theme} position="bottom-right" closeButton toastOptions={{className:'toast'}}/>
-    </PortalRoot.Provider>
+    </PageEyebrow.Provider></PortalRoot.Provider>
   </div>;
 }
 
@@ -209,18 +206,19 @@ function DeniedView({denied,copy,language,href}) {
   </Card></div>;
 }
 
-export function PartnerOperatorView({runtime,view,copy,language,notify,apiBase,user,initialRoomId,roomSelection,roomRequested=true,onRoomSelectionChange,onAppearanceSaved,onAppearanceDirty}) {
+export function PartnerOperatorView({runtime,view,requestKind=null,copy,language,notify,apiBase,user,initialRoomId,roomSelection,roomRequested=true,onRoomSelectionChange,onAppearanceSaved,onAppearanceDirty}) {
   const [roomsVisited,setRoomsVisited]=React.useState(view==='rooms');
   React.useEffect(()=>{if(view==='rooms')setRoomsVisited(true);},[view]);
   const Team=runtime.teamView,snapshot=runtime.snapshot;
   return <>
     {(roomsVisited||view==='rooms')&&<div hidden={view!=='rooms'}><PartnerRoomWorkspace initialRoomId={initialRoomId} selection={roomSelection} list={!roomRequested} onSelectionChange={onRoomSelectionChange} active={view==='rooms'} snapshot={snapshot} copy={copy} language={language} apiBase={apiBase} onSaved={onAppearanceSaved} onDirtyChange={onAppearanceDirty} notify={notify}/></div>}
     {view==='overview'?<PartnerOverview snapshot={snapshot} copy={copy} language={language}/>
+      :view==='dealers'?<PartnerDealers snapshot={snapshot} copy={copy} language={language}/>
       :view==='team'&&typeof Team==='function'?<Team snapshot={snapshot} runtime={runtime} surface={runtime.surface} toast={notify} language={language} copy={copy}/>
       :view==='players'?<PartnerPlayers snapshot={snapshot} copy={copy} language={language}/>
       :view==='reports'?<PartnerReports snapshot={snapshot} copy={copy} language={language}/>
       :view==='integration'?<PartnerIntegration snapshot={snapshot} copy={copy} language={language}/>
-      :view==='help'?<PartnerHelp snapshot={snapshot} copy={copy} language={language} user={user}/>:null}
+      :view==='help'?<PartnerHelp initialKind={requestKind} snapshot={snapshot} copy={copy} language={language} user={user}/>:null}
   </>;
 }
 

@@ -73,7 +73,7 @@
     if(value.access!=='n1'){
       lock();
       if(!publicChat){
-        const {installPublicAssistant}=await import(new URL('public-assistant.js',source).href);
+        const {installPublicAssistant}=await import(new URL('assistant/public-assistant.js',source).href);
         if(check!==accessCheck)return false;
         publicChat=installPublicAssistant({source:source.href,authorize:async()=>{await refresh();return Boolean(publicChat)&&access!=='n1';}});
       }

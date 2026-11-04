@@ -5,8 +5,8 @@ import { applyThemeMode, defaultThemeMode, readThemeMode, themeModes } from '../
 // Rollens ord bor i en ren modul (ingen React) så att servern kan läsa dem.
 export { PARTNER_ROLE_WORDS, partnerRoleWord } from '../../lib/partner-words.mjs';
 
-// Orden följer apps/studio/docs/TERMINOLOGI.md: Partnerportalen, bolag, spelbord,
-// bordsgrafik, miljö, tilldelning, version, utkast/publicerad,
+// Orden följer docs/TERMINOLOGI.md: Partnerportalen, bolag, spelbord,
+// bordsgrafik, materialval, miljö, tilldelning, version, utkast/publicerad,
 // administratör/redaktör/läsare. Menyvalens namn kommer ur packages/navigation/partner-navigation.mjs.
 const viewLabels = language => Object.fromEntries(partnerNavigationItems.map(item => [item.id, item.label[language]]));
 const COPY = Object.freeze({
@@ -25,13 +25,14 @@ const COPY = Object.freeze({
     theme: 'Tema', light: 'Ljust', dark: 'Mörkt', language: 'Språk', menu: 'Meny',
     ...viewLabels('sv'),
     assignmentFrom: 'Tilldelning från Scoutgaming', revision: 'Version', packageMissing: 'Ingen publicerad tilldelning',
-    dealer: 'dealer', dealers: 'dealers', table: 'bordsgrafik', tables: 'bordsgrafik', background: 'bakgrund', backgrounds: 'bakgrunder', switchCompany: 'Byt bolag',
+    // Räkneorden i sidomenyns sammanfattning; menyvalens namn (t.ex. dealers) kommer ur viewLabels.
+    countDealer: 'dealer', countDealers: 'dealers', countBackground: 'bakgrund', countBackgrounds: 'bakgrunder', countTable: 'bordsgrafik', countTables: 'bordsgrafik', switchCompany: 'Byt bolag',
     find: 'Sök', findHint: 'Sök sidor och spelbord', findEmpty: 'Inget matchar.', pages: 'Sidor', settings: 'Inställningar', companyDefault: 'Bolagets standard',
     notConnected: 'Inte anslutet',
     deniedTitle: 'Den här sidan kräver en behörighet som rollen saknar',
     deniedBody: 'Rollen {role} får inte {permission}. Be bolagets administratör eller Scoutgaming om åtkomst.',
     toOverview: 'Till översikten',
-    unsavedLeave: 'Du har osparade ändringar i spelbordets utseende. Lämna sidan och kasta dessa ändringar?',
+    unsavedLeave: 'Du har osparade ändringar i spelbordets materialval. Lämna sidan och kasta dessa ändringar?',
     draftKept: 'Osparade ändringar finns kvar under Spelbord.',
   },
   en: {
@@ -49,13 +50,13 @@ const COPY = Object.freeze({
     theme: 'Theme', light: 'Light', dark: 'Dark', language: 'Language', menu: 'Menu',
     ...viewLabels('en'),
     assignmentFrom: 'Assignment from Scoutgaming', revision: 'Version', packageMissing: 'No published assignment',
-    dealer: 'dealer', dealers: 'dealers', table: 'table graphic', tables: 'table graphics', background: 'background', backgrounds: 'backgrounds', switchCompany: 'Switch company',
+    countDealer: 'dealer', countDealers: 'dealers', countBackground: 'background', countBackgrounds: 'backgrounds', countTable: 'table graphic', countTables: 'table graphics', switchCompany: 'Switch company',
     find: 'Search', findHint: 'Search pages and tables', findEmpty: 'Nothing matches.', pages: 'Pages', settings: 'Settings', companyDefault: 'Company default',
     notConnected: 'Not connected',
     deniedTitle: 'This page needs a permission your role does not have',
     deniedBody: 'The role {role} may not {permission}. Ask the company administrator or Scoutgaming for access.',
     toOverview: 'To the overview',
-    unsavedLeave: 'You have unsaved changes to the table appearance. Leave this page and discard those changes?',
+    unsavedLeave: 'You have unsaved changes to the table material choices. Leave this page and discard those changes?',
     draftKept: 'Unsaved changes are kept under Tables.',
   },
 });

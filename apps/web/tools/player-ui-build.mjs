@@ -55,7 +55,7 @@ async function writePreview(output) {
   await rm(new URL('speech-media.json', output), {force:true});
   const queue = [join(publicRoot, 'app.mjs'), join(publicRoot, 'shared-room-app.mjs'), join(publicRoot, 'blackjack-entry.mjs'),
     join(publicRoot, 'astrid-camera-audio-worklet.mjs'),
-    // Middleware serves every exact public registry URL, including modules not
+    // The proxy serves every exact public registry URL, including modules not
     // currently imported by the player entry. Reuse the same alias/import walk.
     ...presentationPublicModules.map(({source}) => join(repo, source))];
   const seen = new Set();
