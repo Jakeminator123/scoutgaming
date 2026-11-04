@@ -15,7 +15,8 @@
 // branch, head, vercel, render: [...], neon, blob, findings: [{ check, status, detail }] }], branches:
 // [{ name, environment }] }, each environment carrying its manifest identity plus what the check read.
 // tools/check-all.mjs reads warnings as findings and the rest as data for Atlas.
-// Every deviation is a warning (exit 0); exit 2 only for an unusable manifest or arguments. Nothing
+// Every deviation is a warning (exit 0); exit 2 only for unusable arguments or repository input (the
+// manifest, the registry, media/blob-index.json or a Dockerfile the manifest names). Nothing
 // is written anywhere. Credentials are read from the environment (VERCEL_TOKEN, RENDER_API_KEY and
 // the database URL and Blob token named per environment in the manifest), optionally from a private env file, and
 // are used only for the request; names are reported, values never. A missing credential skips its
@@ -139,21 +140,44 @@ export function requiredNames(registry, services) {
   return names;
 }
 
-// Names a Dockerfile sets with ENV (both `ENV A=1 B=2` and the legacy `ENV A 1`, continuation lines
-// joined). The image provides them, so a service built from it has them without a panel entry.
+// Words of an instruction, split on whitespace outside quotes ("a b" and 'a b' stay one word).
+function instructionWords(text) {
+  const words = [];
+  let word = '', quote = null, started = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quote) { if (char === quote) quote = null; else if (char === '\\' && quote === '"' && index + 1 < text.length) word += text[++index]; else word += char; continue; }
+    if (char === '"' || char === "'") { quote = char; started = true; continue; }
+    if (char === '\\' && index + 1 < text.length) { word += text[++index]; started = true; continue; }
+    if (/\s/.test(char)) { if (started) words.push(word); word = ''; started = false; continue; }
+    word += char; started = true;
+  }
+  if (started) words.push(word);
+  return words;
+}
+
+// Names the final image of a Dockerfile sets with ENV (`ENV A=1 B=2` and the legacy `ENV A 1`). As
+// Docker does, comment lines inside a continuation are dropped before the lines are joined, quoted
+// values stay one word, and each FROM starts a stage that inherits only from a stage it names. The
+// image provides these names, so a service built from it has them without a panel entry.
 export function dockerfileEnvNames(text) {
-  const names = new Set();
-  const lines = String(text ?? '').replace(/\\\r?\n/g, ' ').split(/\r?\n/);
+  const stages = new Map();
+  let names = new Set();
+  const lines = String(text ?? '').split(/\r?\n/).filter(line => !/^\s*#/.test(line)).join('\n').replace(/\\[ \t]*\n/g, ' ').split('\n');
   for (const line of lines) {
+    const from = /^\s*FROM\s+(.+)$/i.exec(line);
+    if (from) {
+      const words = instructionWords(from[1]).filter(word => !word.startsWith('--'));
+      names = new Set(stages.get(String(words[0] ?? '').toLowerCase()) ?? []);
+      if (words.length >= 3 && words[1].toLowerCase() === 'as') stages.set(words[2].toLowerCase(), names);
+      continue;
+    }
     const match = /^\s*ENV\s+(.+)$/i.exec(line);
     if (!match) continue;
-    const rest = match[1].trim();
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest)) {
-      for (const token of rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/g)) names.add(token[1]);
-    } else {
-      const name = /^([A-Za-z_][A-Za-z0-9_]*)\s/.exec(rest)?.[1];
-      if (name) names.add(name);
-    }
+    const words = instructionWords(match[1]);
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? '')) {
+      for (const word of words) { const name = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word)?.[1]; if (name) names.add(name); }
+    } else if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(words[0] ?? '') && words.length > 1) names.add(words[0]);
   }
   return names;
 }
@@ -258,6 +282,11 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
     if (body.suspended && body.suspended !== 'not_suspended') problems.push(`tjänsten är ${body.suspended}`);
     const url = body.serviceDetails?.url;
     if (service.url && url && url !== service.url) problems.push(`adress ${url} ≠ ${service.url}`);
+    // The image's ENV names count only when Render builds from the Dockerfile the manifest names.
+    const builtFrom = body.serviceDetails?.envSpecificDetails?.dockerfilePath;
+    const dockerfile = typeof builtFrom === 'string' ? builtFrom.replace(/^\.\//, '') : null;
+    if (service.dockerfile && dockerfile && dockerfile !== service.dockerfile) problems.push(`byggs från ${dockerfile}, manifestet anger ${service.dockerfile}`);
+    const imageConfirmed = Boolean(service.dockerfile && dockerfile === service.dockerfile);
     if (problems.length) warn(`${check}-service`, `${service.name}: ${problems.join('; ')}`);
     else ok(`${check}-service`, `${service.name}: branch ${environment.branch}, autoDeploy ${body.autoDeploy ?? 'okänd'}, ${body.suspended ?? 'status okänd'}`);
     const deploys = await render(`/services/${service.id}/deploys?limit=1`);
@@ -273,10 +302,11 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
     const known = registryNames(registry, [service.registryService]);
     if (known.missing.length) { warn(`${check}-env`, `registret saknar posten ${known.missing.join(', ')}`); continue; }
     const unlisted = [...present].filter(name => !known.names.has(name)).sort();
-    // A name the image sets with ENV (NODE_ENV=production in Dockerfile.game) is present without a panel entry.
-    const image = service.dockerfile ? imageNames.get(service.dockerfile) ?? new Set() : new Set();
-    const fromImage = [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name) && image.has(name)).sort();
-    const missing = [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name) && !image.has(name)).sort();
+    // A name the image sets with ENV (NODE_ENV=production in Dockerfile.game) is present without a panel
+    // entry, provided Render builds from that Dockerfile.
+    const image = imageConfirmed ? imageNames.get(service.dockerfile) ?? new Set() : new Set();
+    const fromImage = [], missing = [];
+    for (const name of [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name)).sort()) (image.has(name) ? fromImage : missing).push(name);
     if (!unlisted.length && !missing.length) ok(`${check}-env`, `${present.size} namn, alla i registret ${service.registryService}${fromImage.length ? `; ${fromImage.join(', ')} sätts i ${service.dockerfile}` : ''}`);
     else warn(`${check}-env`, `${service.name}: ${missing.length ? `saknar ${missing.join(', ')}` : ''}${missing.length && unlisted.length ? '; ' : ''}${unlisted.length ? `utanför registret: ${unlisted.join(', ')}` : ''}`);
   }
@@ -379,11 +409,14 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
       const response = await fetchJson(`${BLOB_API}?url=${encodeURIComponent(file.pathname)}`, headers);
       if (response.status === 404) absentPaths.push(file.logicalPath);
       else if (response.status !== 200) unread.push(`${file.logicalPath} (${answered(response)})`);
-      else if (file.size !== null && response.body?.size !== file.size) { found++; wrongSize.push(`${file.logicalPath} (${Number.isInteger(response.body?.size) ? response.body.size : 'okänd'} byte, registret ${file.size})`); }
+      else if (file.size !== null && response.body?.size !== file.size) wrongSize.push(`${file.logicalPath} (${Number.isInteger(response.body?.size) ? response.body.size : 'okänd'} byte, registret ${file.size})`);
       else found++;
     }
+    // registryFound counts the paths that are present with the register's size.
     observed.blob = { registryPaths: blobPaths.length, registryFound: found };
     const problems = [absentPaths.length && `saknas: ${absentPaths.join(', ')}`, wrongSize.length && `annan storlek: ${wrongSize.join(', ')}`, unread.length && `kunde inte läsas: ${unread.join(', ')}`].filter(Boolean);
+    // Every lookup refused points at the token or the request, not at the store's content.
+    if (unread.length === blobPaths.length) problems.unshift(`inget uppslag lyckades; kontrollera ${tokenName} och Blob-API:ts version (${BLOB_API_VERSION})`);
     if (problems.length) warn('blob-paths', `${environment.blob.store}: ${problems.join('; ')}`);
     else ok('blob-paths', `${blobPaths.length} av ${blobPaths.length} sökvägar ur ${BLOB_INDEX} finns i ${environment.blob.store} med registrets storlek`);
   }
@@ -508,13 +541,14 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
     file = options.envFile && !options.keyless ? parseEnvFile(read(resolve(cwd, options.envFile))) : new Map();
   } catch (error) { log(redactSecrets(error.message)); return 2; }
   // --keyless reads no credential at all, whatever the shell or env file holds. Under GitHub Actions
-  // this tool never uses the Render key either. That only keeps the tool's own requests local; the
-  // boundary is that the secret does not exist in GitHub (docs/plans/MILJOER.md#nycklar-i-ci).
-  const localOnly = name => name === RENDER_KEY && env.GITHUB_ACTIONS === 'true';
+  // this tool never uses the Render key or a Blob token either. That only keeps the tool's own requests
+  // local; the boundary is that the secrets do not exist in GitHub (docs/plans/MILJOER.md#nycklar-i-ci).
+  const localNames = new Set([RENDER_KEY, ...manifest.environments.map(environment => environment.blob.tokenVariable)]);
+  const localOnly = name => localNames.has(name) && env.GITHUB_ACTIONS === 'true';
   const secret = name => options.keyless || localOnly(name) ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
   const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name), blobToken: name => secret(name),
     missing: name => {
-      const note = name === RENDER_KEY ? RENDER_NOTE : KEYLESS_NOTE;
+      const note = localNames.has(name) ? RENDER_NOTE : KEYLESS_NOTE;
       if (options.keyless) return `${name} används inte (--keyless); ${note}`;
       if (localOnly(name)) return `${name} används inte i CI; ${note}`;
       return `${name} saknas`;

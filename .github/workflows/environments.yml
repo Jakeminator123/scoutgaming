@@ -3,8 +3,9 @@ name: Environment check
 # Read-only comparison of every environment in tools/environments.json with GitHub, Vercel, Render
 # and the migration ledger (tools/check-environments.mjs): branch head against what the Vercel domain
 # serves and the commit Render runs, variable names against docs/environment-variables.json, Blob
-# store against its project, domain → project → branch. Deviations are warnings in the log and in the uploaded JSON; a job
-# fails only for an unusable manifest. Nothing is written to any platform and no secret value is
+# store against its project, domain → project → branch. Deviations are warnings in the log and in the
+# uploaded JSON; a job fails only for unusable repository input (the manifest, the variable registry,
+# media/blob-index.json or a Dockerfile the manifest names). Nothing is written to any platform and no secret value is
 # printed.
 #
 # The repository is public and has collaborators with write access, who can run any workflow on
@@ -23,6 +24,8 @@ name: Environment check
 #   gives full account access. The Render API checks therefore run only locally
 #   (`node tools/check-environments.mjs --env-file .env.local`); in CI they are reported as skipped
 #   with the note "körs lokalt", and the tool ignores RENDER_API_KEY under GitHub Actions.
+#   The Blob tokens (blob.tokenVariable in the manifest) are not put in GitHub either and are
+#   ignored under GitHub Actions, so the media register check runs only locally.
 #   No concurrency group: a run awaiting approval must not hold back or cancel a later one.
 on:
   schedule:
