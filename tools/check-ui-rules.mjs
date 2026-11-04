@@ -15,7 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 //
 // Register of the rules this check reads (docs/design/README.md#regler); R5-R10 and G2-G5, G7-G9
 // need rendering or judgement and are not read here. R7 (old words) belongs to
-// tools/check-terminology.mjs.
+// tools/check-terminology.mjs, which ships in PR #918 and applies after merge; until then R7 is
+// reviewed by hand against docs/TERMINOLOGI.md.
 export const UI_RULES = Object.freeze([
   { id: 'R1', rule: 'En primär lime-knapp per vy; dialoger och sidopaneler räknas som egna vyer.',
     reads: 'variant:\'primary\', variant="primary", "btn primary" och sg-btn-primary per vy: en komponent, dess tab===\'…\'-grenar och varje Dialog, Sheet, Drawer och <dialog> för sig; alternativ i samma villkor räknas en gång. Råa lime-klasser (bg-lime) och knappar utan variant läses inte.' },
@@ -77,6 +78,38 @@ export function stripComments(source, kind = 'js') {
 // brackets, ? and : inside them do not count.
 const maskStrings = text => text.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, match => match[0] + ' '.repeat(match.length - 2) + match.at(-1))
   .replace(/`(?:[^`\\]|\\.)*`/g, match => match.replace(/[^{}\n`]/g, ' '));
+
+// Blank JSX text (between > and <, outside {…}) so `<h2>Vill du spela?</h2>` or `<p>Obs: text</p>`
+// do not read as ternary separators. JSX comments {/* … */} are already blank after stripComments.
+// A < starts a tag only after an operator, a bracket or `return` (not after a name: useState<T>).
+// Each open element remembers the brace depth of its children; text counts only at that depth, so
+// `{busy ? <A>x</A> : null}` keeps its ? and :.
+const TAG_START = /[A-Za-z_$>]/;
+export function maskJsxText(masked) {
+  const out = masked.split('');
+  const stack = [];
+  let depth = 0;
+  const tagContext = i => {
+    let j = i - 1;
+    while (j >= 0 && /\s/.test(masked[j])) j--;
+    if (j < 0 || '(,=?:&|{}[>;!'.includes(masked[j])) return true;
+    return /\breturn$/.test(masked.slice(Math.max(0, j - 5), j + 1));
+  };
+  for (let i = 0; i < masked.length;) {
+    const c = masked[i], children = stack.length > 0 && stack.at(-1) === depth;
+    if (c === '<' && (masked[i + 1] === '/' ? children : TAG_START.test(masked[i + 1] ?? '') && (children || tagContext(i)))) {
+      const { end, selfClosing } = openingTagEnd(masked, i);
+      if (masked[i + 1] === '/') stack.pop();
+      else if (!selfClosing) stack.push(depth);
+      i = end; continue;
+    }
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (children && c !== '\n') out[i] = ' ';
+    i++;
+  }
+  return out.join('');
+}
 
 // Top-level ternary separators (? and :) of the block [start, end); ?. ?? and ?: are not ternaries.
 // A block without a top-level ? is an object or a call, and its colons are not alternatives.
@@ -244,7 +277,7 @@ const innermost = (regions, offset) => regions.filter(region => region.start <= 
 const contains = (outer, inner) => outer.start <= inner.start && inner.end <= outer.end;
 
 export function primaryButtonWarnings(file, source) {
-  const text = stripComments(source), masked = maskStrings(text);
+  const text = stripComments(source), masked = maskJsxText(maskStrings(text));
   const offsets = [...text.matchAll(PRIMARY)].map(match => match.index);
   if (offsets.length < 2) return [];
   const components = [...text.matchAll(COMPONENT)].map(match => ({ index: match.index, name: match[1] ?? match[2] }));

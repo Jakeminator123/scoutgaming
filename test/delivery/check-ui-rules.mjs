@@ -40,6 +40,14 @@ test('R1: two primaries that show together warn at the second; alternatives, dia
   assert.deepEqual(primaryButtonWarnings('g.tsx', 'export function Page(){\n  // <Button variant="primary">Gammal</Button>\n  return <Button variant="primary">Spara</Button>;\n}'), []);
 });
 
+test('R1: ? and : in JSX text are not ternaries; a real ternary in the same block still is', () => {
+  // A question heading before and a colon between two primaries: both show together.
+  assert.deepEqual(lines(primaryButtonWarnings('k.tsx', 'export function Page(){\n  return <div>\n    <h2>Vill du spela?</h2>\n    <Button variant="primary">Ja</Button>\n    <p>Obs: text</p>\n    <Button variant="primary">Starta</Button>\n  </div>;\n}')), [['R1', 6]]);
+  // One primary in each branch of a real ternary, beside the same JSX text, never shows together.
+  assert.deepEqual(primaryButtonWarnings('l.tsx', 'export function Page({busy}){\n  return <div>\n    <h2>Vill du spela?</h2>\n    {busy ? <Button variant="primary">Avbryt</Button> : <Button variant="primary">Starta</Button>}\n    <p>Obs: text</p>\n  </div>;\n}'), []);
+  assert.deepEqual(lines(primaryButtonWarnings('m.tsx', 'export function Page(){\n  return <div>\n    <Button variant="primary">Ja</Button>\n    <p>Klar att spela?</p>\n    <Button variant="primary">Starta</Button>\n  </div>;\n}')), [['R1', 5]]);
+});
+
 test('R1: a tab branch is a view, and a primary outside the branches counts in every tab', () => {
   const tabs = 'export function Hub({tab}){\n  return <>\n    {tab===\'a\'&&<Button variant="primary">A</Button>}\n    {tab===\'b\'&&<Button variant="primary">B</Button>}\n  </>;\n}';
   assert.deepEqual(primaryButtonWarnings('h.tsx', tabs), []);
