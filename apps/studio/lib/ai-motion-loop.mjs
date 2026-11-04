@@ -206,6 +206,19 @@ const projectAssets=project=>Array.isArray(project?.layerAssets)?project.layerAs
 const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,8)} · `;
 const registeredClip=(project,taskId)=>projectAssets(project).find(row=>row?.role==='background'&&row.contentType==='video/mp4'
   &&row.video?.hasAudio===false&&typeof row.label==='string'&&row.label.startsWith(taskMark(taskId)));
+// The layer contract's label: at most 80 UTF-16 code units, no control characters
+// or <>. Cut between whole graphemes, so an emoji or another surrogate pair at the
+// limit is never split into a lone surrogate.
+const LABEL_MAX=80;
+export function aiMotionLabel(taskId,backgroundLabel) {
+  const text=(taskMark(taskId)+String(backgroundLabel??'')).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').trim();
+  let label='';
+  for (const {segment} of new Intl.Segmenter('sv',{granularity:'grapheme'}).segment(text)) {
+    if (label.length+segment.length>LABEL_MAX) break;
+    label+=segment;
+  }
+  return label.trim();
+}
 // One collect per task at a time in this instance; a second one waits for the first.
 const inflight=new Map();
 
@@ -236,8 +249,10 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     try {
       const bytes=await readAsset(background,request);
       const [x,y,w,h]=zone.zoneRect,{width,height}=background;
-      // The zone of the exact background, in the model's ratio; EXIF is not carried over.
-      frame=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).extract({left:Math.round(x*width),top:Math.round(y*height),
+      // The zone of the exact background, in the model's ratio. The stored size and
+      // the zone are in display orientation (the inspection applies EXIF orientation),
+      // so the pixels are turned upright before the zone is cut; EXIF is not carried over.
+      frame=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).rotate().extract({left:Math.round(x*width),top:Math.round(y*height),
         width:Math.max(1,Math.min(width-Math.round(x*width),Math.round(w*width))),height:Math.max(1,Math.min(height-Math.round(y*height),Math.round(h*height)))})
         .resize(zone.size.width,zone.size.height,{fit:'fill'}).removeAlpha().jpeg({quality:90}).toBuffer();
     } catch (error) { if (error instanceof AiMotionError||error instanceof StudioStorageError) throw error; motionFail('ai_motion_unusable'); }
@@ -293,7 +308,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     if (!video||video.hasAudio!==false||![video.fps,video.frames,video.durationMs].every(Number.isFinite)) motionFail('ai_motion_unusable');
     const clip=aiMotionClip(background,{sha256,width:measured.width,height:measured.height,video},order.zoneRect);
     if (!clip) motionFail('ai_motion_unusable');
-    const label=(taskMark(order.taskId)+background.label).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').slice(0,80).trim();
+    const label=aiMotionLabel(order.taskId,background.label);
     const assetId=await register({bytes,sha256,label,width:measured.width,height:measured.height,
       video:{fps:video.fps,frames:video.frames,durationMs:video.durationMs,hasAudio:false},actor:principal.user,request,stillAuthorized:still});
     log({step:'registered',taskId:task.id,assetId,credits:task.credits,duplicate:false});

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {AI_MOTION_MODELS,AI_MOTION_PROMPT_MAX,aiMotionClip,aiMotionTaskBody,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionTicketKey,aiMotionZone,createAiMotionLoopApi,measureMotionClip,
-  signAiMotionTicket,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
+  aiMotionLabel,signAiMotionTicket,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
+import {validateLayerAsset} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {aiImageConfiguration,aiImageModels,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {createRunwayClient} from '../../lib/runway-client.mjs';
 import {normalizeBackgroundAnimationProfile,resolveBackgroundAnimationProfile,createBackgroundAnimationEffect} from '../../../../packages/presentation/contracts/background-animation-profile.mjs';
@@ -284,4 +285,95 @@ test('the clip is measured by the layer upload inspection worker from its own by
   assert.deepEqual(facts.video,{hasAudio:false,fps:2,frames:2,durationMs:1000});
   // That fixture is 4:3, so it is no motion-clip for a 16:9 zone.
   assert.equal(aiMotionClip({sha256:'a'.repeat(64),width:1920,height:1080},{sha256:sha(bytes),width:32,height:24,video:facts.video},[0,0,1,1]),null);
+});
+
+// A background stored with EXIF orientation: the library's size is the upright
+// size (the inspection applies the orientation), and so is every zone.
+const QUADRANTS={tl:[220,30,30],tr:[30,200,40],bl:[40,60,220],br:[240,240,240]};
+async function orientedBackground(orientation) {
+  const half=(colour)=>({create:{width:960,height:540,channels:3,background:{r:colour[0],g:colour[1],b:colour[2]}}});
+  const tile=async colour=>sharp(half(colour)).png().toBuffer();
+  const upright=await sharp({create:{width:1920,height:1080,channels:3,background:'#000'}}).composite([
+    {input:await tile(QUADRANTS.tl),left:0,top:0},{input:await tile(QUADRANTS.tr),left:960,top:0},
+    {input:await tile(QUADRANTS.bl),left:0,top:540},{input:await tile(QUADRANTS.br),left:960,top:540}]).png().toBuffer();
+  // Raw pixels turned so that the EXIF tag turns them back: 3 is 180°, 6 shows the raw image turned 90° clockwise.
+  const bytes=await sharp(upright).rotate({3:180,6:270}[orientation]).withMetadata({orientation}).jpeg({quality:95}).toBuffer();
+  const metadata=await sharp(bytes).metadata();
+  assert.equal(metadata.orientation,orientation);
+  const background={schemaVersion:1,id:BACKGROUND_ID,role:'background',label:'Snedställd',sha256:sha(bytes),size:bytes.length,contentType:'image/jpeg',
+    pathname:`croupier/media/backgrounds/${BACKGROUND_ID}/${sha(bytes)}.jpg`,width:1920,height:1080};
+  return {bytes,background};
+}
+const centre=async uri=>{
+  const {data,info}=await sharp(Buffer.from(uri.split(',')[1],'base64')).raw().toBuffer({resolveWithObject:true});
+  const at=((info.height>>1)*info.width+(info.width>>1))*info.channels;
+  return {size:[info.width,info.height],rgb:[data[at],data[at+1],data[at+2]]};
+};
+const near=(rgb,expected)=>rgb.every((value,index)=>Math.abs(value-expected[index])<=24);
+
+test('a background with EXIF orientation 3 or 6 sends its upright zone to Runway, never a turned frame or a 422',async()=>{
+  for (const orientation of [3,6]) {
+    const {bytes,background}=await orientedBackground(orientation);
+    for (const [zoneRect,quadrant] of [[[0,0,.5,.5],'tl'],[[.5,0,.5,.5],'tr'],[[0,.5,.5,.5],'bl'],[[.5,.5,.5,.5],'br'],[null,null]]) {
+      const calls=[],{handler}=await api({calls,project:{layerAssets:[background]},readAsset:async()=>bytes});
+      const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID,...(zoneRect?{zoneRect}:{})}));
+      assert.equal(response.status,200,`orientation ${orientation} ${quadrant}`);
+      const [{body:sent}]=calls,frame=await centre(sent.promptImage[0].uri);
+      assert.deepEqual(frame.size,[1280,720]);
+      if (quadrant) assert.ok(near(frame.rgb,QUADRANTS[quadrant]),`orientation ${orientation}: ${quadrant} gave ${frame.rgb}`);
+      else {
+        // The whole upright image: its top-left corner is the red quadrant.
+        const {data}=await sharp(Buffer.from(sent.promptImage[0].uri.split(',')[1],'base64')).raw().toBuffer({resolveWithObject:true});
+        assert.ok(near([data[3*(20*1280+20)],data[3*(20*1280+20)+1],data[3*(20*1280+20)+2]],QUADRANTS.tl),`orientation ${orientation} whole image`);
+      }
+    }
+  }
+});
+
+test('the label is cut between whole graphemes: an emoji at the 80-character limit is never split',async()=>{
+  const wellFormed=text=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
+  const prefix=aiMotionLabel('task_fixture_1','x').slice(0,-1);
+  assert.equal(prefix,'AI-loop taskfixt · ');
+  for (const filler of [79,80,81].map(at=>'a'.repeat(at-prefix.length))) {
+    for (const tail of ['😀😀','👨‍👩‍👧 slut','é'.normalize('NFD').repeat(5)]) {
+      const label=aiMotionLabel('task_fixture_1',filler+tail);
+      assert.ok(label.length<=80,label);assert.ok(wellFormed(label),JSON.stringify(label));
+      assert.ok(label.startsWith(prefix));
+      validateLayerAsset({schemaVersion:1,id:CLIP_ID,role:'background',label,sha256:'c'.repeat(64),size:100,contentType:'video/mp4',
+        pathname:`croupier/media/backgrounds/${CLIP_ID}/${'c'.repeat(64)}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}});
+    }
+  }
+  // Through collect: a background name ending in an emoji at the limit is registered, not refused.
+  const registered=[],fixture=await fixtureProject();
+  const named={...fixture.background,label:'a'.repeat(79-prefix.length)+'😀 lounge'};
+  const {handler}=await api({registered,answers:succeeded,project:{layerAssets:[named]}});
+  const response=await handler.handle(post(await collect()));
+  assert.equal(response.status,200);assert.equal(registered.length,1);
+  assert.ok(wellFormed(registered[0].label));assert.equal(registered[0].label,prefix+'a'.repeat(79-prefix.length));
+});
+
+test('no paid order is possible when the loop is off, without a model or over the cap; collect without a model only reads and downloads',async()=>{
+  const ordered=calls=>calls.filter(row=>row.href.endsWith('/v1/image_to_video')).length;
+  // Off: neither start nor collect reaches Runway.
+  const off=[],disabled=(await api({calls:off,settings:{...env,CROUPIER_AI_MOTION_ENABLED:'0'},answers:succeeded})).handler;
+  for (const body of [{action:'start',backgroundId:BACKGROUND_ID},await collect()]) assert.equal((await (await disabled.handle(post(body))).json()).code,'ai_motion_disabled');
+  assert.equal(off.length,0);
+  // No model or an invalid setting: start refuses before any call.
+  for (const settings of [{RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1'},{...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'},{...env,CROUPIER_AI_MOTION_MODEL:'kling2.5_turbo_pro'}]) {
+    const calls=[],{handler}=await api({calls,settings,answers:succeeded});
+    assert.equal((await (await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured',JSON.stringify(settings));
+    assert.equal(calls.length,0);
+    // collect of an earlier, paid order still works and never orders anything.
+    const registered=[],again=(await api({calls,settings,registered,answers:succeeded})).handler;
+    const collected=await (await again.handle(post(await collect()))).json();
+    assert.equal(collected.status,'registered',JSON.stringify(settings));assert.equal(registered.length,1);
+    assert.equal(ordered(calls),0);assert.deepEqual(calls.map(row=>row.init.method??'GET'),['GET','GET']);
+  }
+  // Over the cap: one order, then none.
+  const capped=[],limiter=createAiImageDailyLimit(),{handler}=await api({calls:capped,limiter,settings:{...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'1'}});
+  for (let attempt=0;attempt<3;attempt++) await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}));
+  assert.equal(ordered(capped),1);
+  const zero=[],none=(await api({calls:zero,settings:{...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'0'}})).handler;
+  assert.equal((await (await none.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_limit_reached');
+  assert.equal(ordered(zero),0);
 });

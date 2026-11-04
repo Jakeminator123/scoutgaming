@@ -25,6 +25,7 @@ export function aiMotionTaskBody(settings:AiMotionSettings,input:{uri:string;pro
 export function aiMotionZone(source:{width:number;height:number},ratios:readonly string[],zoneRect?:AiMotionZoneRect|null):{zoneRect:AiMotionZoneRect;ratio:string;size:{width:number;height:number}}|null;
 export const AI_MOTION_PROMPT_MAX: number;
 export function aiMotionPrompt(staff?:string|null):string;
+export function aiMotionLabel(taskId:string,backgroundLabel:string):string;
 export function aiMotionTicketKey(env?:Record<string,string|undefined>):Uint8Array|null;
 export function signAiMotionTicket(key:Uint8Array,data:{taskId:string;backgroundId:string;backgroundSha256:string;zoneRect:AiMotionZoneRect;model:string;actor:string;scope:unknown;expiresAt:number}):string;
 export function validateAiMotionRequest(body:unknown):AiMotionRequest;
