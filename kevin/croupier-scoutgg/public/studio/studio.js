@@ -2,7 +2,7 @@
 // their felt masks leave that shoe and the dealer himself out (croupier-dealer-dragge/studio_rooms_v2.py). Astrid too (Emil: her old
 // room had the shoe over "PAYS 3 TO 2" and her cut-out kept a patch of her own shoe): cut-astrid-v3 drops that patch,
 // felt-mask-astrid-v2 = the keyed dealers' v2 table minus her cut-out.
-const DEALERS={astrid:{name:'Astrid',cut:'assets/cut-astrid-v3.png',mask:'assets/felt-mask-astrid-v2.png',room:'-v2'},dragge:{name:'Dragan',cut:'assets/cut-dragge.png',mask:'assets/felt-mask-dragge-v2.png',room:'-v2'},paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'},adebayor:{name:'Adebayor',cut:'assets/cut-adebayor.png',mask:'assets/felt-mask-dragge-v2.png',room:'-v2'}};
+const DEALERS={astrid:{name:'Astrid',cut:'assets/cut-astrid-v3.png',mask:'assets/felt-mask-astrid-v2.png',room:'-v2'},dragge:{name:'Dragan',cut:'assets/cut-dragge.png',mask:'assets/felt-mask-dragge-v2.png',room:'-v2'},paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'}};
 // Kevin 28 Oct: a dealer that exists only on this machine (LOCAL_DEALERS, /local-dealers.js) shows in the picker here
 for(const d of globalThis.LOCAL_DEALERS??[])document.querySelector(`.dealer-opt[data-val="${d}"][data-local]`)?.removeAttribute('hidden');
 const ROOMS={darkhall:'Dark Hall',mahogany:'Mahogany Privé',golden:'Golden Salon',azure:'Azure Venue'};
@@ -58,7 +58,7 @@ const stage=$('#stage');if(screen==='ready')$('#readyHome').append(stage);else i
 // The languages each dealer has recorded. Any other language plays the English greeting, as the table does.
 // Emil 15 Oct: every dealer speaks Brazilian Portuguese too; Emil 19 Oct:
 // Dragan, Paow and Astrid 2.0 Korean as well.
-const VOICES={astrid:['en','es','fr','zh'],dragge:['sv','en','pt','ko'],paow:['sv','en','pt','ko'],astrid2:['en','pt','ko'],adebayor:['en','fr']};
+const VOICES={astrid:['en','es','fr','zh'],dragge:['sv','en','pt','ko'],paow:['sv','en','pt','ko'],astrid2:['en','pt','ko']};
 const voiceLang=(dealer,lang)=>(VOICES[dealer]??['en']).includes(lang)?lang:'en';
 function greetingClip(dealer,lang){lang=voiceLang(dealer,lang);
 if(dealer==='astrid')return lang==='en'?'/media/repliker/greeting_1.mp4':`/media/repliker-${lang}/greeting_1_${lang}.mp4`;
