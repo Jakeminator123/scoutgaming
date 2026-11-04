@@ -108,11 +108,25 @@ test('merged or closed work whose commits are not on GitHub is kept', () => {
 
 test('a branch without PR is removed only when gone from origin and merged into origin/main', () => {
   const gone = agent('gone', { pr: null, remote: false, merged: true });
+  const goneYoung = agent('gone-young', { pr: null, remote: false, merged: true, ageHours: 1 });
+  const fresh = agent('fresh', { pr: null, remote: false, merged: true, ageHours: 1 });
   const unmerged = agent('unmerged', { pr: null, remote: false, merged: false });
-  const fixture = world({ worktrees: [gone, unmerged] });
+  const fixture = world({ worktrees: [gone, goneYoung, fresh, unmerged],
+    branches: [{ name: goneYoung.branch, upstream: `origin/${goneYoung.branch}`, gone: true }] });
   fixture.run(['--apply', '--json']);
-  assert.deepEqual(removed(fixture), [resolve(gone.path)]);
+  assert.deepEqual(removed(fixture), [resolve(gone.path), resolve(goneYoung.path)]);
+  assert.equal(row(fixture, fresh.path).reason, 'ny branch utan PR, yngre än 6 timmar');
   assert.equal(row(fixture, unmerged.path).reason, 'branch utan PR och inte mergad');
+});
+
+test('commits pushed after a merged PR keep the worktree', () => {
+  const reused = agent('reused', { merged: false, pr: { state: 'MERGED', number: 910, head: sha('older') } });
+  const exact = agent('exact', { merged: false });
+  exact.pr = { state: 'MERGED', number: 911, head: exact.head };
+  const fixture = world({ worktrees: [reused, exact] });
+  fixture.run(['--apply', '--json']);
+  assert.equal(row(fixture, reused.path).reason, 'nya commits efter mergad PR #910');
+  assert.deepEqual(removed(fixture), [resolve(exact.path)]);
 });
 
 test('old detached review copies in temp are removed, young ones are kept', () => {
@@ -173,7 +187,7 @@ test('without --apply nothing is written: no fetch, removal, prune, unlink or br
 });
 
 test('external links are unlinked before removal, links inside the worktree are left to git', () => {
-  const done = agent('linked', { pr: { state: 'MERGED', number: 906 } });
+  const done = agent('linked', { merged: true, pr: { state: 'MERGED', number: 906 } });
   const fixture = world({ worktrees: [done], links: { [resolve(done.path)]: [
     { path: join(done.path, 'apps/studio/node_modules'), target: resolve('/repo/apps/studio/node_modules') },
     { path: join(done.path, 'packages/link'), target: join(done.path, 'packages/real') }] } });
@@ -183,7 +197,7 @@ test('external links are unlinked before removal, links inside the worktree are 
 });
 
 test('a locked folder prunes, reports the leftover and exits 1; --force is never used', () => {
-  const locked = agent('locked', { pr: { state: 'MERGED', number: 907 } });
+  const locked = agent('locked', { merged: true, pr: { state: 'MERGED', number: 907 } });
   const left = agent('left', { pr: { state: 'CLOSED', number: 908 } });
   const fixture = world({ worktrees: [locked, left], leftovers: [resolve(left.path)], handoffs: ['locked.json'],
     removeFails: { [resolve(locked.path)]: "error: failed to delete 'x': Permission denied" },
