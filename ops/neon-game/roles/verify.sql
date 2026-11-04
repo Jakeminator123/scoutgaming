@@ -12,7 +12,9 @@ SELECT current_database() AS database, current_user AS role, current_setting('se
 -- FÖRE preview: croupier_staging_migrator och croupier_staging_app, ingen _readonly.
 -- EFTER: _app och _readonly har login = true, alla övriga kolumner false eller tomma
 -- (member_of tom, write_all och read_all false); _readonly har config
--- default_transaction_read_only=on.
+-- default_transaction_read_only=on. Lösenord syns inte här: sätt dem med psql \password <roll>
+-- eller Neons Reset password, aldrig i klartext i en SQL-sats, som pg_stat_statements sparar
+-- (02-password.sql och docs/operations/DATABASE-ROLES.md#lösenord).
 WITH env(database_name, migrator, app, readonly) AS (VALUES
   ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
   ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
@@ -203,7 +205,8 @@ ORDER BY 1, 2;
 -- croupier_studio en rad 'r' med <app>=arwd/<migrator> och en rad 'S' med <app>=U/<migrator>;
 -- i produktionen samma två rader för neondb_owner i croupier_studio. Neons egna rader för
 -- cloud_admin i public får finnas kvar. Andra rader som ger app- eller läsrollen något är
--- avvikelser.
+-- avvikelser. En restore som croupier_game återskapar bara migratorns rader; neondb_owners sätts
+-- tillbaka i återställningsguidens steg 6 (docs/operations/ENVIRONMENT-RESTORATION.md).
 SELECT pg_get_userbyid(d.defaclrole) AS for_role, n.nspname AS schema_name, d.defaclobjtype AS object_type, d.defaclacl::text AS acl
 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
 ORDER BY 1, 2, 3;

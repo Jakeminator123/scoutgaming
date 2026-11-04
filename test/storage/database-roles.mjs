@@ -3,20 +3,23 @@
 // croupier_staging, med migratorn som ägare och rollerna skapade av en CREATEROLE-roll som
 // neondb_owner. Proven visar exakt matris och idempotens i båda miljöerna, att motorns och
 // Studios skrivvägar fungerar som approllen, att läsrollen läser readiness men inte kan skriva,
-// att default privileges täcker en ny tabell och att matrisen är exakt det koden skriver.
+// att default privileges täcker en ny tabell och att matrisen är exakt det koden skriver. Readiness
+// jämför matrisen med approllens rättigheter (releaseordningen), lösenord sätts bara som SCRAM-hash
+// och restorefiltret behåller just de default privileges som restorerollen kan återskapa.
 // PGlite har en session: inloggning, lösenord, Neons pooler och rollens ALTER ROLE SET
 // (gäller vid inloggning) provas inte här; verify.sql kontrollerar dem i Neon.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomBytes, randomUUID, scryptSync } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { createHash, createHmac, pbkdf2Sync, randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createPgliteRoleDatabase } from '../fixtures/pglite-roles.mjs';
 import { GAME_MIGRATIONS } from '../fixtures/pglite-pool.mjs';
 import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
 import { planGameMigrations } from '../../ops/neon-game/migrations.mjs';
-import { checkMigrationReadiness, countPackagesWithoutRooms } from '../../tools/check-migration-readiness.mjs';
+import { checkMigrationReadiness, countPackagesWithoutRooms, grantLines, planAppGrants, readinessOutput } from '../../tools/check-migration-readiness.mjs';
+import { ROLE_NAMES, loadRoleMatrix, parseRoleMatrix, readAppGrants } from '../../ops/neon-game/roles/matrix.mjs';
 import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs';
 import { prepareLissabonRetirement } from '../../tools/prepare-lissabon-retirement.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
@@ -50,21 +53,9 @@ const sha256 = text => createHash('sha256').update(text).digest('hex');
 const ident = name => '"' + name.replaceAll('"', '""') + '"';
 const errorCode = async promise => { try { await promise; return null; } catch (error) { return error.code ?? error.message; } };
 
-// The matrix exactly as each file states it. All three copies must agree.
-function matrixRows(text, studioOnly) {
-  const rows = new Map();
-  const pattern = studioOnly ? /\('([a-z_]+)',\s*'([A-Z, ]*)'\)/g : /\('(croupier_[a-z]+)',\s*'([a-z_]+)',\s*'([A-Z, ]*)'\)/g;
-  for (const match of text.matchAll(pattern)) {
-    const [name, privileges] = studioOnly ? ['croupier_studio.' + match[1], match[2]] : [match[1] + '.' + match[2], match[3]];
-    assert.equal(rows.has(name), false, `${name} appears twice in one matrix`);
-    rows.set(name, privileges ? privileges.split(', ') : []);
-  }
-  return rows;
-}
-const MATRIX = await (async () => {
-  const game = matrixRows(await source(FILES.game), false), studio = matrixRows(await source(FILES.studio), true);
-  return new Map([...game, ...studio].sort(([a], [b]) => a.localeCompare(b)));
-})();
+// The matrix exactly as the grant files state it (ops/neon-game/roles/matrix.mjs, which readiness
+// also uses). verify.sql's copy must agree.
+const MATRIX = await loadRoleMatrix();
 
 async function runScript(pool, sql) {
   const client = await pool.connect();
@@ -154,7 +145,7 @@ async function aclSnapshot(env) {
 }
 
 test('the three copies of the matrix agree and every row names known privileges', async () => {
-  const verify = matrixRows(await source(FILES.verify), false);
+  const verify = parseRoleMatrix(await source(FILES.verify));
   assert.deepEqual([...verify.keys()].sort(), [...MATRIX.keys()]);
   for (const [name, privileges] of MATRIX) {
     assert.deepEqual(verify.get(name), privileges, `${name}: verify.sql differs from the grant files`);
@@ -218,29 +209,33 @@ for (const name of ['production', 'preview']) {
   });
 }
 
+test('every role file, verify.sql and readiness name the same roles per database', async () => {
+  for (const env of Object.values(ENVIRONMENTS)) assert.deepEqual(ROLE_NAMES[env.database], { migrator: env.migrator, app: env.app, readonly: env.readonly });
+  const rows = text => [...text.matchAll(/\('(croupier_[a-z]+)', '(croupier_[a-z_]+)', '(croupier_[a-z_]+)', '(croupier_[a-z_]+)'\)/g)]
+    .map(([, database, migrator, app, readonly]) => [database, { migrator, app, readonly }]);
+  for (const file of [FILES.roles, FILES.game, FILES.studio, FILES.verify]) {
+    const found = rows(await source(file));
+    assert.equal(found.length >= 2, true, `${file} names both databases`);
+    for (const [database, names] of found) assert.deepEqual(names, ROLE_NAMES[database], `${file}: ${database}`);
+  }
+});
+
 test('the role files refuse another database, the wrong runner and a console-created role', async () => {
   const env = await prepared('preview');
   await assert.rejects(env.neondb.query(await source(FILES.game)), /roles_run_as_migrator/);
   await assert.rejects(env.readonly.query(await source(FILES.studio)), /roles_run_as_owner/);
   await assert.rejects(env.app.query(await source(FILES.roles)), /roles_requires_createrole/);
-  // Placeholders and foreign roles are refused; a real password is set without echoing it.
-  const password = await source(FILES.password);
-  await assert.rejects(env.neondb.query(password), /password_unknown_role/);
-  await assert.rejects(env.neondb.query(password.replace("'<ROLL>'", `'${env.readonly.role}'`)), /password_placeholder_or_short/);
-  await assert.rejects(env.neondb.query(password.replace("'<ROLL>'", "'neondb_owner'")), /password_unknown_role/);
-  const secret = randomBytes(32).toString('base64url');
-  await env.neondb.query(password.replace("'<ROLL>'", `'${env.readonly.role}'`).replace("'<LÖSENORD>'", `'${secret}'`));
-  assert.equal((await env.superuser.query("SELECT rolpassword LIKE 'SCRAM-SHA-256$%' AS scram FROM pg_authid WHERE rolname = $1", [env.readonly.role])).rows[0].scram, true);
-  assert.equal(env.cluster.notices.some(notice => notice.includes(secret)), false);
 
   const other = await createPgliteRoleDatabase({ database: 'croupier_staging_restore', owner: 'croupier_staging_migrator',
     bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE',
       'CREATE ROLE croupier_staging_migrator LOGIN', 'CREATE ROLE croupier_game LOGIN',
       'CREATE ROLE croupier_game_app LOGIN', 'GRANT neon_superuser TO croupier_game_app'] });
   try {
-    for (const file of [FILES.roles, FILES.game, FILES.studio, FILES.password]) {
+    for (const file of [FILES.roles, FILES.game, FILES.studio]) {
       await assert.rejects(other.as('neondb_owner').query(await source(file)), /_unknown_database: croupier_staging_restore/, file);
     }
+    // Readiness skips the grant comparison in a restore database instead of guessing role names.
+    assert.equal((await readAppGrants({ pool: other.as('neondb_owner'), matrix: MATRIX })).status, 'unknown_database');
   } finally { await other.end(); }
   const consoleRole = await createPgliteRoleDatabase({ database: 'croupier_game', owner: 'croupier_game',
     bootstrap: ['CREATE ROLE neon_superuser NOLOGIN', 'CREATE ROLE neondb_owner LOGIN CREATEROLE', 'CREATE ROLE croupier_game LOGIN',
@@ -468,6 +463,132 @@ test('a table without a matrix row keeps the app role\'s default privileges and 
     await env.migrator.query('DROP TABLE croupier_game.role_future');
     await env.neondb.query('DROP TABLE IF EXISTS croupier_studio.role_future_owner');
   }
+});
+
+// psql's \password and Neon's reset send only a SCRAM verifier. The file has no statement, so a
+// password never sits in statement text that pg_stat_statements keeps.
+function scramVerifier(password, salt = randomBytes(16), iterations = 4096) {
+  const salted = pbkdf2Sync(password.normalize('NFKC'), salt, iterations, 32, 'sha256');
+  const hmac = (key, text) => createHmac('sha256', key).update(text).digest();
+  const stored = createHash('sha256').update(hmac(salted, 'Client Key')).digest();
+  return `SCRAM-SHA-256$${iterations}:${salt.toString('base64')}$${stored.toString('base64')}:${hmac(salted, 'Server Key').toString('base64')}`;
+}
+test('passwords: 02-password.sql holds no statement, and a pre-hashed SCRAM verifier is stored as sent', async () => {
+  const text = await source(FILES.password);
+  assert.equal(text.split('\n').filter(line => line.trim() && !line.trim().startsWith('--')).length, 0, '02-password.sql is instructions only');
+  assert.match(text, /\\password croupier_game_app/);
+  assert.match(text, /pg_stat_statements_reset\(\)/);
+  const doc = await source('docs/operations/DATABASE-ROLES.md');
+  assert.match(doc, /\\password croupier_staging_readonly/);
+  assert.match(doc, /pg_stat_statements_reset\(\)/);
+  assert.doesNotMatch(doc, /`02-password\.sql`\)/, 'no step runs 02-password.sql');
+  const env = await prepared('preview'), secret = randomBytes(32).toString('base64url'), verifier = scramVerifier(secret);
+  // What psql sends for \password: ALTER ROLE with the verifier as the literal.
+  await env.neondb.query(`ALTER ROLE ${ident(env.readonly.role)} PASSWORD '${verifier}'`);
+  assert.equal((await env.superuser.query('SELECT rolpassword FROM pg_authid WHERE rolname = $1', [env.readonly.role])).rows[0].rolpassword, verifier);
+});
+
+test('readiness: the app role is compared with the matrix, silent before the switch and red when a PR widens the matrix first', async () => {
+  // Production before the switch: no app role, so nothing to compare and nothing blocks.
+  const before = await createPgliteRoleDatabase({ database: 'croupier_game', owner: 'croupier_game', bootstrap: ['CREATE ROLE croupier_game LOGIN'] });
+  try {
+    const state = await readAppGrants({ pool: before.as('croupier_game'), matrix: MATRIX });
+    assert.deepEqual(state, { status: 'role_missing', database: 'croupier_game', app: 'croupier_game_app', missing: [], extra: [], unlisted: [] });
+    assert.deepEqual(grantLines({ ...state, role: state.app }), ['roles_app_missing croupier_game_app: grantkontrollen väntar på rollbytet (docs/operations/DATABASE-ROLES.md)']);
+  } finally { await before.end(); }
+
+  const env = await prepared('production'), planGame = planGameMigrations;
+  const ready = await checkMigrationReadiness({ pool: env.readonly, planGame, planGrants: planAppGrants });
+  assert.equal(ready.exitCode, 0);
+  assert.deepEqual(ready.grants, { status: 'checked', role: env.app.role, missing: [], extra: [], unlisted: [], ready: true });
+  assert.deepEqual(readinessOutput(ready).grants, { status: 'checked', role: env.app.role, missing: [] });
+
+  // A PR that lets Studio update materials: its matrix asks for UPDATE before the grant file ran.
+  const widenedStudio = (await source(FILES.studio)).replace(/\('operator_materials',(\s*)'SELECT, INSERT'\)/, "('operator_materials',$1'SELECT, INSERT, UPDATE')");
+  assert.notEqual(widenedStudio, await source(FILES.studio));
+  const widened = new Map(MATRIX).set('croupier_studio.operator_materials', ['SELECT', 'INSERT', 'UPDATE']);
+  const planWidened = ({ pool }) => planAppGrants({ pool, matrix: widened });
+  const red = await checkMigrationReadiness({ pool: env.readonly, planGame, planGrants: planWidened });
+  assert.equal(red.exitCode, 1);
+  assert.equal(red.ready, false);
+  assert.deepEqual(red.grants.missing, ['croupier_studio.operator_materials:UPDATE']);
+  assert.match(red.message, /^Approllen croupier_game_app saknar croupier_studio\.operator_materials:UPDATE\. Kör ops\/neon-game\/roles\/03-grants\.sql och ops\/neon-studio\/roles\/01-grants\.sql i miljön innan merge/);
+  assert.equal(await errorCode(env.app.query('UPDATE croupier_studio.operator_materials SET operator_id = operator_id WHERE false')), DENIED, 'merged now, runtime would get 42501');
+  try {
+    // Jakob runs the PR's Studio file as the migrator before merge: readiness turns green.
+    await env.migrator.query(widenedStudio);
+    const green = await checkMigrationReadiness({ pool: env.readonly, planGame, planGrants: planWidened });
+    assert.equal(green.exitCode, 0);
+    assert.deepEqual(green.grants.missing, []);
+    // Until the PR merges, main's matrix is narrower: reported, never blocking.
+    const extra = await checkMigrationReadiness({ pool: env.readonly, planGame, planGrants: planAppGrants });
+    assert.equal(extra.exitCode, 0);
+    assert.deepEqual(grantLines(extra.grants), ['roles_app_extra croupier_game_app: croupier_studio.operator_materials:UPDATE']);
+  } finally {
+    await env.migrator.query(await source(FILES.studio));
+  }
+  assert.deepEqual((await readAppGrants({ pool: env.readonly, matrix: MATRIX })).extra, []);
+  // Schema USAGE and a serial sequence behind an INSERT count too: both would be 42501 at runtime.
+  await env.migrator.query('CREATE TABLE croupier_game.role_serial (id bigserial PRIMARY KEY)');
+  try {
+    await env.migrator.query(`REVOKE USAGE ON SEQUENCE croupier_game.role_serial_id_seq FROM ${env.app.role}; REVOKE USAGE ON SCHEMA croupier_auth FROM ${env.app.role}`);
+    const withSerial = new Map(MATRIX).set('croupier_game.role_serial', ['SELECT', 'INSERT']);
+    assert.deepEqual((await readAppGrants({ pool: env.readonly, matrix: withSerial })).missing, ['croupier_auth:USAGE', 'croupier_game.role_serial_id_seq:USAGE']);
+  } finally {
+    await env.migrator.query('DROP TABLE croupier_game.role_serial');
+    await env.migrator.query(await source(FILES.game));
+  }
+  assert.deepEqual((await readAppGrants({ pool: env.readonly, matrix: MATRIX })).missing, []);
+  // An unreadable grant report is a safe exit 2, never a pass.
+  const broken = await checkMigrationReadiness({ pool: env.readonly, planGame, planGrants: async () => ({ status: 'checked', app: env.app.role, missing: ['x; DROP'], extra: [], unlisted: [] }) });
+  assert.equal(broken.exitCode, 2);
+  assert.equal(broken.code, 'migration_check_grants_unreadable');
+});
+
+test('the release rule for grants stands in the publishing order, the delivery guide and the role guide', async () => {
+  const rule = /en PR som vidgar matrisen kräver att grant-filen körts i preview och produktion före merge/i;
+  for (const file of ['START-HERE.md', 'docs/operations/CLOUD-DELIVERY.md', 'docs/operations/DATABASE-ROLES.md']) {
+    assert.match((await source(file)).replace(/\*\*/g, ''), rule, file);
+  }
+  const start = await source('START-HERE.md');
+  const order = start.slice(start.indexOf('## Publiceringsordning'), start.indexOf('2. Merge till `main`'));
+  assert.match(order, rule, 'the rule precedes the merge step');
+});
+
+// A restore runs as croupier_game. Default privileges FOR ROLE neondb_owner (Studio's file run as
+// neondb_owner) and FOR ROLE cloud_admin (Neon) cannot be recreated by it, so the guide's list
+// filter must drop exactly those, and its step 6 must recreate neondb_owner's.
+test('restore: the guide keeps only default privileges croupier_game can set and step 6 recreates the rest', async () => {
+  const guide = await source('docs/operations/ENVIRONMENT-RESTORATION.md');
+  const program = /pg_restore --list <dump> \| awk -v keep=croupier_game '([^']+)'/.exec(guide)?.[1];
+  assert.equal(program, '!/ DEFAULT ACL / || $NF == keep', 'step 5 filters the list with awk, keeping the restore role');
+  const env = await prepared('production');
+  const owners = (await env.superuser.query('SELECT DISTINCT pg_get_userbyid(defaclrole) AS role FROM pg_default_acl ORDER BY 1')).rows.map(row => row.role);
+  assert.deepEqual(owners, ['croupier_game', 'neondb_owner']);
+  // What pg_restore --list prints for those entries, plus Neon's own and an ordinary table line.
+  const list = [
+    '; Archive created at 2026-11-04', '4001; 1259 16400 TABLE croupier_studio documents croupier_game',
+    ...owners.flatMap(role => ['TABLES', 'SEQUENCES'].map((kind, i) => `${4100 + i}; 826 1640${i} DEFAULT ACL croupier_studio DEFAULT PRIVILEGES FOR ${kind} ${role}`)),
+    '4200; 826 16500 DEFAULT ACL - DEFAULT PRIVILEGES FOR TABLES cloud_admin', '4201; 826 16501 DEFAULT ACL public DEFAULT PRIVILEGES FOR SEQUENCES cloud_admin',
+  ].join('\n') + '\n';
+  // awk where it exists (CI, Git Bash); otherwise the same program in JavaScript, which the exact
+  // string check above pins.
+  const awk = spawnSync('awk', ['-v', 'keep=croupier_game', program], { input: list, encoding: 'utf8' });
+  const kept = (awk.error?.code === 'ENOENT'
+    ? list.split('\n').filter(line => !line.includes(' DEFAULT ACL ') || line.split(/\s+/).at(-1) === 'croupier_game').join('\n')
+    : (assert.equal(awk.status, 0, awk.stderr), awk.stdout)).trim().split('\n');
+  assert.deepEqual(kept.filter(line => line.includes(' DEFAULT ACL ')).map(line => line.split(' ').at(-1)), ['croupier_game', 'croupier_game']);
+  assert.ok(kept.includes('4001; 1259 16400 TABLE croupier_studio documents croupier_game'));
+  // Why: croupier_game can set its own default privileges but not neondb_owner's.
+  assert.equal(await errorCode(env.migrator.query(`ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA croupier_studio GRANT SELECT ON TABLES TO ${env.app.role}`)), DENIED);
+  // Step 6 run as neondb_owner restores exactly what the role files made.
+  const statements = [...guide.matchAll(/ALTER DEFAULT PRIVILEGES IN SCHEMA croupier_studio GRANT [A-Z, ]+ ON (?:TABLES|SEQUENCES) TO croupier_game_app;/g)].map(match => match[0]);
+  assert.equal(statements.length, 2);
+  const before = await aclSnapshot(env);
+  await env.neondb.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA croupier_studio REVOKE ALL ON TABLES FROM ${env.app.role}; ALTER DEFAULT PRIVILEGES IN SCHEMA croupier_studio REVOKE ALL ON SEQUENCES FROM ${env.app.role}`);
+  assert.notDeepEqual(await aclSnapshot(env), before);
+  for (const statement of statements) await env.neondb.query(statement);
+  assert.deepEqual(await aclSnapshot(env), before);
 });
 
 // The matrix's writes are exactly what the runtime code writes: the engine (services/game), Studio

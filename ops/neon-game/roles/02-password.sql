@@ -1,30 +1,27 @@
--- Databasroller, steg 2 av 3: sätt lösenord för en roll. Stegplan: docs/operations/DATABASE-ROLES.md.
+-- Databasroller, steg 2 av 3: lösenord. Den här filen innehåller medvetet ingen sats.
+-- Stegplan: docs/operations/DATABASE-ROLES.md#lösenord.
 --
--- Helst med psql, som bara skickar SCRAM-hashen:  \password croupier_game_app
--- Annars här, som neondb_owner i miljöns databas: ersätt de två platshållarna, kör en gång per
--- roll och spara inte frågan i redigeraren. Lösenordet skrivs aldrig i Git, chatt eller kvitton.
--- Generera det lokalt, till exempel:
+-- Skriv aldrig ett lösenord i klartext i en SQL-sats (inte heller i Neon-konsolens
+-- SQL-redigerare): produktionens pg_stat_statements sparar satstexten, och den syns för roller
+-- med pg_read_all_stats. Sätt lösenordet så att bara SCRAM-hashen når servern:
+--
+-- 1. psql, inloggad som neondb_owner i miljöns databas (croupier_game eller croupier_staging):
+--      \password croupier_game_app
+--    psql frågar efter lösenordet två gånger, hashar det lokalt och skickar
+--    ALTER ROLE ... PASSWORD 'SCRAM-SHA-256$...'. Upprepa för varje roll som behöver lösenord.
+-- 2. Nekar Neon den förhashade satsen: Reset password i Neon-konsolens Roles-vy, om rollen visas
+--    där, eller Neons API (POST /projects/{project_id}/branches/{branch_id}/roles/{role_name}/
+--    reset_password). Neon genererar då lösenordet och visar det en gång. Det ändrar inga
+--    medlemskap; 01-roles.sql och verify.sql kontrollerar dem.
+--
+-- Har en klartextsats ändå körts (till exempel den tidigare versionen av den här filen): töm
+-- statistiken som tilläggets ägare, i produktionen croupier_game, där tillägget ligger i schemat
+-- croupier_game:  SELECT croupier_game.pg_stat_statements_reset();
+-- och byt sedan lösenordet igen enligt punkt 1 eller 2. Kontrollera som samma roll; svaret ska vara 0
+-- (satser med SCRAM-hash från \password räknas inte):
+--   SELECT count(*) FROM croupier_game.pg_stat_statements WHERE query ILIKE '%password%' AND query NOT LIKE '%SCRAM-SHA-256$%' AND query NOT ILIKE '%pg_stat_statements%';
+--
+-- Generera lösenordet lokalt, till exempel
 --   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
--- Filen nekar orörda platshållare, korta lösenord och roller utanför miljöns tre roller.
-DO $password$
-DECLARE
-  target constant text := '<ROLL>';      -- till exempel croupier_game_app
-  secret constant text := '<LÖSENORD>';  -- minst 32 tecken, slumpat
-  allowed text[];
-BEGIN
-  SELECT m.roles INTO allowed
-  FROM (VALUES ('croupier_game', ARRAY['croupier_game', 'croupier_game_app', 'croupier_game_readonly']),
-               ('croupier_staging', ARRAY['croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly']))
-    AS m(database_name, roles)
-  WHERE m.database_name = current_database();
-  IF NOT FOUND THEN RAISE EXCEPTION 'password_unknown_database: %', current_database(); END IF;
-  IF NOT target = ANY (allowed) THEN
-    RAISE EXCEPTION 'password_unknown_role' USING HINT = 'Ange en av ' || array_to_string(allowed, ', ') || '.';
-  END IF;
-  IF secret LIKE '<%' OR length(secret) < 32 THEN
-    RAISE EXCEPTION 'password_placeholder_or_short' USING HINT = 'Ersätt <LÖSENORD> med ett slumpat lösenord på minst 32 tecken.';
-  END IF;
-  EXECUTE format('ALTER ROLE %I PASSWORD %L', target, secret);
-  RAISE NOTICE 'password_set: %', target;
-END
-$password$;
+-- och spara det bara i lösenordshanteraren eller gitignorerad .env.local, aldrig i Git, chatt
+-- eller kvitton.
