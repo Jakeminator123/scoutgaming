@@ -1,6 +1,6 @@
 # Designguide
 
-Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), startsidan (`/`) och spelet (`/game`) mäts mot. De kommer från Johns designregler och Jakobs tillägg och är kopierade ur UI/UX-planen (`docs/plans/UI-UX.md`, avsnitt 1, när den är mergad); planen raderas när reglerna står här och dess PR:er är mergade. Orden följer [ordlistan](../TERMINOLOGI.md). Reglerna är riktning och varningar, inte lås: en historisk plan låser inte menyantal eller layout ([AGENTS](../../AGENTS.md#produkt-och-källor)). Jakob bedömer utseendet själv; ingen rad här är visuell acceptans.
+Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), startsidan (`/`) och spelet (`/game`) mäts mot. De kommer från Johns designregler och Jakobs tillägg, och guiden är deras enda hem: UI/UX-planen (`docs/plans/UI-UX.md`) hänvisar hit och raderas när PR 2–8 är mergade. Orden följer [ordlistan](../TERMINOLOGI.md). Reglerna är riktning och varningar, inte lås: en historisk plan låser inte menyantal eller layout ([AGENTS](../../AGENTS.md#produkt-och-källor)). Jakob bedömer utseendet själv; ingen rad här är visuell acceptans.
 
 ## Regler
 
@@ -14,7 +14,7 @@ Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), 
 | R6 | En gemensam sidmall: eyebrow → titel (+ statuschip) → intro → åtgärder till höger → flikrad → tyst notis. Alla ytor på samma mall. | John |
 | R7 | Sju begrepp i UI med ordlistans ord: bordets bild heter **Bordsgrafik** (inte "bord", som förväxlas med Spelbord), `illustration` heter **Lobbybild**, spelbordets egna val heter **Materialval**. Gamla ord bort: lane, sammansättning, scen, scenmall, paket, miljöbild, utseende, branding, rum/spelrum, Croupier. | Ordlistan |
 | R8 | Samma komponenter, olika navigation, egen serverkontroll per nivå. En dold meny är ingen behörighet. | Jakobs målbild regel 2 |
-| R9 | Destruktiva åtgärder beskriver konsekvensen före och kan ångras efter (raderingsmodellen i UI/UX-planens avsnitt 4.8). | AGENTS.md; Jakobs förval |
+| R9 | Destruktiva åtgärder beskriver konsekvensen före och kan ångras efter (raderingsmodellen i UI/UX-planen; väntar på Jakobs bekräftelse, och till dess gäller papperskorgen). | AGENTS.md; Jakobs förval |
 | R10 | Tangentbord, synligt fokus (`--sg-mark`), status som förstås utan färg, `prefers-reduced-motion`. | client/README |
 
 Spelvyn `/game` (Jakob 3 november):
@@ -25,7 +25,7 @@ Spelvyn `/game` (Jakob 3 november):
 | G2 | Liggande telefon visar den breda desktop-vyn med sju platser. |
 | G3 | Överlägg för marker, chatt och övriga knappar fungerar i båda lägena och täcker aldrig kort, landningar eller dealerns händer. |
 | G4 | Ingen zoom och ingen kamera per plats (Jakob 2026-10-28). |
-| G5 | Geometrin (landningar, boxindexering, `packages/presentation/runtime/game-overlay-layout.mjs`, `blackjack-scene-placement-editor`, `seat-overlay`) ägs av Kevin-agenten. UI/UX ändrar utseende, layout, knappar och chatt, inte geometri. |
+| G5 | Geometrin ägs av dealerflödesagenten: landningar och boxindexering i `packages/presentation/runtime/game-overlay-layout.mjs`, `services/game/public/card-presentation/`, `services/game/public/local-presentation.mjs`, placeringseditorn `apps/studio/components/blackjack-scene-placement-editor.tsx` och mobilgeometrin. UI/UX ändrar utseende, layout, knappar och chatt, inte geometri. Markörernas utseende får UI/UX röra: `services/game/public/shared-room-view.mjs`, `services/game/public/shared-room-layout.mjs` (bara utseende och placering på punkter layouten redan ger) och `services/game/public/styles.css`. |
 | G6 | En knapp visas bara när servern tillåter handlingen. En spelare som lämnar (`leaving`) eller är frånvarande får inga Hit/Stand/försäkringsknappar, och bordet väntar inte ut `actionMs` för den handen: servern avslutar handen direkt (automatisk Stå), klienten döljer knapparna. |
 | G7 | Varje box har två tydligt olika markörer på bordet: en **platsmarkör** (ledig · vald · ta plats) och en **insatsruta** där markerna läggs, under kortens landningspunkt. Insatsrutans punkt är geometri (box-indexerad, per format; dealerflödesagenten äger den); UI/UX ritar markörerna och flyttar insatsläggningen till rutan. Markerraden/dockan kan finnas kvar för valören, men placeringen sker på bordet. |
 | G8 | Överlägget är responsivt mot vyns bredd **och** höjd: markörer skalar med vyn och trängs inte, markerraden täcker aldrig platsetiketterna, knapparna (Ångra, Dubbla, Upprepa, Alla egna, Rensa) får plats utan att krocka. Mobilens treboxfönster är ett eget läge, inte en krympt desktop. |
