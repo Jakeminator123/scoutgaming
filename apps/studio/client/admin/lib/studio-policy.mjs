@@ -265,6 +265,10 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     return result(true, [slot.eventId === 'roulette.wheel-start' ? 'Startfilm efter serverns sparade kvitto; filmens kalibrering styr kulsläppet.'
       : slot.situation === 'breathing' ? 'Grundloop medan roulette väntar.' : 'Glasögonvariant i grundloopen; inget tidsintervall är sparat i denna koppling.']);
   }
+  // Dealer kommer in / går ut before the project adopted the slot: the clip is uploaded, the line does not
+  // exist yet (ensureSeedEvent adds it with the first binding). Unbound, no error.
+  if (isSceneTransitionEvent(slot.eventId) && !project.lines.some(row => row.dealerId === dealerId && row.eventId === slot.eventId))
+    return result(false, ['Vald för prov; inte kopplad i projektutkastet. Ett tomt fack spärrar varken spel eller publicering.']);
   let scope;
   try { scope = studioPolicyContext(project,inventory,dealerId,slot); }
   catch { return result(false, ['Körregeln kunde inte läsas för denna exakta situation.']); }

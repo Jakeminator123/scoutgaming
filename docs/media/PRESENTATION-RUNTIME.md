@@ -472,7 +472,7 @@ Spelmotorn skriver presentationshändelser först när spelsteget är committat;
 | Vila | `idle.ready` |
 | Replik | `speak.goodluck`, `speak.insurance`, `speak.double`, annars `speak.other` med replik-ID |
 
-`turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur rum, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
+Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ännu ingen spelhändelse i tabellen: ägaren startar klippet uttryckligen (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur rum, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
 
 Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`rules`) en gång per version och händelse. Svaret binds till version och fryst paket, löper ut efter 30 sekunder och går till samma vilokontroll som redan hanterar kvot, talprioritet och klippgränser.
 
