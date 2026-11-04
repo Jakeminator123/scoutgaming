@@ -57,7 +57,7 @@ Godkänt av Jakob 2026-11-03 (miljöplanens fas 1); kommandona står där. Kräv
 | --- | --- | --- |
 | 1.1 | Branchbyggen av i projektet `scoutgaming-preview` (`previewDeploymentsDisabled: true`). Till dess får varje främmande branchbygge projektets Preview-variabler, bland dem previewlagrets `BLOB_READ_WRITE_TOKEN`. | `GET /v9/projects/$PRJ` visar `true`; inga nya byggen från `kevin*` |
 | 1.2 | Aliaset `croupier-k06-k07-staging.vercel.app` bort. | `curl -sI` ger Vercels 404 |
-| 1.3 | `ELEVENLABS_API_KEY` bort ur preview-motorn. | Namnlistan saknar nyckeln |
+| 1.3 | Utgår: `ELEVENLABS_API_KEY` ligger kvar i preview-motorn (Jakobs beslut 2026-11-04; talet är avslaget där, så ingen läsare finns). | |
 | 1.4 | Previewlagrets token räknas som röjd. Preview parkeras, så den roteras inte, men lagret kopplas aldrig till något nytt. Produktionslagrets token har bara funnits i Production-scope och i spelmotorn på Render. | `node tools/check-environments.mjs --env-file .env.local` |
 
 ### Fas 2: nystart av produktdata
