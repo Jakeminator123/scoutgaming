@@ -697,7 +697,7 @@
       "sources": [
         "tools/check-environments.mjs"
       ],
-      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render and the migration ledger. Credentials come from the shell or a private env file (--env-file .env.local); in CI only VERCEL_TOKEN comes from the GitHub Environment kretslopp-moln and RENDER_API_KEY is ignored under GitHub Actions, so the Render API checks run only locally; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview), and so is the Blob token that reads the media register paths in that environment's store (BLOB_READ_WRITE_TOKEN for main, PREVIEW_BLOB_READ_WRITE_TOKEN for preview; local only, never in GitHub, and ignored under GitHub Actions like RENDER_API_KEY). Values are used for requests only and never printed.",
+      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render, the team's Blob stores and the migration ledger. Credentials come from the shell or a private env file (--env-file .env.local); the Vercel token is read as VERCEL_TOKEN or, when that is absent, VERCEL_TOKEN_SCOUTGAMING (the name in Jakob's .env.local); in CI only VERCEL_TOKEN comes from the GitHub Environment kretslopp-moln and RENDER_API_KEY is ignored under GitHub Actions, so the Render API checks run only locally; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview), and so is the Blob token that reads the media register paths and lists the store's objects per role in that environment's store (BLOB_READ_WRITE_TOKEN for main, PREVIEW_BLOB_READ_WRITE_TOKEN for preview; local only, never in GitHub, and ignored under GitHub Actions like RENDER_API_KEY). Values are used for requests only and never printed; the listing yields counts, never object lists or URLs.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -706,7 +706,8 @@
         "CROUPIER_PREVIEW_DATABASE_URL",
         "PREVIEW_BLOB_READ_WRITE_TOKEN",
         "RENDER_API_KEY",
-        "VERCEL_TOKEN"
+        "VERCEL_TOKEN",
+        "VERCEL_TOKEN_SCOUTGAMING"
       ],
       "managed": [
         "GITHUB_ACTIONS"

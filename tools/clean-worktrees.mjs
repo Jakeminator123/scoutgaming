@@ -578,7 +578,7 @@ export function main({ argv = process.argv.slice(2), git = runner('git'), gh = r
   let plan;
   try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply }); }
   catch (failure) { error(`clean-worktrees: ${failure.message}`); return command.apply ? 1 : 2; }
-  // Default: the sibling folder START-HERE names (C:/Users/jakob/dev/scoutgaming-recovery), never inside the repo.
+  // Default: the sibling folder START-HERE names (<parent-of-repo>/scoutgaming-recovery, per machine), never inside the repo.
   plan.recoveryDir = resolve(cwd, command.recoveryDir ?? join(plan.mainRoot, '..', 'scoutgaming-recovery'));
   if (isSameOrInside(plan.recoveryDir, plan.mainRoot)) { error(`clean-worktrees: --recovery-dir måste ligga utanför repot: ${plan.recoveryDir}`); return 2; }
   if (command.apply) plan.failures = applyPlan(plan, { git, fs, recoveryDir: plan.recoveryDir, now }).failures;

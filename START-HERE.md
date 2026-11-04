@@ -124,7 +124,7 @@ Regeln är enkel så att ingen behöver tänka på den: det som är sant står p
 
 ## Byta IDE eller återuppta arbete
 
-Reglerna är desamma i Claude, Codex, Cursor, Windsurf, Gemini, Copilot och andra IDE:er. Git bär koden och en kort privat överlämning bär uppdraget; ingen chatthistorik, global installation eller personlig konfiguration behövs.
+Reglerna är desamma i Claude, Codex, Cursor, Windsurf, Gemini, Copilot och andra IDE:er: verktygens ingångsfiler (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.windsurf/rules/`, `.cursor/rules/`) pekar bara hit och på AGENTS, och Codex läser `AGENTS.md` direkt. Git bär koden och en kort privat överlämning bär uppdraget; ingen chatthistorik, global installation eller personlig konfiguration behövs.
 
 ### Lokala mappar
 
@@ -135,7 +135,7 @@ Agenter använder bara dessa platser för eget material. Allt annat ignorerat i 
 | `.worktrees/<uppdrag>` | Agentens arbetskopia på `jakob/<verktyg>-*`, för alla verktyg. Den ligger i checkouten eftersom varje IDE:s sandlåda får skriva där. Uppdragets loggar och provutdata läggs i arbetskopians egen `.cache/`. | Av agenten när PR:en är mergad eller branchen pushad och uppdraget stängt, enligt stegen nedan. `git worktree remove` raderar arbetskopians `.cache/`; `node tools/clean-worktrees.mjs --apply` flyttar en `.cache/` med filer till återställningsmappen (`<datum>/worktree-cache/<uppdrag>/`) i stället. |
 | `.worktrees/.handoffs/<uppdrag>.json` | Privat överlämning: mål, scope, ägare, senaste verifiering och nästa steg. | Raderas när uppdraget är mergat eller stängt; PR och Git bär historiken. |
 | `.cache/` i huvudcheckouten | Bara regenererbar verktygsutdata, till exempel Atlas (`.cache/system-map`). Agenter lägger inget eget material här. | Verktygsutdata får raderas när som helst. Annat material här tillhör en annan session och flyttas till återställningsmappen i stället för att raderas. |
-| `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/` | Material som Jakob uttryckligen vill behålla och som inte kan återskapas, till exempel nedladdade original, driftkvitton och backuper. En `README.md` anger ägare, syfte och gallringsvillkor. | Enligt README:ns gallringsvillkor. |
+| Återställningsmappen `scoutgaming-recovery` bredvid huvudcheckouten, alltså `<förälder-till-repot>/scoutgaming-recovery/<datum>/` | Material som Jakob uttryckligen vill behålla och som inte kan återskapas, till exempel nedladdade original, driftkvitton och backuper. En `README.md` anger ägare, syfte och gallringsvillkor. Mappen är per dator och ligger inte i Git; `node tools/clean-worktrees.mjs` använder samma plats som standard. | Enligt README:ns gallringsvillkor. |
 
 Verktygens egna worktreemappar, som `.claude/worktrees`, `~/.codex/worktrees` och `~/.cursor/worktrees`, används inte för uppdrag som ska levereras eller lämnas över. Skapar ett verktyg en sådan internt städar samma verktyg den.
 
@@ -172,10 +172,10 @@ Byggskript skriver bara till Git-ignorerade platser (`.gitignore` räknar upp de
 
 ### Överlämning med portable-workflows
 
-Kör från valfri katalog, med huvudcheckoutens absoluta sökväg som `--repo`:
+Kör från valfri katalog, med huvudcheckoutens absoluta sökväg som `--repo`. Sökvägen skiljer sig mellan datorer; `git worktree list` visar huvudcheckouten på första raden, och en worktree godtas inte som `--repo`:
 
 ```powershell
-$repo = 'C:/Users/jakob/dev/scoutgaming'
+$repo = '<huvudcheckoutens absoluta sökväg>'   # t.ex. C:/Users/<användare>/dev/scoutgaming
 $cli = Join-Path $repo 'tools/portable-workflows.mjs'
 node $cli list --repo $repo
 node $cli resume --repo $repo --task admin-edit
@@ -194,6 +194,31 @@ Alla fält i exemplet krävs; upprepa `--scope` för fler filer eller mappar. Br
 Öppna den worktree som resultatet anger i den nya IDE:n. Starta en tom session med exempelvis: **Läs AGENTS.md och START-HERE.md. Kör `resume` för uppdraget `admin-edit` med repo-sökvägen ovan. Kontrollera aktuell diff och ägare, läs bara filer inom uppdragets scope och fortsätt från nästa steg.** Rätta underlaget när Git-status eller uppdraget har ändrats; `resume` tar inget ägarskap automatiskt.
 
 För ett annat repo: kör samma [fristående skript](tools/portable-workflows.mjs) via absolut sökväg eller kopiera bara det till repots verktygsmapp, använd det repots `--repo` och lägg `/.worktrees/` i dess `.gitignore`. Endast Node och Git krävs. Flytt till en annan dator kräver att kod och ocommittade ändringar överförs separat och en ny överlämning registreras med de nya sökvägarna.
+
+### Ny dator
+
+Repot förutsätter ingen viss dator eller användarmapp: verktygen räknar sökvägar från huvudcheckouten, och allt som är per dator ligger utanför Git. Sätt upp en ny dator så här:
+
+1. Klona repot till `<mapp>/scoutgaming` (`git clone https://github.com/Jakeminator123/scoutgaming.git`); det blir huvudcheckouten, och worktrees läggs under dess `.worktrees/`.
+2. Installera Git, GitHub CLI (`gh auth login` med egen GitHub-inloggning; `merge-pr`, `clean-worktrees`, `inbox` och `security-status` anropar `gh`, och `push-github-work` skriver ut `gh pr create`-kommandot) och Node via [Volta](https://volta.sh). Volta läser repots pin, så `node --version` i `apps/studio` ska visa versionen i matrisen under [Köra och testa](#köra-och-testa); det globala Node får vara en annan 24.x.
+3. Kör exakt de `npm ci`-steg som punkt 1 i [Köra och testa](#köra-och-testa) listar, för det som ska provas.
+4. `git config core.hooksPath .githooks` i huvudcheckouten; annars körs varken pre-commit eller pre-push. Worktrees ärver inställningen.
+5. Hämta rotens `.env.local` och de övriga gitignorerade `.env*`-filerna (till exempel `.env.development.local` och `apps/studio/.env.local`) från nyckelhanteraren eller den andra datorn, aldrig från Git och aldrig med `vercel env pull` rakt över en befintlig fil: Vercels Development-scope innehåller bara appvariabler, inte plattformsnycklarna i rotens `.env.local` ([miljövariabler](docs/operations/ENVIRONMENT-VARIABLES.md)). Verktygen läser nycklar ur processmiljön eller en uttryckligt angiven fil och skriver aldrig ut dem: `render-deploy` hittar huvudcheckoutens `.env.local` också från en worktree, och `check-environments` läser den bara med `--env-file .env.local`.
+6. Registrera datorn i teaminboxen en gång: `node tools/inbox.mjs register --device <alias>` enligt [Jakobs två datorer](inbox/README.md#jakobs-två-datorer); profilen kopieras inte mellan datorer.
+7. Återställningsmappen `scoutgaming-recovery` skapas bredvid huvudcheckouten när den behövs ([lokala mappar](#lokala-mappar)). Kopiera bara det material från den andra datorn som ett aktivt beslut fortfarande behöver, med dess `README.md`.
+8. Verifiera: `node --test test/delivery/toolchain-versions.mjs` (versionsmatrisen) och `node tools/check-all.mjs` (kretsloppets kontroller). Varningar i rapporten är avvikelser mot registren, inte fel i uppsättningen. "Kunde inte köras" för miljövariabelkontrollen betyder att `apps/studio` inte är installerad (steg 3). Miljökontrollen körs utan nycklar när de inte finns i processmiljön och noterar vad som hoppades över; det är ingen molnkontroll.
+
+### Byta verktyg eller konto
+
+Det gemensamma minnet är repot, inte verktyget: [AGENTS.md](AGENTS.md) bär reglerna, [docs/NEXT-AGENT.md](docs/NEXT-AGENT.md) läget, `.worktrees/.handoffs/<uppdrag>.json` pågående uppdrag ([portable-workflows](#överlämning-med-portable-workflows)) och återställningsmappen kvitton. Verktygens egna minnen (Claude Codes automatiska minne under `~/.claude/projects/<repo>/memory/`, Codex-sessioner under `~/.codex/sessions/`, Cursors chattar) är per dator och per konfigurationsmapp och är aldrig källa till sanning. Det som ska följa med till nästa dator, verktyg eller konto skrivs i NEXT-AGENT eller en överlämning innan passet avslutas.
+
+Ett byte av verktyg kräver ingen ny regelfil och ingen kopia av reglerna (ingångsfilerna ovan). Konton:
+
+- **Claude Code** byter konto med `/login` ([dokumentation om inloggning och konfigurationsmapp](https://code.claude.com/docs/en/authentication); kontrollera mot den installerade versionen). Inställningar, sessionshistorik, plugins och automatiskt minne ligger i konfigurationsmappen (standard `~/.claude`; inloggningen i dess `.credentials.json` på Windows) och följer alltså mappen, inte kontot. `/logout` tar också bort sparade MCP-inloggningar och pluginhemligheter. CLI:t och VS Code-tillägget (samma tillägg installeras i Cursor) delar inställningar, historik och plugins via samma mapp på samma Windows-konto; att inloggningen delas på samma sätt är inte uttryckligen dokumenterat, och tillägget kan behöva en egen inloggning. Två Claude-konton parallellt kräver `CLAUDE_CONFIG_DIR`: varje mapp har egen claude.ai-inloggning, egna inställningar, egen historik, egna plugins och eget minne. Sätt variabeln där IDE:n ser den, som Windows-användarvariabel eller i tilläggets egen miljöinställning (`claudeCode.environmentVariables`); en IDE som startas från Start-menyn ärver inte terminalens variabler.
+- **Codex** loggar in med `codex login`, visar kontot med `codex login status` och loggar ut med `codex logout`. Konfigurationsmappen är `~/.codex` (`config.toml`, inloggningen i `auth.json`, sessioner i `sessions/`); `CODEX_HOME` pekar ut en annan mapp (ej verifierat att den ensam ger separat inloggning).
+- **Andra verktyg** (Cursor, Windsurf, Gemini, Copilot) loggar in i sin egen app; deras chattar och inställningar är lika lokala som ovan.
+
+GitHub-inloggningen är skild från AI-verktygets konto: varje person använder sin egen enligt [AGENTS.md](AGENTS.md#leverans-och-merge), oavsett vilket verktyg som skrev koden.
 
 ## Leverera
 

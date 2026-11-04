@@ -1,6 +1,6 @@
 # Designguide
 
-Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), startsidan (`/`) och spelet (`/game`) mäts mot. De kommer från Johns designregler och Jakobs tillägg, och guiden är deras enda hem: UI/UX-planen (`docs/plans/UI-UX.md`) hänvisar hit och raderas när PR 2–8 är mergade. Orden följer [ordlistan](../TERMINOLOGI.md). Reglerna är riktning och varningar, inte lås: en historisk plan låser inte menyantal eller layout ([AGENTS](../../AGENTS.md#produkt-och-källor)). Jakob bedömer utseendet själv; ingen rad här är visuell acceptans.
+Reglerna som Admin (`/admin`), partnerportalen (`/partner`), lobbyn (`/lobby`), startsidan (`/`) och spelet (`/game`) mäts mot. De kommer från Johns designregler och Jakobs tillägg, och guiden är deras enda hem: UI/UX-planen (`docs/plans/UI-UX.md`) hänvisar hit och raderas när PR 2–8 är mergade. Orden följer [ordlistan](../TERMINOLOGI.md). Reglerna är en standard att utgå från, inte lås: en historisk plan låser inte menyantal eller layout ([AGENTS](../../AGENTS.md#produkt-och-källor)). Tre regler gäller alltid, eftersom de handlar om att UI:t fungerar och inte om smak: R3 (visa inget som inte fungerar), R5 (kontrast) och R10 (tangentbord och fokus). Övriga R- och G-regler är Johns och Jakobs layoutstandard: utgå från dem, och motivera en avvikelse kort i PR-texten i stället för att låta kontrollen neka den. Jakob bedömer utseendet själv; ingen rad här är visuell acceptans.
 
 ## Regler
 
