@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(resolve(root, 'package.json'));
-const ts = require('typescript');
+const { transformSync, build } = require('esbuild');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
@@ -20,10 +20,9 @@ function load(path) {
   if (modules.has(filename)) return modules.get(filename).exports;
   const module = { exports: {} };
   modules.set(filename, module);
-  const source = ts.transpileModule(readFileSync(filename, 'utf8'), {
-    fileName: filename,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-  }).outputText;
+  const source = transformSync(readFileSync(filename, 'utf8'), {
+    sourcefile: filename, loader: filename.endsWith('.tsx') ? 'tsx' : 'ts', format: 'cjs', jsx: 'automatic', target: 'es2022',
+  }).code;
   const localRequire = spec => spec.startsWith('@/') ? load(resolve(root, spec.slice(2)))
     : spec.startsWith('.') ? load(resolve(dirname(filename), spec)) : require(spec);
   vm.runInThisContext('(function(require,module,exports){' + source + '\n})', { filename })(localRequire, module, module.exports);
@@ -130,7 +129,6 @@ test('history pagehide stops playback and pageshow rechecks current media before
 
 
 test('hydrated landing keeps casino navigation, fantasy playback and still mobile/reduced-motion modes', { skip: !process.env.CROUPIER_BROWSER_FIXTURE_MODULE }, async () => {
-  const { build } = createRequire(new URL('../../studio/package.json', import.meta.url))('esbuild');
   const { outputFiles } = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import {createRoot} from 'react-dom/client';import {useEffect} from 'react';import Home from './app/page';
     function Fixture(){useEffect(()=>{document.documentElement.dataset.fixtureReady='true'},[]);return <Home/>}

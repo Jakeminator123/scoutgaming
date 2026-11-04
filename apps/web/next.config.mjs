@@ -12,7 +12,7 @@ const nextConfig = {
   },
   async redirects() {
     // Retired lab bookmarks go straight to the Admin workspace. Game, lobby,
-    // Admin and Partner routing is owned by middleware and the Services config.
+    // Admin and Partner routing is owned by proxy.ts and the Services config.
     return [
       ...['/lab', '/labb', '/labb-lissabon'].map(source => ({source, destination: adminDocumentHref('/control'), permanent: false})),
       {source: '/labb/filmer', destination: adminDocumentHref('/control/videos'), permanent: false},

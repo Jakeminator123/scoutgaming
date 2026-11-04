@@ -61,6 +61,7 @@ run_node_tests contracts shared-schema-prepare test/storage/prepare-shared-schem
 run_node_tests contracts shared-room-qa-entry test/rooms/shared-room-qa-context.mjs
 run_node_tests contracts merge-pr test/delivery/merge-pr.mjs
 run_node_tests contracts check-environments test/delivery/check-environments.mjs
+run_node_tests contracts toolchain-versions test/delivery/toolchain-versions.mjs
 run_check contracts no-sqlite 60 node tools/check-no-sqlite.mjs
 run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
 run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
