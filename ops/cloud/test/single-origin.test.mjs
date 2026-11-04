@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateCloudConfig, childSpecifications } from '../config.mjs';
 import { upstreamForRequest } from '../gateway.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
 
 const origin = 'https://croupier-fixture.onrender.com';
 const env = {
   NODE_ENV: 'production', PORT: '10000', CROUPIER_CLOUD_LAYOUT: 'single-origin',
-  CROUPIER_GAME_DATABASE_URL:'postgresql://game:fixture-password@game.neon.tech/game?sslmode=require',
+  CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'test',CROUPIER_STUDIO_WORKSPACE_ID:'cloud-fixture',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token',
   RENDER_EXTERNAL_URL: origin, CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'cloud-fixture'),

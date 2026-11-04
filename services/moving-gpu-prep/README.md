@@ -7,8 +7,11 @@ It adds no game service, endpoint, runtime download, publication or AV approval.
   `5908716a81532d29e8b2e9aece3a8639258a7f56dad2ee3b6d98fcc343d0c08c`.
 - Source: `sources.lock.json` pins the existing bank builder and MediaPipe helper.
   The builder normalizes CRLF to LF when staging; it never modifies the source files.
-  The helper is copied unchanged, including its historical comments; those comments
-  are not independent evidence of model licensing.
+  The helper lives here as `sources/preprocessing_mp.py`, a byte-identical copy of
+  `copiedFrom` at `sourceCommit`, so prep builds without the Astrid worker folder and
+  never follows later edits there. It is
+  unchanged, including its historical comments; those comments are not independent
+  evidence of model licensing.
 - Wheels: MediaPipe 0.10.31 is intentional. Its four-package overlay reuses the
   base's NumPy 1.26.4 and CFFI 2.1.1/pycparser. MediaPipe 0.10.32 additionally asks
   for a second OpenCV distribution and matplotlib; 0.10.21 also asks for JAX.
@@ -68,44 +71,9 @@ Do not assume that a new GHCR package will be private. With `GITHUB_TOKEN`,
 This repository is public. Failed publication
 [run 41051847647](https://github.com/Jakeminator123/scoutgaming/actions/runs/41051847647)
 created the separate public `moving-gpu-prep` package before its final privacy
-check rejected it. That failed run is not an accepted private prep release.
-
-## One-off cleanup of the failed publication
-
-`moving-gpu-prep-cleanup.yml` is separate from publication and defaults to dry-run.
-It does not run on pushes or ordinary PR updates. Before merge, apply
-`moving-gpu-prep-cleanup-dry-run` to a same-repository PR to inspect its frozen
-head. Review that result and exact source head before deliberately applying
-`moving-gpu-prep-cleanup-approved`; that second label explicitly approves the
-fixed digest/head below. A main-installed workflow can instead be dispatched
-with `expected_head`; deletion additionally requires `execute=true`,
-`approved_digest` and `confirmed_head`. No cleanup has been executed merely
-by adding this code.
-
-- Only `Jakeminator123/scoutgaming` (repository ID `1380630440`) and package
-  `moving-gpu-prep` can be addressed. The private `moving-gpu-worker` is never
-  a cleanup target.
-- The only allowed version is
-  `sha256:5e3ecea7694d8b5dd4bf160dd27ad2ac4303da3caaed7080d1b9a3318d9c9e1b`,
-  with exactly tag `sha-8418878f25d9563358545c9b39ff2391c7036d7f`.
-  The confirmed publication head is `8418878f25d9563358545c9b39ff2391c7036d7f`.
-- Package and version creation must fall in the verified successful push step,
-  `2026-10-30T12:01:29Z` through `2026-10-30T12:01:38Z`, inside the fixed failed
-  run. Its head, repository, workflow and start/end times are checked live.
-  Additional active/deleted versions, tags, pages or changed identity refuse deletion.
-- The workflow uses only `contents:read` and `packages:write`. It relies on the
-  publishing repository's existing package-admin role; it creates no PAT and
-  grants no access. GitHub documents
-  [Actions deletion and restoration using that existing role](https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package).
-- The safe JSON receipt is uploaded before deletion and retained as a workflow
-  artifact for 30 days. A failed upload prevents deletion. A second artifact
-  records the result. Both include package/version IDs and the restore endpoint.
-  GitHub allows restoration within 30 days if the namespace remains available;
-  any restore is a separate reviewed action.
-- Success requires DELETE 204, authenticated package GET 404, and unavailable
-  anonymous manifests for both the exact digest and tag using a previously
-  valid anonymous token. Any uncertain postcheck fails; the receipt preserves
-  what happened. Cleanup and publication share one concurrency group.
+check rejected it. That failed run is not an accepted private prep release. The
+one-off cleanup [run 41054426480](https://github.com/Jakeminator123/scoutgaming/actions/runs/41054426480)
+deleted that package (DELETE 204, package GET 404); its workflow is retired.
 
 ## GPU job contract
 

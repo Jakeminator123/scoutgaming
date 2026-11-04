@@ -9,6 +9,10 @@ import { validateCloudConfig } from '../config.mjs';
 import { createCloudGateway } from '../gateway.mjs';
 import { attachSpeechRelay } from '../../../services/astrid-gpu-worker/gateway/relay.mjs';
 import { issueTicket, ticketAuthenticator } from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
 
 const requireWorker = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url));
 const WebSocket = requireWorker('ws');
@@ -17,7 +21,7 @@ const ticketSecret = 'fixture-ticket-secret-longer-than-32-characters';
 const origin = 'https://game.example.test';
 const configuration = () => validateCloudConfig({
   NODE_ENV: 'production', PORT: '10000', CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'croupier-cloud-ws-fixture'),
-  CROUPIER_GAME_DATABASE_URL:'postgresql://game:fixture-password@game.neon.tech/game?sslmode=require',
+  CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'test',CROUPIER_STUDIO_WORKSPACE_ID:'websocket-fixture',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token',
   PUBLIC_URL: origin, BO_URL: 'https://bo.example.test', LAB_PUBLIC_URL: 'https://lab.example.test',
