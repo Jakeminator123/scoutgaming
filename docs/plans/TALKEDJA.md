@@ -19,7 +19,7 @@ i [AGENTS](../../AGENTS.md). Bara Jakob godkänner ljud och läppsynk.
 och [RunPod-underlaget](../media/TALKEDJA-RUNPOD.md) bär de daterade proven.
 De visar inte dagens provideråtkomst eller godkänd läppsynk. Jakob-2:s
 referens- och TTS-prov gav ingen spelacceptans; moving var av och banken saknades.
-Kontrakt för paket, filmprofil, media-id/hash/timing och uppspelning finns i
+Kontrakt för publicerad version, filmprofil, media-id/hash/timing och uppspelning finns i
 [runtimeguiden](../media/PRESENTATION-RUNTIME.md).
 
 ## Återstående steg
@@ -89,8 +89,8 @@ verifierad mediekomposition; ta bort rena testlås på pensionerat beteende.
 
 K04:s produktkatalog och revisionshjälpare är avvecklade. Dealerlistor och timingdata hör till testfixturen
 `test/fixtures/blackjack/`. Att flytta eller städa den kräver ingen
-ompublicering av produktionsrum. Om ett faktiskt publicerat materialkontrakt
-ändras ska däremot dess paket, hash och konsumtion verifieras.
+ompublicering av spelbord i produktionen. Om ett faktiskt publicerat materialkontrakt
+ändras ska däremot dess publicerade version, hash och konsumtion verifieras.
 
 ### T7. Samla rösterna hos Kevin (beslut 30 oktober)
 
