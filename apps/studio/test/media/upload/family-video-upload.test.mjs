@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { MEDIA_FAMILY_DEFINITIONS } from '../../../../../packages/presentation/runtime/media-families.mjs';
 import { mediaLineForEvent, mediaVariantPolicy } from '../../../../../packages/presentation/runtime/media-family-policy.mjs';
-import { buildLabVideoManifest, manifestJson } from '../../../../../tools/media/build-lab-video-manifest.mjs';
+import { writeSyntheticPresentationBank } from '../../../../../test/fixtures/presentation-bank.mjs';
 import { createSeedProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { validateVideoMetadata } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import {seedLegacyVideo} from '../../fixtures/legacy-video.mjs';
@@ -18,12 +18,8 @@ test('stored family video survives reload, joins exact shared selection manually
   const dir = await mkdtemp(join(tmpdir(), 'croupier-family-upload-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const archiveDir = join(dir, 'archive');
-  for (const family of MEDIA_FAMILY_DEFINITIONS) for (const file of family.standardPaths) {
-    const path = join(archiveDir, file); await mkdir(dirname(path), { recursive: true }); await writeFile(path, `fixture:${file}`);
-    await mkdir(join(archiveDir, family.variantDirectory), { recursive: true });
-  }
+  await writeSyntheticPresentationBank(archiveDir, { variants: [] });
   const snapshotPath = join(archiveDir, 'lab-video-manifest.json');
-  await writeFile(snapshotPath, manifestJson(await buildLabVideoManifest({ root: archiveDir })));
   const before = await readFile(snapshotPath, 'utf8');
   const options = { archiveDir, snapshotPath, uploadDir: join(dir, 'uploads') };
   const result = await seedLegacyVideo(options, bytes, metadata);

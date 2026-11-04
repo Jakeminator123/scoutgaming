@@ -6,9 +6,10 @@ lobbyn (`/lobby`). Klienten har ett eget låst React-/TypeScript-bygge; Studio
 
 React, react-dom, deras `@types`, esbuild och TypeScript har exakt samma
 versioner här som i `apps/studio/package.json`, eftersom de delade
-komponenterna i `apps/studio/components` byggs av båda. Uppgradera dem i båda
-paketen i samma PR; `apps/studio/test/delivery/client-version-sync.test.mjs` kontrollerar
-det. Aktuella versioner läses ur paketmanifesten, inte ur äldre införandeplaner.
+komponenterna i `apps/studio/components` byggs av båda; Tailwind och postcss är
+samma som i `apps/web`. Uppgradera dem i alla berörda paket i samma PR;
+`test/delivery/toolchain-versions.mjs` kontrollerar det mot
+[versionsmatrisen](../../../START-HERE.md#köra-och-testa). Aktuella versioner läses ur paketmanifesten, inte ur äldre införandeplaner.
 
 | Del | Ansvar |
 | --- | --- |

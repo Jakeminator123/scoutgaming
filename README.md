@@ -23,16 +23,35 @@ holds media. `/control` and `/lab` only redirect to `/admin`; `/bo` is gone.
 
 ## Repository map
 
-| Folder | Responsibility |
-| --- | --- |
-| [`apps/studio/`](apps/studio/README.md) | Admin, partner portal, lobby and their APIs |
-| [`apps/web/`](apps/web/README.md) | Landing page, game shell and ingress |
-| `apps/speech/` | Speech/WebSocket ingress |
-| [`services/game/`](services/game/README.md) | Authoritative game engine and game client source |
-| [`services/openclaw/`](services/openclaw/README.md) | Director and OpenClaw Gateway |
-| [`packages/`](packages/presentation/README.md) | Shared presentation, storage, registry, access and navigation code |
-| `ops/`, `tools/` | Schema SQL, deployment and repository tools |
-| `media/` | Source and review material; deployed media comes from Blob |
+Every tracked top-level entry. `apps/` is what Vercel deploys, `services/` is
+what Render (and the GPU hosts) run, `packages/` is code both sides import.
+
+| Entry | What it is | Read by |
+| --- | --- | --- |
+| [`apps/studio/`](apps/studio/README.md) | Admin, partner portal, lobby and their APIs (Next.js, basePath `/studio`) | Vercel service `studio` in `vercel.json` |
+| [`apps/web/`](apps/web/README.md) | Landing page, game shell `/game` and the ingress middleware to the engine | Vercel service `web` |
+| `apps/speech/` | Speech/WebSocket ingress (one Node entrypoint) | Vercel service `speech` |
+| [`services/game/`](services/game/README.md) | Authoritative game engine; `public/` is the game client source the web build copies | Render `croupier-v3`, built by `ops/cloud/Dockerfile.game` |
+| [`services/openclaw/`](services/openclaw/README.md) | Director service and OpenClaw Gateway image (speech chain, paused) | Render `croupier-lab-director`, `croupier-lab-openclaw` |
+| `services/astrid-gpu-worker/`, `services/moving-gpu-worker/`, `services/moving-gpu-prep/` | GPU workers and bank preparation for generated speech (paused); `astrid-gpu-worker/gateway` is imported by the engine | `.github/workflows/*gpu*.yml`, RunPod |
+| [`packages/`](packages/presentation/README.md) | Shared code: presentation, storage, studio-registry, studio-access, operators, navigation, director, player-catalog, shared, ui, server-transport | Relative imports from `apps/*` and `services/*`; `server-transport` is also a `file:` dependency |
+| `ops/neon-game/`, `ops/neon-studio/` | Numbered SQL migrations and their Node runners for the Neon schemas | `tools/check-migration-readiness.mjs`, Jakob's `--apply` |
+| [`ops/cloud/`](ops/cloud/README.md) | Render container: Dockerfile, entrypoint, ingress and their tests | Render build, `product-container-check.yml` |
+| `tools/` | Repository tooling: hooks' checks, CI classification, merge/push guards, migrations prep, QA runners, Atlas (`system-map/`), media build scripts; policies as JSON | `.githooks/*`, `.github/workflows/croupier.yml`, agents |
+| [`test/`](test/README.md) | Cross-package regression suites and shared fixtures; app-local tests live in `apps/*/test` and `ops/cloud/test` | `pre-commit-full`, CI |
+| [`docs/`](docs/README.md) | Subject guides, operations, plans and the current handoff `NEXT-AGENT.md` | People and agents; `tools/check-documentation.mjs` |
+| `media/` | `layout.json` and `blob-index.json` (media registers), `catalog/` (runtime catalog inputs), four runtime game assets and the scene-footage guide; deployed bytes come from Blob | `tools/media-layout.mjs`, `tools/build-runtime-media-catalog.mjs`, media tests |
+| [`inbox/`](inbox/README.md) | Team registry: `people.json` and `devices.json` for ownership checks; the inbox itself is GitHub Issues | `tools/merge-pr.mjs`, `tools/foreign-branch-guard.mjs`, `tools/inbox.mjs` |
+| `.github/`, `.githooks/` | CI workflows, actions, CODEOWNERS, PR template; local pre-commit/pre-push hooks | GitHub Actions, Git |
+| `vercel.json` | The one Vercel config: services, routes and branch filter for both projects | Vercel |
+| `START-HERE.md`, `AGENTS.md`, `README.md` | Entry for people and agents, the rules, and this overview | Everyone |
+| `CLAUDE.md`, `GEMINI.md`, `.cursor/`, `.windsurf/`, `.github/copilot-instructions.md` | Identical IDE entry files that point to START-HERE and AGENTS | Each IDE |
+| `.gitignore`, `.ignore`, `.cursorignore`, `.dockerignore`, `.gitattributes`, `.gitguardian.yaml` | Ignore and attribute files; roles in [START-HERE](START-HERE.md#ignoreringsfiler) | Git, ripgrep, Cursor, Docker, ggshield |
+
+Local-only (ignored) entries: `.worktrees/` (agent worktrees), `.cache/`
+(regenerable tool output), `.env*` and `.vercel/` (secrets and CLI state),
+`apps/studio/data/` (private Studio data), `arkiv/` (retention tool output) and
+`open-claw/lab/` (Director's local data root when `LAB_DATA_DIR` is unset).
 
 ## Getting started
 
@@ -40,7 +59,7 @@ holds media. `/control` and `/lab` only redirect to `/admin`; `/bo` is gone.
 node apps/studio/start.mjs --no-open   # prints the published lobby URL; starts no local servers
 ```
 
-Node 24 via Volta. Install with `npm ci` in the package you work on
-(`pnpm install` in `apps/web`). Tests, delivery and merge rules are in
+Node 24 via Volta, npm everywhere: run `npm ci` in the package you work on. The
+shared version matrix is in [START-HERE.md](START-HERE.md#köra-och-testa). Tests, delivery and merge rules are in
 [START-HERE.md](START-HERE.md) and [AGENTS.md](AGENTS.md). Deliver from a
 `jakob/*` branch with a pull request to `main`; never force-push.

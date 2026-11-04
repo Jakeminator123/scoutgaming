@@ -60,7 +60,7 @@ export async function platformUiDocument(request, {env = process.env, directory 
     if (game === null) return new Response(null, {status: 404, headers}); // An unknown game is no game.
     const lobby = gameLobbyDestination(url,config);
     if (lobby) return new Response(null,{status:303,headers:{...headers,Location:lobby}});
-    // A roulette room opens the engine's document address (the middleware
+    // A roulette room opens the engine's document address (the proxy
     // normally answers this before the route runs).
     if (game === 'roulette') return new Response(null,{status:307,headers:{...headers,Location:rouletteDocumentPath(url.searchParams,{origin:url.origin})}});
   }

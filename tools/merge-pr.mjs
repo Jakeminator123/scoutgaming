@@ -24,17 +24,19 @@
 // after the trusted documentation checker validates the combined, frozen main/head Git tree.
 // Unknown bases, unreadable evidence, same files and code/code package conflicts still refuse.
 // review: the PR body needs the author's "Buggranskning: <verktyg/modell>, <nivå>, <fynd>" line.
+// security: tools/security-status.mjs --ref <head>; the GitGuardian app's run on that head must be
+// green (GitGuardian scans PR heads, never main). The repository is policy.repository on origin/main.
 // --dry-run prints the decisions and merges nothing.
 // Exit code 0 when merged (or a dry run passes), 1 when refused, 2 on usage errors.
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { environmentBranches, featurePatterns, matchesBranchPattern } from './check-push-target.mjs';
+import { environmentBranches, featurePatterns, matchesBranchPattern, matchesGlob } from './check-push-target.mjs';
 import { checkDocumentation, isDocumentationSource } from './check-documentation.mjs';
 import { isDocumentationPath } from './documentation-paths.mjs';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const REPO = 'Jakeminator123/scoutgaming';
+// The repository is policy.repository from freshly fetched origin/main (readTrustedJson), never a constant.
 // The workflow whose job CI is the required check (.github/workflows/croupier.yml).
 export const CI_WORKFLOW = 'Croupier GitHub checks';
 export const MAIN_BRANCH = 'main';
@@ -69,11 +71,8 @@ export function parseArgs(args) {
   return options;
 }
 
-// Glob with * as "anything, including /"; case-insensitive like the people it protects.
-export function matchesGlob(name, pattern) {
-  const source = String(pattern).split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
-  return new RegExp(`^${source}$`, 'i').test(String(name));
-}
+// Glob with * as "anything, including /", case-insensitive: the pre-push hook's own matcher.
+export { matchesGlob };
 
 export function foreignBranchPatterns({ policy, people }) {
   const patterns = new Set(BASELINE_FOREIGN_BRANCHES);
@@ -221,7 +220,12 @@ export function reviewVerdict(body) {
   return { ok: false, reason: REVIEW_MISSING };
 }
 
-export function securityVerdict(result) {
+// The GitGuardian app's check run on a PR head. GitGuardian scans pull requests, not main.
+export const GITGUARDIAN_CHECK = 'GitGuardian Security Checks';
+
+// result: security-status.mjs --ref <head>. The report must be about exactly this head, and the
+// GitGuardian app's own run on it must exist and be green; a missing, pending or failed run refuses.
+export function securityVerdict(result, head, repository = null) {
   // unreadable: the command could not run or its output could not be parsed (worth one retry);
   // a readable report with attention codes refuses at once.
   if (!result || result.status !== 0) return { ok: false, unreadable: true, reason: `security-status kunde inte läsas (status ${result?.status ?? 'okänd'})` };
@@ -231,14 +235,26 @@ export function securityVerdict(result) {
   if (!attention || report.purpose === 'gitguardian-safe-status-unavailable') return { ok: false, reason: 'security-status otillgänglig' };
   const open = Number.isSafeInteger(report.incidentCounts?.open) ? report.incidentCounts.open : null;
   const summary = `${attention.length} anmärkningar, öppna incidenter ${open ?? 'okänt'}`;
-  // A failed GitGuardian check on main or an unreadable GitHub status refuses; known open
-  // incidents are reported, since they live on main and the PR cannot change them.
+  // An unreadable GitHub status or a failed GitGuardian check refuses; known open incidents are
+  // reported, since they are repository-wide and the PR cannot change them.
   const errors = ['github_security_status_unavailable', 'gitguardian_check_requires_attention'].filter(code => attention.includes(code));
-  return errors.length ? { ok: false, reason: `${errors.join(', ')} (${summary})` } : { ok: true, reason: summary };
+  // Only the app's run counts: a workflow job could carry the same name. Status and conclusion
+  // are security-status's fixed enumerations (or null), never scanner text.
+  const runs = (Array.isArray(report.checks) ? report.checks : []).filter(check => check?.app === 'gitguardian' && check.name === GITGUARDIAN_CHECK);
+  // retry: the run is only missing or not finished yet, which one later read may settle.
+  let retry = false;
+  if (!fullSha(head) || report.commitSha !== head) errors.push(`rapporten gäller inte head ${String(head).slice(0, 12)}`);
+  else if (repository !== null && report.repository !== repository) errors.push(`rapporten gäller inte repot ${repository}`);
+  else if (!runs.length) { errors.push(`${GITGUARDIAN_CHECK} saknas på head`); retry = errors.length === 1; }
+  else if (!runs.every(check => check.status === 'completed' && check.conclusion === 'success')) {
+    errors.push(`${GITGUARDIAN_CHECK} ${[...new Set(runs.map(check => check.conclusion ?? check.status ?? 'okänd'))].join('/')}`);
+    retry = errors.length === 1 && runs.some(check => check.status !== 'completed');
+  }
+  return errors.length ? { ok: false, retry, reason: `${errors.join(', ')} (${summary})` } : { ok: true, reason: `${GITGUARDIAN_CHECK} success på head; ${summary}` };
 }
 
 export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environments = [], allowWorkflowChange = false,
-  jakobLogin, featureBranches, foreignPatterns, security, securityRetried = false, freshness = null, isolation = null }) {
+  jakobLogin, featureBranches, foreignPatterns, security, securityRetried = false, freshness = null, isolation = null, repository = null }) {
   const checks = [];
   const check = (name, ok, reason) => checks.push({ name, ok: Boolean(ok), reason });
   check('pr', pr?.number !== undefined, pr ? `#${pr.number}` : 'PR kunde inte läsas');
@@ -279,7 +295,7 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
   if (base === MAIN_BRANCH) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
   const review = reviewVerdict(pr?.body);
   check('review', review.ok, review.reason);
-  const sec = securityVerdict(security);
+  const sec = securityVerdict(security, head, repository);
   check('security', sec.ok, securityRetried ? `${sec.reason} (efter ett omförsök)` : sec.reason);
   return { ok: checks.every(entry => entry.ok), checks };
 }
@@ -287,23 +303,29 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
 export const SECURITY_RETRY_MS = 10000;
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// One retry after ~10 s when security-status could not run or be parsed; never on attention codes.
-export function readSecurity(security, { sleep = sleepSync, log = () => {} } = {}) {
-  const first = security();
-  const verdict = securityVerdict(first);
-  if (verdict.ok || !verdict.unreadable) return { result: first, retried: false };
+// One retry after ~10 s when security-status could not run or be parsed, or when GitGuardian's run on
+// the head is missing or still running; never on attention codes or a finished non-green run.
+export function readSecurity(security, { head, sleep = sleepSync, log = () => {} } = {}) {
+  const first = security(head);
+  const verdict = securityVerdict(first, head);
+  if (verdict.ok || !(verdict.unreadable || verdict.retry)) return { result: first, retried: false };
   log(`omförsök security: ${verdict.reason}; nytt försök om ${SECURITY_RETRY_MS / 1000} s`);
   sleep(SECURITY_RETRY_MS);
-  return { result: security(), retried: true };
+  return { result: security(head), retried: true };
 }
 
 function runner(command) {
   return (args, options = {}) => spawnSync(command, args, { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true, ...options });
 }
 
+// owner/name as the trusted policy names it; anything else refuses before a gh call.
+export const repositoryName = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+$/.test(value)
+  && !value.split('/').some(part => /^\.+$/.test(part));
+
 // One JSON object per line from gh api --paginate --jq.
-export function readPrFiles(gh, number) {
-  const result = gh(['api', `repos/${REPO}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[] | {filename, status, previous_filename}']);
+export function readPrFiles(gh, number, repo) {
+  if (!repositoryName(repo)) return null;
+  const result = gh(['api', `repos/${repo}/pulls/${number}/files?per_page=100`, '--paginate', '--jq', '.[] | {filename, status, previous_filename}']);
   if (result.error || result.status !== 0) return null;
   try { return result.stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)); } catch { return null; }
 }
@@ -315,16 +337,17 @@ export function readPrFiles(gh, number) {
 // One head can carry several CI runs (a PR against main and one against preview, or a push run on
 // main or preview with no PR merge at all), so every run is tried and the one whose log names this
 // PR's merge ref wins; without one, CI is missing for this PR's base.
-export function readCiBase(gh, { number, head, rollup, base = MAIN_BRANCH }) {
+export function readCiBase(gh, { number, head, rollup, base = MAIN_BRANCH, repo }) {
+  if (!repositoryName(repo)) return { reason: 'repot saknas i policyn' };
   const runIds = [...new Set((Array.isArray(rollup) ? rollup : [])
     .filter(entry => entry?.name === REQUIRED_CHECK && entry.__typename === 'CheckRun' && entry.workflowName === CI_WORKFLOW)
     .map(entry => /\/actions\/runs\/(\d+)\/job\//.exec(String(entry.detailsUrl ?? ''))?.[1] ?? 'okänd'))];
   if (!runIds.length || runIds.includes('okänd')) return { reason: `CI-körningen kunde inte identifieras (${runIds.length} körningar)` };
   const skipped = [];
   for (const runId of runIds) {
-    const candidate = readCiRunMerge(gh, { number, head, runId });
+    const candidate = readCiRunMerge(gh, { number, head, runId, repo });
     if (candidate.merge) {
-      const commit = gh(['api', `repos/${REPO}/commits/${candidate.merge}`, '--jq', '[.parents[].sha]']);
+      const commit = gh(['api', `repos/${repo}/commits/${candidate.merge}`, '--jq', '[.parents[].sha]']);
       let parents = null;
       if (!commit.error && commit.status === 0) { try { parents = JSON.parse(commit.stdout); } catch { parents = null; } }
       if (!Array.isArray(parents) || parents.length !== 2 || !fullSha(parents[0]) || parents[1] !== head) {
@@ -338,8 +361,8 @@ export function readCiBase(gh, { number, head, rollup, base = MAIN_BRANCH }) {
 }
 
 // The merge commit a CI run tested for this PR, from the log of its changes job on this head.
-function readCiRunMerge(gh, { number, head, runId }) {
-  const jobs = gh(['api', `repos/${REPO}/actions/runs/${runId}/jobs?per_page=100`, '--paginate', '--jq', '.jobs[] | {id, name, head_sha, workflow_name}']);
+function readCiRunMerge(gh, { number, head, runId, repo }) {
+  const jobs = gh(['api', `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`, '--paginate', '--jq', '.jobs[] | {id, name, head_sha, workflow_name}']);
   if (jobs.error || jobs.status !== 0) return { reason: 'jobben kunde inte läsas' };
   let named;
   try { named = jobs.stdout.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)).filter(job => job?.name === CI_BASE_JOB); }
@@ -347,7 +370,7 @@ function readCiRunMerge(gh, { number, head, runId }) {
   if (named.length !== 1 || named[0].head_sha !== head || named[0].workflow_name !== CI_WORKFLOW) {
     return { reason: `jobben ${CI_BASE_JOB} på head ${String(head).slice(0, 12)} finns inte entydigt` };
   }
-  const log = gh(['api', '--allow-escape-sequences', `repos/${REPO}/actions/jobs/${named[0].id}/logs`]);
+  const log = gh(['api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${named[0].id}/logs`]);
   if (log.error || log.status !== 0) return { reason: `loggen för ${CI_BASE_JOB} kunde inte läsas` };
   const merges = new Set([...String(log.stdout).matchAll(/\+([0-9a-f]{40}):refs\/remotes\/pull\/(\d+)\/merge\b/g)]
     .filter(match => Number(match[2]) === number).map(match => match[1]));
@@ -357,8 +380,8 @@ function readCiRunMerge(gh, { number, head, runId }) {
 }
 
 // What the base branch changed since the tested base, from freshly fetched origin/<base> (main by default).
-export function readFreshness(gh, git, { number, head, rollup, base: name = MAIN_BRANCH }) {
-  const ci = readCiBase(gh, { number, head, rollup, base: name });
+export function readFreshness(gh, git, { number, head, rollup, base: name = MAIN_BRANCH, repo }) {
+  const ci = readCiBase(gh, { number, head, rollup, base: name, repo });
   if (!ci.base) return ci;
   const ref = `origin/${name}`;
   const rev = git(['rev-parse', ref]);
@@ -421,9 +444,9 @@ export function readIsolation(git, { head, environments, base = MAIN_BRANCH, pro
 // Deliberately bounded to the latest 100 activities in a week. Pagination/truncation is never
 // interpreted as an empty history: both chains must reach their witnesses inside this window.
 // Do not filter activity_type: doing so could hide a force push, deletion or branch recreation.
-export function readPromotion(git, { gh, head, branch, actor, environment, base = MAIN_BRANCH, expectedMain, now = Date.now() }) {
+export function readPromotion(git, { gh, repo, head, branch, actor, environment, base = MAIN_BRANCH, expectedMain, now = Date.now() }) {
   const fail = reason => ({ ok: false, reason });
-  if (typeof gh !== 'function' || !branch || branch === environment || !actor) return fail('featureidentitet saknas');
+  if (typeof gh !== 'function' || !repositoryName(repo) || !branch || branch === environment || !actor) return fail('featureidentitet saknas');
   const sha = ref => {
     const result = git(['rev-parse', ref]);
     const value = String(result.stdout ?? '').trim();
@@ -444,7 +467,7 @@ export function readPromotion(git, { gh, head, branch, actor, environment, base 
     return ancestry.get(key);
   };
   const read = ref => {
-    const result = gh(['api', `repos/${REPO}/activity?ref=${encodeURIComponent(ref)}&direction=desc&time_period=week&per_page=100`]);
+    const result = gh(['api', `repos/${repo}/activity?ref=${encodeURIComponent(ref)}&direction=desc&time_period=week&per_page=100`]);
     if (result.error || result.status !== 0) return null;
     try { const rows = JSON.parse(result.stdout); return Array.isArray(rows) && rows.length <= 100 ? rows : null; }
     catch { return null; }
@@ -499,8 +522,9 @@ function readTrustedJson(git, path) {
   return JSON.parse(result.stdout);
 }
 
+// security(head): GitGuardian runs on PR heads, so the report is read for the exact head under review.
 export function main({ args = process.argv.slice(2), gh = runner('gh'), git = runner('git'),
-  security = () => runner(process.execPath)(['tools/security-status.mjs'], { timeout: 180000 }), sleep = sleepSync,
+  security = head => runner(process.execPath)(['tools/security-status.mjs', '--ref', head], { timeout: 180000 }), sleep = sleepSync,
   log = console.log } = {}) {
   let options;
   try { options = parseArgs(args); } catch (error) { log(error.message); return 2; }
@@ -512,28 +536,30 @@ export function main({ args = process.argv.slice(2), gh = runner('gh'), git = ru
   if (fetched.error || fetched.status !== 0) throw Error(`git fetch origin ${names.join(' ')} misslyckades; ingen merge utan färsk ${names.join(' och ')}`);
   const people = readTrustedJson(git, 'inbox/people.json');
   const policy = readTrustedJson(git, 'tools/repository-policy.json');
+  const repo = policy?.repository;
+  if (!repositoryName(repo) || policy.branch !== MAIN_BRANCH) throw Error(`tools/repository-policy.json på origin/main saknar repository eller har inte branch ${MAIN_BRANCH}`);
   const environments = environmentBranches(policy);
   const jakobLogin = people?.jakob?.github;
-  const view = gh(['pr', 'view', String(options.number), '-R', REPO, '--json', PR_FIELDS]);
+  const view = gh(['pr', 'view', String(options.number), '-R', repo, '--json', PR_FIELDS]);
   let pr = null;
   if (!view.error && view.status === 0) { try { pr = JSON.parse(view.stdout); } catch { pr = null; } }
-  const files = pr ? readPrFiles(gh, options.number) : null;
-  const freshness = pr ? readFreshness(gh, git, { number: options.number, head: options.head, rollup: pr.statusCheckRollup, base: options.base }) : null;
+  const files = pr ? readPrFiles(gh, options.number, repo) : null;
+  const freshness = pr ? readFreshness(gh, git, { number: options.number, head: options.head, rollup: pr.statusCheckRollup, base: options.base, repo }) : null;
   const paths = changedPaths(files);
   const complete = paths !== null && Number.isSafeInteger(pr?.changedFiles) && files.length === pr.changedFiles;
   if (freshnessVerdict(freshness, paths ?? [], complete, options.base, options.head).documentationRequired) {
     freshness.documentation = readDocumentationMerge(git, { main: freshness.main, head: options.head });
   }
-  const sec = pr ? readSecurity(security, { sleep, log }) : { result: null, retried: false };
+  const sec = pr ? readSecurity(security, { head: options.head, sleep, log }) : { result: null, retried: false };
   const isolation = pr && options.base === MAIN_BRANCH ? readIsolation(git, { head: options.head, environments,
-    promotion: { gh, branch: pr.headRefName, actor: jakobLogin, expectedMain: freshness?.main } }) : null;
+    promotion: { gh, repo, branch: pr.headRefName, actor: jakobLogin, expectedMain: freshness?.main } }) : null;
   const verdict = evaluateMerge({ pr, files, head: options.head, base: options.base, environments,
     allowWorkflowChange: options.allowWorkflowChange, jakobLogin, featureBranches: featurePatterns(policy),
-    foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation });
+    foreignPatterns: foreignBranchPatterns({ policy, people }), security: sec.result, securityRetried: sec.retried, freshness, isolation, repository: repo });
   for (const entry of verdict.checks) log(`${entry.ok ? 'ok ' : 'nej'} ${entry.name}: ${entry.reason}`);
   if (!verdict.ok) { log(`nekad: PR #${options.number} mergas inte`); return 1; }
   if (options.dryRun) { log(`dry-run: PR #${options.number} skulle mergas på ${options.head}`); return 0; }
-  const merge = gh(['pr', 'merge', String(options.number), '-R', REPO, '--merge', '--match-head-commit', options.head]);
+  const merge = gh(['pr', 'merge', String(options.number), '-R', repo, '--merge', '--match-head-commit', options.head]);
   if (merge.error || merge.status !== 0) { log(`nej merge: gh pr merge misslyckades (status ${merge.status ?? 'okänd'})`); return 1; }
   log(`mergad: PR #${options.number} på ${options.head}`);
   return 0;

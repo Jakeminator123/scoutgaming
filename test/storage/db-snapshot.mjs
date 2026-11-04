@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
-import { SCHEMAS, SEQUENCES_SQL, TABLES_SQL, canonical, compare, sha256, snapshot, tableHashSql } from '../../tools/db-snapshot.mjs';
+import { SCHEMAS, SEQUENCES_SQL, SNAPSHOT_BEGIN, TABLES_SQL, canonical, compare, sha256, snapshot, tableHashSql, transactionalSnapshot } from '../../tools/db-snapshot.mjs';
 
 // tools/db-snapshot.mjs is the S0/S1 parity instrument of the restore runbook (docs/operations/ENVIRONMENT-RESTORATION.md, step 8).
 // These tests pin its canonicalisation and comparison on a real PostgreSQL parser (PGlite);
@@ -40,6 +40,33 @@ test('compare reports missing tables, row-count and content differences and chan
     { sequence: 's.q', kind: 'last_value', a: '5', b: '6' }] });
   // Same per-table facts but a different total hash is still unequal: the total covers pk names too.
   assert.equal(compare(base, { ...structuredClone(base), totalSha256: 'z' }).equal, false);
+});
+
+test('PGlite: the CLI snapshot reads every table in one repeatable-read, read-only transaction and rolls back', async t => {
+  const pool = await createPglitePool(); t.after(() => pool.end());
+  // One client, as the CLI's pg.Client: every statement runs in the same session.
+  const client = await pool.connect(); t.after(() => client.release());
+  const statements = [];
+  let level = null;
+  const query = async (sql, values) => {
+    statements.push(sql);
+    const result = await client.query(sql, values);
+    if (sql === SNAPSHOT_BEGIN) level = (await client.query("SELECT current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS read_only")).rows[0];
+    return result;
+  };
+  const result = await transactionalSnapshot(query, { schemas: ['croupier_game'], label: 'S0', at: '2026-10-28T00:00:00.000Z' });
+  // READ COMMITTED would give each per-table query its own snapshot.
+  assert.equal(SNAPSHOT_BEGIN, 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  assert.deepEqual(level, { isolation: 'repeatable read', read_only: 'on' });
+  assert.equal(statements[0], SNAPSHOT_BEGIN); assert.equal(statements.at(-1), 'ROLLBACK');
+  assert.ok(result.database && result.role); assert.equal(result.label, 'S0');
+  assert.equal(result.totalSha256, (await snapshot((sql, values) => client.query(sql, values), { schemas: ['croupier_game'], label: 'S0', at: result.at })).totalSha256);
+  // A failing table read still ends the transaction.
+  statements.length = 0;
+  await assert.rejects(transactionalSnapshot(async (sql, values) => { statements.push(sql); if (sql.startsWith('SELECT count(*)')) throw Error('read failed'); return client.query(sql, values); }, { schemas: ['croupier_game'] }), /read failed/);
+  assert.equal(statements.at(-1), 'ROLLBACK');
+  assert.equal((await client.query("SELECT current_setting('transaction_read_only') AS read_only")).rows[0].read_only, 'off', 'the session is back outside the transaction');
+  await client.release();
 });
 
 test('PGlite: a snapshot is deterministic, hashes rows in PK order and detects inserts, edits and sequence moves', async t => {
