@@ -8,7 +8,8 @@ import { labUrl, importClassification, importContentType, importErrorMessage, im
 import { INTAKE_DRAG_TYPE, applyIntakeProposals, collectDroppedFiles, intakeConfidenceLabel, intakeDescriptors, intakeDestination, intakeDropCheck, intakeRole, intakeRowIssue, intakeSummary, intakeUploadRows, placeIntakeRow, planIntakeFiles, validateIntakeNoteRepairs, restoreIntakeNotes,
   type IntakeEntry, type IntakeProposal, type IntakeRow, type IntakeNoteRepairPlan, type IntakeNoteRepairResult } from '../../lib/dealers/clip-intake.mjs';
 import type { ClipGroup } from '../../lib/studio-layout.mjs';
-import type { VideoInventory } from '../../lib/connected-studio.mjs';
+import type { VideoEntry, VideoInventory } from '../../lib/connected-studio.mjs';
+import { fitMeasurable, measureClipFit } from '../../lib/clip-fit.mjs';
 
 export type ClipIntakeHandle = {
   addFiles(entries:IntakeEntry[],slotId?:string):void;
@@ -30,6 +31,8 @@ type Props = {
   onBind:(slotId:string,videoId:string,asAlternative:boolean)=>void;
   onOpenSlot:(slotId:string)=>void;
   onChooseDealer:()=>void;
+  // The dealer's base loop (null before the first idle): its own klippassning reads as the frame, not as a deviation.
+  baseId?:string|null;
 };
 type Answer = {dealerId:string|null;intent:string;rows:IntakeProposal[];assistantMessage?:string;source?:string;warnings?:string[]};
 
@@ -55,7 +58,7 @@ function IntakeThumb({file,kind}:{file:File;kind:string}) {
   return <div className="studio-intake-thumb" aria-hidden="true">{!url?null:kind==='video'?<video src={url+'#t=0.1'} muted playsInline preload="metadata" tabIndex={-1}/>:kind==='image'?<img src={url} alt=""/>:<span>{kind==='audio'?'Ljud':'Fil'}</span>}</div>;
 }
 
-export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,hasStandard,onBusyChange,onPendingChange,onInventory,onDragChange,onBind,onOpenSlot,onChooseDealer}:Props) {
+export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,hasStandard,onBusyChange,onPendingChange,onInventory,onDragChange,onBind,onOpenSlot,onChooseDealer,baseId=null}:Props) {
   const [catalog,setCatalog]=useState<ImportCatalog|null>(null),[loadCount,setLoadCount]=useState(0),[loading,setLoading]=useState(true);
   const [rows,setRows]=useState<IntakeRow[]>([]),[context,setContext]=useState(''),[background,setBackground]=useState<'green-screen'|'alpha'>('green-screen');
   const [busy,setBusy]=useState<'propose'|'upload'|'notes'|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[dragging,setDragging]=useState(''),[dropHover,setDropHover]=useState(false);
@@ -162,8 +165,31 @@ export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,
       const inventory=await jsonRequest<VideoInventory>('/api/videos',{signal:abort.signal});
       if(Array.isArray(inventory.videos))onInventory(inventory);
       setNotice(`${count} av ${prepared.length} klipp sparades hos ${dealer.label}. De ligger som tagningar i sina fack; koppla dem till utkastet nedan eller i kortet.`);
+      await measureSavedFits(prepared.map(({row})=>row.id),inventory,abort.signal);
     } catch(cause) {if(!abort.signal.aborted)setError(cause instanceof Error?cause.message:'Uppladdningen kunde inte slutföras. Filerna finns kvar i listan.');}
     finally {busyRef.current=false;setBusy(null);controller.current=null;}
+  }
+  // Klippassning after saving: the engine measures each saved clip against the dealer's base loop and Admin saves
+  // the fit. The result is a note on the row (a deviation is a warning); a failure never undoes the upload.
+  async function measureSavedFits(rowIds:string[],inventory:VideoInventory,signal:AbortSignal) {
+    let latest=inventory;
+    for(const rowId of rowIds){
+      const row=rowsRef.current.find(item=>item.id===rowId);
+      const video=row?.state==='saved'&&row.videoId?latest.videos?.find(item=>item.id===row.videoId):undefined;
+      if(!row||!video||!fitMeasurable(video))continue;
+      update(row.id,{fit:{state:'measuring',summary:'mäter mot basloopen…'}});
+      // A speltid saved on the way replaces the row in the inventory even when the fit then fails.
+      const timed=(saved:VideoEntry)=>{latest={...latest,videos:(latest.videos??[]).map(item=>item.id===saved.id?saved:item)};};
+      try{
+        const result=await measureClipFit(video,{fetchImpl:fetch,signal,baseId,onTiming:timed});
+        update(row.id,{fit:{state:result.description.state,summary:result.description.summary,...(result.description.warning?{warning:result.description.warning}:{})}});
+        if(result.inventory&&Array.isArray(result.inventory.videos))latest=result.inventory;
+      }catch(cause){
+        if(signal.aborted)return;
+        update(row.id,{fit:{state:'failed',summary:'kunde inte mätas',warning:(cause instanceof Error?cause.message:'Okänt fel.')+' Mät om passningen i kortet.'}});
+      }
+    }
+    if(latest!==inventory)onInventory(latest);
   }
   function startDrag(event:DragEvent<HTMLElement>,row:IntakeRow) {
     event.dataTransfer.setData(INTAKE_DRAG_TYPE,row.id);event.dataTransfer.setData('text/plain',row.file.name);event.dataTransfer.effectAllowed='move';
@@ -250,6 +276,7 @@ export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,
           {slot?.category==='speech'&&row.state!=='saved'&&!row.blocked&&<p className="studio-intake-meta">Sparas som tagning i talfacket. Text, ljud och godkännande av talet granskas separat under Röst &amp; tal.</p>}
           {row.warnings?.filter(Boolean).map((warning,index)=><p key={index} className="studio-intake-warning">{warning}</p>)}
           <p className={`studio-intake-status ${issue?'is-issue':row.state==='saved'?'is-saved':''}`} role="status">{row.state==='saving'?`Laddar upp ${row.progress??0} %…`:row.state==='saved'?<><Check size={13}/> Sparad i {destination?.label??'facket'}</>:issue||'Klar att godkänna.'}</p>
+          {row.state==='saved'&&row.fit&&<p className={['ok','measuring'].includes(row.fit.state)?'studio-intake-meta':'studio-intake-warning'} data-fit-state={row.fit.state} role={row.fit.state==='measuring'?'status':undefined}>Passning: {row.fit.summary}{row.fit.warning?` ${row.fit.warning}`:''}</p>}
           {row.state==='saved'&&row.videoId&&row.slotId&&<div className="studio-intake-receipt">
             {!hasStandard(row.slotId)?<button type="button" className="studio-button" disabled={blocked||Boolean(busy)} onClick={()=>onBind(row.slotId,row.videoId!,false)}>Sätt som standard i facket</button>
               :slot?.eventId==='transition.shoe'?<button type="button" className="studio-button" disabled={blocked||Boolean(busy)} onClick={()=>onBind(row.slotId,row.videoId!,true)}>Lägg som variant</button>:null}

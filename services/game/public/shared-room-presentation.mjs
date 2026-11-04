@@ -312,8 +312,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         owner.live=true;media.state({speech:true,ready:false});
         await playSpeech(descriptor,{exactText:text,dealerId,requestId:descriptor.requestId,mount:host,signal:owner.controller.signal,
           beforeStart:async()=>current(),assertCurrent:current,
-          prepareRendering:(compositing,framing)=>composition?.prepareClip(compositing??undefined,framing),
-          renderFrame:(video,presented)=>composition?.renderFrame(video,presented)??false,
+          // A body sequence passes its step videos' klippassning and each frame's own media time through.
+          prepareRendering:(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing),
+          renderFrame:(video,presented,mediaTime)=>(mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false,
           setMovingSpeechLayer:layer=>composition?.setMovingSpeechLayer(layer),
           onStart:spoken=>caption?.show(spoken)});
         return{speech:'played'};

@@ -329,6 +329,14 @@ test('audio-only and unavailable records remain files, never an inferred talvide
   const row=studioRecordedSpeech({}, {videos:[audio]},'dragan')[0];assert.equal(row.audio,true);assert.equal(row.review,'missing-proof');assert.equal(row.exactText,'');assert.equal(row.available,true);
 });
 
+test('a silent gesture is listed as a gesture with nothing to review, not as a take missing its receipt',()=>{
+  const gesture={id:'hush-lose',label:'Hyssj',dealer:'dragan',available:true,integrity:'verified',previewUrl:'/studio/api/videos/hush-lose',contentType:'video/mp4',sha256:'e'.repeat(64),
+    classification:{dealerId:'dragan',kind:'speech',eventId:'speak.other',situation:'lose',silentGesture:true}};
+  const row=studioRecordedSpeech({},{videos:[gesture]},'dragan')[0];
+  assert.equal(row.review,'silent-gesture');assert.equal(row.speech,null);assert.equal(row.exactText,'');
+  assert.equal(studioRecordedSpeechStatus(row),'Tyst gest · inget tal att granska');
+});
+
 test('recorded take review posts only the exact played identity and shows the trusted reviewer from the registry',async()=>{
   const pending=embeddedRecordingFixture('embedded-take','pending'),approved=embeddedRecordingFixture('embedded-take','approved');
   let reply={ok:true,status:200,body:{review:approved.classification.recordedSpeech.review,attestation:'human-av-review',inventory:{videos:[approved]}}};

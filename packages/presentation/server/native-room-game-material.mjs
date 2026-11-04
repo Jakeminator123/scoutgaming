@@ -8,8 +8,10 @@ import { filmedProfileOrPaow } from '../contracts/filmed-profiles/registry.mjs';
 import { validateFilmedDealProfile } from '../contracts/filmed-profile.mjs';
 import { normalizeMediaTiming, mediaTimingSpeechIdentity } from '../contracts/media-timing.mjs';
 import { recordedSpeechForVideo } from '../contracts/recorded-speech.mjs';
-import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
+import { SPEECH_SLOT_IDS, silentGestureForVideo, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
 import { transitionClipsForDealer } from '../runtime/shoe-transitions.mjs';
+import { sceneTransitionClipsForDealer } from '../runtime/scene-transitions.mjs';
+import { isSceneTransitionEvent } from '../contracts/scene-transitions.mjs';
 import { requiredNativeFilmedTakes } from '../runtime/filmed-deal-coverage.mjs';
 import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../contracts/native-room-filmed-planning.mjs';
 import { FILMED_OPEN_LEAD_MS, FILMED_TAKE_GAP_MS, FILMED_HANDOVER_FRAMES } from '../runtime/filmed-deal-timeline.mjs';
@@ -78,6 +80,9 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     const coverage=version===2?requiredNativeFilmedTakes({profile,dealerId,transitions}):null;
     if(coverage&&!coverage.complete)fail('native_material_contract_unsupported');
     const selectedTransitions = new Set(Object.values(transitions).filter(Boolean).map(row => row.id));
+    // Dealer kommer in / går ut (v46): whole-scene clips bound as slot standards. They belong to no plan
+    // and no budget; an empty slot blocks nothing, a bound clip must be measured, silent and the saved standard.
+    const selectedScenes = new Set(Object.values(sceneTransitionClipsForDealer(project, inventory, dealerId)).filter(Boolean).map(row => row.id));
     const takeByHash = new Map(profile.takes.map(take => [take.sha256,take]));
     const verifyTake=(row,take,takeProfile,timing)=>{
       const metadata=row.classification,slot=placement(take);
@@ -101,8 +106,10 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
         || !['video/mp4','video/webm'].includes(row.contentType)) fail('native_material_video_unavailable');
       if (sizes.has(row.sha256) && sizes.get(row.sha256) !== row.size) fail('native_material_size_mismatch');
       sizes.set(row.sha256,row.size);
-      const speech = metadata.kind === 'speech' ? recordedSpeechForVideo(row, {dealerId,language,lineId:metadata.situation,takeId:metadata.recordedSpeech?.takeId}) : null;
-      if (metadata.kind === 'speech' && (!speech || !SPEECH_SLOT_IDS.includes(metadata.situation)
+      // A speech slot holds an approved exact take or an explicit silent gesture (v45).
+      const gesture = metadata.kind === 'speech' && silentGestureForVideo(row, {dealerId,lineId:metadata.situation});
+      const speech = metadata.kind === 'speech' && !gesture ? recordedSpeechForVideo(row, {dealerId,language,lineId:metadata.situation,takeId:metadata.recordedSpeech?.takeId}) : null;
+      if (metadata.kind === 'speech' && (!speech && !gesture || !SPEECH_SLOT_IDS.includes(metadata.situation)
         || metadata.eventId !== speechSlotEventId(metadata.situation))) fail('native_material_speech_unbound');
       if (speech && (speech.entryPose !== 'VILA' || speech.exitPose !== 'VILA')) fail('native_material_speech_pose_unsupported');
       if (!row.mediaTiming) fail('native_material_measurement_missing');
@@ -114,9 +121,18 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
       // The inspector only admits rounded clocks that divide a millisecond.
       // Round each serialized clip before summing, preserving every allowance.
       durations.set(row.id,Math.ceil(timing.endUs/1000)*1000);
+      // A measured clip placement on another frame grid than this clip's is stale, not a publication block: the
+      // published player draws the clip unfitted (frozen-dealer-presentation's usableSourceFit) and Admin warns.
       if (speech) {
         if (timing.video.fps !== speech.fps || timing.video.frameCount !== speech.frameCount || !timing.audio.length) fail('native_material_speech_timing_mismatch');
         speeches.set(row.id,speech);
+      } else if (gesture) {
+        // No sound, so nothing to wait for; its measured length is budgeted as speech.
+        if (timing.audio.length) fail('native_material_gesture_audio');
+        speeches.set(row.id,{lineId:metadata.situation});
+      } else if (isSceneTransitionEvent(metadata.eventId)) {
+        if (!selectedScenes.has(row.id)) fail('native_material_take_unrecognized');
+        if (timing.audio.length) fail('native_material_scene_audio');
       } else if (metadata.kind === 'action') {
         const take = takeByHash.get(row.sha256);
         if (take) {

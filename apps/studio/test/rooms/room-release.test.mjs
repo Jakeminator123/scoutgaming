@@ -46,13 +46,13 @@ const code=(expected,status,extra={})=>error=>error?.code===expected&&error.stat
 // Scope och spelbords-id skiljer ändå fixturerna åt (spelinställningarnas tabeller saknar scope).
 // Delproven i samma fixtur körs i ordning och bygger vidare på varandras publiceringar.
 let fixtures=0;
-async function releaseFixture(t,{without009=false}={}) {
+async function releaseFixture(t,{without009=false,material={}}={}) {
   const n=++fixtures,scope={environment:`room-release-${n}`,workspaceId:'isolated'},id=name=>`r${n}-${name}`;
   const pool=await createPglitePool();t.after(()=>pool.end());
   const plan=await planStudioMigrations({pool});await applyStudioMigrations({pool,expectedTarget:plan.target,confirm:true});
   // Som en databas där 009 inte är applicerad: spelinställningarnas två tabeller saknas.
   if(without009)await pool.query('DROP TABLE croupier_game.shared_table_config_heads; DROP TABLE croupier_game.shared_table_configs');
-  const source=nativeRoomMaterialFixture({capture:false}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
+  const source=nativeRoomMaterialFixture({capture:false,...material}),lane=source.project.lanes[0].id,raw=createStudioRepository({pool,scope});
   const io={fetches:0,verified:0};
   // Den nativa grinden frågar spelmotorn om förmåga; här svarar en fast fixtur på begärd version.
   const repository=wrapNativePresentationRepository(raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},
@@ -362,6 +362,20 @@ test('room release on PostgreSQL with the 009 game-settings storage',async t=>{
 // Preview 29 Oct 2026: a new room was open and published (package version 2) without game settings; the lobby
 // offered it and the shared table refused every seat. The registered catalog now flags it for Admin and the lobby
 // until the room's Publicera binds its settings, read here from the rows this publication writes.
+test('a room whose speech slots hold silent gestures releases without any approved take or line language',async t=>{
+  const f=await releaseFixture(t,{material:{silentGestureSlots:['blackjack','dealerblackjack','dealerbust','double','goodluck','insurance','lose','placebets','push','win']}});
+  await f.saveDraft('north-a',{language:'en',limitPreset:'prive'});
+  const view=await f.read();
+  assert.equal(view.ready,true,JSON.stringify(view.blockers));
+  assert.equal(view.candidate.speech.length,10);
+  assert.ok(view.candidate.speech.every(row=>row.silentGesture===true&&row.language===null&&row.takeId===null&&row.approvedBy===null));
+  const receipt=await f.publish(view);
+  const [stored]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[f.id('north-a'),receipt.configVersion]);
+  const config=JSON.parse(stored.body);
+  assert.equal(config.language,'en');assert.match(config.material.revision,/^native-film-v2-[a-f0-9]{64}$/);
+  for(const row of f.source.records.filter(item=>item.classification.silentGesture))assert.ok(config.material.media.some(ref=>ref.id===row.id));
+});
+
 test('an open room without published game settings is flagged in Admin and the lobby until the room release binds them',async t=>{
   const f=await releaseFixture(t),store=await createOperatorStore({sql:f.pool,scope:f.scope});
   const policy={readSaved:async()=>{
