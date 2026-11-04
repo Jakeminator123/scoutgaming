@@ -12,6 +12,7 @@ gränser.
 | OpenClaws egen dashboard | [Dashboard](openclaw/DASHBOARD-SV.md) |
 | Runtimepaketet som Gateway-rollerna får | [Runtime-bundle](../../services/openclaw/lab/deploy/runtime-bundle/README.md) |
 | Medier och uppspelning | [Runtime-referensen](../media/PRESENTATION-RUNTIME.md) |
+| Motorns signaler, klippfackens namn och klippval som Director/OpenClaw får läsa | [Signalkontraktet](../games/SIGNALER.md) och `packages/presentation/contracts/engine-signals.json` |
 | Miljövariabler | [Variabelregistret](../operations/ENVIRONMENT-VARIABLES.md) |
 | Begrepp | [Ordlistan](../TERMINOLOGI.md) |
 | Läge och nästa steg | [NEXT-AGENT](../NEXT-AGENT.md) |

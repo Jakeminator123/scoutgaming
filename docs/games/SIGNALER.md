@@ -1,0 +1,58 @@
+# Motorns signaler: kontrakt för presentation och OpenClaw
+
+Spelmotorn (`services/game`, Render `croupier-v3`) äger kort, sko, saldo och utfall. Allt som ska visas eller talas skickas ut som **signaler** efter att spelsteget är committat. Presentationen (spelarens klient) och OpenClaw/Director läser signalerna; de skriver aldrig tillbaka in i spelet. Det här dokumentet är läsguiden; det maskinläsbara kontraktet är [`packages/presentation/contracts/engine-signals.json`](../../packages/presentation/contracts/engine-signals.json), läsaren [`engine-signals.mjs`](../../packages/presentation/contracts/engine-signals.mjs) och provet [`test/presentation/runtime/engine-signals.mjs`](../../test/presentation/runtime/engine-signals.mjs). Koden går före texten: provet jämför varje lista i kontraktet med motorn, kanalen, Director och OpenClaws runtimepaket i båda riktningarna.
+
+## Var signalen finns
+
+| Bord | Lagring | Kontrakt |
+| --- | --- | --- |
+| Delat bord | `croupier_game.shared_table_outbox`, raden skrivs i samma transaktion som spelsteget; `payload.presentation` har `{contract, kind, op, action, windowId, configVersion, before, after}` | `blackjack-presentation/1`; `kind` är `plan`, `collect` eller `window` |
+| Enspelarbord | `croupier_game.native_presentations` (`player_id`, `request_id`, `version`, `payload`) | `POST /api/presentation/select` slår upp den committade instruktionen; browserns kort används aldrig |
+
+Inget nytt databasfält behövs: kontraktet pekar på de rader som redan finns (Neon-migrering `009-shared-blackjack.sql` och `product-schema.sql`). Spelmotorns läsförmåga förhandlas med headern `X-Presentation-Capability-Version` ([kapabilitetskontraktet](../media/PRESENTATION-RUNTIME.md#runtimekapabilitet)).
+
+## Vad som skickas
+
+`presentationEvents()` i `services/game/partner-presentation.mjs` gör spelsteget till en ordnad lista av händelser. Det finns sex typer; fyra är klippfack och två är spelfakta:
+
+| Typ | Publika fält (delade bordets kanal släpper inte igenom något annat) | Fack |
+| --- | --- | --- |
+| `speak` | `type line blocking family speechTake` | `speak.goodluck`, `speak.insurance`, `speak.double`; alla andra repliker i `speak.other` med repliken som situation |
+| `deal` | `type to box handIndex faceDown shoeDraw family card clip filmedTake filmedTransitions` | `deal.dealer` (`dealer-up`/`dealer-hole`), `deal.player.left` (box 0–1), `centre` (2–4), `right` (5–6) med `box<n>` |
+| `reveal` | `type to shoeDraw family card filmedTake filmedTransitions` | `reveal.dealer/dealer-hole` |
+| `idle` | `type family` | `idle.ready/ready` |
+| `turn` | `type box handIndex legalActions` | inget fack; vilareaktionen `turn` |
+| `settle` | `type dealerTotal dealerBlackjack hands[box stake returned outcome]` | inget fack; vilareaktion `blackjack`, `dealer-bust`, `win-big`, `win-small`, `push` eller `lose` |
+
+`family` är `eventId/situation`, till exempel `deal.player.centre/box3` eller `speak.other/placebets`. Så heter klippen: samma namn används av klippkartan i Admin, importguiden (`clip-naming.mjs`) och det frysta paketet. `transition.shoe` (`to-shoe`, `from-shoe`) är ett fack men ingen egen motorhändelse; det följer med som `filmedTransitions.before`/`after` på det giv- eller vändsteg som behöver det.
+
+Repliker som motorn faktiskt uttalar är tio: `goodluck`, `insurance`, `double`, `placebets`, `dealerblackjack`, `blackjack`, `dealerbust`, `win`, `push`, `lose`. Resten av de sjutton replik-ID:na (`greeting`, `peek`, `bust`, `sidebet`, `chatter1`, `chatter2`, `farewell`) är fack en dealer kan ha material i, men inget spelsteg utlöser dem.
+
+## Hur ett klipp väljs per fack och dealerversion
+
+| Fack | Val | Fält på signalen |
+| --- | --- | --- |
+| `speak.*` | Dealerns uttryckliga standardval i paketets projekt: variant-ID `<dealerId>.<eventId>.standard` för de tre dedikerade facken, `<dealerId>.speak.other.slot-<replik>` för övriga. Kräver `recordedSpeech` för exakt dealer, replik och rummets språk samt godkänd AV-granskning. Ingen sökning i biblioteket. | `speechTake {id, sha256}`; spelas direkt bara när paketets `lane.openclaw.speak` är `off` |
+| `deal.*`, `reveal.dealer` | Dealerversionens filmade profil: en tagning per nyckel `<target>:<posevariant>` med `target` 1–7 (box + 1), `dealer`, `hole` eller `flip` och posevariant `base` (REDO → REDO), `i` (VILA → REDO), `v` (REDO → VILA) eller `iv` (VILA → VILA). Sekvensplaneraren väljer posevarianten efter grannstegen; `u`/`iu` är bara författaralias. En dealer utan egen profil använder PAOW:s som standard. | `filmedTake {profileId, takeKey, id, sha256}` |
+| Givvariant (`deal.player.*`) | `film.schemaVersion: 3`, högst 16 varianter per dealer med egen uppmätt profil. Väljs bara när `lane.openclaw.deal` är `rules`, inne i speltransaktionen, och förbrukar ett väntande uppspelningsvillkor. | `filmedChoices` på planen (`eventIndex, type, shoeDraw, box, variantId, profileId, takeKey, id, sha256`) |
+| `idle.ready` | Dealerns `idlePolicy`: basklipp och vilosekvens. Ett klipp med `use: openclaw` eller `rules` kan föreslås en gång (högst 30 s) efter en committad tur/avräkning eller ett chattsvar. | Förslag `{videoId, requestId, expiresAt}` |
+| `transition.shoe` | Till skon före en kedja som börjar i REDO, från skon efter en kedja som slutar i REDO. | `filmedTransitions {before, after}` |
+
+Urvalsläget per fas är det frysta paketets `lane.openclaw.<fas>` med faserna `idle`, `deal`, `reveal`, `speak`, `probe` och lägena `off`, `rules`, `random`, `shadow`, `active`. `turn`, `settle` och `idle` läses under fasen `idle`. Spelarens begäran kan aldrig vidga läget; saknat läge är `off`.
+
+## Vad OpenClaw och Director får läsa
+
+Director (`packages/director/engine.mjs`, tjänsten `services/openclaw/lab/src/server.mjs`) tar bara emot de sex typerna och projicerar varje händelse till kontraktets `eventPaths` (`type`, `line`, `blocking`, `to`, `box`, `handIndex`, `faceDown`, `shoeDraw`, `clip.action`, `card.r`, `card.s`, `dealerTotal`, `dealerBlackjack`, `hands.outcome`, `hands.box`, `legalActions`). Insats, utbetalning, saldo, spelaridentitet och dolt kort når aldrig modellen: ett dolt kort blir `card: null` och en avräknad hand bara `{box, outcome}`. Begäran till OpenClaw är `{requestId, catalogRevision, event, context, nodeId, candidates[{variantId, label, priority}], baselineVariantId}` och svaret exakt `{requestId, catalogRevision, variantId}`. Ett råd kan bara peka på ett redan tillåtet klipp; servern binder fryst paket, medie-UUID och hash.
+
+Vilareaktioner på delat bord skickas som `sourceRef.kind: 'game-event'` med händelsen namngiven `turn`, `blackjack`, `dealer-bust`, `win-big`, `win-small`, `push` eller `lose`, giltig 30 s, bara i lägena `active` och `shadow`. OpenClaws runtimepaket (`services/openclaw/lab/deploy/runtime-bundle/`) ger rollerna `croupier-director`, `croupier-chat`, `croupier-operator` och `croupier-speech` den begreppsmodellen; provet kontrollerar att paketet bara namnger fack som finns i kontraktet. Personaprofilen (version 1, [dealer-chat-persona.mjs](../../packages/presentation/contracts/dealer-chat-persona.mjs)) styr ton bland redan tillåtna kandidater; filnamn, `v3`-namn och versionsnummer är aldrig instruktioner ([OpenClaw-guiden](../AI/openclaw/README.md)).
+
+## Att läsa kontraktet från kod
+
+```js
+import { ENGINE_SIGNALS, engineSlotFor, engineSignalFields } from 'packages/presentation/contracts/engine-signals.mjs';
+engineSlotFor({ type: 'deal', to: 'box', box: 3 });   // { eventId: 'deal.player.centre', situation: 'box3', family: 'deal.player.centre/box3', clipChoice: 'filmed-profile' }
+engineSlotFor({ type: 'settle' });                     // null: spelfakta, inget fack
+engineSignalFields('speak');                           // ['type', 'line', 'blocking', 'family', 'speechTake']
+```
+
+Ändra en signal så här: ändra koden, uppdatera `engine-signals.json` i samma PR, kör `node --test test/presentation/runtime/engine-signals.mjs` och Atlas (`python tools/system-map.py --strict-anchors`). Kartan visar kedjan motor → kontrakt → presentation/OpenClaw i grafen **Motorns signaler**.

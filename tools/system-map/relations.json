@@ -1666,6 +1666,50 @@
           ]
         }
       ]
+    },
+    {
+      "id":"engine-signals", "category":"code", "title":"Motorns signaler: kontrakt för presentation och OpenClaw",
+      "note":"Spelmotorn skriver committade spelsteg som händelser; kontraktet engine-signals.json listar typer, publika fält, klippfack och klippval per dealerversion, och provet håller kontraktet och koden i takt i båda riktningarna. Director och OpenClaw läser bara kontraktets typer och fält; pengar, spelaridentitet och dolt kort skickas aldrig. Läsguide: docs/games/SIGNALER.md.",
+      "nodes":[
+        {"id":"generator","label":"Spelsteg → ordnade händelser","place":"presentationEvents","col":0,"row":0},
+        {"id":"storage","label":"shared_table_outbox / native_presentations","place":"publicPresentation","col":0,"row":1},
+        {"id":"outbox","label":"Rad → fack (eventId/situation) och lineId","place":"presentationForRow","col":1,"row":0},
+        {"id":"test","label":"Prov: kontrakt ⇄ motor, kanal, Director","place":"engine-signals.mjs (test)","col":1,"row":1},
+        {"id":"contract","label":"Signalkontrakt engine-signals.json","place":"ENGINE_SIGNALS","col":2,"row":0},
+        {"id":"director","label":"Director projicerar till eventPaths","place":"normalizeInput","col":2,"row":1},
+        {"id":"channel","label":"Delade bordets publika fält","place":"projectSharedRoomSnapshot","col":3,"row":0},
+        {"id":"client","label":"Klienten spelar speechTake och filmedTake","place":"local-presentation.mjs","col":3,"row":1}
+      ],
+      "edges":[
+        {"id":"generator-storage","source":"generator","target":"storage","kind":"SQL","label":"publicPresentation i spelstegets transaktion","conditional":false,
+          "explanation":"Koordinatorn skriver kontraktet blackjack-presentation/1 med sanerad publik vy före och efter steget i samma transaktion som spel, saldo och audit. Enspelarbordet skriver motsvarande rad i native_presentations.",
+          "evidence":[{"path":"services/game/games/blackjack/table/coordinator.mjs","symbol":"publicPresentation","match":"contract: PRESENTATION_CONTRACT, kind, op, action, windowId: r.windowId, configVersion: r.configVersion,"},{"path":"services/game/games/blackjack/table/coordinator.mjs","symbol":"PRESENTATION_CONTRACT","match":"export const PRESENTATION_CONTRACT = 'blackjack-presentation/1';"}]},
+        {"id":"storage-outbox","source":"storage","target":"outbox","kind":"Anrop","label":"Samma generator ger fack och stabila replik-ID","conditional":false,
+          "explanation":"presentationForRow kör motorns generator på radens publika vyer och ger varje händelse family = eventId/situation; turn och settle är spelfakta utan fack. Mottagaren har ingen skrivväg in i spelet.",
+          "evidence":[{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"presentationForRow","match":"if (p.kind === 'plan') events = presentationEvents(p.before, p.after, p.op, { action: p.action });"},{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"catalogueEventId","match":"const eventId = catalogueEventId(event), situation = eventId ? mediaSituationForEvent(eventId, event) : null;"}]},
+        {"id":"outbox-channel","source":"outbox","target":"channel","kind":"WebSocket","label":"Bara publicFields per typ, plus speechTake/filmedTake","conditional":false,
+          "explanation":"Filmstegsläsaren lägger på rummets standardklipp för repliken och profilens tagning för giv och vändning; kanalen släpper bara igenom kontraktets publika fält och aldrig privata egenskaper.",
+          "evidence":[{"path":"services/game/shared-room-channel.mjs","symbol":"eventShapes","match":"speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),"},{"path":"services/game/shared-room-filmed-steps.mjs","symbol":"withSpeechTakes","match":"return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"}]},
+        {"id":"channel-client","source":"channel","target":"client","kind":"WebSocket","label":"family, speechTake, filmedTake, filmedTransitions","conditional":true,
+          "explanation":"Klienten spelar replikens speechTake direkt bara när paketets talläge är off; giv och vändning följer den filmade profilens tagning per nyckel target:posevariant. Ett klipp är inte spelat förrän kvittot finns.",
+          "evidence":[{"path":"services/game/public/local-presentation.mjs","match":"const ref = event.speechTake;"},{"path":"services/game/filmed-deal-selection.mjs","symbol":"filmedDealSelection","match":"return {video,filmedTake:{profileId,takeKey:step.takeKey},"}]},
+        {"id":"outbox-director","source":"outbox","target":"director","kind":"HTTP","label":"Sex typer, eventPaths, vilareaktioner","conditional":true,
+          "explanation":"Director tar bara emot kontraktets typer och projicerar händelsen till eventPaths; en avräknad hand blir {box, outcome} och ett dolt kort null. En committad tur eller avräkning kan ge en vilareaktion i 30 s, bara i active och shadow.",
+          "evidence":[{"path":"packages/director/engine.mjs","symbol":"SOURCE_TYPES","match":"export const SOURCE_TYPES = Object.freeze(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);"},{"path":"packages/presentation/server/idle-advice.mjs","symbol":"IDLE_GAME_EVENTS","match":"export const IDLE_GAME_EVENTS = Object.freeze(['turn', 'blackjack', 'dealer-bust', 'win-big', 'win-small', 'push', 'lose']);"}]},
+        {"id":"test-contract","source":"test","target":"contract","kind":"Anrop","label":"Kontraktets form och id","conditional":false,
+          "explanation":"Kontraktsmodulen validerar JSON-filens form vid import och exponerar engineSlotFor, som läser fack bara ur kontraktets tabeller. Motorn importerar aldrig kontraktet; provet är bindningen.",
+          "evidence":[{"path":"packages/presentation/contracts/engine-signals.mjs","symbol":"assertEngineSignalsContract","match":"export const ENGINE_SIGNALS = Object.freeze(assertEngineSignalsContract(contract));"},{"path":"test/presentation/runtime/engine-signals.mjs","match":"assert.equal(PRESENTATION_CONTRACT, ENGINE_SIGNALS.emitter.sharedTable.outboxContract);"}]},
+        {"id":"test-generator","source":"test","target":"generator","kind":"Anrop","label":"(a) emitterat ⇄ listat, (b) fack och tagningar","conditional":false,
+          "explanation":"Provet kör generatorn över öppning, försäkring, dubbling, alla avräkningsutfall och insatsfönster och kräver att typer, repliker och fack är exakt kontraktets, att varje listat fack nås, och att varje registrerad tagningsnyckel, posevariant och talfack är listad med sitt val.",
+          "evidence":[{"path":"test/presentation/runtime/engine-signals.mjs","match":"same(new Set(events.map(event => event.type)), Object.keys(ENGINE_SIGNALS.eventTypes), 'emitted event types are exactly the contract types');"},{"path":"test/presentation/runtime/engine-signals.mjs","match":"same(reached, [...families].filter(family => !family.startsWith('transition.shoe/')), 'every emitted slot situation is reachable and nothing else is listed');"}]},
+        {"id":"test-channel","source":"test","target":"channel","kind":"Anrop","label":"(a) publicFields = kanalens fält","conditional":false,
+          "explanation":"Kanalens eventShapes läses ur källan och jämförs fält för fält med kontraktets publicFields per typ, liksom radens nycklar och replikradens nycklar.",
+          "evidence":[{"path":"test/presentation/runtime/engine-signals.mjs","match":"same(names, shape.publicFields, `public fields of ${type}`);"}]},
+        {"id":"test-director","source":"test","target":"director","kind":"Anrop","label":"(c) Director och OpenClaw läser bara kontraktet","conditional":false,
+          "explanation":"Directorns typer, lägen och eventPaths måste vara kontraktets; varje genererad händelse projiceras utan insats, utbetalning eller dolt kort; runtimepaketets roller får bara namnge kontraktets fack.",
+          "evidence":[{"path":"test/presentation/runtime/engine-signals.mjs","match":"same(SOURCE_TYPES, director.sourceTypes);"},{"path":"test/presentation/runtime/engine-signals.mjs","match":"assert.deepEqual(CONDITION_PATHS.filter(path => path.startsWith('event.')).map(path => path.slice('event.'.length)), director.eventPaths);"}]}
+      ],
+      "defaultEdge":"storage-outbox"
     }
   ]
 }
