@@ -62,6 +62,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const zone=document.createElement('div');zone.id='shared-room-actions';zone.className='shared-room-actions';
   const timer=document.createElement('span');timer.id='shared-room-timer';timer.className='shared-room-timer';timer.hidden=true;zone.append(timer);
   const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;dock.setAttribute('role','group');
+  // G7: the main bet is placed on the table; a free chosen box has no side bets yet, so the dock says where the chip goes.
+  const dockHint=document.createElement('p');dockHint.className='shared-room-dock-hint';dockHint.textContent='Tryck på rutans insatsruta på bordet för att lägga marken.';dockHint.hidden=true;dock.append(dockHint);
   if(hud){hud.prepend(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
   else scene.append(next);
   // K06 O1: until the first snapshot names the room's stake profile, the heading names no profile at all.
@@ -216,6 +218,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // two markers), every place marker steps aside and the betting spots alone choose and show the boxes' state.
   function placeRoom(){
     scene.classList?.toggle?.('shared-places-crowded',false);
+    if(model?.snapshot?.phase!=='bets')return;
     const live=slots.filter(slot=>!slot.root.hidden),spots=live.map(slot=>shown(slot.join)).filter(Boolean);
     const places=live.map(slot=>shown(slot.place)).filter(Boolean),bar=shown(extra);
     const hit=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
@@ -285,7 +288,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       for(const node of decisions)node.disabled=!can.act.includes(node.dataset.act);
       const activeBox=s?.round?.hands?.[s.round.active]?.box;
       // G6: a leaving player's hands stand on the server (coordinator.mjs); he gets no decision, countdown or insurance.
-      const leavingRound=Boolean(s&&s.phase!=='bets'&&s.players?.find(p=>p.id===s.me.id)?.leaving===true);
+      const leavingRound=Boolean(s?.phase==='round'&&s.players?.find(p=>p.id===s.me.id)?.leaving===true);
       const ownDecision=!leavingRound&&s?.phase==='round'&&s.round?.phase==='decisions'&&s.me.seats.includes(activeBox);
       const serverNow=value.serverNow??s?.serverNow,opens=s?.plan?.turnAt??0,deadline=s?.actionDeadline;
       timer.hidden=!ownDecision;
@@ -353,7 +356,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         slot.join.disabled=placing?!can.bet:!choosable;slot.join.setAttribute('aria-disabled',String(!placing&&i===chosen));
         slot.join.setAttribute('aria-pressed',String(i===chosen));
         slot.leaveSeat.hidden=!own||!betting;slot.leaveSeat.style.display=own&&betting?'':'none';slot.leaveSeat.disabled=!can.join;slot.leaveSeat.setAttribute('aria-label',`Släpp satsningsruta ${i+1}`);
-        const showBets=own||freeBet&&i===selected;
+        const showBets=own;
         slot.bets.hidden=!showBets;slot.bets.style.display=showBets?'':'none';
         for(const [field,node] of Object.entries(slot.fields)){
           node.hidden=!betting;
@@ -366,6 +369,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
           node.setAttribute('aria-label',`Satsningsruta ${i+1}, ${field==='pp'?'par':'21 plus 3'}, ${money(s.bets[i][field],betCurrency)}`);}
       }
       arrange();
+      dockHint.hidden=docked===null||s.owners[docked]===s.me.id;
       onLayout({snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)});
       onScreen();view?.requestAnimationFrame?.(onScreen);keepFocusSoon();
     },

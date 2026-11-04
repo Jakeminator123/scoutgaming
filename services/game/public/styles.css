@@ -231,11 +231,7 @@ html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner {
   min-width: 44px; min-height: 44px; padding: 4px 10px; border-radius: 12px; font: 700 11px 'Space Grotesk', sans-serif; white-space: nowrap; cursor: pointer; }
 .seat-shared-bet-label { font-size: 10px; font-weight: 500; }
 .seat-shared-bet-value { font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-/* The selected box's main stake is the larger target, beside its quieter side bets. */
-.seat-shared-bet-main { min-width: 98px; min-height: 52px; padding: 4px 12px; border: 1px solid rgba(214,255,58,.75);
-  background: linear-gradient(155deg,#294d37,#142b23); color: #d6ff3a; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
-.seat-shared-bet-main.staked { color: #f2f1ed; }
-/* Side bets: smaller and quieter beside it. */
+/* Side bets: small, quiet targets in the dock; the main bet is the betting spot on the table (G7). */
 .seat-shared-bet-side { border: 1px solid rgba(214,255,58,.32); background: rgba(16,22,24,.7); color: rgba(242,241,237,.82); font-size: 10px; }
 .seat-shared-bet-side.staked { border-color: rgba(214,255,58,.7); color: #f2f1ed; }
 .seat-shared-bet:not(:disabled):hover { background: #294b37; border-color: #d6ff3a; }
@@ -1079,6 +1075,8 @@ html[data-shared-room="1"] #wallet { flex-wrap: wrap; }
 html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-bottom select { pointer-events: auto; }
 .shared-room-dock { grid-area: dock; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 100%; }
 .shared-room-dock[hidden] { display: none; }
+.shared-room-dock-hint { margin: 0; max-width: 260px; font: 500 12px/1.4 'Space Grotesk', sans-serif; color: #dce9e3; text-align: center; }
+.shared-room-dock-hint[hidden] { display: none; }
 .shared-room-actions { grid-area: status; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
   gap: 8px 12px; min-height: 64px; max-width: 100%; }
 /* The moved native nodes keep their ids; id selectors here outrank their absolute placement above. */

@@ -325,6 +325,9 @@ test('selecting a free betting box opens the dock without ownership, money or a 
   const [pp, tp] = dock.children.find(node => node.className === 'seat-shared-bets').children, main = free;
   assert.deepEqual([pp.disabled, main.disabled, tp.disabled], [true, false, true]);
   assert.equal(main.getAttribute('aria-label'), 'Satsningsruta 5, huvudinsats, 0 USD', 'the chosen free box takes the chip on its betting spot');
+  const hint = dock.children.find(node => node.className === 'shared-room-dock-hint');
+  assert.equal(hint.hidden, false, 'the dock of a free box says where the chip goes'); assert.match(hint.textContent, /insatsruta på bordet/);
+  assert.equal(dock.children.find(node => node.className === 'seat-shared-bets').hidden, true, 'no side bets before the box is claimed');
   assert.equal(dock.children.find(node => node.className === 'seat-shared-leave').hidden, true, 'a free box is not claimed locally');
   main.click(); assert.deepEqual(calls.at(-1), ['bet', { seat: 4, field: 'main' }]);
   assert.deepEqual(s.me.seats, [3]); assert.equal(s.bets[4].main, 0);
