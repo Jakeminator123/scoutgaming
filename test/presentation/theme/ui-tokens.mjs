@@ -5,14 +5,54 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { applyThemeMode, readThemeMode, themeModeBootstrap } from '../../../apps/studio/lib/theme-mode.mjs';
+import { applyThemeMode, readThemeMode, themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';
 
 // Measure real kit components after the production CSS cascade; token names and
-// colour syntax are implementation details. Keyboard focus is covered by the
+// colour syntax are implementation details. Lobby and web surfaces are resolved from
+// tokens.css and measured in both modes below. Keyboard focus is covered by the
 // existing css-focus-ring and admin-chart-focus browser suites.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const admin = fileURLToPath(new URL('../../../apps/studio/client/admin/', import.meta.url));
 const require = createRequire(new URL('../../../apps/studio/client/package.json', import.meta.url));
+
+// Runs in the page: the contrast of every visible text node (and input value) against the surface it
+// is drawn on, compositing translucent fills over their rendered ancestors.
+function measureRenderedText(root) {
+  // Canvas converts every supported CSS colour syntax to sRGB, including
+  // alpha. Composite translucent surfaces over their rendered ancestors.
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = color => {
+    context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (fg, bg) => {
+    const alpha = fg[3] + bg[3] * (1 - fg[3]);
+    return alpha ? [...fg.slice(0, 3).map((value, index) => (value * fg[3] + bg[index] * bg[3] * (1 - fg[3])) / alpha), alpha] : [0, 0, 0, 0];
+  };
+  const luminance = rgb => rgb.map(value => {
+    const c = value / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+  const measure = (element, text) => {
+    let foreground = rgba(getComputedStyle(element).color), background = [0, 0, 0, 0];
+    for (let node = element; node; node = node.parentElement) {
+      const css = getComputedStyle(node), fill = rgba(css.backgroundColor);
+      foreground = over(foreground, fill); background = over(background, fill);
+      foreground[3] *= Number(css.opacity); background[3] *= Number(css.opacity);
+    }
+    foreground = over(foreground, [255, 255, 255, 1]).slice(0, 3);
+    background = over(background, [255, 255, 255, 1]).slice(0, 3);
+    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return { text, ratio: (light + .05) / (dark + .05) };
+  };
+  const samples = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.textContent.trim() && node.parentElement.checkVisibility()) samples.push(measure(node.parentElement, node.textContent.trim()));
+  }
+  for (const input of root.querySelectorAll('input')) samples.push(measure(input, input.value));
+  return samples;
+}
 
 test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces in both themes', { skip: !browserModule }, async () => {
   const { build } = require('esbuild'), postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
@@ -49,44 +89,119 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
     for (const mode of ['dark', 'light']) {
       await page.goto('https://text-contrast.fixture.invalid/?mode=' + mode);
       await page.getByRole('textbox', { name: 'Namn' }).waitFor();
-      const samples = await page.locator('#root').evaluate(root => {
-        // Canvas converts every supported CSS colour syntax to sRGB, including
-        // alpha. Composite translucent surfaces over their rendered ancestors.
-        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-        const rgba = color => {
-          context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1);
-          const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-          return [r, g, b, a / 255];
-        };
-        const over = (fg, bg) => {
-          const alpha = fg[3] + bg[3] * (1 - fg[3]);
-          return alpha ? [...fg.slice(0, 3).map((value, index) => (value * fg[3] + bg[index] * bg[3] * (1 - fg[3])) / alpha), alpha] : [0, 0, 0, 0];
-        };
-        const luminance = rgb => rgb.map(value => {
-          const c = value / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
-        }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-        const measure = (element, text) => {
-          let foreground = rgba(getComputedStyle(element).color), background = [0, 0, 0, 0];
-          for (let node = element; node; node = node.parentElement) {
-            const css = getComputedStyle(node), fill = rgba(css.backgroundColor);
-            foreground = over(foreground, fill); background = over(background, fill);
-            foreground[3] *= Number(css.opacity); background[3] *= Number(css.opacity);
-          }
-          foreground = over(foreground, [255, 255, 255, 1]).slice(0, 3);
-          background = over(background, [255, 255, 255, 1]).slice(0, 3);
-          const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-          return { text, ratio: (light + .05) / (dark + .05) };
-        };
-        const samples = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          if (node.textContent.trim() && node.parentElement.checkVisibility()) samples.push(measure(node.parentElement, node.textContent.trim()));
-        }
-        for (const input of root.querySelectorAll('input')) samples.push(measure(input, input.value));
-        return samples;
-      });
+      const samples = await page.locator('#root').evaluate(measureRenderedText);
       assert.ok(samples.length > 0, mode + ': rendered text was measured');
       for (const { text, ratio } of samples) assert.ok(ratio >= 4.5, `${mode}: ${text} is ${ratio.toFixed(2)}:1`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// Lobby and the web read the same --sg-* tokens through their own names (shadcn's and --scout-*). Resolve
+// each surface's names in both modes as the browser does on <html>, then check the pairs those names are
+// drawn in: text 4.5:1 and marks (focus ring, lime edges) 3:1.
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const surfaces = { lobby: 'apps/studio/client/lobby/app/globals.css', web: 'apps/web/app/globals.css' };
+function rootValues(css, selector) {
+  const values = new Map();
+  require('postcss').parse(css).walkRules(rule => {
+    if (rule.parent?.type !== 'root' || !rule.selectors.includes(selector)) return;
+    rule.each(node => { if (node.type === 'decl' && node.prop.startsWith('--')) values.set(node.prop, node.value); });
+  });
+  return values;
+}
+async function surfaceModes(file) {
+  const tokens = await readFile(resolve(repoRoot, 'packages/ui/tokens.css'), 'utf8'), css = await readFile(resolve(repoRoot, file), 'utf8');
+  const dark = new Map([...rootValues(tokens, ':root'), ...rootValues(css, ':root')]);
+  const light = new Map([...dark, ...rootValues(tokens, ':root.light'), ...rootValues(css, ':root.light')]);
+  const resolver = values => function value(name, seen = new Set()) {
+    assert.ok(!seen.has(name), `${name} refers to itself`);
+    const raw = values.get(name);
+    assert.ok(raw !== undefined, `${file}: ${name} has no value`);
+    return raw.replace(/var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)/g, (_, inner) => value(inner, new Set([...seen, name]))).trim();
+  };
+  return { dark: resolver(dark), light: resolver(light) };
+}
+const hexLuminance = hex => {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  assert.ok(match, `${hex} is a solid #rrggbb colour`);
+  return [0, 2, 4].map(index => parseInt(match[1].slice(index, index + 2), 16) / 255)
+    .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((sum, c, index) => sum + c * [.2126, .7152, .0722][index], 0);
+};
+const contrast = (a, b) => { const [light, dark] = [hexLuminance(a), hexLuminance(b)].sort((x, y) => y - x); return (light + .05) / (dark + .05); };
+const textPairs = [['--foreground', '--background'], ['--foreground', '--card'], ['--card-foreground', '--card'], ['--popover-foreground', '--popover'],
+  ['--secondary-foreground', '--secondary'], ['--muted-foreground', '--background'], ['--muted-foreground', '--card'], ['--muted-foreground', '--secondary'],
+  ['--primary-foreground', '--primary'], ['--accent-foreground', '--accent'], ['--destructive', '--background'], ['--destructive', '--card'],
+  ['--destructive-foreground', '--destructive'],
+  // text-off is the page's text; text-lime and .eyebrow are lime text; text-ink sits on lime fills; media text on the ink toning.
+  ['--scout-off', '--background'], ['--scout-off', '--card'], ['--scout-lime', '--background'], ['--scout-lime', '--card'],
+  ['--scout-ink', '--sg-lime'], ['--sg-media-text', '--scout-ink']];
+const markPairs = [['--ring', '--background'], ['--ring', '--card'], ['--scout-lime', '--background'], ['--scout-lime', '--card']];
+
+test('lobby and web text keeps 4.5:1 and marks keep 3:1 on their token surfaces in both themes', async () => {
+  for (const [surface, file] of Object.entries(surfaces)) {
+    const modes = await surfaceModes(file);
+    for (const [mode, value] of Object.entries(modes)) {
+      for (const [text, ground] of textPairs) {
+        const ratio = contrast(value(text), value(ground));
+        assert.ok(ratio >= 4.5, `${surface} ${mode}: ${text} on ${ground} is ${ratio.toFixed(2)}:1`);
+      }
+      for (const [mark, ground] of markPairs) {
+        const ratio = contrast(value(mark), value(ground));
+        assert.ok(ratio >= 3, `${surface} ${mode}: ${mark} against ${ground} is ${ratio.toFixed(2)}:1`);
+      }
+    }
+    // The page follows the saved mode: dark and light differ, and both come from tokens.css.
+    assert.notEqual(modes.dark('--background'), modes.light('--background'), `${surface}: light mode changes the page`);
+  }
+});
+
+test('rendered lobby text and marks keep their contrast in both themes, and photo labels stay light', { skip: !browserModule }, async () => {
+  const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
+  const lobby = resolve(repoRoot, 'apps/studio/client/lobby'), globals = resolve(lobby, 'app/globals.css');
+  // The same Tailwind input client/build.mjs compiles for the lobby.
+  const source = (await readFile(globals, 'utf8')).replace("@import 'tailwindcss';", "@import 'tailwindcss' source(none);\n@source '../components';\n@source '../app';");
+  const css = (await postcss([tailwind({ base: lobby })]).process(source, { from: globals })).css;
+  // Lobby classes as the sections use them: page text, eyebrow, muted text, a lime button, a selected
+  // card edge, a card, a dealer card's photo label with its ink toning, and a room card whose full-bleed
+  // artwork carries the toning.
+  const body = `<main class="min-h-screen bg-background"><div id="root" class="p-6">
+    <p class="eyebrow">Steg 1</p><h2 class="display text-off">Vilket bolag spelar du hos?</h2>
+    <p class="text-sm text-muted-foreground">Välj bolag först.</p>
+    <a class="rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink">Fortsätt</a>
+    <div class="rounded-lg border border-border bg-card p-4"><p class="text-foreground">Bord 1</p><p class="text-sm text-muted-foreground">Blackjack</p></div>
+    <div id="selected" class="rounded-lg border border-lime p-4"></div>
+    <div id="photo" class="relative overflow-hidden rounded-lg border border-border"><div class="relative overflow-hidden bg-ink" style="height:120px"></div>
+      <span id="photo-label" class="absolute left-3 top-3 rounded-sm bg-ink/80 px-2 py-1 font-mono text-[10px] uppercase text-off">Dealer 01</span>
+      <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent px-4 pb-4 pt-12"><h3 id="photo-name" class="display text-2xl text-off">Elin</h3></div></div>
+    <button id="room" class="relative h-40 w-full overflow-hidden rounded-lg border border-border bg-card"><div class="absolute inset-0 overflow-hidden bg-secondary"><div class="absolute inset-0 bg-gradient-to-t from-ink/90 via-transparent to-ink/15"></div></div>
+      <div class="absolute inset-x-5 bottom-10"><h3 id="room-name" class="display text-2xl text-off">Salongen</h3></div></button>
+  </div></main>`;
+  const { chromium } = await import(pathToFileURL(browserModule).href);
+  const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/theme.css') return route.fulfill({ contentType: 'text/css', body: css });
+      if (url.pathname === '/theme-mode.js') return route.fulfill({ contentType: 'text/javascript', body: themeModeBootstrap });
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><script src="/theme-mode.js"></script><link rel="stylesheet" href="/theme.css"></head><body class="preview-lobby">' + body + '</body></html>' });
+    });
+    for (const mode of ['dark', 'light']) {
+      // The saved choice, not the document's own class, decides the mode (packages/ui/theme-mode.mjs).
+      await page.addInitScript(saved => { try { localStorage.setItem('sg-theme', saved); } catch {} }, mode);
+      await page.goto('https://lobby-contrast.fixture.invalid/');
+      assert.equal(await page.evaluate(() => document.documentElement.className), mode);
+      const samples = await page.locator('#root').evaluate(measureRenderedText);
+      assert.ok(samples.length >= 6, mode + ': rendered lobby text was measured');
+      // Names on a gradient over a photo depend on the photo; only their colour is checked below.
+      for (const { text, ratio } of samples.filter(sample => !['Elin', 'Salongen'].includes(sample.text))) assert.ok(ratio >= 4.5, `${mode}: ${text} is ${ratio.toFixed(2)}:1`);
+      const edge = await page.evaluate(() => [getComputedStyle(document.getElementById('selected')).borderTopColor, getComputedStyle(document.body).backgroundColor]);
+      const hex = color => '#' + color.match(/\d+/g).slice(0, 3).map(value => Number(value).toString(16).padStart(2, '0')).join('');
+      assert.ok(contrast(hex(edge[0]), hex(edge[1])) >= 3, `${mode}: the selected edge ${edge[0]} on ${edge[1]}`);
+      const photo = await page.evaluate(() => ['photo-label', 'photo-name', 'room-name'].map(id => getComputedStyle(document.getElementById(id)).color));
+      assert.deepEqual(photo, Array(3).fill('rgb(242, 241, 237)'), `${mode}: text on a photo stays light`);
     }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

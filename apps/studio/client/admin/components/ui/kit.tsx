@@ -55,8 +55,9 @@ export function Badge({tone='',dot,children,title,className}:{tone?:Tone;dot?:bo
   return <span className={cn(badgeVariants({tone}),className)} title={title}>{dot&&<span className={cn('size-1.5 shrink-0 rounded-full',tone==='off'?'border border-current':'bg-current')} aria-hidden="true"/>}{children}</span>;
 }
 
-/** A filter chip (link or button); `selected` marks the active filter. */
-export const chipVariants=cva('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium no-underline transition-colors '+focusRing,{variants:{selected:{
+/** A filter chip (link or button); `selected` marks the active filter. 40 px high like tabs and the level
+ *  switch (docs/design/README.md, R2); a status Badge is not clickable and stays small. */
+export const chipVariants=cva('inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium no-underline transition-colors '+focusRing,{variants:{selected:{
   true:'border-transparent bg-sg-text text-sg-bg',
   false:'border-sg-border bg-transparent text-sg-muted hover:border-sg-strong hover:text-sg-text',
 }},defaultVariants:{selected:false}});

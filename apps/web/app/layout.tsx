@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
+import { themeModeBootstrap } from "../../../packages/ui/theme-mode.mjs"
 import "./globals.css"
 
 const inter = localFont({
@@ -31,9 +32,9 @@ const geistMono = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "Scoutgaming · Live-dealer blackjack och roulette",
+  title: "Scoutgaming · Live-dealer blackjack",
   description:
-    "Scoutgaming bygger live-dealer blackjack och roulette för spelbolag: egna dealers, bord och bakgrunder, serverstyrt spel och demokrediter. Inga riktiga pengar.",
+    "Scoutgaming bygger live-dealer blackjack för spelbolag: egna dealers, bord och bakgrunder, serverstyrt spel och demokrediter. Inga riktiga pengar.",
 }
 
 export const viewport: Viewport = {
@@ -47,7 +48,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} bg-background`}>
+    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} bg-background dark`} suppressHydrationWarning>
+      <head>
+        {/* Samma lägesval som Admin, partnerportalen och lobbyn (sg-theme). Mörkt är standard; ett
+            vanligt skript i <head> byter till light före första målningen, next/script gör det inte. */}
+        <script id="sg-theme" dangerouslySetInnerHTML={{ __html: themeModeBootstrap }} />
+      </head>
       <body className="font-sans antialiased">
         {children}
         <Analytics />

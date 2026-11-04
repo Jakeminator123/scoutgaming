@@ -4,23 +4,14 @@ import type { RoomIllustration } from '@/lib/catalog.mjs';
 import { cn } from '@/lib/utils';
 
 type ArtworkProps = {
-  name: string; kind: 'room' | 'dealer'; image?: string; backdrop?: string; illustration?: RoomIllustration;
+  name: string; image?: string; backdrop?: string; illustration?: RoomIllustration;
   game?: 'blackjack' | 'roulette'; className?: string; selected?: boolean; fadeDelay?: number;
 };
 
-/** Public room imagery; dealer fallback stays neutral beside the verified portraits.
+/** Public room imagery (a dealer without a portrait gets DealerPlaceholder in dealer-portrait.tsx).
  * `image` is the miljöbild or the published background; without either a room shows the design illustration (catalog.mjs, roomIllustration). */
-export function CatalogueArtwork({ name, kind, image, illustration, game = 'blackjack', className, selected = false, fadeDelay = 0 }: ArtworkProps) {
+export function CatalogueArtwork({ name, image, illustration, game = 'blackjack', className, selected = false, fadeDelay = 0 }: ArtworkProps) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
-  if (kind === 'dealer') return <div aria-hidden className={cn('relative flex items-center justify-center overflow-hidden bg-secondary text-brass', className)}
-    style={{ backgroundImage: 'radial-gradient(ellipse at 30% 10%, #b49a5633, transparent 70%)' }}>
-    <span className="absolute inset-5 rounded-full border border-brass/20" /><span className="absolute inset-10 rounded-full border border-brass/10" />
-    {/* The card's name and status cover the bottom edge, so the label sits under the initial. */}
-    <span className="relative flex flex-col items-center gap-2">
-      <span className="font-serif text-7xl opacity-70 md:text-8xl">{Array.from(name)[0]}</span>
-      <span className="hidden text-center font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground md:block">Porträtt ej kopplat</span>
-    </span>
-  </div>;
   const actualImage = image && image !== failedSource ? image : undefined;
   const picture = actualImage ? { image: actualImage, alt: '' } : illustration;
   return <div className={cn('relative overflow-hidden bg-secondary text-brass', className)}>
