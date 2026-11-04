@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
@@ -94,6 +94,12 @@ test('the contract validates and names the engine, the outbox and the capability
   for (const key of ENGINE_SIGNALS.emitter.sharedTable.payloadKeys) assert.match(payload, new RegExp(`\\b${key}\\b`), `outbox payload carries ${key}`);
   for (const kind of ENGINE_SIGNALS.emitter.sharedTable.kinds) assert.ok(coordinator.includes(`'${kind}'`) || coordinator.includes(`"${kind}"`), `coordinator writes kind ${kind}`);
   for (const reader of ENGINE_SIGNALS.readers) assert.ok(source(reader.path).length > 0, reader.path);
+  // Every clip choice names existing code, except one only pending slots use (its code lands with that PR).
+  for (const [name, choice] of Object.entries(ENGINE_SIGNALS.clipChoices)) {
+    const users = ENGINE_SIGNALS.slots.filter(row => row.clipChoice === name);
+    if (users.length && users.every(row => row.pending)) continue;
+    for (const path of choice.sources) assert.ok(existsSync(new URL(path, root)), `${name} source ${path}`);
+  }
 });
 
 test('(a) every signal the engine emits resolves to a contract slot, and every contract slot is reachable', () => {
@@ -250,23 +256,29 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   const validated = profileSource.match(/!\[([^\]]*)\]\.includes\(take\.variant\)/);
   assert.ok(validated, 'filmed-profile.mjs lists the take variants it accepts');
   same(validated[1].split(',').map(item => item.trim().replace(/^'|'$/g, '') || 'base'), filmed.playedVariants, 'validateFilmedDealProfile accepts exactly the played variants');
-  // u/iu keep the base/i track (appended return); v/iv have their own <target>v track.
+  // u/iu keep the base/i track (appended return); v/iv have their own <target>v track except in a studio copy.
   assert.ok(profileSource.includes(`take.track===take.target+(take.variant.endsWith('v')?'v':'')`), filmed.appendedReturnRule);
-  // The planner derives u/iu and plays v/iv instead only when the profile has that take.
-  for (const [variant, preferred] of Object.entries(filmed.appendedReturns)) assert.equal(preferred, `${variant.slice(0, -1)}v`, `${variant} prefers ${preferred}`);
-  // A lone deal to box 3 needs VILA → VILA: the seed plays its filmed 4:iv; the same profile
-  // with 4:iu (the i take with an appended return) instead of 4:iv plays 4:iu.
-  const paow = registeredFilmedProfile('paow'), lone = [{ type: 'deal', to: 'box', box: 3, handIndex: 0, faceDown: false, shoeDraw: 1, card: { r: '8', s: '♠' } }];
-  const iTake = paow.takes.find(take => take.key === '4:i');
-  const appendedProfile = { ...paow, takes: [...paow.takes.filter(take => take.key !== '4:iv'), { ...iTake, key: '4:iu', variant: 'iu', endPose: 'VILA', sha256: 'e'.repeat(64) }] };
-  const playedKey = profile => {
-    const videos = profile.takes.map(take => ({ id: `video-${take.key.replace(':', '-')}`, sha256: take.sha256, available: true, classification: { dealerId: 'paow' } }));
-    const plan = planFilmedDealSequence({ profile, events: lone, inventory: { videos }, dealerId: 'paow' });
-    assert.equal(plan.complete, true, plan.reason);
-    return plan.steps[0].takeKey;
+  // The planner, not the text: a lone deal to box 3 needs VILA → VILA (iu/iv); box 3 then
+  // box 4 joins at REDO, so box 4 needs REDO → VILA (u/v). The seed plays its filmed v/iv;
+  // the same profile with the appended-return take (base/i footage, endPose VILA) in place
+  // of v/iv plays u/iu.
+  const paow = registeredFilmedProfile('paow');
+  const dealTo = (box, shoeDraw) => ({ type: 'deal', to: 'box', box, handIndex: 0, faceDown: false, shoeDraw, card: { r: '8', s: '♠' } });
+  const appendedReturn = (profile, target, variant, hash) => {
+    const source = profile.takes.find(take => take.key === `${target}:${variant === 'iu' ? 'i' : 'base'}`);
+    const preferred = `${target}:${filmed.appendedReturns[variant]}`;
+    return { ...profile, takes: [...profile.takes.filter(take => take.key !== preferred), { ...source, key: `${target}:${variant}`, variant, endPose: 'VILA', sha256: hash.repeat(64) }] };
   };
-  assert.equal(playedKey(paow), '4:iv', 'v/iv is played when the profile has it');
-  assert.equal(playedKey(appendedProfile), '4:iu', 'otherwise the u/iu take itself is played');
+  const playedKeys = (profile, events) => {
+    const videos = profile.takes.map(take => ({ id: `video-${take.key.replace(':', '-')}`, sha256: take.sha256, available: true, classification: { dealerId: 'paow' } }));
+    const plan = planFilmedDealSequence({ profile, events, inventory: { videos }, dealerId: 'paow' });
+    assert.equal(plan.complete, true, plan.reason);
+    return plan.steps.map(step => step.takeKey);
+  };
+  assert.deepEqual(playedKeys(paow, [dealTo(3, 1)]), ['4:iv'], 'iv is played when the profile has it');
+  assert.deepEqual(playedKeys(appendedReturn(paow, '4', 'iu', 'e'), [dealTo(3, 1)]), ['4:iu'], 'otherwise the iu take itself is played');
+  assert.deepEqual(playedKeys(paow, [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:v'], 'v is played when the profile has it');
+  assert.deepEqual(playedKeys(appendedReturn(paow, '5', 'u', 'd'), [dealTo(3, 1), dealTo(4, 2)]), ['4:i', '5:u'], 'otherwise the u take itself is played');
   for (const row of ENGINE_SIGNALS.slots.filter(item => item.clipChoice === 'filmed-profile')) {
     const expected = row.situations.map(situation => {
       if (situation === 'dealer-up') return filmedDealTarget({ type: 'deal', to: 'dealer', faceDown: false });

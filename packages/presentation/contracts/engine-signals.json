@@ -123,7 +123,7 @@
       "poseVariants": { "base": "REDO → REDO", "i": "VILA → REDO", "v": "REDO → VILA", "iv": "VILA → VILA" },
       "playedVariants": ["base", "i", "u", "iu", "v", "iv"],
       "appendedReturns": { "u": "v", "iu": "iv" },
-      "appendedReturnRule": "u och iu är spelbara tagningsnycklar med samma poser som v och iv men bas- respektive i-tagningens spår: samma film med påhängd retur till VILA. v och iv är separat filmade tagningar med eget spår (<target>v). Finns båda för samma mål spelas v/iv.",
+      "appendedReturnRule": "u och iu är spelbara tagningsnycklar med samma poser som v och iv men bas- respektive i-tagningens spår: samma film med påhängd retur till VILA. v och iv är egna tagningar: i en kodprofil eller uppmätt profil separat filmade med eget spår (<target>v), i en studiokopia får de binda bas-/i-filmen med påhängd retur och bas-spåret. Finns både u/iu och v/iv för samma mål spelas v/iv.",
       "chainRule": "en givkedja fogas vid REDO; planeraren utgår från målets bastagning och lägger till i när steget måste börja i VILA och u när det måste sluta i VILA (iu för båda); har profilen v- eller iv-tagningen för samma mål spelas den i stället, annars spelas u- eller iu-tagningen",
       "fileSuffixAliases": { "u": "v", "iu": "iv" },
       "fileSuffixRule": "i ett klippfilnamn vid import läses suffixen -u och -iu som v och iv (clip-naming.mjs); det gäller bara filnamnet, inte tagningsnyckeln",

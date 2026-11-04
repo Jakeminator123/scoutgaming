@@ -52,7 +52,8 @@ export function assertEngineSignalsContract(value = contract) {
   const idle = value.clipChoices['idle-policy'];
   if (!record(idle) || !strings(idle.uses) || !strings(idle.offerUses) || !idle.offerUses.every(use => idle.uses.includes(use))
     || !Number.isSafeInteger(idle.offerTtlMs) || !strings(idle.offerKeys)) fail('clipChoices.idle-policy');
-  if (!record(value.clipChoices['shoe-transition']) || typeof value.clipChoices['shoe-transition'].field !== 'string') fail('clipChoices.shoe-transition');
+  for (const name of ['shoe-transition', 'scene-transition']) if (!record(value.clipChoices[name]) || typeof value.clipChoices[name].field !== 'string' || !value.clipChoices[name].field) fail(`clipChoices.${name}`);
+  for (const [name, choice] of Object.entries(value.clipChoices)) if (!record(choice) || !strings(choice.sources)) fail(`clipChoices.${name}.sources`);
   if (!Array.isArray(value.slots) || !value.slots.length || !unique(value.slots.map(slot => slot?.eventId))) fail('slots');
   for (const slot of value.slots) {
     if (!record(slot) || typeof slot.eventId !== 'string' || !/^[a-z]+\.[a-z.]+$/.test(slot.eventId) || typeof slot.sourceType !== 'string'
