@@ -1,8 +1,9 @@
 {
+  "volta": { "extends": "../../../apps/studio/package.json" },
   "name": "astrid-stream-gateway",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": { "start": "node server.mjs", "test": "node --check server.mjs && node --check browser-player.mjs" },
-  "engines": { "node": ">=22" }
+  "engines": { "node": "24.x" }
 }

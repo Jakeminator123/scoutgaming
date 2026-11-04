@@ -10,7 +10,7 @@ The shared player in `services/game/public` owns playback. `browser-player.mjs` 
 
 ## Standalone protocol checks
 
-Node 22+. This package has no dependencies of its own: the relay and its `ws` resolve from `services/game`, so run `npm ci` in `services/game` first, then `npm test` (syntax check of the two reference files) or `npm start` in this directory. Configure:
+Node from the [version matrix](../../../START-HERE.md#köra-och-testa). This package has no dependencies of its own: the relay and its `ws` resolve from `services/game`, so run `npm ci` in `services/game` first, then `npm test` (syntax check of the two reference files) or `npm start` in this directory. Configure:
 
 - `WORKER_SECRET`: random server-only secret, at least 32 characters.
 - `TICKET_SECRET`: a different random server-only secret, at least 32 characters.

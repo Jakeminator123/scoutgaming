@@ -59,7 +59,7 @@ Local-only (ignored) entries: `.worktrees/` (agent worktrees), `.cache/`
 node apps/studio/start.mjs --no-open   # prints the published lobby URL; starts no local servers
 ```
 
-Node 24 via Volta. Install with `npm ci` in the package you work on
-(`pnpm install` in `apps/web`). Tests, delivery and merge rules are in
+Node 24 via Volta, npm everywhere: run `npm ci` in the package you work on. The
+shared version matrix is in [START-HERE.md](START-HERE.md#köra-och-testa). Tests, delivery and merge rules are in
 [START-HERE.md](START-HERE.md) and [AGENTS.md](AGENTS.md). Deliver from a
 `jakob/*` branch with a pull request to `main`; never force-push.
