@@ -4,7 +4,8 @@ Plan för Jakobs beslut 3 november 2026: ett repo, ett Vercel-projekt och tre br
 spårar tre miljöer. Planen bygger på den läsande miljögenomgången samma dag
 (`C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/miljogenomgang-1103/MILJOGENOMGANG.md`, 45
 bekräftade och 7 ifrågasatta rader) och Blob-inventeringen (`.../blob-inventering/README.md`).
-I molnet är bara fas 1 steg 2 och 3 genomförda (2026-11-04). Dagens drift och reglerna i [START-HERE](../../START-HERE.md#identiteter)
+I molnet är fas 1 steg 2 och 3 genomförda (2026-11-04), och den klassiska regeln på `main` som 6.4 tar
+bort fanns inte längre då; övriga steg är inte genomförda. Dagens drift och reglerna i [START-HERE](../../START-HERE.md#identiteter)
 (även [Preview](../../START-HERE.md#preview)) gäller oförändrade tills respektive steg nedan verkligen är genomfört och
 START-HERE uppdaterats i samma leverans. PR #913 och #917 är öppna; det de levererar gäller först efter merge.
 

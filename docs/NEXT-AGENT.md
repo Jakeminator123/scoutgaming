@@ -21,8 +21,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - Fas 1 är klar utom 1.5: branchbyggen av i `scoutgaming-preview` och det gamla Vercel-aliaset
   borttaget 2026-11-04 (kvitto i `<återställningsmappen>/2026-11-04/ren-produktion/`); 1.3 och 1.4
   utgår enligt Jakob. 1.5 (miljökontrollen som kvitto) körs när 0.2 mergats. Produktionslagret är
-  kopplat till `scoutgaming` för både Preview och Production; det nya lagret kopplas bara till
-  Production (steg 2.5).
+  kopplat till `scoutgaming` för både Preview och Production (projektets branchbyggen är av); det
+  nya lagret kopplas bara till Production (steg 2.5).
 - `merge-pr.mjs` kräver gh 2.100 eller nyare (`gh api --allow-escape-sequences`). Stationära har
   2.103.3 sedan 2026-11-05; kontrollera `gh --version` på bärbara.
 - Spelmotorn i produktion (Render `croupier-v3`) kör `1d22b37` (#917) enligt
