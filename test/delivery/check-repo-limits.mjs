@@ -275,6 +275,48 @@ test('CI unshallows blob:none history and fetches new blobs without touching old
   });
 });
 
+// The changes job checks out two commits sparsely with --filter=blob:none. Nightly and manual
+// runs judge the whole tree, so every size needs its blob; one lazy fetch per object timed out.
+test('scheduled and manual CI fetch exactly the checked tree in one request from a blob:none clone', () => {
+  repository(fixture => {
+    const { root, git, put, commit, env } = fixture;
+    put('retired.bin', binary(300)); put(ALLOWLIST, '[]'); const old = commit('old');
+    const retired = git('rev-parse', `${old}:retired.bin`);
+    rmSync(join(root, 'retired.bin'));
+    put('large.bin', binary(big)); put(ALLOWLIST, JSON.stringify([entry('large.bin', big)]));
+    for (let index = 0; index < 30; index++) put(`docs/file-${index}.md`, `file ${index}\n`);
+    const head = commit('head');
+    const large = git('rev-parse', `${head}:large.bin`);
+    const remote = localRemote(fixture);
+    git('--git-dir', remote, 'config', 'uploadpack.allowFilter', 'true');
+    git('--git-dir', remote, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+    const clone = join(root, '.git', 'nightly-fixture');
+    execFileSync('git', ['clone', '-q', '--branch', 'main', '--no-checkout', '--depth', '2', '--filter=blob:none', pathToFileURL(remote).href, clone], { env, stdio: 'pipe' });
+    const missing = object => spawnSync('git', ['cat-file', '-e', object], { cwd: clone, env: { ...env, GIT_NO_LAZY_FETCH: '1' }, stdio: 'pipe' }).status !== 0;
+    assert.equal(missing(large), true); assert.equal(missing(retired), true);
+    // Lazy fetching is off for the whole call, so a per-object path cannot pass this test.
+    const saved = process.env.GIT_NO_LAZY_FETCH;
+    process.env.GIT_NO_LAZY_FETCH = '1';
+    try {
+      const first = inspectCi({ cwd: clone, env: { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: head } });
+      assert.equal(first.mode, 'tree'); assert.equal(first.fetched, 32, 'every missing blob of the tree in one request');
+      assert.deepEqual(checkRepoLimits(first), []);
+      assert.equal(first.files.find(file => file.path === 'large.bin').bytes, big);
+      const again = inspectCi({ cwd: clone, env: { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: head } });
+      assert.equal(again.fetched, 0); assert.deepEqual(again.files, first.files);
+    } finally {
+      if (saved === undefined) delete process.env.GIT_NO_LAZY_FETCH; else process.env.GIT_NO_LAZY_FETCH = saved;
+    }
+    assert.equal(missing(large), false);
+    assert.equal(missing(retired), true, 'history outside the checked tree is never downloaded');
+    // An unreachable promisor fails closed instead of stalling.
+    const offline = join(root, '.git', 'offline-fixture');
+    execFileSync('git', ['clone', '-q', '--branch', 'main', '--no-checkout', '--depth', '1', '--filter=blob:none', pathToFileURL(remote).href, offline], { env, stdio: 'pipe' });
+    execFileSync('git', ['remote', 'set-url', 'origin', join(root, 'missing-remote')], { cwd: offline, env, stdio: 'pipe' });
+    assert.throws(() => inspectCi({ cwd: offline, env: { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: head } }));
+  });
+});
+
 test('pre-push sees an oversized add then delete, and accepts ordinary small commits', () => {
   repository(({ root, put, commit }) => {
     put(ALLOWLIST, '[]'); const base = commit('base');
