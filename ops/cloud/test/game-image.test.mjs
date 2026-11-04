@@ -58,7 +58,8 @@ function closure() {
     }
     for (const [, name, manifestPath] of source.matchAll(NAMED_REQUIRE)) {
       recognized++;
-      const calls = [...source.matchAll(new RegExp(String.raw`\b${name.replace(/\$/g, '\\$')}\(\s*['"]([^'"]+)['"]\s*\)`, 'g'))];
+      // A bare call only: not a member call such as cache.load('x'); names may start with $.
+      const calls = [...source.matchAll(new RegExp(String.raw`(?<![\w$.])${name.replace(/\$/g, '\\$')}\(\s*['"]([^'"]+)['"]\s*\)`, 'g'))];
       assert.ok(calls.length > 0, `${importer}: ${name} loads no literal package name, so the image check cannot verify it`);
       for (const [, specifier] of calls) required.push({ specifier, manifest: manifestOf(manifestPath), importer });
     }
