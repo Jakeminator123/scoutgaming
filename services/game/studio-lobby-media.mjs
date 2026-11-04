@@ -21,7 +21,7 @@ async function readBody(request) {
   if(request.headers.get('content-type')?.split(';')[0]!=='application/json')fail('studio_lobby_media_json_required',415);
   let size=0,raw='';const decoder=new TextDecoder('utf-8',{fatal:true});
   try {for await(const chunk of request.body??[]){size+=chunk.byteLength;if(size>4096)fail('studio_lobby_media_request_too_large',413);raw+=decoder.decode(chunk,{stream:true});}raw+=decoder.decode();}
-  catch(error){if(error.code)throw error;fail('studio_lobby_media_invalid_json');}
+  catch(error){if(String(error.code).startsWith('studio_lobby_media_'))throw error;fail('studio_lobby_media_invalid_json');}
   let body;try{body=JSON.parse(raw);}catch{fail('studio_lobby_media_invalid_json');}
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).sort().join(',')!=='expectedRevision,id,sha256'
     ||!UUID.test(body.id??'')||!SHA256.test(body.sha256??'')||!REVISION.test(body.expectedRevision??''))fail('studio_lobby_media_invalid_request');

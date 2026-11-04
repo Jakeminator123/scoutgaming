@@ -72,6 +72,10 @@ test('only a same-origin Studio administrator POST reaches the deriver; deriver 
   assert.equal(await f.api.handle(f.request(bodyFor(f.base),{path:'/api/studio-lobby-media/extra'})),null,'other paths belong to other routes');
   f.state.role='partner';assert.equal((await f.call(bodyFor(f.base))).body.error,'studio_lobby_media_forbidden');
   f.state.role='denied';assert.equal((await f.call(bodyFor(f.base))).response.status,401);
+  f.state.role='admin';
+  // Invalid UTF-8 is a bad request, not an unavailable engine.
+  const garbled=await f.api.handle(new Request(origin+STUDIO_LOBBY_MEDIA_PATH,{method:'POST',headers:{cookie:'lab_session=fixture',origin,'content-type':'application/json'},body:new Uint8Array([0x7b,0xff,0x7d])}));
+  assert.equal(garbled.status,400);assert.equal((await garbled.json()).error,'studio_lobby_media_invalid_json');
   assert.equal(f.state.derived.length,0);
   const failing=fixture(t,{deriveError:Object.assign(Error('lobby_media_decode_failed'),{code:'lobby_media_decode_failed',statusCode:422,detail:'x'.repeat(900)})});
   const failed=await failing.call(bodyFor(failing.base));

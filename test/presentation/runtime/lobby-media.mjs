@@ -8,6 +8,7 @@ import { validatePublicOperatorRooms } from '../../../packages/presentation/cont
 import { roomDealerPortrait } from '../../../packages/presentation/contracts/room-environment.mjs';
 import { presentationCapabilitiesForVersion } from '../../../packages/presentation/capability-contract.mjs';
 import { mergePresentation } from '../../../apps/studio/lib/rooms/presentation-room-api.mjs';
+import { layerAssetReferences } from '../../../packages/studio-registry/server/layer-asset-lifecycle.mjs';
 
 // Lobbymedia (capability v47): a dealer's lobby still and silent loop as `portrait` materials bound on the dealer,
 // frozen with the package and projected to the public catalogue. Synthetic records; nothing here is a picture.
@@ -32,6 +33,8 @@ test('the portrait role: paths under portraits/, an image or a video, never uplo
   assert.deepEqual(validateLayerAsset(still), still); assert.deepEqual(validateLayerAsset(loop), loop);
   assert.throws(() => layerAssetPath({ ...still, contentType: 'audio/wav' }), invalidPresentation, 'a portrait is a picture or a film');
   assert.throws(() => validateLayerAsset({ ...still, game: 'blackjack' }), invalidPresentation, 'a portrait belongs to a dealer, not a game');
+  // Portrait paths take the same managed-media fence as the other material folders.
+  assert.deepEqual(layerAssetReferences({ assets: [still, loop] }).paths, [still.pathname, loop.pathname].sort());
 });
 
 test('the dealer binding names a still, an optional loop and the base loop it came from; the status follows that source', () => {
