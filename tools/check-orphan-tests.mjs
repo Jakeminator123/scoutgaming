@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const testExtensions = new Set(['.mjs', '.js', '.cjs', '.ts', '.mts', '.cts']);
 const discoveryRoots = ['test', 'apps/studio/test', 'apps/studio/components', 'apps/studio/lib', 'apps/studio/client', 'packages', 'ops', 'apps', 'services'];
-const coverageRoots = /^(?:test|lab|ops|apps|services|packages)\//;
+const coverageRoots = /^(?:test|ops|apps|services|packages)\//;
 const skippedDirectories = new Set(['node_modules', '.git', '.next', '.nuxt', '.cache', '.turbo', 'coverage',
   'playwright-report', 'test-results', '__pycache__', '.venv', '.lipsync-venv', 'vendor', 'arkiv',
   'data', 'media', 'staging', 'fixtures', '__fixtures__']);

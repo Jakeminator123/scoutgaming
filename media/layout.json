@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "roots": {
     "assets/blackjack-3d": "media/game/source/3d",
-    "assets/scene-footage": "media/game/source/scene-footage",
     "content/persona": "media/game/source/persona",
     "content/raw": "media/game/source/pipeline/raw",
     "content/raw-all": "media/game/source/pipeline/raw-all",
@@ -64,24 +63,6 @@
       "publicUrl": "/assets/cardback.png"
     },
     {
-      "legacyPath": "web/public/assets/chip-gold.png",
-      "path": "game/runtime/assets/chip-gold.png",
-      "size": 42932,
-      "sha256": "884f500ecbe5f1763e2f59973d5f9dea76335394afff6a2abf8004c953538430",
-      "tracked": true,
-      "access": "public",
-      "publicUrl": "/assets/chip-gold.png"
-    },
-    {
-      "legacyPath": "web/public/assets/shoe.png",
-      "path": "game/runtime/assets/shoe.png",
-      "size": 110810,
-      "sha256": "ed228d94e780029b639169af131f47cd441faee3d6aec3a01c8bc7a79589bc40",
-      "tracked": true,
-      "access": "public",
-      "publicUrl": "/assets/shoe.png"
-    },
-    {
       "legacyPath": "web/public/sfx/ambience.mp3",
       "path": "game/runtime/audio/ambience.mp3",
       "size": 240553,
@@ -89,22 +70,6 @@
       "tracked": true,
       "access": "public",
       "publicUrl": "/sfx/ambience.mp3"
-    },
-    {
-      "legacyPath": "content/encoded/background-zones/astrid-zones-manual-snapshot-2026-09-29.json",
-      "path": "game/source/pipeline/encoded/background-zones/astrid-zones-manual-snapshot-2026-09-29.json",
-      "size": 1040,
-      "sha256": "05c6a056f0fd13d984fecc20d2c2c57136b1bdba0c518c757981257e2dd6265c",
-      "tracked": false,
-      "access": "source"
-    },
-    {
-      "legacyPath": "assets/scene-footage/README.md",
-      "path": "game/source/scene-footage/README.md",
-      "size": 1756,
-      "sha256": "33a1aea049d1a84736d7369343419976b6b515947457283ce9467bd1ef8b9518",
-      "tracked": true,
-      "access": "source"
     }
   ]
 }

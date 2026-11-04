@@ -6,6 +6,10 @@ import { request } from 'node:http';
 import { spawn } from 'node:child_process';
 import { createStorageExportServer, readStorageExportConfig } from '../storage-export.mjs';
 import { inspectCloudBootstrap, validateCloudConfig } from '../config.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const neonDatabaseUrl = fixtureDatabaseUrl('postgresql://fixture.neon.tech/neondb?sslmode=require', 'fixture');
 
 const studioEnv = () => ({ CROUPIER_STORAGE_MAINTENANCE: 'studio-export', CROUPIER_GENERATED_SPEECH: '0', CROUPIER_CLOUD_GENERATED_SPEECH: '0',
   CROUPIER_GENERATED_SPEECH_STREAMING: '0', CROUPIER_STORAGE_EXPORT_SECRET: 'fixture-export-secret-'.repeat(3) });
@@ -31,7 +35,7 @@ test('PostgreSQL Studio freeze validates cloud config but never connects or boot
     CROUPIER_GAME_ORIGIN: 'https://game.example.test', BETTALOTTO_PARTNER_BASE_URL: 'https://game.example.test',
     OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
     OPENCLAW_PRODUCT_SPEECH_TOKEN: 'unused-fixture-token',
-    CROUPIER_GAME_DATABASE_URL: 'postgresql://fixture:never-use@fixture.neon.tech/neondb?sslmode=require' };
+    CROUPIER_GAME_DATABASE_URL: neonDatabaseUrl };
   const config = validateCloudConfig(env);
   assert.equal(config.storageExport.mode, 'studio-export');
   assert.equal(config.generatedSpeech, false); assert.equal(config.streaming, false);
