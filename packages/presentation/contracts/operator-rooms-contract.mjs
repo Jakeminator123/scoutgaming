@@ -31,7 +31,7 @@ function rows(value, max, check) {
 // every known key is checked as strictly as before, and the rest of the catalogue stays exact. Add new
 // optional public fields on the room, never elsewhere, and list them in ROOM_OPTIONAL.
 const ROOM_REQUIRED = ['id', 'name', 'laneId', 'presentation', 'dealerDefault', 'dealers', 'playUrl'];
-const ROOM_OPTIONAL = ['game', 'limitPreset', 'illustration', 'status'];
+const ROOM_OPTIONAL = ['game', 'limitPreset', 'illustration', 'status', 'portraits'];
 function roomFields(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Object.getOwnPropertySymbols(value).length) fail();
@@ -80,6 +80,12 @@ export function validatePublicOperatorRooms(value, { operatorSlug } = {}) {
       text(dealer.label, 120); layer(dealer.table, false); layer(dealer.background, true);
       if (dealer.presentation === 'original' && dealer.independentLayers
         || !dealer.independentLayers && (dealer.table.enabled || dealer.background.enabled)) fail();
+    });
+    // Lobbymedia (capability v47): the published lobby still and silent loop per dealer, as material ids in the room's
+    // package, for the lobby's dealer card only. A dealer without a row keeps the lobby's name placeholder.
+    if (Object.hasOwn(room,'portraits')) rows(room.portraits, 32, row => {
+      exact(row, ['id', 'still', 'loop']);
+      if (!room.dealers.some(dealer => dealer.id === row.id) || !UUID.test(row.still) || row.loop !== null && !UUID.test(row.loop)) fail();
     });
     if (!room.dealers.length || !room.dealers.some(dealer => dealer.id === room.dealerDefault)
       || room.playUrl !== `/play/${room.game ?? 'blackjack'}?` + new URLSearchParams({ operator: value.operator.slug, table: room.id }).toString()) fail();

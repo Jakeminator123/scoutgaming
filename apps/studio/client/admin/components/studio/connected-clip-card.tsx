@@ -11,10 +11,13 @@ import { INTAKE_DRAG_TYPE } from '../../lib/dealers/clip-intake.mjs';
 import {registeredFilmedProfile} from '../../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import type {ClipFitDescription} from '../../../../../../packages/presentation/contracts/clip-fit-status.mjs';
+import type {LobbyMediaStatus} from '../../../../../../packages/presentation/contracts/lobby-media.mjs';
 export type CardData = Record<string, unknown> & { group:ClipGroup; slot:ClipSlot; clips:VideoEntry[]; boundId:string; boundIds:string[]; busy:boolean;
   filmedProfile?:{takes:{sha256:string}[]}|null;
   // Klippassning of the selected clip (missing, stale and deviating are warnings, never blocks).
   fit?:ClipFitDescription;
+  // Lobbymedia on the base loop's card: the lobby still and loop derived from the saved base loop (missing or stale is a note, never a block).
+  lobbyMedia?:{status:LobbyMediaStatus;summary:string;action:string;canCreate:boolean;error?:string;onCreate:()=>void};
   localPreviewUrl?:string; usage?:StudioClipUsage; usageChanged?:boolean; active?:boolean; onOpen?:()=>void;
   library?:ClipLibraryGroup[]; variants:{id:string;label:string;baseline?:boolean}[]; variantId:string; selectedId:string; onSelect:(id:string)=>void; onSlot:(id:string)=>void;
   onVariant:(id:string)=>void; onBind:(asAlternative?:boolean)=>void; onBindNative?:()=>void; onUnbind?:()=>void; onFile:(file:File)=>void; onFiles?:(files:File[])=>void; onSettings:()=>void;
@@ -110,6 +113,11 @@ export function ConnectedClipDetails({ data, settingsOpen=false, active=true }:{
         {data.usageChanged&&<p className="studio-card-rule-dirty">Regeln eller kopplingen har ändrats lokalt.</p>}
         {!filmed&&ruleEditor&&!settingsOpen&&<button disabled={data.busy} className="studio-card-bind" data-action="edit-rule" onClick={data.onSettings}>Redigera körregel</button>}
       </section>
+      {data.slot.eventId==='idle.ready'&&data.lobbyMedia&&<section className="studio-card-rule" aria-label="Lobbymedia" data-lobby-media={data.lobbyMedia.status}><h3>Lobbymedia · lobbyns dealerkort</h3>
+        <p>{data.lobbyMedia.summary}</p>
+        {data.lobbyMedia.error&&<p className="studio-card-rule-dirty" role="alert">{data.lobbyMedia.error}</p>}
+        <button disabled={data.busy||!data.lobbyMedia.canCreate} className="studio-card-bind" data-action="lobby-media" onClick={()=>data.lobbyMedia?.onCreate()}>{data.lobbyMedia.action}</button>
+      </section>}
       <details className="studio-card-identity"><summary>Tekniska detaljer</summary><p>{data.usage?.when||data.slot.description}</p>{selected&&<dl><dt>ID</dt><dd>{selected.id}</dd><dt>Format</dt><dd>{selected.contentType||'Ej angivet'}</dd><dt>SHA-256</dt><dd>{selected.sha256||'Inte tillgänglig i registret'}</dd></dl>}</details>
     </div><footer><span>{planned?'Spelkoppling återstår':image?'PNG · VILA':data.slot.sourceType==='speak'?'Exakt ljud + talvideo':fullScene?'Helscen 16:9 · inbakad miljö':drag?'Släpp videon här':'Släpp video på kortet'}</span><span>{data.clips.length} filer</span></footer>
   </article>;

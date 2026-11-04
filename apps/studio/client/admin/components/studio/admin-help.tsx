@@ -12,6 +12,7 @@ const sources:[string,string,string][]=[
   ['Översikt','GET /admin/_data/catalog + /studio/api/videos','doc.project, doc.administration, operators, operator_packages, media_records'],
   ['Dealers','GET /admin/_data/catalog + /studio/api/videos','doc.project dealers[], lines[]; media_records'],
   ['Dealers, fliken Klippkarta','GET /admin/_data/catalog + /studio/api/videos; PUT /studio/api/project; POST /studio/api/videos/upload','doc.project lines[], idlePolicy; media_records; Blob dealers/<id>/'],
+  ['Dealers, fliken Klippkarta, Lobbymedia på grundloopens kort','POST /api/studio-lobby-media (spelmotorns ffmpeg härleder ur grundloopen); POST /studio/api/dealers/lobby-media','doc.project layerAssets[] roll portrait, dealers[].lobby; Blob croupier/media/portraits/; lobbyn läser via /api/presentation/layers/'],
   ['Dealers, fliken Röst och tal','samma läsning; POST /studio/api/dealers/voice (Röstprofil); GET /studio/api/replies; POST /api/chat; A:moving-drift','doc.project dealers[].speechProfile; media_records; speech_reply_records; moving_drift_control'],
   ['Dealers, fliken Landningar','doc.project; PUT /studio/api/dealers/<id>/filmed-profile','dealers[].filmedProfile; importkontroll mot dealerns uppmätta media, publicering separat'],
   ['Dealers, fliken Används av','GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; A:resource-lifecycle','doc.project, doc.administration, operators, operator_packages'],

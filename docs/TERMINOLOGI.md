@@ -73,6 +73,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Dealer kommer in / går ut | `transition.scene` (`enter`, `exit`) på dealerns linje | Helscensklipp i 16:9 med inbakad miljö när dealern kommer till (entré) eller lämnar (utgång) bordet; ritas över hela scenen, inte som dealerlager. Tomma fack spärrar inget | Klipp, Miljö | |
 | Passning (klippassning) | `classification.sourceFit` (`plane`, `lead`, `cuts`, `fits`), `clip-fit-measure.mjs`, `clip-fit-status.mjs`, `POST /api/studio-clip-fit` | Klippets uppmätta läge i dealerns ram: hur dealerns pixlar skalas och flyttas så att de ligger som basloopen och givklippen. Mäts automatiskt av spelmotorn efter uppladdning; saknad, inaktuell eller avvikande passning är en varning, aldrig en spärr | Klipp, Vila, Landningar | clipFit, fit |
 | Dealerns ram | basloopens `sourceFit` (`dealerFitFrame`) | Den gemensamma ram alla passningar uttrycks i: där givklippen landades och korten ligger. Basloopens egen passning är ramen | Passning, Landningar | referensplan |
+| Lobbymedia (lobbybild, lobbyloop) | `dealers[].lobby` (`still`, `loop`, `source`), materialrollen `portrait`, `portraits` i den publika katalogen, `POST /api/studio-lobby-media` | Dealerns stillbild och korta tysta loop på lobbyns dealerkort, härledda automatiskt ur grundloopen av spelmotorn och lagrade som material. Visas bara för exakt den dealern; saknas de visas namnet | Vila, Material, Lobby | porträtt, Lobbybild per dealer |
 
 *Dealer Studio* är verktyget i Admin där miljöer byggs. Det är inget eget begrepp.
 

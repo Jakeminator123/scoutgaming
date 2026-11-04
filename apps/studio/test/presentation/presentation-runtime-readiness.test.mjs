@@ -281,6 +281,24 @@ test('Dealer kommer in / går ut (transition.scene) gates media writes, saved ev
   await h.wrapped.saveDocument('project',{value:{events:[{id:'transition.shoe'}],lines:[{...line,eventId:'transition.shoe',baselineVariantId:'astrid.transition.shoe.standard'}]}});
   assert.equal(h.writes.length,1);
 });
+test('lobbymedia (dealers[].lobby and portrait materials) gates project, archive and frozen writes on v47 before SQL',async()=>{
+  const still={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000c1',role:'portrait',label:'Astrid · lobbybild v1',sha256:'c'.repeat(64),size:4096,contentType:'image/jpeg',width:720,height:720,
+    pathname:'croupier/media/portraits/00000000-0000-4000-8000-0000000000c1/'+'c'.repeat(64)+'.jpg'};
+  const lobby={still:still.id,loop:null,source:{id:'00000000-0000-4000-8000-0000000000c2',sha256:'d'.repeat(64)}};
+  const frozen=frozenPackage(value=>{value.registeredDealers[0].lobby=lobby;value.assets.push(still);});
+  const descriptors=[['project',{dealers:[{id:'astrid',label:'Astrid',lobby}]}],['project',{dealerTrash:[{dealer:{id:'astrid',lobby}}]}],['dealer-archive',{dealer:{id:'astrid',lobby}}],
+    ['project',{layerAssets:[still]}],['project',{layerAssetTrash:[{asset:still,archivedAt:'2026-11-04T00:00:00.000Z'}]}],['presentation-package',frozen]];
+  for(const [kind,value] of descriptors)for(const version of [46,47]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'47');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===46)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===47?1:0,kind);
+  }
+  // A project without lobbymedia keeps its previous requirement (here the miljöbild's v33).
+  const h=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'33');return Response.json(presentationCapabilitiesForVersion(33));}});
+  await h.wrapped.saveDocument('project',{value:{dealers:[{id:'astrid',label:'Astrid'}],layerAssets:[{...still,role:'illustration',contentType:'image/webp'}]}});
+  assert.equal(h.writes.length,1);
+});
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
   const illustration={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',role:'illustration',label:'Miljö · miljöbild v1',sha256:'b'.repeat(64),size:4096,contentType:'image/webp',width:1920,height:1080};
   const values=[['project',{lanes:[{illustration:illustration.id}]}],['project',{layerAssets:[illustration]}],['project',{layerAssetTrash:[{asset:illustration,archivedAt:'2026-10-29T00:00:00.000Z'}]}],

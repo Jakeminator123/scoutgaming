@@ -11,9 +11,9 @@ import { dealerCards, portraitFor, portraitBackdrop } from '@/lib/dealer-portrai
 import { pad, playUrlFor, type Dealer } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
-/** The card picture. The published catalog carries no Lobbybild or Lobbyvideo per dealer (see
- * lib/dealer-portraits.mjs), so only the lobby portrait registered for exactly this dealer ID is shown;
- * every other dealer, or a portrait that fails to load, gets the name placeholder. */
+/** The card picture: the dealer's published lobbymedia from the catalogue (capability v47, a still and a
+ * silent loop derived from the base loop) or one of the three hand-made portraits (see lib/dealer-portraits.mjs),
+ * always for exactly this dealer ID; every other dealer, or a picture that fails to load, gets the name placeholder. */
 function DealerArtwork({ dealer, selected = false, available = false, detail = false }: {
   dealer: Dealer; selected?: boolean; available?: boolean; detail?: boolean;
 }) {

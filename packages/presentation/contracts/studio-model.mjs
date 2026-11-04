@@ -19,6 +19,7 @@ import { validateRouletteStartBinding } from './roulette-start-contract.mjs';
 import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profiles/studio-profile.mjs';
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
 import { OPTIONAL_SEED_EVENT_IDS, DEFERRED_SEED_EVENT_IDS, seedProjectEvents } from './seed-events.mjs';
+import { LOBBY_MEDIA_ROLE, dealerLobbyAssets, validateDealerLobbyMedia } from './lobby-media.mjs';
 
 
 // Pure, browser-safe policy model. This file never reads environment, network,
@@ -469,7 +470,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const dealerIds = new Set();
   if (array(project.dealers, 'dealers', 0, MAX_DEALERS)) project.dealers.forEach((dealer, i) => {
     const at = `dealers[${i}]`;
-    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile'])) return;
+    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile','lobby'])) return;
     if (Object.hasOwn(dealer,'personaProfile')) {
       try { normalizeDealerPersonaProfile(dealer.personaProfile); } catch { error(at + '.personaProfile', 'ogiltig personlighet'); }
     }
@@ -596,6 +597,14 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     const layerIds = ['background', 'table'].flatMap(role => [lane?.layers?.[role]?.default, ...(Array.isArray(lane?.layers?.[role]?.allowed) ? lane.layers[role].allowed : [])])
       .concat([lane?.backgroundPlayback, lane?.tablePlayback].flatMap(policy => Array.isArray(policy?.rules) ? policy.rules.map(rule => rule?.assetId) : []));
     if (layerIds.some(id => typeof id === 'string' && libraryRoles.get(id) === 'illustration')) error(`lanes[${index}].layers`, 'en miljöbild kan aldrig väljas som bakgrund eller bord');
+    if (layerIds.some(id => typeof id === 'string' && libraryRoles.get(id) === LOBBY_MEDIA_ROLE)) error(`lanes[${index}].layers`, 'lobbymedia kan aldrig väljas som bakgrund eller bord');
+  }
+  // Lobbymedia (v47): a dealer's lobby still and loop are `portrait` materials in the library, derived from the
+  // dealer's base loop. The binding carries that source so Admin can tell a current picture from a stale one.
+  for (const [index, dealer] of (Array.isArray(project.dealers) ? project.dealers : []).entries()) {
+    if (!Object.hasOwn(dealer ?? {}, 'lobby')) continue;
+    try { dealerLobbyAssets(validateDealerLobbyMedia(dealer.lobby), Array.isArray(project.layerAssets) ? project.layerAssets : []); }
+    catch (cause) { error(`dealers[${index}].lobby`, cause.message); }
   }
   for (const [index, lane] of (Array.isArray(project.lanes) ? project.lanes : []).entries()) {
     if(lane?.composition){

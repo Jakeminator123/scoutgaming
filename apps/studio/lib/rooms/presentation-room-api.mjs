@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { isPresentationRoomReadQuery } from '../studio-admin-contract.mjs';
 import { normalizeProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { laneMaterialIds, validatePresentationPackage } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
+import { lobbyMediaAssetIds } from '../../../../packages/presentation/contracts/lobby-media.mjs';
 import { mergeFrozenDealerPlayback } from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 
 import { gameLaneConfiguration } from '../../../../packages/presentation/contracts/game-lanes.mjs';
@@ -167,9 +168,9 @@ export function mergePresentation(current, selected, old = current ? readPackage
     if (assets.has(asset.id) && canonicalStudioJson(assets.get(asset.id)) !== canonicalStudioJson(asset)) fail(409, 'studio_presentation_shared_layer_conflict');
     assets.set(asset.id, asset);
   }
-  const used = new Set(lanes.flatMap(laneMaterialIds));
-  const base = { projectRevision: selected.projectRevision, lanes, assets: [...assets.values()].filter(asset => used.has(asset.id)) };
-  if (old.schemaVersion === 1 && selected.schemaVersion === 1) return validatePresentationPackage({ schemaVersion: 1, ...base });
+  const laneUsed = new Set(lanes.flatMap(laneMaterialIds));
+  const packageAssets = used => [...assets.values()].filter(asset => used.has(asset.id));
+  if (old.schemaVersion === 1 && selected.schemaVersion === 1) return validatePresentationPackage({ schemaVersion: 1, projectRevision: selected.projectRevision, lanes, assets: packageAssets(laneUsed) });
   const registry = new Map((old.registeredDealers ?? []).map(entry => [entry.id, entry]));
   const preservedIds = selectedDealerIds(old.lanes.filter(lane => lane.id !== id));
   if (old.schemaVersion === 1 && preservedIds.size) fail(409, 'studio_presentation_legacy_package_conflict');
@@ -177,15 +178,20 @@ export function mergePresentation(current, selected, old = current ? readPackage
     const previous=registry.get(entry.id);
     // Adding the first explicit roulette binding cannot alter an existing
     // blackjack capture. Replacing shared published data still needs full review.
-    const compared=previous&&!previous.rouletteIdle&&entry.rouletteIdle?{...entry}:entry;
-    if(compared!==entry)delete compared.rouletteIdle;
+    const compared=previous&&!previous.rouletteIdle&&entry.rouletteIdle?{...entry}:{...entry};
+    if(previous&&!previous.rouletteIdle&&entry.rouletteIdle)delete compared.rouletteIdle;
+    // Lobbymedia is lobby artwork, not playback: a new or renewed lobby still follows every lane's publication.
+    const comparedPrevious=previous?{...previous}:previous;
+    delete compared.lobby; if(comparedPrevious)delete comparedPrevious.lobby;
     if (preservedIds.has(entry.id) && previous
-      && canonicalStudioJson(previous) !== canonicalStudioJson(compared)) fail(409, 'studio_presentation_shared_dealer_conflict');
+      && canonicalStudioJson(comparedPrevious) !== canonicalStudioJson(compared)) fail(409, 'studio_presentation_shared_dealer_conflict');
     registry.set(entry.id, entry);
   }
   const ids = selectedDealerIds(lanes);
   if ([...ids].some(id => !registry.has(id))) fail(409, 'studio_presentation_legacy_package_conflict');
   const registeredDealers = [...registry.values()].filter(entry => ids.has(entry.id));
+  // Every registered dealer's lobbymedia stays in the package with the lanes' materials.
+  const base = { projectRevision: selected.projectRevision, lanes, assets: packageAssets(new Set([...laneUsed, ...registeredDealers.flatMap(entry => lobbyMediaAssetIds(entry.lobby))])) };
   let playback;
   try { playback = mergeFrozenDealerPlayback(old, selected, { registeredDealers, preservedDealerIds:[...preservedIds] }); }
   catch (error) { fail(409, error?.code === 'studio_shared_dealer_playback_conflict' ? 'studio_presentation_shared_dealer_conflict' : 'studio_presentation_room_rejected'); }
