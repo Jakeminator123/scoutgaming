@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { blobIndexPaths, blobTokenStore, buildReport, checkEnvironment, dockerfileEnvNames, environmentReport, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, validateManifest } from '../../tools/check-environments.mjs';
+import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, memoized, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
+import { mediaBlobPath } from '../../packages/studio-registry/server/private-media-contract.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
-// Render and the migration ledger. Every platform call is injected here, so the test never touches
-// the network, and every finding is checked to carry names only, never a token or a connection string.
+// Render, the team's Blob stores and the migration ledger. Every platform call is injected here, so the
+// test never touches the network, and every finding is checked to carry names only, never a token, a
+// connection string or a listed object's URL.
 const manifest = JSON.parse(readFileSync(new URL('../../tools/environments.json', import.meta.url), 'utf8'));
 const registry = JSON.parse(readFileSync(new URL('../../docs/environment-variables.json', import.meta.url), 'utf8'));
 const HEAD = '9c4f2806c1234567890abcdef1234567890abcde';
@@ -26,6 +28,24 @@ const envNames = services => [...registryNames(registry, services).names];
 const BLOB_PATHS = [{ logicalPath: 'game/a.png', pathname: 'croupier/media/game/a-1.png', size: 10 }, { logicalPath: 'game/b.json', pathname: 'croupier/media/game/b-2.json', size: null }];
 const blobTokenFor = environment => `vercel_blob_rw_${environment.blob.storeId.replace(/^store_/, '')}_EXAMPLEsecret`;
 const deployment = (ref, sha, id = 'dpl_1') => ({ id, uid: id, readyState: 'READY', meta: { githubCommitRef: ref, githubCommitSha: sha } });
+// What a listing of the store returns: two register objects under game/runtime, three dealer objects of two
+// dealers and a background. Only pathname and size may be read; the URL fields carry the canary.
+const BLOB_OBJECTS = [
+  { pathname: 'croupier/media/game/runtime/assets/a/a-1.png', size: 10, url: 'https://x.public.blob.vercel-storage.com/EXAMPLE-url', downloadUrl: 'https://x.public.blob.vercel-storage.com/EXAMPLE-url?download=1' },
+  { pathname: 'croupier/media/game/runtime/audio/b/b-2.mp3', size: 20 },
+  { pathname: 'croupier/media/dealers/kevin-v3/runtime/moving-bank/c/c.mp4', size: 1000 },
+  { pathname: 'croupier/media/dealers/kevin-v3/source/d/d.mp4', size: 2000 },
+  { pathname: 'croupier/media/dealers/mannen-i-blatt/source/e/e.mp4', size: 3000 },
+  { pathname: 'croupier/media/backgrounds/layer-1/f.webp', size: 400 },
+];
+const CONTENT_ROLES = 'dealers 3 objekt (6,0 kB, 2 dealers), backgrounds 1 objekt (400 byte), game/runtime 2 objekt (30 byte)';
+// The team's store list as Vercel answers it (GET /v1/storage/stores): a blob row with size, object count and
+// its connected project (whose metadata includes variable values that must never be kept), and the Neon
+// integration row with its secrets and billing data.
+const storeRow = environment => ({ id: environment.blob.storeId, name: environment.blob.store, type: 'blob', region: 'arn1', size: 1283541464, count: 1130, access: 'private', status: 'available', isTokenExpired: false,
+  projectsMetadata: [{ id: 'meta-1', projectId: environment.vercel.projectId, name: environment.vercel.project, framework: 'services', environmentVariables: { BLOB_READ_WRITE_TOKEN: 'EXAMPLE-value' } }] });
+const integrationRow = environment => ({ id: `store_int${environment.id}`, type: 'integration', name: environment.neon.project, projectsMetadata: [], product: { slug: 'neon', name: 'Neon' }, externalResourceId: environment.neon.projectId,
+  metadata: { region: 'fra1' }, secrets: [{ name: 'DATABASE_URL', length: 180 }], billingData: { billingTotal: 'EXAMPLE' } });
 
 // A platform that agrees with the manifest for `environment`; `overrides` patch responses by URL fragment
 // (the longest matching fragment wins, so a full path with its query can override a bare path).
@@ -43,8 +63,9 @@ function platform(environment, overrides = {}) {
     [`/v9/projects/${environment.vercel.projectId}/domains`]: { status: 200, body: { domains: environment.vercel.domains.map(name => ({ name, gitBranch: environment.vercel.gitBranch, verified: true })) } },
     [`/v9/projects/${environment.vercel.projectId}/env`]: { status: 200, body: { envs: vercelNames.map(key => ({ key, value: 'ENCRYPTED-EXAMPLE', type: 'sensitive', target: ['production'] })) } },
     [`/v9/projects/${environment.vercel.projectId}`]: { status: 200, body: { name: environment.vercel.project, framework: 'services', link: { productionBranch: environment.branch }, targets: { production: deployment(environment.branch, HEAD) } } },
-    '/v1/storage/stores': { status: 200, body: { stores: [{ id: environment.blob.storeId, name: environment.blob.store, type: 'blob', projectsMetadata: [{ projectId: environment.vercel.projectId }] }] } },
+    '/v1/storage/stores': { status: 200, body: { stores: [storeRow(environment)] } },
     'https://vercel.com/api/blob?url=': { status: 200, body: { size: 10, contentType: 'image/png' } },
+    'https://vercel.com/api/blob?limit=': { status: 200, body: { blobs: BLOB_OBJECTS, cursor: null, hasMore: false } },
   };
   for (const [kind, service] of Object.entries(environment.render)) {
     if (!service || kind === 'engine') continue;
@@ -115,7 +136,12 @@ test('a platform that matches the manifest yields only ok findings, with names a
     const blobCalls = calls.filter(call => call.url?.startsWith('https://vercel.com/api/blob?url='));
     assert.deepEqual(blobCalls.map(call => decodeURIComponent(call.url.split('url=')[1])), BLOB_PATHS.map(file => file.pathname));
     assert.ok(blobCalls.every(call => call.headers.Authorization === `Bearer ${blobTokenFor(environment)}` && call.headers['x-vercel-blob-store-id'] === environment.blob.storeId.replace(/^store_/, '')));
-    assert.ok(byCheck(findings, 'blob-store').detail.includes(environment.blob.store));
+    assert.equal(byCheck(findings, 'blob-store').detail, `${environment.blob.store} kopplat till ${environment.vercel.project}: 1,3 GB, 1130 objekt`);
+    // The listing is read with the same token and store, and counted per role; no row's URL reaches a finding.
+    assert.equal(byCheck(findings, 'blob-contents').detail, `${environment.blob.store}: 6 objekt, 6,4 kB; ${CONTENT_ROLES}; inget utanför croupier/media/`);
+    const listCalls = calls.filter(call => call.url?.startsWith('https://vercel.com/api/blob?limit='));
+    assert.deepEqual(listCalls.map(call => call.url), ['https://vercel.com/api/blob?limit=1000']);
+    assert.ok(listCalls.every(call => call.headers.Authorization === `Bearer ${blobTokenFor(environment)}` && call.headers['x-vercel-blob-store-id'] === environment.blob.storeId.replace(/^store_/, '') && call.headers['x-api-version'] === '12'));
     // Vercel calls carry the team and the token header; the readiness tool receives the URL as CROUPIER_GAME_DATABASE_URL only.
     assert.ok(calls.filter(call => call.url?.startsWith('https://api.vercel.com/')).every(call => call.url.includes(`teamId=${manifest.vercelTeam}`) && call.headers.Authorization === `Bearer ${SECRET_TOKEN}`));
     assert.ok(calls.filter(call => call.url?.startsWith('https://api.render.com/')).every(call => call.headers.Authorization === 'Bearer render-key-EXAMPLE'));
@@ -215,7 +241,8 @@ test('missing credentials skip their checks with a note, and the branch head is 
   const findings = await checkEnvironment(prod, { ...context, deps: { ...deps, secrets: { vercelToken: null, renderKey: null, databaseUrl: () => null } } });
   assert.deepEqual(findings.filter(finding => finding.status === 'skipped').map(finding => `${finding.check}: ${finding.detail}`),
     ['render-engine-service: RENDER_API_KEY saknas', 'render-director-service: RENDER_API_KEY saknas', 'render-gateway-service: RENDER_API_KEY saknas', 'vercel: VERCEL_TOKEN saknas',
-      'blob-paths: BLOB_READ_WRITE_TOKEN saknas; registrets 2 sökvägar i croupier-media-private kontrolleras inte', 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas']);
+      'blob-paths: BLOB_READ_WRITE_TOKEN saknas; registrets 2 sökvägar i croupier-media-private kontrolleras inte', 'blob-contents: BLOB_READ_WRITE_TOKEN saknas; innehållet i croupier-media-private räknas inte',
+      'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas']);
   const noPaths = await checkEnvironment(prod, { ...context, blobPaths: [], deps });
   assert.equal(byCheck(noPaths, 'blob-paths').detail, 'media/blob-index.json listar inga sökvägar');
   assert.equal(byCheck(findings, 'branch').status, 'ok');
@@ -245,7 +272,7 @@ test('main selects environments, resolves the private file and report against th
   assert.ok(reportPath, `report written next to the working directory, got ${Object.keys(written)}`);
   const report = JSON.parse(written[reportPath]);
   // The report form Atlas and tools/check-all.mjs read (tools/system-map/README.md).
-  assert.deepEqual(Object.keys(report), ['schemaVersion', 'warnings', 'environments', 'branches']);
+  assert.deepEqual(Object.keys(report), ['schemaVersion', 'warnings', 'environments', 'branches', 'stores']);
   assert.equal(report.schemaVersion, 1);
   assert.deepEqual(report.branches, [{ name: 'preview', environment: 'preview' }]);
   assert.deepEqual(report.environments.map(entry => entry.id), ['preview']);
@@ -254,9 +281,16 @@ test('main selects environments, resolves the private file and report against th
   assert.deepEqual(entry.render, [{ kind: 'engine', service: preview.render.engine.name, host: new URL(preview.render.engine.url).host, serviceId: preview.render.engine.id, runningCommit: HEAD.slice(0, 9), deployedCommit: HEAD }]);
   assert.equal(entry.vercel.servedCommit, HEAD);
   assert.equal(entry.neon.ledgerRole, preview.neon.readinessRole);
-  assert.deepEqual(entry.blob, { store: preview.blob.store, storeId: preview.blob.storeId, registryPaths: 2, registryFound: 2 });
+  // The Blob row: the store list's size, count and project, the register paths, and the listing's counts per role.
+  assert.deepEqual(entry.blob, { store: preview.blob.store, storeId: preview.blob.storeId, size: 1283541464, count: 1130, region: 'arn1', projects: ['scoutgaming-preview'], registryPaths: 2, registryFound: 2,
+    objects: 6, bytes: 6430, roles: { 'game/runtime': { objects: 2, bytes: 30 }, dealers: { objects: 3, bytes: 6000 }, backgrounds: { objects: 1, bytes: 400 } },
+    dealers: { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } }, outside: { objects: 0, bytes: 0, examples: [] } });
   assert.equal(byCheck(entry.findings, 'blob-paths').status, 'ok', 'the preview Blob token comes from the env file');
-  assert.ok(!SECRET.test(JSON.stringify(report)) && !JSON.stringify(report).includes('vercel_blob_rw'), 'no credential in the report');
+  assert.equal(byCheck(entry.findings, 'blob-contents').status, 'ok');
+  // The team's stores, even when one environment is selected; the row keeps identity and counts only.
+  assert.deepEqual(report.stores, [{ id: preview.blob.storeId, name: preview.blob.store, type: 'blob', region: 'arn1', size: 1283541464, count: 1130, projects: [{ projectId: preview.vercel.projectId, name: preview.vercel.project }], environment: 'preview' }]);
+  assert.ok(lines.some(line => /^ok {5} team blob-stores: scoutgaming-preview-blob \(preview\): 1,3 GB, 1130 objekt, arn1, kopplat till scoutgaming-preview$/.test(line)), lines.join('\n'));
+  assert.ok(!SECRET.test(JSON.stringify(report)) && !JSON.stringify(report).includes('vercel_blob_rw') && !JSON.stringify(report).includes('blob.vercel-storage.com'), 'no credential and no object URL in the report');
   assert.deepEqual(report.warnings, []);
   const json = [];
   const both = platform(preview);
@@ -267,6 +301,15 @@ test('main selects environments, resolves the private file and report against th
   assert.deepEqual([...new Set(parsed.map(finding => finding.environment))], ['main', 'preview']);
   assert.ok(parsed.some(finding => finding.check === 'render-engine-service' && finding.status === 'skipped'), 'no Render key in the environment');
   assert.equal(seen.filter(url => url.includes('/v1/storage/stores')).length, 1, 'the team-wide store list is fetched once per run');
+  // A listing page carries every object's URL and is read once, so the run's memo passes it through unkept.
+  const raw = [];
+  const memo = memoized(async url => { raw.push(url); return { status: 200, body: {} }; });
+  for (const url of ['https://api.vercel.com/v1/storage/stores', 'https://api.vercel.com/v1/storage/stores', 'https://vercel.com/api/blob?limit=1000', 'https://vercel.com/api/blob?limit=1000']) await memo(url, {});
+  assert.deepEqual(raw, ['https://api.vercel.com/v1/storage/stores', 'https://vercel.com/api/blob?limit=1000', 'https://vercel.com/api/blob?limit=1000']);
+  // Without either Vercel name, the note names both.
+  const bare = [];
+  assert.equal(await main({ args: ['--json', '--environment', 'preview'], env: {}, read, fetchJson: shared, git: deps.git, run: deps.run, log: line => bare.push(line) }), 0);
+  assert.equal(reportFindings(JSON.parse(bare[0])).find(finding => finding.check === 'vercel').detail, `VERCEL_TOKEN (eller ${VERCEL_KEY_ALTERNATIVE}) saknas`);
   // --keyless: CI's unprotected job. No credential from the shell or the env file reaches a request.
   const keyless = [];
   const keylessUrls = [];
@@ -284,7 +327,9 @@ test('main selects environments, resolves the private file and report against th
   // The Blob tokens are local only too, so the path check says "körs lokalt", not kretslopp-moln.
   const blobSkips = skipped.filter(finding => finding.check === 'blob-paths');
   assert.ok(blobSkips.length === 2 && blobSkips.every(finding => /^(PREVIEW_)?BLOB_READ_WRITE_TOKEN används inte \(--keyless\); körs lokalt; /.test(finding.detail)), JSON.stringify(blobSkips));
-  assert.ok(skipped.filter(finding => !finding.check.startsWith('render-') && finding.check !== 'blob-paths').every(finding => finding.detail.includes(KEYLESS_NOTE)), 'each other skipped check says where it runs');
+  assert.ok(skipped.filter(finding => finding.check === 'blob-contents').every(finding => /^(PREVIEW_)?BLOB_READ_WRITE_TOKEN används inte \(--keyless\); körs lokalt; innehållet i /.test(finding.detail)), JSON.stringify(skipped));
+  assert.ok(skipped.filter(finding => !finding.check.startsWith('render-') && !finding.check.startsWith('blob-')).every(finding => finding.detail.includes(KEYLESS_NOTE)), 'each other skipped check says where it runs');
+  assert.ok(keyless[0].includes('"stores":[]'), 'no token, no store list');
   assert.ok(keylessFindings.some(finding => finding.check === 'branch' && finding.status === 'ok'), 'the keyless checks still run');
   assert.ok(keylessUrls.every(url => !url.startsWith('https://api.vercel.com') && !url.startsWith('https://api.render.com')), keylessUrls.join(' '));
   assert.ok(keylessHeaders.every(headers => !SECRET.test(headers) && !/Authorization/.test(headers)), 'no credential is sent');
@@ -298,12 +343,25 @@ test('main selects environments, resolves the private file and report against th
   const cloudFindings = reportFindings(cloudReport);
   assert.deepEqual(cloudFindings.filter(finding => finding.status === 'skipped').map(finding => `${finding.check}: ${finding.detail}`),
     ['render-engine-service', 'render-director-service', 'render-gateway-service'].map(check => `${check}: RENDER_API_KEY används inte i CI; ${RENDER_NOTE}`)
-      .concat(`blob-paths: BLOB_READ_WRITE_TOKEN används inte i CI; ${RENDER_NOTE}; registrets 2 sökvägar i croupier-media-private kontrolleras inte`, 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas'));
+      .concat(`blob-paths: BLOB_READ_WRITE_TOKEN används inte i CI; ${RENDER_NOTE}; registrets 2 sökvägar i croupier-media-private kontrolleras inte`,
+        `blob-contents: BLOB_READ_WRITE_TOKEN används inte i CI; ${RENDER_NOTE}; innehållet i croupier-media-private räknas inte`, 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas'));
   assert.deepEqual(cloudReport.warnings, []);
   for (const check of ['vercel-project', 'vercel-domains', 'vercel-deploy', 'vercel-env', 'blob-store']) assert.equal(byCheck(cloudFindings, check)?.status, 'ok', check);
+  assert.deepEqual(cloudReport.stores.map(store => store.environment), ['main'], 'the store list is read with VERCEL_TOKEN alone');
   assert.ok(!cloudCalls.some(call => call.url.startsWith('https://api.render.com/') || JSON.stringify(call.headers).includes('render-key')), 'no Render API request from CI');
   assert.ok(!cloudCalls.some(call => call.url.startsWith('https://vercel.com/api/blob') || JSON.stringify(call.headers).includes('vercel_blob_rw')), 'a Blob token in GitHub is never sent');
   assert.equal(byCheck(cloudFindings, 'render-engine').status, 'ok', 'the public Render version still runs in CI');
+  // VERCEL_TOKEN_SCOUTGAMING (the name in Jakob's .env.local) is read when VERCEL_TOKEN is absent, and stays as private.
+  const alternative = [];
+  const alternativeCalls = [];
+  assert.equal(await main({ args: ['--json', '--environment', 'main'], env: { [VERCEL_KEY_ALTERNATIVE]: SECRET_TOKEN }, read,
+    fetchJson: (url, headers) => { alternativeCalls.push({ url, headers }); return platform(prod).deps.fetchJson(url, headers); }, git: deps.git, run: deps.run, log: line => alternative.push(line) }), 0);
+  const alternativeReport = JSON.parse(alternative[0]);
+  assert.equal(byCheck(reportFindings(alternativeReport), 'vercel-project')?.status, 'ok', 'the alternative name opens the Vercel checks');
+  assert.deepEqual(alternativeReport.stores.map(store => store.environment), ['main']);
+  const vercelCalls = alternativeCalls.filter(call => call.url.startsWith('https://api.vercel.com/'));
+  assert.ok(vercelCalls.length && vercelCalls.every(call => call.headers.Authorization === `Bearer ${SECRET_TOKEN}`));
+  assert.ok(!SECRET.test(JSON.stringify(alternativeReport)) && !alternative.join('\n').includes(VERCEL_KEY_ALTERNATIVE), 'the value is sent, never printed');
   const usage = [];
   assert.equal(await main({ args: ['--environment', 'nowhere'], env: {}, read, log: line => usage.push(line) }), 2);
   assert.match(usage.join('\n'), /okänd miljö nowhere; manifestet har main, preview/);
@@ -327,7 +385,7 @@ test('the media register is checked path by path in the environment\'s own store
   assert.match((await blob({ [first]: { status: 200, body: { size: 11 } } })).detail, /annan storlek: game\/a\.png \(11 byte, registret 10\)/);
   const mismatch = {};
   await checkEnvironment(prod, { ...context, observed: mismatch, deps: platform(prod, { [first]: { status: 200, body: { size: 11 } } }).deps });
-  assert.deepEqual(mismatch.blob, { registryPaths: 2, registryFound: 1 }, 'a path with another size is not counted as found');
+  assert.deepEqual([mismatch.blob.registryPaths, mismatch.blob.registryFound], [2, 1], 'a path with another size is not counted as found');
   assert.match((await blob({ 'https://vercel.com/api/blob?url=': { status: 400, body: 'bad request' } })).detail, /^croupier-media-private: inget uppslag lyckades; kontrollera BLOB_READ_WRITE_TOKEN och Blob-API:ts version \(12\); kunde inte läsas: /);
   assert.equal((await blob({ [second]: { status: 200, body: { size: 999 } } })).status, 'ok', 'a path without a register size is found by presence');
   assert.match((await blob({ [second]: { status: 403, body: 'forbidden' } })).detail, /kunde inte läsas: game\/b\.json \(svarade 403\)/);
@@ -345,6 +403,131 @@ test('the media register is checked path by path in the environment\'s own store
   assert.ok(real.length > 0 && real.every(file => file.pathname.startsWith('croupier/media/')));
   assert.throws(() => blobIndexPaths({ files: [{ storage: { pathname: '../escape' } }] }), /plain path/);
   assert.throws(() => blobIndexPaths({}), /files must be a list/);
+});
+
+test('the team\'s stores are listed once with size, count and project, blob stores judged against the manifest, and other rows listed only', async () => {
+  // An unknown blob store is warned; an integration row and a store of another type (not named by the manifest)
+  // are listed without a judgement.
+  const rows = [storeRow(prod), storeRow(preview), integrationRow(prod), integrationRow(preview),
+    { id: 'store_Unknown123', name: 'gammalt-lager', type: 'blob', region: 'fra1', size: 2048, count: 3, projectsMetadata: [] },
+    { id: 'store_Edge1', name: 'flaggor', type: 'edge-config', projectsMetadata: [] }];
+  const { calls, deps } = platform(prod, { '/v1/storage/stores': { status: 200, body: { stores: rows } } });
+  const { findings, stores } = await checkBlobStores(manifest, { deps });
+  assert.deepEqual(leak(findings), []);
+  assert.ok(findings.every(finding => finding.environment === 'team' && finding.check === 'blob-stores'));
+  const unknown = 'okänt lager gammalt-lager (store_Unknown123): 2,0 kB, 3 objekt, fra1, inget kopplat projekt; ingen miljö i tools/environments.json äger det';
+  assert.deepEqual(findings.map(finding => `${finding.status}: ${finding.detail}`), [
+    'ok: croupier-media-private (main): 1,3 GB, 1130 objekt, arn1, kopplat till scoutgaming',
+    'ok: scoutgaming-preview-blob (preview): 1,3 GB, 1130 objekt, arn1, kopplat till scoutgaming-preview',
+    `warning: ${unknown}`,
+    'ok: 3 övriga poster listas utan bedömning: croupier-production (neon, main), scoutgaming-preview (neon, preview), flaggor (edge-config)',
+  ]);
+  assert.deepEqual(stores.map(store => [store.id, store.type, store.environment]), [[prod.blob.storeId, 'blob', 'main'], [preview.blob.storeId, 'blob', 'preview'], ['store_intmain', 'integration', 'main'], ['store_intpreview', 'integration', 'preview'], ['store_Unknown123', 'blob', null], ['store_Edge1', 'edge-config', null]]);
+  assert.deepEqual(stores[2], { id: 'store_intmain', name: 'croupier-production', type: 'integration', region: 'fra1', projects: [], product: 'neon', resource: prod.neon.projectId, environment: 'main' });
+  assert.ok(!SECRET.test(JSON.stringify(stores)) && !JSON.stringify(stores).includes('secrets') && !JSON.stringify(stores).includes('billing'), 'the rows keep identity, counts and project names only');
+  const storeCalls = calls.filter(call => call.url?.includes('/v1/storage/stores'));
+  assert.equal(storeCalls.length, 1);
+  assert.ok(storeCalls[0].url.includes(`teamId=${manifest.vercelTeam}`) && storeCalls[0].headers.Authorization === `Bearer ${SECRET_TOKEN}`);
+  // No token: skipped with the run's note; an unreachable API: a warning; an owned store without a project or
+  // with an expired token is noted, not warned (blob-store warns per environment).
+  const none = await checkBlobStores(manifest, { deps: { ...deps, secrets: { ...deps.secrets, vercelToken: null, missing: name => `${name} används inte (--keyless)` } } });
+  assert.deepEqual(none.findings.map(finding => `${finding.status}: ${finding.detail}`), ['skipped: VERCEL_TOKEN används inte (--keyless)']);
+  assert.deepEqual(none.stores, []);
+  const down = await checkBlobStores(manifest, { deps: platform(prod, { '/v1/storage/stores': new Error('timeout') }).deps });
+  assert.deepEqual(down.findings.map(finding => `${finding.status}: ${finding.detail}`), ['warning: lagren kunde inte nås']);
+  const refused = await checkBlobStores(manifest, { deps: platform(prod, { '/v1/storage/stores': { status: 403, body: { error: 'forbidden' } } }).deps });
+  assert.deepEqual(refused.findings.map(finding => `${finding.status}: ${finding.detail}`), ['warning: lagren svarade 403']);
+  const owned = await checkBlobStores(manifest, { deps: platform(prod, { '/v1/storage/stores': { status: 200, body: { stores: [{ ...storeRow(prod), projectsMetadata: [], isTokenExpired: true }] } } }).deps });
+  assert.deepEqual(owned.findings.map(finding => `${finding.status}: ${finding.detail}`), ['ok: croupier-media-private (main): 1,3 GB, 1130 objekt, arn1, inget kopplat projekt, token utgången']);
+  // The report carries the team's warnings first, under the environment "team", and the store rows.
+  const report = buildReport([environmentReport(prod, [{ check: 'branch', status: 'warning', detail: 'x' }])], { findings, stores });
+  assert.deepEqual(report.warnings, [{ file: null, line: null, category: 'blob-stores', environment: 'team', detail: `team: ${unknown}` }, { file: null, line: null, category: 'branch', environment: 'main', detail: 'main: x' }]);
+  assert.equal(report.stores, stores);
+  assert.equal(formatFindings(findings)[2], `varning team blob-stores: ${unknown}`);
+  // The row readers are strict about identities and drop what is not a plain field.
+  assert.deepEqual(storeSummary({ id: 'store_A1', name: 'x', type: 'blob', size: -1, count: 'many', projectsMetadata: [{ projectId: 'nope' }, { projectId: 'prj_1', name: 'p' }, null] }), { id: 'store_A1', name: 'x', type: 'blob', projects: [{ projectId: 'prj_1', name: 'p' }] });
+  assert.deepEqual(storeSummary({ id: 'bad id', projectsMetadata: 'none' }), { type: 'okänd', projects: [] });
+  assert.equal(storeEnvironment({ type: 'integration', product: 'neon', resource: prod.neon.projectId }, manifest.environments), 'main');
+  assert.equal(storeEnvironment({ type: 'integration', product: 'upstash', resource: prod.neon.projectId }, manifest.environments), null);
+  assert.equal(storeEnvironment({ type: 'blob', id: 'store_Unknown123' }, manifest.environments), null);
+});
+
+test('the store\'s content is listed page by page and counted per role, per dealer and outside the contract, never by URL', async () => {
+  const list = 'https://vercel.com/api/blob?limit=1000';
+  const contents = async (overrides, secretPatch = {}) => {
+    const observed = {};
+    const { calls, deps } = platform(prod, overrides);
+    const findings = await checkEnvironment(prod, { ...context, observed, deps: { ...deps, secrets: { ...deps.secrets, ...secretPatch } } });
+    assert.deepEqual(leak(findings), []);
+    return { finding: byCheck(findings, 'blob-contents'), observed, calls };
+  };
+  // Two pages: the first page's cursor is followed while hasMore is true. Objects outside croupier/media/ are
+  // counted and at most three plain paths are named; a path with a space is counted but not named.
+  const outside = [{ pathname: 'uploads/old/x.bin', size: 5 }, { pathname: 'astrid/y.mp4', size: 7 }, { pathname: 'z.json', size: 1 }, { pathname: 'legacy/w.png', size: 2 }, { pathname: 'has space.png', size: 3 }];
+  const paged = await contents({ [list]: { status: 200, body: { blobs: BLOB_OBJECTS.slice(0, 3), cursor: 'c1', hasMore: true } }, [`${list}&cursor=c1`]: { status: 200, body: { blobs: [...BLOB_OBJECTS.slice(3), ...outside], cursor: 'c2', hasMore: false } } });
+  assert.equal(paged.finding.status, 'warning');
+  assert.equal(paged.finding.detail, `croupier-media-private: 11 objekt, 6,4 kB; ${CONTENT_ROLES}; 5 objekt (18 byte) utanför croupier/media/, t.ex. uploads/old/x.bin, astrid/y.mp4, z.json`);
+  assert.deepEqual(paged.observed.blob.outside, { objects: 5, bytes: 18, examples: ['uploads/old/x.bin', 'astrid/y.mp4', 'z.json'] });
+  assert.deepEqual({ ...paged.observed.blob.dealers }, { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } });
+  // The report carries the roles in display order (contract folders first), which Atlas keeps.
+  assert.deepEqual(Object.keys(paged.observed.blob.roles), ['dealers', 'backgrounds', 'game/runtime']);
+  assert.deepEqual([paged.observed.blob.objects, paged.observed.blob.bytes], [11, 6448]);
+  const listCalls = paged.calls.filter(call => call.url?.startsWith(list));
+  assert.deepEqual(listCalls.map(call => call.url), [list, `${list}&cursor=c1`]);
+  assert.ok(listCalls.every(call => call.headers.Authorization === `Bearer ${blobTokenFor(prod)}` && call.headers['x-vercel-blob-store-id'] === 'AqwvebTbBHarOjvG' && call.headers['x-api-version'] === '12'));
+  assert.ok(!JSON.stringify(paged.observed).includes('blob.vercel-storage.com') && !SECRET.test(JSON.stringify(paged.observed)), 'no listed URL is kept');
+  // A failing page is a warning without counts; a listing that hands out a cursor again stops there instead of
+  // counting the same page twice; a listing that never ends stops at the page cap. None reports counts.
+  const failed = await contents({ [list]: { status: 200, body: { blobs: BLOB_OBJECTS, cursor: 'c1', hasMore: true } }, [`${list}&cursor=c1`]: { status: 403, body: 'forbidden' } });
+  assert.equal(failed.finding.detail, 'croupier-media-private: listningen svarade 403 efter 6 objekt; innehållet räknas inte');
+  assert.equal(failed.observed.blob.objects, undefined);
+  const unreachable = await contents({ [list]: new Error('ECONNRESET') });
+  assert.equal(unreachable.finding.detail, 'croupier-media-private: listningen kunde inte nås efter 0 objekt; innehållet räknas inte');
+  const repeated = await contents({ [list]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } }, [`${list}&cursor=loop`]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } } });
+  assert.equal(repeated.finding.detail, 'croupier-media-private: listningen upprepade en cursor efter 2 objekt; innehållet räknas inte');
+  assert.equal(repeated.calls.filter(call => call.url?.startsWith(list)).length, 2);
+  assert.equal(repeated.observed.blob.objects, undefined);
+  const pages = Object.fromEntries(Array.from({ length: 100 }, (_, page) => [page ? `${list}&cursor=p${page}` : list, { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: `p${page + 1}`, hasMore: true } }]));
+  const endless = await contents(pages);
+  assert.equal(endless.finding.detail, 'croupier-media-private: fler än 100000 objekt; räkningen avbröts och rapporteras inte');
+  assert.equal(endless.calls.filter(call => call.url?.startsWith(list)).length, 100);
+  assert.equal(endless.observed.blob.objects, undefined);
+  // No token, or another store's token: skipped here (blob-paths carries that warning), and nothing is listed.
+  const none = await contents({}, { blobToken: () => null });
+  assert.deepEqual([none.finding.status, none.finding.detail], ['skipped', 'BLOB_READ_WRITE_TOKEN saknas; innehållet i croupier-media-private räknas inte']);
+  const foreign = await contents({}, { blobToken: () => 'vercel_blob_rw_7E06N1P4w9Mu1dZD_EXAMPLEsecret' });
+  assert.deepEqual([foreign.finding.status, foreign.finding.detail], ['skipped', 'BLOB_READ_WRITE_TOKEN hör inte till croupier-media-private; innehållet räknas inte']);
+  assert.ok(!foreign.calls.some(call => call.url?.startsWith('https://vercel.com/api/blob')));
+  // Pure counting: a staged role under a folder outside the contract's stages, a loose file, a file directly
+  // under dealers/ (the role, but no dealer), a row without a pathname (outside, unnamed) and a file lying
+  // directly under site/ without a size.
+  const tally = tallyBlobObjects([{ pathname: 'croupier/media/game/other/x.png', size: 1 }, { pathname: 'croupier/media/loose.txt', size: 2 }, { pathname: 'croupier/media/dealers/index.json', size: 3 }, { size: 4 }, { pathname: 'croupier/media/site/logo.svg' }]);
+  assert.deepEqual({ ...tally, roles: { ...tally.roles }, dealers: { ...tally.dealers } }, { objects: 5, bytes: 10, roles: { 'game/other': { objects: 1, bytes: 1 }, '(rot)': { objects: 1, bytes: 2 }, dealers: { objects: 1, bytes: 3 }, site: { objects: 1, bytes: 0 } },
+    dealers: {}, outside: { objects: 1, bytes: 4, examples: [] } });
+  assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 0 dealers), site 1 objekt (0 byte), game/other 1 objekt (1 byte), (rot) 1 objekt (2 byte)');
+  assert.equal(describeRoles(emptyTally()), 'inga objekt under croupier/media/');
+  // Display order: contract folders in MEDIA_ROLES order (a staged role with its folder, stages by name), then
+  // the other folders by name.
+  const bucket = { objects: 1, bytes: 1 };
+  assert.deepEqual(Object.keys(orderedRoles({ zeta: bucket, 'game/source': bucket, '(rot)': bucket, backgrounds: bucket, 'game/runtime': bucket, dealers: bucket })), ['dealers', 'backgrounds', 'game/runtime', 'game/source', '(rot)', 'zeta']);
+  // Folder names from the listing are own keys of prototype-less buckets, never Object.prototype.
+  const hostile = tallyBlobObjects([{ pathname: 'croupier/media/__proto__/x.png', size: 1 }, { pathname: 'croupier/media/dealers/constructor/x.png', size: 2 }]);
+  assert.deepEqual([Object.keys(hostile.roles), Object.keys(hostile.dealers), Object.keys(orderedRoles(hostile.roles))], [['__proto__', 'dealers'], ['constructor'], ['dealers', '__proto__']]);
+  assert.equal(Object.getPrototypeOf(hostile.roles), null);
+  assert.equal({}.objects, undefined, 'Object.prototype is untouched');
+  assert.equal(JSON.stringify(orderedRoles(hostile.roles)), '{"dealers":{"objects":1,"bytes":2},"__proto__":{"objects":1,"bytes":1}}', 'the report keeps the folder as a plain key');
+  // MEDIA_ROLES follows the path contract: the contract accepts a path in every listed role (dealers, game and
+  // site per stage, the others directly) and the check counts it under that role; game or site without a stage
+  // and another role with one are refused, so STAGED_ROLES names exactly the staged folders.
+  assert.deepEqual(MEDIA_ROLES, ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game']);
+  const ID = '12345678-1234-1234-1234-123456789abc', HASH = 'a'.repeat(64);
+  const staged = role => STAGED_ROLES.includes(role);
+  const directory = role => role === 'dealers' ? 'dealers/kevin-v3/runtime' : staged(role) ? `${role}/runtime` : role;
+  assert.deepEqual(MEDIA_ROLES.map(role => mediaRole(mediaBlobPath(directory(role), ID, HASH, 'png'))), MEDIA_ROLES.map(role => staged(role) ? `${role}/runtime` : role));
+  for (const role of MEDIA_ROLES.filter(role => role !== 'dealers')) assert.throws(() => mediaBlobPath(staged(role) ? role : `${role}/runtime`, ID, HASH, 'png'), /Ogiltig logisk mediasökväg/, role);
+  assert.deepEqual(['croupier/media/game/runtime/x', 'croupier/media/game/x', 'croupier/media/site/source/a/b', 'croupier/media/dealers', 'croupier/media/tables/t/x.png'].map(mediaRole), ['game/runtime', 'game', 'site/source', '(rot)', 'tables']);
+  // A value that rounds up to 1000 of a unit is shown in the next unit.
+  assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 999949, 999960, 999960000, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', '999,9 kB', '1,0 MB', '1,0 GB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
 });
 
 test('names an image sets with ENV count as present, so NODE_ENV from Dockerfile.game is no missing panel entry', async () => {

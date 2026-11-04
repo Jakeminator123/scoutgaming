@@ -5,23 +5,29 @@
 // read as the readiness role, environment variable names per service against
 // docs/environment-variables.json (names an image's Dockerfile sets with ENV count as present), the
 // Blob store connected to the right project, every path of media/blob-index.json in the
-// environment's store, and domain → project → branch. The expected identities come from
-// tools/environments.json.
+// environment's store, what the store holds per role under croupier/media/, and domain → project →
+// branch. Once per run, every store of the Vercel team (blob and integration rows) is listed with size,
+// object count and connected projects and compared with the manifest: a blob store no environment owns
+// is a warning; other rows are listed only. The expected identities come from tools/environments.json.
 //
 //   node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]
 //
 // Without --json the findings are printed as lines. --json prints, and --report also writes, one JSON
 // object: { schemaVersion: 1, warnings: [{ file, line, category, detail }], environments: [{ id, label,
 // branch, head, vercel, render: [...], neon, blob, findings: [{ check, status, detail }] }], branches:
-// [{ name, environment }] }, each environment carrying its manifest identity plus what the check read.
-// tools/check-all.mjs reads warnings as findings and the rest as data for Atlas.
+// [{ name, environment }], stores: [{ id, name, type, region, size, count, projects, environment }] },
+// each environment carrying its manifest identity plus what the check read (for blob also the counts per
+// role, per dealer and outside the contract when the token was there). tools/check-all.mjs reads
+// warnings as findings and the rest as data for Atlas.
 // Every deviation is a warning (exit 0); exit 2 only for unusable arguments or repository input (the
 // manifest, the registry, media/blob-index.json or a Dockerfile the manifest names). Nothing
-// is written anywhere. Credentials are read from the environment (VERCEL_TOKEN, RENDER_API_KEY and
-// the database URL and Blob token named per environment in the manifest), optionally from a private env file, and
-// are used only for the request; names are reported, values never. A missing credential skips its
-// checks with a note instead of failing. --keyless ignores every credential, so only the keyless
-// checks run (branch head, public Render version and health, manifest); CI's unprotected job uses it.
+// is written anywhere. Credentials are read from the environment (VERCEL_TOKEN, or VERCEL_TOKEN_SCOUTGAMING
+// when it is absent, RENDER_API_KEY and the database URL and Blob token named per environment in the
+// manifest), optionally from a private env file, and are used only for the request; names are reported,
+// values never (no object list and no URL of the Blob listing is printed, only counts and at most three
+// example paths outside the contract). A missing credential skips its checks with a note instead of
+// failing. --keyless ignores every credential, so only the keyless checks run (branch head, public Render
+// version and health, manifest); CI's unprotected job uses it.
 // The Vercel and ledger checks run in the GitHub Environment kretslopp-moln (VERCEL_TOKEN only) or
 // locally. RENDER_API_KEY gives full account access and never lies in GitHub, so the Render API checks
 // run only locally (--env-file .env.local): under GitHub Actions the key is ignored even if present,
@@ -40,21 +46,40 @@ const BLOB_INDEX = 'media/blob-index.json';
 const REGISTRY_CATEGORIES = ['required', 'firstBoot', 'conditional', 'managed', 'blocked'];
 const VERCEL_API = 'https://api.vercel.com';
 const RENDER_API = 'https://api.render.com/v1';
-// The Blob API's metadata lookup (what @vercel/blob's head() calls): a GET on ?url=<pathname> that
-// returns size and type, never the object's bytes.
+// The Blob API @vercel/blob calls: head() is a GET on ?url=<pathname> that returns size and type, never
+// the object's bytes; list() is a GET on ?limit=&cursor= that returns { blobs: [{ pathname, size, url, … }],
+// cursor, hasMore }. Only pathname and size are read from a listed row; its URL is never kept.
 const BLOB_API = 'https://vercel.com/api/blob';
 const BLOB_API_VERSION = '12';
+const BLOB_PAGE = 1000;
+const BLOB_PAGES = 100;
+// The path contract (NEW_PATH in packages/studio-registry/server/private-media-contract.mjs, described in
+// docs/storage/BLOB-NEON.md#sökvägar-i-blob): every object lies under this prefix in one of these top-level
+// folders; game and site (and each dealer) are split into the stages source, runtime, review and staging,
+// so game and site are counted per stage (game/runtime). Any other folder under the prefix is counted under
+// its own name after these, and an object outside the prefix is outside the contract. The test checks that
+// the contract accepts a path in every role listed here.
+export const MEDIA_PREFIX = 'croupier/media/';
+export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game'];
+export const STAGED_ROLES = ['game', 'site'];
+const OUTSIDE_EXAMPLES = 3;
 const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';
 // Where the credentialed checks run when this run has no credential by design.
 export const KEYLESS_NOTE = 'körs manuellt i GitHub Environment kretslopp-moln eller lokalt';
 // RENDER_API_KEY is never a GitHub secret (full account access), so its checks run only on Jakob's machine.
 export const RENDER_NOTE = 'körs lokalt';
 const RENDER_KEY = 'RENDER_API_KEY';
+const VERCEL_KEY = 'VERCEL_TOKEN';
+// Jakob's .env.local names the Vercel CLI token VERCEL_TOKEN_SCOUTGAMING; it is read when VERCEL_TOKEN is absent.
+export const VERCEL_KEY_ALTERNATIVE = 'VERCEL_TOKEN_SCOUTGAMING';
 const plain = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const pathArgument = value => typeof value === 'string' && value !== '' && !value.startsWith('-');
 const variableName = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]*$/.test(value);
 const repositoryPath = value => typeof value === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(value) && !value.split('/').some(part => part === '' || part === '..');
+const wholeNumber = value => Number.isInteger(value) && value >= 0 ? value : null;
+const hostOf = url => { try { return url ? new URL(url).host : null; } catch { return null; } };
+const defined = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== null));
 
 export function parseArgs(args) {
   const options = { environment: null, json: false, report: null, envFile: null, keyless: false };
@@ -199,6 +224,95 @@ export function blobIndexPaths(data) {
 export function blobTokenStore(token) {
   const match = /^vercel_blob_rw_([A-Za-z0-9]+)_\S+$/.exec(String(token ?? ''));
   return match ? match[1] : null;
+}
+
+// Bytes as Vercel's panel shows them: decimal units, one decimal, Swedish comma. A value that rounds up to
+// 1000 of a unit is shown in the next unit (999 960 byte is 1,0 MB, not 1000,0 kB).
+const BYTE_UNITS = [[1e3, 'kB'], [1e6, 'MB'], [1e9, 'GB']];
+export function formatBytes(bytes) {
+  if (wholeNumber(bytes) === null) return 'okänd storlek';
+  if (bytes < 1000) return `${bytes} byte`;
+  let index = BYTE_UNITS.findLastIndex(([size]) => bytes >= size);
+  if (index < BYTE_UNITS.length - 1 && Number((bytes / BYTE_UNITS[index][0]).toFixed(1)) >= 1000) index += 1;
+  const [unit, label] = BYTE_UNITS[index];
+  return `${(bytes / unit).toFixed(1).replace('.', ',')} ${label}`;
+}
+
+// One row of the team's store list (GET /v1/storage/stores) as the report keeps it: identity, type, region,
+// size and object count as Vercel reports them, and the connected projects (projectsMetadata). The
+// integration rows' secrets, billing and product data are dropped unread; only the product slug (neon)
+// and the external resource id (the Neon project) are kept, so the row can be listed next to its environment.
+export function storeSummary(store) {
+  const projects = (Array.isArray(store?.projectsMetadata) ? store.projectsMetadata : [])
+    .filter(entry => /^prj_[A-Za-z0-9]+$/.test(String(entry?.projectId ?? '')))
+    .map(entry => defined({ projectId: entry.projectId, name: plain(entry.name) ? entry.name : null }));
+  return defined({
+    id: /^store_[A-Za-z0-9]+$/.test(String(store?.id ?? '')) ? store.id : null, name: plain(store?.name) ? store.name : null,
+    type: plain(store?.type) ? store.type : 'okänd', region: plain(store?.region) ? store.region : plain(store?.metadata?.region) ? store.metadata.region : null,
+    size: wholeNumber(store?.size), count: wholeNumber(store?.count), projects,
+    product: plain(store?.product?.slug) ? store.product.slug : null, resource: plain(store?.externalResourceId) ? store.externalResourceId : null,
+    tokenExpired: store?.isTokenExpired === true ? true : null,
+  });
+}
+
+// The manifest environment a store belongs to: a blob store by its id; an integration row by the Neon
+// project it stands for (so it can be listed beside the environment; it is never judged).
+export function storeEnvironment(summary, environments) {
+  return environments.find(environment => (summary.type === 'blob' && environment.blob.storeId === summary.id)
+    || (summary.type === 'integration' && summary.product === 'neon' && summary.resource && environment.neon.projectId === summary.resource))?.id ?? null;
+}
+
+// The role of a pathname under the prefix: its first folder, with the stage folder appended for game and
+// site (game/runtime; a file lying directly under game/ counts under game), or "(rot)" for a file lying
+// directly under the prefix.
+export function mediaRole(pathname) {
+  const [first, second, third] = pathname.slice(MEDIA_PREFIX.length).split('/');
+  if (!first || second === undefined) return '(rot)';
+  return STAGED_ROLES.includes(first) && second !== '' && third !== undefined ? `${first}/${second}` : first;
+}
+
+// Role and dealer buckets are keyed by folder names from the listing, so they live in prototype-less
+// objects: a folder called __proto__ or constructor becomes an own key, never Object.prototype.
+const buckets = () => Object.create(null);
+export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), dealers: buckets(), outside: { objects: 0, bytes: 0, examples: [] } });
+const bump = (bucket, size) => { bucket.objects += 1; bucket.bytes += size; return bucket; };
+
+// Counts one page of a listing into the tally: objects and bytes in all, per role under croupier/media/,
+// per dealer folder under dealers/, and outside the contract with at most three plain example paths. Only
+// pathname and size are read; the rows' URLs are never kept.
+export function tallyBlobObjects(blobs, tally = emptyTally()) {
+  for (const blob of blobs) {
+    const pathname = typeof blob?.pathname === 'string' ? blob.pathname : '';
+    const size = wholeNumber(blob?.size) ?? 0;
+    bump(tally, size);
+    if (!pathname.startsWith(MEDIA_PREFIX)) {
+      bump(tally.outside, size);
+      if (tally.outside.examples.length < OUTSIDE_EXAMPLES && repositoryPath(pathname)) tally.outside.examples.push(pathname);
+      continue;
+    }
+    const role = mediaRole(pathname);
+    bump(tally.roles[role] ??= { objects: 0, bytes: 0 }, size);
+    // A dealer is a folder under dealers/; a file lying directly under dealers/ counts for the role only.
+    const [dealer, rest] = role === 'dealers' ? pathname.slice(MEDIA_PREFIX.length + 'dealers/'.length).split('/') : [];
+    if (dealer && rest !== undefined) bump(tally.dealers[dealer] ??= { objects: 0, bytes: 0 }, size);
+  }
+  return tally;
+}
+
+// The roles in display order: contract folders first (a staged role sorts with its folder), then the others
+// by name. The report keeps this order, so Atlas reads it instead of knowing the contract.
+export function orderedRoles(roles) {
+  const order = role => { const index = MEDIA_ROLES.indexOf(role.split('/')[0]); return index === -1 ? MEDIA_ROLES.length : index; };
+  const ordered = buckets();
+  for (const [role, bucket] of Object.entries(roles).sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))) ordered[role] = bucket;
+  return ordered;
+}
+
+// "dealers 310 objekt (420,1 MB, 12 dealers), backgrounds 20 objekt (3,2 MB)", contract roles first.
+export function describeRoles(tally) {
+  return Object.entries(orderedRoles(tally.roles))
+    .map(([role, bucket]) => `${role} ${bucket.objects} objekt (${formatBytes(bucket.bytes)}${role === 'dealers' ? `, ${Object.keys(tally.dealers).length} dealers` : ''})`).join(', ')
+    || `inga objekt under ${MEDIA_PREFIX}`;
 }
 
 const same = (deployed, head) => sha(head) && typeof deployed === 'string' && deployed.length >= 7 && head.startsWith(deployed.toLowerCase());
@@ -385,11 +499,14 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
     if (stores.status !== 200) warn('blob-store', `lagren ${answered(stores)}`);
     else if (!store) warn('blob-store', `${environment.blob.store} (${environment.blob.storeId}) finns inte i teamet`);
     else {
-      const connected = JSON.stringify(store).includes(project.projectId);
-      const name = store.name ?? 'namnlöst';
+      const summary = storeSummary(store);
+      const connected = summary.projects.some(entry => entry.projectId === project.projectId);
+      // Size, object count and connected projects as the store list reports them, with or without a Blob token.
+      observed.blob = { ...observed.blob, ...defined({ size: summary.size, count: summary.count, region: summary.region, projects: summary.projects.length ? summary.projects.map(entry => entry.name ?? entry.projectId) : null }) };
+      const name = summary.name ?? 'namnlöst';
       if (name !== environment.blob.store) warn('blob-store', `lagret ${environment.blob.storeId} heter ${name}, väntat ${environment.blob.store}`);
       else if (!connected) warn('blob-store', `${environment.blob.store} är inte kopplat till ${project.project} (token kan ändå vara handsatt; kontrollera BLOB_READ_WRITE_TOKEN)`);
-      else ok('blob-store', `${environment.blob.store} kopplat till ${project.project}`);
+      else ok('blob-store', `${environment.blob.store} kopplat till ${project.project}: ${formatBytes(summary.size)}, ${summary.count ?? 'okänt antal'} objekt`);
     }
   }
 
@@ -398,11 +515,12 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
   const tokenName = environment.blob.tokenVariable;
   const blobToken = deps.secrets.blobToken?.(tokenName) ?? null;
   const expectedStore = environment.blob.storeId.replace(/^store_/, '');
+  const ownToken = blobToken && blobTokenStore(blobToken) === expectedStore;
+  const headers = ownToken ? { Authorization: `Bearer ${blobToken}`, 'x-api-version': BLOB_API_VERSION, 'x-vercel-blob-store-id': expectedStore } : null;
   if (!blobPaths.length) skip('blob-paths', `${BLOB_INDEX} listar inga sökvägar`);
   else if (!blobToken) skip('blob-paths', `${absent(tokenName)}; registrets ${blobPaths.length} sökvägar i ${environment.blob.store} kontrolleras inte`);
-  else if (blobTokenStore(blobToken) !== expectedStore) warn('blob-paths', `${tokenName} ${blobTokenStore(blobToken) ? `hör till ett annat lager än ${environment.blob.store}` : 'har inte formen av en Blob-token'}; sökvägarna kontrolleras inte`);
+  else if (!ownToken) warn('blob-paths', `${tokenName} ${blobTokenStore(blobToken) ? `hör till ett annat lager än ${environment.blob.store}` : 'har inte formen av en Blob-token'}; sökvägarna kontrolleras inte`);
   else {
-    const headers = { Authorization: `Bearer ${blobToken}`, 'x-api-version': BLOB_API_VERSION, 'x-vercel-blob-store-id': expectedStore };
     const absentPaths = [], wrongSize = [], unread = [];
     let found = 0;
     for (const file of blobPaths) {
@@ -413,12 +531,42 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
       else found++;
     }
     // registryFound counts the paths that are present with the register's size.
-    observed.blob = { registryPaths: blobPaths.length, registryFound: found };
+    observed.blob = { ...observed.blob, registryPaths: blobPaths.length, registryFound: found };
     const problems = [absentPaths.length && `saknas: ${absentPaths.join(', ')}`, wrongSize.length && `annan storlek: ${wrongSize.join(', ')}`, unread.length && `kunde inte läsas: ${unread.join(', ')}`].filter(Boolean);
     // Every lookup refused points at the token or the request, not at the store's content.
     if (unread.length === blobPaths.length) problems.unshift(`inget uppslag lyckades; kontrollera ${tokenName} och Blob-API:ts version (${BLOB_API_VERSION})`);
     if (problems.length) warn('blob-paths', `${environment.blob.store}: ${problems.join('; ')}`);
     else ok('blob-paths', `${blobPaths.length} av ${blobPaths.length} sökvägar ur ${BLOB_INDEX} finns i ${environment.blob.store} med registrets storlek`);
+  }
+
+  // 4b. What the store holds: every object is listed page by page with the same token (pathname and size
+  // only; no URL is kept) and counted per role under croupier/media/, per dealer and outside the contract.
+  // A token of another store is skipped here; blob-paths already warns about it.
+  if (!blobToken) skip('blob-contents', `${absent(tokenName)}; innehållet i ${environment.blob.store} räknas inte`);
+  else if (!ownToken) skip('blob-contents', `${tokenName} hör inte till ${environment.blob.store}; innehållet räknas inte`);
+  else {
+    const tally = emptyTally();
+    const cursors = new Set();
+    let cursor = null, failed = null, repeated = false;
+    for (let page = 0; page < BLOB_PAGES; page++) {
+      const response = await fetchJson(`${BLOB_API}?limit=${BLOB_PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, headers);
+      if (response.status !== 200 || !Array.isArray(response.body?.blobs)) { failed = response; break; }
+      tallyBlobObjects(response.body.blobs, tally);
+      cursor = response.body.hasMore === true && typeof response.body.cursor === 'string' && response.body.cursor ? response.body.cursor : null;
+      if (!cursor) break;
+      // A cursor the API already handed out would list the same page again: stop instead of counting it twice.
+      if (cursors.has(cursor)) { repeated = true; break; }
+      cursors.add(cursor);
+    }
+    if (failed) warn('blob-contents', `${environment.blob.store}: listningen ${answered(failed)} efter ${tally.objects} objekt; innehållet räknas inte`);
+    else if (repeated) warn('blob-contents', `${environment.blob.store}: listningen upprepade en cursor efter ${tally.objects} objekt; innehållet räknas inte`);
+    else if (cursor) warn('blob-contents', `${environment.blob.store}: fler än ${BLOB_PAGES * BLOB_PAGE} objekt; räkningen avbröts och rapporteras inte`);
+    else {
+      observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: orderedRoles(tally.roles), dealers: tally.dealers, outside: tally.outside };
+      const summary = `${environment.blob.store}: ${tally.objects} objekt, ${formatBytes(tally.bytes)}; ${describeRoles(tally)}`;
+      if (tally.outside.objects) warn('blob-contents', `${summary}; ${tally.outside.objects} objekt (${formatBytes(tally.outside.bytes)}) utanför ${MEDIA_PREFIX}${tally.outside.examples.length ? `, t.ex. ${tally.outside.examples.join(', ')}` : ''}`);
+      else ok('blob-contents', `${summary}; inget utanför ${MEDIA_PREFIX}`);
+    }
   }
 
   // 5. The migration ledger, through the same tool CI uses, as the readiness role. An address on
@@ -456,8 +604,32 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
   return findings;
 }
 
-const hostOf = url => { try { return url ? new URL(url).host : null; } catch { return null; } };
-const defined = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== null));
+// 0. Every store of the team against the manifest, once per run (the same memoized request the
+// environments use). A blob store no environment owns is a warning (okänt lager); a store without a
+// connected project is noted; size and object count are always reported. Integration rows (Neon) and
+// other store types are listed, never judged. The findings carry the environment "team".
+export async function checkBlobStores(manifest, { deps }) {
+  const findings = [];
+  const add = (status, detail) => findings.push({ environment: 'team', check: 'blob-stores', status, detail: redactSecrets(detail) });
+  const { vercelToken } = deps.secrets;
+  if (!vercelToken) { add('skipped', deps.secrets.missing?.(VERCEL_KEY) ?? `${VERCEL_KEY} saknas`); return { findings, stores: [] }; }
+  let response;
+  try { response = await deps.fetchJson(`${VERCEL_API}/v1/storage/stores?teamId=${encodeURIComponent(manifest.vercelTeam)}`, { Authorization: `Bearer ${vercelToken}` }); } catch { response = { status: 0, body: null }; }
+  const rows = Array.isArray(response?.body?.stores) ? response.body.stores : null;
+  if (response?.status !== 200 || !rows) { add('warning', `lagren ${answered(response ?? { status: 0 })}`); return { findings, stores: [] }; }
+  const stores = rows.map(storeSummary).filter(store => store.id).map(store => ({ ...store, environment: storeEnvironment(store, manifest.environments) }));
+  for (const store of stores.filter(store => store.type === 'blob')) {
+    const name = store.name ?? 'namnlöst';
+    const projects = store.projects.length ? `kopplat till ${store.projects.map(project => project.name ?? project.projectId).join(', ')}` : 'inget kopplat projekt';
+    const facts = `${formatBytes(store.size)}, ${store.count ?? 'okänt antal'} objekt, ${store.region ?? 'okänd region'}, ${projects}${store.tokenExpired ? ', token utgången' : ''}`;
+    if (!store.environment) add('warning', `okänt lager ${name} (${store.id}): ${facts}; ingen miljö i ${MANIFEST} äger det`);
+    else add('ok', `${name} (${store.environment}): ${facts}`);
+  }
+  // Integration rows (Neon) and any other store type are listed, never judged: the manifest names blob stores only.
+  const others = stores.filter(store => store.type !== 'blob');
+  if (others.length) add('ok', `${others.length} övriga poster listas utan bedömning: ${others.map(store => `${store.name ?? store.id} (${store.type === 'integration' ? store.product ?? 'okänd produkt' : store.type}${store.environment ? `, ${store.environment}` : ''})`).join(', ')}`);
+  return { findings, stores };
+}
 
 // One environment as Atlas reads it (tools/system-map/environments.py): the manifest's identity per
 // provider plus what this run read, and the run's findings for the environment.
@@ -478,11 +650,12 @@ export function environmentReport(environment, findings, observed = {}) {
 }
 
 // The --json/--report object: warnings in the form tools/check-all.mjs reads (file, line, category,
-// detail), the environments, and which branch each environment follows.
-export function buildReport(entries) {
-  const warnings = entries.flatMap(entry => entry.findings.filter(finding => finding.status === 'warning')
-    .map(finding => ({ file: null, line: null, category: finding.check, environment: entry.id, detail: `${entry.id}: ${finding.detail}` })));
-  return { schemaVersion: 1, warnings, environments: entries, branches: entries.map(entry => ({ name: entry.branch, environment: entry.id })) };
+// detail), the environments, which branch each environment follows, and the team's stores (checkBlobStores).
+export function buildReport(entries, team = { findings: [], stores: [] }) {
+  const warning = (id, finding) => ({ file: null, line: null, category: finding.check, environment: id, detail: `${id}: ${finding.detail}` });
+  const warnings = [...team.findings.filter(finding => finding.status === 'warning').map(finding => warning('team', finding)),
+    ...entries.flatMap(entry => entry.findings.filter(finding => finding.status === 'warning').map(finding => warning(entry.id, finding)))];
+  return { schemaVersion: 1, warnings, environments: entries, branches: entries.map(entry => ({ name: entry.branch, environment: entry.id })), stores: team.stores };
 }
 
 export function formatFindings(findings) {
@@ -508,10 +681,12 @@ async function defaultFetchJson(url, headers) {
 
 // Every request is a GET of the same team-wide or service-bound data, so a run reads each URL once
 // (the store list is shared by every environment). The credential is part of the key: the same Blob
-// lookup with another environment's token asks another store. The key stays in memory.
-function memoized(fetchJson) {
+// lookup with another environment's token asks another store. The key stays in memory. The pages of a
+// store's listing are read once each and carry every object's URL, so they are passed through, not kept.
+export function memoized(fetchJson) {
   const cache = new Map();
   return (url, headers = {}) => {
+    if (url.startsWith(`${BLOB_API}?limit=`)) return fetchJson(url, headers);
     const key = `${headers.Authorization ?? ''}
 ${url}`;
     if (!cache.has(key)) cache.set(key, fetchJson(url, headers));
@@ -546,17 +721,19 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
   const localNames = new Set([RENDER_KEY, ...manifest.environments.map(environment => environment.blob.tokenVariable)]);
   const localOnly = name => localNames.has(name) && env.GITHUB_ACTIONS === 'true';
   const secret = name => options.keyless || localOnly(name) ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
-  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name), blobToken: name => secret(name),
+  const secrets = { vercelToken: secret(VERCEL_KEY) ?? secret(VERCEL_KEY_ALTERNATIVE), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name), blobToken: name => secret(name),
     missing: name => {
       const note = localNames.has(name) ? RENDER_NOTE : KEYLESS_NOTE;
       if (options.keyless) return `${name} används inte (--keyless); ${note}`;
       if (localOnly(name)) return `${name} används inte i CI; ${note}`;
-      return `${name} saknas`;
+      return name === VERCEL_KEY ? `${VERCEL_KEY} (eller ${VERCEL_KEY_ALTERNATIVE}) saknas` : `${name} saknas`;
     } };
   const selected = manifest.environments.filter(environment => !options.environment || environment.id === options.environment);
   if (!selected.length) { log(`${USAGE}\nokänd miljö ${options.environment}; manifestet har ${manifest.environments.map(environment => environment.id).join(', ')}`); return 2; }
-  const findings = [];
   const shared = memoized(fetchJson);
+  // The team's stores first: the overview every environment's Blob row is read against.
+  const team = await checkBlobStores(manifest, { deps: { fetchJson: shared, secrets } });
+  const findings = [...team.findings];
   const entries = [];
   for (const environment of selected) {
     const observed = {};
@@ -564,7 +741,7 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
     findings.push(...own);
     entries.push(environmentReport(environment, own, observed));
   }
-  const report = buildReport(entries);
+  const report = buildReport(entries, team);
   if (options.report) write(resolve(cwd, options.report), `${JSON.stringify(report, null, 1)}\n`);
   if (options.json) log(JSON.stringify(report));
   else for (const line of formatFindings(findings)) log(line);
