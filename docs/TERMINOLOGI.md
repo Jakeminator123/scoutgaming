@@ -126,7 +126,7 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 | Huvud / pekare | `shared_table_config_heads`, `standardAppearance` | Pekar ut vilken oföränderlig version som gäller nu. |
 | Tombstone | låst markering före radering (`layer-asset-deletion.mjs`, `runtime-object-retirement.mjs`) | Spärrar alla skrivare innan bytes tas bort ur Blob. |
 | gameLane | `administration.gameLanes[]`, id `room-lane-<hash>` | Spelbordets uppspelningsbindning: renderare och mediesamling för dealern. Ingen miljö och inget att redigera. |
-| Capability-version | `X-Presentation-Capability-Version`, i dag version 1–43 ([capability-contract.mjs](../packages/presentation/capability-contract.mjs)) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
+| Capability-version | `X-Presentation-Capability-Version`; versionerna som motorn läser listas i [capability-contract.mjs](../packages/presentation/capability-contract.mjs) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
 | dealerSets | `project.dealerSets` | Ordnar dealerreferenser; inga personer och inget uppspelningsval. |
 
 **Tre betydelser av "version".** Håll dem isär:

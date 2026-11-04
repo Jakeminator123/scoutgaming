@@ -38,10 +38,17 @@ export function validateDealerSourceFit(value) {
   return { schemaVersion: 1, plane: { width, height, fps }, lead: value.lead, cuts: [...value.cuts], fits };
 }
 
-/** Source frame shown at a media time, on the fit's own frame grid. */
+/** Source frame shown at a media time, on the fit's own frame grid. The
+ * nearest index, as in every frame-locked player on the same mediaTime
+ * (contactFrame's card tracking, performance-player), so dealer pixels and
+ * cards agree on one frame. A presented frame's time is index/fps rounded by
+ * the container (whole microseconds in media-timing.mjs) and possibly by the
+ * browser; rounding down would turn a time just below its exact value into the
+ * previous index and move a cut or the end of a lead one frame late. The
+ * currentTime fallback has no frame identity and is nearest-frame only. */
 export function sourceFitFrame(fit, mediaTime) {
   if (!Number.isFinite(mediaTime) || mediaTime < 0) return 0;
-  return Math.floor(mediaTime * fit.plane.fps + 1e-5);
+  return Math.round(mediaTime * fit.plane.fps);
 }
 /** True for the leading source frames that are never presented. */
 export function sourceFitHolds(fit, frame) {

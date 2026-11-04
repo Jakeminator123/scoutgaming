@@ -399,6 +399,8 @@ test('a measured clip placement is published only on the clip\'s own measured fr
     f.recapture(); return f;
   };
   assert.match(resolve(fitted(frames => ({lead:1,cuts:[frames-1],fits:[[0.97,17,14],[1,0,0]]}))).revision,/^native-film-v2-/);
+  // The measured timing has no picture size: another plane aspect is not refused here; the player draws it unfitted.
+  assert.match(resolve(fitted(() => ({plane:{width:1920,height:1080,fps:24}}))).revision,/^native-film-v2-/);
   for (const fit of [frames => ({lead:frames}), frames => ({cuts:[frames],fits:[[1,0,0],[1,0,0]]}), () => ({plane:{width:1080,height:1920,fps:25}})])
     assert.throws(() => resolve(fitted(fit)), denied('native_material_source_fit_mismatch'));
 });

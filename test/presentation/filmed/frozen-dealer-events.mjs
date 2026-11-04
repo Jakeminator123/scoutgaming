@@ -118,6 +118,17 @@ test('schema3 idle and exact event URLs revalidate original bytes without alteri
   assert.equal(withdrawn.status,404);assert.equal(f.served.length,served);
 });
 
+test('a frozen idle clip keeps its measured placement in the configuration and the exact event URL',async()=>{
+  const sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:1,cuts:[1],fits:[[0.9681,17,14],[0.9893,5.7,8]]};
+  const input=fixture(),row=input.snapshot.mediaRows[0];
+  row.classification.sourceFit=structuredClone(sourceFit);input.inventory.videos[0].classification.sourceFit=structuredClone(sourceFit);
+  const {service}=serviceFor(captureFrozenPresentation(input).presentation),frozen=await service.resolve(context);
+  assert.deepEqual((await service.configuration(context)).dealerIdle.linnea.sourceFit,sourceFit,'publicIdle in the configuration');
+  const projected=service.publicVideo(frozen,row.id);assert.deepEqual(projected.sourceFit,sourceFit,'publicIdle for the idle URL');
+  projected.sourceFit.fits[0][0]=2;assert.equal(service.publicVideo(frozen,row.id).sourceFit.fits[0][0],0.9681,'a copy, not the frozen record');
+  assert.equal(Object.hasOwn(service.publicVideo(frozen,input.snapshot.mediaRows[1].id),'sourceFit'),false);
+});
+
 function pendingRecording(row, exactText = 'Lycka till.') {
   return {schemaVersion:1,dealerId:row.classification.dealerId,lineId:row.classification.situation,
     takeId:row.classification.situation+'_sv_1',language:'sv',exactText,

@@ -210,6 +210,9 @@ Variantens väntande minne förbrukas först när serverns givplan committas.
 V3 på dealer eller material är en mediestandard, skild från dessa
 förhandlade versionsnummer för spelserverns läsförmågor.
 
+Kapabilitetssvaret är nu 2044 av högst 2048 byte (`JSON_LIMIT` i readiness).
+Nästa nya förmåga kräver att gränsen höjs i samma leverans.
+
 ### Klippassning (v44)
 
 Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
@@ -227,12 +230,14 @@ eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp.
 Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
 Render. Publiceringen kontrollerar dessutom att `plane.fps`, `lead` och `cuts`
 stämmer med klippets servermätta rutor (`native_material_source_fit_mismatch`).
-En rendition med annat bildformat ritas utan passning i stället för att stoppa
-klippet. Admins förhandsvisningar, lobbyns förhandsbild och rörligt tal ritar
-ännu utan klippassning.
+Servermätningen har inga bildmått, så publiceringen jämför inte planets
+bildformat med klippet. En rendition med annat bildformat ritas utan passning i
+stället för att stoppa klippet. Källrutans index är `Math.round(mediaTime · fps)`,
+samma regel som övriga rutlåsta spelare, eftersom rutornas tider är avrundade
+till hela mikrosekunder. Admins förhandsvisningar, lobbyns förhandsbild och
+rörligt tal ritar ännu utan klippassning.
 
-Kapabilitetssvaret är nu 2044 av högst 2048 byte (`JSON_LIMIT` i readiness).
-Nästa nya förmåga kräver att gränsen höjs i samma leverans.
+### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
