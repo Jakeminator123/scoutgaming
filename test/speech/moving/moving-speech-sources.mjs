@@ -47,3 +47,12 @@ test('unsupported rest and foreign sources cannot silently select another restin
   await assert.rejects(prepareMovingSpeechSources(g.options),/source_unavailable/);
   await assert.rejects(stat(g.options.output),{code:'ENOENT'});
 });
+test('the CLI names missing cloud configuration instead of a generic export failure, before any connection or directory', async t=>{
+  const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');const {fileURLToPath}=await import('node:url');
+  const parent=await mkdtemp(join(tmpdir(),'croupier-moving-cli-'));t.after(()=>rm(parent,{recursive:true,force:true}));
+  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(?:CROUPIER_|DATABASE_|PG|BLOB_)/.test(key)));
+  const cli=fileURLToPath(new URL('../../../tools/prepare-moving-speech-sources.mjs',import.meta.url)),output=join(parent,'bank');
+  await assert.rejects(promisify(execFile)(process.execPath,[cli,'--dealer','paow','--output',output],{env,windowsHide:true}),
+    error=>error.code===1&&error.stderr.trim()==='moving_bank_cloud_configuration_required');
+  await assert.rejects(stat(output),{code:'ENOENT'});
+});

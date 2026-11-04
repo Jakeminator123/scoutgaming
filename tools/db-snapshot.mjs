@@ -9,7 +9,9 @@
 //                the primary key columns cast to text with COLLATE "C" (no PK: by the row text)
 //   per sequence last_value from pg_sequences
 //   total        sha256 over the canonical JSON of all table and sequence entries
-// Everything runs inside one `BEGIN READ ONLY` transaction and ends with ROLLBACK. Catalog
+// Everything runs inside one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` transaction, so
+// every table is hashed from the same snapshot, and ends with ROLLBACK. Sequence last_value
+// (pg_sequences) is not transactional: on a live source with writers it can still move. Catalog
 // columns of type `name` are cast to text before sorting, and no UNION is used, so the 63-byte
 // truncation documented in docs/operations/ENVIRONMENT-RESTORATION.md cannot recur. The connection
 // string is read from a file and never printed; the output holds no row data, only hashes.
@@ -64,6 +66,18 @@ export async function snapshot(query, { schemas = SCHEMAS, label = null, at = ne
   return { kind: 'o02-db-snapshot/v1', label, at, ...body, totalSha256: sha256(canonical(body)) };
 }
 
+// One point-in-time view for every table: plain BEGIN READ ONLY is READ COMMITTED, where each
+// statement takes a fresh snapshot.
+export const SNAPSHOT_BEGIN = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY';
+export async function transactionalSnapshot(query, options = {}) {
+  await query(SNAPSHOT_BEGIN);
+  try {
+    const who = (await query('SELECT current_database() AS db, current_user AS role')).rows[0];
+    const result = await snapshot(query, options);
+    return { ...result, database: who.db, role: who.role };
+  } finally { await query('ROLLBACK').catch(() => {}); }
+}
+
 // ---------- compare two snapshots ----------
 export function compare(a, b) {
   const differences = [];
@@ -99,14 +113,11 @@ async function main(argv) {
   const client = new Client({ connectionString: readFileSync(resolve(urlFile), 'utf8').trim(), ssl: { rejectUnauthorized: true } });
   try { await client.connect(); } catch (error) { console.error('connection failed:', error.code ?? error.name); return 2; }
   try {
-    await client.query('BEGIN READ ONLY');
-    const who = (await client.query('SELECT current_database() AS db, current_user AS role')).rows[0];
-    const result = await snapshot((sql, values) => client.query(sql, values), { label: arg('label') });
-    result.database = who.db; result.role = who.role;
+    const result = await transactionalSnapshot((sql, values) => client.query(sql, values), { label: arg('label') });
     writeFileSync(resolve(out), JSON.stringify(result, null, 2) + '\n');
-    console.log(`${result.label ?? 'snapshot'} ${who.db} as ${who.role}: ${Object.keys(result.tables).length} tables, ${Object.keys(result.sequences).length} sequences, total ${result.totalSha256} -> ${out}`);
+    console.log(`${result.label ?? 'snapshot'} ${result.database} as ${result.role}: ${Object.keys(result.tables).length} tables, ${Object.keys(result.sequences).length} sequences, total ${result.totalSha256} -> ${out}`);
     return 0;
-  } finally { await client.query('ROLLBACK').catch(() => {}); await client.end(); }
+  } finally { await client.end(); }
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

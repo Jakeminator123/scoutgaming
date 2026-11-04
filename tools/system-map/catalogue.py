@@ -188,6 +188,10 @@ def markdown_links(text):
 def build_catalogue(root, allowed, excluded, sources, control_texts, bounded_text, proof, dirty):
     documents, unknown, edges, texts = [], [], [], {}
     reasons = dict(excluded)
+    # A link to a directory (or the repository root) resolves when it holds inventoried tracked
+    # files, as the START-HERE table check accepts. Derived from `allowed`: a directory whose paths
+    # are already listed (even with unread content) can resolve; private, unlisted ones never do.
+    tracked_directories = {str(parent) for path in allowed for parent in PurePosixPath(path).parents}
     for path in sorted(allowed):
         if PurePosixPath(path).suffix.lower() not in MARKDOWN or path in excluded:
             continue
@@ -209,6 +213,8 @@ def build_catalogue(root, allowed, excluded, sources, control_texts, bounded_tex
             if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
                 continue
             destination = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(url.path)))
+            if destination not in allowed and destination in tracked_directories:
+                continue  # A folder, not a file: resolved, but no file edge.
             if destination not in allowed:
                 # Never export the unknown target: it could name private material.
                 unknown.append({"source": path, "line": line, "reason": "mål utanför tillåten spårad filinventering"})

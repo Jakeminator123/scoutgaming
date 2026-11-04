@@ -56,6 +56,12 @@ vm.runInNewContext(script,{document,ResizeObserver:class{observe(){}},setTimeout
 const byText=(parent,tag,text)=>parent.querySelectorAll(tag).find(n=>n.textContent.includes(text));
 const view=name=>document.querySelectorAll('[data-view]').find(n=>n.dataset.view===name).click();
 const detail=()=>document.querySelector('#detail');
+if(process.argv[3]==='--overview'){
+  // The overview's per-node status line, as rendered from the runtime graph.
+  view('overview');
+  console.log(JSON.stringify(Object.fromEntries(document.querySelectorAll('[data-node]').map(n=>[n.getAttribute('data-node'),n.querySelector('.node-number')?.textContent??null]))));
+  process.exit(0);
+}
 const reviewPayload=JSON.parse(payload),review=reviewPayload.reviewSummary;
 view('review');
 assert.equal(review.schemaVersion,1);

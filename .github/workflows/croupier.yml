@@ -90,14 +90,16 @@ jobs:
         run: node -e "if (process.versions.node.split('.')[0] !== '24') throw new Error('Preinstalled Node 24 is required')"
       - name: Verify CI selection and final gate
         run: node --test test/delivery/ci-changes.mjs
-      - name: Classify the complete PR merge diff
-        id: scope
-        run: node tools/ci-changes.mjs
       # Repo growth: files over 1 MiB only via the shrinking allowlist, no new media binaries.
+      # Runs before classification: --ci completes the shallow commit/tree history (blob:none),
+      # which also lets a multi-commit push range be proven.
       - name: Repository size limits (shrinking allowlist)
         run: |
           sh .githooks/pre-commit-full repository
           node tools/check-repo-limits.mjs --ci
+      - name: Classify the complete PR merge diff
+        id: scope
+        run: node tools/ci-changes.mjs
 
   # Prose-only PRs and every push to main (integration scope).
   documentation:
