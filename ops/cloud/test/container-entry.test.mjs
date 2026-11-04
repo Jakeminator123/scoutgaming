@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareContainerUser, startFailureReason } from '../container-entry.mjs';
 import { RETIRED_STORAGE_KEYS } from '../retired-storage.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
 
 // Pure configuration fixtures: no database client, network or provider token is used.
 function fixtureGameDatabaseUrl(address, username = 'fixture-user') {
@@ -49,9 +53,10 @@ test('start failure reason is one bounded line with codes preferred and every UR
   assert.equal(startFailureReason(Object.assign(new Error('password authentication failed for user "game"'), { code: '28P01' })), '28P01');
   assert.equal(startFailureReason(new Error('Invalid or missing CROUPIER_PUBLIC_ORIGIN.')), 'Invalid or missing CROUPIER_PUBLIC_ORIGIN.');
   assert.equal(startFailureReason(new Error('A cloud child exited before readiness.')), 'A cloud child exited before readiness.');
-  const leaked = startFailureReason(new Error('cannot reach postgresql://game:secret@game.neon.tech/game?sslmode=require\nor https://example.vercel.app/x'));
+  const leaked = startFailureReason(new Error('cannot reach ' + gameDatabaseUrl + '\nor https://example.vercel.app/x'));
   assert.equal(leaked, 'cannot reach [url] or [url]');
   assert.doesNotMatch(leaked, /secret|neon\.tech|vercel/);
+  assert.equal(leaked.includes(new URL(gameDatabaseUrl).password), false, 'the fixture password is masked with its URL');
   // An unsafe code (spaces/URL) never wins over the redacted message.
   assert.equal(startFailureReason(Object.assign(new Error('bad https://x.test'), { code: 'see https://x.test' })), 'bad [url]');
   const long = startFailureReason(new Error('x'.repeat(500) + ' https://secret.example.test'));
