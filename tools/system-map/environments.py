@@ -27,6 +27,9 @@ LIMITS = ("Brancher läses ur den lokala kopian av origin utan hämtning; ägare
           "Miljöernas identiteter, teamets lager och Blob-räkningar är den senast sparade rapporten från tools/check-environments.mjs, inte en läsning vid genereringen. "
           "Inget här bevisar deploy, driftstatus eller att en branch är mergad.")
 SAFE = re.compile(r"^[\w./@+-]{1,200}$")
+# Role and dealer names are folder names from the store's listing: shown only when plain and short, like the
+# report's other names ("(rot)" is the check's own name for a file lying directly under the prefix).
+FOLDER = re.compile(r"^(?:\(rot\)|[\w.@+-]{1,80}(?:/[\w.@+-]{1,80})?)$")
 ENVIRONMENT_ID = re.compile(r"^[A-Za-z0-9][\w-]{0,63}$")
 
 
@@ -35,13 +38,18 @@ def _count(value) -> int | None:
 
 
 def _bytes(value) -> str | None:
-    """Bytes as the check prints them: decimal units, one decimal, Swedish comma."""
+    """Bytes as the check prints them: decimal units, one decimal, Swedish comma; a value that rounds up to
+    1000 of a unit is shown in the next unit (tools/check-environments.mjs formatBytes)."""
     if _count(value) is None:
         return None
-    for unit, label in ((10**9, "GB"), (10**6, "MB"), (10**3, "kB")):
-        if value >= unit:
-            return f"{value / unit:.1f} {label}".replace(".", ",")
-    return f"{value} byte"
+    if value < 1000:
+        return f"{value} byte"
+    units = ((10**3, "kB"), (10**6, "MB"), (10**9, "GB"))
+    index = max(i for i, (unit, _) in enumerate(units) if value >= unit)
+    if index < len(units) - 1 and float(f"{value / units[index][0]:.1f}") >= 1000:
+        index += 1
+    unit, label = units[index]
+    return f"{value / unit:.1f} {label}".replace(".", ",")
 
 
 def _bucket(value) -> tuple[int, int] | None:
@@ -177,8 +185,8 @@ def _blob_details(entry: dict) -> list[list[str]]:
     if listed:
         rows.append(["Objekt listade", f"{listed[0]} objekt · {_bytes(listed[1])}"])
     roles = entry.get("roles") if isinstance(entry.get("roles"), dict) else {}
-    dealers = {name: bucket for name, bucket in (entry.get("dealers") or {}).items() if isinstance(name, str) and _bucket(bucket)} if isinstance(entry.get("dealers"), dict) else {}
-    for role in (role for role in roles if isinstance(role, str) and _bucket(roles[role])):
+    dealers = {name: bucket for name, bucket in (entry.get("dealers") or {}).items() if isinstance(name, str) and FOLDER.fullmatch(name) and _bucket(bucket)} if isinstance(entry.get("dealers"), dict) else {}
+    for role in (role for role in roles if isinstance(role, str) and FOLDER.fullmatch(role) and _bucket(roles[role])):
         objects, size = _bucket(roles[role])
         rows.append([f"Roll {role}", f"{objects} objekt · {_bytes(size)}" + (f" · {len(dealers)} dealers" if role == "dealers" else "")])
     for name, bucket in sorted(dealers.items(), key=lambda item: (-_bucket(item[1])[1], item[0])):

@@ -18,8 +18,8 @@ REPORT_DATA = {"environments": [
      "neon": {"project": "croupier-production", "database": "croupier_game"},
      "blob": {"store": "croupier-media-private", "storeId": "store_prod", "region": "arn1", "size": 1283541464, "count": 1130, "projects": ["scoutgaming"],
               "files": 446, "folders": 12, "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list",
-              "objects": 1130, "bytes": 1283541464, "roles": {"game/runtime": {"objects": 2, "bytes": 30}, "dealers": {"objects": 310, "bytes": 600000000}, "old": {"objects": 1, "bytes": 1}},
-              "dealers": {"kevin-v3": {"objects": 250, "bytes": 400000000}, "astrid": {"objects": 60, "bytes": 200000000}},
+              "objects": 1130, "bytes": 1283541464, "roles": {"game/runtime": {"objects": 2, "bytes": 30}, "dealers": {"objects": 310, "bytes": 600000000}, "old": {"objects": 1, "bytes": 1}, "<b>x</b>": {"objects": 1, "bytes": 1}},
+              "dealers": {"kevin-v3": {"objects": 250, "bytes": 400000000}, "astrid": {"objects": 60, "bytes": 200000000}, "d" * 81: {"objects": 1, "bytes": 1}, "bad\n": {"objects": 1, "bytes": 1}},
               "outside": {"objects": 7, "bytes": 1000, "examples": ["old/x.bin", "has space.png"]}}},
     {"id": "preview", "label": "Preview", "branch": "preview", "vercel": {"project": "scoutgaming-preview"},
      "blob": {"store": "scoutgaming-preview-blob", "storeId": "store_x", "registryPaths": 2, "registryFound": 1}},
@@ -29,7 +29,7 @@ REPORT_DATA = {"environments": [
                {"id": "store_x", "name": "scoutgaming-preview-blob", "type": "blob", "size": 486652760, "count": 266, "projects": [], "environment": "preview"},
                {"id": "store_neon", "name": "croupier-production", "type": "integration", "product": "neon", "projects": [{"projectId": "prj_1", "name": "scoutgaming"}], "environment": "production"},
                {"id": "store_old", "name": "gammalt-lager", "type": "blob", "region": "fra1", "size": 2048, "count": 3, "projects": [], "environment": None},
-               {"id": "store_dev", "name": "scoutgaming-dev-blob", "type": "blob", "size": 10, "count": 1, "projects": [], "environment": "dev"},
+               {"id": "store_dev", "name": "scoutgaming-dev-blob", "type": "blob", "size": 999960, "count": 1, "projects": [], "environment": "dev"},
                {"id": "bad id", "name": "x", "type": "blob"}]}
 
 
@@ -100,7 +100,8 @@ class EnvironmentsTests(Fixture):
         details = nodes["env:production:blob"]["details"]
         self.assertEqual(details[:5], [["store", "croupier-media-private"], ["storeId", "store_prod"], ["region", "arn1"], ["Storlek", "1,3 GB"], ["Objekt enligt lagerlistan", "1130"]])
         self.assertIn(["Kopplat projekt", "scoutgaming"], details)
-        # The roles keep the report's order (the check sorts contract folders first); Atlas does not reorder them.
+        # The roles keep the report's order (the check sorts contract folders first); Atlas does not reorder them,
+        # and a role or dealer name that is not a plain short folder name (markup, a newline, 81 characters) is left out.
         self.assertEqual([row for row in details if row[0].startswith("Roll ")], [["Roll game/runtime", "2 objekt · 30 byte"], ["Roll dealers", "310 objekt · 600,0 MB · 2 dealers"], ["Roll old", "1 objekt · 1 byte"]])
         self.assertEqual([row for row in details if row[0].startswith("Dealer ")], [["Dealer kevin-v3", "250 objekt · 400,0 MB"], ["Dealer astrid", "60 objekt · 200,0 MB"]])
         self.assertEqual(details[-1], ["Utanför croupier/media/", "7 objekt · 1,0 kB · t.ex. old/x.bin"])
@@ -115,6 +116,7 @@ class EnvironmentsTests(Fixture):
         # A store whose environment the report left out (a run with --environment) is not called unknown.
         dev = nodes["store:store_dev"]
         self.assertEqual((dev["label"], dev["row"]), ("Blob-lager för miljön dev (inte i rapporten)", 3))
+        self.assertEqual(dev["place"], "scoutgaming-dev-blob · 1,0 MB · 1 objekt · inget kopplat projekt", "999 960 byte rounds up to the next unit")
         self.assertIn(["Miljö enligt manifestet", "dev"], dev["details"])
         self.assertNotIn("store:store_prod", nodes, "an owned store is shown on its environment's row only")
         self.assertIn("5 lager i Vercel-teamet enligt rapporten, varav 1 utan miljö i manifestet.", graph["note"])

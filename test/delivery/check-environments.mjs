@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
+import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, memoized, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
 import { mediaBlobPath } from '../../packages/studio-registry/server/private-media-contract.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
@@ -301,6 +301,15 @@ test('main selects environments, resolves the private file and report against th
   assert.deepEqual([...new Set(parsed.map(finding => finding.environment))], ['main', 'preview']);
   assert.ok(parsed.some(finding => finding.check === 'render-engine-service' && finding.status === 'skipped'), 'no Render key in the environment');
   assert.equal(seen.filter(url => url.includes('/v1/storage/stores')).length, 1, 'the team-wide store list is fetched once per run');
+  // A listing page carries every object's URL and is read once, so the run's memo passes it through unkept.
+  const raw = [];
+  const memo = memoized(async url => { raw.push(url); return { status: 200, body: {} }; });
+  for (const url of ['https://api.vercel.com/v1/storage/stores', 'https://api.vercel.com/v1/storage/stores', 'https://vercel.com/api/blob?limit=1000', 'https://vercel.com/api/blob?limit=1000']) await memo(url, {});
+  assert.deepEqual(raw, ['https://api.vercel.com/v1/storage/stores', 'https://vercel.com/api/blob?limit=1000', 'https://vercel.com/api/blob?limit=1000']);
+  // Without either Vercel name, the note names both.
+  const bare = [];
+  assert.equal(await main({ args: ['--json', '--environment', 'preview'], env: {}, read, fetchJson: shared, git: deps.git, run: deps.run, log: line => bare.push(line) }), 0);
+  assert.equal(reportFindings(JSON.parse(bare[0])).find(finding => finding.check === 'vercel').detail, `VERCEL_TOKEN (eller ${VERCEL_KEY_ALTERNATIVE}) saknas`);
   // --keyless: CI's unprotected job. No credential from the shell or the env file reaches a request.
   const keyless = [];
   const keylessUrls = [];
@@ -489,12 +498,13 @@ test('the store\'s content is listed page by page and counted per role, per deal
   const foreign = await contents({}, { blobToken: () => 'vercel_blob_rw_7E06N1P4w9Mu1dZD_EXAMPLEsecret' });
   assert.deepEqual([foreign.finding.status, foreign.finding.detail], ['skipped', 'BLOB_READ_WRITE_TOKEN hör inte till croupier-media-private; innehållet räknas inte']);
   assert.ok(!foreign.calls.some(call => call.url?.startsWith('https://vercel.com/api/blob')));
-  // Pure counting: a staged role under a folder outside the contract's stages, a loose file, a row without a
-  // pathname (outside, unnamed) and a file lying directly under site/ without a size.
-  const tally = tallyBlobObjects([{ pathname: 'croupier/media/game/other/x.png', size: 1 }, { pathname: 'croupier/media/loose.txt', size: 2 }, { pathname: 'croupier/media/dealers/d1', size: 3 }, { size: 4 }, { pathname: 'croupier/media/site/logo.svg' }]);
+  // Pure counting: a staged role under a folder outside the contract's stages, a loose file, a file directly
+  // under dealers/ (the role, but no dealer), a row without a pathname (outside, unnamed) and a file lying
+  // directly under site/ without a size.
+  const tally = tallyBlobObjects([{ pathname: 'croupier/media/game/other/x.png', size: 1 }, { pathname: 'croupier/media/loose.txt', size: 2 }, { pathname: 'croupier/media/dealers/index.json', size: 3 }, { size: 4 }, { pathname: 'croupier/media/site/logo.svg' }]);
   assert.deepEqual({ ...tally, roles: { ...tally.roles }, dealers: { ...tally.dealers } }, { objects: 5, bytes: 10, roles: { 'game/other': { objects: 1, bytes: 1 }, '(rot)': { objects: 1, bytes: 2 }, dealers: { objects: 1, bytes: 3 }, site: { objects: 1, bytes: 0 } },
-    dealers: { d1: { objects: 1, bytes: 3 } }, outside: { objects: 1, bytes: 4, examples: [] } });
-  assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 1 dealers), site 1 objekt (0 byte), game/other 1 objekt (1 byte), (rot) 1 objekt (2 byte)');
+    dealers: {}, outside: { objects: 1, bytes: 4, examples: [] } });
+  assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 0 dealers), site 1 objekt (0 byte), game/other 1 objekt (1 byte), (rot) 1 objekt (2 byte)');
   assert.equal(describeRoles(emptyTally()), 'inga objekt under croupier/media/');
   // Display order: contract folders in MEDIA_ROLES order (a staged role with its folder, stages by name), then
   // the other folders by name.
@@ -516,7 +526,8 @@ test('the store\'s content is listed page by page and counted per role, per deal
   assert.deepEqual(MEDIA_ROLES.map(role => mediaRole(mediaBlobPath(directory(role), ID, HASH, 'png'))), MEDIA_ROLES.map(role => staged(role) ? `${role}/runtime` : role));
   for (const role of MEDIA_ROLES.filter(role => role !== 'dealers')) assert.throws(() => mediaBlobPath(staged(role) ? role : `${role}/runtime`, ID, HASH, 'png'), /Ogiltig logisk mediasökväg/, role);
   assert.deepEqual(['croupier/media/game/runtime/x', 'croupier/media/game/x', 'croupier/media/site/source/a/b', 'croupier/media/dealers', 'croupier/media/tables/t/x.png'].map(mediaRole), ['game/runtime', 'game', 'site/source', '(rot)', 'tables']);
-  assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
+  // A value that rounds up to 1000 of a unit is shown in the next unit.
+  assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 999949, 999960, 999960000, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', '999,9 kB', '1,0 MB', '1,0 GB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
 });
 
 test('names an image sets with ENV count as present, so NODE_ENV from Dockerfile.game is no missing panel entry', async () => {

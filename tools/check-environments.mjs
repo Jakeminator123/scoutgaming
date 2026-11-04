@@ -226,11 +226,15 @@ export function blobTokenStore(token) {
   return match ? match[1] : null;
 }
 
-// Bytes as Vercel's panel shows them: decimal units, one decimal, Swedish comma.
+// Bytes as Vercel's panel shows them: decimal units, one decimal, Swedish comma. A value that rounds up to
+// 1000 of a unit is shown in the next unit (999 960 byte is 1,0 MB, not 1000,0 kB).
+const BYTE_UNITS = [[1e3, 'kB'], [1e6, 'MB'], [1e9, 'GB']];
 export function formatBytes(bytes) {
   if (wholeNumber(bytes) === null) return 'okänd storlek';
   if (bytes < 1000) return `${bytes} byte`;
-  const [unit, label] = [[1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB']].find(([size]) => bytes >= size);
+  let index = BYTE_UNITS.findLastIndex(([size]) => bytes >= size);
+  if (index < BYTE_UNITS.length - 1 && Number((bytes / BYTE_UNITS[index][0]).toFixed(1)) >= 1000) index += 1;
+  const [unit, label] = BYTE_UNITS[index];
   return `${(bytes / unit).toFixed(1).replace('.', ',')} ${label}`;
 }
 
@@ -274,7 +278,7 @@ export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), deale
 const bump = (bucket, size) => { bucket.objects += 1; bucket.bytes += size; return bucket; };
 
 // Counts one page of a listing into the tally: objects and bytes in all, per role under croupier/media/,
-// per dealer id under dealers/, and outside the contract with at most three plain example paths. Only
+// per dealer folder under dealers/, and outside the contract with at most three plain example paths. Only
 // pathname and size are read; the rows' URLs are never kept.
 export function tallyBlobObjects(blobs, tally = emptyTally()) {
   for (const blob of blobs) {
@@ -288,7 +292,9 @@ export function tallyBlobObjects(blobs, tally = emptyTally()) {
     }
     const role = mediaRole(pathname);
     bump(tally.roles[role] ??= { objects: 0, bytes: 0 }, size);
-    if (role === 'dealers') bump(tally.dealers[pathname.slice(MEDIA_PREFIX.length + 'dealers/'.length).split('/')[0] || '(rot)'] ??= { objects: 0, bytes: 0 }, size);
+    // A dealer is a folder under dealers/; a file lying directly under dealers/ counts for the role only.
+    const [dealer, rest] = role === 'dealers' ? pathname.slice(MEDIA_PREFIX.length + 'dealers/'.length).split('/') : [];
+    if (dealer && rest !== undefined) bump(tally.dealers[dealer] ??= { objects: 0, bytes: 0 }, size);
   }
   return tally;
 }
@@ -675,10 +681,12 @@ async function defaultFetchJson(url, headers) {
 
 // Every request is a GET of the same team-wide or service-bound data, so a run reads each URL once
 // (the store list is shared by every environment). The credential is part of the key: the same Blob
-// lookup with another environment's token asks another store. The key stays in memory.
-function memoized(fetchJson) {
+// lookup with another environment's token asks another store. The key stays in memory. The pages of a
+// store's listing are read once each and carry every object's URL, so they are passed through, not kept.
+export function memoized(fetchJson) {
   const cache = new Map();
   return (url, headers = {}) => {
+    if (url.startsWith(`${BLOB_API}?limit=`)) return fetchJson(url, headers);
     const key = `${headers.Authorization ?? ''}
 ${url}`;
     if (!cache.has(key)) cache.set(key, fetchJson(url, headers));
@@ -718,7 +726,7 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
       const note = localNames.has(name) ? RENDER_NOTE : KEYLESS_NOTE;
       if (options.keyless) return `${name} används inte (--keyless); ${note}`;
       if (localOnly(name)) return `${name} används inte i CI; ${note}`;
-      return `${name} saknas`;
+      return name === VERCEL_KEY ? `${VERCEL_KEY} (eller ${VERCEL_KEY_ALTERNATIVE}) saknas` : `${name} saknas`;
     } };
   const selected = manifest.environments.filter(environment => !options.environment || environment.id === options.environment);
   if (!selected.length) { log(`${USAGE}\nokänd miljö ${options.environment}; manifestet har ${manifest.environments.map(environment => environment.id).join(', ')}`); return 2; }
