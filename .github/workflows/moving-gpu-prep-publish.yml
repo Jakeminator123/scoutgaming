@@ -52,7 +52,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             services/moving-gpu-prep
-            services/astrid-gpu-worker/workers
             tools
       - name: Verify reviewed release and focused integrity tests
         working-directory: services/moving-gpu-prep

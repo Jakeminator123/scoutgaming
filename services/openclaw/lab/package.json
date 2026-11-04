@@ -1,10 +1,11 @@
 {
+  "volta": { "extends": "../../../apps/studio/package.json" },
   "name": "croupier-openclaw-lab",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Editable presentation lab for canonical Croupier events and an OpenClaw director",
-  "engines": { "node": ">=22.16.0" },
+  "engines": { "node": "24.x" },
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test test/*.test.mjs deploy/*.test.mjs deploy/container/*.test.mjs",

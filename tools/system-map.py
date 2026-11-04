@@ -79,8 +79,9 @@ def local_reference(root: Path, target: str) -> tuple[str, Path]:
         raise ValueError("sökvägen kunde inte lösas") from error
     if not resolved.is_relative_to(root.resolve()):
         raise ValueError("sökvägen lämnar repot")
-    if resolved != root.resolve() / relative or relative.startswith("random-stuff-jakob/jakob-docs/arkiv/"):
-        raise ValueError("länkade eller privata arkivsökvägar stöds inte")
+    # Private archive names (arkiv, random-stuff-jakob) are already refused per path part above.
+    if resolved != root.resolve() / relative:
+        raise ValueError("länkade sökvägar stöds inte")
     return relative, resolved
 
 

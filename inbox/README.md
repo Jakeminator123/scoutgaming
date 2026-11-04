@@ -43,20 +43,21 @@ node tools/inbox.mjs done 12
 | `jakob-dator2` | Jakobs stationdata |
 
 Datoraliasen finns i `inbox/devices.json` och hör till Jakob. De ändrar inte
-grenägarskapet i `people.json`. Varje dator registrerar sitt eget ChatGPT-konto
-en gång per checkout; värdnamn och absolut reposökväg läses automatiskt:
+grenägarskapet i `people.json`. Varje dator registreras en gång i sin
+huvudcheckout; värdnamn och absolut reposökväg läses automatiskt, och alla
+worktrees under `.worktrees/` använder samma registrering:
 
 ```sh
-node tools/inbox.mjs register --device jakob-bgvp01j --email <laptopens-ChatGPT-mejl>
-node tools/inbox.mjs register --device jakob-dator2 --email <stationdatas-ChatGPT-mejl>
+node tools/inbox.mjs register --device jakob-bgvp01j
+node tools/inbox.mjs register --device jakob-dator2
 node tools/inbox.mjs identity
 ```
 
 Kör endast registreringsraden för den aktuella datorn. Profilen sparas i
-gitignorerade `inbox/local-device.json`. Mejladress och lokal sökväg följer
-inte med commits eller meddelanden. Kopiera inte profilen mellan datorerna;
-registrera igen om kontot, datorn eller checkoutens sökväg ändras. Fel dator
-eller sökväg stoppar användningen av profilen i stället för att välja fel inbox.
+huvudcheckoutens gitignorerade `inbox/local-device.json`. Den lokala sökvägen
+följer inte med commits eller meddelanden. Kopiera inte profilen mellan
+datorerna; registrera igen om datorn eller huvudcheckoutens sökväg ändras. Fel
+dator eller sökväg stoppar användningen av profilen i stället för att välja fel inbox.
 
 Från laptop till stationdata, respektive från stationdata till laptop:
 

@@ -3,7 +3,9 @@ import { platformConfiguration, platformRoute, platformBackendHeaders, canonical
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { webMediaResponse } from './lib/web-media.mjs';
 
-export function middleware(request: NextRequest) {
+// Next 16 kallar konventionen proxy (tidigare middleware); den kör alltid i
+// Node.js och tillåter inte config.runtime.
+export function proxy(request: NextRequest) {
   const config = platformConfiguration();
   if (!config) return NextResponse.next();
   const url = new URL(request.url);
@@ -45,4 +47,4 @@ export function middleware(request: NextRequest) {
 }
 
 // Services deploy routing in the regional Node runtime.
-export const config = {runtime: 'nodejs', matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']};
+export const config = {matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']};
