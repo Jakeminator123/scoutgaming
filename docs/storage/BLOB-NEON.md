@@ -294,6 +294,34 @@ källmedia, historik eller plånboksjournal som bieffekt.
 öppna rum eller aktivera tal. Behåll det driftkvitto som ett aktivt releasebeslut
 behöver; avslutade körlistor hör till Git-historiken.
 
+## Spegling av ett lager till återställningsmappen
+
+`tools/blob-mirror.mjs` kopierar ett helt Blob-lager till en lokal mapp med ett SHA-256-kvitto per objekt. Lagret läses bara: listningen (samma API som `list()` i `@vercel/blob`, `x-api-version: 12`, alla cursorsidor) och en GET per objekt. Verktyget används för backupen i steg 2.1 i planen Ren produktion och för varje annan hemtagning av ett lager. Kör från huvudcheckouten; målet är återställningsmappen ([lokala mappar](../../START-HERE.md#lokala-mappar)) med en `README.md` som anger ägare, syfte och gallringsvillkor. Exemplen gäller produktionslagret `croupier-media-private` (`store_AqwvebTbBHarOjvG`).
+
+1. **Token.** Lagrets token finns i spelmotorns Render-miljö (`croupier-v3`, `srv-dbd6nfon74is73aiblf0`) som `BLOB_READ_WRITE_TOKEN`. Verktyget läser den med Renders REST-API (`GET https://api.render.com/v1/services/<srv-id>/env-vars`, sida för sida, med `RENDER_API_KEY` ur `.env.local`) och skriver den bara till den gitignorerade env-filen, under ett eget namn. Värdet visas aldrig. En token till ett annat lager (`token_other_store`), en env-fil som Git inte ignorerar (`env_file_not_ignored`) och ett befintligt namn med annat värde (`token_env_exists`, ersätts bara med `--replace`) nekas:
+   ```sh
+   node tools/blob-mirror.mjs --save-token-from-render srv-dbd6nfon74is73aiblf0 --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG
+   ```
+   Det egna namnet håller isär det gamla lagret och miljökontrollens `BLOB_READ_WRITE_TOKEN`, som följer main-miljöns aktuella lager.
+2. **Provkörning.** Listar och räknar, skriver inget:
+   ```sh
+   node tools/blob-mirror.mjs --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private --dry-run
+   ```
+   Sista raden är en JSON-sammanfattning med antal objekt, bytes, sidor och avvikelser.
+3. **Spegling.** Samma kommando utan `--dry-run`, fyra hämtningar åt gången (`--concurrency 1`–`16`). Mappen får:
+   - `objects/<pathname>`: objektens bytes, nedladdade via en `.part`-fil och hashade under nedladdningen, med bevarad sökväg.
+   - `receipt.jsonl`: en rad per objekt med `pathname`, `url`, `size`, `uploadedAt`, `etag`, `sha256` och `path`, sorterad efter körningen.
+   - `summary.json`: listade objekt och bytes, sidor, speglade objekt (hämtade och oförändrade), en ny listning efter kopieringen, kvittots SHA-256, `deviations` och `ok`.
+   - `mirror.json`: vilket lager mappen speglar.
+
+   Körningen kan återupptas. Ett objekt hämtas inte igen när kvittot redan har samma url, storlek och `uploadedAt` och den lokala filen har samma storlek och hash. Målet måste vara tomt eller en tidigare spegling av samma lager, får inte ligga i en Git-checkout och måste ha plats (`disk_space`). Token skickas bara till lagrets egna värdar (`<lager>.private|public.blob.vercel-storage.com`) och omdirigeringar följs inte. Avbrott (exit 2): `blob_unauthorized` (401/403), `listing_cursor_repeated`, `listing_incomplete` (`hasMore` utan cursor), `listing_duplicate_pathname` och `listing_unreadable`. Avvikelser (exit 1, `ok: false`): `unsafe_pathname` (traversal eller ett namn Windows inte kan lagra), `pathname_case_collision`, `pathname_conflict`, `unexpected_host`, `download_size_mismatch`, `download_failed`, `object_vanished`, `store_changed` (lagret ändrades under kopieringen) och `untracked_file`. Exit 0 betyder att varje listat objekt finns med kvitto och att den andra listningen är lika. Kvittot har sökvägar och URL:er men ingen token.
+4. **Verifiera.** Hashar om varje fil i kvittot och rapporterar ändrade, saknade och okända filer samt ett ändrat kvitto. Exit 0 kräver dessutom `ok: true` i sammanfattningen:
+   ```sh
+   node tools/blob-mirror.mjs --verify --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private
+   ```
+
+**Neon-snapshot av databasen.** Steg 2.1 tar också en manuell snapshot av produktionsgrenen (`croupier-production`, `wandering-hill-60561912`, grenen `br-flat-fog-b161a6r8`). Den omfattar grenens alla databaser, också `croupier_game`, och raderar inget. Snapshoten tas i Neon-konsolen (Backup & restore), med Neon MCP `create_snapshot` eller med API:t: `POST https://console.neon.tech/api/v2/projects/wandering-hill-60561912/branches/br-flat-fog-b161a6r8/snapshot?name=<namn>` med `Authorization: Bearer` och `NEON_API_KEY`, utan body. Svaret har `snapshot.id` och `operations`; vänta tills varje operation står som `finished` (`GET /api/v2/projects/<projekt>/operations/<id>`). Listan står under `GET /api/v2/projects/<projekt>/snapshots`. Manuella snapshots går bara att ta på rotgrenar. Gratisplanen tillåter en, betalplanerna hundra. `NEON_API_KEY` finns i dag inte i `.env.local`. Skriv snapshotens id, namn och tid i återställningsmappens README. Vill man jämföra innehållet senare tas en innehållshash per tabell med `node tools/db-snapshot.mjs --url-file <fil> --out <återställningsmappen>/<datum>/ren-produktion/croupier_game-s0.json` ([återställningsguiden](../operations/ENVIRONMENT-RESTORATION.md#neon-backup-och-restore)).
+
 ## Rörligt tal och talworkern
 
 Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald och verifierad bildrutebank → läppsynk i dealerlagret. Workern väljer aldrig repliker, kort eller filmer, och förinspelade repliker spelar sin egen video och sitt eget ljud.
@@ -314,6 +342,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 | Talrepliker | `packages/presentation/server/speech-reply-repository.mjs` |
 | Import av färdigt runtimeindex | `ops/neon-studio/runtime-media-import-run.mjs` och `runtime-media-import.mjs`: verifierar färdigt index och scoped katalogrevision före Neon-import och lägger bara till rader; en plan som skulle ta bort eller ändra en lagrad rad nekas. Ingen Blob-uppladdning. Den avslutade massuppladdningens exporter är pensionerad; privata migrationskvitton behålls som bevis. |
 | Rörligt tal | `services/moving-gpu-worker/`, `services/game/moving-speech-*.mjs`, `services/game/generated-speech-stream.mjs` |
+| Spegling av ett lager | `tools/blob-mirror.mjs`: hela lagret till en lokal mapp med SHA-256-kvitto, återupptagbart, med `--verify` ([spegling](#spegling-av-ett-lager-till-återställningsmappen)) |
 
 Radera inte tester för aktiva kontrakt för att deras namn innehåller Astrid eller Kevin. Medieoriginal, kalibrering och privata checkpoints är aldrig genererbara byggrester.
 ## Beständiga spärrar för katalogobjekt

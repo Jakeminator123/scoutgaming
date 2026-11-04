@@ -726,6 +726,31 @@
       "managed": [],
       "blocked": []
     },
+    "local-blob-mirror": {
+      "sources": [
+        "tools/blob-mirror.mjs"
+      ],
+      "note": "Read-only mirror of one whole Blob store to the recovery folder with a SHA-256 receipt per object (Ren produktion step 2.1), run from Jakob's or an agent's terminal, never in CI. The store token is read from the variable --token-env names, in the gitignored env file given with --env-file or the process environment; BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE holds the token of croupier-media-private (store_AqwvebTbBHarOjvG), copied from BLOB_READ_WRITE_TOKEN of Render croupier-v3 by --save-token-from-render, which reads RENDER_API_KEY from the same env file. Values are used for the requests only and never printed.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE",
+        "RENDER_API_KEY"
+      ],
+      "managed": [],
+      "blocked": []
+    },
+    "local-neon-snapshot": {
+      "sources": [],
+      "note": "Neon API key for a manual branch snapshot (POST /api/v2/projects/{project_id}/branches/{branch_id}/snapshot) before a destructive production step, such as Ren produktion step 2.1. Kept only in the gitignored .env.local on Jakob's machine and never in GitHub; no tracked tool reads it. Today the key is absent and the snapshot is taken in the Neon console or through Neon MCP create_snapshot instead.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "NEON_API_KEY"
+      ],
+      "managed": [],
+      "blocked": []
+    },
     "local-atlas-observation": {
       "sources": [
         "tools/system-map/export-observation.mjs"
