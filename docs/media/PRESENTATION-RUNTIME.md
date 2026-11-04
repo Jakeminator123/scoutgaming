@@ -2,17 +2,17 @@
 
 Det här är det tekniska kontraktet för hur dealerns media lagras, fryses vid publicering och spelas upp i spelet. Det beskriver vad koden på `main` gör i dag. Produktord står i [TERMINOLOGI](../TERMINOLOGI.md), användarsteg i [Studio-guiden](../../apps/studio/docs/README.md) och aktuellt restarbete i [NEXT-AGENT](../NEXT-AGENT.md). PR:er och nödvändiga driftkvitton bär daterade leveransbevis.
 
-Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/contracts/` (rena format och validering), `packages/presentation/server/` (publicering, frysning, urval), `packages/presentation/runtime/` (spelarens scen) och `services/game/` (spelmotorn och spelarens sida).
+Kodens kontrakt går före texten. Källorna ligger i `packages/presentation/contracts/` (rena format och validering), `packages/presentation/server/` (publicering, frysning, urval), `packages/presentation/runtime/` (spelarens spelbild) och `services/game/` (spelmotorn och spelarens sida).
 
 ## Ansvar
 
 | Del | Äger |
 | --- | --- |
 | Spelmotorn (Render `croupier-v3`, `services/game`) | Kort, sko, saldo, utfall, regler, tider och presentationsordningen. Den skriver presentationshändelser när ett spelsteg är committat. |
-| Admin (`apps/studio`, Vercel) | Dealers, klipp, mallar, bolag, rum, paket och spelinställningar. Skriver bara via server-API:er med revisionskontroll. |
-| Neon | Register: medieposter, dokument (projekt och administration), paket, spelinställningar, ledger och journaler. |
+| Admin (`apps/studio`, Vercel) | Dealers, klipp, miljöer, bolag, spelbord, publicerade versioner och spelinställningar. Skriver bara via server-API:er med revisionskontroll. |
+| Neon | Register: medieposter, dokument (projekt och administration), publicerade versioner, spelinställningar, ledger och journaler. |
 | Vercel Blob (privat) | Mediebytes. Levereras bara via behöriga medierutter efter kontroll av ID, hash och storlek. |
-| Spelarens sida (`services/game/public`, `packages/presentation/runtime`) | Visar det spelmotorn har bestämt, med det material paketet har fryst. |
+| Spelarens sida (`services/game/public`, `packages/presentation/runtime`) | Visar det spelmotorn har bestämt, med det material den publicerade versionen har fryst. |
 
 Presentationen påverkar aldrig kort, regler eller saldo. Ett klipp som saknas, inte laddar eller avbryts ger en synlig reserv (2D-kort, stillbild eller fast feltext), aldrig en annan dealers klipp eller en gissad ersättning. Ett valt klipp räknas inte som spelat förrän spelaren har kvitterat start, visad bildruta och slut.
 
@@ -23,15 +23,15 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 | Yta | Konsument och bindning |
 | --- | --- |
 | Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
-| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer tillgänglig stillbild och kort profilfilm; annars visas generisk presentation. PAOW-varianternas gemensamma artwork ändrar inte det publicerade rummets dealer-ID. |
-| Admin: porträtt | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar dekorativt porträtt eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
-| Admin: scen och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
-| Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder rummets frysta filmprofil/paket, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
-| Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Paketet fryser den publicerade kombinationen. |
+| Lobby | [Porträttkartan](../../apps/studio/client/lobby/lib/dealer-portraits.mjs) väljer tillgänglig stillbild och kort profilfilm; annars visas generisk presentation. PAOW-varianternas gemensamma artwork ändrar inte det publicerade spelbordets dealer-ID. |
+| Admin: dealerbild | [Dealer-artwork](../../apps/studio/client/admin/lib/dealers/dealer-artwork.mjs) och [identitetsporträttet](../../apps/studio/client/admin/components/studio/dealer-identity-portrait.tsx) visar en dekorativ dealerbild eller en stilla ruta ur bundet viloklipp. Detta är inte en komplett spelpreview. |
+| Admin: miljö och Provspel | [Scenförhandsvisningen](../../apps/studio/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. [Provspel](../../apps/studio/client/admin/components/studio/saved-scene-preview.tsx) binder den sparade projektrevisionen till en isolerad session. |
+| Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder spelbordets frysta filmprofil och publicerade version, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
+| Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Den publicerade versionen fryser kombinationen. |
 
 Håll dessa versionsbegrepp åtskilda: **dealer-ID** identifierar dealern; **profil-ID och profilens formatversion** beskriver filmkalibreringens kontrakt; **medie-ID och hash** identifierar en tagning; **projekt-, paket- och spelkonfigurationsrevision** binder en sparad eller publicerad kombination. Dragan och PAOW har till exempel olika profiler men båda använder profilformat version 1. Personnamn eller suffixet `paow-v2` är ingen allmän kapabilitetsversion.
 
-Kompositionsförmåga beskrivs av [kompositionskontraktet](../../packages/presentation/contracts/dealer-compositing.mjs), exempelvis alfa eller grönnyckling, och av separata lager. En historisk beskrivning som fullbildsfilm eller frilagd dealer är inte en ny personversion och återinför inte pensionerade dealers. Nya godkända porträtt eller spelklipp kräver ett uttryckligt materialval; det ena ersätter inte det andra automatiskt.
+Kompositionsförmåga beskrivs av [kompositionskontraktet](../../packages/presentation/contracts/dealer-compositing.mjs), exempelvis alfa eller grönnyckling, och av separata lager. En historisk beskrivning som fullbildsfilm eller frilagd dealer är inte en ny personversion och återinför inte pensionerade dealers. Nya godkända lobbybilder eller spelklipp kräver ett uttryckligt materialval; det ena ersätter inte det andra automatiskt.
 
 ### V3-standard och materialversioner
 
@@ -45,7 +45,7 @@ Manifestet bär `standard: {id: "scoutgaming-media-v3", revision: 1}`,
 medietyp och verkliga bildmått. Video anger fps, bildrutor, längd och om ljudspår
 finns. Scenplanet är 1920 × 1080 och V3:s videoplan använder 24 fps; en faktisk
 transportbilds mått bevaras separat. En valfri affin transform binder det
-bildplanet till scenen och måste vara inverterbar.
+bildplanet till scenplanet och måste vara inverterbar.
 
 `binding.dealerVersion` binder en video till exakt referensversion, inte ett
 personnamn eller dealer-slug. `tableId` binder möbelparet till bordets geometri.
@@ -56,13 +56,13 @@ till `provenance`; exporterade `passed`-fält accepteras inte som mätbevis.
 `checkMediaStandardV3` jämför deklarationen med separat uppmätta fakta och
 förväntade bindningar. Avvikelse ger **failed**, saknat underlag **unverified**.
 Matchande tekniska fält bevisar inte läppsynk, geometri eller fysisk passning.
-Placering av bord/stol kräver fortfarande granskning av den bundna scenen.
+Placering av bord/stol kräver fortfarande granskning av den bundna miljön.
 
 Admins studioversioner fryser kandidater i `forge_dealers.profile.studioVersions`
 med profilens jämför-och-byt-revision. Bilder lagras som oföränderliga privata
 Blob-objekt; video använder det befintliga mediaregistret. Manifestets hash och
 format måste höra till exakt valt material. Befintliga material utan V3-metadata
-blir inte automatiskt kompatibla. Detta ändrar inga publicerade paket eller
+blir inte automatiskt kompatibla. Detta ändrar inga publicerade versioner eller
 serverns val av utfall, kort, sko eller klipp.
 
 Nya video-underlag måste sakna ljudspår. Servern verifierar Blob-filens hash,
@@ -105,9 +105,9 @@ Registret tar bara emot `video/mp4` och `video/webm` (upp till 128 MiB). MP3, WA
 
 Uppladdning går via privat Blob-grant, återläsning av SHA-256 och autentiserad commit med revisionsskydd. En osäker commit körs inte om automatiskt; den stäms av mot biblioteket. Ändrade bytes är ett nytt klipp och ogiltigförklarar tidigare mätning, talgranskning och visuellt godkännande. Poster märkta `retainedBank` är skrivskyddade i den ordinarie skrivvägen. Astrid ska avvecklas enligt [körplanens avgränsade datauppdrag](../plans/organisation/KORPLAN-v2.md#data-och-medieavveckling); märkningen är inget bevarandebeslut.
 
-Runtime läser metadata enbart från Neon: `runtime_media_catalogs` (layout, Blob-index, presentationsmanifest och de publika JSON-originalens exakta text, under miljö och arbetsyta) och `speech_reply_records` (svarsbibliotekets metadata). Saknad eller felaktig katalog ger fel, aldrig ett tyst tomt register eller en lokal filreserv. Presentationsmanifestet är antingen en komplett låst bank (`schemaVersion: 2`) eller den tomma presentationen (`source: 'scoutgaming-empty'`, inga familjer eller poster). En katalog med spelets och sajtens tillgångar men utan dealerbank är alltså giltig; uppladdade klipp läses då bara från det sparade registret. Bara den helt tomma katalogen får sakna tillgångar. `media/layout.json`, `media/blob-index.json` och `media/catalog/*.json` är källor för uttryckligt authoring- och importarbete (`ops/neon-studio/runtime-media-import.mjs` med förberedelse, läsande plan och uttrycklig apply); de är inte produktens register. Dekorativa lobbyfilmer under `apps/studio/client/lobby/public/videos/` är UI-resurser i Git, inte spelmedia.
+Runtime läser metadata enbart från Neon: `runtime_media_catalogs` (layout, Blob-index, presentationsmanifest och de publika JSON-originalens exakta text, under miljö och arbetsyta) och `speech_reply_records` (svarsbibliotekets metadata). Saknad eller felaktig katalog ger fel, aldrig ett tyst tomt register eller en lokal filreserv. Presentationsmanifestet är antingen en komplett låst bank (`schemaVersion: 2`) eller den tomma presentationen (`source: 'scoutgaming-empty'`, inga familjer eller poster). En katalog med spelets och sajtens filer men utan dealerbank är alltså giltig; uppladdade klipp läses då bara från det sparade registret. Bara den helt tomma katalogen får sakna filer. `media/layout.json`, `media/blob-index.json` och `media/catalog/*.json` är källor för uttryckligt authoring- och importarbete (`ops/neon-studio/runtime-media-import.mjs` med förberedelse, läsande plan och uttrycklig apply); de är inte produktens register. Dekorativa lobbyfilmer under `apps/studio/client/lobby/public/videos/` är UI-resurser i Git, inte spelmedia.
 
-Webbbygget distribuerar spelarkod och stilar, aldrig den pensionerade lokala talförteckningen `/speech-media.json`. Inspelade repliker för aktiva dealers följer det sparade videoregistret och rummets låsta paket.
+Webbbygget distribuerar spelarkod och stilar, aldrig den pensionerade lokala talförteckningen `/speech-media.json`. Inspelade repliker för aktiva dealers följer det sparade videoregistret och spelbordets låsta publicerade version.
 
 ## Inspelat tal med bild och ljud i samma MP4
 
@@ -118,9 +118,9 @@ Två oberoende statusar:
 - **Källa** (`source.status`): börjar som `pending`. Servermätningen (`saveMediaTiming`) verifierar Blob-bytes, videospåret och det enda ljudspåret och stämplar `verified-embedded-av` med autentiserad aktör, serverns UTC-tid och exakt identitet i samma CAS- och audittransaktion. Vanlig klassificering kan bevara beviset men inte skapa, flytta eller återspela det. Ändrad identitet kräver `pending` och ny mätning.
 - **Granskning** (`review`): den mänskliga AV-bedömningen. Enda skrivaren är `POST /api/videos/speech-review` (Röst & tal → **Godkänn tal**, **Underkänn**, **Ta bort bedömning**) med `id`, `sha256`, `dealerId`, `lineId`, `language`, `expectedIdentity` och `verdict` (`approved`, `rejected` eller `null`). Den kräver Admin-session, samma origin och scope, och godkännande kräver `verified-embedded-av`. Felkoder: 409 `studio_speech_source_unverified`, 409 `studio_speech_identity_changed`, 404 `studio_speech_take_missing`. Bytes, hash, källbevis och mätning ändras aldrig av granskningen.
 
-Ordinarie uppspelning kräver godkänd granskning. Den uttryckliga repetitionsvägen (`rehearsal`) får använda verifierad källa med väntande granskning. Underkänd eller omätt källa blockeras alltid. Frysta paket behåller sin granskning tills paketet publiceras igen.
+Ordinarie uppspelning kräver godkänd granskning. Den uttryckliga repetitionsvägen (`rehearsal`) får använda verifierad källa med väntande granskning. Underkänd eller omätt källa blockeras alltid. Publicerade versioner behåller sin granskning tills en ny version publiceras.
 
-Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`) behåller sin betydelse för befintliga poster. Ny v2-metadata, även `pending`, kräver runtimekapabilitet **v30** (`recordedEmbeddedAv: 'embedded-mp4-av-v2'`), också för paket, publicering och livscykeländringar som bevarar materialet.
+Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`) behåller sin betydelse för befintliga poster. Ny v2-metadata, även `pending`, kräver runtimekapabilitet **v30** (`recordedEmbeddedAv: 'embedded-mp4-av-v2'`), också för publicerade versioner, publicering och livscykeländringar som bevarar materialet.
 
 Text, ljud, bild, bildindex och godkännande hör ihop. Använd aldrig ungefärlig klipplängd, en loopad mening eller en fristående munanimation som ersättning. Hash, vågform, första munrörelse eller ett testpass bevisar inte läppsynk; det bedömer Jakob.
 
@@ -148,7 +148,7 @@ tidigare (`native_material_speech_slot_missing`).
   ljudspår (`native_material_gesture_audio`). Dess uppmätta längd räknas i
   talbudgeten (`speechUs`, `placebets`, `leadMs`) precis som en inspelad replik.
   Spelregler, slump, kort och pengar ändras inte.
-- **Uppspelning.** Rummets talklipp (`native-room-speech-clips.mjs`, planens
+- **Uppspelning.** Spelbordets talklipp (`native-room-speech-clips.mjs`, planens
   `speechTake`) och POST select tar med gesten. Projektionen till webbläsaren bär
   `silentGesture: true`. Klienten (`local-presentation.mjs`) spelar gesten
   ljudlöst även när ljudet är på. Ingen ljudspärr, ingen ljudknapp och inget
@@ -161,14 +161,14 @@ tidigare (`native_material_speech_slot_missing`).
   Det finns ännu inget reglage i Admin för att märka en film som gest. Fältet
   sätts i klassningen vid uppladdning eller registrering. Röst och tal visar
   gesten som "Tyst gest · inget tal att granska".
-- **Kapabilitet.** Uppladdning, klassning, sparning och frysta paket med fältet
+- **Kapabilitet.** Uppladdning, klassning, sparning och publicerade versioner med fältet
   kräver v45 på Render. Äldre läsare nekar fältet.
 
 ## Dealer kommer in / går ut (helscensklipp)
 
 Klippkartan har ett eget kort med två fack, **Dealer kommer in** och **Dealer går
-ut**, på dealerns linje `transition.scene` (`enter`, `exit`). Klippen är hela
-scener i 16:9 med miljön inbakad (Jakobs beslut 4 november 2026: Kevins
+ut**, på dealerns linje `transition.scene` (`enter`, `exit`). Klippen är
+helscensklipp i 16:9 med miljön inbakad (Jakobs beslut 4 november 2026: Kevins
 `kevin-enter-palma` och `kevin-exit-palma`, 1920 × 1080, 192 rutor), inte
 frilagda dealerlager. Tomma fack spärrar varken spel eller publicering;
 mannen i blått saknar båda.
@@ -186,29 +186,29 @@ mannen i blått saknar båda.
 - **Klassning.** `eventId: 'transition.scene'`, `kind: 'action'`, `situation`
   `enter` eller `exit` och `compositing: {mode: 'opaque'}`; skrivningen sätter
   alltid opak (`video-intake.mjs`). Grön nyckling, alfa, `framing`, `sourceFit`
-  och poskedja nekas: klippet ritas över hela scenen och mäts inte som
+  och poskedja nekas: klippet ritas över hela spelbilden och mäts inte som
   dealerlager. Filnamn med `enter`, `entre`, `kommer-in`, `exit`, `utgang`,
   `gar-ut` m.fl. föreslår facket (`clip-naming.mjs`); intaget sparar opakt utan
   att fråga efter grön bakgrund. Publiceringsgrinden mot opak dealervideo
   (`frozen-presentation-capture.mjs`) undantar facket.
 - **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
   ett bundet klipp som är uppmätt och saknar ljudspår
-  (`native_material_scene_audio`); det ingår i paketets media men i ingen plan
+  (`native_material_scene_audio`); det ingår i den publicerade versionens media men i ingen plan
   eller tidsbudget. En fryst post som inte är fackets standard nekas
-  (`native_material_take_unrecognized`). Paketet bär facket bara när linjerna
+  (`native_material_take_unrecognized`). Den publicerade versionen bär facket bara när linjerna
   finns (`frozen-dealer-playback.mjs`).
-- **Uppspelning.** Rummets konfiguration (`frozen-dealer-presentation.mjs`)
+- **Uppspelning.** Spelbordets konfiguration (`frozen-dealer-presentation.mjs`)
   bär `sceneTransitions: {enter, exit}` med id och hash eller `null`; klippen
   ligger i `inventory` som övriga poster. Spelaren
   (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar klippet
   ljudlöst med kompositionens läge `scene`: kompositören
   (`presentation-composition.mjs`) döljer bakgrund och bord, stänger av
-  nycklingen och ritar klippet kant i kant över hela scenen
-  (`drawFullSceneFrame`, stage identitet, täcker scenen i båda
+  nycklingen och ritar klippet kant i kant över hela spelbilden
+  (`drawFullSceneFrame`, stage identitet, täcker spelbilden i båda
   orienteringarna) medan kortplanet behåller vilans geometri; `#scene` får
-  `data-presentation-clip-mode="full-scene"`. Klippet äger scenen som en
+  `data-presentation-clip-mode="full-scene"`. Klippet äger spelbilden som en
   handling: `state()`-anrop under uppspelningen startar inte om vilan. Efter
-  entrén återtar vilan dealerplanet; efter utgången hålls den tomma scenen tills
+  entrén återtar vilan dealerplanet; efter utgången hålls den tomma spelbilden tills
   dealern kommer in igen eller ett spelsteg behöver dealern vid bordet. Ingen
   spelhändelse startar klippet ännu; ägaren anropar det uttryckligen.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
@@ -218,7 +218,7 @@ mannen i blått saknar båda.
 
 Lobbyn visar ett kort per publicerad dealer med en stillbild och en kort tyst
 loop. De härleds automatiskt ur dealerns grundloop; tidigare fanns bara tre
-handgjorda porträtt (`apps/studio/client/lobby/lib/dealer-portraits.mjs`, kvar
+handgjorda lobbybilder (`apps/studio/client/lobby/lib/dealer-portraits.mjs`, kvar
 som låsta teasers). En dealer utan lobbymedia visas med sitt namn, aldrig med
 någon annans bild. Härledningen är ingen visuell acceptans.
 
@@ -239,11 +239,11 @@ någon annans bild. Härledningen är ingen visuell acceptans.
   är dealerns kopplade grundloop, lagrar filerna i privat Blob under
   `croupier/media/portraits/` som material med rollen `portrait`
   (`layer-asset-contract.mjs`; aldrig uppladdningsbar för hand, aldrig ett lager
-  eller en miljöbild), läser måtten och ljudfakta ur de lagrade byten
+  eller en miljös lobbybild), läser måtten och ljudfakta ur de lagrade byten
   (`inspectLayerMedia`) och binder dealern: `dealers[].lobby = {still, loop,
   source: {id, sha256}}` (`lobby-media.mjs`). Källan gör att Admin ser när
   grundloopen bytts (`lobbyMediaStatus`: saknas, aktuell, inaktuell). Dealerns
-  tidigare lobbymedia arkiveras (Material › Arkiverat); publicerade rum visar
+  tidigare lobbymedia arkiveras (Material › Arkiverat); publicerade spelbord visar
   de nya efter nästa publicering, tills dess namnet om de gamla inte längre
   finns i biblioteket.
 - **Admin.** Grundloopens kort i klippkartan har avsnittet **Lobbymedia** med
@@ -252,14 +252,14 @@ någon annans bild. Härledningen är ingen visuell acceptans.
   utan att någon frågar när kartan öppnas med sparat utkast; ett osparat
   utkast väntar (bindningen görs med CAS på den sparade revisionen).
 - **Publicering och lobby.** Infångningen fryser bindningen med dealerraden
-  (`captureFrozenRegisteredDealers`) och paketet bär porträttmaterialen med
+  (`captureFrozenRegisteredDealers`) och den publicerade versionen bär porträttmaterialen med
   banornas material (`buildPresentationPackage`, `mergePresentation`; en
   förnyad lobbymedia följer med vilken banas publicering som helst, utan
-  konflikt mot bevarade banor). Den publika katalogen får per rum `portraits:
+  konflikt mot bevarade banor). Den publika katalogen får per spelbord `portraits:
   [{id, still, loop}]` med material-id (`operator-rooms-contract.mjs`,
   `public-rooms.mjs`), och lobbyn läser bilderna via
   `/api/presentation/layers/<bolag>/<id>` (`roomDealerPortrait`), samma väg som
-  miljöbilden.
+  miljöns lobbybild.
 - **Kapabilitet.** Rollen `portrait`, dealerbindningen (aktiv, arkiverad och
   fryst) och katalogens `portraits` kräver v47 på Render. Äldre läsare nekar
   rollen och fältet; en lobbybundle som inte känner `portraits` ignorerar
@@ -280,7 +280,7 @@ En miljös valfria `backgroundExperience` binder en separat revisionsidentitet
 bytes och bildmått. [Kontraktet](../../packages/presentation/contracts/background-experience.mjs)
 validerar VIDEO4:s profilversion 1–3, zoner, ljus, dagsljus, rörelseklipp och ljud.
 Profilversion, V3-kompatibilitetsstandard och materialrevision är olika begrepp.
-Paketet fryser profilen och dess mediereferenser; senare utkast ändrar inte paketet.
+Den publicerade versionen fryser profilen och dess mediereferenser; senare utkast ändrar inte den.
 
 Profilens filnamn ger ingen åtkomst. Varje klipp- och ljudhash binds till ett
 registrerat material-ID i samma scope och servern lämnar endast dess auktoriserade
@@ -289,13 +289,13 @@ medieadress. Rörelseklipp är tysta MP4 med servermätta videofakta. Rollen
 0,1–600 sekunder, högst 40 MiB); den kan inte väljas som visuellt lager.
 Upload-commit mäter verkliga Blob-bytes före CAS. Ändrade fakta kräver nytt material.
 
-Bakgrundens aktiva klocka stannar när scenen pausas eller fliken döljs. Schemalagda
+Bakgrundens aktiva klocka stannar när spelbilden pausas eller fliken döljs. Schemalagda
 tillfällen har intervall, tidsvariation och sannolikhet, väntar före första start
 och köar inte missade händelser. Ljud kräver ett aktivt användarval och följer
 huvudreglaget för ljud. Reducerad rörelse stoppar rörliga effekter. Fel i en
 bakgrundseffekt lämnar grundbilden och blockerar aldrig dealer, tal eller spelutfall.
 Ersatt grundbild återanvänder inte gamla zoner; borttaget material kopplas loss
-i en ny revision, och återställning aktiverar inte ljud eller rum.
+i en ny revision, och återställning aktiverar inte ljud eller spelbord.
 
 Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterade
 profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
@@ -317,15 +317,15 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 ## Runtimekapabilitet
 
-Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
+Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
 - Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v47). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
-- Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
+- Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
 | Version | Nytt format |
 | --- | --- |
-| 2–4 | Bolagsägda rum (`operator-owned-v2`), registrerade dealers och fryst grundloop (paket v2), frysta dealerhändelser (paket v3) |
+| 2–4 | Bolagsägda spelbord (`operator-owned-v2`), registrerade dealers och fryst grundloop (versionsformat v2), frysta dealerhändelser (versionsformat v3) |
 | 8 | `backgroundPlayback: 'rules-v1'` |
 | 12 | `mediaAlpha: 'png-vp9-v1'`, `rouletteMedia: 'action-pose-slots-v1'` |
 | 13 | `tableGame: 'immutable-game-v1'` (bordet märkt `blackjack` eller `roulette`) |
@@ -345,8 +345,8 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 30 | `recordedEmbeddedAv: 'embedded-mp4-av-v2'` |
 | 31 | `nativeFilmedPlanning: 'frozen-topology-v2'` |
 | 32 | `idleRotationOffers: 'rest-proposals-v1'` (ett viloklipp i vilosekvensen får `use` `openclaw`/`rules`) |
-| 33 | `laneIllustration: 'environment-image-v1'` (miljöbild `lane.illustration` och materialrollen `illustration`) |
-| 34 | `filmedProfiles: 'frozen-studio-profile-v1'` (v33 + dealerns egna landningar `dealers[].filmedProfile`, frysta i paketets dealerrad och i rummets material som `film` schemaVersion 2; kodprofilerna dragan/paow är frö och fallback) |
+| 33 | `laneIllustration: 'environment-image-v1'` (lobbybild `lane.illustration` och materialrollen `illustration`) |
+| 34 | `filmedProfiles: 'frozen-studio-profile-v1'` (v33 + dealerns egna landningar `dealers[].filmedProfile`, frysta i den publicerade versionens dealerrad och i spelbordets material som `film` schemaVersion 2; kodprofilerna dragan/paow är frö och fallback) |
 | 35 | `filmedTakeSources: 'registered-take-source-v1'` (v34 + explicit `sourceTakeKey` på kopierade tagningar med påhängd återgång; skrivning spärras tills Render kan läsa formatet) |
 | 36 | `layerAssetDeletion: 'project-tombstones-v1'` (v35 + serverägda `project.layerAssetDeletions`; första pending-skrivningen kräver verifierad v36-läsare på Render) |
 | 37 | `standardAppearance: 'published-reference-v1'` (en serverägd `project.standardAppearance`-referens till en publicerad native-v2-konfiguration) |
@@ -356,13 +356,13 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
 | 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
 | 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
-| 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns referensplan; flyttar bara dealerns pixlar) |
+| 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns ram; flyttar bara dealerns pixlar) |
 | 45 | `silentGesture: 'speech-slot-gesture-v1'` (ett tyst gestklipp `classification.silentGesture` i ett blackjacktalfack, utan inspelat tal, ljudspår eller replikgodkännande) |
 | 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
-kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
-fryst paket. En dealerfras blir ett minnesfaktum först efter autentiserad
+kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i en
+publicerad version. En dealerfras blir ett minnesfaktum först efter autentiserad
 bekräftelse på färdig uppspelning. En givvariant med egen `filmedProfile` kräver
 v43. Publiceringsskrivaren kontrollerar samma förmåga under transaktionen;
 ett äldre verifierat sammanhang ger inte rätt att skriva det nya filmformatet.
@@ -393,7 +393,7 @@ stoppa klippet. Källrutans index är `Math.round(mediaTime · fps)`, samma rege
 övriga rutlåsta spelare, eftersom rutornas tider är avrundade till hela
 mikrosekunder. Samma passning följer rutan på skärmen i Admins
 miljöförhandsvisning (`composition-preview.tsx`, `dealerFit`), i den publicerade
-scenens renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
+miljöns renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
 skickar stegvideons `sourceFit` till kompositören en gång och varje kroppsruta
 sin egen medietid (`moving-speech-player.mjs`, `sequenceGeometryChanged`,
 `sequenceMediaTime`).
@@ -460,7 +460,7 @@ fortfarande med 403.
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
-och publicering, även när formatet bara finns i ett bevarat paket. Äldre data
+och publicering, även när formatet bara finns i en bevarad publicerad version. Äldre data
 höjer inte kravet. Deploya läsaren till Render före första sådan skrivning.
 
 Logisk borttagning kräver v41. Ett borttaget visuellt material ersätts av ett
@@ -479,16 +479,16 @@ scope- och bolagslåset; vanlig projekt-PUT får inte ändra referensen.
 Ordning: deploya den toleranta läsaren till Render, verifiera v37, välj den
 publicerade Jakob-/Paow-standarden och skapa sedan nya spel. Admin visar vänteläge
 om readiness saknas. Källans nuvarande rumshuvud måste fortfarande binda samma
-konfiguration. Källans sparade lane ska motsvara den frysta definitionen och dess
+konfiguration. Källans sparade miljö ska motsvara den frysta definitionen och dess
 effektiva dealer/bord/bakgrund ska vara förvalen. Pensionerade media, arkiv,
 versionskonflikt eller bolagsval som skulle ersätta standarden blockerar skapandet.
 Om bolaget redan har publicerade spelinställningar måste hela den sammanslagna
 presentationen vara oförändrad. Annars stoppas skapandet före skrivning, även
-om bara en annan lane läggs till: publiceringen hashar hela presentationen och
+om bara en annan miljö läggs till: publiceringen hashar hela presentationen och
 skulle annars rotera befintliga rumshuvuden. Kontrollen görs både i preflight
 och under skrivlåset; ett byte av befintliga spel är ett separat uppdrag.
 Äldre källpaket med `rooms:null` får rumsauktoritet från dagens bolagspaket, som
-den ordinarie startvägen. Nya spel återanvänder fryst material; befintliga rum,
+den ordinarie startvägen. Nya spel återanvänder fryst material; befintliga spelbord,
 historiska konfigurationer och aktiva pins skrivs inte om. Materialbibliotekets
 befintliga ersättningsplan kan även välja standardens bord eller bakgrund via
 `useStandard: true`. Den planen kontrollerar källa, målurval och gamla pins igen;
@@ -496,14 +496,14 @@ standardkällan och konfigurerade grannspel utanför urvalet får inte påverkas
 Originalet behålls tills separat arkivering eller permanent radering.
 `resource-delete-check` / `resource-delete` med `kind: 'composition'` och
 `useStandard: true` byter granskade blackjackrum till standarden och tar bort
-scenmallen ur katalogen atomiskt. Bekräftelsen binder standard, dokumentrevisioner,
+miljön ur katalogen atomiskt. Bekräftelsen binder standard, dokumentrevisioner,
 bolagspaket, konfigurationshuvuden och verkliga pins. Källan och bolagen läses igen
 efter låsning. En ny konfiguration behåller språk, insatsgränser och speltider.
 
 Låsta spel hämtar sin gamla scen- och adapterbindning ur konfigurationens
-oförändrade källpaket. Dagens bolag, rum, tillstånd och session bestämmer fortfarande
+oförändrade källpaket. Dagens bolag, spelbord, tillstånd och session bestämmer fortfarande
 åtkomsten. Aktuellt scoped register avgör vilka visuella delar som visas.
-Historik kan därför inte återöppna ett borttaget eller pausat rum eller återaktivera
+Historik kan därför inte återöppna ett borttaget eller pausat spelbord eller återaktivera
 en dealer eller tal. Äldre källpaket utan egen rumsbindning (`rooms:null`),
 arkiverade återställningsberoenden, andra grannspel, roulette och
 påverkan på standardens eget bolag stoppar scenbytet. Giltiga äldre konfigurationer
@@ -515,18 +515,18 @@ Kapabilitet **41**, `presentationRetirement: 'scoped-absence-v1'`, tillåter
 avveckling utan att frysta konfigurationer eller aktiva spel först dräneras.
 En borttagen dealer visas inte; en annan bolagsdealer hämtas aldrig som reserv.
 Ett borttaget bord eller en bakgrund ersätts med ett redan tillåtet, tillgängligt
-val i samma frysta scen, med egen sparad bordsgeometri, eller ett tomt lager.
+val i samma frysta miljö, med egen sparad bordsgeometri, eller ett tomt lager.
 En bakgrundsupplevelse där en bunden fil saknas utelämnas i sin helhet.
 Historiska konfigurationer och deras hash ändras inte. Kända avvecklade
 medieportar svarar 410 utan Blob-anrop; spelauktoritet, kort och pengar fortsätter.
 Adminpreview gör samma aktuella tillgänglighetskontroll. Läsaren måste vara
 driftsatt innan Admin tillåts skriva avvecklingen; se [materialets livscykel](../storage/BLOB-NEON.md).
 
-## Fryst paket och presentationskuvert
+## Publicerad version och presentationskuvert
 
-Ett **paket** är bolagets publicerade mallar, spel, rum och varumärkesval, fryst med ett revisionsnummer i `croupier_studio.operator_packages`. Raden skrivs aldrig om; en ändring är en ny revision. `OperatorStore.publishPackage` (`packages/operators/server/operator-store.mjs`) låser bolaget, jämför `expectedRevision` (`null` = första paketet) och lägger in nästa revision i samma transaktion. Spelet läser bara paket, aldrig utkast. Klienten skickar aldrig egna betrodda mediereferenser till publiceringen; servern läser projekt och medieposter i en sammanhängande snapshot.
+En **publicerad version** är bolagets publicerade miljöer, spel, spelbord och varumärkesval, fryst med ett revisionsnummer i `croupier_studio.operator_packages`. Raden skrivs aldrig om; en ändring är en ny revision. `OperatorStore.publishPackage` (`packages/operators/server/operator-store.mjs`) låser bolaget, jämför `expectedRevision` (`null` = första versionen) och lägger in nästa revision i samma transaktion. Spelet läser bara publicerade versioner, aldrig utkast. Klienten skickar aldrig egna betrodda mediereferenser till publiceringen; servern läser projekt och medieposter i en sammanhängande snapshot.
 
-Presentationen ligger i paketets `branding` under den reserverade nyckeln `_scoutPresentation` som ett komprimerat kuvert `{format, encoding, sha256, data}` (`packages/presentation/server/presentation-package.mjs`). Det uppackade innehållet är kanonisk JSON, högst 256 KiB, och `sha256` gäller de uppackade bytena.
+Presentationen ligger i den publicerade versionens `branding` under den reserverade nyckeln `_scoutPresentation` som ett komprimerat kuvert `{format, encoding, sha256, data}` (`packages/presentation/server/presentation-package.mjs`). Det uppackade innehållet är kanonisk JSON, högst 256 KiB, och `sha256` gäller de uppackade bytena.
 
 | Kuvert | Kodning och gräns | Krav |
 | --- | --- | --- |
@@ -535,19 +535,19 @@ Presentationen ligger i paketets `branding` under den reserverade nyckeln `_scou
 
 Den redigerbara delen av `branding` får vara högst 8 000 byte. Med ett v2-kuvert får hela `branding` vara högst 32 KiB, men den vanliga delen är fortfarande högst 8 000 byte. Studio-migrering **020** (`ops/neon-studio/020-extended-presentation.sql`) höjer bara de två CHECK-gränserna på `operator_packages.branding` och `operator_branding_drafts.branding` till 32 768 byte; den ändrar inga befintliga rader. Skrivaren kontrollerar på samma transaktionsanslutning att 020 finns i `storage_migrations` med exakt checksumma och att båda CHECK:arna är validerade (`assertExtendedPresentationStorage` i `packages/presentation/server/presentation-storage.mjs`), annars 503 `studio_extended_presentation_storage_unavailable`. 020 är applicerad i produktionen.
 
-Det frysta innehållet omfattar mallarna (`lanes`) med tre lager (bakgrund, dealer, bord), tillåtna val och förval, `playback.media` med fullständiga medieposter och `registeredDealers` (eget ID, visningsnamn och grundloopens medieport med UUID, SHA-256, storlek, MIME, sökväg och klassificering). Spelklienten och partnerportalen läser samma projektion (`readPackagePresentation`); kuvertet exponeras aldrig råt. Ett paket utan fryst lagerformat måste publiceras om innan det kan redigeras i de nyare vyerna.
+Det frysta innehållet omfattar miljöerna (`lanes`) med tre lager (bakgrund, dealer, bord), tillåtna val och förval, `playback.media` med fullständiga medieposter och `registeredDealers` (eget ID, visningsnamn och grundloopens medieport med UUID, SHA-256, storlek, MIME, sökväg och klassificering). Spelklienten och partnerportalen läser samma projektion (`readPackagePresentation`); kuvertet exponeras aldrig råt. En publicerad version utan fryst lagerformat måste publiceras om innan det kan redigeras i de nyare vyerna.
 
-Rum (schema 2) skiljer presentationsmall och spelmall: `{schemaVersion: 2, id, name, operatorId, presentationLaneId, gameLaneId, state}` och ett `game` (saknat fält läses som blackjack). Rummets ägare, paketets `tables` och `lanes`, den frysta presentationen och spelmallen måste stämma; en uttrycklig `table`-query kräver ett levande rum och ger aldrig ett annat rum som reserv. Ett valt rum gör inte en ändring i mallen rumsspecifik; rummets egna val går via `roomOverrides`.
+Spelbord (schema 2) skiljer miljö och uppspelningsbindning: `{schemaVersion: 2, id, name, operatorId, presentationLaneId, gameLaneId, state}` och ett `game` (saknat fält läses som blackjack). Spelbordets ägare, den publicerade versionens `tables` och `lanes`, den frysta presentationen och uppspelningsbindningen måste stämma; en uttrycklig `table`-query kräver ett levande spelbord och ger aldrig ett annat spelbord som reserv. Ett valt spelbord gör inte en ändring i miljön spelbordsspecifik; spelbordets egna val går via `roomOverrides`.
 
-`operator_packages.rooms` är rummens enda lagrade källa. Studio 023 krävs. Admins `administration.rooms` är en serverprojektion av varje bolags senaste paket inom exakt environment/workspace; dokumentet lagrar bara övriga administrationsfält. Rumsskrivningar publicerar den uttryckliga rumslistan tillsammans med `tables` och behåller dokumentets revisionskontroll i samma transaktion. En fristående dokumentändring får inte lägga till, ändra eller ta bort rum. Vanliga material- och utseendepubliceringar bevarar paketets rum.
+`operator_packages.rooms` är spelbordens enda lagrade källa. Studio 023 krävs. Admins `administration.rooms` är en serverprojektion av varje bolags senaste publicerade version inom exakt environment/workspace; dokumentet lagrar bara övriga administrationsfält. Rumsskrivningar publicerar den uttryckliga rumslistan tillsammans med `tables` och behåller dokumentets revisionskontroll i samma transaktion. En fristående dokumentändring får inte lägga till, ändra eller ta bort spelbord. Vanliga material- och utseendepubliceringar bevarar den publicerade versionens spelbord.
 
-Historiska paket med `rooms: null` förblir oföränderliga och får inga rum från dagens dokument i revisionsvyer. Spelkonfigurationer kan fortfarande peka på ett sådant äldre materialpaket: den betrodda serverporten validerar konfigurationskedjan och skickar senaste paketet separat som `roomAuthorityPackage`. Presentation, konfigurationsversion och medie-URL:er behåller källpaketets revision. Dagens paket avgör ägare, rumsbindning och live-status; paus, arkiv eller borttagen medlemskap stänger även en äldre spelkontext. En låst pågående hand får behålla sin tidigare konfiguration efter en senare inställningspublicering.
+Historiska publicerade versioner med `rooms: null` förblir oföränderliga och får inga spelbord från dagens dokument i revisionsvyer. Spelkonfigurationer kan fortfarande peka på ett sådant äldre materialpaket: den betrodda serverporten validerar konfigurationskedjan och skickar den senaste publicerade versionen separat som `roomAuthorityPackage`. Presentation, konfigurationsversion och medie-URL:er behåller källpaketets revision. Dagens publicerade version avgör ägare, rumsbindning och live-status; paus, arkiv eller borttagen medlemskap stänger även en äldre spelkontext. En låst pågående hand får behålla sin tidigare konfiguration efter en senare inställningspublicering.
 
-Partnern får endast återöppna sin egen obrutna paus. Den senaste explicita `package.publish`-händelsen för rummet måste vara en partnerpaus; hela paketkedjan till dagens revision ska behålla bordet och dess pausade status. Admins öppna–pausa och arkiv–återställ bryter detta bevis. Dokumenthistorik används inte som rumskälla.
+Partnern får endast återöppna sin egen obrutna paus. Den senaste explicita `package.publish`-händelsen för spelbordet måste vara en partnerpaus; hela paketkedjan till dagens revision ska behålla bordet och dess pausade status. Admins öppna–pausa och arkiv–återställ bryter detta bevis. Dokumenthistorik används inte som rumskälla.
 
-## Rummets effektiva dealer
+## Spelbordets effektiva dealer
 
-Materialproducent, publiceringsvalidator, launch och åtkomst till delat bord använder samma paketbundna val (`resolvePackageRoomDealer`): rummets `roomOverrides` före bolagets standard och därefter mallens standard, alltid inom mallens publicerade `allowed` och bolagets rum. Bolagets `dealer: null` rensar dess standard. Ett ogiltigt uttryckligt rumsval ger ingen reserv. I ett rum med publicerade spelinställningar nekas en avvikande `?dealer=` före klientstart; rum utan publicerade spelinställningar behåller sitt tillåtna queryurval.
+Materialproducent, publiceringsvalidator, launch och åtkomst till delat bord använder samma paketbundna val (`resolvePackageRoomDealer`): spelbordets `roomOverrides` före bolagets standard och därefter miljöns standard, alltid inom miljöns publicerade `allowed` och bolagets spelbord. Bolagets `dealer: null` rensar dess standard. Ett ogiltigt uttryckligt rumsval ger ingen reserv. Vid ett spelbord med publicerade spelinställningar nekas en avvikande `?dealer=` före klientstart; spelbord utan publicerade spelinställningar behåller sitt tillåtna queryurval.
 
 ## Spelinställningar och materialbindning
 
@@ -563,28 +563,28 @@ Tiderna är fasta: 20 s för insatser och 15 s per beslut.
 
 Flödet (`apps/studio/lib/rooms/room-game-config-api.mjs`, `GET`/`POST /studio/api/admin/room-game-config`):
 
-1. **Utkast.** `save-draft` sparar `{roomId, operatorId, revision: 'room-config-<uuid>', basePackageRevision, gameConfig}` i administrationsdokumentets `roomGameConfigs` (kräver v23) med revisionskontroll mot både dokument och paket.
-2. **Materialprov.** Servern härleder materialet ur det frysta paketet, inte ur Admins begäran: `{revision, dealerId, language, leadMs, cardMs, media: [{id, sha256}], film?}`. Varje medieport måste finnas fryst i paketet för rätt dealer, vara oförändrad i registret, inte arkiverad eller raderad, och en talad replik måste ha godkänd tagning för rätt språk och replik. Saknat material blockerar publiceringen med en namngiven orsak (`native_material_*`), aldrig med fixturtider eller ett annat språk. Talfria native-v2-planer med film, till exempel Hit och Split, får serverns sluttid från den exakt valda filmkedjan: hela bildrutor i naturlig hastighet, valda skotransitioner, öppningsmarginal och mellanrum. En talfri turväxling utan film, som Stand till nästa hand, öppnar nästa beslut direkt med hela beslutsfönstret. Planer med tal och äldre material behåller reservbudgeten `leadMs + draws * cardMs`. Redan committade planer behåller sina lagrade sluttider även vid återanslutning.
-3. **Publicering.** `publish` kräver att utkastets `basePackageRevision` är det aktuella paketet. Det skriver i samma transaktion en ny paketrevision, en fryst rad i `croupier_game.shared_table_configs` (`configVersion`, rum, bolag, paketrevision, presentationsmall, presentationens hash, språk, gränser, marker, tider, `leadMs`, `cardMs`, material) och flyttar rummets huvud i `shared_table_config_heads`. Paketets `branding.roomGameConfigVersions[roomId]` pekar på versionen.
+1. **Utkast.** `save-draft` sparar `{roomId, operatorId, revision: 'room-config-<uuid>', basePackageRevision, gameConfig}` i administrationsdokumentets `roomGameConfigs` (kräver v23) med revisionskontroll mot både dokument och publicerad version.
+2. **Materialprov.** Servern härleder materialet ur den publicerade versionen, inte ur Admins begäran: `{revision, dealerId, language, leadMs, cardMs, media: [{id, sha256}], film?}`. Varje medieport måste finnas fryst i den publicerade versionen för rätt dealer, vara oförändrad i registret, inte arkiverad eller raderad, och en talad replik måste ha godkänd tagning för rätt språk och replik. Saknat material blockerar publiceringen med en namngiven orsak (`native_material_*`), aldrig med fixturtider eller ett annat språk. Talfria native-v2-planer med film, till exempel Hit och Split, får serverns sluttid från den exakt valda filmkedjan: hela bildrutor i naturlig hastighet, valda skotransitioner, öppningsmarginal och mellanrum. En talfri turväxling utan film, som Stand till nästa hand, öppnar nästa beslut direkt med hela beslutsfönstret. Planer med tal och äldre material behåller reservbudgeten `leadMs + draws * cardMs`. Redan committade planer behåller sina lagrade sluttider även vid återanslutning.
+3. **Publicering.** `publish` kräver att utkastets `basePackageRevision` är den aktuella publicerade versionen. Det skriver i samma transaktion en ny paketrevision, en fryst rad i `croupier_game.shared_table_configs` (`configVersion`, spelbord, bolag, paketrevision, miljö, presentationens hash, språk, gränser, marker, tider, `leadMs`, `cardMs`, material) och flyttar spelbordets huvud i `shared_table_config_heads`. Den publicerade versionens `branding.roomGameConfigVersions[roomId]` pekar på versionen.
 
-En senare vanlig paketpublicering tar med bundna rum: är rummets effektiva presentation oförändrad behålls versionen, annars skrivs en ny version med samma språk och insatsnivå och omräknat material. En paketpayload kan inte själv ändra `roomGameConfigVersions`. Spelmotorn läser alltid spelinställningarna via den frysta versionen.
+En senare vanlig paketpublicering tar med bundna spelbord: är spelbordets effektiva presentation oförändrad behålls versionen, annars skrivs en ny version med samma språk och insatsnivå och omräknat material. En paketpayload kan inte själv ändra `roomGameConfigVersions`. Spelmotorn läser alltid spelinställningarna via den frysta versionen.
 
 **Filmat material.** Nytt material använder `native-film-v2-<sha256>` och kräver runtimekapabilitet **v31** innan spelinställningar skrivs. Producenten (`packages/presentation/server/native-room-game-material.mjs`) utgår från den frysta presentationen, vald dealer, registrerad filmprofil, exakta UUID, hashar och storlekar, talidentiteter och mätkvitton; den läser inget gammalt dealerregister. Den härleder nödvändiga tagningar genom samma sekvensplanerare som servervalet: alla sju platser, öppning, split, vändning, dealerns dragkedjor och de sparade skoövergångarna med uppmätta längder (`film: {schemaVersion: 1, profileId, transitions: {toShoe, fromShoe}}`). Blandade språkbanker och ofullständigt material nekas. Historiskt `native-film-v1` behåller sitt fullbankskontrakt. Den kompletta händelselistan planeras före commit, och en saknad nåbar tagning rullar tillbaka spel, saldo, ledger, kvitto och outbox.
 
 **Villkorad givvariant.** En icke-standardvariant för `deal.player.*` kan bära `variant.filmedProfile`: en egen `measured`-profil med exakt en tagning kopplad till variantens `videoGenerationId`. Sparning och frysning kontrollerar dealer, klipp-ID, hash, situation och poser. Den inhemska materialproducenten kontrollerar dessutom mätkvittots fps/bildrutor, ljudets överlämning och samma plan, kortstorlek och landningspositioner som basprofilen. Den skriver `film.schemaVersion: 3`, som behåller basprofilen och lägger till högst 16 unika `variants: [{id, profile}]` per dealer. Ett gammalt format utan egna varianter behålls oförändrat. Formatet kräver samordnad runtimekapabilitet 43 före skrivning. Varje variant behåller egna kontakt-, landnings- och slutrutor. Den får bara ersätta en redan beslutad öppen spelargiv med samma start-/slutpose; kort, utdelningsordning och spelutfall påverkas inte.
 
-Ett kvitterat uppspelat dealersvar kan ge ett privat engångsvillkor bundet till bolag, rum, dealer, paket-, konfigurations- och personarevision. Genererad text eller spelarens chatt räcker inte. `played` är klientens uppspelningskvitto, inte bevis på att någon hörde ljudet. Den befintliga lokala regelväljaren kan använda villkoret när givens publicerade läge är `rules` (Automatik). Övriga lägen och saknad, borttagen eller inkompatibel variant behåller standardgiv och väntande villkor. Ingen modell anropas i speltransaktionen.
+Ett kvitterat uppspelat dealersvar kan ge ett privat engångsvillkor bundet till bolag, spelbord, dealer, paket-, konfigurations- och personarevision. Genererad text eller spelarens chatt räcker inte. `played` är klientens uppspelningskvitto, inte bevis på att någon hörde ljudet. Den befintliga lokala regelväljaren kan använda villkoret när givens publicerade läge är `rules` (Automatik). Övriga lägen och saknad, borttagen eller inkompatibel variant behåller standardgiv och väntande villkor. Ingen modell anropas i speltransaktionen.
 
-Variantval, dess tidsbudget och förbrukning av villkoret sparas atomiskt med spelsteget. Återförsök, spelkanal och HTTP läser samma låsta profil/tagning/medieidentitet. En längre tagning förlänger planen med sin uppmätta tid; ett befintligt talutrymme förkortas inte. Klienten använder variantens egna landningsrutor. Den interna planläsaren använder rummets serverägda bolag och konfigurationsversion, samma aktuella materialkontroll och samma yttersta transaktion före rum-/spelarlåsen; den skapar ingen spelarsession. Formatet aktiverar inget material: kompatibla läsare, aktuell behörighetskontrollerad materialtillgänglighet och godkända egna mätningar krävs före publicering.
+Variantval, dess tidsbudget och förbrukning av villkoret sparas atomiskt med spelsteget. Återförsök, spelkanal och HTTP läser samma låsta profil/tagning/medieidentitet. En längre tagning förlänger planen med sin uppmätta tid; ett befintligt talutrymme förkortas inte. Klienten använder variantens egna landningsrutor. Den interna planläsaren använder spelbordets serverägda bolag och konfigurationsversion, samma aktuella materialkontroll och samma yttersta transaktion före rum-/spelarlåsen; den skapar ingen spelarsession. Formatet aktiverar inget material: kompatibla läsare, aktuell behörighetskontrollerad materialtillgänglighet och godkända egna mätningar krävs före publicering.
 
 ## Publiceringsordning
 
 1. Kompatibla läsare deployade (Vercel och Render) och erforderlig migrering applicerad av Jakob.
 2. Tal mätt och godkänt i Admin (Röst & tal).
-3. Paketet publicerat.
-4. Rummets spelinställningar publicerade.
+3. Bolagets version publicerad.
+4. Spelbordets spelinställningar publicerade.
 
-Ordningen skyddar mot att ett paket eller en spelinställning pekar på material som spelmotorn inte kan läsa eller som inte är godkänt. Admin-publicering i produktionen görs av Jakob, när koden är live.
+Ordningen skyddar mot att en publicerad version eller en spelinställning pekar på material som spelmotorn inte kan läsa eller som inte är godkänt. Admin-publicering i produktionen görs av Jakob, när koden är live.
 
 ## Presentationshändelser
 
@@ -592,7 +592,7 @@ Spelmotorn skriver presentationshändelser först när spelsteget är committat;
 
 **Enspelarbord.** Spelarens senaste presentation ligger i `croupier_game.native_presentations` (en rad per spelare med `request_id`, `version` och payload). `POST /api/presentation/select` slår upp dealinstruktionen där för aktuell spelare och version; browserns kort och handindex används inte, och dolt hålkort maskeras även i urvalet. Fel version, fel hand eller saknad händelse avvisas. Exakt familj gäller både för standard och variant; en annan box eller replik lånas aldrig.
 
-**Delat bord.** Koordinatorn (`services/game/games/blackjack/table/coordinator.mjs`) skriver varje committat steg som en rad i `shared_table_outbox` med kontraktet `blackjack-presentation/1`: sorterad offentlig vy före och efter, åtgärd, `windowId`, `configVersion`, språk och tider. Mottagaren (`services/game/games/blackjack/presentation/postgres-receiver.mjs`, schema 010) gör en låst kontroll per rum: högre version lagras, exakt samma version med samma innehåll godtas utan ny skrivning, lägre version är inaktuell och samma version med annat innehåll är ett leveransfel. Mottagarens rad är rummets aktuella presentation vid återanslutning. Mottagaren har ingen skrivväg in i spelet.
+**Delat bord.** Koordinatorn (`services/game/games/blackjack/table/coordinator.mjs`) skriver varje committat steg som en rad i `shared_table_outbox` med kontraktet `blackjack-presentation/1`: sorterad offentlig vy före och efter, åtgärd, `windowId`, `configVersion`, språk och tider. Mottagaren (`services/game/games/blackjack/presentation/postgres-receiver.mjs`, schema 010) gör en låst kontroll per spelbord: högre version lagras, exakt samma version med samma innehåll godtas utan ny skrivning, lägre version är inaktuell och samma version med annat innehåll är ett leveransfel. Mottagarens rad är spelbordets aktuella presentation vid återanslutning. Mottagaren har ingen skrivväg in i spelet.
 
 `presentationForRow` (`outbox-presentation.mjs`) översätter raden till händelser i katalogens fack:
 
@@ -604,40 +604,40 @@ Spelmotorn skriver presentationshändelser först när spelsteget är committat;
 | Vila | `idle.ready` |
 | Replik | `speak.goodluck`, `speak.insurance`, `speak.double`, annars `speak.other` med replik-ID |
 
-Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ännu ingen spelhändelse i tabellen: ägaren startar klippet uttryckligen (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur rum, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
+Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ännu ingen spelhändelse i tabellen: ägaren startar klippet uttryckligen (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur spelbord, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
 
-Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`rules`) en gång per version och händelse. Svaret binds till version och fryst paket, löper ut efter 30 sekunder och går till samma vilokontroll som redan hanterar kvot, talprioritet och klippgränser.
+Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`rules`) en gång per version och händelse. Svaret binds till presentationsversion och publicerad version, löper ut efter 30 sekunder och går till samma vilokontroll som redan hanterar kvot, talprioritet och klippgränser.
 
 ## Delat bord
 
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.
-- Spelinställningarna binds per insatsfönster: ett nytt fönster binder rummets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Plånbok, sko och audit är serverns.
-- Fullt bord (K6, värdena i `FULL_TABLE` i `services/game/games/blackjack/table/coordinator.mjs`): en tittare utan plats vid fullt bord skickar kommandot `wait`. Registreringen gäller i 30 s, och klienten förnyar den var 10 s (`public/shared-room-waiting.mjs`). Finns en giltig registrering när rundan återställs (`next`), behåller varje spelare högst 3 platser, de som spelades först. Inget tas från en pågående runda. En spelare som varken satsar eller skickar något kommando på 90 s i insatsfönstret släpper sina platser (ticken `seat.idle`). Klockan hör till fönstret (`windowAt` med fönstrets id). Ett fönster som en motor utan klockan har öppnat får ingen sådan tick, till exempel ett äldre rum, den gamla instansen under en deploy eller efter en rollback. Där gäller bara frånvaroregeln. Registreringen syns inte i någon snapshot och ger ingen ny ram. En förnyelse inom 5 s skriver inte om rummet (`WAIT_WRITE_AFTER_MS`), så ett förlorat svar ryms inom de 30 s.
-- Spelarens presentation läses via `GET /api/presentation/shared-room/<rum>/binding?configVersion&windowId` och `/config?operatorSlug&roomId&packageRevision&dealerId` samt `room-idle`, `room-video` och `room-layers` under samma prefix, alla bundna till rummets aktiva fönster och det frysta paketet (`services/game/shared-room-presentation-http.mjs`).
-- Kommandon delar den scopade databastransaktionen; samtidiga och upprepade kommandon är idempotenta per `commandId`. Tysta rum får inga tick, och en ledig plats frigörs.
-- En partnerlanserad session sitter vid bordet med en spelares rättigheter när partnernyckelns bolag (`croupier_auth.api_keys.operator_id`, spelmigrering 012) är rummets bolag ([bolagskontraktet](../games/partner-api.md#company-binding)). Ett annat bolag eller en nyckel utan bolag får sidan *Nyckeln gäller ett annat bolag* respektive *Nyckeln saknar bolag* (403) i stället för spelet, och rumssocketen stängs med 1008 och koden `partner_operator_mismatch` eller `partner_key_unbound`, som klienten visar utan nya försök.
-- WebSocketen är en läsande snapshot-kanal (`services/game/shared-room-channel.mjs`); kommandon går över HTTP. En socket läser om rummet när den egna instansen committar (kommando, tick eller mottagarens presentationsversion) och när motorns pass rapporterar rummets committade versioner (`observeRoom`). Passet läser ändå varje rums tillstånd var 250 ms. En socket som har skickat en lägre version läser därför om en gång, utan extra SQL och utan polling. Det täcker commits från en annan motorinstans: [F11:s driftprov](../plans/organisation/F11-DRIFTKVITTO.md) på e8d0b935 verifierade 169 s samtidigt gammalt/nytt socketflöde fram till den gamla gatewayens faktiska offentliga drain. Använd serverns lifecycleloggar som gräns; varken ett antaget providerintervall eller klientens senare 1012 är i sig bevis för när servern slutade leverera. Har mottagarens rad inte kommit än skickas ingen ram med blandade versioner; samma observation provas om högst en gång per sekund. Vid SIGTERM stänger tjänsten varje rumssocket med 1012 `shared_room_restart` direkt, och klienten återansluter. Nya kommandon får då 503. Ett kommando som redan är inne blir antingen helt committat eller helt tillbakarullat; avbryts det före COMMIT lämnar det varken kvitto eller ändrat rum.
-- Spelarens bordslayout (`services/game/public/shared-room-view.mjs`, regler i `shared-room-layout.mjs`, K04 F12–F16): platserna står där kompositionens bordsgeometri placerar dem. Med automatisk landning är det dealerns filmade landningar (`packages/presentation/contracts/filmed-profiles/`); med manuell geometri är det Admins placering på bordsgrafikens boxar. Utan kompositionsplan står de under dealerns filmade landningar, och den kalibrerade raden gäller bara en dealer utan filmprofil. Bordsgrafik som är bredare än landningarna ritas om efter dem, så att kort och markörer hamnar på samma box. Bara `#actions-top` beslutar (den nativa minibaren `#actions` döljs). När en av dess knappar har fokus väljer H, S, D och P Hit, Stand, Double och Split genom samma knapp (`shared-room-shortcuts.mjs`); utan fokus där gör bokstäverna ingenting, så en felaktig tangent aldrig dubblar eller splittar en insats. Panelen är en sammansatt kontroll: med fokus på vilken som helst av dess knappar gäller alla fyra tangenterna, också D och P ([tangentbordsproven](../../test/rooms/shared-room-shortcuts-browser.mjs)). Den skrivna bokstaven avgör (Dvorak och AZERTY skriver H på sin H-tangent); en layout utan latinska bokstäver (kyrillisk, grekisk, arabisk) faller tillbaka på den fysiska tangenten (`code` KeyH, KeyS, KeyD, KeyP). Efter varje ögonblicksbild får panelen fokus tillbaka; stängs knappen som hade fokus av den nya turen (Double efter ett kort) går fokus till panelens första öppna knapp, så nästa tangent inte går förlorad. Begränsning: Safari och Firefox på macOS ger ingen knapp fokus vid klick (systemets inställning för tangentbordsnavigering), så där verkar tangenterna först efter Tabb in i panelen. `aria-keyshortcuts` behålls: attributet betyder enligt WAI-ARIA en genväg som aktiverar eller ger fokus till elementet, inte att den gäller från hela sidan, och skärmläsaren läser den när knappen får fokus, vilket är just då tangenten verkar. Statusrad, Redo, Nästa runda, försäkring och beslutspanel ligger i en egen rad i bottenkontrollerna, så att varken saldo eller marker kan täcka dem. Resultatet (senaste vinst och *Rundan är avslutad*) följer den avräknade ögonblicksbilden. Spelmotorn skriver den först vid planens `endAt` (`round.settle`), och klienten tar emot den först när rundans presentation spelat klart eller dess tid är slut (`shared-room-client.mjs` spelar en presentation i taget), så vinsten syns aldrig före korten. Egna platser som ligger tätare än en insatsrad behåller sin huvudinsats, och bara den valda platsen visar Par, 21+3 och Lämna. En telefon visar tre boxar (*Visa platser 3–5*) och dockar den valda platsens insatser ovanför bottenraden. Med kompositionsplan men utan bordsgeometri behåller planet den högsta bottenrad som setts vid skärmstorleken, så att korten står still mellan faserna. **Ta paus i 24 timmar** sitter bland platskontrollerna, nås i varje fas och bekräftas i en dialog (namnet är inte Spelpaus, som är det nationella avstängningsregistret). Rubriken följer rummets insatsprofil (`limitPreset`, annars gränser och marker), och en bruten anslutning visar en skylt med **Återanslut**. Layouten provas i Chrome med `test/rooms/shared-room-layout-browser.mjs` vid 1440, 1920, 390 och 320 px, tangenterna med `test/rooms/shared-room-shortcuts-browser.mjs`.
+- Spelinställningarna binds per insatsfönster: ett nytt fönster binder spelbordets senast publicerade `configVersion`, och en pågående runda behåller sin version även om en ny publiceras. Plånbok, sko och audit är serverns.
+- Fullt bord (K6, värdena i `FULL_TABLE` i `services/game/games/blackjack/table/coordinator.mjs`): en tittare utan plats vid fullt bord skickar kommandot `wait`. Registreringen gäller i 30 s, och klienten förnyar den var 10 s (`public/shared-room-waiting.mjs`). Finns en giltig registrering när rundan återställs (`next`), behåller varje spelare högst 3 platser, de som spelades först. Inget tas från en pågående runda. En spelare som varken satsar eller skickar något kommando på 90 s i insatsfönstret släpper sina platser (ticken `seat.idle`). Klockan hör till fönstret (`windowAt` med fönstrets id). Ett fönster som en motor utan klockan har öppnat får ingen sådan tick, till exempel ett äldre spelbord, den gamla instansen under en deploy eller efter en rollback. Där gäller bara frånvaroregeln. Registreringen syns inte i någon snapshot och ger ingen ny ram. En förnyelse inom 5 s skriver inte om spelbordet (`WAIT_WRITE_AFTER_MS`), så ett förlorat svar ryms inom de 30 s.
+- Spelarens presentation läses via `GET /api/presentation/shared-room/<rum>/binding?configVersion&windowId` och `/config?operatorSlug&roomId&packageRevision&dealerId` samt `room-idle`, `room-video` och `room-layers` under samma prefix, alla bundna till spelbordets aktiva fönster och den publicerade versionen (`services/game/shared-room-presentation-http.mjs`).
+- Kommandon delar den scopade databastransaktionen; samtidiga och upprepade kommandon är idempotenta per `commandId`. Tysta spelbord får inga tick, och en ledig plats frigörs.
+- En partnerlanserad session sitter vid bordet med en spelares rättigheter när partnernyckelns bolag (`croupier_auth.api_keys.operator_id`, spelmigrering 012) är spelbordets bolag ([bolagskontraktet](../games/partner-api.md#company-binding)). Ett annat bolag eller en nyckel utan bolag får sidan *Nyckeln gäller ett annat bolag* respektive *Nyckeln saknar bolag* (403) i stället för spelet, och rumssocketen stängs med 1008 och koden `partner_operator_mismatch` eller `partner_key_unbound`, som klienten visar utan nya försök.
+- WebSocketen är en läsande snapshot-kanal (`services/game/shared-room-channel.mjs`); kommandon går över HTTP. En socket läser om spelbordet när den egna instansen committar (kommando, tick eller mottagarens presentationsversion) och när motorns pass rapporterar spelbordets committade versioner (`observeRoom`). Passet läser ändå varje spelbords tillstånd var 250 ms. En socket som har skickat en lägre version läser därför om en gång, utan extra SQL och utan polling. Det täcker commits från en annan motorinstans: [F11:s driftprov](../plans/organisation/F11-DRIFTKVITTO.md) på e8d0b935 verifierade 169 s samtidigt gammalt/nytt socketflöde fram till den gamla gatewayens faktiska offentliga drain. Använd serverns lifecycleloggar som gräns; varken ett antaget providerintervall eller klientens senare 1012 är i sig bevis för när servern slutade leverera. Har mottagarens rad inte kommit än skickas ingen ram med blandade versioner; samma observation provas om högst en gång per sekund. Vid SIGTERM stänger tjänsten varje rumssocket med 1012 `shared_room_restart` direkt, och klienten återansluter. Nya kommandon får då 503. Ett kommando som redan är inne blir antingen helt committat eller helt tillbakarullat; avbryts det före COMMIT lämnar det varken kvitto eller ändrat spelbord.
+- Spelarens bordslayout (`services/game/public/shared-room-view.mjs`, regler i `shared-room-layout.mjs`, K04 F12–F16): platserna står där kompositionens bordsgeometri placerar dem. Med automatisk landning är det dealerns filmade landningar (`packages/presentation/contracts/filmed-profiles/`); med manuell geometri är det Admins placering på bordsgrafikens boxar. Utan kompositionsplan står de under dealerns filmade landningar, och den kalibrerade raden gäller bara en dealer utan filmprofil. Bordsgrafik som är bredare än landningarna ritas om efter dem, så att kort och markörer hamnar på samma box. Bara `#actions-top` beslutar (den nativa minibaren `#actions` döljs). När en av dess knappar har fokus väljer H, S, D och P Hit, Stand, Double och Split genom samma knapp (`shared-room-shortcuts.mjs`); utan fokus där gör bokstäverna ingenting, så en felaktig tangent aldrig dubblar eller splittar en insats. Panelen är en sammansatt kontroll: med fokus på vilken som helst av dess knappar gäller alla fyra tangenterna, också D och P ([tangentbordsproven](../../test/rooms/shared-room-shortcuts-browser.mjs)). Den skrivna bokstaven avgör (Dvorak och AZERTY skriver H på sin H-tangent); en layout utan latinska bokstäver (kyrillisk, grekisk, arabisk) faller tillbaka på den fysiska tangenten (`code` KeyH, KeyS, KeyD, KeyP). Efter varje ögonblicksbild får panelen fokus tillbaka; stängs knappen som hade fokus av den nya turen (Double efter ett kort) går fokus till panelens första öppna knapp, så nästa tangent inte går förlorad. Begränsning: Safari och Firefox på macOS ger ingen knapp fokus vid klick (systemets inställning för tangentbordsnavigering), så där verkar tangenterna först efter Tabb in i panelen. `aria-keyshortcuts` behålls: attributet betyder enligt WAI-ARIA en genväg som aktiverar eller ger fokus till elementet, inte att den gäller från hela sidan, och skärmläsaren läser den när knappen får fokus, vilket är just då tangenten verkar. Statusrad, Redo, Nästa runda, försäkring och beslutspanel ligger i en egen rad i bottenkontrollerna, så att varken saldo eller marker kan täcka dem. Resultatet (senaste vinst och *Rundan är avslutad*) följer den avräknade ögonblicksbilden. Spelmotorn skriver den först vid planens `endAt` (`round.settle`), och klienten tar emot den först när rundans presentation spelat klart eller dess tid är slut (`shared-room-client.mjs` spelar en presentation i taget), så vinsten syns aldrig före korten. Egna platser som ligger tätare än en insatsrad behåller sin huvudinsats, och bara den valda platsen visar Par, 21+3 och Lämna. En telefon visar tre boxar (*Visa platser 3–5*) och dockar den valda platsens insatser ovanför bottenraden. Med kompositionsplan men utan bordsgeometri behåller planet den högsta bottenrad som setts vid skärmstorleken, så att korten står still mellan faserna. **Ta paus i 24 timmar** sitter bland platskontrollerna, nås i varje fas och bekräftas i en dialog (namnet är inte Spelpaus, som är det nationella avstängningsregistret). Rubriken följer spelbordets insatsprofil (`limitPreset`, annars gränser och marker), och en bruten anslutning visar en skylt med **Återanslut**. Layouten provas i Chrome med `test/rooms/shared-room-layout-browser.mjs` vid 1440, 1920, 390 och 320 px, tangenterna med `test/rooms/shared-room-shortcuts-browser.mjs`.
 
 ## Uppspelning
 
-### Scen och lager
+### Spelbild och lager
 
-Ordningen bakifrån är **bakgrund → frilagd dealer → bord → spelets kort, marker och knappar**. Bakgrunden är spelneutral och ljudlös; den får aldrig ersätta, blockera eller synka om dealerns tal eller kortflöde. Ett lager som är inbakat i en dealerfilm kan inte bytas separat, och grön bakgrund kräver friläggningsbart källmaterial (`packages/presentation/contracts/dealer-compositing.mjs`). Hela 1080×1920-filmen visas med `object-fit: contain`. Scenen monteras av `packages/presentation/runtime/published-scene.mjs` och hålls dold tills första bildrutan finns (`services/game/public/presentation-startup.mjs`).
+Ordningen bakifrån är **bakgrund → frilagd dealer → bord → spelets kort, marker och knappar**. Bakgrunden är spelneutral och ljudlös; den får aldrig ersätta, blockera eller synka om dealerns tal eller kortflöde. Ett lager som är inbakat i en dealerfilm kan inte bytas separat, och grön bakgrund kräver friläggningsbart källmaterial (`packages/presentation/contracts/dealer-compositing.mjs`). Hela 1080×1920-filmen visas med `object-fit: contain`. Spelbilden monteras av `packages/presentation/runtime/published-scene.mjs` och hålls dold tills första bildrutan finns (`services/game/public/presentation-startup.mjs`).
 
-Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara när det är bundet till exakt filmhash, profil och aktuell spelplan; ändrad bindning återgår till stilla serverkort. Byte av bord, bakgrund eller dealer är spärrat under en pågående runda. Spelarens val begränsas av paketet; ingen URL från query eller localStorage hämtas.
+Spelkorten är serverns 2D-överlägg. Ett filmat kontaktspår används bara när det är bundet till exakt filmhash, profil och aktuell spelplan; ändrad bindning återgår till stilla serverkort. Byte av bord, bakgrund eller dealer är spärrat under en pågående runda. Spelarens val begränsas av den publicerade versionen; ingen URL från query eller localStorage hämtas.
 
 ### Klipp, vila och tal
 
-Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Frysta paket behåller sina egna policyer och exakta medieposter. Astrids proaktiva talinitiativ och dess klientobservationer är pensionerade; gamla genererings-/kvittensanrop svarar `410 probe_retired` före modell- eller röstjobb. Generisk chatt, kamera/transkription, evidensminne och partnerhändelser har egna levande konsumenter och omfattas inte av den avvecklingen.
+Grundloopen läses ur vald dealers `dealerIdlePolicies`; en global gammal Astrid-policy används inte som reserv. Publicerade versioner behåller sina egna policyer och exakta medieposter. Astrids proaktiva talinitiativ och dess klientobservationer är pensionerade; gamla genererings-/kvittensanrop svarar `410 probe_retired` före modell- eller röstjobb. Generisk chatt, kamera/transkription, evidensminne och partnerhändelser har egna levande konsumenter och omfattas inte av den avvecklingen.
 
 - **Grundloop och vila.** Varje dealer har en grundloop och kan ha beteendeklipp i vila (`idlePolicy`, högst 30 beteenden). Klipp spelas hela till faktisk slutbild. Valfri `rotation.clips` (v28) beskriver varje klipp med `from`/`to` (`rest`/`clasped`), fas (`any`/`bets`/`decide`), vikt och lugn eller huvudrörelse. Fasbyte eller färdigt tal tvingar utgång till standardklippet för talets bildbevis. Avbrott för osynlig flik återupptar samma klipp och senast presenterade medietid. Återställning i Admin: **Återgå till enbart basklippet**, spara och publicera; originalen behålls. Ett klipp i sekvensen som börjar och slutar i vila kan dessutom ha `use` `openclaw` eller `rules` (v32): det ingår i sekvensen som förut och kan föreslås av OpenClaw eller en spelregel. Förslaget spelas en gång vid nästa klippgräns i vila och sekvensen fortsätter sedan; det gäller högst 30 s, högst ett föreslaget klipp startar per minut, i spelarens beslut bara lugna klipp, aldrig samma klipp två gånger i rad och en huvudrörelse först fyra klipp efter den förra (`packages/presentation/runtime/idle-rotation.mjs`).
-- **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Rummets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta paketets övriga innehåll; andra dealers vilosekvens publiceras med bolagets paket.
-- **Filmad utdelning.** `services/game/filmed-deal-selection.mjs` väljer den registrerade filmprofilens SHA-bundna tagningar för rätt box. I ett publicerat rum kommer både valen och filmhasharna från det frysta paketet, så en klippändring måste publiceras. Planeraren lägger Till skon före en REDO-start och Från skon efter ett REDO-slut vid filmsekvensens gränser; utan sparad övergång behålls profilens tidigare tagningar. Bara kortfilmen får kortspårets callbacks, och avbrott stoppar hela kedjan.
+- **Vilosekvens per dealer.** `apps/studio/lib/idle-rotation-sources/<dealer>-<ref>.json` fryser Kevins urval för en dealer vid en exakt ref: Git-blob, SHA-256, byteantal, bildrutor, fas, pose, vikt, huvudrörelse och lugn per klipp. I dag gäller `kevin@de31659c`: PAOW 21 klipp (utan `andasb`, `rakrygg6101` och `plattaxlar5101`, som Kevin valde bort 27 oktober) och Dragan 16 H3-klipp, varav sex med knäppta händer i insatsfasen och två i spelarens beslut; alla 39 bilder vid 24 fps. `apps/studio/lib/idle-rotation-sources.mjs` validerar källan och binder Admins valda delmängd till registrerade original med exakt SHA-256, byteantal, ägare och viloklassificering; befintliga UUID återanvänds. Basklippet `andas` ingår alltid, knäppta händer kräver både in- och utgång, och ett valt original som saknas namnges och spärrar kopplingen tills det laddats upp eller valts bort. Kevins `once` (Dragans `blickhoger` högst en gång per viloperiod) finns inte i main; klippet är markerat som huvudrörelse, så minst fyra andra klipp spelas mellan två blickar. Spelbordets **Publicera PAOWs viloklipp** (`refresh-dealer-idle`) fryser PAOWs policy och medieposter utan att ersätta den publicerade versionens övriga innehåll; andra dealers vilosekvens publiceras med bolagets version.
+- **Filmad utdelning.** `services/game/filmed-deal-selection.mjs` väljer den registrerade filmprofilens SHA-bundna tagningar för rätt box. Vid ett publicerat spelbord kommer både valen och filmhasharna från den publicerade versionen, så en klippändring måste publiceras. Planeraren lägger Till skon före en REDO-start och Från skon efter ett REDO-slut vid filmsekvensens gränser; utan sparad övergång behålls profilens tidigare tagningar. Bara kortfilmen får kortspårets callbacks, och avbrott stoppar hela kedjan.
 - **Talade repliker.** Inspelade repliker spelas från sin exakta MP4 med inbäddat ljud. Ett talpaket får förberedas under utdelning men spelas först efter en faktiskt renderad vila; en ny utdelning avbryter pågående tal. Sena chatt- eller vilocallbacks får inte avbryta en ny utdelning.
-- **Urval.** `packages/presentation/server/selection.mjs` väljer exakt familj och tillåten variant med samma triggers, regler och slump i Studio och spelmotorn. OpenClaw-rådgivning får bara föreslå redan tillåtna klipp; skuggläget spelar aldrig förslaget. Automatik ändrar aldrig spelhandlingen eller utdelningspositionen. Vilans OpenClaw-förslag utlöses av chatt eller, på delat bord, av spelhändelsen: när scenmallens vila är `active` eller `shadow` frågar POST select vid tur och resultat OpenClaw om en tyst vilareaktion (`sourceRef.kind: 'game-event'`, `packages/presentation/server/idle-advice.mjs`). Händelsen namnges `turn`, `blackjack`, `dealer-bust`, `win-big` (nettovinst minst 3:2 på hela insatsen; jämn vinst är `win-small`), `win-small`, `push` eller `lose`; Director ser bara den publika händelsen och klassen, aldrig belopp. Ett svar per rum och händelse delas av alla spelare vid bordet (ett Director-anrop), och 30 s-gränsen räknas från planens publicering. Enspelarbord skickar ingen sådan fråga. Svaret `idleAdvice` spelas en gång i `active`; `shadow` loggas (`idle_game_event_advice`) men spelas aldrig, och övriga lägen frågar inte. Spelare som kommer eller går är ingen sådan händelse ännu.
+- **Urval.** `packages/presentation/server/selection.mjs` väljer exakt familj och tillåten variant med samma triggers, regler och slump i Studio och spelmotorn. OpenClaw-rådgivning får bara föreslå redan tillåtna klipp; skuggläget spelar aldrig förslaget. Automatik ändrar aldrig spelhandlingen eller utdelningspositionen. Vilans OpenClaw-förslag utlöses av chatt eller, på delat bord, av spelhändelsen: när miljöns vila är `active` eller `shadow` frågar POST select vid tur och resultat OpenClaw om en tyst vilareaktion (`sourceRef.kind: 'game-event'`, `packages/presentation/server/idle-advice.mjs`). Händelsen namnges `turn`, `blackjack`, `dealer-bust`, `win-big` (nettovinst minst 3:2 på hela insatsen; jämn vinst är `win-small`), `win-small`, `push` eller `lose`; Director ser bara den publika händelsen och klassen, aldrig belopp. Ett svar per spelbord och händelse delas av alla spelare vid bordet (ett Director-anrop), och 30 s-gränsen räknas från planens publicering. Enspelarbord skickar ingen sådan fråga. Svaret `idleAdvice` spelas en gång i `active`; `shadow` loggas (`idle_game_event_advice`) men spelas aldrig, och övriga lägen frågar inte. Spelare som kommer eller går är ingen sådan händelse ännu.
 
 ### Talfel och autoplay
 
@@ -654,16 +654,16 @@ Ljudlösa klipp, viloklipp och handlingsklipp påverkas inte. Ett spel utan klic
 
 Mätningen i preview den 28 oktober (48 repliker i 17 händer) visade att varje replik väntade på `POST /api/presentation/select` (0,9–4,3 s), sedan på sin GET och sin hash: 1,0–7,4 s innan ljudet kom. Det gäller nu i stället:
 
-- Motorns plan och insatsfönster bär varje repliks standardklipp som `speechTake: {id, sha256}` (`services/game/shared-room-filmed-steps.mjs`, `packages/presentation/server/native-room-speech-clips.mjs`). Det är samma klipp som select väljer i läget *off* för rummets frysta paket. Klienten spelar det direkt i select-svarets form när rummets tal följer standard (`openclaw.speak` är `off`) och vilan inte följer regler. Ett annat läge, en äldre motor utan fältet eller ett okänt klipp går via select som förut.
-- Planens repliker förbereds och förvärms tillsammans med korten. Utan `speechTake` hittas tagningen via `recordedSpeech.lineId` i rummets språk, och mer än en kandidat ger inget val. Planens första kort laddas före talet.
-- Efter dealerns första ruta förvärms rummets alla repliker, en fil i taget. För PAOW:s tio svenska fack är det cirka 7,7 MB. Förvärmningen sker bara mellan presentationer och aldrig i en dold flik, med datasparläge eller på 2G. Buffertens budget och LRU gäller.
+- Motorns plan och insatsfönster bär varje repliks standardklipp som `speechTake: {id, sha256}` (`services/game/shared-room-filmed-steps.mjs`, `packages/presentation/server/native-room-speech-clips.mjs`). Det är samma klipp som select väljer i läget *off* för spelbordets publicerade version. Klienten spelar det direkt i select-svarets form när spelbordets tal följer standard (`openclaw.speak` är `off`) och vilan inte följer regler. Ett annat läge, en äldre motor utan fältet eller ett okänt klipp går via select som förut.
+- Planens repliker förbereds och förvärms tillsammans med korten. Utan `speechTake` hittas tagningen via `recordedSpeech.lineId` i spelbordets språk, och mer än en kandidat ger inget val. Planens första kort laddas före talet.
+- Efter dealerns första ruta förvärms spelbordets alla repliker, en fil i taget. För PAOW:s tio svenska fack är det cirka 7,7 MB. Förvärmningen sker bara mellan presentationer och aldrig i en dold flik, med datasparläge eller på 2G. Buffertens budget och LRU gäller.
 - Ljudknappen ändrar bara den pågående replikens `video.muted`, så repliken stoppas eller startas aldrig om. Valet sparas för fliken i `sessionStorage` (`scoutgaming.shared-room.sound`), och en ny montering, till exempel efter en ompublicering, behåller ljudet. Utan lagring startar bordet ljudlöst.
 - En ny montering spelar fortfarande insatsfönstrets placebets om fönstret är öppet. Repliken väntar högst 5 s på sin första ruta.
 - `room-video` skickas med `Cache-Control: private, max-age=31536000, immutable` när servern har verifierat filen mot postens SHA-256. Adressen namnger en paketrevision som inte kan ändras och ett media-ID, så samma adress kan aldrig ge andra bytes. `room-idle`, `registered-*` och felsvar revaliderar eller lagras inte, som förut.
 
 ### Saknat media och långsam uppkoppling
 
-Gäller sedan K04-rättningen (PR #451). På delat bord öppnas plats, marker, insats och **Redo** när presentationsadaptern är monterad och servern har bekräftat samma bindning före och efter monteringen; dealerns första filmruta är ingen grind längre. Tills den första verifierade rutan visas står *Dealern laddas…* på dealerns plats (*Dealern kunde inte visas.* om idlefilmen fallerar). Den verifierade bufferten begränsar en nedladdning med tystnad (15 s utan nya byte), aldrig med filens längd. Mottagna byte förnyar stegets framstegsvakt, och presentationens frysta totalbudget är fortfarande den absoluta gränsen. En ofullständig nedladdning som sista ägaren lämnar fortsätter i 5 s, så att en omstartad idle eller nästa steg återanvänder samma byte. Ett exakt klipp som svarar 404/410 eller `studio_presentation_idle_media_unavailable` avslutar sitt steg direkt utan standardfilm. Resten av samma presentationsversion visar sina committade kort utan film, och spelarens knappar öppnas vid serverns `turnAt`. Spelaren ser *Talet kunde inte spelas.* eller *Filmen kunde inte spelas.* i minst 6 s; kvittot behåller `reason`, `code`, `status`, `serverCode` och `unavailable`. Kontrollerna av SHA-256, UUID, paket och talidentitet är oförändrade.
+Gäller sedan K04-rättningen (PR #451). På delat bord öppnas plats, marker, insats och **Redo** när presentationsadaptern är monterad och servern har bekräftat samma bindning före och efter monteringen; dealerns första filmruta är ingen grind längre. Tills den första verifierade rutan visas står *Dealern laddas…* på dealerns plats (*Dealern kunde inte visas.* om idlefilmen fallerar). Den verifierade bufferten begränsar en nedladdning med tystnad (15 s utan nya byte), aldrig med filens längd. Mottagna byte förnyar stegets framstegsvakt, och presentationens frysta totalbudget är fortfarande den absoluta gränsen. En ofullständig nedladdning som sista ägaren lämnar fortsätter i 5 s, så att en omstartad idle eller nästa steg återanvänder samma byte. Ett exakt klipp som svarar 404/410 eller `studio_presentation_idle_media_unavailable` avslutar sitt steg direkt utan standardfilm. Resten av samma presentationsversion visar sina committade kort utan film, och spelarens knappar öppnas vid serverns `turnAt`. Spelaren ser *Talet kunde inte spelas.* eller *Filmen kunde inte spelas.* i minst 6 s; kvittot behåller `reason`, `code`, `status`, `serverCode` och `unavailable`. Kontrollerna av SHA-256, UUID, publicerad version och talidentitet är oförändrade.
 
 Sedan K04-omprovet 28 oktober (F1 och F2) får media inte hålla bordet efter stegets tid. En tagning som bordsklockan eller överlämningen avslutar innan uppspelningen har börjat (`playing`) kom för sent: steget hoppas över utan standardfilm, feltext eller mediefel, och kvittot får `state: 'skipped'` med `late: true` i stället för `local_film_incomplete`. Ett steg är förfallet när dess fönster på bordsklockan är slut och, i en plan som öppnar ett beslut (`decisions` eller `insurance`), senast vid serverns `turnAt`. En filmdel som inte har visat någon ruta då lämnas: det committade kortet visas direkt, kvittot får `late: true` och `reason: 'step_time_over'`, och nedladdningen ligger kvar i buffertens 5 s grace för den som behöver samma bytes. Efter `turnAt` visar resten av planen sina kort utan film, så knapparna öppnas vid `turnAt` även om ett klipp inte hunnit laddas. En del som redan visar rutor spelar klart på sin egen klocka; klipp som hinner i tid har oförändrad tidtagning. Ett klipp som `/api/presentation/select` just har valt läser inte konfigurationen en gång till, eftersom select-anropet är paketkontrollen för det klippet. Vilofilmer och Studio-repetitionen läser konfigurationen före varje uppspelning som förut.
 
@@ -671,9 +671,9 @@ Sedan K04-omprovet 28 oktober (F1 och F2) får media inte hålla bordet efter st
 
 Spelarens kvitto rapporterar urval, faktisk start, presenterad bildruta, slut, avbrott och reserv. MP4-slut kräver verkligt `ended` och presenterad bild; avbrott eller stopp ger aldrig ett falskt slutkvitto. Sena slutkvitton kan inte godkänna nästa klipp. Ett DOM-korts landningskvitto anger `calibratedContact: false` när ingen kontakt är kalibrerad; filmens slut är inget bevis för handkontakt. Transportanslutning är inte speldata, och ett valt klipp är inte ett spelat klipp.
 
-## Mallens lagerinställningar
+## Miljöns lagerinställningar
 
-Alla fält nedan ligger i mallen (`composition`, `lane` i koden), skrivs via mallens revision och följer det frysta paketet. Saknat fält ger exakt tidigare beteende, och frysta paket ändras inte.
+Alla fält nedan ligger i miljön (`composition`, `lane` i koden), skrivs via miljöns revision och följer den publicerade versionen. Saknat fält ger exakt tidigare beteende, och publicerade versioner ändras inte.
 
 - **`backgroundPlayback`** (v8) och **`tablePlayback`** (v24): grundbild eller ljudlös loop som bas, och korta tillåtna klipp vid spelhändelse (`speak.*`) eller intervall med `jitterMs` (0–120 000, kortare än `everyMs`). Varje regel har maxlängd och rullande budget. Schemaläggaren `packages/presentation/runtime/background-playback.mjs` kör en per lager; slut, fel, paus eller maxlängd återställer basen, och dold flik stoppar effekten utan att köa missade tillfällen. Bordsklipp ändrar bara pixlar: spelplanet räknas alltid från basbordet. Media som `tablePlayback` refererar till är aldrig ett bordsval (`selectableLayerBases`); ett val som pekar på ett sådant klipp faller tillbaka till standardbordet och Admin svarar 422.
 - **`blackjackTables`** (v16, högst 32): kort- och insatsplatser per uppladdat bords-UUID, mobil tre platser och dator sju, med `cardWidth` (0,02–0,15), `dealer {x,y}` och `seats [{card, bet}]` normaliserade 0–1 i bordbildens hela rektangel. Varje bordsdesign kalibreras separat.
@@ -682,7 +682,7 @@ Alla fält nedan ligger i mallen (`composition`, `lane` i koden), skrivs via mal
   - `autoScale: {landing, cardSize, chips, adjust?}` (v25): korten landar på filmens boxposition och följer dealerplanets skala; `adjust` lägger kort- och markerjustering ovanpå.
 - **Kortvy** (v26): sparad layout per bord och format. Upplyft eller På bordet är en lokal spelarpreferens som inte ändrar spelbeslut eller publicering.
 
-En tillåten fil är inte en godkänd scen. Bakgrunder granskas i 16:9 och 9:16 med verklig beskärning och två loopvarv; bord behöver korrekt friläggning och geometri (JPEG saknar alfa). Bristande media ger tydlig status, aldrig en tyst ersättning.
+En tillåten fil är inte en godkänd miljö. Bakgrunder granskas i 16:9 och 9:16 med verklig beskärning och två loopvarv; bord behöver korrekt friläggning och geometri (JPEG saknar alfa). Bristande media ger tydlig status, aldrig en tyst ersättning.
 
 ## Medieformat för roulette och blackjack
 
@@ -711,7 +711,7 @@ Posekedjan VILA/REDO (v22) är authoringmetadata på `deal.*`, `reveal.*` och `t
 
 Samma poser gör inte `-u` till `-v`. I Kevins material för plats 1–7 och dealerns öppna kort är `-u` grundtagningen med en påbyggd återgång till VILA (60–66 bildrutor mot grundtagningens 39), medan `-v` är en egen filmad tagning på 39 bildrutor med eget rörelseförlopp, eget kortspår (`<plats>v`) och egna landningsrutor; `-iu` och `-iv` skiljer sig på samma sätt (`poseMetadata.frames` i `apps/studio/lib/dealers/dealer-import-kevin-source*.json`, `track` och `landFrame` i profilerna). De filmade profilerna i `packages/presentation/contracts/filmed-profiles/` har därför bara `base`, `i`, `v` och `iv` för plats 1–7 och dealerns öppna kort, plus `hole:base`, `hole:i` och `flip:base`. `planFilmedDealSequence` byter `u` mot `v` när profilen har en v-tagning för platsen och binder varje steg till tagningens exakta SHA-256, och **Koppla hela givbanken** binder bara profilens tagningar. Den filmade utdelningen spelar alltså aldrig `-u` eller `-iu`. Ladda inte upp dem: importkällorna (`apps/studio/lib/dealers/dealer-import-sources.mjs`) märker dem bara som förladdning och reserv i Kevins egen klient, och för `hole` och `flip` är de samma bytes som filen utan suffix respektive `-i`.
 
-Importassistenten på `/admin/clips?tool=import` registrerar högst tio MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, mall eller publicering byts automatiskt. Frysta Kevin-källor (`apps/studio/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
+Importassistenten på `/admin/clips?tool=import` registrerar högst tio MP4/WebM-filer per gång som alternativ för en redan registrerad dealer; ingen standard, grundloop, miljö eller publicering byts automatiskt. Frysta Kevin-källor (`apps/studio/lib/dealers/dealer-import-sources.mjs`) ger fack, poskedja, språk och tagning med hög konfidens när filnamn och storlek matchar exakt. Rådgivaren (`/studio/api/dealers/import-proposal`, N1-session) får bara en begränsad projektion av dealer- och fackkatalogen; servern väljer modell, och svaret är råd, aldrig en sparad ändring. Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md) för modellinställningarna.
 
 ### Standard för exporterade dealerklipp
 
@@ -733,10 +733,10 @@ OpenClaw får fortsatt föreslå valbara uttrycks-, vilo- och talvarianter genom
 
 ## Livscykel
 
-- Arkivering av ett rum påverkar bara den spelbara ingången; dealer, mall och delade filer raderas inte. Ett återställt bolag öppnar inga rum, och ett återställt rum blir `pending` tills det öppnas uttryckligen (`apps/studio/lib/resource-lifecycle-api.mjs`).
-- Dealer- och materialpapperskorgen kopplar loss levande val atomiskt. Frysta rum och historik behöver inte låsas upp. Återställning återöppnar inga rum eller betald talgenerering.
+- Arkivering av ett spelbord påverkar bara den spelbara ingången; dealer, miljö och delade filer raderas inte. Ett återställt bolag öppnar inga spelbord, och ett återställt spelbord blir `pending` tills det öppnas uttryckligen (`apps/studio/lib/resource-lifecycle-api.mjs`).
+- Dealer- och materialpapperskorgen kopplar loss levande val atomiskt. Frysta spelbord och historik behöver inte låsas upp. Återställning återöppnar inga spelbord eller betald talgenerering.
 - Permanent radering tar bort produktvalet direkt och köar exakt fysisk städning. Andra scopes och pågående byteägare kan skjuta upp filstädningen; Admin visar detta och återkontrollerar automatiskt. Historik, auth och spelutfall ändras inte.
-- Livscykeländringar som rör frysta paket kontrollerar paketens faktiska fält mot runtimekapabiliteten före SQL och igen under låset.
+- Livscykeländringar som rör publicerade versioner kontrollerar versionernas faktiska fält mot runtimekapabiliteten före SQL och igen under låset.
 
 ## Rörligt tal (Dragan)
 
@@ -752,7 +752,7 @@ Rörligt tal betyder att ansiktet genereras för **samma källfilm och bildruta 
 
 ### Genererat tal och svarsbibliotek
 
-Dealerpostens privata `speechProfile` (v2) sparar röstleverantör, `voiceId`, `modelId` och en egen referensvideo med SHA-256 och offset. Profilen följer inte med det publika paketet; servern läser den aktuella profilen och kontrollerar bolagets publicering och sessionens ägare före varje betalt anrop. Betald TTS eller GPU startar först när exakt text och färska kontroller av spelare, runda, publicering och profil finns. Färdiga fullfile-svar sparas som privat WAV och MP4 i Blob med metadata i `speech_reply_records` (scopad, revisionskontrollerad, `reviewStatus=pending` tills någon har granskat); spelarens mikrofonljud sparas aldrig. Inspelade fria chattsvar är text-only när deras exakta text- och videopaket inte är verifierat.
+Dealerpostens privata `speechProfile` (v2) sparar röstleverantör, `voiceId`, `modelId` och en egen referensvideo med SHA-256 och offset. Profilen följer inte med den publicerade versionen; servern läser den aktuella profilen och kontrollerar bolagets publicering och sessionens ägare före varje betalt anrop. Betald TTS eller GPU startar först när exakt text och färska kontroller av spelare, runda, publicering och profil finns. Färdiga fullfile-svar sparas som privat WAV och MP4 i Blob med metadata i `speech_reply_records` (scopad, revisionskontrollerad, `reviewStatus=pending` tills någon har granskat); spelarens mikrofonljud sparas aldrig. Inspelade fria chattsvar är text-only när deras exakta text- och videopaket inte är verifierat.
 
 ### Driftväljare: kontrollplan
 
