@@ -39,11 +39,18 @@ ligger fortsatt i `admin/components/studio/`.
 ## UI, tema och kontrakt
 
 Admin och lobbyn byggs med Tailwind 4. Delade färger och typsnitt definieras i
-[tokens.css](../../../packages/ui/tokens.css). Studios Next-layout och klientbygget
+[tokens.css](../../../packages/ui/tokens.css). Studios Next-layout, webbens layout och
+klientbygget (Admin och båda lobbybyggena, som laddar `theme-mode.js` före stilmallen)
 använder samma [temastart](../lib/theme-mode.mjs): sparat `sg-theme`, annars mörkt
-läge. Partnerportalens CSS mappar sina befintliga namn till samma `--sg-*`-tokens.
-Äldre alternativ om Tailwind 3 eller en framtida tokenflytt är inte återstående
-införandearbete.
+läge. Partnerportalens CSS, lobbyns `lobby/app/globals.css` och webbens
+`apps/web/app/globals.css` mappar sina befintliga namn (shadcn-namnen och `--scout-*`)
+till samma `--sg-*`-tokens och har inga egna färgvärden utom varumärkesfärger utan token.
+I ljust läge är lime bara knappfyllning; lime som text, kant och fokus blir `--sg-mark`,
+och kort med foto eller video behåller ljus text (`--sg-media-text`). Reglerna som
+ytorna mäts mot, och kontrollen `tools/check-ui-rules.mjs`, står i
+[designguiden](../../../docs/design/README.md). Flikar, filterchips och portalradens
+nivåväxlare är minst 40 px höga (R2); en statusbricka (`Badge`) är inte klickbar och
+undantas.
 
 Återanvänd [Admin-kitet](admin/components/ui/kit.tsx), [sidhuvudet](admin/components/ui/page-header.tsx)
 och befintliga formulär-, tabell- och dialogkomponenter. Partnerportalens egna

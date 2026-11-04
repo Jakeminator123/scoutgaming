@@ -43,13 +43,16 @@ for (const surface of ['admin', 'lobby', 'public-lobby']) {
 }
 await build({entryPoints:[resolve(root,'admin/lib/dealers/dealer-chat-import.mjs')],outfile:resolve(output,'admin/chat-import.js'),bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',
   define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/studio"'}});
-// Lägesvalet (lib/theme-mode.mjs) körs före Admins stilmall. CSP:n tillåter inga inline-skript,
-// så startskriptet är en egen fil som Admin-dokumentet laddar direkt efter teckenkodningen.
-await writeFile(resolve(output, 'admin/theme-mode.js'), themeModeBootstrap + '\n');
-const adminDocument = resolve(output, 'admin/index.html'), modeScript = '<script src="/admin/_assets/admin/theme-mode.js"></script>';
-const adminHtml = (await readFile(adminDocument, 'utf8')).replace('<meta charset="utf-8">', '$&' + modeScript);
-if (!adminHtml.includes(modeScript)) throw new Error('The Admin document has no <meta charset="utf-8"> to place the mode script after.');
-await writeFile(adminDocument, adminHtml);
+// Lägesvalet (lib/theme-mode.mjs) körs före stilmallen i Admin och i båda lobbybyggena: samma sparade
+// sg-theme överallt. CSP:n tillåter inga inline-skript, så startskriptet är en egen fil som varje
+// dokument laddar direkt efter teckenkodningen.
+for (const [surface, src] of [['admin', '/admin/_assets/admin/theme-mode.js'], ['lobby', '/admin/_assets/lobby/theme-mode.js'], ['public-lobby', '/lobby/_assets/lobby/theme-mode.js']]) {
+  await writeFile(resolve(output, surface, 'theme-mode.js'), themeModeBootstrap + '\n');
+  const document = resolve(output, surface, 'index.html'), modeScript = `<script src="${src}"></script>`;
+  const html = (await readFile(document, 'utf8')).replace('<meta charset="utf-8">', '$&' + modeScript);
+  if (!html.includes(modeScript)) throw new Error(`The ${surface} document has no <meta charset="utf-8"> to place the mode script after.`);
+  await writeFile(document, html);
+}
 await mkdir(resolve(output, 'fonts'), { recursive: true });
 for (const [name, original] of Object.entries({ inter: 'inter-latin-wght-normal', space: 'space-grotesk-latin-wght-normal', mono: 'jetbrains-mono-latin-wght-normal' })) {
   await cp(resolve(root, '../app/fonts', original + '.woff2'), resolve(output, 'fonts', name + '.woff2'));

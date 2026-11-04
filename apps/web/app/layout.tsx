@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
+import { themeModeBootstrap } from "../../studio/lib/theme-mode.mjs"
 import "./globals.css"
 
 const inter = localFont({
@@ -38,7 +39,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0a0b0d",
-  colorScheme: "dark",
+  colorScheme: "dark light",
 }
 
 export default function RootLayout({
@@ -47,7 +48,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} bg-background`}>
+    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} bg-background dark`} suppressHydrationWarning>
+      <head>
+        {/* Samma lägesval som Admin, partnerportalen och lobbyn (sg-theme). Mörkt är standard; ett
+            vanligt skript i <head> byter till light före första målningen, next/script gör det inte. */}
+        <script id="sg-theme" dangerouslySetInnerHTML={{ __html: themeModeBootstrap }} />
+      </head>
       <body className="font-sans antialiased">
         {children}
         <Analytics />
