@@ -3,8 +3,9 @@
 -- Stegplan och rollmatris: docs/operations/DATABASE-ROLES.md.
 --
 -- Kör som migratorn (ägaren av databasen och schemana) i miljöns databas: croupier_game i
--- produktionen (rollen croupier_game) eller croupier_staging i preview
--- (croupier_staging_migrator). Idempotent och atomisk: hela blocket gäller eller inget.
+-- produktionen (rollen croupier_game), scoutgaming_main i produktionen efter nystarten
+-- (scoutgaming_main_migrator) eller croupier_staging i preview (croupier_staging_migrator).
+-- Idempotent och atomisk: hela blocket gäller eller inget.
 --
 -- Appens rättigheter per tabell är exakt raden i matrisen nedan. Matrisen följer kodens
 -- skrivvägar och provas av test/storage/database-roles.mjs: FOR UPDATE och FOR SHARE kräver
@@ -20,7 +21,8 @@ BEGIN
   PERFORM set_config('lock_timeout', '5s', true);
   SELECT m.migrator, m.app, m.readonly INTO migrator, app, readonly
   FROM (VALUES ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
+               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'),
+               ('scoutgaming_main', 'scoutgaming_main_migrator', 'scoutgaming_main_app', 'scoutgaming_main_readonly'))
     AS m(database_name, migrator, app, readonly)
   WHERE m.database_name = current_database();
   IF NOT FOUND THEN RAISE EXCEPTION 'roles_unknown_database: %', current_database(); END IF;

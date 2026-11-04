@@ -1,17 +1,19 @@
 -- Databasroller, steg 1 av 3: skapa saknade roller. Stegplan: docs/operations/DATABASE-ROLES.md.
 --
 -- Kör i Neon-konsolens SQL-redigerare som neondb_owner (eller en annan roll med CREATEROLE),
--- i miljöns egen databas: produktion croupier_game, preview croupier_staging. Filen väljer
--- rollnamnen efter current_database() och nekar andra databaser, även restore-databaser.
+-- i miljöns egen databas: produktion croupier_game (i dag) eller scoutgaming_main (efter
+-- nystarten i planen Ren produktion), preview croupier_staging. Filen väljer rollnamnen efter
+-- current_database() och nekar andra databaser, även restore-databaser.
 -- Idempotent: skapar bara det som saknas och ändrar aldrig en befintlig migrator.
 --
 -- Inga lösenord här. En ny roll skapas med LOGIN men utan lösenord och kan inte logga in
 -- förrän lösenordet är satt (02-password.sql eller psql \password <roll>).
 --
--- Dagens namn (miljöarkitekten äger bytet till scoutgaming_<miljö>_migrator/_app/_readonly):
+-- Namn per databas (scoutgaming_main följer scoutgaming_<miljö>_migrator/_app/_readonly):
 --   databas            migrator (äger DDL)          app (runtime, bara DML)    readonly (CI-readiness, granskning)
 --   croupier_game      croupier_game                croupier_game_app          croupier_game_readonly
 --   croupier_staging   croupier_staging_migrator    croupier_staging_app       croupier_staging_readonly
+--   scoutgaming_main   scoutgaming_main_migrator    scoutgaming_main_app       scoutgaming_main_readonly
 --
 -- Skapa aldrig app- eller läsrollen i Neon-konsolens Roles-vy eller via Neons API: sådana
 -- roller blir medlemmar i neon_superuser (pg_read_all_data, pg_write_all_data, CREATEROLE).
@@ -23,20 +25,22 @@ DECLARE
 BEGIN
   SELECT m.migrator, m.app, m.readonly INTO migrator, app, readonly
   FROM (VALUES ('croupier_game', 'croupier_game', 'croupier_game_app', 'croupier_game_readonly'),
-               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'))
+               ('croupier_staging', 'croupier_staging_migrator', 'croupier_staging_app', 'croupier_staging_readonly'),
+               ('scoutgaming_main', 'scoutgaming_main_migrator', 'scoutgaming_main_app', 'scoutgaming_main_readonly'))
     AS m(database_name, migrator, app, readonly)
   WHERE m.database_name = current_database();
   IF NOT FOUND THEN
     RAISE EXCEPTION 'roles_unknown_database: %', current_database()
-      USING HINT = 'Välj databasen croupier_game (produktion) eller croupier_staging (preview).';
+      USING HINT = 'Välj databasen croupier_game eller scoutgaming_main (produktion) eller croupier_staging (preview).';
   END IF;
   IF NOT (SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user) THEN
     RAISE EXCEPTION 'roles_requires_createrole: % saknar CREATEROLE', current_user
       USING HINT = 'Kör som neondb_owner.';
   END IF;
 
-  -- Migratorn finns redan i båda miljöerna och äger schemana. I en ny miljö skapas den här
-  -- och blir ägare när migreringarna körs som den.
+  -- Migratorn finns redan i croupier_game och croupier_staging och äger schemana. I en ny
+  -- databas (scoutgaming_main) skapas den här och blir ägare när migreringarna körs som den;
+  -- databasen själv ska också ägas av migratorn innan 03-grants.sql körs (roles_database_owner).
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = migrator) THEN
     EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', migrator);
     RAISE NOTICE 'roles_created: %', migrator;
