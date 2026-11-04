@@ -6,7 +6,7 @@
 
 /* Lobbyns färger är Scoutgamings tokens (packages/ui/tokens.css, --sg-*): samma lime/ink, ytor och
    text som Admin och partnerportalen. Mörkt är standard; ljust läge gäller när <html> har klassen
-   light, som startskriptet (apps/studio/lib/theme-mode.mjs) sätter efter det sparade valet sg-theme.
+   light, som startskriptet (packages/ui/theme-mode.mjs) sätter efter det sparade valet sg-theme.
    Här står bara namnen som lobbyns komponenter läser (shadcn-namnen och --scout-*), aldrig egna
    färgvärden utom varumärkesfärgerna utan token (lime-2, steel, brass). Reglerna: docs/design/README.md. */
 :root {
@@ -60,9 +60,12 @@
 :root.light {
   --scout-lime: var(--sg-mark);
 }
-:root.light [class~="bg-lime"] { background-color: var(--sg-lime); }
-:root.light [class~="bg-lime/80"] { background-color: color-mix(in oklab, var(--sg-lime) 80%, transparent); }
-:root.light [class~="bg-lime/60"] { background-color: color-mix(in oklab, var(--sg-lime) 60%, transparent); }
+@layer utilities {
+  /* Samma lager och vikt som bg-lime, så hover-, disabled- och andra lägesklasser fortfarande vinner. */
+  :where(:root.light) [class~="bg-lime"] { background-color: var(--sg-lime); }
+  :where(:root.light) [class~="bg-lime/80"] { background-color: color-mix(in oklab, var(--sg-lime) 80%, transparent); }
+  :where(:root.light) [class~="bg-lime/60"] { background-color: color-mix(in oklab, var(--sg-lime) 60%, transparent); }
+}
 /* Kort med foto eller video och deras mörka toning förblir mörka i båda lägena, så texten på bilden
    behåller ljus text och lime: tonade ytor (bg-ink, from-ink), kortet som har toningen som eget lager
    och kortet vars helutfallande bildlager (absolute inset-0) bär toningen. */

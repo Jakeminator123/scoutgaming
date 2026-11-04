@@ -8,15 +8,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // (AGENTS.md forbids plans that lock menu counts or layout). Exit 0 with or without warnings;
 // exit 1 only when the check itself cannot run (no Git file list, an unreadable file, bad arguments).
 // `--json` prints {schemaVersion, rules, counts, scanned, warnings:[{file,line,category,detail}]},
-// the shape tools/check-all.mjs reads as json-warnings. Everything is a heuristic over source text
-// (TSX/JSX, CSS, HTML), except G1 and R4, which run the real modules on synthetic input.
+// the json-warnings shape of the circulation report (tools/check-all.mjs, branch
+// jakob/claude-kretslopp-1103; the orchestrator registers this check in tools/kretslopp-policy.json).
+// Until then it runs by hand. Everything is a heuristic over source text (TSX/JSX, CSS, HTML), except
+// G1 and R4, which run the real modules on synthetic input.
 //
 // Register of the rules this check reads (docs/design/README.md#regler); R5-R10 and G2-G5, G7-G9
 // need rendering or judgement and are not read here. R7 (old words) belongs to
 // tools/check-terminology.mjs.
 export const UI_RULES = Object.freeze([
   { id: 'R1', rule: 'En primär lime-knapp per vy; dialoger och sidopaneler räknas som egna vyer.',
-    reads: 'variant:\'primary\', variant="primary", "btn primary" och sg-btn-primary per vy: en tab===\'…\'-gren eller en komponent utan flikgrenar; Dialog, Sheet, Drawer och <dialog> för sig.' },
+    reads: 'variant:\'primary\', variant="primary", "btn primary" och sg-btn-primary per vy: en komponent, dess tab===\'…\'-grenar och varje Dialog, Sheet, Drawer och <dialog> för sig; alternativ i samma villkor räknas en gång. Råa lime-klasser (bg-lime) och knappar utan variant läses inte.' },
   { id: 'R2', rule: 'Nivåväxlare, chips och flikar är 40 px höga.',
     reads: 'chip-, flik- och växlarklasser i Admins kit (kit.tsx, tabs.tsx), partnerportalens CSS och portalradens nivåväxlare i studio.css: h-10/min-h-10 eller height/min-height ≥ 40 px.' },
   { id: 'R3', rule: 'Visa inget som inte fungerar: ingen "kommer snart"-text.',
@@ -109,15 +111,20 @@ function alternatives(masked, a, b) {
   }
   return ternarySeparators(masked, block).some(mark => first < mark && mark < second);
 }
-// The largest set of primaries that can show at the same time.
+// The largest set of primaries that can show at the same time. Each pair is compared once; above
+// twelve primaries a greedy set in source order is a lower bound.
 function coexisting(items, alternative) {
-  if (items.length > 12) return items;
-  let best = items.slice(0, 1);
-  for (let mask = 1; mask < 1 << items.length; mask++) {
-    const set = items.filter((_, index) => mask & (1 << index));
-    if (set.length > best.length && set.every((a, i) => set.slice(i + 1).every(b => !alternative(a, b)))) best = set;
+  const apart = items.map((a, i) => items.map((b, j) => i !== j && alternative(a, b)));
+  const compatible = set => set.every((i, k) => set.slice(k + 1).every(j => !apart[i][j]));
+  let best = items.length ? [0] : [];
+  if (items.length > 12) {
+    best = [];
+    for (let i = 0; i < items.length; i++) if (compatible([...best, i])) best.push(i);
+  } else for (let mask = 1; mask < 1 << items.length; mask++) {
+    const set = items.map((_, index) => index).filter(index => mask & (1 << index));
+    if (set.length > best.length && compatible(set)) best = set;
   }
-  return best;
+  return best.map(index => items[index]);
 }
 
 // The innermost {…} or (…) around an offset, as [start, end).
@@ -295,14 +302,26 @@ export function kitHeightWarnings(file, source) {
   return warnings;
 }
 
+// Style rules with their selectors and declarations; `nested` marks a rule inside an at-rule
+// (@media, @supports), which does not hold at every width.
 function cssRules(text) {
-  const rules = [];
-  for (const match of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectorText = match[1].trim();
-    if (!selectorText || selectorText.startsWith('@')) continue;
-    const offset = match.index + match[1].length - match[1].trimStart().length;
-    const declarations = Object.fromEntries(match[2].split(';').map(part => part.split(':')).filter(part => part.length > 1).map(([name, ...value]) => [name.trim().toLowerCase(), value.join(':').trim()]));
-    for (const selector of selectorText.split(',').map(part => part.trim().replace(/\s+/g, ' '))) rules.push({ selector, offset, declarations });
+  const rules = [], stack = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '{') {
+      const prelude = text.slice(start, i), trimmed = prelude.trim();
+      if (trimmed.startsWith('@')) stack.push(null);
+      else {
+        const close = text.indexOf('}', i), body = text.slice(i + 1, close < 0 ? text.length : close);
+        const declarations = Object.fromEntries(body.split(';').map(part => part.split(':')).filter(part => part.length > 1).map(([name, ...value]) => [name.trim().toLowerCase(), value.join(':').trim()]));
+        const offset = start + prelude.length - prelude.trimStart().length, nested = stack.length > 0;
+        for (const selector of trimmed.split(',').map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)) rules.push({ selector, offset, declarations, nested });
+        stack.push('rule');
+      }
+      start = i + 1;
+    } else if (c === '}') { stack.pop(); start = i + 1; }
+    else if (c === ';' && stack.at(-1) !== 'rule') start = i + 1;
   }
   return rules;
 }
@@ -319,11 +338,12 @@ export function cssHeightWarnings(file, source, selectors = null) {
   for (const rule of rules) {
     if (selectors ? !selectors.includes(rule.selector) : !isControlSelector(rule.selector)) continue;
     const entry = seen.get(rule.selector) ?? { offset: rule.offset, px: 0 };
-    for (const name of ['height', 'min-height', 'block-size', 'min-block-size']) if (rule.declarations[name]) entry.px = Math.max(entry.px, cssLengthPx(rule.declarations[name]));
+    // Only a height outside media queries holds at every width.
+    if (!rule.nested) for (const name of ['height', 'min-height', 'block-size', 'min-block-size']) if (rule.declarations[name]) entry.px = Math.max(entry.px, cssLengthPx(rule.declarations[name]));
     seen.set(rule.selector, entry);
   }
   return [...seen].filter(([, entry]) => entry.px < MIN_TARGET_PX).map(([selector, entry]) => ({ file, line: lineAt(text, entry.offset), category: 'R2',
-    detail: `${selector} har ${entry.px ? entry.px + ' px' : 'ingen fast höjd'}; chips, flikar och nivåväxlare ska vara minst ${MIN_TARGET_PX} px (height eller min-height). Ett chip som bara visar status kan undantas.` }));
+    detail: `${selector} har ${entry.px ? entry.px + ' px' : 'ingen fast höjd utanför mediafrågor'}; chips, flikar och nivåväxlare ska vara minst ${MIN_TARGET_PX} px (height eller min-height). Ett chip som bara visar status kan undantas.` }));
 }
 
 export function placeholderTextWarnings(file, source) {
@@ -378,6 +398,20 @@ export function seatWindowWarnings(file, source, seatWindow) {
 
 // G6: every line in available() that sets result.act or result.insurance needs a condition on
 // leaving, in the statement itself, the if before it, or an earlier early return.
+// An `if (…leaving…) return` among available()'s own statements before `offset`, not in a callback.
+function earlyLeavingReturn(body, offset) {
+  const masked = maskStrings(body);
+  for (const match of masked.slice(0, offset).matchAll(/\bif\s*\(/g)) {
+    let depth = 0;
+    for (let i = 1; i < match.index; i++) { const c = masked[i]; if ('({['.includes(c)) depth++; else if (')}]'.includes(c)) depth--; }
+    if (depth !== 0) continue;
+    const open = match.index + match[0].length - 1;
+    let close = open;
+    for (let level = 0; close < masked.length; close++) { if (masked[close] === '(') level++; else if (masked[close] === ')' && --level === 0) break; }
+    if (/leaving/i.test(body.slice(open, close)) && /^\s*\{?\s*return\b/.test(masked.slice(close + 1))) return true;
+  }
+  return false;
+}
 export function leavingGuardWarnings(file, source) {
   const text = stripComments(source), start = text.search(/\bfunction\s+available\s*\(/);
   if (start < 0) return [{ file, line: 1, category: 'G6', detail: 'available() saknas; knapparnas villkor kan inte läsas.' }];
@@ -388,8 +422,8 @@ export function leavingGuardWarnings(file, source) {
     const statement = body.slice(match.index, statementEnd < 0 ? body.length : statementEnd);
     const lines = before.split('\n'), previous = lines.slice(0, -1).reverse(), guard = [lines.at(-1)];
     for (const line of previous) { if (/[;{}]\s*$/.test(line.trim()) || !line.trim()) break; guard.push(line); }
-    const earlyReturn = /if\s*\([^)]*leaving[^)]*\)\s*return\b/.test(before);
-    if (!/leaving/.test(statement + guard.join('\n')) && !earlyReturn) warnings.push({ file, line: lineAt(text, open + match.index), category: 'G6',
+    const earlyReturn = earlyLeavingReturn(body, match.index);
+    if (!/leaving/i.test(statement + guard.join('\n')) && !earlyReturn) warnings.push({ file, line: lineAt(text, open + match.index), category: 'G6',
       detail: `result.${match[1]} sätts utan villkor på leaving; en spelare som lämnar ska inte få ${match[1] === 'act' ? 'Hit/Stand' : 'försäkring'}.` });
   }
   return warnings;
@@ -404,8 +438,11 @@ export async function checkUiRules({ root = resolve(fileURLToPath(new URL('..', 
   const tracked = new Set(files), warnings = [], scanned = { r1: 0, r2: 0, r3: 0 };
   for (const file of files) {
     if (testFile(file)) continue;
-    if (R1_ROOTS.some(root => file.startsWith(root)) && /\.[jt]sx$/.test(file)) { scanned.r1++; warnings.push(...primaryButtonWarnings(file, read(file))); }
-    if (R3_ROOTS.some(root => file.startsWith(root)) && /\.(?:[cm]?[jt]sx?|html)$/.test(file)) { scanned.r3++; warnings.push(...placeholderTextWarnings(file, read(file))); }
+    const r1 = R1_ROOTS.some(root => file.startsWith(root)) && /\.[jt]sx$/.test(file), r3 = R3_ROOTS.some(root => file.startsWith(root)) && /\.(?:[cm]?[jt]sx?|html)$/.test(file);
+    if (!r1 && !r3) continue;
+    const source = read(file);
+    if (r1) { scanned.r1++; warnings.push(...primaryButtonWarnings(file, source)); }
+    if (r3) { scanned.r3++; warnings.push(...placeholderTextWarnings(file, source)); }
   }
   for (const target of R2_TARGETS) {
     if (!tracked.has(target.file)) { warnings.push({ file: target.file, line: 1, category: 'R2', detail: 'Filen finns inte längre; uppdatera kontrollens lista (tools/check-ui-rules.mjs).' }); continue; }

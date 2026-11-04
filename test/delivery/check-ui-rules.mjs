@@ -59,8 +59,10 @@ test('R2: chip, tab and level-switch classes below 40 px warn; status variants a
   assert.deepEqual(kitHeightWarnings('kit.tsx', "export const chipVariants=cva('inline-flex h-10 items-center',{variants:{selected:{true:'h-7'}}});\nexport const tabsTriggerClass='min-h-10 px-3';"), []);
   for (const selector of ['.p .chip', '.p .tab', '.p .tabs button', '.bar .level-switch a']) assert.equal(isControlSelector(selector), true, selector);
   for (const selector of ['.p .chip.ok', '.p .chip .dot', '.p .tabs', '.p .room-card-chips', '.p .table', '.p nav a', '.p .tabs button:hover']) assert.equal(isControlSelector(selector), false, selector);
+  // A height only inside a media query does not hold at every width.
   const css = '.p .chip{padding:2px 9px}\n.p .chip.ok{color:red}\n.p .tabs button{padding:10px}\n@media(max-width:600px){.p .tabs button{min-height:40px}}\n.p .tab{height:2.5rem}';
-  assert.deepEqual(lines(cssHeightWarnings('portal.css', css)), [['R2', 1]]);
+  assert.deepEqual(lines(cssHeightWarnings('portal.css', css)), [['R2', 1], ['R2', 3]]);
+  assert.deepEqual(cssHeightWarnings('portal.css', '.p .tabs button{min-height:40px}\n@media(max-width:600px){.p .tabs button{padding:4px}}'), []);
   assert.deepEqual(lines(cssHeightWarnings('studio.css', '.bar{min-height:48px}\n.bar nav a{padding:5px 12px}', ['.bar nav a'])), [['R2', 2]]);
   assert.deepEqual(cssHeightWarnings('studio.css', '/* .bar nav a{} */\n.bar nav a{min-height:40px;padding:5px}', ['.bar nav a']), []);
 });
@@ -98,6 +100,10 @@ test('G6: act and insurance need a condition on leaving in their own statement, 
   assert.deepEqual(leavingGuardWarnings('controller.mjs', guarded), []);
   const early = open + "    if (player?.leaving) return result;\n    result.insurance = true;\n    result.act = ['stand'];\n    return result;\n  }\n}";
   assert.deepEqual(leavingGuardWarnings('controller.mjs', early), []);
+  assert.deepEqual(leavingGuardWarnings('controller.mjs', early.replace('if (player?.leaving)', 'if (isLeaving(player))')), [], 'a condition with its own parentheses');
+  // An early return inside a callback does not guard available() itself.
+  const callback = early.replace('    if (player?.leaving) return result;\n', '    s.players.forEach(p => { if (p.leaving) return; });\n');
+  assert.deepEqual(lines(leavingGuardWarnings('controller.mjs', callback)), [['G6', 5], ['G6', 6]]);
   assert.deepEqual(lines(leavingGuardWarnings('controller.mjs', 'export const x = 1;')), [['G6', 1]]);
 });
 

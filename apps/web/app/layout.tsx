@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import Script from "next/script"
 import { Analytics } from "@vercel/analytics/next"
-import { themeModeBootstrap } from "../../studio/lib/theme-mode.mjs"
+import { themeModeBootstrap } from "../../../packages/ui/theme-mode.mjs"
 import "./globals.css"
 
 const inter = localFont({
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0a0b0d",
-  colorScheme: "dark light",
+  colorScheme: "dark",
 }
 
 export default function RootLayout({

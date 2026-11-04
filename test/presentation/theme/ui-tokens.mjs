@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { applyThemeMode, readThemeMode, themeModeBootstrap } from '../../../apps/studio/lib/theme-mode.mjs';
+import { applyThemeMode, readThemeMode, themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';
 
 // Measure real kit components after the production CSS cascade; token names and
 // colour syntax are implementation details. Lobby and web surfaces are resolved from
@@ -189,7 +189,7 @@ test('rendered lobby text and marks keep their contrast in both themes, and phot
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><script src="/theme-mode.js"></script><link rel="stylesheet" href="/theme.css"></head><body class="preview-lobby">' + body + '</body></html>' });
     });
     for (const mode of ['dark', 'light']) {
-      // The saved choice, not the document's own class, decides the mode (lib/theme-mode.mjs).
+      // The saved choice, not the document's own class, decides the mode (packages/ui/theme-mode.mjs).
       await page.addInitScript(saved => { try { localStorage.setItem('sg-theme', saved); } catch {} }, mode);
       await page.goto('https://lobby-contrast.fixture.invalid/');
       assert.equal(await page.evaluate(() => document.documentElement.className), mode);

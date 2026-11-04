@@ -6,9 +6,9 @@
 
 /* Webbens färger är Scoutgamings tokens (packages/ui/tokens.css, --sg-*): samma lime/ink, ytor och
    text som Admin och lobbyn. Mörkt är standard; ljust läge gäller när <html> har klassen light, som
-   startskriptet i app/layout.tsx (apps/studio/lib/theme-mode.mjs) sätter efter det sparade valet
+   startskriptet i app/layout.tsx (packages/ui/theme-mode.mjs) sätter efter det sparade valet
    sg-theme. Här står bara namnen som komponenterna läser, och varumärkesfärgerna utan token
-   (lime2, steel, steel2). Reglerna: docs/design/README.md. */
+   (lime2, steel, steel2, guld). Reglerna: docs/design/README.md. */
 :root {
   --background: var(--sg-bg);
   --foreground: var(--sg-text);
@@ -16,8 +16,10 @@
   --card-foreground: var(--sg-text);
   --popover: var(--sg-surface);
   --popover-foreground: var(--sg-text);
-  --primary: var(--sg-lime);
-  --primary-foreground: var(--sg-on-accent);
+  /* Webbens primärfärg är fortsatt guld (lekkortet i landing/deco.tsx och shadcn-knappens
+     standardvariant, som startsidan alltid färgar själv); lime är knappfyllningen nedan. */
+  --primary: var(--scout-gold);
+  --primary-foreground: var(--sg-ink);
   --secondary: var(--sg-surface-2);
   --secondary-foreground: var(--sg-text);
   --muted: var(--sg-surface-2);
@@ -39,6 +41,7 @@
   --scout-lime2: #b5dc1f;
   --scout-steel: #5a6470;
   --scout-steel2: #1f252e;
+  --scout-gold: #d1aa6e;
 }
 
 /* Ljust läge: lime når inte 3:1 mot ljusa ytor, så lime som text, kant, ring och fokus blir
@@ -47,14 +50,20 @@
 :root.light {
   --scout-lime: var(--sg-mark);
 }
-:root.light [class~="bg-lime"]:not([data-mode] *) { background-color: var(--sg-lime); }
-/* Foto, video och mörk toning förblir mörka i båda lägena, så texten där behåller ljus text och lime:
-   tonade ytor (bg-ink, from-ink, startsidans hjälte), kortet som har toningen som eget lager och
-   kortet vars helutfallande bildlager (absolute inset-0) bär toningen. */
-:root.light :is([class*="bg-ink"], [class*="from-ink"], :has(> [class*="from-ink"]), :has(> .absolute.inset-0 > [class*="from-ink"])) {
+@layer utilities {
+  /* Samma lager och vikt som bg-lime, så hover-, disabled- och andra lägesklasser fortfarande vinner. */
+  :where(:root.light) [class~="bg-lime"]:where(:not([data-mode] *)) { background-color: var(--sg-lime); }
+}
+/* Mörka ytor förblir mörka i båda lägena, med ljus text, lime och mörka formulärkontroller: foto,
+   video och mörk toning (bg-ink, from-ink, startsidans hjälte), kortet som har toningen som eget
+   lager, kortet vars helutfallande bildlager (absolute inset-0) bär toningen, och sidorna som ännu
+   har egna mörka färger i stället för tokens: Om oss (.scout-about, about.css) och spelarsidorna
+   (bg-[#0b151b] i components/player). De följer ljust läge först när de läser tokens. */
+:root.light :is([class*="bg-ink"], [class*="from-ink"], :has(> [class*="from-ink"]), :has(> .absolute.inset-0 > [class*="from-ink"]), .scout-about, [class*="bg-[#0b151b]"]) {
+  color-scheme: dark;
   --scout-off: var(--sg-media-text);
 }
-:root.light :is([class*="bg-ink"], [class*="from-ink"], :has(> [class*="from-ink"]), :has(> .absolute.inset-0 > [class*="from-ink"])):not([data-mode] *) {
+:root.light :is([class*="bg-ink"], [class*="from-ink"], :has(> [class*="from-ink"]), :has(> .absolute.inset-0 > [class*="from-ink"]), .scout-about, [class*="bg-[#0b151b]"]):not([data-mode] *) {
   --scout-lime: var(--sg-lime);
 }
 

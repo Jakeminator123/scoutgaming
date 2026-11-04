@@ -4,7 +4,7 @@
    mäts mot står i docs/design/README.md.
    Riktningen (Johns palett, översatt) står i docs/plans/VISUELL-RIKTNING.md.
    Mörkt läge är standard (steg H, beslut 2026-10-29). Ljust läge gäller när <html> har
-   klassen light; startskriptet i lib/theme-mode.mjs sätter dark eller light efter det
+   klassen light; startskriptet i theme-mode.mjs (samma mapp) sätter dark eller light efter det
    sparade valet (localStorage 'sg-theme'), aldrig efter operativsystemets läge.
    Sidomenyn (--sg-side*) är mörk och likadan i båda lägena. Lime är bara knappfyllning; text i
    accentfärg använder --sg-accent-text (lime i mörkt, olivgrön i ljust, minst 4,5:1). Statusar

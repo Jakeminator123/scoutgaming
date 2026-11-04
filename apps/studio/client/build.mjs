@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { surfaceBundleOptions } from './surface-bundle.mjs';
-import { themeModeBootstrap } from '../lib/theme-mode.mjs';
+import { themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';
 import { copyLobbyPublicAssets } from './lobby-public-assets.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ for (const surface of ['admin', 'lobby', 'public-lobby']) {
 }
 await build({entryPoints:[resolve(root,'admin/lib/dealers/dealer-chat-import.mjs')],outfile:resolve(output,'admin/chat-import.js'),bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',
   define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/studio"'}});
-// Lägesvalet (lib/theme-mode.mjs) körs före stilmallen i Admin och i båda lobbybyggena: samma sparade
+// Lägesvalet (packages/ui/theme-mode.mjs) körs före stilmallen i Admin och i båda lobbybyggena: samma sparade
 // sg-theme överallt. CSP:n tillåter inga inline-skript, så startskriptet är en egen fil som varje
 // dokument laddar direkt efter teckenkodningen.
 for (const [surface, src] of [['admin', '/admin/_assets/admin/theme-mode.js'], ['lobby', '/admin/_assets/lobby/theme-mode.js'], ['public-lobby', '/lobby/_assets/lobby/theme-mode.js']]) {
