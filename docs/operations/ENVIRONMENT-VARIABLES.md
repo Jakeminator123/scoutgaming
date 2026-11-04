@@ -272,7 +272,7 @@ Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), 
 | `local-emil-provider-check` | `EMIL_RUNPOD_API_KEY`, `EMIL_RUNPOD_ENDPOINT_ID`, `EMIL_CARTESIA_API_KEY`, `EMIL_ELEVENLABS_API_KEY`, `EMIL_GEMINI_API_KEY` | `node tools/check-provider-profile.mjs --profile <scoutgaming\|emil> --env-file <fil>` läser bara den valda filen och nekar blandade par. `RUNPOD_ENDPOINT_ID` är inget alias |
 | `vercel-zones-qa` | `CROUPIER_ZONES_*` | Historik: projektet `croupier-player-preview-qa` raderades 8 oktober 2026 |
 
-`RENDER_API_KEY` i `.env.local` ger agenter läsning av Render-konfiguration via REST. Den används inte av produktkoden och står därför inte i registret.
+`RENDER_API_KEY` i `.env.local` ger agenter läsning av Render-konfiguration via REST och den commitlåsta deployen i `tools/render-deploy.mjs`. Den används inte av produktkoden och står därför inte i registret.
 
 ## Databasidentiteter bakom adresserna
 
