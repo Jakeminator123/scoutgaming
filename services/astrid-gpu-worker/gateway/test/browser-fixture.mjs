@@ -7,9 +7,11 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import WebSocket from 'ws';
-import { attachSpeechRelay } from '../relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../auth.mjs';
+import { createRequire } from 'node:module';
+// The engine owns the only ws installation the relay resolves; run npm ci in services/game first.
+const WebSocket = createRequire(new URL('../../../game/package.json', import.meta.url))('ws');
+import { attachSpeechRelay } from '../../../game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../game/speech/auth.mjs';
 
 const dir = await mkdtemp(join(tmpdir(), 'astrid-browser-'));
 async function removeFixtureDirectory() {

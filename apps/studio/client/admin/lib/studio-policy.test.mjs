@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSeedProject,addDealer,addVariant,validateProject,allowedPathDescriptors } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { createSeedProject,addDealer,addVariant,validateProject,allowedPathDescriptors,ensureSeedEvent } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { idleRotationSource } from '../../../lib/idle-rotation-sources.mjs';
 import { kindForEvent } from '../../../../../packages/presentation/contracts/video-intake.mjs';
-import { clipSlots } from './connected-studio.mjs';
+import { clipSlots,bindClip } from './connected-studio.mjs';
 import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from './studio-policy.mjs';
 import {selectRegisteredIdleRule} from '../../../../../services/game/presentation-selection.mjs';
 import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from './studio-policy.mjs';
@@ -371,6 +371,21 @@ test('legacy variant policies edit only the exact bound nonstandard clip',()=>{
   assert.deepEqual(f.project,before);
   assert.throws(()=>applyStudioVariantPolicy(f.project,f.inventory,f.dealerId,f.slot,line.baselineVariantId,{priority:3}),/Standard/);
   assert.throws(()=>applyStudioVariantPolicy(f.project,f.inventory,f.dealerId,{...f.slot,situation:'from-shoe'},variant.id,{priority:3}),/Kortplats/);
+});
+
+test('an uploaded Dealer kommer in / går ut clip reads as unbound before and after the project adopts the slot, never as a rule error',()=>{
+  const project=createSeedProject(),dealerId='astrid';
+  const classification={label:'Entré',dealerId,eventId:'transition.scene',kind:'action',role:'standard',situation:'enter',playback:'once',notes:'',compositing:{mode:'opaque'}};
+  const inventory={videos:[{id:ids[0],label:'Entré',available:true,integrity:'verified',previewUrl:'/studio/api/videos/'+ids[0],classification}],families:[]};
+  const slot=clipSlots(project,inventory,dealerId).find(row=>row.eventId==='transition.scene'&&row.situation==='enter');
+  assert.ok(slot,'the catalogue shows the deferred slot before adoption');
+  assert.equal(project.lines.some(row=>row.eventId==='transition.scene'),false);
+  const before=studioClipUsage(project,inventory,dealerId,slot,ids[0]);
+  assert.equal(before.configured,false);assert.match(before.rules[0],/inte kopplad i projektutkastet/);assert.doesNotMatch(before.rules.join(' '),/kunde inte läsas/);
+  const adopted=ensureSeedEvent(project,'transition.scene');
+  assert.deepEqual(studioClipUsage(adopted,inventory,dealerId,slot,ids[0]).rules,['Vald för prov; inte kopplad i projektutkastet.']);
+  const bound=bindClip(adopted,inventory,dealerId,slot,ids[0]),usage=studioClipUsage(bound,inventory,dealerId,slot,ids[0]);
+  assert.equal(usage.configured,true);assert.match(usage.rules.join(' '),/Ett tomt fack spärrar varken spel eller publicering/);
 });
 
 test('usage describes the selected take, never borrowing another bound take or an approximate situation',()=>{

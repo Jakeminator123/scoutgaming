@@ -6,8 +6,8 @@ import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {readVercelIngressConfig,vercelIngressRequest} from '../vercel-ingress.mjs';
 import {createCloudGateway} from '../gateway.mjs';
-import {createMovingWorkerChannel} from '../../../services/astrid-gpu-worker/gateway/moving-transport.mjs';
-const {WebSocket,WebSocketServer}=createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
+import {createMovingWorkerChannel} from '../../../services/game/speech/moving-transport.mjs';
+const {WebSocket,WebSocketServer}=createRequire(new URL('../../../services/game/package.json',import.meta.url))('ws');
 const origin='https://public.example.test',transport='https://isolated.onrender.com',secret='isolated-ingress-fixture-'.repeat(3);
 const env={CROUPIER_VERCEL_TRANSPORT_ORIGIN:transport,CROUPIER_PUBLIC_ORIGIN:origin,CROUPIER_VERCEL_INGRESS_SECRET:secret,
   CROUPIER_MOVING_SPEECH_ENABLED:'1',CROUPIER_MOVING_SPEECH_WORKER_ORIGIN:transport,RENDER_EXTERNAL_URL:transport};

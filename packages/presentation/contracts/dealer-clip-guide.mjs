@@ -72,6 +72,18 @@ export function dealerClipGuide(slot) {
     guide.steps=[step('Start',`Utgå från ${guide.poses.start}.`,guide.poses.start),step('Förflyttning',to?'För handen till kortskon.':'För handen tillbaka till vilan.'),step('Slut',`Möt nästa klipp i ${guide.poses.end}.`,guide.poses.end)];
     guide.filenames.examples=[to?'to-shoe.mp4':'from-shoe.mp4'];guide.trigger={title:'Byte av pose',detail:'Används mellan handlingar som annars skulle mötas i olika poser.'};
     guide.variations.note+=' Övergångens riktning är ett funktionskrav; den är inte en slumpvariation.';
+  } else if (!roulette && event==='transition.scene' && ['enter','exit'].includes(situation)) {
+    moving();const enter=situation==='enter';
+    guide.title=enter?'Dealern kommer in':'Dealern går ut';
+    guide.summary=enter?'Hela scenen i 16:9: miljön står tom, dealern kommer in och sätter sig i vila.':'Hela scenen i 16:9: dealern lämnar bordet och miljön står tom.';
+    guide.poses={start:enter?null:'VILA',end:enter?'VILA':null,status:'slot-template',
+      note:'Helscensklipp med inbakad miljö: dealerposen gäller bara i den ände där dealern sitter vid bordet. Klippet ritas över hela scenen, utan dealerplan, autoScale eller klippassning.',versions:[]};
+    guide.steps=enter?[step('Tom miljö','Scenen börjar utan dealer.'),step('Entré','Dealern kommer in och sätter sig vid bordet.'),step('Slut','Sitter i VILA så att grundloopen kan ta över.','VILA')]
+      :[step('Start','Dealern sitter i VILA.','VILA'),step('Utgång','Dealern reser sig och lämnar bilden.'),step('Slut','Scenen står tom.')];
+    guide.filenames.examples=[enter?'kevin-enter-palma.mp4':'kevin-exit-palma.mp4'];
+    guide.trigger={title:enter?'Dealern kommer in':'Dealern går ut',detail:'Spelas i helbild över miljön. Spelkopplingen som startar klippet är ännu inte ansluten; tomma fack spärrar varken spel eller publicering.'};
+    guide.variations.note+=' Riktningen är ett funktionskrav; den är inte en slumpvariation.';
+    guide.verification.checks.push('Kontrollera att bakgrund och bord i klippet stämmer med miljön; klippet täcker hela scenen.');
   } else if (!roulette && (event.startsWith('deal.')||event==='reveal.dealer')) {
     const seat=/^box([0-6])$/.exec(situation), reveal=event==='reveal.dealer', dealer=['dealer-up','dealer-hole'].includes(situation);
     const seatEvent=seat&&`deal.player.${+seat[1]<2?'left':+seat[1]<5?'centre':'right'}`;

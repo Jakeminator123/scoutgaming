@@ -117,9 +117,16 @@ export function parseClipFilename(name, { type = 'video/mp4', path = '' } = {}) 
       if (tokens.length > 1 && /^\d{1,2}$/.test(tokens.at(-1))) result.take = Number(tokens.at(-1));
     }
   }
+  // Dealer kommer in / går ut: whole-scene clips (kevin-enter-palma, kevin-exit-palma). Read only when no
+  // deal, reveal or speech reading fits: "farewell-leave" stays a line. A behaviour word beside the scene
+  // word (blick-exit) keeps both readings, so the operator chooses the slot.
+  if (!candidates.size) {
+    if (has(joined, 'enter|entre|entrance|entry|kommer-in|dealer-in|walk-in|walkin|arrive|arrival|ankomst|intrade')) candidates.add('transition.scene/enter');
+    if (has(joined, 'exit|utgang|gar-ut|dealer-ut|walk-out|walkout|leave|leaves|depart|avgang|lamnar')) candidates.add('transition.scene/exit');
+  }
   // A behaviour folder makes an otherwise unknown silent take an idle proposal.
   // A speech folder names no line, so it adds nothing on its own.
-  if (!candidates.size && (tokens.some(isIdleToken) || result.folderHint === 'idle')) candidates.add('idle.ready/');
+  if ([...candidates].every(id => id.startsWith('transition.scene/')) && (tokens.some(isIdleToken) || result.folderHint === 'idle')) candidates.add('idle.ready/');
   return finish(result, candidates);
 }
 function finish(result, candidates) {
@@ -136,6 +143,8 @@ export function clipNamingGuide() {
     { slotId: 'idle.ready/', pattern: '<dealer>_idle[_<beskrivning>]', example: 'dragan_idle_andning.mp4', note: 'Basloop och tysta beteendeklipp (andas, blick, nick, axlar) i samma fack. Mappen idle-v2/ räknas som beteendeklipp.' },
     { slotId: 'transition.shoe/to-shoe', pattern: '<dealer>_vila_till_redo', example: 'dragan_vila_till_redo.mp4', note: 'Till skon: VILA → REDO.' },
     { slotId: 'transition.shoe/from-shoe', pattern: '<dealer>_redo_till_vila', example: 'dragan_redo_till_vila.mp4', note: 'Från skon: REDO → VILA.' },
+    { slotId: 'transition.scene/enter', pattern: '<dealer>-enter[-<miljö>]', example: 'kevin-enter-palma.mp4', note: 'Dealern kommer in: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
+    { slotId: 'transition.scene/exit', pattern: '<dealer>-exit[-<miljö>]', example: 'kevin-exit-palma.mp4', note: 'Dealern går ut: helscensklipp i 16:9 med inbakad miljö. Ingen poskedja, ingen friläggning.' },
     ...[1, 2, 3, 4, 5, 6, 7].map(n => ({ slotId: box(n - 1), pattern: `<dealer>_pos${n}[-i|-iv|-v]`, example: `dragan_pos${n}-iv.mp4`,
       note: `Spelarplats ${n} = box${n - 1}. Utan suffix REDO → REDO; -i börjar i VILA, -v slutar i VILA, -iv båda.` })),
     { slotId: 'deal.dealer/dealer-up', pattern: '<dealer>_posdealer[-i|-iv|-v]', example: 'dragan_posdealer.mp4', note: 'Öppet dealerkort, även tredje kort och senare. Samma suffix som spelarplatserna.' },

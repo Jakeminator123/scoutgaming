@@ -6,7 +6,7 @@ import { generateKeyPairSync, createPublicKey, createHash, verify } from 'node:c
 import { adminDeviceIdentity, withGatewayAdminRpc } from '../src/gateway-rpc.mjs';
 
 // Existing CI installs this locked dependency; production uses Node's built-in WebSocket.
-const { WebSocketServer } = createRequire(new URL('../../../astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocketServer } = createRequire(new URL('../../../game/package.json', import.meta.url))('ws');
 const key = 'fixturepass';
 const { privateKey } = generateKeyPairSync('ed25519');
 const encoded = privateKey.export({ format:'der', type:'pkcs8' }).toString('base64');

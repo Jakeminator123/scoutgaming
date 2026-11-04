@@ -133,6 +133,23 @@ test('native material publishes through the captured current-record and frozen-p
   const before=changed.snapshot();await assert.rejects(changed.publish(prepared),{code:'studio_room_game_material_unavailable'});
   assert.deepEqual(changed.snapshot(),before,'changed current material never publishes a config or new package');
 });
+test('silent gestures publish through the same captured checks, alone or mixed with recorded speech; an empty slot still blocks',async()=>{
+  for(const silentGestureSlots of [SPEECH_SLOT_IDS,['goodluck','lose','placebets']]){
+    const native=nativeRoomMaterialFixture({silentGestureSlots});
+    const f=fixture({native,resolver:resolveNativeRoomGameMaterial});
+    const draft=await f.save({language:'sv',limitPreset:'casual'});assert.deepEqual(draft.publication,{ready:true},silentGestureSlots.join());
+    const published=await f.publish(draft),frozen=JSON.parse(f.snapshot().configs['room-test:'+published.published.configVersion]);
+    for(const row of native.records.filter(item=>item.classification.silentGesture))assert.ok(frozen.material.media.some(ref=>ref.id===row.id));
+  }
+  const empty=nativeRoomMaterialFixture({silentGestureSlots:SPEECH_SLOT_IDS,capture:false});
+  const lose=empty.records.find(row=>row.classification.situation==='lose');
+  empty.records.splice(empty.records.indexOf(lose),1);empty.presentation.playback.media=empty.records;
+  const line=empty.presentation.playback.lines.find(row=>row.eventId==='speak.other');line.variants=line.variants.filter(row=>row.videoGenerationId!==lose.id);
+  empty.project.lines=structuredClone(empty.presentation.playback.lines);
+  const g=fixture({native:empty,resolver:resolveNativeRoomGameMaterial});
+  assert.deepEqual((await g.save({language:'sv',limitPreset:'casual'})).publication,
+    {ready:false,reason:'studio_room_game_material_unavailable',materialReason:'native_material_speech_slot_missing'});
+});
 test('room override save/read/publish binds the selected full bank and rejects missing or unauthorized choices',async()=>{
   const source=nativeRoomMaterialChoicesFixture();
   const branding={roomOverrides:{'room-test':{dealer:'paow'},'another-room':{dealer:'dragan'}}};

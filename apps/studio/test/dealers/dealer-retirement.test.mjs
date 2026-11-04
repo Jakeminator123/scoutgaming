@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {combinedPool} from '../fixtures/lifecycle-pool.mjs';
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialChoicesFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
-import {defaultPresentationLane,addDealer} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {defaultPresentationLane,addDealer,ensureSeedEvent} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
 import {withPackagePresentation,readPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
@@ -116,6 +116,21 @@ test('actual old dealer game pin does not block retirement or rewrite its frozen
  f.pool.setRoomState('dragan-table',{roomId:'dragan-table',configVersion:pack.branding.roomGameConfigVersions['dragan-table']});
  const before=f.pool.snapshot(),plan=await f.read();assert.deepEqual(plan.impact.blockers,[]);
  await f.apply(plan.impact);const after=f.pool.snapshot();assert.deepEqual(after.roomConfigs,before.roomConfigs);assert.deepEqual(after.packages,before.packages);
+});
+
+// Dealer kommer in / går ut (v46): the project adopts the slot after the package was frozen without it. The
+// replacement's fresh capture carries the retained dealer's empty slot line; that is no playback conflict.
+test('replacement after the project adopted Dealer kommer in / går ut merges with a package frozen before the slot',async()=>{
+ const f=await fixture({active:true});
+ const adopted=await f.repository.saveDocument('project',{value:ensureSeedEvent(f.project.value,'transition.scene'),expectedRevision:f.project.revision,actor:'fixture'});
+ assert.ok(adopted.value.lines.some(row=>row.dealerId==='paow'&&row.eventId==='transition.scene'));
+ assert.ok(!readPackagePresentation(await f.pack()).playback.lines.some(row=>row.eventId==='transition.scene'),'the frozen package predates the slot');
+ const plan=await f.read({replacementDealerId:'paow',expectedRevision:adopted.revision});assert.deepEqual(plan.impact.blockers,[]);
+ const result=await f.apply(plan.impact,{replacementDealerId:'paow',expectedRevision:adopted.revision}),next=readPackagePresentation(await f.pack());
+ assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));
+ assert.deepEqual(next.registeredDealers.map(row=>row.id),['paow']);
+ const scene=next.playback.lines.filter(row=>row.eventId==='transition.scene');
+ assert.equal(scene.length,1);assert.equal(scene[0].dealerId,'paow');assert.ok(scene[0].variants.every(row=>row.videoGenerationId===null),'the empty slot is carried, never invented');
 });
 
 test('a room already explicitly using another dealer needs no replacement despite an obsolete scene default',async()=>{

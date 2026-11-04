@@ -30,6 +30,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Molnväg, merge och release | [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md), [Render V3](../ops/cloud/RENDER-V3.md), [molnindex](../ops/cloud/README.md), [byggkontext](../ops/cloud/CONTAINER-CONTEXT.md) | När driftvägen ändras |
 | Backup och återställning | [ENVIRONMENT-RESTORATION](operations/ENVIRONMENT-RESTORATION.md) | När återställningsvägen ändras |
 | Miljövariabler, aldrig värden | [ENVIRONMENT-VARIABLES](operations/ENVIRONMENT-VARIABLES.md), [maskinläsbart register](environment-variables.json) | I samma leverans som en variabel ändras |
+| Databasroller: migrator, app och läsroll | [DATABASE-ROLES](operations/DATABASE-ROLES.md) | När en tabell, en skrivväg eller ett rollnamn ändras |
 | Neon och Blob | [BLOB-NEON](storage/BLOB-NEON.md) | När schema eller lagringskontrakt ändras |
 | Paows bank och GPU-körning | [PAOW-BANK-KORNING](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) | När verktyg eller endpointmall ändras; mallen är inget genomfört prov |
 | F11: överlapp, återanslutning och releasevillkor | [F11-DRIFTKVITTO](plans/organisation/F11-DRIFTKVITTO.md) | Vid nytt relevant prov; behåll medan releasebeslutet använder bevisen |

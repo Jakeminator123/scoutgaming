@@ -120,6 +120,96 @@ Det äldre `recordedSpeech` v1 (separat ljud, index, kalibrering, `audioDelayMs`
 
 Text, ljud, bild, bildindex och godkännande hör ihop. Använd aldrig ungefärlig klipplängd, en loopad mening eller en fristående munanimation som ersättning. Hash, vågform, första munrörelse eller ett testpass bevisar inte läppsynk; det bedömer Jakob.
 
+## Tyst gestklipp i talfack
+
+Ett blackjacktalfack kan hålla ett tyst gestklipp i stället för en inspelad
+replik: dealern gör en gest, till exempel hyschar. Det är en synlig platshållare
+som senare kan få egen logik. Fack kan blandas fritt; ett fack kan ha godkänt tal
+och ett annat en gest. Ett fack utan både tal och gest spärrar publiceringen som
+tidigare (`native_material_speech_slot_missing`).
+
+- **Datamodell.** Klippet är en vanlig talvideo (`kind: 'speech'`, exakt
+  `eventId`/`situation` för facket) med `classification.silentGesture: true` och
+  utan `recordedSpeech` (`video-intake.mjs`; `silentGestureForVideo` och
+  `speechSlotClipAdmitted` i `speech-slot-bindings.mjs`). Klassningen binder
+  posten till ett fack, och en post kan vara standard i högst ett fack. Samma
+  gest i tio fack är därför tio poster med samma bytes: ladda upp eller
+  registrera filen en gång per fack. Ingen ny pekare från
+  facket till klippet behövs, och fackets standard väljs som förut
+  (`bindSpeechSlotStandard`).
+- **Publicering.** Grinden (`native-room-game-material.mjs`) godtar gesten i
+  stället för godkänt tal. Inget språk, ingen tagning, inget godkännande och
+  ingen pose kontrolleras. Gesten ska börja och sluta i VILA, men det kontrolleras
+  inte eftersom talklipp saknar posemetadata. Klippet måste vara uppmätt och sakna
+  ljudspår (`native_material_gesture_audio`). Dess uppmätta längd räknas i
+  talbudgeten (`speechUs`, `placebets`, `leadMs`) precis som en inspelad replik.
+  Spelregler, slump, kort och pengar ändras inte.
+- **Uppspelning.** Rummets talklipp (`native-room-speech-clips.mjs`, planens
+  `speechTake`) och POST select tar med gesten. Projektionen till webbläsaren bär
+  `silentGesture: true`. Klienten (`local-presentation.mjs`) spelar gesten
+  ljudlöst även när ljudet är på. Ingen ljudspärr, ingen ljudknapp och inget
+  klick behövs, och ljudreglaget slår aldrig på gesten. Steget slutar när filmen
+  är slut. Mellan händerna laddas varje gestfil i förväg en gång, efter replikerna.
+  Gesten saknar repliktext, så ingen text visas. Spelets talfack visar i dag ingen
+  textning för inspelade repliker heller.
+- **Admin.** Ett talfack godtar gesten som standard (`speechSlotVideoFits`).
+  Rumsutgivningens kvitto visar facket som "tyst gest" utan krav på godkännande.
+  Det finns ännu inget reglage i Admin för att märka en film som gest. Fältet
+  sätts i klassningen vid uppladdning eller registrering. Röst och tal visar
+  gesten som "Tyst gest · inget tal att granska".
+- **Kapabilitet.** Uppladdning, klassning, sparning och frysta paket med fältet
+  kräver v45 på Render. Äldre läsare nekar fältet.
+
+## Dealer kommer in / går ut (helscensklipp)
+
+Klippkartan har ett eget kort med två fack, **Dealer kommer in** och **Dealer går
+ut**, på dealerns linje `transition.scene` (`enter`, `exit`). Klippen är hela
+scener i 16:9 med miljön inbakad (Jakobs beslut 4 november 2026: Kevins
+`kevin-enter-palma` och `kevin-exit-palma`, 1920 × 1080, 192 rutor), inte
+frilagda dealerlager. Tomma fack spärrar varken spel eller publicering;
+mannen i blått saknar båda.
+
+- **Fack och projekt.** Facket är ett uppskjutet seedfack
+  (`seed-events.mjs`): klippkartan visar det ur seeden (`catalogEvents`) även
+  när projektet saknar händelsen, och `ensureSeedEvent` lägger in händelsen med
+  en standardlinje per aktiv dealer först när ett klipp binds (`bindClip`).
+  Arkiverade dealers snapshot rörs inte (en vanlig projektsparning får inte
+  ändra `dealerTrash`); valideringen och återställningen kompletterar deras
+  linjer (`withDeferredSeedLines`). Ett sparat projekt utan facket förblir
+  giltigt och läses inte om; nya projekt får det inte automatiskt. Varje riktning sparas som fackets
+  standard på linjen (`<dealer>.transition.scene.slot.enter|exit`), som
+  skoövergångarna. Ingen körregel, inga alternativ.
+- **Klassning.** `eventId: 'transition.scene'`, `kind: 'action'`, `situation`
+  `enter` eller `exit` och `compositing: {mode: 'opaque'}`; skrivningen sätter
+  alltid opak (`video-intake.mjs`). Grön nyckling, alfa, `framing`, `sourceFit`
+  och poskedja nekas: klippet ritas över hela scenen och mäts inte som
+  dealerlager. Filnamn med `enter`, `entre`, `kommer-in`, `exit`, `utgang`,
+  `gar-ut` m.fl. föreslår facket (`clip-naming.mjs`); intaget sparar opakt utan
+  att fråga efter grön bakgrund. Publiceringsgrinden mot opak dealervideo
+  (`frozen-presentation-capture.mjs`) undantar facket.
+- **Publicering.** Materialproducenten (`native-room-game-material.mjs`) godtar
+  ett bundet klipp som är uppmätt och saknar ljudspår
+  (`native_material_scene_audio`); det ingår i paketets media men i ingen plan
+  eller tidsbudget. En fryst post som inte är fackets standard nekas
+  (`native_material_take_unrecognized`). Paketet bär facket bara när linjerna
+  finns (`frozen-dealer-playback.mjs`).
+- **Uppspelning.** Rummets konfiguration (`frozen-dealer-presentation.mjs`)
+  bär `sceneTransitions: {enter, exit}` med id och hash eller `null`; klippen
+  ligger i `inventory` som övriga poster. Spelaren
+  (`local-presentation.mjs`, `playSceneTransition(direction)`) spelar klippet
+  ljudlöst med kompositionens läge `scene`: kompositören
+  (`presentation-composition.mjs`) döljer bakgrund och bord, stänger av
+  nycklingen och ritar klippet kant i kant över hela scenen
+  (`drawFullSceneFrame`, stage identitet, täcker scenen i båda
+  orienteringarna) medan kortplanet behåller vilans geometri; `#scene` får
+  `data-presentation-clip-mode="full-scene"`. Klippet äger scenen som en
+  handling: `state()`-anrop under uppspelningen startar inte om vilan. Efter
+  entrén återtar vilan dealerplanet; efter utgången hålls den tomma scenen tills
+  dealern kommer in igen eller ett spelsteg behöver dealern vid bordet. Ingen
+  spelhändelse startar klippet ännu; ägaren anropar det uttryckligen.
+- **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
+  klassningen kräver v46 på Render. Äldre läsare nekar dem.
+
 ## Uppmätt tidslinje (`mediaTiming`)
 
 `POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/studio/lib/mp4-media-timing.mjs`).
@@ -161,7 +251,7 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v43). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v46). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 
@@ -198,6 +288,9 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 41 | `presentationRetirement: 'scoped-absence-v1'` (logisk borttagning med aktuell tillgänglighet och bevarad fryst spelkonfiguration) |
 | 42 | `chatClipConditions: 'typed-phrase-facts-v1'` (villkor för aktuell spelarfras och bekräftat uppspelad dealerfras) |
 | 43 | `filmedVariantPlanning: 'transactional-measured-variants-v1'` (en givvariant med egen uppmätt profil, fryst i `film` schemaVersion 3 och vald i serverns speltransaktion) |
+| 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns referensplan; flyttar bara dealerns pixlar) |
+| 45 | `silentGesture: 'speech-slot-gesture-v1'` (ett tyst gestklipp `classification.silentGesture` i ett blackjacktalfack, utan inspelat tal, ljudspår eller replikgodkännande) |
+| 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i ett
@@ -208,6 +301,84 @@ ett äldre verifierat sammanhang ger inte rätt att skriva det nya filmformatet.
 Variantens väntande minne förbrukas först när serverns givplan committas.
 V3 på dealer eller material är en mediestandard, skild från dessa
 förhandlade versionsnummer för spelserverns läsförmågor.
+
+Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
+(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
+
+### Klippassning (v44)
+
+Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
+inramningen kan ändras vid en hård klippning inne i klippet. Klippets uppmätta
+passning sparas därför per klipp som `classification.sourceFit`
+(`packages/presentation/contracts/dealer-source-fit.mjs`): `plane` (källplanets
+bredd, höjd och fps), `lead`, `cuts` och en `fits`-rad `[s, tx, ty]` per segment,
+där R = s·C + (tx, ty) i källplanets pixlar. Kompositören ritar dealerns pixlar
+med segmentet för den ruta som faktiskt visas (`requestVideoFrameCallback`).
+Inramningen (`framing`), kortplanet, landningar, kortspår och insatser ändras
+inte. De första `lead` källrutorna visas inte när kompositionen redan visat en ruta:
+den rutan hålls kvar, så varje händelse ligger kvar på sin ursprungliga
+källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
+eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp och tysta gestklipp i talfack (v45), som ritas på samma sätt.
+Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
+Render. En rendition med annat bildformat ritas utan passning i stället för att
+stoppa klippet. Källrutans index är `Math.round(mediaTime · fps)`, samma regel som
+övriga rutlåsta spelare, eftersom rutornas tider är avrundade till hela
+mikrosekunder. Samma passning följer rutan på skärmen i Admins
+miljöförhandsvisning (`composition-preview.tsx`, `dealerFit`), i den publicerade
+scenens renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
+skickar stegvideons `sourceFit` till kompositören en gång och varje kroppsruta
+sin egen medietid (`moving-speech-player.mjs`, `sequenceGeometryChanged`,
+`sequenceMediaTime`).
+
+**Dealerns ram.** Alla passningar uttrycks i en gemensam ram: den ram givklippen
+landades i (landningar och kort ligger där). Ramen bärs av basloopens egen
+sparade passning (`dealerFitFrame` i `clip-fit-measure.mjs`): ett klipp mäts mot
+basloopens första ruta (R = s·C + t) och sätts sedan samman med ramen innan det
+sparas. En basloop utan passning definierar ramen själv (identitet). Mäts
+basloopen om behåller den sin ram, så övriga passningar förblir giltiga. Byts
+basloopen mot ett nytt klipp i en annan kameraram ska dealerns klipp mätas om
+(*Mät om alla* i kartan); det upptäcks inte automatiskt.
+
+**Mätningen är automatisk.** Spelmotorn (ffmpeg i Render-bilden) mäter varje
+vilo-, handlings-, sko- och tyst gestklipp mot dealerns basloop: hårda klippningar
+(rutskillnad ≥ 6 och ≥ 4× den lokala medianen), överhoppad nyckelruta i början
+(`lead`, högst 4 rutor i ett klipp som börjar i VILA), skala (medianen av
+krona→list, huvudbredd och huvudhöjd) och ankare (listen vertikalt, halsens mitt
+horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade. Ett
+REDO-segment har ingen egen ruta att mäta och lånar blockets ram av det
+syskonklipp (same fack först) som slutar i VILA och delar REDO-rutan vid sin
+segmentgräns (`borrowFromSiblings`); en överhoppad nyckelruta lånar aldrig ut
+sin ram. Ett klipp vars första ruta är basloopens, eller en tyst gest gjord på
+basloopen, ritas exakt som basloopen (`asBase`). Maskinen:
+`packages/presentation/contracts/clip-fit-measure.mjs` (ren matematik, i
+webbläsaren och på servern) och `packages/presentation/server/clip-fit-measurement.mjs`
+(avkodning: alla rutor i kvartsupplösning strömmas, bara de rutor som mäts läses
+i full upplösning). Mätningen är ingen visuell acceptans.
+
+**Vägen.** Admin anropar `POST /api/studio-clip-fit` med `id`, `sha256` och
+`expectedRevision` (samma signerade transport och administratörssession som
+Provspel, `platform-routing.mjs`); spelmotorn (`services/game/studio-clip-fit.mjs`)
+läser registrets ögonblicksbild, kräver klippets `mediaTiming` (rutnätet),
+hittar basloopen (`ownDealerIdle`) och syskonen, mäter ett klipp i taget
+(`studio_clip_fit_busy` annars) och svarar med `sourceFit`, segment, lånade
+rutor och varningar utan att skriva något. Admin sparar passningen med den
+vanliga klassningsskrivningen (CAS på klippets revision,
+`apps/studio/client/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
+kartan och i intaget, med *Mät om passning* per klipp och *Mät passningar* /
+*Mät om alla* per dealer (`clip-fit.tsx`). Speltiden mäts först om den saknas.
+
+**Varningar, aldrig spärrar** (Jakobs beslut). `describeClipFit`
+(`clip-fit-status.mjs`) läser passningen i klara ord: *saknas* (klippet ritas i
+sin egen ram), *inaktuell* (mätt på ett annat rutnät än klippets servermätta;
+spelet ritar då klippet utan passning, `usableSourceFit` i
+`frozen-dealer-presentation.mjs`), *avviker* (mer än 2 % skala eller 20 px
+förskjutning i ramen i något visat segment: vad, hur mycket, åt vilket håll och
+vad man gör) eller *ok*. Publiceringen stoppar inte längre på en passning i
+otakt med rutnätet; `native_material_source_fit_mismatch` utgår. Importkatalogen
+och assistentens prompt vet att mätningen sker automatiskt
+(`DEALER_IMPORT_FIT_NOTE`, `measurement` i katalogen).
+
+### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar
@@ -355,7 +526,7 @@ Spelmotorn skriver presentationshändelser först när spelsteget är committat;
 | Vila | `idle.ready` |
 | Replik | `speak.goodluck`, `speak.insurance`, `speak.double`, annars `speak.other` med replik-ID |
 
-`turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur rum, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
+Dealer kommer in / går ut (`transition.scene`, `enter`/`exit`) har ännu ingen spelhändelse i tabellen: ägaren startar klippet uttryckligen (`playSceneTransition`), se [helscensklippen](#dealer-kommer-in--går-ut-helscensklipp). `turn` och `settle` är spelfakta, inga mediefack; nya skrivningar till sådana videofack avvisas. Tyst beteende använder `idle.ready` och tal exakta `speak.*`-fack. Varje replik får ett stabilt `lineId` ur rum, `talkId`, index och replik, så samma committade rad ger samma ID vid omspelning. Ett nytt insatsfönster ger repliken `placebets` och vila; insamlingen (`collect`) rensar bordet utan egna klipp.
 
 Ett avslutat kommandos `turn`/`settle` får trigga ett kopplat vilobeteende (`rules`) en gång per version och händelse. Svaret binds till version och fryst paket, löper ut efter 30 sekunder och går till samma vilokontroll som redan hanterar kvot, talprioritet och klippgränser.
 
