@@ -75,7 +75,7 @@ const browserFixture = `
 test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS restore-before-presentation and close cleanup', {
   skip: !browserModule && 'Browser acceptance NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.', timeout: 90000,
 }, async t => {
-  const wsRequire = createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json', import.meta.url));
+  const wsRequire = createRequire(new URL('../../services/game/package.json', import.meta.url));
   const { WebSocketServer } = wsRequire('ws');
   const output = await mkdtemp(join(tmpdir(), 'croupier-shared-browser-'));
   const outputRoot = resolve(output), outputUrl = pathToFileURL(output + sep);
