@@ -1,51 +1,54 @@
 // Document destinations only. APIs and authentication retain their own contracts.
-// Admin has six menu pages; every retired address lands on the right nav and tab with
+// Admin has eight menu pages; every retired address lands on the right nav and tab with
 // its company, room, dealer, revision and fragment kept. Two pseudo-targets resolve
 // against the query: `dealer:<flik>` opens the dealer's nav, `rooms` the room list or editor.
 // The Studio tools embedded in the navs, and the sections GET /api/admin/workspace/<section>
 // serves for them (apps/studio/lib/admin-workspace-data.mjs): Svarsbibliotek
-// and Dialogtest under Dealers › Röst och tal. They have no pages of their own.
+// and Dialogtest under Dealers › Röst och persona. They have no pages of their own.
 export const ADMIN_WORKSPACE_TOOLS = Object.freeze({
   replies: Object.freeze({label:'Svarsbibliotek'}),
   'dealer-agent': Object.freeze({label:'Dialogtest'}),
 });
 const ID=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const SYSTEM=flik=>'/admin/system?flik='+flik;
+const ACCOUNTS=flik=>'/admin/accounts?flik='+flik;
+const MATERIAL=filter=>'/admin/material?filter='+filter;
+const SCENES='/admin/scenes';
 const destinations = Object.freeze({
   '': '/admin', overview: '/admin', studio: 'dealer:klipp', lab: 'dealer:klipp',
   clips: 'dealer:klipp', 'dealer-forge': 'dealer:klipp&panel=generera',
   companies: '/admin/companies', rooms: 'rooms', lanes: 'rooms',
-  compositions: '/admin/scenes?tab=miljoer', preview: '/admin/scenes?tab=miljoer', backgrounds: '/admin/scenes?tab=material&filter=bakgrund',
+  compositions: SCENES, preview: SCENES, backgrounds: MATERIAL('bakgrund'),
   rehearsal: 'rooms', activity: 'rooms',
-  library: '/admin/scenes', videos: 'dealer:klipp', media: 'dealer:klipp', archive: 'dealer:installningar',
+  library: MATERIAL('bakgrund'), videos: 'dealer:klipp', media: 'dealer:klipp', archive: 'dealer:installningar',
   replies: 'dealer:tal', events: 'dealer:klipp', tree: 'dealer:klipp', 'presentation-events': 'dealer:klipp',
-  zones: '/admin/scenes?tab=miljoer', probe: 'dealer:tal', guide: '/admin/guide',
+  zones: SCENES, probe: 'dealer:tal', guide: '/admin/guide',
   openclaw: SYSTEM('agenter'), ops: 'dealer:tal', 'operator-chat': 'dealer:tal&verktyg=dialog',
-  players: SYSTEM('spelare'), team: SYSTEM('personal'), transactions: SYSTEM('spelare'),
+  players: ACCOUNTS('spelare'), team: ACCOUNTS('personal'), transactions: ACCOUNTS('spelare'),
   integration: SYSTEM('integration'), shoes: SYSTEM('drift'), 'legacy-rooms': 'rooms',
   'game-tables': 'rooms', speech: 'dealer:tal',
-  tx:SYSTEM('spelare'),api:SYSTEM('integration'),bj:'rooms',dealers:'rooms',tables:'rooms',
-  background:'/admin/scenes?tab=material&filter=bakgrund',voice:'dealer:tal',
+  tx:ACCOUNTS('spelare'),api:SYSTEM('integration'),bj:'rooms',dealers:'rooms',tables:'rooms',
+  background:MATERIAL('bakgrund'),voice:'dealer:tal',
   deletion:SYSTEM('beroenden'), publication:'rooms',
 });
-const administration = Object.freeze({accounts:SYSTEM('personal'),finance:SYSTEM('spelare'),
+const administration = Object.freeze({accounts:ACCOUNTS('personal'),finance:ACCOUNTS('spelare'),
   partners:SYSTEM('integration'),tables:'rooms',operations:SYSTEM('drift'),
-  // Retired speech review: recorded speech is reviewed under the dealer's Röst och tal.
+  // Retired speech review: recorded speech is reviewed under the dealer's Röst och persona.
   'media-review':'dealer:tal'});
 // Retired documents keep their bookmarks; canonical pages have a single menu home.
 const retired = Object.freeze({
-  '/admin/material-library':'/admin/scenes', '/admin/deletion':SYSTEM('beroenden'),
+  '/admin/material-library':MATERIAL('bakgrund'), '/admin/deletion':SYSTEM('beroenden'),
   '/admin/publication':'rooms', '/admin/tools':'/admin/dealers',
-  '/admin/admin/payments':SYSTEM('spelare'), '/admin/admin/log':'/admin/companies',
-  '/admin/ai/chat':'/admin', '/admin/admin/players':SYSTEM('spelare'),
+  '/admin/admin/payments':ACCOUNTS('spelare'), '/admin/admin/log':'/admin/companies',
+  '/admin/ai/chat':'/admin', '/admin/admin/players':ACCOUNTS('spelare'),
   '/admin/videos':'dealer:klipp', '/admin/events':'dealer:klipp', '/admin/rehearsal':'rooms',
-  '/admin/compositions':'/admin/scenes?tab=miljoer', '/admin/probe':'dealer:tal',
+  '/admin/compositions':SCENES, '/admin/probe':'dealer:tal',
   '/admin/admin/operators':'/admin/companies',
   '/admin/media-review':'dealer:tal',
   '/admin/clips':'dealer:klipp', '/admin/replies':'dealer:tal', '/admin/dealer-agent':'dealer:tal&verktyg=dialog',
-  '/admin/dealer-studio':'dealer:klipp', '/admin/assets':'/admin/scenes', '/admin/rooms':'rooms',
-  '/admin/players':SYSTEM('spelare'), '/admin/ekonomi':SYSTEM('spelare'), '/admin/admin/api':SYSTEM('integration'),
-  '/admin/admin/accounts':SYSTEM('personal'), '/admin/drift':SYSTEM('drift'), '/admin/ai/models':SYSTEM('agenter'),
+  '/admin/dealer-studio':'dealer:klipp', '/admin/assets':MATERIAL('bordsgrafik'), '/admin/rooms':'rooms',
+  '/admin/players':ACCOUNTS('spelare'), '/admin/ekonomi':ACCOUNTS('spelare'), '/admin/admin/api':SYSTEM('integration'),
+  '/admin/admin/accounts':ACCOUNTS('personal'), '/admin/drift':SYSTEM('drift'), '/admin/ai/models':SYSTEM('agenter'),
   '/admin/structure':SYSTEM('beroenden'), '/admin/openclaw':SYSTEM('agenter'),
 });
 const staticTarget=target=>target.startsWith('dealer:')?'/admin/dealers':target==='rooms'?'/admin/companies?tab=spelbord':target;
@@ -53,11 +56,16 @@ export const ADMIN_RETIRED_DOCUMENTS = Object.freeze(Object.fromEntries(Object.e
 const openClawHomes=Object.freeze({drift:'dealer:tal',models:SYSTEM('agenter'),
   agent:'dealer:tal&verktyg=dialog',probe:'dealer:tal',assistant:'/admin'});
 const dealerView=view=>view==='generate'?'dealer:klipp&panel=generera':view==='speech'?'dealer:tal':view==='settings'?'dealer:installningar':'dealer:klipp';
-const clipPanel=panel=>panel==='layers'?'/admin/scenes?tab=miljoer':panel==='room'?'dealer:tal':panel==='dealer'?'dealer:installningar':panel==='intake'?'dealer:klipp&panel=intake':'dealer:klipp';
-const materialTab=(tab,role)=>'material&filter='+(tab==='backgrounds'||tab==='bakgrunder'||!tab&&role==='background'?'bakgrund':'bordsgrafik');
-// Miljöer och material had four tabs until 2026-10-29; their bookmarks open the new tab and filter.
-const legacySceneTabs=Object.freeze({mallar:'/admin/scenes?tab=miljoer',bakgrunder:'/admin/scenes?tab=material&filter=bakgrund',
-  bordsgrafik:'/admin/scenes?tab=material&filter=bordsgrafik',papperskorg:'/admin/scenes?tab=material&filter=arkiverat'});
+const clipPanel=panel=>panel==='layers'?SCENES:panel==='room'?'dealer:tal':panel==='dealer'?'dealer:installningar':panel==='intake'?'dealer:klipp&panel=intake':'dealer:klipp';
+const MATERIAL_FILTERS=new Set(['bakgrund','bordsgrafik','arkiverat']);
+const materialFilter=(tab,role)=>tab==='backgrounds'||tab==='bakgrunder'||!tab&&role==='background'?'bakgrund':'bordsgrafik';
+// Miljöer och material was one page with tabs until 2026-11-04: Miljöer is /admin/scenes (no tab), Material its own
+// page. The older four tabs (until 2026-10-29) land the same way.
+const legacySceneTabs=Object.freeze({mallar:SCENES,miljoer:SCENES,bakgrunder:MATERIAL('bakgrund'),
+  bordsgrafik:MATERIAL('bordsgrafik'),papperskorg:MATERIAL('arkiverat')});
+const SCENE_TABS=new Set([...Object.keys(legacySceneTabs),'material','backgrounds','tables']);
+// System held Spelarkonton and Scoutgamings personal until 2026-11-04; they are Konton now.
+const accountTabs=new Set(['spelare','personal']);
 const single=values=>{const distinct=[...new Set(values)];return distinct.length===1&&ID.test(distinct[0])?distinct[0]:null;};
 
 export function adminDocumentHref(value) {
@@ -66,7 +74,7 @@ export function adminDocumentHref(value) {
   const path=url.pathname.replace(/^\/studio(?=\/)/,'');
   const control=/^\/control(?:\/|$)/.test(path);
   const section=control?path.replace(/^\/control\/?/,'').replace(/\/$/,''):null;
-  const query=url.searchParams,tab=query.get('tab'),view=query.get('view'),panel=query.get('panel');
+  const query=url.searchParams,tab=query.get('tab'),view=query.get('view'),panel=query.get('panel'),flik=query.get('flik');
   const consume=new Set();
   let target;
   if(control){
@@ -76,16 +84,18 @@ export function adminDocumentHref(value) {
     else if(section==='operator-chat'||section==='ops'){target=destinations[section];consume.add('tab');}
     else if(section==='lanes'){target=tab==='companies'?'/admin/companies':'rooms';consume.add('tab');}
     else if(section==='clips'){target=dealerView(view);consume.add('view');}
-    else if(section==='library'){target='/admin/scenes?tab='+materialTab(tab,query.get('role'));consume.add('tab');consume.add('role');}
+    else if(section==='library'){target=MATERIAL(materialFilter(tab,query.get('role')));consume.add('tab');consume.add('role');}
     else target=destinations[section];
   }
   else if(path==='/admin/clips'){target=clipPanel(panel);consume.add('panel');consume.add('view');}
   else if(path==='/admin/openclaw'){target=openClawHomes[tab]??openClawHomes.drift;consume.add('tab');}
   else if(path==='/admin/dealer-studio'){target=dealerView(view);consume.add('view');}
   else if(path==='/admin/drift'){target=tab==='speech'?'dealer:tal':SYSTEM('drift');consume.add('tab');}
-  else if(path==='/admin/ekonomi'||path==='/admin/admin/payments'){target=SYSTEM('spelare');consume.add('tab');}
-  else if(path==='/admin/assets'||path==='/admin/material-library'){target='/admin/scenes?tab='+materialTab(tab,query.get('role'));consume.add('tab');consume.add('role');}
+  else if(path==='/admin/ekonomi'||path==='/admin/admin/payments'){target=ACCOUNTS('spelare');consume.add('tab');}
+  else if(path==='/admin/assets'||path==='/admin/material-library'){target=MATERIAL(materialFilter(tab,query.get('role')));consume.add('tab');consume.add('role');}
+  else if(path==='/admin/scenes'&&tab==='material'){const filter=query.get('filter');target=MATERIAL(MATERIAL_FILTERS.has(filter??'')?filter:'bakgrund');consume.add('tab');consume.add('filter');}
   else if(path==='/admin/scenes'&&Object.hasOwn(legacySceneTabs,tab??'')){target=legacySceneTabs[tab];consume.add('tab');}
+  else if(path==='/admin/system'&&accountTabs.has(flik??'')){target=ACCOUNTS(flik);consume.add('flik');}
   else if(path==='/admin/companies'&&query.has('operator')&&!tab){target='/admin/companies';}
   else if(path==='/admin/dealers'&&(query.has('dealer')||query.has('dealerId'))){target='dealer:klipp';}
   else target=retired[path];
@@ -113,7 +123,9 @@ export function adminDocumentHref(value) {
   result.searchParams.delete('lane');
   if(!result.searchParams.has('dealer')&&result.searchParams.has('dealerId'))result.searchParams.set('dealer',result.searchParams.get('dealerId'));
   result.searchParams.delete('dealerId');
-  if(result.pathname==='/admin/scenes')result.searchParams.delete('panel');
+  // Miljöer and Material have no tabs and no panels: an old library or scene tab never follows; other tool
+  // context (a clip map tab such as `variants`) is kept for the destination to judge.
+  if(result.pathname==='/admin/scenes'||result.pathname==='/admin/material'){result.searchParams.delete('panel');if(SCENE_TABS.has(result.searchParams.get('tab')??''))result.searchParams.delete('tab');}
   result.hash=url.hash;
   return result.pathname+result.search+result.hash;
 }

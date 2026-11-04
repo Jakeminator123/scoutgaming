@@ -578,7 +578,7 @@ Ordningen skyddar mot att ett paket eller en spelinställning pekar på material
 
 ## Presentationshändelser
 
-Spelmotorn skriver presentationshändelser först när spelsteget är committat; klientens kort, tillåtna drag eller resultat ersätter aldrig serverns kvitto.
+Spelmotorn skriver presentationshändelser först när spelsteget är committat; klientens kort, tillåtna drag eller resultat ersätter aldrig serverns kvitto. Händelsetyper, publika fält, fack och klippval är maskinläsbara i [signalkontraktet](../../packages/presentation/contracts/engine-signals.json) med läsguiden [SIGNALER](../games/SIGNALER.md); provet `test/presentation/runtime/engine-signals.mjs` håller kontraktet och koden i takt.
 
 **Enspelarbord.** Spelarens senaste presentation ligger i `croupier_game.native_presentations` (en rad per spelare med `request_id`, `version` och payload). `POST /api/presentation/select` slår upp dealinstruktionen där för aktuell spelare och version; browserns kort och handindex används inte, och dolt hålkort maskeras även i urvalet. Fel version, fel hand eller saknad händelse avvisas. Exakt familj gäller både för standard och variant; en annan box eller replik lånas aldrig.
 

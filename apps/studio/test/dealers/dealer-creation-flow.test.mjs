@@ -12,6 +12,8 @@ const text=raw=>{const node=expand(raw);return typeof node==='string'||typeof no
 const ui={Button:({children,...props})=>React.createElement('button',props,children),buttonVariants:()=>'',cn:()=>''};
 const dialogs={Dialog:({open,title,description,children,footer,onClose,busy})=>open?React.createElement('dialog',{'aria-busy':busy,onClose},title,description,children,footer):null,DialogSteps:()=>null};
 const hub={Card:({title,children})=>React.createElement('section',null,title,children),Chip:({children})=>children,Note:({children})=>children};
+// `lib/admin-navigation.ts` re-exports the shared menu module; the vm harness cannot load TypeScript through require.
+const adminNavigation=await import('../../../../packages/navigation/admin-navigation.mjs');
 function harness(name,props,overrides={},globals={}) {
   const url=new URL('../../client/admin/components/studio/'+name+'.tsx',import.meta.url),localRequire=createRequire(url),module={exports:{}},states=[],effects=[];
   let cursor=0;
@@ -22,6 +24,7 @@ function harness(name,props,overrides={},globals={}) {
   runInNewContext(code,{module,exports:module.exports,structuredClone,URL,URLSearchParams,AbortController,FormData,crypto:globalThis.crypto,window:new EventTarget(),...globals,require:dep=>{
     if(dep==='react')return hooks;if(dep==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(dep==='../ui/kit')return ui;if(dep==='../ui/dialog')return dialogs;if(dep==='../ui/hub')return hub;
+    if(dep==='../../lib/admin-navigation')return adminNavigation;
     if(Object.hasOwn(overrides,dep))return overrides[dep];return localRequire(dep);
   }});
   const Component=module.exports[name==='dealer-create-dialog'?'DealerCreateDialog':'DealerStudioV3'];

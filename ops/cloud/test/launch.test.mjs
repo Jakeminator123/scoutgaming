@@ -8,8 +8,10 @@ import { createCloudGateway } from '../gateway.mjs';
 import { openCheckedGateway } from '../start.mjs';
 import { closeGateway } from '../process-group.mjs';
 
-const config = { gameOrigin: 'https://game.example.test', boOrigin: 'https://bo.example.test',
-  labOrigin: 'https://lab.example.test', publicPort: 0, streaming: false };
+// The production shape: one public origin behind signed Vercel ingress.
+const config = { gameOrigin: 'https://game.example.test', publicPort: 0, streaming: false,
+  vercelIngress: { publicOrigin: 'https://game.example.test', transportOrigin: 'https://isolated.onrender.com',
+    secret: 'isolated-ingress-secret-'.repeat(3) } };
 async function listening(server) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -22,30 +24,22 @@ async function close(server) {
   await closed;
 }
 
-async function fixture(change = {}, layout = config) {
+async function fixture(change = {}) {
   // Fake game API only: no product process or real database.
   const web = createServer(async (request, response) => {
     response.writeHead(change[request.url] ?? 401);
     response.end();
   });
   const webPort = await listening(web);
-  const gateway = createCloudGateway(layout, { webPort });
+  const gateway = createCloudGateway(config, { webPort });
   const gatewayPort = await listening(gateway);
   return { gatewayPort, gateway,
     close: () => Promise.all([gateway, web].map(close)) };
 }
 
-test('access probes pass with the real gateway and rejecting fixture children', async () => {
+test('access probes pass through signed ingress with the real gateway and rejecting fixture children', async () => {
   const services = await fixture();
   try { await verifyCloudAccess(config, services); }
-  finally { await services.close(); }
-});
-
-test('access probes also enforce session authentication and the closed Studio boundary on one origin', async () => {
-  const layout = { ...config, singleOrigin: true, boOrigin: config.gameOrigin,
-    labOrigin: config.gameOrigin };
-  const services = await fixture({}, layout);
-  try { await verifyCloudAccess(layout, services); }
   finally { await services.close(); }
 });
 
@@ -122,13 +116,11 @@ test('an upgraded gateway connection cannot hold shutdown beyond the socket dead
 });
 
 test('startup checks the Web-owned Studio session through signed Vercel ingress', async () => {
-  const layout = { ...config, singleOrigin:true, boOrigin:config.gameOrigin, labOrigin:config.gameOrigin,
-    vercelIngress:{ publicOrigin:config.gameOrigin, transportOrigin:'https://isolated.onrender.com', secret:'isolated-ingress-secret-'.repeat(3) } };
   for (const status of [401, 200, 503]) {
-    const services = await fixture({ '/api/auth/lab/check':status }, layout);
+    const services = await fixture({ '/api/auth/lab/check':status });
     try {
-      if (status === 401) await verifyCloudAccess(layout, services);
-      else await assert.rejects(verifyCloudAccess(layout, services), /Studio session authentication/);
+      if (status === 401) await verifyCloudAccess(config, services);
+      else await assert.rejects(verifyCloudAccess(config, services), /Studio session authentication/);
     } finally { await services.close(); }
   }
 });

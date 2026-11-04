@@ -72,9 +72,13 @@ jobs:
             inspect("/app");
             assert.deepEqual(testFiles,[],"application test files and fixtures must not enter the game image");
           '
-          # Read-only preflight with fixture-only values: no database, disk or Lab build is read.
+          # Read-only preflight in the production shape (signed Vercel ingress, Neon, Blob, no disk)
+          # with fixture-only values: no database, disk or Lab build is read.
           docker run --rm --network none \
-            -e PORT=10000 -e CROUPIER_CLOUD_LAYOUT=single-origin -e RENDER_EXTERNAL_URL=https://croupier-game-check.onrender.com \
+            -e PORT=10000 -e RENDER_EXTERNAL_URL=https://croupier-game-check.onrender.com \
+            -e PUBLIC_URL=https://game-check.example.test -e CROUPIER_PUBLIC_ORIGIN=https://game-check.example.test \
+            -e CROUPIER_VERCEL_TRANSPORT_ORIGIN=https://croupier-game-check.onrender.com \
+            -e CROUPIER_VERCEL_INGRESS_SECRET=fixture-container-check-ingress-secret \
             -e CROUPIER_GAME_DATABASE_URL='postgresql://fixture:fixture-password@fixture.neon.tech/fixture?sslmode=require' \
             -e CROUPIER_STUDIO_ENVIRONMENT_ID=test -e CROUPIER_STUDIO_WORKSPACE_ID=container-check \
             -e BLOB_READ_WRITE_TOKEN=fixture-private-blob-token \

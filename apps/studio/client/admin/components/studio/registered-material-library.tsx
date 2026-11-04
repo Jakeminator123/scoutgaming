@@ -13,13 +13,13 @@ import {layerAssetReferences} from '../../../../lib/layer-asset-removal.mjs';
 import {materialLabel} from '../../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetFitsGame} from '../../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {createStudioClient,type Room,type VideoInventory} from '../../lib/connected-studio.mjs';
-import {environmentHref} from '../../lib/admin-navigation';
+import {environmentHref,materialHref} from '../../lib/admin-navigation';
 import {requestJson} from '../../../../components/studio-types';
 
 type MaterialReference={id:string;label:string;href:string|null};
 const client=createStudioClient();
 // Mounted per filter under Miljöer och material › Material (Bakgrund, Bordsgrafik); `trashOnly` is the role's part of the Arkiverat filter.
-export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,onChanged,refreshKey,visible=true,trashOnly=false}:{role:'background'|'table';base?:string;disabled:boolean;onChanged:()=>void;refreshKey:string;visible?:boolean;trashOnly?:boolean}){
+export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,onChanged,refreshKey,visible=true,trashOnly=false}:{role:'background'|'table';base?:string;disabled:boolean;onChanged:()=>void;refreshKey:string;visible?:boolean;trashOnly?:boolean}){
   const [project,setProject]=useState<StudioProject|null>(null),[error,setError]=useState('');
   // The video register only feeds the AI dialog's scene preview (the dealer's idle).
   const [inventory,setInventory]=useState<VideoInventory|null>(null);
@@ -30,7 +30,19 @@ export function RegisteredMaterialLibrary({role,base='/admin/scenes',disabled,on
   const game=query.get('game')==='roulette'?'roulette':'blackjack';
   const roomIds=query.getAll('room'),fromRoom=roomIds.length===1?rooms.find(row=>row.id===roomIds[0]&&row.state==='live'&&row.published&&row.game!=='roulette'):undefined;
   const aiRoom=fromRoom?{id:fromRoom.id,name:fromRoom.name,operatorId:fromRoom.operatorId,compositionId:fromRoom.compositionId}:null;
-  function select(key:'game',value:string){const next=new URLSearchParams({tab:'material',filter:role==='background'?'bakgrund':'bordsgrafik'});for(const [name,item] of query)if(!['tab','filter',key].includes(name))next.append(name,item);next.set(key,value);navigate(base+'?'+next);}
+  // The game choice keeps the other context (a company, a dealer) and lands on Material's own address. A room follows
+  // only when it is a known room of the chosen game; several rooms stay several, so no room is ever picked silently.
+  function select(key:'game',value:string){
+    const roulette=value==='roulette',params=new URLSearchParams();
+    for(const [name,item] of query){
+      if(['tab','filter',key].includes(name))continue;
+      if(name==='room'){const room=rooms.find(row=>row.id===item);if(!room||(room.game==='roulette')!==roulette)continue;}
+      params.append(name,item);
+    }
+    params.set(key,value);
+    const filter=role==='background'?'bakgrund':'bordsgrafik',tail=params.toString();
+    navigate((base==='/admin/material'?materialHref(filter):base+'?filter='+filter)+(tail?'&'+tail:''));
+  }
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
   const [reload,setReload]=useState(0);
   const active=useRef(new Set<string>()),busyRef=useRef(false);

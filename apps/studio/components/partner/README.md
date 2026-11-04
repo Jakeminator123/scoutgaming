@@ -25,9 +25,9 @@ inga attrapper och bara ärliga tomlägen. Statusmärken (`Badge`, klassen `.chi
 kontroller och behåller sin lilla höjd.
 
 - `partner-operator-workspace.jsx`: skalet (sidomeny, tilldelning, roll, 403-kort) och
-  vyväxlingen; navigering, rumsval och utkastvakt (`partner-navigation-guard.mjs`). En länk med
-  `data-request-kind` (till exempel Begär annan dealer) öppnar Hjälp och kontakt med den
-  förfrågan vald.
+  vyväxlingen; navigering, rumsval och utkastvakt (`partner-navigation-guard.mjs`). En länk till
+  Hjälp och kontakt med frågeparametern `?begar=<slag>` (`requestKindOf`; till exempel
+  `?begar=dealer` från Begär annan dealer) öppnar vyn med den förfrågan vald.
 - `partner-copy.mjs`: orden (TERMINOLOGI), menyn per behörighet, rollorden, preferenser.
 - `partner-workspace-context.mjs`: validerar snapshoten mot fel bolag och fixturer.
 - `partner-workspace.tsx`: bolagslistan på `/partner`, i samma skal och sidmall som bolagsvyn

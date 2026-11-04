@@ -26,10 +26,10 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
   const locked=blocked||busy||status!=='ready';
   const listHref=environmentHref();
   const back=<Link className={buttonVariants({variant:'ghost'})} href={listHref}><ArrowLeft aria-hidden="true"/>Alla miljöer</Link>;
-  if(!data)return <HubPage eyebrow="Miljöer och material" title="Miljö" actions={back}>
+  if(!data)return <HubPage eyebrow="Miljöer" title="Miljö" actions={back}>
     {status==='error'?<Empty chip={null} title="Miljön kunde inte läsas" text={error||'Projektet svarade inte.'} action={<Button variant="secondary" onClick={()=>void workspace.load()}>Försök igen</Button>}/>:<Loading label="Läser miljön…" rows={4}/>}
   </HubPage>;
-  if(!lane)return <HubPage eyebrow="Miljöer och material" title="Miljön finns inte" actions={back}>
+  if(!lane)return <HubPage eyebrow="Miljöer" title="Miljön finns inte" actions={back}>
     <Empty chip={null} title="Miljön finns inte i projektet" text="Den kan ha tagits bort eller bytt adress." action={<Link className={buttonVariants()} href={listHref}>Till alla miljöer</Link>}/>
   </HubPage>;
   const rooms=environmentRooms(data.catalog,lane.id);
@@ -40,7 +40,7 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
     <Button variant="secondary" disabled={busy||!dirty} onClick={()=>{if(confirm('Kasta dina osparade ändringar och läs in det sparade utkastet?'))workspace.discard();}}>Kasta ändringar</Button>
     <Button variant="primary" disabled={locked||!dirty||conflicts.length>0} onClick={()=>void workspace.save()}>{busy?'Sparar…':'Spara utkast'}</Button></>;
   const state=dirty?<Badge tone="warn" dot>Osparat utkast</Badge>:savedLane?<Badge tone="draft" dot>Sparat</Badge>:<Badge tone="warn" dot>Inte sparad än</Badge>;
-  return <HubPage eyebrow="Miljöer och material" title={lane.label} chip={state} actions={actions}
+  return <HubPage eyebrow="Miljöer" title={lane.label} chip={state} actions={actions}
     intro="Miljön placerar bakgrund, dealer och bordsgrafik för dator och mobil och säger vilka dealers och vilket material den tillåter. Spelborden som använder den får ändringen när de publiceras.">
     <div className="grid gap-4" aria-busy={busy||undefined}>
       {blocked&&<Note tone="warn">Klippkartan har ett osparat utkast eller en pågående import. Spara eller avsluta där innan du ändrar miljön.</Note>}
@@ -66,7 +66,7 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
           </details>
         </div>
       </Card>
-      <Card title="Miljöbild" id="miljobild">
+      <Card title="Lobbybild" id="lobbybild">
         <EnvironmentPicture project={data.project} savedProject={base} inventory={data.inventory} laneId={lane.id} blocked={locked} dirty={dirty}
           onEdit={workspace.edit} onExported={(remote,id)=>workspace.registered(remote,id,'illustration',lane.id)}/>
       </Card>

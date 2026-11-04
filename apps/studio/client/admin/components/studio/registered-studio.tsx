@@ -18,6 +18,7 @@ import {RoomRelease} from './room-release';
 import {aiPackageMisfit, aiTableMisfitMessage} from '../../lib/ai-background.mjs';
 import {assignmentDirty, assignmentDraft, assignmentProblem, publishCompanyAssignment} from '../../../../lib/operator-assignment-client.mjs';
 import {AssignmentField, type AssignmentDraft, type AssignmentView} from './assignment-field';
+import {environmentHref, materialHref} from '../../lib/admin-navigation';
 
 type Room = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string;materialWarning?:string;
   laneId: string; published: boolean; playable: boolean; dealerIds: string[]; dealers: { id: string; name: string }[]; dealerSource: 'published' | 'saved'; playUrl: string | null;
@@ -230,7 +231,7 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
     finally {publishLock.current=false;setPublishBusy(false);}
   }
   const lifecycleNavigation = {
-    compositionHref: (_owner: {id:string}, room: {id:string;presentationLaneId:string}) => '/admin/scenes?' + new URLSearchParams({ tab:'miljoer', composition: room.presentationLaneId, table: room.id }),
+    compositionHref: (_owner: {id:string}, room: {id:string;presentationLaneId:string}) => environmentHref(room.presentationLaneId, { table: room.id }),
     rehearsalLabel: 'Öppna spelbordet',
   };
   const reloadButton=<button type="button" disabled={state.status === 'loading'||anyBusy||anyDraft} onClick={()=>{reload();if(assignmentStale&&!sharedCatalog)onChanged?.();}} className={buttonVariants({size:'sm'})}><RefreshCw aria-hidden="true"/> Uppdatera</button>;
@@ -262,11 +263,11 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
               {navigation}
               {children}
               {section==='appearance'&&<>
-                <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="m-0 text-base font-semibold">Utseende</h2>
-                  {gameSettingsRoom(selectedRoom)&&<a className={buttonVariants({variant:'ghost',size:'sm'})} href={'/admin/scenes?'+new URLSearchParams({tab:'bordsgrafik',operator:operator.id,room:selectedRoom.id})}>Skapa material med AI <ArrowUpRight aria-hidden="true"/></a>}
+                <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="m-0 text-base font-semibold">Materialval</h2>
+                  {gameSettingsRoom(selectedRoom)&&<a className={buttonVariants({variant:'ghost',size:'sm'})} href={materialHref('bordsgrafik',{operator:operator.id,room:selectedRoom.id})}>Skapa material med AI <ArrowUpRight aria-hidden="true"/></a>}
                 </header>
                 {selectedRoom.published ? <PartnerAppearanceLoader key={'layers:'+editorKey} apiBase="/studio/api/partner" operatorId={operator.id} operatorSlug={operator.slug} roomId={selectedRoom.id} roomLayout adminChoices publication={gameSettingsRoom(selectedRoom)?'room':'inline'} disabled={disabled||lifecycleBusy||gameBusy||gameDirty||publishBusy||releaseBusy} onDirtyChange={setRoomDirty} onBusyChange={setRoomBusy} onStatus={status=>onRoomStatus?.(status?.roomId===selectedRoom.id?status:null)} onSaved={(saved:{operatorId:string;packageRevision:number})=>{packageAdvanced(saved.operatorId,saved.packageRevision);onChanged?.();}}/>
-                  : <div className={ui.unpublished} role="status"><h3>Spelbordet saknar ett publicerat paket</h3><p>Utseendet kan väljas när bolagets miljöer är publicerade under Bolag › Tilldelning.</p></div>}
+                  : <div className={ui.unpublished} role="status"><h3>Spelbordet saknar en publicerad tilldelning</h3><p>Materialvalet kan göras när bolagets miljöer är publicerade under Bolag › Versioner.</p></div>}
               </>}
               {section==='game'&&(gameSettingsRoom(selectedRoom)?<RoomGameConfig key={'game:'+editorKey} operatorId={operator.id} roomId={selectedRoom.id} roomName={selectedRoom.name} dealers={selectedRoom.dealers}
                 disabled={disabled||lifecycleBusy||roomBusy||roomDirty||publishBusy||releaseBusy} onBusyChange={setGameBusy} onDirtyChange={setGameDirty}/>
@@ -288,7 +289,7 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
             <header className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="m-0 text-[15px] font-semibold">Miljöer som {operator.name} får använda</h3><p className="mb-0 mt-1 max-w-[70ch] text-[13px] text-sg-muted">Dealers, bakgrunder och bordsgrafik följer med via miljöerna. Varje publicering blir en ny version av bolagets tilldelning.</p></div>
               <span className="whitespace-nowrap rounded-full border border-sg-border px-2.5 py-1 text-xs font-semibold text-sg-muted">{operator.packageRevision===null&&operatorPackage.revision===null?'Ingen publicering ännu':'Senast publicerat · version '+(operatorPackage.revision??operator.packageRevision)}</span></header>
             {operatorPackage.needsRefresh&&<p role="status" className={ui.problem}>Uppgifterna behöver kontrolleras. <button type="button" className={buttonVariants({size:'sm'})} disabled={anyBusy} onClick={reload}>Läs in aktuella uppgifter</button></p>}
-            {!compositions.length&&<p role="status" className={ui.message}>Det finns inga sparade miljöer. <a className={linkClass} href="/admin/scenes?tab=miljoer">Skapa en miljö</a> innan du skapar ett spelbord.</p>}
+            {!compositions.length&&<p role="status" className={ui.message}>Det finns inga sparade miljöer. <a className={linkClass} href={environmentHref()}>Skapa en miljö</a> innan du skapar ett spelbord.</p>}
             {!operatorPackage.chosen.length&&compositions.length>0&&<p role="status" className={ui.message}>Välj minst en miljö för att publicera. Stäng bolagets spel genom att pausa eller arkivera spelborden.</p>}
             <form onSubmit={event=>{event.preventDefault();void publishPackage(false);}}>
               <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0 sm:grid-cols-2 2xl:grid-cols-3" disabled={disabled||anyBusy||operatorPackage.needsRefresh}><legend className="mb-2 p-0 text-[13px] font-semibold text-sg-muted">Miljöer som bolaget får använda</legend>
