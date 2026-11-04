@@ -12,7 +12,7 @@ onmessage = ({ data: a }) => {
   for (let i = 0; i < 6 && !p; i++, seed += 7919) {
     try {
       p = planera({ mal: a.mal, rotorStart: UPPHAMT - WHEEL.indexOf(a.forra) * STEG, impulsMs: a.impulsMs, slappMs: a.slappMs,
-        slappTheta: a.slappTheta, slappFart: a.slappFart, banFriktion: a.banFriktion, seed });
+        slappTheta: a.slappTheta, slappFart: a.slappFart, banFriktion: a.banFriktion, seed, fysik: a.fysik ?? undefined });
     } catch (e) { fel = e.message; }
   }
   if (!p) { postMessage({ id: a.id, fel }); return; }
@@ -32,6 +32,7 @@ onmessage = ({ data: a }) => {
     boll[i * 3] = x; boll[i * 3 + 1] = s.boll.y; boll[i * 3 + 2] = z;
     fas[i] = Math.max(0, FAS.indexOf(s.fas));
   }
-  postMessage({ id: a.id, mal: a.mal, forra: a.forra, info: p.info, seed, rotor, boll, fas, b0, planMs: Math.round(performance.now() - t0) },
-    [rotor.buffer, boll.buffer, fas.buffer]);
+  const st = p.stotar;   // kulans stötar för ljudet (ms på klippets tidslinje, typ, normalfart)
+  postMessage({ id: a.id, mal: a.mal, forra: a.forra, info: p.info, seed, rotor, boll, fas, b0, stotar: st, planMs: Math.round(performance.now() - t0) },
+    [rotor.buffer, boll.buffer, fas.buffer, st.t.buffer, st.typ.buffer, st.v.buffer]);
 };

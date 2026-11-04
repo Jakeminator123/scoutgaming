@@ -27,6 +27,7 @@ import { createLipTracks } from "./lappar.mjs";
 import { skapaUtrop, talSpann } from "./utrop.mjs";
 import { tagning } from "./kedja.mjs";
 import { skapaLjud } from "./ljud.mjs";
+import { styrka } from "./ljudbank.mjs";
 import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
 import { skapaUI } from "./ui.mjs";
@@ -182,7 +183,8 @@ function planera(mal, forra, nr, rundSeed = null) {                    // nr: ka
   const { k, s } = KS[nr];
   return new Promise((ok, fel) => {
     vantar.set(id, { ok, fel });
-    worker.postMessage({ id, mal, forra, impulsMs: k.wheelImpulseMs, slappMs: k.ballReleaseMs, slappTheta: s.slappTheta, slappFart: s.slappFart, banFriktion: s.banFriktion, seed });
+    worker.postMessage({ id, mal, forra, impulsMs: k.wheelImpulseMs, slappMs: k.ballReleaseMs, slappTheta: s.slappTheta, slappFart: s.slappFart, banFriktion: s.banFriktion, seed,
+      fysik: Q.has("fysik") ? +Q.get("fysik") : null });   // ?fysik=1: kulans gamla material (jämförelse, Emil 4 nov)
   });
 }
 // kastklippet för nästa runda: slumpat, aldrig samma två gånger i rad (?kastnr=N tvingar)
@@ -586,7 +588,7 @@ function startaDelad(U, sn, nu) {
   const ua = utrop?.aktiv?.nr === U.nr ? utrop.aktiv.meta ?? { ljudFore: 0.22, dur: 3.1 } : null;
   const minS3 = ua ? k.durationMs - 350 + ((ua.ljudFore ?? 0.22) + ua.dur) * 1000 + 250 : 0;
   R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan, minS3), gjort: new Set(), t0: null, t: 0,
-    studsar: studsar(plan), ljudT: -1, vrid: null };
+    studsar: studsar(plan), korn: kornPlan(plan), ljudT: -1, vrid: null };
   nasta = null;
   ljud.spela("stopp");
   vila.kastVid(null);
@@ -627,7 +629,7 @@ async function starta(insatser) {
   }
   valjKast(runda.nr);                                                  // rundans klipp: källa, kontrakt och övertagning
   console.log("kastklipp", kastCfg.namn);
-  R = { mal: runda.mal, plan, insatser, T: tider(plan), gjort: new Set(), t0: null, t: 0, studsar: studsar(plan), ljudT: -1, rop: forladdaRop(runda.mal) };
+  R = { mal: runda.mal, plan, insatser, T: tider(plan), gjort: new Set(), t0: null, t: 0, studsar: studsar(plan), korn: kornPlan(plan), ljudT: -1, rop: forladdaRop(runda.mal) };
   ljud.spela("stopp");
   // Astrid avslutar en pågående gest (klippet slutar i vilan) innan hon kastar; väntar/lugn bryts med en kort övertoning
   const nu = klocka();
@@ -646,15 +648,44 @@ async function borjaKast() {
   }
   if (R.lugn && !R.sen) { dealer.tonaTill(kast); R.dealerTon = { t0: 0, ms: 160 }; } else dealer.visa(kast);
 }
+// den inspelade landningen (Emil 4 nov, Evian; "klicken ska ju komma när kulan studsar på något"): varje stöt i fysiken
+// (avvisare, rotor, fackvägg, över en fackkant, även i fickan efter vilan) spelar ett riktigt klick ur inspelningen, så
+// hårt som kulan slår i. Klicken roteras (aldrig samma två i rad) och kortas när nästa stöt kommer.
+// [ms, korn, längd s, styrka]; null utan inspelad landning (då låter stötarna med bankens enskilda ljud)
+const KORN_SAMMA = 18, KORN_MAX = 0.13;                             // ms: stötar närmare än så blir ett klick; s: klickets längd
+function kornPlan(P) {
+  const K = ljud.landning;
+  if (!K?.length || !P.stotar) return null;
+  const I = P.info, S = P.stotar, val = K.map((_, i) => i).filter((i) => K[i].db > -12);
+  const ev = [];
+  for (let i = 0; i < S.t.length; i++) {
+    if (S.t[i] < I.lamnaBanaMs - 400) continue;
+    const { g } = styrka(S.typ[i], S.v[i]);
+    if (g < 0.02) continue;
+    const f = ev[ev.length - 1];
+    if (f && S.t[i] - f[0] < KORN_SAMMA) { f[1] = Math.max(f[1], g); continue; }
+    ev.push([S.t[i], g]);
+  }
+  return ev.map(([t, g], n) => {
+    const i = val[(n * 5) % val.length], k = K[i], nasta = ev[n + 1]?.[0];
+    const dur = Math.min(k.slut - k.t, KORN_MAX, nasta ? (nasta - t) / 1000 + 0.004 : KORN_MAX);
+    return [t - 4, i, dur, +(g * 10 ** (-k.db / 20)).toFixed(3)];    // kornet börjar 4 ms före klicket
+  });
+}
 // studsarna för ljudet: där kulans fart ändras tvärt (avvisare, fackkanter), ur fysikens bana (vid(t) samplad var 1 ms)
 function studsar(P) {
+  if (P.stotar) {                                                    // fysikens egna stötar (Emil 4 nov): [ms, typ, normalfart]
+    const S = P.stotar, ut = [];
+    for (let i = 0; i < S.t.length; i++) if (S.t[i] >= P.b0) ut.push([S.t[i], S.typ[i], S.v[i]]);
+    return ut;
+  }
   const I = P.info, v = (t) => { const a = bollVid(P, t - 2, [0, 0, 0]), b = bollVid(P, t + 2, [0, 0, 0]); return [(b[0] - a[0]) / 0.004, (b[1] - a[1]) / 0.004, (b[2] - a[2]) / 0.004]; };
   const d = [];
   for (let t = I.lamnaBanaMs - 300; t < I.vilaMs; t++) { const a = v(t - 3), b = v(t + 3); d.push([t, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])]); }
   const ut = []; let sist = -1e9;
   for (let i = 1; i < d.length - 1; i++) {
     const [t, x] = d[i];
-    if (x > 0.35 && x >= d[i - 1][1] && x >= d[i + 1][1] && t - sist > 30) { ut.push([t, Math.min(1, x / 3)]); sist = t; }
+    if (x > 0.35 && x >= d[i - 1][1] && x >= d[i + 1][1] && t - sist > 30) { ut.push([t, -1, Math.min(1, x / 3)]); sist = t; }
   }
   return ut;
 }
@@ -674,7 +705,7 @@ function handelser(t) {
   en("brickaBort", T.tTillbaka + 500, () => ui.brickaBort());
   en("sager", T.tTillbaka, () => ui.sagNummer(R.mal));                 // tillbaka hos Astrid: hon säger numret
   en("pjas", T.tPjas, () => ui.landat(R.mal));
-  en("klonk", R.plan.info.vilaMs, () => ljud.spela("klonk"));
+  if (!R.plan.stotar) en("klonk", R.plan.info.vilaMs, () => ljud.spela("klonk"));   // med fysikens stötar hörs landningen i dem
   en("vinst", T.tVinst, () => {
     const r = ui.vinst(R.mal, R.delad ? R.vinnare : null); console.log("avräkning", r); vila.lugn(false);
     if (r.vinst > 0) ljud.spela("vinst");                               // reaktion på vinsten: vila.reagera(...) när Emil valt vilken
@@ -717,7 +748,13 @@ function satt(t) {
     rull = [0, 0, 1, 0.8, 0.3, 0, 0][fas] ?? 0;
   }
   ljud.ram(rf, kf, rull);
-  for (const [ts, st] of R.studsar) if (ts > R.ljudT && ts <= t && t - ts < 120) ljud.spela("studs", { s: st });
+  if (R.korn) {                                                       // den inspelade landningen: 40 ms framförhållning, exakt schemalagd
+    for (const [ts, i, dur, g] of R.korn) if (ts > R.ljudT + 40 && ts <= t + 40 && t - ts < 120) {
+      bollVid(P, ts, bollTmp); ljud.spela("korn", { i, dur, g, om: (ts - t) / 1000, pan: +(bollTmp[0] / 0.9 * 0.5).toFixed(2) });
+    }
+  } else for (const [ts, typ, v] of R.studsar) if (ts > R.ljudT && ts <= t && t - ts < 120) {
+    bollVid(P, ts, bollTmp); ljud.spela("stot", { typ, v, pan: +(bollTmp[0] / 0.9 * 0.5).toFixed(2) });   // vänster–höger efter kulans x
+  }
   R.ljudT = t;
   if (R.dealerTon && R.t0 !== null) { const d = R.dealerTon, u = Math.min(1, (t - d.t0) / d.ms); dealer.mix(Math.max(0, u)); if (u >= 1) R.dealerTon = null; }
   return bild(t, R);

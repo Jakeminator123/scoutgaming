@@ -59,8 +59,8 @@ export const HJULKALLA = [
   "const ytaY = (r) => -0.062 - (0.865 - r) * (0.036 / 0.105);",
   "const R_F0 = 0.648, R_F1 = 0.558, Y_F = -0.147;",
   "mjuk([[0.754, -0.114], [0.754, -0.105], [0.749, -0.1005], [0.744, -0.1005], [0.740, -0.104]], 24)",
-  "[[0.740, -0.104], [0.652, -0.116]]",
-  "[[0.652, -0.116], [0.649, -0.118], [R_F0, -0.143]]",
+  "[[0.740, -0.104], [0.652, -0.1225]]",
+  "[[0.652, -0.1225], [0.649, -0.1235], [R_F0, -0.143]]",
   "[[R_F0, -0.143], [0.626, -0.1465], [0.603, -0.147], [0.58, -0.1465], [R_F1, -0.143]]",
   "mjuk([[R_F1, -0.143], [0.556, -0.121], [0.552, -0.1165], [0.546, -0.116], [0.542, -0.118]], 24)",
   "mjuk([[0.542, -0.118], [0.45, -0.106], [0.33, -0.09], [0.2, -0.072], [0.13, -0.06], [0.124, -0.058]], 60)",
@@ -99,7 +99,7 @@ const STATISK = [[0.96, 0.0], [0.93, 0.0], ...bage(0.912, -0.007, 0.007, 90, 180
   ...mjuk([[0.905, -0.007], [0.899, -0.02], [0.894, -0.036], [0.889, -0.05], [0.879, -0.058], [0.865, -0.062]], 30),
   [0.80, -0.083], [0.765, -0.095], [0.760, -0.098], [0.758, -0.104], [0.757, -0.18]];
 const ROTOR = [...mjuk([[0.754, -0.114], [0.754, -0.105], [0.749, -0.1005], [0.744, -0.1005], [0.740, -0.104]], 24),
-  [0.652, -0.116], [0.649, -0.118], [R_F0, -0.143], [0.626, -0.1465], [0.603, -0.147], [0.58, -0.1465],
+  [0.652, -0.1225], [0.649, -0.1235], [R_F0, -0.143], [0.626, -0.1465], [0.603, -0.147], [0.58, -0.1465],
   ...mjuk([[R_F1, -0.143], [0.556, -0.121], [0.552, -0.1165], [0.546, -0.116], [0.542, -0.118]], 24),
   ...mjuk([[0.542, -0.118], [0.45, -0.106], [0.33, -0.09], [0.2, -0.072], [0.13, -0.06], [0.124, -0.058]], 60).slice(1)];
 // fackväggens kontur (radiell u, höjd y) och tjocklek: kärna ±0,0013 plus fasning 0,0011 runt om
@@ -133,9 +133,40 @@ const K_LUFT = 0.0071;                            // luftmotstånd per enhet (6 
 const C_RR = 0.016;                               // rullmotstånd
 let BANA_F = 1;                                   // valfri faktor på luft- och rullmotståndet på banan (planera({ banFriktion })), 1 = standard
 const V_STUDS = 0.12;                             // under denna normalfart: vilande kontakt i stället för studs
-const MAT = {                                     // studskoefficient e, friktion my
+const MAT = {                                     // studskoefficient e, friktion my (version 1, gäller där FYSIK_VERSION inte ändrar)
   tra: { e: 0.3, my: 0.25 }, rotor: { e: 0.4, my: 0.2 }, fack: { e: 0.5, my: 0.15 }, avv: { e: 0.5, my: 0.15 },
 };
+// Fysikens versioner (Emil 4 nov: "bättre fysik och att bollen har möjlighet att studsa mer"). Version 2: en hård kula
+// (fenolharts) mot fackväggar och avvisare i metall (e 0,8 och 0,7) och en lackad rotor där kulan glider lättare (e 0,6,
+// my 0,07). Mätt med verktyg/studs-statistik.mjs (20 banor): studsfasen 1,2 → 1,8 s, luftsprång 4 → 7, hårda stötar
+// 10 → 14, klick från fall till sista stöt 1,9 → 2,3 s, landningen i snitt 0,65 s senare.
+// Sifferringen (rotorns kon) är sedan 4 nov 12° brant i stället för 8° (innerkanten 0,0065 lägre, i hjulfilen också): på
+// den flacka konen kröp kulan upp till en sekund utan ett ljud innan den nådde facken; nu når den facken på ~0,2 s och
+// hoppar var 100–200 ms som på ett riktigt hjul (Evian-inspelningen 110–140 ms).
+// Version 3 och 4 (Emil 4 nov, "kulan studsar mer", prov via ?fysik=3/4): hårdare och halare; 20 banor gav i medel
+// v2 8 hopp / 1,3 s studsfas, v3 12 hopp / 1,7 s, v4 17 hopp / 2,0 s (vila +0,25 s resp. +0,7 s mot v2).
+export const FYSIK_MATERIAL = { 1: {}, 2: { rotor: { e: 0.6, my: 0.07 }, fack: { e: 0.8, my: 0.08 }, avv: { e: 0.7 } },
+  3: { rotor: { e: 0.75, my: 0.05 }, fack: { e: 0.88, my: 0.06 }, avv: { e: 0.8 } },
+  4: { rotor: { e: 0.82, my: 0.04 }, fack: { e: 0.92, my: 0.05 }, avv: { e: 0.85 }, tra: { e: 0.45 } } };
+// Blandningar (Emil 4 nov: "ibland snurrar det mycket och ibland mindre"): varje runda får materialen på en punkt h mellan
+// två versioner, h ur rundans seed (samma på sidan och servern), så studsigheten skiftar från runda till runda.
+export const FYSIK_BLAND = { 5: [3, 4] };
+function blandaMaterial(a, b, h) {
+  const A = FYSIK_MATERIAL[a], B = FYSIK_MATERIAL[b], ut = {};
+  for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    ut[k] = {};
+    for (const p of ["e", "my"]) {
+      const x = A[k]?.[p] ?? MAT[k][p], y = B[k]?.[p] ?? MAT[k][p];
+      if (x !== MAT[k][p] || y !== MAT[k][p]) ut[k][p] = x + (y - x) * h;
+    }
+  }
+  return ut;
+}
+function studsighet(seed) {                        // 0..1 ur seed (eget flöde, rör inte sökningens slump)
+  const r = slumpkalla(typeof seed === "number" ? (seed ^ 0x5bd1e995) >>> 0 : "studs:" + seed);
+  r(); return r();
+}
+export const FYSIK_VERSION = 5;                  // Emil 4 nov: blandningen av 3 och 4 i spelet
 const DT = 0.0005, DELSTEG_ROTOR = 2;            // 0,5 ms; två delsteg per steg nära rotorn
 const REC = 0.001;                                // inspelning var 1 ms
 const RHO_ROTOR = 0.79;                           // innanför: rotorn kan nås
@@ -190,8 +221,8 @@ function triangelPunkt(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz) {
 
 // djupaste kontakten för kulan i (x, y, z) med rotorn i vinkel fi (rad); sätter C_PEN, C_NX/NY/NZ, C_ROT (1 = rotordel), C_MAT
 let C_PEN = 0, C_NX = 0, C_NY = 0, C_NZ = 0, C_ROT = 0, C_MAT = MAT.tra, C_TYP = 0;   // typ: 0 trä, 1 rotor, 2 fack, 3 avvisare
-function kontakt(x, y, z, fi, medRotor) {
-  C_PEN = 0;
+function kontakt(x, y, z, fi, medRotor, start = 0) {   // start < 0: ger även frigång (upp till BR) för prov
+  C_PEN = start;
   const rho = Math.sqrt(x * x + z * z), ux = rho > 0 ? x / rho : 0, uz = rho > 0 ? z / rho : 1;
   // skålen
   profilAvstand(SEG_S, rho, y, BR);
@@ -279,6 +310,30 @@ function kopiera(s) { return { ...s }; }
 
 // ett steg: tyngd + luft, förflyttning, kontakter (djupaste först, upp till 4 varv). Returnerar största studsfart mot fackvägg/avvisare.
 let STEG_STUDS_FACK = 0, STEG_STUDS_AVV = 0, STEG_KONTAKT = false, MAX_PEN = 0;
+// stötarna för ljudet (Emil 4 nov): varje studs (normalfart över V_STUDS) som [t s, typ 0 trä / 1 rotor / 2 fack / 3 avvisare,
+// normalfart], och typ 4 när kulan låg över en fackvägg och korsar den relativt rotorn (farten = kulans fart mot rotorn).
+// Stötar av samma typ inom STOT_SAMMA s slås ihop (den starkaste gäller). Påverkar inte banan.
+const STOT_SAMMA = 0.006;
+let FACK_IDX = null;                               // fickan relativt rotorn som kulan senast låg lågt över
+function overFack(s, rot) {                       // efter varje steg med rotorn: kulan korsar en fackvägg nära fackens topp
+  if (!EV) return;
+  const rho = Math.sqrt(s.x * s.x + s.z * s.z);
+  if (s.y > -0.086 || rho < R_F1 - 0.01 || rho > R_F0 + 0.01) { FACK_IDX = null; return; }
+  const fi = rot.vinkel(s.t), STEGR = STEG * GRAD, idx = Math.round((thetaAv(s.x, s.z) - fi) / STEGR);
+  if (FACK_IDX !== null && idx !== FACK_IDX) {
+    const om = rot.fart(s.t), rx = s.vx + om * s.z, rz = s.vz - om * s.x;
+    stot(s.t, 4, Math.sqrt(rx * rx + s.vy * s.vy + rz * rz));
+  }
+  FACK_IDX = idx;
+}
+let EV = null;                                    // { n, t: Float64Array, typ: Uint8Array, v: Float32Array } medan en bana räknas
+function stot(t, typ, v) {
+  if (!EV) return;
+  for (let i = EV.n - 1; i >= 0 && t - EV.t[i] < STOT_SAMMA; i--) if (EV.typ[i] === typ) { if (v > EV.v[i]) EV.v[i] = v; return; }
+  if (EV.n === EV.t.length) { const t2 = new Float64Array(EV.n * 2), y2 = new Uint8Array(EV.n * 2), v2 = new Float32Array(EV.n * 2);
+    t2.set(EV.t); y2.set(EV.typ); v2.set(EV.v); EV.t = t2; EV.typ = y2; EV.v = v2; }
+  EV.t[EV.n] = t; EV.typ[EV.n] = typ; EV.v[EV.n] = v; EV.n++;
+}
 function steg(s, h, rot, medRotor) {
   const kf = medRotor ? 1 : BANA_F;               // banans faktor gäller bara före rotorn (banfasen och fallet)
   const sp = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz), luft = 1 - K_LUFT * kf * sp * h;
@@ -301,6 +356,7 @@ function steg(s, h, rot, medRotor) {
     const studs = -vn > V_STUDS, jn = studs ? -(1 + C_MAT.e) * vn : -vn;
     if (studs && C_TYP === 2) STEG_STUDS_FACK = Math.max(STEG_STUDS_FACK, -vn);
     if (studs && C_TYP === 3) STEG_STUDS_AVV = Math.max(STEG_STUDS_AVV, -vn);
+    if (studs) stot(s.t, C_TYP, -vn);
     rx += nx * jn; ry += ny * jn; rz += nz * jn;
     // glidning i kontaktpunkten: v + w × (−n·BR) − u, tangentiellt
     let sx = rx - BR * (s.wy * nz - s.wz * ny), sy = ry - BR * (s.wz * nx - s.wx * nz), sz = rz - BR * (s.wx * ny - s.wy * nx);
@@ -352,7 +408,7 @@ function simuleraRotor(s, rec, rot, tMax) {
   const h = DT / DELSTEG_ROTOR;
   while (s.t < tMax) {
     for (let i = 0; i < DELSTEG_ROTOR; i++) {
-      steg(s, h, rot, true);
+      steg(s, h, rot, true); overFack(s, rot);
       if (STEG_STUDS_FACK > 0.15) fackStudsar++;
       if (STEG_STUDS_AVV > 0) avvTraffar++;
     }
@@ -438,7 +494,7 @@ function simuleraVila(s, rec, rot, iMal, tStopp) {
   let nasta = rec.t[rec.n - 1] + REC, stilla = 0;
   const STEGR = STEG * GRAD, h = DT / DELSTEG_ROTOR;
   while (s.t < tStopp + 3) {
-    for (let i = 0; i < DELSTEG_ROTOR; i++) steg(s, h, rot, true);
+    for (let i = 0; i < DELSTEG_ROTOR; i++) { steg(s, h, rot, true); overFack(s, rot); }
     if (s.t >= nasta) { spela(rec, s); nasta += REC; }
     const rel = thetaAv(s.x, s.z) - rot.vinkel(s.t), rho = Math.sqrt(s.x * s.x + s.z * s.z);
     if (mod(Math.round(rel / STEGR), N) !== iMal || s.y > -0.105 || rho < R_F1 || rho > R_F0) return { fel: "lämnade fickan" };
@@ -457,10 +513,17 @@ function simuleraVila(s, rec, rot, iMal, tStopp) {
 // banFriktion: valfri faktor på luft- och rullmotståndet före rotorn (standard 1 = oförändrat); under 1 går kulan fler varv.
 export function planera(arg = {}) {
   BANA_F = arg.banFriktion ?? 1;
-  try { return planeraInre(arg); } finally { BANA_F = 1; }
+  // fysik: version (FYSIK_MATERIAL); material: { fack: { e, my }, ... } ovanpå den, för prov (verktyg/studs-statistik.mjs)
+  const v0 = +(arg.fysik ?? FYSIK_VERSION), ver = FYSIK_MATERIAL[v0] || FYSIK_BLAND[v0] ? v0 : 1;
+  const h = FYSIK_BLAND[ver] ? +studsighet(arg.seed ?? 1).toFixed(3) : null;
+  const spar = {}, mat = h === null ? { ...FYSIK_MATERIAL[ver] } : blandaMaterial(...FYSIK_BLAND[ver], h);
+  for (const k in arg.material ?? {}) mat[k] = { ...mat[k], ...arg.material[k] };
+  for (const k in mat) { spar[k] = { ...MAT[k] }; Object.assign(MAT[k], mat[k]); }
+  try { const p = planeraInre({ ...arg, fysikVersion: ver }); if (h !== null) p.info.studsighet = h; return p; }
+  finally { BANA_F = 1; EV = null; for (const k in spar) Object.assign(MAT[k], spar[k]); }
 }
 function planeraInre({ mal, rotorStart = 0, impulsMs = 0, slappMs = 1700, slappTheta = 210, slappFart, tolerans = 0.05, seed = 1,
-  plockMs, rotorFart = [120, 200], rotorBroms = 4, utrullning = [2, 6], maxForsok = 1500 } = {}) {
+  plockMs, rotorFart = [120, 200], rotorBroms = 4, utrullning = [2, 6], maxForsok = 1500, fysikVersion = 1 } = {}) {
   if (!WHEEL.includes(mal)) throw Error("ogiltigt målnummer");
   if (!(slappMs >= impulsMs)) throw Error("släppet före impulsen");
   const t0 = performance.now(), rng = slumpkalla(seed);
@@ -472,13 +535,14 @@ function planeraInre({ mal, rotorStart = 0, impulsMs = 0, slappMs = 1700, slappT
     // kulans släppfart: först exakt målet, sedan slumpade avvikelser inom toleransen
     const f = fi === 0 ? 1 : 1 + tolerans * (2 * rng() - 1), w = fartMal * f * GRAD;
     const rec = nyInspelning(), s = banStart(slappTheta, w); s.t = R;
+    EV = { n: 0, t: new Float64Array(256), typ: new Uint8Array(256), v: new Float32Array(256) }; rec.ev = EV;
     spela(rec, s); MAX_PEN = 0;
     const st = simuleraStatisk(s, rec, R + 40); statiskaKorningar++;
     if (st.fel) { fartFel.push(st.fel); continue; }
-    const nStat = rec.n, ogonblick = kopiera(s), penStat = MAX_PEN;
+    const nStat = rec.n, ogonblick = kopiera(s), penStat = MAX_PEN, evStat = EV.n;
     for (let k = 0; k < 80 && !hittad && forsok < maxForsok; k++, forsok++) {
       const w0 = (rotorFart[0] + (rotorFart[1] - rotorFart[0]) * rng()) * GRAD, rot = rotorFore(startRad, I, w0, rotorBroms * GRAD);
-      const s2 = kopiera(ogonblick); rec.n = nStat; MAX_PEN = penStat;
+      const s2 = kopiera(ogonblick); rec.n = nStat; MAX_PEN = penStat; EV.n = evStat; FACK_IDX = null;
       const r = simuleraRotor(s2, rec, rot, s2.t + 4.5);   // längre studsfas (kulan åker runt på ringen) förkastas
       if (r.fel) continue;
       const rel = thetaAv(s2.x, s2.z) - rot.vinkel(r.vila), ficka = mod(Math.round(rel / STEGR), N);
@@ -522,7 +586,9 @@ function planeraInre({ mal, rotorStart = 0, impulsMs = 0, slappMs = 1700, slappT
   return {
     vid,
     inspelning: rec, rotorVinkel,
-    info: { mal, seed, impulsMs, slappMs, slappTheta, slappFartMal: +fartMal.toFixed(1), slappFart: +(fartMal * f).toFixed(1),
+    // stötarna för ljudet: tid i ms på klippets tidslinje, typ (0 trä, 1 rotor, 2 fack, 3 avvisare), normalfart i enheter/s
+    stotar: { t: Float64Array.from(rec.ev.t.subarray(0, rec.ev.n), (x) => x * 1000), typ: rec.ev.typ.slice(0, rec.ev.n), v: rec.ev.v.slice(0, rec.ev.n) },
+    info: { mal, seed, fysik: fysikVersion, impulsMs, slappMs, slappTheta, slappFartMal: +fartMal.toFixed(1), slappFart: +(fartMal * f).toFixed(1),
       fartAvvikelse: +((f - 1) * 100).toFixed(2) + " %", rotorToppfart: +grader(w0).toFixed(1), plockMs: ms(plock),
       lamnaBanaMs: ms(hittad.st.lamna), kontaktMs: ms(r.kontakt0 ?? r.vila), vilaMs: ms(tV), stoppMs: ms(tStopp),
       studsfasMs: ms(tV - (r.kontakt0 ?? tV)), kulVarvBana: +banVarv.toFixed(2), avvisarTraffar: hittad.st.avvTraffar + r.avvTraffar,
@@ -533,8 +599,9 @@ function planeraInre({ mal, rotorStart = 0, impulsMs = 0, slappMs = 1700, slappT
 
 export const _intern = { banStart, simuleraStatisk, simuleraRotor, rotorFore, nyInspelning, kopiera, thetaAv, GRAD };
 
-// minsta avstånd från kulans yta till hjulet (negativt = inträngning), rotorn i vinkel fiGrader; för prov
+// minsta avstånd från kulans yta till hjulet (negativt = inträngning), rotorn i vinkel fiGrader; för prov.
+// Frigång syns upp till kulans radie BR; längre ifrån ger 1.
 export function frigang(x, y, z, fiGrader) {
-  kontakt(x, y, z, fiGrader * GRAD, true);
+  kontakt(x, y, z, fiGrader * GRAD, true, -1);
   return -C_PEN;
 }

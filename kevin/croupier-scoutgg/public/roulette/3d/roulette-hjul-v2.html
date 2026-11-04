@@ -359,8 +359,8 @@ for (let k = 0; k < 8; k++) {
 const rotor = new THREE.Group(); hjul.add(rotor);
 const R_F0 = 0.648, R_F1 = 0.558, Y_F = -0.147;
 rotor.add(varv(mjuk([[0.754, -0.114], [0.754, -0.105], [0.749, -0.1005], [0.744, -0.1005], [0.740, -0.104]], 24), M.metall)); // rotorns ytterkant
-rotor.add(varv([[0.740, -0.104], [0.652, -0.116]], GRON ? M.ring : nummerMaterial(true)));                                   // sifferringen
-rotor.add(varv([[0.652, -0.116], [0.649, -0.118], [R_F0, -0.143]], M.metall));
+rotor.add(varv([[0.740, -0.104], [0.652, -0.1225]], GRON ? M.ring : nummerMaterial(true)));                                  // sifferringen (12° brant, Emil 4 nov)
+rotor.add(varv([[0.652, -0.1225], [0.649, -0.1235], [R_F0, -0.143]], M.metall));
 rotor.add(varv([[R_F0, -0.143], [0.626, -0.1465], [0.603, -0.147], [0.58, -0.1465], [R_F1, -0.143]], GRON ? M.ficka : nummerMaterial(false)));
 rotor.add(varv(mjuk([[R_F1, -0.143], [0.556, -0.121], [0.552, -0.1165], [0.546, -0.116], [0.542, -0.118]], 24), M.metall));    // inre fickkant
 rotor.add(varv(mjuk([[0.542, -0.118], [0.45, -0.106], [0.33, -0.09], [0.2, -0.072], [0.13, -0.06], [0.124, -0.058]], 60), M.kon));

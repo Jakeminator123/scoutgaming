@@ -8,7 +8,7 @@
 //   she throws just after the close (kastAt = stangerAt + 1 s, the round says sen); none: 20 s more open at once)
 //   stangerAt = oppnarAt + 20 s  no more bets: the number is drawn now, never before; Astrid says "No more bets" (in the
 //                                calm clip after the throw, made in advance: js/utrop.mjs)
-//   next oppnarAt = kastAt + 23 s   the spin, the number, the winners and the payout are done: betting opens again
+//   next oppnarAt = kastAt + 24 s   the spin, the number, the winners and the payout are done: betting opens again
 // Rounds are advanced lazily, on each request.
 //
 // The page plans the ball from the seed towards a neutral pocket and turns the rotor a whole number of pockets while the
@@ -18,7 +18,7 @@
 import { randomInt } from "node:crypto";
 import { BET_BY_ID, WHEEL, LIMITS } from "../public/roulette/js/regler.mjs";
 
-export const BETTING = 20000, LEAD = 5000, BESLUT = 1500, SNURR = 23000, SEN_KAST = 1000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen
+export const BETTING = 20000, LEAD = 5000, BESLUT = 1500, SNURR = 24000, SEN_KAST = 1000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen; snurret 24 s sedan 4 nov (studsigare kula, vila upp till 16,9 s)
 const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];   // as the page's konfig.mjs
 const cents = (v) => Math.round(v * 100);
 

@@ -2,7 +2,15 @@
 // och en diskret vinstton. Allt går genom en kompressor/limiter på mastern, så inget klipper.
 // Samma graf byggs i en vanlig AudioContext (live) och i en OfflineAudioContext (inspelningen): i inspelningsläget
 // loggas varje händelse och varje bildrutas parametrar med spelets klocka, och renderaLogg() gör en WAV av loggen.
+import { skapaBank, styrka, TYPER } from "./ljudbank.mjs";
 const NYCKEL = "roulette.ljud";
+// kulans stötljud (js/ljudbank.mjs): syntes, eller en bank med ljudfiler i /media/roulette/ljud/<namn>/bank.json:
+// ?ljudbank=<namn> (jämförelse lokalt), annars LJUDBANK (null = syntesen, tills Emil valt en bank)
+const LJUDBANK = "evian";                         // Emil 4 nov: Evian-inspelningens studsar
+const BANKNAMN = (new URLSearchParams(location.search).get("ljudbank") ?? LJUDBANK ?? "syntes").replace(/[^\w-]/g, "");
+const BANK = skapaBank({ url: BANKNAMN === "syntes" ? null : `/media/roulette/ljud/${BANKNAMN}/bank.json` });
+const STOT = 0.4;                                 // stötarnas nivå mot mastern
+const LANDNING = 0.5;                             // den inspelade landningens nivå mot mastern
 const MASTER = 2.6;   // ca +7 dB mot första versionen (den låg på -31 dB i medel); limitern tar topparna
 const las = () => { try { return JSON.parse(localStorage.getItem(NYCKEL)) ?? {}; } catch { return {}; } };
 const spara = (v) => { try { localStorage.setItem(NYCKEL, JSON.stringify(v)); } catch {} };
@@ -36,7 +44,7 @@ function bygg(c) {
   rOsc.connect(rOg); rOg.connect(master); rOsc.start(0);
   // kulan: en rullande textur (mikrostötar genom träskålens och kulans resonanser, se rullTextur) som tonhöjds-
   // förskjuts med farten, mörknar när den saktar in och pulserar en gång per varv (kulan passerar avvisarzonen)
-  const kSrc = c.createBufferSource(); kSrc.buffer = rullTextur(c); kSrc.loop = true; kSrc.start(0);
+  const kSrc = c.createBufferSource(); kSrc.buffer = BANK.rull ?? rullTextur(c); kSrc.loop = true; kSrc.start(0);
   const kLp = c.createBiquadFilter(); kLp.type = "lowpass"; kLp.frequency.value = 3000; kLp.Q.value = 0.5;
   const kHp = c.createBiquadFilter(); kHp.type = "highpass"; kHp.frequency.value = 90; kHp.Q.value = 0.5;
   const kG = c.createGain(); kG.gain.value = 0;
@@ -101,6 +109,28 @@ const ENGANG = {
     const st = Math.min(1, Math.max(0.05, s));
     brusStot(G, t, 3200 + 900 * st, 5, 0.06 + 0.32 * st, 0.018 + 0.02 * st); ton(G, t, 2100 + 500 * st, 0.02 + 0.08 * st, 0.03);
   },
+  // en stöt ur fysiken (Emil 4 nov): typ 0 trä, 1 rotor, 2 fack, 3 avvisare, 4 över en fackkant; v = normalfart (enheter/s);
+  // pan = var kulan är i bild (-1 vänster .. 1 höger). Svagare stötar låter mörkare. Varianten väljs ur tiden (samma i inspelningen).
+  stot(G, t, { typ = -1, v = 0.5, pan = 0 }) {
+    const { g, ljus } = styrka(typ, v);
+    if (g < 0.01) return;
+    const { c } = G, lista = BANK.stot[TYPER[typ < 0 ? 2 : typ]], i = Math.floor(Math.abs(Math.sin(t * 12.9898 + typ) * 43758.5453)) % lista.length;
+    const s = c.createBufferSource(); s.buffer = lista[i]; s.playbackRate.value = 0.96 + 0.08 * ((i * 0.618) % 1);
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2500 + 15000 * ljus * ljus; f.Q.value = 0.5;
+    const gn = c.createGain(); gn.gain.value = g * STOT;
+    const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+    s.connect(f); f.connect(gn); gn.connect(p); p.connect(G.master); s.start(t); s.stop(t + s.buffer.duration / 0.95 + 0.02);
+  },
+  // ett klick ur bankens riktiga landning (i = kornets nummer, dur = hur länge, s; g = styrka, 1 = kornets egen nivå)
+  korn(G, t, { i, dur, g: styrkan = 1, pan = 0 }) {
+    const L = BANK.landning, k = L?.korn[i];
+    if (!k) return;
+    const { c } = G, d = Math.max(0.02, Math.min(dur ?? k.slut - k.t, k.slut - k.t)), s = c.createBufferSource(); s.buffer = L.buf;
+    const niva = LANDNING * Math.min(2.5, styrkan), g = c.createGain();
+    g.gain.setValueAtTime(niva, t); g.gain.setValueAtTime(niva, t + d - 0.006); g.gain.linearRampToValueAtTime(0, t + d);
+    const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan));
+    s.connect(g); g.connect(p); p.connect(G.master); s.start(t, k.t, d + 0.01);
+  },
   // kulan lägger sig i facket
   klonk(G, t) { ton(G, t, 150, 0.22, 0.16, "sine", 0.003); brusStot(G, t, 700, 2, 0.12, 0.08); ton(G, t + 0.004, 1900, 0.03, 0.05); },
   // vinst: tre mjuka toner (E-dur), klockliknande
@@ -127,7 +157,7 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
       if (pa !== undefined) inst.pa = pa; if (volym !== undefined) inst.volym = volym;
       spara(inst); if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05);
     },
-    spela(typ, data = {}) { logga(typ, data); if (G && inst.pa) ENGANG[typ](G, nuG(), data); },
+    spela(typ, data = {}) { logga(typ, data); if (G && inst.pa) ENGANG[typ](G, nuG() + Math.max(0, data.om ?? 0), data); },
     // varje bildruta: rotorns fart (°/s), kulans fart (enheter/s) och hur mycket den rullar (0..1)
     ram(rotorFart, kulFart, rull) {
       logga("ram", [rotorFart, kulFart, rull]);
@@ -137,16 +167,19 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
     // inspelningen: loggen börjar vid första bildrutan
     borjaLogg() { logg.length = 0; loggT0 = klocka(); },
     async renderaLogg(sek) {
+      await BANK.klar;
       const sr = 48000, c = new OfflineAudioContext(2, Math.ceil(sek * sr), sr), O = bygg(c);
       O.master.gain.value = MASTER * 0.7;
       for (const [t, typ, d] of logg) {
         const ts = t / 1000; if (ts < 0 || ts > sek) continue;
-        if (typ === "ram") satt(O, ts, d[0], d[1], d[2], 0.03); else ENGANG[typ](O, ts + 0.001, d);
+        if (typ === "ram") satt(O, ts, d[0], d[1], d[2], 0.03); else ENGANG[typ](O, ts + 0.001 + Math.max(0, d.om ?? 0), d);
       }
       const buf = await c.startRendering();
       return wavBase64(buf);
     },
     get logg() { return logg; },
+    get bank() { return BANK.kalla; },
+    get landning() { return BANK.landning?.korn ?? null; },
   };
   return api;
 }
