@@ -676,13 +676,13 @@
       ],
       "managed": [],
       "blocked": [],
-      "environmentCheckNote": "The nightly workflow .github/workflows/environments.yml runs tools/check-environments.mjs (read-only) with the repository secrets VERCEL_TOKEN, RENDER_API_KEY and the two database URLs; a missing secret skips its checks."
+      "environmentCheckNote": "The nightly workflow .github/workflows/environments.yml runs tools/check-environments.mjs (read-only) in two jobs: keyless runs with no secret (--keyless); cloud runs only for schedule or workflow_dispatch on main in the GitHub Environment kretslopp-moln (main only, Jakob approves each run), where VERCEL_TOKEN and RENDER_API_KEY are environment secrets, never repository secrets. The database URLs are the repository secrets above. A missing secret skips its checks."
     },
     "local-check-environments": {
       "sources": [
         "tools/check-environments.mjs"
       ],
-      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render and the migration ledger. Credentials come from the shell, a private env file (--env-file) or CI secrets; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview). Values are used for requests only and never printed.",
+      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render and the migration ledger. Credentials come from the shell, a private env file (--env-file) or the CI environment kretslopp-moln; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview). Values are used for requests only and never printed.",
       "required": [],
       "firstBoot": [],
       "conditional": [

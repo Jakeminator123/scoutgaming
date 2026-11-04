@@ -4,14 +4,16 @@
 // names per service against docs/environment-variables.json, the Blob store connected to the right
 // project, and domain → project → branch. The expected identities come from tools/environments.json.
 //
-//   node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>]
+//   node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]
 //
 // --json prints the findings as JSON instead of lines; --report also writes them as JSON to a file.
 // Every deviation is a warning (exit 0); exit 2 only for an unusable manifest or arguments. Nothing
 // is written anywhere. Credentials are read from the environment (VERCEL_TOKEN, RENDER_API_KEY and
 // the database URL named per environment in the manifest), optionally from a private env file, and
 // are used only for the request; names are reported, values never. A missing credential skips its
-// checks with a note instead of failing.
+// checks with a note instead of failing. --keyless ignores every credential, so only the keyless
+// checks run (branch head, public Render version and health, manifest); CI's unprotected job uses it,
+// and the credentialed checks run only in the GitHub Environment kretslopp-moln or locally.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -25,16 +27,19 @@ const REGISTRY = 'docs/environment-variables.json';
 const REGISTRY_CATEGORIES = ['required', 'firstBoot', 'conditional', 'managed', 'blocked'];
 const VERCEL_API = 'https://api.vercel.com';
 const RENDER_API = 'https://api.render.com/v1';
-const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>]';
+const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';
+// Where the credentialed checks run when this run has no credential by design.
+export const KEYLESS_NOTE = 'körs i GitHub Environment kretslopp-moln eller lokalt';
 const plain = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const pathArgument = value => typeof value === 'string' && value !== '' && !value.startsWith('-');
 
 export function parseArgs(args) {
-  const options = { environment: null, json: false, report: null, envFile: null };
+  const options = { environment: null, json: false, report: null, envFile: null, keyless: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--json' && !options.json) options.json = true;
+    else if (arg === '--keyless' && !options.keyless) options.keyless = true;
     else if (arg === '--environment' && options.environment === null && plain(args[i + 1])) options.environment = args[++i];
     else if (arg === '--report' && options.report === null && pathArgument(args[i + 1])) options.report = args[++i];
     else if (arg === '--env-file' && options.envFile === null && pathArgument(args[i + 1])) options.envFile = args[++i];
@@ -117,7 +122,8 @@ const RENDER_PAGES = 10;
 
 // deps: fetchJson(url, headers) → { status, body } (body parsed when JSON, else text; status 0 when the
 // host could not be reached); git(args) → { status, stdout }; run(command, args, env) → { status,
-// stdout, stderr } for the readiness tool; secrets: { vercelToken, renderKey, databaseUrl(name) }.
+// stdout, stderr } for the readiness tool; secrets: { vercelToken, renderKey, databaseUrl(name),
+// missing?(name) → why a credential is absent (default "<name> saknas") }.
 // Render environment groups are not read (none are used); a service that got its variables from a
 // group would show them as missing here.
 export async function checkEnvironment(environment, { registry, team, deps }) {
@@ -127,6 +133,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
   const warn = (check, detail) => add(check, 'warning', detail);
   const skip = (check, detail) => add(check, 'skipped', detail);
   const { vercelToken, renderKey, databaseUrl } = deps.secrets;
+  const absent = name => deps.secrets.missing?.(name) ?? `${name} saknas`;
   // A rejected request (DNS, TLS, reset, timeout) is a finding about that host, never the end of the run.
   const fetchJson = async (url, headers) => {
     try { return await deps.fetchJson(url, headers); } catch { return { status: 0, body: null }; }
@@ -172,7 +179,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
         if (health.status !== 200) warn(check, `${service.name}: /__cloud/health ${answered(health)}`);
       } else ok(check, `${service.name}: ${path} svarade 200`);
     }
-    if (!renderKey) { skip(`${check}-service`, 'RENDER_API_KEY saknas'); continue; }
+    if (!renderKey) { skip(`${check}-service`, absent('RENDER_API_KEY')); continue; }
     const info = await render(`/services/${service.id}`);
     if (info.status !== 200) { warn(`${check}-service`, `${service.name}: GET /services/${service.id} ${answered(info)}`); continue; }
     const body = info.body ?? {};
@@ -203,7 +210,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
 
   // 3. Vercel: project link, domains with their branch, latest deployment and variable names.
   const project = environment.vercel;
-  if (!vercelToken) skip('vercel', 'VERCEL_TOKEN saknas');
+  if (!vercelToken) skip('vercel', absent('VERCEL_TOKEN'));
   else {
     const info = await vercel(`/v9/projects/${project.projectId}`);
     if (info.status !== 200) warn('vercel-project', `${project.project}: GET /v9/projects ${answered(info)}`);
@@ -285,7 +292,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
   // 4. The migration ledger, through the same tool CI uses, as the environment's own role. An address
   // on another endpoint is never queried: the manifest names the only database this environment owns.
   const url = databaseUrl(environment.neon.databaseUrlVariable);
-  if (!url) skip('migration-ledger', `${environment.neon.databaseUrlVariable} saknas`);
+  if (!url) skip('migration-ledger', absent(environment.neon.databaseUrlVariable));
   else {
     let host = null;
     try { host = new URL(url).hostname; } catch { host = null; }
@@ -354,10 +361,13 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
     // Manifest and registry are the repository's; --env-file and --report are the caller's paths.
     manifest = loadManifest(path => read(resolve(repositoryRoot, path)));
     registry = JSON.parse(read(resolve(repositoryRoot, REGISTRY)));
-    file = options.envFile ? parseEnvFile(read(resolve(cwd, options.envFile))) : new Map();
+    // --keyless never reads the private file, so a missing one is no error there.
+    file = options.envFile && !options.keyless ? parseEnvFile(read(resolve(cwd, options.envFile))) : new Map();
   } catch (error) { log(redactSecrets(error.message)); return 2; }
-  const secret = name => (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
-  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret('RENDER_API_KEY'), databaseUrl: name => secret(name) };
+  // --keyless reads no credential at all, whatever the shell or env file holds.
+  const secret = name => options.keyless ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
+  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret('RENDER_API_KEY'), databaseUrl: name => secret(name),
+    missing: name => options.keyless ? `${name} används inte (--keyless); ${KEYLESS_NOTE}` : `${name} saknas` };
   const selected = manifest.environments.filter(environment => !options.environment || environment.id === options.environment);
   if (!selected.length) { log(`${USAGE}\nokänd miljö ${options.environment}; manifestet har ${manifest.environments.map(environment => environment.id).join(', ')}`); return 2; }
   const findings = [];

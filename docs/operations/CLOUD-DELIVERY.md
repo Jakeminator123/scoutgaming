@@ -35,7 +35,7 @@ curl -s https://croupier-v3.onrender.com/__cloud/health    # ok
 curl -s https://croupier-v3.onrender.com/__cloud/version   # {schemaVersion:1, provider:"render", commitSha}
 ```
 
-- Jämför `commitSha` med `main` och med Vercels deploy. Grön CI eller "live" i Render är inget kvitto på att rätt kod kör. `node tools/check-environments.mjs --env-file .env.local` gör jämförelsen för varje miljö i `tools/environments.json` (branch-head, Vercel- och Render-deploy, variabelnamn, Blob-koppling, domän och migreringsledger) och skriver avvikelser som varningar; samma kontroll körs nattligen i `.github/workflows/environments.yml`.
+- Jämför `commitSha` med `main` och med Vercels deploy. Grön CI eller "live" i Render är inget kvitto på att rätt kod kör. `node tools/check-environments.mjs --env-file .env.local` gör jämförelsen för varje miljö i `tools/environments.json` (branch-head, Vercel- och Render-deploy, variabelnamn, Blob-koppling, domän och migreringsledger) och skriver avvikelser som varningar; samma kontroll körs nattligen i `.github/workflows/environments.yml`: utan nycklar i jobbet `keyless`, med Vercel- och Render-nycklar bara i jobbet `cloud` på `main` i GitHub Environment `kretslopp-moln` med Jakobs godkännande ([steg](../../tools/system-map/README.md#miljöer-och-brancher)).
 - Kör det ändrade flödet: Admin → spara → publicera → lobby → `/game?game=blackjack` → spelad hand → omladdning. Riktig acceptans görs i preview med syntetiska konton och Jakobs speglade inloggningar, när orkestratorn bedömer att det behövs.
 - Efter varje env-ändring på Render: läs `/__cloud/health` igen, eftersom Render MCP startar en deploy direkt.
 - Kvitton skrivs sanerade som `docs/<datum>-<aktivitet>-…-ACCEPTANCE.json` med versions-, deploy- och databasidentiteter.

@@ -4,8 +4,21 @@ name: Environment check
 # Vercel, Render and the migration ledger (tools/check-environments.mjs): branch head against the
 # deployed commit, variable names against docs/environment-variables.json, Blob store against its
 # project, domain → project → branch. Deviations are warnings in the log and in the uploaded JSON;
-# the job fails only for an unusable manifest. A missing secret skips its checks with a note.
-# Nothing is written to any platform and no secret value is printed.
+# a job fails only for an unusable manifest. Nothing is written to any platform and no secret value
+# is printed.
+#
+# The repository is public and has collaborators with write access, who can run any workflow on
+# their own branch. Platform credentials are therefore never repository secrets:
+# - `keyless` runs on any ref with no repository or environment secret (--keyless also ignores any
+#   credential it might find): branch heads, public Render version and health, the manifest. The
+#   credentialed checks are reported as skipped. It also gives a report while `cloud` awaits approval.
+#   Only the read-only GITHUB_TOKEN of `permissions` below is present, for checkout and ls-remote.
+# - `cloud` runs only for schedule or workflow_dispatch on main, and only in the GitHub Environment
+#   `kretslopp-moln`. VERCEL_TOKEN and RENDER_API_KEY exist only as that environment's secrets;
+#   the environment (created by Jakob, see tools/system-map/README.md#miljöer-och-brancher) limits
+#   deployments to main and requires Jakob's approval of every run. The `if` below is a convenience;
+#   the environment's branch rule and reviewer are the boundary, since a branch can edit this file.
+#   No concurrency group: a run awaiting approval must not hold back or cancel a later one.
 on:
   schedule:
     - cron: '0 3 * * *'
@@ -14,14 +27,30 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: environment-check
-  cancel-in-progress: false
-
 jobs:
-  environments:
+  keyless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Compare each environment with the platforms (keyless, read-only)
+        run: node tools/check-environments.mjs --keyless --report "$RUNNER_TEMP/environments.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: environment-check-keyless
+          path: ${{ runner.temp }}/environments.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  cloud:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    environment: kretslopp-moln
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: environment-check
+          name: environment-check-cloud
           path: ${{ runner.temp }}/environments.json
           retention-days: 14
           if-no-files-found: ignore

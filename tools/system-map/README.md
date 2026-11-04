@@ -458,6 +458,63 @@ dynamiska imports, HTTP/SQL, filinläsning och gemensamt tillstånd. Använd dä
 normal uppdatering från main och ny CI vid paketöverlapp; en utebliven grafkant
 är inget oberoendebevis.
 
+### Miljöer och brancher
+
+Atlas-grafen **Miljöer** visar [manifestet](../environments.json): en rad per
+Git-branch med Vercel-projekt och domäner, Render-tjänster, Neon-identitet och
+Blob-lager. Kartan visar manifestet, inte en körning. Den läsande
+[miljökontrollen](../check-environments.mjs) jämför det med plattformarna och
+skriver avvikelser som varningar.
+
+Repot är publikt och har kollaboratörer med skrivrätt. De kan köra en workflow
+på sin egen branch, och då når den alla repository secrets. Därför är
+plattformsnycklarna aldrig repository secrets.
+[Workflowen](../../.github/workflows/environments.yml) har två jobb:
+
+- `keyless` körs nattligen och manuellt utan några secrets
+  (`--keyless`). Den kontrollerar branch-head, Renders publika version och
+  health samt manifestet. De nyckelberoende kontrollerna rapporteras som
+  hoppade med noteringen "körs i GitHub Environment kretslopp-moln eller lokalt".
+- `cloud` körs bara vid `schedule` eller `workflow_dispatch` på `main`, och
+  bara i GitHub Environment `kretslopp-moln`. `VERCEL_TOKEN` och
+  `RENDER_API_KEY` finns bara som det environmentets secrets. Varje körning
+  väntar på Jakobs godkännande. Jobbets `if` är bara en bekvämlighet, eftersom
+  en branch kan ändra workflowen. Gränsen sätts av environmentets branchregel
+  och granskare. Den nattliga körningen väntar alltså på godkännande varje natt.
+  En körning som ingen godkänner fallerar efter 30 dagar och håller inte tillbaka
+  nästa. Ett godkännande kör koden på `main` vid just den SHA:n. Kontrollera
+  därför senaste commit på `main` innan du godkänner. Rapporten från `keyless`
+  finns redan medan `cloud` väntar.
+
+Jakob skapar environmentet en gång, i denna ordning:
+
+1. Settings → Environments: öppna `kretslopp-moln` om det redan finns, annars
+   New environment med det namnet. En workflow på vilken branch som helst kan
+   skapa det oskyddat genom att referera till det. Ett befintligt environment
+   kan alltså sakna skydd. Gör därför alltid steg 2 och 3 före steg 4.
+2. Deployment protection rules: kryssa i Required reviewers, välj
+   `Jakeminator123` och spara.
+3. Deployment branches and tags: välj Selected branches and tags och lägg
+   till regeln `main`. Lämna Allow administrators to bypass avkryssad.
+4. Environment secrets: lägg till `VERCEL_TOKEN` (en token begränsad till
+   teamet) och `RENDER_API_KEY`. Renders nyckel ger full kontoåtkomst, så
+   den får bara ligga här.
+5. Kontrollera under Settings → Secrets and variables → Actions att
+   `VERCEL_TOKEN` och `RENDER_API_KEY` inte finns som repository secrets.
+   Databasadresserna `CROUPIER_GAME_DATABASE_URL` och
+   `CROUPIER_PREVIEW_DATABASE_URL` är fortfarande repository secrets, som
+   `croupier.yml` behöver. Jobbet ärver dem. En kopia i environmentet med
+   samma namn går före. De är alltså fortfarande läsbara för en kollaboratör
+   med skrivrätt. Det är en kvarvarande risk utanför den här kontrollen, som
+   bara läsroller begränsar. Att flytta dem kräver att `croupier.yml` också
+   får ett environment.
+6. Actions → Environment check → Run workflow på `main`, och godkänn jobbet
+   `cloud` under Review deployments.
+
+Utan environmentet och dess secrets hoppar `cloud` över Vercel- och
+Render-kontrollerna med en notering. Lokalt körs samma kontroll med
+`node tools/check-environments.mjs --env-file .env.local`.
+
 ### Kartans källor
 
 - `START-HERE.md`, avsnitt Systemkarta: fyra tabellkolumner anger ansvar,

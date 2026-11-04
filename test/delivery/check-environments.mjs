@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkEnvironment, formatFindings, loadManifest, main, parseArgs, parseEnvFile, registryNames, validateManifest } from '../../tools/check-environments.mjs';
+import { checkEnvironment, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, validateManifest } from '../../tools/check-environments.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
 // Render and the migration ledger. Every platform call is injected here, so the test never touches
@@ -77,9 +77,9 @@ test('the manifest is valid, names today\'s two environments and rejects malform
 });
 
 test('arguments and env files are parsed strictly and never echoed', () => {
-  assert.deepEqual(parseArgs([]), { environment: null, json: false, report: null, envFile: null });
-  assert.deepEqual(parseArgs(['--environment', 'preview', '--json', '--report', 'out.json', '--env-file', '.env.local']), { environment: 'preview', json: true, report: 'out.json', envFile: '.env.local' });
-  for (const args of [['--environment'], ['--environment', '../x'], ['--json', '--json'], ['--report'], ['--report', '--json'], ['--env-file'], ['--bogus']]) {
+  assert.deepEqual(parseArgs([]), { environment: null, json: false, report: null, envFile: null, keyless: false });
+  assert.deepEqual(parseArgs(['--environment', 'preview', '--json', '--report', 'out.json', '--env-file', '.env.local', '--keyless']), { environment: 'preview', json: true, report: 'out.json', envFile: '.env.local', keyless: true });
+  for (const args of [['--environment'], ['--environment', '../x'], ['--json', '--json'], ['--keyless', '--keyless'], ['--report'], ['--report', '--json'], ['--env-file'], ['--bogus']]) {
     assert.throws(() => parseArgs(args), /Usage/, args.join(' '));
   }
   const values = parseEnvFile('# comment\nRENDER_API_KEY=abc\nexport VERCEL_TOKEN="quoted" # cli\nlower=ignored\nCROUPIER_PREVIEW_DATABASE_URL=\'postgres://u:p@h/db\'\n');
@@ -227,6 +227,20 @@ test('main selects environments, resolves the private file and report against th
   assert.deepEqual([...new Set(parsed.map(finding => finding.environment))], ['main', 'preview']);
   assert.ok(parsed.some(finding => finding.check === 'render-engine-service' && finding.status === 'skipped'), 'no Render key in the environment');
   assert.equal(seen.filter(url => url.includes('/v1/storage/stores')).length, 1, 'the team-wide store list is fetched once per run');
+  // --keyless: CI's unprotected job. No credential from the shell or the env file reaches a request.
+  const keyless = [];
+  const keylessUrls = [];
+  const keylessHeaders = [];
+  const keylessRead = path => { if (normalized(path).endsWith('.env.local')) throw Error('--keyless must not read the env file'); return read(path); };
+  assert.equal(await main({ args: ['--json', '--keyless', '--env-file', '.env.local'], cwd: '/work/secrets', env: { VERCEL_TOKEN: SECRET_TOKEN, RENDER_API_KEY: 'render-key-EXAMPLE', CROUPIER_GAME_DATABASE_URL: SECRET_URL }, read: keylessRead,
+    fetchJson: (url, headers) => { keylessUrls.push(url); keylessHeaders.push(JSON.stringify(headers)); return shared(url, headers); }, git: deps.git, run: () => { throw Error('the ledger tool must not run keyless'); }, log: line => keyless.push(line) }), 0);
+  const keylessFindings = JSON.parse(keyless[0]);
+  const skipped = keylessFindings.filter(finding => finding.status === 'skipped');
+  assert.ok(skipped.some(finding => finding.check === 'vercel') && skipped.some(finding => finding.check === 'migration-ledger') && skipped.some(finding => finding.check === 'render-engine-service'), JSON.stringify(skipped));
+  assert.ok(skipped.every(finding => finding.detail.includes('--keyless') && finding.detail.includes(KEYLESS_NOTE)), 'each skipped check says where it runs');
+  assert.ok(keylessFindings.some(finding => finding.check === 'branch' && finding.status === 'ok'), 'the keyless checks still run');
+  assert.ok(keylessUrls.every(url => !url.startsWith('https://api.vercel.com') && !url.startsWith('https://api.render.com')), keylessUrls.join(' '));
+  assert.ok(keylessHeaders.every(headers => !/EXAMPLE|Authorization/.test(headers)), 'no credential is sent');
   const usage = [];
   assert.equal(await main({ args: ['--environment', 'nowhere'], env: {}, read, log: line => usage.push(line) }), 2);
   assert.match(usage.join('\n'), /okänd miljö nowhere; manifestet har main, preview/);
