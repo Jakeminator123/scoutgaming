@@ -4,7 +4,7 @@ Plan för Jakobs beslut 3 november 2026: ett repo, ett Vercel-projekt och tre br
 spårar tre miljöer. Planen bygger på den läsande miljögenomgången samma dag
 (`C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/miljogenomgang-1103/MILJOGENOMGANG.md`, 45
 bekräftade och 7 ifrågasatta rader) och Blob-inventeringen (`.../blob-inventering/README.md`).
-Ingenting här är genomfört i molnet. Dagens drift och reglerna i [START-HERE](../../START-HERE.md#identiteter)
+I molnet är bara fas 1 steg 2 och 3 genomförda (2026-11-04). Dagens drift och reglerna i [START-HERE](../../START-HERE.md#identiteter)
 (även [Preview](../../START-HERE.md#preview)) gäller oförändrade tills respektive steg nedan verkligen är genomfört och
 START-HERE uppdaterats i samma leverans. PR #913 och #917 är öppna; det de levererar gäller först efter merge.
 
@@ -85,8 +85,8 @@ att en omdeploy inte stör pågående arbete. Variabler:
 | Steg | Kommando | Förväntat | Kontroll | Återställning |
 | --- | --- | --- | --- | --- |
 | 1. Framework preset Services | `curl -s -X PATCH "https://api.vercel.com/v9/projects/$PRJ?teamId=$TEAM" -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" -d '{"framework":"services"}'` | 200, svaret har `"framework":"services"` | `curl -s "https://api.vercel.com/v9/projects/$PRJ?teamId=$TEAM" -H "Authorization: Bearer $VERCEL_TOKEN" \| jq -r .framework` → `services`; nästa push till `preview` bygger samma tre tjänster | Samma PATCH med `{"framework":null}` |
-| 2. Inga brusdeployer från andra brancher | `curl -s -X PATCH "https://api.vercel.com/v9/projects/$PRJ?teamId=$TEAM" -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" -d '{"previewDeploymentsDisabled":true}'`; nekar API:t fältet: Project → Settings → Git i panelen. Projektets `productionBranch` är `preview` (inventeringen, `GET /v9/projects`), så inställningen rör bara andra brancher | `previewDeploymentsDisabled: true`; produktionsbranchen `preview` påverkas inte | GET som ovan, `jq .previewDeploymentsDisabled` → `true`; `GET /v6/deployments?projectId=$PRJ&limit=20` visar inga nya `main`-/`kevin-staging`-poster efter nästa push dit | PATCH med `false` |
-| 3. Aliaset `croupier-k06-k07-staging.vercel.app` bort | `curl -s -X DELETE "https://api.vercel.com/v9/projects/$PRJ/domains/croupier-k06-k07-staging.vercel.app?teamId=$TEAM" -H "Authorization: Bearer $VERCEL_TOKEN"` | 200; domänlistan saknar aliaset | `curl -sI https://croupier-k06-k07-staging.vercel.app/` ger Vercels 404, inte 200; `git grep -F croupier-k06-k07-staging.vercel.app origin/main` träffar bara dokument som rättas i samma leverans | `curl -s -X POST "https://api.vercel.com/v10/projects/$PRJ/domains?teamId=$TEAM" ... -d '{"name":"croupier-k06-k07-staging.vercel.app"}'` |
+| 2. Inga brusdeployer från andra brancher | Utförd 2026-11-04 ([REN-PRODUKTION](REN-PRODUKTION.md#fas-1-stäng-läckan-och-bruset) steg 1.1) | `previewDeploymentsDisabled: true`; produktionsbranchen `preview` påverkas inte | Verifierat med `GET /v9/projects/$PRJ` | PATCH med `false` |
+| 3. Det gamla aliaset bort | Utförd 2026-11-04 ([REN-PRODUKTION](REN-PRODUKTION.md#fas-1-stäng-läckan-och-bruset) steg 1.2) | Domänlistan har bara preview.scoutgaming.tech | Aliaset svarar 404 | Kommandot står i kvittot i återställningsmappen (`2026-11-04/ren-produktion/`) |
 | 4. `ELEVENLABS_API_KEY` bort ur previewmotorn | `curl -s -X DELETE "https://api.render.com/v1/services/$SRV/env-vars/ELEVENLABS_API_KEY" -H "Authorization: Bearer $RENDER_API_KEY"` | 204; ingen deploy startas av REST, så värdet gäller till nästa deploy | `curl -s "https://api.render.com/v1/services/$SRV/env-vars" -H "Authorization: Bearer $RENDER_API_KEY" \| jq -r '.[].envVar.key'` saknar namnet (bara namn skrivs ut); efter nästa deploy `curl -s https://croupier-k06-k07-staging.onrender.com/__cloud/health` → ok. Talet är av (`CROUPIER_GENERATED_SPEECH=0`, inga dealerprofiler), så ingen läsare finns | Ingen: värdet var produktionens nyckel och ska inte tillbaka. Behöver preview tal får den en egen nyckel enligt [TALKEDJA-RUNPOD](../media/TALKEDJA-RUNPOD.md#aktivera) |
 | 5. `preview` i kapp med `main` | På `main` i huvudcheckouten: `git fetch origin && git switch main && git pull --ff-only && node tools/push-github-work.mjs --environment preview` | Fast-forward; Vercel och Render bygger samma träd som `main` | `git ls-remote origin refs/heads/main refs/heads/preview` lika; `/__cloud/version` på previewmotorn visar samma SHA | Ingen (framåt enligt leveransreglerna) |
 
@@ -111,6 +111,8 @@ Faserna körs i ordning; inom en fas kan steg köras parallellt där inget annat
 ### Fas 1: ofarliga preview-rättelser
 
 Tabellen ovan, steg 1–5. Kräver inte Jakobs ja. Dokumentera i START-HERE och ENVIRONMENT-VARIABLES i samma leverans.
+Steg 2 och 3 är utförda 2026-11-04 och står i START-HERE; steg 4 utgår (Jakobs beslut 2026-11-04,
+[REN-PRODUKTION](REN-PRODUKTION.md#fas-1-stäng-läckan-och-bruset) steg 1.3). Steg 1 och 5 ingår inte i REN-PRODUKTION och parkeras med denna plan.
 
 ### Fas 2: Jakobs beslut
 

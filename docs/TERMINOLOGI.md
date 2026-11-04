@@ -170,7 +170,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | `/control`, `/lab` | Redirect till Admin |
 | `bo_*`, `bo_jwt` | Rester av den gamla backoffice-inloggningen; `/bo` är borta |
 | staging, `k06-k07` | Preview. K06 och K07 var arbetspaketen som skapade miljön. |
-| Vercel `scoutgaming-preview` (alias `croupier-k06-k07-staging.vercel.app`) | Previews webbplats, preview.scoutgaming.tech |
+| Vercel `scoutgaming-preview` | Previews webbplats, preview.scoutgaming.tech |
 | Render `scoutgaming-preview-engine`, adressen `croupier-k06-k07-staging.onrender.com` | Previews spelmotor |
 | Neon `scoutgaming-preview`, databas `croupier_staging`, roll `croupier_staging_app` | Previews databas |
 | Studio-miljö `staging_k06_k07` | Previews id i databasraderna; ett nytt namn kräver datamigrering |
