@@ -237,6 +237,35 @@ test('registered choices come first in publication order, then only the unpublis
   assert.equal(new Set(cards.map(row => row.id)).size, cards.length);
 });
 
+test('a dealer card reads only published dealer fields: its own portrait by exact ID, otherwise the name placeholder', () => {
+  // The public dealer has no Lobbybild or Lobbyvideo; these are the contract's keys plus the lobby's display name.
+  const room = { operatorId: 'alpha', roomKey: 'alpha:shared-table' };
+  const source = publication('alpha', 'nora', 'Mårten');
+  source.rooms[0].illustration = '33333333-3333-3333-3333-333333333333';
+  const catalog = parseLobbyCatalog(payload([source]));
+  const named = lobbySelection(catalog, { ...room, dealerId: 'nora' }).dealer;
+  assert.deepEqual(Object.keys(named).sort(), ['background', 'id', 'independentLayers', 'label', 'name', 'presentation', 'table']);
+  assert.deepEqual(catalog.dealers, [{ id: 'nora', name: 'Mårten' }]);
+  // No media of its own: the placeholder, never the portrait of the dealer whose name it shares,
+  // and never the room's Lobbybild, which belongs to the environment.
+  assert.equal(portraitFor(named), undefined);
+  assert.equal(catalog.rooms[0].image, '/api/presentation/layers/alpha/33333333-3333-3333-3333-333333333333');
+  // A media field the contract does not define is refused, so no unverified picture can reach the card.
+  for (const key of ['lobbyImage', 'lobbyVideo', 'illustration', 'image', 'portrait', 'posterUrl', 'previewUrl', 'clips']) {
+    const extra = publication('alpha', 'nora', 'Nora');
+    extra.rooms[0].dealers[0][key] = '/admin/_assets/lobby/images/dealers/marten.jpg';
+    assert.throws(() => parseLobbyCatalog(payload([extra])), /Invalid operator rooms/, key);
+  }
+  // The dealer's own portrait wins over the placeholder, and each portrait depicts only its own ID.
+  const own = lobbySelection(parseLobbyCatalog(payload([publication('alpha', 'marten', 'Mårten')])), { ...room, dealerId: 'marten' }).dealer;
+  assert.match(portraitFor(own).image, /\/images\/dealers\/marten\.jpg$/);
+  assert.equal(new Set(dealerPortraits.map(portrait => portrait.image)).size, dealerPortraits.length);
+  for (const portrait of dealerPortraits) {
+    assert.equal(portraitFor({ id: portrait.id, name: 'Annat namn' }), portrait);
+    for (const other of dealerPortraits) if (other !== portrait) assert.equal(portraitFor({ id: 'nora', name: other.name }), undefined);
+  }
+});
+
 test('room URL context resolves exact published ownership without accepting table design IDs as rooms', () => {
   const catalog = parseLobbyCatalog(payload([publication('alpha', 'nora', 'Nora'), publication('beta', 'elin', 'Elin')]));
   assert.deepEqual(lobbyQuerySelection(catalog, '?operator=beta&room=shared-table'),

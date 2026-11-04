@@ -32,9 +32,9 @@ const geistMono = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "Scoutgaming · Live-dealer blackjack och roulette",
+  title: "Scoutgaming · Live-dealer blackjack",
   description:
-    "Scoutgaming bygger live-dealer blackjack och roulette för spelbolag: egna dealers, bord och bakgrunder, serverstyrt spel och demokrediter. Inga riktiga pengar.",
+    "Scoutgaming bygger live-dealer blackjack för spelbolag: egna dealers, bord och bakgrunder, serverstyrt spel och demokrediter. Inga riktiga pengar.",
 }
 
 export const viewport: Viewport = {
