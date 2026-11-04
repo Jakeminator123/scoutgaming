@@ -1,5 +1,5 @@
 import { validatePublicOperatorRooms } from '../../../../../packages/presentation/contracts/operator-rooms-contract.mjs';
-import { roomEnvironment, roomIllustrationImage } from '../../../../../packages/presentation/contracts/room-environment.mjs';
+import { roomDealerPortrait, roomEnvironment, roomIllustrationImage } from '../../../../../packages/presentation/contracts/room-environment.mjs';
 import { gameStartPath } from '../../../../../packages/navigation/game-entry.mjs';
 
 // The room card's picture, in order: the published environment's miljöbild, the published background, and
@@ -27,9 +27,17 @@ export function parseLobbyCatalog(payload) {
     const dealerIds = new Set();
     for (const room of catalog.rooms) {
       const environment = roomEnvironment(room, slug), image = roomIllustrationImage(room, slug) ?? environment.image;
+      // Lobbymedia (v47): only the contract helper builds a portrait, for exactly the dealer id its row names.
+      const portraitOf = dealer => {
+        const portrait = roomDealerPortrait(room, dealer.id, slug);
+        return portrait ? { portrait } : {};
+      };
       for (const dealer of room.dealers) {
         dealerIds.add(dealer.id);
-        if (!dealerMap.has(dealer.id)) dealerMap.set(dealer.id, { id: dealer.id, name: dealer.label });
+        const known = dealerMap.get(dealer.id);
+        // The first room names the dealer; a later room may supply the portrait the first one lacked.
+        if (!known) dealerMap.set(dealer.id, { id: dealer.id, name: dealer.label, ...portraitOf(dealer) });
+        else if (!known.portrait) Object.assign(known, portraitOf(dealer));
       }
       rooms.push({
         id: room.id, key: `${slug}:${room.id}`, operatorId: slug, name: room.name,
@@ -41,7 +49,7 @@ export function parseLobbyCatalog(payload) {
         // A status this build does not know is treated the same: no game start.
         ...(Object.hasOwn(room, 'status') ? { preparing: true } : {}),
         dealerDefault: room.dealerDefault,
-        dealers: room.dealers.map(dealer => ({ ...dealer, name: dealer.label })),
+        dealers: room.dealers.map(dealer => ({ ...dealer, name: dealer.label, ...portraitOf(dealer) })),
         playUrl: room.playUrl,
       });
     }

@@ -122,8 +122,9 @@ export function captureFrozenRegisteredDealers({ project, selectedLaneIds, inven
     }
     // The saved landings are frozen with the row; validateFrozenRegisteredDealers checks them.
     const personaProfile=dealerPersonaProfileView(dealer).profile;
+    // Lobbymedia (v47) travels with the row; buildPresentationPackage carries its portrait materials.
     return { id, label: dealer.label, idle,personaProfile,personaRevision:dealerPersonaRevision(dealer.label,personaProfile),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),
-      ...(Object.hasOwn(dealer,'filmedProfile')?{filmedProfile:cloneStudioJson(dealer.filmedProfile)}:{}) };
+      ...(Object.hasOwn(dealer,'filmedProfile')?{filmedProfile:cloneStudioJson(dealer.filmedProfile)}:{}),...(Object.hasOwn(dealer,'lobby')?{lobby:cloneStudioJson(dealer.lobby)}:{}) };
   });
   return freeze({ registeredDealers: validateFrozenRegisteredDealers(registeredDealers, { dealerIds: selectedDealers }), mediaPreconditions });
 }

@@ -6,7 +6,7 @@ import { addDealer, createSeedProject, defaultPresentationLane } from '../../../
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { dealerPersonaProfileView } from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { dealerPersonaRevision } from '../../../packages/director/engine.mjs';
-import { buildPresentationPackage } from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import { buildPresentationPackage, layerAssetPath } from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import { encodePresentationPackage, decodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import {captureFrozenPresentation} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {validateRouletteIdleBinding,validateRouletteForegroundPolygons} from '../../../packages/presentation/contracts/roulette-idle-contract.mjs';
@@ -60,6 +60,20 @@ function rouletteFixture() {
   input.requiredRouletteIdleDealerIds=['linnea'];return {input,records,dealer};
 }
 
+// Lobbymedia (v47): the dealer's lobby still (and loop) are bound on the dealer with the base loop they came from;
+// the capture freezes the binding with the row and the package carries the portrait materials.
+test('lobbymedia on the dealer is frozen with the row and its portraits travel with the package',()=>{
+  const input=fixture(),dealer=input.project.dealers.find(row=>row.id==='linnea');
+  const still={schemaVersion:1,id:'30000000-0000-4000-8000-0000000000aa',role:'portrait',label:'Linnea · lobbybild v1',sha256:'5'.repeat(64),size:2048,contentType:'image/jpeg',width:720,height:720};
+  still.pathname=layerAssetPath(still);
+  input.project.layerAssets=[still];dealer.lobby={still:still.id,loop:null,source:{id:JOHANNA_ID,sha256:sameSourceHash}};
+  const entry=captureFrozenRegisteredDealers(input).registeredDealers[0];
+  assert.deepEqual(entry.lobby,dealer.lobby);assert.equal(entry.idle.id,JOHANNA_ID);
+  const pack=buildPresentationPackage(input.project,input.selectedLaneIds,input.project.layerAssets,{registeredDealers:[entry]});
+  assert.ok(pack.assets.some(row=>row.id===still.id),'the portrait travels with the package');
+  assert.deepEqual(decodePresentationPackage(encodePresentationPackage(pack)).registeredDealers[0].lobby,dealer.lobby);
+  assert.equal(Object.hasOwn(captureFrozenRegisteredDealers(fixture()).registeredDealers[0],'lobby'),false,'a dealer without lobbymedia freezes without the field');
+});
 test('optional wheel start freezes its own profile and CAS bytes without changing legacy or roulette idle',()=>{
   const {input,records,dealer}=rouletteFixture(),clip=structuredClone(records[0]);
   clip.id='30000000-0000-4000-8000-000000000001';clip.sha256='9'.repeat(64);

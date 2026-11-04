@@ -916,6 +916,10 @@ test('Studio preview transports only explicit session paths without acquiring or
   assert.equal(backendPlatformPath('/api/studio-clip-fit'),true);
   assert.deepEqual(platformRoute(new URL('/api/studio-clip-fit',config.publicOrigin),config),{kind:'backend',destination:config.backendOrigin+'/api/studio-clip-fit'});
   for(const path of ['/api/studio-clip-fit/','/api/studio-clip-fit/'+id,'/api/studio-clip-fits','/api/studio-clip-fit/../table']) assert.equal(backendPlatformPath(path),false,path);
+  // Lobbymedia: the same kind of exact path for deriving a dealer's lobby still and loop.
+  assert.equal(backendPlatformPath('/api/studio-lobby-media'),true);
+  assert.deepEqual(platformRoute(new URL('/api/studio-lobby-media',config.publicOrigin),config),{kind:'backend',destination:config.backendOrigin+'/api/studio-lobby-media'});
+  for(const path of ['/api/studio-lobby-media/','/api/studio-lobby-media/'+id,'/api/studio-lobby-medias']) assert.equal(backendPlatformPath(path),false,path);
 });
 test('bare game start enters the existing lobby without reading a player session or saved global lane',async()=>{
   const unifiedEnv={...env,};

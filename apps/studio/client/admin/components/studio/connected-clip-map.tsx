@@ -20,6 +20,7 @@ import { ClipDeleteAction } from './clip-delete-action';
 import { ClipTimingAction } from './clip-timing';
 import { ClipFitAction, DealerFitAction } from './clip-fit';
 import { dealerBase, describeFit, fitMeasurable, measureClipFit } from '../../lib/clip-fit.mjs';
+import { createLobbyMedia, describeLobbyMedia } from '../../lib/lobby-media.mjs';
 import { studioClipUsage } from '../../lib/studio-policy.mjs';
 import { StudioPolicyPanel } from './studio-policy-panel';
 import { RouletteStartEditor } from './roulette-start-editor';
@@ -299,6 +300,30 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       }
     });
   }
+  // Lobbymedia: the lobby still and loop are derived from the SAVED base loop and bound with CAS on the saved revision,
+  // so the saved project is the reference and a dirty draft waits. Missing or stale media are created once per dealer
+  // and base loop without being asked; the card's button repeats it. Nothing here approves a picture.
+  const [lobbyMediaError,setLobbyMediaError]=useState('');
+  const lobbyAttempts=useRef(new Set<string>());
+  const lobbyMedia=base&&data&&dealer&&game==='blackjack'?describeLobbyMedia(base,data.inventory,dealer.id):null;
+  async function makeLobbyMedia() {
+    if (!base||!dealer||!lobbyMedia?.base||dirty) return;
+    const saved=base,source=lobbyMedia.base;
+    await work(async signal => {
+      try {
+        const result=await createLobbyMedia(saved,source,{signal});
+        setData(current=>current&&({...current,project:result.project}));setBase(structuredClone(result.project));setLobbyMediaError('');
+        setNotice('Lobbybild och lobbyloop är skapade ur grundloopen. Publicera spelborden så lobbyn visar dem.'+(result.warnings.length?' Bildutsnittet fick ett reservläge; granska lobbybilden.':''));
+      } catch (cause) { if(!signal.aborted)setLobbyMediaError(cause instanceof Error?cause.message:'Lobbymedia kunde inte skapas.'); throw cause; }
+    });
+  }
+  useEffect(()=>{
+    if(!lobbyMedia||!lobbyMedia.base||!['missing','stale'].includes(lobbyMedia.status)||dirty||locked||loading||!authorized||!active||!dealer)return;
+    const key=`${dealer.id}:${lobbyMedia.base.sha256}`;
+    if(lobbyAttempts.current.has(key))return;
+    lobbyAttempts.current.add(key);
+    void makeLobbyMedia();
+  },[lobbyMedia?.status,lobbyMedia?.base?.sha256,dealer?.id,dirty,locked,loading,authorized,active]);
   async function save() {
     if (!data || !dirty || conflictPaths.length) return;
     await work(async signal => {
@@ -367,7 +392,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     const usageChanged=Boolean(base&&(boundId!==currentClipId(base,dealer!.id,slot,variantId,data!.inventory)||JSON.stringify(usage)!==JSON.stringify(studioClipUsage(base,data!.inventory,dealer!.id,slot,selectedId,variantId))));
     return {id:group.id,type:'registeredClip',position:cardPositions[group.id],
       data:{group,slot,clips,library,filmedProfile,boundId,usage,usageChanged,active:clipPanel&&activeGroupId===group.id,
-        fit:game==='blackjack'&&selectedId?describeFit(clips.find(row=>row.id===selectedId),{baseId:fitBase.baseId}):undefined,onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
+        fit:game==='blackjack'&&selectedId?describeFit(clips.find(row=>row.id===selectedId),{baseId:fitBase.baseId}):undefined,
+        ...(slot.eventId==='idle.ready'&&lobbyMedia?{lobbyMedia:{status:lobbyMedia.status,summary:lobbyMedia.summary+(dirty&&lobbyMedia.canCreate?' Spara utkastet innan lobbymedia skapas.':''),action:lobbyMedia.action,canCreate:lobbyMedia.canCreate&&!dirty,error:lobbyMediaError||undefined,onCreate:()=>{void makeLobbyMedia();}}}:{}),onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
         onSlot:id=>{if(!openPanel('clip'))return;setActiveGroupId(group.id);setCardSlots(current=>({...current,[group.id]:id}));setSettingsSlot(null);},onSettings:()=>{if(!openPanel(slot.eventId==='roulette.wheel-start'?'roulette-start':slot.game==='roulette'?'roulette-media':slot.sourceType==='speak'?'room':'policy'))return;setActiveGroupId(group.id);setSettingsSlot(slot);setStartVideoId(selectedId||boundId);setStartVariantId(variantId);},
         onSelect:id=>{if(!openPanel('clip'))return;setSelected(current=>({...current,[slot.id]:id}));},onVariant:id=>{if(!openPanel('clip'))return;setVariants(current=>({...current,[slot.id]:id}));setSelected(current=>({...current,[slot.id]:currentClipId(data!.project,dealer!.id,slot,id,data!.inventory)}));},
          onBind:asAlternative=>{void link(slot,selectedId,asAlternative);},onBindNative:()=>{void work(async()=>{if(data&&dealer)edit(bindNativeFilmedBank(data.project,data.inventory,dealer.id));});},onUnbind:()=>{void work(async()=>{edit(validateProject(unbindRouletteClip(data!.project,dealer!.id,slot,selectedId)));});},onFile:file=>stage(file,slot),
@@ -380,7 +406,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const activeCard = nodes.find(node=>node.id===activeGroupId)?.data;
   const impacts = registry?.rooms.filter(row => row.dealerIds.includes(dealer?.id ?? '') || row.compositionId === lane?.id) ?? [];
   const changedRooms = data&&base ? affectedRooms(base,data.project,registry?.rooms??[]) : [];
-  useEffect(()=>{setFlowNodes(current=>nodes.map(node=>({...current.find(row=>row.id===node.id),...node})));},[data,base,dealer?.id,game,cardSlots,selected,variants,locked,loading,authorized,positions,canvasWidth,cardHeightKey,referenceUrl,localReference,startDirty,speechDirty,activeGroupId,clipPanel,intakeDrag,panel]);
+  useEffect(()=>{setFlowNodes(current=>nodes.map(node=>({...current.find(row=>row.id===node.id),...node})));},[data,base,dealer?.id,game,cardSlots,selected,variants,locked,loading,authorized,positions,canvasWidth,cardHeightKey,referenceUrl,localReference,startDirty,speechDirty,activeGroupId,clipPanel,intakeDrag,panel,lobbyMediaError]);
   return <section ref={workspaceRef} onPlayCapture={event=>{
     const media=event.target;
     if(!(media instanceof HTMLMediaElement))return;

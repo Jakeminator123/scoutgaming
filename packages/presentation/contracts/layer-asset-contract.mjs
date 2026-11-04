@@ -5,9 +5,11 @@ const knownSources = new Map(MATERIALS.flatMap(material=>material.sources.map(so
 export const LAYER_ASSET_ROLES = Object.freeze(['background', 'table']);
 // Material roles: the two scene layers plus the environment picture (miljöbild), an image shown in the
 // lobby and Admin only. An illustration is never a layer: a lane cannot allow or select it, and the game never draws it.
-export const MATERIAL_ROLES = Object.freeze([...LAYER_ASSET_ROLES, 'illustration', 'background-audio']);
+// `portrait` (lobbymedia, capability v47): a dealer's lobby still (image) or silent lobby loop (video), derived by the
+// engine from the dealer's base loop and bound on the registered dealer (dealers[].lobby). Never a layer either.
+export const MATERIAL_ROLES = Object.freeze([...LAYER_ASSET_ROLES, 'illustration', 'background-audio', 'portrait']);
 export const UPLOAD_MATERIAL_ROLES = Object.freeze([...LAYER_ASSET_ROLES, 'background-audio']);
-const ROLE_FOLDERS = Object.freeze({ background: 'backgrounds', table: 'tables', illustration: 'illustrations', 'background-audio':'background-audio' });
+const ROLE_FOLDERS = Object.freeze({ background: 'backgrounds', table: 'tables', illustration: 'illustrations', 'background-audio':'background-audio', portrait: 'portraits' });
 export const LAYER_ASSET_TYPES = Object.freeze({
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp',
   'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/wav':'wav',
@@ -35,6 +37,7 @@ export function layerAssetPath(asset) {
   const extension = Object.hasOwn(LAYER_ASSET_TYPES,asset.contentType)?LAYER_ASSET_TYPES[asset.contentType]:null;
   if (!MATERIAL_ROLES.includes(asset.role) || !assetId(asset.id) || !hash.test(asset.sha256) || !extension
     || asset.role === 'illustration' && !asset.contentType.startsWith('image/')
+    || asset.role === 'portrait' && !/^(?:image|video)\//.test(asset.contentType)
     || (asset.role === 'background-audio') !== (asset.contentType === 'audio/wav')) reject();
   return `croupier/media/${ROLE_FOLDERS[asset.role]}/${asset.id}/${asset.sha256}.${extension}`;
 }

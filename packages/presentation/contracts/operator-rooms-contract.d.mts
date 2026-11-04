@@ -13,6 +13,8 @@ export interface PublicOperatorRoom {
   /** 'preparing': an open blackjack room without published game settings; no seat can be taken yet.
    * Any other (newer) status also means no game start. */
   status?: 'preparing' | (string & {});
+  /** Lobbymedia per dealer (material ids in the room's package): the lobby still and the silent lobby loop, or null. */
+  portraits?: { id: string; still: string; loop: string | null }[];
   id: string; name: string; laneId: string; presentation: { id: string; label: string };
   dealerDefault: string; dealers: PublicRoomDealer[]; playUrl: string;
 }

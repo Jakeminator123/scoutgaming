@@ -552,6 +552,16 @@ const studioClipFit = studioPolicyRuntime && !sharedRoomQa ? await (async () => 
     repository:studioPolicyRuntime.repository, measurer:createClipFitMeasurer({privateMediaFile:withVerifiedPrivateMediaFile}),
     origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
 })() : null;
+// Lobbymedia: Admin asks the engine to derive a dealer's lobby still and silent loop from the base loop (ffmpeg here).
+// Same session, same absence on the isolated QA start as the clip fit above.
+const studioLobbyMedia = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
+  const { createStudioLobbyMedia } = await import('./studio-lobby-media.mjs');
+  const { createLobbyMediaDeriver } = await import('../../packages/presentation/server/lobby-media-derivation.mjs');
+  const { withVerifiedPrivateMediaFile } = await import('./blob-media.mjs');
+  return createStudioLobbyMedia({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
+    repository:studioPolicyRuntime.repository, deriver:createLobbyMediaDeriver({privateMediaFile:withVerifiedPrivateMediaFile}),
+    origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
+})() : null;
 const server = createServer(async (req, res) => {
   try {
   if (movingSpeechService && await movingSpeechService.handleHttp(req,res)) return;
@@ -562,13 +572,14 @@ const server = createServer(async (req, res) => {
     res.writeHead(health.ready ? 200 : 503, { 'Content-Type':'application/json', 'Cache-Control':'private, no-store' });
     res.end(JSON.stringify({...health,speech:{...speechStartupStatus}})); return;
   }
-  if (pathname==='/api/studio-clip-fit') {
-    if(!studioClipFit){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"error":"studio_clip_fit_unavailable"}');return;}
-    // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of measuring for nobody.
+  if (pathname==='/api/studio-clip-fit'||pathname==='/api/studio-lobby-media') {
+    const route=pathname==='/api/studio-clip-fit'?studioClipFit:studioLobbyMedia;
+    if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':'studio_lobby_media_unavailable'}));return;}
+    // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of working for nobody.
     const gone=new AbortController();res.on('close',()=>{if(!res.writableFinished)gone.abort();});
     const request=new Request((process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin)+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
       ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
-    const response=await studioClipFit.handle(request);
+    const response=await route.handle(request);
     if(gone.signal.aborted)return;
     res.writeHead(response.status,Object.fromEntries(response.headers));
     if(response.body&&req.method!=='HEAD')Readable.fromWeb(response.body).on('error',()=>res.destroy()).pipe(res);else res.end();

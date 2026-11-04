@@ -214,6 +214,57 @@ mannen i blått saknar båda.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
 
+## Lobbymedia (lobbyns dealerkort)
+
+Lobbyn visar ett kort per publicerad dealer med en stillbild och en kort tyst
+loop. De härleds automatiskt ur dealerns grundloop; tidigare fanns bara tre
+handgjorda porträtt (`apps/studio/client/lobby/lib/dealer-portraits.mjs`, kvar
+som låsta teasers). En dealer utan lobbymedia visas med sitt namn, aldrig med
+någon annans bild. Härledningen är ingen visuell acceptans.
+
+- **Härledning.** Admin frågar spelmotorn (`POST /api/studio-lobby-media`,
+  `services/game/studio-lobby-media.mjs`, samma Studio-session som
+  klippassningen) med grundloopens id, hash och revision. Motorn
+  (`packages/presentation/server/lobby-media-derivation.mjs`, ffmpeg) läser
+  dealerns kopplade grundloop, mäter första rutan (`measureFrame`: hjässa och
+  hals) och tar ett kvadratiskt utsnitt kring huvud och skuldror
+  (`lobbyCropFor`, 62 % av kortsidan). Den gröna nyckeln ersätts med lobbyns
+  vita duk med produktens egen nyckel (`keyAlpha` som `lut2`, despill som i
+  kompositören), så dealern ser ut som vid bordet; lobbyn nycklar vitt
+  (`dealer-key-filter.tsx`). Stillbilden är JPEG 720 × 720, loopen MP4
+  540 × 540, högst 4 s, utan ljudspår. Motorn skriver inget: filerna svaras
+  som base64 med mått och fakta.
+- **Lagring.** Admin (`POST /studio/api/dealers/lobby-media`,
+  `apps/studio/lib/dealers/dealer-lobby-media-api.mjs`) kontrollerar att källan
+  är dealerns kopplade grundloop, lagrar filerna i privat Blob under
+  `croupier/media/portraits/` som material med rollen `portrait`
+  (`layer-asset-contract.mjs`; aldrig uppladdningsbar för hand, aldrig ett lager
+  eller en miljöbild), läser måtten och ljudfakta ur de lagrade byten
+  (`inspectLayerMedia`) och binder dealern: `dealers[].lobby = {still, loop,
+  source: {id, sha256}}` (`lobby-media.mjs`). Källan gör att Admin ser när
+  grundloopen bytts (`lobbyMediaStatus`: saknas, aktuell, inaktuell). Dealerns
+  tidigare lobbymedia arkiveras (Material › Arkiverat); publicerade rum visar
+  de nya efter nästa publicering, tills dess namnet om de gamla inte längre
+  finns i biblioteket.
+- **Admin.** Grundloopens kort i klippkartan har avsnittet **Lobbymedia** med
+  läget och knappen **Skapa lobbymedia ur grundloopen** / **Skapa om**.
+  Saknad eller inaktuell lobbymedia skapas en gång per dealer och grundloop
+  utan att någon frågar när kartan öppnas med sparat utkast; ett osparat
+  utkast väntar (bindningen görs med CAS på den sparade revisionen).
+- **Publicering och lobby.** Infångningen fryser bindningen med dealerraden
+  (`captureFrozenRegisteredDealers`) och paketet bär porträttmaterialen med
+  banornas material (`buildPresentationPackage`, `mergePresentation`; en
+  förnyad lobbymedia följer med vilken banas publicering som helst, utan
+  konflikt mot bevarade banor). Den publika katalogen får per rum `portraits:
+  [{id, still, loop}]` med material-id (`operator-rooms-contract.mjs`,
+  `public-rooms.mjs`), och lobbyn läser bilderna via
+  `/api/presentation/layers/<bolag>/<id>` (`roomDealerPortrait`), samma väg som
+  miljöbilden.
+- **Kapabilitet.** Rollen `portrait`, dealerbindningen (aktiv, arkiverad och
+  fryst) och katalogens `portraits` kräver v47 på Render. Äldre läsare nekar
+  rollen och fältet; en lobbybundle som inte känner `portraits` ignorerar
+  fältet (rumsfält är framåtkompatibla).
+
 ## Uppmätt tidslinje (`mediaTiming`)
 
 `POST /api/videos/measure-timing` tar bara `id`, `sha256` och `expectedRevision`. Servern läser oförändrade Blob-bytes utanför SQL-låset och sparar ett bytebundet kvitto med behörighet, scope, revision och audit (`packages/presentation/contracts/media-timing.mjs`, mätare `apps/studio/lib/mp4-media-timing.mjs`).
@@ -268,7 +319,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v46). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v47). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller paket finns; då måste fältet först tas bort ur lagringen.
 

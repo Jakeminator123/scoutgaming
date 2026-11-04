@@ -176,6 +176,17 @@ Tomma fack spärrar varken spel eller publicering, och kortet visar ett
 uppladdat men obundet klipp som obundet. Första kopplingen lägger facket i
 projektutkastet; sparningen kräver att spelmotorn läser v46.
 
+**Lobbymedia** finns på grundloopens kort under **Vila**: lobbyns dealerkort
+visar en stillbild och en kort tyst loop som spelmotorn härleder ur den
+kopplade grundloopen (kvadratiskt utsnitt kring huvud och skuldror, grön
+bakgrund ersatt med lobbyns vita duk). Saknas de, eller har grundloopen bytts,
+skapas de av sig själva när kartan öppnas med sparat utkast; **Skapa
+lobbymedia ur grundloopen** / **Skapa om** gör samma sak på begäran. Ett
+osparat utkast väntar: spara först. Filerna blir material (**Material**,
+rollen lobbymedia), äldre versioner arkiveras, och spelborden måste
+publiceras om innan lobbyn visar de nya. Tills en dealer har lobbymedia visar
+lobbyn dealerns namn. Sparningen kräver att spelmotorn läser v47.
+
 #### Lägg till klipp
 
 **Lägg till klipp** (`?flik=klipp&panel=intake`) har två vägar: **Ladda upp

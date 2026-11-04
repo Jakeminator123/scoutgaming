@@ -37,3 +37,11 @@ export function roomEnvironment(room, operatorSlug) {
 export function roomIllustrationImage(room, operatorSlug) {
   return typeof room?.illustration === 'string' ? layerImage(operatorSlug, room.illustration) : undefined;
 }
+
+/** A dealer's published lobbymedia in this room: {image, clip} served from the room's package, or undefined when the
+ * catalogue carries none for that exact dealer id. Lobby artwork only: it grants nothing and never reaches the game. */
+export function roomDealerPortrait(room, dealerId, operatorSlug) {
+  const row = Array.isArray(room?.portraits) ? room.portraits.find(item => item.id === dealerId) : undefined;
+  if (!row) return undefined;
+  return { image: layerImage(operatorSlug, row.still), ...(row.loop ? { clip: layerImage(operatorSlug, row.loop) } : {}) };
+}
