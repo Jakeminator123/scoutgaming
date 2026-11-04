@@ -45,9 +45,10 @@ export const BROWSER_MODES = Object.freeze(['required', 'advisory', 'none']);
 //   integration      push to main (after a PR's own full CI)  no legs; documentation job, readiness,
 //                                                             gateway container when its inputs changed
 // openclaw-deploy is safe because the Gateway image copies only deploy/ files,
-// and deploy/ is imported solely by the access suite (deploy/*.test.mjs,
-// test/delivery/backup-render-state.mjs, the lab check) and scanned by the contracts
-// suite (no-sqlite, orphan tests). lab/src/ is copied into Postgres fixtures,
+// and deploy/ is imported only by the access suite (deploy/*.test.mjs,
+// test/delivery/backup-render-state.mjs, the lab check) and the presentation suite
+// (test/presentation/runtime/engine-signals.mjs reads the runtime bundle), both in
+// access-presentation, and scanned by the contracts suite (no-sqlite, orphan tests). lab/src/ is copied into Postgres fixtures,
 // so it stays 'full'. The complete regression on main runs nightly (schedule).
 export const SCOPE_LEGS = Object.freeze({
   documentation: Object.freeze([]),
