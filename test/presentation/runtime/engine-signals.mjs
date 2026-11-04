@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
 import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
 import { catalogueEventId, presentationForRow } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
@@ -12,6 +13,7 @@ import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../
 import { clipNamingGuide, CLIP_POSE_VARIANTS, clipPoseVariant } from '../../../packages/presentation/contracts/clip-naming.mjs';
 import { filmedDealTarget } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { registeredFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { planFilmedDealSequence } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { IDLE_OFFER_TTL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
 import { IDLE_GAME_EVENTS, idleGameEvent, IDLE_ADVICE_LIMITS } from '../../../packages/presentation/server/idle-advice.mjs';
 import { SOURCE_TYPES, MODES, CONDITION_PATHS, normalizeInput } from '../../../packages/director/engine.mjs';
@@ -117,7 +119,13 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
       assert.equal(resolved, null);
     }
   }
-  // Reachability in the other direction: each listed slot situation has an engine event that lands in it.
+  // Engine → slot: only real presentationEvents count. Every situation the contract marks as
+  // emitted is reached by the engine (a dropped hole-card or box event fails here) and the
+  // engine reaches nothing else.
+  const emittedFamilies = ENGINE_SIGNALS.slots.filter(row => row.emitted).flatMap(row => (row.emittedSituations ?? row.situations).map(situation => `${row.eventId}/${situation}`));
+  same(reached, emittedFamilies, 'the engine reaches every emitted slot situation and nothing else');
+  // Probes only prove that every situation of a slot the engine feeds resolves through the
+  // contract reader and the engine's own routing alike; they never count as reached.
   const probes = [
     ...[0, 1, 2, 3, 4, 5, 6].map(box => ({ type: 'deal', to: 'box', box, handIndex: 0, faceDown: false, card: { r: '8', s: '♠' }, shoeDraw: box + 1, clip: { action: box <= 1 ? 'deal-left' : box >= 5 ? 'deal-right' : 'deal-centre', fallback: 'slide' } })),
     { type: 'deal', to: 'dealer', box: null, handIndex: null, faceDown: false, card: { r: '9', s: '♣' }, shoeDraw: 8, clip: { action: 'deal-dealer', fallback: 'slide' } },
@@ -126,45 +134,47 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
     { type: 'idle' },
     ...SPEECH_SLOT_IDS.map(line => ({ type: 'speak', line })),
   ];
+  const resolvable = new Set();
   for (const probe of probes) {
     const resolved = engineSlotFor(probe);
     assert.ok(resolved, `${probe.type} ${probe.line ?? probe.box ?? probe.to} resolves`);
     assert.equal(resolved.eventId, catalogueEventId(probe));
     assert.equal(resolved.situation, mediaSituationForEvent(resolved.eventId, probe));
-    reached.add(resolved.family);
+    resolvable.add(resolved.family);
   }
-  const transitions = slot('transition.shoe');
-  assert.equal(transitions.emitted, false);
-  for (const pose of transitions.situations) assert.equal(mediaSituationForEvent('transition.shoe', { pose }), pose, 'shoe transitions keep their resolver situations');
-  same(reached, [...families].filter(family => !family.startsWith('transition.shoe/')), 'every emitted slot situation is reachable and nothing else is listed');
-  for (const row of ENGINE_SIGNALS.slots) assert.equal(row.emitted, row.eventId !== 'transition.shoe');
+  const silent = ENGINE_SIGNALS.slots.filter(row => !row.emitted);
+  same(resolvable, [...families].filter(family => !silent.some(row => family.startsWith(`${row.eventId}/`))), 'every situation of an emitted slot resolves');
+  // Slots the engine never emits (emitted: false) are read from the contract, not named here.
+  for (const row of silent) {
+    assert.ok(row.carriedAs, `${row.eventId} says how it is carried instead`);
+    if (row.clipChoice === 'shoe-transition') for (const pose of row.situations) assert.equal(mediaSituationForEvent(row.eventId, { pose }), pose, 'shoe transitions keep their resolver situations');
+  }
 });
 
 test('(a) the shared table forwards exactly the public fields the contract lists, per event type', () => {
   const channel = source(ENGINE_SIGNALS.emitter.sharedTable.channel.path);
-  const start = channel.indexOf('const eventShapes = {');
-  const block = channel.slice(start, channel.indexOf('\n};', start));
-  const split = text => { const out = []; let depth = 0, current = ''; for (const ch of text) { if ('({['.includes(ch)) depth++; if (')}]'.includes(ch)) depth--; if (ch === ',' && depth === 0) { out.push(current); current = ''; } else current += ch; } if (current.trim()) out.push(current); return out.map(part => part.trim()).filter(Boolean); };
+  // Evaluate the channel's own shape declarations (fields, list, card, clipRef, filmed,
+  // eventShapes) so every spread and every added field is counted, not a parsed guess.
+  const start = channel.indexOf('const fields = '), end = channel.indexOf('\n};', channel.indexOf('const eventShapes = {'));
+  assert.ok(start >= 0 && end > start, 'the channel declares fields() and eventShapes');
+  const eventShapes = runInNewContext(`${channel.slice(start, end + 3)}\neventShapes;`);
+  const keys = shape => Object.keys(shape.each ?? shape);
+  same(Object.keys(eventShapes), Object.keys(ENGINE_SIGNALS.eventTypes), 'the channel shapes exactly the contract types');
   for (const [type, shape] of Object.entries(ENGINE_SIGNALS.eventTypes)) {
-    const match = block.match(new RegExp(`\\b${type}:(\\{[\\s\\S]*?\\}|fields\\('[^']*'\\))(?=,\\s*\\n?\\s*\\w+:|\\s*$)`));
-    assert.ok(match, `channel shapes ${type}`);
-    const names = [];
-    for (const part of split(match[1].replace(/^\{|\}$/g, ''))) {
-      const fields = part.match(/^\.\.\.fields\('([^']+)'\)$|^fields\('([^']+)'\)$/);
-      if (fields) names.push(...(fields[1] ?? fields[2]).split(' '));
-      else if (part === '...filmed') names.push(...['filmedTake', 'filmedTransitions']);
-      else names.push(part.split(':')[0].trim());
-    }
-    same(names, shape.publicFields, `public fields of ${type}`);
+    same(keys(eventShapes[type]), shape.publicFields, `public fields of ${type}`);
     same(engineSignalFields(type), shape.publicFields);
   }
+  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) assert.equal(engineSignalFields(name), null, `${name} is not an event type`);
   const shapes = ENGINE_SIGNALS.fieldShapes;
-  assert.ok(channel.includes(`const card = fields('${shapes.card.join(' ')}');`));
-  assert.ok(channel.includes(`const clipRef = fields('${shapes.clipRef.join(' ')}');`));
-  assert.ok(channel.includes(`filmedTake:fields('${shapes.filmedTake.join(' ')}')`));
-  assert.ok(channel.includes(`clip:fields('${shapes.clip.join(' ')}')`));
-  assert.ok(channel.includes(`hands:list(fields('${shapes.hand.join(' ')}')`));
-  assert.ok(channel.includes(`filmedTransitions:{${shapes.filmedTransitions.map(key => `${key}:clipRef`).join(',')}}`));
+  for (const type of ['deal', 'reveal']) {
+    same(keys(eventShapes[type].card), shapes.card, `${type}.card`);
+    same(keys(eventShapes[type].filmedTake), shapes.filmedTake, `${type}.filmedTake`);
+    same(keys(eventShapes[type].filmedTransitions), shapes.filmedTransitions, `${type}.filmedTransitions`);
+    for (const key of shapes.filmedTransitions) same(keys(eventShapes[type].filmedTransitions[key]), shapes.clipRef, `${type}.filmedTransitions.${key}`);
+  }
+  same(keys(eventShapes.deal.clip), shapes.clip);
+  same(keys(eventShapes.speak.speechTake), shapes.clipRef);
+  same(keys(eventShapes.settle.hands), shapes.hand);
   const presentationFields = channel.match(/fields\('(roomId [^']+)'\),lines:list\(fields\('([^']+)'\)/);
   same(presentationFields[1].split(' '), ENGINE_SIGNALS.emitter.sharedTable.presentationKeys.filter(key => !['events', 'lines'].includes(key)));
   same(presentationFields[2].split(' '), ENGINE_SIGNALS.emitter.sharedTable.lineKeys);
@@ -224,10 +234,39 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
     targets.add(target); variants.add(variant);
   }
   same(targets, filmed.targets, 'the registered profiles cover every target');
-  same(variants, filmed.playedVariants, 'the registered profiles use every played pose variant and nothing else');
+  for (const variant of Object.keys(filmed.poseVariants)) assert.ok(variants.has(variant), `the seed profiles carry the ${variant} pose variant`);
   same(Object.keys(CLIP_POSE_VARIANTS), Object.keys(filmed.poseVariants));
   for (const [key, row] of Object.entries(CLIP_POSE_VARIANTS)) assert.equal(`${row.start} → ${row.end}`, filmed.poseVariants[key]);
-  for (const [alias, target] of Object.entries(filmed.authoringAliases)) assert.equal(clipPoseVariant(alias), target);
+  for (const [alias, target] of Object.entries(filmed.fileSuffixAliases)) assert.equal(clipPoseVariant(alias), target, `file suffix -${alias}`);
+  // The played variant list is the code's: the studio profile's take-key pattern and the
+  // filmed profile validator's variant list. u/iu are played take keys, not only aliases.
+  const takeKey = source('packages/presentation/contracts/filmed-profiles/studio-profile.mjs').match(/const TAKE_KEY=\/(.+?)\/,/);
+  assert.ok(takeKey, 'studio-profile.mjs declares TAKE_KEY');
+  assert.equal(takeKey[1], filmed.takeKeyPattern, 'the studio take key is the contract pattern');
+  const [, patternTargets, patternVariants] = filmed.takeKeyPattern.match(/^\^\(\?:(.+)\):\(\?:(.+)\)\$$/);
+  same(patternTargets.split('|').flatMap(part => part === '[1-7]' ? ['1', '2', '3', '4', '5', '6', '7'] : [part]), filmed.targets, 'pattern targets');
+  same(patternVariants.split('|'), filmed.playedVariants, 'pattern variants are the played variants');
+  const profileSource = source('packages/presentation/contracts/filmed-profile.mjs');
+  const validated = profileSource.match(/!\[([^\]]*)\]\.includes\(take\.variant\)/);
+  assert.ok(validated, 'filmed-profile.mjs lists the take variants it accepts');
+  same(validated[1].split(',').map(item => item.trim().replace(/^'|'$/g, '') || 'base'), filmed.playedVariants, 'validateFilmedDealProfile accepts exactly the played variants');
+  // u/iu keep the base/i track (appended return); v/iv have their own <target>v track.
+  assert.ok(profileSource.includes(`take.track===take.target+(take.variant.endsWith('v')?'v':'')`), filmed.appendedReturnRule);
+  // The planner derives u/iu and plays v/iv instead only when the profile has that take.
+  for (const [variant, preferred] of Object.entries(filmed.appendedReturns)) assert.equal(preferred, `${variant.slice(0, -1)}v`, `${variant} prefers ${preferred}`);
+  // A lone deal to box 3 needs VILA → VILA: the seed plays its filmed 4:iv; the same profile
+  // with 4:iu (the i take with an appended return) instead of 4:iv plays 4:iu.
+  const paow = registeredFilmedProfile('paow'), lone = [{ type: 'deal', to: 'box', box: 3, handIndex: 0, faceDown: false, shoeDraw: 1, card: { r: '8', s: '♠' } }];
+  const iTake = paow.takes.find(take => take.key === '4:i');
+  const appendedProfile = { ...paow, takes: [...paow.takes.filter(take => take.key !== '4:iv'), { ...iTake, key: '4:iu', variant: 'iu', endPose: 'VILA', sha256: 'e'.repeat(64) }] };
+  const playedKey = profile => {
+    const videos = profile.takes.map(take => ({ id: `video-${take.key.replace(':', '-')}`, sha256: take.sha256, available: true, classification: { dealerId: 'paow' } }));
+    const plan = planFilmedDealSequence({ profile, events: lone, inventory: { videos }, dealerId: 'paow' });
+    assert.equal(plan.complete, true, plan.reason);
+    return plan.steps[0].takeKey;
+  };
+  assert.equal(playedKey(paow), '4:iv', 'v/iv is played when the profile has it');
+  assert.equal(playedKey(appendedProfile), '4:iu', 'otherwise the u/iu take itself is played');
   for (const row of ENGINE_SIGNALS.slots.filter(item => item.clipChoice === 'filmed-profile')) {
     const expected = row.situations.map(situation => {
       if (situation === 'dealer-up') return filmedDealTarget({ type: 'deal', to: 'dealer', faceDown: false });
@@ -258,7 +297,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   }
 });
 
-test('(b) idle offers and the existing studio registry agree with the contract', () => {
+test('(b) idle offers and the existing studio registry agree with the contract', t => {
   const idle = ENGINE_SIGNALS.clipChoices['idle-policy'];
   assert.equal(IDLE_OFFER_TTL_MS, idle.offerTtlMs);
   const offers = createIdleOffers(), now = 1_000_000;
@@ -274,9 +313,16 @@ test('(b) idle offers and the existing studio registry agree with the contract',
   assert.equal(offer('request-extra', 'openclaw', { ...proposal('request-extra'), extra: true }), null, 'an offer with an unlisted key is refused');
   const studioContract = JSON.parse(source('packages/presentation/contracts/policies/studio-contract.json'));
   const nodes = Object.values(ENGINE_SIGNALS.eventTypes).flatMap(shape => shape.catalogNodes ?? []);
-  same(studioContract.events.map(event => event.id), [...ENGINE_SIGNALS.slots.map(row => row.eventId), ...nodes], 'the studio registry lists the same slots and game-fact nodes');
+  // Registry ⊆ contract, and contract ⊆ registry ∪ {slots marked pending}. A pending slot is
+  // listed here before the PR that adds it to the registry lands (transition.scene: PR #920).
+  const registry = studioContract.events.map(event => event.id), listed = [...ENGINE_SIGNALS.slots.map(row => row.eventId), ...nodes];
+  assert.equal(new Set(registry).size, registry.length, 'the studio registry lists each id once');
+  for (const id of registry) assert.ok(listed.includes(id), `${id} in the studio registry is a contract slot or game-fact node`);
+  for (const id of listed) assert.ok(registry.includes(id) || slot(id)?.pending, `${id} is in the studio registry`);
+  for (const row of ENGINE_SIGNALS.slots.filter(item => item.pending && registry.includes(item.eventId))) t.diagnostic(`${row.eventId} finns nu i studioregistret: ta bort "pending" (${row.pending}) ur engine-signals.json`);
   for (const row of ENGINE_SIGNALS.slots) {
     const event = studioContract.events.find(item => item.id === row.eventId);
+    if (!event) continue; // pending, checked above
     assert.equal(event.sourceType, row.sourceType);
     if (row.eventId === 'idle.ready') assert.deepEqual(event.situations, []);
     else same(event.situations, row.situations, row.eventId);

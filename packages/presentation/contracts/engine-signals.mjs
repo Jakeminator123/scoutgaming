@@ -35,9 +35,15 @@ export function assertEngineSignalsContract(value = contract) {
   // Clip choices are validated before the slots that refer to them.
   if (!record(value.clipChoices)) fail('clipChoices');
   const filmed = value.clipChoices['filmed-profile'];
-  if (!record(filmed) || typeof filmed.takeKeyPattern !== 'string' || !strings(filmed.targets) || !record(filmed.poseVariants) || !strings(filmed.playedVariants)
-    || !sameSet(Object.keys(filmed.poseVariants), filmed.playedVariants) || !record(filmed.authoringAliases)
-    || !Object.values(filmed.authoringAliases).every(alias => filmed.playedVariants.includes(alias))
+  // Played take variants are the four pose variants plus the appended returns (u, iu),
+  // each of which names the separately filmed variant played instead when the profile has it.
+  const poses = record(filmed?.poseVariants) ? Object.keys(filmed.poseVariants) : [];
+  const appended = record(filmed?.appendedReturns) ? Object.entries(filmed.appendedReturns) : null;
+  if (!record(filmed) || typeof filmed.takeKeyPattern !== 'string' || !strings(filmed.targets) || !poses.length || !strings(filmed.playedVariants)
+    || !unique(filmed.playedVariants) || !appended?.length
+    || !appended.every(([variant, preferred]) => !poses.includes(variant) && poses.includes(preferred))
+    || !sameSet(filmed.playedVariants, [...poses, ...appended.map(([variant]) => variant)])
+    || !record(filmed.fileSuffixAliases) || !Object.values(filmed.fileSuffixAliases).every(variant => poses.includes(variant))
     || !record(filmed.variants) || !Number.isSafeInteger(filmed.variants.filmSchemaVersion) || !Number.isSafeInteger(filmed.variants.max)
     || !strings(filmed.variants.eventIds) || !strings(filmed.variants.choiceKeys)) fail('clipChoices.filmed-profile');
   const speech = value.clipChoices['speech-slot-standard'];
@@ -54,6 +60,8 @@ export function assertEngineSignalsContract(value = contract) {
     if (slot.emittedSituations !== undefined && (!strings(slot.emittedSituations) || !slot.emittedSituations.every(item => slot.situations.includes(item)))) fail(`slots.${slot.eventId}.emittedSituations`);
     if (slot.takeTargets !== undefined && (!strings(slot.takeTargets) || !slot.takeTargets.every(target => filmed.targets.includes(target)))) fail(`slots.${slot.eventId}.takeTargets`);
     if (slot.emitted && !value.eventTypes[slot.sourceType]?.mediaSlot) fail(`slots.${slot.eventId}.sourceType`);
+    if (!slot.emitted && (typeof slot.carriedAs !== 'string' || !slot.carriedAs)) fail(`slots.${slot.eventId}.carriedAs`);
+    if (slot.pending !== undefined && (slot.emitted || typeof slot.pending !== 'string' || !slot.pending)) fail(`slots.${slot.eventId}.pending`);
   }
   const speakSituations = value.slots.filter(slot => slot.sourceType === 'speak').flatMap(slot => slot.situations);
   if (!unique(speakSituations) || !sameSet(speakSituations, speech.allLines)) fail('slots.speak');
@@ -115,6 +123,6 @@ export function engineSlotFor(event) {
 
 /** The public field names the shared table's channel may forward for a type. */
 export function engineSignalFields(type) {
-  const shape = ENGINE_SIGNALS.eventTypes[type];
-  return shape ? [...shape.publicFields] : null;
+  // Own keys only: 'constructor' or '__proto__' is not an event type.
+  return typeof type === 'string' && Object.hasOwn(ENGINE_SIGNALS.eventTypes, type) ? [...ENGINE_SIGNALS.eventTypes[type].publicFields] : null;
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "scoutgaming-engine-signals",
   "revision": 1,
-  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, neverSent och readers[].role är läsbar förklaring. Läsguide: docs/games/SIGNALER.md.",
+  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, appendedReturnRule, fileSuffixRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, pending, neverSent och readers[].role är läsbar förklaring. Ett fack med pending finns i kontraktet före studioregistret; provet tål att registret saknar just det facket. Läsguide: docs/games/SIGNALER.md.",
   "emitter": {
     "generator": { "path": "services/game/partner-presentation.mjs", "symbol": "presentationEvents" },
     "sharedTable": {
@@ -99,7 +99,8 @@
     { "eventId": "deal.dealer", "sourceType": "deal", "situations": ["dealer-up", "dealer-hole"], "emitted": true, "clipChoice": "filmed-profile", "takeTargets": ["dealer", "hole"] },
     { "eventId": "reveal.dealer", "sourceType": "reveal", "situations": ["dealer-hole"], "emitted": true, "clipChoice": "filmed-profile", "takeTargets": ["flip"] },
     { "eventId": "idle.ready", "sourceType": "idle", "situations": ["ready"], "emitted": true, "clipChoice": "idle-policy" },
-    { "eventId": "transition.shoe", "sourceType": "transition", "situations": ["to-shoe", "from-shoe"], "emitted": false, "carriedAs": "filmedTransitions.before (to-shoe) och filmedTransitions.after (from-shoe) på deal/reveal", "clipChoice": "shoe-transition" }
+    { "eventId": "transition.shoe", "sourceType": "transition", "situations": ["to-shoe", "from-shoe"], "emitted": false, "carriedAs": "filmedTransitions.before (to-shoe) och filmedTransitions.after (from-shoe) på deal/reveal", "clipChoice": "shoe-transition" },
+    { "eventId": "transition.scene", "sourceType": "transition", "situations": ["enter", "exit"], "emitted": false, "pending": "PR #920", "carriedAs": "rummets konfiguration sceneTransitions {enter, exit} (id och sha256 eller null); ingen motorhändelse och inget fält på signalen", "clipChoice": "scene-transition" }
   ],
   "clipChoices": {
     "speech-slot-standard": {
@@ -120,9 +121,12 @@
       "targets": ["1", "2", "3", "4", "5", "6", "7", "dealer", "hole", "flip"],
       "targetRule": "spelarplats = box + 1 (box 0–6 ger 1–7); dealer = öppet dealerkort; hole = dolt kort; flip = vändning",
       "poseVariants": { "base": "REDO → REDO", "i": "VILA → REDO", "v": "REDO → VILA", "iv": "VILA → VILA" },
-      "playedVariants": ["base", "i", "v", "iv"],
-      "authoringAliases": { "u": "v", "iu": "iv" },
-      "chainRule": "en givkedja fogas vid REDO; första klippet går in från VILA (i), sista ut till VILA (v); ett ensamt klipp är iv; u/iu laddas aldrig upp som egna tagningar",
+      "playedVariants": ["base", "i", "u", "iu", "v", "iv"],
+      "appendedReturns": { "u": "v", "iu": "iv" },
+      "appendedReturnRule": "u och iu är spelbara tagningsnycklar med samma poser som v och iv men bas- respektive i-tagningens spår: samma film med påhängd retur till VILA. v och iv är separat filmade tagningar med eget spår (<target>v). Finns båda för samma mål spelas v/iv.",
+      "chainRule": "en givkedja fogas vid REDO; planeraren utgår från målets bastagning och lägger till i när steget måste börja i VILA och u när det måste sluta i VILA (iu för båda); har profilen v- eller iv-tagningen för samma mål spelas den i stället, annars spelas u- eller iu-tagningen",
+      "fileSuffixAliases": { "u": "v", "iu": "iv" },
+      "fileSuffixRule": "i ett klippfilnamn vid import läses suffixen -u och -iu som v och iv (clip-naming.mjs); det gäller bara filnamnet, inte tagningsnyckeln",
       "profileSource": "frysta paketets dealers[].filmedProfile (studio-profile), annars kodprofilen i packages/presentation/contracts/filmed-profiles/registry.mjs; dragan och paow är frö och reserv",
       "variants": {
         "filmSchemaVersion": 3,
@@ -146,6 +150,11 @@
       "description": "Till skon (VILA → REDO) före en kedja som börjar i REDO och från skon (REDO → VILA) efter en kedja som slutar i REDO. Ingen egen motorhändelse; bärs som filmedTransitions på det omgivande giv-/vändsteget.",
       "field": "filmedTransitions",
       "sources": ["packages/presentation/runtime/shoe-transitions.mjs", "services/game/filmed-deal-selection.mjs"]
+    },
+    "scene-transition": {
+      "description": "Dealer kommer in (enter) och går ut (exit): helscensklipp i 16:9 med inbakad miljö, dealerns sparade fackstandard per riktning (variant-ID <dealerId>.transition.scene.slot.<situation>). Ingen motorhändelse; rummets konfiguration bär valet och ett tomt fack stoppar aldrig spelet.",
+      "field": "sceneTransitions",
+      "sources": ["packages/presentation/contracts/scene-transitions.mjs", "packages/presentation/runtime/scene-transitions.mjs", "packages/presentation/server/frozen-dealer-presentation.mjs"]
     }
   },
   "selection": {
