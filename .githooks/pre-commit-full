@@ -69,6 +69,7 @@ run_node_tests contracts material-catalog test/media/material-catalog.mjs test/p
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
 run_node_tests contracts render-deploy test/delivery/render-deploy.mjs
+run_node_tests contracts clean-worktrees test/delivery/clean-worktrees.mjs
 run_node_tests contracts partner-access-policy test/access/partner-access-policy.mjs test/operators/operator-store.mjs test/operators/admin-publication-chain.mjs
 run_node_tests contracts operator-appearance-api test/operators/operator-appearance-api.mjs test/operators/operator-appearance-boundary.mjs test/operators/operator-appearance-integration.mjs test/operators/partner-branding-postgres.mjs
 run_node_tests database moving-drift test/speech/moving/moving-drift-controller.mjs test/speech/moving/postgres-moving-drift.mjs test/speech/moving/moving-drift-executor.mjs test/speech/moving/moving-drift-observer.mjs test/speech/moving/moving-drift-diagnostics.mjs
