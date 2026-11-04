@@ -63,4 +63,4 @@ Gå tillbaka till en granskad tidigare SHA enligt [återställningsguiden](../..
 ## Prov i repot
 
 - `node --test --test-concurrency=4 ops/cloud/test/*.test.mjs`: start med en spelprocess, signerad ingress och riktig Web-session, media- och sockettransport, avstängning. Linux-signalprov körs i CI. `game-image.test.mjs` kontrollerar COPY-listan.
-- Workflowet `Render v3 container check` (`.github/workflows/product-container-check.yml`, jobb `game-image`) bygger `Dockerfile.game`, kör nätverkslös paketupplösning och `start.mjs --check`. Det körs på PR:er som rör workflowfilen, `.dockerignore`, `Dockerfile.game` eller spel- och gatewaypaketens `package.json`/låsfil, och via `workflow_dispatch`; inte vid push till `main`. Ingen image publiceras.
+- Workflowet `Render v3 container check` (`.github/workflows/product-container-check.yml`, jobb `game-image`) bygger `Dockerfile.game`, kör nätverkslös paketupplösning och `start.mjs --check`. Det körs på PR:er som rör workflowfilen, `.dockerignore`, `Dockerfile.game` eller spelpaketets `services/game/package.json`/låsfil, och via `workflow_dispatch`; inte vid push till `main`. Ingen image publiceras.

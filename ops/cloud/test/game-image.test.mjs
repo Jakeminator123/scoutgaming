@@ -15,6 +15,19 @@ const copied = dockerfile.split('\n').filter(line => line.startsWith('COPY '))
 const manifests = ['services/game'];
 const entries = ['ops/cloud/container-entry.mjs', 'ops/cloud/start.mjs', 'services/game/server.mjs'];
 const SPECIFIER = /(?:import\s*(?:[^'"]*?from\s*)?|export\s+[^'"]*?from\s*|import\s*\(\s*)['"]([^'"]+)['"]/g;
+// createRequire loads, inline createRequire(base)('pkg') or a bound
+// requireEngine('pkg'), are not import specifiers but still need the package
+// installed in the image.
+const INLINE_REQUIRE = /createRequire\((?:[^()]|\([^()]*\))*\)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+const BOUND_REQUIRE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*createRequire\s*\(/g;
+function specifiers(source) {
+  const found = [...source.matchAll(SPECIFIER), ...source.matchAll(INLINE_REQUIRE)].map(match => match[1]);
+  for (const [, name] of source.matchAll(BOUND_REQUIRE)) {
+    const call = new RegExp(String.raw`(?<![\w$.])${name.replaceAll('$', '\\$')}\(\s*['"]([^'"]+)['"]\s*\)`, 'g');
+    for (const [, specifier] of source.matchAll(call)) found.push(specifier);
+  }
+  return found;
+}
 const FILE_URL = /new URL\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
 
 function closure() {
@@ -26,7 +39,7 @@ function closure() {
     assert.ok(existsSync(file), `missing module ${relative(root, file)}`);
     files.add(file);
     const source = readFileSync(file, 'utf8');
-    for (const [, specifier] of source.matchAll(SPECIFIER)) {
+    for (const specifier of specifiers(source)) {
       if (specifier.startsWith('node:')) continue;
       if (specifier.startsWith('.')) {
         let target = resolve(dirname(file), specifier);
@@ -62,6 +75,15 @@ test('bare package imports resolve from the single locked installation that Dock
     assert.ok(dependencies[owner].includes(name), `${name} is not a locked dependency of ${owner}`);
   }
   assert.deepEqual(dockerfile.match(/npm --prefix \S+ ci/g), ['npm --prefix services/game ci'], 'the image installs exactly one package');
+});
+
+test('createRequire loads count as bare package use, so ws stays a locked engine dependency', () => {
+  assert.deepEqual(specifiers("const { WebSocketServer } = createRequire(new URL('./package.json', import.meta.url))('ws');"), ['ws']);
+  assert.deepEqual(specifiers("const requireEngine=createRequire(import.meta.url);\nconst S=requireEngine('ws').WebSocketServer;"), ['ws']);
+  assert.deepEqual(specifiers("other.requireEngine('x'); notRequire('y');"), []);
+  const wsImporters = closure().bare.filter(({ specifier }) => specifier === 'ws').map(({ importer }) => importer);
+  for (const importer of ['services/game/shared-room-upgrade.mjs', 'services/game/moving-speech-runtime.mjs'])
+    assert.ok(wsImporters.includes(importer), `${importer} loads ws through createRequire`);
 });
 
 test('Dockerfile.game includes the game launcher and excludes Studio, the Astrid worker and builds', () => {

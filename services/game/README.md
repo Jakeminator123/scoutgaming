@@ -8,7 +8,7 @@
 | [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar och publicerade presentationspaket |
 | `games/roulette/` | Rouletteregler, kommandon, åtkomst och lagring |
 | `generated-speech*`, `dealer-speech*`, `moving-speech-*`, `openclaw-chat.mjs` | Dealerchatt, tal och registrerade klipp |
-| [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen. Enda `ws`-konsumenten i motorn. Tal är pausat; koden används oförändrad av adaptrarna ovan |
+| [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen. En av tre `ws`-konsumenter i motorn; `shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad av adaptrarna ovan |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
