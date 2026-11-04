@@ -41,7 +41,7 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
    och välj **Använd som standard**. Det sparar en gemensam referens. Befintliga
    spel ändras inte. Under en uppdatering visar knappen att spelmotorn inte är klar.
 3. **Nytt spel → Skapa och publicera**: blackjack återanvänder standardens
-   publicerade utseende och godkända klipp. Välj namn, bordsspråk och insatsprofil.
+   publicerade materialval och godkända klipp. Välj namn, bordsspråk och insatsprofil.
    Om standarden saknas eller inte längre kan användas måste den väljas om;
    ingen ny miljökopia skapas automatiskt.
    Om skapandet skulle ändra bolagets befintliga spel stoppas det. Ett sådant
@@ -58,7 +58,7 @@ spelfönster och påverkan på andra spel stoppar bytet.
 Att välja en ny standard flyttar inte befintliga spel. För en miljö finns ett
 separat val: **Ersätt med standard och radera**. Kontrollera listan över berörda
 spelbord och skriv miljöns namn. Spelborden får standardutseendet och miljön tas
-bort ur katalogen; redan låsta spel behåller sitt gamla utseende. Historik och
+bort ur katalogen; redan låsta spel behåller sina gamla materialval. Historik och
 uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
 på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
 stoppas redan i kontrollen, före namnbekräftelsen. Dealerradering och fysisk filradering
@@ -71,13 +71,13 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
-| **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, utseende och spelinställningar, som ny version |
+| **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
-På öppna, publicerade blackjackbord sparar du utseendet och
+På öppna, publicerade blackjackbord sparar du materialvalet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
 ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
-pausade bord behåller utseendets egen publicering.
+pausade bord behåller materialvalets egen publicering.
 
 Riktade verktyg ligger avskilt: **Publicera igen** under Versioner › Tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
@@ -171,7 +171,7 @@ in / går ut**. En position utan klipp hoppas över i spelet; kortet visas änd�
 
 **Dealer kommer in / går ut** har två fack, entré och utgång, för
 helscensklipp i 16:9 med miljön inbakad (ingen grön bakgrund, ingen friläggning,
-ingen poskedja). Klippet ritas över hela scenen i stället för som dealerlager.
+ingen poskedja). Klippet ritas över hela spelbilden i stället för som dealerlager.
 Tomma fack spärrar varken spel eller publicering, och kortet visar ett
 uppladdat men obundet klipp som obundet. Första kopplingen lägger facket i
 projektutkastet; sparningen kräver att spelmotorn läser v46.
@@ -393,7 +393,7 @@ samma miljö. Filerna laddas upp under **Material** (egen sida sedan 4 november
 Sidan är listan över miljöer. En miljö öppnas i en egen
 vy med tre delar: **Lager och placering**, **Lobbybild** och **Används av**,
 sist **Radera miljön**. Lager och placering är den enda editorn för miljön;
-klippkartans gamla panel Scen & lager är borttagen och länkar hit.
+klippkartans gamla lagerpanel är borttagen och länkar hit.
 **Alla miljöer** leder tillbaka. Gamla bokmärken (`tab=miljoer`, `tab=mallar`,
 `tab=material`, `tab=bakgrunder` och så vidare) öppnar rätt sida.
 Öppnas miljön från ett spelbord (portalen, **Beroenden**, bolagets
@@ -411,7 +411,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 
 - **Lobbybild – visas i lobbyn och Admin, aldrig i spelet**: välj en av
   miljöns bilder eller **Ingen lobbybild**. **Exportera lobbybild** ritar den
-  sparade scenen för dator (1920 × 1080: bakgrund, bordsgrafik och dealern på
+  sparade miljön för dator (1920 × 1080: bakgrund, bordsgrafik och dealern på
   sin placering) och sparar den som nytt material, "<Miljö> · miljöbild v2".
   Spara utkastet först. Den nya bilden väljs i utkastet. Miljöns äldre
   exporterade bilder som ingen miljö visar flyttas till materialarkivet (de
@@ -420,7 +420,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Lager och placering**: **Spel** (Blackjack eller Roulette) väljer vad
   som förhandsvisas och placeras. **Redigera gemensam miljö** låser upp
   miljön. Längst ned visar **Förhandsvisning av den sparade miljön**
-  dealerns vila i scenen, med provspelning.
+  dealerns vila i miljön, med provspelning.
 - **Används av**: spelborden som använder miljön, med länk till spelbordet.
   Publicering sker i spelbordet. Ett öppet blackjackbord utan publicerade
   spelinställningar står som **Förbereds** med varningen "Saknar
@@ -436,7 +436,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
   bakgrund och bordsstorlek delas inom formatet.
-- **Flytta scenen tillsammans** flyttar dealer, bakgrund och bordsgrafik med
+- **Flytta och skala alla lager tillsammans** flyttar dealer, bakgrund och bordsgrafik med
   bibehållet avstånd. **Storlek och placering** justerar ett lager i taget;
   bordsbredden är 10–400 procent av scenbredden.
 - **Spelknappar och chatt** anger önskad placering; spelet flyttar kontroller
@@ -451,7 +451,7 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   filmen. Utan den används de sparade kortpunkterna.
 - **Korten följer** och **Markerna följer** väljer **Bordet**, **Dealern**
   eller **Ligg still i scenen**. Bytet bevarar placeringen.
-- Dra en punkt i scenen eller välj **Flytta punkt**. **Återställ sparade
+- Dra en punkt i förhandsvisningen eller välj **Flytta punkt**. **Återställ sparade
   kort/marker** gäller bara vald grupp i aktuellt format. Desktop har sju
   platser och en dealerplats; mobil visar tre platser åt gången.
 - **Kortvisning** väljer **På bordet** eller **Upplyfta**.
@@ -537,7 +537,7 @@ kan visa sitt original igen när det åter finns tillgängligt. **Radera permane
 
 #### Bord och bakgrund med AI
 
-**Skapa med AI** i Bordsgrafik ritar bordet åt en vald dealer och scenmall.
+**Skapa med AI** i Bordsgrafik ritar bordet åt en vald dealer och miljö.
 Spelbordets **Materialval** har länken **Skapa bord och bakgrund med AI för
 spelbordet**, som öppnar samma dialog för det spelbordet.
 
@@ -549,14 +549,14 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
   tills boxarnas vita streck har kontrasten 3:1 mot filten.
 - **Bredd**: bocken **Anpassa bordets bredd efter dealerns räckvidd** (på som
   standard) ritar bordet så att boxarna fyller 75 % av bordet. Bordsbredd %
-  följer med till scenmallen för både dator och mobil; för PAOW blir det
+  följer med till miljön för både dator och mobil; för PAOW blir det
   37,7 % på dator (tidigare 31,6 %) och 119 % på mobil (tidigare 100 %).
   Boxarna ritas exakt ur dealerns filmade profil, så korten landar i dem.
 - **Använd**: välj ett förslag och **Använd**. Med bocken **Använd i miljön
-  *scenmall* och i spelbordet *spelbord*** (när dialogen öppnats från ett
-  spelbord) tillåts materialet i scenmallen, blir standard, får sin
+  *miljö* och i spelbordet *spelbord*** (när dialogen öppnats från ett
+  spelbord) tillåts materialet i miljön, blir standard, får sin
   bordsbredd och spelbordet publiceras, allt i en transaktion. Utan spelbord
-  sparas scenmallen som utkast, och du publicerar själv. Utan bocken hamnar
+  sparas miljön som utkast, och du publicerar själv. Utan bocken hamnar
   förslaget bara i biblioteket. Detta stoppar **Använd** (felet
   `studio_release_invalid` med skälet inom parentes); inget skrivs och
   materialet ligger kvar i biblioteket:
@@ -564,18 +564,18 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     utkast till spelinställningarna (`studio_release_other_changes`; utkastet
     står kvar), eller saknar publicerade spelinställningar
     (`studio_room_game_config_missing`);
-  - spelbordet använder en annan scenmall (`ai_adopt_other_template`), eller
-    scenmallen eller materialet finns inte (`ai_adopt_template_missing`,
+  - spelbordet använder en annan miljö (`ai_adopt_other_template`), eller
+    miljön eller materialet finns inte (`ai_adopt_template_missing`,
     `ai_adopt_material_missing`);
-  - bolaget eller spelbordet har ett eget val som döljer mallens standard
+  - bolaget eller spelbordet har ett eget val som döljer miljöns standard
     (`ai_adopt_room_choice`); välj då materialet under Materialval;
   - en ny bredd skulle nå ett annat öppet spelbord hos bolaget på samma
-    scenmall som visar ett annat bord, t.ex. Privé
-    (`ai_adopt_other_room_table`): bredden gäller hela mallen;
-  - bordsgrafiken passar inte scenmallens dealers eller placering
-    (`ai_adopt_table_misfit`), eller ett äldre AI-bord i mallen skulle bli
+    miljö som visar ett annat bord, t.ex. Privé
+    (`ai_adopt_other_room_table`): bredden gäller hela miljön;
+  - bordsgrafiken passar inte miljöns dealers eller placering
+    (`ai_adopt_table_misfit`), eller ett äldre AI-bord i miljön skulle bli
     felpassat av den nya bredden (`ai_adopt_template_table_misfit`): ta bort
-    det ur mallen eller rita om det;
+    det ur miljön eller rita om det;
   - samma material är redan live, så inget skiljer sig
     (`studio_release_unchanged`).
 - **Tema**: **Skapa bord + bakgrund + lobbybild från samma tema** skapar bord
@@ -667,7 +667,7 @@ väntar. **Öppna i spelet** startar spelbordet.
   spelbord syns inte i lobbyn och pågående rundor spelas klart. **Öppna
   spelbordet** öppnar det för spelare.
 - **Bolagets val**: vad bolaget får ändra på spelbordet (dealer, bordsgrafik,
-  bakgrund, utseende). Bordsspråk och insatsprofil är låsta. Valen gäller per
+  bakgrund, materialval). Bordsspråk och insatsprofil är låsta. Valen gäller per
   miljö i dag.
 - **Historik**: bolagets journal; raderna för spelbordet nämner dess namn.
 
@@ -728,8 +728,8 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
 - **Integration**: API-nycklar och testsession. **Ny partnernyckel** kräver
   att du väljer bolaget som nyckeln gäller.
 - **Beroenden**: bolag, dealers, bordsgrafik, bakgrunder och miljöer med
-  användning. **Ändra mallens kopplingar** öppnar miljön; **Ändra bara
-  rummets val** öppnar ett publicerat spelbords egna val.
+  användning. **Ändra miljöns kopplingar** öppnar miljön; **Ändra bara
+  spelbordets val** öppnar ett publicerat spelbords egna val.
 - **Intern lobby** (länk i sidhuvudet, ingen flik): `/admin/lobby` visar alla
   bolags spelbord, även pausade; `/lobby` är den publika.
 
