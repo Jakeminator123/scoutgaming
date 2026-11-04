@@ -140,7 +140,18 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   assert.deepEqual(main, { scope: 'integration', migration: 'true', moving: 'false', gateway: 'false', draft: 'false', browser: 'none', legs: '[]', matrix: '{"include":[]}' });
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const changes = yaml.split('  changes:\n')[1]?.split('  documentation:\n')[0];
-  for (const key of Object.keys(outputs)) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
+  for (const key of Object.keys(outputs).filter(key => key !== 'draft')) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
+  // A step that fails before classification (the size check) must not turn a draft's
+  // gate into the required CI: the draft state is read first, with the same function.
+  const draftOutput = 'steps.scope.outputs.draft || steps.draft.outputs.draft';
+  assert.ok(changes.includes(`      draft: $` + `{{ ${draftOutput} }}`), 'changes exports draft with an early fallback');
+  const steps = changes.split('\n      - ').slice(1);
+  const early = steps.findIndex(step => step.startsWith('name: Read the draft state\n        id: draft\n'));
+  assert.ok(early >= 0 && /import \{draftPullRequest\} from '\.\/tools\/ci-changes\.mjs'/.test(steps[early]), 'the early step uses draftPullRequest');
+  assert.ok(steps.slice(0, early).every(step => step.startsWith('uses: actions/checkout@')), 'only the checkout precedes the draft state');
+  for (const [scope, draft, expected] of [['', 'true', 'true'], ['', 'false', 'false'], ['false', 'false', 'false'], ['true', 'true', 'true']]) {
+    assert.equal(runInNewContext(draftOutput, { steps: { scope: { outputs: { draft: scope } }, draft: { outputs: { draft } } } }), expected);
+  }
 });
 test('only ordinary prose qualifies; runtime, config, mixed changes and file types run full CI', () => {
   assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/README.md')]), true);

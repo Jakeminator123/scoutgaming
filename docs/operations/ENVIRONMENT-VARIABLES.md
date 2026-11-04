@@ -307,4 +307,4 @@ Vercel, Render eller CI. Detta ändrar ingen produkttjänsts återförsök.
 
 ## Databasadresser i tester
 
-Tester med injicerad pool eller schemafunktion använder `fixtureDatabaseUrl()` i `test/fixtures/database-url.mjs`: adressen saknar inloggning och lösenordet skapas slumpmässigt vid körningen. `test/delivery/test-credential-fixtures.mjs` stoppar incheckade Neon-adresser med användare och lösenord i `test/` och `apps/studio/test/`. Lägg inte till scannerundantag för att dölja en sådan fixture.
+Tester med injicerad pool eller schemafunktion använder `fixtureDatabaseUrl()` i `test/fixtures/database-url.mjs`: adressen saknar inloggning och lösenordet skapas slumpmässigt vid körningen. `test/delivery/test-credential-fixtures.mjs` (via `tools/check-test-credentials.mjs`) stoppar incheckade Neon-adresser med användare och lösenord i alla spårade JS-, TS- och JSON-testkällor: filer som heter `*.test.*` eller `*.spec.*` och filer under en mapp `test`, `tests`, `fixtures` eller `__fixtures__`, var som helst i repot. Lägg inte till scannerundantag för att dölja en sådan fixture.

@@ -57,7 +57,9 @@ jobs:
       migration: ${{ steps.scope.outputs.migration }}
       moving: ${{ steps.scope.outputs.moving }}
       gateway: ${{ steps.scope.outputs.gateway }}
-      draft: ${{ steps.scope.outputs.draft }}
+      # The classifier's value, else the first step's: a draft whose size check fails before
+      # classification still reports "CI (utkast)", never a red required CI.
+      draft: ${{ steps.scope.outputs.draft || steps.draft.outputs.draft }}
       browser: ${{ steps.scope.outputs.browser }}
       legs: ${{ steps.scope.outputs.legs }}
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -86,6 +88,10 @@ jobs:
             services/astrid-gpu-worker/gateway/package.json
             apps/speech/package.json
             apps/web/package.json
+      # Same function as the classifier (tools/ci-changes.mjs), read before any step can fail.
+      - name: Read the draft state
+        id: draft
+        run: node --input-type=module -e "import {appendFileSync} from 'node:fs'; import {draftPullRequest} from './tools/ci-changes.mjs'; appendFileSync(process.env.GITHUB_OUTPUT, 'draft=' + draftPullRequest() + '\n');"
       - name: Verify preinstalled Node 24
         run: node -e "if (process.versions.node.split('.')[0] !== '24') throw new Error('Preinstalled Node 24 is required')"
       - name: Verify CI selection and final gate
