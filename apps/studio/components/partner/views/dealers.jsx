@@ -7,7 +7,8 @@ import React from 'react';
 import { MessageSquarePlus, UserRound } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
 import { displayLabel } from '../../partner-preview-media.mjs';
-import { SceneThumb } from './rooms.jsx';
+import { availablePartnerRooms } from '../../../lib/rooms/partner-room-selection.mjs';
+import { SceneThumb, shownPartnerRooms } from './rooms.jsx';
 import { Badge, Btn, Empty, Page } from './ui.tsx';
 
 const isOpen = room => room.state === 'live' || room.status === 'active';
@@ -18,25 +19,26 @@ export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
   const path = view => workspaceSurfacePath('partner', view, slug);
   const dealers = snapshot.assignment?.dealers ?? [];
   // Without tables.read the snapshot has no tables: the card then says nothing about where the dealer stands.
-  const canTables = (snapshot.permissions ?? []).includes('tables.read');
-  const tables = canTables ? (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id) : [];
-  const request = <Btn href={path('help')} data-request-kind="dealer"><MessageSquarePlus size={15} aria-hidden="true" />{t('Begär annan dealer', 'Request another dealer')}</Btn>;
+  const permissions = snapshot.permissions ?? [], canTables = permissions.includes('tables.read'), canChoose = permissions.includes('presentations.configure');
+  // The same tables as Spelbord shows; only those its editor opens are links.
+  const tables = canTables ? shownPartnerRooms(snapshot) : [], editable = new Set(availablePartnerRooms(snapshot).map(room => room.id));
+  const request = <Btn href={path('help') + '?begar=dealer'}><MessageSquarePlus size={15} aria-hidden="true" />{t('Begär annan dealer', 'Request another dealer')}</Btn>;
   const card = dealer => {
     const name = displayLabel(dealer.label ?? dealer.id) || dealer.id;
     const at = tables.filter(room => room.dealer?.id === dealer.id);
     // The picture is the published scene of an open table where the dealer stands; otherwise the plate.
     const shown = at.find(isOpen) ?? null;
     return <article key={dealer.id} className="room-card dealer-card" aria-label={name}>
-      {shown ? <SceneThumb snapshot={snapshot} room={shown} /> : <SceneThumb snapshot={snapshot} room={{ id: '', name, state: 'none', dealer: { id: null, label: name } }} />}
+      <SceneThumb snapshot={snapshot} room={shown ?? { id: '', name, state: 'none', dealer: { id: null, label: name } }} />
       <div className="room-card-body">
         <div className="room-card-text">
           <h2 className="strong ellipsis">{name}</h2>
           {canTables ? at.length
             ? <ul className="dealer-tables">{at.map(room => <li key={room.id}>
-              <a className="link-quiet" href={path('rooms') + '?room=' + encodeURIComponent(room.id)}>{room.name}</a>
+              {editable.has(room.id) ? <a className="link-quiet" href={path('rooms') + '?room=' + encodeURIComponent(room.id)}>{room.name}</a> : <span className="ellipsis">{room.name}</span>}
               <Badge tone={isOpen(room) ? 'ok' : 'warn'} dot>{isOpen(room) ? t('öppet', 'open') : t('pausat', 'paused')}</Badge>
             </li>)}</ul>
-            : <span className="small muted">{t('Inte vid något spelbord. Välj dealern under Spelbord › Dealer.', 'Not at any table. Choose the dealer under Tables › Dealer.')}</span>
+            : <span className="small muted">{canChoose ? t('Inte vid något spelbord. Välj dealern under Spelbord › Dealer.', 'Not at any table. Choose the dealer under Tables › Dealer.') : t('Inte vid något spelbord.', 'Not at any table.')}</span>
             : null}
         </div>
       </div>

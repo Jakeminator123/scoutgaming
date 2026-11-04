@@ -13,7 +13,7 @@ import { PartnerDealers } from './views/dealers.jsx';
 import { PartnerPlayers } from './views/players.jsx';
 import { PartnerReports } from './views/reports.jsx';
 import { PartnerIntegration } from './views/integration.jsx';
-import { PartnerHelp } from './views/help.jsx';
+import { PARTNER_REQUEST_KINDS, PartnerHelp } from './views/help.jsx';
 import { TeamView } from './views/team.jsx';
 import { Btn, Card, Badge, PageEyebrow, PortalRoot, PreferencesMenu, TechnicalDetails, count } from './views/ui.tsx';
 import { createPartnerWorkspaceContext, operatorPackageRevision, validatePartnerSnapshot } from './partner-workspace-context.mjs';
@@ -26,6 +26,9 @@ import { createPartnerLeaveGuard } from './partner-navigation-guard.mjs';
 import './partner-portal.css';
 
 // Ikonnamnen står i packages/navigation/partner-navigation.mjs.
+// Hjälp och kontakt can open with a request chosen: `?begar=<kind>` in the address (Begär annan dealer).
+const requestKindOf = params => { const kind = params.get('begar'); return PARTNER_REQUEST_KINDS.includes(kind) ? kind : null; };
+const withRequestKind = (path, kind) => kind ? path + (path.includes('?') ? '&' : '?') + 'begar=' + encodeURIComponent(kind) : path;
 const ICONS = { 'layout-dashboard': LayoutDashboard, spade: Spade, 'user-round': UserRound, users: Users, 'chart-column': ChartColumn, 'users-round': UsersRound, plug: Plug, 'life-buoy': LifeBuoy };
 
 class ViewBoundary extends React.Component {
@@ -52,7 +55,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
   const [roomRequest,setRoomRequest]=React.useState(()=>({roomId:initialRoomId,scope:initialRoomScope}));
   const [portalRoot,setPortalRoot]=React.useState(null);
   const [finding,setFinding]=React.useState(false);
-  // "Begär annan dealer" and "Begär ett spelbord till" open Hjälp och kontakt with that request chosen (data-request-kind).
+  // "Begär annan dealer" and "Begär ett spelbord till" open Hjälp och kontakt with that request chosen (`?begar=`).
   const [requestKind,setRequestKind]=React.useState(null);
   const roomSelection=initialPartnerRoomSelection(snapshot,roomRequest.roomId,roomRequest.scope);
   // Kvitton och korta besked visas som toasts (sonner); vyerna anropar notify.
@@ -86,9 +89,9 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
       if(!candidate){if(raw)toast(copy.notConnected);return;}
       // A view the role may not open is the server's decision: let it render the 403 card.
       if(!allowed(candidate)){if(candidate!==served)window.location.reload();return;}
-      const request=partnerRoomRequest(new URLSearchParams(window.location.search));
-      setView(candidate);setRoomRequest(request);
-      const destination=workspaceSurfacePath('partner',candidate,snapshot.operator.slug)+partnerRoomQuery(request);
+      const params=new URLSearchParams(window.location.search),request=partnerRoomRequest(params),kind=candidate==='help'?requestKindOf(params):null;
+      setView(candidate);setRoomRequest(request);setRequestKind(kind);
+      const destination=withRequestKind(workspaceSurfacePath('partner',candidate,snapshot.operator.slug)+partnerRoomQuery(request),kind);
       if(window.location.pathname+window.location.search!==destination||raw)history.replaceContext(destination);
     };
     const unsubscribe=history.subscribe(navigate);navigate();
@@ -106,7 +109,8 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
 
   const go=(id,request=roomRequest,kind=null)=>{
     const next=partnerView(id);if(!next)return;
-    const destination=viewPath(next,request);if(!destination)return;
+    const path=viewPath(next,request);if(!path)return;
+    const destination=withRequestKind(path,next==='help'?kind:null);
     if(!allowed(next)){if(leaveGuard.current.requestLeave())window.location.assign(destination);return;}
     if(initialPartnerRoomSelection(snapshot,request.roomId,request.scope).unavailable&&!leaveGuard.current.requestLeave())return;
     setView(next);setRoomRequest(request);setRequestKind(next==='help'?kind:null);
@@ -121,7 +125,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
     if(url.origin===window.location.origin&&route?.surface==='partner'&&route.operatorSlug===snapshot.operator.slug&&route.view){
       event.preventDefault();
       // Spelbord utan spelbordsval är listan; andra vyer behåller det valda spelbordet.
-      go(route.view,url.searchParams.has('room')||url.searchParams.has('scope')?partnerRoomRequest(url.searchParams):route.view==='rooms'?{}:roomRequest,anchor.dataset?.requestKind??null);
+      go(route.view,url.searchParams.has('room')||url.searchParams.has('scope')?partnerRoomRequest(url.searchParams):route.view==='rooms'?{}:roomRequest,requestKindOf(url.searchParams));
     }
   };
   const switchOperator=operatorId=>{
@@ -214,7 +218,7 @@ export function PartnerOperatorView({runtime,view,requestKind=null,copy,language
       :view==='players'?<PartnerPlayers snapshot={snapshot} copy={copy} language={language}/>
       :view==='reports'?<PartnerReports snapshot={snapshot} copy={copy} language={language}/>
       :view==='integration'?<PartnerIntegration snapshot={snapshot} copy={copy} language={language}/>
-      :view==='help'?<PartnerHelp key={requestKind??''} initialKind={requestKind} snapshot={snapshot} copy={copy} language={language} user={user}/>:null}
+      :view==='help'?<PartnerHelp initialKind={requestKind} snapshot={snapshot} copy={copy} language={language} user={user}/>:null}
   </>;
 }
 

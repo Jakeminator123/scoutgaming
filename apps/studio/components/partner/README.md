@@ -45,7 +45,8 @@ kontroller och behåller sin lilla höjd.
   `team.jsx`, `integration.jsx`, `help.jsx`, sifferhjälpare i `report-figures.mjs` och
   primitiverna i `ui.tsx` med samma namn och props som Admins kit (`Card`, `Badge`, `Row`, `Rows`,
   `Empty`, `KV`, `Note`, `Stat`, `ActionMenu`, `ConfirmDialog`, `TechnicalDetails`), sidmallen
-  `Page` med `PageEyebrow` (bolagets namn, i listan Partnerportalen) och `PreferencesMenu`.
+  `Page` med `PageEyebrow` (bolagets namn, i listan Partnerportalen) och `PreferencesMenu`. Diagrammen
+  (`Bars`, `TrendChart`) ligger i `charts.tsx`, så att bolagslistan inte laddar recharts.
 
 Den gemensamma redigeraren (`components/partner-appearance*`) och journalen
 (`components/partner-journal-loader.mjs`) ligger utanför mappen eftersom Admin också använder dem.

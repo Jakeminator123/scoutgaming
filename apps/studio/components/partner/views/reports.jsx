@@ -2,7 +2,8 @@
 // i en valuta i taget, med rundor och netto per dag i ett diagram.
 import React, { useState } from 'react';
 import { Activity, ArrowDownLeft, Coins, TrendingUp } from 'lucide-react';
-import { Bars, Card, Badge, Empty, Note, Page, Stat, Tip, TrendChart, fmtInt } from './ui.tsx';
+import { Card, Badge, Empty, Note, Page, Stat, Tip, fmtInt } from './ui.tsx';
+import { Bars, TrendChart } from './charts.tsx';
 import { CurrencySwitch } from './overview.jsx';
 import { amountIn, formatMoney, reportCurrency, reportDays, reportFigures, reportsReady, reportsTruncatedNotice, reportsUnavailableReason } from './report-figures.mjs';
 

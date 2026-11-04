@@ -26,6 +26,11 @@ function publishedLayers(snapshot, room) {
 
 // Scenens bild på kortet: bakgrund, dealerns vila och bordsgrafik ur samma frysta
 // förhandsvisning som editorn läser. Utan bild: en lugn platta med dealerns initialer.
+// Öppna och pausade spelbord; arkiverade och andra bolags spelbord visas aldrig (Spelbord och Dealers).
+export function shownPartnerRooms(snapshot) {
+  return (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id && (room.status === 'active' || ['pending', 'paused', 'preview'].includes(room.state ?? room.status)));
+}
+
 export function SceneThumb({ snapshot, room }) {
   const [payload, setPayload] = React.useState(null);
   const revision = Number(snapshot.packageRevision ?? snapshot.operator?.packageRevision);
@@ -54,8 +59,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const [localSelection, setLocalSelection] = React.useState(() => initialPartnerRoomSelection(snapshot, initialRoomId, initialRoomScope));
   const selection = controlledSelection ?? localSelection;
   const rooms = availablePartnerRooms(snapshot), roomId = selection.roomId;
-  // Öppna och pausade spelbord; arkiverade och andra bolags spelbord visas aldrig.
-  const all = (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id && (room.status === 'active' || ['pending', 'paused', 'preview'].includes(room.state ?? room.status)));
+  const all = shownPartnerRooms(snapshot);
   const unavailable = selection.unavailable || roomId !== '' && !rooms.some(room => room.id === roomId);
   const setRoomId = id => (onSelectionChange ?? setLocalSelection)({ roomId: id, unavailable: false });
   // Historiken läser bolagets publiceringar (GET /journal?kind=publications) med reports.read.
@@ -95,7 +99,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
     {editor}
   </div>;
   return <Page title={copy.rooms} intro={t('Välj ett spelbord för att byta dealer, bakgrund eller bordsgrafik. Ni sparar ett utkast, granskar och publicerar; spelarna får den nya versionen vid nästa runda.', 'Choose a table to change dealer, background or table graphics. You save a draft, review and publish; players get the new version at the next round.')}
-    actions={<Btn href={helpHref} data-request-kind="room"><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
+    actions={<Btn href={helpHref + '?begar=room'}><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
     {all.length ? <div className="room-grid" role="list" aria-label={copy.rooms}>{all.map(room => <div role="listitem" key={room.id}>{card(room)}</div>)}</div>
       : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}
     {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>

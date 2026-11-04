@@ -215,17 +215,24 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   assert.match(html, /<h1>Dealers<\/h1>/); assert.match(html, /<div class="eyebrow">Johns Bet<\/div>/, 'the page template: eyebrow, title, intro, actions');
   assert.match(html, /aria-label="PAOW"/);
   // Both tables seat PAOW: each is a link to the table, with its state in words.
-  assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-john"[^>]*>Johns bord</); assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-vip"[^>]*>VIP-bordet</);
+  assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-john"[^>]*>Johns bord</); assert.match(html, />VIP-bordet</);
   assert.match(textOf(html), /Johns bord öppet/); assert.match(textOf(html), /VIP-bordet pausat/);
+  // A paused table is not opened by the editor (Spelbord shows it as a card that is no link), so it is text here too.
+  assert.doesNotMatch(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-vip"/);
+  const archived = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [...realSnapshot().tables, { ...realSnapshot().tables[1], id: 'room-old', name: 'Gamla bordet', state: 'archived', status: 'archived' }] }) });
+  assert.doesNotMatch(archived, /Gamla bordet/, 'archived tables are not listed, as under Spelbord');
   // "Begär annan dealer" opens Hjälp och kontakt with that request chosen; no lime button on a read view.
-  assert.match(html, /<a href="\/partner\/johnsspelbolag\/help" class="btn" data-request-kind="dealer">/);
+  assert.match(html, /<a href="\/partner\/johnsspelbolag\/help\?begar=dealer" class="btn">/);
   assert.doesNotMatch(html.slice(html.indexOf('<main')), /class="btn primary"/);
   assert.doesNotMatch(html, /Popularitet|Omsättning|Lägg till i mitt paket|Illustration|kommer snart/i, 'no figures or catalogue the data does not have');
   // Without tables.read the snapshot has no tables: the card says nothing about where the dealer stands.
   const noTables = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ permissions: PARTNER_PERMISSIONS.filter(permission => permission !== 'tables.read'), tables: [] }) });
   assert.match(noTables, /aria-label="PAOW"/); assert.doesNotMatch(noTables, /Inte vid något spelbord|room-john/);
   const free = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [] }) });
-  assert.match(free, /Inte vid något spelbord/);
+  assert.match(free, /Inte vid något spelbord\. Välj dealern under Spelbord › Dealer\./);
+  // A reader cannot change the dealer, so the card does not send them there.
+  const reader = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [], role: { id: 'partner-viewer', label: 'läsare' }, permissions: [...roleOf('partner-viewer').permissions] }) });
+  assert.match(reader, /Inte vid något spelbord\./); assert.doesNotMatch(reader, /Välj dealern under/);
   const none = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ assignment: { ...realSnapshot().assignment, dealers: [] } }) });
   assert.match(none, /Inga dealers tilldelade ännu/); assert.doesNotMatch(none, /aria-label="PAOW"/);
   // The menu counts the assigned dealers like the tables.
