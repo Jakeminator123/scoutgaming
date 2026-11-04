@@ -96,9 +96,11 @@ export function createAiImageDailyLimit({clock=()=>Date.now()}={}) {
     remaining(limit) { roll(); return Math.max(0,limit-used); },
     // Attempts count, also failed ones: a provider error can still be billed.
     reserve(limit,count) { roll(); if (!Number.isSafeInteger(count)||count<1||used+count>limit) return false; used+=count; return true; },
+    // The Stockholm day a reservation counts against (pass it back to release).
+    day() { roll(); return day; },
     // Only for a provider answer that proves nothing was started (Runway's definite
-    // 4xx); the same Stockholm day only, and never below zero.
-    release(count) { roll(); if (Number.isSafeInteger(count)&&count>0) used=Math.max(0,used-count); },
+    // 4xx), and only on the day it was reserved: after midnight the slot is already gone.
+    release(count,reservedDay) { roll(); if (Number.isSafeInteger(count)&&count>0&&reservedDay===day) used=Math.max(0,used-count); },
   });
 }
 const instanceLimit=createAiImageDailyLimit();

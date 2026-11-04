@@ -72,7 +72,7 @@ export function aiMotionSetup(env=process.env) {
   const model=(env.CROUPIER_AI_MOTION_MODEL??'').trim()||AI_MOTION_DEFAULT_MODEL;
   if (!model) return Object.freeze({settings:null,problem:'missing_model'});
   const spec=Object.hasOwn(AI_MOTION_MODELS,model)?AI_MOTION_MODELS[model]:null;
-  if (!spec||dailyLimit===null) return Object.freeze({settings:null,problem:'invalid_setting'});
+  if (!spec) return Object.freeze({settings:null,problem:'invalid_setting'});
   const credits=spec.creditsPerSecond*spec.seconds;
   return Object.freeze({settings:Object.freeze({model,seconds:spec.seconds,credits,usd:Math.round(credits*AI_MOTION_USD_PER_CREDIT*100)/100,
     ratios:spec.ratios,loop:loopOf(spec),dailyLimit}),problem:null});
@@ -153,8 +153,10 @@ function readTicket(key,ticket,{actor,scope,now}) {
   let data;try { data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8')); } catch { invalid(); }
   if (!plain(data)||data.v!==1||data.actor!==actor||canonicalStudioJson(data.scope)!==canonicalStudioJson(scope)||!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=now
     ||typeof data.taskId!=='string'||!TASK_ID.test(data.taskId)||typeof data.backgroundId!=='string'||!UUID.test(data.backgroundId)||!/^[a-f0-9]{64}$/.test(data.backgroundSha256??'')) invalid();
-  if (typeof data.model!=='string'||!/^[a-z0-9._-]{1,64}$/.test(data.model)||!['first-last','prompt'].includes(data.loop)) invalid();
-  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect),model:data.model,loop:data.loop});
+  if (typeof data.model!=='string'||!/^[a-z0-9._-]{1,64}$/.test(data.model)||data.loop!==undefined&&!['first-last','prompt'].includes(data.loop)) invalid();
+  // A ticket signed before it carried `loop` takes it from the model table; an unknown model counts as prompt-only.
+  const loop=data.loop??(Object.hasOwn(AI_MOTION_MODELS,data.model)?loopOf(AI_MOTION_MODELS[data.model]):'prompt');
+  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect),model:data.model,loop});
 }
 
 export function validateAiMotionRequest(body) {
@@ -204,7 +206,8 @@ const instanceLimit=createAiImageDailyLimit();
 const projectAssets=project=>Array.isArray(project?.layerAssets)?project.layerAssets:[];
 // The registered clip's label carries the task's first characters, so a
 // repeated collect finds it without downloading the output again.
-const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,8)} ·`;
+// 16 alphanumerics of a Runway task id (a UUID): 64 bits, so two tasks never share a mark.
+const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,16)} ·`;
 const registeredClip=(project,taskId)=>projectAssets(project).find(row=>row?.role==='background'&&row.contentType==='video/mp4'
   &&row.video?.hasAudio===false&&typeof row.label==='string'&&row.label.startsWith(taskMark(taskId)));
 // The layer contract's label: at most 80 UTF-16 code units, no control characters
@@ -251,12 +254,12 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
       const bytes=await readAsset(background,request);
       const [x,y,w,h]=zone.zoneRect,{width,height}=background;
       // The zone was chosen on the stored size; the bytes turned upright must have exactly that size.
-      const metadata=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).metadata(),turned=[5,6,7,8].includes(metadata.orientation);
+      const image=sharp(bytes,{limitInputPixels:PIXEL_LIMIT}),metadata=await image.metadata(),turned=[5,6,7,8].includes(metadata.orientation);
       if ((turned?metadata.height:metadata.width)!==width||(turned?metadata.width:metadata.height)!==height) motionFail('ai_motion_unusable');
       // The zone of the exact background, in the model's ratio. The stored size and
       // the zone are in display orientation (the inspection applies EXIF orientation),
       // so the pixels are turned upright before the zone is cut; EXIF is not carried over.
-      frame=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).rotate().extract({left:Math.round(x*width),top:Math.round(y*height),
+      frame=await image.rotate().extract({left:Math.round(x*width),top:Math.round(y*height),
         width:Math.max(1,Math.min(width-Math.round(x*width),Math.round(w*width))),height:Math.max(1,Math.min(height-Math.round(y*height),Math.round(h*height)))})
         .resize(zone.size.width,zone.size.height,{fit:'fill'}).removeAlpha().jpeg({quality:90}).toBuffer();
     } catch (error) { if (error instanceof AiMotionError||error instanceof StudioStorageError) throw error; motionFail('ai_motion_unusable'); }
@@ -268,6 +271,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     try { runway=runwayFor(); uri=await runway.asset(frame,'image/jpeg','background.jpg'); } catch (error) { runwayFailure(error,log,'asset'); }
     // Re-authorize right before money is spent.
     await still();
+    const reservedDay=limiter.day?.();
     if (!limiter.reserve(settings.dailyLimit,1)) motionFail('ai_motion_limit_reached');
     let taskId;
     try {
@@ -275,7 +279,8 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     } catch (error) {
       // A definite rejection (Runway's 4xx) proves nothing was started or billed, so the
       // slot goes back; an unknown outcome keeps it, as a job may be running.
-      if (error instanceof RunwayError&&!error.submitUnknown) limiter.release?.(1);
+      // runway-client answers a definite 4xx as status 422 and every unknown outcome as submitUnknown.
+      if (error instanceof RunwayError&&error.statusCode===422&&!error.submitUnknown) limiter.release?.(1,reservedDay);
       runwayFailure(error,log,'submit');
     }
     log({step:'submitted',taskId,model:settings.model,credits:settings.credits,actor:principal.user});

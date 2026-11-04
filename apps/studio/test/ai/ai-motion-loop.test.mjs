@@ -50,8 +50,10 @@ async function api({calls=[],settings=env,role='admin',limiter=createAiImageDail
 // The ticket start answers, here signed directly for collect-only tests.
 async function ticket(overrides={}) {
   const {background}=await fixtureProject();
-  return signAiMotionTicket(aiMotionTicketKey(env),{taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,backgroundSha256:background.sha256,zoneRect:[0,0,1,1],
-    model:'kling3.0_standard',loop:'first-last',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
+  const data={taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,backgroundSha256:background.sha256,zoneRect:[0,0,1,1],
+    model:'kling3.0_standard',loop:'first-last',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides};
+  // An override set to undefined leaves the field out of the ticket.
+  return signAiMotionTicket(aiMotionTicketKey(env),Object.fromEntries(Object.entries(data).filter(([,value])=>value!==undefined)));
 }
 const collect=async overrides=>({action:'collect',ticket:await ticket(overrides)});
 const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
@@ -224,7 +226,7 @@ test('a finished task is downloaded without the key, measured, checked as a moti
   assert.equal(download.init.headers?.Authorization,undefined,'the provider URL never gets the key');
   assert.equal(measures.length,1);assert.equal(registered.length,1);
   const [input]=registered;
-  assert.deepEqual({...input,bytes:undefined,request:undefined,stillAuthorized:undefined},{bytes:undefined,sha256:clipSha,label:'AI-loop taskfixt · Varm lounge',width:1280,height:720,
+  assert.deepEqual({...input,bytes:undefined,request:undefined,stillAuthorized:undefined},{bytes:undefined,sha256:clipSha,label:'AI-loop taskfixture1 · Varm lounge',width:1280,height:720,
     video:{fps:24,frames:120,durationMs:5000,hasAudio:false},actor:'Personal',request:undefined,stillAuthorized:undefined});
   assert.equal(await input.stillAuthorized(),true);
   // The answer's clip resolves as ready in a real animation profile on this background.
@@ -233,7 +235,7 @@ test('a finished task is downloaded without the key, measured, checked as a moti
     effects:[{...createBackgroundAnimationEffect('motion-clip','zon'),clip:body.clip}]});
   assert.equal(resolveBackgroundAnimationProfile(profile,source).effects[0].status,'ready');
   // Collected again: the registered material is found by the task mark in its label, without downloading again.
-  const registeredAsset={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixt · Varm lounge',sha256:clipSha,size:clipBytes.length,contentType:'video/mp4',
+  const registeredAsset={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixture1 · Varm lounge',sha256:clipSha,size:clipBytes.length,contentType:'video/mp4',
     pathname:`croupier/media/backgrounds/${CLIP_ID}/${clipSha}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}};
   const marked=[],again=await api({calls:marked,registered,measures,answers:succeeded,project:{layerAssets:[fixture.background,registeredAsset]}});
   const second=await (await again.handler.handle(post(await collect()))).json();
@@ -275,7 +277,15 @@ test('a definite Runway rejection gives the daily slot back; an unknown outcome 
     assert.notEqual((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,200);
     assert.equal(limiter.remaining(4),kept?3:4,String(submit));
   }
-  const fresh=createAiImageDailyLimit();fresh.release(1);assert.equal(fresh.remaining(4),4,'never below zero');
+  const fresh=createAiImageDailyLimit();fresh.release(1,fresh.day());assert.equal(fresh.remaining(4),4,'never below zero');
+  // A slot reserved before midnight is not given back to the next day.
+  let now=Date.parse('2026-11-04T22:59:30Z');const clock=createAiImageDailyLimit({clock:()=>now});
+  const before=clock.day();assert.equal(clock.reserve(4,1),true);
+  now=Date.parse('2026-11-04T23:00:30Z');assert.equal(clock.reserve(4,1),true);clock.release(1,before);
+  assert.equal(clock.remaining(4),3,'the new day keeps its own reservation');
+  // A ticket signed before tickets carried the loop mode still collects, with the mode from the model table.
+  const {handler:older}=await api();const legacy=await ticket({loop:undefined});
+  assert.equal((await (await older.handle(post({action:'collect',ticket:legacy}))).json()).status,'running');
 });
 
 test('a background whose bytes are not the stored upright size is refused before any paid call',async()=>{
@@ -354,7 +364,7 @@ test('a background with EXIF orientation 3 or 6 sends its upright zone to Runway
 test('the label is cut between whole graphemes: an emoji at the 80-character limit is never split',async()=>{
   const wellFormed=text=>!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text);
   const prefix=aiMotionLabel('task_fixture_1','x').slice(0,-1);
-  assert.equal(prefix,'AI-loop taskfixt · ');
+  assert.equal(prefix,'AI-loop taskfixture1 · ');
   for (const filler of [79,80,81].map(at=>'a'.repeat(at-prefix.length))) {
     for (const tail of ['😀😀','👨‍👩‍👧 slut','é'.normalize('NFD').repeat(5)]) {
       const label=aiMotionLabel('task_fixture_1',filler+tail);
@@ -365,8 +375,8 @@ test('the label is cut between whole graphemes: an emoji at the 80-character lim
     }
   }
   // A label with nothing after the mark still carries it, so a repeated collect finds the clip without downloading.
-  assert.equal(aiMotionLabel('task_fixture_1','   '),'AI-loop taskfixt ·');
-  const bare={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixt ·',sha256:sha(clipBytes),size:clipBytes.length,contentType:'video/mp4',
+  assert.equal(aiMotionLabel('task_fixture_1','   '),'AI-loop taskfixture1 ·');
+  const bare={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixture1 ·',sha256:sha(clipBytes),size:clipBytes.length,contentType:'video/mp4',
     pathname:`croupier/media/backgrounds/${CLIP_ID}/${sha(clipBytes)}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}};
   const reads=[],seen=await api({calls:reads,answers:succeeded,project:{layerAssets:[(await fixtureProject()).background,bare]}});
   assert.equal((await (await seen.handler.handle(post(await collect()))).json()).duplicate,true);
