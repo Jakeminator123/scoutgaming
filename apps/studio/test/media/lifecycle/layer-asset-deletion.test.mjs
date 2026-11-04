@@ -87,7 +87,10 @@ test('safe layer deletion persists pending, fences stale and foreign writers, re
  await assert.rejects(f.direct.saveBrandingDraft({actor,operatorId:'north',expectedPackageRevision:pack.revision,expectedDraftRevision:0,
   branding:{...pack.branding,background:f.target.id}}),{code:'studio_layer_asset_deletion_pending'});
  const prepared=structuredClone(await prepareRuntimeMediaImport({scope:f.scope,sourceRoot:fileURLToPath(new URL('../../../../../',import.meta.url))}));
- const catalog=runtimeCatalogJsonFixture({storage:{pathname:f.target.pathname}});prepared.value=catalog;prepared.revision=runtimeCatalogRevision(catalog);prepared.sourceIndexCount=catalog.blobIndex.files.length;
+ // The import is additive: keep the stored rows and add only the row that binds the pending pathname.
+ const binding=runtimeCatalogJsonFixture({storage:{pathname:f.target.pathname}}),catalog=structuredClone(prepared.value);
+ catalog.layout.files.push(...binding.layout.files);Object.assign(catalog.legacy.entries,binding.legacy.entries);
+ prepared.value=catalog;prepared.revision=runtimeCatalogRevision(catalog);
  const review=await planRuntimeMediaImport({pool:f.pool,prepared});
  await assert.rejects(applyRuntimeMediaImport({pool:f.pool,prepared,expectedPlan:review,confirm:true,actor}),{code:'studio_layer_asset_deletion_pending'});
  f.fault.provider=false;f.fault.final=true;await assert.rejects(f.apply());assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'pending');

@@ -5,6 +5,10 @@ import { safeChildDiagnosticLine, createChildDiagnosticForwarder, withChildDiagn
 import { childSpecifications, validateCloudConfig } from '../config.mjs';
 import { startChildren } from '../process-group.mjs';
 import { main } from '../start.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
 
 const guard = { event: 'moving_drift_guard_rejected', phase: 'submit', reason: 'observation_unknown', desiredMode: 'saving', drainRequired: false,
   observedStatus: 'unknown', observedReason: 'drift_observation_stale', executionAge: 'fresh', observationAge: 'stale', lease: 'active',
@@ -121,7 +125,7 @@ test('the forwarder is bounded, swallows emitter failures and is attached only b
   assert.deepEqual(Object.keys(specs), ['web']);
   // Specifications stay stdio-free until start applies the transform; QA keeps its own transform.
   const env = { NODE_ENV:'production', CROUPIER_CLOUD_LAUNCH:'pilot', CROUPIER_CLOUD_LAYOUT:'single-origin',
-    RENDER_EXTERNAL_URL:'https://game.example.test', PORT:'10000',     CROUPIER_GAME_DATABASE_URL:'postgresql://game:fixture@game.neon.tech/game?sslmode=require',
+    RENDER_EXTERNAL_URL:'https://game.example.test', PORT:'10000',     CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
     CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
     BLOB_READ_WRITE_TOKEN:'fixture-blob',
     OPENCLAW_PRODUCT_SPEECH_URL:'https://speech.example.test', OPENCLAW_PRODUCT_SPEECH_TOKEN:'fixture-speech' };

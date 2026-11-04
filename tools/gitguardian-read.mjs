@@ -5,13 +5,25 @@
 // Cursor links: https://docs.gitguardian.com/api-docs/pagination
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {readFileSync} from 'node:fs';
 import {lstat,realpath} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export const GITGUARDIAN_BINDING=Object.freeze({workspaceId:795524,sourceId:30689542,repository:'Jakeminator123/scoutgaming'});
-export const GITGUARDIAN_TOKEN_FILE=resolve(homedir(),'.codex/private-connections/gitguardian-795524.dpapi');
+// Repository and GitGuardian workspace/source live in tools/repository-policy.json, so a
+// repository move edits one file. An unreadable or malformed binding stops every read.
+function readBinding(){
+  const policy=JSON.parse(readFileSync(new URL('./repository-policy.json',import.meta.url),'utf8'));
+  const binding={workspaceId:policy?.gitguardian?.workspaceId,sourceId:policy?.gitguardian?.sourceId,repository:policy?.repository};
+  if(!Number.isSafeInteger(binding.workspaceId)||binding.workspaceId<1||!Number.isSafeInteger(binding.sourceId)||binding.sourceId<1
+    ||typeof binding.repository!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+$/.test(binding.repository)
+    ||binding.repository.split('/').some(part=>/^\.+$/.test(part)))
+    throw Error('repository-policy.json needs repository and gitguardian.workspaceId/sourceId');
+  return Object.freeze(binding);
+}
+export const GITGUARDIAN_BINDING=readBinding();
+export const GITGUARDIAN_TOKEN_FILE=resolve(homedir(),`.codex/private-connections/gitguardian-${GITGUARDIAN_BINDING.workspaceId}.dpapi`);
 const base='https://api.gitguardian.com/v1',sourcePath='/sources/'+GITGUARDIAN_BINDING.sourceId;
 const incidentPath=sourcePath+'/incidents/secrets',pageSize=100,maxPages=200,maxRows=20000;
 const int=v=>Number.isSafeInteger(v)&&v>=0,id=v=>int(v)&&v>0;
@@ -107,9 +119,11 @@ function locationMetadata(row,incident){
 }
 export function createGitGuardianReader({fetchImpl=fetch,tokenProvider=readProtectedGitGuardianToken,now=Date.now}={}){
   need(typeof fetchImpl==='function'&&typeof tokenProvider==='function'&&typeof now==='function','gg_read_adapter_required');
+  // One DPAPI decrypt per reader, not one per request.
+  let tokenRead;const readToken=()=>tokenRead??=Promise.resolve().then(tokenProvider);
   async function get(address,allowedIncidentIds){
     validateGitGuardianReadURL(address,{allowedIncidentIds});
-    let response;try{const token=await tokenProvider();need(typeof token==='string'&&/^[A-Za-z0-9._~-]{20,512}$/.test(token),'gg_read_protected_connection_invalid');
+    let response;try{const token=await readToken();need(typeof token==='string'&&/^[A-Za-z0-9._~-]{20,512}$/.test(token),'gg_read_protected_connection_invalid');
       response=await fetchImpl(address,{method:'GET',headers:{Authorization:'Token '+token,'X-Privacy-Mode':'true',Accept:'application/json'},
         redirect:'error',signal:AbortSignal.timeout(20000)});
     }catch(e){if(e?.safeCode)throw e;fail('gg_read_transport_unavailable');}
@@ -151,8 +165,11 @@ export function createGitGuardianReader({fetchImpl=fetch,tokenProvider=readProte
       need(open===counts.open&&incidentRows.length-open===counts.closed,'gg_read_incident_count_mismatch');
       report.incidentCoverage='complete-for-source';
       const output=[];
+      // Locations matter only while an incident is open; ignored and resolved incidents stay
+      // counted (above) without location reads or location gaps.
       for(const incident of incidentRows){
-        try{const rows=[],seenLocations=new Set();await pages(base+'/incidents/secrets/'+incident.id+'/locations?source=30689542&per_page=100',
+        if(incident.status!=='TRIGGERED'&&incident.status!=='ASSIGNED'){output.push(incident);continue;}
+        try{const rows=[],seenLocations=new Set();await pages(base+'/incidents/secrets/'+incident.id+'/locations?source='+GITGUARDIAN_BINDING.sourceId+'&per_page=100',
           allowed,row=>{const metadata=locationMetadata(row,incident);
             need(!seenLocations.has(row.id),'gg_read_location_observation_changed');seenLocations.add(row.id);return metadata;},
           async page=>{rows.push(...page.flat());report.pagesRead.locations++;});

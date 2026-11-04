@@ -359,14 +359,18 @@ export function focusedTests(changes, root = repositoryRoot) {
       ...(path.startsWith('apps/studio/lib/') ? [`apps/studio/test${directory.slice('apps/studio/lib'.length)}/${stem}.test.mjs`] : []),
       ...(path.startsWith('apps/') ? [`${path.split('/').slice(0, 2).join('/')}/test/${stem}.mjs`] : []),
     ]) add(candidate);
-    if (/^(?:\.githooks\/|\.github\/workflows\/|tools\/(?:precommit-checks|ci-changes|documentation-paths|check-push-target|push-github-work)\.mjs$)/.test(path)) {
+    // Shared CI actions and the ffmpeg installer are read or executed by the same delivery tests.
+    if (/^(?:\.githooks\/|\.github\/(?:workflows|actions)\/|tools\/ci-install-ffmpeg\.sh$|tools\/(?:precommit-checks|ci-changes|documentation-paths|check-push-target|push-github-work)\.mjs$)/.test(path)) {
       for (const file of ['test/delivery/precommit-checks.mjs', 'test/delivery/ci-changes.mjs', 'test/delivery/github-workflow.mjs']) add(file);
     }
     if (path === '.githooks/pre-commit-full') add('test/delivery/regression-group.mjs');
     // One toolchain matrix: manifests, lockfiles, npm settings, Node images, workflows and START-HERE.
     if (/(?:^|\/)(?:package(?:-lock)?\.json|\.npmrc|Dockerfile[^/]*)$|^\.github\/workflows\/|^START-HERE\.md$/.test(path)) add('test/delivery/toolchain-versions.mjs');
-    // The merge guard reads the branch policy.
-    if (path === 'tools/repository-policy.json') add('test/delivery/merge-pr.mjs');
+    // Every tool that reads the repository policy: merge guard, pre-push/delivery, security status and inbox.
+    if (path === 'tools/repository-policy.json') {
+      for (const file of ['test/delivery/merge-pr.mjs', 'test/delivery/github-workflow.mjs', 'test/delivery/security-status.mjs',
+        'test/delivery/gitguardian-read.mjs', 'test/delivery/inbox.mjs']) add(file);
+    }
     if (!own && consumerSource.test(path) && !isDocumentationPath(path)) withoutOwnTests.push(path);
   }
   for (const path of fixtureConsumerTests(changes, root, rootTests)) selected.add(path);
