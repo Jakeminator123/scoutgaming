@@ -431,7 +431,8 @@ generisk kodkedja bevisar inte att varje konsument eller typgrind är uppdaterad
 Atlas skriver bara regenererbar utdata till `.cache/system-map`; den får raderas när
 som helst. Vilka lokala mappar agenter använder och när de tas bort står i
 [START-HERE](../../START-HERE.md#lokala-mappar). Material som inte kan återskapas hör
-till den externa platsen `C:/Users/jakob/dev/scoutgaming-recovery/<datum>/` enligt
+till återställningsmappen bredvid huvudcheckouten,
+`<förälder-till-repot>/scoutgaming-recovery/<datum>/`, enligt
 [resursreglerna](../../AGENTS.md#lokala-resurser-och-privat-material).
 
 `retention-archive.mjs` kräver en uttrycklig checkout-relativ `--data-dir` och

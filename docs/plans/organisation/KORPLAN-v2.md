@@ -8,7 +8,7 @@ Git och PR:er bär de avslutade leveransernas historik.
 
 ## Utgångsläge och mandat
 
-- Kanonisk checkout är `C:/Users/jakob/dev/scoutgaming`; aktuell tilldelning avgör skrivare och samordnare. Tidigare agentuppdrag ger inget nytt skrivansvar.
+- Kanonisk checkout är huvudcheckouten på den aktuella datorn ([Ny dator](../../../START-HERE.md#ny-dator)); aktuell tilldelning avgör skrivare och samordnare. Tidigare agentuppdrag ger inget nytt skrivansvar.
 - Jakobs fullmandat för nödvändiga merges och kontrollerade releaser består. Ägar-, head-, CI- och verifieringskraven i [AGENTS](../../../AGENTS.md) gäller. Äldre frågespärrar och städpauser är ersatta; egna verifierat mergade resurser städas enligt samma regler. Andras arbete, osäkra resurser och RunPod-endpoints rörs inte av dokument- eller kodstädningen.
 - Inga produktmappar eller gamla implementationer är frysta. Bevara serverauktoritet, atomiska pengar, behörighet, bolags-/rumsisolering och aktiva publicerade mediereferenser. Data-/historikradering, repo-byte och betald drift följer sina konkreta uppdrag och återställningsunderlag.
 - [F11-driftkvittot](F11-DRIFTKVITTO.md) styrker att kompatibla Render-releaser saknar den tidigare generella tomt-bord-spärren. Flaggbyte, publicering och övrig acceptans följer sina egna kriterier; driftprovet bevisar inte generell last, real-money eller ljud-/bildacceptans.
