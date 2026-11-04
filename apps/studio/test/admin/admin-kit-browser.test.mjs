@@ -111,7 +111,7 @@ test('reopening search refreshes renamed/deleted entries and routes companies an
   assert.equal(state.reads,2);assert.equal(await page.getByRole('option',{name:/Nora|Privé|Arkivera/}).count(),0);
   await page.getByRole('group',{name:'Bolag',exact:true}).getByRole('option',{name:/Johns Bet/}).click();await page.waitForURL(origin+'/admin/companies/johns-bet?flik=spelbord');
   await page.keyboard.press('Control+k');await page.getByRole('option',{name:/Miljö med samma namn/}).nth(1).click();
-  await page.waitForURL(origin+'/admin/scenes?tab=miljoer&composition=scene-b');
+  await page.waitForURL(origin+'/admin/scenes?composition=scene-b');
   await page.reload();await page.keyboard.press('Control+k');await page.getByRole('option',{name:/Miljö med samma namn/}).nth(1).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('composition'),'scene-b','the exact environment survives document reload');
 }));

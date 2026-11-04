@@ -112,13 +112,13 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   assert.equal(drafted.ok, true, drafted.text);
   const material = server(w, {'POST /api/admin/presentation-room':refused(422, 'studio_room_game_material_unavailable', {materialReason:'native_material_speech_slot_missing'})});
   const stopped = await runQuickCreate(choice, {operator, fetchImpl:material.fetchImpl, newKey:keys()});
-  assert.deepEqual([stopped.ok, stopped.step, stopped.href, stopped.label], [false, 'spelbord', '/admin/dealers/dragan?flik=tal', 'Öppna Röst och tal']);
+  assert.deepEqual([stopped.ok, stopped.step, stopped.href, stopped.label], [false, 'spelbord', '/admin/dealers/dragan?flik=tal', 'Öppna Röst och persona']);
   const reasonless = server(w, {'POST /api/admin/presentation-room':refused(422, 'studio_room_game_material_unavailable')});
   assert.equal((await runQuickCreate(choice, {operator, fetchImpl:reasonless.fetchImpl, newKey:keys()})).href, '/admin/dealers/dragan?flik=klipp');
   const shared = server(w, {'GET /api/admin/presentation-room':(_, url) => ({ok:true, operator:{id:'north', slug:'north', name:'North'}, presentationLaneId:url.searchParams.get('presentationLaneId'),
     projectRevision:'p2', administrationRevision:'a1', packageRevision:1, ready:false, reason:'presentation_package_conflict', conflictCode:'presentation_shared_dealer_conflict', capabilities, rooms:[],standardAppearance:standardReference})});
   const conflict = await runQuickCreate(choice, {operator, fetchImpl:shared.fetchImpl, newKey:keys()});
-  assert.deepEqual([conflict.step, conflict.href, conflict.label], ['spelbord', '/admin/companies/north?flik=tilldelning', 'Öppna tilldelningen']);
+  assert.deepEqual([conflict.step, conflict.href, conflict.label], ['spelbord', '/admin/companies/north?flik=versioner', 'Öppna tilldelningen']);
   let lost = true;
   const flaky = server(w, {'POST /api/admin/presentation-room':body => { if (lost) { lost = false; return new Response('{}', {status:502}); } return createdRoom(body, true); }});
   const memo = {}, newKey = keys();
@@ -134,7 +134,7 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   assert.equal(puts(flaky), 0, 'standarden används igen, inget nytt sparas');
   assert.deepEqual(stopView('native_material_measurement_missing', {dealerId:'paow'}), {text:'Klippen saknar aktuell tidsmätning.', href:'/admin/dealers/paow?flik=klipp', label:'Mät omätta klipp'});
   // Spärrarna har sin text i blocker-view.mjs; miljön öppnas under Miljöer.
-  assert.deepEqual(stopView('presentation_lane_incompatible', {laneId:'dragan-delad'}), {text:'Miljön saknar en spelbar dealer eller bakgrund.', href:'/admin/scenes?tab=miljoer&composition=dragan-delad', label:'Öppna miljön'});
+  assert.deepEqual(stopView('presentation_lane_incompatible', {laneId:'dragan-delad'}), {text:'Miljön saknar en spelbar dealer eller bakgrund.', href:'/admin/scenes?composition=dragan-delad', label:'Öppna miljön'});
   assert.deepEqual(stopView('conflict'), {text:'Någon annan sparade just. Läs in igen.', action:'reload', label:'Läs in igen'});
 });
 

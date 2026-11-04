@@ -20,12 +20,12 @@ test('every blocker code is one Swedish line with a button to the right place an
     assert.equal(view.detail, code, 'the code is kept for Detaljer only');
   }
   assert.equal(blockerView('studio_release_unchanged').tone, 'info', 'nothing to publish is not an error');
-  assert.deepEqual(blockerView('studio_room_choices_draft_pending', ctx).action, {label:'Öppna Utseende', href:'/admin/rooms/north-a?flik=utseende'});
-  assert.equal(blockerView('studio_presentation_shared_dealer_conflict', ctx).action.href, '/admin/companies/north?flik=tilldelning');
-  assert.equal(blockerView('studio_presentation_room_environment_required', ctx).action.href, '/admin/scenes?tab=miljoer&composition=lane-1');
+  assert.deepEqual(blockerView('studio_room_choices_draft_pending', ctx).action, {label:'Öppna Materialval', href:'/admin/rooms/north-a?flik=utseende'});
+  assert.equal(blockerView('studio_presentation_shared_dealer_conflict', ctx).action.href, '/admin/companies/north?flik=versioner');
+  assert.equal(blockerView('studio_presentation_room_environment_required', ctx).action.href, '/admin/scenes?composition=lane-1');
   // Nytt spelbord: utan spelbord öppnas bolagets journal för utkastet; tilldelningens stopp öppnar tilldelningen.
   assert.deepEqual(blockerView('studio_room_choices_draft_pending', {operatorId:'north'}).action, {label:'Öppna bolagets journal', href:'/admin/companies/north?flik=journal'});
-  assert.equal(blockerView('studio_presentation_package_too_large', ctx).action.href, '/admin/companies/north?flik=tilldelning');
+  assert.equal(blockerView('studio_presentation_package_too_large', ctx).action.href, '/admin/companies/north?flik=versioner');
   assert.equal(blockerView('native_material_profile_missing', ctx).text, 'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.');
   for (const unknown of ['studio_secret_detail', '__proto__', undefined]) {
     const view = blockerView(unknown, ctx);
@@ -57,9 +57,9 @@ test('every release reason the server may send has a line and a button, in the w
     if (reason !== 'studio_release_unchanged') assert.ok(view.action?.label && view.action.href?.startsWith('/admin/'), reason);
     assert.equal(view.detail, 'studio_release_invalid · ' + reason);
   }
-  assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_room_choice'}).action, {label:'Öppna Utseende', href:'/admin/rooms/north-a?flik=utseende'});
+  assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_room_choice'}).action, {label:'Öppna Materialval', href:'/admin/rooms/north-a?flik=utseende'});
   assert.deepEqual(blockerView('studio_release_invalid', {...ctx, reason:'studio_dealer_idle_required'}).action, {label:'Öppna Klippkartan', href:'/admin/dealers/paow?flik=klipp'});
-  assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_template_missing'}).action.href, '/admin/scenes?tab=miljoer');
+  assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'ai_adopt_template_missing'}).action.href, '/admin/scenes');
   assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'studio_release_unchanged'}).tone, 'info');
   assert.equal(blockerView('studio_release_invalid', {...ctx, reason:'studio_secret_reason'}).text, 'Publiceringen kan inte göras med de sparade valen.');
   const rebound = blockerView('studio_room_game_material_unavailable', {...ctx, materialReason:'native_material_idle_missing', reboundRoom:{id:'north-b', name:'Norr B'}});

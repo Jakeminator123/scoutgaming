@@ -8,19 +8,22 @@ eller **sammansättning** (miljö); guiden citerar knapparna som de står.
 
 ## Menyn
 
-Menyn har tre grupper: **Innehåll** (Dealers, Miljöer och material), **Bolag**
-(Bolag och spelbord) och **Scoutgaming** (System, Hjälp). **Översikt** står
-överst.
+Menyn har fem grupper (Johns regel): **Översikt**, **Innehåll** (Dealers,
+Miljöer, Material), **Bolag** (Bolag och spelbord), **Konton** (Konton) och
+**Scoutgaming** (System, Hjälp). Gamla adresser (`/admin/scenes?tab=material`,
+`/admin/system?flik=spelare`) leder vidare till de nya sidorna.
 
 | Menyval | Adress | Flikar |
 | --- | --- | --- |
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
-| Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Studio · Klippkarta · Röst och tal · Landningar · Används av · Inställningar |
-| Miljöer och material | `/admin/scenes?tab=…` | Miljöer · Material (Bakgrund, Bordsgrafik, Arkiverat) |
+| Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klipp · Röst och persona · Miljö · Används av · Inställningar; gamla `flik=studio` och `flik=landningar` öppnar Miljö |
+| Miljöer | `/admin/scenes`, en miljö `/admin/scenes?composition=…` | Inga; listan och en miljös editor |
+| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik · Arkiverat |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord · Papperskorg |
-| ett bolag | `/admin/companies/{bolag}?flik=…` | Spelets utseende · Spel · Team · Inställningar |
-| ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Utseende · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
-| System | `/admin/system?flik=…` | Drift · AI-agenter · Scoutgamings personal · Spelarkonton · Integration · Beroenden; **Intern lobby** i sidhuvudet |
+| ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Team · Versioner · Inställningar; gamla `flik=utseende` öppnar Spelbord, `flik=tilldelning` Versioner |
+| ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Materialval · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
+| Konton | `/admin/accounts?flik=…` | Spelarkonton · Scoutgamings personal |
+| System | `/admin/system?flik=…` | Drift · AI-agenter · Integration · Beroenden; **Intern lobby** i sidhuvudet |
 | Hjälp | `/admin/guide` | Inga; menyn, vem som får ändra vad, orden, dealerflödet och var uppgifterna kommer ifrån |
 
 En räknare vid **Dealers** visar dealers där klipp saknas, och vid **Bolag och
@@ -32,9 +35,9 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
 
 ## Arbetsgången
 
-1. **Bolag → Spelets utseende**: välj spelet om bolaget har flera. Ändra
-   utseendet, spara och välj **Publicera**. Varje spel behåller sin egen publicering.
-2. **Standard för nya spel**: kontrollera ett publicerat Jakob- eller Paow-spel
+1. **Spelbordet → Materialval**: öppna spelbordet från bolagets flik Spelbord.
+   Ändra materialvalet, spara och välj **Publicera**. Varje spel behåller sin egen publicering.
+2. **Standard för nya spel** (Bolag › Inställningar): kontrollera ett publicerat Jakob- eller Paow-spel
    och välj **Använd som standard**. Det sparar en gemensam referens. Befintliga
    spel ändras inte. Under en uppdatering visar knappen att spelmotorn inte är klar.
 3. **Nytt spel → Skapa och publicera**: blackjack återanvänder standardens
@@ -69,18 +72,18 @@ publicering.
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, utseende och spelinställningar, som ny version |
-| **Publicera** | Bolag › Inställningar › Avancerad tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
+| **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
 På öppna, publicerade blackjackbord sparar du utseendet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
 ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
 pausade bord behåller utseendets egen publicering.
 
-Riktade verktyg ligger avskilt: **Publicera igen** under Inställningar › Avancerad tilldelning ›
+Riktade verktyg ligger avskilt: **Publicera igen** under Versioner › Tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
 under Tillgänglighet › Felsökning uppdaterar bara PAOWs vila.
-**Publicera sparad placering** ligger under Avancerat i dealerns Klippkarta
-› Scen & lager, eller i en miljö öppnad för ett bolag. Nytt tal används
+**Publicera sparad placering** ligger i en miljö öppnad för ett bolag
+(Miljöer › Lager och placering). Nytt tal används
 först efter **Publicera** i spelbordet.
 
 ## Översikt
@@ -111,9 +114,12 @@ Klipp och andra lagrade original bevaras tills du väljer separat permanent
 radering i papperskorgen. Återställning efter avveckling ger en tom
 dealeridentitet; gamla klippkopplingar och tal återaktiveras inte.
 
-### Studio: underlag och versioner
+### Miljö: dealerns versioner
 
-I **Studio** börjar du med ett foto, en tyst video, en beskrivning eller en kombination.
+Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
+bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
+tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
+den. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -143,14 +149,14 @@ Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
 en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
 studion. Spelplacering och det spelbara biblioteket hanteras fortfarande i
-**Miljöer och material**. Sparning av en dealerversion beställer inga betalda
+**Miljöer**. Sparning av en dealerversion beställer inga betalda
 AI-jobb. Versionerna ligger i den befintliga
 Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
 ### Klippkarta
 
-Fliken visar **Spel** (Blackjack eller Roulette), **Miljö**, **Scen &
-lager** och **Öppna i Miljöer**. **Spelbord och publicering** låter dig välja bolag
+Fliken **Klipp** visar **Spel** (Blackjack eller Roulette), **Miljö** och länken
+**Lager och placering** (miljöns editor under Miljöer). **Spelbord och publicering** låter dig välja bolag
 och spelbord för sammanhang; kartan visar ändå alltid projektutkastet, och ett
 valt spelbord gör inte en ändring rumsspecifik.
 
@@ -274,13 +280,13 @@ godkänner film eller tal. Spara utkastet och publicera separat.
 #### Provspela
 
 **Provspela sparad scen** finns under **Förhandsvisning** (fliken i kanten
-på Klippkarta) och på fliken Landningar. Välj en sparad
+på Klippkarta) och under Miljö › Landningar. Välj en sparad
 miljö och starta. Provet använder miljöns sparade förval, inte osparade
 ändringar, det markerade klippet eller spelbordets publicerade val. Det har
 eget testsaldo; chatt och genererat tal är avstängda. Provet gäller Blackjack
 på dator.
 
-### Röst och tal
+### Röst och persona
 
 Talkedjan byggs om, likadant för alla dealers; verktygen fungerar som i dag.
 
@@ -339,7 +345,7 @@ mikrofonen av; kontrollera röst, ljud, munrörelser och återgång till vila
 innan du provar mikrofonen. Avsluta med **Stoppa drift** och vänta på
 bekräftat Av.
 
-### Landningar
+### Miljö › Landningar
 
 Visar hur dealerns givklipp är kopplade och miljöerna som tillåter
 dealern, med **Provspela sparad scen**. Bordsgrafiken ritas efter dealern, inte
@@ -366,37 +372,39 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
   [Ta bort och återställa](#ta-bort-och-återställa)).
 - **Tekniska detaljer**: dealer-id, lagringsmapp och miljöer.
 
-## Miljöer och material
+## Miljöer
 
 En miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och
 säger vilka dealers och vilket material den tillåter. Flera spelbord kan dela
-samma miljö.
+samma miljö. Filerna laddas upp under **Material** (egen sida sedan 4 november
+2026); miljön väljer vad den tillåter.
 
-Sidan har två flikar, **Miljöer** och **Material**. En miljö öppnas i en egen
-vy med tre delar: **Miljöbild**, **Lager och placering** och **Används av**,
-sist **Radera miljön**.
-**Alla miljöer** leder tillbaka. Gamla bokmärken (`tab=mallar`,
-`tab=bakgrunder` och så vidare) öppnar rätt flik.
+Sidan är listan över miljöer. En miljö öppnas i en egen
+vy med tre delar: **Lager och placering**, **Lobbybild** och **Används av**,
+sist **Radera miljön**. Lager och placering är den enda editorn för miljön;
+klippkartans gamla panel Scen & lager är borttagen och länkar hit.
+**Alla miljöer** leder tillbaka. Gamla bokmärken (`tab=miljoer`, `tab=mallar`,
+`tab=material`, `tab=bakgrunder` och så vidare) öppnar rätt sida.
 Öppnas miljön från ett spelbord (portalen, **Beroenden**, bolagets
 spelbordslista) står spelbordet överst, och **Lager och placering** kan
 publicera den sparade placeringen för det bolaget; använder spelbordet en annan
 miljö länkar rutan dit. Medan en fil laddas upp i miljön går det inte att lämna
-sidan. Miljöerna läses bara på fliken **Miljöer**.
+sidan. Miljöerna läses bara på sidan **Miljöer**.
 
 ### Miljöer
 
 Korten visar varje miljö med dealers och spelbord som använder den. Välj ett
 kort för att öppna miljön. **Ny miljö** frågar efter namn och dealer och
 skapar miljön i utkastet; det tekniska id:t skapas automatiskt. Kortet visar
-miljöbilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
+lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 
-- **Miljöbild – visas i lobbyn och Admin, aldrig i spelet**: välj en av
-  miljöns bilder eller **Ingen miljöbild**. **Exportera miljöbild** ritar den
+- **Lobbybild – visas i lobbyn och Admin, aldrig i spelet**: välj en av
+  miljöns bilder eller **Ingen lobbybild**. **Exportera lobbybild** ritar den
   sparade scenen för dator (1920 × 1080: bakgrund, bordsgrafik och dealern på
   sin placering) och sparar den som nytt material, "<Miljö> · miljöbild v2".
   Spara utkastet först. Den nya bilden väljs i utkastet. Miljöns äldre
   exporterade bilder som ingen miljö visar flyttas till materialarkivet (de
-  räknas inte som bakgrund eller bordsgrafik); den bild miljön visar ligger kvar. Lobbyn visar miljöbilden, annars den publicerade bakgrunden, annars en
+  räknas inte som bakgrund eller bordsgrafik); den bild miljön visar ligger kvar. Lobbyn visar lobbybilden, annars den publicerade bakgrunden, annars en
   designillustration. Insatsprofilen väljer ingen bild.
 - **Lager och placering**: **Spel** (Blackjack eller Roulette) väljer vad
   som förhandsvisas och placeras. **Redigera gemensam miljö** låser upp
@@ -480,13 +488,14 @@ av borttagna filer aktiverar inte ljudet igen.
 utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 **Används av** och välj **Publicera**.
 
-### Material
+## Material
 
-Filtren **Bakgrund**, **Bordsgrafik** och **Arkiverat** visar materialbiblioteket
+Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
+de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Arkiverat** visar biblioteket
 per lager respektive det arkiverade materialet. **Ladda upp** tar PNG, JPEG, WebP, MP4 eller
 WebM, högst 128 MB. **Skapa med AI** tar fram förslag efter din beskrivning;
 välj ett och **Använd**. Bakgrunden ritas alltid från dealerkameran med golvet
-synligt; rumsbilder blir miljöbilder. Valt förslag visas i miljön för dator och mobil;
+synligt; rumsbilder blir lobbybilder. Valt förslag visas i miljön för dator och mobil;
 en gul varning ("Korten kan bli svårlästa: box 4") betyder orolig filt eller
 svag kontrast där korten landar, men du väljer själv. Bordsgrafik ritas efter
 en filmad dealers landningar och passar bara miljöer med samma placering. Uppladdning ändrar inga
@@ -518,7 +527,7 @@ kan visa sitt original igen när det åter finns tillgängligt. **Radera permane
 #### Bord och bakgrund med AI
 
 **Skapa med AI** i Bordsgrafik ritar bordet åt en vald dealer och scenmall.
-Spelbordets **Utseende** har länken **Skapa bord och bakgrund med AI för
+Spelbordets **Materialval** har länken **Skapa bord och bakgrund med AI för
 spelbordet**, som öppnar samma dialog för det spelbordet.
 
 - **Stil**: **Mörk lyx** (svart filt, rosenträ, guldkant) och **Aggressiv
@@ -548,7 +557,7 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     scenmallen eller materialet finns inte (`ai_adopt_template_missing`,
     `ai_adopt_material_missing`);
   - bolaget eller spelbordet har ett eget val som döljer mallens standard
-    (`ai_adopt_room_choice`); välj då materialet under Utseende;
+    (`ai_adopt_room_choice`); välj då materialet under Materialval;
   - en ny bredd skulle nå ett annat öppet spelbord hos bolaget på samma
     scenmall som visar ett annat bord, t.ex. Privé
     (`ai_adopt_other_room_table`): bredden gäller hela mallen;
@@ -558,9 +567,9 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     det ur mallen eller rita om det;
   - samma material är redan live, så inget skiljer sig
     (`studio_release_unchanged`).
-- **Tema**: **Skapa bord + bakgrund + miljöbild från samma tema** skapar bord
+- **Tema**: **Skapa bord + bakgrund + lobbybild från samma tema** skapar bord
   och bakgrund parallellt med samma beskrivning, stil och inspirationsbild;
-  välj ett av varje och **Använd** lägger in båda. Miljöbilden hoppas över
+  välj ett av varje och **Använd** lägger in båda. Lobbybilden hoppas över
   och dialogen säger det: scenexporten och rollen illustration finns inte
   ännu.
 
@@ -575,21 +584,21 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
   publicera** låser eller kopierar miljön, mäter omätta klipp och skapar
   spelbordet öppet med tilldelning och spelinställningar i en publicering.
   Stannar kedjan visas en mening och en knapp; ett nytt försök använder samma
-  miljö. Bakgrund och bordsgrafik väljer du efteråt under Utseende.
+  miljö. Bakgrund och bordsgrafik väljer du efteråt under Materialval.
 - **Papperskorg**: arkiverade bolag och spelbord.
 
 ### Ett bolag
 
-Bolaget öppnas på **Spelets utseende**. Välj ett spel om bolaget har flera. Gamla Tilldelning-länkar öppnar Inställningar › Avancerad tilldelning. Övriga gamla flikadresser leder vidare:
+Bolaget öppnas på **Spelbord**. Gamla Tilldelning-länkar öppnar **Versioner**; gamla `?flik=utseende`-länkar öppnar Spelbord (materialvalet ändras på spelbordet). Övriga gamla flikadresser leder vidare:
 `?flik=spelare` och `?flik=integration` till Spelbord, `?flik=journal` till
 Inställningar. Spelare och ekonomi per bolag kommer tillbaka när spelarna
-hör till ett bolag; tills dess finns de under System › Spelarkonton, och
+hör till ett bolag; tills dess finns de under Konton › Spelarkonton, och
 API-nycklarna under System › Integration.
 
-- **Spelets utseende**: redigera det valda spelet, spara, publicera och välj standard för nya spel. Befintliga spel flyttas inte när standarden ändras.
-- **Spel**: bolagets spelbord, **Nytt spelbord**, startadress per
-  spelbord och bolagets papperskorg.
-- **Inställningar › Avancerad tilldelning**: en form med en knapp. Kryssa i de miljöer bolaget får
+- **Spelbord**: bolagets spelbord, **Nytt spelbord**, startadress per
+  spelbord och bolagets papperskorg. Materialval, dealer, spelinställningar
+  och publicering ändras på varje spelbord.
+- **Versioner › Tilldelning**: en form med en knapp. Kryssa i de miljöer bolaget får
   använda; dealers, bakgrunder och bordsgrafik följer med via miljöerna.
   Markeringarna ersätter urvalet, så behåll alla miljöer bolaget fortsatt
   ska ha. Under **Tilldelat bolaget** väljer du vad bolaget får ändra själv i
@@ -602,13 +611,17 @@ API-nycklarna under System › Integration.
   Tilldelningen kontrolleras mot de valda miljöerna. Partnerportalen läser
   resultatet direkt. Vid versionskonflikt eller osäkert nätutfall: läs in
   bolaget före ett nytt försök. Dina val finns kvar när publiceringen nekas.
+  Under formuläret listar **Publicerade versioner** bolagets publiceringar ur
+  journalen.
 - **Team**: medlemmar, roller och inbjudningar. Ett fält
   tar ny e-post eller ett befintligt partnerkontos användarnamn; en ny adress
   får en aktiveringslänk. **Vad får rollerna göra?** visar rollernas
   rättigheter. Administratören utses bara av Admin, och den sista
   administratören kan inte stängas av.
 - **Inställningar**: namn, status, **Livscykel** (**Flytta bolag till
-  papperskorgen**, **Återställ bolag**) och **Journal**: bolagets ändringar
+  papperskorgen**, **Återställ bolag**), **Standard för nya spel** (välj ett
+  publicerat blackjackbord och **Använd som standard**; befintliga spel flyttas
+  inte) och **Journal**: bolagets ändringar
   med tid, aktör, åtgärd och version; **Hämta äldre ändringar** visar nästa
   sida. Namnet ändras inte från Admin i dag.
 
@@ -619,14 +632,14 @@ Knapparna **Skapa demo** och **Öppna Partnerportalen** ligger i rubriken.
 Rubriken visar spel, dealer, miljö, publicerad version och om ett utkast
 väntar. **Öppna i spelet** startar spelbordet.
 
-- **Utseende**: välj bakgrund, dealer och bordsgrafik inom miljön och
+- **Materialval** (adressen `flik=utseende` behålls): välj bakgrund, dealer och bordsgrafik inom miljön och
   **Spara utkast**. På öppna blackjackbord öppnar **Publicera** ovanför
   flikarna jämförelsen med live och berörda spelbord; **Publicera nu**
   publicerar det sparade läget. **Hämta senaste version**
   bevarar din redigering tills du väljer hur den ska läsas in. **Kasta
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
   inte. I versionshistoriken återställer **Återställ till utkast** en äldre
-  version som nytt utkast. Utseendet kräver att tilldelningen är publicerad.
+  version som nytt utkast. Materialvalet kräver att tilldelningen är publicerad.
   När utkastet bara byter detta spelbords bakgrund eller bordsgrafik visas
   **Publicera materialval** här. Granska bytet och välj **Publicera nu**.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
@@ -635,7 +648,7 @@ väntar. **Öppna i spelet** startar spelbordet.
   Om utkastet också ändrar dealer, bolagets standard eller ett annat
   spelbord används den fullständiga publiceringen ovanför flikarna.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
-  Dealern väljs under Utseende.
+  Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
   spelinställningar** och sedan **Publicera** ovanför flikarna. Gäller
   öppna, publicerade Blackjack-spelbord.
@@ -677,17 +690,11 @@ som rollen saknar behörighet för visas inte, och servern svarar med ett
 - **Hjälp och kontakt**: vad rollen får göra, orden och **Begär material**, som
   öppnar ett e-postutkast till Scoutgaming.
 
-## System
+## Konton
 
-- **Drift**: spelmotor, kortlek och spelintegritet. Talets drift finns under
-  Dealers › Röst och tal.
-- **AI-agenter**: om OpenAI-nyckeln finns i driftmiljön (den visas aldrig) och
-  ett modellval per agent; **Ångra alla** återställer osparade val.
-- **Scoutgamings personal**: interna konton och roller. **Bjud in
-  adminpersonal** skickar en engångslänk som gäller 72 timmar;
-  återställningslänkar gäller två timmar. Ett skickat mejl bevisar inte att
-  kontot är aktiverat. Inbjudan skapar ingen personal hos ett bolag; det görs
-  under Bolag › Team.
+Konton (`/admin/accounts`) har två flikar. Gamla adresser
+`/admin/system?flik=spelare` och `?flik=personal` leder hit.
+
 - **Spelarkonton**: alla spelare oavsett bolag, för support. Skapa och hantera
   spelare; en aktiv eller blockerad spelare med eget lösenord kan få **Nytt
   lösenord** med en **Orsak**. Gamla sessioner återkallas, saldo och historik
@@ -695,6 +702,18 @@ som rollen saknar behörighet för visas inte, och servern svarar med ett
   **Ekonomisk översikt** kontorörelser från hämtade journalposter (inte GGR
   eller revshare) och betalningsjournalen; **Visa detaljer** visar spelar-id,
   händelsetyp och tid i UTC.
+- **Scoutgamings personal**: interna konton och roller. **Bjud in
+  adminpersonal** skickar en engångslänk som gäller 72 timmar;
+  återställningslänkar gäller två timmar. Ett skickat mejl bevisar inte att
+  kontot är aktiverat. Inbjudan skapar ingen personal hos ett bolag; det görs
+  under Bolag › Team.
+
+## System
+
+- **Drift**: spelmotor, kortlek och spelintegritet. Talets drift finns under
+  Dealers › Röst och persona.
+- **AI-agenter**: om OpenAI-nyckeln finns i driftmiljön (den visas aldrig) och
+  ett modellval per agent; **Ångra alla** återställer osparade val.
 - **Integration**: API-nycklar och testsession. **Ny partnernyckel** kräver
   att du väljer bolaget som nyckeln gäller.
 - **Beroenden**: bolag, dealers, bordsgrafik, bakgrunder och miljöer med
@@ -771,14 +790,15 @@ och fragment bevarade (`dealerId` blir `dealer`, `lane` blir `composition`):
 
 | Äldre adress | Leder till |
 | --- | --- |
-| `/admin/clips`, `/admin/dealer-studio`, `/admin/events` | Dealers › Klippkarta (med vald dealer) |
-| `/admin/media-review`, `/admin/replies`, `/admin/dealer-agent`, `/admin/drift?tab=speech` | Dealers › Röst och tal |
-| `/admin/assets`, `/admin/compositions` | Miljöer och material |
+| `/admin/clips`, `/admin/dealer-studio`, `/admin/events` | Dealers › Klipp (med vald dealer) |
+| `/admin/media-review`, `/admin/replies`, `/admin/dealer-agent`, `/admin/drift?tab=speech` | Dealers › Röst och persona |
+| `/admin/assets`, `/admin/material-library`, `/admin/scenes?tab=material` | Material |
+| `/admin/compositions`, `/admin/scenes?tab=miljoer` | Miljöer |
+| `/admin/system?flik=spelare`, `/admin/players`, `/admin/ekonomi` | Konton › Spelarkonton |
 | `/admin/rooms` | Bolag och spelbord › Alla spelbord, eller spelbordet |
 | `/admin/drift` | System › Drift |
 | `/admin/ai/models`, `/admin/openclaw?tab=models` | System › AI-agenter |
-| `/admin/admin/accounts` | System › Scoutgamings personal |
-| `/admin/players`, `/admin/ekonomi` | System › Spelarkonton |
+| `/admin/admin/accounts`, `/admin/system?flik=personal` | Konton › Scoutgamings personal |
 | `/admin/admin/api` | System › Integration |
 | `/admin/structure` | System › Beroenden |
 

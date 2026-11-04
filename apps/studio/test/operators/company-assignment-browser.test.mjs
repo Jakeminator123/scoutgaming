@@ -67,14 +67,13 @@ async function withPage(run,prepare=()=>{}){
       return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><div id="root"></div><script src="/fixture.js"></script>'});
     });
     const page=await context.newPage();page.setDefaultTimeout(8000);page.on('pageerror',error=>failures.push(error));
-    await page.goto(origin+'/admin/companies/alpha?flik=installningar');
+    await page.goto(origin+'/admin/companies/alpha?flik=versioner');
     try{await run(page,state);}finally{await context.close();assert.deepEqual(failures,[]);}
   }finally{await browser.close();}
 }
 const ready=async page=>{
+  // Tilldelning sits open on the company's Versioner tab (no collapsed Avancerat since 2026-11-04).
   await page.locator('#room-publication').waitFor({state:'attached'});
-  const summary=page.getByText('Avancerad tilldelning',{exact:true});
-  if(await summary.count()&&!await summary.evaluate(node=>node.parentElement.open))await summary.click();
   await update(page).waitFor();await page.waitForFunction(()=>!document.querySelector('fieldset[disabled]'));
 };
 // The receipt is shown before lifecycle readback starts the parent's catalog
