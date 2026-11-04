@@ -106,7 +106,7 @@ Faserna körs i ordning; inom en fas kan steg köras parallellt där inget annat
 | --- | --- | --- |
 | 0.1 | Denna plan, rättad START-HERE (aliaset är publikt), NEXT-AGENT och CLOUD-DELIVERY. | `node tools/check-documentation.mjs` |
 | 0.2 | `dev` som miljöbranch i `tools/repository-policy.json` och promoteringskedjan bakom `promotionChain` (`enabled: false`) i `merge-pr.mjs`, `check-push-target.mjs`, `foreign-branch-guard.mjs` och `push-github-work.mjs`, med prov för både av och på. Inga rulesets ändras. Levereras i PR #913 (öppen) och gäller först efter merge; till dess gäller START-HERE. Med flaggan på: en kedjebranch skapas bara från en lokal `main`, uppdateras sedan bara via PR, och merge-pr mergar en promoterings- eller synkhead (`preview` → `main`, `dev` → `preview`, `main` → lägre) bara när GitHub har en `deletion`-regel för headbranchen (kontrollen `protected`), eftersom repot annars raderar den mergade PR-headen. | `node --test test/delivery/merge-pr.mjs test/delivery/github-workflow.mjs` |
-| 0.3 | Läsande kontrollverktyg `tools/check-environments.mjs` med manifestet `tools/environments.json`, workflow som bara varnar (`.github/workflows/environments.yml`, kräver `--allow-workflow-change`: nattligt jobb utan nycklar, manuellt jobb med Vercel-token), och Atlas-vyn "Miljöer" i `tools/system-map/relations.json`. Levereras i PR #917 (öppen) och gäller först efter merge. Inga plattformsnycklar läggs som repository secrets; Vercel-kontrollen i CI kräver environment-secreten `VERCEL_TOKEN` i GitHub-miljön `kretslopp-moln` bakom Jakobs godkännande och Render-kontrollen körs bara lokalt ([Nycklar i CI](#nycklar-i-ci)). | `node tools/check-environments.mjs --environment preview --env-file .env.local` lokalt (verifierat mot dagens preview på #917:s branch); `python tools/atlas.py` |
+| 0.3 | Läsande kontrollverktyg `tools/check-environments.mjs` med manifestet `tools/environments.json` och workflow som bara varnar (`.github/workflows/environments.yml`, kräver `--allow-workflow-change`: nattligt jobb utan nycklar, manuellt jobb med Vercel-token). Verktygets rapport (`--json`/`--report`) är det som kretsloppet (`tools/check-all.mjs`) och Atlas-vyn för miljöer (PR #918) läser. Levererat i PR #917. Inga plattformsnycklar läggs som repository secrets; Vercel-kontrollen i CI kräver environment-secreten `VERCEL_TOKEN` i GitHub-miljön `kretslopp-moln` bakom Jakobs godkännande och Render-kontrollen körs bara lokalt ([Nycklar i CI](#nycklar-i-ci)). | `node tools/check-environments.mjs --environment preview --env-file .env.local` lokalt (verifierat mot dagens preview på #917:s branch); `node --test test/delivery/check-environments.mjs` |
 
 ### Fas 1: ofarliga preview-rättelser
 
@@ -232,29 +232,29 @@ Astrid-rester och gammal JSON lämnas i det gamla lagret. Preview först, produk
 
 | Kontroll | Vad den låser | Konsekvens av kopian | Åtgärd |
 | --- | --- | --- | --- |
-| `media/blob-index.json` (2 poster sedan #925, `verification: readback-sha256`) | Sökväg och SHA-256 per publikt spelobjekt; inga lager-URL:er eller lager-ID:n | Krympt i #925 till de publika spelobjekten (`cardback.png`, `ambience.mp3`); sökvägar och hashar bevaras, de 442 borttagna staging-raderna lämnar sina objekt i det gamla lagret. Registrets objekt finns i dag bara i produktionens lager; preview och dev måste få dem, annars 404 när filfallbacken är borta (#906). | Registrets sökvägar ingår i referensmängden för varje miljö. `tools/check-environments.mjs` kan HEAD-kontrollera ett urval per miljö med miljöns token (läsande, aldrig värden). |
+| `media/blob-index.json` (2 poster sedan #925, `verification: readback-sha256`) | Sökväg och SHA-256 per publikt spelobjekt; inga lager-URL:er eller lager-ID:n | Krympt i #925 till de publika spelobjekten (`cardback.png`, `ambience.mp3`); sökvägar och hashar bevaras, de 442 borttagna staging-raderna lämnar sina objekt i det gamla lagret. Registrets objekt finns i dag bara i produktionens lager; preview och dev måste få dem, annars 404 när filfallbacken är borta (#906). | Registrets sökvägar ingår i referensmängden för varje miljö. `tools/check-environments.mjs` slår upp varje sökväg i miljöns lager med miljöns token och jämför storleken (kontrollen `blob-paths`, metadatauppslag, läsande, aldrig värden). |
 | `test/media/studio-media-runtime.mjs`, `test/fixtures/runtime-media-catalog.mjs`, `apps/studio/test/media/registry/*.test.mjs` | Registrets format och runtimeläsarens beteende mot syntetiska objekt i minnet | Ingen: proven läser inte lagret | Ingen. De speglar inte lagrets innehåll och ger inga falska positiv. |
 | `test/storage/check-migration-readiness.mjs` (scope `staging_k06_k07` i PGlite-fixtur) | Bara fixturtext | Ingen | Byt fixturscopet till `preview` i identitets-PR:en (6.5), kosmetiskt. |
 | `tools/shared-room-f11-observer.mjs` (`croupier_staging`, `staging_k06_k07`) | Ett läsverktygs förväntade databasidentitet | Fel identitet efter 4.1 | Uppdatera till `scoutgaming_preview`/`preview` i 6.5 eller läs identiteten ur `tools/environments.json`. |
 | `tools/system-map/README.md` (exempel med `croupier_staging`), `docs/media/PAOW-BANK-KORNING.md`, ordlistan | Dokumentexempel | Inaktuella | Rättas i 6.5. |
-| Levande kontroll av lagrets innehåll | Finns inte i dag som test, och ska inte bli ett test | | `tools/check-environments.mjs` rapporterar lager ↔ projekt och ett sökvägsurval som varning. Ett prov som bara speglar vad som råkar ligga i lagret skrivs inte. |
+| Levande kontroll av lagrets innehåll | Finns inte i dag som test, och ska inte bli ett test | | `tools/check-environments.mjs` rapporterar lager ↔ projekt och registrets sökvägar som varning. Ett prov som bara speglar vad som råkar ligga i lagret skrivs inte. |
 
 `git grep` på lager-ID:n (`store_AqwvebTbBHarOjvG`, `store_7E06N1P4w9Mu1dZD`) och lagernamn i `test/`, `apps/studio/test/`
 och `ops/cloud/test/` ger inga träffar: ingen spårad test läser ett lager live.
 
 ## Automatisk kontroll att miljöerna hänger ihop
 
-`tools/check-environments.mjs` (fas 0.3, levereras i PR #917) är läsande och jämför per miljö mot manifestet `tools/environments.json`:
+`tools/check-environments.mjs` (fas 0.3, PR #917) är läsande och jämför per miljö mot manifestet `tools/environments.json`:
 
-- Git-branchens head (`git ls-remote`) mot deployad commit på Vercel (`GET /v6/deployments` för projekt och branch) och Render (`GET /v1/services/{id}/deploys?limit=1` och publika `/__cloud/version`).
-- Migreringsledgern i varje databas mot `ops/neon-*` genom att köra `tools/check-migration-readiness.mjs` med miljöns `*_DATABASE_URL` som `CROUPIER_GAME_DATABASE_URL` (läsroll), och kontrollera att `database`/`role` i svaret är manifestets.
-- Miljövariabelnamn per tjänst (Render REST, Vercel `GET /v9/projects/{id}/env` utan `decrypt`, bara `key`, `target` och `gitBranch`) mot `docs/environment-variables.json`.
-- Blob-lager kopplat till rätt projekt (`GET /v1/storage/stores`) och ett urval sökvägar ur `media/blob-index.json` med HEAD.
+- Git-branchens head (`git ls-remote`) mot det domänen servar på Vercel (projektets produktionsmål `GET /v9/projects/{id}`, eller för en branchdomän dess alias `GET /v4/aliases/{domän}` och deployen bakom; inte senaste bygget) och mot Render (publika `/__cloud/version` för körande commit, `GET /v1/services/{id}/deploys?limit=1` för senaste deploy).
+- Migreringsledgern i varje databas mot `ops/neon-*` genom att köra `tools/check-migration-readiness.mjs` med miljöns `*_DATABASE_URL` som `CROUPIER_GAME_DATABASE_URL`, och kontrollera att `database` är manifestets och `role` läsrollen `neon.readinessRole`; kör adressen som approllen `neon.appRole` blir det en varning tills läsrollen finns ([DATABASE-ROLES](../operations/DATABASE-ROLES.md)).
+- Miljövariabelnamn per tjänst (Render REST, Vercel `GET /v9/projects/{id}/env` utan `decrypt`, bara `key`, `target` och `gitBranch`) mot `docs/environment-variables.json`; namn som tjänstens Dockerfile sätter med `ENV` (manifestets `render.*.dockerfile`) räknas som satta.
+- Blob-lager kopplat till rätt projekt (`GET /v1/storage/stores`), och varje sökväg ur `media/blob-index.json` i miljöns lager med registrets storlek (metadatauppslag med miljöns token `blob.tokenVariable`; en token till ett annat lager används inte).
 - Domän → projekt → branch (`GET /v9/projects/{id}/domains`, fältet `gitBranch`).
 
 Avvikelser skrivs som varningar (exit 0; exit 2 bara vid ogiltigt manifest), inget skrivs någonstans,
 hemligheter används bara för anslutning och skrivs aldrig ut. Saknas en nyckel hoppas den kontrollen
-över med en varning. Körs lokalt (`node tools/check-environments.mjs [--environment <namn>] [--json] --env-file .env.local`) och i CI
+över med en notering. Körs lokalt (`node tools/check-environments.mjs [--environment <namn>] [--json] --env-file .env.local`) och i CI
 från `.github/workflows/environments.yml` (kräver `--allow-workflow-change` vid merge): jobbet `keyless` nattligen och
 manuellt utan nycklar, jobbet `cloud` bara manuellt, med nycklarna enligt nästa avsnitt.
 
@@ -283,14 +283,17 @@ repository secrets så länge repot är publikt**.
 
 PR #917 följer detta: `environments.yml` läser bara `VERCEL_TOKEN` och bara i jobbet `cloud` med
 `environment: kretslopp-moln`, inte `RENDER_API_KEY`, och kontrollen ignorerar Render-nyckeln under GitHub Actions.
-Jakob skapar miljön `kretslopp-moln` med sig själv som obligatorisk granskare, branchregeln `main` och den enda
-secreten `VERCEL_TOKEN` enligt stegen i `tools/system-map/README.md`, avsnittet "Miljöer och brancher", som #917 lägger till.
+Blob-token läggs inte heller i GitHub, så sökvägskontrollen körs bara lokalt.
+Jakob skapar miljön `kretslopp-moln` med sig själv som obligatorisk granskare, administratörernas förbikoppling
+avstängd, branchregeln `main` och den enda secreten `VERCEL_TOKEN` enligt stegen i
+[Miljökontroll](../operations/CLOUD-DELIVERY.md#miljökontroll).
 
-Verktyget, manifestet, workflowen och Atlas-vyn levereras i PR #917 (öppen) och gäller först efter merge; manifestet beskriver dagens två miljöer och får `dev` och de nya identiteterna i 6.5. Första körningen mot preview gav en varning `saknar NODE_ENV`: registret listar namnet som krävt medan `ops/cloud/Dockerfile.game` sätter det i imagen, en registerfråga som rättas i 6.5.
+Manifestet beskriver dagens två miljöer och får `dev` och de nya identiteterna i 6.5. `NODE_ENV` står som krävt i
+registret och sätts av `ops/cloud/Dockerfile.game`; kontrollen läser Dockerfilen och räknar namnet som satt.
 
-Atlas får vyn "Miljöer" (`tools/system-map/relations.json`, graf `environments`): per miljö noderna branch,
-Vercel, Render-motor, Director, Gateway, Neon och Blob med pilarna deploy, SQL, Media och HTTP, förankrade i
-`tools/environments.json`, och en länk till kontrollverktyget. Kartan visar manifestet, inte en körning.
+Verktygets rapport (`--json`, `--report`) har formen `{"schemaVersion":1,"warnings":[…],"environments":[…],"branches":[…]}`:
+varningarna läses av `tools/check-all.mjs`, och miljöerna med manifestets identiteter och det körningen läste
+(commit, ledgerroll, hittade sökvägar) visas i Atlas-vyn för miljöer som PR #918 levererar.
 
 ## Dokumentation och städning av gamla identiteter
 

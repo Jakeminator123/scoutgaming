@@ -686,8 +686,43 @@
       "conditional": [
         "CROUPIER_GAME_DATABASE_URL",
         "CROUPIER_MIGRATION_CONFIRM",
-        "CROUPIER_PREVIEW_DATABASE_URL"
+        "CROUPIER_PREVIEW_DATABASE_URL",
+        "VERCEL_TOKEN"
       ],
+      "managed": [],
+      "blocked": [],
+      "environmentCheckNote": "The workflow .github/workflows/environments.yml runs tools/check-environments.mjs (read-only) in two jobs: keyless runs nightly and manually with no secret (--keyless); cloud runs only for workflow_dispatch on main in the GitHub Environment kretslopp-moln (main only, Jakob approves each run), where VERCEL_TOKEN (team-scoped, with an expiry) is the only environment secret, never a repository secret. RENDER_API_KEY is never stored in GitHub, neither as a repository nor as an environment secret, since it gives full account access; the Render API checks run only locally and are reported in CI as skipped with the note \"körs lokalt\". The database URLs are the repository secrets above. A missing secret skips its checks."
+    },
+    "local-check-environments": {
+      "sources": [
+        "tools/check-environments.mjs"
+      ],
+      "note": "Read-only comparison of tools/environments.json with GitHub, Vercel, Render and the migration ledger. Credentials come from the shell or a private env file (--env-file .env.local); in CI only VERCEL_TOKEN comes from the GitHub Environment kretslopp-moln and RENDER_API_KEY is ignored under GitHub Actions, so the Render API checks run only locally; --keyless ignores all of them; the database URL variable per environment is named in the manifest (CROUPIER_GAME_DATABASE_URL for main, CROUPIER_PREVIEW_DATABASE_URL for preview), and so is the Blob token that reads the media register paths in that environment's store (BLOB_READ_WRITE_TOKEN for main, PREVIEW_BLOB_READ_WRITE_TOKEN for preview; local only, never in GitHub, and ignored under GitHub Actions like RENDER_API_KEY). Values are used for requests only and never printed.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "BLOB_READ_WRITE_TOKEN",
+        "CROUPIER_GAME_DATABASE_URL",
+        "CROUPIER_PREVIEW_DATABASE_URL",
+        "PREVIEW_BLOB_READ_WRITE_TOKEN",
+        "RENDER_API_KEY",
+        "VERCEL_TOKEN"
+      ],
+      "managed": [
+        "GITHUB_ACTIONS"
+      ],
+      "blocked": []
+    },
+    "local-render-deploy": {
+      "sources": [
+        "tools/render-deploy.mjs"
+      ],
+      "note": "Commit-pinned Render deploy run from Jakob's or an agent's terminal. RENDER_API_KEY is read only from the gitignored .env.local of this checkout or, in a worktree, of the main checkout (not from the process environment), used for the Render API requests and never printed. It gives full account access and is never stored in GitHub.",
+      "required": [
+        "RENDER_API_KEY"
+      ],
+      "firstBoot": [],
+      "conditional": [],
       "managed": [],
       "blocked": []
     },
