@@ -11,13 +11,15 @@ import {assertPublishedRoomGameConfig,roomPresentationEffect} from '../../packag
 import {canonicalStudioJson,validateStudioScope,validateStudioMedia,StudioStorageError} from '../../packages/studio-registry/server/document-contract.mjs';
 import {PARTNER_KEY_UNBOUND,PARTNER_OPERATOR_MISMATCH} from './partner-operator.mjs';
 import {backgroundExperienceAssetIds} from '../../packages/presentation/contracts/background-experience.mjs';
+import {frozenMediaIdentity} from '../../packages/presentation/server/current-presentation-materials.mjs';
 
 const deny=()=>{throw new StudioStorageError('studio_forbidden',403);};
 const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable',503);};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const keys=['actorId','sessionId','operatorId','roomId','packageRevision','expiresAt'];
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
-const mediaIdentity=value=>({...value,classification:Object.fromEntries(Object.entries(value.classification).filter(([key])=>!['label','notes'].includes(key)))});
+// Same identity as the frozen idle context (current-presentation-materials.mjs): labels, notes and a re-measured fit do not revoke access.
+const mediaIdentity=frozenMediaIdentity;
 const layerIdentity=({label,...value})=>value;
 const aborted=signal=>{if(signal?.aborted)throw signal.reason??new DOMException('Aborted','AbortError');};
 const refuse=code=>{throw new StudioStorageError(code,403);};

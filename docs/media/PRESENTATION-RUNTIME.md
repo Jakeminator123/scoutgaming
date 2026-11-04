@@ -446,6 +446,16 @@ otakt med rutnätet; `native_material_source_fit_mismatch` utgår. Importkatalog
 och assistentens prompt vet att mätningen sker automatiskt
 (`DEALER_IMPORT_FIT_NOTE`, `measurement` i katalogen).
 
+**Ommätning och frysta spelbord.** Ett publicerat spelbord spelar sin frysta
+klipppost, med den passning som frystes. Spelmotorns kontroll av frysta poster mot
+registret (`frozenMediaIdentity` i `current-presentation-materials.mjs`, samma i
+`shared-room-access.mjs`) bortser därför från `sourceFit`, liksom från namn och
+anteckningar: en ommätt passning ändrar inte klippets bytes och får inte neka
+spelbordet. Den nya passningen gäller i spelet först när spelbordet publiceras om
+(**Publicera spelbordet**), och ett öppet fönster byter till den efter nästa spelade
+runda. Andra ändrade fält, till exempel storlek, hash eller klippets plats, nekar
+fortfarande med 403.
+
 ### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen

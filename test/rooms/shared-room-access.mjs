@@ -256,6 +256,22 @@ test('editorial media and layer labels cannot revoke or rewrite an active frozen
   h.assertReleased();
 });
 
+test('a re-measured klippassning keeps an active frozen presentation and its frozen fit; a changed byte identity still refuses',async()=>{
+  // Preview 2026-11-04: classify saved new sourceFit values after the rooms were frozen; every binding read then
+  // answered 403 and an open window on the old config could never rotate (its controls wait for the binding).
+  const h=activeHistoryFixture(),binding=await h.read(),before=await h.readLocked(binding,h.original.configVersion);
+  const fit=fits=>({schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits});
+  const measured=h.state.media.filter(row=>['idle','action'].includes(row.classification.kind)&&row.classification.mediaType===undefined);
+  assert.ok(measured.length>0);
+  for(const row of measured)row.classification.sourceFit=fit([[1.02,-6,4]]);
+  const after=await h.readLocked(binding,h.original.configVersion);assert.deepEqual(after,before);
+  assert.ok(after.availability.media.length>0&&after.availability.media.every(row=>!Object.hasOwn(row.classification,'sourceFit')),'the frozen record, not the registry row, is served');
+  assert.deepEqual(await h.readLocked(binding,null),await h.readLocked(binding,null));
+  measured[0].size+=1;
+  await assert.rejects(h.readLocked(binding,h.original.configVersion),error=>error.statusCode===403);
+  h.assertReleased();
+});
+
 test('native access recomputes the complete frozen material and preserves branding-only publication',async()=>{
   const h=nativeFixture(),before=clone(h.state),binding=await h.read();
   assert.deepEqual(await h.access.revalidate(binding),binding);assert.deepEqual(h.state,before);

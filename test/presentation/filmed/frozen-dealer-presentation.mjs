@@ -357,3 +357,20 @@ test('pending and absent current dealer media is unavailable, while altered live
   const f=retirementFixture();f.saved.materials.project.layerAssets[0].size++;
   assert.equal((await f.response(f.urls[2])).status,503);assert.equal(f.requests.length,0);
 });
+
+test('current material check keeps the frozen record when only the klippassning was re-measured', async () => {
+  const {currentPresentationMaterials}=await import('../../../packages/presentation/server/current-presentation-materials.mjs');
+  const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('linnea')]});
+  const frozen=[...(cloud.presentation.playback?.media??[]),...cloud.presentation.registeredDealers.flatMap(row=>row.idle?[row.idle]:[])]
+    .find(row=>['idle','action'].includes(row.classification.kind)&&row.classification.mediaType===undefined);
+  assert.ok(frozen,'fixture has a blackjack clip that can carry a sourceFit');
+  const rows=cloud.mediaRows.map(({revision,...row})=>({id:row.id,record:clone(row)})),live=rows.find(row=>row.id===frozen.id).record;
+  const before=currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId);
+  live.classification.sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits:[[0.98,12,-3]]};
+  const after=currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId);
+  assert.deepEqual(after,before);
+  assert.equal(Object.hasOwn(after.media.find(row=>row.id===frozen.id).classification,'sourceFit'),Object.hasOwn(frozen.classification,'sourceFit'));
+  live.size+=1;
+  assert.throws(()=>currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId),
+    error=>error.code==='studio_presentation_idle_context_unavailable');
+});
