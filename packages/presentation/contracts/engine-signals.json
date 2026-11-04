@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "scoutgaming-engine-signals",
   "revision": 1,
-  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje lista här med källan. Läsguide: docs/games/SIGNALER.md.",
+  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, neverSent och readers[].role är läsbar förklaring. Läsguide: docs/games/SIGNALER.md.",
   "emitter": {
     "generator": { "path": "services/game/partner-presentation.mjs", "symbol": "presentationEvents" },
     "sharedTable": {

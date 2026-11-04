@@ -32,7 +32,7 @@ Repliker som motorn faktiskt uttalar är tio: `goodluck`, `insurance`, `double`,
 
 | Fack | Val | Fält på signalen |
 | --- | --- | --- |
-| `speak.*` | Dealerns uttryckliga standardval i paketets projekt: variant-ID `<dealerId>.<eventId>.standard` för de tre dedikerade facken, `<dealerId>.speak.other.slot-<replik>` för övriga. Kräver `recordedSpeech` för exakt dealer, replik och rummets språk samt godkänd AV-granskning. Ingen sökning i biblioteket. | `speechTake {id, sha256}`; spelas direkt bara när paketets `lane.openclaw.speak` är `off` |
+| `speak.*` | Dealerns uttryckliga standardval i paketets projekt: variant-ID `<dealerId>.<eventId>.standard` för de tre dedikerade facken, `<dealerId>.speak.other.slot-<replik>` för övriga. Kräver `recordedSpeech` för exakt dealer, replik och rummets språk (`en` eller `sv`) samt godkänd AV-granskning. Ingen sökning i biblioteket. | `speechTake {id, sha256}`; spelas direkt bara när paketets `lane.openclaw.speak` är `off` och vilan inte följer `rules`; annars väljer `POST /api/presentation/select` samma standard |
 | `deal.*`, `reveal.dealer` | Dealerversionens filmade profil: en tagning per nyckel `<target>:<posevariant>` med `target` 1–7 (box + 1), `dealer`, `hole` eller `flip` och posevariant `base` (REDO → REDO), `i` (VILA → REDO), `v` (REDO → VILA) eller `iv` (VILA → VILA). Sekvensplaneraren väljer posevarianten efter grannstegen; `u`/`iu` är bara författaralias. En dealer utan egen profil använder PAOW:s som standard. | `filmedTake {profileId, takeKey, id, sha256}` |
 | Givvariant (`deal.player.*`) | `film.schemaVersion: 3`, högst 16 varianter per dealer med egen uppmätt profil. Väljs bara när `lane.openclaw.deal` är `rules`, inne i speltransaktionen, och förbrukar ett väntande uppspelningsvillkor. | `filmedChoices` på planen (`eventIndex, type, shoeDraw, box, variantId, profileId, takeKey, id, sha256`) |
 | `idle.ready` | Dealerns `idlePolicy`: basklipp och vilosekvens. Ett klipp med `use: openclaw` eller `rules` kan föreslås en gång (högst 30 s) efter en committad tur/avräkning eller ett chattsvar. | Förslag `{videoId, requestId, expiresAt}` |
@@ -49,7 +49,8 @@ Vilareaktioner på delat bord skickas som `sourceRef.kind: 'game-event'` med hä
 ## Att läsa kontraktet från kod
 
 ```js
-import { ENGINE_SIGNALS, engineSlotFor, engineSignalFields } from 'packages/presentation/contracts/engine-signals.mjs';
+// Relativ sökväg från den egna modulen, här från services/game/:
+import { ENGINE_SIGNALS, engineSlotFor, engineSignalFields } from '../../packages/presentation/contracts/engine-signals.mjs';
 engineSlotFor({ type: 'deal', to: 'box', box: 3 });   // { eventId: 'deal.player.centre', situation: 'box3', family: 'deal.player.centre/box3', clipChoice: 'filmed-profile' }
 engineSlotFor({ type: 'settle' });                     // null: spelfakta, inget fack
 engineSignalFields('speak');                           // ['type', 'line', 'blocking', 'family', 'speechTake']

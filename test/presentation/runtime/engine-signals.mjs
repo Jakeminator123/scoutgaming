@@ -70,7 +70,10 @@ function generated() {
 }
 
 test('the contract validates and names the engine, the outbox and the capability header exactly', () => {
-  assert.equal(assertEngineSignalsContract(), ENGINE_SIGNALS);
+  assert.deepEqual(assertEngineSignalsContract(), ENGINE_SIGNALS);
+  assert.ok(Object.isFrozen(ENGINE_SIGNALS) && Object.isFrozen(ENGINE_SIGNALS.slots) && Object.isFrozen(ENGINE_SIGNALS.slots[0].situations) && Object.isFrozen(ENGINE_SIGNALS.eventTypes.deal.publicFields), 'the shared contract is frozen at every level');
+  assert.throws(() => assertEngineSignalsContract({ ...structuredClone(ENGINE_SIGNALS), clipChoices: {} }), { code: 'engine_signals_contract_invalid' }, 'a contract without clip choices fails with the contract code, not a TypeError');
+  assert.throws(() => assertEngineSignalsContract({ ...structuredClone(ENGINE_SIGNALS), idleReactions: { ...ENGINE_SIGNALS.idleReactions, modes: undefined } }), { code: 'engine_signals_contract_invalid' });
   assert.equal(PRESENTATION_CONTRACT, ENGINE_SIGNALS.emitter.sharedTable.outboxContract);
   assert.equal(NATIVE_ROOM_PRESENTATION_CONTRACT, ENGINE_SIGNALS.emitter.sharedTable.outboxContract);
   assert.equal(PRESENTATION_CAPABILITY_VERSION_HEADER, ENGINE_SIGNALS.capability.header);
@@ -79,9 +82,11 @@ test('the contract validates and names the engine, the outbox and the capability
   const outbox = source(ENGINE_SIGNALS.emitter.sharedTable.migration);
   assert.ok(outbox.includes(`CREATE TABLE ${ENGINE_SIGNALS.emitter.sharedTable.table} (`), 'outbox table is defined by the named migration');
   const native = source(ENGINE_SIGNALS.emitter.singlePlayer.schema);
-  const definition = native.split('\n').find(line => line.includes(`CREATE TABLE ${ENGINE_SIGNALS.emitter.singlePlayer.table} (`));
-  assert.ok(definition, 'native presentation table is defined by the product schema');
-  for (const column of ENGINE_SIGNALS.emitter.singlePlayer.columns) assert.match(definition, new RegExp(`[ (]${column} `));
+  const start = native.indexOf(`CREATE TABLE ${ENGINE_SIGNALS.emitter.singlePlayer.table} (`);
+  assert.ok(start >= 0, 'native presentation table is defined by the product schema');
+  const definition = native.slice(start, native.indexOf(');', start));
+  // A column is the name followed by its type; a name inside REFERENCES (...) does not count.
+  for (const column of ENGINE_SIGNALS.emitter.singlePlayer.columns) assert.match(definition, new RegExp(`(?:\\(|,)\\s*${column}\\s+[A-Z]+`), `column ${column}`);
   const coordinator = source(ENGINE_SIGNALS.emitter.sharedTable.writer.path);
   const payload = coordinator.match(/const publicPresentation = [^\n]*\n[^\n]*\n[^\n]*/)[0];
   for (const key of ENGINE_SIGNALS.emitter.sharedTable.payloadKeys) assert.match(payload, new RegExp(`\\b${key}\\b`), `outbox payload carries ${key}`);
@@ -203,6 +208,8 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
   assert.ok(clips.includes(`clips[lineId] = { id: record.id, sha256: record.sha256 };`), 'the speech take is {id, sha256}');
   const client = source('services/game/public/local-presentation.mjs');
   assert.ok(client.includes(`if (selectionMode('speak') !== 'off' || mode === 'rules' || typeof event.speechTake?.sha256 !== 'string') return null;`), speech.directPlayback);
+  const selectionSource = source('services/game/shared-room-presentation-selection.mjs');
+  assert.ok(selectionSource.includes(`if(!['${speech.languages.join("','")}'].includes(capture.language)`), 'room languages a speech take can be chosen for');
 });
 
 test('(b) every filmed take a dealer version can hold is a listed target and pose variant, chosen per slot', () => {
@@ -234,6 +241,10 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   assert.equal(studioContract.limits.filmedDealVariants, filmed.variants.max);
   const material = source('packages/presentation/contracts/room-game-config.mjs');
   assert.ok(material.includes(`film.variants.length>${filmed.variants.max}`) && material.includes('![1,2,3].includes(film.schemaVersion)'));
+  assert.ok(material.includes(`variants=film?.schemaVersion===${filmed.variants.filmSchemaVersion};`), 'own filmed variants need the listed film schema version');
+  const studioModel = source('packages/presentation/contracts/studio-model.mjs');
+  assert.ok(studioModel.includes(`keys(variant.selection, [${ENGINE_SIGNALS.selection.variantSelectionKeys.map(key => `'${key}'`).join(', ')}]`), 'variant selection keys');
+  assert.ok(studioModel.includes(`(filmedCounts.get(line.dealerId)??0)>=${filmed.variants.max}`), 'at most the listed variants per dealer');
   const choices = source('packages/presentation/contracts/native-room-filmed-choices.mjs');
   assert.ok(choices.includes(`const keys=[${filmed.variants.choiceKeys.map(key => `'${key}'`).join(',')}];`), 'committed filmed choice keys');
   const variant = source('services/game/filmed-deal-variant.mjs');
@@ -251,11 +262,16 @@ test('(b) idle offers and the existing studio registry agree with the contract',
   const idle = ENGINE_SIGNALS.clipChoices['idle-policy'];
   assert.equal(IDLE_OFFER_TTL_MS, idle.offerTtlMs);
   const offers = createIdleOffers(), now = 1_000_000;
-  const offer = (requestId, use) => offers.read({ videoId: 'clip-1', requestId, expiresAt: now + 1000 }, use, now);
+  const proposal = requestId => ({ videoId: 'clip-1', requestId, expiresAt: now + 1000 });
+  const offer = (requestId, use, value = proposal(requestId)) => offers.read(value, use, now);
   for (const use of idle.offerUses) assert.ok(offer(`request-${use}`, use), `${use} may offer`);
   for (const use of idle.uses.filter(use => !idle.offerUses.includes(use))) assert.equal(offer(`request-${use}`, use), null, `${use} never offers`);
-  assert.equal(offer('request-shape', 'openclaw').videoId, 'clip-1');
-  same(Object.keys({ videoId: 1, requestId: 1, expiresAt: 1 }), idle.offerKeys);
+  same(Object.keys(proposal('x')), idle.offerKeys, 'the proposal shape the contract lists');
+  const accepted = offer('request-shape', 'openclaw');
+  same(Object.keys(accepted), [...idle.offerKeys, 'use'], 'an accepted offer carries exactly the proposal keys plus its use');
+  assert.equal(accepted.videoId, 'clip-1');
+  for (const key of idle.offerKeys) { const partial = proposal(`request-missing-${key}`); delete partial[key]; assert.equal(offer(partial.requestId ?? 'request-missing', 'openclaw', partial), null, `an offer without ${key} is refused`); }
+  assert.equal(offer('request-extra', 'openclaw', { ...proposal('request-extra'), extra: true }), null, 'an offer with an unlisted key is refused');
   const studioContract = JSON.parse(source('packages/presentation/contracts/policies/studio-contract.json'));
   const nodes = Object.values(ENGINE_SIGNALS.eventTypes).flatMap(shape => shape.catalogNodes ?? []);
   same(studioContract.events.map(event => event.id), [...ENGINE_SIGNALS.slots.map(row => row.eventId), ...nodes], 'the studio registry lists the same slots and game-fact nodes');
@@ -322,6 +338,10 @@ test('(c) idle reactions, selection modes and the OpenClaw runtime bundle stay i
   const lane = { openclaw: { idle: 'rules', deal: 'active', reveal: 'shadow', speak: 'random', probe: 'off' } };
   for (const [type, phase] of Object.entries(selection.phaseOf)) assert.equal(publishedSelectionMode(lane, { type }), lane.openclaw[phase], `${type} is read as ${phase}`);
   assert.equal(publishedSelectionMode({}, { type: 'deal' }), 'off', 'a frozen package without a mode fails closed');
+  const selectionSource = source('packages/presentation/server/selection.mjs');
+  assert.ok(selectionSource.includes(`mode: ['rules', 'random'].includes(body.mode) ? 'active' : body.mode`), 'rules and random ask the Director as active');
+  for (const mode of selection.modes) assert.equal(selection.directorModeFor[mode], ['rules', 'random'].includes(mode) ? 'active' : mode, `Director mode for ${mode}`);
+  assert.ok(selectionSource.includes(`if (!['${selection.modes.join("', '")}'].includes(body?.mode))`), 'select accepts exactly the listed modes');
   // The runtime bundle names only the contract's public types and never a slot outside the contract.
   const bundle = await loadRuntimeBundle(fileURLToPath(new URL(`${ENGINE_SIGNALS.director.runtimeBundle.path}/`, root)));
   same(Object.keys(bundle.blocks), ENGINE_SIGNALS.director.runtimeBundle.roles);
