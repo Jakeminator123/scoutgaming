@@ -327,7 +327,8 @@ test('dueTicks reads only active memberships, no historical presence, and still 
   assert.equal((await table.snapshot('party', 'kevin')).phase, 'round', 'the seated table still starts its round');
 });
 
-// G6 (Jakob 4 Nov 2026): a leaving owner (leave mid-round or seat.absent) may only send `leave`, so the table never
+// G6 (Jakob 4 Nov 2026): a leaving owner (leave mid-round or seat.absent) may only send `leave` among the table
+// commands (`pause` and `wait` are answered before the LEAVING check and stay accepted), so the table never
 // waits actionMs for his hand. The autostand tick stands it as soon as the turn reaches it (the plan's turnAt);
 // insurance owed only by leaving owners is declined by the timeout tick at once. A present owner keeps his time.
 const activeBox = s => s.round.hands[s.round.active].box;
@@ -413,7 +414,7 @@ test('an absence tick during the player\'s own decision stands his hand at once;
   assert.equal((await t.snap()).round.phase, 'settled');
 });
 
-test('a leaving player is still refused every command but leave', async () => {
+test('a leaving player is refused every command but leave, pause and wait', async () => {
   const t = setup();
   await t.join('kevin', [3]); await t.join('john', [4]);
   await t.bet('kevin', 3, 10); await t.bet('john', 4, 10);
@@ -427,7 +428,10 @@ test('a leaving player is still refused every command but leave', async () => {
     ['clear', { windowId: s.windowId }], ['ready', { windowId: s.windowId }], ['refill', {}], ['next', { roundId: s.roundId }]])
     await rejects(t.send('kevin', op, extra), 'LEAVING');
   await rejects(t.join('kevin', [3]), 'LEAVING');
+  // wait and pause are answered before the LEAVING check (coordinator.mjs), so a leaving player keeps them.
+  assert.equal((await t.send('kevin', 'wait')).result.waiting, false, 'wait is accepted; kevin still owns his box');
   await t.send('kevin', 'leave', { memberGen: (await t.snap('kevin')).me.memberGen });  // leave again is accepted
+  assert.ok((await t.send('kevin', 'pause')).result.pausedUntil > t.time, 'pause is accepted');
   assert.ok((await t.snap()).players.find(p => p.id === 'kevin').leaving);
   assert.equal(activeBox(await t.snap()), 4, 'john\'s turn is untouched');
   assert.ok(!(await dueKinds(t, s.actionDeadline - 1)).includes('turn.autostand'), 'john keeps his full time');
