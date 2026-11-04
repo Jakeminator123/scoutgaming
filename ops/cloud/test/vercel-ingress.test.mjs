@@ -37,8 +37,11 @@ test('roulette validator bridge strips spoofed values and restores only after ex
 });
 
 test('only a secret-authenticated exact Vercel origin can cross the backend transport boundary', () => {
-  assert.equal(readVercelIngressConfig({}), null);
-  assert.throws(() => readVercelIngressConfig({...env, CROUPIER_PUBLIC_ORIGIN: env.CROUPIER_VERCEL_TRANSPORT_ORIGIN}));
+  // There is no unsigned direct mode: missing ingress configuration fails closed and admits nothing.
+  assert.throws(() => readVercelIngressConfig({}), /CROUPIER_VERCEL_TRANSPORT_ORIGIN/);
+  for (const name of Object.keys(env)) assert.throws(() => readVercelIngressConfig({...env, [name]: undefined}), new RegExp(name), name);
+  assert.throws(() => readVercelIngressConfig({...env, CROUPIER_PUBLIC_ORIGIN: env.CROUPIER_VERCEL_TRANSPORT_ORIGIN}), /must differ/);
+  assert.deepEqual(vercelIngressRequest(request(), null), {accepted: false, transported: false});
   const accepted = vercelIngressRequest(request('/api/table?requestId=a%20b', {'x-croupier-lab-authorized': 'browser-spoof'}), ingress);
   assert.equal(accepted.accepted, true); assert.equal(accepted.headers.host, 'preview.example.test');
   assert.equal(accepted.headers.cookie, 'player_session=isolated'); assert.equal(accepted.headers.origin, ingress.publicOrigin);
@@ -99,7 +102,9 @@ test('old Render document bookmarks redirect to canonical UI without forwarding 
   assert.equal(vercelIngressRequest(direct('/v2?dealer=amira&rehearsal=1'),ingress).redirect,'https://preview.example.test/v2?dealer=amira&rehearsal=1');
   assert.equal(vercelIngressRequest(direct('/casino.html?dealer=astrid&rehearsal=1&operator=sg-test'),ingress).redirect,'https://preview.example.test/play?dealer=astrid&rehearsal=1');
   for(const path of ['/bo','/bo/','/bo/index.html'])assert.equal(vercelIngressRequest(direct(`${path}?token=secret`),ingress).redirect,'https://preview.example.test/admin/system?flik=drift');
-  for(const path of ['/lab','/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira&token=secret`),ingress).redirect,'https://preview.example.test/admin?dealer=amira');
+  assert.equal(vercelIngressRequest(direct('/lab?dealer=amira&token=secret'),ingress).redirect,'https://preview.example.test/admin?dealer=amira');
+  // Retired Astrid and Lissabon Studio names are no longer bookmarks.
+  for(const path of ['/studio-astrid','/studio-lissabon'])assert.equal(vercelIngressRequest(direct(`${path}?dealer=amira`),ingress).accepted,false,path);
   const state='a'.repeat(64),token='b'.repeat(43);
   for(const kind of ['game','lab'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(`/api/bo/${kind}-login?state=${state}`)}&token=secret`),ingress).redirect,'https://preview.example.test/admin/login');
   for(const path of ['/studio','/studio/administration','/control','/control/administration'])assert.equal(vercelIngressRequest(direct(`/bo/login.html?returnTo=${encodeURIComponent(path)}`),ingress).redirect,`https://preview.example.test/admin/login?returnTo=${encodeURIComponent(path)}`);

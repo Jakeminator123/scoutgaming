@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { Agent, createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { childSpecifications, inspectCloudBootstrap, inspectCloudDisk, validateCloudConfig } from '../config.mjs';
-import { createCloudGateway, proxyHeaders, upstreamForHost, upstreamForRequest } from '../gateway.mjs';
+import { childSpecifications, inspectCloudBootstrap, validateCloudConfig } from '../config.mjs';
+import { RETIRED_STORAGE_KEYS } from '../retired-storage.mjs';
+import { createCloudGateway, proxyHeaders, upstreamForRequest } from '../gateway.mjs';
 import { startChildren, terminateChild, observeChildStdout, closeGateway } from '../process-group.mjs';
 import { PassThrough } from 'node:stream';
 import { assertCloudAccessReady, main, openCheckedGateway } from '../start.mjs';
@@ -19,33 +19,30 @@ const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?ssl
 const zonesDatabaseUrl = fixtureDatabaseUrl('postgresql://zones.neon.tech/neondb?sslmode=require', 'zones');
 const zonesDatabaseUrlWithoutTls = fixtureDatabaseUrl('postgresql://zones.neon.tech/neondb', 'zones');
 
+// The one production shape: one public origin behind signed Vercel ingress, Neon, Blob, no disk.
 const fixture = () => ({
   NODE_ENV: 'production', PORT: '10000',
   CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token',
-  CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'croupier-cloud-test-volume'),
-  PUBLIC_URL: 'https://game.example.test', BO_URL: 'https://bo.example.test',
-  LAB_PUBLIC_URL: 'https://lab.example.test',
-  CROUPIER_GAME_ORIGIN: 'https://game.example.test',
+  PUBLIC_URL: 'https://game.example.test', CROUPIER_PUBLIC_ORIGIN: 'https://game.example.test',
+  CROUPIER_VERCEL_TRANSPORT_ORIGIN: 'https://engine.example.test', RENDER_EXTERNAL_URL: 'https://engine.example.test',
+  CROUPIER_VERCEL_INGRESS_SECRET: 'fixture-runtime-ingress-'.repeat(2),
   BETTALOTTO_PARTNER_BASE_URL: 'https://game.example.test',
-    OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
+  OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
   OPENCLAW_PRODUCT_SPEECH_TOKEN: 'fixture-product-speech-token',
 });
+const transportHost = 'engine.example.test';
 
-test('retired QA switches cannot activate cloud routes or forward private SDK credentials', () => {
-  for (const key of ['CROUPIER_P6_QA_ROUTER', 'CROUPIER_P6_BOUNDED_TEST']) {
-    for (const value of ['1', 'true', '0 ', 'false']) {
-      assert.throws(() => validateCloudConfig({ ...fixture(), [key]: value }), /retired/);
-    }
-    for (const value of [undefined, '', '0']) {
+test('retired switches nothing reads change nothing and never reach the game child', () => {
+  const expected = childSpecifications(validateCloudConfig(fixture()), fixture());
+  for (const key of ['CROUPIER_P6_QA_ROUTER', 'CROUPIER_P6_BOUNDED_TEST', 'CROUPIER_CLOUD_LAB_CHILD', 'CROUPIER_LISSABON_PROFILES']) {
+    for (const value of [undefined, '', '0', '1', 'true']) {
       const env = { ...fixture(), [key]: value, CROUPIER_P6_SDK_WORKER_TOKEN: 'unused-fixture-private-token',
         CROUPIER_P6_SDK_OPENAI_API_KEY: 'unused-fixture-provider-token' };
       const specs = childSpecifications(validateCloudConfig(env), env);
-      for (const child of Object.values(specs)) {
-        assert.equal(Object.keys(child.env).some(name => name.startsWith('CROUPIER_P6_')), false);
-      }
-      assert.deepEqual(Object.keys(specs), ['web']);
+      assert.deepEqual(specs, expected, key + '=' + value);
+      assert.equal(Object.keys(specs.web.env).some(name => name.startsWith('CROUPIER_P6_') || name === key), false);
     }
   }
 });
@@ -127,27 +124,23 @@ test('one exact Vercel frontend origin is opt-in and reaches only Web', () => {
   assert.equal(specs.web.env[name], origin);
   for (const bad of ['https://*.vercel.app', 'http://preview.example.vercel.app',
     'https://preview.example.vercel.app/', 'https://preview.example.vercel.app/path',
-    'https://preview.example.vercel.app:443', 'https://user@preview.example.vercel.app',
-    env.PUBLIC_URL, env.BO_URL, env.LAB_PUBLIC_URL]) {
+    'https://preview.example.vercel.app:443', 'https://user@preview.example.vercel.app', env.PUBLIC_URL]) {
     assert.throws(() => validateCloudConfig({ ...env, [name]: bad }), name);
   }
 });
 
-test('exact public origins share one gateway and one game process', () => {
+test('the one public origin and one game process; only allowlisted environment reaches the child', () => {
   const env = fixture();
   const config = validateCloudConfig(env);
-  const specs = childSpecifications(config, { PATH: '/usr/bin', UNRELATED_SECRET: 'never-forward' });
-  assert.equal(upstreamForHost('game.example.test', config), 4173);
-  assert.equal(upstreamForHost('bo.example.test', config), 4173);
-  assert.equal(upstreamForHost('lab.example.test', config), null);
-  assert.equal(upstreamForHost('evil.example.test', config), null);
-  assert.equal(upstreamForHost('game.example.test:443', config), null);
-  assert.equal(upstreamForHost('bo.example.test:443', config), null);
-  assert.equal(config.boOrigin, 'https://bo.example.test');
+  const specs = childSpecifications(config, { PATH: '/usr/bin', UNRELATED_SECRET: 'never-forward',
+    NODE_EXTRA_CA_CERTS: '/never/forwarded.pem', SSL_CERT_FILE: '/never/forwarded.pem', SSL_CERT_DIR: '/never',
+    NODE_OPTIONS: '--require=/never.js', LD_PRELOAD: '/never.so' });
+  assert.equal(specs.web.env.PATH, '/usr/bin');
+  for (const name of ['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_OPTIONS', 'LD_PRELOAD']) assert.equal(specs.web.env[name], undefined, name);
   assert.equal(specs.web.env.HOST, '127.0.0.1');
   assert.equal(specs.web.env.PUBLIC_URL, config.gameOrigin);
-  assert.equal(specs.web.env.BO_URL, config.boOrigin);
-  assert.equal(specs.web.env.LAB_PUBLIC_URL, config.labOrigin);
+  assert.equal(specs.web.env.BO_URL, config.gameOrigin);
+  assert.equal(specs.web.env.LAB_PUBLIC_URL, config.gameOrigin);
   for (const name of ['LAB_STUDIO_DATA_DIR','CROUPIER_PRESENTATION_STUDIO_DIR','CROUPIER_GENERATIONS_DIR','CROUPIER_GENERATED_SPEECH_DIR']) {
     assert.equal(specs.web.env[name], undefined);
   }
@@ -161,17 +154,9 @@ test('exact public origins share one gateway and one game process', () => {
 
 test('configuration rejects local or ambiguous exposure and conflicting storage', () => {
   for (const change of [
-    { LAB_PUBLIC_URL: 'http://lab.example.test' },
-    { LAB_PUBLIC_URL: 'https://game.example.test' },
-    { LAB_PUBLIC_URL: 'https://bo.example.test' },
     { PUBLIC_URL: 'https://game.example.test:444' },
-    { BO_URL: 'https://game.example.test' },
-    { BO_URL: 'https://lab.example.test' },
-    { BO_URL: 'http://bo.example.test' },
-    { BO_URL: 'https://bo.example.test:443' },
-    { BO_URL: 'https://bo.example.test/path' },
-    { BO_URL: 'https://bo.example.test?next=/bo' },
-    { CROUPIER_GAME_ORIGIN: 'https://other.example.test' },
+    { PUBLIC_URL: 'http://game.example.test' },
+    { PUBLIC_URL: 'https://game.example.test/path' },
     { PORT: '4173' },
     { DEMO_GUEST_ACCESS: '1' },
     { OPENCLAW_PRODUCT_SPEECH_URL: '' },
@@ -183,30 +168,37 @@ test('configuration rejects local or ambiguous exposure and conflicting storage'
     { CROUPIER_GENERATED_SPEECH_DIR: join(tmpdir(), 'speech') },
     { CROUPIER_CLOUD_DATA_ROOT: '.' },
     { CROUPIER_DATA_DIR: join(tmpdir(), 'players') },
+    { CROUPIER_STREAM_LANE: 'lissabon-stream' }, { CROUPIER_STREAM_LANE: 'Lane With Spaces' },
   ]) {
     assert.throws(() => validateCloudConfig({ ...fixture(), ...change }));
   }
 });
 
-test('Postgres, Neon and private Blob can start without a persistent product mount', async () => {
-  const env = { ...fixture(),     CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
-    CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
-    BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token' };
-  delete env.CROUPIER_CLOUD_DATA_ROOT;
-  const config = validateCloudConfig(env);
-  assert.equal(config.dataRoot, null); assert.deepEqual(config.paths, {});
-  await assert.doesNotReject(inspectCloudDisk(config));
-  const specs = childSpecifications(config, env);
-  for (const name of ['CROUPIER_DATA_DIR','LAB_STUDIO_DATA_DIR','CROUPIER_PRESENTATION_STUDIO_DIR','CROUPIER_GENERATIONS_DIR','CROUPIER_GENERATED_SPEECH_DIR']) {
-    assert.equal(specs.web.env[name], undefined);
+test('Postgres, Neon and private Blob start with no disk; every retired storage or maintenance key stops startup', () => {
+  const config = validateCloudConfig(fixture());
+  for (const key of ['dataRoot', 'paths', 'videoArchive', 'storageExport', 'database']) assert.equal(Object.hasOwn(config, key), false, key);
+  const specs = childSpecifications(config, fixture());
+  for (const name of RETIRED_STORAGE_KEYS) assert.equal(specs.web.env[name], undefined, name);
+  for (const name of RETIRED_STORAGE_KEYS) for (const value of ['', '/var/data', 'studio-export']) {
+    assert.throws(() => validateCloudConfig({ ...fixture(), [name]: value }), /no disk or maintenance mode/, name);
   }
-  assert.equal(specs.web.env.BO_URL, config.boOrigin);
-  for (const patch of [
-    {CROUPIER_STUDIO_ENVIRONMENT_ID:''},{CROUPIER_STUDIO_WORKSPACE_ID:''},
-    {BLOB_READ_WRITE_TOKEN:''},{CROUPIER_CLOUD_DATA_ROOT:''}]) {
-    assert.throws(() => validateCloudConfig({...env,...patch}));
-    assert.throws(() => validateCloudConfig({...fixture(),...patch}),'a volume cannot enable the retired cloud fallback');
+  for (const patch of [{CROUPIER_STUDIO_ENVIRONMENT_ID:''},{CROUPIER_STUDIO_WORKSPACE_ID:''},{BLOB_READ_WRITE_TOKEN:''},
+    {CROUPIER_GAME_DATABASE_URL:fixtureDatabaseUrl('postgresql://game.example.test/game?sslmode=require','game')}]) {
+    assert.throws(() => validateCloudConfig({...fixture(),...patch}));
   }
+});
+
+test('the stream lane keeps its default; only off is another choice and a typo stops startup', () => {
+  const lane = env => childSpecifications(validateCloudConfig(env), env).web.env.CROUPIER_STREAM_LANE;
+  for (const value of [undefined, '', 'lissabon-stream-lane']) assert.equal(lane({ ...fixture(), CROUPIER_STREAM_LANE: value }), 'lissabon-stream-lane', String(value));
+  assert.equal(lane({ ...fixture(), CROUPIER_STREAM_LANE: 'off' }), 'off');
+  for (const value of ['other-lane', 'lissabon-stream', 'Off', ' off', 'x'.repeat(65)]) {
+    assert.throws(() => validateCloudConfig({ ...fixture(), CROUPIER_STREAM_LANE: value }), /CROUPIER_STREAM_LANE/, value);
+  }
+  // The game enables the camera only on the default lane: camera on the off lane is refused as optional speech.
+  const camera = { ...fixture(), CROUPIER_ASTRID_CAMERA: '1', CROUPIER_ASTRID_TRANSLATION_KEY: 'fixture-openai-key' };
+  assert.equal(validateCloudConfig(camera).camera, true);
+  assert.throws(() => validateCloudConfig({ ...camera, CROUPIER_STREAM_LANE: 'off' }), /requires the default CROUPIER_STREAM_LANE/);
 });
 
 test('cloud bootstrap, camera, and paid speech credentials are opt-in and Web-only', () => {
@@ -307,16 +299,6 @@ test('Neon fullfile budget must be explicit and reaches only the Web fullfile ch
   assert.equal(childSpecifications(validateCloudConfig(off),off).web.env.CROUPIER_SPEECH_FULLFILE_RESERVE_USD,undefined);
 });
 
-test('disk preflight accepts its actual directory despite Windows path casing', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'croupier-cloud-disk-'));
-  try { await inspectCloudDisk(validateCloudConfig({ ...fixture(), CROUPIER_CLOUD_DATA_ROOT: directory })); }
-  finally {
-    assert.equal(dirname(resolve(directory)).toLowerCase(), resolve(tmpdir()).toLowerCase());
-    assert.match(basename(directory), /^croupier-cloud-disk-/);
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 test('read-only bootstrap preflight requires credentials until CRAIG has an account', async () => {
   // A fake PostgreSQL store: the preflight only checks the installed schema and counts CRAIG users.
   const calls = [];
@@ -350,50 +332,6 @@ test('read-only bootstrap preflight requires credentials until CRAIG has an acco
   assert.deepEqual(calls, []);
 });
 
-test('game Host cannot reach retired BO routes, including public config', () => {
-  const config = validateCloudConfig(fixture());
-  const route = (method, url, headers = {}) => upstreamForRequest({
-    method, url, headers: { host: 'game.example.test', ...headers },
-  }, config);
-  for (const url of ['/', '/v2/', '/api/table', '/api/auth/bo/start']) {
-    assert.equal(route('GET', url), 4173, url);
-  }
-  for (const [method, url] of [
-    ['GET', '/api/bo/config'], ['HEAD', '/api/bo/config'], ['POST', '/api/bo/config'],
-    ['GET', '/api/%62o/config'], ['GET', '/api/BO/config'], ['GET', '/api/bo./config'],
-    ['GET', '/api/bo/config?extra=1'], ['GET', '/api/bo/me'],
-    ['GET', '/bo'], ['GET', '/bo/'], ['GET', '/bo/login.html'],
-    ['POST', '/api/bo/login'], ['GET', '/api/auth/lab/check'],
-    ['GET', '/%62o/login.html'], ['GET', '/bo%2flogin.html'],
-    ['GET', '/x/../bo/login.html'], ['GET', '/BO/login.html'],
-    ['GET', '/bo./login.html'], ['GET', '/%5cbo%5clogin.html'],
-    ['GET', '//bo.example.test/bo/'], ['GET', 'https://bo.example.test/bo/'],
-  ]) assert.equal(route(method, url), null, `${method} ${url}`);
-  assert.equal(route('GET', '/bo/', { origin: config.boOrigin }), null,
-    'a spoofed BO Origin cannot override the game Host');
-});
-
-test('BO Host serves BO routes only; Lab handoff routes reach Web but public check is closed', () => {
-  const config = validateCloudConfig(fixture());
-  const route = (host, method, url) => upstreamForRequest({ headers: { host }, method, url }, config);
-  for (const url of ['/bo', '/bo/', '/bo/login.html', '/api/bo/config', '/api/bo/lab-login?state=abc']) {
-    assert.equal(route('bo.example.test', 'GET', url), 4173, url);
-  }
-  for (const url of ['/', '/v2/', '/api/table', '/api/auth/lab/start', '/api/auth/lab/check']) {
-    assert.equal(route('bo.example.test', 'GET', url), null, url);
-  }
-  assert.equal(route('lab.example.test', 'GET', '/'), null);
-  assert.equal(route('lab.example.test', 'GET', '/_next/static/chunk.js'), null);
-  assert.equal(route('lab.example.test', 'POST', '/api/project'), null);
-  assert.equal(route('lab.example.test', 'GET', '/api/auth/lab/start'), 4173);
-  assert.equal(route('lab.example.test', 'GET', '/api/auth/lab/callback?state=abc&code=def'), 4173);
-  for (const url of ['/api/auth/lab/check', '/%61pi/auth/lab/check', '/%61pi/auth/lab/start']) {
-    assert.equal(route('lab.example.test', 'GET', url), null, url);
-  }
-  assert.equal(route('evil.example.test', 'GET', '/api/bo/config'), null);
-  assert.equal(route('game.example.test:443', 'GET', '/'), null);
-});
-
 test('proxy keeps the exact public Host and Origin but drops spoofed forwarding and Lab auth', () => {
   const incoming = { host: 'bo.example.test', origin: 'https://evil.example.test',
     forwarded: 'host=evil.example.test;proto=http',
@@ -416,7 +354,7 @@ test('proxy keeps the exact public Host and Origin but drops spoofed forwarding 
     'neither Origin nor X-Forwarded-Host can substitute for an allowed Host');
 });
 
-test('public gateway rejects misdirected requests before contacting a child', async () => {
+test('public gateway rejects misdirected and unsigned requests before contacting a child', async () => {
   const gateway = createCloudGateway(validateCloudConfig(fixture()));
   await new Promise((resolve, reject) => {
     gateway.once('error', reject);
@@ -435,9 +373,13 @@ test('public gateway rejects misdirected requests before contacting a child', as
     });
     assert.equal(await status('evil.example.test', '/bo/'), 421);
     assert.equal(await status('game.example.test', '/bo/'), 421);
+    assert.equal(await status('game.example.test', '/api/table'), 421, 'no unsigned direct mode on the public host');
+    assert.equal(await status('game.example.test', '/__cloud/health'), 421);
+    assert.equal(await status('bo.example.test', '/__cloud/health'), 421);
     assert.equal(await status('lab.example.test', '/api/auth/lab/check'), 421);
     assert.equal(await status('evil.example.test', '/__cloud/health'), 421);
-    assert.equal(await status('bo.example.test', '/__cloud/health'), 200);
+    assert.equal(await status(transportHost, '/api/table'), 421, 'the transport host still requires the signature');
+    assert.equal(await status(transportHost, '/__cloud/health'), 200);
   } finally {
     await new Promise((resolve, reject) => gateway.close(error => error ? reject(error) : resolve()));
   }
@@ -447,8 +389,7 @@ test('gateway correlates only exact health/version probes across its real listen
   { timeout:5000 }, async t => {
   const origin = 'https://preview.example.test', transportOrigin = 'https://isolated.onrender.com';
   const ingress = { publicOrigin:origin, transportOrigin, secret:'fixture-private-ingress-'.repeat(3) };
-  const config = { ...validateCloudConfig(fixture()), singleOrigin:true, gameOrigin:origin, boOrigin:origin,
-    labOrigin:origin, publicPort:0, vercelIngress:ingress };
+  const config = { ...validateCloudConfig(fixture()), gameOrigin:origin, publicPort:0, vercelIngress:ingress };
   const events = [], instanceId = 'srv-fixture-instance', sha = 'a'.repeat(40);
   let observerFails = false;
   const options = { renderInstanceId:instanceId, renderGitCommit:sha,
@@ -531,7 +472,7 @@ test('gateway diagnostics omit malformed deployment metadata and record version 
   gateway.listen(0, '127.0.0.1'); await once(gateway, 'listening');
   const status = await new Promise((resolve, reject) => {
     const request = httpRequest({ hostname:'127.0.0.1', port:gateway.address().port,
-      path:'/__cloud/version', headers:{host:'game.example.test'}, agent:false }, response => {
+      path:'/__cloud/version', headers:{host:transportHost}, agent:false }, response => {
       response.resume(); response.on('end', () => resolve(response.statusCode));
     });
     request.on('error', reject); request.end();
@@ -547,8 +488,7 @@ test('checked gateway reopens authorized room sockets and still drains them on s
   const {WebSocket, WebSocketServer} = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
   const origin = 'https://preview.example.test', transportOrigin = 'https://isolated.onrender.com';
   const ingress = { publicOrigin:origin, transportOrigin, secret:'fixture-private-ingress-'.repeat(3) };
-  const config = { ...validateCloudConfig(fixture()), singleOrigin:true, gameOrigin:origin, boOrigin:origin,
-    labOrigin:origin, publicPort:0, vercelIngress:ingress };
+  const config = { ...validateCloudConfig(fixture()), gameOrigin:origin, publicPort:0, vercelIngress:ingress };
   const web = createServer((request, response) => {
     response.writeHead(401); response.end();
   });
@@ -604,8 +544,7 @@ test('gateway preserves an idle proxy connection beyond the Node default without
   { timeout: 15000 }, async t => {
   const origin = 'https://preview.example.test', transportOrigin = 'https://isolated.onrender.com';
   const ingress = { publicOrigin:origin, transportOrigin, secret:'fixture-private-ingress-'.repeat(3) };
-  const config = { ...validateCloudConfig(fixture()), singleOrigin:true, gameOrigin:origin, boOrigin:origin,
-    labOrigin:origin, vercelIngress:ingress };
+  const config = { ...validateCloudConfig(fixture()), gameOrigin:origin, vercelIngress:ingress };
   const gateway = createCloudGateway(config);
   // Model a proxy whose own idle lifetime outlasts Node's former 5s + 1s buffer.
   // Otherwise the client's Keep-Alive hint handling could hide a server close.
@@ -655,8 +594,7 @@ test('retired provider and playback routes cannot bypass authenticated Vercel in
   t.after(() => { child.closeAllConnections(); child.close(); });
   const origin = 'https://preview.example.test', transportOrigin = 'https://isolated.onrender.com';
   const ingress = { publicOrigin:origin, transportOrigin, secret:'fixture-private-ingress-'.repeat(3) };
-  const config = { ...validateCloudConfig(fixture()), singleOrigin:true, gameOrigin:origin, boOrigin:origin,
-    labOrigin:origin, vercelIngress:ingress };
+  const config = { ...validateCloudConfig(fixture()), gameOrigin:origin, vercelIngress:ingress };
   const gateway = createCloudGateway(config, { webPort:child.address().port,
     sessionCheck:() => assert.fail('retired route cannot acquire Lab access') });
   gateway.listen(0, '127.0.0.1'); await once(gateway, 'listening');
@@ -751,22 +689,16 @@ test('explicit child stdout observer handles chunks and drops oversized incomple
   stream.end(); throwing.end();
 });
 
-test('Cloud always starts one game child; retired activation is rejected and no Next build is needed', async () => {
-  const gameOnly = { ...fixture(), CROUPIER_CLOUD_LAB_CHILD: '0',
+test('Cloud always starts one game child and no Next build is needed', async () => {
+  const gameOnly = { ...fixture(), CROUPIER_CLOUD_LAB_CHILD: '1',
     CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: 'fixture-admin', CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD: 'fixture-bootstrap-password' };
-  delete gameOnly.CROUPIER_CLOUD_DATA_ROOT; // Mountless Neon/Blob like production.
   const config = validateCloudConfig(gameOnly);
-  for (const value of [undefined, '', '0']) {
-    const allowed = { ...fixture(), CROUPIER_CLOUD_LAB_CHILD:value };
-    assert.deepEqual(Object.keys(childSpecifications(validateCloudConfig(allowed), allowed)), ['web']);
-  }
-  for (const value of ['1', '0 ', 'off', 'false', 'no']) assert.throws(() => validateCloudConfig({ ...fixture(), CROUPIER_CLOUD_LAB_CHILD: value }), /CROUPIER_CLOUD_LAB_CHILD/);
   const specs = childSpecifications(config, gameOnly);
   assert.deepEqual(Object.keys(specs), ['web']);
   assert.equal(specs.web.env.CROUPIER_CLOUD_RUNTIME, '1');
-  assert.equal(specs.web.env.CROUPIER_CLOUD_LAYOUT, 'separate-hosts');
+  assert.equal(specs.web.env.CROUPIER_CLOUD_LAYOUT, 'single-origin');
   assert.equal(specs.web.env.CROUPIER_LAB_INTERNAL_SECRET, undefined);
-  assert.equal(specs.web.env.CROUPIER_CLOUD_LAB_CHILD, undefined, 'the switch is a launcher setting, not a game setting');
+  assert.equal(specs.web.env.CROUPIER_CLOUD_LAB_CHILD, undefined, 'the retired switch is read by nothing and never forwarded');
   const activity = [];
   const group = await startChildren(specs, {
     spawnProcess: (_command, _args, options) => {
