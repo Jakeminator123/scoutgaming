@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react"
 // Shared by the still SSR/mobile landing and the enhanced desktop card.
 export function CasinoCardFace() {
   return (
-    <div className="relative flex h-full min-h-[480px] flex-col justify-between overflow-hidden bg-[#102b25] p-7 text-off sm:p-8">
+    <div className="scout-dark-surface relative flex h-full min-h-[480px] flex-col justify-between overflow-hidden bg-[#102b25] p-7 text-off sm:p-8">
       <div aria-hidden="true" className="pointer-events-none absolute inset-4 rounded-[1.4rem] border border-lime/20" />
       <div className="relative">
         <p className="font-mono text-[10px] tracking-[0.25em] text-lime uppercase">Scoutgaming · Live casino</p>
@@ -24,7 +24,7 @@ export function CasinoCardFace() {
         <span className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full border border-lime px-5 py-3 text-sm font-semibold text-lime">
           Öppna lobbyn <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </span>
-        <p className="mt-4 font-mono text-[10px] text-off/50">18+ · Demo utan riktiga pengar</p>
+        <p className="mt-4 font-mono text-[10px] text-off/60">18+ · Demo utan riktiga pengar</p>
       </div>
     </div>
   )

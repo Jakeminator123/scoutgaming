@@ -50,17 +50,17 @@ export function PlayerProfileForm({displayName, locale}: {displayName: string, l
   }
 
   return <form className="mt-6 space-y-4" data-profile-form onSubmit={onSubmit}>
-    <label className="block text-slate-200">Visningsnamn
-      <input name="displayName" value={name} minLength={2} maxLength={40} required autoComplete="nickname" onChange={event => setName(event.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white" />
+    <label className="block text-foreground">Visningsnamn
+      <input name="displayName" value={name} minLength={2} maxLength={40} required autoComplete="nickname" onChange={event => setName(event.target.value)} className="mt-1 block w-full rounded-lg border border-input bg-card px-3 py-2 text-foreground" />
     </label>
-    <label className="block text-slate-200">Språk
-      <select name="locale" value={language} onChange={event => setLanguage(event.target.value === 'en' ? 'en' : 'sv')} className="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white">
+    <label className="block text-foreground">Språk
+      <select name="locale" value={language} onChange={event => setLanguage(event.target.value === 'en' ? 'en' : 'sv')} className="mt-1 block w-full rounded-lg border border-input bg-card px-3 py-2 text-foreground">
         <option value="sv">Svenska</option>
         <option value="en">English</option>
       </select>
     </label>
     <button type="submit" disabled={pending} className="rounded-lg bg-lime px-6 py-3 font-semibold text-ink">Spara profil</button>
-    <p role="alert" data-profile-error className="text-rose-200">{error}</p>
-    <p role="status" data-profile-saved className="text-emerald-300">{saved}</p>
+    <p role="alert" data-profile-error className="text-destructive">{error}</p>
+    <p role="status" data-profile-saved className="text-lime">{saved}</p>
   </form>;
 }

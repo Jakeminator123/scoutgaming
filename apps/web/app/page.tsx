@@ -9,7 +9,7 @@ export default function Home() {
   return (
     <FantasyModeProvider>
       <LandingExperience>
-        <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-ink via-[#111418] to-steel2 text-off">
+        <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-background via-card to-secondary text-off">
           <LandingEffects />
 
           <SiteNav />
@@ -65,7 +65,7 @@ export default function Home() {
             <LandingHero />
           </main>
 
-          <p className="absolute right-6 bottom-8 left-6 z-10 font-mono text-[10px] tracking-[0.2em] text-steel uppercase md:right-16 md:bottom-12 md:left-auto">
+          <p className="absolute right-6 bottom-8 left-6 z-10 font-mono text-[10px] tracking-[0.2em] text-muted-foreground uppercase md:right-16 md:bottom-12 md:left-auto">
             {"// 18+ · Demo utan riktiga pengar · © Scout Gaming Group"}
           </p>
         </div>
