@@ -96,6 +96,9 @@ export function createAiImageDailyLimit({clock=()=>Date.now()}={}) {
     remaining(limit) { roll(); return Math.max(0,limit-used); },
     // Attempts count, also failed ones: a provider error can still be billed.
     reserve(limit,count) { roll(); if (!Number.isSafeInteger(count)||count<1||used+count>limit) return false; used+=count; return true; },
+    // Only for a provider answer that proves nothing was started (Runway's definite
+    // 4xx); the same Stockholm day only, and never below zero.
+    release(count) { roll(); if (Number.isSafeInteger(count)&&count>0) used=Math.max(0,used-count); },
   });
 }
 const instanceLimit=createAiImageDailyLimit();

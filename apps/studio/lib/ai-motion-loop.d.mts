@@ -27,7 +27,7 @@ export const AI_MOTION_PROMPT_MAX: number;
 export function aiMotionPrompt(staff?:string|null):string;
 export function aiMotionLabel(taskId:string,backgroundLabel:string):string;
 export function aiMotionTicketKey(env?:Record<string,string|undefined>):Uint8Array|null;
-export function signAiMotionTicket(key:Uint8Array,data:{taskId:string;backgroundId:string;backgroundSha256:string;zoneRect:AiMotionZoneRect;model:string;actor:string;scope:unknown;expiresAt:number}):string;
+export function signAiMotionTicket(key:Uint8Array,data:{taskId:string;backgroundId:string;backgroundSha256:string;zoneRect:AiMotionZoneRect;model:string;loop:'first-last'|'prompt';actor:string;scope:unknown;expiresAt:number}):string;
 export function validateAiMotionRequest(body:unknown):AiMotionRequest;
 export function aiMotionClip(background:{sha256:string;width:number;height:number},clip:{sha256:string;width:number;height:number;video:{fps:number;durationMs:number}},zoneRect:AiMotionZoneRect):AiMotionClip|null;
 export function logAiMotionEvent(event:Record<string,unknown>):void;

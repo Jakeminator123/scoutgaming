@@ -16,7 +16,7 @@ export type AiLandingCheck={ok:boolean;worst:{zone:string;score:number;reason:'b
   zones:{zone:string;ok:boolean;score:number;reason:'busy'|'edges'|'low_contrast';spread:number;edges:number;contrast:number|null}[];
   // Backgrounds only: the floor line check; null when it could not be measured.
   floor?:{ok:boolean;code:'no_floor'|null;message:string|null;sides:{side:'left'|'right';difference:number}[]}|null};
-export type AiImageDailyLimit={remaining(limit:number):number;reserve(limit:number,count:number):boolean};
+export type AiImageDailyLimit={remaining(limit:number):number;reserve(limit:number,count:number):boolean;release?(count:number):void};
 
 export const AI_IMAGE_DEFAULT_MODEL: string;
 export const AI_IMAGE_DEFAULT_REASONING: string;

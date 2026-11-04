@@ -66,10 +66,11 @@ const motionResponse = code => Response.json({error:code,code},{status:STATUS[co
 export const aiMotionEnabled = (env=process.env) => env.CROUPIER_AI_MOTION_ENABLED==='1';
 export function aiMotionSetup(env=process.env) {
   if (!runwayConfigured(env)) return Object.freeze({settings:null,problem:'missing_key'});
-  const model=(env.CROUPIER_AI_MOTION_MODEL??'').trim()||AI_MOTION_DEFAULT_MODEL;
-  if (!model) return Object.freeze({settings:null,problem:'missing_model'});
   const limit=(env.CROUPIER_AI_MOTION_DAILY_LIMIT??'').trim();
   const dailyLimit=limit===''?AI_MOTION_DEFAULT_DAILY_LIMIT:/^\d{1,3}$/.test(limit)&&Number(limit)<=100?Number(limit):null;
+  if (dailyLimit===null) return Object.freeze({settings:null,problem:'invalid_setting'});
+  const model=(env.CROUPIER_AI_MOTION_MODEL??'').trim()||AI_MOTION_DEFAULT_MODEL;
+  if (!model) return Object.freeze({settings:null,problem:'missing_model'});
   const spec=Object.hasOwn(AI_MOTION_MODELS,model)?AI_MOTION_MODELS[model]:null;
   if (!spec||dailyLimit===null) return Object.freeze({settings:null,problem:'invalid_setting'});
   const credits=spec.creditsPerSecond*spec.seconds;
@@ -152,8 +153,8 @@ function readTicket(key,ticket,{actor,scope,now}) {
   let data;try { data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8')); } catch { invalid(); }
   if (!plain(data)||data.v!==1||data.actor!==actor||canonicalStudioJson(data.scope)!==canonicalStudioJson(scope)||!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=now
     ||typeof data.taskId!=='string'||!TASK_ID.test(data.taskId)||typeof data.backgroundId!=='string'||!UUID.test(data.backgroundId)||!/^[a-f0-9]{64}$/.test(data.backgroundSha256??'')) invalid();
-  if (typeof data.model!=='string'||!/^[a-z0-9._-]{1,64}$/.test(data.model)) invalid();
-  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect),model:data.model});
+  if (typeof data.model!=='string'||!/^[a-z0-9._-]{1,64}$/.test(data.model)||!['first-last','prompt'].includes(data.loop)) invalid();
+  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect),model:data.model,loop:data.loop});
 }
 
 export function validateAiMotionRequest(body) {
@@ -203,17 +204,17 @@ const instanceLimit=createAiImageDailyLimit();
 const projectAssets=project=>Array.isArray(project?.layerAssets)?project.layerAssets:[];
 // The registered clip's label carries the task's first characters, so a
 // repeated collect finds it without downloading the output again.
-const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,8)} · `;
+const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,8)} ·`;
 const registeredClip=(project,taskId)=>projectAssets(project).find(row=>row?.role==='background'&&row.contentType==='video/mp4'
   &&row.video?.hasAudio===false&&typeof row.label==='string'&&row.label.startsWith(taskMark(taskId)));
 // The layer contract's label: at most 80 UTF-16 code units, no control characters
 // or <>. Cut between whole graphemes, so an emoji or another surrogate pair at the
 // limit is never split into a lone surrogate.
-const LABEL_MAX=80;
+const LABEL_MAX=80,GRAPHEMES=new Intl.Segmenter('sv',{granularity:'grapheme'});
 export function aiMotionLabel(taskId,backgroundLabel) {
-  const text=(taskMark(taskId)+String(backgroundLabel??'')).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').trim();
+  const text=(taskMark(taskId)+' '+String(backgroundLabel??'')).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').trim();
   let label='';
-  for (const {segment} of new Intl.Segmenter('sv',{granularity:'grapheme'}).segment(text)) {
+  for (const {segment} of GRAPHEMES.segment(text)) {
     if (label.length+segment.length>LABEL_MAX) break;
     label+=segment;
   }
@@ -249,6 +250,9 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     try {
       const bytes=await readAsset(background,request);
       const [x,y,w,h]=zone.zoneRect,{width,height}=background;
+      // The zone was chosen on the stored size; the bytes turned upright must have exactly that size.
+      const metadata=await sharp(bytes,{limitInputPixels:PIXEL_LIMIT}).metadata(),turned=[5,6,7,8].includes(metadata.orientation);
+      if ((turned?metadata.height:metadata.width)!==width||(turned?metadata.width:metadata.height)!==height) motionFail('ai_motion_unusable');
       // The zone of the exact background, in the model's ratio. The stored size and
       // the zone are in display orientation (the inspection applies EXIF orientation),
       // so the pixels are turned upright before the zone is cut; EXIF is not carried over.
@@ -268,15 +272,20 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     let taskId;
     try {
       taskId=await runway.imageToVideo(aiMotionTaskBody(settings,{uri,promptText,ratio:zone.ratio}));
-    } catch (error) { runwayFailure(error,log,'submit'); }
+    } catch (error) {
+      // A definite rejection (Runway's 4xx) proves nothing was started or billed, so the
+      // slot goes back; an unknown outcome keeps it, as a job may be running.
+      if (error instanceof RunwayError&&!error.submitUnknown) limiter.release?.(1);
+      runwayFailure(error,log,'submit');
+    }
     log({step:'submitted',taskId,model:settings.model,credits:settings.credits,actor:principal.user});
     const ticket=signAiMotionTicket(key,{taskId,backgroundId:background.id,backgroundSha256:background.sha256,zoneRect:zone.zoneRect,
-      model:settings.model,actor:principal.user,scope,expiresAt:now()+TICKET_TTL});
+      model:settings.model,loop:settings.loop,actor:principal.user,scope,expiresAt:now()+TICKET_TTL});
     return {ok:true,status:'running',taskId,ticket,backgroundId:background.id,zoneRect:zone.zoneRect,model:settings.model,seconds:settings.seconds,
       credits:settings.credits,usd:settings.usd,loop:settings.loop,remaining:limiter.remaining(settings.dailyLimit)};
   }
-  // Which model made the clip and whether its frames close the loop, from the ticket.
-  const orderedWith=order=>({model:order.model,loop:Object.hasOwn(AI_MOTION_MODELS,order.model)?loopOf(AI_MOTION_MODELS[order.model]):'prompt'});
+  // Which model made the clip and whether its frames close the loop, as signed at the order.
+  const orderedWith=order=>({model:order.model,loop:order.loop});
   // The answer for a clip already in the library: its identity from the stored record.
   function registered(asset,background,order,task,duplicate) {
     const clip=aiMotionClip(background,{sha256:asset.sha256,width:asset.width,height:asset.height,video:asset.video},order.zoneRect);

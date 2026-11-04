@@ -51,7 +51,7 @@ async function api({calls=[],settings=env,role='admin',limiter=createAiImageDail
 async function ticket(overrides={}) {
   const {background}=await fixtureProject();
   return signAiMotionTicket(aiMotionTicketKey(env),{taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,backgroundSha256:background.sha256,zoneRect:[0,0,1,1],
-    model:'kling3.0_standard',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
+    model:'kling3.0_standard',loop:'first-last',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
 }
 const collect=async overrides=>({action:'collect',ticket:await ticket(overrides)});
 const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
@@ -101,6 +101,8 @@ test('off without CROUPIER_AI_MOTION_ENABLED=1; a missing key and an unknown mod
     assert.deepEqual([settings.seconds,settings.credits,settings.usd,settings.loop],[seconds,credits,usd,loop],model);
   }
   assert.equal(aiMotionSetup({...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'0'}).settings.dailyLimit,0);
+  // An invalid cap is reported even when the model is missing too.
+  assert.equal(aiMotionSetup({RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'}).problem,'invalid_setting');
   assert.deepEqual(Object.keys(AI_MOTION_MODELS),['kling3.0_standard','veo3.1_fast','gen4.5','gen4_turbo']);
 });
 
@@ -266,6 +268,25 @@ test('a clip with sound, the wrong aspect or no MP4 header is refused before reg
   }
 });
 
+test('a definite Runway rejection gives the daily slot back; an unknown outcome keeps it',async()=>{
+  for (const [submit,kept] of [[()=>Response.json({error:'nej'},{status:400}),false],[()=>Response.json({error:'nej'},{status:402}),false],
+    [()=>Response.json({error:'nej'},{status:401}),false],[()=>new Response('fel',{status:500}),true],[()=>{throw Error('borta');},true]]) {
+    const limiter=createAiImageDailyLimit(),{handler}=await api({limiter,answers:{submit}});
+    assert.notEqual((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,200);
+    assert.equal(limiter.remaining(4),kept?3:4,String(submit));
+  }
+  const fresh=createAiImageDailyLimit();fresh.release(1);assert.equal(fresh.remaining(4),4,'never below zero');
+});
+
+test('a background whose bytes are not the stored upright size is refused before any paid call',async()=>{
+  const raw=await sharp({create:{width:1080,height:1920,channels:3,background:'#553322'}}).jpeg().toBuffer();
+  const background={schemaVersion:1,id:BACKGROUND_ID,role:'background',label:'Fel mått',sha256:sha(raw),size:raw.length,contentType:'image/jpeg',
+    pathname:`croupier/media/backgrounds/${BACKGROUND_ID}/${sha(raw)}.jpg`,width:1920,height:1080};
+  const calls=[],{handler}=await api({calls,project:{layerAssets:[background]},readAsset:async()=>raw});
+  const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}));
+  assert.equal(response.status,422);assert.equal((await response.json()).code,'ai_motion_unusable');assert.equal(calls.length,0);
+});
+
 test('Runway refusals become fixed codes; an unknown submit says the job may have started',async()=>{
   const leak=`Invalid key ${KEY} for org-private`;
   for (const [submit,status,code] of [[()=>Response.json({error:leak},{status:402}),429,'ai_motion_budget_exhausted'],
@@ -343,6 +364,13 @@ test('the label is cut between whole graphemes: an emoji at the 80-character lim
         pathname:`croupier/media/backgrounds/${CLIP_ID}/${'c'.repeat(64)}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}});
     }
   }
+  // A label with nothing after the mark still carries it, so a repeated collect finds the clip without downloading.
+  assert.equal(aiMotionLabel('task_fixture_1','   '),'AI-loop taskfixt ·');
+  const bare={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixt ·',sha256:sha(clipBytes),size:clipBytes.length,contentType:'video/mp4',
+    pathname:`croupier/media/backgrounds/${CLIP_ID}/${sha(clipBytes)}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}};
+  const reads=[],seen=await api({calls:reads,answers:succeeded,project:{layerAssets:[(await fixtureProject()).background,bare]}});
+  assert.equal((await (await seen.handler.handle(post(await collect()))).json()).duplicate,true);
+  assert.equal(reads.filter(row=>row.href.startsWith('https://cdn.')).length,0);
   // Through collect: a background name ending in an emoji at the limit is registered, not refused.
   const registered=[],fixture=await fixtureProject();
   const named={...fixture.background,label:'a'.repeat(79-prefix.length)+'😀 lounge'};
