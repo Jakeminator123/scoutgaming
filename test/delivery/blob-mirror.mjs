@@ -29,6 +29,7 @@ function store(objects, { pageSize = 2, listing = null, download = null, relist 
     if (url.startsWith(LIST)) {
       calls.lists++;
       assert.equal(options.headers['x-api-version'], '12');
+    calls.listHeaders = options.headers;
       if (listing) { const answer = listing(calls.lists, url); if (answer) return answer; }
       if (auth !== `Bearer ${TOKEN}`) return json({ error: { code: 'forbidden' } }, 403);
       const items = calls.lists > 1 && relist ? relist : objects;
@@ -39,6 +40,8 @@ function store(objects, { pageSize = 2, listing = null, download = null, relist 
     if (url.startsWith(`${HOST}/`)) {
       const pathname = decodeURIComponent(url.slice(HOST.length + 1));
       calls.downloads.push(pathname);
+      assert.equal(options.headers['accept-encoding'], 'identity');
+      assert.equal(options.redirect, 'manual');
       calls.maxInFlight = Math.max(calls.maxInFlight, ++calls.inFlight);
       await new Promise(done => setTimeout(done, 5));
       calls.inFlight--;
@@ -99,6 +102,7 @@ test('mirrors every listed object with its SHA-256 and a clean summary', async t
   assert.equal(result.listed.objects, objects.length);
   assert.equal(result.mirrored.objects, objects.length);
   assert.equal(result.listed.pages, 3);
+  assert.deepEqual([result.mirrored.downloaded, result.mirrored.skipped, result.mirrored.folders], [objects.length - 1, 0, 1]);
   assert.equal(result.receiptSha256, hash(await readFile(join(target, 'receipt.jsonl'))));
   assert.equal(world.calls.downloads.length, objects.length - 1);
   assert.equal(world.calls.lists, 6, 'three pages, listed twice');
@@ -179,6 +183,25 @@ test('a short or mislabelled download is a deviation and leaves no file', async 
   assert.deepEqual(result.deviations.map(item => [item.code, item.pathname]).sort(), [['download_size_mismatch', 'label.bin'], ['download_size_mismatch', 'short.bin']]);
   assert.deepEqual(await readdir(join(target, 'objects')), ['a.txt']);
   assert.deepEqual((await receipt(target)).map(row => row.pathname), ['a.txt']);
+});
+
+test('a compressed transfer is judged by its decoded bytes', async t => {
+  const objects = [object('page.json', '{"compressible":true}')];
+  const { target, overrides } = await setup(t, objects, { download: () =>
+    new Response('{"compressible":true}', { status: 200, headers: { 'content-encoding': 'gzip', 'content-length': '7' } }) });
+  assert.equal(await runBlobMirror(mirrorArgs('mirror'), overrides), 0);
+  assert.equal((await receipt(target))[0].sha256, hash(objects[0].body));
+});
+
+test('a local file error is that object\'s deviation and the rest of the store is still copied', async t => {
+  const { root, target, overrides } = await setup(t, [object('a', 'was a file')]);
+  assert.equal(await runBlobMirror(mirrorArgs('mirror'), overrides), 0);
+  const next = store([object('a/b.txt', 'now a folder'), object('c.txt', 'charlie')]);
+  assert.equal(await runBlobMirror(mirrorArgs('mirror'), deps(next.fetchImpl, root).overrides), 1);
+  const result = await summary(target);
+  assert.deepEqual(result.deviations.map(item => [item.code, item.pathname ?? item.path]).sort(), [['untracked_file', 'objects/a'], ['write_failed', 'a/b.txt']]);
+  assert.deepEqual((await receipt(target)).map(row => row.pathname), ['c.txt']);
+  assert.ok(!existsSync(join(target, 'objects', 'a', 'b.txt.part')));
 });
 
 test('unsafe pathnames, foreign hosts and case collisions are deviations and are never written or sent the token', async t => {
@@ -268,6 +291,11 @@ test('--save-token-from-render stores one Render variable in the env file withou
   served = 'not-a-token';
   await assert.rejects(runBlobMirror(args('--replace'), overrides), error => error.code === 'token_invalid');
   await assert.rejects(runBlobMirror(args(), { ...overrides, ignored: () => false }), error => error.code === 'env_file_not_ignored');
+  // The real check: a tracked-looking file inside this checkout is refused before it is read.
+  const { ignored, ...real } = overrides;
+  assert.equal(typeof ignored, 'function');
+  await assert.rejects(runBlobMirror(['--save-token-from-render', 'srv-fixture', '--env-file', join(REPO, 'blob-mirror-not-ignored.env.txt'), '--token-env', 'FIXTURE_BLOB_TOKEN', '--expect-store', 'store_Fixture1'], real),
+    error => error.code === 'env_file_not_ignored');
   assertNoSecret(logs);
   assert.ok(requests.length >= 5);
 });
@@ -285,7 +313,9 @@ test('arguments, pathnames and planning are strict', () => {
   for (const bad of ['', '/abs', 'a\\b', 'a//b', './a', 'a/../b', 'C:/x', 'a/b:c', 'nul.txt', 'a/aux', 'trail.', 'space ', 'ctl\u0001']) assert.equal(localPath(bad), null, bad);
   assert.equal(localPath('a/b/c.mp4'), 'a/b/c.mp4');
   assert.equal(localPath('folder/'), 'folder');
-  const plan = planObjects([{ pathname: 'a/b', url: `${HOST}/a/b`, size: 1 }, { pathname: 'a', url: `${HOST}/a`, size: 1 }, { pathname: 'p', url: 'http://fixture1.private.blob.vercel-storage.com/p', size: 1 }], 'Fixture1');
-  assert.deepEqual(plan.entries.map(entry => entry.path), ['objects/a/b']);
-  assert.deepEqual(plan.deviations.map(item => item.code).sort(), ['pathname_conflict', 'unexpected_host']);
+  const plan = planObjects([{ pathname: 'a/b', url: `${HOST}/a/b`, size: 1 }, { pathname: 'a', url: `${HOST}/a`, size: 1 }, { pathname: 'p', url: 'http://fixture1.private.blob.vercel-storage.com/p', size: 1 },
+    { pathname: 'f', url: `${HOST}/f`, size: 1 }, { pathname: 'f/', url: `${HOST}/f/`, size: 0 }, { pathname: 'F', url: `${HOST}/F`, size: 1 }, { pathname: 'm/', url: `${HOST}/m/`, size: 3 }], 'Fixture1');
+  assert.deepEqual(plan.entries.map(entry => entry.path), ['objects/a/b', 'objects/f']);
+  assert.deepEqual(plan.deviations.map(item => `${item.code} ${item.pathname}`).sort(),
+    ['folder_marker_with_bytes m/', 'pathname_case_collision F', 'pathname_conflict a', 'pathname_conflict f/', 'unexpected_host p']);
 });

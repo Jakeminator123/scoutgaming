@@ -21,7 +21,7 @@
 // the REST API and stores it in the gitignored env file under --token-env.
 // No value is ever printed. Exit codes: 0 no deviation, 1 deviations, 2 refused or failed.
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -130,6 +130,7 @@ export async function listStore({ fetchImpl, sleep, token, storeId }) {
       }
       return { response, status: response.status };
     });
+    if (result.status !== 200) await result.response?.body?.cancel();
     if (result.status === 401 || result.status === 403) fail('blob_unauthorized', { status: result.status });
     if (result.status !== 200) fail('listing_http_failed', { status: result.status, page: pages });
     let body;
@@ -160,10 +161,11 @@ export function planObjects(blobs, storeId) {
     try { parsed = new URL(blob.url); } catch { parsed = null; }
     if (!path) deviations.push({ code: 'unsafe_pathname', pathname: blob.pathname });
     else if (parsed?.protocol !== 'https:' || !host.test(parsed.hostname)) deviations.push({ code: 'unexpected_host', pathname: blob.pathname });
-    else if (isFolder(blob) && blob.size !== 0) deviations.push({ code: 'unsafe_pathname', pathname: blob.pathname });
+    else if (isFolder(blob) && blob.size !== 0) deviations.push({ code: 'folder_marker_with_bytes', pathname: blob.pathname });
     else {
-      const key = path.toLowerCase();
-      if (keys.has(key)) deviations.push({ code: 'pathname_case_collision', pathname: blob.pathname, other: keys.get(key).pathname });
+      const key = path.toLowerCase(), other = keys.get(key)?.blob.pathname;
+      // "a" and "a/" are a file and a folder at one path; "A" and "a" differ only in case.
+      if (other !== undefined) deviations.push({ code: other.replace(/\/$/, '') === blob.pathname.replace(/\/$/, '') ? 'pathname_conflict' : 'pathname_case_collision', pathname: blob.pathname, other });
       else { const entry = { blob, path: `${OBJECTS}/${path}` }; keys.set(key, entry); entries.push(entry); }
     }
   }
@@ -201,20 +203,21 @@ async function download({ fetchImpl, sleep, token, entry, file }) {
     touch();
     try {
       let response;
-      try { response = await fetchImpl(entry.blob.url, { headers: { authorization: `Bearer ${token}` }, redirect: 'manual', signal: controller.signal }); }
+      // identity: the listed size and the hash are of the stored bytes, never of a compressed transfer.
+      try { response = await fetchImpl(entry.blob.url, { headers: { authorization: `Bearer ${token}`, 'accept-encoding': 'identity' }, redirect: 'manual', signal: controller.signal }); }
       catch { return { retry: true, status: 0 }; }
       const status = response.status;
       if (status === 429 || status >= 500) { await response.body?.cancel(); return { retry: true, status, retryAfter: Number(response.headers.get('retry-after')) || undefined }; }
       if (status !== 200) { await response.body?.cancel(); return { status }; }
       const length = response.headers.get('content-length');
-      if (length !== null && Number(length) !== entry.blob.size) { await response.body?.cancel(); return { status, mismatch: Number(length) }; }
+      if (length !== null && !response.headers.get('content-encoding') && Number(length) !== entry.blob.size) { await response.body?.cancel(); return { status, mismatch: Number(length) }; }
       const hash = createHash('sha256');
       let bytes = 0;
       const tap = new Transform({ transform(chunk, _, done) { hash.update(chunk); bytes += chunk.length; touch(); done(null, chunk); } });
       try { await pipeline(response.body ? Readable.fromWeb(response.body) : Readable.from([]), tap, createWriteStream(part)); }
       catch { await rm(part, { force: true }); return { retry: true, status: 0 }; }
       if (bytes !== entry.blob.size) { await rm(part, { force: true }); return { status, mismatch: bytes }; }
-      await rename(part, file);
+      try { await rename(part, file); } catch (error) { await rm(part, { force: true }); throw error; }
       return { status, sha256: hash.digest('hex'), bytes };
     } finally { clearTimeout(timer); }
   });
@@ -258,9 +261,11 @@ async function untrackedFiles(target, known) {
   return found.sort();
 }
 
-function insideCheckout(target) {
-  for (let folder = target; ; folder = dirname(folder)) {
-    if (spawnSync('git', ['-C', folder, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true }).status === 0) return true;
+// A checkout has .git (a directory, or a file in a worktree) at its root. Read from the file system,
+// so a Git refusal (dubious ownership, a broken index) can never pass as "not a checkout".
+function insideCheckout(path) {
+  for (let folder = resolve(path); ; folder = dirname(folder)) {
+    if (existsSync(join(folder, '.git'))) return true;
     if (dirname(folder) === folder) return false;
   }
 }
@@ -277,8 +282,8 @@ async function prepareTarget(target, storeId, dryRun, deps) {
     if (marker.store !== `store_${storeId}`) fail('target_other_store');
   }
   if (dryRun) return;
+  if (!names?.length) { await mkdir(target, { recursive: true }); await writeFile(join(target, MARKER), `${JSON.stringify({ schema: SCHEMA, store: `store_${storeId}` })}\n`); }
   await mkdir(join(target, OBJECTS), { recursive: true });
-  if (!names?.length) await writeFile(join(target, MARKER), `${JSON.stringify({ schema: SCHEMA, store: `store_${storeId}` })}\n`);
 }
 
 const megabytes = bytes => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -311,12 +316,17 @@ export async function mirror(options, deps) {
   if (free !== null && free < needed + DISK_MARGIN_BYTES) fail('disk_space', { needed, free });
 
   const deviations = [...plan.deviations], done = new Map();
-  let journal = Promise.resolve(), downloaded = 0, skipped = 0, finished = 0, stopped = null;
-  const record = row => { done.set(row.pathname, row); journal = journal.then(() => appendFile(join(target, RECEIPT), `${JSON.stringify(row)}\n`)); return journal; };
+  let journal = Promise.resolve(), downloaded = 0, skipped = 0, folders = 0, finished = 0, stopped = null;
+  const record = row => {
+    done.set(row.pathname, row);
+    journal = journal.then(() => appendFile(join(target, RECEIPT), `${JSON.stringify(row)}\n`))
+      .catch(error => { throw error instanceof MirrorError ? error : new MirrorError('receipt_write_failed', { error: String(error.code ?? 'unknown') }); });
+    return journal;
+  };
   const worker = async (entry) => {
     const { blob } = entry, local = join(target, ...entry.path.split('/'));
     const row = { pathname: blob.pathname, url: blob.url, size: blob.size, uploadedAt: blob.uploadedAt, ...(blob.etag ? { etag: blob.etag } : {}), path: entry.path };
-    if (isFolder(blob)) { await mkdir(local, { recursive: true }); skipped++; return record({ ...row, folder: true, sha256: sha256('') }); }
+    if (isFolder(blob)) { await mkdir(local, { recursive: true }); folders++; return record({ ...row, folder: true, sha256: sha256('') }); }
     const before = earlier.get(blob.pathname);
     if (before && before.url === blob.url && before.size === blob.size && before.uploadedAt === blob.uploadedAt && before.path === entry.path &&
       (await fileSize(local)) === blob.size && (await hashFile(local)).sha256 === before.sha256) { skipped++; return record({ ...row, sha256: before.sha256 }); }
@@ -329,7 +339,9 @@ export async function mirror(options, deps) {
   await Promise.allSettled(Array.from({ length: Math.min(options.concurrency, plan.entries.length) }, async () => {
     while (!stopped && next < plan.entries.length) {
       const entry = plan.entries[next++];
-      try { await worker(entry); } catch (error) { stopped ??= error; }
+      // A refused token or an unwritable receipt stops the run; a local file error is that object's deviation.
+      try { await worker(entry); }
+      catch (error) { if (error instanceof MirrorError) stopped ??= error; else deviations.push({ code: 'write_failed', pathname: entry.blob.pathname, error: String(error.code ?? 'unknown') }); }
       if (++finished % 100 === 0) say(`${finished}/${plan.entries.length} objekt klara`);
     }
   }));
@@ -355,7 +367,7 @@ export async function mirror(options, deps) {
   const summary = {
     schema: SCHEMA, store: `store_${options.storeId}`, tokenVariable: options.tokenEnv, startedAt, finishedAt: deps.now().toISOString(),
     listed: { objects: listing.blobs.length, bytes: listing.bytes, pages: listing.pages },
-    mirrored: { objects: rows.length, bytes: rows.reduce((sum, row) => sum + row.size, 0), downloaded, skipped },
+    mirrored: { objects: rows.length, bytes: rows.reduce((sum, row) => sum + row.size, 0), downloaded, skipped, folders },
     relisted: { objects: again.blobs.length, bytes: again.bytes },
     receipt: RECEIPT, receiptSha256: sha256(receipt), deviations,
   };
@@ -363,7 +375,7 @@ export async function mirror(options, deps) {
   await writeFile(join(target, SUMMARY), `${JSON.stringify(summary, null, 1)}\n`);
   for (const deviation of deviations.slice(0, 50)) say(`avvikelse ${deviation.code}: ${deviation.pathname ?? deviation.path}`);
   if (deviations.length > 50) say(`… och ${deviations.length - 50} avvikelser till i ${SUMMARY}`);
-  say(`${summary.mirrored.objects} av ${summary.listed.objects} objekt speglade (${downloaded} hämtade, ${skipped} oförändrade), ${megabytes(summary.mirrored.bytes)}; ${deviations.length} avvikelser; kvitto ${join(target, RECEIPT)}`);
+  say(`${summary.mirrored.objects} av ${summary.listed.objects} objekt speglade (${downloaded} hämtade, ${skipped} oförändrade, ${folders} mappar), ${megabytes(summary.mirrored.bytes)}; ${deviations.length} avvikelser; kvitto ${join(target, RECEIPT)}`);
   return summary.ok ? 0 : 1;
 }
 
@@ -417,9 +429,10 @@ async function renderVariable({ fetchImpl, key, service, variable }) {
   fail('render_variable_missing', { variable });
 }
 
+// Outside every checkout the file can never be committed; inside one, only Git's own "ignored" answer counts.
 function ignoredByGit(file) {
-  const result = spawnSync('git', ['-C', dirname(file), 'check-ignore', '-q', '--', basename(file)], { encoding: 'utf8', windowsHide: true });
-  return result.status === 0 || result.status === 128; // 128: not inside a Git checkout, so never committed
+  if (!insideCheckout(dirname(file))) return true;
+  return spawnSync('git', ['-C', dirname(file), 'check-ignore', '-q', '--', basename(file)], { encoding: 'utf8', windowsHide: true }).status === 0;
 }
 
 export async function saveToken(options, deps) {
