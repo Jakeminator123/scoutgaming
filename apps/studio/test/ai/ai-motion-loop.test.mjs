@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {AI_MOTION_MODELS,aiMotionClip,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionZone,createAiMotionLoopApi,measureMotionClip,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
-import {createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
+import {AI_MOTION_MODELS,AI_MOTION_PROMPT_MAX,aiMotionClip,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionTicketKey,aiMotionZone,createAiMotionLoopApi,measureMotionClip,
+  signAiMotionTicket,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
+import {aiImageConfiguration,aiImageModels,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {createRunwayClient} from '../../lib/runway-client.mjs';
 import {normalizeBackgroundAnimationProfile,resolveBackgroundAnimationProfile,createBackgroundAnimationEffect} from '../../../../packages/presentation/contracts/background-animation-profile.mjs';
 import {layerVideo} from '../../../../test/fixtures/layer-media.mjs';
@@ -37,13 +38,22 @@ function runway(calls,{submit=()=>Response.json({id:'task_fixture_1'}),task=()=>
     return new Response('unexpected',{status:500});
   };
 }
-async function api({calls=[],settings=env,role='admin',limiter=createAiImageDailyLimit(),project,readAsset,registered=[],measures=[],answers={},logs=[],...rest}={}) {
-  const fixture=project?{project}:await fixtureProject();
+async function api({calls=[],settings=env,role='admin',limiter=createAiImageDailyLimit(),project,registered=[],measures=[],answers={},logs=[],...rest}={}) {
+  const fixture=await fixtureProject();
+  if (project) fixture.project=project;
   return {fixture,handler:createAiMotionLoopApi({authorize:async()=>({user:'Personal',role,scope}),config,setup:()=>aiMotionSetup(settings),enabled:()=>aiMotionEnabled(settings),
-    limiter,runwayFor:()=>createRunwayClient({env:settings,fetchImpl:runway(calls,answers)}),log:event=>logs.push(event),
-    readProject:async()=>fixture.project,readAsset:readAsset??(async()=>fixture.bytes),
+    limiter,runwayFor:()=>createRunwayClient({env:settings,fetchImpl:runway(calls,answers)}),ticketKey:()=>aiMotionTicketKey(settings),log:event=>logs.push(event),
+    readProject:async()=>fixture.project,readAsset:async()=>fixture.bytes,
     measure:async bytes=>{measures.push(bytes);return measured;},register:async input=>{registered.push(input);return CLIP_ID;},...rest})};
 }
+// The ticket start answers, here signed directly for collect-only tests.
+async function ticket(overrides={}) {
+  const {background}=await fixtureProject();
+  return signAiMotionTicket(aiMotionTicketKey(env),{taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,backgroundSha256:background.sha256,zoneRect:[0,0,1,1],
+    model:'gen4.5',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
+}
+const collect=async overrides=>({action:'collect',ticket:await ticket(overrides)});
+const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
 
 test('wrong role, foreign origin and a missing login are refused without a provider call',async()=>{
   for (const role of ['partner','viewer','player']) {
@@ -86,9 +96,12 @@ test('start sends the background zone to gen4.5 as the first frame with a loop p
   const calls=[],logs=[],{handler}=await api({calls,logs});
   const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID,prompt:'Lampor som flimrar mjukt'}));
   assert.equal(response.status,200);
-  const body=await response.json();
+  const {ticket:issued,...body}=await response.json();
   assert.deepEqual(body,{ok:true,status:'running',taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1,1],model:'gen4.5',seconds:5,credits:60,usd:.6,loop:'prompt',remaining:3});
-  assert.equal(calls.length,1);
+  // The ticket is what collect needs; it carries no key.
+  assert.match(issued,/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);assert.ok(!Buffer.from(issued.split('.')[0],'base64url').toString().includes(KEY));
+  assert.equal((await (await handler.handle(post({action:'collect',ticket:issued}))).json()).status,'running');
+  assert.equal(calls.length,2);
   const [{href,init,body:sent}]=calls;
   assert.equal(href,'https://api.dev.runwayml.com/v1/image_to_video');assert.equal(init.method,'POST');
   assert.equal(init.headers.Authorization,`Bearer ${KEY}`);assert.equal(init.headers['X-Runway-Version'],'2024-11-06');
@@ -115,12 +128,30 @@ test('the daily cap, a missing background and a zone no ratio fits stop before a
   const narrow=await second.handle(post({action:'start',backgroundId:BACKGROUND_ID,zoneRect:[0,0,.3,1]}));
   assert.equal(narrow.status,422);assert.equal((await narrow.json()).code,'ai_motion_zone_aspect');
   for (const body of [{action:'start'},{action:'start',backgroundId:'bakgrund'},{action:'start',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1.2,1]},
-    {action:'start',backgroundId:BACKGROUND_ID,taskId:'x'},{action:'collect',backgroundId:BACKGROUND_ID,taskId:'bad id'},{action:'collect',backgroundId:BACKGROUND_ID,taskId:'t1'},
+    {action:'start',backgroundId:BACKGROUND_ID,taskId:'x'},{action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]},
     {action:'delete',backgroundId:BACKGROUND_ID},{action:'start',backgroundId:BACKGROUND_ID,prompt:'a\u0000'}]) {
     const response=await second.handle(post(body));
     assert.equal(response.status,400,JSON.stringify(body));assert.equal((await response.json()).code,'ai_motion_invalid_request');
   }
   assert.equal(other.length,0);
+});
+
+test('collect takes only a valid ticket for this person and scope: forged, expired or foreign tickets are refused before Runway',async()=>{
+  const calls=[],{handler}=await api({calls,answers:succeeded});
+  const good=await ticket(),[payload,signature]=good.split('.');
+  const forged=Buffer.from(Buffer.from(payload,'base64url').toString().replace('task_fixture_1','task_fixture_2')).toString('base64url')+'.'+signature;
+  const otherKey=signAiMotionTicket(aiMotionTicketKey({RUNWAY_API_KEY:'another-runway-key-not-real-000'}),JSON.parse(Buffer.from(payload,'base64url').toString()));
+  for (const value of [forged,otherKey,await ticket({expiresAt:Date.now()-1}),await ticket({actor:'Någon annan'}),await ticket({scope:{environment:'test',workspaceId:'other'}}),
+    await ticket({zoneRect:[0,0,2,1]}),'inte-en-biljett',good.slice(0,-1)]) {
+    const response=await handler.handle(post({action:'collect',ticket:value}));
+    assert.equal(response.status,400);assert.equal((await response.json()).code,'ai_motion_invalid_request');
+  }
+  assert.equal(calls.length,0);
+  // A background whose bytes changed since the order is not the ordered background.
+  const replaced=await ticket({backgroundSha256:'b'.repeat(64)});
+  const response=await handler.handle(post({action:'collect',ticket:replaced}));
+  assert.equal(response.status,404);assert.equal((await response.json()).code,'ai_motion_background_missing');
+  assert.equal(calls.filter(row=>row.href.startsWith('https://cdn.')).length,0);
 });
 
 test('the zone follows the model ratios: whole 16:9 images, centred crops otherwise, given zones within the profile tolerance',()=>{
@@ -134,24 +165,28 @@ test('the zone follows the model ratios: whole 16:9 images, centred crops otherw
   assert.equal(aiMotionZone({width:1920,height:1080},ratios,[0,0,.3,1]),null);
   assert.equal(aiMotionPrompt().includes('Mood'),false);
   assert.deepEqual(validateAiMotionRequest({action:'start',backgroundId:BACKGROUND_ID,prompt:'  mjukt   ljus '}).prompt,'mjukt ljus');
+  // Escaping can double the staff text; the whole prompt still fits Runway's limit.
+  for (const staff of ['"'.repeat(300),'\\'.repeat(300),'å'.repeat(300)]) assert.ok(aiMotionPrompt(staff).length<=AI_MOTION_PROMPT_MAX);
+  // An inherited property is no price: the estimate is null for an unknown renderer name.
+  const settings=aiImageConfiguration({OPENAI_API_KEY:'fixture-openai-key-not-real',CROUPIER_AI_IMAGE_RENDERER_CHAIR:'constructor'});
+  assert.equal(aiImageModels(settings).chair.estimateUsd,null);assert.equal(aiImageModels(settings).table.estimateUsd,.21);
 });
 
 test('collect answers running and failed tasks without registering anything',async()=>{
   const calls=[],registered=[],{handler}=await api({calls,registered});
-  const collect={action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]};
-  assert.deepEqual(await (await handler.handle(post(collect))).json(),{ok:true,status:'running',taskId:'task_fixture_1',progress:.4});
+  assert.deepEqual(await (await handler.handle(post(await collect()))).json(),{ok:true,status:'running',taskId:'task_fixture_1',progress:.4});
   const leak='Prompt "hemlig" rejected for org-private';
   const failed=(await api({calls,registered,answers:{task:()=>Response.json({id:'task_fixture_1',status:'FAILED',failure:leak,failureCode:'SAFETY.INPUT.TEXT'})}})).handler;
-  const response=await failed.handle(post(collect));
+  const response=await failed.handle(post(await collect()));
   assert.equal(response.status,422);const text=await response.text();
   assert.deepEqual(JSON.parse(text),{error:'ai_motion_failed',code:'ai_motion_failed'});assert.ok(!text.includes('hemlig'));
   assert.equal(registered.length,0);
 });
 
 test('a finished task is downloaded without the key, measured, checked as a motion-clip and registered once',async()=>{
-  const calls=[],registered=[],measures=[],succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
+  const calls=[],registered=[],measures=[];
   const {handler,fixture}=await api({calls,registered,measures,answers:succeeded});
-  const response=await handler.handle(post({action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]}));
+  const response=await handler.handle(post(await collect()));
   assert.equal(response.status,200);
   const body=await response.json(),clipSha=sha(clipBytes);
   assert.deepEqual(body,{ok:true,status:'registered',taskId:'task_fixture_1',assetId:CLIP_ID,duplicate:false,credits:60,
@@ -160,7 +195,7 @@ test('a finished task is downloaded without the key, measured, checked as a moti
   assert.equal(download.init.headers?.Authorization,undefined,'the provider URL never gets the key');
   assert.equal(measures.length,1);assert.equal(registered.length,1);
   const [input]=registered;
-  assert.deepEqual({...input,bytes:undefined,request:undefined,stillAuthorized:undefined},{bytes:undefined,sha256:clipSha,label:'AI-loop · Varm lounge',width:1280,height:720,
+  assert.deepEqual({...input,bytes:undefined,request:undefined,stillAuthorized:undefined},{bytes:undefined,sha256:clipSha,label:'AI-loop taskfixt · Varm lounge',width:1280,height:720,
     video:{fps:24,frames:120,durationMs:5000,hasAudio:false},actor:'Personal',request:undefined,stillAuthorized:undefined});
   assert.equal(await input.stillAuthorized(),true);
   // The answer's clip resolves as ready in a real animation profile on this background.
@@ -168,22 +203,37 @@ test('a finished task is downloaded without the key, measured, checked as a moti
   const profile=normalizeBackgroundAnimationProfile({schemaVersion:1,source,quality:{target:'high'},playback:{enabled:true},zones:[{id:'zon',label:'Hela',rect:[0,0,1,1]}],
     effects:[{...createBackgroundAnimationEffect('motion-clip','zon'),clip:body.clip}]});
   assert.equal(resolveBackgroundAnimationProfile(profile,source).effects[0].status,'ready');
-  // Collected again: the registered material is found by its bytes, not registered twice.
-  const registeredAsset={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop · Varm lounge',sha256:clipSha,size:clipBytes.length,contentType:'video/mp4',
+  // Collected again: the registered material is found by the task mark in its label, without downloading again.
+  const registeredAsset={schemaVersion:1,id:CLIP_ID,role:'background',label:'AI-loop taskfixt · Varm lounge',sha256:clipSha,size:clipBytes.length,contentType:'video/mp4',
     pathname:`croupier/media/backgrounds/${CLIP_ID}/${clipSha}.mp4`,width:1280,height:720,video:{fps:24,frames:120,durationMs:5000,hasAudio:false}};
-  const again=await api({calls,registered,measures,answers:succeeded,project:{layerAssets:[fixture.background,registeredAsset]},readAsset:async()=>fixture.bytes});
-  const second=await (await again.handler.handle(post({action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]}))).json();
-  assert.equal(second.duplicate,true);assert.equal(second.assetId,CLIP_ID);assert.equal(registered.length,1);assert.equal(measures.length,1);
+  const marked=[],again=await api({calls:marked,registered,measures,answers:succeeded,project:{layerAssets:[fixture.background,registeredAsset]}});
+  const second=await (await again.handler.handle(post(await collect()))).json();
+  assert.equal(second.duplicate,true);assert.equal(second.assetId,CLIP_ID);assert.deepEqual(second.clip,body.clip);
+  assert.equal(marked.filter(row=>row.href.startsWith('https://cdn.')).length,0);assert.equal(registered.length,1);assert.equal(measures.length,1);
+  // Renamed, it is still found by its bytes after one download.
+  const renamed=[],third=await api({calls:renamed,registered,measures,answers:succeeded,project:{layerAssets:[fixture.background,{...registeredAsset,label:'Min loop'}]}});
+  assert.equal((await (await third.handler.handle(post(await collect()))).json()).duplicate,true);
+  assert.equal(renamed.filter(row=>row.href.startsWith('https://cdn.')).length,1);assert.equal(registered.length,1);assert.equal(measures.length,1);
+});
+
+test('two collects of the same finished task at once register the clip once',async()=>{
+  const registered=[],fixture=await fixtureProject();
+  const {handler}=await api({registered,answers:succeeded,project:fixture.project,register:async input=>{
+    registered.push(input);await new Promise(resolve=>setTimeout(resolve,20));
+    fixture.project.layerAssets.push({schemaVersion:1,id:CLIP_ID,role:'background',label:input.label,sha256:input.sha256,size:input.bytes.length,contentType:'video/mp4',
+      pathname:`croupier/media/backgrounds/${CLIP_ID}/${input.sha256}.mp4`,width:input.width,height:input.height,video:input.video});
+    return CLIP_ID;}});
+  const answers=await Promise.all([handler.handle(post(await collect())),handler.handle(post(await collect()))].map(async response=>(await response).json()));
+  assert.deepEqual(answers.map(row=>row.duplicate).sort(),[false,true]);assert.equal(registered.length,1);
+  assert.ok(answers.every(row=>row.assetId===CLIP_ID));
 });
 
 test('a clip with sound, the wrong aspect or no MP4 header is refused before registration',async()=>{
-  const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4']})};
-  const collect={action:'collect',backgroundId:BACKGROUND_ID,taskId:'task_fixture_1',zoneRect:[0,0,1,1]};
   for (const [label,override] of [['audio',{measure:async()=>({...measured,video:{...measured.video,hasAudio:true}})}],
     ['square',{measure:async()=>({...measured,width:960,height:960})}],['unknown timing',{measure:async()=>({...measured,video:{hasAudio:false}})}],
     ['not mp4',{answers:{...succeeded,download:()=>new Response(Buffer.alloc(64,1))}}]]) {
     const registered=[],{handler}=await api({registered,answers:succeeded,...override});
-    const response=await handler.handle(post(collect));
+    const response=await handler.handle(post(await collect()));
     assert.equal(response.status,422,label);assert.equal((await response.json()).code,'ai_motion_unusable',label);
     assert.equal(registered.length,0,label);
   }

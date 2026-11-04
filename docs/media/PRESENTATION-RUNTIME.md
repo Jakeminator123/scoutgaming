@@ -164,7 +164,9 @@ inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkänn
 En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/studio/lib/ai-motion-loop.mjs),
 `POST /studio/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
 biblioteket och registreras med samma prepare/Blob/commit som en importerad
-rörelsefil. Svaret bär klippets `motion-clip`-identitet (namn, hash, bakgrundens
+rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet till
+bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
+den. Svaret bär klippets `motion-clip`-identitet (namn, hash, bakgrundens
 hash, mått, fps, längd och zon), kontrollerad mot profilkontraktet. Runways
 `gen4.5` och `gen4_turbo` tar bara första bildrutan; slingan vilar på prompten och
 är inte bildrutebunden. Ett klipp med ljudspår eller fel bildformat registreras inte.

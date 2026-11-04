@@ -8,8 +8,9 @@ export type AiMotionSettings={readonly model:AiMotionModelId;readonly seconds:nu
 export type AiMotionZoneRect=[number,number,number,number];
 // The motion-clip identity of background-animation-profile.mjs.
 export type AiMotionClip={name:string;sha256:string;backgroundSha256:string;width:number;height:number;fps:number;durationMs:number;zoneRect:AiMotionZoneRect};
+// collect takes only the ticket start answered; it binds task, background bytes, zone, person and scope.
 export type AiMotionRequest={readonly action:'start';readonly backgroundId:string;readonly zoneRect:AiMotionZoneRect|null;readonly prompt:string|null}
-  |{readonly action:'collect';readonly backgroundId:string;readonly taskId:string;readonly zoneRect:AiMotionZoneRect};
+  |{readonly action:'collect';readonly ticket:string};
 export type AiMotionMeasured={width:number;height:number;contentType:string;video?:{fps?:number;frames?:number;durationMs?:number;hasAudio?:boolean}};
 type Background={id:string;role:string;label:string;sha256:string;size:number;contentType:string;pathname:string;width:number;height:number};
 
@@ -23,7 +24,10 @@ export const AI_MOTION_ERROR_CODES: readonly AiMotionErrorCode[];
 export function aiMotionEnabled(env?:Record<string,string|undefined>):boolean;
 export function aiMotionSetup(env?:Record<string,string|undefined>):{readonly settings:AiMotionSettings|null;readonly problem:'missing_key'|'invalid_setting'|null};
 export function aiMotionZone(source:{width:number;height:number},ratios:readonly string[],zoneRect?:AiMotionZoneRect|null):{zoneRect:AiMotionZoneRect;ratio:string;size:{width:number;height:number}}|null;
+export const AI_MOTION_PROMPT_MAX: number;
 export function aiMotionPrompt(staff?:string|null):string;
+export function aiMotionTicketKey(env?:Record<string,string|undefined>):Uint8Array|null;
+export function signAiMotionTicket(key:Uint8Array,data:{taskId:string;backgroundId:string;backgroundSha256:string;zoneRect:AiMotionZoneRect;model:string;actor:string;scope:unknown;expiresAt:number}):string;
 export function validateAiMotionRequest(body:unknown):AiMotionRequest;
 export function aiMotionClip(background:{sha256:string;width:number;height:number},clip:{sha256:string;width:number;height:number;video:{fps:number;durationMs:number}},zoneRect:AiMotionZoneRect):AiMotionClip|null;
 export function logAiMotionEvent(event:Record<string,unknown>):void;
@@ -35,6 +39,8 @@ export function createAiMotionLoopApi(options:{
   enabled?:()=>boolean;
   limiter?:AiImageDailyLimit;
   runwayFor?:()=>unknown;
+  ticketKey?:()=>Uint8Array|null;
+  now?:()=>number;
   readProject:()=>Promise<{layerAssets?:Background[]}|null>;
   readAsset:(asset:Background,request:Request)=>Promise<Uint8Array>;
   measure:(bytes:Uint8Array)=>Promise<AiMotionMeasured>;

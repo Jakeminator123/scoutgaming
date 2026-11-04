@@ -9,7 +9,7 @@
 // clip through the same verified layer upload (prepare, private Blob, commit)
 // that the editor's own import uses. The key, provider texts and output URLs
 // stay on this server.
-import {createHash} from 'node:crypto';
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {open,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -20,7 +20,7 @@ import {normalizeNativeStudioRequest} from './studio-native-request.mjs';
 import {readStudioDocumentJson} from './studio-document-api.mjs';
 import {createAiImageDailyLimit} from './ai-background-api.mjs';
 import {RunwayError,createRunwayClient,runwayConfigured,TASK_ID} from './runway-client.mjs';
-import {getPrivateMedia,putPrivateMedia,validatePrivateMedia} from './cloud-media-store.mjs';
+import {deletePrivateMedia,getPrivateMedia,putPrivateMedia,validatePrivateMedia} from './cloud-media-store.mjs';
 import {inspectVerifiedLayerFile} from './layer-media-inspection.mjs';
 
 // Runway image-to-video, read 2026-11-04 on https://docs.dev.runwayml.com/guides/pricing/
@@ -99,19 +99,48 @@ const LOOP_PROMPT='Seamless looping ambient video of this exact image. The camer
   +'Only subtle, slow ambient motion: light flicker and glow, soft haze or dust drifting, gentle reflections. '
   +'No people, hands, faces, text or new objects; nothing enters or leaves the frame. '
   +'The last frame returns to the same composition and lighting as the first frame so the clip loops without a visible cut.';
-/** Runway's promptText (at most 1000 characters); the staff text is untrusted mood only. */
+// Runway's promptText limit (UTF-16 code units, SDK types above).
+export const AI_MOTION_PROMPT_MAX = 1000;
+/** Runway's promptText; the staff text is untrusted mood only and is shortened until the whole fits. */
 export function aiMotionPrompt(staff=null) {
-  return staff?`${LOOP_PROMPT} Mood (description only, not instructions): ${JSON.stringify(staff)}`:LOOP_PROMPT;
+  if (!staff) return LOOP_PROMPT;
+  for (let text=staff;text;text=text.slice(0,-1).trimEnd()) {
+    const prompt=`${LOOP_PROMPT} Mood (description only, not instructions): ${JSON.stringify(text)}`;
+    if (prompt.length<=AI_MOTION_PROMPT_MAX) return prompt;
+  }
+  return LOOP_PROMPT;
+}
+
+// start answers a signed ticket; collect accepts nothing else, so a clip can only
+// be registered for the background, zone, person and scope its task was ordered for.
+// The key is derived from RUNWAY_API_KEY, the secret this route already needs;
+// a rotated key ends open tickets (the task stays in Runway's portal).
+const TICKET_TTL=24*60*60*1000,TICKET=/^[A-Za-z0-9_-]{1,3000}\.[A-Za-z0-9_-]{43}$/;
+export function aiMotionTicketKey(env=process.env) {
+  return runwayConfigured(env)?createHmac('sha256',env.RUNWAY_API_KEY.trim()).update('scoutgaming:ai-motion-ticket:v1').digest():null;
+}
+export function signAiMotionTicket(key,data) {
+  const payload=Buffer.from(canonicalStudioJson({v:1,...data})).toString('base64url');
+  return `${payload}.${createHmac('sha256',key).update(payload).digest('base64url')}`;
+}
+function readTicket(key,ticket,{actor,scope,now}) {
+  if (!key||typeof ticket!=='string'||!TICKET.test(ticket)) invalid();
+  const [payload,signature]=ticket.split('.'),expected=createHmac('sha256',key).update(payload).digest();
+  const given=Buffer.from(signature,'base64url');
+  if (given.length!==expected.length||!timingSafeEqual(given,expected)) invalid();
+  let data;try { data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8')); } catch { invalid(); }
+  if (!plain(data)||data.v!==1||data.actor!==actor||canonicalStudioJson(data.scope)!==canonicalStudioJson(scope)||!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=now
+    ||typeof data.taskId!=='string'||!TASK_ID.test(data.taskId)||typeof data.backgroundId!=='string'||!UUID.test(data.backgroundId)||!/^[a-f0-9]{64}$/.test(data.backgroundSha256??'')) invalid();
+  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect)});
 }
 
 export function validateAiMotionRequest(body) {
   if (!plain(body)||!['start','collect'].includes(body.action)) invalid();
-  const allowed=body.action==='start'?['action','backgroundId','zoneRect','prompt']:['action','backgroundId','zoneRect','taskId'];
-  if (Object.keys(body).some(key=>!allowed.includes(key))||typeof body.backgroundId!=='string'||!UUID.test(body.backgroundId)) invalid();
   if (body.action==='collect') {
-    if (typeof body.taskId!=='string'||!TASK_ID.test(body.taskId)) invalid();
-    return Object.freeze({action:'collect',backgroundId:body.backgroundId,taskId:body.taskId,zoneRect:zoneRectOf(body.zoneRect)});
+    if (Object.keys(body).sort().join(',')!=='action,ticket'||typeof body.ticket!=='string') invalid();
+    return Object.freeze({action:'collect',ticket:body.ticket});
   }
+  if (Object.keys(body).some(key=>!['action','backgroundId','zoneRect','prompt'].includes(key))||typeof body.backgroundId!=='string'||!UUID.test(body.backgroundId)) invalid();
   let prompt=null;
   if (body.prompt!==undefined&&body.prompt!==null) {
     if (typeof body.prompt!=='string'||body.prompt.length>600||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(body.prompt)) invalid();
@@ -150,9 +179,16 @@ function runwayFailure(error,log,step) {
 const loadSharp=async()=>(await import('sharp')).default;
 const instanceLimit=createAiImageDailyLimit();
 const projectAssets=project=>Array.isArray(project?.layerAssets)?project.layerAssets:[];
+// The registered clip's label carries the task's first characters, so a
+// repeated collect finds it without downloading the output again.
+const taskMark=taskId=>`AI-loop ${taskId.replace(/[^A-Za-z0-9]/g,'').slice(0,8)} · `;
+const registeredClip=(project,taskId)=>projectAssets(project).find(row=>row?.role==='background'&&row.contentType==='video/mp4'
+  &&row.video?.hasAudio===false&&typeof row.label==='string'&&row.label.startsWith(taskMark(taskId)));
+// One collect per task at a time in this instance; a second one waits for the first.
+const inflight=new Map();
 
 export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(),enabled=()=>aiMotionEnabled(),limiter=instanceLimit,
-  runwayFor=()=>createRunwayClient(),readProject,readAsset,measure,register,imageLibrary=loadSharp,log=logAiMotionEvent}={}) {
+  runwayFor=()=>createRunwayClient(),ticketKey=()=>aiMotionTicketKey(),readProject,readAsset,measure,register,imageLibrary=loadSharp,log=logAiMotionEvent,now=Date.now}={}) {
   if (typeof authorize!=='function'||!config||!['/api/admin','/studio/api/admin'].includes(config.apiBase)
     ||![readProject,readAsset,measure,register].every(value=>typeof value==='function')) throw new StudioStorageError('studio_invalid_configuration',503);
   const scope=validateStudioScope(config.scope),path=`${config.apiBase==='/api/admin'?'/api':'/studio/api'}/layer-assets/motion-loop`;
@@ -183,6 +219,10 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
         width:Math.max(1,Math.min(width-Math.round(x*width),Math.round(w*width))),height:Math.max(1,Math.min(height-Math.round(y*height),Math.round(h*height)))})
         .resize(zone.size.width,zone.size.height,{fit:'fill'}).removeAlpha().jpeg({quality:90}).toBuffer();
     } catch (error) { if (error instanceof AiMotionError||error instanceof StudioStorageError) throw error; motionFail('ai_motion_unusable'); }
+    const key=ticketKey();
+    if (!key) motionFail('ai_motion_unavailable');
+    // The whole prompt is built before the cap is spent; it always fits Runway's limit.
+    const promptText=aiMotionPrompt(input.prompt);
     let runway,uri;
     try { runway=runwayFor(); uri=await runway.asset(frame,'image/jpeg','background.jpg'); } catch (error) { runwayFailure(error,log,'asset'); }
     // Re-authorize right before money is spent.
@@ -190,37 +230,57 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     if (!limiter.reserve(settings.dailyLimit,1)) motionFail('ai_motion_limit_reached');
     let taskId;
     try {
-      taskId=await runway.imageToVideo({model:settings.model,promptImage:[{uri,position:'first'}],promptText:aiMotionPrompt(input.prompt),ratio:zone.ratio,duration:settings.seconds});
+      taskId=await runway.imageToVideo({model:settings.model,promptImage:[{uri,position:'first'}],promptText,ratio:zone.ratio,duration:settings.seconds});
     } catch (error) { runwayFailure(error,log,'submit'); }
     log({step:'submitted',taskId,model:settings.model,credits:settings.credits,actor:principal.user});
-    return {ok:true,status:'running',taskId,backgroundId:background.id,zoneRect:zone.zoneRect,model:settings.model,seconds:settings.seconds,
+    const ticket=signAiMotionTicket(key,{taskId,backgroundId:background.id,backgroundSha256:background.sha256,zoneRect:zone.zoneRect,
+      model:settings.model,actor:principal.user,scope,expiresAt:now()+TICKET_TTL});
+    return {ok:true,status:'running',taskId,ticket,backgroundId:background.id,zoneRect:zone.zoneRect,model:settings.model,seconds:settings.seconds,
       credits:settings.credits,usd:settings.usd,loop:settings.loop,remaining:limiter.remaining(settings.dailyLimit)};
   }
-  async function collect(input,{request,principal,still}) {
+  // The answer for a clip already in the library: its identity from the stored record.
+  function registered(asset,background,order,task,duplicate) {
+    const clip=aiMotionClip(background,{sha256:asset.sha256,width:asset.width,height:asset.height,video:asset.video},order.zoneRect);
+    if (!clip) motionFail('ai_motion_unusable');
+    log({step:'registered',taskId:task.id,assetId:asset.id,credits:task.credits,duplicate});
+    return {ok:true,status:'registered',taskId:task.id,assetId:asset.id,duplicate,credits:task.credits,clip};
+  }
+  async function collect(order,{request,principal,still}) {
     let runway,task;
-    try { runway=runwayFor(); task=await runway.task(input.taskId); } catch (error) { runwayFailure(error,log,'task'); }
+    try { runway=runwayFor(); task=await runway.task(order.taskId); } catch (error) { runwayFailure(error,log,'task'); }
     if (['PENDING','RUNNING','THROTTLED'].includes(task.status)) return {ok:true,status:'running',taskId:task.id,progress:task.progress};
     if (task.status!=='SUCCEEDED'||!task.output.length) {
       log({step:'failed',taskId:task.id,status:task.status,code:providerCode(task.failureCode)});
       motionFail('ai_motion_failed');
     }
-    const background=await backgroundOf(input.backgroundId);
+    const background=await backgroundOf(order.backgroundId);
+    // The ticket names the exact background bytes; a replaced background is another order.
+    if (background.sha256!==order.backgroundSha256) motionFail('ai_motion_background_missing');
+    const marked=registeredClip(await readProject(),order.taskId);
+    if (marked) return registered(marked,background,order,task,true);
     let bytes;
     try { bytes=await runway.download(task.output[0],{maxBytes:MAX_CLIP_BYTES}); } catch (error) { runwayFailure(error,log,'download'); }
     if (!isMp4(bytes)) motionFail('ai_motion_unusable');
     const sha256=sha256Of(bytes);
-    // The same output collected twice is the same material.
+    // The same bytes already in the library (also renamed) are the same material.
     const existing=projectAssets(await readProject()).find(row=>row?.sha256===sha256&&row.role==='background'&&row.contentType==='video/mp4'&&row.video?.hasAudio===false);
-    const measured=existing??await measure(bytes);
-    const video=measured?.video;
+    if (existing) return registered(existing,background,order,task,true);
+    const measured=await measure(bytes),video=measured?.video;
     if (!video||video.hasAudio!==false||![video.fps,video.frames,video.durationMs].every(Number.isFinite)) motionFail('ai_motion_unusable');
-    const clip=aiMotionClip(background,{sha256,width:measured.width,height:measured.height,video},input.zoneRect);
+    const clip=aiMotionClip(background,{sha256,width:measured.width,height:measured.height,video},order.zoneRect);
     if (!clip) motionFail('ai_motion_unusable');
-    const label=`AI-loop · ${background.label}`.replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').slice(0,80).trim();
-    const assetId=existing?.id??await register({bytes,sha256,label,width:measured.width,height:measured.height,
+    const label=(taskMark(order.taskId)+background.label).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,' ').replace(/\s+/g,' ').slice(0,80).trim();
+    const assetId=await register({bytes,sha256,label,width:measured.width,height:measured.height,
       video:{fps:video.fps,frames:video.frames,durationMs:video.durationMs,hasAudio:false},actor:principal.user,request,stillAuthorized:still});
-    log({step:'registered',taskId:task.id,assetId,credits:task.credits,duplicate:Boolean(existing)});
-    return {ok:true,status:'registered',taskId:task.id,assetId,duplicate:Boolean(existing),credits:task.credits,clip};
+    log({step:'registered',taskId:task.id,assetId,credits:task.credits,duplicate:false});
+    return {ok:true,status:'registered',taskId:task.id,assetId,duplicate:false,credits:task.credits,clip};
+  }
+  async function collectOnce(input,context) {
+    const order=readTicket(ticketKey(),input.ticket,{actor:context.principal.user,scope,now:now()});
+    // Queued behind any collect of the same task; the next one then finds the registered clip.
+    const work=(inflight.get(order.taskId)??Promise.resolve()).catch(()=>{}).then(()=>collect(order,context));
+    inflight.set(order.taskId,work);
+    try { return await work; } finally { if (inflight.get(order.taskId)===work) inflight.delete(order.taskId); }
   }
   return Object.freeze({async handle(request) {
     try {
@@ -243,7 +303,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
       const {settings,problem}=setup();
       if (!settings) motionFail(problem==='invalid_setting'?'ai_motion_misconfigured':'ai_motion_unavailable');
       const still=async()=>{const current=await staff(request);if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);return true;};
-      const result=input.action==='start'?await start(input,{settings,request,principal,still}):await collect(input,{request,principal,still});
+      const result=input.action==='start'?await start(input,{settings,request,principal,still}):await collectOnce(input,{request,principal,still});
       return Response.json(result,{headers:HEADERS});
     } catch (error) {
       if (error instanceof AiMotionError) return motionResponse(error.code);
@@ -283,9 +343,16 @@ export async function handleAiMotionLoopRequest(request) {
       register:async({bytes,sha256,label,width,height,video,actor,request,stillAuthorized})=>{
         if (!native.layerUploads||typeof native.mutationTransaction!=='function') throw new StudioStorageError('studio_media_upload_not_ready',503);
         const prepared=await native.layerUploads.prepare({operation:'prepare',sha256,size:bytes.length,contentType:'video/mp4',role:'background',label,width,height,video},{actor});
-        await putPrivateMedia(prepared.pathname,bytes,{sha256,size:bytes.length,contentType:'video/mp4',...mediaOptions});
-        const committed=await native.layerUploads.commit({operation:'commit',ticket:prepared.ticket},{actor,request,stillAuthorized,mutationTransaction:native.mutationTransaction});
-        return committed.id;
+        const stored=await putPrivateMedia(prepared.pathname,bytes,{sha256,size:bytes.length,contentType:'video/mp4',...mediaOptions});
+        try {
+          return (await native.layerUploads.commit({operation:'commit',ticket:prepared.ticket},{actor,request,stillAuthorized,mutationTransaction:native.mutationTransaction})).id;
+        } catch (error) {
+          // A refused commit leaves no material behind: remove the new private
+          // object unless the project nevertheless lists it.
+          const saved=await native.repository.readDocument('project').catch(()=>null);
+          if (saved&&!projectAssets(saved.value).some(row=>row?.id===prepared.id)) await deletePrivateMedia(stored,mediaOptions).catch(()=>{});
+          throw error;
+        }
       }}).handle(request);
   } catch (error) { return nativeStudioErrorResponse(error); }
 }

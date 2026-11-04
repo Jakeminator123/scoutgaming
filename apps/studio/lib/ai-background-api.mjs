@@ -83,7 +83,7 @@ export function aiImageConfiguration(env=process.env) {
 // What each role orders, for "modell · pris" before a person orders: never the key.
 export function aiImageModels(settings) {
   return Object.fromEntries(AI_IMAGE_REQUEST_ROLES.map(role=>{const renderer=settings.renderers?.[role]??settings.renderer;
-    return [role,{model:settings.model,renderer,reasoning:settings.reasoning,quality:'high',estimateUsd:AI_IMAGE_ESTIMATE_USD[renderer]??null}];}));
+    return [role,{model:settings.model,renderer,reasoning:settings.reasoning,quality:'high',estimateUsd:Object.hasOwn(AI_IMAGE_ESTIMATE_USD,renderer)?AI_IMAGE_ESTIMATE_USD[renderer]:null}];}));
 }
 
 // Without a schema change there is no shared counter: this cap holds per server
