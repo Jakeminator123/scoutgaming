@@ -11,6 +11,7 @@ import {normalizeMediaTiming} from '../../../packages/presentation/contracts/med
 import {withNativeFilmedPlanningReadiness} from '../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {playbackUsesJitter} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
 import {isChatClipPath} from '../../../packages/presentation/contracts/chat-clip-conditions.mjs';
+import {isSceneTransitionEvent} from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 export const PRESENTATION_RUNTIME_UPDATE_REQUIRED = 'studio_presentation_runtime_update_required';
 export const PRESENTATION_RUNTIME_UPDATE_MESSAGE = 'Spelservern beh\u00f6ver uppdateras innan presentationen kan sparas. Ditt utkast \u00e4r kvar.';
@@ -176,8 +177,8 @@ function documentFeatures(kind, value) {
     &&(line.eventId==='speak.other'&&line.variants.length>5||line.variants.some(variant=>typeof variant?.id==='string'&&variant.id.includes('.slot-'))));
   // v46: the transition.scene slot (Dealer kommer in / går ut) as a saved event, a line (active, archived or
   // frozen) or a media classification. Older strict readers reject each of them, even with no clip bound.
-  const sceneTransitions=media.some(row=>row.sceneTransition)||lines.some(line=>line?.eventId==='transition.scene')
-    ||['project','dealer-archive'].includes(kind)&&(value?.events??[]).some(event=>event?.id==='transition.scene');
+  const sceneTransitions=media.some(row=>row.sceneTransition)||lines.some(line=>isSceneTransitionEvent(line?.eventId))
+    ||['project','dealer-archive'].includes(kind)&&(value?.events??[]).some(event=>isSceneTransitionEvent(event?.id));
   return { presentationRetirement,required: sceneTransitions || silentGesture || dealerSourceFit || chatClipConditions || filmedVariantPlanning || presentationRetirement || backgroundExperience || dealerRetirement || sceneRetirement || standardAppearance || layerAssetDeletion || laneIllustration || nativeFilmedPlanning || dealers.length > 0 || composition || rooms || frozen || lifecycle || resourceLifecycle || backgroundPlayback || dealerSets || materialTrash || mediaAlpha || rouletteMedia || tableGame || dealerCategoryTrash || rouletteIdle || rouletteStart || blackjackTableGeometry || blackjackBetMode || recordedSpeech || recordedEmbeddedAv || filmedDealVariants || presentationCompression || speechSlots || blackjackAnchors || clipPoses || roomGameConfigs || layerPlayback || blackjackAutoScale || blackjackCardView || blackjackGameUi || idleRotation || idleRotationOffers || mediaTiming || extendedPresentation || filmedProfiles,
     sceneTransitions,silentGesture,dealerSourceFit,chatClipConditions,filmedVariantPlanning,backgroundExperience,dealerRetirement,sceneRetirement,standardAppearance,layerAssetDeletion,filmedTakeSources, filmedProfiles, laneIllustration, nativeFilmedPlanning, dealers, composition, rooms, generic, frozen, frozenEvents, lifecycle, resourceLifecycle, cascade, backgroundPlayback, roulette, dealerSets, materialTrash,mediaAlpha,rouletteMedia,tableGame,dealerCategoryTrash,rouletteIdle,rouletteStart,blackjackTableGeometry,blackjackBetMode,recordedSpeech,recordedEmbeddedAv,filmedDealVariants,presentationCompression,speechSlots,blackjackAnchors,clipPoses,roomGameConfigs,layerPlayback,blackjackAutoScale,blackjackCardView,blackjackGameUi,idleRotation,idleRotationOffers,mediaTiming,extendedPresentation };
 }

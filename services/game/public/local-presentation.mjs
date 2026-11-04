@@ -204,6 +204,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   const still = document.createElement('canvas'); still.className = 'local-presentation-film local-presentation-still'; host.append(still);
   const hold = video => { if (composition) { composition.hold(video); return; } if (!video.videoWidth) return; still.width = video.videoWidth; still.height = video.videoHeight; still.getContext('2d').drawImage(video, 0, 0); };
   let idleRun = 0, idleError = null, idleDuringAction = false, pendingRule = null, idleRetryTimer = null, idleRetries = 0, idleFailed = false;
+  // Dealer går ut (capability v46): after an exit clip the empty scene stays held; no idle until the dealer
+  // enters again or a game step needs the dealer at the table.
+  let departed = false;
   // Chrome rejects play() for video-only media in a hidden tab with "paused to
   // save power". That interrupts a healthy clip; it is not a broken file. On
   // 19 October 2026 it blacklisted the only base loop, so the dealer had no
@@ -512,7 +515,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     return true;
   }
   function resumeOwnIdle() {
-    if (packageChanged || closed || (action && !idleDuringAction) || speech || document.hidden || idleRun || idleFailed) return;
+    if (packageChanged || closed || departed || (action && !idleDuringAction) || speech || document.hidden || idleRun || idleFailed) return;
     const video = config.dealerIdle?.[dealerId];
     if (!video) { const error = new Error('Dealern saknar en publicerad grundloop'); status.textContent = error.message; onError(error); return; }
     presentationKind = 'idle'; onBusy();
@@ -544,7 +547,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   }
   function resumeIdle() {
     if (!idle) { resumeOwnIdle(); return; }
-    if (!idle || packageChanged || closed || (action && !idleDuringAction) || speech || document.hidden) return;
+    if (!idle || packageChanged || closed || departed || (action && !idleDuringAction) || speech || document.hidden) return;
     const clip = idle.snapshot().clip;
     if (!clip || clip.playId === idleRun) return;
     presentationKind = 'idle'; onBusy();
@@ -582,7 +585,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     control.disabled = packageChanged || action || speech;
     // Chat can finish generating, or finish cancelling, during a deal. Neither
     // may revoke the current card's owner. Apply those flags on action release.
-    if (action && ['deal', 'reveal'].includes(presentationKind) && !Object.hasOwn(patch, 'action') && !document.hidden) return;
+    if (action && ['deal', 'reveal', 'scene'].includes(presentationKind) && !Object.hasOwn(patch, 'action') && !document.hidden) return;
     if (action || speech || document.hidden) adviceController?.abort();
     if (idle?.mode === 'rotation' && Object.hasOwn(patch, 'ready') && !Object.hasOwn(patch, 'action')
       && !Object.hasOwn(patch, 'speech') && !document.hidden) {
@@ -601,7 +604,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   async function present(event, { signal, onPresented, onSelected, onFrame, onProgress, onUnavailable, onSoundUnavailable, shown, startOffset, handoverAt, playbackRate, clockTime } = {}) {
     if (packageChanged) return false;
     const kind = event.type === 'speak' ? 'speech' : event.type;
-    presentationKind = kind;
+    presentationKind = kind; departed = false; // a game step needs the dealer at the table
     const requestVersion = version();
     pauseSpeechWarm();
     ++serial; stop(); onBusy();
@@ -743,20 +746,25 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     get idleBackground() { return !closed && !action && !speech && presentationKind === 'idle'; },
     // Dealer kommer in / går ut (capability v46): the room's frozen whole-scene clip for one direction
     // (config.sceneTransitions, by id and hash), played edge to edge over the environment (composition
-    // kind 'scene') and then handed back to idle. No game event starts it yet; the owner calls it.
-    // Resolves true when the clip played, false when the slot is empty, the clip is not in this
-    // dealer's verified media, or another presentation took over.
+    // kind 'scene'). The clip owns the stage like an action: state() calls while it plays (ready, chat,
+    // visibility) do not restart idle. After an entry the idle resumes; after an exit the empty scene
+    // stays held until the dealer enters again or a game step needs the dealer. No game event starts
+    // it yet; the owner calls it. Resolves true when the clip played, false when the slot is empty,
+    // the clip is not in this dealer's verified media, or another presentation took over.
     async playSceneTransition(direction, { signal } = {}) {
       if (closed || packageChanged || !['enter', 'exit'].includes(direction)) return false;
       const ref = config.sceneTransitions?.[direction];
       const video = ref && config.inventory?.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
       if (!video) return false;
-      presentationKind = 'scene'; pauseSpeechWarm();
+      const previousAction = action;
+      presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm();
       const token = ++serial; stop(); onBusy();
+      let played = false;
       try {
         await film(video, { kind: 'scene', signal, details: { direction, projectRevision: config.projectRevision || config.revision, configurationSource },
           onFrame: () => { if (token === serial && !closed) { idle?.interruptPose?.(); seenDealer(); } } });
-        return token === serial && !closed && !signal?.aborted;
+        played = token === serial && !closed && !signal?.aborted;
+        return played;
       } catch (error) {
         if (signal?.aborted || token !== serial || closed) return false;
         if (requireReload(error)) return false;
@@ -764,7 +772,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           projectRevision: config.projectRevision || config.revision, configurationSource });
         return false;
       } finally {
-        if (token === serial && !closed) { idle?.resetPose?.(); idleRun = 0; state({}); }
+        if (token === serial && !closed) { action = previousAction; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
       }
     },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its

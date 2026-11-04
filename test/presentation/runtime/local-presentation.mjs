@@ -2130,8 +2130,10 @@ test('playSceneTransition plays the configured whole-scene clip once, muted and 
   const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
     classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
   const composition = { prepareClip: async (...args) => { prepared.push(args); return true; }, renderFrame: () => true, hold() {} };
-  const f = await controllerFixture(t, { composition, customInventory: { ...inventory, videos: [...inventory.videos, enter] },
-    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: null } } });
+  const exit = { ...enter, id: 'scene-exit', fileName: 'kevin-exit-palma.mp4', sha256: 'e'.repeat(64), src: '/api/presentation/videos/scene-exit',
+    classification: { ...enter.classification, situation: 'exit', label: 'Kevin går ut' } };
+  const f = await controllerFixture(t, { composition, customInventory: { ...inventory, videos: [...inventory.videos, enter, exit] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: { id: exit.id, sha256: exit.sha256 } } } });
   f.controller.start(); await settle();
   const idleJobs = f.jobs.length; assert.ok(idleJobs >= 1, 'the idle plays first');
   const played = f.controller.playSceneTransition('enter'); await settle();
@@ -2141,12 +2143,31 @@ test('playSceneTransition plays the configured whole-scene clip once, muted and 
   assert.deepEqual(prepared.at(-1)[2], { kind: 'scene', sourceFit: undefined }, 'the composition enters full-scene mode');
   assert.equal(prepared.at(-1)[0].mode, 'opaque');
   assert.equal(f.controller.idleBackground, false);
+  // The clip owns the stage: a ready flag, a chat event or a visibility change while it plays does not restart idle.
+  f.controller.state({ ready: true }); f.controller.state({ ready: false }); await settle();
+  assert.equal(job.options.signal.aborted, false, 'state() while the scene plays leaves the clip alone');
+  assert.equal(f.jobs.at(-1), job, 'no idle was started under the scene clip');
   job.resolve(); assert.equal(await played, true);
   await settle();
   assert.equal(f.receipts.filter(row => row.event === 'scene' && row.state === 'selected').length, 0, 'no selection is made: the clip is the frozen standard');
-  assert.ok(f.jobs.length > idleJobs + 1, 'idle resumes after the scene clip');
-  assert.equal(await f.controller.playSceneTransition('exit'), false, 'an empty slot plays nothing');
+  assert.ok(f.jobs.length > idleJobs + 1, 'idle resumes after the entry');
+  // The exit leaves the scene empty: no idle until the dealer enters again or a game step needs the dealer.
+  const left = f.controller.playSceneTransition('exit'); await settle();
+  const exitJob = f.jobs.at(-1); assert.equal(exitJob.take.media.src, '/api/presentation/videos/scene-exit');
+  exitJob.resolve(); assert.equal(await left, true); await settle();
+  const afterExit = f.jobs.length;
+  f.controller.state({}); await settle();
+  assert.equal(f.jobs.length, afterExit, 'no idle resumes after the exit');
+  const back = f.controller.playSceneTransition('enter'); await settle(); f.jobs.at(-1).resolve(); assert.equal(await back, true); await settle();
+  assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
   assert.equal(await f.controller.playSceneTransition('sideways'), false);
+});
+test('playSceneTransition plays nothing for an empty slot', async t => {
+  const inventory = await loadVideoRegistry();
+  const f = await controllerFixture(t, { configExtra: { sceneTransitions: { enter: null, exit: null } } });
+  f.controller.start(); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('exit'), false, 'an empty slot plays nothing');
+  assert.equal(f.jobs.length, before); assert.equal(inventory.videos.length > 0, true);
 });
 test('playSceneTransition plays nothing when the configured hash does not match the inventory', async t => {
   const inventory = await loadVideoRegistry();

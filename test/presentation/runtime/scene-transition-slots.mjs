@@ -103,6 +103,15 @@ test('runtime resolution: only the saved slot standard per direction counts, per
     const changed = structuredClone(enter); change(changed);
     assert.equal(sceneTransitionClipsForDealer(project, { videos: [changed, exit] }, dealerId).enter, null);
   }
+  // Same resolution as the shoe transitions: a legacy baseline holding a fitting clip counts when no slot standard is
+  // saved, and a saved slot standard always wins, even when it names a clip that no longer fits.
+  const legacy = ensureSeedEvent(addDealer(createEmptyProject(), dealerId, 'Kevin V3'), SCENE_TRANSITION_EVENT_ID);
+  const legacyLine = legacy.lines.find(row => row.dealerId === dealerId && row.eventId === SCENE_TRANSITION_EVENT_ID);
+  legacyLine.variants.find(row => row.id === legacyLine.baselineVariantId).videoGenerationId = exit.id;
+  assert.equal(sceneTransitionClipsForDealer(legacy, inventory, dealerId).exit, exit, 'the baseline is the legacy standard');
+  assert.equal(sceneTransitionClipsForDealer(legacy, inventory, dealerId).enter, null, 'the baseline fits only its own situation');
+  legacyLine.variants.push({ id: sceneTransitionVariantId(dealerId, 'exit'), label: 'Dealer går ut', priority: 0, triggerIds: [], assetId: legacyLine.variants[0].assetId, videoGenerationId: enter.id, selection: { rules: false, model: false, random: false } });
+  assert.equal(sceneTransitionClipsForDealer(legacy, inventory, dealerId).exit, null, 'a saved slot standard that does not fit is null, never the baseline');
   assert.throws(() => sceneTransitionVariantId(dealerId, 'sideways'));
 });
 
@@ -130,10 +139,17 @@ test('publication: bound, measured, silent whole-scene clips pass outside every 
   assert.equal(resolve(onlyEnter).media.length, baseline.media.length + 1, 'one empty direction blocks nothing');
   const loud = nativeRoomMaterialFixture({ sceneTransitions: ['enter'], sceneAudioEndUs: 1_000_000 });
   assert.throws(() => resolve(loud), denied('native_material_scene_audio'));
-  // A frozen record is always referenced by some line; only the slot standard per direction is admitted.
+  // A frozen record is always referenced by some line; only the slot standard per direction (or the legacy
+  // baseline) is admitted. A clip hanging on another variant is not a standard and is refused.
   const unbound = nativeRoomMaterialFixture({ sceneTransitions: ['enter'] });
   const line = unbound.presentation.playback.lines.find(row => row.eventId === SCENE_TRANSITION_EVENT_ID);
   const slot = line.variants.find(row => row.id === sceneTransitionVariantId('dragan', 'enter'));
-  line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = slot.videoGenerationId; slot.videoGenerationId = null; unbound.recapture();
+  line.variants.push({ ...structuredClone(slot), id: 'dragan.transition.scene.alt', label: 'Alternativ' }); slot.videoGenerationId = null; unbound.recapture();
   assert.throws(() => resolve(unbound), denied('native_material_take_unrecognized'), 'a captured record that is no slot standard is not admitted');
+  // The legacy baseline counts as the standard, exactly as for the shoe transitions.
+  const legacy = nativeRoomMaterialFixture({ sceneTransitions: ['enter'] });
+  const legacyLine = legacy.presentation.playback.lines.find(row => row.eventId === SCENE_TRANSITION_EVENT_ID);
+  const legacySlot = legacyLine.variants.find(row => row.id === sceneTransitionVariantId('dragan', 'enter'));
+  legacyLine.variants.find(row => row.id === legacyLine.baselineVariantId).videoGenerationId = legacySlot.videoGenerationId; legacySlot.videoGenerationId = null; legacy.recapture();
+  assert.equal(resolve(legacy).media.length, baseline.media.length + 1);
 });

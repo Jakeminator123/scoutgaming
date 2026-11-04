@@ -5,6 +5,7 @@
 // catalogue through importClassification, never from a proposal.
 import { applyImportProposals, compatibleImportSlot, importContentType, importFileError, importRowError, slotAcceptsPoses, labUrl } from './dealer-import.mjs';
 import { validateVideoMetadata } from '../../../../../../packages/presentation/contracts/video-intake.mjs';
+import { isSceneTransitionEvent } from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { slotCaption } from '../studio-layout.mjs';
 
 export const INTAKE_DRAG_TYPE = 'application/x-scout-intake';
@@ -149,7 +150,7 @@ export function intakeDropCheck(row, slot) {
   if (slot.pose) return { accepted: false, reason: 'Referensbilder är lokala och kan inte ta emot klipp.' };
   if (!compatibleImportSlot(row.file, slot)) return { accepted: false, reason: row.kind === 'audio' ? 'Ljud passar bara talfack.' : 'Bara MP4- eller WebM-video passar detta fack.' };
   return { accepted: true, reason: slot.category === 'speech' ? 'Sparas som tagning i talfacket; talgranskning sker separat.'
-    : slot.eventId === 'transition.scene' ? 'Sparas som helscensklipp (16:9 med inbakad miljö); ingen friläggning.' : '' };
+    : isSceneTransitionEvent(slot.eventId) ? 'Sparas som helscensklipp (16:9 med inbakad miljö); ingen friläggning.' : '' };
 }
 
 // A user placement replaces the proposal. Pose chains follow only into slots
@@ -202,7 +203,7 @@ export function intakeRowIssue(row, dealerId, catalog) {
   if (row.state === 'error') return importRowError(row, dealerId, catalog);
   if (!row.slotId) return 'Osäker · välj fack. Dra kortet till rätt kategori i kartan eller välj ett av förslagen.';
   // A whole-scene entry/exit clip is always saved baked; the batch's background choice does not apply to it.
-  if (row.background === 'alpha' && catalog?.slots?.find(slot => slot.id === row.slotId)?.eventId !== 'transition.scene') return 'Transparent bakgrund är spärrad för import (serverregel). Välj grön bakgrund eller ta bort filen.';
+  if (row.background === 'alpha' && !isSceneTransitionEvent(catalog?.slots?.find(slot => slot.id === row.slotId)?.eventId)) return 'Transparent bakgrund är spärrad för import (serverregel). Välj grön bakgrund eller ta bort filen.';
   return importRowError(row, dealerId, catalog);
 }
 

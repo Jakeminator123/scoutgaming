@@ -200,8 +200,11 @@ mannen i blått saknar båda.
   nycklingen och ritar klippet kant i kant över hela scenen
   (`drawFullSceneFrame`, stage identitet, täcker scenen i båda
   orienteringarna) medan kortplanet behåller vilans geometri; `#scene` får
-  `data-presentation-clip-mode="full-scene"`. Ingen spelhändelse startar klippet
-  ännu; ägaren anropar det uttryckligen. Nästa vila återtar dealerplanet.
+  `data-presentation-clip-mode="full-scene"`. Klippet äger scenen som en
+  handling: `state()`-anrop under uppspelningen startar inte om vilan. Efter
+  entrén återtar vilan dealerplanet; efter utgången hålls den tomma scenen tills
+  dealern kommer in igen eller ett spelsteg behöver dealern vid bordet. Ingen
+  spelhändelse startar klippet ännu; ägaren anropar det uttryckligen.
 - **Kapabilitet.** Händelsen, linjerna (aktiva, arkiverade och frysta) och
   klassningen kräver v46 på Render. Äldre läsare nekar dem.
 

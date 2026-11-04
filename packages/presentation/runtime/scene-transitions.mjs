@@ -1,26 +1,15 @@
-import { videoFitsLine } from '../contracts/video-intake.mjs';
-import { SCENE_TRANSITION_EVENT_ID, SCENE_TRANSITION_SITUATIONS, sceneTransitionVariantId } from '../contracts/scene-transitions.mjs';
+import { slotStandardVideo } from './shoe-transitions.mjs';
+import { SCENE_TRANSITION_EVENT_ID, SCENE_TRANSITION_SITUATIONS } from '../contracts/scene-transitions.mjs';
 
-// Mirrors shoe-transitions.mjs for Dealer kommer in / går ut: the exact saved
-// slot standard per direction, or null. An uploaded but unbound clip is never
-// chosen, and a bound clip that no longer fits its slot yields null.
-function sceneVideo(project, inventory, dealerId, situation) {
-  const line = project.lines?.find(row => row.dealerId === dealerId && row.eventId === SCENE_TRANSITION_EVENT_ID);
-  const variant = line?.variants.find(row => row.id === sceneTransitionVariantId(dealerId, situation));
-  if (!variant?.videoGenerationId) return null;
-  const video = inventory?.videos?.find(row => row.id === variant.videoGenerationId);
-  const metadata = video?.classification;
-  if (!metadata || video.available !== true || metadata.archived === true || metadata.mediaType
-    || metadata.dealerId !== dealerId || metadata.eventId !== SCENE_TRANSITION_EVENT_ID || metadata.situation !== situation
-    || !videoFitsLine(video, dealerId, SCENE_TRANSITION_EVENT_ID)) return null;
-  return video;
-}
+// Dealer kommer in / går ut: the exact saved slot standard per direction, resolved
+// the same way as the shoe transitions (slotStandardVideo). An uploaded but
+// unbound clip is never chosen; a bound clip that no longer fits yields null.
 
 /** {enter, exit}: the dealer's saved full-scene clips, each a video row or null. */
 export function sceneTransitionClipsForDealer(project, inventory, dealerId) {
   const result = { enter: null, exit: null };
   if (!project || typeof dealerId !== 'string' || !dealerId) return result;
-  for (const situation of SCENE_TRANSITION_SITUATIONS) result[situation] = sceneVideo(project, inventory, dealerId, situation);
+  for (const situation of SCENE_TRANSITION_SITUATIONS) result[situation] = slotStandardVideo(project, inventory, dealerId, SCENE_TRANSITION_EVENT_ID, situation);
   return result;
 }
 

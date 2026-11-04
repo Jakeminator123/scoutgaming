@@ -30,6 +30,7 @@ import {rouletteReferencePreview,unbindRouletteClip} from '../../lib/roulette/ro
 import { studioContext } from '../../lib/studio-context.mjs';
 import { environmentHref } from '../../../../../../packages/navigation/admin-navigation.mjs';
 import {isActiveOperator} from '../../lib/studio-resource-lifecycle.mjs';
+import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 const client = createStudioClient();
 const resourcePanel=(value:string|null):'room'|'dealer'|'layers'|null=>value==='room'||value==='dealer'||value==='layers'?value:null;
@@ -46,7 +47,7 @@ const routeDealerId=(pathname:string)=>{const route=parseAdminPath(pathname);ret
 export type { Workspace as ClipMapWorkspace } from '../../lib/connected-studio.mjs';
 // Speech, roulette and planned slots have their own editors; everything else has a run rule.
 // Dealer kommer in / går ut plays whole-scene and has no rule to edit.
-const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak'&&slot.eventId!=='transition.scene';
+const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak'&&!isSceneTransitionEvent(slot.eventId);
 const nodeTypes = { registeredClip: ConnectedClipCard };
 const button = 'rounded border border-sg-line px-3 py-2 text-xs disabled:opacity-40';
 const input = 'min-w-0 rounded border border-sg-line bg-sg-panel p-2 text-xs';

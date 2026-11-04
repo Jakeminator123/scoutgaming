@@ -6,6 +6,7 @@ import { mediaVariantPolicy, upsertMediaVariantPolicy } from '../../../../../pac
 import { selectionFor } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import { clipSlots, clipsForSlot, configuredClipIds, currentClipId } from './connected-studio.mjs';
 import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS, isChatClipPath, validChatClipPredicate } from '../../../../../packages/presentation/contracts/chat-clip-conditions.mjs';
+import { isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 const fail = message => { throw Error(message); };
 const uses = new Set(['idle', 'transition', 'deal', 'reveal', 'speak', 'turn', 'settle']);
@@ -306,7 +307,7 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     : scope.line.variants.some(row=>row.videoGenerationId===videoId);
   if (!configured) return result(false, ['Vald för prov; inte kopplad i projektutkastet.']);
   if (slot.eventId === 'transition.shoe') return result(true, ['Det publicerade standardklippet används i filmsekvenser med känd poskedja när rörelsen behövs. Sparade alternativ väljs inte automatiskt.']);
-  if (slot.eventId === 'transition.scene') return result(true, ['Spelas i helbild över hela miljön när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
+  if (isSceneTransitionEvent(slot.eventId)) return result(true, ['Spelas i helbild över hela miljön när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
   const exactVariant=scope.line.variants.find(row=>row.id===variantId&&row.videoGenerationId===videoId);
   const standard = scope.family ? scope.family.standardIds[0] === videoId
     : (!exactVariant||exactVariant.id===scope.line.baselineVariantId) && (slot.sourceType==='speak'?currentClipId(project,dealerId,slot,scope.line.baselineVariantId,inventory):scope.line.variants.find(row=>row.id===scope.line.baselineVariantId)?.videoGenerationId) === videoId;
