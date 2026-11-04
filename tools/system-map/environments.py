@@ -20,8 +20,8 @@ ENVIRONMENTS_CHECK = "environments"
 PROVIDERS = (("vercel", "Vercel", ("project", "domain", "projectId")), ("render", "Render", ("service", "host", "serviceId")),
              ("neon", "Neon", ("project", "branch", "database", "projectId")),
              ("blob", "Blob", ("store", "storeId", "region", "size", "count", "projects", "files", "folders", "registryPaths", "registryFound", "objects", "bytes", "roles", "dealers", "outside", "observedAt", "source")))
-# The path contract's roles in display order (tools/check-environments.mjs MEDIA_ROLES); other folders follow.
-MEDIA_ROLES = ("dealers", "backgrounds", "tables", "portraits", "illustrations", "site", "game/runtime")
+# The path contract's prefix (docs/storage/BLOB-NEON.md#sökvägar-i-blob); the roles arrive in the report in
+# the check's display order (tools/check-environments.mjs orderedRoles), so Atlas keeps that order.
 MEDIA_PREFIX = "croupier/media/"
 LIMITS = ("Brancher läses ur den lokala kopian av origin utan hämtning; ägare följer inbox/people.json och branchpolicyn. "
           "Miljöernas identiteter, teamets lager och Blob-räkningar är den senast sparade rapporten från tools/check-environments.mjs, inte en läsning vid genereringen. "
@@ -178,10 +178,9 @@ def _blob_details(entry: dict) -> list[list[str]]:
         rows.append(["Objekt listade", f"{listed[0]} objekt · {_bytes(listed[1])}"])
     roles = entry.get("roles") if isinstance(entry.get("roles"), dict) else {}
     dealers = {name: bucket for name, bucket in (entry.get("dealers") or {}).items() if isinstance(name, str) and _bucket(bucket)} if isinstance(entry.get("dealers"), dict) else {}
-    order = lambda role: (MEDIA_ROLES.index(role) if role in MEDIA_ROLES else len(MEDIA_ROLES), role)  # noqa: E731
-    for role in sorted((role for role in roles if isinstance(role, str) and _bucket(roles[role])), key=order):
+    for role in (role for role in roles if isinstance(role, str) and _bucket(roles[role])):
         objects, size = _bucket(roles[role])
-        rows.append([f"Roll {role}", f"{objects} objekt · {_bytes(size)}" + (f" · {len(dealers)} dealers" if role == "dealers" and dealers else "")])
+        rows.append([f"Roll {role}", f"{objects} objekt · {_bytes(size)}" + (f" · {len(dealers)} dealers" if role == "dealers" else "")])
     for name, bucket in sorted(dealers.items(), key=lambda item: (-_bucket(item[1])[1], item[0])):
         objects, size = _bucket(bucket)
         rows.append([f"Dealer {name}", f"{objects} objekt · {_bytes(size)}"])
@@ -291,16 +290,19 @@ def _graph(summary: dict) -> dict:
                           "type": "data", "level": "environments", "status": "anchored", "conditional": not entries, "evidence": [],
                           "explanation": environment["label"] + ": " + label + " enligt den sparade rapporten från tools/check-environments.mjs."})
             previous = node_id
-    # Stores of the team that no listed environment owns: one node each in the Blob column (integration rows in
-    # the Neon column), so an unknown store is seen where its environment's store would be.
+    # Stores of the team not shown on an environment's row: one node each in the Blob column (integration rows in
+    # the Neon column). A store without an environment in the manifest is an unknown store; a store whose
+    # environment the report did not include (a run with --environment) is said so, not called unknown.
     known = {environment["id"] for environment in environments}
     loose = [store for store in summary.get("stores", []) if store["environment"] not in known]
     for index, store in enumerate(loose):
-        kind = "integration" if store["type"] == "integration" else "blob"
+        kind = "Integration" if store["type"] == "integration" else "Blob-lager"
+        label = kind + (" utan miljö i manifestet" if store["environment"] is None else " för miljön " + store["environment"] + " (inte i rapporten)")
         place = " · ".join(part for part in (store["name"], _bytes(store.get("size")), f"{store['count']} objekt" if store.get("count") is not None else None,
                                              "kopplat till " + ", ".join(store["projects"]) if store["projects"] else "inget kopplat projekt") if part)
-        nodes.append({"id": "store:" + store["id"], "label": ("Integration" if kind == "integration" else "Blob-lager") + " utan miljö i manifestet", "place": place,
-                      "col": 3 if kind == "integration" else 4, "row": len(environments) + index, "details": _store_details(store), "files": []})
+        nodes.append({"id": "store:" + store["id"], "label": label, "place": place, "col": 3 if kind == "Integration" else 4, "row": len(environments) + index,
+                      "details": _store_details(store), "files": []})
+    unknown = [store for store in loose if store["environment"] is None]
     base_row = len(environments) + len(loose)
     for index, owner in enumerate(summary["owners"]):
         items = [branch for branch in summary["branches"] if branch["owner"] == owner["owner"]]
@@ -315,6 +317,6 @@ def _graph(summary: dict) -> dict:
                               "explanation": "Miljöns branch tillhör den här ägaren enligt " + PEOPLE + "."})
     state_note = summary["stateNote"]
     stores = summary.get("stores", [])
-    store_note = (" " + str(len(stores)) + " lager i Vercel-teamet enligt rapporten" + (", varav " + str(len(loose)) + " utan miljö i manifestet" if loose else "") + ".") if stores else ""
+    store_note = (" " + str(len(stores)) + " lager i Vercel-teamet enligt rapporten" + (", varav " + str(len(unknown)) + " utan miljö i manifestet" if unknown else "") + ".") if stores else ""
     return {"id": "environments", "category": "environments", "kind": "environments", "title": "Miljöer: branch → Vercel → Render → Neon → Blob",
             "note": state_note + " " + str(len(summary["branches"])) + " brancher i den lokala kopian av origin." + store_note + " " + LIMITS, "nodes": nodes, "edges": edges}

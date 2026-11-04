@@ -29,6 +29,7 @@ REPORT_DATA = {"environments": [
                {"id": "store_x", "name": "scoutgaming-preview-blob", "type": "blob", "size": 486652760, "count": 266, "projects": [], "environment": "preview"},
                {"id": "store_neon", "name": "croupier-production", "type": "integration", "product": "neon", "projects": [{"projectId": "prj_1", "name": "scoutgaming"}], "environment": "production"},
                {"id": "store_old", "name": "gammalt-lager", "type": "blob", "region": "fra1", "size": 2048, "count": 3, "projects": [], "environment": None},
+               {"id": "store_dev", "name": "scoutgaming-dev-blob", "type": "blob", "size": 10, "count": 1, "projects": [], "environment": "dev"},
                {"id": "bad id", "name": "x", "type": "blob"}]}
 
 
@@ -99,20 +100,25 @@ class EnvironmentsTests(Fixture):
         details = nodes["env:production:blob"]["details"]
         self.assertEqual(details[:5], [["store", "croupier-media-private"], ["storeId", "store_prod"], ["region", "arn1"], ["Storlek", "1,3 GB"], ["Objekt enligt lagerlistan", "1130"]])
         self.assertIn(["Kopplat projekt", "scoutgaming"], details)
-        self.assertEqual([row for row in details if row[0].startswith("Roll ")], [["Roll dealers", "310 objekt · 600,0 MB · 2 dealers"], ["Roll game/runtime", "2 objekt · 30 byte"], ["Roll old", "1 objekt · 1 byte"]])
+        # The roles keep the report's order (the check sorts contract folders first); Atlas does not reorder them.
+        self.assertEqual([row for row in details if row[0].startswith("Roll ")], [["Roll game/runtime", "2 objekt · 30 byte"], ["Roll dealers", "310 objekt · 600,0 MB · 2 dealers"], ["Roll old", "1 objekt · 1 byte"]])
         self.assertEqual([row for row in details if row[0].startswith("Dealer ")], [["Dealer kevin-v3", "250 objekt · 400,0 MB"], ["Dealer astrid", "60 objekt · 200,0 MB"]])
         self.assertEqual(details[-1], ["Utanför croupier/media/", "7 objekt · 1,0 kB · t.ex. old/x.bin"])
         self.assertEqual(nodes["env:preview:blob"]["details"], [["store", "scoutgaming-preview-blob"], ["storeId", "store_x"], ["Registersökvägar", "1 av 2"]])
         # The team's stores: the integration row beside its environment's Neon node, an unknown blob store as its own
         # node in the Blob column below the environments, and a row with an unsafe id dropped.
-        self.assertEqual([s["id"] for s in summary["stores"]], ["store_prod", "store_x", "store_neon", "store_old"])
+        self.assertEqual([s["id"] for s in summary["stores"]], ["store_prod", "store_x", "store_neon", "store_old", "store_dev"])
         self.assertIn(["Vercel-integration", "croupier-production (neon)"], nodes["env:production:neon"]["details"])
         loose = nodes["store:store_old"]
         self.assertEqual((loose["label"], loose["place"], loose["col"], loose["row"]), ("Blob-lager utan miljö i manifestet", "gammalt-lager · 2,0 kB · 3 objekt · inget kopplat projekt", 4, 2))
         self.assertIn(["Miljö enligt manifestet", "ingen (okänt lager)"], loose["details"])
+        # A store whose environment the report left out (a run with --environment) is not called unknown.
+        dev = nodes["store:store_dev"]
+        self.assertEqual((dev["label"], dev["row"]), ("Blob-lager för miljön dev (inte i rapporten)", 3))
+        self.assertIn(["Miljö enligt manifestet", "dev"], dev["details"])
         self.assertNotIn("store:store_prod", nodes, "an owned store is shown on its environment's row only")
-        self.assertIn("4 lager i Vercel-teamet enligt rapporten, varav 1 utan miljö i manifestet.", graph["note"])
-        self.assertEqual(nodes["owner:jakob"]["row"], 3, "owners start below the environments and the loose stores")
+        self.assertIn("5 lager i Vercel-teamet enligt rapporten, varav 1 utan miljö i manifestet.", graph["note"])
+        self.assertEqual(nodes["owner:jakob"]["row"], 4, "owners start below the environments and the loose stores")
         edges = {(e["source"], e["target"]): e for e in graph["edges"]}
         self.assertFalse(edges[("env:production:branch", "env:production:vercel")]["conditional"])
         self.assertTrue(edges[("env:preview:render", "env:preview:neon")]["conditional"], "a missing provider is drawn as an open question")

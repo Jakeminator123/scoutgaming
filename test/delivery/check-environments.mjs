@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
+import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
+import { mediaBlobPath } from '../../packages/studio-registry/server/private-media-contract.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
 // Render, the team's Blob stores and the migration ledger. Every platform call is injected here, so the
@@ -395,9 +396,12 @@ test('the media register is checked path by path in the environment\'s own store
   assert.throws(() => blobIndexPaths({}), /files must be a list/);
 });
 
-test('the team\'s stores are listed once with size, count and project, judged against the manifest, and integration rows are listed only', async () => {
+test('the team\'s stores are listed once with size, count and project, blob stores judged against the manifest, and other rows listed only', async () => {
+  // An unknown blob store is warned; an integration row and a store of another type (not named by the manifest)
+  // are listed without a judgement.
   const rows = [storeRow(prod), storeRow(preview), integrationRow(prod), integrationRow(preview),
-    { id: 'store_Unknown123', name: 'gammalt-lager', type: 'blob', region: 'fra1', size: 2048, count: 3, projectsMetadata: [] }];
+    { id: 'store_Unknown123', name: 'gammalt-lager', type: 'blob', region: 'fra1', size: 2048, count: 3, projectsMetadata: [] },
+    { id: 'store_Edge1', name: 'flaggor', type: 'edge-config', projectsMetadata: [] }];
   const { calls, deps } = platform(prod, { '/v1/storage/stores': { status: 200, body: { stores: rows } } });
   const { findings, stores } = await checkBlobStores(manifest, { deps });
   assert.deepEqual(leak(findings), []);
@@ -407,9 +411,9 @@ test('the team\'s stores are listed once with size, count and project, judged ag
     'ok: croupier-media-private (main): 1,3 GB, 1130 objekt, arn1, kopplat till scoutgaming',
     'ok: scoutgaming-preview-blob (preview): 1,3 GB, 1130 objekt, arn1, kopplat till scoutgaming-preview',
     `warning: ${unknown}`,
-    'ok: 2 integrationsposter listas utan bedömning: croupier-production (neon, main), scoutgaming-preview (neon, preview)',
+    'ok: 3 övriga poster listas utan bedömning: croupier-production (neon, main), scoutgaming-preview (neon, preview), flaggor (edge-config)',
   ]);
-  assert.deepEqual(stores.map(store => [store.id, store.type, store.environment]), [[prod.blob.storeId, 'blob', 'main'], [preview.blob.storeId, 'blob', 'preview'], ['store_intmain', 'integration', 'main'], ['store_intpreview', 'integration', 'preview'], ['store_Unknown123', 'blob', null]]);
+  assert.deepEqual(stores.map(store => [store.id, store.type, store.environment]), [[prod.blob.storeId, 'blob', 'main'], [preview.blob.storeId, 'blob', 'preview'], ['store_intmain', 'integration', 'main'], ['store_intpreview', 'integration', 'preview'], ['store_Unknown123', 'blob', null], ['store_Edge1', 'edge-config', null]]);
   assert.deepEqual(stores[2], { id: 'store_intmain', name: 'croupier-production', type: 'integration', region: 'fra1', projects: [], product: 'neon', resource: prod.neon.projectId, environment: 'main' });
   assert.ok(!SECRET.test(JSON.stringify(stores)) && !JSON.stringify(stores).includes('secrets') && !JSON.stringify(stores).includes('billing'), 'the rows keep identity, counts and project names only');
   const storeCalls = calls.filter(call => call.url?.includes('/v1/storage/stores'));
@@ -455,19 +459,27 @@ test('the store\'s content is listed page by page and counted per role, per deal
   assert.equal(paged.finding.status, 'warning');
   assert.equal(paged.finding.detail, `croupier-media-private: 11 objekt, 6,4 kB; ${CONTENT_ROLES}; 5 objekt (18 byte) utanför croupier/media/, t.ex. uploads/old/x.bin, astrid/y.mp4, z.json`);
   assert.deepEqual(paged.observed.blob.outside, { objects: 5, bytes: 18, examples: ['uploads/old/x.bin', 'astrid/y.mp4', 'z.json'] });
-  assert.deepEqual(paged.observed.blob.dealers, { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } });
+  assert.deepEqual({ ...paged.observed.blob.dealers }, { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } });
+  // The report carries the roles in display order (contract folders first), which Atlas keeps.
+  assert.deepEqual(Object.keys(paged.observed.blob.roles), ['dealers', 'backgrounds', 'game/runtime']);
   assert.deepEqual([paged.observed.blob.objects, paged.observed.blob.bytes], [11, 6448]);
   const listCalls = paged.calls.filter(call => call.url?.startsWith(list));
   assert.deepEqual(listCalls.map(call => call.url), [list, `${list}&cursor=c1`]);
   assert.ok(listCalls.every(call => call.headers.Authorization === `Bearer ${blobTokenFor(prod)}` && call.headers['x-vercel-blob-store-id'] === 'AqwvebTbBHarOjvG' && call.headers['x-api-version'] === '12'));
   assert.ok(!JSON.stringify(paged.observed).includes('blob.vercel-storage.com') && !SECRET.test(JSON.stringify(paged.observed)), 'no listed URL is kept');
-  // A failing page is a warning without counts; a listing that never ends stops at the page cap and reports nothing.
+  // A failing page is a warning without counts; a listing that hands out a cursor again stops there instead of
+  // counting the same page twice; a listing that never ends stops at the page cap. None reports counts.
   const failed = await contents({ [list]: { status: 200, body: { blobs: BLOB_OBJECTS, cursor: 'c1', hasMore: true } }, [`${list}&cursor=c1`]: { status: 403, body: 'forbidden' } });
   assert.equal(failed.finding.detail, 'croupier-media-private: listningen svarade 403 efter 6 objekt; innehållet räknas inte');
   assert.equal(failed.observed.blob.objects, undefined);
   const unreachable = await contents({ [list]: new Error('ECONNRESET') });
   assert.equal(unreachable.finding.detail, 'croupier-media-private: listningen kunde inte nås efter 0 objekt; innehållet räknas inte');
-  const endless = await contents({ [list]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } }, [`${list}&cursor=loop`]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } } });
+  const repeated = await contents({ [list]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } }, [`${list}&cursor=loop`]: { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: 'loop', hasMore: true } } });
+  assert.equal(repeated.finding.detail, 'croupier-media-private: listningen upprepade en cursor efter 2 objekt; innehållet räknas inte');
+  assert.equal(repeated.calls.filter(call => call.url?.startsWith(list)).length, 2);
+  assert.equal(repeated.observed.blob.objects, undefined);
+  const pages = Object.fromEntries(Array.from({ length: 100 }, (_, page) => [page ? `${list}&cursor=p${page}` : list, { status: 200, body: { blobs: [BLOB_OBJECTS[0]], cursor: `p${page + 1}`, hasMore: true } }]));
+  const endless = await contents(pages);
   assert.equal(endless.finding.detail, 'croupier-media-private: fler än 100000 objekt; räkningen avbröts och rapporteras inte');
   assert.equal(endless.calls.filter(call => call.url?.startsWith(list)).length, 100);
   assert.equal(endless.observed.blob.objects, undefined);
@@ -477,15 +489,33 @@ test('the store\'s content is listed page by page and counted per role, per deal
   const foreign = await contents({}, { blobToken: () => 'vercel_blob_rw_7E06N1P4w9Mu1dZD_EXAMPLEsecret' });
   assert.deepEqual([foreign.finding.status, foreign.finding.detail], ['skipped', 'BLOB_READ_WRITE_TOKEN hör inte till croupier-media-private; innehållet räknas inte']);
   assert.ok(!foreign.calls.some(call => call.url?.startsWith('https://vercel.com/api/blob')));
-  // Pure counting: a contract role, a folder under the prefix outside the roles, a loose file, a row without a
-  // pathname (outside, unnamed) and a row without a size.
+  // Pure counting: a staged role under a folder outside the contract's stages, a loose file, a row without a
+  // pathname (outside, unnamed) and a file lying directly under site/ without a size.
   const tally = tallyBlobObjects([{ pathname: 'croupier/media/game/other/x.png', size: 1 }, { pathname: 'croupier/media/loose.txt', size: 2 }, { pathname: 'croupier/media/dealers/d1', size: 3 }, { size: 4 }, { pathname: 'croupier/media/site/logo.svg' }]);
-  assert.deepEqual(tally, { objects: 5, bytes: 10, roles: { game: { objects: 1, bytes: 1 }, '(rot)': { objects: 1, bytes: 2 }, dealers: { objects: 1, bytes: 3 }, site: { objects: 1, bytes: 0 } },
+  assert.deepEqual({ ...tally, roles: { ...tally.roles }, dealers: { ...tally.dealers } }, { objects: 5, bytes: 10, roles: { 'game/other': { objects: 1, bytes: 1 }, '(rot)': { objects: 1, bytes: 2 }, dealers: { objects: 1, bytes: 3 }, site: { objects: 1, bytes: 0 } },
     dealers: { d1: { objects: 1, bytes: 3 } }, outside: { objects: 1, bytes: 4, examples: [] } });
-  assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 1 dealers), site 1 objekt (0 byte), (rot) 1 objekt (2 byte), game 1 objekt (1 byte)');
+  assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 1 dealers), site 1 objekt (0 byte), game/other 1 objekt (1 byte), (rot) 1 objekt (2 byte)');
   assert.equal(describeRoles(emptyTally()), 'inga objekt under croupier/media/');
-  assert.deepEqual(MEDIA_ROLES, ['dealers', 'backgrounds', 'tables', 'portraits', 'illustrations', 'site', 'game/runtime']);
-  assert.deepEqual(['croupier/media/game/runtime/x', 'croupier/media/game/x', 'croupier/media/dealers', 'croupier/media/tables/t/x.png'].map(mediaRole), ['game/runtime', 'game', '(rot)', 'tables']);
+  // Display order: contract folders in MEDIA_ROLES order (a staged role with its folder, stages by name), then
+  // the other folders by name.
+  const bucket = { objects: 1, bytes: 1 };
+  assert.deepEqual(Object.keys(orderedRoles({ zeta: bucket, 'game/source': bucket, '(rot)': bucket, backgrounds: bucket, 'game/runtime': bucket, dealers: bucket })), ['dealers', 'backgrounds', 'game/runtime', 'game/source', '(rot)', 'zeta']);
+  // Folder names from the listing are own keys of prototype-less buckets, never Object.prototype.
+  const hostile = tallyBlobObjects([{ pathname: 'croupier/media/__proto__/x.png', size: 1 }, { pathname: 'croupier/media/dealers/constructor/x.png', size: 2 }]);
+  assert.deepEqual([Object.keys(hostile.roles), Object.keys(hostile.dealers), Object.keys(orderedRoles(hostile.roles))], [['__proto__', 'dealers'], ['constructor'], ['dealers', '__proto__']]);
+  assert.equal(Object.getPrototypeOf(hostile.roles), null);
+  assert.equal({}.objects, undefined, 'Object.prototype is untouched');
+  assert.equal(JSON.stringify(orderedRoles(hostile.roles)), '{"dealers":{"objects":1,"bytes":2},"__proto__":{"objects":1,"bytes":1}}', 'the report keeps the folder as a plain key');
+  // MEDIA_ROLES follows the path contract: the contract accepts a path in every listed role (dealers, game and
+  // site per stage, the others directly) and the check counts it under that role; game or site without a stage
+  // and another role with one are refused, so STAGED_ROLES names exactly the staged folders.
+  assert.deepEqual(MEDIA_ROLES, ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game']);
+  const ID = '12345678-1234-1234-1234-123456789abc', HASH = 'a'.repeat(64);
+  const staged = role => STAGED_ROLES.includes(role);
+  const directory = role => role === 'dealers' ? 'dealers/kevin-v3/runtime' : staged(role) ? `${role}/runtime` : role;
+  assert.deepEqual(MEDIA_ROLES.map(role => mediaRole(mediaBlobPath(directory(role), ID, HASH, 'png'))), MEDIA_ROLES.map(role => staged(role) ? `${role}/runtime` : role));
+  for (const role of MEDIA_ROLES.filter(role => role !== 'dealers')) assert.throws(() => mediaBlobPath(staged(role) ? role : `${role}/runtime`, ID, HASH, 'png'), /Ogiltig logisk mediasökväg/, role);
+  assert.deepEqual(['croupier/media/game/runtime/x', 'croupier/media/game/x', 'croupier/media/site/source/a/b', 'croupier/media/dealers', 'croupier/media/tables/t/x.png'].map(mediaRole), ['game/runtime', 'game', 'site/source', '(rot)', 'tables']);
   assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
 });
 

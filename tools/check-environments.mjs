@@ -8,7 +8,7 @@
 // environment's store, what the store holds per role under croupier/media/, and domain → project →
 // branch. Once per run, every store of the Vercel team (blob and integration rows) is listed with size,
 // object count and connected projects and compared with the manifest: a blob store no environment owns
-// is a warning. The expected identities come from tools/environments.json.
+// is a warning; other rows are listed only. The expected identities come from tools/environments.json.
 //
 //   node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]
 //
@@ -53,11 +53,15 @@ const BLOB_API = 'https://vercel.com/api/blob';
 const BLOB_API_VERSION = '12';
 const BLOB_PAGE = 1000;
 const BLOB_PAGES = 100;
-// The path contract (docs/storage/BLOB-NEON.md#sökvägar-i-blob): every object lies under this prefix in
-// one of these top-level roles. game/runtime is two segments; anything else under the prefix is counted
-// under its first folder, and an object outside the prefix is outside the contract.
+// The path contract (NEW_PATH in packages/studio-registry/server/private-media-contract.mjs, described in
+// docs/storage/BLOB-NEON.md#sökvägar-i-blob): every object lies under this prefix in one of these top-level
+// folders; game and site (and each dealer) are split into the stages source, runtime, review and staging,
+// so game and site are counted per stage (game/runtime). Any other folder under the prefix is counted under
+// its own name after these, and an object outside the prefix is outside the contract. The test checks that
+// the contract accepts a path in every role listed here.
 export const MEDIA_PREFIX = 'croupier/media/';
-export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'portraits', 'illustrations', 'site', 'game/runtime'];
+export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game'];
+export const STAGED_ROLES = ['game', 'site'];
 const OUTSIDE_EXAMPLES = 3;
 const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';
 // Where the credentialed checks run when this run has no credential by design.
@@ -254,17 +258,19 @@ export function storeEnvironment(summary, environments) {
     || (summary.type === 'integration' && summary.product === 'neon' && summary.resource && environment.neon.projectId === summary.resource))?.id ?? null;
 }
 
-// The role of a pathname under the prefix: a contract role (game/runtime by two segments, the others by
-// one), otherwise its first folder, or "(rot)" for a file lying directly under the prefix.
+// The role of a pathname under the prefix: its first folder, with the stage folder appended for game and
+// site (game/runtime; a file lying directly under game/ counts under game), or "(rot)" for a file lying
+// directly under the prefix.
 export function mediaRole(pathname) {
-  const rest = pathname.slice(MEDIA_PREFIX.length);
-  const role = MEDIA_ROLES.find(name => rest.startsWith(`${name}/`));
-  if (role) return role;
-  const slash = rest.indexOf('/');
-  return slash > 0 ? rest.slice(0, slash) : '(rot)';
+  const [first, second, third] = pathname.slice(MEDIA_PREFIX.length).split('/');
+  if (!first || second === undefined) return '(rot)';
+  return STAGED_ROLES.includes(first) && second !== '' && third !== undefined ? `${first}/${second}` : first;
 }
 
-export const emptyTally = () => ({ objects: 0, bytes: 0, roles: {}, dealers: {}, outside: { objects: 0, bytes: 0, examples: [] } });
+// Role and dealer buckets are keyed by folder names from the listing, so they live in prototype-less
+// objects: a folder called __proto__ or constructor becomes an own key, never Object.prototype.
+const buckets = () => Object.create(null);
+export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), dealers: buckets(), outside: { objects: 0, bytes: 0, examples: [] } });
 const bump = (bucket, size) => { bucket.objects += 1; bucket.bytes += size; return bucket; };
 
 // Counts one page of a listing into the tally: objects and bytes in all, per role under croupier/media/,
@@ -287,10 +293,18 @@ export function tallyBlobObjects(blobs, tally = emptyTally()) {
   return tally;
 }
 
+// The roles in display order: contract folders first (a staged role sorts with its folder), then the others
+// by name. The report keeps this order, so Atlas reads it instead of knowing the contract.
+export function orderedRoles(roles) {
+  const order = role => { const index = MEDIA_ROLES.indexOf(role.split('/')[0]); return index === -1 ? MEDIA_ROLES.length : index; };
+  const ordered = buckets();
+  for (const [role, bucket] of Object.entries(roles).sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))) ordered[role] = bucket;
+  return ordered;
+}
+
 // "dealers 310 objekt (420,1 MB, 12 dealers), backgrounds 20 objekt (3,2 MB)", contract roles first.
 export function describeRoles(tally) {
-  const order = role => { const index = MEDIA_ROLES.indexOf(role); return index === -1 ? MEDIA_ROLES.length : index; };
-  return Object.entries(tally.roles).sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
+  return Object.entries(orderedRoles(tally.roles))
     .map(([role, bucket]) => `${role} ${bucket.objects} objekt (${formatBytes(bucket.bytes)}${role === 'dealers' ? `, ${Object.keys(tally.dealers).length} dealers` : ''})`).join(', ')
     || `inga objekt under ${MEDIA_PREFIX}`;
 }
@@ -526,18 +540,23 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
   else if (!ownToken) skip('blob-contents', `${tokenName} hör inte till ${environment.blob.store}; innehållet räknas inte`);
   else {
     const tally = emptyTally();
-    let cursor = null, failed = null;
+    const cursors = new Set();
+    let cursor = null, failed = null, repeated = false;
     for (let page = 0; page < BLOB_PAGES; page++) {
       const response = await fetchJson(`${BLOB_API}?limit=${BLOB_PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, headers);
       if (response.status !== 200 || !Array.isArray(response.body?.blobs)) { failed = response; break; }
       tallyBlobObjects(response.body.blobs, tally);
       cursor = response.body.hasMore === true && typeof response.body.cursor === 'string' && response.body.cursor ? response.body.cursor : null;
       if (!cursor) break;
+      // A cursor the API already handed out would list the same page again: stop instead of counting it twice.
+      if (cursors.has(cursor)) { repeated = true; break; }
+      cursors.add(cursor);
     }
     if (failed) warn('blob-contents', `${environment.blob.store}: listningen ${answered(failed)} efter ${tally.objects} objekt; innehållet räknas inte`);
+    else if (repeated) warn('blob-contents', `${environment.blob.store}: listningen upprepade en cursor efter ${tally.objects} objekt; innehållet räknas inte`);
     else if (cursor) warn('blob-contents', `${environment.blob.store}: fler än ${BLOB_PAGES * BLOB_PAGE} objekt; räkningen avbröts och rapporteras inte`);
     else {
-      observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: tally.roles, dealers: tally.dealers, outside: tally.outside };
+      observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: orderedRoles(tally.roles), dealers: tally.dealers, outside: tally.outside };
       const summary = `${environment.blob.store}: ${tally.objects} objekt, ${formatBytes(tally.bytes)}; ${describeRoles(tally)}`;
       if (tally.outside.objects) warn('blob-contents', `${summary}; ${tally.outside.objects} objekt (${formatBytes(tally.outside.bytes)}) utanför ${MEDIA_PREFIX}${tally.outside.examples.length ? `, t.ex. ${tally.outside.examples.join(', ')}` : ''}`);
       else ok('blob-contents', `${summary}; inget utanför ${MEDIA_PREFIX}`);
@@ -581,8 +600,8 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
 
 // 0. Every store of the team against the manifest, once per run (the same memoized request the
 // environments use). A blob store no environment owns is a warning (okänt lager); a store without a
-// connected project is noted; size and object count are always reported. Integration rows (Neon) are
-// listed, never judged. The findings carry the environment "team".
+// connected project is noted; size and object count are always reported. Integration rows (Neon) and
+// other store types are listed, never judged. The findings carry the environment "team".
 export async function checkBlobStores(manifest, { deps }) {
   const findings = [];
   const add = (status, detail) => findings.push({ environment: 'team', check: 'blob-stores', status, detail: redactSecrets(detail) });
@@ -593,15 +612,16 @@ export async function checkBlobStores(manifest, { deps }) {
   const rows = Array.isArray(response?.body?.stores) ? response.body.stores : null;
   if (response?.status !== 200 || !rows) { add('warning', `lagren ${answered(response ?? { status: 0 })}`); return { findings, stores: [] }; }
   const stores = rows.map(storeSummary).filter(store => store.id).map(store => ({ ...store, environment: storeEnvironment(store, manifest.environments) }));
-  for (const store of stores.filter(store => store.type !== 'integration')) {
+  for (const store of stores.filter(store => store.type === 'blob')) {
     const name = store.name ?? 'namnlöst';
     const projects = store.projects.length ? `kopplat till ${store.projects.map(project => project.name ?? project.projectId).join(', ')}` : 'inget kopplat projekt';
-    const facts = `${store.type === 'blob' ? '' : `typ ${store.type}, `}${formatBytes(store.size)}, ${store.count ?? 'okänt antal'} objekt, ${store.region ?? 'okänd region'}, ${projects}${store.tokenExpired ? ', token utgången' : ''}`;
+    const facts = `${formatBytes(store.size)}, ${store.count ?? 'okänt antal'} objekt, ${store.region ?? 'okänd region'}, ${projects}${store.tokenExpired ? ', token utgången' : ''}`;
     if (!store.environment) add('warning', `okänt lager ${name} (${store.id}): ${facts}; ingen miljö i ${MANIFEST} äger det`);
     else add('ok', `${name} (${store.environment}): ${facts}`);
   }
-  const integrations = stores.filter(store => store.type === 'integration');
-  if (integrations.length) add('ok', `${integrations.length} integrationsposter listas utan bedömning: ${integrations.map(store => `${store.name ?? store.id} (${store.product ?? 'okänd produkt'}${store.environment ? `, ${store.environment}` : ''})`).join(', ')}`);
+  // Integration rows (Neon) and any other store type are listed, never judged: the manifest names blob stores only.
+  const others = stores.filter(store => store.type !== 'blob');
+  if (others.length) add('ok', `${others.length} övriga poster listas utan bedömning: ${others.map(store => `${store.name ?? store.id} (${store.type === 'integration' ? store.product ?? 'okänd produkt' : store.type}${store.environment ? `, ${store.environment}` : ''})`).join(', ')}`);
   return { findings, stores };
 }
 

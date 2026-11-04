@@ -406,14 +406,17 @@ Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
 och antal objekt enligt Vercels lagerlista, `projects` de kopplade projekten;
 `registryPaths`/`registryFound` är hur många av `media/blob-index.json`:s
 sökvägar miljökontrollen hittade med registrets storlek; `objects`/`bytes`,
-`roles` (per toppnivåroll under `croupier/media/`), `dealers` (per dealer-id) och
+`roles` (per toppnivåroll under `croupier/media/`, `game` och `site` per steg som
+`game/runtime`, i kontrollens visningsordning som Atlas behåller), `dealers` (per dealer-id) och
 `outside` (utanför sökvägskontraktet, med högst tre exempelsökvägar) är
 listningens räkningar när miljöns Blob-token fanns. De äldre fälten
 `files`/`folders`/`observedAt`/`source` (Vercel CLI-räkning) visas om de finns.
 Blob-noden visar storlek, antal objekt, kopplat projekt och roll-raderna i
 detaljpanelen. `stores` är teamets alla lager: ett lager vars `environment` är en
 miljö i rapporten visas på miljöns rad (en integrationspost vid Neon-noden), ett
-lager utan miljö får en egen nod under miljöerna i Blob-kolumnen (okänt lager).
+lager utan miljö får en egen nod under miljöerna i Blob-kolumnen (okänt lager), och
+ett lager för en miljö som rapporten inte tar med (en körning med `--environment`)
+får en egen nod märkt med miljön, inte som okänt lager.
 Övriga fält som kontrollen skriver (commit, roller) visas inte i grafen men får
 finnas.
 
