@@ -120,6 +120,8 @@ def environment_state(environments, check) -> str:
         return "read"
     if check is None or check["status"] == "not-run":
         return "not-run"
+    if check.get("unreadable"):
+        return "unreadable"
     if check["status"] == "skipped":
         return "skipped-local" if check.get("skipped") == "local" else "missing"
     if check["status"] == "failed":

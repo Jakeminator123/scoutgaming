@@ -20,8 +20,9 @@ test('candidates are what the suite registry runs plus helpers in test directori
     assert.equal(isTestTreeFile(path), false, path);
   }
   // A test beside the code counts once the hook registers it, by the same parser the orphan audit uses.
-  const files = ['apps/studio/components/admin/a.test.mjs', 'apps/studio/components/admin/b.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs', 'tools/check-test-locks.mjs', 'docs/a.md'];
-  const suite = "run_node_tests contracts admin 'apps/studio/components/**/*.test.mjs' test/delivery/x.mjs\nrun_node_tests contracts deploy services/openclaw/lab/deploy/*.test.mjs\n";
+  // An unquoted ** depends on shell expansion; like the orphan audit, it registers nothing.
+  const files = ['apps/web/app/z.test.mjs', 'apps/studio/components/admin/a.test.mjs', 'apps/studio/components/admin/b.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs', 'tools/check-test-locks.mjs', 'docs/a.md'];
+  const suite = "run_node_tests contracts admin 'apps/studio/components/**/*.test.mjs' test/delivery/x.mjs\nrun_node_tests contracts deploy services/openclaw/lab/deploy/*.test.mjs\nrun_node_tests contracts shell apps/web/**/*.test.mjs\n";
   assert.deepEqual(testCandidates(files, suite), {
     candidates: ['apps/studio/components/admin/a.test.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs'],
     registered: 3, besideCode: 2,

@@ -126,8 +126,10 @@ class EnvironmentsTests(Fixture):
         (self.root / ".cache/check-all").mkdir(parents=True)
         cases = [({"status": "skipped", "skipped": "local"}, "skipped-local", "körs bara lokalt", "environments-unknown", "not-analyzed"),
                  ({"status": "skipped"}, "missing", "saknas", "environments-unknown", "not-analyzed"),
-                 ({"status": "warnings", "unreadable": True, "counts": {"unreadable": 1}}, "unreadable", "saknade sitt kontrakt", "environments-unreadable", "review-needed"),
-                 ({"status": "failed"}, "failed", "kunde inte köras", "environments-unreadable", "review-needed")]
+                 ({"status": "skipped", "note": "Körs bara lokalt: verktyget finns, men kontrollen behöver nycklar."}, "skipped-local", "körs bara lokalt", "environments-unknown", "not-analyzed"),
+                 ({"status": "skipped", "skipped": ["local"], "note": "Valfritt verktyg saknas; kontrollen hoppas över."}, "missing", "saknas", "environments-unknown", "not-analyzed"),
+                 ({"status": "failed", "unreadable": True, "counts": {"unreadable": 1}}, "unreadable", "saknade sitt kontrakt", "environments-unreadable", "review-needed"),
+                 ({"status": "failed"}, "failed", "kunde inte köras", "kretslopp-failed", "review-needed")]
         for outcome, state, words, kind, category in cases:
             with self.subTest(state=state):
                 check = {"id": "environments", "warnings": [], "counts": {}, **outcome}
@@ -142,8 +144,11 @@ class EnvironmentsTests(Fixture):
                 self.assertEqual(finding["category"], category)
                 circulation = data["kretslopp"]
                 edges = {(e["source"], e["target"]): e["label"] for e in next(g for g in data["graphs"] if g["id"] == "kretslopp")["edges"]}
-                expected = {"skipped-local": "hoppad: körs bara lokalt", "missing": "hoppad", "unreadable": "rapporten kunde inte läsas", "failed": "kunde inte köras"}[state]
+                expected = {"skipped-local": "hoppad: körs bara lokalt", "missing": "hoppad: verktyget saknas" if outcome.get("note") else "hoppad",
+                            "unreadable": "rapporten kunde inte läsas", "failed": "kunde inte köras"}[state]
                 self.assertEqual(edges[("check:environments", "report")], expected)
+                if state == "failed":
+                    self.assertNotIn("environments-unreadable", [f["kind"] for f in data["reviewSummary"]["findings"]], "one cause, one finding")
                 if state == "unreadable":
                     self.assertEqual(circulation["run"]["unreadable"], 1)
                     self.assertIn("1 rapporter kunde inte läsas", next(g for g in data["graphs"] if g["id"] == "kretslopp")["note"])

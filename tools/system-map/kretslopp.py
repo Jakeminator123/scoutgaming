@@ -49,6 +49,17 @@ def _policy_checks(policy) -> list[dict] | None:
     return checks
 
 
+def _skipped_reason(item: dict) -> str | None:
+    """missing or local for a skipped check; a report written before the field existed says it in its note."""
+    if item.get("status") != "skipped":
+        return None
+    reason = item.get("skipped")
+    if isinstance(reason, str) and reason in SKIPPED:
+        return reason
+    note = item.get("note") if isinstance(item.get("note"), str) else ""
+    return "local" if "Körs bara lokalt" in note else "missing" if "saknas" in note else None
+
+
 def _report_results(report) -> dict[str, dict] | None:
     if not isinstance(report, dict) or report.get("schemaVersion") != 1 or not isinstance(report.get("checks"), list):
         return None
@@ -60,7 +71,7 @@ def _report_results(report) -> dict[str, dict] | None:
         counts = item.get("counts") if isinstance(item.get("counts"), dict) else {}
         results[item["id"]] = {"status": item["status"], "warnings": len(warnings), "counts": {str(k): v for k, v in counts.items() if type(v) is int},
                                "note": item.get("note") if isinstance(item.get("note"), str) else "",
-                               "skipped": item.get("skipped") if item["status"] == "skipped" and item.get("skipped") in SKIPPED else None,
+                               "skipped": _skipped_reason(item),
                                # The tool answered, but not in its contract: the outcome is unknown, not green.
                                "unreadable": item.get("unreadable") is True,
                                "data": item.get("data") if isinstance(item.get("data"), dict) else None}

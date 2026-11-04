@@ -147,8 +147,9 @@ export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = 
     return { ...base, status: 'failed', exitCode: result.status, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
       note: 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
   }
+  // Unknown is not green: the check counts as not run (totals.failed, exit 1) and keeps its one warning.
   if (unreadable) {
-    return { ...base, status: 'warnings', unreadable: true, exitCode: result.status, durationMs, warnings, errors: [], counts: { unreadable: 1 }, data: null,
+    return { ...base, status: 'failed', unreadable: true, exitCode: result.status, durationMs, warnings, errors: [], counts: { unreadable: 1 }, data: null,
       note: `Rapporten kunde inte läsas (${reason}); utfallet är okänt, inte grönt.` };
   }
   // A registry error (a stale exception entry, an invalid list) is a finding about the
@@ -169,7 +170,8 @@ export function buildReport({ policy, results, root = repositoryRoot, now = new 
   const revision = gitValue(root, ['rev-parse', '--verify', 'HEAD']);
   const changed = gitValue(root, ['status', '--porcelain', '--untracked-files=no']);
   const totals = { checks: results.length, warnings: results.reduce((sum, item) => sum + item.warnings.length, 0),
-    failed: results.filter(item => item.status === 'failed').length, skipped: results.filter(item => item.status === 'skipped').length };
+    failed: results.filter(item => item.status === 'failed').length, skipped: results.filter(item => item.status === 'skipped').length,
+    unreadable: results.filter(item => item.unreadable).length };
   return { schemaVersion: 1, generatedAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'), revision: /^[a-f0-9]{40,64}$/.test(revision ?? '') ? revision : null,
     workingTree: { changedTrackedFiles: changed === null ? null : changed.split(/\r?\n/).filter(Boolean).length },
     policy: POLICY_PATH, reportDirectory: policy.reportDirectory, totals, checks: results,
@@ -205,8 +207,9 @@ export function renderMarkdown(report) {
 
 // One line per check for a PR comment or step summary; the full report stays in the artifact.
 export function renderSummary(report) {
-  const parts = report.checks.map(check => `${check.label}: ${check.status === 'warnings' ? `${check.warnings.length} varningar` : statusWord[check.status]}`);
-  return `Kretslopp ${report.revision ? report.revision.slice(0, 12) : ''}: ${report.totals.warnings} varningar, ${report.totals.failed} kunde inte köras. ${parts.join(' · ')}.`;
+  const parts = report.checks.map(check => `${check.label}: ${check.unreadable ? 'rapporten kunde inte läsas' : check.status === 'warnings' ? `${check.warnings.length} varningar` : statusWord[check.status]}`);
+  const unreadable = report.totals.unreadable ? ` (varav ${report.totals.unreadable} med oläslig rapport)` : '';
+  return `Kretslopp ${report.revision ? report.revision.slice(0, 12) : ''}: ${report.totals.warnings} varningar, ${report.totals.failed} kunde inte köras${unreadable}. ${parts.join(' · ')}.`;
 }
 
 export function parseArgs(args) {

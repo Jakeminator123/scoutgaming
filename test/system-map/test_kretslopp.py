@@ -79,7 +79,7 @@ class KretsloppTests(Fixture):
         self.assertEqual(statuses["documentation"], ("ok", 0, {}))
         self.assertEqual(statuses["terminology"], ("warnings", 5, {"document": 4, "ui": 1}))
         self.assertEqual(statuses["environments"], ("skipped", 0, {}))
-        self.assertEqual(edges_label := next(e["label"] for e in graph["edges"] if e["source"] == "check:environments"), "hoppad", "an old report without a reason is plainly skipped")
+        self.assertEqual(next(e["label"] for e in graph["edges"] if e["source"] == "check:environments"), "hoppad: verktyget saknas", "a report without the skipped field gets the reason from its note")
         self.assertEqual(next(c for c in summary["checks"] if c["id"] == "environments")["note"], "Valfritt verktyg saknas; kontrollen hoppas över.")
         edges = {(e["source"], e["target"]): e["label"] for e in graph["edges"]}
         self.assertEqual(edges[("check:terminology", "report")], "5 varningar")

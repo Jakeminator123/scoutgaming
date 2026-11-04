@@ -36,7 +36,7 @@
   },
   {
     "path": "test/delivery/check-test-locks.mjs",
-    "categories": ["*"],
+    "categories": ["content-hash", "commit-sha", "blob-reference", "content-count", "environment-id", "version-gate"],
     "reason": "Detektorns eget prov: varje värde är en fixtur som provet skriver för att visa att kategorin upptäcks (hash, commit, Blob, antal, identitet, version). Det är detektorns indata, inget lås mot produktdata."
   }
 ]

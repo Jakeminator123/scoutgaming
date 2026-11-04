@@ -180,8 +180,12 @@ test('runCheck runs real tools in a fixture root and classifies ok, warnings, sk
   assert.equal(runCheck(policy.checks[0], { root }).status, 'failed', 'unparseable output from a JSON tool on exit 1 is a failed run, not a finding');
   write('tools/ok.mjs', "console.log('not json');\n");
   const unreadable = runCheck(policy.checks[0], { root });
-  assert.equal(unreadable.status, 'warnings', 'exit 0 without the report is unknown, never green');
+  assert.equal(unreadable.status, 'failed', 'exit 0 without the report is unknown, never green: it counts as not run');
   assert.equal(unreadable.unreadable, true);
+  assert.equal(unreadable.warnings[0].category, 'unreadable');
+  const unreadableReport = buildReport({ policy, root, results: [unreadable] });
+  assert.deepEqual([unreadableReport.totals.failed, unreadableReport.totals.unreadable], [1, 1]);
+  assert.match(renderSummary(unreadableReport), /1 kunde inte köras \(varav 1 med oläslig rapport\)\. Grön: rapporten kunde inte läsas\.$/);
   assert.deepEqual(unreadable.counts, { unreadable: 1 });
   assert.match(unreadable.note, /Rapporten kunde inte läsas \(ingen JSON\); utfallet är okänt, inte grönt/);
   // A registry error (a stale exception entry) is a finding about the register: the check ran, the job stays green.
@@ -206,7 +210,7 @@ test('the report is one JSON and one bounded Markdown file under .cache, with ex
   assert.equal(report.schemaVersion, 1);
   assert.match(report.generatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   assert.equal(report.revision, null, 'an unborn fixture repository has no revision to claim');
-  assert.deepEqual(report.totals, { checks: 4, warnings: 3, failed: 0, skipped: 1 });
+  assert.deepEqual(report.totals, { checks: 4, warnings: 3, failed: 0, skipped: 1, unreadable: 0 });
   assert.equal(report.policy, POLICY_PATH);
   const { directory, markdown } = writeReport(report, { root });
   assert.equal(directory, join(root, '.cache', 'check-all'));

@@ -236,7 +236,8 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
         add("not-analyzed", "environments-unknown", "Miljöernas koppling är inte läst",
             "Branch ↔ Vercel ↔ Render ↔ Neon ↔ Blob kommer från tools/check-environments.mjs. " + environments.get("stateNote", ""), "tools/kretslopp-policy.json",
             key=environments.get("state"))
-    elif circulation and circulation.get("policyState") == "read" and environments.get("state") in ("unreadable", "failed"):
+    # A failed run is already kretslopp-failed; only an answer without its contract gets its own finding.
+    elif circulation and circulation.get("policyState") == "read" and environments.get("state") == "unreadable":
         add("review-needed", "environments-unreadable", "Miljörapporten kunde inte läsas",
             environments.get("stateNote", "") + " Det är inte ett grönt utfall.", "tools/kretslopp-policy.json", key=environments.get("state"))
     for branch in environments.get("branches", []):

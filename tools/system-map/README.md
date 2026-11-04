@@ -356,8 +356,8 @@ senaste utfall (inga varningar, antal varningar, hoppad med skälet *verktyget
 saknas* eller *körs bara lokalt*, *rapporten kunde inte läsas*, kunde inte köras)
 eller **ingen körning** när rapporten saknas, med knappar till verktyget och
 registren. En JSON-rapport utan sitt kontrakt (policyns `format` och `expects`:
-`schemaVersion` och listor) blir varningen `unreadable` med utfallet okänt,
-aldrig grönt.
+`schemaVersion` och listor) blir varningen `unreadable` och räknas som en
+kontroll som inte kunde köras (exitkod 1): utfallet är okänt, aldrig grönt.
 Samma kort finns överst i **Prov & kontroller**, och **Granskning** får fynden
 `kretslopp-not-run`, `kretslopp-warnings`, `kretslopp-failed` (kontroller som
 avbröts) och `kretslopp-stale` (rapporten skrevs på en annan revision än kartan).
