@@ -7,18 +7,28 @@ import { test } from 'node:test';
 // Dockerfile.game copies an explicit allowlist instead of the repository root.
 // This test keeps that list honest: every module and file the game server or
 // the cloud launcher statically resolves must be inside a copied path, and
-// every bare package import must be installed by one of the two lockfiles.
+// every package it loads (bare import or createRequire) must be a locked
+// dependency of a manifest that Dockerfile.game installs with `npm ci`.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const dockerfile = readFileSync(resolve(root, 'ops/cloud/Dockerfile.game'), 'utf8');
 const copied = dockerfile.split('\n').filter(line => line.startsWith('COPY '))
   .flatMap(line => line.trim().split(/\s+/).slice(1, -1)).map(source => source.replace(/\/$/, ''));
-const manifests = ['services/game', 'services/astrid-gpu-worker/gateway'];
+// The installed manifests come from the Dockerfile itself, so moving a dependency
+// between them needs no edit here.
+const manifests = [...dockerfile.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => match[1].replace(/\/$/, ''));
 const entries = ['ops/cloud/container-entry.mjs', 'ops/cloud/start.mjs', 'services/game/server.mjs'];
 const SPECIFIER = /(?:import\s*(?:[^'"]*?from\s*)?|export\s+[^'"]*?from\s*|import\s*\(\s*)['"]([^'"]+)['"]/g;
 const FILE_URL = /new URL\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
+const PACKAGE_URL = String.raw`new URL\(\s*['"](\.{1,2}\/(?:[^'"]*\/)?package\.json)['"]\s*,\s*import\.meta\.url\s*\)`;
+// createRequire(new URL('<dir>/package.json', import.meta.url))('<name>')
+const INLINE_REQUIRE = new RegExp(String.raw`createRequire\(\s*${PACKAGE_URL}\s*\)\s*\(\s*['"]([^'"]+)['"]\s*\)`, 'g');
+// const load = createRequire(new URL('<dir>/package.json', import.meta.url)); ... load('<name>')
+const NAMED_REQUIRE = new RegExp(String.raw`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*createRequire\(\s*${PACKAGE_URL}\s*\)`, 'g');
+const packageName = specifier => specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
+const toPosix = file => relative(root, file).split(sep).join('/');
 
 function closure() {
-  const files = new Set(), assets = new Set(), bare = [];
+  const files = new Set(), assets = new Set(), bare = [], required = [];
   const queue = entries.map(path => resolve(root, path));
   while (queue.length) {
     const file = queue.pop();
@@ -26,6 +36,7 @@ function closure() {
     assert.ok(existsSync(file), `missing module ${relative(root, file)}`);
     files.add(file);
     const source = readFileSync(file, 'utf8');
+    const importer = toPosix(file);
     for (const [, specifier] of source.matchAll(SPECIFIER)) {
       if (specifier.startsWith('node:')) continue;
       if (specifier.startsWith('.')) {
@@ -33,15 +44,30 @@ function closure() {
         if (!existsSync(target) && existsSync(`${target}.mjs`)) target += '.mjs';
         if (existsSync(target) && statSync(target).isDirectory()) continue;
         queue.push(target);
-      } else bare.push({ specifier, importer: relative(root, file).split(sep).join('/') });
+      } else bare.push({ specifier, importer });
     }
     // Directory anchors such as new URL('.', import.meta.url) are not copied files.
     for (const [, relativePath] of source.matchAll(FILE_URL)) if (/\.[a-z0-9]+$/i.test(relativePath)) assets.add(resolve(dirname(file), relativePath));
+    // Packages loaded through createRequire resolve from the named manifest's node_modules.
+    const manifestOf = relativePath => toPosix(dirname(resolve(dirname(file), relativePath)));
+    let recognized = 0;
+    for (const [, manifestPath, specifier] of source.matchAll(INLINE_REQUIRE)) {
+      recognized++; required.push({ specifier, manifest: manifestOf(manifestPath), importer });
+    }
+    for (const [, name, manifestPath] of source.matchAll(NAMED_REQUIRE)) {
+      recognized++;
+      const calls = [...source.matchAll(new RegExp(String.raw`\b${name.replace(/\$/g, '\\$')}\(\s*['"]([^'"]+)['"]\s*\)`, 'g'))];
+      assert.ok(calls.length > 0, `${importer}: ${name} loads no literal package name, so the image check cannot verify it`);
+      for (const [, specifier] of calls) required.push({ specifier, manifest: manifestOf(manifestPath), importer });
+    }
+    const calls = source.match(/\bcreateRequire\s*\(/g)?.length ?? 0;
+    assert.equal(calls, recognized, `${importer}: use createRequire(new URL('<dir>/package.json', import.meta.url)) with a literal package name`);
   }
-  const toPosix = file => relative(root, file).split(sep).join('/');
-  return { files: [...files].map(toPosix).sort(), assets: [...assets].map(toPosix).sort(), bare };
+  return { files: [...files].map(toPosix).sort(), assets: [...assets].map(toPosix).sort(), bare, required };
 }
 const inside = path => copied.some(source => path === source || path.startsWith(`${source}/`));
+const lockedDependencies = Object.fromEntries(manifests.map(directory => [directory,
+  Object.keys(JSON.parse(readFileSync(resolve(root, directory, 'package.json'), 'utf8')).dependencies ?? {})]));
 
 test('every statically resolved module and SQL/asset file of the game runtime is copied by Dockerfile.game', () => {
   const { files, assets } = closure();
@@ -52,21 +78,36 @@ test('every statically resolved module and SQL/asset file of the game runtime is
   for (const asset of assets) assert.ok(existsSync(resolve(root, asset)), `missing file ${asset}`);
 });
 
-test('bare package imports resolve from the two locked installations that Dockerfile.game performs', () => {
-  const dependencies = Object.fromEntries(manifests.map(directory => [directory,
-    Object.keys(JSON.parse(readFileSync(resolve(root, directory, 'package.json'), 'utf8')).dependencies ?? {})]));
+test('bare package imports resolve from a locked installation that Dockerfile.game performs', () => {
+  assert.ok(manifests.includes('services/game'), 'Dockerfile.game installs the game manifest');
   for (const { specifier, importer } of closure().bare) {
-    const name = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
+    const name = packageName(specifier);
     const owner = manifests.find(directory => importer.startsWith(`${directory}/`));
-    assert.ok(owner, `${importer} imports ${name} outside services/game or the speech relay; Node would not find a node_modules for it in the image`);
-    assert.ok(dependencies[owner].includes(name), `${name} is not a locked dependency of ${owner}`);
+    assert.ok(owner, `${importer} imports ${name} outside an installed manifest (${manifests.join(', ')}); Node would not find a node_modules for it in the image`);
+    assert.ok(lockedDependencies[owner].includes(name), `${name} is not a locked dependency of ${owner}`);
+  }
+});
+
+test('createRequire-loaded packages resolve from a copied, locked installation', () => {
+  const { bare, required } = closure();
+  assert.ok(required.length > 0, 'the scan recognizes the runtime createRequire calls');
+  // Whichever form loads them, the scan must see PostgreSQL and the shared table's WebSocket package.
+  for (const name of ['pg', 'ws']) {
+    assert.ok([...bare, ...required].some(({ specifier }) => packageName(specifier) === name), `the scan sees ${name}`);
+  }
+  for (const { specifier, manifest, importer } of required) {
+    const name = packageName(specifier);
+    assert.ok(manifests.includes(manifest), `${importer} loads ${name} through ${manifest}/package.json, which Dockerfile.game does not install`);
+    assert.ok(inside(`${manifest}/package.json`), `${manifest}/package.json is not copied into the image`);
+    assert.ok(lockedDependencies[manifest].includes(name), `${name} is not a locked dependency of ${manifest}`);
   }
 });
 
 test('Dockerfile.game includes the game launcher and excludes Studio dependencies and builds', () => {
   const instructions = dockerfile.split('\n').filter(line => line && !line.startsWith('#')).join('\n');
   assert.doesNotMatch(instructions, /apps\/|next build|npm --prefix apps/);
-  assert.ok(copied.includes('ops/cloud') && copied.includes('services/game') && copied.includes('services/astrid-gpu-worker/gateway'));
+  assert.ok(copied.includes('ops/cloud') && copied.includes('services/game'));
+  for (const manifest of manifests) assert.ok(inside(manifest), `${manifest} is installed but not copied`);
   assert.ok(copied.every(source => !source.startsWith('/') && !source.includes('..')));
   assert.match(dockerfile, /CMD \["node", "ops\/cloud\/container-entry\.mjs"\]/);
 });
@@ -78,7 +119,7 @@ test('test-only database engines stay out of the game image', () => {
   const pglite = manifest.devDependencies?.['@electric-sql/pglite'];
   if (pglite !== undefined) assert.match(pglite, /^\d+\.\d+\.\d+$/, 'test engine version is pinned exactly');
   assert.match(dockerfile, /npm --prefix services\/game ci --omit=dev/);
-  const { files, bare } = closure();
-  assert.deepEqual(bare.filter(({ specifier }) => specifier.startsWith('@electric-sql/')), []);
+  const { files, bare, required } = closure();
+  assert.deepEqual([...bare, ...required].filter(({ specifier }) => specifier.startsWith('@electric-sql/')), []);
   assert.deepEqual(files.filter(path => path.startsWith('test/')), [], 'runtime never imports test fixtures');
 });

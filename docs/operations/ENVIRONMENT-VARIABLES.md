@@ -106,7 +106,7 @@ Staged-kontrollen jämför env-uttryck och deras direkta standardvärden i HEAD 
 | `CROUPIER_STUDIO_NEON_POLICY` | `1`: Neon är registret | `saved-game-policy.mjs`, `packages/navigation/game-entry.mjs` (`gameEntryEnabled`), `canonicalGame` i `configuration.mjs` och `ops/cloud/vercel-ingress.mjs`, `ops/cloud/config.mjs`, `container-entry.mjs`, `services/game/server.mjs` och talets journalkrav |
 | `CROUPIER_MEDIA_STORAGE` | `blob`: privat Blob | `ops/cloud/config.mjs`, `container-entry.mjs`, `private-media-contract.mjs` och `media-runtime.mjs` (Blob är konfigurerad när `BLOB_READ_WRITE_TOKEN` finns), `services/game/server.mjs` |
 
-Följder: `CROUPIER_LAB_UI_ORIGIN` (bara utan unified-läget), `CROUPIER_PUBLIC_GAME_PATH` (spelmotorns dokument är `/blackjack`, partnerlänken `/game`) och `CROUPIER_GENERATED_SPEECH_DIR` i talmodulerna (talet journalförs alltid i Neon) läses inte heller längre. Sedan Miljövariabler 2b står `CROUPIER_LAB_UI_ORIGIN` och `CROUPIER_PUBLIC_GAME_PATH` också i `hardcodedNames`, så vakten fäller även dem. Underhållsexporten (`CROUPIER_STORAGE_MAINTENANCE=studio-export`) kräver inte längre `CROUPIER_STUDIO_NEON_POLICY=0`; den startar ingen spelprocess och kräver fortfarande talflaggorna `0`.
+Följder: `CROUPIER_LAB_UI_ORIGIN` (bara utan unified-läget), `CROUPIER_PUBLIC_GAME_PATH` (spelmotorns dokument är `/blackjack`, partnerlänken `/game`) och `CROUPIER_GENERATED_SPEECH_DIR` i talmodulerna (talet journalförs alltid i Neon) läses inte heller längre. Sedan Miljövariabler 2b står `CROUPIER_LAB_UI_ORIGIN` och `CROUPIER_PUBLIC_GAME_PATH` också i `hardcodedNames`, så vakten fäller även dem. Underhållsexporten `studio-export` är borttagen; `CROUPIER_STORAGE_MAINTENANCE` stoppar nu starten.
 
 ## Gallring och efterkontroll
 
@@ -124,35 +124,37 @@ Följande identifierades i inventeringen den 29 oktober och måste återläsas i
 | Integrationsskapade `CROUPIER_NEON_*` och `CROUPIER_MEDIA_STORE_ID` | Ingen produktkod läser namnen. Kontrollera projektkopplingen och att de avsiktliga databas-/Blob-värdena fungerar utan den. Att koppla bort projektet är inte att radera Neon- eller Blob-resursen |
 | Previews `BLOB_READ_WRITE_TOKEN` | Inventeringen visade Encrypted. Kontrollera aktuell typ och ändra till Sensitive med samma värde om det fortfarande behövs |
 | Produktionens `CROUPIER_BACKEND_ORIGIN` | En publik URL hade typen Sensitive. Kan göras Plain; detta är kosmetik och påverkar inte transporten |
+| `CROUPIER_CLOUD_LAYOUT` i `croupier-v3` och `scoutgaming-preview-engine` (namnläsning 4 november) | Starten läser den inte efter avvecklingen av layoutväljaren. Ta bort posten först efter verifierad deploy av den koden; en kvarlämnad post påverkar inget |
 
 Välj efterkontroller efter den ändrade konsumenten: Admin-inloggning, lobby/launch, assistent eller Render-hälsa. Uppdatera denna guide och JSON-registret vid varje faktisk variabeländring. Panelernas antal poster ändras över tid och ska inte användas som städlista.
 
 ## Render `croupier-v3`: spelmotorn
 
-Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljön vid start och vägrar starta vid fel; `node ops/cloud/start.mjs --check` provar konfigurationen utan att starta spelet. Driftreceptet står i [RENDER-V3](../../ops/cloud/RENDER-V3.md).
+Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljön vid start och vägrar starta vid fel; `node ops/cloud/start.mjs --check` provar konfigurationen utan att starta spelet. Startaren har en enda form, den som produktionen och preview kör: en publik origin bakom signerad Vercel-ingress, Neon, privat Blob och ingen disk. Driftreceptet står i [RENDER-V3](../../ops/cloud/RENDER-V3.md).
 
 | Namn | Krav | Syfte |
 | --- | --- | --- |
 | `NODE_ENV` | krävs, `production` (imagen sätter) | Produktionsläge |
 | `CROUPIER_CLOUD_LAUNCH` | krävs, `pilot` | Tillåter `start.mjs --start` |
-| `CROUPIER_CLOUD_LAYOUT` | krävs, `single-origin` | En publik origin. Kodens standard `separate-hosts` används inte |
-| `CROUPIER_STREAM_LANE` | sätts inte; fast i starten | Anslutnings-ID `lissabon-stream-lane`, som `ops/cloud/config.mjs` sätter för spelprocessen. Panelposten läses inte längre och togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |
+| `CROUPIER_CLOUD_LAYOUT` | läses inte av starten | Layouten `separate-hosts` och väljaren är borttagna; starten ger spelprocessen `single-origin`. Panelposten i båda motorerna kan tas bort efter deploy ([efter deploy](#att-ta-bort-i-panelen)) |
+| `CROUPIER_STREAM_LANE` | valfri; standard `lissabon-stream-lane` | Anslutnings-ID som starten ger spelprocessen (`DEFAULT_STREAM_LANE` i `ops/cloud/config.mjs`). Bara standardvärdet slår på spelarkameran, spelresultat i chatten och aktiv presentation som standard; ett annat giltigt ID (`[a-z][a-z0-9-]{0,63}`) stänger av dem och ogiltigt värde stoppar starten. Ingen motor har posten (borttagen 30 oktober, [kvittot](#att-ta-bort-i-panelen)), så standardvärdet gäller |
 | `CROUPIER_STUDIO_NEON_POLICY`, `CROUPIER_MEDIA_STORAGE` | läses inte; fasta i koden | Neon och privat Blob är fasta ([Fasta värden](#fasta-värden)); panelposterna togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |
 | `CROUPIER_DATABASE` | läses inte | PostgreSQL är enda databasvägen och fast i koden. Panelposten togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |
 | `CROUPIER_GAME_DATABASE_URL` | krävs | Neon `croupier_game`; TLS `require`, `verify-ca` eller `verify-full` (produktionen `verify-full`) |
 | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | krävs | Samma register och scope som Vercel |
-| `BLOB_READ_WRITE_TOKEN` | krävs | Privat Blob; ingen diskreserv. Saknad token stoppar starten (utom i underhållsexporten) |
-| `CROUPIER_VERCEL_TRANSPORT_ORIGIN` | krävs | Motorns egen adress, `https://croupier-v3.onrender.com` |
-| `CROUPIER_PUBLIC_ORIGIN`, `PUBLIC_URL` | krävs, lika | `https://www.scoutgaming.tech` |
-| `CROUPIER_VERCEL_INGRESS_SECRET` | krävs | Samma som Vercel |
-| `BO_URL`, `LAB_PUBLIC_URL`, `CROUPIER_GAME_ORIGIN` | härleds | Sätts inte i `single-origin`; satta måste de vara lika med den publika originen. `CROUPIER_PUBLIC_GAME_PATH` läses inte: spelmotorns dokument är fast `/blackjack` |
+| `BLOB_READ_WRITE_TOKEN` | krävs | Privat Blob; ingen diskreserv. Saknad token stoppar starten |
+| `CROUPIER_VERCEL_TRANSPORT_ORIGIN` | krävs | Motorns egen adress, `https://croupier-v3.onrender.com`. Signerad ingress krävs: utan någon av de fyra ingressposterna stoppar starten, och gatewayn startar inte utan den. Det finns inget osignerat direktläge |
+| `CROUPIER_PUBLIC_ORIGIN`, `PUBLIC_URL` | krävs, lika | `https://www.scoutgaming.tech`. `PUBLIC_URL` härleds inte längre från `RENDER_EXTERNAL_URL` |
+| `CROUPIER_VERCEL_INGRESS_SECRET` | krävs, minst 32 byte | Samma som Vercel. Spelprocessen får det validerade värdet, inte processmiljöns |
+| `BO_URL`, `LAB_PUBLIC_URL` | värdhanterad (starten → spelprocessen) | Starten läser dem inte; spelprocessen får båda lika med den publika originen. Separata BO- och Lab-hostar är borttagna |
+| `CROUPIER_GAME_ORIGIN` | läses inte av starten | Hör bara till Vercels fristående spelarbygge. `CROUPIER_PUBLIC_GAME_PATH` läses inte: spelmotorns dokument är fast `/blackjack` |
 | `CROUPIER_SHARED_TABLE_ENABLED` | villkorlig, `0`/`1` | Delat bord, se nästa avsnitt |
 | `CROUPIER_PLAYER_ACCOUNTS` | valfri, `0`/`1` | Spelarkonton |
 | `OPENCLAW_PRODUCT_SPEECH_URL`, `OPENCLAW_PRODUCT_SPEECH_TOKEN` | villkorlig, par | Director för spelchatt, genererat tal och kamera. Utan paret avvisas chatten som okonfigurerad; inspelade repliker behöver det inte. Halvt par nekar AI-tal och chatt; spelstart valideras separat |
 | `CROUPIER_PRESENTATION_DIRECTOR_URL`, `CROUPIER_PRESENTATION_DIRECTOR_TOKEN` | valfri, par | Presentationsanslutning till Director |
 | `OPENCLAW_TIMEOUT_MS`, `OPENCLAW_SPEECH_TIMEOUT_MS` | valfri | Tidsgränser; `OPENCLAW_SPEECH_TIMEOUT_MS=20000` på både motorn och Director före adaptiv chatt |
 | `CROUPIER_GENERATED_SPEECH`, `CROUPIER_CLOUD_GENERATED_SPEECH` | villkorlig, båda `1` eller båda av | Genererat tal. Helfilstal utan streaming kräver stillbildstrion nedan |
-| `CARTESIA_API_KEY`, `RUNPOD_API_KEY`, `CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID` | villkorlig, alla tre eller ingen | Stillbildstal (astrid-gpu-worker). Med streaming och ingen av dem är stillbildsvägen av: rörligt tal går, dealers med stillbildsprofil svarar med text (`generated_speech_still_not_configured`). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars `generated_speech_voice_not_configured`). Delvis satt nekar genererat tal; spelstart valideras separat |
+| `CARTESIA_API_KEY`, `RUNPOD_API_KEY`, `CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID` | villkorlig, alla tre eller ingen | Stillbildstal i den pausade talkedjan (T1, [TALKEDJA](../plans/TALKEDJA.md)); behålls tills talkedjan avgörs. Med streaming och ingen av dem är stillbildsvägen av: rörligt tal går, dealers med stillbildsprofil svarar med text (`generated_speech_still_not_configured`). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars `generated_speech_voice_not_configured`). Delvis satt nekar genererat tal; spelstart valideras separat |
 | `CROUPIER_GENERATED_SPEECH_STREAMING` | villkorlig | Strömmat tal; kräver olika `CROUPIER_SPEECH_STREAM_WORKER_SECRET` och `CROUPIER_SPEECH_STREAM_TICKET_SECRET` (minst 32 tecken), `CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD` (högst 10) och `CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD` (högst 20, minst reserven) |
 | `CROUPIER_SPEECH_FULLFILE_RESERVE_USD` | villkorlig | Reserv för helfilstal utan streaming; räknas mot samma dygnstak |
 | `CROUPIER_DEALER_SPEECH_PROFILES`, `ELEVENLABS_API_KEY` | villkorlig | Röstprofil per dealer; kräver streaming och Neon. Saknad röst ger fel, aldrig en annan dealers röst |
@@ -160,17 +162,17 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `CROUPIER_MOVING_SPEECH_ENABLED` | villkorlig | Rörligt tal; kräver dealerprofiler och `CROUPIER_MOVING_SPEECH_BANK_RECORDS`, `_RUNPOD_API_KEY`, `_IMAGE` (GHCR-digest), `_RELEASE_SHA256`, `_TICKET_SECRET`, `_WORKER_ORIGIN` (lika med `RENDER_EXTERNAL_URL`) samt driftväljaren med en profil per bank |
 | `CROUPIER_MOVING_SPEECH_BANK_RECORDS` | villkorlig | Bankkartan: ett JSON-objekt med dealer-ID som nyckel och bankens privata manifest som värde, högst 8 dealers och 128 KiB. Varje manifest ligger under `croupier/media/dealers/<samma id>/runtime/moving-bank/`. Läses bara med `CROUPIER_MOVING_SPEECH_ENABLED=1`. Ersätter `CROUPIER_MOVING_SPEECH_BANK_RECORD` och `CROUPIER_MOVING_SPEECH_ENDPOINT_ID` (T3, 28 oktober 2026); endpointen står i dealerns driftprofil |
 | `CROUPIER_STUDIO_MOVING_DRIFT_API`, `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` | villkorlig | Samma profil-JSON som i Admin |
-| `CROUPIER_ASTRID_CAMERA`, `CROUPIER_ASTRID_TRANSLATION_KEY` | villkorlig | Spelarens mikrofon och översättning; kameraflaggan kräver nyckeln |
+| `CROUPIER_ASTRID_CAMERA`, `CROUPIER_ASTRID_TRANSLATION_KEY` | villkorlig | Spelarens mikrofon, kamera och transkription för alla dealers, en behållen produktfunktion ([kamera och mikrofon](../media/PRESENTATION-RUNTIME.md#kamera-och-mikrofon)); namnen är kvar från Astrid eftersom spelmotorn läser dem. Kameraflaggan kräver nyckeln och standardanslutnings-ID:t |
 | `CROUPIER_VERCEL_FRONTEND_ORIGIN` | valfri | Extra betrott webbläsarursprung; tom i produktionen, då godtas den publika originen |
 | `CROUPIER_ZONES_DATABASE_URL` | valfri | Skydd: nekar samma databas som game/auth, även via pooler-alias. Öppnar inga zonvägar |
 | `GENERATIONS_READ_TOKENS` | valfri, sätts inte i Render | Kommaseparerade sha256-hexdigester (inte tokenvärden) av godkända bearer-token för den läsande `/api/v1/generations`-ytan i `services/game/generations-api.mjs`; bara `/mapping` svarar, övriga vägar ger 410. `services/game/server.mjs` läser processmiljön och annars `CROUPIER_ENV_FILE` eller `/etc/croupier/agent.env`. Osatt eller tomt ger 401 på allt. `ops/cloud/config.mjs` för inte vidare nyckeln till spelprocessen och mappningen är av i molnet, så i Render `croupier-v3` svarar ytan alltid 401. Rotation: lägg till eller ta bort en digest och starta om |
 | `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER`, `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | första start | Skapar första administratören i en tom kontodatabas; tas bort efteråt. Ändrar aldrig ett befintligt lösenord |
 | `PORT`, `HOST`, `RENDER_EXTERNAL_URL`, `RENDER_SERVICE_ID`, `RENDER_GIT_COMMIT`, `RENDER_INSTANCE_ID`, `CROUPIER_CLOUD_RUNTIME` | värdhanterad | Render och starten sätter dem; `RENDER_GIT_COMMIT` blir SHA i `/__cloud/version` |
-| `DEMO_GUEST_ACCESS`, `CROUPIER_GENERATED_SPEECH_PREVIEW`, `CROUPIER_LISSABON_PROFILES` | nekas | `1` stoppar starten |
-| `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED` | nekas | Förs aldrig vidare till spelprocessen |
-| `CROUPIER_CLOUD_LAB_CHILD` | pensionerad | Annat än tomt eller `0` stoppar starten; borttagen ur produktionen |
-| `CROUPIER_DATA_DIR`, `LAB_STUDIO_DATA_DIR`, `CROUPIER_PRESENTATION_STUDIO_DIR`, `CROUPIER_GENERATIONS_DIR`, `CROUPIER_GENERATED_SPEECH_DIR` | pensionerad | Satt värde stoppar starten (SQLite- och diskvägarna är borta) |
-| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_STORAGE_EXPORT_SECRET`, `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Läses bara av vakter, den historiska `studio-export` eller tester |
+| `DEMO_GUEST_ACCESS`, `CROUPIER_GENERATED_SPEECH_PREVIEW` | nekas | `1` stoppar starten |
+| `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`, `SSL_CERT_FILE`, `SSL_CERT_DIR` | nekas | Förs aldrig vidare: spelprocessen får ur processmiljön bara `PATH`, `TMPDIR`/`TEMP`/`TMP` och `TZ` |
+| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_DATA_DIR`, `LAB_STUDIO_DATA_DIR`, `CROUPIER_PRESENTATION_STUDIO_DIR`, `CROUPIER_GENERATIONS_DIR`, `CROUPIER_GENERATED_SPEECH_DIR` | pensionerad | Satt värde, även tomt, stoppar starten och containern: tjänsten har ingen disk, ingen QA-mapp och inget underhållsläge (`RETIRED_STORAGE_KEYS` i `ops/cloud/container-entry.mjs`) |
+| `CROUPIER_CLOUD_LAB_CHILD`, `CROUPIER_P6_QA_ROUTER`, `CROUPIER_P6_BOUNDED_TEST`, `CROUPIER_LISSABON_PROFILES`, `CROUPIER_STORAGE_EXPORT_SECRET` | läses inte | Ingen kod läser dem längre och ingen motor har dem |
+| `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Spelmotorns videoregister läser den bara för att bilda förhandsadresser; ingen motor har posten |
 
 `LAB_REMOTE_URL`, `LAB_REMOTE_TOKEN` och `BETTALOTTO_PARTNER_*` läses inte av spelmotorns start.
 
@@ -190,7 +192,7 @@ Jakob har pausat Jakob-2:s genererade läppsynk. Detta är en avstämning och re
 
 `CROUPIER_SHARED_TABLE_ENABLED=1` slår på delade bord i spelmotorn: Postgres, befintlig Studio-repository och scope, samma appägda pool och demoplånbok. Saknade schema 008/009/010 stoppar starten; starten installerar inget. Ursprung följer `CROUPIER_VERCEL_FRONTEND_ORIGIN` och `CROUPIER_PUBLIC_ORIGIN`/`PUBLIC_URL`; i enkel-origin-layouten godtas den publika originen (PR #442, `cc415cd8`). Rumsvägarna routas i `vercel.json` (`/shared-room/*`) och `platform-routing.mjs` (`/api/shared-room/*`).
 
-**Regel:** produktionens `croupier-v3` kör `=1` sedan O03 (satt 2026-10-28 13:52Z, deploy `dep-dbgvsc5g1s2s73cdoqkg` på `5f5bc88d`), satt med Jakobs separata godkännande efter verifierad readiness; preview kör `=1` sedan 27 oktober 2026. Flaggan ändras aldrig som bieffekt av ett prov. F11:s överlapp/återanslutning är [driftverifierade på e8d0b935](../plans/organisation/F11-DRIFTKVITTO.md); en kod- och schemakompatibel release har ingen generell F11-spärr med tomma bord. Flaggbyte och tillämpliga publicerings-/konfigurationsbyten kräver fortfarande tomma bord. Återgången (flaggan `0` och låst deploy) står i [ENVIRONMENT-RESTORATION](ENVIRONMENT-RESTORATION.md#återställ-den-samlade-produkten). Kontrollera `/__cloud/health` efter varje ändring. `/__cloud/shared-room-health` är inte publikt nåbar (gatewayen svarar 421 utanför Vercel-ingressen, och Vercel routar inte `/__cloud/*`); bordet kontrolleras i stället med en spelad hand och loggarna (`shared_room_runtime_unavailable`).
+**Regel:** produktionens `croupier-v3` kör `=1` sedan O03 (satt 2026-10-28 13:52Z, deploy `dep-dbgvsc5g1s2s73cdoqkg` på `5f5bc88d`), satt med Jakobs separata godkännande efter verifierad readiness; preview kör `=1` sedan 27 oktober 2026. Flaggan ändras aldrig som bieffekt av ett prov. F11:s överlapp/återanslutning är [driftverifierade på e8d0b935](../plans/organisation/F11-DRIFTKVITTO.md); en kod- och schemakompatibel release har ingen generell F11-spärr med tomma bord. Flaggbyte och tillämpliga publicerings-/konfigurationsbyten kräver fortfarande tomma bord. Återgången (flaggan `0` och låst deploy) står i [ENVIRONMENT-RESTORATION](ENVIRONMENT-RESTORATION.md#återställ-den-samlade-produkten). Kontrollera `/__cloud/health` efter varje ändring. `/__cloud/shared-room-health` är inte publikt nåbar (gatewayen svarar 421 utanför Vercel-ingressen, och Vercel routar inte `/__cloud/*`); bordet kontrolleras i stället med en spelad hand och loggarna (`shared_room_runtime_unavailable`, som startarens diagnostiklista släpper igenom till Render-loggen).
 
 ## Driftväljarens API
 

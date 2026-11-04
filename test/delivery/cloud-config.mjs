@@ -18,8 +18,10 @@ const privateManifest = manifestFor('dragan'), paowManifest = manifestFor('paow'
 const base = () => ({NODE_ENV:'production',PORT:'10000',  CROUPIER_GAME_DATABASE_URL:fixtureConnection.href,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'production',CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob',
-  PUBLIC_URL:'https://game.example.test',BO_URL:'https://bo.example.test',LAB_PUBLIC_URL:'https://lab.example.test',RENDER_EXTERNAL_URL:'https://fixture-game.onrender.com',
-  CROUPIER_GAME_ORIGIN:'https://game.example.test',BETTALOTTO_PARTNER_BASE_URL:'https://game.example.test',
+  // The one production shape: signed Vercel ingress from the public origin to this Render transport.
+  PUBLIC_URL:'https://game.example.test',CROUPIER_PUBLIC_ORIGIN:'https://game.example.test',
+  RENDER_EXTERNAL_URL:'https://fixture-game.onrender.com',CROUPIER_VERCEL_TRANSPORT_ORIGIN:'https://fixture-game.onrender.com',
+  CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4),BETTALOTTO_PARTNER_BASE_URL:'https://game.example.test',
   OPENCLAW_PRODUCT_SPEECH_URL:'https://speech.example.test',OPENCLAW_PRODUCT_SPEECH_TOKEN:'fixture-product-speech',
   CROUPIER_GENERATED_SPEECH:'1',CROUPIER_CLOUD_GENERATED_SPEECH:'1',CROUPIER_GENERATED_SPEECH_STREAMING:'1',
   CROUPIER_DEALER_SPEECH_PROFILES:'1',CROUPIER_SPEECH_STREAM_WORKER_SECRET:'fixture-worker-'.repeat(4),
@@ -36,15 +38,16 @@ const moving = () => ({CROUPIER_MOVING_SPEECH_ENABLED:'1',CROUPIER_MOVING_SPEECH
   CROUPIER_STUDIO_MOVING_DRIFT_API:'1',CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify([driftProfile])});
 const children = env => childSpecifications(validateCloudConfig(env),env);
 
-test('database path and stream lane are fixed in code; panel values are ignored, never forwarded',()=>{
+test('the database path is fixed in code and the stream lane keeps its registered default',()=>{
   const web=children(base()).web.env;
   assert.equal(web.CROUPIER_STREAM_LANE,'lissabon-stream-lane');
   assert.equal(web.CROUPIER_DATABASE,undefined);
-  for(const stale of [{CROUPIER_DATABASE:'sqlite'},{CROUPIER_STREAM_LANE:'other'}]){
-    const env={...base(),...stale};
-    assert.equal(children(env).web.env.CROUPIER_STREAM_LANE,'lissabon-stream-lane');
-    assert.equal(children(env).web.env.CROUPIER_DATABASE,undefined);
-  }
+  const stale={...base(),CROUPIER_DATABASE:'sqlite'};
+  assert.equal(children(stale).web.env.CROUPIER_DATABASE,undefined);
+  assert.equal(children(stale).web.env.CROUPIER_STREAM_LANE,'lissabon-stream-lane');
+  // An explicit lane is validated and forwarded (docs/operations/ENVIRONMENT-VARIABLES.md).
+  assert.equal(children({...base(),CROUPIER_STREAM_LANE:'other'}).web.env.CROUPIER_STREAM_LANE,'other');
+  assert.throws(()=>children({...base(),CROUPIER_STREAM_LANE:'Other Lane'}),/CROUPIER_STREAM_LANE/);
 });
 
 // Miljövariabler 2: the fixed names come from the registry (no source names them,
@@ -233,7 +236,7 @@ test('Render config loads from source without frontend or speech dependency inst
   assert.deepEqual([...copied].filter(path => path.startsWith('apps/')), []);
   const isolated = await import(pathToFileURL(join(root, 'ops/cloud/config.mjs')).href);
   const env = base();
-  assert.deepEqual(isolated.validateCloudConfig(env, {repository:root}), validateCloudConfig(env, {repository:root}));
+  assert.deepEqual(isolated.validateCloudConfig(env), validateCloudConfig(env));
 });
 
 test('today\'s production shape still starts: moving off, retired single-bank names present, profile without dealerId',async t=>{
@@ -280,11 +283,7 @@ test('streamed still-image speech is optional as a group: none means off, one of
 
 
 test('optional speech rejection stays coherent across supervisor, ingress and child',()=>{
-  const env={...base(),...moving(),CROUPIER_CLOUD_LAYOUT:'single-origin',
-    BO_URL:'https://game.example.test',LAB_PUBLIC_URL:'https://game.example.test',
-    CROUPIER_PUBLIC_ORIGIN:'https://game.example.test',
-    CROUPIER_VERCEL_TRANSPORT_ORIGIN:'https://fixture-game.onrender.com',
-    CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4)};
+  const env={...base(),...moving()};
   for (const invalid of [
     {CROUPIER_MOVING_SPEECH_BANK_RECORDS:''},
     {CROUPIER_MOVING_SPEECH_WORKER_ORIGIN:'https://wrong.example.test'},
@@ -321,7 +320,8 @@ test('speech rejection never hides mandatory game, database or ingress configura
   for (const invalid of [{PUBLIC_URL:'invalid'},{CROUPIER_GAME_DATABASE_URL:'invalid'},
     {PORT:'bad'},{BLOB_READ_WRITE_TOKEN:''},{RENDER_EXTERNAL_URL:'invalid'},
     {OPENCLAW_TIMEOUT_MS:'bad'}, {CROUPIER_PRESENTATION_DIRECTOR_URL:'invalid'},
-    {CROUPIER_VERCEL_TRANSPORT_ORIGIN:'invalid'}]) {
+    {CROUPIER_VERCEL_TRANSPORT_ORIGIN:'invalid'},{CROUPIER_VERCEL_TRANSPORT_ORIGIN:undefined},
+    {CROUPIER_PUBLIC_ORIGIN:undefined},{CROUPIER_VERCEL_INGRESS_SECRET:undefined}]) {
     assert.throws(()=>resolveCloudConfig({...env,...invalid}));
   }
 });

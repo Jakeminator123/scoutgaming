@@ -1,10 +1,8 @@
-import { access, lstat, realpath } from 'node:fs/promises';
-import { constants } from 'node:fs';
 import { isIP } from 'node:net';
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readVercelIngressConfig } from './vercel-ingress.mjs';
-import { readStorageExportConfig } from './storage-export.mjs';
+import { RETIRED_STORAGE_KEYS } from './container-entry.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
@@ -13,15 +11,11 @@ import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
+// The game child compares CROUPIER_STREAM_LANE with this ID: the default keeps the
+// cloud lane (player camera, chat results and the active presentation default).
+// docs/operations/ENVIRONMENT-VARIABLES.md#render-croupier-v3-spelmotorn
+export const DEFAULT_STREAM_LANE = 'lissabon-stream-lane';
 
-const outside = (base, path) => {
-  const rel = relative(base, path);
-  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-};
-const samePath = (left, right) => {
-  const a = resolve(left), b = resolve(right);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-};
 const fail = name => { throw new Error(`Invalid or missing ${name}.`); };
 class OptionalSpeechConfigError extends Error {}
 const speechFail = name => { throw new OptionalSpeechConfigError(`Invalid or missing ${name}.`); };
@@ -59,18 +53,19 @@ function optionalPair(env, urlName, tokenName, reject = fail) {
   return { url, token };
 }
 
-export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
+// The one production shape: one public origin reached only through signed
+// Vercel ingress, Neon as the registry, private Blob for bytes and no disk.
+export function validateCloudConfig(env) {
   if (env.NODE_ENV !== 'production') fail('NODE_ENV');
-  for (const name of ['CROUPIER_CLOUD_LAB_CHILD', 'CROUPIER_P6_QA_ROUTER', 'CROUPIER_P6_BOUNDED_TEST']) {
-    if (env[name] !== undefined && !['', '0'].includes(env[name])) fail(name + ' (retired)');
-  }
   if (env.CROUPIER_PLAYER_ACCOUNTS && !['0', '1'].includes(env.CROUPIER_PLAYER_ACCOUNTS)) fail('CROUPIER_PLAYER_ACCOUNTS');
   const sharedTableFlag = env.CROUPIER_SHARED_TABLE_ENABLED;
   if (sharedTableFlag !== undefined && !['0', '1'].includes(sharedTableFlag)) fail('CROUPIER_SHARED_TABLE_ENABLED');
-  for (const name of ['DEMO_GUEST_ACCESS', 'CROUPIER_GENERATED_SPEECH_PREVIEW',
-    'CROUPIER_LISSABON_PROFILES']) {
+  for (const name of ['DEMO_GUEST_ACCESS', 'CROUPIER_GENERATED_SPEECH_PREVIEW']) {
     if (env[name] === '1') fail(name);
   }
+  for (const name of RETIRED_STORAGE_KEYS) if (env[name] !== undefined) fail(`${name} (retired: no disk or maintenance mode)`);
+  const streamLane = env.CROUPIER_STREAM_LANE ?? DEFAULT_STREAM_LANE;
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(streamLane)) fail('CROUPIER_STREAM_LANE');
   const bootstrapUser = env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER || '';
   const bootstrapPassword = env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD || '';
   if (Boolean(bootstrapUser) !== Boolean(bootstrapPassword)
@@ -78,6 +73,8 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
       || bootstrapUser.toLowerCase() === 'kevin'
       || bootstrapPassword.length < 16 || bootstrapPassword.length > 256
       || /[\u0000-\u001f\u007f-\u009f]/u.test(bootstrapPassword)))) fail('CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD');
+  // Player microphone, camera and transcription: a retained product feature for every dealer
+  // (docs/media/PRESENTATION-RUNTIME.md#kamera-och-mikrofon); the game still reads these names.
   const camera = env.CROUPIER_ASTRID_CAMERA === '1';
   if (env.CROUPIER_ASTRID_CAMERA && !['0', '1'].includes(env.CROUPIER_ASTRID_CAMERA)) speechFail('CROUPIER_ASTRID_CAMERA');
   const translationKey = env.CROUPIER_ASTRID_TRANSLATION_KEY || '';
@@ -117,17 +114,15 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
   const cartesiaKey = env.CARTESIA_API_KEY || '';
   const runpodKey = env.RUNPOD_API_KEY || '';
   const runpodEndpointId = env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID || '';
-  // Streamed still-image speech (astrid-gpu-worker) is optional as a group: all three or none.
+  // Still-image speech (the paused speech chain's still worker) is optional as a group: all three or none.
   // Without it, moving speech still runs and registered still dealers answer text-only.
   const stillSpeech = generatedSpeech && (!streaming || Boolean(cartesiaKey || runpodKey || runpodEndpointId));
   if (stillSpeech && (![cartesiaKey, runpodKey].every(value => value.length > 0 && value.length <= 2048 && !/\s/.test(value))
     || !/^[A-Za-z0-9_-]{1,100}$/.test(runpodEndpointId))) speechFail('CARTESIA_API_KEY/RUNPOD_API_KEY/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID');
-  // Neon is the one registry and private Blob the one media store in every product
-  // process; no variable selects them (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
-  // Only the childless maintenance export runs without them.
-  const storageExport = readStorageExportConfig(env);
+  // Neon is the one registry and private Blob the one media store; no variable selects them
+  // (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
   const blobToken = env.BLOB_READ_WRITE_TOKEN || '';
-  if ((!storageExport || blobToken) && (!blobToken || blobToken.length > 4096 || /\s/.test(blobToken))) fail('BLOB_READ_WRITE_TOKEN');
+  if (!blobToken || blobToken.length > 4096 || /\s/.test(blobToken)) fail('BLOB_READ_WRITE_TOKEN');
   const zonesDatabaseUrl = env.CROUPIER_ZONES_DATABASE_URL || '';
   if (zonesDatabaseUrl) {
     let database;
@@ -137,45 +132,29 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
       || !['require', 'verify-ca', 'verify-full'].includes(database.searchParams.get('sslmode'))
       || zonesDatabaseUrl.length > 8192 || /[\r\n\t]/.test(zonesDatabaseUrl)) fail('CROUPIER_ZONES_DATABASE_URL');
   }
-  // One product path in every mode, maintenance included: PostgreSQL. No variable selects it.
-  const database = 'postgres';
   const gameDatabaseUrl = env.CROUPIER_GAME_DATABASE_URL || '';
   validateGameConnection(gameDatabaseUrl, zonesDatabaseUrl);
-  const layout = env.CROUPIER_CLOUD_LAYOUT || 'separate-hosts';
-  if (!['separate-hosts', 'single-origin'].includes(layout)) fail('CROUPIER_CLOUD_LAYOUT');
-  const singleOrigin = layout === 'single-origin';
-  const gameOrigin = httpsOrigin(env.PUBLIC_URL || (singleOrigin ? env.RENDER_EXTERNAL_URL : ''), 'PUBLIC_URL');
-  const boOrigin = httpsOrigin(env.BO_URL || (singleOrigin ? gameOrigin : ''), 'BO_URL');
-  const labOrigin = httpsOrigin(env.LAB_PUBLIC_URL || (singleOrigin ? gameOrigin : ''), 'LAB_PUBLIC_URL');
-  if (singleOrigin) {
-    if (boOrigin !== gameOrigin || labOrigin !== gameOrigin) fail('CROUPIER_CLOUD_LAYOUT origins');
-  } else {
-    if (gameOrigin === labOrigin) fail('LAB_PUBLIC_URL');
-    if (boOrigin === gameOrigin || boOrigin === labOrigin) fail('BO_URL');
-  }
+  // Signed ingress is required: the public origin and PUBLIC_URL are the same exact
+  // origin, and only the Vercel transport reaches this listener.
+  const gameOrigin = httpsOrigin(env.PUBLIC_URL, 'PUBLIC_URL');
+  // Its errors name the variable, never the value.
   const vercelIngress = readVercelIngressConfig({...env, CROUPIER_MOVING_SPEECH_ENABLED:'0'});
+  if (vercelIngress.publicOrigin !== gameOrigin) fail('CROUPIER_PUBLIC_ORIGIN');
   // General Render/ingress identity remains mandatory even if speech is rejected.
   if (env.RENDER_EXTERNAL_URL) httpsOrigin(env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL');
-  if (vercelIngress && (!singleOrigin || vercelIngress.publicOrigin !== gameOrigin)) fail('CROUPIER_PUBLIC_ORIGIN');
-  // Maintenance exports never start product children. Every ordinary cloud
-  // process uses the one scoped Neon catalog and private Blob, even with a mount.
-  let studioPolicy = null;
-  if (!storageExport) {
-    try { studioPolicy = studioGamePolicyConfiguration(env); } catch { fail('CROUPIER_STUDIO_ENVIRONMENT_ID/WORKSPACE_ID/GAME_DATABASE_URL'); }
-    if (!studioPolicy || !blobToken) fail('BLOB_READ_WRITE_TOKEN');
-  }
+  let studioPolicy;
+  try { studioPolicy = studioGamePolicyConfiguration(env); } catch { fail('CROUPIER_STUDIO_ENVIRONMENT_ID/WORKSPACE_ID/GAME_DATABASE_URL'); }
   const movingFlag = env.CROUPIER_MOVING_SPEECH_ENABLED;
   if (movingFlag !== undefined && !['', '0', '1'].includes(movingFlag)) speechFail('CROUPIER_MOVING_SPEECH_ENABLED');
   let movingSpeech = null;
   if (movingFlag === '1') {
-    if (storageExport || !studioPolicy || !blobToken || !dealerSpeechProfiles)
-      speechFail('CROUPIER_MOVING_SPEECH_ENABLED requires Neon, private Blob and registered speech profiles');
+    if (!dealerSpeechProfiles) speechFail('CROUPIER_MOVING_SPEECH_ENABLED requires Neon, private Blob and registered speech profiles');
     const prefix = 'CROUPIER_MOVING_SPEECH_';
     let workerOrigin;
     try { workerOrigin = httpsOrigin(env[prefix + 'WORKER_ORIGIN'], prefix + 'WORKER_ORIGIN'); }
     catch { speechFail(prefix + 'WORKER_ORIGIN'); }
     if (workerOrigin !== httpsOrigin(env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL')
-      || vercelIngress && workerOrigin !== vercelIngress.transportOrigin) speechFail(prefix + 'WORKER_ORIGIN');
+      || workerOrigin !== vercelIngress.transportOrigin) speechFail(prefix + 'WORKER_ORIGIN');
     // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}.
     const banksName = prefix + 'BANK_RECORDS', banksJson = env[banksName];
     let bankRecords;
@@ -202,7 +181,7 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
     if (!/^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/.test(image ?? '')) speechFail(prefix + 'IMAGE');
     if (!/^[a-f0-9]{64}$/.test(releaseSha256 ?? '')) speechFail(prefix + 'RELEASE_SHA256');
     if (!credential(movingTicket, 32) || [workerSecret, ticketSecret, translationKey, cartesiaKey, runpodKey,
-      env.RUNPOD_API_KEY, elevenLabsKey, blobToken, env.CROUPIER_VERCEL_INGRESS_SECRET].includes(movingTicket)) speechFail(prefix + 'TICKET_SECRET');
+      env.RUNPOD_API_KEY, elevenLabsKey, blobToken, vercelIngress.secret].includes(movingTicket)) speechFail(prefix + 'TICKET_SECRET');
     // Exactly one drift profile (own endpoint, this release) per bank, and no profile without a bank.
     let drift;
     try { drift = movingDriftConfiguration(env); }
@@ -220,25 +199,8 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
-  if (frontendOrigin && [gameOrigin, boOrigin, labOrigin].includes(frontendOrigin)) fail('CROUPIER_VERCEL_FRONTEND_ORIGIN');
-  if (httpsOrigin(env.CROUPIER_GAME_ORIGIN || (singleOrigin ? gameOrigin : ''), 'CROUPIER_GAME_ORIGIN') !== gameOrigin) fail('CROUPIER_GAME_ORIGIN');
+  if (frontendOrigin && frontendOrigin === gameOrigin) fail('CROUPIER_VERCEL_FRONTEND_ORIGIN');
   const publicPort = port(env.PORT);
-  const disk = env.CROUPIER_CLOUD_DATA_ROOT;
-  const diskRequired = Boolean(storageExport);
-  if (disk === undefined && diskRequired) fail('CROUPIER_CLOUD_DATA_ROOT');
-  if (disk !== undefined && (typeof disk !== 'string' || !isAbsolute(disk))) fail('CROUPIER_CLOUD_DATA_ROOT');
-  const dataRoot = disk === undefined ? null : resolve(disk);
-  if (dataRoot && (dataRoot === parse(dataRoot).root || !outside(resolve(repository), dataRoot))) fail('CROUPIER_CLOUD_DATA_ROOT');
-  // No child owns a disk path any more; the retired SQLite directory is refused like the other disk keys.
-  const paths = {};
-  for (const name of ['CROUPIER_DATA_DIR','LAB_STUDIO_DATA_DIR','CROUPIER_PRESENTATION_STUDIO_DIR','CROUPIER_GENERATIONS_DIR','CROUPIER_GENERATED_SPEECH_DIR']) {
-    if (env[name] !== undefined) fail(name);
-  }
-  let videoArchive;
-  if (env.LAB_VIDEO_ARCHIVE !== undefined) {
-    if (!isAbsolute(env.LAB_VIDEO_ARCHIVE)) fail('LAB_VIDEO_ARCHIVE');
-    videoArchive = resolve(env.LAB_VIDEO_ARCHIVE);
-  }
   const director = optionalPair(env, 'CROUPIER_PRESENTATION_DIRECTOR_URL', 'CROUPIER_PRESENTATION_DIRECTOR_TOKEN');
   const productSpeech = optionalPair(env, 'OPENCLAW_PRODUCT_SPEECH_URL', 'OPENCLAW_PRODUCT_SPEECH_TOKEN', speechFail);
   // Recorded-media games can run without AI. Enabled AI media still needs its
@@ -248,9 +210,8 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) fail('OPENCLAW_TIMEOUT_MS');
   const speechTimeoutMs = Number(env.OPENCLAW_SPEECH_TIMEOUT_MS ?? timeoutMs);
   if (!Number.isInteger(speechTimeoutMs) || speechTimeoutMs < 1000 || speechTimeoutMs > 30000) speechFail('OPENCLAW_SPEECH_TIMEOUT_MS');
-  return Object.freeze({ gameOrigin, boOrigin, labOrigin, frontendOrigin, singleOrigin, publicPort, dataRoot, paths, videoArchive,
-    database, gameDatabaseUrl, vercelIngress: vercelIngress && {...vercelIngress,
-      ...(movingSpeech ? {movingWorkerOrigin:movingSpeech.workerOrigin} : {})}, storageExport,
+  return Object.freeze({ gameOrigin, frontendOrigin, publicPort, gameDatabaseUrl, streamLane,
+    vercelIngress: {...vercelIngress, ...(movingSpeech ? {movingWorkerOrigin:movingSpeech.workerOrigin} : {})},
     director, productSpeech, timeoutMs, speechTimeoutMs, camera, generatedSpeech, streaming, dealerSpeechProfiles, elevenLabsKey, movingSpeech,
     studioPolicy, blobToken, zonesDatabaseUrl,
     playerAccounts: env.CROUPIER_PLAYER_ACCOUNTS === '1',
@@ -264,8 +225,8 @@ export function validateCloudConfig(env, { repository = REPOSITORY } = {}) {
 
 // Only explicitly classified optional speech validation failures permit degradation.
 // Revalidate the complete game configuration; a second, mandatory failure stays fatal.
-export function resolveCloudConfig(env, options) {
-  try { return validateCloudConfig(env, options); }
+export function resolveCloudConfig(env) {
+  try { return validateCloudConfig(env); }
   catch (error) {
     if (!(error instanceof OptionalSpeechConfigError)) throw error;
     const effective = {...env, CROUPIER_ASTRID_CAMERA:'0', CROUPIER_GENERATED_SPEECH:'0',
@@ -274,21 +235,7 @@ export function resolveCloudConfig(env, options) {
       OPENCLAW_SPEECH_TIMEOUT_MS:undefined};
     try { optionalPair(effective, 'OPENCLAW_PRODUCT_SPEECH_URL', 'OPENCLAW_PRODUCT_SPEECH_TOKEN'); }
     catch { effective.OPENCLAW_PRODUCT_SPEECH_URL=''; effective.OPENCLAW_PRODUCT_SPEECH_TOKEN=''; }
-    return Object.freeze({...validateCloudConfig(effective, options), speechUnavailable:true});
-  }
-}
-
-// Read-only check. Filesystem existence cannot prove that a mount is durable.
-export async function inspectCloudDisk(config) {
-  if (!config.dataRoot) return;
-  const info = await lstat(config.dataRoot).catch(() => null);
-  const canonical = await realpath(config.dataRoot).catch(() => null);
-  if (!info?.isDirectory() || info.isSymbolicLink()
-    || !canonical || !samePath(canonical, config.dataRoot)) fail('CROUPIER_CLOUD_DATA_ROOT');
-  await access(config.dataRoot, constants.R_OK | constants.W_OK | constants.X_OK).catch(() => fail('CROUPIER_CLOUD_DATA_ROOT'));
-  if (config.videoArchive) {
-    const archive = await lstat(config.videoArchive).catch(() => null);
-    if (!archive?.isDirectory() || archive.isSymbolicLink()) fail('LAB_VIDEO_ARCHIVE');
+    return Object.freeze({...validateCloudConfig(effective), speechUnavailable:true});
   }
 }
 
@@ -296,9 +243,6 @@ export async function inspectCloudDisk(config) {
 // that the Web child would reject on startup. It never creates a database.
 // The store factory is injectable so the empty-CRAIG refusal is testable without a server.
 export async function inspectCloudBootstrap(config, { openStore = createPostgresStore } = {}) {
-  // This maintenance process starts no game child and cannot bootstrap
-  // or query PostgreSQL. Disk/build preflight remains in start.mjs.
-  if (config.storageExport?.mode === 'studio-export') return;
   if (config.bootstrapAdmin) return;
   const storage = openStore({ connectionString: config.gameDatabaseUrl, zonesConnectionString: config.zonesDatabaseUrl });
   try {
@@ -309,35 +253,31 @@ export async function inspectCloudBootstrap(config, { openStore = createPostgres
 
 export function childSpecifications(config, env = process.env) {
   // Never pass the deployment environment wholesale to the game child.
-  const base = Object.fromEntries(['PATH', 'Path', 'TMPDIR', 'TEMP', 'TMP', 'TZ',
-    'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'].filter(name => env[name] !== undefined)
-    .map(name => [name, env[name]]));
-  const shared = { ...base, NODE_ENV: 'production',
-    ...(config.studioPolicy ? {
-      CROUPIER_STUDIO_ENVIRONMENT_ID: config.studioPolicy.scope.environment,
-      CROUPIER_STUDIO_WORKSPACE_ID: config.studioPolicy.scope.workspaceId,
-      CROUPIER_PUBLIC_ORIGIN: env.CROUPIER_PUBLIC_ORIGIN,
-      CROUPIER_VERCEL_INGRESS_SECRET: env.CROUPIER_VERCEL_INGRESS_SECRET,
-    } : {}),
-    CROUPIER_STREAM_LANE: 'lissabon-stream-lane',
-    ...(config.blobToken ? { BLOB_READ_WRITE_TOKEN: config.blobToken } : {}),
-    ...(config.videoArchive ? { LAB_VIDEO_ARCHIVE: config.videoArchive } : {}) };
+  const base = Object.fromEntries(['PATH', 'Path', 'TMPDIR', 'TEMP', 'TMP', 'TZ']
+    .filter(name => env[name] !== undefined).map(name => [name, env[name]]));
   return {
     web: { command: process.execPath, args: [join(REPOSITORY, 'services/game/server.mjs')], cwd: REPOSITORY,
-      env: { ...shared, HOST: '127.0.0.1', PORT: String(WEB_PORT), PUBLIC_URL: config.gameOrigin,
-        ...(config.gameDatabaseUrl ? { CROUPIER_GAME_DATABASE_URL: config.gameDatabaseUrl } : {}),
-        BO_URL: config.boOrigin, LAB_PUBLIC_URL: config.labOrigin,
+      env: { ...base, NODE_ENV: 'production',
+        CROUPIER_STUDIO_ENVIRONMENT_ID: config.studioPolicy.scope.environment,
+        CROUPIER_STUDIO_WORKSPACE_ID: config.studioPolicy.scope.workspaceId,
+        CROUPIER_PUBLIC_ORIGIN: config.vercelIngress.publicOrigin,
+        CROUPIER_VERCEL_INGRESS_SECRET: config.vercelIngress.secret,
+        CROUPIER_STREAM_LANE: config.streamLane,
+        BLOB_READ_WRITE_TOKEN: config.blobToken,
+        HOST: '127.0.0.1', PORT: String(WEB_PORT), PUBLIC_URL: config.gameOrigin,
+        CROUPIER_GAME_DATABASE_URL: config.gameDatabaseUrl,
+        // The game still reads the retired host names; on the one public origin they are that origin.
+        BO_URL: config.gameOrigin, LAB_PUBLIC_URL: config.gameOrigin, CROUPIER_CLOUD_LAYOUT: 'single-origin',
         CROUPIER_VERCEL_FRONTEND_ORIGIN: config.frontendOrigin,
         CROUPIER_CLOUD_RUNTIME: '1',
         CROUPIER_SPEECH_STARTUP_DISABLED: config.speechUnavailable ? '1' : '0',
-        CROUPIER_CLOUD_LAYOUT: config.singleOrigin ? 'single-origin' : 'separate-hosts',
         CROUPIER_PLAYER_ACCOUNTS: config.playerAccounts ? '1' : '',
         CROUPIER_SHARED_TABLE_ENABLED: config.sharedTableEnabled ? '1' : '0',
         ...(config.bootstrapAdmin ? {
           CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: config.bootstrapAdmin.user,
           CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD: config.bootstrapAdmin.password,
         } : {}),
-        DEMO_GUEST_ACCESS: '', CROUPIER_LISSABON_PROFILES: '',
+        DEMO_GUEST_ACCESS: '',
         CROUPIER_GENERATED_SPEECH: config.generatedSpeech ? '1' : '',
         CROUPIER_CLOUD_GENERATED_SPEECH: config.generatedSpeech ? '1' : '',
         CROUPIER_GENERATED_SPEECH_STREAMING: config.streaming ? '1' : '',

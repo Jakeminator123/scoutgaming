@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
 import { childSpecifications, validateCloudConfig } from '../../ops/cloud/config.mjs';
 import { sharedRoomOrigins } from '../../services/game/shared-room-origins.mjs';
@@ -16,11 +14,10 @@ import { createSharedRoomPresentationBridge } from '../../services/game/shared-r
 // their origins at construction, which is where the game child died at startup.
 const publicOrigin = 'https://example.vercel.app', transport = 'https://example.onrender.com';
 const ingressEnv = () => ({
-  NODE_ENV: 'production', PORT: '10000', CROUPIER_CLOUD_LAYOUT: 'single-origin',
+  NODE_ENV: 'production', PORT: '10000',
   CROUPIER_GAME_DATABASE_URL: fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game'),
   CROUPIER_STUDIO_ENVIRONMENT_ID: 'test', CROUPIER_STUDIO_WORKSPACE_ID: 'cloud-fixture',
   BLOB_READ_WRITE_TOKEN: 'fixture-private-blob-token',
-  CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'croupier-shared-room-origin-fixture'),
   PUBLIC_URL: publicOrigin, RENDER_EXTERNAL_URL: transport,
   CROUPIER_PUBLIC_ORIGIN: publicOrigin, CROUPIER_VERCEL_TRANSPORT_ORIGIN: transport,
   CROUPIER_VERCEL_INGRESS_SECRET: 'isolated-ingress-fixture-'.repeat(3),

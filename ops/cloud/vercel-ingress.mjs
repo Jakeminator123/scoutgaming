@@ -4,12 +4,13 @@ import {approvedGameQuery} from '../../packages/navigation/game-entry.mjs';
 import { isOperatorSlug } from '../../packages/navigation/operator-slug.mjs';
 import { exactPlatformOrigin, backendPlatformPath, canonicalPlatformPath, restoreRouletteConditional } from '../../packages/navigation/server/platform-routing.mjs';
 
+// Signed ingress is the only way in: every value is required (fail closed).
 export function readVercelIngressConfig(env = process.env) {
-  if (!env.CROUPIER_VERCEL_TRANSPORT_ORIGIN) return null;
   const transportOrigin = exactPlatformOrigin(env.CROUPIER_VERCEL_TRANSPORT_ORIGIN, 'CROUPIER_VERCEL_TRANSPORT_ORIGIN');
   const publicOrigin = exactPlatformOrigin(env.CROUPIER_PUBLIC_ORIGIN, 'CROUPIER_PUBLIC_ORIGIN');
   const secret = env.CROUPIER_VERCEL_INGRESS_SECRET;
-  if (transportOrigin === publicOrigin || typeof secret !== 'string' || Buffer.byteLength(secret) < 32 || /[\r\n]/.test(secret)) throw Error('Invalid private Vercel ingress configuration.');
+  if (transportOrigin === publicOrigin) throw Error('CROUPIER_PUBLIC_ORIGIN must differ from CROUPIER_VERCEL_TRANSPORT_ORIGIN.');
+  if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32 || /[\r\n]/.test(secret)) throw Error('Invalid or missing CROUPIER_VERCEL_INGRESS_SECRET.');
   let movingWorkerOrigin;
   if (env.CROUPIER_MOVING_SPEECH_ENABLED === '1') {
     movingWorkerOrigin = exactPlatformOrigin(env.CROUPIER_MOVING_SPEECH_WORKER_ORIGIN, 'CROUPIER_MOVING_SPEECH_WORKER_ORIGIN');
@@ -39,7 +40,8 @@ function directMovingCapability(request, ingress) {
 }
 
 export function vercelIngressRequest(request, ingress) {
-  if (!ingress) return { accepted: true, transported: false };
+  // No ingress configuration admits nothing; there is no unsigned direct mode.
+  if (!ingress) return { accepted: false, transported: false };
   const transportHost = new URL(ingress.transportOrigin).host, publicHost = new URL(ingress.publicOrigin).host;
   if (request.headers.host === transportHost && request.method === 'GET' && request.url === '/__cloud/health') return { accepted: true, transported: false, health: true };
   if (request.headers.host === transportHost && ['GET', 'HEAD'].includes(request.method)
@@ -65,7 +67,7 @@ export function vercelIngressRequest(request, ingress) {
       ['/roulette','/play/roulette'],['/play/roulette','/play/roulette'],
       ['/bo','/admin/system?flik=drift'],['/bo/','/admin/system?flik=drift'],['/bo/index.html','/admin/system?flik=drift'],
       ['/bo/login.html','/admin/login'],['/bo/set-password.html','/admin/set-password'],
-      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/admin'],['/studio-astrid','/admin'],['/studio-lissabon','/admin']]);
+      ['/studio','/studio'],['/studio/','/studio'],['/studio/activity','/studio/activity'],['/studio/administration','/studio/administration'],['/lab','/admin']]);
     const destination=documents.get(rawPath);
     if(destination){
       const target=new URL(destination,ingress.publicOrigin),source=new URL(request.url,ingress.transportOrigin);

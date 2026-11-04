@@ -1,7 +1,6 @@
 import { createServer, request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import {sharedRoomSocketPath} from '../../packages/server-transport/paths.mjs';
-import {adminDocumentHref} from '../../packages/navigation/admin-workspace-routes.mjs';
 import { posix } from 'node:path';
 import { WEB_PORT } from './config.mjs';
 import { checkLabSession } from './lab-session-check.mjs';
@@ -11,62 +10,27 @@ import {MOVING_BANK_DIAGNOSTIC_HEADER,readMovingBankDiagnostic} from '../../pack
 const HOP_HEADERS = new Set(['connection', 'keep-alive', 'proxy-authenticate',
   'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', MOVING_BANK_DIAGNOSTIC_HEADER]);
 
-export function upstreamForHost(host, config) {
-  if (host === new URL(config.gameOrigin).host) return WEB_PORT;
-  if (host === new URL(config.boOrigin).host) return WEB_PORT;
-  return null;
-}
-
 function routePath(target, config) {
   if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || target.includes('#')) return null;
   try {
     const url = new URL(target, config.gameOrigin);
     if (url.origin !== config.gameOrigin) return null;
     // Web decodes and normalizes static paths. Classify the same aliases before
-    // deciding whether a game-host request may reach a BO file or endpoint.
+    // deciding whether a request may reach Studio or the internal identity check.
     const decoded = decodeURIComponent(url.pathname).replaceAll('\\', '/');
     return posix.normalize(decoded).split('/').map(part => part.replace(/[ .]+$/g, '').toLowerCase()).join('/');
   } catch { return null; }
 }
 
-const boPath = path => path === '/bo' || path.startsWith('/bo/')
-  || path === '/api/bo' || path.startsWith('/api/bo/');
-const LAB_START = '/api/auth/lab/start';
-const LAB_CALLBACK = '/api/auth/lab/callback';
 const LAB_CHECK = '/api/auth/lab/check';
-const STUDIO_ALIASES = new Set(['/lab', '/lab/', '/studio-astrid', '/studio-astrid/', '/studio-lissabon', '/studio-lissabon/']);
 
-// Old product aliases select Admin; they never become another API mount.
-// Resolve the former Control destination in one hop, preserving its query semantics.
-export function studioAliasRedirect({ headers, method, url }, config) {
-  if (!config.singleOrigin || headers?.host !== new URL(config.gameOrigin).host
-    || !['GET', 'HEAD'].includes(method) || typeof url !== 'string'
-    || /[\u0000-\u0020\u007f#]/.test(url)) return null;
-  const queryAt = url.indexOf('?');
-  const path = queryAt < 0 ? url : url.slice(0, queryAt);
-  return STUDIO_ALIASES.has(path) ? adminDocumentHref(`/control${queryAt < 0 ? '' : url.slice(queryAt)}`) : null;
-}
-
+// After signed ingress every admitted request carries the one public Host.
+// Studio runs on Vercel, and the identity check is gateway-internal only.
 export function upstreamForRequest({ headers, url }, config) {
-  const host = headers?.host;
   const path = routePath(url, config);
-  if (!path || path === '/studio' || path.startsWith('/studio/')) return null;
-  if (host === new URL(config.gameOrigin).host) {
-    if (path === LAB_CHECK) return null; // The identity check is gateway-internal only.
-    if (config.singleOrigin) return WEB_PORT;
-    if (boPath(path)) return null;
-    return WEB_PORT;
-  }
-  if (host === new URL(config.boOrigin).host) return boPath(path) ? WEB_PORT : null;
-  if (host === new URL(config.labOrigin).host) {
-    if (path === LAB_CHECK) return null;
-    if (path === LAB_START || path === LAB_CALLBACK) {
-      // Only the canonical public paths are routed to Web for the handoff.
-      return new URL(url, config.labOrigin).pathname === path ? WEB_PORT : null;
-    }
-    return null;
-  }
-  return null;
+  if (headers?.host !== new URL(config.gameOrigin).host || !path
+    || path === '/studio' || path.startsWith('/studio/') || path === LAB_CHECK) return null;
+  return WEB_PORT;
 }
 
 function headersWithoutHops(headers) {
@@ -84,13 +48,17 @@ export function proxyHeaders(headers, host) {
   return { ...kept, host, 'x-forwarded-host': host, 'x-forwarded-port': '443', 'x-forwarded-proto': 'https' };
 }
 
-// One platform port, three exact public hostnames. The original Host and Origin
-// reach the child; rewriting them to loopback would defeat application checks.
+// One platform port behind signed Vercel ingress for one exact public origin.
+// The public Host and Origin reach the child; rewriting them to loopback would
+// defeat application checks.
 export function createCloudGateway(config, { sessionCheck = checkLabSession,
   webPort = WEB_PORT, vercelIngress = config.vercelIngress, renderGitCommit,
   renderInstanceId, onGatewayDiagnostic,
   onMovingBankRejection = value => console.warn(JSON.stringify({event:'moving_bank_rejected',...value})) } = {}) {
-  const labHost = new URL(config.labOrigin).host;
+  if (!vercelIngress || vercelIngress.publicOrigin !== config.gameOrigin) {
+    throw new Error('The cloud gateway requires signed Vercel ingress for the public origin.');
+  }
+  const publicHost = new URL(config.gameOrigin).host;
   // Snapshot only Render's parent-process deployment metadata, never request data.
   const commitSha = typeof renderGitCommit === 'string' && renderGitCommit.length === 40 && /^[a-fA-F0-9]{40}$/.test(renderGitCommit)
     ? renderGitCommit.toLowerCase() : null;
@@ -130,16 +98,12 @@ export function createCloudGateway(config, { sessionCheck = checkLabSession,
     outgoing.once('finish', () => finish('finished'));
     outgoing.once('close', () => finish('closed'));
   };
-  if (vercelIngress && (!config.singleOrigin || vercelIngress.publicOrigin !== config.gameOrigin)) {
-    throw new Error('Vercel ingress requires the canonical single-origin layout.');
-  }
   const server = createServer(async (incoming, outgoing) => {
     observeProbe(incoming, outgoing);
     const ingress = vercelIngressRequest(incoming, vercelIngress);
     if (!ingress.accepted) { outgoing.writeHead(421, { 'Cache-Control': 'no-store' }); outgoing.end(); return; }
     if (ingress.health) { outgoing.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); outgoing.end('ok'); return; }
-    if (ingress.version || (incoming.url === '/__cloud/version' && ['GET', 'HEAD'].includes(incoming.method)
-      && !incoming.headers.upgrade && upstreamForHost(incoming.headers.host, config))) {
+    if (ingress.version) {
       outgoing.writeHead(commitSha ? 200 : 503, { 'Content-Type': 'application/json',
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
       outgoing.end(incoming.method === 'HEAD' ? undefined : versionBody); return;
@@ -152,24 +116,12 @@ export function createCloudGateway(config, { sessionCheck = checkLabSession,
     if (ingress.transported) incoming.headers = ingress.headers;
     if (ingress.session) {
       let session;
-      try { session = await sessionCheck(incoming.headers.cookie, labHost, { port: webPort }); }
+      try { session = await sessionCheck(incoming.headers.cookie, publicHost, { port: webPort }); }
       catch { session = { authorized: false, available: false }; }
       outgoing.writeHead(!session.available ? 503 : session.authorized ? 200 : 401, {
         'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
       });
       outgoing.end(JSON.stringify({ authorized: session.available && session.authorized }));
-      return;
-    }
-    const studioLocation = studioAliasRedirect(incoming, config);
-    if (studioLocation) {
-      outgoing.writeHead(307, { Location: studioLocation, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-      outgoing.end();
-      return;
-    }
-    if (incoming.method === 'GET' && incoming.url === '/__cloud/health'
-      && upstreamForHost(incoming.headers.host, config)) {
-      outgoing.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
-      outgoing.end('ok');
       return;
     }
     const routePort = upstreamForRequest(incoming, config);
@@ -233,12 +185,12 @@ export function createCloudGateway(config, { sessionCheck = checkLabSession,
     // The relay still verifies the worker bearer token or the client's signed
     // ticket, session cookie and current owner before any paid work begins.
     const room = sharedRoomSocketPath(incoming.url);
-    const moving = !!config.movingSpeech && (!vercelIngress || vercelIngress.movingWorkerOrigin === config.movingSpeech.workerOrigin);
+    const moving = !!config.movingSpeech && vercelIngress.movingWorkerOrigin === config.movingSpeech.workerOrigin;
     const movingClient = moving && incoming.url === '/moving-speech-stream';
     const movingWorker = moving && movingCallbackPath(incoming.url);
     if (!(config.streaming && config.speechProvider && ['/speech-stream', '/lipsync-worker'].includes(incoming.url) || movingClient || movingWorker || room)
       || incoming.method !== 'GET'
-      || incoming.headers.host !== new URL(config.gameOrigin).host
+      || incoming.headers.host !== publicHost
       || incoming.headers.upgrade?.toLowerCase() !== 'websocket'
       || ((incoming.url === '/speech-stream' || movingClient || room) && incoming.headers.origin !== config.gameOrigin)
       || (room && (typeof incoming.headers.cookie !== 'string' || !incoming.headers.cookie || incoming.headers.cookie.length > 16384

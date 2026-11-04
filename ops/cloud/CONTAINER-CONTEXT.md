@@ -16,9 +16,9 @@ Imagen kör `services/game/server.mjs` bakom gatewayn i `ops/cloud`. Admin, lobb
 | `ops/cloud/`, `ops/neon-game/`, `ops/neon-studio/` | Start, gateway och schemakontrakt; bygget applicerar inga migreringar |
 | En uttrycklig `tools/`-modul | Medielayoutadaptern `tools/media-layout.mjs` enligt Dockerfilen |
 
-`apps/`, `media/` och lokal bootstrapdata ingår inte. `ops/cloud/test/game-image.test.mjs` kontrollerar spelserverns importer mot COPY-listan. Manifest och låsfiler kopieras före koden, så en ren källändring återanvänder beroendelagret. Produktionsberoenden installeras med `--omit=dev`; PGlite stannar utanför imagen.
+`apps/`, `media/` och lokal bootstrapdata ingår inte. `ops/cloud/test/game-image.test.mjs` kontrollerar spelserverns importer mot COPY-listan och att varje paket, också de som laddas med `createRequire`, är ett låst beroende i ett manifest som Dockerfilen installerar. Manifest och låsfiler kopieras före koden, så en ren källändring återanvänder beroendelagret. Produktionsberoenden installeras med `--omit=dev`; PGlite stannar utanför imagen.
 
-Workflowet `Render v3 container check` bygger imagen två gånger med en tillfällig källändring, kräver cacheträff för den låsta installationen och kör nätverkslösa kontroller av beroenden, frånvaro av Studio och lokala medieregister samt startkonfigurationen. Fixturvärdena ansluter inte till Neon, Blob eller någon app, och ingen image publiceras.
+Workflowet `Render v3 container check` bygger imagen två gånger med en tillfällig källändring, kräver cacheträff för den låsta installationen och kör nätverkslösa kontroller av beroenden, frånvaro av Studio och lokala medieregister samt startkonfigurationen i produktionsformen: signerad Vercel-ingress, Neon, Blob och ingen disk. Fixturvärdena ansluter inte till Neon, Blob eller någon app, och ingen image publiceras.
 
 Det finns bara en Dockerfile för spelmotorn och en spelprocess. Den kombinerade Studio- och spelstarten är borttagen. Studio-sessioner kontrolleras av spelserverns identitetstjänst genom signerad Vercel-ingress.
 
