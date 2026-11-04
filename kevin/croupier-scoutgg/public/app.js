@@ -442,11 +442,18 @@ let ws, tries = 0;
 // While Dragge is chosen, keep his lip-sync GPU awake (it sleeps after 5 quiet minutes); the server
 // sends at most one tiny warm-up job per 4 minutes.
 const MOVING = ["dragge", "paow", "astrid2", ...(globalThis.LOCAL_DEALERS ?? [])];   // the dealers with a moving lip sync to keep warm
-setInterval(()=>{ if (MOVING.includes(dealer.id) && ws?.readyState === 1 && !document.hidden) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); }, 120000);
+// Kevin (4 Nov, bot-block): no lip-sync GPU before a real visitor acts. The first trusted click, tap or key press in the page sends the first
+// warm; until then neither the socket's open nor the 2-minute keep-alive sends one. Afterwards everything runs as before (idle remarks with
+// a moving mouth, the keep-alive), with no click per line.
+let humanReady = false;
+const warmNow = () => { if (humanReady && MOVING.includes(dealer.id) && ws?.readyState === 1) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); };
+const firstHuman = e => { if (!e.isTrusted || humanReady) return; humanReady = true; for (const t of ["pointerdown", "keydown", "touchstart"]) removeEventListener(t, firstHuman, true); warmNow(); };
+for (const t of ["pointerdown", "keydown", "touchstart"]) addEventListener(t, firstHuman, { capture: true, passive: true });
+setInterval(()=>{ if (!document.hidden) warmNow(); }, 120000);
 function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + `/?session=${encodeURIComponent(tableSession)}`);
   ws.onopen = () => { tries = 0; const n = store.get("astrid.name"); if (n) ws.send(JSON.stringify({ t: "name", name: n }));
-    if (MOVING.includes(dealer.id)) ws.send(JSON.stringify({ t: "warm", dealer: dealer.id })); };   // wakes his lip-sync GPU before the first question
+    warmNow(); };   // wakes his lip-sync GPU before the first question, once a visitor has acted (bot-block)
   ws.binaryType = "arraybuffer";
   let lipMeta = null;   // a {t:'lip'} piece whose bytes come in the next binary frame
   ws.onmessage = (ev) => {
