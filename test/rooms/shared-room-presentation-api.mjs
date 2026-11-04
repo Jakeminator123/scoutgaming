@@ -62,6 +62,16 @@ test('shared selector uses committed card and active-room URL without native rea
   assert.deepEqual(h.counts(),{reads:2,native:0,before:0,selects:1});assert.equal(reply.body.standard.id,first);
 });
 
+test('shared selection forwards a clip placement and drops fields outside its projection',async()=>{
+  const sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:1,cuts:[1],fits:[[0.9681,17,14],[0.9893,5.7,8]]};
+  const h=fixture(),own=h.base.frozenDealerContext.publicVideo;
+  h.base.frozenDealerContext.publicVideo=(frozen,id)=>{const value=own(frozen,id);return value&&{...value,sourceFit,private:'untrusted'};};
+  const reply=await h.request();
+  assert.equal(reply.status,200,JSON.stringify(reply.body)+' '+String(h.failure));
+  assert.deepEqual(reply.body.video.sourceFit,sourceFit);assert.deepEqual(reply.body.standard.sourceFit,sourceFit);
+  assert.equal(Object.hasOwn(reply.body.video,'private'),false);
+});
+
 test('shared selection and shared idle advice use only the active request context, leaving generic history readers untouched',async()=>{
   const h=fixture(),generic=h.base.frozenDealerContext;
   h.base.frozenDealerContext={...generic};generic.resolve=()=>assert.fail('generic history reader must not handle the active room');

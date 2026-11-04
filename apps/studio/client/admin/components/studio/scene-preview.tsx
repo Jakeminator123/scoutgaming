@@ -51,7 +51,7 @@ export function ScenePreview({active,laneId,dealerId,game='blackjack',revision,s
     {value&&!lane&&<Empty chip={null} title="Miljön finns inte i det sparade projektet"/>}
     {value&&lane&&<>
       {shown?<CompositionPreview key={laneId+':'+scene.dealerId} minimal autoplay loopDealer dealer={scene.dealer} background={scene.background} table={scene.table}
-        settings={scene.settings} layout="desktop" show={{dealer:true,background:true,table:true}} compositing={scene.compositing} framing={scene.framing}
+        settings={scene.settings} layout="desktop" show={{dealer:true,background:true,table:true}} compositing={scene.compositing} framing={scene.framing} dealerFit={scene.fit}
         backgroundPlayback={scene.backgroundId!==lane.layers.background.default?undefined:lane.backgroundPlayback} backgroundAssets={clipAssets('background')} backgroundExperience={scene.backgroundId===lane.backgroundExperience?.backgroundId?lane.backgroundExperience:undefined} experienceAssets={(value.project.layerAssets??[]).map(asset=>({...asset,src:'/studio/api/layer-assets/'+asset.id}))}
         tablePlayback={game==='blackjack'&&scene.tableAsset?.id!==lane.layers.table.default?undefined:lane.tablePlayback} tableAssets={clipAssets('table')}/>
         :<Empty chip={null} title="Scenen har inget att visa" text="Dealern saknar viloklipp och miljön saknar både bakgrund och bordsgrafik."/>}

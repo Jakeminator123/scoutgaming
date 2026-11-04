@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createDealerSpeechRuntime } from '../../../services/game/dealer-speech-runtime.mjs';
-import { avatarBinding, acceptsWorkerBinding } from '../../../services/astrid-gpu-worker/gateway/worker-binding.mjs';
+import { avatarBinding, acceptsWorkerBinding } from '../../../services/game/speech/worker-binding.mjs';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const profile = () => ({schemaVersion:2,state:'enabled',voice:{provider:'elevenlabs',voiceId:'own-paow-voice',modelId:'eleven_multilingual_v2'},
   reference:{kind:'video-frame',videoId:'own-paow-video',sha256:'1'.repeat(64),offsetMs:0}});

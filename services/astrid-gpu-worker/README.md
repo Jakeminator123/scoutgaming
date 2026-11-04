@@ -1,6 +1,6 @@
 # astrid-gpu-worker
 
-Status: live, avvecklas vid ren start (clean slate). Astrids avatarer och fullfilsväg tas bort då; `gateway/`-modulerna importeras av spelmotorn för allt genererat tal och flyttas innan katalogen kan raderas.
+Status: avvecklas vid ren start (clean slate). Spelmotorn importerar ingenting härifrån: talets relä, biljetter, workerbindning och PCM-adaptrar ligger i [`services/game/speech/`](../game/speech/) med motorns eget `ws`. `gateway/` innehåller bara protokollreferenser som själva importerar motorns moduler. Astrids avatarer och fullfilsväg tas bort tillsammans med katalogen.
 
 MuseTalk-worker för läppsynk och de strömningsmoduler spelmotorn använder. Katalognamnet kommer från Astrids ursprungliga implementation; sessionsvägen tar också registrerade dealers med egna verifierade referensbilder. Ursprung i [SOURCE.md](SOURCE.md). Dragans rörliga tal har en egen worker i [moving-gpu-worker](../moving-gpu-worker/README.md).
 
@@ -9,7 +9,7 @@ MuseTalk-worker för läppsynk och de strömningsmoduler spelmotorn använder. K
 | Del | Ansvar |
 | --- | --- |
 | `handler.py`, `workers/`, `assets/`, `Dockerfile` | RunPod-worker, MuseTalk och bildförberedelse. De två Astrid-avatarerna används av fullfilsvägen. |
-| [`gateway/`](gateway/README.md) | WebSocket-relä, biljetter, workerbindning och PCM-adaptrar för Cartesia och ElevenLabs. Importeras av spelmotorn. |
+| [`gateway/`](gateway/README.md) | Protokollreferens för reläet (`server.mjs`, `browser-player.mjs`, browserfixturer). Relä, biljetter, workerbindning och PCM-adaptrar ligger i `services/game/speech/`; referensen importerar dem därifrån och kräver `npm ci` i `services/game`. |
 | [`services/game/generated-speech-stream.mjs`](../game/generated-speech-stream.mjs), [`dealer-speech-runtime.mjs`](../game/dealer-speech-runtime.mjs) | Spelmotorns integration: dealerprofil, sessionens ägare, åtkomst, röst och exakt referensbild. |
 | [`services/game/speech-journal-runtime.mjs`](../game/speech-journal-runtime.mjs) | Budget, RunPod-jobb och workerberedskap. |
 
@@ -83,7 +83,8 @@ För registrerade dealers skickar spelmotorn en serverägd `avatar` med `schemaV
 Syntetisk video, första fragment eller ett lyckat bildbygge godkänner inte läppsynk; ändrade bild-, ljud- eller videobytes kräver ny granskning.
 
 ```sh
-npm --prefix services/astrid-gpu-worker/gateway test
+npm --prefix services/astrid-gpu-worker/gateway test   # syntaxkontroll av protokollreferenserna
+node --test test/speech/generated/relay.mjs test/speech/generated/cartesia-source.mjs test/speech/generated/elevenlabs-source.mjs
 python -m unittest discover -s services/astrid-gpu-worker/tests -v
 python services/astrid-gpu-worker/tests/bench_first_fragment.py --runs 5
 ```

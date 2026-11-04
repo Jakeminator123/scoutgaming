@@ -28,6 +28,8 @@ const MEASURE = ['native_material_measurement_missing','native_material_measurem
 const technical = Object.freeze({
   native_material_take_mismatch:'tagningen stämmer inte med klippet', native_material_take_audio_truncated:'ljudet fortsätter efter klippbytet',
   native_material_speech_timing_mismatch:'talets längd stämmer inte med klippet', native_material_speech_pose_unsupported:'talklippets pose stöds inte',
+  native_material_gesture_audio:'en tyst gest har ett ljudspår', native_material_scene_audio:'ett klipp i Dealer kommer in / går ut har ett ljudspår',
+  native_material_source_fit_mismatch:'en klippassning stämmer inte med klippets uppmätta rutor',
   native_material_transition_pose_missing:'en övergång saknar pose', native_material_video_unavailable:'filen går inte att läsa',
   native_material_size_mismatch:'storleken stämmer inte', native_material_timing_limit:'klippen blir för långa i följd',
   native_material_media_limit:'för många klipp', native_material_contract_unsupported:'landningarna stöder inte spelet',

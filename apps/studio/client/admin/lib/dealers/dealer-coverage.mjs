@@ -1,5 +1,6 @@
 import {clipSlots,currentClipId} from '../connected-studio.mjs';
 import {NATIVE_ROOM_SPEECH_SLOTS} from '../../../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // What a dealer needs before publication (native-room-game-material.mjs:115-122): the whole deal bank,
 // idle and the ten speech slots. Counted from the project's lines[] and the media register, per slot.
@@ -11,9 +12,11 @@ export function dealerCoverage(project,inventory,dealerId){
   const speech=count(slots.filter(slot=>slot.sourceType==='speak'&&NATIVE_ROOM_SPEECH_SLOTS.includes(slot.situation)));
   const idle=count(slots.filter(slot=>slot.eventId==='idle.ready'));
   const optional=count(slots.filter(slot=>slot.sourceType==='speak'&&!NATIVE_ROOM_SPEECH_SLOTS.includes(slot.situation)||slot.eventId==='transition.shoe'));
+  // Dealer kommer in / går ut: whole-scene clips, counted apart; empty slots never make a dealer incomplete.
+  const stage=count(slots.filter(slot=>isSceneTransitionEvent(slot.eventId)));
   const complete=deal.total>0&&deal.bound===deal.total&&idle.total>0&&idle.bound===idle.total&&speech.total>0&&speech.bound===speech.total;
   const anyClip=slots.some(slot=>bound(project,inventory,dealerId,slot));
-  return {deal,speech,idle,optional,complete,anyClip,speechProfile:project.dealers.find(row=>row.id===dealerId)?.speechProfile??null};
+  return {deal,speech,idle,optional,stage,complete,anyClip,speechProfile:project.dealers.find(row=>row.id===dealerId)?.speechProfile??null};
 }
 /** The menu's counters, from the data Admin's pages already read (readSharedWorkspace): dealers whose clips are
  *  missing (Översikt's "Klipp saknas") and spelbord that are not archived but cannot be played. Keyed by menu

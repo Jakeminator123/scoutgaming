@@ -1,4 +1,5 @@
 import { MEDIA_FAMILY_DEFINITIONS } from '../../../packages/presentation/runtime/media-families.mjs';
+import { SCENE_TRANSITION_CAPTIONS } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // Display names only. Never rename files, hashes or family ids.
 const ACTIONS = {
@@ -39,6 +40,8 @@ const SITUATIONS = {
   win: 'vinst',
   'to-shoe': 'Till skon',
   'from-shoe': 'Från skon',
+  // Dealer kommer in / går ut: the same words as the clip map and the import catalogue.
+  ...SCENE_TRANSITION_CAPTIONS,
 };
 
 const situationText = situation => {

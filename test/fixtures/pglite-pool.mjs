@@ -44,10 +44,12 @@ const migrationSource = async file => file === API_KEY_OPERATOR_MIGRATION
 // PGlite spreads `parsers` over its own, so list every builtin oid that pg parses.
 const parsers = Object.fromEntries(Object.values(pg.types.builtins).map(oid => [oid, pg.types.getTypeParser(oid, 'text')]));
 const serializers = new Proxy({}, { get: () => value => value }); // already pg-prepared text
-const options = { parsers, serializers };
+// Shared with the role-aware fixture (pglite-roles.mjs), so both parse rows exactly like pg.
+export const PGLITE_QUERY_OPTIONS = Object.freeze({ parsers, serializers });
+const options = PGLITE_QUERY_OPTIONS;
 const templates = new Map();
 
-const loadPGlite = async () => (await import(pathToFileURL(gameRequire.resolve('@electric-sql/pglite')).href)).PGlite;
+export const loadPGlite = async () => (await import(pathToFileURL(gameRequire.resolve('@electric-sql/pglite')).href)).PGlite;
 
 // Install the schema once per process and keep only its data directory: an open PGlite
 // that has written keeps a 10s PostgreSQL timer alive and would delay the test exit.

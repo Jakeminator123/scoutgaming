@@ -912,6 +912,10 @@ test('Studio preview transports only explicit session paths without acquiring or
   for(const path of ['/studio-preview','/studio-preview/not-a-session',base+'/chat',base+'/deposit',base+'/currency',base+'/auth/logout',
     base+'/../table',base+'/videos/private/file',base+'/layers/'+id+'/extra',base+'/',base+'/presentation/select/extra',
     '/api/studio-preview//'+id,base.replace('/api/','/api/%73')]) assert.equal(backendPlatformPath(path),false,path);
+  // Klippassning is one exact measurement path beside the preview; nothing under or beside it is transported.
+  assert.equal(backendPlatformPath('/api/studio-clip-fit'),true);
+  assert.deepEqual(platformRoute(new URL('/api/studio-clip-fit',config.publicOrigin),config),{kind:'backend',destination:config.backendOrigin+'/api/studio-clip-fit'});
+  for(const path of ['/api/studio-clip-fit/','/api/studio-clip-fit/'+id,'/api/studio-clip-fits','/api/studio-clip-fit/../table']) assert.equal(backendPlatformPath(path),false,path);
 });
 test('bare game start enters the existing lobby without reading a player session or saved global lane',async()=>{
   const unifiedEnv={...env,};
