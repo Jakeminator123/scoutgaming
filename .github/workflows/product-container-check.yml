@@ -3,7 +3,8 @@ name: Render v3 container check
 # The Render croupier-v3 (game) image, not the OpenClaw Gateway image that
 # croupier.yml's gateway-container job builds. Advisory (not part of the CI
 # gate); it runs only when the image's own inputs change: its Dockerfile, the
-# root .dockerignore and the two locked package manifests it installs.
+# root .dockerignore and the one locked package manifest it installs
+# (services/game).
 on:
   pull_request:
     branches: [main, preview]
@@ -13,8 +14,6 @@ on:
       - ops/cloud/Dockerfile.game
       - services/game/package.json
       - services/game/package-lock.json
-      - services/astrid-gpu-worker/gateway/package.json
-      - services/astrid-gpu-worker/gateway/package-lock.json
   workflow_dispatch:
 
 permissions:
@@ -43,18 +42,19 @@ jobs:
           python3 - "$RUNNER_TEMP/container-cached.log" <<'PY'
           import pathlib, re, sys
           log = pathlib.Path(sys.argv[1]).read_text()
-          step = re.search(r'^#([0-9]+) \[.*\] RUN npm --prefix services/astrid-gpu-worker/gateway ci', log, re.M)
+          step = re.search(r'^#([0-9]+) \[.*\] RUN npm --prefix services/game ci', log, re.M)
           assert step and re.search(r'^#' + step[1] + r' CACHED$', log, re.M), 'Locked dependency installation was not cached'
           PY
       - name: Verify Linux dependency resolution and the Lab-free launcher offline
         run: |
           docker run --rm --network none --entrypoint node croupier-game:check -e '
             const assert=require("node:assert/strict"),fs=require("node:fs"),{createRequire}=require("node:module");
-            for(const directory of ["services/game","services/astrid-gpu-worker/gateway"]){
+            for(const directory of ["services/game"]){
               const manifest="/app/"+directory+"/package.json",load=createRequire(manifest);
               for(const name of Object.keys(JSON.parse(fs.readFileSync(manifest,"utf8")).dependencies))load.resolve(name);
             }
             assert.equal(fs.existsSync("/app/apps"),false,"the game image must not carry Studio or web code");
+            assert.equal(fs.existsSync("/app/services/astrid-gpu-worker"),false,"the Astrid worker and its gateway must not enter the game image");
             assert.equal(fs.existsSync("/app/media"),false,"local media bytes and registries must not enter the game image");
             assert.equal(fs.existsSync("/app/lab/data"),false,"legacy Studio bootstrap data must not enter the game image");
             assert.equal(fs.existsSync("/app/services/game/node_modules/@electric-sql/pglite"),false,"test-only PGlite (devDependency) must not enter the game image");
@@ -72,9 +72,13 @@ jobs:
             inspect("/app");
             assert.deepEqual(testFiles,[],"application test files and fixtures must not enter the game image");
           '
-          # Read-only preflight with fixture-only values: no database, disk or Lab build is read.
+          # Read-only preflight in the production shape (signed Vercel ingress, Neon, Blob, no disk)
+          # with fixture-only values: no database, disk or Lab build is read.
           docker run --rm --network none \
-            -e PORT=10000 -e CROUPIER_CLOUD_LAYOUT=single-origin -e RENDER_EXTERNAL_URL=https://croupier-game-check.onrender.com \
+            -e PORT=10000 -e RENDER_EXTERNAL_URL=https://croupier-game-check.onrender.com \
+            -e PUBLIC_URL=https://game-check.example.test -e CROUPIER_PUBLIC_ORIGIN=https://game-check.example.test \
+            -e CROUPIER_VERCEL_TRANSPORT_ORIGIN=https://croupier-game-check.onrender.com \
+            -e CROUPIER_VERCEL_INGRESS_SECRET=fixture-container-check-ingress-secret \
             -e CROUPIER_GAME_DATABASE_URL='postgresql://fixture:fixture-password@fixture.neon.tech/fixture?sslmode=require' \
             -e CROUPIER_STUDIO_ENVIRONMENT_ID=test -e CROUPIER_STUDIO_WORKSPACE_ID=container-check \
             -e BLOB_READ_WRITE_TOKEN=fixture-private-blob-token \

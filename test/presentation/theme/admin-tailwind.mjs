@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkAdminArtifacts, checkAdminBuild } from '../../../tools/check-admin-build.mjs';
-import { themeModeBootstrap } from '../../../apps/studio/lib/theme-mode.mjs';
+import { themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';
 
 const tokens = ':root { --sg-text: #eeeeee; } :root.light { --sg-text: #111111; }';
 const fixture = () => ({

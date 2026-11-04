@@ -7,6 +7,7 @@ import {useScenePreviewMedia} from '../../lib/scenes/scene-preview-media.mjs';
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {VideoInventory} from '../../lib/connected-studio.mjs';
 import {SavedScenePreview} from './saved-scene-preview';
+import {environmentHref} from '../../lib/admin-navigation';
 
 type SavedStudio={project:StudioProject;inventory:VideoInventory};
 type Load={status:'idle'|'loading'|'error'}|{status:'ready';value:SavedStudio};
@@ -43,14 +44,14 @@ export function ScenePreview({active,laneId,dealerId,game='blackjack',revision,s
   const dealerHref=`/admin/dealers/${encodeURIComponent(scene.dealerId||dealerId||'')}?flik=klipp${game==='roulette'?'&game=roulette':''}`;
   const clipAssets=(role:'background'|'table')=>lane?(value?.project.layerAssets??[]).filter(row=>row.role===role&&lane.layers[role].allowed.includes(row.id))
     .map(row=>({id:row.id,url:'/studio/api/layer-assets/'+row.id,label:row.label,contentType:row.contentType})):[];
-  const templateHref=`/admin/scenes?tab=miljoer&composition=${encodeURIComponent(laneId)}`;
+  const templateHref=environmentHref(laneId);
   return <div className="grid gap-4">
     {(studio.status==='idle'||studio.status==='loading')&&<Loading label="Läser den sparade scenen…" rows={4}/>}
     {studio.status==='error'&&<Empty chip={null} title="Den sparade scenen kunde inte läsas" text="Projektet eller klippregistret svarade inte. Stäng förhandsvisningen och öppna den igen."/>}
     {value&&!lane&&<Empty chip={null} title="Miljön finns inte i det sparade projektet"/>}
     {value&&lane&&<>
       {shown?<CompositionPreview key={laneId+':'+scene.dealerId} minimal autoplay loopDealer dealer={scene.dealer} background={scene.background} table={scene.table}
-        settings={scene.settings} layout="desktop" show={{dealer:true,background:true,table:true}} compositing={scene.compositing} framing={scene.framing}
+        settings={scene.settings} layout="desktop" show={{dealer:true,background:true,table:true}} compositing={scene.compositing} framing={scene.framing} dealerFit={scene.fit}
         backgroundPlayback={scene.backgroundId!==lane.layers.background.default?undefined:lane.backgroundPlayback} backgroundAssets={clipAssets('background')} backgroundExperience={scene.backgroundId===lane.backgroundExperience?.backgroundId?lane.backgroundExperience:undefined} experienceAssets={(value.project.layerAssets??[]).map(asset=>({...asset,src:'/studio/api/layer-assets/'+asset.id}))}
         tablePlayback={game==='blackjack'&&scene.tableAsset?.id!==lane.layers.table.default?undefined:lane.tablePlayback} tableAssets={clipAssets('table')}/>
         :<Empty chip={null} title="Scenen har inget att visa" text="Dealern saknar viloklipp och miljön saknar både bakgrund och bordsgrafik."/>}

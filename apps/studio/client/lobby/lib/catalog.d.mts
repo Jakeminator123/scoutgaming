@@ -1,7 +1,10 @@
 import type { PublicRoomDealer } from '../../../../../packages/presentation/contracts/operator-rooms-contract.mjs';
 export type RoomDealer = Dealer & PublicRoomDealer;
 export type RoomIllustration = { image: string; alt: string };
-export type Dealer = { id: string; name: string; image?: string };
+/** Published lobbymedia (v47) for exactly this dealer id: the lobby still and, when published, the silent loop. */
+export type DealerLobbyPortrait = { image: string; clip?: string };
+/** A published dealer: id and name, plus its lobbymedia when the catalogue carries a row for it (see dealer-portraits.mjs). */
+export type Dealer = { id: string; name: string; portrait?: DealerLobbyPortrait };
 export type Room = {
   id: string; key: string; operatorId: string; name: string;
   game: 'blackjack' | 'roulette'; presentation: string; dealerDefault: string; dealers: RoomDealer[]; playUrl: string;

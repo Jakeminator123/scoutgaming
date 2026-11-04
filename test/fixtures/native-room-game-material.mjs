@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { requiredNativeFilmedTakes } from '../../packages/presentation/runtime/filmed-deal-coverage.mjs';
 import { cloudPresentationFixture } from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
-import { defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';
+import { defaultPresentationLane, ensureSeedEvent } from '../../packages/presentation/contracts/studio-model.mjs';
+import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_EVENT_ID, sceneTransitionVariantId } from '../../packages/presentation/contracts/scene-transitions.mjs';
 import { bindFilmedBank } from '../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { registeredFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { expandStudioFilmedProfile } from '../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
@@ -48,8 +49,12 @@ export function studioCopyProfile(dealerId,copyOf) {
   return {schemaVersion:1,id:`studio-${dealerId}-${hash('copy:'+dealerId).slice(0,8)}`,kind:'copy',base:base.id,
     takes:Object.fromEntries(base.takes.map(take=>[take.key,{sha256:hash(`synthetic ${dealerId} ${take.key}`)}]))};
 }
-/** copyFrames: per take key, a longer own clip's frame count kept in the copy (dealer-fabriken's -iu takes). */
-export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFrames={},language='sv',capture=true,allSpeechSlots=false,idOffset=0,speechSchemaVersion=1} = {}) {
+/** copyFrames: per take key, a longer own clip's frame count kept in the copy (dealer-fabriken's -iu takes).
+ * silentGestureSlots: speech slots filled by a silent gesture (v45) instead of a recorded take: one record per
+ * slot with the same synthetic bytes, no recordedSpeech and no sound, gestureFrames long at 24 fps.
+ * sceneTransitions: directions ('enter', 'exit') with a bound whole-scene clip (v46, Dealer kommer in / går ut):
+ * an opaque 16:9 record sceneFrames long, silent unless sceneAudioEndUs is set, saved as the slot standard. */
+export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFrames={},language='sv',capture=true,allSpeechSlots=false,idOffset=0,speechSchemaVersion=1,silentGestureSlots=[],gestureFrames=48,sceneTransitions=[],sceneFrames=192,sceneAudioEndUs=null} = {}) {
   if (![1,2].includes(speechSchemaVersion)) throw new TypeError('Unsupported synthetic speech schema');
   const fixture = cloudPresentationFixture({lanes:[defaultPresentationLane(dealerId)]});
   const filmedProfile = copyOf ? studioCopyProfile(dealerId,copyOf) : null;
@@ -81,6 +86,12 @@ export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFra
   }
   for (const lineId of allSpeechSlots ? SPEECH_SLOT_IDS : NATIVE_ROOM_SPEECH_SLOTS) {
     const sha256 = hash(`synthetic:${dealerId}:${language}:${lineId}`), eventId = speechSlotEventId(lineId);
+    if (silentGestureSlots.includes(lineId)) {
+      const row = measuredFixtureRecord(record({sha256:hash(`synthetic silent gesture:${dealerId}`),classification:{kind:'speech',eventId,situation:lineId,silentGesture:true}}),{frames:gestureFrames});
+      rows.push(row);
+      project = bindSpeechSlotStandard(project,{dealerId,eventId,situation:lineId,videoId:row.id});
+      continue;
+    }
     const speech = {schemaVersion:speechSchemaVersion,dealerId,lineId,takeId:lineId+'_1',language,exactText:'Synthetic unit test line.',
       videoSha256:sha256,fps:24,frameCount:48,entryPose:'VILA',exitPose:'VILA',
       ...(speechSchemaVersion===2?{sourceKind:'embedded-mp4-av',videoTrackId:1,audioTrackId:2,source:{status:'pending'}}
@@ -93,6 +104,21 @@ export function nativeRoomMaterialFixture({dealerId='dragan',copyOf=null,copyFra
     const row = measuredFixtureRecord(record({sha256,classification:{kind:'speech',eventId,situation:lineId,recordedSpeech:speech}}),{audioEndUs:2_000_000});
     rows.push(row);
     project = bindSpeechSlotStandard(project,{dealerId,eventId,situation:lineId,videoId:row.id});
+  }
+  // Dealer kommer in / går ut: the project gains the deferred slot through ensureSeedEvent, exactly as
+  // Admin's bindClip does, and each direction's record becomes the slot standard.
+  if (sceneTransitions.length) {
+    project = ensureSeedEvent(project,SCENE_TRANSITION_EVENT_ID);
+    const line = project.lines.find(item => item.dealerId === dealerId && item.eventId === SCENE_TRANSITION_EVENT_ID);
+    // The real capture collects the assets its lines reference; this fixture's capture happened before the slot existed.
+    const asset = project.assets.find(item => item.id === line.variants[0].assetId);
+    if (!presentation.playback.assets.some(item => item.id === asset.id)) presentation.playback.assets.push(structuredClone(asset));
+    for (const situation of sceneTransitions) {
+      const row = measuredFixtureRecord(record({sha256:hash(`synthetic scene:${dealerId}:${situation}`),classification:{eventId:SCENE_TRANSITION_EVENT_ID,situation,kind:'action',compositing:{mode:'opaque'}}}),{frames:sceneFrames,audioEndUs:sceneAudioEndUs});
+      rows.push(row);
+      line.variants.push({id:sceneTransitionVariantId(dealerId,situation),label:SCENE_TRANSITION_CAPTIONS[situation],priority:0,triggerIds:[],
+        assetId:line.variants.find(item => item.id === line.baselineVariantId).assetId,videoGenerationId:row.id,selection:{rules:false,model:false,random:false}});
+    }
   }
   presentation.playback.lines = structuredClone(project.lines);
   presentation.playback.media = rows;

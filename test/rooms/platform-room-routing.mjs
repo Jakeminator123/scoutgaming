@@ -11,11 +11,11 @@ import {readVercelIngressConfig, vercelIngressRequest} from '../../ops/cloud/ver
 import {createSharedRoomUpgrade} from '../../services/game/shared-room-upgrade.mjs';
 import {createSharedRoomChannel} from '../../services/game/shared-room-channel.mjs';
 
-// Speech uses its actual8.22.0; the game upgrade uses its default, separate
-// Gateway-owned8.21.3. Neither production dependency is changed by this fixture.
+// Speech uses its actual 8.22.0; the game upgrade uses its default, separate
+// engine-owned 8.21.3 (services/game). Neither production dependency is changed by this fixture.
 const require = createRequire(new URL('../../apps/speech/package.json', import.meta.url));
 assert.equal(require('ws/package.json').version, '8.22.0');
-assert.equal(createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws/package.json').version, '8.21.3');
+assert.equal(createRequire(new URL('../../services/game/package.json', import.meta.url))('ws/package.json').version, '8.21.3');
 const WebSocket = require('ws');
 const wsUrl = new URL('wrapper.mjs', pathToFileURL(require.resolve('ws/package.json'))).href;
 const hook = registerHooks({resolve(specifier, context, next) {

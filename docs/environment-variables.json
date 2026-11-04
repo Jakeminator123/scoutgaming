@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revisionNote": "Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
+  "revisionNote": "3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
   "hardcodedNames": {
     "names": [
       "CROUPIER_VERCEL_UNIFIED_UI",
@@ -27,7 +27,6 @@
         "ops/cloud/start.mjs",
         "ops/cloud/container-entry.mjs",
         "ops/cloud/vercel-ingress.mjs",
-        "ops/cloud/storage-export.mjs",
         "packages/presentation/server/generated-speech-runtime.mjs",
         "services/game/storage/studio-runtime.mjs",
         "packages/presentation/server/studio-policy-runtime.mjs",
@@ -43,23 +42,24 @@
       "required": [
         "NODE_ENV",
         "CROUPIER_CLOUD_LAUNCH",
-        "CROUPIER_CLOUD_LAYOUT"
+        "PUBLIC_URL",
+        "CROUPIER_VERCEL_TRANSPORT_ORIGIN",
+        "CROUPIER_PUBLIC_ORIGIN",
+        "CROUPIER_VERCEL_INGRESS_SECRET"
       ],
       "firstBoot": [
         "CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER",
         "CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD"
       ],
       "speechStartupNote": "CROUPIER_SPEECH_STARTUP_DISABLED är intern status från supervisor till spelbarn (0/1), aldrig en panelinställning. Fel i valfritt tal nekar allt genererat tal; status visas i /__cloud/shared-room-health utan providerdata. Databas, schema och allmän spelkonfiguration fortsätter vara obligatoriska.",
-      "stillSpeechProviderNote": "CARTESIA_API_KEY, RUNPOD_API_KEY, CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: villkorlig, alla tre eller ingen. Med strömmat tal och ingen av dem är stillbildsvägen (astrid-gpu-worker) av; rörligt tal går ändå och dealers med stillbildsprofil svarar med text (generated_speech_still_not_configured). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars generated_speech_voice_not_configured). Delvis satt nekar allt genererat tal men tillåter spelstart efter separat spelvalidering. Helfilstal utan streaming kräver alla tre (ops/cloud/config.mjs).",
+      "stillSpeechProviderNote": "CARTESIA_API_KEY, RUNPOD_API_KEY, CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: villkorlig, alla tre eller ingen. Med strömmat tal och ingen av dem är stillbildsvägen (den pausade talkedjans T1-worker) av; rörligt tal går ändå och dealers med stillbildsprofil svarar med text (generated_speech_still_not_configured). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars generated_speech_voice_not_configured). Delvis satt nekar allt genererat tal men tillåter spelstart efter separat spelvalidering. Helfilstal utan streaming kräver alla tre (ops/cloud/config.mjs).",
       "conditional": [
         "OPENCLAW_PRODUCT_SPEECH_URL",
         "OPENCLAW_PRODUCT_SPEECH_TOKEN",
-        "CROUPIER_CLOUD_DATA_ROOT",
         "BLOB_READ_WRITE_TOKEN",
         "CROUPIER_ZONES_DATABASE_URL",
         "CROUPIER_PLAYER_ACCOUNTS",
         "CROUPIER_VERCEL_FRONTEND_ORIGIN",
-        "LAB_VIDEO_ARCHIVE",
         "CROUPIER_PRESENTATION_DIRECTOR_URL",
         "CROUPIER_PRESENTATION_DIRECTOR_TOKEN",
         "CROUPIER_ASTRID_CAMERA",
@@ -76,17 +76,8 @@
         "RUNPOD_API_KEY",
         "CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID",
         "OPENCLAW_TIMEOUT_MS",
-        "PUBLIC_URL",
-        "BO_URL",
-        "LAB_PUBLIC_URL",
-        "CROUPIER_GAME_ORIGIN",
         "OPENCLAW_SPEECH_TIMEOUT_MS",
         "CROUPIER_GAME_DATABASE_URL",
-        "CROUPIER_VERCEL_TRANSPORT_ORIGIN",
-        "CROUPIER_PUBLIC_ORIGIN",
-        "CROUPIER_VERCEL_INGRESS_SECRET",
-        "CROUPIER_STORAGE_MAINTENANCE",
-        "CROUPIER_STORAGE_EXPORT_SECRET",
         "CROUPIER_STUDIO_ENVIRONMENT_ID",
         "CROUPIER_STUDIO_WORKSPACE_ID",
         "CROUPIER_DEALER_SPEECH_PROFILES",
@@ -102,7 +93,8 @@
         "ELEVENLABS_API_KEY",
         "NEXT_PUBLIC_LAB_BASE_PATH",
         "CROUPIER_SHARED_TABLE_ENABLED",
-        "GENERATIONS_READ_TOKENS"
+        "GENERATIONS_READ_TOKENS",
+        "CROUPIER_STREAM_LANE"
       ],
       "managed": [
         "CROUPIER_SPEECH_STARTUP_DISABLED",
@@ -112,25 +104,32 @@
         "RENDER_EXTERNAL_URL",
         "RENDER_SERVICE_ID",
         "RENDER_GIT_COMMIT",
-        "RENDER_INSTANCE_ID"
+        "RENDER_INSTANCE_ID",
+        "BO_URL",
+        "LAB_PUBLIC_URL",
+        "CROUPIER_CLOUD_LAYOUT"
       ],
       "blocked": [
         "DEMO_GUEST_ACCESS",
         "CROUPIER_GENERATED_SPEECH_PREVIEW",
-        "CROUPIER_LISSABON_PROFILES",
         "NODE_OPTIONS",
         "NODE_PATH",
         "LD_PRELOAD",
         "NODE_EXTRA_CA_CERTS",
         "NODE_TLS_REJECT_UNAUTHORIZED",
-        "CROUPIER_CLOUD_LAB_CHILD",
         "LAB_STUDIO_DATA_DIR",
         "CROUPIER_PRESENTATION_STUDIO_DIR",
         "CROUPIER_GENERATIONS_DIR",
         "CROUPIER_GENERATED_SPEECH_DIR",
-        "CROUPIER_DATA_DIR"
+        "CROUPIER_DATA_DIR",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "CROUPIER_CLOUD_DATA_ROOT",
+        "CROUPIER_STORAGE_MAINTENANCE",
+        "LAB_VIDEO_ARCHIVE"
       ],
-      "constantsInCode_2026_10_29": "Historical code migration: CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_STUDIO_NEON_POLICY and CROUPIER_MEDIA_STORAGE became fixed values; CROUPIER_PUBLIC_GAME_PATH is no longer read. The production and preview Render panel entries were removed on 2026-10-30 after compatible deployments, as recorded in panelRemovals.completed and ENVIRONMENT-VARIABLES.md. This is not a pending removal instruction."
+      "constantsInCode_2026_10_29": "Historical code migration: CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_STUDIO_NEON_POLICY and CROUPIER_MEDIA_STORAGE became fixed values; CROUPIER_PUBLIC_GAME_PATH is no longer read. The production and preview Render panel entries were removed on 2026-10-30 after compatible deployments, as recorded in panelRemovals.completed and ENVIRONMENT-VARIABLES.md. Since 2026-11-04 CROUPIER_STREAM_LANE is again an optional launcher setting with the same default (DEFAULT_STREAM_LANE, lissabon-stream-lane in ops/cloud/config.mjs); the only other accepted value is off, an empty entry counts as unset and anything else stops startup. Neither engine has the entry, so behaviour is unchanged. This is not a pending removal instruction.",
+      "launcherShape_2026_11_04": "One production shape (ops/cloud): signed Vercel ingress required (PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN, plus CROUPIER_VERCEL_TRANSPORT_ORIGIN and CROUPIER_VERCEL_INGRESS_SECRET), Neon, private Blob, no disk. Removed: the separate-hosts layout and its selector, the unsigned direct mode, the disk/QA-mount and video-archive paths and the studio-export maintenance mode. BO_URL, LAB_PUBLIC_URL and CROUPIER_CLOUD_LAYOUT are set by the launcher for the game child only. CROUPIER_CLOUD_DATA_ROOT, LAB_VIDEO_ARCHIVE and CROUPIER_STORAGE_MAINTENANCE stop startup (ops/cloud/retired-storage.mjs); CROUPIER_STORAGE_EXPORT_SECRET, CROUPIER_GAME_ORIGIN, CROUPIER_CLOUD_LAB_CHILD, CROUPIER_P6_* and CROUPIER_LISSABON_PROFILES are no longer read by the launcher. Render REST name read 2026-11-04 (names only): croupier-v3 40 keys and scoutgaming-preview-engine 26 keys; neither has a removed name except CROUPIER_CLOUD_LAYOUT, now unread (see panelRemovals.afterDeployOfThisChange)."
     },
     "vercel-entry": {
       "sources": [
@@ -430,6 +429,7 @@
         "apps/studio/lib/runway-client.mjs",
         "apps/studio/lib/dealers/dealer-import-model.mjs",
         "apps/studio/lib/ai-background-api.mjs",
+        "apps/studio/lib/ai-motion-loop.mjs",
         "packages/studio-registry/server/media-runtime.mjs",
         "apps/studio/lib/studio-media-runtime.mjs",
         "apps/studio/lib/studio-render-persistence.mjs",
@@ -445,6 +445,7 @@
       "gitBranch": "main",
       "rootDirectory": "apps/studio",
       "credentialPolicy": "Shared game/CRAIG credentials: admin has game/Studio/Backoffice access; player has game access. Native password changes use the signed Render authority and existing native/Neon flags; no new environment keys.",
+      "runwayKeyUse_2026_11_04": "RUNWAY_API_KEY is read by apps/studio/lib/runway-client.mjs for Dealer Forge and the AI motion loop, and by apps/studio/lib/ai-motion-loop.mjs to derive (HMAC, fixed label) the key that signs the loop's start-to-collect ticket. Limitation: rotating the Runway key ends open loop tickets; the task stays visible in Runway's portal but is not registered. Accepted for now because the loop is off by default and tickets live at most 24 h; a dedicated signing key can replace the derivation later. CROUPIER_AI_MOTION_MODEL has no default and must be set when the loop is on. No new environment key.",
       "codeOnlyNames_2026_10_29": {
         "note": "Read in code but never set in the Vercel project; none of them is a panel entry. Added after the 2026-10-29 read-only review so the checker covers their readers.",
         "CROUPIER_LAB_INTERNAL_SECRET": "Not set. Retired cloud-Lab boundary in apps/studio/lib/http-guard.mjs:19,30: with an https LAB_PUBLIC_URL and at least 32 bytes it admits x-croupier-lab-authorized requests to the local-only routes. Both are unset on Vercel, so those routes answer 403 there.",
@@ -477,8 +478,14 @@
         "CROUPIER_AI_IMAGE_ENABLED",
         "CROUPIER_AI_IMAGE_MODEL",
         "CROUPIER_AI_IMAGE_RENDERER",
+        "CROUPIER_AI_IMAGE_RENDERER_BACKGROUND",
+        "CROUPIER_AI_IMAGE_RENDERER_TABLE",
+        "CROUPIER_AI_IMAGE_RENDERER_CHAIR",
         "CROUPIER_AI_IMAGE_REASONING",
         "CROUPIER_AI_IMAGE_DAILY_LIMIT",
+        "CROUPIER_AI_MOTION_ENABLED",
+        "CROUPIER_AI_MOTION_MODEL",
+        "CROUPIER_AI_MOTION_DAILY_LIMIT",
         "CARTESIA_API_KEY",
         "CROUPIER_VERCEL_FRONTEND_ORIGIN",
         "CROUPIER_GENERATED_SPEECH",
@@ -540,7 +547,15 @@
       "storedProviderCredentialNote": "Studio no longer reads CARTESIA_API_KEY after retirement of its fullfile speech builder. The previously inventoried credential remains listed until a separate provider-settings review; this code cleanup does not change live values. Provider jobs remain on Render; no alias or automatic worker activation.",
       "panelRemovals": {
         "audit": "2026-10-29: Vercel names read 16:10; Render names from the 2026-10-28 REST read. Order: code stops reading, merge, deploy, then Jakob removes the panel entry. The previous Vercel list (speech flags, DEMO_GUEST_ACCESS, CROUPIER_LAB_REMOTE_UI, CROUPIER_MEDIA_BLOB_INDEX, CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_LAB_UI_ORIGIN) is done: none is in the panel.",
-        "afterDeployOfThisChange": [],
+        "afterDeployOfThisChange": [
+          {
+            "where": "render croupier-v3 and scoutgaming-preview-engine",
+            "names": [
+              "CROUPIER_CLOUD_LAYOUT"
+            ],
+            "reason": "The launcher no longer reads the layout (one production shape since 2026-11-04). Remove only after the compatible deploy is verified; the stale entry changes nothing meanwhile."
+          }
+        ],
         "afterDeployOfMiljovariabler2": [],
         "now": [
           {
@@ -665,6 +680,7 @@
       "sources": [
         "tools/check-migration-readiness.mjs"
       ],
+      "note": "Target state: both repository secrets hold the environment's read-only role (croupier_game_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. Current state: until Jakob's role switch they still hold croupier_staging_app and the owner role croupier_game. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
       "required": [],
       "firstBoot": [],
       "conditional": [

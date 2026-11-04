@@ -18,6 +18,8 @@ import { validateRouletteIdleBinding } from './roulette-idle-contract.mjs';
 import { validateRouletteStartBinding } from './roulette-start-contract.mjs';
 import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profiles/studio-profile.mjs';
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
+import { OPTIONAL_SEED_EVENT_IDS, DEFERRED_SEED_EVENT_IDS, seedProjectEvents } from './seed-events.mjs';
+import { LOBBY_MEDIA_ROLE, dealerLobbyAssets, validateDealerLobbyMedia } from './lobby-media.mjs';
 
 
 // Pure, browser-safe policy model. This file never reads environment, network,
@@ -87,7 +89,9 @@ export const allowedPathDescriptors = Object.freeze([
 export const ALLOWED_PATH_DESCRIPTORS = allowedPathDescriptors;
 const descriptorByPath = new Map(allowedPathDescriptors.map(item => [item.path, item]));
 const animationNames = new Set(contract.animations);
-const OPTIONAL_SEED_EVENT_IDS = new Set(['transition.shoe']);
+// Optional and deferred seed slots: see seed-events.mjs (transition.shoe is appended on read,
+// transition.scene only through ensureSeedEvent when a clip is bound).
+export { isOptionalSeedEvent, isDeferredSeedEvent, seedProjectEvents, catalogEvents } from './seed-events.mjs';
 const DIRECTOR_SOURCE_TYPES = new Set(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);
 export function isDirectorSourceType(sourceType) {
   return DIRECTOR_SOURCE_TYPES.has(sourceType);
@@ -287,7 +291,8 @@ function seedEventsMissing(project) {
   if ([...present].some(id => !seed.events.some(event => event.id === id))) return false;
   const ordered = seed.events.map(event => event.id).filter(id => present.has(id));
   if (project.events.map(event => event?.id).join('\0') !== ordered.join('\0')) return false;
-  const missing = seed.events.filter(event => !present.has(event.id));
+  // A deferred slot is never appended on read; the project stays valid without it.
+  const missing = seed.events.filter(event => !present.has(event.id) && !DEFERRED_SEED_EVENT_IDS.has(event.id));
   // Only deployment-optional slots may be appended on read. A document missing a mandatory
   // event (e.g. a speech line) is corrupt and must fail validation, never be silently repaired.
   return missing.length > 0 && missing.every(event => OPTIONAL_SEED_EVENT_IDS.has(event.id));
@@ -316,10 +321,27 @@ function insertSeedLine(lines, line) {
   lines.splice(insertAt, 0, line);
 }
 
-function upgradeSeedEvents(project) {
+// Lines an archived snapshot may lack for a deferred slot the project adopted after the dealer was
+// archived: ensureSeedEvent leaves archived snapshots untouched (an ordinary project save may not
+// change dealerTrash), so validation and restoration complete them on the fly instead.
+export function withDeferredSeedLines(lines, dealerId, events) {
+  if (!Array.isArray(lines) || !isDealerId(dealerId)) return lines;
+  const present = new Set(lines.map(line => line?.eventId));
+  const missing = (Array.isArray(events) ? events : []).filter(event => DEFERRED_SEED_EVENT_IDS.has(event?.id) && !present.has(event.id));
+  if (!missing.length) return lines;
+  const next = [...lines];
+  for (const event of missing) insertSeedLine(next, standardLineFor(dealerId, event.id));
+  return next;
+}
+
+// eventIds: the exact seed events to add (an explicit adoption, active dealers only); by default
+// every missing event that is not deferred, appended on read for active and archived dealers alike.
+function upgradeSeedEvents(project, eventIds = null) {
   const present = new Set(project.events.map(event => event?.id));
-  const missing = seed.events.filter(event => !present.has(event.id));
-  project.events = seed.events.map(event => present.has(event.id) ? project.events.find(row => row.id === event.id) : clone(event));
+  const missing = seed.events.filter(event => !present.has(event.id) && (eventIds ? eventIds.includes(event.id) : !DEFERRED_SEED_EVENT_IDS.has(event.id)));
+  const adding = new Set(missing.map(event => event.id));
+  project.events = seed.events.filter(event => present.has(event.id) || adding.has(event.id))
+    .map(event => present.has(event.id) ? project.events.find(row => row.id === event.id) : clone(event));
   for (const event of missing) {
     const template = seed.lines.find(line => line.eventId === event.id);
     const baseline = template.variants.find(variant => variant.id === template.baselineVariantId);
@@ -327,7 +349,7 @@ function upgradeSeedEvents(project) {
     if (asset && !project.assets.some(item => item.id === asset.id)) project.assets.push(clone(asset));
     const dealers = [
       ...(project.dealers ?? []).map(dealer => dealer?.id),
-      ...(project.dealerTrash ?? []).map(entry => entry?.dealer?.id),
+      ...(eventIds === null ? (project.dealerTrash ?? []).map(entry => entry?.dealer?.id) : []),
     ];
     for (const dealerId of dealers) {
       if (typeof dealerId !== 'string') continue;
@@ -357,13 +379,28 @@ export function normalizeProject(project, options) {
 
 // Fresh installations have no implicit dealer or composition. Event contracts
 // and neutral animation primitives remain available for explicit registration.
+// Deferred slots are left out until a clip is bound (ensureSeedEvent).
 export function createEmptyProject() {
-  return normalizeProject({...clone(seed), dealers:[], lines:[], lanes:[], probePolicy:createDefaultProbePolicy()});
+  return normalizeProject({...clone(seed), events:seedProjectEvents(), dealers:[], lines:[], lanes:[], probePolicy:createDefaultProbePolicy()});
 }
 
 // Historical demo/fixture profile. Production empty-state readers use createEmptyProject.
 export function createSeedProject() {
-  return normalizeProject({ ...clone(seed), idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
+  return normalizeProject({ ...clone(seed), events:seedProjectEvents(), lines:clone(seed.lines.filter(line => !DEFERRED_SEED_EVENT_IDS.has(line.eventId))),
+    idlePolicy: createDefaultIdlePolicy(), probePolicy: createDefaultProbePolicy() });
+}
+
+// Adds one optional seed slot (and its standard line for every active dealer) to a
+// project that lacks it. Archived snapshots are left as stored; validation and
+// restoration complete their lines (withDeferredSeedLines). Idempotent; the binding
+// that needs the slot follows in the same draft. Saving the result requires the engine that reads it.
+export function ensureSeedEvent(project, eventId) {
+  if (!OPTIONAL_SEED_EVENT_IDS.has(eventId)) throw new StudioValidationError([`events: ${eventId} är inget valfritt fack`]);
+  validateProject(project);
+  if (project.events.some(event => event?.id === eventId)) return project;
+  const next = clone(project);
+  upgradeSeedEvents(next, [eventId]);
+  return validateProject(next);
 }
 
 // Registration creates empty bindings for each existing event. Animation-only
@@ -433,7 +470,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const dealerIds = new Set();
   if (array(project.dealers, 'dealers', 0, MAX_DEALERS)) project.dealers.forEach((dealer, i) => {
     const at = `dealers[${i}]`;
-    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile'])) return;
+    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile','lobby'])) return;
     if (Object.hasOwn(dealer,'personaProfile')) {
       try { normalizeDealerPersonaProfile(dealer.personaProfile); } catch { error(at + '.personaProfile', 'ogiltig personlighet'); }
     }
@@ -560,6 +597,14 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
     const layerIds = ['background', 'table'].flatMap(role => [lane?.layers?.[role]?.default, ...(Array.isArray(lane?.layers?.[role]?.allowed) ? lane.layers[role].allowed : [])])
       .concat([lane?.backgroundPlayback, lane?.tablePlayback].flatMap(policy => Array.isArray(policy?.rules) ? policy.rules.map(rule => rule?.assetId) : []));
     if (layerIds.some(id => typeof id === 'string' && libraryRoles.get(id) === 'illustration')) error(`lanes[${index}].layers`, 'en miljöbild kan aldrig väljas som bakgrund eller bord');
+    if (layerIds.some(id => typeof id === 'string' && libraryRoles.get(id) === LOBBY_MEDIA_ROLE)) error(`lanes[${index}].layers`, 'lobbymedia kan aldrig väljas som bakgrund eller bord');
+  }
+  // Lobbymedia (v47): a dealer's lobby still and loop are `portrait` materials in the library, derived from the
+  // dealer's base loop. The binding carries that source so Admin can tell a current picture from a stale one.
+  for (const [index, dealer] of (Array.isArray(project.dealers) ? project.dealers : []).entries()) {
+    if (!Object.hasOwn(dealer ?? {}, 'lobby')) continue;
+    try { dealerLobbyAssets(validateDealerLobbyMedia(dealer.lobby), Array.isArray(project.layerAssets) ? project.layerAssets : []); }
+    catch (cause) { error(`dealers[${index}].lobby`, cause.message); }
   }
   for (const [index, lane] of (Array.isArray(project.lanes) ? project.lanes : []).entries()) {
     if(lane?.composition){
@@ -648,7 +693,7 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
           if(entry.dealerSets!==undefined && (dealerSetErrors(entry.dealerSets,new Set([dealerId])).length || entry.dealerSets.some(row=>row.dealerId!==dealerId)))throw Error();
           const restored = {...project,
             dealers:[...project.dealers,...trash.map(row=>row.dealer)],
-            lines:[...project.lines,...trash.flatMap(row=>Array.isArray(row.lines)?row.lines:[])],
+            lines:[...project.lines,...trash.flatMap(row=>Array.isArray(row.lines)?withDeferredSeedLines(row.lines,row.dealer?.id,project.events):[])],
             lanes:entry.compositions??[]};
           if(entry.legacyClipPolicy!==undefined)validateRetiredClipPolicy(entry.legacyClipPolicy);
           if(entry.mediaPolicy!==undefined)validateMediaPolicy(entry.mediaPolicy,project.triggers.map(row=>row.id));

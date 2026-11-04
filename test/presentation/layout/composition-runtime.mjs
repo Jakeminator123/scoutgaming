@@ -460,6 +460,44 @@ test('two exact dealer plays and legacy metadata always use the shared keyed com
   assert.equal(host.dataset.presentationClipMode,'green-screen');waiting.close();
 });
 
+// Dealer kommer in / går ut (capability v46): a whole-scene 16:9 clip is drawn edge to edge over background and
+// table, unkeyed, with the stage at identity, and the card plane keeps the idle's geometry throughout.
+test('a full-scene clip covers the whole scene without key, framing or fit, and hands the dealer plane back to the next idle',async()=>{
+  for(const [clientWidth,clientHeight,layout] of [[1920,1080,'desktop'],[390,844,'mobile']]){
+    const settings=defaultCompositionSettings();Object.assign(settings.desktop.dealer,{scale:.8,x:.1,y:.05});Object.assign(settings.mobile.dealer,{scale:1.2,x:-.05,y:.1});
+    const {descriptor}=fixture('nora','Nora',settings),renders=[],draws=[],host={dataset:{},clientWidth,clientHeight,append(){}};
+    const document={documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>({tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:1672,naturalHeight:941,
+      setAttribute(){},remove(){},addEventListener(){},removeEventListener(){},getContext:()=>({clearRect(){},drawImage:(video,...rect)=>{draws.push([video.id,...rect]);}})})};
+    class SharedCompositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}render(scene){renders.push(structuredClone(scene));}dispose(){}}
+    const c=createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor:SharedCompositor})});
+    const idle={id:'idle',videoWidth:1080,videoHeight:1920},wide={id:'kevin-enter-palma',videoWidth:1920,videoHeight:1080};
+    await c.prepareClip(key,{scale:1,x:0,y:0},{kind:'idle'});c.renderFrame(idle);
+    const plane=c.referencePlane(),idleScene=renders.at(-1);
+    assert.equal(idleScene.show.background,true);assert.equal(idleScene.show.table,true);assert.equal(idleScene.key.enabled,true);
+    // The stored opaque compositing is not a dealer key: kind 'scene' decides, framing and fit are ignored.
+    assert.equal(await c.prepareClip({mode:'opaque'},{scale:2,x:.5,y:.5},{kind:'scene',sourceFit:{schemaVersion:1,plane:{width:1920,height:1080,fps:24},lead:4,cuts:[],fits:[[1.5,20,20]]}}),true);
+    assert.equal(c.renderFrame(wide,undefined,0),true,'a lead never holds a full-scene clip');
+    const scene=renders.at(-1);
+    assert.equal(host.dataset.presentationClipMode,'full-scene',layout);
+    assert.deepEqual(draws.at(-1),['kevin-enter-palma',0,0,1920,1080],`${layout}: the 16:9 source fills the actor frame edge to edge`);
+    assert.equal(scene.show.background,false);assert.equal(scene.show.table,false);assert.equal(scene.show.dealer,true);
+    assert.equal(scene.key.enabled,false);assert.equal(scene.key.mode,'composite');
+    assert.deepEqual(scene.stage,{mobile:{scale:1,x:0,y:0},desktop:{scale:1,x:0,y:0}},'the actor frame covers the viewport in either orientation');
+    assert.equal(scene.layout,layout);
+    const {dims,s,y}=stageGeometry(scene);
+    assert.deepEqual([(dims[0]-1920*s*16/9)/2,y,1920*s*16/9,1920*s].map(value=>Math.round(value)),layout==='desktop'?[0,0,1920,1080]:[-1167,0,3413,1920],'the dealer rect the compositor draws covers the scene');
+    assert.deepEqual(c.referencePlane(),plane,'cards keep the idle geometry while the scene plays');
+    // A 9:16 source is still cover-fitted, never letterboxed.
+    c.renderFrame({id:'tall',videoWidth:1080,videoHeight:1920});assert.deepEqual(draws.at(-1).map(value=>typeof value==='number'?Math.round(value):value),['tall',0,-1167,1920,3413]);
+    // Back to the dealer plane: the next idle prepares with the key again and the held full-scene frame is dropped.
+    await c.prepareClip(key,{scale:1,x:0,y:0},{kind:'idle'});
+    const before=renders.length;c.hold();assert.equal(renders.length,before,'no stale full-scene frame is repainted into the dealer plane');
+    c.renderFrame(idle);assert.equal(host.dataset.presentationClipMode,'green-screen');
+    assert.equal(renders.at(-1).show.background,true);assert.equal(renders.at(-1).key.enabled,true);assert.deepEqual(renders.at(-1).stage,idleScene.stage);
+    c.close();
+  }
+});
+
 test('game plane follows scene resize but stays anchored to the base idle during speech crops',async()=>{
   const {descriptor}=fixture(),host={dataset:{},clientWidth:1920,clientHeight:1080,append(){}};
   const document={documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>({tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:720,naturalHeight:1280,

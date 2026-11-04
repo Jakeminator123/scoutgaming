@@ -311,7 +311,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     // Spelbord: a selected room opens its editor with one heading row (the room name and its
     // state), the published version in the status line and a play-test link. The breadcrumb
     // "Spelbord" opens the list of room cards; the company default is its own scope.
-    const appearance = workspace.getByRole('region', {name: 'Spelbordets utseende och publicering', exact: true});
+    const appearance = workspace.getByRole('region', {name: 'Spelbordets materialval och publicering', exact: true});
     const roomName = new RegExp('^' + receipt.room.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const assertRoom = async (packageRevision = receipt.packageRevision) => {
       await appearance.getByRole('heading', {level: 1, name: roomName}).waitFor();
@@ -367,7 +367,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     await useCookie(f.auth.north);
     await page.goto(origin + rooms + roomQuery); await assertRoom();
     assert.equal(await appearance.getByRole('combobox', {name: 'Bordsfärg', exact: true}).count(), 0, 'no table colour control for partners');
-    assert.deepEqual(await appearance.getByRole('tab').allTextContents(), ['Utseende', 'Dealer', 'Spelinställningar', 'Tillgänglighet', 'Historik']);
+    assert.deepEqual(await appearance.getByRole('tab').allTextContents(), ['Materialval', 'Dealer', 'Spelinställningar', 'Tillgänglighet', 'Historik']);
     const locked = await appearance.locator('[data-locked]').evaluateAll(rows => rows.map(row => row.dataset.locked).sort());
     assert.deepEqual(locked, ['background', 'dealer', 'table'], 'background, table graphics and dealer are shown as locked, not hidden');
     assert.match(await appearance.locator('[data-locked="dealer"]').textContent(), /låst av Scoutgaming/);

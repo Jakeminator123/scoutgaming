@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { childSpecifications, inspectCloudBootstrap, inspectCloudDisk, resolveCloudConfig } from './config.mjs';
+import { childSpecifications, inspectCloudBootstrap, resolveCloudConfig } from './config.mjs';
 import { createCloudGateway } from './gateway.mjs';
 import { closeGateway, startChildren } from './process-group.mjs';
 import { verifyCloudAccess } from './access-check.mjs';
-import { createStorageExportServer } from './storage-export.mjs';
 import { withChildDiagnostics } from './child-diagnostics.mjs';
 import { SHUTDOWN_BUDGET, trackServerConnections } from '../../services/game/graceful-shutdown.mjs';
 
@@ -51,7 +49,6 @@ export async function stopCloudRuntime(gateway, children) {
 
 async function preflight(env) {
   const config = resolveCloudConfig(env);
-  await inspectCloudDisk(config);
   await inspectCloudBootstrap(config);
   return config;
 }
@@ -75,15 +72,6 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   process.on('SIGTERM', stop);
   let children, gateway;
   try {
-    if (config.storageExport) {
-      gateway = createStorageExportServer(config, config.storageExport, { childlessStartup: true });
-      trackServerConnections(gateway);
-      await listen(gateway, config.publicPort, '0.0.0.0');
-      console.log('Storage maintenance active; no game writers started.');
-      await new Promise(done => { abort.signal.addEventListener('abort', done, { once: true }); if (abort.signal.aborted) done(); });
-      return 0;
-    }
-    for (const path of Object.values(config.paths)) await mkdir(path, { recursive: true, mode: 0o700 });
     children = await startChildren(withChildDiagnostics(childSpecifications(config, env)), { signal: abort.signal });
     gateway = createCloudGateway(config, { vercelIngress: config.vercelIngress, renderGitCommit: env.RENDER_GIT_COMMIT,
       renderInstanceId: env.RENDER_INSTANCE_ID, onGatewayDiagnostic:value => console.info(JSON.stringify(value)) });

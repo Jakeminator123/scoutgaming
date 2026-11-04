@@ -1,16 +1,16 @@
 # Streaming relay and browser reference
 
-Status: live. The game engine (Render `croupier-v3`) imports these modules for all generated speech; they must move before `services/astrid-gpu-worker` is removed at the clean slate.
+Status: protocol reference only. The game engine (Render `croupier-v3`) imports nothing from this directory any more: the relay, ticket authentication, worker binding, Cartesia/ElevenLabs PCM adapters and the moving worker channel live in [`services/game/speech/`](../../game/speech/), where `ws` is the engine's own locked dependency, and their tests in `test/speech/generated/` (`relay.mjs`, `cartesia-source.mjs`, `elevenlabs-source.mjs`). This folder is retired separately with the rest of `services/astrid-gpu-worker`.
 
-The relay, ticket authentication, worker binding and Cartesia/ElevenLabs PCM adapters are used by
+The engine consumers are
 [`services/game/generated-speech-stream.mjs`](../../game/generated-speech-stream.mjs),
 [`services/game/dealer-speech-runtime.mjs`](../../game/dealer-speech-runtime.mjs) and
 [`services/game/speech-journal-runtime.mjs`](../../game/speech-journal-runtime.mjs).
-The shared player in `services/game/public` owns playback. `browser-player.mjs` and `server.mjs` here are protocol references; the standalone server is not a production service and launches no GPU worker. Playback rules are in the [runtime guide](../../../docs/media/PRESENTATION-RUNTIME.md).
+The shared player in `services/game/public` owns playback. `browser-player.mjs` and `server.mjs` here are protocol references that import the engine's modules; the standalone server is not a production service and launches no GPU worker. Playback rules are in the [runtime guide](../../../docs/media/PRESENTATION-RUNTIME.md).
 
 ## Standalone protocol checks
 
-Node from the [version matrix](../../../START-HERE.md#köra-och-testa), `npm ci`, then `npm test` or `npm start` in this directory. Configure:
+Node from the [version matrix](../../../START-HERE.md#köra-och-testa). This package has no dependencies of its own: the relay and its `ws` resolve from `services/game`, so run `npm ci` in `services/game` first, then `npm test` (syntax check of the two reference files) or `npm start` in this directory. Configure:
 
 - `WORKER_SECRET`: random server-only secret, at least 32 characters.
 - `TICKET_SECRET`: a different random server-only secret, at least 32 characters.
@@ -57,8 +57,8 @@ Controls are JSON with discriminator `t`. Binary client input is PCM16; binary w
 - Worker finishes with `done{id,frames,ms}` or `error{id,error}`.
 - `abort{id}` cancels; the worker acknowledges after encoder cleanup with `done{id,aborted:true}` or `error{id,error}`.
 
-Tests use real local WebSockets with a mock worker. `node test/browser-fixture.mjs <ffmpeg-path>` starts an isolated loopback relay with a three-second H.264/AAC test pattern for a transport and MSE check (it cleans up and stops after ten minutes); `node test/python-browser-fixture.mjs <ffmpeg-path>` runs the full local chain with the Python session. Neither measures GPU latency or lip sync.
+The relay tests (`test/speech/generated/relay.mjs`) use real local WebSockets with a mock worker. `node test/browser-fixture.mjs <ffmpeg-path>` starts an isolated loopback relay with a three-second H.264/AAC test pattern for a transport and MSE check (it cleans up and stops after ten minutes); `node test/python-browser-fixture.mjs <ffmpeg-path>` runs the full local chain with the Python session. Neither measures GPU latency or lip sync.
 
 ## TTS adapters
 
-`cartesia-source.mjs` exposes `createCartesiaSource({apiKey,voiceId,modelId})({text,signal,beforeCostly})`. It calls Cartesia `/tts/bytes` once with the full transcript and yields PCM before HTTP EOF, keeps samples across odd chunk boundaries, limits text to 500 characters and audio to 25 s at 24 kHz, and cancels on timeout, disconnect or early return. The ownership and round check belongs in `beforeCostly`. `elevenlabs-source.mjs` is the equivalent bounded iterator for ElevenLabs. `dealer-speech-runtime.mjs` picks the adapter from the dealer's private speech profile and verifies its voice; neither adapter silently changes provider or voice.
+`services/game/speech/cartesia-source.mjs` exposes `createCartesiaSource({apiKey,voiceId,modelId})({text,signal,beforeCostly})`. It calls Cartesia `/tts/bytes` once with the full transcript and yields PCM before HTTP EOF, keeps samples across odd chunk boundaries, limits text to 500 characters and audio to 25 s at 24 kHz, and cancels on timeout, disconnect or early return. The ownership and round check belongs in `beforeCostly`. `elevenlabs-source.mjs` is the equivalent bounded iterator for ElevenLabs. `dealer-speech-runtime.mjs` picks the adapter from the dealer's private speech profile and verifies its voice; neither adapter silently changes provider or voice.

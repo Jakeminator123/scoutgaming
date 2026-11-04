@@ -229,20 +229,20 @@ test('a conditional lobby response closes the verified descriptor when its unrea
 });
 
 test('login returns only to known preview documents; never assets, queries or another origin', () => {
-  for (const path of ['/admin', '/admin/lobby', '/admin/system?flik=personal', '/admin/dealers/vera?flik=tal&verktyg=dialog', '/admin/companies/north', '/admin/rooms/room-1', '/admin/scenes?tab=miljoer',
-    '/admin/scenes?tab=material&filter=bordsgrafik', '/admin/scenes?tab=material&filter=arkiverat&game=roulette', '/admin/scenes?tab=miljoer&composition=studion&operator=north&table=kvall']) {
+  for (const path of ['/admin', '/admin/lobby', '/admin/accounts?flik=personal', '/admin/dealers/vera?flik=tal&verktyg=dialog', '/admin/companies/north', '/admin/rooms/room-1', '/admin/scenes',
+    '/admin/material?filter=bordsgrafik', '/admin/material?filter=arkiverat&game=roulette', '/admin/scenes?composition=studion&operator=north&table=kvall']) {
     assert.equal(studioLoginReturnTo(path), path);
     assert.equal(studioLoginReturnTo('/studio' + path), path);
     assert.equal(studioLoginDestination(path, '/api/auth'), path);
   }
   // Retired documents return to the page that replaced them.
-  for (const [path, canonical] of [['/admin/structure', '/admin/system?flik=beroenden'], ['/admin/admin/accounts', '/admin/system?flik=personal']]) {
+  for (const [path, canonical] of [['/admin/structure', '/admin/system?flik=beroenden'], ['/admin/admin/accounts', '/admin/accounts?flik=personal']]) {
     assert.equal(studioLoginReturnTo(path), canonical);
     assert.equal(studioLoginReturnTo('/studio' + path), canonical);
     assert.equal(studioLoginDestination(path, '/api/auth'), canonical);
   }
   for (const value of ['/admin/_assets/admin/app.js', '/admin/unknown', '/admin?returnTo=https://elsewhere.test', '//elsewhere.test/admin', '/admin/../api',
-    '/admin/dealers/vera/edit', '/admin/scenes/x', '/admin/rooms/-x', '/admin/system?token=x', '/admin/dealers/vera?flik=tal&flik=klipp', '/admin/scenes?tab=material&filter=a&filter=b', '/admin/scenes?tab=material&filter=<x>', '/admin/companies/north#x'])
+    '/admin/dealers/vera/edit', '/admin/scenes/x', '/admin/rooms/-x', '/admin/system?token=x', '/admin/dealers/vera?flik=tal&flik=klipp', '/admin/material?filter=a&filter=b', '/admin/material?filter=<x>', '/admin/companies/north#x'])
     assert.equal(studioLoginReturnTo(value), '/admin', value);
 });
 
@@ -455,7 +455,7 @@ test('lobby media validators let browsers keep ranged video and never stitch a r
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('retired Admin library authorizes before redirecting to the registered material tab of Scenes',async()=>{
+test('retired Admin library authorizes before redirecting to Material with its filter',async()=>{
   for(const prefix of ['/admin','/studio/admin'])for(const method of ['GET','HEAD']){
     const url='https://studio.test'+prefix+'/material-library?role=background&game=roulette&operator=north&room=vip';
     let authorized=0;
@@ -465,7 +465,7 @@ test('retired Admin library authorizes before redirecting to the registered mate
     const response=await serveDesignPreview(new Request(url,{method}),['material-library'],{authorize});
     assert.equal(authorized,1);assert.equal(response.status,307);assert.equal(await response.text(),'');
     const target=new URL(response.headers.get('location'),'https://studio.test');
-    assert.equal(target.pathname,'/admin/scenes');assert.equal(target.searchParams.get('tab'),'material');assert.equal(target.searchParams.get('filter'),'bakgrund');assert.equal(target.searchParams.has('role'),false);
+    assert.equal(target.pathname,'/admin/material');assert.equal(target.searchParams.has('tab'),false);assert.equal(target.searchParams.get('filter'),'bakgrund');assert.equal(target.searchParams.has('role'),false);
     for(const [key,value] of [['game','roulette'],['operator','north'],['room','vip']])assert.equal(target.searchParams.get(key),value);
     assert.equal(response.headers.get('cache-control'),'private, no-store');
     assert.equal((await serveDesignPreview(new Request(url,{method:'POST'}),['material-library'],{authorize})).status,405);
@@ -476,7 +476,7 @@ test('retired Admin library authorizes before redirecting to the registered mate
 test('retired library login returns to the canonical material tab without accepting invalid context',()=>{
   for(const prefix of ['/admin','/studio/admin']){
     const target=studioLoginReturnTo(prefix+'/material-library?role=background&game=roulette&room=vip');
-    assert.equal(target,'/admin/scenes?tab=material&filter=bakgrund&game=roulette&room=vip');
+    assert.equal(target,'/admin/material?filter=bakgrund&game=roulette&room=vip');
     assert.equal(studioLoginReturnTo(prefix+'/material-library?role=table&role=background'),'/admin');
     assert.equal(studioLoginReturnTo(prefix+'/material-library?returnTo=https://outside.invalid'),'/admin');
   }
@@ -484,7 +484,7 @@ test('retired library login returns to the canonical material tab without accept
 
 test('retired Admin pages authenticate before redirecting and retain explicit resource context',async()=>{
   // [old document, destination path, its tab, whether the dealer or company moves into the path]
-  const cases=[['tools','/admin/dealers',null],['admin/payments','/admin/system','spelare'],['admin/log','/admin/companies/north',null,'operator'],['admin/operators','/admin/companies/north',null,'operator'],
+  const cases=[['tools','/admin/dealers',null],['admin/payments','/admin/accounts','spelare'],['admin/log','/admin/companies/north',null,'operator'],['admin/operators','/admin/companies/north',null,'operator'],
     ['openclaw?tab=models','/admin/system','agenter'],['openclaw?tab=agent','/admin/dealers/nora','tal','dealer'],
     ['openclaw?tab=probe','/admin/dealers/nora','tal','dealer'],['openclaw?tab=drift','/admin/dealers/nora','tal','dealer'],['openclaw?tab=assistant','/admin',null],['ai/chat','/admin',null]];
   for(const [old,destination,flik,inPath] of cases)for(const method of ['GET','HEAD']){

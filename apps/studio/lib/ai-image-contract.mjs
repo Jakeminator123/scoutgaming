@@ -4,7 +4,11 @@
 import {registeredFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {defaultCompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 export const AI_IMAGE_ERROR_CODES = Object.freeze(['ai_image_disabled','ai_image_misconfigured','ai_image_unavailable','ai_image_limit_reached','ai_image_budget_exhausted','ai_image_rejected','ai_image_invalid_request']);
+// Roles the dialog registers as layer material (layer upload).
 export const AI_IMAGE_ROLES = Object.freeze(['background','table']);
+// Roles the route renders: the layer roles plus the V3 chair, which the server
+// answers with its V3 manifest for Dealer Studio's material intake.
+export const AI_IMAGE_REQUEST_ROLES = Object.freeze([...AI_IMAGE_ROLES,'chair']);
 export const AI_IMAGE_PROMPT_LENGTH = Object.freeze({min:3,max:600});
 // Three WebP proposals of at most 700 KiB keep the answer under 3 MB, well
 // inside Vercel's 4.5 MB response limit.

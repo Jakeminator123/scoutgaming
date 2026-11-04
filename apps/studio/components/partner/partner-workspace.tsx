@@ -1,18 +1,23 @@
 'use client';
 
+// Bolagslistan (/partner): samma skal och sidmall som bolagsvyn (partner-operator-workspace.jsx),
+// med partner-portal.css och primitiverna i views/ui.tsx. Listan visar bara bolag ur servern.
 import { useState } from 'react';
+import { Building2 } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../packages/navigation/workspace-surfaces.mjs';
 import { usePartnerPreferences } from './partner-copy.mjs';
 import { PartnerSessionActions } from './partner-session-actions';
-import styles from './partner-workspace.module.css';
+import { Badge, Empty, Page, PageEyebrow, PortalRoot, PreferencesMenu } from './views/ui';
+import './partner-portal.css';
 
 type Partner = { slug: string; name: string };
 
 export function PartnerWorkspace({ user, operators, accessClass, apiBase = '/studio/api/partner/snapshot' }: {
   user: string; operators: Partner[]; accessClass: 'partner' | 'internal-admin'; apiBase?: string;
 }) {
-  const { language, theme, copy, setLanguage, setTheme } = usePartnerPreferences();
+  const preferences = usePartnerPreferences(), { language, theme, copy } = preferences;
   const [query, setQuery] = useState('');
+  const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
   const admin = accessClass === 'internal-admin';
   // Invalid destinations never become a fallback to another operator.
   const partners = operators.flatMap(operator => {
@@ -20,35 +25,32 @@ export function PartnerWorkspace({ user, operators, accessClass, apiBase = '/stu
     return href ? [{ ...operator, href }] : [];
   });
   const matching = partners.filter(operator => `${operator.name} ${operator.slug}`.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)));
-  return <div className={styles.portal} data-theme={theme} lang={language}>
-    <aside className={styles.sidebar}>
-      <a className={styles.brand} href="/partner"><span aria-hidden="true">S</span><div>Scoutgaming<small>{copy.portal}</small></div></a>
-      <nav aria-label={copy.portal}><a className={styles.active} href="/partner" aria-current="page">{copy.partners}</a></nav>
-      {admin && <nav className={styles.levels} aria-label={copy.sameLogin}>
-        <p>{copy.sameLogin}</p><a href="/admin">{copy.control}<span aria-hidden="true"> ↗</span></a>
-        <a href="/lobby">{copy.player}<span aria-hidden="true"> ↗</span></a>
-      </nav>}
-      <div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{user.slice(0, 2).toUpperCase()}</span>
-        <div><strong>{user}</strong><small>{admin ? copy.admin : copy.member}</small></div></div>
-    </aside>
-    <main className={styles.main}>
-      <header className={styles.topbar}><span>{copy.portal} <span aria-hidden="true">/</span> {copy.partners}</span>
-        <div className={styles.headerActions}><div className={styles.preferences}><label>{copy.language}<select value={language} onChange={event => setLanguage(event.target.value)}><option value="sv">Svenska</option><option value="en">English</option></select></label>
-          <label>{copy.theme}<select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">{copy.light}</option><option value="dark">{copy.dark}</option></select></label></div>
-          <PartnerSessionActions apiBase={apiBase} accessClass={accessClass} language={language} returnTo="/partner"/></div>
-      </header>
-      <div className={styles.content}>
-        <header className={styles.heading}><p className={styles.eyebrow}>{copy.level}</p><h1>{copy.partners}</h1>
-          <p>{admin ? copy.directoryIntroAdmin : copy.directoryIntroMember}</p></header>
-        {partners.length > 0 && <label className={styles.search}>{copy.search}<input type="search" value={query} onChange={event => setQuery(event.target.value)}/></label>}
-        {matching.length ? <section className={styles.grid} aria-label={copy.partners}>
-          {matching.map(operator => <a className={styles.partner} key={operator.slug} href={operator.href}>
-            <span className={styles.company}>{copy.company}</span><h2>{operator.name}</h2>
-            <span className={styles.open}>{copy.open}<span aria-hidden="true"> →</span></span>
-          </a>)}
-        </section> : <section className={styles.empty} role="status"><h2>{partners.length ? copy.noMatches : copy.noPartners}</h2><p>{partners.length ? copy.noMatchesBody : copy.noPartnersBody}</p></section>}
-        <p className={styles.note}>{copy.directoryNote}</p>
+  const search = partners.length > 0 ? <input type="search" className="input directory-search" aria-label={copy.search} placeholder={copy.search} value={query} onChange={event => setQuery(event.target.value)} /> : null;
+  return <div className="partner-portal" data-surface="partner" data-theme={theme} lang={language} ref={setPortalRoot}>
+    <PortalRoot.Provider value={portalRoot}><PageEyebrow.Provider value={copy.level}>
+      <div className="shell">
+        <aside className="side">
+          <div className="brand"><span className="mark" aria-hidden="true">S</span><div><div className="name">Scoutgaming</div><div className="sub">{copy.portal}</div></div></div>
+          <nav aria-label={copy.menu}><a href="/partner" className="nav" aria-current="page"><Building2 size={16} aria-hidden="true" className="nav-icon" /><span className="label">{copy.partners}</span>{partners.length ? <span className="count">{partners.length}</span> : null}</a></nav>
+          <div className="foot">
+            <div className="who"><span className="avatar" aria-hidden="true">{user.slice(0, 2).toUpperCase()}</span><div><div><b>{user}</b></div><div className="small">{admin ? copy.admin : copy.member}</div></div>
+              <PreferencesMenu copy={copy} preferences={preferences} /></div>
+            <PartnerSessionActions apiBase={apiBase} accessClass={accessClass} language={language} returnTo="/partner" />
+            {admin ? <nav className="prefs" aria-label={copy.sameLogin}><a href="/admin">{copy.control}<span aria-hidden="true"> ↗</span></a><a href="/lobby">{copy.player}<span aria-hidden="true"> ↗</span></a></nav> : null}
+          </div>
+        </aside>
+        <main className="main">
+          <Page title={copy.partners} intro={admin ? copy.directoryIntroAdmin : copy.directoryIntroMember} actions={search}>
+            {matching.length ? <div className="room-grid" role="list" aria-label={copy.partners}>
+              {matching.map(operator => <div role="listitem" key={operator.slug}><a className="card company-card" href={operator.href}>
+                <Badge>{copy.company}</Badge><h2>{operator.name}</h2>
+                <span className="link-quiet">{copy.open}<span aria-hidden="true"> →</span></span>
+              </a></div>)}
+            </div> : <div role="status"><Empty icon={<Building2 size={20} />} title={partners.length ? copy.noMatches : copy.noPartners} text={partners.length ? copy.noMatchesBody : copy.noPartnersBody} /></div>}
+            <p className="small muted mt">{copy.directoryNote}</p>
+          </Page>
+        </main>
       </div>
-    </main>
+    </PageEyebrow.Provider></PortalRoot.Provider>
   </div>;
 }

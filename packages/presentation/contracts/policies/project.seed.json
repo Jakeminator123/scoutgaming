@@ -348,6 +348,23 @@
         "type": "transition",
         "pose": "to-shoe"
       }
+    },
+    {
+      "id": "transition.scene",
+      "label": "Dealer kommer in / går ut",
+      "description": "Helscensklipp i 16:9 med inbakad miljö: dealern kommer in till bordet eller lämnar det. Inte ett spelmotorevent; spelas av presentationsspelaren över hela scenen, utan dealerplan, autoScale eller klippassning.",
+      "sourceType": "transition",
+      "sourceRef": "lab/policies/studio-contract.json#transition.scene",
+      "sourceStatus": "proposed",
+      "match": {
+        "type": "transition",
+        "scope": "scene"
+      },
+      "exampleEvent": {
+        "type": "transition",
+        "scope": "scene",
+        "pose": "enter"
+      }
     }
   ],
   "triggers": [],
@@ -623,6 +640,22 @@
           "videoGenerationId": null
         }
       ]
+    },
+    {
+      "dealerId": "astrid",
+      "eventId": "transition.scene",
+      "label": "Dealer kommer in / går ut",
+      "baselineVariantId": "astrid.transition.scene.standard",
+      "variants": [
+        {
+          "id": "astrid.transition.scene.standard",
+          "label": "Entré och utgång",
+          "priority": 0,
+          "triggerIds": [],
+          "assetId": "transition.scene.standard",
+          "videoGenerationId": null
+        }
+      ]
     }
   ],
   "assets": [
@@ -757,6 +790,14 @@
     {
       "id": "transition.shoe.standard",
       "label": "Skövergång",
+      "kind": "animation",
+      "animation": "idle",
+      "color": "#83d4a6",
+      "durationMs": 1400
+    },
+    {
+      "id": "transition.scene.standard",
+      "label": "Entré och utgång",
       "kind": "animation",
       "animation": "idle",
       "color": "#83d4a6",

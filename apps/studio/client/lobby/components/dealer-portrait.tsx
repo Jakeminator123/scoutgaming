@@ -26,6 +26,8 @@ type DealerPortraitProps = {
   className?: string;
   priority?: boolean;
   alt?: string;
+  /** The still failed to load: the caller shows the name placeholder instead of a broken picture. */
+  onImageError?: () => void;
   children?: ReactNode;
 };
 
@@ -42,6 +44,7 @@ export function DealerPortrait({
   className,
   priority,
   alt = "",
+  onImageError,
   children,
 }: DealerPortraitProps) {
   const { rootRef, videoRef, clip, playing, finish, hover, leave, onPlaying } = usePortraitVideo({
@@ -107,6 +110,7 @@ export function DealerPortrait({
             fill
             sizes={sizes}
             priority={priority}
+            onError={onImageError}
             className={cn("object-cover", playing ? "opacity-0 transition-opacity delay-200 duration-150" : "opacity-100")}
           />
           {clip && (
@@ -117,7 +121,8 @@ export function DealerPortrait({
               src={clip}
               muted
               playsInline
-              preload="auto"
+              preload="metadata"
+              poster={dealer.image}
               onPlaying={onPlaying}
               onEnded={finish}
               onError={finish}
@@ -139,6 +144,31 @@ export function DealerPortrait({
           Live
         </span>
       )}
+    </div>
+  );
+}
+
+/** Honest stand-in when the published catalog has no picture for this dealer: the dealer's own name, never
+ * another dealer's portrait. On a card the name is also the card title; `showName` is for the detail dialog. */
+export function DealerPlaceholder({ name, showName = false, className }: {
+  name: string; showName?: boolean; className?: string;
+}) {
+  return (
+    <div
+      role={showName ? "img" : undefined}
+      aria-label={showName ? `${name}, ingen lobbybild` : undefined}
+      aria-hidden={showName ? undefined : true}
+      className={cn("relative flex items-center justify-center overflow-hidden bg-secondary", className)}
+      style={{ backgroundImage: "radial-gradient(ellipse at 30% 10%, #b49a5633, transparent 70%)" }}
+    >
+      <span className="absolute inset-5 rounded-full border border-brass/20" />
+      {/* On a card the name and status cover the bottom edge, so the content sits above them. */}
+      <span className={cn("relative flex max-w-full flex-col items-center gap-2 px-4 text-center", !showName && "pb-16")}>
+        <span className="font-serif text-7xl leading-none text-brass md:text-8xl">{Array.from(name)[0]?.toLocaleUpperCase("sv")}</span>
+        {showName && <span className="display break-words text-2xl text-off">{name}</span>}
+        {/* muted-foreground on secondary is above 4.5:1 in the lobby palette */}
+        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Ingen lobbybild</span>
+      </span>
     </div>
   );
 }

@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import { canonicalStudioJson } from '../../studio-registry/server/document-contract.mjs';
 import { readPackagePresentation } from './presentation-package.mjs';
 import { frozenPlaybackProject } from '../contracts/frozen-dealer-playback.mjs';
-import { recordedSpeechForVideo } from '../contracts/recorded-speech.mjs';
-import { speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
+import { speechSlotClipAdmitted, speechSlotEventId, speechSlotStandard } from '../contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../contracts/native-room-game-budget.mjs';
 import { isNativeRoomMaterial } from '../contracts/native-room-filmed-planning.mjs';
 import { validateRoomGameMaterial } from '../contracts/room-game-config.mjs';
@@ -34,7 +33,8 @@ export function nativeRoomSpeechClips({ package: pack, config } = {}) {
       try { variant = speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId); } catch { continue; }
       const record = variant && presentation.playback.media.find(row => row.id === variant.videoGenerationId && row.classification?.dealerId === dealerId);
       if (!record || record.deletion || record.classification.archived === true || listed.get(record.id) !== record.sha256) continue;
-      if (!recordedSpeechForVideo(record, { dealerId, lineId, language, takeId: record.classification.recordedSpeech?.takeId })) continue;
+      // A silent gesture (v45) is the slot's clip too: the client plays it without sound.
+      if (!speechSlotClipAdmitted(record, { dealerId, lineId, language, takeId: record.classification.recordedSpeech?.takeId })) continue;
       clips[lineId] = { id: record.id, sha256: record.sha256 };
     }
     return clips;

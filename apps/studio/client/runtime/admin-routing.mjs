@@ -1,6 +1,6 @@
 export const adminContextKeys=Object.freeze(['operator','table','dealer','composition','lane','game']);
 
-const canonicalAccountHref=href=>href.replace(/^\/(?:studio\/)?admin\/admin\/players(?=[?#]|$)/,'/admin/system?flik=spelare');
+const canonicalAccountHref=href=>href.replace(/^\/(?:studio\/)?admin\/admin\/players(?=[?#]|$)/,'/admin/accounts?flik=spelare');
 
 // Compatibility for imported design links only. Admin components and route
 // selection use their real /admin pathnames, never a virtual Control pathname.
@@ -18,9 +18,9 @@ export function isInternalAdminPathname(pathname){
   return /^\/admin(?:\/|$)/.test(pathname)&&!/^\/admin\/lobby(?:\/|$)/.test(pathname);
 }
 
-// The six menu pages, the three navs and Skapa demo (reached from Översikt). An unknown /admin path is 'unknown'.
+// The eight menu pages, the three navs and Skapa demo (reached from Översikt). An unknown /admin path is 'unknown'.
 export function parseAdminPath(pathname){
-  const match=adminPathname(pathname).match(/^\/admin(?:\/(dealers|scenes|companies|rooms|system|guide|lobby|demo)(?:\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99}))?)?\/?$/);
+  const match=adminPathname(pathname).match(/^\/admin(?:\/(dealers|scenes|material|companies|rooms|accounts|system|guide|lobby|demo)(?:\/([A-Za-z0-9][A-Za-z0-9._:-]{0,99}))?)?\/?$/);
   if(!match)return {page:'unknown',id:''};
   const [,section,id='']=match;
   if(!section)return {page:'home',id:''};
@@ -33,7 +33,7 @@ export function hasAdminContext(search){
   return adminContextKeys.some(key=>query.has(key));
 }
 
-// The one clip-map instance is mounted under the dealer nav. Miljöer och material has its own editor,
+// The one clip-map instance is mounted under the dealer nav. Miljöer has its own editor,
 // which opens one environment by its explicit `composition` and never inherits the clip map's context.
 export function isStudioAdminRoute(path){
   const {page}=parseAdminPath(path);

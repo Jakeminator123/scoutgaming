@@ -70,8 +70,25 @@ test('server-rendered landing exposes lobby actions without decorative playback'
   for (const [,attrs] of entries) assert.match(attrs, /href="\/lobby"/);
   assert.doesNotMatch(html, /href="\/play"/);
   assert.doesNotMatch(html, /<video\b|<canvas\b/);
-  assert.match(html, /Hitta ditt bord/);
-  assert.match(html, /Blackjack &amp; roulette/);
+  assert.match(html, /Hitta ditt spelbord/);
+  assert.match(html, /Live blackjack/);
+  // Only what exists: no roulette claim without a published roulette spelbord, and no "Ny" badge.
+  assert.doesNotMatch(html, /roulette/i);
+  assert.doesNotMatch(html, />Ny</);
+  // Exactly one filled primary action on the page (R1): the hero's Välj bolag to the lobby; the nav's is an outline.
+  const filled = [...html.matchAll(/<a\b([^>]*\bbg-lime\b[^>]*)>([\s\S]*?)<\/a>/g)];
+  assert.equal(filled.length, 1);
+  for (const [, attrs, body] of filled) { assert.match(attrs, /href="\/lobby"/); assert.match(body, /Välj bolag/); }
+  const film = /<a\b([^>]*)>Se videon([\s\S]*?)<\/a>/.exec(html);
+  assert.ok(film, 'the film stays a secondary link');
+  assert.doesNotMatch(film[1], /\bbg-lime\b/);
+  assert.match(film[1], /rel="noopener noreferrer"/);
+  assert.match(film[2], /sr-only[^>]*> \(öppnas i en ny flik\)/);
+  const scout = /<a\b([^>]*href="https:\/\/scoutgaminggroup\.com\/"[^>]*)>([\s\S]*?)<\/a>/.exec(html);
+  assert.ok(scout, 'the Scout Gaming link remains');
+  assert.doesNotMatch(scout[1], /\bbg-lime\b/);
+  assert.match(scout[1], /rel="noopener noreferrer"/);
+  assert.match(scout[2], /annan webbplats/);
   assert.doesNotMatch(html, /Sätt på ljudet|Spela videon igen/);
 });
 
@@ -164,7 +181,7 @@ test('hydrated landing keeps casino navigation, fantasy playback and still mobil
       await page.locator(`[data-landing-motion="${desktop ? 'desktop' : 'static'}"]`).waitFor();
       const casino = page.getByRole('link', { name: 'Välj bolag, spelrum och dealer', exact: true });
       assert.equal(await casino.getAttribute('href'), '/lobby');
-      assert.match(await casino.innerText(), /Hitta ditt bord/);
+      assert.match(await casino.innerText(), /Hitta ditt spelbord/);
       assert.equal(await page.getByRole('button', { name: 'Sätt på ljudet i videon' }).count(), 0);
       if (desktop) {
         await page.clock.fastForward(12001);

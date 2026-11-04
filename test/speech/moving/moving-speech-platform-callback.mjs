@@ -6,8 +6,8 @@ import {createRequire} from 'node:module';
 import {createSpeechIngress} from '../../../apps/speech/service.mjs';
 import {platformConfiguration} from '../../../packages/navigation/server/platform-routing.mjs';
 import {vercelIngressRequest} from '../../../ops/cloud/vercel-ingress.mjs';
-import {createMovingWorkerChannel} from '../../../services/astrid-gpu-worker/gateway/moving-transport.mjs';
-const {WebSocket}=createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
+import {createMovingWorkerChannel} from '../../../services/game/speech/moving-transport.mjs';
+const {WebSocket}=createRequire(new URL('../../../services/game/package.json',import.meta.url))('ws');
 
 const env = {CROUPIER_VERCEL_UI:'1', CROUPIER_PUBLIC_ORIGIN:'https://public.example.test',
   CROUPIER_BACKEND_ORIGIN:'https://isolated.onrender.com',

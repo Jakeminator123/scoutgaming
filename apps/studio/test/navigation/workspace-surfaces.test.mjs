@@ -43,6 +43,8 @@ test('Kevins retired partner addresses land on the nearest new view with a canon
     assert.equal(partnerView(section), view, section);
   }
   for (const id of ['ops', 'bj', 'api', 'tx', 'theme', 'design', 'dealers', 'test', 'stats', 'pit']) assert.ok(partnerView(id), id);
+  // Dealers became its own read view (Johns nivå 2-skiss); it no longer lands on Spelbord.
+  assert.equal(partnerView('dealers'), 'dealers'); assert.equal(resolveWorkspaceSurfacePath('/partner/demo-south/dealers').view, 'dealers');
   for (const value of ['gen', 'archive', 'voice', 'clips', 'media', 'tree', 'admin', 'unknown', '', null, 7]) assert.equal(partnerView(value), null, String(value));
   assert.equal(resolveWorkspaceSurfacePath('/control/tables').view, 'tables');
   assert.equal(resolveWorkspaceSurfacePath('/control/overview').view, 'ops');

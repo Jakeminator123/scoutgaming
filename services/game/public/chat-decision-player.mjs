@@ -50,8 +50,9 @@ export async function playChatDecision(runtime, decision, signal, jobId) {
           runtime.setChatStatus('Förbereder röst och läppsynk…');
           await runtime.playGeneratedSpeech(decision.speechStream, { exactText: decision.exactText, dealerId: runtime.dealer.key,
             requestId: jobId, mount: runtime.scene, signal, beforeStart: beforeStreamStart, assertCurrent: checkStreamPose,
-            prepareRendering: (compositing, framing) => runtime.layerComposition?.prepareClip(compositing ?? undefined, framing),
-            renderFrame: (video, presented) => runtime.layerComposition?.renderFrame(video, presented) ?? false,
+            // A body sequence passes its step videos' klippassning and each frame's own media time through.
+            prepareRendering: (compositing, framing, sourceFit) => sourceFit ? runtime.layerComposition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : runtime.layerComposition?.prepareClip(compositing ?? undefined, framing),
+            renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? runtime.layerComposition?.renderFrame(video, presented) : runtime.layerComposition?.renderFrame(video, presented, mediaTime)) ?? false,
             setMovingSpeechLayer: layer => runtime.layerComposition?.setMovingSpeechLayer(layer),
             ...(dealSpeech ? {
               onSequenceReady: sequence => { checkStreamPose(); if (sequence.version !== dealSpeech.version) throw Error('moving_deal_version'); dealSpeech.sequence = sequence; runtime.localCards?.sync(runtime.round); },

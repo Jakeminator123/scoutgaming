@@ -11,6 +11,7 @@ import {validateStudioFilmedProfile} from './filmed-profiles/studio-profile.mjs'
 // Portable presentation data. No game outcomes, provider tokens or mutable URLs.
 export {LAYER_ASSET_ROLES, LAYER_ASSET_TYPES, MAX_LAYER_ASSET_BYTES, layerAssetPath, validateLayerAsset} from './layer-asset-contract.mjs';
 import {LAYER_ASSET_ROLES, validateLayerAsset} from './layer-asset-contract.mjs';
+import {dealerLobbyAssets, lobbyMediaAssetIds, validateDealerLobbyMedia} from './lobby-media.mjs';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const token = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const dealers = new Set(['astrid', 'vera', 'amira', 'mei', 'nora']);
@@ -112,7 +113,7 @@ export function validateFrozenRegisteredDealers(entries, {dealerIds} = {}) {
   const expected = selected.filter(id => !BASE_DEALER_IDS.includes(id) || entries.some(row => row?.id === id));
   const checked = [], seen = new Set();
   for (const entry of entries) {
-    exact(entry, ['id', 'label', 'idle'], ['rouletteIdle','rouletteStart','filmedProfile','personaProfile','personaRevision']);
+    exact(entry, ['id', 'label', 'idle'], ['rouletteIdle','rouletteStart','filmedProfile','personaProfile','personaRevision','lobby']);
     if (!expected.includes(entry.id) || seen.has(entry.id) || typeof entry.label !== 'string'
       || !entry.label.trim() || entry.label.length > 120 || /[\u0000-\u001f\u007f-\u009f]/u.test(entry.label)) reject();
     seen.add(entry.id);
@@ -142,7 +143,12 @@ export function validateFrozenRegisteredDealers(entries, {dealerIds} = {}) {
       try { personaProfile=normalizeDealerPersonaProfile(entry.personaProfile); } catch { reject(); }
       if (!/^[a-f0-9]{64}$/.test(entry.personaRevision??'')) reject();
     }
-    checked.push({id:entry.id, label:entry.label, idle,...(personaProfile?{personaProfile,personaRevision:entry.personaRevision}:{}),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),...(filmedProfile?{filmedProfile}:{})});
+    // Lobbymedia (v47): the dealer's lobby still and loop, frozen with the base loop they were derived from.
+    let lobby;
+    if (Object.hasOwn(entry,'lobby')) {
+      try { lobby=validateDealerLobbyMedia(entry.lobby); } catch { reject(); }
+    }
+    checked.push({id:entry.id, label:entry.label, idle,...(personaProfile?{personaProfile,personaRevision:entry.personaRevision}:{}),...(rouletteIdle?{rouletteIdle}:{}),...(rouletteStart?{rouletteStart}:{}),...(filmedProfile?{filmedProfile}:{}),...(lobby?{lobby}:{})});
   }
   if (seen.size !== expected.length) reject();
   return checked;
@@ -178,6 +184,11 @@ export function validatePresentationPackage(value) {
     if (byId.get(lane.illustration)?.role !== 'illustration') reject();
     used.add(lane.illustration);
   }
+  // Lobbymedia travels with its registered dealer for the lobby; a portrait is never one of a lane's layers.
+  for (const entry of registry) if (entry.lobby) {
+    try { dealerLobbyAssets(entry.lobby, assets); } catch { reject(); }
+    for (const id of lobbyMediaAssetIds(entry.lobby)) used.add(id);
+  }
   for(const lane of lanes)if(lane.backgroundExperience){
     validateBackgroundExperience(lane.backgroundExperience,{assets,allowed:lane.layers.background.allowed});
     for(const id of backgroundExperienceAssetIds(lane.backgroundExperience))used.add(id);
@@ -200,8 +211,9 @@ export function buildPresentationPackage(project, selectedLaneIds, library, opti
   const selected = list(selectedLaneIds, id => typeof id === 'string' && token.test(id));
   const lanes = selected.map(id => project.lanes?.find(lane => lane.id === id));
   if (lanes.some(lane => !lane || lane.dealers.some(id=>!project.dealers?.some(dealer=>dealer.id===id)))) reject();
-  const used = new Set(lanes.flatMap(laneMaterialIds));
   const v2 = Object.hasOwn(options, 'registeredDealers');
+  // A registered dealer's lobbymedia travels with the package, like a lane's miljöbild.
+  const used = new Set([...lanes.flatMap(laneMaterialIds), ...(v2 ? options.registeredDealers.flatMap(entry => lobbyMediaAssetIds(entry?.lobby)) : [])]);
   return validatePresentationPackage({ schemaVersion:Object.hasOwn(options, 'playback') ? 3 : v2 ? 2 : 1, projectRevision:project.revision, lanes,
     assets:library.filter(asset => used.has(asset.id)), ...(v2 ? {registeredDealers:options.registeredDealers} : {}), ...(Object.hasOwn(options, 'playback') ? {playback:options.playback} : {}) });
 }
