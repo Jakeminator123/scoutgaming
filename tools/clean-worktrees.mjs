@@ -12,12 +12,12 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { matchesGlob } from './check-push-target.mjs';
+import { isEnvironmentBranch, isProtectedBranch } from './check-push-target.mjs';
 
 export const DETACHED_MAX_AGE_MS = 6 * 3600_000;
 export const HANDOFF_EXTENSIONS = Object.freeze(['.json', '.md']);
 const LINK_SCAN_DEPTH = 5;
-const LOCKED = /permission denied|access is denied|resource busy|used by another process|invalid argument/i;
+const LOCKED = /permission denied|access is denied|resource busy|used by another process/i;
 const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--json]';
 
 export function parseCommand(argv) {
@@ -65,12 +65,8 @@ export function allowedRoot(path, { mainRoot, temp }) {
   return null;
 }
 
-export function protectedBranch(branch, policy) {
-  if (!branch) return false;
-  if (branch === (policy?.branch ?? 'main')) return true;
-  if ((policy?.environmentBranches ?? []).includes(branch)) return true;
-  return (policy?.protectedBranches ?? []).some(pattern => matchesGlob(branch, pattern));
-}
+// main, protectedBranches and environmentBranches, with the push hook's own policy validation.
+export const protectedBranch = (branch, policy) => Boolean(branch) && (isProtectedBranch(branch, policy) || isEnvironmentBranch(branch, policy));
 
 // OPEN wins, then MERGED, then CLOSED; PRs from forks with the same branch name are ignored.
 export function summarizePrs(rows) {
@@ -78,9 +74,10 @@ export function summarizePrs(rows) {
   const own = rows.filter(row => row && !row.isCrossRepository && Number.isSafeInteger(row.number));
   for (const state of ['OPEN', 'MERGED', 'CLOSED']) {
     const match = own.filter(row => row.state === state).sort((a, b) => b.number - a.number)[0];
-    if (match) return { state, number: match.number, heads: own.map(row => row.headRefOid).filter(Boolean) };
+    if (match) return { state, number: match.number, heads: own.map(row => row.headRefOid).filter(Boolean),
+      mergedHeads: own.filter(row => row.state === 'MERGED').map(row => row.headRefOid).filter(Boolean) };
   }
-  return { state: 'NONE', number: null, heads: [] };
+  return { state: 'NONE', number: null, heads: [], mergedHeads: [] };
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -90,8 +87,8 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS } 
   const keep = reason => ({ action: 'keep', reason });
   if (info.main) return keep('huvudcheckout');
   if (!info.root) return { action: 'list', reason: 'utanför .worktrees/ och temp: listas bara' };
-  if (info.prunable) return { action: 'prune', reason: 'mappen saknas: git worktree prune' };
   if (info.locked) return keep('låst worktree');
+  if (info.prunable) return { action: 'prune', reason: 'mappen saknas: git worktree prune' };
   if (info.current) return keep('verktyget körs härifrån');
   if (info.dirty === null) return keep('git status oläsbar');
   if (info.dirty > 0) return keep(`ocommittade ändringar: ${plural(info.dirty, 'fil', 'filer')}`);
@@ -105,7 +102,7 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS } 
   if (info.pr?.state === 'OPEN') return keep(`öppen PR #${info.pr.number}`);
   if (info.unpushed !== 0) return keep(info.unpushed === null ? 'kan inte avgöra om commits finns på GitHub' : `${plural(info.unpushed, 'commit', 'commits')} finns inte på GitHub`);
   // Commits pushed after a merged PR (and in no PR yet) keep the worktree.
-  if (info.pr?.state === 'MERGED') return info.merged === true || info.pr.heads?.includes(info.head)
+  if (info.pr?.state === 'MERGED') return info.merged === true || info.pr.mergedHeads?.includes(info.head)
     ? { action: 'remove', reason: `PR #${info.pr.number} mergad` } : keep(`nya commits efter mergad PR #${info.pr.number}`);
   if (info.pr?.state === 'CLOSED') return { action: 'remove', reason: `PR #${info.pr.number} stängd` };
   // A branch just created from origin/main has no remote and is trivially merged: only a gone
@@ -119,10 +116,12 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS } 
   return keep('branch utan PR, fjärrbranchen finns kvar');
 }
 
-export function decideBranch(branch, { policy, checkedOut, merged }) {
+export function decideBranch(branch, { policy, checkedOut, merged, mainTip = null }) {
   if (protectedBranch(branch.name, policy)) return { action: 'keep', reason: 'skyddad branch eller miljöbranch' };
   const where = checkedOut.get(branch.name);
   if (where) return { action: 'keep', reason: `utcheckad i ${where}` };
+  // A branch exactly at origin/main has no own commits yet: most likely just created for new work.
+  if (mainTip && branch.sha === mainTip) return { action: 'keep', reason: 'pekar på origin/main utan egna commits (ny branch?)' };
   if (merged.has(branch.name)) return { action: 'delete', reason: 'mergad i origin/main' };
   if (branch.gone) return { action: 'keep', reason: 'upstream borta men inte mergad: gör bundle-backup innan radering' };
   return { action: 'keep', reason: 'inte mergad i origin/main' };
@@ -188,13 +187,15 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply }) {
     fetched = true;
   }
   const fetchMtime = fs.mtimeMs(join(mainRoot, '.git', 'FETCH_HEAD'));
-  const originMain = ok(at(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${policy?.branch ?? 'main'}`]));
+  const mainRef = at(['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${policy?.branch ?? 'main'}`]);
+  const originMain = ok(mainRef);
+  const mainTip = originMain ? mainRef.stdout.trim() || null : null;
 
-  const refs = at(['for-each-ref', 'refs/heads', '--format=%(refname:short)%09%(upstream:short)%09%(upstream:track)']);
+  const refs = at(['for-each-ref', 'refs/heads', '--format=%(refname:short)%09%(objectname)%09%(upstream:short)%09%(upstream:track)']);
   if (!ok(refs)) throw new Error(`git for-each-ref misslyckades: ${firstLine(refs)}`);
   const localBranches = refs.stdout.split(/\r?\n/).filter(Boolean).map(line => {
-    const [name, upstream = '', track = ''] = line.split('\t');
-    return { name, upstream: upstream || null, gone: track.includes('gone') };
+    const [name, sha = '', upstream = '', track = ''] = line.split('\t');
+    return { name, sha: sha || null, upstream: upstream || null, gone: track.includes('gone') };
   });
   const goneBranches = new Set(localBranches.filter(branch => branch.gone).map(branch => branch.name));
 
@@ -255,7 +256,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply }) {
   const merged = new Set(mergedList && ok(mergedList) ? mergedList.stdout.split(/\r?\n/).filter(Boolean) : []);
   const branches = localBranches.map(local => {
     const branch = { ...local, worktree: removedWith.get(local.name) ?? null };
-    return { ...branch, ...decideBranch(branch, { policy, checkedOut, merged }) };
+    return { ...branch, ...decideBranch(branch, { policy, checkedOut, merged, mainTip }) };
   });
 
   return { mainRoot, apply, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),

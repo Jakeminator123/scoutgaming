@@ -5,7 +5,7 @@ import { decideWorktree, formatAge, main, parseWorktrees, summarizePrs } from '.
 
 const MAIN = resolve('/repo'), TEMP = resolve('/system-temp'), OUTSIDE = resolve('/elsewhere/worktrees/x');
 const HOUR = 3600_000, NOW = Date.parse('2026-11-04T12:00:00Z');
-const POLICY = { repository: 'owner/repo', branch: 'main', environmentBranches: ['preview', 'dev'], protectedBranches: ['kevin*'] };
+const POLICY = { repository: 'owner/repo', branch: 'main', environmentBranches: ['preview', 'dev'], protectedBranches: ['kevin*'], featureBranches: ['jakob/*'] };
 const WRITES = new Set(['fetch', 'worktree remove', 'worktree prune', 'branch']);
 const sha = n => String(n).padStart(40, '0');
 const agent = (name, extra = {}) => ({ path: join(MAIN, '.worktrees', name), branch: `jakob/claude-${name}`, head: sha(name),
@@ -29,7 +29,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     if (cmd === 'show-ref') { const name = args.at(-1).replace('refs/remotes/origin/', ''); return result('', all.find(w => w.branch === name)?.remote ? 0 : 1); }
     if (cmd === 'merge-base') return result('', byHead.get(args[2])?.merged ? 0 : 1);
     if (cmd === 'rev-list') return result(`${byHead.get(args[2])?.unpushed ?? 0}\n`);
-    if (cmd === 'for-each-ref' && sub === 'refs/heads') return result(branches.map(b => `${b.name}\t${b.upstream ?? ''}\t${b.gone ? '[gone]' : ''}`).join('\n'));
+    if (cmd === 'for-each-ref' && sub === 'refs/heads') return result(branches.map(b => `${b.name}\t${b.sha ?? sha(`b-${b.name}`)}\t${b.upstream ?? ''}\t${b.gone ? '[gone]' : ''}`).join('\n'));
     if (cmd === 'for-each-ref') return result(branches.filter(b => b.merged).map(b => b.name).join('\n'));
     if (cmd === 'worktree' && sub === 'remove') return removeFails[resolve(args[2])] ? result('', 128, removeFails[resolve(args[2])]) : result();
     if (cmd === 'worktree' && sub === 'prune') return result();
@@ -42,7 +42,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     if (ghFails) return result('', 1, 'gh: not logged in');
     const name = args[args.indexOf('--head') + 1];
     const pr = all.find(w => w.branch === name)?.pr;
-    return result(JSON.stringify(pr ? [{ number: pr.number, state: pr.state, headRefOid: pr.head ?? null, isCrossRepository: false }] : []));
+    return result(JSON.stringify(pr ? [{ number: pr.number, state: pr.state, headRefOid: pr.head ?? null, isCrossRepository: false }, ...(all.find(w => w.branch === name)?.extraPrs ?? [])] : []));
   };
   const handoffFiles = new Set(handoffs.map(name => resolve(MAIN, '.worktrees', '.handoffs', name)));
   const fs = {
@@ -121,11 +121,14 @@ test('a branch without PR is removed only when gone from origin and merged into 
 
 test('commits pushed after a merged PR keep the worktree', () => {
   const reused = agent('reused', { merged: false, pr: { state: 'MERGED', number: 910, head: sha('older') } });
+  const closedLater = agent('closed-later', { merged: false, pr: { state: 'MERGED', number: 912, head: sha('older2') }, extraPrs: [{ number: 913, state: 'CLOSED' }] });
   const exact = agent('exact', { merged: false });
   exact.pr = { state: 'MERGED', number: 911, head: exact.head };
-  const fixture = world({ worktrees: [reused, exact] });
+  closedLater.extraPrs[0].headRefOid = closedLater.head;
+  const fixture = world({ worktrees: [reused, exact, closedLater] });
   fixture.run(['--apply', '--json']);
   assert.equal(row(fixture, reused.path).reason, 'nya commits efter mergad PR #910');
+  assert.equal(row(fixture, closedLater.path).reason, 'nya commits efter mergad PR #912', 'a closed PR head is not a merged head');
   assert.deepEqual(removed(fixture), [resolve(exact.path)]);
 });
 
@@ -158,7 +161,8 @@ test('merged branches checked out in a kept worktree, environment branches and p
   const fixture = world({ worktrees: [open], branches: [
     { name: open.branch, merged: true }, { name: 'preview', upstream: 'origin/preview', merged: true }, { name: 'dev', merged: true },
     { name: 'kevin-roulette', merged: true }, { name: 'jakob/claude-old-1101', upstream: 'origin/jakob/claude-old-1101', gone: true, merged: true },
-    { name: 'jakob/claude-lost-1101', upstream: 'origin/jakob/claude-lost-1101', gone: true, merged: false }] });
+    { name: 'jakob/claude-lost-1101', upstream: 'origin/jakob/claude-lost-1101', gone: true, merged: false },
+    { name: 'jakob/claude-new-1104', upstream: 'origin/main', sha: sha(1), merged: true }] });
   assert.equal(fixture.run(['--apply', '--json']), 0);
   assert.deepEqual(deletedBranches(fixture), ['jakob/claude-old-1101']);
   const reasons = Object.fromEntries(fixture.report().branches.map(b => [b.name, b.reason]));
@@ -167,6 +171,7 @@ test('merged branches checked out in a kept worktree, environment branches and p
   assert.equal(reasons.dev, 'skyddad branch eller miljöbranch');
   assert.equal(reasons['kevin-roulette'], 'skyddad branch eller miljöbranch');
   assert.match(reasons['jakob/claude-lost-1101'], /bundle-backup/);
+  assert.match(reasons['jakob/claude-new-1104'], /^pekar på origin\/main utan egna commits/);
 });
 
 test('without --apply nothing is written: no fetch, removal, prune, unlink or branch deletion', () => {
@@ -229,6 +234,7 @@ test('parsing, PR summary and age formatting', () => {
   assert.equal(summarizePrs([]).state, 'NONE');
   assert.equal(summarizePrs(null), null);
   assert.equal(decideWorktree({ root: 'worktrees', dirty: 0, branch: 'kevin-x', unpushed: 0 }, { policy: POLICY }).reason, 'skyddad branch eller miljöbranch');
+  assert.equal(decideWorktree({ root: 'worktrees', locked: true, prunable: true }, { policy: POLICY }).action, 'keep', 'a lock wins over prune');
   assert.deepEqual([formatAge(30 * 60_000), formatAge(5 * HOUR), formatAge(72 * HOUR), formatAge(null)], ['30 min', '5 h', '3 d', '-']);
 });
 
