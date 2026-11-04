@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { prepareMovingSpeechPcmInput } from '../../../services/game/moving-speech-pcm.mjs';
 import { createMovingSpeechTransport, createMovingSpeechConnection, verifyMovingWorkerRelease } from '../../../services/game/moving-speech-transport.mjs';
 import { createMovingSpeechFrameLayer } from '../../../packages/presentation/runtime/moving-speech-frame-layer.mjs';
-const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const hash = s => createHash('sha256').update(s).digest('hex');
 const image = `ghcr.io/emacodehero/croupier-lipsync-worker:${hash('synthetic worker release').slice(0, 40)}`;
 const receipt = () => ({ expectedImage: image, endpoint: { id: 'fixtureendpoint', image }, observedAtMs: Date.now(),
@@ -540,7 +540,7 @@ test('owned callback can attest after 296 seconds and the 450 second deadline ne
 });
 
 test('legacy channel retains its three-minute lifetime and cannot request the owned cold-start grace',async t=>{
-  const {createMovingWorkerChannel}=await import('../../../services/astrid-gpu-worker/gateway/moving-transport.mjs');
+  const {createMovingWorkerChannel}=await import('../../../services/game/speech/moving-transport.mjs');
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
   const options={origin:'https://own-game.example',avatar:'paow'};
   for(const extra of [{lifetimeMs:180001},{coldStartGraceMs:300000},{verifiedAvatar:'paow',coldStartGraceMs:300001}])

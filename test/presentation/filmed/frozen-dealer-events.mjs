@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveIdleController } from '../../../packages/presentation/runtime/live-idle.mjs';
 import { createRegisteredIdlePolicy, registeredIdlePolicy } from '../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { createSeedProject, addDealer, validateProject, defaultPresentationLane } from '../../../packages/presentation/contracts/studio-model.mjs';
+import { createSeedProject, addDealer, validateProject, defaultPresentationLane, ensureSeedEvent } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { captureFrozenPresentation, assertCapturedPresentationMedia } from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { createFrozenDealerPresentationContext } from '../../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import { assertFrozenMediaPreconditions } from '../../../packages/presentation/server/frozen-dealer-idle.mjs';
@@ -116,6 +116,17 @@ test('schema3 idle and exact event URLs revalidate original bytes without alteri
   const withdrawn=await f.service.response(new Request('https://game.invalid'+config.inventory.videos[0].src,
     {headers:{'if-none-match':`"sha256-${config.inventory.videos[0].sha256}"`}}));
   assert.equal(withdrawn.status,404);assert.equal(f.served.length,served);
+});
+
+test('a frozen idle clip keeps its measured placement in the configuration and the exact event URL',async()=>{
+  const sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:1,cuts:[1],fits:[[0.9681,17,14],[0.9893,5.7,8]]};
+  const input=fixture(),row=input.snapshot.mediaRows[0];
+  row.classification.sourceFit=structuredClone(sourceFit);input.inventory.videos[0].classification.sourceFit=structuredClone(sourceFit);
+  const {service}=serviceFor(captureFrozenPresentation(input).presentation),frozen=await service.resolve(context);
+  assert.deepEqual((await service.configuration(context)).dealerIdle.linnea.sourceFit,sourceFit,'publicIdle in the configuration');
+  const projected=service.publicVideo(frozen,row.id);assert.deepEqual(projected.sourceFit,sourceFit,'publicIdle for the idle URL');
+  projected.sourceFit.fits[0][0]=2;assert.equal(service.publicVideo(frozen,row.id).sourceFit.fits[0][0],0.9681,'a copy, not the frozen record');
+  assert.equal(Object.hasOwn(service.publicVideo(frozen,input.snapshot.mediaRows[1].id),'sourceFit'),false);
 });
 
 function pendingRecording(row, exactText = 'Lycka till.') {
@@ -318,6 +329,39 @@ test('room merge preserves old frozen policy, conflicts for a shared retained de
   const merged=mergeFrozenDealerPlayback(old,newer,{registeredDealers:newer.registeredDealers,preservedDealerIds:[]});
   assert.equal(merged.lines.find(row=>row.eventId==='speak.goodluck').variants[0].label,'Updated baseline');
   assert.deepEqual(mergeFrozenDealerPlayback(old,old,{registeredDealers:old.registeredDealers}),old.playback);
+});
+
+// Dealer kommer in / går ut (v46) reaches a package through one dealer's saved lines. Captures frozen before
+// the slot existed must still merge with it: an empty slot blocks neither play nor publication.
+test('a capture that adopted Dealer kommer in / går ut merges with captures taken before the slot existed', () => {
+  const before = captureFrozenPresentation(fixture({ secondDealer: true })).presentation;
+  const adoptedInput = fixture(); adoptedInput.snapshot.projectDocument.value = ensureSeedEvent(adoptedInput.snapshot.projectDocument.value, 'transition.scene');
+  const adopted = captureFrozenPresentation(adoptedInput).presentation;
+  assert.ok(adopted.playback.lines.some(row => row.eventId === 'transition.scene'), 'the adopting capture carries the empty slot');
+  assert.ok(!before.playback.lines.some(row => row.eventId === 'transition.scene'));
+  // Another retained dealer (nora) frozen without the slot: the merged package completes her empty line on read.
+  const registry = [before.registeredDealers.find(row => row.id === 'nora'), ...adopted.registeredDealers];
+  const merged = mergeFrozenDealerPlayback(before, adopted, { registeredDealers: registry, preservedDealerIds: ['nora'] });
+  assert.equal(merged.lines.some(row => row.dealerId === 'nora' && row.eventId === 'transition.scene'), false, 'nora\'s frozen lines are kept as they were');
+  const project = frozenPlaybackProject(merged, { registeredDealers: registry, projectRevision: 'merged' });
+  assert.ok(project.events.some(event => event.id === 'transition.scene'));
+  const noraScene = project.lines.find(row => row.dealerId === 'nora' && row.eventId === 'transition.scene');
+  assert.ok(noraScene && noraScene.variants.every(variant => variant.videoGenerationId === null), 'completed empty, never invented');
+  // The same dealer frozen before and after adopting the slot: an empty slot is no playback conflict.
+  const linneaBefore = captureFrozenPresentation(fixture()).presentation;
+  const same = mergeFrozenDealerPlayback(linneaBefore, adopted, { registeredDealers: adopted.registeredDealers, preservedDealerIds: ['linnea'] });
+  assert.ok(same.lines.some(row => row.dealerId === 'linnea' && row.eventId === 'transition.scene'), 'the newer capture wins without conflict');
+  assert.deepEqual(mergeFrozenDealerPlayback(adopted, linneaBefore, { registeredDealers: adopted.registeredDealers, preservedDealerIds: ['linnea'] }).lines.filter(row => row.eventId === 'transition.scene'), [], 'the older capture also merges the other way');
+  // A bound entry clip is a real playback change and still conflicts for a retained dealer.
+  const bound = structuredClone(adopted), scene = bound.playback.lines.find(row => row.eventId === 'transition.scene');
+  const clip = record('linnea', 'transition.scene', 9, 'enter'); clip.classification.kind = 'action'; clip.classification.compositing = { mode: 'opaque' };
+  scene.variants.push({ id: 'linnea.transition.scene.slot.enter', label: 'Entré', priority: 0, triggerIds: [], assetId: scene.variants[0].assetId, videoGenerationId: clip.id });
+  bound.playback.media.push({ ...clip });
+  assert.throws(() => mergeFrozenDealerPlayback(linneaBefore, bound, { registeredDealers: bound.registeredDealers, preservedDealerIds: ['linnea'] }), { code: 'studio_shared_dealer_playback_conflict' });
+  // A historical v2 idle-only package adds a room from the adopting capture.
+  const nora = before.registeredDealers.find(row => row.id === 'nora');
+  const fromV2 = mergeFrozenDealerPlayback({ schemaVersion: 2, projectRevision: 'older', registeredDealers: [nora] }, adopted, { registeredDealers: [nora, ...adopted.registeredDealers], preservedDealerIds: ['nora'] });
+  assert.ok(frozenPlaybackProject(fromV2, { registeredDealers: [nora, ...adopted.registeredDealers], projectRevision: 'merged-v2' }).events.some(event => event.id === 'transition.scene'));
 });
 
 test('event media CAS supports more than the dealer-count limit without weakening exact revision checks', () => {

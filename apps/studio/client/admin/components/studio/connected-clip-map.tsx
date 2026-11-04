@@ -8,7 +8,7 @@ import { ClipIntakePanel, type ClipIntakeHandle } from './clip-intake-panel';
 import { collectDroppedFiles, type IntakeEntry } from '../../lib/dealers/clip-intake.mjs';
 import {filmedProfileFor} from '../../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { DealerIdentityPortrait } from './dealer-identity-portrait';
-import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoInventory } from '../../lib/connected-studio.mjs';
+import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, uploadMetadata, type ClipSlot, type Workspace, type VideoEntry, type VideoInventory } from '../../lib/connected-studio.mjs';
 import { readIdleVideoDuration } from '../../../../lib/idle-video-duration.mjs';
 import type { StudioProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link, { replaceContext, usePathname, useSearchParams } from '../../../runtime/navigation';
@@ -18,21 +18,25 @@ import { StudioSpeechPanel } from './studio-speech-panel';
 import { StudioLifecyclePanel } from './studio-lifecycle-panel';
 import { ClipDeleteAction } from './clip-delete-action';
 import { ClipTimingAction } from './clip-timing';
+import { ClipFitAction, DealerFitAction } from './clip-fit';
+import { dealerBase, describeFit, fitMeasurable, measureClipFit } from '../../lib/clip-fit.mjs';
+import { createLobbyMedia, describeLobbyMedia } from '../../lib/lobby-media.mjs';
 import { studioClipUsage } from '../../lib/studio-policy.mjs';
 import { StudioPolicyPanel } from './studio-policy-panel';
-import { StudioCompositionPanel } from './studio-composition-panel';
 import { RouletteStartEditor } from './roulette-start-editor';
 import { RouletteIdleEditor } from './roulette-idle-editor';
-import { registerCompositionLayer } from '../../../../lib/studio-composition.mjs';
 import { rebaseProjectDraft } from '../../../../lib/project-rebase.mjs';
 import { validateProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {rouletteReferencePreview,unbindRouletteClip} from '../../lib/roulette/roulette-clip-map.mjs';
 import { studioContext } from '../../lib/studio-context.mjs';
 import { environmentHref } from '../../../../../../packages/navigation/admin-navigation.mjs';
 import {isActiveOperator} from '../../lib/studio-resource-lifecycle.mjs';
+import {isSceneTransitionEvent} from '../../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 const client = createStudioClient();
-const resourcePanel=(value:string|null):'room'|'dealer'|'layers'|null=>value==='room'||value==='dealer'||value==='layers'?value:null;
+// Röst och persona and Inställningar are the two resource editors in the map's drawer; the environment has its own
+// editor under Miljöer (Lager och placering) since 2026-11-04, so `layers` is no panel here.
+const resourcePanel=(value:string|null):'room'|'dealer'|null=>value==='room'||value==='dealer'?value:null;
 const routePanel=(value:string|null)=>value==='intake'||value==='generera'?'intake':resourcePanel(value);
 /** The one clip-map instance is mounted under the dealer nav (/admin/dealers/<dealer>?flik=). Miljöer has its own editor. */
 export type ClipMapRoute={kind:'dealer';dealerId:string;base:string};
@@ -45,7 +49,8 @@ const panelForLocation=(pathname:string,params:URLSearchParams)=>{
 const routeDealerId=(pathname:string)=>{const route=parseAdminPath(pathname);return route.page==='dealer'?route.id:null;};
 export type { Workspace as ClipMapWorkspace } from '../../lib/connected-studio.mjs';
 // Speech, roulette and planned slots have their own editors; everything else has a run rule.
-const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak';
+// Dealer kommer in / går ut plays whole-scene and has no rule to edit.
+const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak'&&!isSceneTransitionEvent(slot.eventId);
 const nodeTypes = { registeredClip: ConnectedClipCard };
 const button = 'rounded border border-sg-line px-3 py-2 text-xs disabled:opacity-40';
 const input = 'min-w-0 rounded border border-sg-line bg-sg-panel p-2 text-xs';
@@ -102,7 +107,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   useEffect(()=>{if(dealerRoute&&dealerRoute.dealerId!==dealerId)setDealerId(dealerRoute.dealerId);},[dealerRoute?.dealerId]);
   const [game, setGame] = useState<'blackjack'|'roulette'>(()=>new URLSearchParams(location.search).get('game')==='roulette'?'roulette':'blackjack');
   const [gameExplicit,setGameExplicit]=useState(()=>['blackjack','roulette'].includes(new URLSearchParams(location.search).get('game')??''));
-  const [panel, setPanel] = useState<'clip'|'room'|'dealer'|'layers'|'policy'|'intake'|'roulette-start'|'roulette-media'|null>(()=>panelForLocation(location.pathname,new URLSearchParams(location.search)));
+  const [panel, setPanel] = useState<'clip'|'room'|'dealer'|'policy'|'intake'|'roulette-start'|'roulette-media'|null>(()=>panelForLocation(location.pathname,new URLSearchParams(location.search)));
   // Intake rows live in the panel; the map only knows what is being dragged and how many files await approval.
   const intakeApi=useRef<ClipIntakeHandle|null>(null);
   const intakeDrop=useRef<AbortController|null>(null);
@@ -143,7 +148,6 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const {operator,room,lane,dealer}=resolved??{};
   // A suggested voice must not create a dirty form before the user opens it.
   useEffect(()=>{if(panel==='room'&&dealer)setSpeechDealer(dealer.id);},[panel,dealer?.id]);
-  const roomChoices = roomChoicesPath(operator,room);
   const rooms=resolved?.rooms??[],dealers=resolved?.dealers??[];
   useEffect(()=>{if(!gameExplicit&&room&&['blackjack','roulette'].includes(room.game))setGame(room.game as 'blackjack'|'roulette');},[room?.id,room?.game,gameExplicit]);
   useEffect(()=>{if(!canvasRef.current)return;const observer=new ResizeObserver(entries=>setCanvasWidth(entries[0].contentRect.width));observer.observe(canvasRef.current);return()=>observer.disconnect();},[Boolean(data),dealer?.id]);
@@ -239,6 +243,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // Speech applies its own form to the project; other panels must wait for that form.
   function edit(project:StudioProject, fromSpeech=false) { if(speechDraft.current&&!fromSpeech)return;setData(current => current && ({...current,project})); setError(''); setNotice(base&&JSON.stringify(project)===JSON.stringify(base)?'Alla lokala ändringar är återställda.':'Ändringen finns i utkastet. Spara när du har granskat berörda spelbord.'); }
   const updateInventory=useCallback((inventory:VideoInventory)=>setData(current=>current&&({...current,inventory})),[]);
+  // One registry row replaced by the server's newer copy (a measured speltid or fit), without reloading the inventory.
+  const replaceVideo=useCallback((video:VideoEntry)=>setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}})),[]);
   async function link(slot:ClipSlot, id:string, asAlternative=false) {
     if (!data || !dealer) return;
     await work(async signal => {
@@ -279,9 +285,45 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       const result = await client.upload(target.file,metadata,signal);
       setData(current => current && ({...current,inventory:result.inventory}));
       setSelected(current => ({...current,[target.slot.id]:result.video.id})); setPending(null);
-      setNotice(target.slot.intakeOnly?'Roulettefilen är registrerad i rätt fack och vald för förhandsvisning. Spelkoppling och publicering återstår.':'Filen är registrerad och vald för förhandsvisning. Koppla den uttryckligen till utkastet.');
+      let notice=target.slot.intakeOnly?'Roulettefilen är registrerad i rätt fack och vald för förhandsvisning. Spelkoppling och publicering återstår.':'Filen är registrerad och vald för förhandsvisning. Koppla den uttryckligen till utkastet.';
+      setNotice(notice);
+      // Klippassning: the engine measures the new clip against the dealer's base loop right away. A failed or
+      // deviating measurement is a warning on the card, never a stop; Mät om passning repeats it.
+      if (fitMeasurable(result.video)) {
+        const {baseId}=dealerBase(data.project,result.inventory,dealer.id);
+        try {
+          const fit=await measureClipFit(result.video,{signal,baseId,onTiming:replaceVideo}),measuredInventory=fit.inventory;
+          if(measuredInventory)setData(current=>current&&({...current,inventory:measuredInventory}));
+          notice+=fit.description.state==='ok'?' Passningen är uppmätt.':' '+(fit.description.warning??fit.description.summary);
+        } catch(cause) { if(signal.aborted)throw cause; notice+=' Passningen kunde inte mätas: '+((cause as Error).message??'okänt fel')+' Mät om i kortet.'; }
+        setNotice(notice);
+      }
     });
   }
+  // Lobbymedia: the lobby still and loop are derived from the SAVED base loop and bound with CAS on the saved revision,
+  // so the saved project is the reference and a dirty draft waits. Missing or stale media are created once per dealer
+  // and base loop without being asked; the card's button repeats it. Nothing here approves a picture.
+  const [lobbyMediaError,setLobbyMediaError]=useState('');
+  const lobbyAttempts=useRef(new Set<string>());
+  const lobbyMedia=base&&data&&dealer&&game==='blackjack'?describeLobbyMedia(base,data.inventory,dealer.id):null;
+  async function makeLobbyMedia() {
+    if (!base||!dealer||!lobbyMedia?.base||dirty) return;
+    const saved=base,source=lobbyMedia.base;
+    await work(async signal => {
+      try {
+        const result=await createLobbyMedia(saved,source,{signal});
+        setData(current=>current&&({...current,project:result.project}));setBase(structuredClone(result.project));setLobbyMediaError('');
+        setNotice('Lobbybild och lobbyloop är skapade ur grundloopen. Publicera spelborden så lobbyn visar dem.'+(result.warnings.length?' Bildutsnittet fick ett reservläge; granska lobbybilden.':''));
+      } catch (cause) { if(!signal.aborted)setLobbyMediaError(cause instanceof Error?cause.message:'Lobbymedia kunde inte skapas.'); throw cause; }
+    });
+  }
+  useEffect(()=>{
+    if(!lobbyMedia||!lobbyMedia.base||!['missing','stale'].includes(lobbyMedia.status)||dirty||locked||loading||!authorized||!active||!dealer)return;
+    const key=`${dealer.id}:${lobbyMedia.base.sha256}`;
+    if(lobbyAttempts.current.has(key))return;
+    lobbyAttempts.current.add(key);
+    void makeLobbyMedia();
+  },[lobbyMedia?.status,lobbyMedia?.base?.sha256,dealer?.id,dirty,locked,loading,authorized,active]);
   async function save() {
     if (!data || !dirty || conflictPaths.length) return;
     await work(async signal => {
@@ -319,8 +361,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     }
     return true;
   }
-  // Miljöer and the dealer's clip map are the same mounted instance; these links carry its context.
-  const scenesHref=environmentHref(lane?.id,game==='roulette'?{game}:{});
+  // The environment editor under Miljöer gets the map's company and table, so Publicera sparad placering for that
+  // company is one click away, as the retired Scen & lager panel was.
+  const scenesHref=environmentHref(lane?.id,{...(operator?{operator:operator.id}:{}),...(room?{table:room.id}:{}),...(game==='roulette'?{game}:{})});
   const dealerHref=(flik:string,extra:Record<string,string>={})=>dealer?`/admin/dealers/${encodeURIComponent(dealer.id)}?`+new URLSearchParams({flik,...extra}):'/admin/dealers';
   function togglePanel(next:typeof panel) {openPanel(panel===next?null:next);}
   const resourceEditor=Boolean(resourcePanel(panel));
@@ -335,6 +378,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const cardHeightKey = JSON.stringify(measuredCards);
   const cardPositions = layoutClipCards(measuredCards,canvasWidth,positions,game==='roulette'?440:355);
   const filmedProfile=data&&dealer?filmedProfileFor(dealer.id,{project:data.project}):null;
+  // The dealer's base loop: its own fit is the frame every other klippassning is expressed in.
+  const fitBase=data&&dealer&&game==='blackjack'?dealerBase(data.project,data.inventory,dealer.id):{baseId:null,baseFit:null};
   const nodes:CardNode[] = cardGroups.map(group => {
     const slot = group.slots.find(slot=>slot.id===cardSlots[group.id]) ?? group.slots[0];
     const line = data!.project.lines.find(row => row.dealerId === dealer!.id && row.eventId === slot.eventId);
@@ -346,7 +391,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     const library=clipLibraryForSlot(data!.project,data!.inventory,dealer!.id,slot);
     const usageChanged=Boolean(base&&(boundId!==currentClipId(base,dealer!.id,slot,variantId,data!.inventory)||JSON.stringify(usage)!==JSON.stringify(studioClipUsage(base,data!.inventory,dealer!.id,slot,selectedId,variantId))));
     return {id:group.id,type:'registeredClip',position:cardPositions[group.id],
-      data:{group,slot,clips,library,filmedProfile,boundId,usage,usageChanged,active:clipPanel&&activeGroupId===group.id,onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
+      data:{group,slot,clips,library,filmedProfile,boundId,usage,usageChanged,active:clipPanel&&activeGroupId===group.id,
+        fit:game==='blackjack'&&selectedId?describeFit(clips.find(row=>row.id===selectedId),{baseId:fitBase.baseId}):undefined,
+        ...(slot.eventId==='idle.ready'&&lobbyMedia?{lobbyMedia:{status:lobbyMedia.status,summary:lobbyMedia.summary+(dirty&&lobbyMedia.canCreate?' Spara utkastet innan lobbymedia skapas.':''),action:lobbyMedia.action,canCreate:lobbyMedia.canCreate&&!dirty,error:lobbyMediaError||undefined,onCreate:()=>{void makeLobbyMedia();}}}:{}),onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
         onSlot:id=>{if(!openPanel('clip'))return;setActiveGroupId(group.id);setCardSlots(current=>({...current,[group.id]:id}));setSettingsSlot(null);},onSettings:()=>{if(!openPanel(slot.eventId==='roulette.wheel-start'?'roulette-start':slot.game==='roulette'?'roulette-media':slot.sourceType==='speak'?'room':'policy'))return;setActiveGroupId(group.id);setSettingsSlot(slot);setStartVideoId(selectedId||boundId);setStartVariantId(variantId);},
         onSelect:id=>{if(!openPanel('clip'))return;setSelected(current=>({...current,[slot.id]:id}));},onVariant:id=>{if(!openPanel('clip'))return;setVariants(current=>({...current,[slot.id]:id}));setSelected(current=>({...current,[slot.id]:currentClipId(data!.project,dealer!.id,slot,id,data!.inventory)}));},
          onBind:asAlternative=>{void link(slot,selectedId,asAlternative);},onBindNative:()=>{void work(async()=>{if(data&&dealer)edit(bindNativeFilmedBank(data.project,data.inventory,dealer.id));});},onUnbind:()=>{void work(async()=>{edit(validateProject(unbindRouletteClip(data!.project,dealer!.id,slot,selectedId)));});},onFile:file=>stage(file,slot),
@@ -359,7 +406,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const activeCard = nodes.find(node=>node.id===activeGroupId)?.data;
   const impacts = registry?.rooms.filter(row => row.dealerIds.includes(dealer?.id ?? '') || row.compositionId === lane?.id) ?? [];
   const changedRooms = data&&base ? affectedRooms(base,data.project,registry?.rooms??[]) : [];
-  useEffect(()=>{setFlowNodes(current=>nodes.map(node=>({...current.find(row=>row.id===node.id),...node})));},[data,base,dealer?.id,game,cardSlots,selected,variants,locked,loading,authorized,positions,canvasWidth,cardHeightKey,referenceUrl,localReference,startDirty,speechDirty,activeGroupId,clipPanel,intakeDrag,panel]);
+  useEffect(()=>{setFlowNodes(current=>nodes.map(node=>({...current.find(row=>row.id===node.id),...node})));},[data,base,dealer?.id,game,cardSlots,selected,variants,locked,loading,authorized,positions,canvasWidth,cardHeightKey,referenceUrl,localReference,startDirty,speechDirty,activeGroupId,clipPanel,intakeDrag,panel,lobbyMediaError]);
   return <section ref={workspaceRef} onPlayCapture={event=>{
     const media=event.target;
     if(!(media instanceof HTMLMediaElement))return;
@@ -376,10 +423,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           {dealerRoute?(dealer?<p className="studio-field">Klippkarta för<strong>{dealer.label}</strong></p>:null):<p className="studio-field">Dealer<strong>{dealer?.label??dealerId}</strong></p>}
           <label className="studio-field">Spel<select value={game} disabled={locked||loading} onChange={event=>changeContext(()=>{setGame(event.target.value as 'blackjack'|'roulette');setGameExplicit(true);setRoomId('');setCompositionId('');})}><option value="blackjack">Blackjack</option><option value="roulette">Roulette</option></select></label>
           {panel!=='room'&&panel!=='dealer'&&<label className="studio-field">Miljö<select aria-label="Miljö" value={lane?.id??''} disabled={locked||loading||!dealer||!editableCompositions.length} title={editableCompositions.length?'Miljön för bakgrund, dealer och bordsgrafik':'Ingen miljö tillåter vald dealer ännu'} onChange={event=>changeContext(()=>setCompositionId(event.target.value))}><option value="">{room?'Spelbordets miljö':editableCompositions.length?'Välj miljö…':'Ingen miljö'}</option>{editableCompositions.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
-          {/* Provspela lives in the dealer nav's Förhandsvisning; Scen & lager keeps Publicera sparad placering, which Miljöer leaves out. */}
-          {panel!=='room'&&panel!=='dealer'&&<button className="studio-button" disabled={!dealer||locked||!lane} aria-pressed={panel==='layers'} onClick={()=>togglePanel('layers')}>Scen &amp; lager</button>}
-          {panel!=='room'&&panel!=='dealer'&&(<Link className="studio-button" href={scenesHref} title={lane?'Redigera den valda miljön':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers size={16}/>Öppna i Miljöer</Link>)}
-          {!dealerRoute&&panel!=='room'&&panel!=='dealer'&&panel!=='layers'&&<button className="studio-button studio-intake-open" disabled={!dealer||locked||game!=='blackjack'} aria-pressed={panel==='intake'} title={game==='blackjack'?'Dra in filer eller en mapp och få förslag på fack':'Roulettefilmer laddas upp via respektive kort'} onClick={()=>togglePanel('intake')}><Upload size={16}/>Lägg till klipp</button>}
+          {/* Provspela lives in the dealer nav's Förhandsvisning; the environment (layers, placement, publication of the saved placement) is edited under Miljöer. */}
+          {panel!=='room'&&panel!=='dealer'&&(<Link className="studio-button" href={scenesHref} title={lane?'Redigera den valda miljön: lager och placering':'Välj eller skapa en miljö för bakgrund, dealer och bordsgrafik'}><Layers size={16}/>Lager och placering</Link>)}
+          {!dealerRoute&&panel!=='room'&&panel!=='dealer'&&<button className="studio-button studio-intake-open" disabled={!dealer||locked||game!=='blackjack'} aria-pressed={panel==='intake'} title={game==='blackjack'?'Dra in filer eller en mapp och få förslag på fack':'Roulettefilmer laddas upp via respektive kort'} onClick={()=>togglePanel('intake')}><Upload size={16}/>Lägg till klipp</button>}
         </div>
         <details className="studio-room-context"><summary>Spelbord och publicering <span>{room?room.name:'Inget spelbord valt'}</span></summary>
           <div className="studio-context-row">
@@ -405,22 +451,23 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       <button className="studio-button" onClick={()=>{setPositions({});void setViewport({x:24,y:24,zoom:1},{duration:250});}}><RotateCcw size={16}/>Återställ placering</button>
     </div></div>
     {notice&&notice!=='Register och sparad revision inlästa.'&&<p role="status" className="studio-notice">{notice}</p>}
-    {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst &amp; tal.</p><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
+    {speechDirty&&panel!=='room'&&<div className="studio-draft-reminder" role="status"><p>Talformuläret har osparade ändringar. De finns kvar i Röst och persona.</p><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('room')}>Fortsätt med osparat tal</button></div>}
     {game==='roulette'&&!resourceEditor&&<div className="flex flex-wrap items-center gap-3 border-b border-sg-line px-6 py-3 text-xs text-sg-text-soft" aria-label="Roulettens förlopp">
       {localVilaUrl?<img className="h-20 w-24 object-contain" src={localVilaUrl} alt="Lokal VILA-referens, inte sparad"/>:rouletteReference&&(rouletteReference.classification?.mediaType==='image'?<img className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} alt="Roulettens VILA-referens"/>:<video className="h-20 w-24 object-contain" src={rouletteReference.previewUrl} muted playsInline preload="auto" aria-label="Första tillgängliga roulette-idle som viloreserv"/>)}
       <p>Vila → insatser → kulsläpp och animerat hjul → resultat → vila.<br/>Bakgrund, dealer och bord är separata bild- eller videolager. Filvalen här gäller bara roulette. {localVilaUrl?'Lokal VILA-bild visas, inte sparad.':rouletteReference?rouletteReference.classification?.mediaType==='image'?'VILA-bild finns.':'VILA-bild saknas; första tillgängliga roulette-idle visas som reserv.':'VILA och roulette-idle saknas.'} Koppla grundloop och glasögonvarianter uttryckligen, spara utkastet och publicera spelbordet separat. Registrering är ingen visuell acceptans.</p>
-      <button className="studio-button" disabled={locked} onClick={()=>togglePanel('layers')}>Bakgrund och bord · bild/video</button>
+      <Link className="studio-button" href={scenesHref}>Bakgrund och bord · bild/video</Link>
     </div>}
     {dirty&&<details className="studio-publication-note"><summary>Berörda spelbord · {changedRooms.length}</summary><p>Sparning ändrar projektutkastet. Publicering görs separat för spelborden.</p><ul>{changedRooms.length?changedRooms.map(row=><li key={row.id}>{registry?.operators.find(op=>op.id===row.operatorId)?.name} · {row.name} · {row.game}{row.published?' · publicerad':''}</li>):<li>Inga registrerade spelbord använder det ändrade materialet.</li>}</ul></details>}
-    <div className={'studio-map-stage'+(panel==='room'||panel==='dealer'||panel==='layers'?' is-resource-editor':'')}>
-    {data&&dealer&&<aside id="studio-clip-inspector" hidden={!panel} className={`studio-drawer ${panel==='layers'?'is-layers':panel==='intake'?'is-intake':''}`} aria-label={tabPanel?(panel==='room'?'Röst & tal':'Inställningar'):'Klipp och inställningar'}>{!tabPanel&&<header><PanelTitle ref={panelHeading} tabIndex={-1}>{panel==='intake'?'Lägg till klipp':panel==='room'?'Röst & tal':panel==='dealer'?'Inställningar':panel==='layers'?'Sceneditor':panel==='policy'&&settingsSlot?'Körregel · '+slotCaption(settingsSlot):clipPanel&&activeCard?activeCard.group.subtitle:settingsSlot?slotCaption(settingsSlot):'Klippinställningar'}</PanelTitle><button className="studio-button" disabled={locked} onClick={()=>{if(openPanel(null))document.getElementById(`studio-card-open-${activeGroupId}`)?.focus();}}>Stäng</button></header>}
+    <div className={'studio-map-stage'+(panel==='room'||panel==='dealer'?' is-resource-editor':'')}>
+    {data&&dealer&&<aside id="studio-clip-inspector" hidden={!panel} className={`studio-drawer ${panel==='intake'?'is-intake':''}`} aria-label={tabPanel?(panel==='room'?'Röst och persona':'Inställningar'):'Klipp och inställningar'}>{!tabPanel&&<header><PanelTitle ref={panelHeading} tabIndex={-1}>{panel==='intake'?'Lägg till klipp':panel==='room'?'Röst och persona':panel==='dealer'?'Inställningar':panel==='policy'&&settingsSlot?'Körregel · '+slotCaption(settingsSlot):clipPanel&&activeCard?activeCard.group.subtitle:settingsSlot?slotCaption(settingsSlot):'Klippinställningar'}</PanelTitle><button className="studio-button" disabled={locked} onClick={()=>{if(openPanel(null))document.getElementById(`studio-card-open-${activeGroupId}`)?.focus();}}>Stäng</button></header>}
       {(clipPanel||panel==='intake')&&<nav className="studio-inspector-nav" aria-label="Klippets panel"><button type="button" className="studio-button" disabled={locked||!activeCard} aria-current={clipPanel&&panel!=='policy'?'page':undefined} onClick={()=>openPanel('clip')}>Klipp</button>{activeCard&&ruleEditable(activeCard.slot)&&<button type="button" className="studio-button" disabled={locked} aria-current={panel==='policy'?'page':undefined} onClick={()=>activeCard.onSettings?.()}>Körregel</button>}{game==='blackjack'&&<button type="button" className="studio-button" disabled={locked} aria-current={panel==='intake'?'page':undefined} onClick={()=>openPanel('intake')}>Lägg till klipp{intakePending?` · ${intakePending}`:''}</button>}</nav>}
       <div hidden={panel!=='intake'}>
         {dealerRoute&&<div className="mb-3.5 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5" aria-label="Sätt att lägga till klipp">
           <span className="grid gap-1 rounded-xl border border-sg-text bg-sg-surface p-3 shadow-[0_0_0_2px_var(--sg-lime)]" aria-pressed="true"><span className="text-[13px] font-semibold">Ladda upp filer</span><span className="text-xs text-sg-muted">Video placeras per fack med förslag från filnamnet</span></span>
           <Link className="grid gap-1 rounded-xl border border-sg-border bg-sg-surface p-3 text-sg-text no-underline hover:bg-sg-surface-2" href={dealerHref('klipp',{tool:'import'})}><span className="text-[13px] font-semibold">Importera mapp</span><span className="text-xs text-sg-muted">Hela givbanken på en gång med importassistenten</span></Link>
         </div>}
-        {game==='blackjack'?<ClipIntakePanel key={dealer.id} ref={intakeApi} dealer={{id:dealer.id,label:dealer.label}} groups={cardGroups} contextKey={JSON.stringify([operator?.id,room?.id,compositionId,game])} active={active&&panel==='intake'} blocked={busy||loading||!authorized||speechDirty}
+        {game==='blackjack'&&<div className="mb-3.5" aria-label="Klippassning för dealern"><DealerFitAction inventory={data.inventory} project={data.project} dealerId={dealer.id} disabled={mutationBlocked} onDone={result=>{if(result.inventory)updateInventory(result.inventory);else for(const video of [...result.timed,...result.measured.map(row=>row.video)])replaceVideo(video);if(result.inventory)for(const video of result.timed.filter(row=>!result.inventory!.videos.some(item=>item.id===row.id&&item.revision===row.revision)))replaceVideo(video);setNotice(`${result.measured.length} passningar uppmätta. Publicera spelbordet igen för att använda dem.`);}}/></div>}
+        {game==='blackjack'?<ClipIntakePanel key={dealer.id} ref={intakeApi} dealer={{id:dealer.id,label:dealer.label}} groups={cardGroups} contextKey={JSON.stringify([operator?.id,room?.id,compositionId,game])} active={active&&panel==='intake'} blocked={busy||loading||!authorized||speechDirty} baseId={fitBase.baseId}
         hasStandard={slotId=>{const slot=slots.find(row=>row.id===slotId);return Boolean(slot&&currentClipId(data.project,dealer.id,slot,undefined,data.inventory));}}
         onBusyChange={childOperation} onPendingChange={setIntakePending} onInventory={updateInventory} onDragChange={setIntakeDrag}
         onBind={(slotId,videoId,asAlternative)=>{const slot=slots.find(row=>row.id===slotId);if(slot){setSelected(current=>({...current,[slot.id]:videoId}));void link(slot,videoId,asAlternative);}}}
@@ -433,6 +480,10 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
         // Mät speltid writes only the server's timing receipt and a new media revision; the draft is untouched.
         actions:<><ClipTimingAction key={'timing:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} disabled={mutationBlocked} onBusyChange={childOperation}
           onMeasured={video=>{setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}}));setNotice('Speltiden är uppmätt. Publicera spelbordet igen för att använda mätningen.');}}/>
+          {/* Klippassning: the engine measures against the base loop and Admin saves the fit with CAS; the draft is untouched. */}
+          <ClipFitAction key={'fit:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} baseId={fitBase.baseId} disabled={mutationBlocked} onBusyChange={childOperation}
+          onTimed={replaceVideo}
+          onMeasured={result=>{if(result.inventory)updateInventory(result.inventory);else replaceVideo(result.video);setNotice(result.description.state==='ok'?'Passningen är uppmätt. Publicera spelbordet igen för att använda den.':(result.description.warning??result.description.summary)+' Publicera spelbordet igen för att använda passningen.');}}/>
           <ClipDeleteAction key={activeCard.selectedId} project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
           disabled={locked||loading||!authorized||dirty||configDirty||Boolean(pending)} onBusyChange={childOperation}
           onDone={result=>{if(result.kind==='archived'||result.kind==='deleted'){setNotice('Klippet är flyttat till arkivet. Återställ det under Inställningar om det behövs.');setMaterialReload(true);}else if(result.kind==='failed')setError(result.message);}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}
@@ -443,7 +494,6 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       </div>
       {panel==='dealer'&&<><div className="studio-dealer-summary"><DealerIdentityPortrait dealer={dealer} className="h-16 w-16 shrink-0"/><div><strong>{dealer.label}</strong><p>{impacts.length===1?'1 spelbord använder':`${impacts.length} spelbord använder`} dealern eller miljön</p></div></div><StudioLifecyclePanel project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} blocked={mutationBlocked || dirty} editBlocked={mutationBlocked || Boolean(pending)} onEdit={edit} onReload={load} onBusyChange={childOperation}/></>}
       {panel==='policy'&&settingsSlot&&<StudioPolicyPanel project={data.project} inventory={data.inventory} dealerId={dealer.id} slot={settingsSlot} selectedVideoId={startVideoId} selectedVariantId={startVariantId} blocked={mutationBlocked} onEdit={edit} onBusyChange={childOperation}/>}
-      {panel==='layers'&&<StudioCompositionPanel operatorId={operator?.id} operatorSlug={operator?.slug??operator?.id} operatorName={operator?.name} localReferenceUrl={localVilaUrl} uses={compositionUses(data.catalog,lane?.id)} roomChoicesPath={roomChoices} project={data.project} savedProject={base} inventory={data.inventory} dealerId={dealer.id} room={room} compositionId={compositionId||lane?.id} onSelect={setCompositionId} game={game} blocked={mutationBlocked} projectDirty={dirty||configDirty||Boolean(pending)||revisionConflict} onSaved={remote=>{setBase(structuredClone(remote));setData(current=>current&&({...current,project:remote}));setMaterialReload(true);}} onEdit={edit} onBusyChange={childOperation} onRegistered={(remote,id,role,options)=>{try{if(!base||!lane)throw Error('Miljön saknas. Filen är registrerad; utkastet är kvar.');const result=registerCompositionLayer(base,data.project,remote,{id,role,laneId:lane.id,...options});setBase(structuredClone(remote));setData(current=>current&&({...current,project:result.project}));setConflictPaths(result.conflicts);if(result.conflicts.length)setError('Filen är registrerad. Dessa utkastfält behöver granskas: '+result.conflicts.join(', '));else setNotice('Lagret är registrerat och valt i utkastet.');}catch(cause){setError((cause as Error).message);}}}/>}
     </aside>}
     {data&&dealer&&<div ref={canvasRef} className={`studio-canvas ${canvasDrop?'is-file-drop':''}`}
       onDragOver={event=>{if(game==='blackjack'&&!mutationBlocked&&Array.from(event.dataTransfer.types).includes('Files')){event.preventDefault();setCanvasDrop(true);}}}

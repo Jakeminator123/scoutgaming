@@ -17,31 +17,27 @@ export function probeStatus({ port, host, path, headers = {}, timeoutMs = 3000 }
   });
 }
 
+// Every probe but the unknown host arrives as signed Vercel ingress on the transport host.
 export async function verifyCloudAccess(config, { gatewayPort } = {}) {
-  const game = new URL(config.gameOrigin).host;
-  const bo = new URL(config.boOrigin).host;
-  const lab = new URL(config.labOrigin).host;
-  const transportHost = config.vercelIngress ? new URL(config.vercelIngress.transportOrigin).host : null;
-  const ingressHeaders = config.vercelIngress ? {
+  const transportHost = new URL(config.vercelIngress.transportOrigin).host;
+  const ingressHeaders = {
     'X-Croupier-Vercel-Secret': config.vercelIngress.secret,
     'X-Croupier-Public-Origin': config.vercelIngress.publicOrigin,
-    'X-Forwarded-Host': game, 'X-Forwarded-Proto': 'https',
-  } : {};
+    'X-Forwarded-Host': new URL(config.gameOrigin).host, 'X-Forwarded-Proto': 'https',
+  };
   const probes = [
-    ['gateway health', game, '/__cloud/health', 200],
-    ['unknown host', 'cloud-access-probe.invalid', '/__cloud/health', 421],
-    ['player authentication', game, '/api/table', 401],
-    ['administrator host boundary', bo, '/api/table', config.singleOrigin ? 401 : 421],
-    ['Studio runtime boundary', lab, '/studio/api/project', 421],
-    ['Studio forged session', lab, '/studio/api/project', 421, { Cookie: 'lab_session=invalid-cloud-start-probe' }],
-    ['Lab internal route', lab, '/api/auth/lab/check', 421],
-    ...(config.vercelIngress ? [['Studio session authentication', game, '/__vercel/lab/session', 401,
-      { Cookie: 'lab_session=invalid-cloud-start-probe' }]] : []),
+    ['gateway health', transportHost, '/__cloud/health', 200],
+    ['unknown host', 'cloud-access-probe.invalid', '/__cloud/health', 421, {}, false],
+    ['player authentication', transportHost, '/api/table', 401],
+    ['Studio runtime boundary', transportHost, '/studio/api/project', 421],
+    ['Studio forged session', transportHost, '/studio/api/project', 421, { Cookie: 'lab_session=invalid-cloud-start-probe' }],
+    ['Lab internal route', transportHost, '/api/auth/lab/check', 421],
+    ['Studio session authentication', transportHost, '/__vercel/lab/session', 401,
+      { Cookie: 'lab_session=invalid-cloud-start-probe' }],
   ];
-  for (const [label, host, path, expected, headers] of probes) {
-    const unknown = label === 'unknown host';
-    const status = await probeStatus({ port: gatewayPort, host: transportHost && !unknown ? transportHost : host,
-      path, headers: { ...(!unknown ? ingressHeaders : {}), ...headers } });
+  for (const [label, host, path, expected, headers = {}, signed = true] of probes) {
+    const status = await probeStatus({ port: gatewayPort, host, path,
+      headers: { ...(signed ? ingressHeaders : {}), ...headers } });
     if (status !== expected) throw new Error(`Cloud access check failed: ${label}.`);
   }
 }

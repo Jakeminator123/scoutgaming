@@ -68,9 +68,9 @@
       "category": "ui",
       "tool": "tools/check-ui-rules.mjs",
       "args": ["--json"],
-      "format": "auto",
-      "optional": true,
-      "registers": []
+      "format": "json-warnings",
+      "expects": { "schemaVersion": 1, "lists": ["warnings"] },
+      "registers": ["docs/design/README.md"]
     }
   ]
 }

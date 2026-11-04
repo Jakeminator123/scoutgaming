@@ -9,8 +9,13 @@ import { terminateChild, closeGateway } from '../process-group.mjs';
 import { stopCloudRuntime } from '../start.mjs';
 import { SHUTDOWN_BUDGET, trackServerConnections } from '../../../services/game/graceful-shutdown.mjs';
 
-const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const script = fileURLToPath(new URL('../../../test/fixtures/shutdown-process.mjs', import.meta.url));
+// The production shape: one public origin behind signed Vercel ingress.
+const origin = 'https://game.example.test', transportOrigin = 'https://isolated.onrender.com';
+const vercelIngress = { publicOrigin: origin, transportOrigin, secret: 'isolated-shutdown-ingress-'.repeat(2) };
+const signedHeaders = { host: new URL(transportOrigin).host, 'x-croupier-vercel-secret': vercelIngress.secret,
+  'x-croupier-public-origin': origin, 'x-forwarded-host': new URL(origin).host, 'x-forwarded-proto': 'https' };
 function child(role, mode) {
   const processChild = spawn(process.execPath, [script, role, mode], {
     env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
@@ -44,17 +49,16 @@ for (const mode of ['natural', 'cancel', 'timeout']) test(`Linux SIGTERM chain w
       await closeGateway(gateway, 100);
     });
     const webReady = await web.until('web:listening');
-    const config = { gameOrigin: 'https://game.example.test', boOrigin: 'https://bo.example.test',
-      labOrigin: 'https://lab.example.test', streaming: true,
+    const config = { gameOrigin: origin, streaming: true, vercelIngress,
       speechProvider: { cartesiaKey: 'fixture-key', runpodKey: 'fixture-key', runpodEndpointId: 'fixture-endpoint' } };
     gateway = createCloudGateway(config, { webPort: webReady.port });
     trackServerConnections(gateway);
     gateway.listen(0, '127.0.0.1'); await once(gateway, 'listening');
-    web.child.send({ command: 'start', gatewayPort: gateway.address().port });
+    web.child.send({ command: 'start', gatewayPort: gateway.address().port, gatewayHeaders: signedHeaders });
     const ready = await web.until('worker:ready');
     assert.equal(ready.workers, 1); assert.equal(ready.available, 1);
     client = new WebSocket(`ws://127.0.0.1:${gateway.address().port}/speech-stream`, ['astrid-v2'], {
-      headers: { host: 'game.example.test' }, origin: 'https://game.example.test' });
+      headers: signedHeaders, origin });
     client.on('error', () => {});
     await Promise.all([once(client, 'open'), web.until('client:active')]);
     const clientClosed = once(client, 'close');
@@ -89,8 +93,7 @@ for (const mode of ['natural', 'cancel', 'timeout']) test(`Linux SIGTERM chain w
   });
 
 test('a game-only runtime stops its single child and the gateway together', async () => {
-  const gateway = createCloudGateway({ gameOrigin: 'https://game.example.test', boOrigin: 'https://game.example.test',
-    labOrigin: 'https://game.example.test', singleOrigin: true, streaming: false });
+  const gateway = createCloudGateway({ gameOrigin: origin, streaming: false, vercelIngress });
   trackServerConnections(gateway);
   gateway.listen(0, '127.0.0.1'); await once(gateway, 'listening');
   let stops = 0;

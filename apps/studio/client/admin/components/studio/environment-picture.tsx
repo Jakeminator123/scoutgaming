@@ -9,9 +9,9 @@ import {Button} from '../ui/kit';
 import {Label,Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '../ui/form';
 
 const NONE='none';
-export const environmentPictureLabel='Miljöbild – visas i lobbyn och Admin, aldrig i spelet';
+export const environmentPictureLabel='Lobbybild – visas i lobbyn och Admin, aldrig i spelet';
 
-/** The environment's miljöbild: choose one of its exported pictures, or export the saved scene as a new one.
+/** The environment's lobbybild (role illustration): choose one of its exported pictures, or export the saved scene as a new one.
  * The export renders the saved environment on the server and only adds a material; the choice is a draft edit
  * (saved with Spara utkast). The export archives this environment's older pictures that no environment shows. */
 export function EnvironmentPicture({project,savedProject,inventory,laneId,blocked,dirty,onEdit,onExported}:{project:StudioProject;savedProject:StudioProject|null;inventory:VideoInventory;laneId:string;blocked:boolean;dirty:boolean;onEdit:(project:StudioProject)=>void;onExported:(remote:StudioProject,id:string)=>void}) {
@@ -43,21 +43,21 @@ export function EnvironmentPicture({project,savedProject,inventory,laneId,blocke
     finally{if(running.current===controller){running.current=null;setBusy(false);}}
   }
   const hint=dirty?'Spara utkastet först, så blir bilden det du ser.':'Ritar den sparade scenen för dator, 1920 × 1080, med bakgrund, bordsgrafik och dealer på sin placering.';
-  return <section aria-label="Miljöbild" className="grid gap-3">
+  return <section aria-label="Lobbybild" className="grid gap-3">
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{environmentPictureLabel}</Label>
       <Select value={chosen?.id??NONE} onValueChange={choose} disabled={blocked||busy}>
         <SelectTrigger id={id} className="max-w-md"><SelectValue/></SelectTrigger>
         <SelectContent>
-          <SelectItem value={NONE}>Ingen miljöbild</SelectItem>
+          <SelectItem value={NONE}>Ingen lobbybild</SelectItem>
           {pictures.map(row=><SelectItem key={row.id} value={row.id}>{row.label}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>
-    {chosen?<img src={'/studio/api/layer-assets/'+encodeURIComponent(chosen.id)} alt={'Miljöbild för '+lane.label} loading="lazy" className="aspect-video w-full max-w-xl rounded-[10px] border border-sg-border bg-sg-surface-2 object-cover"/>
-      :<p className="m-0 text-[12.5px] text-sg-muted">Utan miljöbild visar lobbyn den publicerade bakgrunden.</p>}
+    {chosen?<img src={'/studio/api/layer-assets/'+encodeURIComponent(chosen.id)} alt={'Lobbybild för '+lane.label} loading="lazy" className="aspect-video w-full max-w-xl rounded-[10px] border border-sg-border bg-sg-surface-2 object-cover"/>
+      :<p className="m-0 text-[12.5px] text-sg-muted">Utan lobbybild visar lobbyn den publicerade bakgrunden.</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="secondary" disabled={blocked||busy||dirty||!savedLane} aria-describedby={id+'-export'} onClick={()=>void exportNow()}><ImageDown aria-hidden="true"/>{busy?'Exporterar…':'Exportera miljöbild'}</Button>
+      <Button variant="secondary" disabled={blocked||busy||dirty||!savedLane} aria-describedby={id+'-export'} onClick={()=>void exportNow()}><ImageDown aria-hidden="true"/>{busy?'Exporterar…':'Exportera lobbybild'}</Button>
       <span id={id+'-export'} className="text-[12.5px] text-sg-muted">{hint}</span>
     </div>
     {message&&<p role="status" className="m-0 text-[13px] text-sg-muted">{message}</p>}

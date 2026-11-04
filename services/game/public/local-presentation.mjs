@@ -86,12 +86,16 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!speechChecks.has(key)) speechChecks.set(key, recordedSpeechForVideo(row, { dealerId, lineId: line, language: wanted, takeId: speech.takeId, requireApproved: !preview }) !== null);
     return speechChecks.get(key);
   };
+  // A silent gesture (capability v45) fills a speech slot without recorded speech. The server bound it to the
+  // slot (speechTake or select); the browser plays it without sound, so nothing waits for audio or a click.
+  const silentOf = row => (row?.silentGesture ?? row?.classification?.silentGesture) === true && speechOf(row) === undefined;
+  const gestureFits = row => silentOf(row) && row.available === true && owned(row) && typeof row.sha256 === 'string' && /^[a-f0-9]{64}$/.test(row.sha256);
   const lineVideos = line => config.inventory.videos.filter(row => speechOf(row)?.lineId === line && speechFits(row, line, speechLanguage));
   const plannedSpeech = event => {
     if (event?.type !== 'speak' || typeof event.line !== 'string') return null;
     const ref = event.speechTake;
     if (typeof ref?.sha256 === 'string' && typeof ref.id === 'string')
-      return config.inventory.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && speechFits(row, event.line, null)) ?? null;
+      return config.inventory.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && (speechFits(row, event.line, null) || gestureFits(row))) ?? null;
     const rows = lineVideos(event.line);
     return rows.length === 1 ? rows[0] : null;
   };
@@ -121,17 +125,21 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const lines = [...new Set(config.inventory.videos.map(row => speechOf(row)?.lineId).filter(line => typeof line === 'string'))]
       .sort((a, b) => (SPEECH_WARM_ORDER.indexOf(a) + 1 || 99) - (SPEECH_WARM_ORDER.indexOf(b) + 1 || 99));
     let bytes = 0;
+    const add = row => {
+      if (seen.has(row.sha256)) return true;
+      bytes += Number.isSafeInteger(row.bytes) && row.bytes > 0 ? row.bytes : 0;
+      if (bytes > SPEECH_WARM_BYTES) return false;
+      seen.add(row.sha256); rows.push(row); return true;
+    };
     for (const line of lines) {
       const takes = lineVideos(line);
       // Without the room's language only an unambiguous line is warmed.
       if (!speechLanguage && takes.length !== 1) continue;
-      for (const row of takes) {
-        if (seen.has(row.sha256)) continue;
-        bytes += Number.isSafeInteger(row.bytes) && row.bytes > 0 ? row.bytes : 0;
-        if (bytes > SPEECH_WARM_BYTES) return rows;
-        seen.add(row.sha256); rows.push(row);
-      }
+      for (const row of takes) if (!add(row)) return rows;
     }
+    // Silent gestures have no line in the browser's row and no language: after the lines,
+    // each distinct gesture file (often one file in every slot) is warmed once.
+    for (const row of config.inventory.videos.filter(gestureFits)) if (!add(row)) return rows;
     return rows;
   };
   function warmSpeech() {
@@ -196,6 +204,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   const still = document.createElement('canvas'); still.className = 'local-presentation-film local-presentation-still'; host.append(still);
   const hold = video => { if (composition) { composition.hold(video); return; } if (!video.videoWidth) return; still.width = video.videoWidth; still.height = video.videoHeight; still.getContext('2d').drawImage(video, 0, 0); };
   let idleRun = 0, idleError = null, idleDuringAction = false, pendingRule = null, idleRetryTimer = null, idleRetries = 0, idleFailed = false;
+  // Dealer går ut (capability v46): after an exit clip the empty scene stays held; no idle until the dealer
+  // enters again or a game step needs the dealer at the table.
+  let departed = false;
   // Chrome rejects play() for video-only media in a hidden tab with "paused to
   // save power". That interrupts a healthy clip; it is not a broken file. On
   // 19 October 2026 it blacklisted the only base loop, so the dealer had no
@@ -450,14 +461,15 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         if (current.status === 409) throw await configurationConflict(current);
         if (!current.ok) throw new Error('Dealerns film är inte längre tillgänglig');
       }
-      if(composition)await composition.prepareClip(video.compositing ?? video.classification?.compositing,video.framing ?? video.classification?.framing,{kind});
+      if(composition)await composition.prepareClip(video.compositing ?? video.classification?.compositing,video.framing ?? video.classification?.framing,
+        {kind,sourceFit:video.sourceFit ?? video.classification?.sourceFit});
       if(own.signal.aborted)throw new DOMException('Presentation cancelled','AbortError');
       onPrepared?.();
       onProgress?.({phase:'play'});
-      const audible = kind === 'speech' && !muted();
+      const audible = kind === 'speech' && !muted() && !silentOf(video);
       await player.playLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } }, {
         signal: own.signal, muted: !audible, hold, ...timing,
-        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element }; },
+        onVideo: element => { if (stillCurrent()) playing = { own, kind, video: element, silent: silentOf(video) }; },
         // Arriving bytes are progress: a slow download is never cut by a whole-file limit.
         ...(onProgress ? { onDownloadProgress: value => onProgress({ phase: 'download', received: value?.received }) } : {}),
         ...(audible ? { onSoundBlocked: resume => offerSound(own, () => stillCurrent() && resume()) } : {}),
@@ -467,7 +479,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           else if (!waiting) releaseGestureWait(own);
         },
         onFrame: onMediaFrame || onProgress ? time => { onProgress?.({phase:'frame',time}); onMediaFrame?.(time); } : undefined,
-        renderFrame: composition ? source => composition.renderFrame(source) : undefined,
+        renderFrame: composition ? (source, metadata) => composition.renderFrame(source, undefined, metadata?.mediaTime) : undefined,
         onReceipt: event => { host.dataset.presentationState = event.state;
           if (audible && event.state === 'start') { soundUnlocked = true; removeSoundButton(); }
           receipt({ event: kind, ...details, ...event, mediaId: video.id, mediaSha256: video.sha256, fileName: video.fileName, packageRevision: context?.packageRevision, renderer: 'performance-local' });
@@ -503,7 +515,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     return true;
   }
   function resumeOwnIdle() {
-    if (packageChanged || closed || (action && !idleDuringAction) || speech || document.hidden || idleRun || idleFailed) return;
+    if (packageChanged || closed || departed || (action && !idleDuringAction) || speech || document.hidden || idleRun || idleFailed) return;
     const video = config.dealerIdle?.[dealerId];
     if (!video) { const error = new Error('Dealern saknar en publicerad grundloop'); status.textContent = error.message; onError(error); return; }
     presentationKind = 'idle'; onBusy();
@@ -535,7 +547,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   }
   function resumeIdle() {
     if (!idle) { resumeOwnIdle(); return; }
-    if (!idle || packageChanged || closed || (action && !idleDuringAction) || speech || document.hidden) return;
+    if (!idle || packageChanged || closed || departed || (action && !idleDuringAction) || speech || document.hidden) return;
     const clip = idle.snapshot().clip;
     if (!clip || clip.playId === idleRun) return;
     presentationKind = 'idle'; onBusy();
@@ -573,7 +585,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     control.disabled = packageChanged || action || speech;
     // Chat can finish generating, or finish cancelling, during a deal. Neither
     // may revoke the current card's owner. Apply those flags on action release.
-    if (action && ['deal', 'reveal'].includes(presentationKind) && !Object.hasOwn(patch, 'action') && !document.hidden) return;
+    if (action && ['deal', 'reveal', 'scene'].includes(presentationKind) && !Object.hasOwn(patch, 'action') && !document.hidden) return;
     if (action || speech || document.hidden) adviceController?.abort();
     if (idle?.mode === 'rotation' && Object.hasOwn(patch, 'ready') && !Object.hasOwn(patch, 'action')
       && !Object.hasOwn(patch, 'speech') && !document.hidden) {
@@ -592,7 +604,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   async function present(event, { signal, onPresented, onSelected, onFrame, onProgress, onUnavailable, onSoundUnavailable, shown, startOffset, handoverAt, playbackRate, clockTime } = {}) {
     if (packageChanged) return false;
     const kind = event.type === 'speak' ? 'speech' : event.type;
-    presentationKind = kind;
+    presentationKind = kind; departed = false; // a game step needs the dealer at the table
     const requestVersion = version();
     pauseSpeechWarm();
     ++serial; stop(); onBusy();
@@ -732,9 +744,41 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if (early && !closed && !packageChanged) selectAhead(events, queueVersion);
     },
     get idleBackground() { return !closed && !action && !speech && presentationKind === 'idle'; },
+    // Dealer kommer in / går ut (capability v46): the room's frozen whole-scene clip for one direction
+    // (config.sceneTransitions, by id and hash), played edge to edge over the environment (composition
+    // kind 'scene'). The clip owns the stage like an action: state() calls while it plays (ready, chat,
+    // visibility) do not restart idle. After an entry the idle resumes; after an exit the empty scene
+    // stays held until the dealer enters again or a game step needs the dealer. No game event starts
+    // it yet; the owner calls it. Resolves true when the clip played, false when the slot is empty,
+    // the clip is not in this dealer's verified media, or another presentation took over.
+    async playSceneTransition(direction, { signal } = {}) {
+      if (closed || packageChanged || !['enter', 'exit'].includes(direction)) return false;
+      // A deal, reveal or shoe film in flight is never cut short: the owner asks again when the step is done.
+      if (action) return false;
+      const ref = config.sceneTransitions?.[direction];
+      const video = ref && (config.inventory?.videos ?? []).find(row => row.id === ref.id && row.sha256 === ref.sha256 && row.available === true && owned(row));
+      if (!video) return false;
+      presentationKind = 'scene'; action = true; departed = false; pauseSpeechWarm();
+      const token = ++serial; stop(); onBusy();
+      let played = false;
+      try {
+        await film(video, { kind: 'scene', signal, details: { direction, projectRevision: config.projectRevision || config.revision, configurationSource },
+          onFrame: () => { if (token === serial && !closed) { idle?.interruptPose?.(); seenDealer(); } } });
+        played = token === serial && !closed && !signal?.aborted;
+        return played;
+      } catch (error) {
+        if (signal?.aborted || token !== serial || closed) return false;
+        if (requireReload(error)) return false;
+        receipt({ event: 'scene', state: 'failed', direction, reason: error.message, ...(error.code ? { code: error.code } : {}), renderer: 'none',
+          projectRevision: config.projectRevision || config.revision, configurationSource });
+        return false;
+      } finally {
+        if (token === serial && !closed) { action = false; departed = played && direction === 'exit'; idle?.resetPose?.(); idleRun = 0; state({}); }
+      }
+    },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its
     // video.muted changes, inside the player's click, so the line is never stopped, restarted or selected again.
-    // Every other film is silent anyway, and the next line reads muted() when it starts.
-    sound() { if (!closed && playing?.kind === 'speech' && playing.video && !playing.own.signal.aborted) playing.video.muted = muted(); },
+    // Every other film, a silent gesture included, stays muted, and the next line reads muted() when it starts.
+    sound() { if (!closed && playing?.kind === 'speech' && !playing.silent && playing.video && !playing.own.signal.aborted) playing.video.muted = muted(); },
     close() { pendingRule = null; closed = true; pauseSpeechWarm(); upcoming = []; dropAhead(); idleFirst?.controller.abort(); deferredPrepare = null; player.cancelLocalPreparation?.(); adviceController?.abort(); ++serial; stop(); idle?.close(); document.removeEventListener('visibilitychange', visibility); status.remove(); control.remove(); still.remove(); soundRetry = null; removeSoundButton(); } };
 }

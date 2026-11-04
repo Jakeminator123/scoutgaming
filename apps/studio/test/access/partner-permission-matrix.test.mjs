@@ -201,8 +201,8 @@ test('kartan täcker alla fjorton behörigheter, alla vyer i menyn och varje vy 
   assert.equal(PARTNER_PERMISSIONS.length, 14);
   // Låser vyernas behörigheter: en vy som flyttas till fel behörighet i policyn ska fälla provet.
   assert.deepEqual({ ...PARTNER_VIEW_PERMISSIONS }, {
-    overview: 'overview.read', rooms: 'tables.read', players: 'players.read', reports: 'reports.read',
-    team: 'team.read', integration: 'integrations.read', help: 'overview.read',
+    overview: 'overview.read', rooms: 'tables.read', dealers: 'presentations.read', players: 'players.read',
+    reports: 'reports.read', team: 'team.read', integration: 'integrations.read', help: 'overview.read',
   });
   assert.deepEqual([...partnerNavigationItems.map(item => item.id)].sort(), [...PARTNER_VIEWS].sort());
   for (const view of PARTNER_VIEWS) assert.ok(PARTNER_PERMISSIONS.includes(PARTNER_VIEW_PERMISSIONS[view]), view);

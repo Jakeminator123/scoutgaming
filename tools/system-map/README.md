@@ -289,9 +289,14 @@ Exempelmall, **ersätt endpoint och id med verifierade värden**:
 `operatorIds` och `roomIds` är explicita listor (högst 64 respektive 256),
 aldrig jokertecken. Tomma listor betyder enbart nuvarande medie- och lagerregister
 i angivet scope. Varje valt rum måste tillhöra ett valt bolags senaste paket.
-Målfilen innehåller inga lösenord eller anslutnings-URL:er. Sätt den befintliga
-hemligheten `CROUPIER_PREVIEW_DATABASE_URL` respektive `CROUPIER_GAME_DATABASE_URL`
-i terminalen eller privat `.env.local`; exporten skriver aldrig ut den.
+Målfilen innehåller inga lösenord eller anslutnings-URL:er. Sätt
+`CROUPIER_PREVIEW_DATABASE_URL` respektive `CROUPIER_GAME_DATABASE_URL` till
+miljöns **approlls**adress i terminalen eller privat `.env.local`, aldrig till
+GitHub-secreten med samma namn: den ska efter rollbytet hålla läsrollen, som bara
+får `SELECT` på migreringsledgrarna och `operator_packages`, medan exporten även
+läser bolag, dokument, medieregister och delade bordskonfigurationer
+([databasroller](../../docs/operations/DATABASE-ROLES.md#migreringar-och-readiness-efter-bytet)).
+Exporten skriver aldrig ut adressen.
 
 ```text
 node --env-file=.env.local tools/system-map/export-observation.mjs --environment preview --target .cache/atlas-preview-target.json --output .cache/atlas-preview.json

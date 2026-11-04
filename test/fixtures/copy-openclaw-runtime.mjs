@@ -54,6 +54,7 @@ export async function copyOpenClawRuntime(root) {
     'packages/presentation/contracts/frozen-dealer-playback.mjs',
     'packages/presentation/contracts/media-timing.mjs',
     'packages/presentation/contracts/layer-asset-contract.mjs',
+    'packages/presentation/contracts/lobby-media.mjs',
     'packages/presentation/contracts/native-room-game-budget.mjs',
     'packages/presentation/contracts/room-game-config.mjs',
     'packages/presentation/contracts/standard-appearance.mjs',
@@ -67,7 +68,9 @@ export async function copyOpenClawRuntime(root) {
     'packages/presentation/contracts/presentation-room.mjs', 'packages/presentation/contracts/package-rooms.mjs',
     'packages/presentation/contracts/probe-policy.mjs',
     'packages/presentation/contracts/roulette-media.mjs',
+    'packages/presentation/contracts/scene-transitions.mjs',
     'packages/presentation/contracts/schemas/video.schema.json',
+    'packages/presentation/contracts/seed-events.mjs',
     'packages/presentation/contracts/studio-model.mjs',
     'packages/presentation/contracts/video-intake.mjs',
     'packages/presentation/runtime/media-families.mjs',
@@ -76,6 +79,7 @@ export async function copyOpenClawRuntime(root) {
     'packages/presentation/runtime/recorded-speech-selection.mjs',
     'packages/presentation/runtime/registered-idle-policy.mjs',
     'packages/presentation/runtime/registered-idle.mjs',
+    'packages/presentation/runtime/scene-transitions.mjs',
     'packages/presentation/runtime/shoe-transitions.mjs',
     'packages/presentation/server/frozen-dealer-idle.mjs',
     'packages/presentation/server/frozen-dealer-presentation.mjs',
@@ -113,10 +117,10 @@ export async function copyOpenClawRuntime(root) {
   for (const file of await readdir(source)) if (file.endsWith('.mjs')) {
     await copyFile(new URL(file, source), join(target, file));
   }
-  // The web server's speech profile adapters are source-only sibling imports.
+  // The engine's speech transport modules are source-only sibling imports.
   // Keep the disposable layout complete without copying provider config/data.
-  const speechSource = new URL('../../services/astrid-gpu-worker/gateway/', import.meta.url);
-  const speechTarget = join(root, 'services/astrid-gpu-worker/gateway');
+  const speechSource = new URL('../../services/game/speech/', import.meta.url);
+  const speechTarget = join(root, 'services/game/speech');
   await mkdir(speechTarget, { recursive: true });
   for (const file of ['worker-binding.mjs', 'cartesia-source.mjs', 'elevenlabs-source.mjs', 'pcm-source.mjs']) {
     await copyFile(new URL(file, speechSource), join(speechTarget, file));

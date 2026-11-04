@@ -28,7 +28,9 @@ test('the committed policy is valid, names existing tools and registers, and kee
   assert.deepEqual(policy.checks.filter(check => check.strict).map(check => check.id), ['terminology', 'test-locks']);
   // The environment report has its contract in the policy: a report in another shape is unreadable, never green.
   assert.deepEqual(policy.checks.find(check => check.id === 'environments').expects, { schemaVersion: 1, lists: ['warnings', 'environments'] });
-  assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments', 'ui-rules']);
+  assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments']);
+  // The UI rules (#927) report in the json-warnings form with their own schemaVersion.
+  assert.deepEqual(policy.checks.find(check => check.id === 'ui-rules').expects, { schemaVersion: 1, lists: ['warnings'] });
   // Cloud keys are never repository secrets of this public repository: the key-dependent check runs locally only.
   assert.deepEqual(policy.checks.filter(check => check.local).map(check => check.id), ['environments']);
   for (const check of policy.checks) assert.match(check.category, /^(?:dokument|miljö|prov|ui)$/, `${check.id}: category`);

@@ -44,7 +44,7 @@
     "events": {
       "type": "array",
       "minItems": 16,
-      "maxItems": 17,
+      "maxItems": 18,
       "prefixItems": [
         {
           "$ref": "#/$defs/event",
@@ -603,6 +603,36 @@
               "const": {
                 "type": "transition",
                 "pose": "to-shoe"
+              }
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/event",
+          "properties": {
+            "id": {
+              "const": "transition.scene"
+            },
+            "sourceType": {
+              "const": "transition"
+            },
+            "sourceRef": {
+              "const": "lab/policies/studio-contract.json#transition.scene"
+            },
+            "sourceStatus": {
+              "const": "proposed"
+            },
+            "match": {
+              "const": {
+                "type": "transition",
+                "scope": "scene"
+              }
+            },
+            "exampleEvent": {
+              "const": {
+                "type": "transition",
+                "scope": "scene",
+                "pose": "enter"
               }
             }
           }
@@ -3077,7 +3107,8 @@
             "settle.push",
             "settle.other",
             "idle.ready",
-            "transition.shoe"
+            "transition.shoe",
+            "transition.scene"
           ]
         },
         "label": {

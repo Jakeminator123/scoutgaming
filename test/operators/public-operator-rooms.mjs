@@ -17,7 +17,7 @@ function asset(role,n) {
     sha256:'a'.repeat(64),size:128,contentType:'image/png',width:720,height:1280};
   return {...row,pathname:layerAssetPath(row)};
 }
-function fixture({schemaVersion=3,idleMode='green-screen',extraBaseMode=null,eventMode=null,legacy=false,fullFrame=false,baked=false,tableClip=false,limitPresets=null}={}) {
+function fixture({schemaVersion=3,idleMode='green-screen',extraBaseMode=null,eventMode=null,legacy=false,fullFrame=false,baked=false,tableClip=false,limitPresets=null,lobby=false}={}) {
   const dealers=[['linnea','Linnea published'],['nora','Nora published'],['selma','Selma published'],['astrid','Astrid published'],['foreign','Draft only']];
   const project=dealers.reduce((value,[id,label])=>addDealer(value,id,label),createEmptyProject());
   const lane=defaultPresentationLane('linnea');lane.id='johns-presentation';lane.label='Published presentation';project.lanes=[lane];
@@ -64,6 +64,10 @@ function fixture({schemaVersion=3,idleMode='green-screen',extraBaseMode=null,eve
     const extra=extraRecord(6,'speak.goodluck',eventMode);
     project.lines.find(row=>row.dealerId==='linnea'&&row.eventId==='speak.goodluck').variants[0].videoGenerationId=extra.id;
   }
+  // Lobbymedia (v47): Linnea's lobby still, derived from her base loop and bound on the dealer; Nora has none.
+  const portrait=lobby?{...asset('portrait',7),label:'Linnea · lobbybild v1',contentType:'image/jpeg',width:720,height:720}:null;
+  if(portrait){portrait.pathname=layerAssetPath(portrait);project.layerAssets.push(portrait);
+    project.dealers.find(row=>row.id==='linnea').lobby={still:portrait.id,loop:null,source:{id:mediaRows[0].id,sha256:mediaRows[0].sha256}};}
   const inventory={videos:mediaRows.map(record=>({id:record.id,sha256:record.sha256,bytes:record.size,dealer:record.classification.dealerId,
     available:true,classification:record.classification,kind:'idle',playback:'once'})),families:[],summary:{readable:true,snapshotReadable:true}};
   let presentation;
@@ -89,7 +93,7 @@ function fixture({schemaVersion=3,idleMode='green-screen',extraBaseMode=null,eve
     ...(limitPresets?{getPublishedRoomLimitPresets:async pack=>limitPresets(pack)}:{})},
     policy:{readGameConfiguration(){assert.fail('directory must select an explicit room snapshot');},
       readSaved:async()=>{calls.snapshots++;return structuredClone({project:state.project,administration:state.administration});}}});
-  return {api,state,room,lane,presentation,calls};
+  return {api,state,room,lane,presentation,calls,portrait};
 }
 function response() {return {status:0,headers:{},body:'',writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=body;}};}
 async function request(api,path='/api/operators/north/rooms',method='GET') {
@@ -115,6 +119,14 @@ test('public catalog freezes dealer and asset labels and honors company defaults
   assert.doesNotMatch(JSON.stringify(value),/never-expose|north-id|sha256|pathname|contentType|branding|_scoutPresentation|croupier\/media|Draft only/);
   assert.deepEqual(f.state.pack,before.pack);assert.deepEqual(f.state.administration,before.administration);
   assert.deepEqual(f.calls,{operators:1,packages:1,snapshots:1});
+});
+
+test("the public room carries each dealer's published lobbymedia as portrait ids, for the lobby's dealer card only",async()=>{
+  const f=fixture({lobby:true}),value=await f.api.read('north'),room=value.rooms[0];
+  assert.deepEqual(room.portraits,[{id:'linnea',still:f.portrait.id,loop:null}],'only dealers with frozen lobbymedia get a row');
+  assert.deepEqual(validatePublicOperatorRooms(value,{operatorSlug:'north'}),value);
+  assert.doesNotMatch(JSON.stringify(value),/lobbybild|portraits\/|sha256|pathname/);
+  assert.equal(Object.hasOwn((await fixture().api.read('north')).rooms[0],'portraits'),false,'without lobbymedia the room has no portraits field');
 });
 
 test("the public room carries its published bet profile key, for the lobby's picture only",async()=>{

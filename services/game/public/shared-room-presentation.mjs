@@ -2,7 +2,7 @@ import { createLayerComposition } from '../../../packages/presentation/runtime/p
 import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
 import { combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { SEAT_HALF_PX, fallbackSeatLayout, seatWindow } from './shared-room-layout.mjs';
+import { SEAT_HALF_PX, fallbackSeatLayout, seatPlaceOffset, seatWindow } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -312,8 +312,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         owner.live=true;media.state({speech:true,ready:false});
         await playSpeech(descriptor,{exactText:text,dealerId,requestId:descriptor.requestId,mount:host,signal:owner.controller.signal,
           beforeStart:async()=>current(),assertCurrent:current,
-          prepareRendering:(compositing,framing)=>composition?.prepareClip(compositing??undefined,framing),
-          renderFrame:(video,presented)=>composition?.renderFrame(video,presented)??false,
+          // A body sequence passes its step videos' klippassning and each frame's own media time through.
+          prepareRendering:(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing),
+          renderFrame:(video,presented,mediaTime)=>(mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false,
           setMovingSpeechLayer:layer=>composition?.setMovingSpeechLayer(layer),
           onStart:spoken=>caption?.show(spoken)});
         return{speech:'played'};
@@ -424,7 +425,10 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // calibrated row only stands in for a dealer without a filmed profile. No board or dealer is selected here.
     else projected=fallbackSeatLayout({width,height,boxes,filmedProfile,compact:Boolean(compact)});
     for(const [i,node] of value.seats.entries())node.hidden=!boxes.includes(i);
-    for(const item of projected.seats){const node=value.seats[item.box];Object.assign(node.style,{left:(scene.left+item.x-table.left)+'px',top:(scene.top+item.y-table.top)+'px'});node.style.setProperty('--game-seat-scale',String(projected.controlScale));}
+    for(const item of projected.seats){const node=value.seats[item.box];Object.assign(node.style,{left:(scene.left+item.x-table.left)+'px',top:(scene.top+item.y-table.top)+'px'});node.style.setProperty('--game-seat-scale',String(projected.controlScale));
+      // G7: the view draws the box's place marker on its card landing, read from this same layout (shared-room-layout.mjs).
+      const place=seatPlaceOffset(projected,item.box,{compact:Boolean(compact)});
+      for(const [axis,offset] of [['dx',place?.dx],['dy',place?.dy]]){if(Number.isFinite(offset))node.style.setProperty(`--seat-place-${axis}`,`${offset}px`);else node.style.removeProperty?.(`--seat-place-${axis}`);}}
     cards.setProjection(projected,width,height);
   }
   const unGeometry=composition?.onGeometryChange(layout);

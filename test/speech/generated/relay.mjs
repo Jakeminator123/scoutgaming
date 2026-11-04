@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import WebSocket from 'ws';
-import { attachSpeechRelay } from '../relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../auth.mjs';
+import { createRequire } from 'node:module';
+const WebSocket = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
+import { attachSpeechRelay } from '../../../services/game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../services/game/speech/auth.mjs';
 
 const secret = 'test-worker-secret-with-at-least-32-characters';
 const ticketSecret = 'test-ticket-secret-with-at-least-32-characters';

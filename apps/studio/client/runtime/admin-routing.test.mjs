@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {adminHref,adminPathname,hasAdminContext,isInternalAdminPathname,isStudioAdminRoute,withAdminContext,parseAdminPath} from './admin-routing.mjs';
 
-test('the six menu pages and the three navs parse from the path; anything else is unknown',()=>{
+test('the eight menu pages and the three navs parse from the path; anything else is unknown',()=>{
   assert.deepEqual(parseAdminPath('/admin'),{page:'home',id:''});
   assert.deepEqual(parseAdminPath('/studio/admin/'),{page:'home',id:''});
-  for(const [path,page] of [['/admin/dealers','dealers'],['/admin/scenes','scenes'],['/admin/companies','companies'],['/admin/system','system'],['/admin/guide','guide'],['/admin/demo','demo'],['/admin/lobby','lobby']])assert.deepEqual(parseAdminPath(path),{page,id:''},path);
+  for(const [path,page] of [['/admin/dealers','dealers'],['/admin/scenes','scenes'],['/admin/material','material'],['/admin/companies','companies'],['/admin/accounts','accounts'],['/admin/system','system'],['/admin/guide','guide'],['/admin/demo','demo'],['/admin/lobby','lobby']])assert.deepEqual(parseAdminPath(path),{page,id:''},path);
   assert.deepEqual(parseAdminPath('/admin/dealers/dragan'),{page:'dealer',id:'dragan'});
   assert.deepEqual(parseAdminPath('/admin/companies/johns-bet'),{page:'company',id:'johns-bet'});
   assert.deepEqual(parseAdminPath('/studio/admin/rooms/room-1'),{page:'room',id:'room-1'});
-  for(const path of ['/admin/rooms','/admin/clips','/admin/dealers/a/b','/admin/system/x','/admin/demo/x','/control/clips','/partner'])assert.equal(parseAdminPath(path).page,'unknown',path);
+  for(const path of ['/admin/rooms','/admin/clips','/admin/dealers/a/b','/admin/system/x','/admin/material/x','/admin/accounts/x','/admin/demo/x','/control/clips','/partner'])assert.equal(parseAdminPath(path).page,'unknown',path);
 });
 
 test('the clip map is a Studio route only under the dealer nav; Miljöer has its own editor',()=>{
@@ -21,7 +21,8 @@ test('the clip map is a Studio route only under the dealer nav; Miljöer has its
   for(const search of ['?dealer=anna','?operator=north&table=north-roulette'])assert.equal(hasAdminContext(search),true);
   assert.equal(isStudioAdminRoute('/admin/dealers/dragan','?flik=klipp'),true);
   assert.equal(isStudioAdminRoute('/admin/dealers/dragan','?flik=tal'),true);
-  assert.equal(isStudioAdminRoute('/admin/scenes','?tab=miljoer'),false,'Miljöer och material never mounts the clip map');
+  assert.equal(isStudioAdminRoute('/admin/scenes','?composition=scene'),false,'Miljöer never mounts the clip map');
+  assert.equal(isStudioAdminRoute('/admin/material','?filter=bakgrund'),false,'Material never mounts the clip map');
   assert.equal(isStudioAdminRoute('/admin/rooms/room-1',''),false,'the room editor is not the clip map');
   assert.equal(isStudioAdminRoute('/admin/clips',''),false,'the retired address redirects instead');
 });
@@ -34,7 +35,8 @@ test('only the clip map inherits room and template context; the dealer sits in t
   assert.equal(withAdminContext('/admin/rooms/room-one?flik=spel',context),'/admin/rooms/room-one?flik=spel');
   assert.equal(withAdminContext('/admin/system?flik=drift',context),'/admin/system?flik=drift');
   assert.equal(withAdminContext('/admin/dealers/bea?flik=klipp#cards',context),'/admin/dealers/bea?flik=klipp&operator=north&table=room-one&game=blackjack#cards');
-  assert.equal(withAdminContext('/admin/scenes?tab=miljoer',context),'/admin/scenes?tab=miljoer','the environment list never inherits a room or template');
+  assert.equal(withAdminContext('/admin/scenes',context),'/admin/scenes','the environment list never inherits a room or template');
+  assert.equal(withAdminContext('/admin/material?filter=bakgrund',context),'/admin/material?filter=bakgrund','Material never inherits a room or template');
   assert.equal(new URLSearchParams(withAdminContext('/admin/dealers/bea?flik=klipp',context).split('?')[1]).has('dealer'),false,'a query dealer is never inherited');
   assert.equal(withAdminContext('https://outside.invalid/admin/dealers/bea',context),'https://outside.invalid/admin/dealers/bea');
 });
@@ -51,7 +53,7 @@ test('explicit scene links win while a new room does not inherit the old templat
     assert.equal(inherited.has('composition'),false);
   }
   // An environment link names its environment and nothing else from the clip map's context.
-  const explicit=target('/admin/scenes?tab=miljoer&composition=scene-b');
+  const explicit=target('/admin/scenes?composition=scene-b');
   assert.equal(explicit.get('composition'),'scene-b');assert.equal(explicit.has('table'),false);assert.equal(explicit.has('operator'),false);
   assert.equal(target('/admin/dealers/nora?flik=klipp').get('composition'),'scene-a');
   assert.equal(target('/admin/dealers/nora?flik=klipp').get('game'),'blackjack');
@@ -90,10 +92,14 @@ test('the retired company register opens the company nav with the same company a
   for(const href of ['/admin/admin/operators-extra','/admin/admin/operators/details'])assert.equal(adminHref(href),href);
 });
 
-test('saved player-account aliases open System › Spelarkonton with exact query and fragment',()=>{
+test('saved player-account aliases open Konton › Spelarkonton with exact query and fragment',()=>{
   const suffix='?operator=north&table=room-one&composition=scene&dealer=anna&game=roulette&tag=a&tag=b#history';
   for(const path of ['/admin/admin/players','/studio/admin/admin/players','/control/players','/studio/control/players']){
-    assert.equal(adminHref(path+suffix),'/admin/system?flik=spelare'+suffix.replace('?','&'));
+    assert.equal(adminHref(path+suffix),'/admin/accounts?flik=spelare'+suffix.replace('?','&'));
   }
+  // System's old account tabs land on Konton in one step; its remaining tabs stay.
+  assert.equal(adminHref('/admin/system?flik=spelare&dealer=anna'),'/admin/accounts?flik=spelare&dealer=anna');
+  assert.equal(adminHref('/admin/system?flik=personal'),'/admin/accounts?flik=personal');
+  assert.equal(adminHref('/admin/system?flik=drift'),'/admin/system?flik=drift');
   for(const href of ['/admin/admin/players-extra','/admin/admin/players/details','https://outside.invalid/admin/admin/players','//outside.invalid/admin/admin/players','/control/login?returnTo=%2Fadmin%2Fadmin%2Fplayers'])assert.equal(adminHref(href),href);
 });

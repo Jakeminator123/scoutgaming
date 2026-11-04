@@ -42,7 +42,7 @@ revisioner och rollback. Bolagets paket, gemensam livscykel och runtimekoppling
 ligger kvar i de delade adaptrarna; publika API-adresser är oförändrade.
 
 Partnerportalens inloggning, bolagslista, sessionsknappar och teamadapter ligger
-i [`components/partner/`](components/partner/README.md). Utseenderedigeraren och
+i [`components/partner/`](components/partner/README.md). Materialvalsredigeraren (`partner-appearance`) och
 journaladaptern delas med Admin och ligger kvar direkt i `components/`.
 Roulettens klippbindning, startredigering och mediegranskning samlas med sina
 deklarationer och beteendeprov i [`client/admin/lib/roulette/`](client/admin/lib/roulette/).

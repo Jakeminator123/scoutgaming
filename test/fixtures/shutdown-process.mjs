@@ -2,14 +2,14 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
-import { attachSpeechRelay } from '../../services/astrid-gpu-worker/gateway/relay.mjs';
+import { attachSpeechRelay } from '../../services/game/speech/relay.mjs';
 import { installGracefulShutdown } from '../../services/game/graceful-shutdown.mjs';
 import { createSpeechJournal } from '../../services/game/postgres-speech-journal.mjs';
 import { createJournalSpeechSessionManager } from '../../services/game/speech-journal-runtime.mjs';
 import { SPEECH_SESSION_POLICY } from '../../services/game/generated-speech-session.mjs';
 import { speechMemoryPool } from './speech-memory-pool.mjs';
 
-const { WebSocket } = createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../services/game/package.json', import.meta.url))('ws');
 const [role, mode] = process.argv.slice(2);
 const emit = (phase, data = {}) => process.send?.({ phase, ...data });
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return server.address().port; };
@@ -26,7 +26,7 @@ if (role !== 'web') throw new Error('Unknown shutdown fixture role');
   const journal = await createSpeechJournal({ pool, environmentId: 'isolated-shutdown', now: Date.now });
   await journal.initializeBudgetPolicy({ dailyBudgetMicroUsd: 1000000, confirmation: 'verified-new-empty-cost-journal' });
   const workerSecret = 'shutdown-fixture-secret-at-least-32-characters';
-  let worker, source, gatewayPort, providerState = 'IN_PROGRESS', runs = 0, cancels = 0;
+  let worker, source, gatewayPort, gatewayHeaders = {}, providerState = 'IN_PROGRESS', runs = 0, cancels = 0;
   const pendingProvider = new Set();
   const provider = createServer(async (req, res) => {
     pendingProvider.add(res); res.on('close', () => pendingProvider.delete(res));
@@ -36,7 +36,7 @@ if (role !== 'web') throw new Error('Unknown shutdown fixture role');
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks)).input;
       worker = new WebSocket(`ws://127.0.0.1:${gatewayPort}/lipsync-worker`, {
-        headers: { host: 'game.example.test', authorization: `Bearer ${workerSecret}`, 'x-worker-id': input.worker_id } });
+        headers: { host: 'game.example.test', authorization: `Bearer ${workerSecret}`, 'x-worker-id': input.worker_id, ...gatewayHeaders } });
       worker.on('error', () => {});
       worker.on('message', bytes => {
         const message = JSON.parse(bytes.toString());
@@ -106,6 +106,8 @@ if (role !== 'web') throw new Error('Unknown shutdown fixture role');
   process.on('message', async message => {
     if (message.command !== 'start') return;
     gatewayPort = message.gatewayPort;
+    // The cloud gateway admits only signed Vercel ingress on its transport host.
+    gatewayHeaders = message.gatewayHeaders ?? {};
     await manager.ensure({ beforeCostly: async () => {} }); emit('worker:ready', snapshot());
   });
   emit('web:listening', { port: await listen(server) });

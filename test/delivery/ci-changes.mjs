@@ -59,11 +59,13 @@ test('scope matrix: documentation, integration, openclaw-deploy and full select 
   assert.deepEqual(SCOPE_LEGS.documentation, []);
   assert.deepEqual(SCOPE_LEGS.integration, [], 'push main runs no regression leg');
   assert.deepEqual(BROWSER_MODES, ['required', 'advisory', 'none']);
-  // deploy/ is read only by the access and contracts suites; their legs also carry studio and presentation.
+  // deploy/ is read by the access, presentation and contracts suites; their legs also carry studio.
   assert.deepEqual(SCOPE_LEGS['openclaw-deploy'], DEPLOY_LEGS);
   for (const leg of DEPLOY_LEGS) assert.ok(regressionLegs('openclaw-deploy').some(item => item.leg === leg), leg);
   assert.ok(regressionLegs('openclaw-deploy').find(({ leg }) => leg === DEPLOY_LEGS[0]).suites.split(' ').includes('contracts'));
   assert.ok(REGRESSION_LEGS.find(({ leg }) => leg === DEPLOY_LEGS[1]).suites.split(' ').includes('access'));
+  // The engine-signals test (presentation suite) reads deploy/runtime-bundle, so the deploy scope must run it.
+  assert.ok(REGRESSION_LEGS.find(({ leg }) => leg === DEPLOY_LEGS[1]).suites.split(' ').includes('presentation'));
   assert.ok(SCOPE_LEGS.full.includes(LIPSYNC_LEG));
   for (const path of ['services/openclaw/lab/deploy/Dockerfile.gateway', 'services/openclaw/lab/deploy/gateway-config.mjs',
     'services/openclaw/lab/deploy/runtime-bundle/roles/croupier-speech.md', 'services/openclaw/lab/deploy/container/gateway-container.test.mjs']) {

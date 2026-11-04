@@ -2,30 +2,29 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { validateCloudConfig } from '../config.mjs';
 import { createCloudGateway } from '../gateway.mjs';
-import { attachSpeechRelay } from '../../../services/astrid-gpu-worker/gateway/relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
+import { attachSpeechRelay } from '../../../services/game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../services/game/speech/auth.mjs';
 import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 
 // Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
 const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
 
-const requireWorker = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url));
+const requireWorker = createRequire(new URL('../../../services/game/package.json', import.meta.url));
 const WebSocket = requireWorker('ws');
 const workerSecret = 'fixture-worker-secret-longer-than-32-characters';
 const ticketSecret = 'fixture-ticket-secret-longer-than-32-characters';
-const origin = 'https://game.example.test';
+const origin = 'https://game.example.test', transport = 'https://engine.example.test';
+const ingressSecret = 'fixture-websocket-ingress-'.repeat(2);
 const configuration = () => validateCloudConfig({
-  NODE_ENV: 'production', PORT: '10000', CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'croupier-cloud-ws-fixture'),
+  NODE_ENV: 'production', PORT: '10000',
   CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'test',CROUPIER_STUDIO_WORKSPACE_ID:'websocket-fixture',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token',
-  PUBLIC_URL: origin, BO_URL: 'https://bo.example.test', LAB_PUBLIC_URL: 'https://lab.example.test',
-  CROUPIER_GAME_ORIGIN: origin, BETTALOTTO_PARTNER_BASE_URL: origin,
+  PUBLIC_URL: origin, CROUPIER_PUBLIC_ORIGIN: origin, CROUPIER_VERCEL_TRANSPORT_ORIGIN: transport,
+  CROUPIER_VERCEL_INGRESS_SECRET: ingressSecret, BETTALOTTO_PARTNER_BASE_URL: origin,
   OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
   OPENCLAW_PRODUCT_SPEECH_TOKEN: 'fixture-token', CROUPIER_GENERATED_SPEECH: '1',
   CROUPIER_CLOUD_GENERATED_SPEECH: '1', CROUPIER_GENERATED_SPEECH_STREAMING: '1',
@@ -37,8 +36,10 @@ const configuration = () => validateCloudConfig({
   CROUPIER_SPEECH_STREAM_TICKET_SECRET: ticketSecret,
 });
 
-function connect(url, path, { host = 'game.example.test', clientOrigin, authorization, workerId, ticket, cookie } = {}) {
-  const headers = { Host: host, ...(clientOrigin ? { Origin: clientOrigin } : {}),
+// Every socket arrives through signed Vercel ingress on the transport host unless a test removes it.
+function connect(url, path, { host = new URL(transport).host, signed = true, clientOrigin, authorization, workerId, ticket, cookie } = {}) {
+  const headers = { Host: host, ...(signed ? { 'X-Croupier-Vercel-Secret': ingressSecret, 'X-Croupier-Public-Origin': origin,
+    'X-Forwarded-Host': new URL(origin).host, 'X-Forwarded-Proto': 'https' } : {}), ...(clientOrigin ? { Origin: clientOrigin } : {}),
     ...(authorization ? { Authorization: authorization } : {}),
     ...(workerId ? { 'X-Worker-Id': workerId } : {}), ...(cookie ? { Cookie: cookie } : {}) };
   return new WebSocket(`${url}${path}`, ticket ? ['astrid-v2', `ticket.${ticket}`] : undefined,
@@ -65,6 +66,8 @@ test('cloud gateway admits only owned game WebSockets and preserves relay cancel
   const url = `ws://127.0.0.1:${gateway.address().port}`;
   const open = (path, options) => { const ws = connect(url, path, options); sockets.push(ws); return ws; };
   assert.match(await rejected(open('/lipsync-worker', { workerId: 'bad' })), /403/);
+  assert.match(await rejected(open('/lipsync-worker', { host: 'game.example.test', signed: false,
+    authorization: `Bearer ${workerSecret}`, workerId: 'unsigned-direct' })), /421/);
   assert.match(await rejected(open('/lipsync-worker', { host: 'bo.example.test',
     authorization: `Bearer ${workerSecret}`, workerId: 'bad-host' })), /421/);
   const worker = open('/lipsync-worker', { authorization: `Bearer ${workerSecret}`, workerId: 'gpu-fixture' });

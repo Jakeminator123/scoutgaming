@@ -1,7 +1,9 @@
 // Production children keep their stdout discarded except for this allowlist of
-// finite moving-speech/drift and room-socket diagnostics. Every forwarded field is an enum, a
-// safe application code or a bounded identifier; text, URLs, tickets, provider
-// responses and arbitrary objects never reach the parent log.
+// finite moving-speech/drift, shared-table, speech-startup and settle diagnostics. Every
+// forwarded field is an enum, a safe application code or a bounded identifier; text, URLs,
+// tickets, player identifiers, provider responses and arbitrary objects never reach the
+// parent log. Not forwarded on purpose: Astrid speech timing traces, saved-reply successes
+// and per-advice idle records (volume would exhaust the per-process cap).
 import { sanitizeDriftGuardDiagnostic } from '../../services/game/moving-drift-diagnostics.mjs';
 
 const CODE = /^[a-z][a-z0-9_]{0,63}$/, PHASE = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -26,6 +28,8 @@ const oneOf = set => candidate => set.has(candidate);
 const code = candidate => typeof candidate === 'string' && CODE.test(candidate);
 const phase = candidate => typeof candidate === 'string' && PHASE.test(candidate);
 const nullableId = pattern => candidate => candidate === null || typeof candidate === 'string' && pattern.test(candidate);
+const matches = pattern => candidate => typeof candidate === 'string' && pattern.test(candidate);
+const REPLY_LIBRARY_FAILURES = new Map([['skipped', 'reply_library_capture_limit'], ['failed', 'reply_library_save_failed']]);
 const receipt = value => pick(value, { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
 
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
@@ -45,6 +49,28 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
   moving_speech_cleanup_requires_recovery: () => ({}),
+  // The shared table could not start; operators follow this line (ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
+  shared_room_runtime_unavailable: () => ({}),
+  generated_speech_still_disabled: () => ({}),
+  // Only the two failure states; a successful save is not logged.
+  speech_reply_library: value => {
+    const state = own(value, 'state'), failure = own(value, 'code');
+    return REPLY_LIBRARY_FAILURES.has(state) && REPLY_LIBRARY_FAILURES.get(state) === failure ? { state, code: failure } : null;
+  },
+  // A post-commit cleanup failed after an accepted Studio command; the player is never named.
+  // The action is required; an unexpected optional field is omitted so the failure still reaches the log.
+  studio_game_command_settle_failed: value => {
+    const action = own(value, 'action');
+    if (!matches(/^[a-z]{1,32}\/[a-z]{1,32}$/)(action)) return null;
+    const output = { action };
+    for (const [key, accept] of Object.entries({ hook: candidate => matches(/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)?:[a-z0-9_-]+$/)(candidate) && candidate.length <= 64, code,
+      statusCode: candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599,
+      step: oneOf(new Set(['speech', 'chat', 'probe'])) })) {
+      const candidate = own(value, key);
+      if (accept(candidate)) output[key] = candidate;
+    }
+    return output;
+  },
 });
 
 export function safeChildDiagnosticLine(line) {

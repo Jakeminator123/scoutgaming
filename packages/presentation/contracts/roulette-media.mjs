@@ -1,3 +1,4 @@
+import {catalogEvents} from './seed-events.mjs';
 // Intake vocabulary only. These slots cannot become blackjack runtime events
 // or activate a published room merely because a file was registered.
 export const ROULETTE_MEDIA_EVENTS = Object.freeze([
@@ -6,8 +7,10 @@ export const ROULETTE_MEDIA_EVENTS = Object.freeze([
   {id:'roulette.wheel-start',label:'Roulette · hjulstart',sourceType:'transition',situations:['wheel-start']},
 ]);
 export const rouletteMediaEvent = id => ROULETTE_MEDIA_EVENTS.find(event=>event.id===id);
+// The project's events plus the deferred seed slots it does not carry yet (transition.scene), then roulette intake.
 export function dealerMediaEvents(project) {
-  return [...project.events,...ROULETTE_MEDIA_EVENTS.filter(event=>!project.events.some(row=>row.id===event.id))];
+  const events=catalogEvents(project);
+  return [...events,...ROULETTE_MEDIA_EVENTS.filter(event=>!events.some(row=>row.id===event.id))];
 }
 export function rouletteMediaDefaults(eventId,situation) {
   return {game:'roulette',action:eventId==='roulette.reference'?'reference':situation,

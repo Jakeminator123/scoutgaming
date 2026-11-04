@@ -8,9 +8,9 @@ import {createPresentationRoomClient} from '../../../lib/rooms/presentation-room
 import {createRoomGameConfigClient,ROOM_GAME_DEFAULTS} from '../../../lib/rooms/room-game-config-client.mjs';
 import {roomLimitProfiles} from '../../../lib/rooms/room-limit-profiles.mjs';
 
-export const QUICK_CREATE_STEPS = Object.freeze([['miljo','Utseende'],['matning','Godkända klipp'],['spelbord','Spelbord, tilldelning och spelinställningar']]);
+export const QUICK_CREATE_STEPS = Object.freeze([['miljo','Materialval'],['matning','Godkända klipp'],['spelbord','Spelbord, tilldelning och spelinställningar']]);
 /** Utan dealer med hela klippbanken förväljs ingen: dialogen visar meningen och knappen är inaktiv. */
-export const QUICK_CREATE_NO_DEALER = 'Välj ett publicerat standardutseende under Bolag → Spelets utseende innan du skapar ett nytt blackjackspel.';
+export const QUICK_CREATE_NO_DEALER = 'Välj ett publicerat standardutseende under Bolag → Inställningar → Standard för nya spel innan du skapar ett nytt blackjackspel.';
 /** Meningen när ingen miljö har dealern som standard: kedjan skapar en ny, utan vald bakgrund. */
 export const newLaneText = dealerLabel => `Ingen miljö har ${dealerLabel} som standard. En ny miljö skapas utan vald bakgrund: bakgrunden i dealerns klipp används.`;
 const GAMES = {blackjack:'Blackjack',roulette:'Roulette'};

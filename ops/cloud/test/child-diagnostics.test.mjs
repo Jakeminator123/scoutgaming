@@ -103,6 +103,10 @@ test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines
   assert.equal(safeChildDiagnosticLine('croupier demo on http://127.0.0.1:4173'), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'astrid_speech_timing', trace: 'abcd', stage: 'text', ms: 5 })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'speech_reply_library', status: 'ready' })), null);
+  for (const status of [{ state: 'saved' }, { state: 'skipped', code: 'reply_library_save_failed' }, { state: 'failed' },
+    { state: 'failed', code: 'https://evil.invalid' }, { code: 'reply_library_capture_limit' }, {}])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'speech_reply_library', ...status })), null, JSON.stringify(status));
+  assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'idle_game_event_advice', roomId: 'room-a', dealerId: 'paow', mode: 'active' })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...guard, reason: 'https://evil.invalid/?ticket=abc' })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...guard, observationAge: 'ancient' })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'Bearer secret', phase: 'x', streamId: null, requestId: null })), null);
@@ -124,8 +128,10 @@ test('the forwarder is bounded, swallows emitter failures and is attached only b
   assert.equal(typeof specs.web.onStdoutLine, 'function'); assert.equal(specs.web.onStderrLine, specs.web.onStdoutLine);
   assert.deepEqual(Object.keys(specs), ['web']);
   // Specifications stay stdio-free until start applies the transform; QA keeps its own transform.
-  const env = { NODE_ENV:'production', CROUPIER_CLOUD_LAUNCH:'pilot', CROUPIER_CLOUD_LAYOUT:'single-origin',
-    RENDER_EXTERNAL_URL:'https://game.example.test', PORT:'10000',     CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
+  const env = { NODE_ENV:'production', CROUPIER_CLOUD_LAUNCH:'pilot', PUBLIC_URL:'https://game.example.test',
+    CROUPIER_PUBLIC_ORIGIN:'https://game.example.test', CROUPIER_VERCEL_TRANSPORT_ORIGIN:'https://engine.example.test',
+    CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-secret-'.repeat(2),
+    RENDER_EXTERNAL_URL:'https://engine.example.test', PORT:'10000', CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
     CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
     BLOB_READ_WRITE_TOKEN:'fixture-blob',
     OPENCLAW_PRODUCT_SPEECH_URL:'https://speech.example.test', OPENCLAW_PRODUCT_SPEECH_TOKEN:'fixture-speech' };
@@ -179,4 +185,39 @@ test('optional speech startup diagnostic forwards only fixed unavailable status 
     assert.equal(safeChildDiagnosticLine(JSON.stringify({event:'speech_startup_unavailable',...invalid})),null);
   }
   assert.equal(emitted.length,3);assert.equal(JSON.stringify(emitted).includes('private'),false);
+});
+
+test('shared-table, still-speech, reply-library and settle failures reach the log in a bounded form', () => {
+  const emitted = [];
+  const {web} = withChildDiagnostics({web:{}}, {emit:line => emitted.push(JSON.parse(line))});
+  // The exact lines services/game writes (server.mjs, generated-speech-stream.mjs, studio-game-commands.mjs).
+  web.onStderrLine(JSON.stringify({event:'shared_room_runtime_unavailable'}));
+  web.onStdoutLine(JSON.stringify({event:'generated_speech_still_disabled'}));
+  web.onStdoutLine(JSON.stringify({event:'speech_reply_library',state:'skipped',code:'reply_library_capture_limit'}));
+  web.onStdoutLine(JSON.stringify({event:'speech_reply_library',state:'failed',code:'reply_library_save_failed'}));
+  web.onStderrLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'players/password',hook:'players/password:cancel',
+    code:'player_runtime_unavailable',statusCode:503,step:'speech',playerId:'private-player-id'}));
+  web.onStderrLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'apikeys/rotate',hook:'apikeys:cancel'}));
+  assert.deepEqual(emitted, [
+    {event:'shared_room_runtime_unavailable',source:'game'},
+    {event:'generated_speech_still_disabled',source:'game'},
+    {event:'speech_reply_library',source:'game',state:'skipped',code:'reply_library_capture_limit'},
+    {event:'speech_reply_library',source:'game',state:'failed',code:'reply_library_save_failed'},
+    {event:'studio_game_command_settle_failed',source:'game',action:'players/password',hook:'players/password:cancel',
+      code:'player_runtime_unavailable',statusCode:503,step:'speech'},
+    {event:'studio_game_command_settle_failed',source:'game',action:'apikeys/rotate',hook:'apikeys:cancel'},
+  ]);
+  assert.equal(JSON.stringify(emitted).includes('private'), false, 'the player is never named');
+  // Extra fields on the field-less events are dropped, never copied.
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'shared_room_runtime_unavailable',error:'private https://x.invalid'}))),
+    {event:'shared_room_runtime_unavailable',source:'game'});
+  for (const bad of [{action:'https://evil.invalid'},{action:'players'},{hook:'apikeys:cancel'}])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',...bad})), null, JSON.stringify(bad));
+  // An unexpected optional field is omitted, never copied, and the failure itself still reaches the log.
+  for (const extra of [{hook:'https://evil.invalid'},{hook:'players/status:cancel.x'},{code:'Bearer secret'},{statusCode:'503'},
+    {statusCode:600},{step:'provider'},{playerId:'private-player-id'}])
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'players/password',...extra}))),
+      {event:'studio_game_command_settle_failed',source:'game',action:'players/password'}, JSON.stringify(extra));
+  assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'apikeys/rotate',
+    hook:'apikeys:cancel-all',statusCode:302}))).hook, 'apikeys:cancel-all');
 });

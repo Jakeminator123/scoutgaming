@@ -14,7 +14,7 @@ Spelmotorn är Render `croupier-v3`, tjänst `srv-dbd6nfon74is73aiblf0` i worksp
 | Disk | Ingen |
 | Auto-deploy | Av; deploy sker manuellt efter grön merge |
 
-Imagen installerar bara `services/game` och `services/astrid-gpu-worker/gateway` och kopierar en uttrycklig fillista, se [CONTAINER-CONTEXT](CONTAINER-CONTEXT.md). Build-filter om Render bara ska bygga vid relevanta ändringar: `ops/cloud/**`, `ops/neon-game/**`, `ops/neon-studio/**`, `packages/**`, `services/game/**`, `services/astrid-gpu-worker/gateway/**`, `tools/media-layout.mjs`, `.dockerignore`. `ops/cloud/test/game-image.test.mjs` håller listan i takt med spelserverns importer.
+Imagen installerar bara `services/game` (talets transport ligger i `services/game/speech/`, inget hämtas från `services/astrid-gpu-worker`) och kopierar en uttrycklig fillista, se [CONTAINER-CONTEXT](CONTAINER-CONTEXT.md). Build-filter om Render bara ska bygga vid relevanta ändringar: `ops/cloud/**`, `ops/neon-game/**`, `ops/neon-studio/**`, `packages/**`, `services/game/**`, `tools/media-layout.mjs`, `.dockerignore`. `ops/cloud/test/game-image.test.mjs` håller listan i takt med spelserverns importer.
 
 Preview (tidigare staging) har en egen Render-tjänst, `scoutgaming-preview-engine` (`srv-dbf61l0m7kps73ft7mk0`, adress `croupier-k06-k07-staging.onrender.com`), med samma recept och egna värden. Den behålls efter O03. Sedan 2026-10-29 är dess branch `preview` (bytt i Render-panelen, MCP kan inte ändra branch): det som pushas till `preview` (bara från `main` eller `jakob/*`, aldrig Kevins arbete; pre-push-hooken nekar också push från en lokal `kevin*`-checkout, se [START-HERE](../../START-HERE.md#preview)) är det som deployas, med `trigger_deploy` eller panelen om auto-deploy är av. Preview är inget obligatoriskt steg före produktion. Jakob startar och stoppar den.
 
@@ -22,13 +22,13 @@ Preview (tidigare staging) har en egen Render-tjänst, `scoutgaming-preview-engi
 
 Hela tabellen står i [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#render-croupier-v3-spelmotorn). Minsta uppsättningen för start:
 
-- `CROUPIER_CLOUD_LAUNCH=pilot`, `CROUPIER_CLOUD_LAYOUT=single-origin` (`NODE_ENV=production` sätts av imagen; anslutnings-ID:t `lissabon-stream-lane` och databasvägen PostgreSQL är fasta i `ops/cloud/config.mjs`)
+- `CROUPIER_CLOUD_LAUNCH=pilot` (`NODE_ENV=production` sätts av imagen; databasvägen PostgreSQL är fast och anslutnings-ID:t har standardvärdet `lissabon-stream-lane` i `ops/cloud/config.mjs`)
 - `CROUPIER_GAME_DATABASE_URL` (Neon med TLS)
 - `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` (Neon som register är fast i koden)
 - `BLOB_READ_WRITE_TOKEN` (privat Blob är fast i koden)
-- Ingress från Vercel: `CROUPIER_VERCEL_TRANSPORT_ORIGIN=https://croupier-v3.onrender.com`, `CROUPIER_PUBLIC_ORIGIN` och `PUBLIC_URL` (båda `https://www.scoutgaming.tech`), `CROUPIER_VERCEL_INGRESS_SECRET`
+- Signerad ingress från Vercel, alltid: `CROUPIER_VERCEL_TRANSPORT_ORIGIN=https://croupier-v3.onrender.com`, `CROUPIER_PUBLIC_ORIGIN` och `PUBLIC_URL` (båda `https://www.scoutgaming.tech`), `CROUPIER_VERCEL_INGRESS_SECRET`
 
-Utan `PUBLIC_URL` härleds originen från `RENDER_EXTERNAL_URL` och starten stoppar med `Invalid or missing CROUPIER_PUBLIC_ORIGIN`. `BO_URL`, `LAB_PUBLIC_URL` och `CROUPIER_GAME_ORIGIN` härleds och sätts inte. `CROUPIER_SHARED_TABLE_ENABLED=1` är satt i produktionen sedan 2026-10-28 13:52Z (deploy `dep-dbgvsc5g1s2s73cdoqkg`, [regeln](../../docs/operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling)); `CROUPIER_CLOUD_LAB_CHILD` är borttagen och `1` stoppar starten.
+Saknas någon av ingressposterna, eller skiljer sig `PUBLIC_URL` från `CROUPIER_PUBLIC_ORIGIN`, stoppar starten med variabelns namn. Det finns inget osignerat direktläge, ingen separat BO- eller Lab-host och ingen disk. Startaren läser inte `CROUPIER_CLOUD_LAYOUT`, `BO_URL`, `LAB_PUBLIC_URL` eller `CROUPIER_GAME_ORIGIN`; spelprocessen får `BO_URL` och `LAB_PUBLIC_URL` lika med den publika originen. `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE` och `CROUPIER_STORAGE_MAINTENANCE` stoppar starten. `CROUPIER_SHARED_TABLE_ENABLED=1` är satt i produktionen sedan 2026-10-28 13:52Z (deploy `dep-dbgvsc5g1s2s73cdoqkg`, [regeln](../../docs/operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling)); `CROUPIER_CLOUD_LAB_CHILD` är borttagen ur båda motorerna och läses inte längre.
 
 Render MCP kan skriva env men inte läsa värden; en skrivning sammanfogar nycklar och startar en deploy direkt. Läs värden via REST med `RENDER_API_KEY` från gitignorerad `.env.local` och skriv aldrig ut dem.
 
@@ -62,5 +62,5 @@ Gå tillbaka till en granskad tidigare SHA enligt [återställningsguiden](../..
 
 ## Prov i repot
 
-- `node --test --test-concurrency=4 ops/cloud/test/*.test.mjs`: start med en spelprocess, signerad ingress och riktig Web-session, media- och sockettransport, avstängning. Linux-signalprov körs i CI. `game-image.test.mjs` kontrollerar COPY-listan.
-- Workflowet `Render v3 container check` (`.github/workflows/product-container-check.yml`, jobb `game-image`) bygger `Dockerfile.game`, kör nätverkslös paketupplösning och `start.mjs --check`. Det körs på PR:er som rör workflowfilen, `.dockerignore`, `Dockerfile.game` eller spel- och gatewaypaketens `package.json`/låsfil, och via `workflow_dispatch`; inte vid push till `main`. Ingen image publiceras.
+- `node --test --test-concurrency=4 ops/cloud/test/*.test.mjs`: produktionsformen (signerad ingress krävs) med en spelprocess och riktig Web-session, media- och sockettransport, avstängning. Linux-signalprov körs i CI. `game-image.test.mjs` kontrollerar COPY-listan och att varje paket (import eller `createRequire`) finns i det installerade manifestet.
+- Workflowet `Render v3 container check` (`.github/workflows/product-container-check.yml`, jobb `game-image`) bygger `Dockerfile.game`, kör nätverkslös paketupplösning och `start.mjs --check`. Det körs på PR:er som rör workflowfilen, `.dockerignore`, `Dockerfile.game` eller spelpaketets `services/game/package.json`/låsfil, och via `workflow_dispatch`; inte vid push till `main`. Ingen image publiceras.

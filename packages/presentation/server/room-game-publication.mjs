@@ -3,7 +3,7 @@ import {canonicalStudioJson,cloneStudioJson,validateStudioMedia,StudioStorageErr
 import {resolveRoomBranding} from '../../operators/contracts/branding.mjs';
 import {isPresentationRoom,roomGame} from '../contracts/presentation-room.mjs';
 import {validateRoomGameConfig,validateRoomGameMaterial,ROOM_GAME_TIMERS,ROOM_LIMIT_PRESETS} from '../contracts/room-game-config.mjs';
-import {recordedSpeechForVideo} from '../contracts/recorded-speech.mjs';
+import {speechSlotClipAdmitted} from '../contracts/speech-slot-bindings.mjs';
 import {withoutPresentationLanes} from '../contracts/retained-presentation.mjs';
 import {readPackagePresentation,publicPackageBranding,resolvePackageRoomDealer} from './presentation-package.mjs';
 import {resolveNativeRoomGameMaterial} from './native-room-game-material.mjs';
@@ -42,7 +42,7 @@ export function assertPublishedRoomGameConfig(value,{version,pack,room,presentat
   for(const ref of material.media) {
     const record=captured.find(row=>row.id===ref.id&&row.sha256===ref.sha256&&row.classification?.dealerId===dealerId);
     if(!record||record.classification.archived===true||record.deletion)fail();
-    if(record.classification.kind==='speech'&&!recordedSpeechForVideo(record,{dealerId,language:selected.language,
+    if(record.classification.kind==='speech'&&!speechSlotClipAdmitted(record,{dealerId,language:selected.language,
       lineId:record.classification.situation,takeId:record.classification.recordedSpeech?.takeId}))fail();
   }
   if(value.betMs!==ROOM_GAME_TIMERS.betMs||value.actionMs!==ROOM_GAME_TIMERS.actionMs

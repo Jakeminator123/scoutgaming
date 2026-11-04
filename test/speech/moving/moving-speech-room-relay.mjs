@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { createMovingSpeechRoomRelay } from '../../../services/game/moving-speech-room-relay.mjs';
 
 // PR 4: one fake GPU session (chunks pushed by hand) feeds every listener at the table from one buffer.
-const { WebSocket, WebSocketServer } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket, WebSocketServer } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check) { for (let i = 0; i < 200; i++) { if (check()) return; await pause(5); } assert.fail('relay fixture did not settle'); }
 const id = 'a'.repeat(32), planId = 'plan-1';

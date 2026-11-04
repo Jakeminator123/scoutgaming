@@ -144,11 +144,18 @@ export function createPublicOperatorRooms({ store = null, policy = null } = {}) 
       const limitPreset = limitPresets.get(room.id);
       // The frozen lane's miljöbild; the package validator has already checked that it is an illustration in this package.
       const illustration = typeof lane.illustration === 'string' && frozen.assets.some(item => item.id === lane.illustration && item.role === 'illustration') ? lane.illustration : null;
+      // Lobbymedia (capability v47): each published dealer's lobby still and silent loop, as `portrait` material ids in
+      // this package, for the lobby's dealer card only. A dealer without them keeps the lobby's name placeholder.
+      const portraitAsset = assetId => typeof assetId === 'string' && frozen.assets.some(item => item.id === assetId && item.role === 'portrait');
+      const portraits = dealers.flatMap(({ id }) => {
+        const lobby = frozen.registeredDealers?.find(item => item.id === id)?.lobby;
+        return lobby && portraitAsset(lobby.still) ? [{ id, still: lobby.still, loop: portraitAsset(lobby.loop) ? lobby.loop : null }] : [];
+      });
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
       // head (services/game/shared-room-access.mjs room_config_missing): without them the room is being prepared.
       const preparing = game === 'blackjack' && roomSettingsMissing(pack, room.id, heads);
       result.rooms.push({ id: room.id, name: room.name, laneId: room.gameLaneId, ...(game === 'roulette' ? {game} : {}),
-        ...(Object.hasOwn(ROOM_LIMIT_PRESETS, limitPreset ?? '') ? { limitPreset } : {}), ...(illustration ? { illustration } : {}), ...(preparing ? { status: 'preparing' } : {}),
+        ...(Object.hasOwn(ROOM_LIMIT_PRESETS, limitPreset ?? '') ? { limitPreset } : {}), ...(illustration ? { illustration } : {}), ...(portraits.length ? { portraits } : {}), ...(preparing ? { status: 'preparing' } : {}),
         presentation: { id: lane.id, label: lane.label }, dealerDefault: initial.dealer, dealers,
         playUrl: `/play/${game}?` + new URLSearchParams({ operator: slug, table: room.id }).toString() });
     }

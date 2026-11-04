@@ -9,6 +9,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Vad händer nu? | [NEXT-AGENT](NEXT-AGENT.md) | Vid överlämning |
 | Organisationsarbete och verifiering | [KORPLAN-v2](plans/organisation/KORPLAN-v2.md) | Vid ny tilldelning, beslut eller verifiering |
 | Föreslagna och uppskjutna uppdrag | [Framtida planer](plans/framtida/README.md) | När ett uppdrag väljs, omprövas eller avslutas |
+| UI/UX för alla ytor: kvarvarande fynd, målbild för det ogjorda och PR-ordning | [UI-UX](plans/UI-UX.md) | Per levererad UI/UX-PR; raderas när PR 2–8 är mergade och reglerna står i guiden |
 
 ## Produkt och kontrakt
 
@@ -19,6 +20,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
 | Blackjack, roulette och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
 | Admins klientbygge, UI-kit och tema | [klientguiden](../apps/studio/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/studio/components/partner/README.md) | I samma PR som implementationen ändras |
+| UI-regler (R1–R10, G1–G9), tokens, ljust och mörkt läge och UI-kontrollen | [designguiden](design/README.md) | När en regel, token eller kontrollen ändras |
 | AI och OpenClaw | [AI/](AI/README.md), [OpenClaw](AI/openclaw/README.md) med källindex, dashboard, deployment och produkttal | När modellflöde eller tjänst ändras |
 
 ## Drift och miljö
@@ -28,6 +30,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Molnväg, merge och release | [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md), [Render V3](../ops/cloud/RENDER-V3.md), [molnindex](../ops/cloud/README.md), [byggkontext](../ops/cloud/CONTAINER-CONTEXT.md) | När driftvägen ändras |
 | Backup och återställning | [ENVIRONMENT-RESTORATION](operations/ENVIRONMENT-RESTORATION.md) | När återställningsvägen ändras |
 | Miljövariabler, aldrig värden | [ENVIRONMENT-VARIABLES](operations/ENVIRONMENT-VARIABLES.md), [maskinläsbart register](environment-variables.json) | I samma leverans som en variabel ändras |
+| Databasroller: migrator, app och läsroll | [DATABASE-ROLES](operations/DATABASE-ROLES.md) | När en tabell, en skrivväg eller ett rollnamn ändras |
 | Neon och Blob | [BLOB-NEON](storage/BLOB-NEON.md) | När schema eller lagringskontrakt ändras |
 | Paows bank och GPU-körning | [PAOW-BANK-KORNING](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) | När verktyg eller endpointmall ändras; mallen är inget genomfört prov |
 | F11: överlapp, återanslutning och releasevillkor | [F11-DRIFTKVITTO](plans/organisation/F11-DRIFTKVITTO.md) | Vid nytt relevant prov; behåll medan releasebeslutet använder bevisen |

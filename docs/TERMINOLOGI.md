@@ -70,6 +70,10 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
 | Persona | `personaProfile` | Ton och svarsspråk i dealerns chattsvar | | |
 | Landningar | `filmedProfile` (filmad profil) | Var dealerns hand lägger kort i bild; bär bordsgeometrin | Miljö | |
+| Dealer kommer in / går ut | `transition.scene` (`enter`, `exit`) på dealerns linje | Helscensklipp i 16:9 med inbakad miljö när dealern kommer till (entré) eller lämnar (utgång) bordet; ritas över hela scenen, inte som dealerlager. Tomma fack spärrar inget | Klipp, Miljö | |
+| Passning (klippassning) | `classification.sourceFit` (`plane`, `lead`, `cuts`, `fits`), `clip-fit-measure.mjs`, `clip-fit-status.mjs`, `POST /api/studio-clip-fit` | Klippets uppmätta läge i dealerns ram: hur dealerns pixlar skalas och flyttas så att de ligger som basloopen och givklippen. Mäts automatiskt av spelmotorn efter uppladdning; saknad, inaktuell eller avvikande passning är en varning, aldrig en spärr | Klipp, Vila, Landningar | clipFit, fit |
+| Dealerns ram | basloopens `sourceFit` (`dealerFitFrame`) | Den gemensamma ram alla passningar uttrycks i: där givklippen landades och korten ligger. Basloopens egen passning är ramen | Passning, Landningar | referensplan |
+| Lobbymedia (lobbybild, lobbyloop) | `dealers[].lobby` (`still`, `loop`, `source`), materialrollen `portrait`, `portraits` i den publika katalogen, `POST /api/studio-lobby-media` | Dealerns stillbild och korta tysta loop på lobbyns dealerkort, härledda automatiskt ur grundloopen av spelmotorn och lagrade som material. Visas bara för exakt den dealern; saknas de visas namnet | Vila, Material, Lobby | porträtt, Lobbybild per dealer |
 
 *Dealer Studio* är verktyget i Admin där miljöer byggs. Det är inget eget begrepp.
 
@@ -126,7 +130,7 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 | Huvud / pekare | `shared_table_config_heads`, `standardAppearance` | Pekar ut vilken oföränderlig version som gäller nu. |
 | Tombstone | låst markering före radering (`layer-asset-deletion.mjs`, `runtime-object-retirement.mjs`) | Spärrar alla skrivare innan bytes tas bort ur Blob. |
 | gameLane | `administration.gameLanes[]`, id `room-lane-<hash>` | Spelbordets uppspelningsbindning: renderare och mediesamling för dealern. Ingen miljö och inget att redigera. |
-| Capability-version | `X-Presentation-Capability-Version`, i dag version 1–43 ([capability-contract.mjs](../packages/presentation/capability-contract.mjs)) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
+| Capability-version | `X-Presentation-Capability-Version`; versionerna som motorn läser listas i [capability-contract.mjs](../packages/presentation/capability-contract.mjs) | Vilka format spelmotorn i drift kan läsa. Ett nyare format skrivs först när motorn stöder versionen. |
 | dealerSets | `project.dealerSets` | Ordnar dealerreferenser; inga personer och inget uppspelningsval. |
 
 **Tre betydelser av "version".** Håll dem isär:

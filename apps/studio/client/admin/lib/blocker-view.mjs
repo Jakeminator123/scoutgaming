@@ -1,4 +1,5 @@
 import {unmeasuredClips,measureClipsInOrder} from './media-timing.mjs';
+import {environmentHref} from '../../../../../packages/navigation/admin-navigation.mjs';
 
 // Spärrarna i Admin som en mening på svenska och en knapp till rätt plats (enkel väg §3).
 // blockerView(code, ctx) → {title, text, tone, action:{label, href, run?}|null, detail}.
@@ -10,13 +11,14 @@ const code = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.tes
 const enc = encodeURIComponent;
 const roomHref = (roomId, flik) => id(roomId) ? '/admin/rooms/' + enc(roomId) + '?flik=' + flik : '/admin/companies';
 const dealerHref = (dealerId, flik) => id(dealerId) ? '/admin/dealers/' + enc(dealerId) + '?flik=' + flik : '/admin/dealers';
-const sceneHref = compositionId => '/admin/scenes?' + new URLSearchParams({tab:'miljoer', ...(id(compositionId) ? {composition:compositionId} : {})});
+const sceneHref = compositionId => environmentHref(id(compositionId) ? compositionId : undefined);
 const companyHref = (operatorId, flik) => id(operatorId) ? '/admin/companies/' + enc(operatorId) + '?flik=' + flik : '/admin/companies';
-const assignmentHref = operatorId => companyHref(operatorId, 'tilldelning');
+const assignmentHref = operatorId => companyHref(operatorId, 'versioner');
 const assignment = ctx => ({label:'Öppna tilldelningen', href:assignmentHref(ctx.operatorId)});
 const environment = ctx => ({label:'Öppna miljön', href:sceneHref(ctx.compositionId)});
-const environments = Object.freeze({label:'Öppna Miljöer', href:'/admin/scenes?tab=miljoer'});
-const appearance = ctx => ({label:'Öppna Utseende', href:roomHref(ctx.roomId, 'utseende')});
+const environments = Object.freeze({label:'Öppna Miljöer', href:'/admin/scenes'});
+// Materialval (the glossary's word for the table's own choices) keeps its tab id `utseende` in the address.
+const appearance = ctx => ({label:'Öppna Materialval', href:roomHref(ctx.roomId, 'utseende')});
 const clipMap = ctx => ({label:'Öppna Klippkartan', href:dealerHref(ctx.dealerId, 'klipp')});
 
 // Materialskälen (room-game-config-api.mjs) i fyra texter: mätning, tal, klippbank och tekniskt fel.
@@ -26,6 +28,8 @@ const MEASURE = ['native_material_measurement_missing','native_material_measurem
 const technical = Object.freeze({
   native_material_take_mismatch:'tagningen stämmer inte med klippet', native_material_take_audio_truncated:'ljudet fortsätter efter klippbytet',
   native_material_speech_timing_mismatch:'talets längd stämmer inte med klippet', native_material_speech_pose_unsupported:'talklippets pose stöds inte',
+  native_material_gesture_audio:'en tyst gest har ett ljudspår', native_material_scene_audio:'ett klipp i Dealer kommer in / går ut har ett ljudspår',
+  native_material_source_fit_mismatch:'en klippassning stämmer inte med klippets uppmätta rutor',
   native_material_transition_pose_missing:'en övergång saknar pose', native_material_video_unavailable:'filen går inte att läsa',
   native_material_size_mismatch:'storleken stämmer inte', native_material_timing_limit:'klippen blir för långa i följd',
   native_material_media_limit:'för många klipp', native_material_contract_unsupported:'landningarna stöder inte spelet',
@@ -38,7 +42,7 @@ const language = value => ({sv:'svenska', en:'engelska'})[value] ?? 'valt språk
 function material(reason, ctx) {
   const dealer = typeof ctx.dealerName === 'string' && ctx.dealerName.trim() ? ctx.dealerName.trim() : 'Dealern';
   if (MEASURE.includes(reason)) return {title:'Tidsmätning', text:'Klippen saknar aktuell tidsmätning.', action:{label:'Mät omätta klipp', href:dealerHref(ctx.dealerId, 'klipp'), run:'measure'}};
-  if (SPEECH.includes(reason)) return {title:'Röst och tal', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och tal', href:dealerHref(ctx.dealerId, 'tal')}};
+  if (SPEECH.includes(reason)) return {title:'Röst och persona', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och persona', href:dealerHref(ctx.dealerId, 'tal')}};
   if (BANK.includes(reason)) return {title:'Klipp', text:dealer + ' saknar klipp för ett fack.', action:clipMap(ctx)};
   // En dealer utan egen filmad profil ärver PAOW:s (#657).
   if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna Landningar', href:dealerHref(ctx.dealerId, 'landningar')}};
@@ -62,8 +66,8 @@ const views = {
   studio_conflict:() => ({title:'Ändrat', text:'Någon annan sparade just. Läs in igen.', action:reload}),
   studio_room_game_config_missing:ctx => ({title:'Spelinställningar', text:'Spelbordet saknar spelinställningar.', action:{label:'Öppna Spelinställningar', href:roomHref(ctx.roomId, 'spel')}}),
   // Utan spelbord (nytt spelbord) publiceras eller slängs utkastet från bolagets journal.
-  studio_room_choices_draft_pending:ctx => ({title:'Utseende', text:'Bolaget har ett opublicerat utseendeutkast. Publicera eller släng det först.',
-    action:!id(ctx.roomId) && id(ctx.operatorId) ? {label:'Öppna bolagets journal', href:companyHref(ctx.operatorId, 'journal')} : {label:'Öppna Utseende', href:roomHref(ctx.roomId, 'utseende')}}),
+  studio_room_choices_draft_pending:ctx => ({title:'Materialval', text:'Bolaget har ett opublicerat utkast för materialval. Publicera eller släng det först.',
+    action:!id(ctx.roomId) && id(ctx.operatorId) ? {label:'Öppna bolagets journal', href:companyHref(ctx.operatorId, 'journal')} : appearance(ctx)}),
   studio_release_unchanged:() => ({title:'Inget att publicera', text:'Inget skiljer sig från live.', tone:'info', action:null}),
   studio_release_other_changes:ctx => ({title:'Spelbord', text:'Spelbordet har andra opublicerade ändringar. Publicera visar dem.', action:{label:'Publicera', href:roomHref(ctx.roomId, 'utseende')}}),
   ai_table_misfit:ctx => ({title:'Bordsgrafik', text:'Bordsgrafiken är ritad för en annan dealer eller placering.', action:{label:'Skapa nytt bord med AI', href:sceneHref(ctx.compositionId)}}),
@@ -93,14 +97,14 @@ const release = {
   studio_dealer_idle_policy_mismatch:ctx => ({title:'Vila', text:'Dealerns vila stämmer inte med de sparade klippen.', action:clipMap(ctx)}),
   studio_dealer_background_required:ctx => ({title:'Miljö', text:'Miljön saknar bakgrund.', action:environment(ctx)}),
   studio_media_binding_invalid:ctx => ({title:'Miljö', text:'Ett klipp i miljön är felkopplat.', action:environment(ctx)}),
-  // Utkastet åtgärdas under Utseende, inte i miljöerna.
-  studio_room_choices_draft_invalid:ctx => ({title:'Utseende', text:'Utseendeutkastet passar inte med de sparade miljöerna.', action:appearance(ctx)}),
+  // Utkastet åtgärdas under Materialval, inte i miljöerna.
+  studio_room_choices_draft_invalid:ctx => ({title:'Materialval', text:'Utkastet för materialval passar inte med de sparade miljöerna.', action:appearance(ctx)}),
   ai_adopt_other_template:ctx => ({title:'Miljö', text:'Spelbordet använder en annan miljö än den bordet ritades för.', action:appearance(ctx)}),
-  ai_adopt_room_choice:ctx => ({title:'Utseende', text:'Bolaget eller spelbordet har ett eget val som döljer miljöns standard. Välj materialet under Utseende.', action:appearance(ctx)}),
-  ai_adopt_other_room_table:ctx => ({title:'Bordsgrafik', text:'Ett annat öppet spelbord hos bolaget i samma miljö visar ett annat bord och skulle få den nya bredden. Ta bort dess eget bordsval under Utseende eller ändra bredden i miljön.', action:environment(ctx)}),
+  ai_adopt_room_choice:ctx => ({title:'Materialval', text:'Bolaget eller spelbordet har ett eget val som döljer miljöns standard. Välj materialet under Materialval.', action:appearance(ctx)}),
+  ai_adopt_other_room_table:ctx => ({title:'Bordsgrafik', text:'Ett annat öppet spelbord hos bolaget i samma miljö visar ett annat bord och skulle få den nya bredden. Ta bort dess eget bordsval under Materialval eller ändra bredden i miljön.', action:environment(ctx)}),
   ai_adopt_template_table_misfit:ctx => ({title:'Bordsgrafik', text:'Ett annat AI-bord i miljön är ritat för en annan bredd eller dealer och skulle inte passa längre. Ta bort det ur miljön eller rita om det först.', action:environment(ctx)}),
   ai_adopt_template_missing:() => ({title:'Miljö', text:'Miljön finns inte längre.', action:environments}),
-  ai_adopt_material_missing:() => ({title:'Material', text:'Materialet finns inte i biblioteket eller passar inte Blackjack.', action:{label:'Öppna Material', href:'/admin/scenes?tab=material'}}),
+  ai_adopt_material_missing:() => ({title:'Material', text:'Materialet finns inte i biblioteket eller passar inte Blackjack.', action:{label:'Öppna Material', href:'/admin/material?filter=bakgrund'}}),
   ai_adopt_table_misfit:ctx => ({title:'Bordsgrafik', text:'Bordsgrafiken passar inte miljöns dealers eller placering.', action:{label:'Skapa nytt bord med AI', href:sceneHref(ctx.compositionId)}}),
   ai_adopt_invalid:ctx => ({title:'Miljö', text:'Valet kunde inte läggas in i miljön.', action:environment(ctx)}),
 };

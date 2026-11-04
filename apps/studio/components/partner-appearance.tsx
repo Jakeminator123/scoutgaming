@@ -32,8 +32,8 @@ type Action = 'save-draft'|'review'|'publish'|'publish-room-material'|'restore'|
 type LayerKey = typeof LAYERS[number];
 // Partnerportalens flikar: samma id:n som Admins rumsflikar (partnerRoomTabs), så att Admins förhandsvisning landar rätt.
 type Tab = 'utseende'|'dealer'|'spel'|'tillganglighet'|'historik';
-const TAB_EN: Record<Tab, string> = {utseende:'Appearance', dealer:'Dealer', spel:'Game settings', tillganglighet:'Availability', historik:'History'};
-// Lagren per flik: Utseende är scenen runt dealern, Dealer är dealern själv.
+const TAB_EN: Record<Tab, string> = {utseende:'Material choices', dealer:'Dealer', spel:'Game settings', tillganglighet:'Availability', historik:'History'};
+// Lagren per flik: Materialval (id `utseende`) är scenen runt dealern, Dealer är dealern själv.
 const TAB_LAYERS: Partial<Record<Tab, readonly LayerKey[]>> = {utseende:['background','table'], dealer:['dealer']};
 const HISTORY_SHOWN = 5;
 const ordered = (value:unknown):unknown => Array.isArray(value) ? value.map(ordered) : value&&typeof value==='object'
@@ -235,7 +235,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const effectiveOf = (key: LayerKey) => selected[key] ?? inherited[key] ?? lane?.layers[key]?.default ?? undefined;
   const lockedText = (key: LayerKey) => key === 'background' && lane?.layers.background.mode === 'baked' ? t('inbakad i dealerfilmen', 'part of the dealer video')
     : key === 'dealer' && !dealerChoices.length ? t('ingen dealer är tilldelad det här spelet', 'no dealer is assigned to this game')
-    : roomLayout && !adminChoices ? t('låst i publicerat paket', 'locked in the published package') : roomLayout ? t('fast i miljön', 'fixed by the environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
+    : roomLayout && !adminChoices ? t('låst i den publicerade versionen', 'locked in the published version') : roomLayout ? t('fast i miljön', 'fixed by the environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
   const unlocked = LAYERS.filter(key => allowed.has(key));
   const locked = LAYERS.filter(key => !allowed.has(key) && (key !== 'background' || lane?.layers.background.enabled !== false) && (key !== 'table' || lane?.layers.table.enabled !== false));
   const layerChoices = (key: LayerKey) => {
@@ -265,7 +265,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     const fields = choiceFields.filter(field => keys.includes(field.props.kind));
     return <fieldset className={styles.editor} disabled={!editable || busy}>
       <legend className={styles.srOnly}>{t('Spelbordets val','Table choices')}</legend>
-      {keys.includes('background') && lane && !lane.composition ? <p className={styles.hint}>{t('Scenen är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The scene is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
+      {keys.includes('background') && lane && !lane.composition ? <p className={styles.hint}>{t('Miljön är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The environment is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
       {fields}
       {!fields.length ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val för det här spelbordet. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice for this table. To change something: Help and contact.')}</p> : null}
       {quietList(keys, [])}
@@ -277,7 +277,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   {scopeSelect}
   <fieldset className={styles.editor} disabled={!editable || busy}>
     <legend className={styles.srOnly}>{t('Spelbordets val','Table choices')}</legend>
-    {lane && !lane.composition ? <p className={styles.hint}>{t('Scenen är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The scene is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
+    {lane && !lane.composition ? <p className={styles.hint}>{t('Miljön är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separata lager om ni vill kunna byta dem.','The environment is a single video; background and table graphics are part of it. Ask Scoutgaming for separate layers if you want to change them.')}</p> : null}
     {choiceFields}
     {!choiceFields.length && !roomLayout ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val för det här spelbordet. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice for this table. To change something: Help and contact.')}</p> : null}
     {quiet}
@@ -343,10 +343,10 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const alerts = <>
     {problem ? <div className={styles.problem} role="alert"><span>{problem}</span>{blocked ? <button type="button" className="sg-btn" data-action="refresh" disabled={busy} onClick={refresh}><RefreshCw size={14} aria-hidden="true"/>{t('Hämta senaste version','Fetch latest version')}</button> : null}</div> : null}
     {!ready ? <p role="alert" className={styles.problem}>{t('Utkast och publicering är inte tillgängliga för det här spelbordet ännu.','Drafts and publishing are not available for this table yet.')}</p> : null}
-    {server.canConfigure !== true ? <p className={styles.note}>{t('Din roll kan se spelbordets utseende men inte ändra det.','Your role can see the table appearance but not change it.')}</p> : null}
+    {server.canConfigure !== true ? <p className={styles.note}>{t('Din roll kan se spelbordets materialval men inte ändra dem.','Your role can see the table material choices but not change them.')}</p> : null}
     {stale ? <p className={styles.problem}>{t('Utkastet bygger på en äldre version. Spara det igen och granska innan du publicerar.','The draft is based on an older version. Save it again and review before publishing.')}</p> : null}
     {latest ? <aside className={styles.problem} aria-label={t('Senaste version','Latest version')}><span>{t(`Senast publicerad: version ${latest.packageRevision}. ${latest.draft ? 'Ett sparat utkast finns.' : 'Inget sparat utkast.'} Din redigering är fortfarande kvar.`,`Latest published: version ${latest.packageRevision}. ${latest.draft ? 'A saved draft exists.' : 'No saved draft.'} Your edits are still here.`)}
-      {latest.canConfigure !== true ? ' ' + t('Du har inte längre rätt att ändra utseendet.','You no longer have permission to change the appearance.') : ''}</span>
+      {latest.canConfigure !== true ? ' ' + t('Du har inte längre rätt att ändra materialvalen.','You no longer have permission to change the material choices.') : ''}</span>
       <span className={styles.actions}><button type="button" className="sg-btn" data-action="keep-local" disabled={busy || latest.canConfigure !== true} onClick={() => adopt(true)}>{t('Behåll min redigering','Keep my edits')}</button><button type="button" className="sg-btn" data-action="load-latest" disabled={busy} onClick={() => adopt(false)}>{t('Ersätt med senaste sparade','Replace with latest saved')}</button></span>
     </aside> : null}
   </>;
@@ -369,7 +369,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     // Partnerportalen: one heading row, the scene beside the choices, history in its own tab.
     // Both panels stay mounted (hidden) so the draft, review and history survive a tab switch.
     const title = header?.title ?? (room ? room.label : t('Bolagets standard','Company default'));
-    return <section ref={root} className={styles.panel} aria-label={t('Spelbordets utseende och publicering','Table appearance and publishing')}>
+    return <section ref={root} className={styles.panel} aria-label={t('Spelbordets materialval och publicering','Table material choices and publishing')}>
       <header className={styles.head}>
         <div className={styles.headText}>
           {header?.crumbs}
@@ -383,7 +383,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
         <Tabs.List className={styles.tabs} aria-label={t('Spelbordets inställningar','Table settings')}>
           {partnerRoomTabs.map(item => <Tabs.Trigger key={item.id} value={item.id}>{en ? TAB_EN[item.id as Tab] : item.label}</Tabs.Trigger>)}
         </Tabs.List>
-        {/* Utseende och Dealer delar scenen till höger; valen byts med fliken. */}
+        {/* Materialval och Dealer delar scenen till höger; valen byts med fliken. */}
         <div className={styles.tabPanel} hidden={!TAB_LAYERS[tab]}>
           <div className={styles.workbench}><div className={styles.workChoices}>
             {scopeSelect}

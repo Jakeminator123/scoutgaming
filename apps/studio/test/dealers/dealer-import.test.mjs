@@ -663,8 +663,10 @@ test('process limits bound simultaneous and repeated advisory calls, and release
 
 test('catalog carries clip-map groups, plain captions and the saved standard per dealer and slot', () => {
   const catalog = dealerImportCatalog(addDealer(createSeedProject(), 'paow', 'Paow'));
-  assert.deepEqual(catalog.groups.map(row => row.id), ['wait', 'ready', 'players', 'dealer', 'speech', 'pose']);
+  assert.deepEqual(catalog.groups.map(row => row.id), ['wait', 'ready', 'players', 'dealer', 'speech', 'stage', 'pose']);
   const by = id => catalog.slots.find(slot => slot.id === id);
+  assert.equal(by('transition.scene/enter').group, 'stage'); assert.equal(by('transition.scene/enter').caption, 'Dealer kommer in');
+  assert.equal(by('transition.scene/exit').caption, 'Dealer går ut'); assert.equal(by('transition.scene/exit').start, 'VILA'); assert.equal(by('transition.scene/enter').end, 'VILA');
   assert.equal(by('idle.ready/').group, 'wait'); assert.equal(by('idle.ready/').caption, 'Basloop och beteendeklipp');
   assert.equal(by('transition.shoe/to-shoe').group, 'ready'); assert.equal(by('transition.shoe/to-shoe').caption, 'Till skon');
   assert.equal(by('deal.player.left/box0').group, 'players'); assert.equal(by('deal.player.left/box0').caption, 'Plats 1');

@@ -416,12 +416,12 @@ test('actual Admin middleware preserves document access with Node transport befo
 
 test('retired Control URLs use the central Admin destination with room and material context intact',()=>{
   // One company in a company-list bookmark is that company's nav in one redirect; its identity sits in the path.
-  for(const [section,destination,tab] of [['library','scenes','material'],['lanes','companies/north',null],['preview','scenes','miljoer'],['zones','scenes','miljoer']]){
+  for(const [section,destination,filter] of [['library','material','bakgrund'],['lanes','companies/north',null],['preview','scenes',null],['zones','scenes',null]]){
     const query='dealer=dragan&operator=north&room=one&room=two&game=roulette&lane=portrait&role=background&token=private&tab='+(section==='lanes'?'companies':'backgrounds');
     for(const basePath of ['','/studio']) {
       const target=legacyStudioDocumentHref(new Request('https://game.fixture.invalid'+basePath+'/control/'+section+'?'+query),{basePath});
       const url=new URL(target,'https://game.fixture.invalid');
-      assert.equal(url.pathname,'/admin/'+destination);assert.equal(url.searchParams.get('tab'),tab);
+      assert.equal(url.pathname,'/admin/'+destination);assert.equal(url.searchParams.get('filter'),filter);assert.equal(url.searchParams.has('tab'),false,'Miljöer and Material have no tabs');
       for(const [key,value] of [['dealer','dragan'],['operator','north'],['game','roulette'],['composition','portrait']])assert.equal(url.searchParams.get(key),section==='lanes'&&key==='operator'?null:value,section+' '+key);
       assert.deepEqual(url.searchParams.getAll('room'),['one','two']);assert.equal(url.searchParams.has('lane'),false);assert.equal(url.searchParams.has('token'),false);
       if(section==='library')assert.equal(url.searchParams.has('role'),false,'the role becomes the material tab');
@@ -455,7 +455,7 @@ test('actual middleware centralizes exact legacy documents without changing nati
       ['activity','/admin/companies?tab=spelbord&dealer=dragan'],['administration','/admin/system?flik=drift&dealer=dragan'],['events','/admin/dealers/dragan?flik=klipp'],
       ['guide','/admin/guide?dealer=dragan'],['lissabon','/control'],['openclaw','/admin/system?flik=agenter&dealer=dragan'],
       ['operator-chat','/admin/dealers/dragan?flik=tal&verktyg=dialog'],['probe','/admin/dealers/dragan?flik=tal'],
-      ['tree','/admin/dealers/dragan?flik=klipp'],['videos','/admin/dealers/dragan?flik=klipp'],['zones','/admin/scenes?tab=miljoer&dealer=dragan'],
+      ['tree','/admin/dealers/dragan?flik=klipp'],['videos','/admin/dealers/dragan?flik=klipp'],['zones','/admin/scenes?dealer=dragan'],
     ]) for(const method of ['GET','HEAD']) {
       const response=middleware(request('/'+path+'?dealer=dragan&token=private',{method,headers}));
       assert.equal(response.status,307,path);
@@ -464,7 +464,7 @@ test('actual middleware centralizes exact legacy documents without changing nati
     const control=middleware(request('/control/library?room=one&room=two&lane=portrait&token=private'));
     assert.equal(control.status,307);
     const target=new URL(control.headers.get('location'));
-    assert.equal(target.pathname,'/admin/scenes');assert.equal(target.searchParams.get('tab'),'material');assert.equal(target.searchParams.get('filter'),'bordsgrafik');assert.deepEqual(target.searchParams.getAll('room'),['one','two']);
+    assert.equal(target.pathname,'/admin/material');assert.equal(target.searchParams.has('tab'),false);assert.equal(target.searchParams.get('filter'),'bordsgrafik');assert.deepEqual(target.searchParams.getAll('room'),['one','two']);
     assert.equal(target.searchParams.get('composition'),'portrait');
     assert.equal(target.searchParams.has('token'),unified,'native mapping retains its existing query policy');
     for(const path of ['/api/videos','/preview/compositor.js','/events/extra']) {
@@ -483,7 +483,7 @@ test('retired publication and tool documents redirect with context in every nati
   const platform=require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
   // [section, destination, identity that moves into the nav path]
-  const dealerClips=['/admin/dealers/dragan?flik=klipp','dealer'],dealerSpeech=['/admin/dealers/dragan?flik=tal','dealer'],scene=['/admin/scenes?tab=miljoer',null],table=['/admin/rooms/room-1','table'];
+  const dealerClips=['/admin/dealers/dragan?flik=klipp','dealer'],dealerSpeech=['/admin/dealers/dragan?flik=tal','dealer'],scene=['/admin/scenes',null],table=['/admin/rooms/room-1','table'];
   const targets=[['rooms',...table],['companies','/admin/companies/north','operator'],['lanes',...table],['guide','/admin/guide',null],['videos',...dealerClips],['probe',...dealerSpeech],['replies',...dealerSpeech],
     ['events',...dealerClips],['tree',...dealerClips],['compositions',...scene],['rehearsal',...table],['preview',...scene],['zones',...scene],['clips',...dealerClips]];
   const context={operator:'north',room:'room-1',table:'room-1',dealer:'dragan',game:'roulette',composition:'portrait',event:'idle.ready',variant:'take-2',situation:'dealer-hole',category:'greeting'};
@@ -514,7 +514,7 @@ test('historical tool documents reach Admin with context before unified frontend
   const platform=require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
   // Two rooms beside one table are ambiguous, so the rehearsal lands on the company table list.
-  const clips=['/admin/dealers/saga?flik=klipp',true],scene=['/admin/scenes?tab=miljoer',false];
+  const clips=['/admin/dealers/saga?flik=klipp',true],scene=['/admin/scenes',false];
   for(const basePath of ['/studio'])for(const unified of [true])for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://game.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};
     const {proxy:middleware}=load('../../proxy.ts',{'../../packages/navigation/server/platform-routing.mjs':{...platform,platformConfiguration:()=>config}});
@@ -546,7 +546,7 @@ test('historical tool documents reach Admin with context before unified frontend
 test('retired Administration entries preserve context across mounts and flags without redirecting writes',()=>{
   const platform=require('../../../../packages/navigation/server/platform-routing.mjs');
   const headers={host:'studio.fixture.invalid','x-forwarded-host':'game.fixture.invalid'};
-  const targets={operations:'/admin/system?flik=drift',accounts:'/admin/system?flik=personal',partners:'/admin/system?flik=integration',finance:'/admin/system?flik=spelare',
+  const targets={operations:'/admin/system?flik=drift',accounts:'/admin/accounts?flik=personal',partners:'/admin/system?flik=integration',finance:'/admin/accounts?flik=spelare',
     tables:'/admin/companies?tab=spelbord','media-review':'/admin/dealers/elin?flik=tal'};
   for(const basePath of ['', '/studio'])for(const unified of [true])for(const nativeStudio of [false,true]){
     const config={publicOrigin:'https://game.fixture.invalid',labUiOrigin:'https://studio.fixture.invalid',backendOrigin:'https://engine.fixture.invalid',unifiedUi:unified,nativeStudio};

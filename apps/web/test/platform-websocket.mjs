@@ -6,7 +6,7 @@ import WebSocket, {WebSocketServer} from 'ws';
 import {platformConfiguration} from '../../../packages/navigation/server/platform-routing.mjs';
 import {platformSocketRequest, bridgePlatformSocket} from '@croupier/server-transport/socket-core';
 import {createPlatformNativeWebSocketServer} from '@croupier/server-transport/node-server';
-import {issueTicket} from '../../../services/astrid-gpu-worker/gateway/auth.mjs';
+import {issueTicket} from '../../../services/game/speech/auth.mjs';
 import {vercelIngressRequest} from '../../../ops/cloud/vercel-ingress.mjs';
 
 const env = {CROUPIER_VERCEL_UI: '1', CROUPIER_PUBLIC_ORIGIN: 'https://public.example.test',
