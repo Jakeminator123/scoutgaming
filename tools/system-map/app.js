@@ -8,6 +8,9 @@
   const organizationFiles = new Map(data.organization.files.map(n => [n.id, n]));
   const placementNames={match:'Stämmer med läsmodellen',exception:'Dokumenterat undantag',deviation:'Avvikelse att granska',uncertain:'Regel behöver översyn',unclassified:'Oklassificerad filtyp',unruled:'Ingen deklarerad placeringsregel'};
   const reviewNames={'map-error':'Kartfel','review-needed':'Behöver granskas','not-analyzed':'Ej analyserat'};
+  // The circulation: checks from tools/kretslopp-policy.json and the last saved report; absent in fixtures without the policy.
+  const kretslopp=data.kretslopp&&data.kretslopp.policyState==='read'?data.kretslopp:null;
+  const kretsloppStatus=check=>check.unreadable?'Rapporten kunde inte läsas':check.status==='skipped'&&check.skipped?'Hoppad: '+(kretslopp?.skippedNames?.[check.skipped]||check.skipped):check.status==='warnings'?check.warnings+' varningar':(kretslopp?.statusNames?.[check.status]||check.status);
   const documents = new Set(data.catalogue.documents);
   const referenceEdges = [...new Map([...data.controls.edges, ...data.catalogue.edges].map(e=>[[e.source,e.target,e.line].join('|'),e])).values()];
   const modules = new Map();
@@ -280,12 +283,51 @@
     pagedList(d,files,n=>button(n.id,()=>openFile(n.id)),10);
     d.append(proofBox({path:'START-HERE.md',line:c.line,local:data.root+'/START-HERE.md',url:data.sourceDirty?null:'https://github.com/Jakeminator123/scoutgaming/blob/'+data.revision+'/START-HERE.md#L'+c.line,dirty:data.sourceDirty}));
   }
+  function kretsloppDetail(node){
+    const check=node.id.startsWith('check:')?kretslopp?.checks.find(c=>'check:'+c.id===node.id):null;
+    const run=kretslopp?.run;
+    const runNote=run?'Senaste sparade körning '+(run.generatedAt||'okänd tid')+(run.revision?' på '+run.revision.slice(0,12):'')+'.':kretslopp?.reportState==='invalid'?'Den sparade rapporten kunde inte läsas.':'Ingen körning: ingen rapport finns i '+(kretslopp?.reportPath||'.cache/check-all')+'. Kör node tools/check-all.mjs.';
+    if(check){
+      const d=showDetail(check.label,'KRETSLOPP / KONTROLL',check.tool);
+      d.append(badge(kretsloppStatus(check),check.status==='ok'?'semantic':check.status==='not-run'||check.status==='skipped'?'':'warn'),badge(check.optional?'Valfritt verktyg':'Ingår alltid'));
+      d.append(note(runNote,run?'':'warn'));
+      const counts=Object.entries(check.counts||{});
+      if(counts.length){d.append(el('h3','','Varningar per kategori'));for(const [name,count] of counts)d.append(badge(count+' '+name,'warn'));}
+      if(check.note)d.append(note(check.note,'warn'));
+      d.append(el('h3','','Verktyg'));
+      if(check.toolTracked)d.append(button(check.tool,()=>openPath(check.tool),'Öppna verktyget och dess konsumenter'));
+      else d.append(note(check.tool+' är inte spårad i den här arbetskopian.','warn'));
+      if(check.registers.length){d.append(el('h3','','Register som är sanningen'));for(const path of check.registers)d.append(button(path,()=>openPath(path),catalogueFiles.has(path)?'Öppna registret':'Ej spårad här'));}
+      d.append(note(kretslopp.limits));return;
+    }
+    if(node.id.startsWith('register:')){openPath(node.id.slice('register:'.length));return;}
+    const d=showDetail(node.label,'KRETSLOPP',node.place);
+    d.append(note(runNote,run?'':'warn'));
+    if(node.id==='report'){
+      if(run&&run.warnings!==null)d.append(badge(run.warnings+' varningar totalt',run.warnings?'warn':'semantic'));
+      const a=el('a','','Öppna '+(kretslopp.reportPath||'').replace(/\.json$/,'.md')+' lokalt');a.href=data.root+'/'+(kretslopp.reportPath||'').replace(/\.json$/,'.md');a.target='_blank';a.rel='noopener';d.append(a);
+      d.append(button('tools/check-all.mjs',()=>openPath('tools/check-all.mjs'),'Verktyget som skriver rapporten'));
+    }
+    d.append(note(kretslopp.limits));
+  }
+  function showKretslopp(){state.chain='kretslopp';setView('chains');}
+  // Environments and branch owners: details come prepared from the generator, no identities are derived here.
+  function environmentsDetail(node){
+    const env=data.environments||{};
+    const d=showDetail(node.label,node.id.startsWith('owner:')?'BRANCHER / ÄGARE':'MILJÖ / TJÄNST',node.place);
+    for(const [label,value] of node.details||[]){const block=el('div','proof');block.append(el('strong','',label),el('code','breakable',String(value)));d.append(block);}
+    if(node.list){d.append(el('h3','','Brancher · '+node.list.length));pagedList(d,node.list,item=>el('div','proof',item),12);}
+    if(!node.id.startsWith('owner:'))d.append(note(env.state==='read'?'Uppgift ur den sparade rapporten från tools/check-environments.mjs; ingen läsning gjordes vid genereringen.':(env.stateNote||'Miljöernas koppling är okänd.'),env.state==='read'?'':'warn'));
+    d.append(note(env.limits||''));
+  }
   function selectNode(node){
     state.selected=node.id;markSelection();
     if(state.graph.kind==='groups'){openGroup(node.id);return;}
     if(state.graph.kind==='modules'){openModule(node.id);return;}
     if(state.graph.kind==='file'){fileDetail(node.id);return;}
     if(state.graph.kind==='controls'){controlDetail(node.id);return;}
+    if(state.graph.kind==='kretslopp'){kretsloppDetail(node);return;}
+    if(state.graph.kind==='environments'){environmentsDetail(node);return;}
     const d=showDetail(node.label,'DEL I HANDGRANSKAD KEDJA',node.place);
     d.append(badge('Semantiskt samband','semantic'));
     const ins=state.graph.edges.filter(e=>e.target===node.id),outs=state.graph.edges.filter(e=>e.source===node.id);
@@ -298,6 +340,12 @@
     state.selected=edge.id;markSelection();
     const from=state.graph.nodes.find(n=>n.id===edge.source),to=state.graph.nodes.find(n=>n.id===edge.target);
     const d=showDetail(from.label+' → '+to.label,'RIKTAD RELATION',edge.explanation||edge.label);
+    if(edge.level==='kretslopp'||edge.level==='environments'){
+      d.append(badge(edge.kind),badge(edge.label,edge.kind==='Varningar'&&/\d/.test(edge.label)&&!/^0 /.test(edge.label)?'warn':''));
+      if(edge.conditional)d.append(badge('Uppgift saknas','warn'));
+      d.append(note(edge.level==='kretslopp'?'Relationen kommer från tools/kretslopp-policy.json och den senast sparade rapporten. Den är inget kodankare och bevisar ingen körning vid genereringen.':'Relationen kommer från den sparade rapporten från tools/check-environments.mjs och inbox/people.json. Den bevisar ingen deploy eller driftstatus.'));
+      d.append(button('Öppna '+from.label,()=>selectNode(from)),button('Öppna '+to.label,()=>selectNode(to)));return;
+    }
     if(edge.level==='control'||edge.level==='document'){
       d.append(badge(edge.kind),note(edge.kind==='Provregistrering'?'Testfilen matchar en uttrycklig registrering i befintlig svit. Det är inte ett provresultat.':'En literal sökväg eller dokumentlänk har återfunnits. Körning, ordning och semantik har inte verifierats.'));
       for(const p of edge.evidence)d.append(proofBox(p));
@@ -447,6 +495,21 @@
   function renderCoverage(){
     const c=$('#coverage');c.replaceChildren();
     c.append(note('Denna vy mäter referensinventeringen. Den mäter inte hur stor andel beteenden som testats, gått igenom CI eller accepterats i produkten.'));
+    if(kretslopp){
+      const run=kretslopp.run;
+      c.append(el('h2','','Kretslopp · register, kontroller och varningar'));
+      c.append(note(run?'Senaste sparade körning '+(run.generatedAt||'okänd tid')+(run.revision?' på '+run.revision.slice(0,12):'')+' · '+(run.warnings??'?')+' varningar. Rapporten är en ögonblicksbild, inte en körning vid genereringen.':kretslopp.reportState==='invalid'?'Den sparade rapporten kunde inte läsas.':'Ingen körning: kör node tools/check-all.mjs så visas utfallet här.',run?'':'warn'));
+      const grid=el('div','coverage-grid kretslopp-grid');c.append(grid);
+      for(const check of kretslopp.checks){
+        const card=el('article','coverage-card kretslopp-card');card.setAttribute('data-kretslopp-check',check.id);card.append(el('h3','',check.label));
+        card.append(badge(kretsloppStatus(check),check.status==='ok'?'semantic':check.status==='not-run'||check.status==='skipped'?'':'warn'));
+        card.append(el('p','',check.tool+(check.optional?' · valfritt':'')));
+        card.append(button('Visa i kedjan',()=>{showKretslopp();const node=state.graph.nodes.find(n=>n.id==='check:'+check.id);if(node)selectNode(node);}));
+        if(check.toolTracked)card.append(button('Öppna verktyget',()=>openPath(check.tool)));
+        grid.append(card);
+      }
+      c.append(el('p','',kretslopp.limits));
+    }
     c.append(el('h2','','Regler, hookar och CI'),el('p','',data.controls.limits));
     const controls=el('div','coverage-grid');c.append(controls);
     for(const category of [...new Set(data.controls.files.map(f=>f.category))]){
@@ -547,7 +610,7 @@
   $('#edge-filter').onchange=event=>{state.filter=event.target.value;draw();};
   const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
-  for(const graph of data.graphs.filter(g=>g.category==='code')){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
+  for(const graph of data.graphs.filter(g=>['code','kretslopp','environments'].includes(g.category))){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
   $('#chain').onchange=event=>{state.chain=event.target.value;setView('chains');};
   $('#domain-count').textContent=String(data.contracts.length);
   data.contracts.forEach((c,i)=>{const b=el('button','domain');b.dataset.contract=c.id;const label=el('span');label.append(el('strong','',c.name),el('small','',c.files.length+' kodingångar · '+c.tests.length+' provlänkar'));b.append(el('span','index',String(i+1).padStart(2,'0')),label);b.onclick=()=>openContract(c);$('#domains').append(b);});

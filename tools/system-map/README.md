@@ -345,6 +345,73 @@ högst 2 MB och utan länkade sökvägar. En rapport eller målfil är ingen gil
 ersättningsfil. SQL testar inte auth-/RLS-policy, nät/TLS, Blob-tillgänglighet,
 deploy eller mänsklig AV-acceptans; sådana livekontroller är separata steg.
 
+## Kretslopp
+
+Ett kommando: `python tools/atlas.py --check` kör först kretsloppets läsande
+kontroller (`node tools/check-all.mjs`, som skriver `.cache/check-all/report.json`,
+`report.md` och `summary.txt`) och bygger sedan kartan med utfallet inbakat;
+`--no-open` låter webbläsaren vara. Utan `--check` visar kartan den senast
+sparade rapporten. Varningar stoppar inte kartan; en kontroll som inte kunde
+köras ger exitkod 1 efter att kartan ändå skrivits.
+
+Kodkedjan **Kretslopp: register → kontroll → varning** byggs av
+[kretslopp.py](kretslopp.py) ur `tools/kretslopp-policy.json` och rapporten.
+Noderna är registren, kontrollerna, rapporten och Atlas; varje kontroll visar
+senaste utfall (inga varningar, antal varningar, hoppad med skälet *verktyget
+saknas* eller *körs bara lokalt*, *rapporten kunde inte läsas*, kunde inte köras)
+eller **ingen körning** när rapporten saknas, med knappar till verktyget och
+registren. En JSON-rapport utan sitt kontrakt (policyns `format` och `expects`:
+`schemaVersion` och listor) blir varningen `unreadable` och räknas som en
+kontroll som inte kunde köras (exitkod 1): utfallet är okänt, aldrig grönt.
+Samma kort finns överst i **Prov & kontroller**, och **Granskning** får fynden
+`kretslopp-not-run`, `kretslopp-warnings`, `kretslopp-failed` (kontroller som
+avbröts) och `kretslopp-stale` (rapporten skrevs på en annan revision än kartan).
+En graf i `relations.json` med samma id som en genererad graf (`kretslopp`,
+`environments`) är ett kartfel; den genererade läggs inte till.
+Atlas kör inga kontroller själv, återskapar inga varningar och friskförklarar
+ingen gammal rapport. Regeln står i [START-HERE](../../START-HERE.md#så-håller-sig-repot-rent).
+
+### Miljöer och brancher
+
+Kodkedjan **Miljöer: branch → Vercel → Render → Neon → Blob** byggs av
+[environments.py](environments.py). Brancherna läses ur den lokala kopian av
+`origin` (`git for-each-ref`, ingen hämtning) och får ägare från
+`inbox/people.json` (personens `branch`, eller personens namn som del av
+branchnamnet, som `codex/kevin-*`) och `tools/repository-policy.json`
+(`environmentBranches`). En branch utan match blir fyndet `branch-owner-unknown`
+i **Granskning**. Varje ägare är en nod med sin branchlista.
+
+Miljöernas koppling och Blob-räkningarna kommer från den sparade rapportens
+post för kontrollen `environments` (`tools/check-environments.mjs`, som
+`tools/check-all.mjs` kör när filen finns och sparar under `checks[].data`).
+Atlas läser detta kontrakt, och allt som saknas visas som **okänt**:
+
+```json
+{"schemaVersion": 1, "warnings": [],
+ "environments": [{"id": "production", "label": "Produktion", "branch": "main",
+   "vercel": {"project": "scoutgaming", "domain": "www.scoutgaming.tech", "projectId": "prj_…"},
+   "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com", "serviceId": "srv-…"}],
+   "neon": {"project": "croupier-production", "branch": "br-…", "database": "croupier_game", "projectId": "…"},
+   "blob": {"store": "croupier-media-private", "storeId": "store_…", "files": 1234, "folders": 12,
+            "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list"}}],
+ "branches": [{"name": "main", "owner": "jakob", "environment": "production"}]}
+```
+
+`render` får vara ett objekt eller en lista. `files`/`folders` är en läsande
+räkning (Vercel CLI), aldrig en nedladdning; `observedAt` är räkningens tid, inte
+kartans. `registryPaths`/`registryFound` är hur många av `media/blob-index.json`:s
+sökvägar miljökontrollen hittade med registrets storlek. Övriga fält som
+kontrollen skriver (commit, roller) visas inte i grafen men får finnas.
+
+Vyns `state` säger varför miljödata finns eller saknas, och `stateNote` säger
+det i klartext: `read`, `not-run` (ingen sparad körning), `missing` (verktyget
+saknas i arbetskopian), `skipped-local` (kontrollen körs bara lokalt och
+rapporten kom från CI), `unreadable` (verktyget svarade utan sitt kontrakt) och
+`failed` (kunde inte köras). De tre första ger fyndet `environments-unknown`
+(inte analyserat) i **Granskning**, de två sista `environments-unreadable`
+(granskning behövs).
+Inget i vyn bevisar deploy, driftstatus eller att en branch är mergad.
+
 ## Aktuella läsarvägar och livscykellås
 
 Grafen **Adminrobotens läsarväg** följer `/api/assistant` till det interna

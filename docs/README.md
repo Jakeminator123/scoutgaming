@@ -52,8 +52,9 @@ Kontrollera kvarvarande delar mot aktuell kod före start. Genomförda steg och 
 `operations/` samlar drift, återställning och miljökontrakt. `media/` samlar
 presentationsruntime, bankkörning och GPU-underlag; övriga sakområden framgår
 av tabellerna ovan. Roten innehåller bara detta index, den aktuella
-överlämningen och `environment-variables.json`. JSON-registret ligger kvar
-som stabil maskiningång för miljökontrollen; det är inte en proseguide.
+överlämningen, ordlistan `TERMINOLOGI.md` och `environment-variables.json`.
+JSON-registret ligger kvar som stabil maskiningång för miljökontrollen; det är
+inte en proseguide.
 
 ## Underhåll
 
@@ -77,5 +78,11 @@ Repots arbetsregler och undantag har en gemensam ingång här. Filerna ligger i 
 | Brancher och leveransägarskap | [repository-policy.json](../tools/repository-policy.json) | Push- och mergeverktygen läser den betrodda policyn; den styr branchskydd och ägargränser. |
 | Miljöernas identiteter | [environments.json](../tools/environments.json) | [check-environments.mjs](../tools/check-environments.mjs): läsande jämförelse av branch, Vercel, Render, Neon och Blob per miljö mot plattformarna; dess rapport läses av kretsloppet och Atlas ([Miljökontroll](operations/CLOUD-DELIVERY.md#miljökontroll)). Uppdateras i samma PR som en identitet ändras. |
 | Avgränsad lokal retention | [retention-policy.json](../tools/retention-policy.json) | Uttryckligen valda `history`/`observations` (`--data-dir`, verkställs med `--apply`). Lokala agentmappar och när de tas bort står i [START-HERE](../START-HERE.md#lokala-mappar); policyn raderar inte `.cache`, handoffs, worktrees eller produktens papperskorgar. |
+| Kretsloppets kontroller | [kretslopp-policy.json](../tools/kretslopp-policy.json) | [check-all.mjs](../tools/check-all.mjs) kör varje listad kontroll och skriver rapporten; Atlas läser samma lista. Ett verktyg märkt `optional` hoppas över när filen saknas. |
+| Avsiktliga datalås i prov | [test-locks-exceptions.json](../tools/test-locks-exceptions.json) | [check-test-locks.mjs](../tools/check-test-locks.mjs): exakt provfil, kategorier och motivering. Posten tas bort när fyndet försvinner; en post utan fynd blir varningen `registry` i rapporten. |
+
+### Kretslopp
+
+`python tools/atlas.py --check` är det enda kommandot: det kör `node tools/check-all.mjs`, som kör de läsande kontrollerna i [kretslopp-policy.json](../tools/kretslopp-policy.json) och skriver `.cache/check-all/report.md`, `report.json` och `summary.txt` (regenererbar utdata), och bygger sedan Atlas med utfallet, brancherna och miljöerna inbakade ([Atlas-guiden](../tools/system-map/README.md#kretslopp)). Varningar ger exit 0; bara en kontroll som inte kunde köras ger exit 1. En ny läsande kontroll registreras med en rad i policyn (id, label, category, tool, args, format) utan kodändring; `optional: true` betyder att den hoppas över tills verktyget finns, som miljöarkitektens `tools/check-environments.mjs` och UI/UX-agentens planerade `tools/check-ui-rules.mjs` (varnar per vy mot designreglerna); `local: true` betyder att den bara körs utanför CI, eftersom den behöver nycklar som aldrig läggs som repository secrets i det publika repot (workflowen läser bara `github.token`). Gamla ord kontrolleras av `tools/check-terminology.mjs` mot ordlistans kolumn *Gamla ord som inte längre används*; ord med förbehåll, som "bord (för bilden)", kontrolleras bara med `--include-ambiguous`, och namnen i ordlistans tabell över drift- och infrastrukturnamn rapporteras aldrig. Workflowen [kretslopp.yml](../.github/workflows/kretslopp.yml) kör samma sak vid PR, push till `main` och nattligen, laddar upp rapport och karta som artifact, skriver sammanfattningen som en kommentar i PR:en (uppdateras på plats) och nattligen in i det öppna ärendet med titeln **Kretsloppsrapport** och etiketten `kretslopp` om det finns. Jobbet skapar varken etikett eller ärende; Jakob gör det en gång: `gh label create kretslopp --description "Nattlig kretsloppsrapport" --color 0E8A16` och `gh issue create --title Kretsloppsrapport --label kretslopp --body "Uppdateras av workflowen Kretslopp."`. Regeln bakom står i [START-HERE](../START-HERE.md#så-håller-sig-repot-rent).
 
 Verktygsingångarna [CLAUDE](../CLAUDE.md), [GEMINI](../GEMINI.md), [Copilot](../.github/copilot-instructions.md), [Windsurf](../.windsurf/rules/scoutgaming.md) och [Cursor](../.cursor/rules/scoutgaming.mdc) pekar på START-HERE och AGENTS. Ändra arbetsreglerna i AGENTS.

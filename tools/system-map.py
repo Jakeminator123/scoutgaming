@@ -211,6 +211,39 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
         add("not-analyzed", "media-not-observed", "Medieunderlag saknas", "Ingen registerobservation har lästs in.")
     add("not-analyzed", "test-results-not-collected", "Testresultat och runtime ingår inte",
         "Testreferenser och registreringar är sökingångar. Inga körresultat, beteendetäckning eller driftbevis har samlats in.")
+    circulation = data.get("kretslopp")
+    if circulation and circulation.get("policyState") == "read":
+        run = circulation.get("run")
+        if not run:
+            add("not-analyzed", "kretslopp-not-run", "Kretsloppsrapport saknas",
+                "Ingen sparad körning av tools/check-all.mjs lästes in; kontrollernas utfall är okänt.", "tools/kretslopp-policy.json")
+        else:
+            if run.get("warnings"):
+                add("review-needed", "kretslopp-warnings", "Kretsloppet rapporterar varningar",
+                    f"{run['warnings']} varningar i den senast sparade rapporten ({run.get('generatedAt') or 'okänd tid'}). "
+                    "Avvikelser mot register, inte verifierade produktfel.", "tools/kretslopp-policy.json", key=run.get("generatedAt"))
+            if run.get("failed"):
+                add("review-needed", "kretslopp-failed", "Kontroller i kretsloppet kunde inte köras",
+                    f"{run['failed']} kontroller i den senast sparade rapporten avbröts utan fynd; deras utfall är okänt tills de körs igen.",
+                    "tools/kretslopp-policy.json", key=run.get("generatedAt"))
+            if run.get("stale"):
+                add("not-analyzed", "kretslopp-stale", "Kretsloppsrapporten gäller en annan revision",
+                    "Rapporten skrevs på en annan commit än kartan; kör node tools/check-all.mjs igen innan utfallet används.",
+                    "tools/kretslopp-policy.json", key=run.get("revision"))
+    environments = data.get("environments") or {}
+    # Environment links need a saved check-environments run; branch owners need only people.json.
+    if circulation and circulation.get("policyState") == "read" and environments.get("state") in ("not-run", "missing", "skipped-local"):
+        add("not-analyzed", "environments-unknown", "Miljöernas koppling är inte läst",
+            "Branch ↔ Vercel ↔ Render ↔ Neon ↔ Blob kommer från tools/check-environments.mjs. " + environments.get("stateNote", ""), "tools/kretslopp-policy.json",
+            key=environments.get("state"))
+    # A failed run is already kretslopp-failed; only an answer without its contract gets its own finding.
+    elif circulation and circulation.get("policyState") == "read" and environments.get("state") == "unreadable":
+        add("review-needed", "environments-unreadable", "Miljörapporten kunde inte läsas",
+            environments.get("stateNote", "") + " Det är inte ett grönt utfall.", "tools/kretslopp-policy.json", key=environments.get("state"))
+    for branch in environments.get("branches", []):
+        if branch.get("owner") == "okänd ägare":
+            add("review-needed", "branch-owner-unknown", "Branch utan känd ägare",
+                f"origin/{branch['name']} matchar ingen person i inbox/people.json och ingen miljöbranch i policyn.", "inbox/people.json", key=branch["name"])
     order = {"map-error": 0, "review-needed": 1, "not-analyzed": 2}
     items = sorted(findings.values(), key=lambda f: (order[f["category"]], f["kind"], f["id"]))
     counts = Counter(item["category"] for item in items)
@@ -265,6 +298,31 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
     data["mediaObservation"] = observation
+    spec = importlib.util.spec_from_file_location("system_map_kretslopp", support / "kretslopp.py")
+    kretslopp_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kretslopp_module)
+    # The circulation: checks from the policy, outcomes from the last saved report, never a run.
+    data["kretslopp"] = kretslopp_module.build_kretslopp(root, {item["id"] for item in data["catalogue"]["files"]}, revision)
+    # A generated graph never replaces or shadows a hand-drawn one: an id that relations.json already uses is an error.
+    hand_drawn = {graph["id"] for graph in data["graphs"]}
+    generated_errors = []
+
+    def add_generated(graph):
+        if not graph:
+            return
+        if graph["id"] in hand_drawn:
+            generated_errors.append(f"tools/system-map/relations.json: grafen {graph['id']} krockar med Atlas genererade graf med samma id; byt id i relations.json.")
+            return
+        data["graphs"].append(graph)
+
+    add_generated(data["kretslopp"]["graph"])
+    spec = importlib.util.spec_from_file_location("system_map_environments", support / "environments.py")
+    environments_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(environments_module)
+    # Branches and owners from the local origin copy; environment links from the saved report.
+    data["environments"] = environments_module.build_environments(root, data["kretslopp"], kretslopp_module.read_json)
+    add_generated(data["environments"]["graph"])
+    errors.extend(generated_errors)
     table_errors, table_warnings = list(errors), list(warnings)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
