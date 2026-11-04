@@ -91,10 +91,10 @@ Varje PR: egen worktree `.worktrees/<namn>` på `jakob/claude-<namn>`, klient oc
 
 ## 5. Beslut
 
-**Väntar på Jakob: Q7**, raderingsmodellen i 3.3, som två beslut:
+**Q7 besvarad av Jakob 2026-11-04** och ersätter modellen i 3.3 där de skiljer sig:
 
-- **(a)** 24 h Ångra och "Nyligen borttaget" i stället för papperskorgen för alla sex objekttyper, spärr B, ID:n återanvänds aldrig, och orefererat material raderas automatiskt när fönstret löpt ut (ändrar AGENTS.md, BLOB-NEON och ENVIRONMENT-RESTORATION enligt tabellen). Exekutorns förval: ja.
-- **(b)** Ska material i bolagets aktuella publicerade version spärra Ta bort? I dag gör det inte det. Exekutorns förval: ja för aktuell version, nej för äldre versioner, som faller tillbaka enligt dagens regel (valet filtreras bort och bytes kan raderas).
+- **(a) Nej till papperskorg, Ångra-fönster och avveckling som eget flöde.** Radering är ett steg för alla sex objekttyper: **Ta bort** → en dialog visar konsekvensen (vilka spelbord, bolag och versioner som påverkas) → **Bekräfta** → objektet är borta, och dess bytes raderas när inget annat refererar dem. Förval för PR 8: spelbord som använde det borttagna pausas och visar ett ärligt tomt tillstånd tills ett nytt val publicerats. Ledger, journal och publiceringshistorik raderas fortfarande aldrig, och ID:n återanvänds aldrig. PR 8 ändrar AGENTS.md, BLOB-NEON och ENVIRONMENT-RESTORATION enligt tabellen nedan i samma leverans.
+- **(b) Ingen spärr** för material i bolagets aktuella publicerade version; dialogen visar konsekvensen i stället.
 
 Beslutat 4 november genom orkestratorn med Jakobs mandat:
 

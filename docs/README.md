@@ -45,7 +45,8 @@ Kontrollera kvarvarande delar mot aktuell kod före start. Genomförda steg och 
 | Tal, röst och läppsynk | [TALKEDJA](plans/TALKEDJA.md), [RunPod-underlag](media/TALKEDJA-RUNPOD.md) | Pausat uppdrag. Daterade prov är underlag, inte aktuell molnstatus eller godkänd läppsynk. |
 | Kontrollerad avveckling av data och media | [Lagringsguiden](storage/BLOB-NEON.md#avveckling-av-produktdata-och-original), [uppdragets avgränsning](plans/organisation/KORPLAN-v2.md#data-och-medieavveckling) | Aktuella konsumenter, frysta revisioner och verifierbar återgång före den avgränsade dataåtgärden. |
 | Beställd Git-utredning och möjligt repo-byte | [historikmätning](incidents/2026-10-31-repository-history.md), [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) | Beslutsunderlag för ett fortfarande separat repo-byte, inte en utförd flytt. |
-| Tre miljöer: `main`, `preview`, `dev` | [MILJOER](plans/MILJOER.md) | Jakobs beslut 2026-11-03 med stegordning, kommandon, Jakobs ja-punkter och Blob-omstart per miljö. Inget steg är genomfört i molnet; START-HERE beskriver dagens drift. |
+| Ren produktion på `main`: nystart av produktdata, läckan i previewprojektet, uppladdning från noll, UI/UX och ord, avveckling | [REN-PRODUKTION](plans/REN-PRODUKTION.md) | Jakobs beslut 2026-11-04. Gäller före MILJOER; inget steg är genomfört i molnet förrän kvittot finns och START-HERE uppdaterats. |
+| Tre miljöer: `main`, `preview`, `dev` | [MILJOER](plans/MILJOER.md) | Parkerad 2026-11-04 av REN-PRODUKTION. Stegordning, kommandon och Jakobs ja-punkter återanvänds när preprod eller dev återupptas. |
 
 ## Struktur
 

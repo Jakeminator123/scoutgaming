@@ -1,22 +1,48 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 4 november 2026.
-Kanonisk checkout: `C:/Users/jakob/dev/scoutgaming`. Börja i [START-HERE](../START-HERE.md)
+Aktuellt restarbete, uppdaterat 4 november 2026 (kväll).
+Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
+datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
+Kör först `node tools/clean-worktrees.mjs` (läsande): varje arbetskopia med ocommittade ändringar,
+ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
+överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Läget
 
-- 28 PR:er mergades 2026-11-03/04. Repo-sanering och regler: #904 #906 #907 #910 #911. Miljöplan, kedja och verktyg: #909 #913 #916 #917 #918 #922 #925 #929. DB-roller: #915. Spelmotor utan Astrid-gateway: #919. Dealerflöde v44–v47: #908 #912 #920 #923 #928 #932. UI/UX: #914 #921 #924 #926 #927 #930 #931.
-- Produktionsmotorn (Render `croupier-v3`) kör `439e8d64a`; main är `720daf8d7`, och skillnaden är bara verktyg och dokument (ingen deploy behövs för den). `preview` följer main på `439e8d64a`.
-- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval. [Designguiden](design/README.md) är UI-reglernas enda hem. [UI/UX-planen](plans/UI-UX.md) bär bara PR 3, 4a, 4c och 8 samt Q7 och Q8.
-- Kretslopp: `node tools/check-all.mjs` ger en rapport (första körningen 835 varningar: 700 gamla ord, 127 datalås, 7 designregler, 1 miljö). `node tools/check-environments.mjs` är den läsande miljökontrollen; Vercel-, Blob- och ledger-delarna hoppas över utan lokala nycklar. Atlas har vyerna Kretslopp och Miljöer ([Atlas-guiden](../tools/system-map/README.md#kretslopp)). `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat.
+- Jakobs beslut 2026-11-04: **allt arbete sker i produktionen på `main` med en nystart av
+  produktdata**; preprod och dev är uppskjutna. Ordningen står i
+  [REN-PRODUKTION](plans/REN-PRODUKTION.md) och gäller före [MILJOER](plans/MILJOER.md).
+- 30 PR:er mergades 2026-11-03/04, senast #933 (överlämningen) och #934 (frysta spelbord tål en ommätt klippassning).
+  #935 (START-HERE för fler datorer, verktyg och konton) och Blob-lagren i miljökontrollen och
+  Atlas är fas 0 i planen.
+- Spelmotorn i produktion (Render `croupier-v3`) kör `1d22b37` (#917) enligt
+  `https://croupier-v3.onrender.com/__cloud/version` 2026-11-04 kväll; `main` har därutöver #918
+  (verktyg), #933 (dokument) och #934 (motorrättelse). Läs versionen på nytt före deploy; den
+  sker manuellt i planens steg 2.5.
+  Branchen `preview` står på `439e8d64a` och är parkerad; previews data (Kevin V3, mannen i
+  blått, bakgrunder) följer inte med av sig själv utan laddas upp igen i produktionen (fas 3).
+- Kevin tog 2026-11-04 bort de tre felnamnade `jakob/claude-*`-brancherna; deras arbete ligger i
+  `kevin-livepatches-20261104` och de använder `kevin*` framöver. Branchbyggen i projektet
+  `scoutgaming-preview` stängs i planens steg 1.1.
+- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval; 693 gamla ord återstår (mest i
+  `docs/` och Admin-klienten, 16 i spelmotorn). [Designguiden](design/README.md) är UI-reglernas
+  enda hem; reglerna är standard att utgå från, R3, R5 och R10 gäller alltid. [UI/UX-planen](plans/UI-UX.md)
+  bär bara PR 3, 4a, 4c och 8 samt Q7 och Q8.
+- Kretslopp: `node tools/check-all.mjs` ger rapporten; `node tools/check-environments.mjs` är den
+  läsande miljökontrollen (Vercel-, Blob- och ledger-delarna hoppas över utan lokala nycklar;
+  `.env.local` har Vercel-token under namnet `VERCEL_TOKEN_SCOUTGAMING`). Atlas har vyerna
+  Kretslopp och Miljöer ([Atlas-guiden](../tools/system-map/README.md#kretslopp)).
+  `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat.
 
 ## Väntar på Jakob
 
-- GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`. Därefter en första manuell körning av Environment check på `main`.
-- Neon-rollstegen i preview enligt [DATABASE-ROLES](operations/DATABASE-ROLES.md#stegplan), sedan produktion. Därefter readiness-secrets till läsrollerna; till dess varnar `migration-ledger`.
-- Q7, raderingsmodellen: två delbeslut i [UI/UX-planen](plans/UI-UX.md#5-beslut).
+- Q7 är besvarad 2026-11-04 ([UI/UX-planen](plans/UI-UX.md#5-beslut)): ingen spärr, ingen papperskorg eller Ångra-fönster, en dialog med konsekvensen före radering.
+- Jakob bytte Claude-konto 2026-11-04. Kopplingarna claude.ai Render och claude.ai Neon är inte anslutna på det nya kontot; använd `RENDER_API_KEY` och `VERCEL_TOKEN_SCOUTGAMING` ur `.env.local` tills Jakob kopplat dem.
+- Ja per steg i [REN-PRODUKTION](plans/REN-PRODUKTION.md) fas 2 (backup, ny databas, nytt lager, omkoppling, deploy) och fas 5.
+- Om Jakob laddar upp själv i Admin eller låter en agent göra det med recepten (fas 3).
+- GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
 - Lobbymedias livscykel: gamla lobbybilder arkiveras i dag direkt vid omskapning, så publicerade spelbord visar namnet till nästa publicering. Alternativet är att de ligger kvar tills de nya publicerats.
 - Kling-loopprovet (0,45 USD) körs av Jakob själv; `CROUPIER_AI_MOTION_MODEL` krävs när bakgrundsloopen slås på.
 - RunPod: active workers (min) = 0 på endpointen.
@@ -27,21 +53,24 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 | Område | Kvar och nästa underlag |
 | --- | --- |
-| Dealerflöde | Nästa är preview-körningen av lobbymedia (v47, #932) för Kevin V3 och mannen i blått med skriptet `dealerflode-lobby.mjs` i återställningsmappen (`2026-11-04/dealerflode-1104`), när preview-motorn kör `439e8d64a`; kvitton och PR-kommentar. Därefter provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`), bord/stol-V3 med loungen/Palma, och fas 1-luckor. Spelborden är inte ompublicerade efter klippmätningen (#928), så passningarna gäller i spel först efter ompublicering. Kevins rumsbakgrund i preview behöver Jakobs nätverkslogg från spelvyn om den saknas. |
-| UI/UX | PR 3 (Miljö/Material V3 först, V2 under "Äldre", en editoringång), 4a (Admin-knappar mot #931:s API), 4c (egen biljettnyckel, server och env) och 8 (raderingsmodell efter Q7); se [planen](plans/UI-UX.md#4-pr-ordning). Ljust läge för webbens hårdkodade färger blir en egen liten PR. |
-| Mappstruktur | Studios interna assistentkluster finns i `apps/studio/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. Fortsatt funktionsgranskning av Admins `lib`, `components`, `services/game` och `tools` återstår; följ verkliga konsumenter. Atlas medieexport är kod- och CI-verifierad; faktisk uppspelning och full innehållsacceptans återstår. |
-| Kod, release och lås | Ny radering följer granskad plan/revision → låst pending-tombstone → exakt Blob-objekt → återvaliderad deleted-markering. Kvarvarande previewlager hålls av publicerade versioner; referensgrinden får inte kringgås. Se [Atlas](../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
+| Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 1 (läckan), fas 2 (nystart), fas 3 (uppladdning och videon till John), fas 4 (UI/UX och ord), fas 5 (säkerhet och avveckling). Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
+| Blob i Atlas (steg 0.2) | Påbörjat och avbrutet när krediterna tog slut: branch `jakob/claude-atlas-blob-1104` (en commit pushad), worktree `.worktrees/atlas-blob-1104` på stationära med ocommittade granskningsändringar i `tools/check-environments.mjs`, `tools/system-map/environments.py` och `test/system-map/test_environments.py`. Granska diffen, kör proven, committa via hooken, `/code-review medium`, öppna PR. Uppdraget: alla Blob-lager i teamet med storlek, koppling och innehåll per roll i miljökontrollen och Atlas; `.env.local` har Vercel-token som `VERCEL_TOKEN_SCOUTGAMING`. |
+| Dealerflöde | Efter fas 3: lobbymedia (v47, #932) för Kevin V3 och mannen i blått med skriptet `dealerflode-lobby.mjs` (återställningsmappen `2026-11-04/dealerflode-1104`, sökvägen `WT` i skripten pekar på en borttagen worktree och ska vara huvudcheckouten), provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`), bord/stol-V3 med loungen/Palma. Spelborden publiceras nya i fas 3, så ompubliceringen efter klippmätningen (#928) faller bort. |
+| UI/UX | PR 8 (raderingsmodell efter Q7), 3 (Miljö/Material V3 först, V2 under "Äldre", en editoringång), 4a (Admin-knappar mot #931:s API), 4c (egen biljettnyckel, server och env); se [planen](plans/UI-UX.md#4-pr-ordning). Ljust läge för webbens hårdkodade färger blir en egen liten PR. |
+| Ord | Tvätt i tre lager enligt planens steg 4.3: dokumenten (mekanisk PR), Admin-UI (PR 3 och följande), kodens identifierare bara när modulen ändå rörs. |
+| Mappstruktur | Studios interna assistentkluster finns i `apps/studio/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. Fortsatt funktionsgranskning av Admins `lib`, `components`, `services/game` och `tools` återstår; följ verkliga konsumenter. |
+| Kod, release och lås | Ny radering följer granskad plan/revision → låst pending-tombstone → exakt Blob-objekt → återvaliderad deleted-markering. Referensgrinden får inte kringgås. Se [Atlas](../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
 | Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar är förslag. |
-| Tal och Jakob-2 | **Pausat enligt Jakob.** Ingen GPU-, bank- eller talaktivering ingår. Egen verifierad GPU-bank, genererad läppsynk och full distribution/`assertCurrent` för delat bord återstår. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md); konton och endpointägarskap verifieras före byte. |
+| Tal och Jakob-2 | **Pausat enligt Jakob.** Ingen GPU-, bank- eller talaktivering ingår. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md); konton och endpointägarskap verifieras före byte. |
 | Bolagsbindning | Game-012/014 och samtliga skap-/startvägar är ännu inte fullt kravhöjda. [Körplanen](plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans) bär ordning och beslut; [Partner-API](games/partner-api.md#company-binding) bär kontraktet. Extern partnerwallet saknar real-money-acceptans. |
-| Data och media | Den granskade raderingen stoppades kontrollerat den 2 november: 53 objekt raderade och kvitterade, 446 väntar med beständiga spärrar. Återkör aldrig initialapply. Nästa steg är granskad recovery/replan/resume med färsk revision, driftkontroll och verifierat återgångsunderlag. Den okända Dragan-reservationen och dess 50 referenser bevaras. Se [körplanen](plans/organisation/KORPLAN-v2.md#data-och-medieavveckling) och [lagringsguiden](storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt). |
-| Materialersättning | Materialbyte, standardpekare, scen- och dealeravveckling är levererade; dealeravvecklingen kräver uttrycklig ersättare för berörda spelbord. Kontrollera aktuell motorrelease före skrivning. Ingen automatisk Blob-radering ingår. Verkliga spelpins och aktuella återställningskällor är fortsatt beroenden. |
-| Dragan-test | Testspelbordet är suspenderat och arkiverat. Öppna det inte. Även arkiverade spelbord kan hålla en äldre versionsrevision för återställning. |
-| OpenClaw/Slack | `files:read` och ominstallation är godkända men inte utförda. Koppling till samtliga spelares namn/utbetalningar är inte verifierad. Privat underlag finns i återställningsmappen (`2026-11-03/.cache/agent-tva-openclaw`). **Till Kevin-agenten:** Forge-prislistan i `apps/studio/lib/dealers/dealer-forge-catalog.mjs` behöver uppdateras enligt #931:s PR-text (Runway läst 2026-11-04): `gen4_image_turbo` 2 credits per bild finns som billigare stillbild, `gen4.5` 12/s om Forge ska erbjuda den, `avatar_videos` kostar `max(2, ceil(s/3))` plus `ceil(tecken/50)` vid textmanus i stället för sessionspriset, och `PRICE_CHECKED` blir `'2026-11-04'`. Övriga modeller är oförändrade. |
-| Miljöer | Tre miljöer (`main`, `preview`, `dev`) enligt [miljöplanen](plans/MILJOER.md). Promoteringskedjan finns bakom policyflaggan `promotionChain` (av). Inga plattformsnycklar läggs som repository secrets; regeln står i [AGENTS](../AGENTS.md#molnverktyg). |
-| Databasbehörighet | Rollfiler, verifiering och prov finns ([DATABASE-ROLES](operations/DATABASE-ROLES.md)); stegen körs av Jakob. Till dess ansluter produktionens runtime och CI som ägar-/approllen. `READONLY_USE` kontrolleras med fråga 3 i `verify.sql`. |
+| Data och media | Den granskade raderingen stoppades kontrollerat den 2 november: 53 objekt raderade och kvitterade, 446 väntar med beständiga spärrar. **Återkör aldrig initialapply**, och kör inte de väntande raderingarna. Nystarten ersätter fortsättningen: gamla `croupier_game` och `croupier-media-private` rörs inte förrän planens fas 5. Den okända Dragan-reservationen och dess 50 referenser bevaras. Se [lagringsguiden](storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt). |
+| Materialersättning | Materialbyte, standardpekare, scen- och dealeravveckling är levererade; dealeravvecklingen kräver uttrycklig ersättare för berörda spelbord. Kontrollera aktuell motorrelease före skrivning. |
+| Dragan-test | Testspelbordet är suspenderat och arkiverat. Öppna det inte. Även arkiverade spelbord kan hålla en äldre versionsrevision för återställning. Gäller tills `croupier_game` inte längre är produktionens databas (planens steg 2.5). |
+| OpenClaw/Slack | `files:read` och ominstallation är godkända men inte utförda. Koppling till samtliga spelares namn/utbetalningar är inte verifierad. Privat underlag finns i återställningsmappen (`2026-11-03/.cache/agent-tva-openclaw`, på Jakobs bärbara). **Till Kevin-agenten:** Forge-prislistan i `apps/studio/lib/dealers/dealer-forge-catalog.mjs` behöver uppdateras enligt #931:s PR-text (Runway läst 2026-11-04): `gen4_image_turbo` 2 credits per bild finns som billigare stillbild, `gen4.5` 12/s om Forge ska erbjuda den, `avatar_videos` kostar `max(2, ceil(s/3))` plus `ceil(tecken/50)` vid textmanus i stället för sessionspriset, och `PRICE_CHECKED` blir `'2026-11-04'`. Övriga modeller är oförändrade. |
+| Miljöer | Tre miljöer enligt [MILJOER](plans/MILJOER.md) är parkerade; promoteringskedjan ligger bakom policyflaggan `promotionChain` (av). Inga plattformsnycklar läggs som repository secrets ([AGENTS](../AGENTS.md#molnverktyg)). |
+| Databasbehörighet | Rollfiler, verifiering och prov finns ([DATABASE-ROLES](operations/DATABASE-ROLES.md)) för `croupier_game` och `croupier_staging`; `scoutgaming_main` läggs till i planens steg 2.2 (PR), rollerna skapas i 2.3 och CI:s secret byts i 2.5. |
 | Säkerhet och repo | GitGuardian-incident 39534753 avfärdades som falsk träff 2026-11-04. Noll öppna incidenter bevisar inte historisk täckning (skanningen stod som `too_large`); läs färsk status före push/merge. [Historikmätning](incidents/2026-10-31-repository-history.md) och [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) är separat beslutsunderlag. |
-| Lounge/prototyper | `local-test/bordmall` och `local-test/lounge` under `C:/Users/jakob/dev/worktrees/scoutgaming/` är bevarade; Jakob avgör om de och `fable-organisation-1031` ska behållas. Kontrollera ägare, status och uppdragets README före återanvändning; merga inte en gammal prototypbranch som hel produkt. |
+| Lounge/prototyper | `local-test/bordmall` och `local-test/lounge` finns som worktrees på Jakobs bärbara (`dev/worktrees/scoutgaming/`); loungen har ocommittade ändringar i studiofiler, sparade som diff i räddningen 2026-11-04. Jakob avgör om de och `fable-organisation-1031` ska behållas; merga inte en gammal prototypbranch som hel produkt. |
 
 ## Uppföljningar (låga)
 
@@ -53,6 +82,7 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - Lobbymedia: biblioteket kan nå taket 128, materialborttagningen räknar inte `dealers[].lobby`, skapningen låser klippkartan i upp till cirka 110 s, och Admin-rutten kontrollerar inte måtten.
 - #922: kvarlevorna `CROUPIER_CLOUD_LAYOUT` och `CROUPIER_VERCEL_FRONTEND_ORIGIN`.
 - `check-test-locks` läser bara hooken som svitregister; prov som bara körs via `package.json` skannas inte.
+- #934 lämnade: `room-game-publication.mjs` (Publicera utan nyinfångning) nekar fortfarande med 422 efter en ommätt passning; **Publicera spelbordet** fångar om och fungerar.
 
 ## Aktiva gränser
 
