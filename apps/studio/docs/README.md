@@ -160,8 +160,15 @@ klippet i lådan, som har **Klipp**, **Körregel** och **Lägg till klipp**;
 **Klippguide** förklarar handlingen och poserna.
 
 Kategorierna är spelhandlingar (plats 1–7, dealerns öppna och dolda kort,
-vändning, **Övergångar**), **Vila** och **Talade repliker**. En position utan
-klipp hoppas över i spelet; kortet visas ändå.
+vändning, **Övergångar**), **Vila**, **Talade repliker** och **Dealer kommer
+in / går ut**. En position utan klipp hoppas över i spelet; kortet visas ändå.
+
+**Dealer kommer in / går ut** har två fack, entré och utgång, för
+helscensklipp i 16:9 med miljön inbakad (ingen grön bakgrund, ingen friläggning,
+ingen poskedja). Klippet ritas över hela scenen i stället för som dealerlager.
+Tomma fack spärrar varken spel eller publicering, och kortet visar ett
+uppladdat men obundet klipp som obundet. Första kopplingen lägger facket i
+projektutkastet; sparningen kräver att spelmotorn läser v46.
 
 #### Lägg till klipp
 
@@ -180,9 +187,12 @@ filer** och **Importera mapp**.
    utkast**.
 
 MP4 och WebM stöds, högst 128 MiB per fil. Grön bakgrund är förval;
-transparent bakgrund är spärrad för import. Talklipp väntar på granskning i
-talfacket. Filer med fel försöks inte om automatiskt. Roulettefilmer laddas
-upp via respektive kort.
+transparent bakgrund är spärrad för import. Klipp till **Dealer kommer in /
+går ut** sparas alltid opaka, oavsett valet av bakgrund i omgången, och intaget
+frågar inte efter grön bakgrund för dem; filnamn med `enter`, `entre`,
+`kommer-in`, `exit`, `utgang` eller `gar-ut` föreslår facket. Talklipp väntar på
+granskning i talfacket. Filer med fel försöks inte om automatiskt.
+Roulettefilmer laddas upp via respektive kort.
 
 **Importera mapp** (`?flik=klipp&tool=import`) tar upp till 30 filer: välj
 **Bakgrund för hela omgången** och **Sortera klippen**, granska facken och

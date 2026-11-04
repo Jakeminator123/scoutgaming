@@ -105,7 +105,7 @@ export async function createF11LivePorts({run=false,plan,credentials,outputDirec
   need(!provenance.startsWith(`${directory}\\`)&&!provenance.startsWith(`${directory}/`),'paths_invalid');
   // Existing locked dependencies; no install or package modification at runtime.
   const {Pool}=createRequire(new URL('../services/game/package.json',import.meta.url))('pg');
-  const WebSocket=createRequire(new URL('../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
+  const WebSocket=createRequire(new URL('../services/game/package.json',import.meta.url))('ws');
   await mkdir(directory,{mode:0o700}); // exclusive: EEXIST is a refusal, never overwrite somebody's output
   const pool=new Pool({connectionString,ssl:{rejectUnauthorized:true},max:1,connectionTimeoutMillis:5000,
     statement_timeout:5000,query_timeout:6000,idleTimeoutMillis:5000,options:'-c default_transaction_read_only=on'});

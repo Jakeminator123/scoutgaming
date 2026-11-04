@@ -1,6 +1,6 @@
 import { isDealerId } from './dealer-identity.mjs';
 import { SPEECH_LINES } from './speech-lines.mjs';
-import { normalizeRecordedSpeech } from './recorded-speech.mjs';
+import { normalizeRecordedSpeech, recordedSpeechForVideo } from './recorded-speech.mjs';
 
 // A slot standard is an explicit project variant, never an inventory search.
 // The three dedicated events keep their existing standard IDs and limits.
@@ -73,6 +73,29 @@ export function bindSpeechSlotStandard(project, { dealerId, eventId, situation, 
   return next;
 }
 
+// A silent gesture (classification.silentGesture, capability v45) fills an exact
+// speech slot instead of an approved take: no recorded speech, no sound and no line
+// review. Its slot is the record's own eventId/situation, so a gesture reused in
+// several slots is one record per slot. Publication checks that it has no audio.
+export function silentGestureForVideo(video, { dealerId, lineId } = {}) {
+  try {
+    const metadata = video?.classification;
+    return Boolean(metadata?.silentGesture === true && isDealerId(dealerId) && metadata.eventId === speechSlotEventId(lineId)
+      && typeof video.sha256 === 'string' && /^[a-f0-9]{64}$/.test(video.sha256)
+      && video.available !== false && video.archived !== true && metadata.archived !== true && !video.deletion
+      && (video.contentType === undefined || ['video/mp4', 'video/webm'].includes(video.contentType))
+      && metadata.kind === 'speech' && metadata.dealerId === dealerId && metadata.situation === lineId
+      && metadata.mediaType === undefined && metadata.game !== 'roulette'
+      && video.recordedSpeech === undefined && metadata.recordedSpeech === undefined
+      && [video.dealer, video.dealerId].every(owner => owner === undefined || owner === dealerId));
+  } catch { return false; }
+}
+// A published speech-slot record: an approved exact take of the room's language,
+// or a silent gesture. Never a search, a translation or another slot's clip.
+export function speechSlotClipAdmitted(video, { dealerId, language, lineId, takeId }) {
+  return recordedSpeechForVideo(video, { dealerId, language, lineId, takeId }) !== null || silentGestureForVideo(video, { dealerId, lineId });
+}
+
 // This validates declared ownership and the recorded tuple, not audiovisual
 // acceptance. Pending/rejected takes still cannot pass the playback review gate.
 export function speechSlotVideoFits(video, { dealerId, eventId, situation, requireRecordedSpeech = false }) {
@@ -85,7 +108,9 @@ export function speechSlotVideoFits(video, { dealerId, eventId, situation, requi
       || [video.dealer, video.dealerId].some(owner => owner !== undefined && owner !== dealerId)
       || video.contentType !== undefined && !['video/mp4', 'video/webm'].includes(video.contentType)
       || typeof video.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(video.sha256)) return false;
-    if (requireRecordedSpeech && metadata.recordedSpeech === undefined && video.recordedSpeech === undefined) return false;
+    // A silent gesture (v45) stands in for the recorded take an exact slot requires.
+    if (requireRecordedSpeech && metadata.recordedSpeech === undefined && video.recordedSpeech === undefined
+      && !silentGestureForVideo(video, { dealerId, lineId: situation })) return false;
     const tuple = value => normalizeRecordedSpeech(value, { dealerId, lineId: situation, videoSha256: video.sha256 });
     if (metadata.recordedSpeech !== undefined) tuple(metadata.recordedSpeech);
     if (video.recordedSpeech !== undefined) {

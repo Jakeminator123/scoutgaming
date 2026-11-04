@@ -58,6 +58,8 @@ test('visual groups preserve the exact available server slots without requiring 
   assert.ok(slots.every(row=>!['turn','settle'].includes(row.sourceType)));
   assert.deepEqual(groups.find(row=>row.id==='speech').slots.map(row=>row.id).sort(),slots.filter(row=>row.sourceType==='speak').map(row=>row.id).sort());
   assert.deepEqual(groups.find(row=>row.id==='players').slots.map(row=>row.id).sort(),slots.filter(row=>row.eventId.startsWith('deal.player.')).map(row=>row.id).sort());
+  assert.deepEqual(groups.find(row=>row.id==='stage').slots.map(row=>row.id),['transition.scene/enter','transition.scene/exit'],'Dealer kommer in / går ut is its own card');
+  assert.deepEqual(groups.find(row=>row.id==='ready').slots.map(row=>row.id),['transition.shoe/to-shoe','transition.shoe/from-shoe']);
   assert.deepEqual(groups.flatMap(row=>row.slots).map(row=>row.id).sort(),slots.map(row=>row.id).sort());
   for(const slot of groups.find(row=>row.id==='players').slots)assert.match(slotCaption(slot),new RegExp(`\\b${Number(slot.situation.slice(3))+1}$`),'player places are numbered from one');
   for(const group of groups)assert.equal(new Set(group.slots.map(slotCaption)).size,group.slots.length,group.id+' captions tell its slots apart');

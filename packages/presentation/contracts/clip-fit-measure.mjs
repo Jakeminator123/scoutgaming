@@ -1,0 +1,154 @@
+// Klippassning: the maths that measures a filmed dealer clip against its dealer's base loop (VIDEO4's
+// clip-fit, now the product's). A generated take can be framed differently from the base loop (Emil was up
+// to 27 % smaller in later blocks with the table rail 95 px higher), and a clip that starts on its
+// conditioning keyframe shows 1–3 rest frames before a hard cut to the block's own frame.
+//   R = s · C + t   (C = clip source pixel, R = reference pixel of the base loop's frame 0; s scale, t px)
+// Anchors: the table rail (where the table cuts the body) vertically and the neck centre horizontally.
+// Scale: the median of three body measures in VILA (crown→rail, head width, head height).
+// The dealer's frame: the plane every clip is expressed in is the frame the deal clips were landed in
+// (VIDEO4: the deal clips' median frame). It is carried by the base loop's own saved fit, so a clip measured
+// against the base loop is composed with that frame before it is saved (`dealerFitFrame`, `composeFits`).
+// Browser-safe: pure functions over RGB byte planes; decoding lives in packages/presentation/server.
+export const FIT_MEASURE_VERSION = 1;
+export const SOURCE_W = 1080, SOURCE_H = 1920;
+/** A measured scale outside this range is not a camera frame but a failed measurement: left unchanged. */
+export const FIT_SCALE_LIMITS = Object.freeze([0.7, 1.45]);
+export const IDENTITY_FIT = Object.freeze({ s: 1, tx: 0, ty: 0 });
+
+const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+/** The keyer's coverage (same band as the game's green key: threshold .23, softness .15) for one 0–255 pixel. */
+export function keyAlpha(r, g, b, threshold = 0.23, softness = 0.15) {
+  const R = r / 255, G = g / 255, B = b / 255;
+  const dominance = (G - Math.max(R, B)) / Math.max(G, 0.001);
+  const k = smooth(threshold, threshold + softness, dominance) * smooth(0.012, 0.065, G);
+  return Math.min(1, Math.max(0, (1 - k - 0.04) / 0.92));
+}
+export const median = values => { const v = values.filter(Number.isFinite).sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : NaN; };
+
+/** Body measures in one RGB frame (w×h source pixels): rail, crown, head, neck and where the torso ends mid-frame. */
+export function measureFrame(rgb, w = SOURCE_W, h = SOURCE_H) {
+  const at = (x, y) => (y * w + x) * 3;
+  const fg = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < w * h; i++, p += 3) fg[i] = keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2]) > 0.5 ? 1 : 0;
+  // The rail: the brightest green row in the side columns (the table's back edge), searched between 31 % and 52 % of the height.
+  const sx = Math.round(w * 0.019), sw = Math.round(w * 0.12), y0 = Math.round(h * 0.31), y1 = Math.round(h * 0.52);
+  const side = new Float64Array(h);
+  for (let y = y0 - 2; y < y1 + 2; y++) { let sum = 0, n = 0; for (const x0 of [sx, w - sx - sw]) for (let x = x0; x < x0 + sw; x++) { sum += rgb[at(x, y) + 1]; n++; } side[y] = sum / n; }
+  let rail = null, best = -1;
+  const sideMedian = median(Array.from(side.subarray(y0, y1)));
+  for (let y = y0; y < y1; y++) { const v = (side[y - 1] + side[y] + side[y + 1]) / 3; if (v > best) { best = v; rail = y; } }
+  const railStrength = best - sideMedian;
+  if (railStrength < 12) rail = null; // no distinct rail (a filmed table without a green edge)
+  // Rows: the longest contiguous foreground run between 18.5 % and 81.5 % of the width.
+  const xa = Math.round(w * 0.185), xb = Math.round(w * 0.815);
+  const runOf = y => { let bestLen = 0, bestA = -1, bestB = -1, a = -1, gap = 0; for (let x = xa; x <= xb; x++) { if (fg[y * w + x]) { if (a < 0) a = x; gap = 0; const len = x - a; if (len > bestLen) { bestLen = len; bestA = a; bestB = x; } } else if (a >= 0 && ++gap > 3) { a = -1; gap = 0; } } return bestA < 0 ? null : [bestA, bestB]; };
+  let crown = null;
+  for (let y = 0; y < h * 0.5; y++) { let n = 0; for (let x = xa; x <= xb; x++) n += fg[y * w + x]; if (n > 25 * w / SOURCE_W) { crown = y; break; } }
+  if (crown === null) return { ok: false, rail, railStrength: Math.round(railStrength), crown: null };
+  const span = Math.round(420 * h / SOURCE_H), widths = [];
+  for (let y = crown; y < Math.min(h, crown + span); y++) { const r = runOf(y); widths.push(r ? r[1] - r[0] : 0); }
+  const sm = widths.map((_, i) => { let s = 0, n = 0; for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < widths.length) { s += widths[j]; n++; } return s / n; });
+  const headZone = Math.round(200 * h / SOURCE_H);
+  let headIndex = 0; for (let i = 1; i < Math.min(headZone, sm.length); i++) if (sm[i] > sm[headIndex]) headIndex = i;
+  const headWidth = sm[headIndex];
+  let stop = sm.length - 1; for (let i = headIndex; i < sm.length; i++) if (sm[i] > 1.5 * headWidth) { stop = i; break; }
+  let neckIndex = headIndex; for (let i = headIndex; i < stop; i++) if (sm[i] < sm[neckIndex]) neckIndex = i;
+  const neckY = crown + neckIndex, neckRun = runOf(neckY), neckX = neckRun ? (neckRun[0] + neckRun[1]) / 2 : w / 2;
+  // Where the torso ends straight below the neck (the table's cut in the picture): the last foreground row downwards.
+  let cut = neckY, misses = 0; const cx = Math.round(neckX);
+  for (let y = neckY; y < h; y++) { let n = 0; for (let x = Math.max(0, cx - 8); x <= Math.min(w - 1, cx + 8); x++) n += fg[y * w + x]; if (n >= 9) { cut = y; misses = 0; } else if (++misses > 4) break; }
+  // The fingertips: the lowest foreground row in the middle.
+  let hands = cut; for (let y = cut; y < h; y++) { let n = 0; for (let x = xa; x <= xb; x++) n += fg[y * w + x]; if (n > 12) hands = y; else if (y - hands > 12) break; }
+  return { ok: true, rail, railStrength: Math.round(railStrength), crown, headWidth: Math.round(headWidth * 10) / 10, headHeight: neckIndex, neckY, neckX: Math.round(neckX * 10) / 10, cut, hands, crownToRail: rail === null ? null : rail - crown };
+}
+
+/** Difference between two frames (mean |Δ| over every `step`:th pixel in each direction, 0–255). */
+export function frameDiff(a, b, w = SOURCE_W, h = SOURCE_H, step = 8) {
+  let sum = 0, n = 0;
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) { const p = (y * w + x) * 3; sum += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]); n += 3; }
+  return sum / n;
+}
+/** Hard cuts in a clip: a frame difference ≥ `min` and ≥ `factor`× the local median (±6 frames). Index = first frame after the cut. */
+export function detectCuts(diffs, { min = 6, factor = 4 } = {}) {
+  const cuts = [];
+  for (let i = 1; i < diffs.length; i++) {
+    const around = []; for (let j = Math.max(1, i - 6); j <= Math.min(diffs.length - 1, i + 6); j++) if (j !== i) around.push(diffs[j]);
+    if (diffs[i] >= min && diffs[i] >= factor * Math.max(median(around), 0.5)) cuts.push(i);
+  }
+  return cuts;
+}
+/** Segments [from, to] between the cuts. */
+export function segmentsOf(frames, cuts) { const starts = [0, ...cuts]; return starts.map((from, i) => [from, (starts[i + 1] ?? frames) - 1]); }
+/** Leading keyframe: a first segment of at most `maxLead` frames in a clip that starts in VILA is skipped. */
+export function leadOf(segments, startPose, maxLead = 4) { return segments.length > 1 && startPose === 'VILA' && segments[0][1] - segments[0][0] + 1 <= maxLead ? segments[1][0] : 0; }
+/** Scale from body measures in VILA against the reference: the median of crown→rail, head width and head height. */
+export function scaleBetween(ref, m) {
+  const ratios = [ref.crownToRail && m.crownToRail ? ref.crownToRail / m.crownToRail : NaN, ref.headWidth / m.headWidth, ref.headHeight / m.headHeight];
+  return { scale: median(ratios), ratios: ratios.map(v => Math.round(v * 1000) / 1000) };
+}
+/** The transform R = s·C + t that puts the clip's anchors (neck, rail) on the reference's. Without a rail the neck height is used. */
+export function transformFor(ref, m, scale) {
+  const ay = ref.rail !== null && m.rail !== null ? [m.rail, ref.rail] : [m.neckY, ref.neckY];
+  const s = scale, tx = ref.neckX - s * m.neckX, ty = ay[1] - s * ay[0];
+  return roundFit({ s, tx, ty });
+}
+export const roundFit = f => ({ s: Math.round(f.s * 10000) / 10000, tx: Math.round(f.tx * 10) / 10, ty: Math.round(f.ty * 10) / 10 });
+/** How far a transform moves the dealer (reference px, measured at the neck and the rail): for reports. */
+export function fitMagnitude(fit, ref) {
+  const px = (x, y) => [fit.s * x + fit.tx - x, fit.s * y + fit.ty - y];
+  const [nx, ny] = px(ref.neckX, ref.neckY), [, ry] = px(ref.neckX, ref.rail ?? ref.cut);
+  return Math.round(Math.max(Math.hypot(nx, ny), Math.abs(ry)));
+}
+/** outer ∘ inner: first inner (R₁ = s₁·C + t₁), then outer (R = s₂·R₁ + t₂). */
+export function composeFits(outer, inner) {
+  return { s: outer.s * inner.s, tx: outer.s * inner.tx + outer.tx, ty: outer.s * inner.ty + outer.ty };
+}
+export function invertFit(fit) { return { s: 1 / fit.s, tx: -fit.tx / fit.s, ty: -fit.ty / fit.s }; }
+export const fitTriple = fit => [fit.s, fit.tx, fit.ty];
+export const fitFromTriple = ([s, tx, ty]) => ({ s, tx, ty });
+
+/**
+ * The dealer's frame: the transform from the base loop's own frame to the plane every saved fit uses. It is
+ * the base loop's saved fit for its first presented frame (VIDEO4 expressed the base loop in the deal clips'
+ * median frame). A base loop without a saved fit defines the frame itself (identity).
+ */
+export function dealerFitFrame(baseFit) {
+  if (!baseFit || !Array.isArray(baseFit.fits) || !baseFit.fits.length) return { ...IDENTITY_FIT };
+  let index = 0; for (const cut of baseFit.cuts ?? []) if ((baseFit.lead ?? 0) >= cut) index++;
+  const [s, tx, ty] = baseFit.fits[Math.min(index, baseFit.fits.length - 1)];
+  return { s, tx, ty };
+}
+
+/**
+ * Build one clip's saved fit from its measured segments. `segments[i].fit` is the segment's transform to the
+ * base loop (null when the segment had no VILA frame to measure; a value borrowed from a sibling clip's matching
+ * REDO frame is passed in already set, with `inherited`). A segment still without a measurement inherits the
+ * nearest measured segment of this clip (earlier first) except a skipped keyframe lead, which shows the base
+ * loop's frame and never the block's; an impossible scale is replaced by the unchanged frame. Each such case is
+ * a warning. Every fit is then composed with the dealer's frame so landings and cards stay where the deal clips
+ * put them.
+ */
+export function clipFitFromSegments({ plane, frames, lead = 0, cuts = [], segments, frame = IDENTITY_FIT, limits = FIT_SCALE_LIMITS, asBase = false }) {
+  if (!Array.isArray(segments) || segments.length !== cuts.length + 1) throw Error('clip_fit_segments_mismatch');
+  const warnings = [], rows = segments.map((segment, index) => ({ ...segment, index }));
+  for (const row of rows) {
+    if (asBase) { row.fit = { ...IDENTITY_FIT }; row.source = row.source ?? 'som basloopen'; continue; }
+    if (row.fit && (row.fit.s < limits[0] || row.fit.s > limits[1])) {
+      warnings.push(`ruta ${row.from}–${row.to}: skala ${row.fit.s.toFixed(3)} utanför ${limits.join('–')}, oförändrad`);
+      row.fit = null; row.source = (row.source ?? 'mätt') + ' · utanför gränserna';
+    }
+    row.own = Boolean(row.fit) && !(lead > 0 && row.from < lead);
+  }
+  for (const row of rows) {
+    if (row.fit) continue;
+    const donor = [...rows.slice(0, row.index).reverse(), ...rows.slice(row.index + 1)].find(other => other.own);
+    if (donor) {
+      row.fit = { ...donor.fit }; row.source = `${row.source ?? 'REDO'}: ärvs från ruta ${donor.from}–${donor.to}`; row.inherited = true;
+      if (cuts.length) warnings.push(`ruta ${row.from}–${row.to}: REDO efter en klippning utan syskonklipp i VILA, ärver ruta ${donor.from}–${donor.to}`);
+    } else { row.fit = { ...IDENTITY_FIT }; row.source = `${row.source ?? 'omätt'}: oförändrad`; if (!asBase) warnings.push(`ruta ${row.from}–${row.to}: kunde inte mätas, oförändrad`); }
+  }
+  const out = rows.map(row => ({ from: row.from, to: row.to, fit: roundFit(row.fit), frameFit: roundFit(composeFits(frame, row.fit)), source: row.source, ...(row.ratios ? { ratios: row.ratios } : {}), ...(row.inherited ? { inherited: true } : {}) }));
+  const sourceFit = { schemaVersion: 1, plane: { width: plane.width, height: plane.height, fps: plane.fps }, lead, cuts: [...cuts], fits: out.map(row => fitTriple(row.frameFit)) };
+  if (!Number.isSafeInteger(frames) || frames < 1 || lead >= frames || cuts.some(cut => cut >= frames)) throw Error('clip_fit_frames_mismatch');
+  return { sourceFit, segments: out, warnings, frame: roundFit(frame) };
+}

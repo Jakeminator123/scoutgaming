@@ -126,10 +126,10 @@ test('pending capacity, stopped admission, attach failure and shutdown release o
   assert.equal(live.calls.upgrade[0].client.terminated,true);assert.equal(live.calls.closed,1);assert.equal(live.server.closed,true);
 });
 
-// Match the production gateway's existing dependency. Local runs can use a
+// Match the engine's existing locked dependency. Local runs can use a
 // process-local NODE_PATH to that already-installed package; never install here.
-let realWs;try{realWs=createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;}
-if(process.env.CI&&!realWs)throw Error('CI requires the existing gateway ws dependency for room upgrade verification');
+let realWs;try{realWs=createRequire(new URL('../../services/game/package.json',import.meta.url))('ws');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;}
+if(process.env.CI&&!realWs)throw Error('CI requires the existing engine ws dependency for room upgrade verification');
 
 test('F11 identities belong to the authorized process/socket, never client headers, and refused/failed attaches have no log',async t=>{
   const first=setup(t),second=setup(t),forged='v1.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -258,7 +258,7 @@ test('F11 proxy refuses malformed, duplicate and unverified upstream identity; o
     for(const name of ['x-croupier-room-instance','set-cookie','x-private-header'])assert.equal(r.reply.headers[name],undefined);
   });
 test('real loopback HTTP/ws admission reaches the channel, rejects forged hosts/auth, and releases its port',
-  {skip:!realWs&&'Existing gateway ws dependency is unavailable; socket-port cases remain mandatory',timeout:5000},async t=>{
+  {skip:!realWs&&'Existing engine ws dependency is unavailable; socket-port cases remain mandatory',timeout:5000},async t=>{
   const server=createServer((_req,res)=>{res.writeHead(404);res.end();});
   const rawSockets=new Set();server.on('connection',socket=>{rawSockets.add(socket);socket.on('close',()=>rawSockets.delete(socket));});
   let adapter,client,port,upgrades=0,authorizations=0,reads=0;
@@ -289,14 +289,14 @@ test('real loopback HTTP/ws admission reaches the channel, rejects forged hosts/
   }
   assert.equal(server.listening,false);assert.equal(rawSockets.size,0);
   await new Promise((resolve,reject)=>{const socket=connect({host:'127.0.0.1',port});socket.on('connect',()=>{socket.destroy();reject(Error('Owned port remained open'));});socket.on('error',error=>error.code==='ECONNREFUSED'?resolve():reject(error));});
-  const wsVersion=createRequire(new URL('../../services/astrid-gpu-worker/gateway/package.json',import.meta.url))('ws/package.json').version;
+  const wsVersion=createRequire(new URL('../../services/game/package.json',import.meta.url))('ws/package.json').version;
   t.diagnostic('ws '+wsVersion+'; loopbackport '+port+' closed, zero owned sockets, subsequent connect ECONNREFUSED');
 });
 
 // B2: a server restart (SIGTERM -> service close -> upgrade close) reaches a real browser
 // socket as 1012, so the client reconnects instead of stopping (1000) or seeing 1006.
 test('service shutdown closes an open real socket with 1012 before the transport is released',
-  {skip:!realWs&&'Existing gateway ws dependency is unavailable',timeout:5000},async()=>{
+  {skip:!realWs&&'Existing engine ws dependency is unavailable',timeout:5000},async()=>{
   const server=createServer((_req,res)=>{res.writeHead(404);res.end();});
   const auth={actorId:'actor-a',sessionId:'session-a',operatorId:'operator-a',roomId:'room-a',packageRevision:1,expiresAt:Date.now()+60000};
   const channel=createSharedRoomChannel({origin,authorize:async()=>auth,revalidate:async()=>auth,
@@ -343,7 +343,7 @@ test('a partner refused for its key company, or a room without game settings, is
 });
 
 test('a real socket of a partner refused for its key company sees 1008 with the code and no room frame',
-  {skip:!realWs&&'Existing gateway ws dependency is unavailable',timeout:5000},async()=>{
+  {skip:!realWs&&'Existing engine ws dependency is unavailable',timeout:5000},async()=>{
   const server=createServer((_req,res)=>{res.writeHead(404);res.end();});
   let reads=0;
   const channel=createSharedRoomChannel({origin,authorize:async()=>{throw Object.assign(Error('partner_operator_mismatch'),{code:'partner_operator_mismatch',statusCode:403});},

@@ -161,6 +161,17 @@ export async function loadMovingSpeechRest(rest, { signal, document = globalThis
   } finally { cache.close(); }
 }
 
+/** Every step video of a body sequence must share one key, framing and klippassning: the compositor is prepared once. */
+export function sequenceGeometryChanged(steps) {
+  const first = steps[0]?.video, same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return steps.some(step => !same(step.video.compositing, first.compositing) || !same(step.video.framing, first.framing) || !same(step.video.sourceFit, first.sourceFit));
+}
+/** The body frame's own media time on the step video's fit grid, so a measured cut or lead applies to that exact source frame. */
+export function sequenceMediaTime(sequence, k) {
+  const fps = sequence?.steps?.[0]?.video?.sourceFit?.plane?.fps, frame = sequence?.frames?.[k]?.frame;
+  return Number.isFinite(fps) && fps > 0 && Number.isSafeInteger(frame) ? frame / fps : undefined;
+}
+
 /** One authenticated, bounded session. Caller retains the existing queue/pose
  * ownership; assertCurrent is also checked on every audio-clock repaint. */
 export async function playMovingSpeech(value, { exactText, dealerId, requestId, signal, beforeStart = async () => {}, assertCurrent = () => {},
@@ -213,7 +224,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         if(released<ready.sequence.frames.length-2)fail('moving_speech_sequence_incomplete');
         if(released===ready.sequence.frames.length-2){
           const k=ready.sequence.frames.length-1,source=bodyFrames.get(k);
-          if(renderFrame(source)!==true)fail('moving_speech_render_failed');onSequenceFrame?.(ready.sequence,k);
+          if(renderFrame(source,undefined,sequenceMediaTime(ready.sequence,k))!==true)fail('moving_speech_render_failed');onSequenceFrame?.(ready.sequence,k);
         }
         onSequenceEnd?.(ready.sequence);
       }
@@ -248,7 +259,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       const source=ready.sequence?.frames[k]?bodyFrames.get(k):restCanvas;
       if (renderFrame(source, { binding: ready.plan.binding, planSha256: ready.plan.planSha256,
         ...row, audioPlaying: true, audioTimeSeconds: audio.currentTime-(ready.sequence ? .22 : 0),
-        ...(ready.sequence?{speechFrame:k}:{}) }) !== true) fail('moving_speech_render_failed');
+        ...(ready.sequence?{speechFrame:k}:{}) }, sequenceMediaTime(ready.sequence, k)) !== true) fail('moving_speech_render_failed');
       if(ready.sequence?.frames[k]){onSequenceFrame?.(ready.sequence,k);void bodyFrames.prefetch(k).catch(stop);}
       else if(ready.sequence)onSequenceEnd?.(ready.sequence);
       if (!firstFrame) { firstFrame = true; mark('first_visible_frame_ms'); onFirstFrame(); }
@@ -309,9 +320,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         if(speech.presentationVersion!==undefined&&(typeof onSequenceReady!=='function'||typeof onSequenceFrame!=='function'||typeof onSequenceEnd!=='function'))fail('moving_speech_sequence_owner_missing');
         await onSequenceReady?.(ready.sequence);check();
         const firstVideo=ready.sequence.steps[0].video;
-        if(ready.sequence.steps.some(s=>JSON.stringify(s.video.compositing??null)!==JSON.stringify(firstVideo.compositing??null)
-          ||JSON.stringify(s.video.framing??null)!==JSON.stringify(firstVideo.framing??null)))fail('moving_speech_geometry_changed');
-        await prepareRendering(effectiveDealerCompositing(firstVideo.compositing??undefined),firstVideo.framing);check();
+        if(sequenceGeometryChanged(ready.sequence.steps))fail('moving_speech_geometry_changed');
+        // The body frames come from the step videos: their saved klippassning draws them like the game does.
+        await prepareRendering(effectiveDealerCompositing(firstVideo.compositing??undefined),firstVideo.framing,firstVideo.sourceFit??null);check();
         bodyFrames=(dependencies.createSourceFrames??createMovingSourceFrames)(ready.sequence,{signal:controller.signal,document:doc});
         await bodyFrames.prefetch(0);check();
       }
