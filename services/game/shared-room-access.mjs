@@ -18,8 +18,6 @@ const unavailable=()=>{throw new StudioStorageError('studio_storage_unavailable'
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const keys=['actorId','sessionId','operatorId','roomId','packageRevision','expiresAt'];
 const same=(a,b)=>canonicalStudioJson(a)===canonicalStudioJson(b);
-// Same identity as the frozen idle context (current-presentation-materials.mjs): labels, notes and a re-measured fit do not revoke access.
-const mediaIdentity=frozenMediaIdentity;
 const layerIdentity=({label,...value})=>value;
 const aborted=signal=>{if(signal?.aborted)throw signal.reason??new DOMException('Aborted','AbortError');};
 const refuse=code=>{throw new StudioStorageError(code,403);};
@@ -220,7 +218,8 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
         let value;try{value=validateStudioMedia(typeof row.record==='string'?JSON.parse(row.record):row.record);}catch{deny();}
         if(value.id!==row.id||!expected.has(row.id)||value.classification.dealerId!==dealerId)deny();
         if(value.deletion||value.classification.archived===true)continue;
-        if(!same(mediaIdentity(value),mediaIdentity(expected.get(row.id))))deny();
+        // Labels, notes and a re-measured fit do not revoke access (frozenMediaIdentity); the frozen record is served.
+        if(!same(frozenMediaIdentity(value),frozenMediaIdentity(expected.get(row.id))))deny();
         if(dealerRegistered)media.push(expected.get(row.id));
       }
       const assets=[];

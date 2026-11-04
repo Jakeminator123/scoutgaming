@@ -365,11 +365,13 @@ test('current material check keeps the frozen record when only the klippassning 
     .find(row=>['idle','action'].includes(row.classification.kind)&&row.classification.mediaType===undefined);
   assert.ok(frozen,'fixture has a blackjack clip that can carry a sourceFit');
   const rows=cloud.mediaRows.map(({revision,...row})=>({id:row.id,record:clone(row)})),live=rows.find(row=>row.id===frozen.id).record;
-  const before=currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId);
-  live.classification.sourceFit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits:[[0.98,12,-3]]};
-  const after=currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId);
-  assert.deepEqual(after,before);
-  assert.equal(Object.hasOwn(after.media.find(row=>row.id===frozen.id).classification,'sourceFit'),Object.hasOwn(frozen.classification,'sourceFit'));
+  const fit=fits=>({schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits});
+  const read=()=>currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId);
+  // Added to an unmeasured clip, and changed on a clip whose frozen record already carries a fit.
+  const before=read();live.classification.sourceFit=fit([[0.98,12,-3]]);assert.deepEqual(read(),before);
+  for(const row of [...(cloud.presentation.playback?.media??[]),...cloud.presentation.registeredDealers.flatMap(row=>row.idle?[row.idle]:[])])
+    if(row.id===frozen.id)row.classification.sourceFit=fit([[1.01,-4,2]]);
+  const measured=read();assert.deepEqual(measured.media.find(row=>row.id===frozen.id).classification.sourceFit.fits,[[1.01,-4,2]],'the frozen fit is served');
   live.size+=1;
   assert.throws(()=>currentPresentationMaterials(cloud.presentation,{project:cloud.project,mediaRows:rows},frozen.classification.dealerId),
     error=>error.code==='studio_presentation_idle_context_unavailable');

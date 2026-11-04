@@ -266,7 +266,8 @@ test('a re-measured klippassning keeps an active frozen presentation and its fro
   for(const row of measured)row.classification.sourceFit=fit([[1.02,-6,4]]);
   const after=await h.readLocked(binding,h.original.configVersion);assert.deepEqual(after,before);
   assert.ok(after.availability.media.length>0&&after.availability.media.every(row=>!Object.hasOwn(row.classification,'sourceFit')),'the frozen record, not the registry row, is served');
-  assert.deepEqual(await h.readLocked(binding,null),await h.readLocked(binding,null));
+  const live=await h.readLocked(binding,null);
+  assert.ok(live.availability.media.length>0&&live.availability.media.every(row=>!Object.hasOwn(row.classification,'sourceFit')),'the current head is not refused either');
   measured[0].size+=1;
   await assert.rejects(h.readLocked(binding,h.original.configVersion),error=>error.statusCode===403);
   h.assertReleased();
