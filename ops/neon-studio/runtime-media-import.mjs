@@ -1,5 +1,6 @@
 // Explicit one-off catalogue import. Importing this module performs no I/O.
-// The active runtime never falls back to these local source files.
+// The active runtime never falls back to these local source files. The import only adds:
+// a plan that would drop or change an entry the stored catalogue holds is refused.
 import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {isAbsolute,join} from 'node:path';
@@ -20,6 +21,13 @@ const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
 const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 const jsonMetadata=row=>['public','private'].includes(row.access)&&(row.storage?.contentType==='application/json'||row.logicalPath?.endsWith('.json'));
 const safePath=value=>typeof value==='string'&&!/[\\\0:]/.test(value)&&!value.startsWith('/')&&value.split('/').every(part=>part&&part!=='.'&&part!=='..');
+// Every addressable catalogue entry and its exact content: layout roots and files, Blob tuples,
+// presentation items and JSON texts. Families come and go only with their items.
+const catalogRows=value=>new Map([...Object.entries(value.layout?.roots??{}).map(([alias,target])=>['root\0'+alias,target]),
+  ...(value.layout?.files??[]).map(row=>['layout\0'+row.path,canonicalStudioJson(row)]),
+  ...(value.blobIndex?.files??[]).map(row=>['blob\0'+row.logicalPath,canonicalStudioJson(row)]),
+  ...(value.presentation?.items??[]).map(item=>['presentation\0'+item.id,canonicalStudioJson(item)]),
+  ...Object.entries(value.legacy?.entries??{}).map(([path,text])=>['legacy\0'+path,text])]);
 
 /** Pure explicit initialization input. Hash the four generated documents, not
  * historical files; the ordinary plan/apply path still verifies target and ledger. */
@@ -137,6 +145,13 @@ async function currentPlan(client,prepared,schema,{lock=false}={}) {
   // cannot erase an existing bank, including one imported after plan review.
   const {runtimeObjectRetirements,...currentActive}=current?.value??{};
   if(isEmptyRuntimeMediaCatalog(prepared.value)&&current&&!isEmptyRuntimeMediaCatalog(currentActive))fail('empty_target_required');
+  // Additive only. The checkout is no complete source: Neon alone holds rows such as the
+  // site/runtime lobby, web and roulette media. Removing or rebinding a stored entry is never an import.
+  if(current){
+    const next=catalogRows(prepared.value),stored=[...catalogRows(currentActive)];
+    if(stored.some(([key])=>!next.has(key)))fail('rows_would_be_removed');
+    if(stored.some(([key,content])=>next.get(key)!==content))fail('rows_would_change');
+  }
   const effectiveValue=validateRuntimeMediaCatalog({...prepared.value,...(runtimeObjectRetirements?{runtimeObjectRetirements}:{})});
   const effective={...prepared,value:effectiveValue,revision:runtimeCatalogRevision(effectiveValue)};
   const value={schemaVersion:1,scope:prepared.scope,target,expectedRevision:current?.revision??null,...summary(effective),
