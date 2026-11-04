@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DEVICES, PEOPLE, REPO, TARGETS, closeOwnIssue, composeBody, ensureLabels, labelsFor, ownerOfBranch, parseArgs, readLocalIdentity, recipients, registerDevice } from '../../tools/inbox.mjs';
+import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { DEVICES, PEOPLE, REPO, TARGETS, closeOwnIssue, composeBody, ensureLabels, labelsFor, mainCheckout, ownerOfBranch, parseArgs, readLocalIdentity, recipients, registerDevice } from '../../tools/inbox.mjs';
 
 function localFixture(t, host = 'test-laptop') {
   const directory = mkdtempSync(join(tmpdir(), 'scout-inbox-device-'));
@@ -79,22 +80,42 @@ test('me selects the registered device even on a feature branch, with unchanged 
   assert.throws(() => recipients('me', 'main', 'unknown-device'), /Okänd dator/);
 });
 
-test('registration keeps account and checkout details local and can replace an old registration', t => {
+test('registration keeps checkout details local, needs no account email and can replace an old registration', t => {
   const context = localFixture(t);
   assert.equal(readLocalIdentity(context), null);
-  const identity = registerDevice({ device: 'JAKOB-BGVP01J', email: 'laptop@example.com' }, context);
+  const identity = registerDevice({ device: 'JAKOB-BGVP01J' }, context);
+  assert.deepEqual(identity, { version: 1, device: 'jakob-bgvp01j', hostname: context.host, workspace: context.workspace });
   assert.deepEqual(readLocalIdentity(context), identity);
-  assert.equal(identity.workspace, context.workspace);
-  assert.equal(identity.hostname, context.host);
-  assert.equal(identity.accountEmail, 'laptop@example.com');
-  registerDevice({ device: 'jakob-dator2', email: 'desktop@example.com' }, context);
+  registerDevice({ device: 'jakob-dator2' }, context);
   assert.equal(readLocalIdentity(context).device, 'jakob-dator2');
   assert.deepEqual(readdirSync(context.workspace), ['local-device.json']);
+  // A registration written by the older tool still works; its account email is never returned.
+  writeFileSync(context.file, JSON.stringify({ ...identity, accountEmail: 'old@example.com' }));
+  assert.deepEqual(readLocalIdentity(context), identity);
+});
+
+test('worktrees of a checkout share the device registration of the main checkout', t => {
+  const main = mkdtempSync(join(tmpdir(), 'scout-inbox-main-'));
+  t.after(() => rmSync(main, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' };
+  for (const key of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)$/.test(key)) delete env[key];
+  const git = (...args) => execFileSync('git', args, { cwd: main, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  git('init', '-q'); git('-c', 'user.name=Inbox', '-c', 'user.email=inbox@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'fixture');
+  const worktree = join(main, '.worktrees', 'task');
+  git('worktree', 'add', '-q', '-b', 'jakob/claude-task', worktree);
+  const run = cwd => args => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  assert.equal(mainCheckout(main, run(main)), mainCheckout(worktree, run(worktree)));
+  assert.equal(mainCheckout(worktree, run(worktree)).toLowerCase(), resolve(main).toLowerCase());
+  mkdirSync(join(main, 'inbox'));
+  const identity = registerDevice({ device: 'jakob-dator2' }, { workspace: mainCheckout(main, run(main)), host: 'test-laptop' });
+  // The worktree finds the same file and workspace through Git's common directory: "me" works on jakob/* branches.
+  assert.deepEqual(readLocalIdentity({ workspace: mainCheckout(worktree, run(worktree)), host: 'test-laptop' }), identity);
+  assert.equal(mainCheckout(join(main, 'not-git'), () => { throw Error('not a git checkout'); }), resolve(main, 'not-git'));
 });
 
 test('copied or malformed local identities fail rather than silently routing to the wrong computer', t => {
   const context = localFixture(t);
-  registerDevice({ device: 'jakob-bgvp01j', email: 'laptop@example.com' }, context);
+  registerDevice({ device: 'jakob-bgvp01j' }, context);
   assert.throws(() => readLocalIdentity({ ...context, host: 'other-computer' }), /matchar inte/);
   assert.throws(() => readLocalIdentity({ ...context, workspace: join(context.workspace, 'other-checkout') }), /matchar inte/);
   writeFileSync(context.file, '{broken');
@@ -105,9 +126,9 @@ test('copied or malformed local identities fail rather than silently routing to 
 
 test('invalid registrations do not overwrite an existing local identity', t => {
   const context = localFixture(t);
-  const identity = registerDevice({ device: 'jakob-bgvp01j', email: 'laptop@example.com' }, context);
-  assert.throws(() => registerDevice({ device: 'jakob', email: 'laptop@example.com' }, context), /Okänd dator/);
-  assert.throws(() => registerDevice({ device: 'jakob-dator2', email: 'not an email' }, context), /mejladress/);
+  const identity = registerDevice({ device: 'jakob-bgvp01j' }, context);
+  assert.throws(() => registerDevice({ device: 'jakob' }, context), /Okänd dator/);
+  assert.throws(() => registerDevice({ device: '' }, context), /Okänd dator/);
   assert.deepEqual(readLocalIdentity(context), identity);
 });
 

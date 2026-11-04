@@ -2,14 +2,15 @@
 // real GitHub/GitGuardian calls, installations or API writes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,sep,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {projectGitHubSecurityStatus,collectGitHubSecurityStatus,unwrapGitHubSecurityJson,githubSecurityRequests,
-  SECURITY_REPOSITORY,gitguardianBrowserReadPlan,collectSecurityStatus} from '../../tools/security-status.mjs';
+  SECURITY_REPOSITORY,SECURITY_BRANCH,gitguardianBrowserReadPlan,collectSecurityStatus} from '../../tools/security-status.mjs';
+import {GITGUARDIAN_BINDING} from '../../tools/gitguardian-read.mjs';
 
 const sha='1'.repeat(40),marker=['scanner','sensitive','do-not-print'].join('-');
 const cli=fileURLToPath(new URL('../../tools/security-status.mjs',import.meta.url));
@@ -115,6 +116,34 @@ test('GitHub pagination is bounded and a changed observation refuses instead of 
     if(url.includes('/check-runs?'))return packet('check_runs',[{}],++changed===1?2:3);
     return url.includes('/check-suites?')?packet('check_suites'):packet('statuses');
   }}),{safeCode:'security_status_observation_changed'});
+});
+
+test('a branch-tip read does not report the never-run GitGuardian suite on main as missing or pending; --ref does',async()=>{
+  const queued=failure=>async url=>{
+    if(url.endsWith('/branches/'+SECURITY_BRANCH))return{commit:{sha}};
+    if(url.includes('/check-runs?'))return packet('check_runs',failure?[gg({conclusion:'failure'})]:[]);
+    return url.includes('/check-suites?')?packet('check_suites',[{app:{slug:'gitguardian'},status:'queued',conclusion:null}]):packet('statuses');
+  };
+  const tip=await collectGitHubSecurityStatus({fetchJson:queued(false),now:()=>1000});
+  assert.equal(tip.checkScope,'branch-tip');assert.equal(tip.commitSha,sha);assert.equal(tip.suites[0].status,'queued');
+  for(const code of ['gitguardian_check_runs_not_visible','gitguardian_check_pending'])assert.ok(!tip.attention.includes(code),code);
+  // A run that does exist on the tip and failed is still reported.
+  assert.ok((await collectGitHubSecurityStatus({fetchJson:queued(true),now:()=>1000})).attention.includes('gitguardian_check_requires_attention'));
+  const head=await collectGitHubSecurityStatus({fetchJson:queued(false),commitSha:sha,now:()=>1000});
+  assert.equal(head.checkScope,'requested-commit');
+  for(const code of ['gitguardian_check_runs_not_visible','gitguardian_check_pending'])assert.ok(head.attention.includes(code),code);
+});
+
+test('repository, branch and GitGuardian binding come from the repository policy',async()=>{
+  const policy=JSON.parse(await readFile(new URL('../../tools/repository-policy.json',import.meta.url),'utf8'));
+  assert.equal(SECURITY_REPOSITORY,policy.repository);assert.equal(SECURITY_BRANCH,policy.branch);
+  assert.deepEqual({...GITGUARDIAN_BINDING},{workspaceId:policy.gitguardian.workspaceId,sourceId:policy.gitguardian.sourceId,repository:policy.repository});
+  const plan=gitguardianBrowserReadPlan();
+  assert.equal(plan.workspaceId,policy.gitguardian.workspaceId);assert.equal(plan.sourceId,policy.gitguardian.sourceId);
+  assert.ok(plan.instruction.includes(policy.repository));
+  const calls=[];await collectGitHubSecurityStatus({now:()=>1000,fetchJson:async url=>{calls.push(url);
+    if(url.includes('/branches/'))return{commit:{sha}};return url.includes('/check-runs?')?packet('check_runs'):url.includes('/check-suites?')?packet('check_suites'):packet('statuses');}});
+  assert.equal(calls[0],'https://api.github.com/repos/'+policy.repository+'/branches/'+policy.branch);
 });
 
 test('invalid remote main identity denies before querying another commit or repository',async()=>{

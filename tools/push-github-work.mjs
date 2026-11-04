@@ -104,7 +104,6 @@ export function deliver({ args = [], policy, git, log = console.log }) {
     source: plan.source,
     local,
     remote: remote || null,
-    gitlab: 'paused',
     emergency: plan.emergency,
     environment: plan.environment,
     pullRequest: plan.pullRequest,

@@ -76,6 +76,22 @@ class CatalogueVersionsTests(support.Fixture):
         self.assertEqual(next(f for f in changed["organization"]["files"] if f["id"] == "docs/deep/accidental.sqlite")["status"], "uncertain")
         self.assertEqual(self.invoke("--strict-anchors")[0], 1)
 
+    def test_overview_marks_only_director_and_gateway_as_paused_speech_paths(self):
+        # The realtime ingress (apps/speech) also carries the shared-table WebSocket, so it is not "paused".
+        nodes = [{"id": node, "label": node, "place": "Fixture", "col": 0, "row": row}
+                 for row, node in enumerate(["ingress", "director", "gateway", "engine"])]
+        self.add({"tools/system-map/relations.json": json.dumps({"version": 1, "graphs": [
+            {"id": "runtime", "category": "runtime", "title": "Runtime", "nodes": nodes, "edges": []}]})})
+        self.assertEqual(self.invoke()[0], 0)
+        result = subprocess.run(["node", str(Path(__file__).with_name("fixtures") / "ui.cjs"), str(self.root / ".cache/system-map/index.html"), "--overview"],
+                                capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        subtitles = json.loads(result.stdout)
+        self.assertEqual(subtitles["ingress"], "WebSocket · delat bord och tal")
+        self.assertEqual(subtitles["director"], "Talväg · villkorad / pausad")
+        self.assertEqual(subtitles["gateway"], "Talväg · villkorad / pausad")
+        self.assertEqual(subtitles["engine"], "Kort · sko · saldo · utfall")
+
     def test_generated_ui_navigation_filters_and_export_execute_without_browser_or_network(self):
         self.placement_fixture()
         helper = Path(__file__).with_name("fixtures") / "ui.cjs"
@@ -165,6 +181,18 @@ class CatalogueVersionsTests(support.Fixture):
         proof = next(e for e in self.build()["catalogue"]["edges"] if e["source"] == "docs/deep/read.md")["evidence"][0]
         self.assertIn(self.command("rev-parse", "HEAD"), proof["url"])
         self.assertTrue(proof["url"].endswith("#L1"))
+
+    def test_document_links_to_tracked_directories_resolve_without_file_edges(self):
+        self.add({"docs/deep/read.md": "[Folder](../../apps/ui/)\n[Folder](../../apps/ui)\n[Root](../../)\n[Missing](../../apps/missing/)\n"
+                                       "[Private](../../random-stuff-jakob/)\n[Filtered](../filtered/)\n",
+                  "apps/ui/main.mjs": "export const ok = 1;", ".ignore": "/docs/filtered/\n", "docs/filtered/secret.md": "PRIVATE",
+                  "random-stuff-jakob/jakob-docs/arkiv/private.md": "PRIVATE_ARCHIVE_BYTES"})
+        data = self.build()
+        self.assertEqual([e for e in data["catalogue"]["edges"] if e["source"] == "docs/deep/read.md"], [])
+        # Only folders with inventoried tracked files resolve (a .ignore'd file is listed, unread);
+        # missing and private folders stay unknown.
+        self.assertEqual([u["line"] for u in data["catalogue"]["unknown"] if u["source"] == "docs/deep/read.md"], [4, 5])
+        self.assertNotIn("random-stuff-jakob", json.dumps(data["catalogue"]["unknown"]))
 
     def test_indented_code_cannot_create_document_edges_or_placement_exceptions(self):
         self.placement_fixture()
