@@ -23,17 +23,6 @@
 # Vendored minified third-party code.
 /services/game/public/vendor/
 
-# Large generated media register; open it explicitly when needed.
-/media/blob-index.json
-# Raw media source and staging material.
-/media/**/source/
-/media/**/staging/
-# Keep the tracked scene-footage guide searchable; neighboring source stays hidden.
-!/media/game/source/
-/media/game/source/*
-!/media/game/source/scene-footage/
-/media/game/source/scene-footage/*
-!/media/game/source/scene-footage/README.md
 # Active import manifest, compact JSON on one line. Search noise only, not a code lock.
 # Open it explicitly when tracing dealer-import-sources.mjs or changing the import.
 /apps/studio/lib/dealers/dealer-import-kevin-source-paow.json
