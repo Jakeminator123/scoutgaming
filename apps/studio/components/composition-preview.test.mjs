@@ -61,7 +61,7 @@ function fixture(t,{table=false,extra={},reducedMotion,hidden=false,refuse=false
     useEffect(fn,deps){const n=cursor++;if(!slots[n]||changed(slots[n].deps,deps))pending.set(n,{fn,deps});},
   };
   const overrides={react:hooks,'../lib/lab-url.mjs':{labUrl:path=>path},
-    '../../../packages/presentation/contracts/dealer-framing.mjs':{drawDealerFrame(_context,source,width,height,framing){draws.push({source,width,height,framing});}},
+    '../../../packages/presentation/contracts/dealer-framing.mjs':{drawDealerFrame(_context,source,width,height,framing,_green,fit=null,frame=0){draws.push({source,width,height,framing,fit,frame});}},
     '../../../packages/presentation/runtime/background-playback.mjs':{createBackgroundPlayback(policy,options){
       const player=createBackgroundPlayback(policy,{...options,now:()=>time,setTimeout:schedule,clearTimeout:cancel});
       const observed={starts:0,closes:0,role:options.role??'background'};players.push(observed);
@@ -132,6 +132,19 @@ test('keystone draws once, reframes without reload and switches to video and bac
   assert.equal(video.paused,true);assert.equal(video.src,'');
   assert.equal(h.draws.at(-1).source.tagName,'IMG');assert.equal(h.draws.at(-1).source.src,still.url);
   assert.equal(h.button('Spela').props.disabled,true);assert.equal(h.pendingTimers,0);
+});
+
+test('a saved klippassning reaches the frame draw with the frame on screen, and leaves when the clip has none',async t=>{
+  const h=fixture(t);await h.ready();h.frame();
+  const fit={schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:1,cuts:[1],fits:[[0.9681,17,14],[0.9893,5.7,8]]};
+  assert.equal(h.draws.at(-1).fit,null,'no fit: drawn as before');
+  await h.update({dealerFit:fit});h.frame();
+  assert.deepEqual(h.draws.at(-1).fit,fit);assert.equal(h.draws.at(-1).frame,0);
+  h.dealer.currentTime=12/24;h.frame();
+  assert.deepEqual(h.draws.at(-1).fit,fit);assert.equal(h.draws.at(-1).frame,12,'the segment follows the frame on screen');
+  const count=h.draws.length;h.frame();assert.equal(h.draws.length,count,'an unchanged frame is cached');
+  await h.update({dealerFit:null});h.frame();
+  assert.equal(h.draws.at(-1).fit,null);
 });
 
 test('hidden preview stays paused when an earlier dealer play promise resolves',async t=>{

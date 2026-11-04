@@ -14,6 +14,7 @@ import { validateFilmedDealProfile } from '../../../packages/presentation/contra
 import { nativeRoomMaterialFixture, nativeRoomMaterialChoicesFixture, measuredFixtureRecord, withNativeFilmTransitions } from '../../fixtures/native-room-game-material.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { validateRoomGameMaterial } from '../../../packages/presentation/contracts/room-game-config.mjs';
+import { usableSourceFit } from '../../../packages/presentation/server/frozen-dealer-presentation.mjs';
 
 const resolve = f => resolveNativeRoomGameMaterial(f.input,{version:2});
 const denied = reason => error => error?.code === 'studio_room_game_material_unavailable' && error.statusCode === 422 && (!reason || error.reason === reason);
@@ -391,14 +392,21 @@ test('a registered dealer without its own filmed profile inherits PAOW geometry 
   assert.throws(() => resolve(f), denied('native_material_bank_incomplete'));
 });
 
-test('a measured clip placement is published only on the clip\'s own measured frame grid', () => {
+test('a measured clip placement never blocks publication; one off the clip\'s frame grid is stale and stripped for the player', () => {
   const fitted = (fit) => {
     const f = nativeRoomMaterialFixture(), row = f.records.find(item => item.classification.kind === 'action');
     const frames = row.mediaTiming.video.frameCount;
     row.classification.sourceFit = {schemaVersion:1,plane:{width:1080,height:1920,fps:24},lead:0,cuts:[],fits:[[1,0,0]],...fit(frames)};
-    f.recapture(); return f;
+    f.recapture(); return {f,row};
   };
-  assert.match(resolve(fitted(frames => ({lead:1,cuts:[frames-1],fits:[[0.97,17,14],[1,0,0]]}))).revision,/^native-film-v2-/);
-  for (const fit of [frames => ({lead:frames}), frames => ({cuts:[frames],fits:[[1,0,0],[1,0,0]]}), () => ({plane:{width:1080,height:1920,fps:25}})])
-    assert.throws(() => resolve(fitted(fit)), denied('native_material_source_fit_mismatch'));
+  const exact = fitted(frames => ({lead:1,cuts:[frames-1],fits:[[0.97,17,14],[1,0,0]]}));
+  assert.match(resolve(exact.f).revision,/^native-film-v2-/);
+  assert.deepEqual(usableSourceFit(exact.row),exact.row.classification.sourceFit,'a fit on the clip\'s own grid reaches the player');
+  for (const fit of [frames => ({lead:frames}), frames => ({cuts:[frames],fits:[[1,0,0],[1,0,0]]}), () => ({plane:{width:1080,height:1920,fps:25}})]) {
+    const stale = fitted(fit);
+    assert.match(resolve(stale.f).revision,/^native-film-v2-/,'Jakob\'s rule: a deviating or stale fit is a warning, never a block');
+    assert.equal(usableSourceFit(stale.row),null,'the player draws the clip without the stale fit');
+  }
+  assert.equal(usableSourceFit({classification:{sourceFit:exact.row.classification.sourceFit}}),exact.row.classification.sourceFit,'without timing the fit cannot be checked and is kept');
+  assert.equal(usableSourceFit({classification:{}}),null);
 });

@@ -8,7 +8,7 @@ import { ClipIntakePanel, type ClipIntakeHandle } from './clip-intake-panel';
 import { collectDroppedFiles, type IntakeEntry } from '../../lib/dealers/clip-intake.mjs';
 import {filmedProfileFor} from '../../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { DealerIdentityPortrait } from './dealer-identity-portrait';
-import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoInventory } from '../../lib/connected-studio.mjs';
+import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoEntry, type VideoInventory } from '../../lib/connected-studio.mjs';
 import { readIdleVideoDuration } from '../../../../lib/idle-video-duration.mjs';
 import type { StudioProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link, { replaceContext, usePathname, useSearchParams } from '../../../runtime/navigation';
@@ -18,6 +18,8 @@ import { StudioSpeechPanel } from './studio-speech-panel';
 import { StudioLifecyclePanel } from './studio-lifecycle-panel';
 import { ClipDeleteAction } from './clip-delete-action';
 import { ClipTimingAction } from './clip-timing';
+import { ClipFitAction, DealerFitAction } from './clip-fit';
+import { dealerBase, describeFit, fitMeasurable, measureClipFit } from '../../lib/clip-fit.mjs';
 import { studioClipUsage } from '../../lib/studio-policy.mjs';
 import { StudioPolicyPanel } from './studio-policy-panel';
 import { StudioCompositionPanel } from './studio-composition-panel';
@@ -241,6 +243,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // Speech applies its own form to the project; other panels must wait for that form.
   function edit(project:StudioProject, fromSpeech=false) { if(speechDraft.current&&!fromSpeech)return;setData(current => current && ({...current,project})); setError(''); setNotice(base&&JSON.stringify(project)===JSON.stringify(base)?'Alla lokala ändringar är återställda.':'Ändringen finns i utkastet. Spara när du har granskat berörda spelbord.'); }
   const updateInventory=useCallback((inventory:VideoInventory)=>setData(current=>current&&({...current,inventory})),[]);
+  // One registry row replaced by the server's newer copy (a measured speltid or fit), without reloading the inventory.
+  const replaceVideo=useCallback((video:VideoEntry)=>setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}})),[]);
   async function link(slot:ClipSlot, id:string, asAlternative=false) {
     if (!data || !dealer) return;
     await work(async signal => {
@@ -281,7 +285,19 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       const result = await client.upload(target.file,metadata,signal);
       setData(current => current && ({...current,inventory:result.inventory}));
       setSelected(current => ({...current,[target.slot.id]:result.video.id})); setPending(null);
-      setNotice(target.slot.intakeOnly?'Roulettefilen är registrerad i rätt fack och vald för förhandsvisning. Spelkoppling och publicering återstår.':'Filen är registrerad och vald för förhandsvisning. Koppla den uttryckligen till utkastet.');
+      let notice=target.slot.intakeOnly?'Roulettefilen är registrerad i rätt fack och vald för förhandsvisning. Spelkoppling och publicering återstår.':'Filen är registrerad och vald för förhandsvisning. Koppla den uttryckligen till utkastet.';
+      setNotice(notice);
+      // Klippassning: the engine measures the new clip against the dealer's base loop right away. A failed or
+      // deviating measurement is a warning on the card, never a stop; Mät om passning repeats it.
+      if (fitMeasurable(result.video)) {
+        const {baseId}=dealerBase(data.project,result.inventory,dealer.id);
+        try {
+          const fit=await measureClipFit(result.video,{signal,baseId,onTiming:replaceVideo}),measuredInventory=fit.inventory;
+          if(measuredInventory)setData(current=>current&&({...current,inventory:measuredInventory}));
+          notice+=fit.description.state==='ok'?' Passningen är uppmätt.':' '+(fit.description.warning??fit.description.summary);
+        } catch(cause) { if(signal.aborted)throw cause; notice+=' Passningen kunde inte mätas: '+((cause as Error).message??'okänt fel')+' Mät om i kortet.'; }
+        setNotice(notice);
+      }
     });
   }
   async function save() {
@@ -337,6 +353,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const cardHeightKey = JSON.stringify(measuredCards);
   const cardPositions = layoutClipCards(measuredCards,canvasWidth,positions,game==='roulette'?440:355);
   const filmedProfile=data&&dealer?filmedProfileFor(dealer.id,{project:data.project}):null;
+  // The dealer's base loop: its own fit is the frame every other klippassning is expressed in.
+  const fitBase=data&&dealer&&game==='blackjack'?dealerBase(data.project,data.inventory,dealer.id):{baseId:null,baseFit:null};
   const nodes:CardNode[] = cardGroups.map(group => {
     const slot = group.slots.find(slot=>slot.id===cardSlots[group.id]) ?? group.slots[0];
     const line = data!.project.lines.find(row => row.dealerId === dealer!.id && row.eventId === slot.eventId);
@@ -348,7 +366,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     const library=clipLibraryForSlot(data!.project,data!.inventory,dealer!.id,slot);
     const usageChanged=Boolean(base&&(boundId!==currentClipId(base,dealer!.id,slot,variantId,data!.inventory)||JSON.stringify(usage)!==JSON.stringify(studioClipUsage(base,data!.inventory,dealer!.id,slot,selectedId,variantId))));
     return {id:group.id,type:'registeredClip',position:cardPositions[group.id],
-      data:{group,slot,clips,library,filmedProfile,boundId,usage,usageChanged,active:clipPanel&&activeGroupId===group.id,onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
+      data:{group,slot,clips,library,filmedProfile,boundId,usage,usageChanged,active:clipPanel&&activeGroupId===group.id,
+        fit:game==='blackjack'&&selectedId?describeFit(clips.find(row=>row.id===selectedId),{baseId:fitBase.baseId}):undefined,onOpen:()=>{if(openPanel('clip')){setActiveGroupId(group.id);setSettingsSlot(null);}},boundIds:configuredClipIds(data!.project,dealer!.id,slot,variantId,data!.inventory),selectedId,localPreviewUrl:slot.localOnly&&localReference?.dealerId===dealer?.id?referenceUrl:undefined,busy:mutationBlocked,variantId,variants:clipVariantChoices(data!.project,data!.inventory,dealer!.id,slot),
         onSlot:id=>{if(!openPanel('clip'))return;setActiveGroupId(group.id);setCardSlots(current=>({...current,[group.id]:id}));setSettingsSlot(null);},onSettings:()=>{if(!openPanel(slot.eventId==='roulette.wheel-start'?'roulette-start':slot.game==='roulette'?'roulette-media':slot.sourceType==='speak'?'room':'policy'))return;setActiveGroupId(group.id);setSettingsSlot(slot);setStartVideoId(selectedId||boundId);setStartVariantId(variantId);},
         onSelect:id=>{if(!openPanel('clip'))return;setSelected(current=>({...current,[slot.id]:id}));},onVariant:id=>{if(!openPanel('clip'))return;setVariants(current=>({...current,[slot.id]:id}));setSelected(current=>({...current,[slot.id]:currentClipId(data!.project,dealer!.id,slot,id,data!.inventory)}));},
          onBind:asAlternative=>{void link(slot,selectedId,asAlternative);},onBindNative:()=>{void work(async()=>{if(data&&dealer)edit(bindNativeFilmedBank(data.project,data.inventory,dealer.id));});},onUnbind:()=>{void work(async()=>{edit(validateProject(unbindRouletteClip(data!.project,dealer!.id,slot,selectedId)));});},onFile:file=>stage(file,slot),
@@ -422,7 +441,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           <span className="grid gap-1 rounded-xl border border-sg-text bg-sg-surface p-3 shadow-[0_0_0_2px_var(--sg-lime)]" aria-pressed="true"><span className="text-[13px] font-semibold">Ladda upp filer</span><span className="text-xs text-sg-muted">Video placeras per fack med förslag från filnamnet</span></span>
           <Link className="grid gap-1 rounded-xl border border-sg-border bg-sg-surface p-3 text-sg-text no-underline hover:bg-sg-surface-2" href={dealerHref('klipp',{tool:'import'})}><span className="text-[13px] font-semibold">Importera mapp</span><span className="text-xs text-sg-muted">Hela givbanken på en gång med importassistenten</span></Link>
         </div>}
-        {game==='blackjack'?<ClipIntakePanel key={dealer.id} ref={intakeApi} dealer={{id:dealer.id,label:dealer.label}} groups={cardGroups} contextKey={JSON.stringify([operator?.id,room?.id,compositionId,game])} active={active&&panel==='intake'} blocked={busy||loading||!authorized||speechDirty}
+        {game==='blackjack'&&<div className="mb-3.5" aria-label="Klippassning för dealern"><DealerFitAction inventory={data.inventory} project={data.project} dealerId={dealer.id} disabled={mutationBlocked} onDone={result=>{if(result.inventory)updateInventory(result.inventory);else for(const video of [...result.timed,...result.measured.map(row=>row.video)])replaceVideo(video);if(result.inventory)for(const video of result.timed.filter(row=>!result.inventory!.videos.some(item=>item.id===row.id&&item.revision===row.revision)))replaceVideo(video);setNotice(`${result.measured.length} passningar uppmätta. Publicera spelbordet igen för att använda dem.`);}}/></div>}
+        {game==='blackjack'?<ClipIntakePanel key={dealer.id} ref={intakeApi} dealer={{id:dealer.id,label:dealer.label}} groups={cardGroups} contextKey={JSON.stringify([operator?.id,room?.id,compositionId,game])} active={active&&panel==='intake'} blocked={busy||loading||!authorized||speechDirty} baseId={fitBase.baseId}
         hasStandard={slotId=>{const slot=slots.find(row=>row.id===slotId);return Boolean(slot&&currentClipId(data.project,dealer.id,slot,undefined,data.inventory));}}
         onBusyChange={childOperation} onPendingChange={setIntakePending} onInventory={updateInventory} onDragChange={setIntakeDrag}
         onBind={(slotId,videoId,asAlternative)=>{const slot=slots.find(row=>row.id===slotId);if(slot){setSelected(current=>({...current,[slot.id]:videoId}));void link(slot,videoId,asAlternative);}}}
@@ -435,6 +455,10 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
         // Mät speltid writes only the server's timing receipt and a new media revision; the draft is untouched.
         actions:<><ClipTimingAction key={'timing:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} disabled={mutationBlocked} onBusyChange={childOperation}
           onMeasured={video=>{setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}}));setNotice('Speltiden är uppmätt. Publicera spelbordet igen för att använda mätningen.');}}/>
+          {/* Klippassning: the engine measures against the base loop and Admin saves the fit with CAS; the draft is untouched. */}
+          <ClipFitAction key={'fit:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} baseId={fitBase.baseId} disabled={mutationBlocked} onBusyChange={childOperation}
+          onTimed={replaceVideo}
+          onMeasured={result=>{if(result.inventory)updateInventory(result.inventory);else replaceVideo(result.video);setNotice(result.description.state==='ok'?'Passningen är uppmätt. Publicera spelbordet igen för att använda den.':(result.description.warning??result.description.summary)+' Publicera spelbordet igen för att använda passningen.');}}/>
           <ClipDeleteAction key={activeCard.selectedId} project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
           disabled={locked||loading||!authorized||dirty||configDirty||Boolean(pending)} onBusyChange={childOperation}
           onDone={result=>{if(result.kind==='archived'||result.kind==='deleted'){setNotice('Klippet är flyttat till arkivet. Återställ det under Inställningar om det behövs.');setMaterialReload(true);}else if(result.kind==='failed')setError(result.message);}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}

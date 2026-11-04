@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { prepareMovingSpeechPlan } from '../../../services/game/moving-speech-plan.mjs';
 import { createMovingSpeechFrameLayer } from '../../../packages/presentation/runtime/moving-speech-frame-layer.mjs';
 import { createChatPlaybackDiagnostic } from '../../../services/game/public/chat-playback-diagnostic.mjs';
-import { validateMovingSpeechStream, playMovingSpeech, loadMovingSpeechRest, movingSpeechSocketURL } from '../../../packages/presentation/runtime/moving-speech-player.mjs';
+import { validateMovingSpeechStream, playMovingSpeech, loadMovingSpeechRest, movingSpeechSocketURL, sequenceGeometryChanged, sequenceMediaTime } from '../../../packages/presentation/runtime/moving-speech-player.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex'), h = 'a'.repeat(64);
 const text = 'Hej Jakob.', id = 'b'.repeat(32), requestId = 'chat-1';
@@ -119,6 +119,22 @@ function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount
     async tick(time) { audio.currentTime = time; const [key, callback] = rafs.entries().next().value ?? []; rafs.delete(key); callback?.(); await turn(); },
   };
 }
+
+test('a body sequence hands its step videos\' klippassning to the compositor once and each body frame its own media time', async () => {
+  const fit = { schemaVersion: 1, plane: { width: 1080, height: 1920, fps: 24 }, lead: 0, cuts: [13], fits: [[0.9594, 22.6, 16.3], [1.0191, -7.4, -1.6]] };
+  const prepared = [], shown = [];
+  const f = fixture({ samples: 32322, bodyCount: 66, changeSequence: sequence => { sequence.steps[0].video.sourceFit = fit; },
+    overrides: { prepareRendering: async (...args) => { prepared.push(args); }, renderFrame: (_source, presented, mediaTime) => { shown.push([presented?.speechFrame, mediaTime]); return true; } } });
+  await f.ready(); await f.pcm(); await f.start(); await f.tick(1 / 24); await f.tick(20 / 24);
+  assert.deepEqual(prepared.at(-1).slice(1), [undefined, fit], 'framing and fit of the first step video, after the rest frame was prepared without them');
+  assert.deepEqual(shown.filter(([k]) => k === 1)[0], [1, 1 / 24]); assert.deepEqual(shown.filter(([k]) => k === 20)[0], [20, 20 / 24]);
+  const steps = [{ video: { compositing: null, framing: undefined, sourceFit: fit } }, { video: { compositing: null, sourceFit: fit } }];
+  assert.equal(sequenceGeometryChanged(steps), false, 'absent and null framing are the same geometry');
+  assert.equal(sequenceGeometryChanged([steps[0], { video: { compositing: null, sourceFit: { ...fit, lead: 1 } } }]), true, 'another fit is another geometry');
+  assert.equal(sequenceMediaTime({ steps, frames: [{ frame: 7 }] }, 0), 7 / 24);
+  assert.equal(sequenceMediaTime({ steps: [{ video: {} }], frames: [{ frame: 7 }] }, 0), undefined, 'no fit, no fit grid: the element clock decides');
+  assert.equal(sequenceMediaTime({ steps, frames: [] }, 3), undefined);
+});
 
 test('moving timings distinguish verified PCM, full reply and audio/frame start without claiming audible or visual acceptance', async () => {
   let clock = 100, checks = 0;

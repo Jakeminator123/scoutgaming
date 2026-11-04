@@ -38,6 +38,8 @@ const aborted = signal => new Promise((_, reject) => signal.addEventListener('ab
 test('speech pauses the idle film, draws through the room composition and resumes idle when it ends', async () => {
   const h = harness({ playSpeech: async (descriptor, options) => {
     options.prepareRendering(null, 'framing'); options.renderFrame('video', 3); options.setMovingSpeechLayer('lapp');
+    // A body sequence passes its step video's klippassning and each body frame's media time through unchanged.
+    options.prepareRendering(null, 'framing', { lead: 1 }); options.renderFrame('video', 4, 20 / 24);
     options.onStart(descriptor.exactText); options.assertCurrent();
     // Another player's ready changes the idle input; the dealer keeps speaking.
     h.ports.restoreSnapshot(snapshot(1, { players: [{ id: actor, seats: [0], ready: true }] }), { signal: h.signal, receivedAt: 1000 });
@@ -48,7 +50,7 @@ test('speech pauses the idle film, draws through the room composition and resume
   const { options } = h.played[0];
   assert.equal(options.dealerId, 'paow'); assert.equal(options.requestId, 'req-1'); assert.equal(options.exactText, 'Lycka till vid bordet.');
   assert.equal(options.mount, h.host); assert.ok(options.signal instanceof AbortSignal);
-  assert.deepEqual(h.layers, [['prepare', undefined, 'framing'], ['frame', 'video', 3], ['layer', 'lapp']]);
+  assert.deepEqual(h.layers, [['prepare', undefined, 'framing'], ['frame', 'video', 3], ['layer', 'lapp'], ['prepare', undefined, 'framing', { sourceFit: { lead: 1 } }], ['frame', 'video', 4, 20 / 24]]);
   assert.deepEqual(h.captions, ['Lycka till vid bordet.']);
   h.ports.close();
 });
