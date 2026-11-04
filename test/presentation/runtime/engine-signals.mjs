@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
@@ -21,6 +21,8 @@ import { OPENCLAW_MODES, OPENCLAW_PHASES } from '../../../packages/presentation/
 import { publishedSelectionMode } from '../../../services/game/shared-room-presentation-selection.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, PRESENTATION_CAPABILITY_DEFAULT_VERSION } from '../../../packages/presentation/capability-contract.mjs';
 import { loadRuntimeBundle } from '../../../services/openclaw/lab/deploy/runtime-bundle.mjs';
+import { presentationInput } from '../../../services/game/presentation-api.mjs';
+import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 
 // The contract (packages/presentation/contracts/engine-signals.json) must agree with the
 // engine in both directions: every signal the engine emits is listed, every listed slot is
@@ -32,6 +34,59 @@ const sorted = values => [...values].sort();
 const same = (actual, expected, message) => assert.deepEqual(sorted(actual), sorted(expected), message);
 const slot = eventId => ENGINE_SIGNALS.slots.find(row => row.eventId === eventId);
 const families = new Set(ENGINE_SIGNALS.slots.flatMap(row => row.situations.map(situation => `${row.eventId}/${situation}`)));
+
+// Every voice.say call in the single-player client (services/game/public, vendor excluded)
+// names its line as a literal, so the set of lines a game step can speak is read from source.
+// A literal speak event ({ type: 'speak', line: '<id>' }) must name an already listed line.
+function clientSpeech() {
+  const lines = new Set(), callers = new Set(), events = new Set();
+  const walk = dir => {
+    for (const entry of readdirSync(new URL(dir, root), { withFileTypes: true })) {
+      const path = `${dir}${entry.name}`;
+      if (entry.isDirectory()) { if (entry.name !== 'vendor') walk(`${path}/`); continue; }
+      if (!/\.(?:mjs|js|html)$/.test(entry.name)) continue;
+      const text = source(path);
+      const calls = text.match(/\bvoice\.say\(/g) ?? [], literal = [...text.matchAll(/\bvoice\.say\('([a-z0-9]+)'/g)].map(match => match[1]);
+      assert.equal(literal.length, calls.length, `${path}: every voice.say names its line as a literal`);
+      if (literal.length) callers.add(path);
+      for (const line of literal) lines.add(line);
+      for (const match of text.matchAll(/type:\s*'speak',\s*line:\s*'([a-z0-9]+)'/g)) events.add(match[1]);
+    }
+  };
+  walk('services/game/public/');
+  for (const line of events) assert.ok(lines.has(line), `the client's literal speak event ${line} is also a voice.say line`);
+  return { lines: [...lines], callers: [...callers] };
+}
+
+// Delivery of slots and clip choices. A slot marked pending is listed before the PR that
+// delivers it: it must be absent from the studio registry and at least one source of its clip
+// choice must be missing. Once either lands, pending must be removed; without pending, the slot
+// must be in the registry and every source of its clip choice must exist.
+function deliveryProblems(contract, registry, exists) {
+  const problems = [];
+  for (const row of contract.slots) {
+    if (row.pending && registry.includes(row.eventId)) problems.push(`${row.eventId} finns i studioregistret: ta bort "pending" (${row.pending})`);
+    if (!row.pending && !registry.includes(row.eventId)) problems.push(`${row.eventId} saknas i studioregistret`);
+  }
+  for (const [name, choice] of Object.entries(contract.clipChoices)) {
+    const users = contract.slots.filter(row => row.clipChoice === name), missing = (choice.sources ?? []).filter(path => !exists(path));
+    if (users.length && users.every(row => row.pending)) { if (!missing.length) problems.push(`${name}: alla källfiler finns: ta bort "pending" ur ${users.map(row => row.eventId).join(', ')}`); }
+    else for (const path of missing) problems.push(`${name} source ${path} saknas`);
+  }
+  return problems;
+}
+const fileExists = path => existsSync(new URL(path, root));
+const studioRegistry = () => JSON.parse(source('packages/presentation/contracts/policies/studio-contract.json')).events.map(event => event.id);
+
+// Slot names an OpenClaw runtime bundle file mentions that are neither a contract slot nor a game-fact node.
+function unknownBundleSlots(files) {
+  const known = new Set([...[...families].map(family => family.split('/')[0]), ...Object.values(ENGINE_SIGNALS.eventTypes).flatMap(shape => shape.catalogNodes ?? [])]);
+  const unknown = [];
+  for (const [name, text] of Object.entries(files)) {
+    for (const token of text.match(/\b(?:speak|deal|reveal|idle|turn|settle|transition)\.[a-z][a-zA-Z.-]*[a-zA-Z]/g) ?? []) if (!known.has(token)) unknown.push(`${name}: ${token}`);
+  }
+  return unknown;
+}
 
 // Synthetic public views in the exact shape presentationEvents reads (services/game/partner-presentation.mjs).
 const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
@@ -94,24 +149,42 @@ test('the contract validates and names the engine, the outbox and the capability
   for (const key of ENGINE_SIGNALS.emitter.sharedTable.payloadKeys) assert.match(payload, new RegExp(`\\b${key}\\b`), `outbox payload carries ${key}`);
   for (const kind of ENGINE_SIGNALS.emitter.sharedTable.kinds) assert.ok(coordinator.includes(`'${kind}'`) || coordinator.includes(`"${kind}"`), `coordinator writes kind ${kind}`);
   for (const reader of ENGINE_SIGNALS.readers) assert.ok(source(reader.path).length > 0, reader.path);
-  // Every clip choice names existing code, except one only pending slots use (its code lands with that PR).
-  for (const [name, choice] of Object.entries(ENGINE_SIGNALS.clipChoices)) {
-    const users = ENGINE_SIGNALS.slots.filter(row => row.clipChoice === name);
-    if (users.length && users.every(row => row.pending)) continue;
-    for (const path of choice.sources) assert.ok(existsSync(new URL(path, root)), `${name} source ${path}`);
-  }
 });
 
 test('(a) every signal the engine emits resolves to a contract slot, and every contract slot is reachable', () => {
   const { scenarios, events } = generated();
   same(new Set(events.map(event => event.type)), Object.keys(ENGINE_SIGNALS.eventTypes), 'emitted event types are exactly the contract types');
+  const speech = ENGINE_SIGNALS.clipChoices['speech-slot-standard'], { generator, singlePlayerClient: client } = ENGINE_SIGNALS.emitter;
   const lines = new Set(events.filter(event => event.type === 'speak').map(event => event.line));
-  same(lines, ENGINE_SIGNALS.clipChoices['speech-slot-standard'].emittedLines, 'the engine speaks exactly the listed lines');
-  same(lines, NATIVE_ROOM_SPEECH_SLOTS, 'the listed lines are the native room speech slots');
-  same(slot('speak.other').emittedSituations, [...lines].filter(line => speechSlotEventId(line) === 'speak.other'));
+  same(lines, generator.speakLines, 'the engine speaks exactly the generator lines');
+  same(lines, NATIVE_ROOM_SPEECH_SLOTS, 'the generator lines are the native room speech slots');
+  // The single-player client speaks its own lines in a game step (greeting, bust, sidebet).
+  const spoken = clientSpeech();
+  same(spoken.callers, client.callers, 'the voice.say callers are the listed client files');
+  same(spoken.lines, client.speakLines, 'the client speaks exactly the listed lines');
+  same(speech.emittedLines, new Set([...lines, ...spoken.lines]), 'emitted lines are the engine lines plus the client lines');
+  same(slot('speak.other').emittedSituations, speech.emittedLines.filter(line => speechSlotEventId(line) === 'speak.other'));
+  // A client line without a committed instruction still reaches select as {type, line}.
+  for (const line of spoken.lines.filter(line => !lines.has(line))) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
+  const app = source(client.path);
+  assert.ok(app.includes(`localPresentation?.present({ type: 'speak', line: t }`) && app.includes(`localPresentation?.present({ type: 'speak', line: id }`), client.request);
+  // The rehearsal panel plays any line, but only behind ?rehearsal=1 and never from a game step.
+  const rehearsal = source(client.rehearsal.path);
+  const [queryKey, queryValue] = client.rehearsal.query.split('=');
+  assert.ok(rehearsal.includes(`get('${queryKey}') !== '${queryValue}'`) && app.includes('playRecorded(id, signal)'), client.rehearsal.rule);
+  assert.ok(app.includes('const LINES = { ...SPEECH_LINES };') && app.includes('const VOICE_LINES = Object.keys(LINES);'), 'the rehearsal panel lists SPEECH_LINES');
+  same(Object.keys(SPEECH_LINES), speech.allLines, 'the rehearsal panel offers every speech line');
+  const rehearsalOnly = speech.allLines.filter(line => !speech.emittedLines.includes(line));
+  same(rehearsalOnly, ['peek', 'chatter1', 'chatter2', 'farewell'], 'only the rehearsal panel plays these lines');
+  // select's line pattern has no digits: chatter1/chatter2 are refused (a known gap the rule names).
+  for (const line of rehearsalOnly) {
+    if (/^[a-z]{2,40}$/.test(line)) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line });
+    else assert.throws(() => presentationInput({ type: 'speak', line }, []), /Unsupported presentation request/, `${line} is refused by select`);
+  }
+  assert.ok(client.rehearsal.rule.includes('chatter1') && client.rehearsal.rule.includes('chatter2'), 'the rehearsal rule names the refused lines');
   assert.ok(scenarios.collect.some(event => event.type === 'idle') && scenarios.opening.some(event => event.type === 'turn'));
   assert.ok(Object.values(scenarios).flat().some(event => event.type === 'reveal'), 'the hole card reveal is emitted at settlement');
-  const reached = new Set();
+  const reached = new Set(spoken.lines.map(line => engineSlotFor({ type: 'speak', line }).family));
   for (const event of events) {
     const eventId = catalogueEventId(event), situation = eventId ? mediaSituationForEvent(eventId, event) : null;
     const resolved = engineSlotFor(event);
@@ -125,9 +198,9 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
       assert.equal(resolved, null);
     }
   }
-  // Engine → slot: only real presentationEvents count. Every situation the contract marks as
-  // emitted is reached by the engine (a dropped hole-card or box event fails here) and the
-  // engine reaches nothing else.
+  // Engine → slot: only real presentationEvents and the client's voice.say lines count. Every
+  // situation the contract marks as emitted is reached (a dropped hole-card or box event fails
+  // here) and nothing else is.
   const emittedFamilies = ENGINE_SIGNALS.slots.filter(row => row.emitted).flatMap(row => (row.emittedSituations ?? row.situations).map(situation => `${row.eventId}/${situation}`));
   same(reached, emittedFamilies, 'the engine reaches every emitted slot situation and nothing else');
   // Probes only prove that every situation of a slot the engine feeds resolves through the
@@ -218,7 +291,7 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
     const variantId = speechSlotVariantId('paow', eventId, line);
     assert.equal(variantId, eventId === 'speak.other' ? `paow.speak.other.slot-${line}` : `paow.${eventId}.standard`, speech.variantId);
   }
-  same(speech.emittedLines, NATIVE_ROOM_SPEECH_SLOTS);
+  same(ENGINE_SIGNALS.emitter.generator.speakLines, NATIVE_ROOM_SPEECH_SLOTS, 'the committed package binds the engine lines');
   const clips = source('packages/presentation/server/native-room-speech-clips.mjs');
   assert.ok(clips.includes('for (const lineId of NATIVE_ROOM_SPEECH_SLOTS)') && clips.includes('speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId)'));
   assert.ok(clips.includes(`clips[lineId] = { id: record.id, sha256: record.sha256 };`), 'the speech take is {id, sha256}');
@@ -309,7 +382,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   }
 });
 
-test('(b) idle offers and the existing studio registry agree with the contract', t => {
+test('(b) idle offers and the existing studio registry agree with the contract', () => {
   const idle = ENGINE_SIGNALS.clipChoices['idle-policy'];
   assert.equal(IDLE_OFFER_TTL_MS, idle.offerTtlMs);
   const offers = createIdleOffers(), now = 1_000_000;
@@ -325,13 +398,12 @@ test('(b) idle offers and the existing studio registry agree with the contract',
   assert.equal(offer('request-extra', 'openclaw', { ...proposal('request-extra'), extra: true }), null, 'an offer with an unlisted key is refused');
   const studioContract = JSON.parse(source('packages/presentation/contracts/policies/studio-contract.json'));
   const nodes = Object.values(ENGINE_SIGNALS.eventTypes).flatMap(shape => shape.catalogNodes ?? []);
-  // Registry ⊆ contract, and contract ⊆ registry ∪ {slots marked pending}. A pending slot is
-  // listed here before the PR that adds it to the registry lands (transition.scene: PR #920).
+  // Registry ⊆ contract, and contract ⊆ registry except slots marked pending (deliveryProblems).
   const registry = studioContract.events.map(event => event.id), listed = [...ENGINE_SIGNALS.slots.map(row => row.eventId), ...nodes];
   assert.equal(new Set(registry).size, registry.length, 'the studio registry lists each id once');
   for (const id of registry) assert.ok(listed.includes(id), `${id} in the studio registry is a contract slot or game-fact node`);
-  for (const id of listed) assert.ok(registry.includes(id) || slot(id)?.pending, `${id} is in the studio registry`);
-  for (const row of ENGINE_SIGNALS.slots.filter(item => item.pending && registry.includes(item.eventId))) t.diagnostic(`${row.eventId} finns nu i studioregistret: ta bort "pending" (${row.pending}) ur engine-signals.json`);
+  for (const id of nodes) assert.ok(registry.includes(id), `${id} is in the studio registry`);
+  assert.deepEqual(deliveryProblems(ENGINE_SIGNALS, registry, fileExists), []);
   for (const row of ENGINE_SIGNALS.slots) {
     const event = studioContract.events.find(item => item.id === row.eventId);
     if (!event) continue; // pending, checked above
@@ -405,8 +477,30 @@ test('(c) idle reactions, selection modes and the OpenClaw runtime bundle stay i
   same(Object.keys(bundle.blocks), ENGINE_SIGNALS.director.runtimeBundle.roles);
   const directorRole = bundle.files['roles/croupier-director.md'];
   for (const type of ENGINE_SIGNALS.director.sourceTypes) assert.ok(new RegExp(`\\b${type}\\b`).test(directorRole), `director role names ${type}`);
-  const known = new Set([...families].map(family => family.split('/')[0]), ...Object.values(ENGINE_SIGNALS.eventTypes).flatMap(shape => shape.catalogNodes ?? []));
-  for (const [name, text] of Object.entries(bundle.files)) {
-    for (const token of text.match(/\b(?:speak|deal|reveal|idle|turn|settle|transition)\.[a-z][a-zA-Z.-]*[a-zA-Z]/g) ?? []) assert.ok(known.has(token), `${name} names ${token}, which is not a contract slot`);
-  }
+  assert.deepEqual(unknownBundleSlots(bundle.files), [], 'the runtime bundle names only contract slots and game-fact nodes');
+});
+
+test('(c) game-fact nodes count as known bundle slots and an unknown slot is flagged', () => {
+  assert.deepEqual(unknownBundleSlots({ 'roles/x.md': 'settle.blackjack, settle.dealerBust and turn.player, then speak.other.' }), []);
+  assert.deepEqual(unknownBundleSlots({ 'roles/y.md': 'never speak.bogus here' }), ['roles/y.md: speak.bogus']);
+});
+
+test('a pending slot must fail once its registry entry or its clip choice sources land', () => {
+  const scene = 'transition.scene', choice = ENGINE_SIGNALS.slots.find(row => row.eventId === scene).clipChoice;
+  const sources = ENGINE_SIGNALS.clipChoices[choice].sources;
+  const withPending = pending => { const copy = structuredClone(ENGINE_SIGNALS); copy.slots.find(row => row.eventId === scene).pending = pending ? 'PR #x' : undefined; return copy; };
+  const registry = studioRegistry(), before = registry.filter(id => id !== scene);
+  const sourceMissing = path => path !== sources[0] && fileExists(path);
+  // Before delivery: pending, not in the registry, a source missing → green.
+  assert.deepEqual(deliveryProblems(withPending(true), before, sourceMissing), []);
+  // Registry delivered, pending left → fails.
+  assert.ok(deliveryProblems(withPending(true), registry, sourceMissing).some(problem => problem.startsWith(scene + ' finns i studioregistret')));
+  // All sources delivered, pending left → fails.
+  assert.ok(deliveryProblems(withPending(true), before, fileExists).some(problem => problem.startsWith(choice + ': alla källfiler finns')));
+  // Pending removed, registry without the slot → fails.
+  assert.ok(deliveryProblems(withPending(false), before, fileExists).includes(scene + ' saknas i studioregistret'));
+  // Pending removed, a source missing → fails.
+  assert.ok(deliveryProblems(withPending(false), registry, sourceMissing).includes(choice + ' source ' + sources[0] + ' saknas'));
+  // Pending removed and everything delivered → green.
+  assert.deepEqual(deliveryProblems(withPending(false), registry, fileExists), []);
 });

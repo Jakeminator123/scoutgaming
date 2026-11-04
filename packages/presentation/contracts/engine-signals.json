@@ -2,9 +2,24 @@
   "schemaVersion": 1,
   "id": "scoutgaming-engine-signals",
   "revision": 1,
-  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, appendedReturnRule, fileSuffixRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, pending, neverSent och readers[].role är läsbar förklaring. Ett fack med pending finns i kontraktet före studioregistret; provet tål att registret saknar just det facket. Läsguide: docs/games/SIGNALER.md.",
+  "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, appendedReturnRule, fileSuffixRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, pending, request, clientOnlyRule, speakRule, rehearsal.rule, neverSent och readers[].role är läsbar förklaring. Ett fack med pending finns i kontraktet före studioregistret och före klippvalets kod: provet kräver att registret saknar facket och att någon av klippvalets källfiler saknas, och faller när leveransen har landat tills pending tas bort. emittedLines och emittedSituations är det som motorn eller enspelarklienten utlöser i ett spelsteg; repetitionspanelen räknas inte. Läsguide: docs/games/SIGNALER.md.",
   "emitter": {
-    "generator": { "path": "services/game/partner-presentation.mjs", "symbol": "presentationEvents" },
+    "generator": { "path": "services/game/partner-presentation.mjs", "symbol": "presentationEvents", "speakLines": ["blackjack", "dealerblackjack", "dealerbust", "double", "goodluck", "insurance", "lose", "placebets", "push", "win"] },
+    "singlePlayerClient": {
+      "name": "enspelarklienten",
+      "path": "services/game/public/app.mjs",
+      "symbol": "voice.say",
+      "callers": ["services/game/public/app.mjs", "services/game/public/blackjack-feedback.mjs"],
+      "request": "localPresentation.present({type: 'speak', line}) utan speechTake; klienten frågar därför POST /api/presentation/select, som släpper igenom repliken till prepareDecision/select med lanens läge (Director i shadow och active)",
+      "speakLines": ["blackjack", "bust", "dealerblackjack", "dealerbust", "double", "goodluck", "greeting", "insurance", "lose", "placebets", "push", "sidebet", "win"],
+      "clientOnlyRule": "greeting vid entrén, bust efter en hit över 21, sidebet när en sidoinsats vinner; motorn uttalar dem inte",
+      "rehearsal": {
+        "path": "services/game/public/dealer-rehearsal.mjs",
+        "query": "rehearsal=1",
+        "linesFrom": { "path": "packages/presentation/contracts/speech-lines.mjs", "symbol": "SPEECH_LINES" },
+        "rule": "repetitionspanelen erbjuder varje replik ur SPEECH_LINES (alla allLines) genom samma present och POST select; inget spelsteg utlöser den. select godtar bara replik-ID som matchar ^[a-z]{2,40}$, så chatter1 och chatter2 avvisas i dag"
+      }
+    },
     "sharedTable": {
       "outboxContract": "blackjack-presentation/1",
       "table": "croupier_game.shared_table_outbox",
@@ -26,7 +41,7 @@
       "schema": "ops/neon-game/product-schema.sql",
       "columns": ["player_id", "request_id", "version", "payload"],
       "writer": { "path": "services/game/postgres-native-table.mjs" },
-      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"] }
+      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"], "speakRule": "speak godtas för varje replik-ID som matchar ^[a-z]{2,40}$: den committade repliken om motorn har den, annars {type, line}" }
     }
   },
   "capability": {
@@ -90,7 +105,7 @@
       "eventId": "speak.other", "sourceType": "speak",
       "situations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose", "greeting", "peek", "bust", "sidebet", "chatter1", "chatter2", "farewell"],
       "emitted": true,
-      "emittedSituations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose"],
+      "emittedSituations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose", "greeting", "bust", "sidebet"],
       "clipChoice": "speech-slot-standard"
     },
     { "eventId": "deal.player.left", "sourceType": "deal", "situations": ["box0", "box1"], "emitted": true, "clipChoice": "filmed-profile", "takeTargets": ["1", "2"], "filmedVariants": true },
@@ -100,7 +115,7 @@
     { "eventId": "reveal.dealer", "sourceType": "reveal", "situations": ["dealer-hole"], "emitted": true, "clipChoice": "filmed-profile", "takeTargets": ["flip"] },
     { "eventId": "idle.ready", "sourceType": "idle", "situations": ["ready"], "emitted": true, "clipChoice": "idle-policy" },
     { "eventId": "transition.shoe", "sourceType": "transition", "situations": ["to-shoe", "from-shoe"], "emitted": false, "carriedAs": "filmedTransitions.before (to-shoe) och filmedTransitions.after (from-shoe) på deal/reveal", "clipChoice": "shoe-transition" },
-    { "eventId": "transition.scene", "sourceType": "transition", "situations": ["enter", "exit"], "emitted": false, "pending": "PR #920", "carriedAs": "rummets konfiguration sceneTransitions {enter, exit} (id och sha256 eller null); ingen motorhändelse och inget fält på signalen", "clipChoice": "scene-transition" }
+    { "eventId": "transition.scene", "sourceType": "transition", "situations": ["enter", "exit"], "emitted": false, "carriedAs": "rummets konfiguration sceneTransitions {enter, exit} (id och sha256 eller null); ingen motorhändelse och inget fält på signalen", "clipChoice": "scene-transition" }
   ],
   "clipChoices": {
     "speech-slot-standard": {
@@ -108,7 +123,7 @@
       "field": "speechTake",
       "variantId": "<dealerId>.<eventId>.standard för speak.goodluck/insurance/double; <dealerId>.speak.other.slot-<line> för övriga repliker",
       "allLines": ["greeting", "placebets", "goodluck", "insurance", "peek", "blackjack", "bust", "dealerbust", "win", "lose", "push", "dealerblackjack", "sidebet", "chatter1", "chatter2", "farewell", "double"],
-      "emittedLines": ["blackjack", "dealerblackjack", "dealerbust", "double", "goodluck", "insurance", "lose", "placebets", "push", "win"],
+      "emittedLines": ["blackjack", "bust", "dealerblackjack", "dealerbust", "double", "goodluck", "greeting", "insurance", "lose", "placebets", "push", "sidebet", "win"],
       "requires": "recordedSpeech för exakt dealerId, lineId (= situation) och rummets språk; godkänd AV-granskning för ordinarie uppspelning",
       "languages": ["en", "sv"],
       "directPlayback": "klienten spelar speechTake utan POST select bara när lane.openclaw.speak är off och vilan inte följer rules; annars väljer POST /api/presentation/select samma standard",

@@ -21,6 +21,11 @@ export const ENGINE_SIGNALS_ID = 'scoutgaming-engine-signals';
 export function assertEngineSignalsContract(value = contract) {
   if (!record(value) || value.schemaVersion !== 1 || value.id !== ENGINE_SIGNALS_ID || !Number.isSafeInteger(value.revision) || value.revision < 1) fail('header');
   if (!record(value.emitter) || !record(value.emitter.sharedTable) || !record(value.emitter.singlePlayer)) fail('emitter');
+  const generator = value.emitter.generator, client = value.emitter.singlePlayerClient;
+  if (!record(generator) || typeof generator.path !== 'string' || !strings(generator.speakLines) || !unique(generator.speakLines)) fail('emitter.generator');
+  if (!record(client) || typeof client.path !== 'string' || !strings(client.callers) || !client.callers.includes(client.path) || !strings(client.speakLines) || !unique(client.speakLines)
+    || !record(client.rehearsal) || typeof client.rehearsal.path !== 'string' || typeof client.rehearsal.query !== 'string'
+    || typeof client.rehearsal.linesFrom?.path !== 'string' || typeof client.rehearsal.linesFrom.symbol !== 'string') fail('emitter.singlePlayerClient');
   const shared = value.emitter.sharedTable;
   if (typeof shared.outboxContract !== 'string' || !strings(shared.payloadKeys) || !strings(shared.kinds) || !strings(shared.presentationKeys)
     || !strings(shared.optionalPresentationKeys) || !strings(shared.statuses) || !strings(shared.lineKeys) || !strings(shared.enrichment?.adds)) fail('sharedTable');
@@ -49,6 +54,8 @@ export function assertEngineSignalsContract(value = contract) {
   const speech = value.clipChoices['speech-slot-standard'];
   if (!record(speech) || !strings(speech.allLines) || !unique(speech.allLines) || !strings(speech.emittedLines) || !speech.emittedLines.every(line => speech.allLines.includes(line))
     || !strings(speech.languages)) fail('clipChoices.speech-slot-standard');
+  // A line is emitted when the engine or the single-player client speaks it in a game step.
+  if (!sameSet(speech.emittedLines, new Set([...generator.speakLines, ...client.speakLines]))) fail('clipChoices.speech-slot-standard.emittedLines');
   const idle = value.clipChoices['idle-policy'];
   if (!record(idle) || !strings(idle.uses) || !strings(idle.offerUses) || !idle.offerUses.every(use => idle.uses.includes(use))
     || !Number.isSafeInteger(idle.offerTtlMs) || !strings(idle.offerKeys)) fail('clipChoices.idle-policy');
@@ -66,6 +73,8 @@ export function assertEngineSignalsContract(value = contract) {
   }
   const speakSituations = value.slots.filter(slot => slot.sourceType === 'speak').flatMap(slot => slot.situations);
   if (!unique(speakSituations) || !sameSet(speakSituations, speech.allLines)) fail('slots.speak');
+  const speakEmitted = value.slots.filter(slot => slot.sourceType === 'speak').flatMap(slot => slot.emitted ? slot.emittedSituations ?? slot.situations : []);
+  if (!sameSet(speakEmitted, speech.emittedLines)) fail('slots.speak.emittedSituations');
   if (!filmed.variants.eventIds.every(eventId => value.slots.some(slot => slot.eventId === eventId && slot.filmedVariants === true))) fail('clipChoices.filmed-profile.variants.eventIds');
   if (!record(value.selection) || !strings(value.selection.modes) || !strings(value.selection.phases) || !record(value.selection.phaseOf)
     || !sameSet(Object.keys(value.selection.phaseOf), Object.keys(value.eventTypes))
