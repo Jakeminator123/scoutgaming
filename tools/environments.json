@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Dagens miljöer: en rad per Git-branch med dess Vercel-projekt, Render-tjänster, Neon-databas och Blob-lager. tools/check-environments.mjs läser manifestet och jämför med plattformarna (bara läsning, aldrig värden). Målbilden med tre miljöer står i docs/plans/MILJOER.md; manifestet uppdateras i samma PR som en identitet ändras.",
+  "note": "Dagens miljöer: en rad per Git-branch med dess Vercel-projekt, Render-tjänster, Neon-databas och Blob-lager. tools/check-environments.mjs läser manifestet och jämför med plattformarna (bara läsning, aldrig värden). Målbilden med tre miljöer står i docs/plans/MILJOER.md; manifestet uppdateras i samma PR som en identitet ändras. neon.appRole är rollen tjänsterna kör som i dag, neon.readinessRole läsrollen som readiness-adressen (databaseUrlVariable) ska använda; blob.tokenVariable namnger miljöns Blob-token i --env-file; render.*.dockerfile är imagen vars ENV-namn räknas som satta.",
   "vercelTeam": "team_Scxorb9qtZHjNae1YEQnFCaT",
   "environments": [
     {
@@ -17,9 +17,9 @@
         "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry"]
       },
       "render": {
-        "engine": { "name": "croupier-v3", "id": "srv-dbd6nfon74is73aiblf0", "url": "https://croupier-v3.onrender.com", "registryService": "render-game" },
-        "director": { "name": "croupier-lab-director", "id": "srv-danhlpjtqb8s73bv530g", "url": "https://croupier-lab-director.onrender.com", "registryService": "render-openclaw-director" },
-        "gateway": { "name": "croupier-lab-openclaw", "id": "srv-danhiv3tqb8s73burkq0", "url": null, "registryService": "render-openclaw-gateway" }
+        "engine": { "name": "croupier-v3", "id": "srv-dbd6nfon74is73aiblf0", "url": "https://croupier-v3.onrender.com", "registryService": "render-game", "dockerfile": "ops/cloud/Dockerfile.game" },
+        "director": { "name": "croupier-lab-director", "id": "srv-danhlpjtqb8s73bv530g", "url": "https://croupier-lab-director.onrender.com", "registryService": "render-openclaw-director", "dockerfile": "services/openclaw/lab/Dockerfile" },
+        "gateway": { "name": "croupier-lab-openclaw", "id": "srv-danhiv3tqb8s73burkq0", "url": null, "registryService": "render-openclaw-gateway", "dockerfile": "services/openclaw/lab/deploy/Dockerfile.gateway" }
       },
       "neon": {
         "project": "croupier-production",
@@ -27,10 +27,11 @@
         "branchId": "br-flat-fog-b161a6r8",
         "endpoint": "ep-fragrant-meadow-b1qzb0qv",
         "database": "croupier_game",
-        "role": "croupier_game",
+        "appRole": "croupier_game",
+        "readinessRole": "croupier_game_readonly",
         "databaseUrlVariable": "CROUPIER_GAME_DATABASE_URL"
       },
-      "blob": { "store": "croupier-media-private", "storeId": "store_AqwvebTbBHarOjvG" }
+      "blob": { "store": "croupier-media-private", "storeId": "store_AqwvebTbBHarOjvG", "tokenVariable": "BLOB_READ_WRITE_TOKEN" }
     },
     {
       "id": "preview",
@@ -46,7 +47,7 @@
         "registryServices": ["vercel-frontend-production", "vercel-lab-ui", "vercel-entry"]
       },
       "render": {
-        "engine": { "name": "scoutgaming-preview-engine", "id": "srv-dbf61l0m7kps73ft7mk0", "url": "https://croupier-k06-k07-staging.onrender.com", "registryService": "render-game" },
+        "engine": { "name": "scoutgaming-preview-engine", "id": "srv-dbf61l0m7kps73ft7mk0", "url": "https://croupier-k06-k07-staging.onrender.com", "registryService": "render-game", "dockerfile": "ops/cloud/Dockerfile.game" },
         "director": null,
         "gateway": null
       },
@@ -56,10 +57,11 @@
         "branchId": "br-plain-voice-b9yu49xi",
         "endpoint": "ep-billowing-surf-b93x7p3c",
         "database": "croupier_staging",
-        "role": "croupier_staging_app",
+        "appRole": "croupier_staging_app",
+        "readinessRole": "croupier_staging_readonly",
         "databaseUrlVariable": "CROUPIER_PREVIEW_DATABASE_URL"
       },
-      "blob": { "store": "scoutgaming-preview-blob", "storeId": "store_7E06N1P4w9Mu1dZD" }
+      "blob": { "store": "scoutgaming-preview-blob", "storeId": "store_7E06N1P4w9Mu1dZD", "tokenVariable": "PREVIEW_BLOB_READ_WRITE_TOKEN" }
     }
   ]
 }

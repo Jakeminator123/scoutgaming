@@ -156,9 +156,8 @@
       showWelcome();
     }else if(view==='chains'){
       const graph=data.graphs.find(g=>g.id===state.chain)||data.graphs[0]||emptyGraph();
-      const environments=graph.category==='miljö';
-      title(graph.title,environments?'Branch, Vercel, Render, Neon och Blob per miljö enligt tools/environments.json; tools/check-environments.mjs jämför manifestet med plattformarna.':'En avgränsad kodkedja med riktning och återkontrollerade källankare.',environments?'02 / MILJÖER':'02 / ANSVAR I KOD');
-      $('#crumb').textContent=environments?'Miljömanifest · läsande kontroll, ingen körning':'Handgranskad kodkedja';$('#chain').value=graph.id;setGraph(graph);showWelcome();
+      title(graph.title,'En avgränsad kodkedja med riktning och återkontrollerade källankare.','02 / ANSVAR I KOD');
+      $('#crumb').textContent='Handgranskad kodkedja';$('#chain').value=graph.id;setGraph(graph);showWelcome();
     }else if(view==='network'){
       title('Kodens beroenden','Börja i en modul. Öppna en fil för dess direkta konsumenter och imports.','03 / STATISK KODINVENTERING');
       $('#crumb').textContent='Moduler · grupperade filreferenser';setGraph(moduleGraph());showWelcome();
@@ -549,8 +548,6 @@
   const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
   for(const graph of data.graphs.filter(g=>g.category==='code')){const o=el('option','',graph.title);o.value=graph.id;$('#chain').append(o);}
-  const environmentGraphs=data.graphs.filter(g=>g.category==='miljö');
-  if(environmentGraphs.length){const group=document.createElement('optgroup');group.label='Miljöer';for(const graph of environmentGraphs){const o=el('option','',graph.title);o.value=graph.id;group.append(o);}$('#chain').append(group);}
   $('#chain').onchange=event=>{state.chain=event.target.value;setView('chains');};
   $('#domain-count').textContent=String(data.contracts.length);
   data.contracts.forEach((c,i)=>{const b=el('button','domain');b.dataset.contract=c.id;const label=el('span');label.append(el('strong','',c.name),el('small','',c.files.length+' kodingångar · '+c.tests.length+' provlänkar'));b.append(el('span','index',String(i+1).padStart(2,'0')),label);b.onclick=()=>openContract(c);$('#domains').append(b);});

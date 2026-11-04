@@ -1,15 +1,23 @@
 #!/usr/bin/env node
-// Read-only check that each environment hangs together: Git branch head against the deployed commit
-// on Vercel and Render, the migration ledger in the environment's database, environment variable
-// names per service against docs/environment-variables.json, the Blob store connected to the right
-// project, and domain → project → branch. The expected identities come from tools/environments.json.
+// Read-only check that each environment hangs together: Git branch head against what the domain serves
+// on Vercel (the production target or the domain's alias, not the newest build) and against the
+// running and latest deployed commit on Render, the migration ledger in the environment's database
+// read as the readiness role, environment variable names per service against
+// docs/environment-variables.json (names an image's Dockerfile sets with ENV count as present), the
+// Blob store connected to the right project, every path of media/blob-index.json in the
+// environment's store, and domain → project → branch. The expected identities come from
+// tools/environments.json.
 //
 //   node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]
 //
-// --json prints the findings as JSON instead of lines; --report also writes them as JSON to a file.
+// Without --json the findings are printed as lines. --json prints, and --report also writes, one JSON
+// object: { schemaVersion: 1, warnings: [{ file, line, category, detail }], environments: [{ id, label,
+// branch, head, vercel, render: [...], neon, blob, findings: [{ check, status, detail }] }], branches:
+// [{ name, environment }] }, each environment carrying its manifest identity plus what the check read.
+// tools/check-all.mjs reads warnings as findings and the rest as data for Atlas.
 // Every deviation is a warning (exit 0); exit 2 only for an unusable manifest or arguments. Nothing
 // is written anywhere. Credentials are read from the environment (VERCEL_TOKEN, RENDER_API_KEY and
-// the database URL named per environment in the manifest), optionally from a private env file, and
+// the database URL and Blob token named per environment in the manifest), optionally from a private env file, and
 // are used only for the request; names are reported, values never. A missing credential skips its
 // checks with a note instead of failing. --keyless ignores every credential, so only the keyless
 // checks run (branch head, public Render version and health, manifest); CI's unprotected job uses it.
@@ -27,9 +35,14 @@ import { redactSecrets } from './check-push-target.mjs';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = 'tools/environments.json';
 const REGISTRY = 'docs/environment-variables.json';
+const BLOB_INDEX = 'media/blob-index.json';
 const REGISTRY_CATEGORIES = ['required', 'firstBoot', 'conditional', 'managed', 'blocked'];
 const VERCEL_API = 'https://api.vercel.com';
 const RENDER_API = 'https://api.render.com/v1';
+// The Blob API's metadata lookup (what @vercel/blob's head() calls): a GET on ?url=<pathname> that
+// returns size and type, never the object's bytes.
+const BLOB_API = 'https://vercel.com/api/blob';
+const BLOB_API_VERSION = '12';
 const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';
 // Where the credentialed checks run when this run has no credential by design.
 export const KEYLESS_NOTE = 'körs manuellt i GitHub Environment kretslopp-moln eller lokalt';
@@ -39,6 +52,8 @@ const RENDER_KEY = 'RENDER_API_KEY';
 const plain = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const pathArgument = value => typeof value === 'string' && value !== '' && !value.startsWith('-');
+const variableName = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]*$/.test(value);
+const repositoryPath = value => typeof value === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(value) && !value.split('/').some(part => part === '' || part === '..');
 
 export function parseArgs(args) {
   const options = { environment: null, json: false, report: null, envFile: null, keyless: false };
@@ -80,11 +95,15 @@ export function validateManifest(data) {
       if (service === null || service === undefined) { need(kind !== 'engine', `${at}.render.engine is required`); continue; }
       need(plain(service.name) && /^srv-[a-z0-9]+$/.test(String(service.id ?? '')) && plain(service.registryService), `${at}.render.${kind} needs name, id and registryService`);
       need(service.url === null || /^https:\/\/[a-z0-9.-]+$/.test(String(service.url ?? '')), `${at}.render.${kind}.url must be null or an https origin`);
+      need(service.dockerfile === undefined || repositoryPath(service.dockerfile), `${at}.render.${kind}.dockerfile must be a repository-relative path`);
     }
     const neon = environment?.neon;
-    need(neon && plain(neon.project) && plain(neon.projectId) && plain(neon.branchId) && plain(neon.endpoint) && plain(neon.database) && plain(neon.role), `${at}.neon needs project, projectId, branchId, endpoint, database and role`);
-    need(/^[A-Z][A-Z0-9_]*$/.test(String(neon?.databaseUrlVariable ?? '')), `${at}.neon.databaseUrlVariable must be an environment variable name`);
+    need(neon && plain(neon.project) && plain(neon.projectId) && plain(neon.branchId) && plain(neon.endpoint) && plain(neon.database) && plain(neon.appRole) && plain(neon.readinessRole),
+      `${at}.neon needs project, projectId, branchId, endpoint, database, appRole and readinessRole`);
+    need(neon?.role === undefined, `${at}.neon.role is split into appRole (what the services run as) and readinessRole (the read role of the readiness URL)`);
+    need(variableName(neon?.databaseUrlVariable), `${at}.neon.databaseUrlVariable must be an environment variable name`);
     need(environment?.blob && plain(environment.blob.store) && /^store_[A-Za-z0-9]+$/.test(String(environment.blob.storeId ?? '')), `${at}.blob needs store and storeId`);
+    need(variableName(environment?.blob?.tokenVariable), `${at}.blob.tokenVariable must be an environment variable name`);
   }
   return errors;
 }
@@ -120,6 +139,44 @@ export function requiredNames(registry, services) {
   return names;
 }
 
+// Names a Dockerfile sets with ENV (both `ENV A=1 B=2` and the legacy `ENV A 1`, continuation lines
+// joined). The image provides them, so a service built from it has them without a panel entry.
+export function dockerfileEnvNames(text) {
+  const names = new Set();
+  const lines = String(text ?? '').replace(/\\\r?\n/g, ' ').split(/\r?\n/);
+  for (const line of lines) {
+    const match = /^\s*ENV\s+(.+)$/i.exec(line);
+    if (!match) continue;
+    const rest = match[1].trim();
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest)) {
+      for (const token of rest.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/g)) names.add(token[1]);
+    } else {
+      const name = /^([A-Za-z_][A-Za-z0-9_]*)\s/.exec(rest)?.[1];
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
+// Every path of the media register, with the size the register promises. A malformed register is a
+// usage error: the check would otherwise report a store as complete against an empty list.
+export function blobIndexPaths(data) {
+  const files = Array.isArray(data?.files) ? data.files : null;
+  if (!files) throw Error(`${BLOB_INDEX}: files must be a list`);
+  return files.map((file, index) => {
+    const pathname = file?.storage?.pathname;
+    if (!repositoryPath(pathname)) throw Error(`${BLOB_INDEX}: files[${index}].storage.pathname must be a plain path`);
+    return { logicalPath: typeof file.logicalPath === 'string' ? file.logicalPath : pathname, pathname, size: Number.isInteger(file.storage.size) ? file.storage.size : null };
+  });
+}
+
+// The store a read-write token belongs to (vercel_blob_rw_<store>_<secret>), as @vercel/blob reads it.
+// Only this id is kept; the token itself is never part of a finding.
+export function blobTokenStore(token) {
+  const match = /^vercel_blob_rw_([A-Za-z0-9]+)_\S+$/.exec(String(token ?? ''));
+  return match ? match[1] : null;
+}
+
 const same = (deployed, head) => sha(head) && typeof deployed === 'string' && deployed.length >= 7 && head.startsWith(deployed.toLowerCase());
 const short = value => (typeof value === 'string' ? value : '').slice(0, 12) || 'okänd';
 const answered = response => response.status === 0 ? 'kunde inte nås' : `svarade ${response.status}`;
@@ -129,16 +186,19 @@ const RENDER_PAGES = 10;
 // deps: fetchJson(url, headers) → { status, body } (body parsed when JSON, else text; status 0 when the
 // host could not be reached); git(args) → { status, stdout }; run(command, args, env) → { status,
 // stdout, stderr } for the readiness tool; secrets: { vercelToken, renderKey, databaseUrl(name),
-// missing?(name) → why a credential is absent (default "<name> saknas") }.
+// blobToken?(name), missing?(name) → why a credential is absent (default "<name> saknas") }.
+// blobPaths: the register's paths (blobIndexPaths); imageNames: Dockerfile path → names it sets with
+// ENV; observed: filled with what was read (commits, ledger role, register paths found), never values.
 // Render environment groups are not read (none are used); a service that got its variables from a
 // group would show them as missing here.
-export async function checkEnvironment(environment, { registry, team, deps }) {
+export async function checkEnvironment(environment, { registry, team, deps, blobPaths = [], imageNames = new Map(), observed = {} }) {
   const findings = [];
   const add = (check, status, detail) => findings.push({ environment: environment.id, check, status, detail: redactSecrets(detail) });
   const ok = (check, detail) => add(check, 'ok', detail);
   const warn = (check, detail) => add(check, 'warning', detail);
   const skip = (check, detail) => add(check, 'skipped', detail);
   const { vercelToken, renderKey, databaseUrl } = deps.secrets;
+  observed.render ??= {};
   const absent = name => deps.secrets.missing?.(name) ?? `${name} saknas`;
   // A rejected request (DNS, TLS, reset, timeout) is a finding about that host, never the end of the run.
   const fetchJson = async (url, headers) => {
@@ -166,18 +226,21 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
   const head = headRow ? headRow.trim().split(/\s+/)[0] : null;
   if (listed?.status !== 0 || !sha(head)) warn('branch', `origin/${environment.branch} kunde inte läsas`);
   else ok('branch', `origin/${environment.branch} = ${short(head)}`);
+  observed.head = sha(head) ? head : null;
 
   // 2. Render: live version and health (public), then service settings, deploy and variable names (API).
   for (const kind of ['engine', 'director', 'gateway']) {
     const service = environment.render?.[kind];
     if (!service) continue;
     const check = `render-${kind}`;
+    const seen = observed.render[kind] = {};
     if (service.url) {
       const path = kind === 'engine' ? '/__cloud/version' : '/healthz';
       const version = await fetchJson(`${service.url}${path}`, {});
       if (version.status !== 200) warn(check, `${service.name}: ${service.url}${path} ${answered(version)}`);
       else if (kind === 'engine') {
         const deployed = version.body?.commitSha;
+        if (typeof deployed === 'string' && /^[a-f0-9]{7,40}$/i.test(deployed)) seen.runningCommit = deployed.toLowerCase();
         if (!head || !deployed) warn(check, `${service.name}: commitSha eller branch-head saknas`);
         else if (same(deployed, head)) ok(check, `${service.name} kör ${short(deployed)} = origin/${environment.branch}`);
         else warn(check, `${service.name} kör ${short(deployed)}, origin/${environment.branch} är ${short(head)}`);
@@ -199,6 +262,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
     else ok(`${check}-service`, `${service.name}: branch ${environment.branch}, autoDeploy ${body.autoDeploy ?? 'okänd'}, ${body.suspended ?? 'status okänd'}`);
     const deploys = await render(`/services/${service.id}/deploys?limit=1`);
     const deploy = Array.isArray(deploys.body) ? deploys.body[0]?.deploy : null;
+    if (deploys.status === 200 && typeof deploy?.commit?.id === 'string' && /^[a-f0-9]{7,40}$/i.test(deploy.commit.id)) seen.deployedCommit = deploy.commit.id.toLowerCase();
     if (deploys.status === 200 && deploy?.commit?.id && head) {
       if (same(deploy.commit.id, head)) ok(`${check}-deploy`, `senaste deploy ${short(deploy.commit.id)} (${deploy.status ?? 'status okänd'}) = origin/${environment.branch}`);
       else warn(`${check}-deploy`, `senaste deploy ${short(deploy.commit.id)} (${deploy.status ?? 'status okänd'}), origin/${environment.branch} är ${short(head)}`);
@@ -209,12 +273,15 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
     const known = registryNames(registry, [service.registryService]);
     if (known.missing.length) { warn(`${check}-env`, `registret saknar posten ${known.missing.join(', ')}`); continue; }
     const unlisted = [...present].filter(name => !known.names.has(name)).sort();
-    const missing = [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name)).sort();
-    if (!unlisted.length && !missing.length) ok(`${check}-env`, `${present.size} namn, alla i registret ${service.registryService}`);
+    // A name the image sets with ENV (NODE_ENV=production in Dockerfile.game) is present without a panel entry.
+    const image = service.dockerfile ? imageNames.get(service.dockerfile) ?? new Set() : new Set();
+    const fromImage = [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name) && image.has(name)).sort();
+    const missing = [...requiredNames(registry, [service.registryService])].filter(name => !present.has(name) && !image.has(name)).sort();
+    if (!unlisted.length && !missing.length) ok(`${check}-env`, `${present.size} namn, alla i registret ${service.registryService}${fromImage.length ? `; ${fromImage.join(', ')} sätts i ${service.dockerfile}` : ''}`);
     else warn(`${check}-env`, `${service.name}: ${missing.length ? `saknar ${missing.join(', ')}` : ''}${missing.length && unlisted.length ? '; ' : ''}${unlisted.length ? `utanför registret: ${unlisted.join(', ')}` : ''}`);
   }
 
-  // 3. Vercel: project link, domains with their branch, latest deployment and variable names.
+  // 3. Vercel: project link, domains with their branch, the deployment the domain serves and variable names.
   const project = environment.vercel;
   if (!vercelToken) skip('vercel', absent('VERCEL_TOKEN'));
   else {
@@ -260,6 +327,7 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
       source = project.domains[0];
     }
     const servedSha = served?.meta?.githubCommitSha, servedRef = served?.meta?.githubCommitRef;
+    if (typeof servedSha === 'string' && /^[a-f0-9]{7,40}$/i.test(servedSha)) observed.vercel = { servedCommit: servedSha.toLowerCase(), ...(typeof servedRef === 'string' && /^[\w./-]{1,200}$/.test(servedRef) ? { servedBranch: servedRef } : {}) };
     if (!served) warn('vercel-deploy', `${project.project}: deployen bakom ${source} kunde inte läsas`);
     else if (!servedSha) warn('vercel-deploy', `${project.project}: deployen bakom ${source} (${served.id ?? served.uid ?? 'okänt id'}) saknar Git-metadata, till exempel en låst REST-deploy; jämför commit för hand`);
     else if (servedRef !== environment.branch) warn('vercel-deploy', `${project.project}: ${source} serverar ${servedRef ?? 'okänd branch'} ${short(servedSha)}, inte ${environment.branch}`);
@@ -295,8 +363,33 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
     }
   }
 
-  // 4. The migration ledger, through the same tool CI uses, as the environment's own role. An address
-  // on another endpoint is never queried: the manifest names the only database this environment owns.
+  // 4. Every path of the media register in the environment's store, by metadata lookup with the
+  // environment's own token. A token of another store is never used: it would answer for that store.
+  const tokenName = environment.blob.tokenVariable;
+  const blobToken = deps.secrets.blobToken?.(tokenName) ?? null;
+  const expectedStore = environment.blob.storeId.replace(/^store_/, '');
+  if (!blobPaths.length) skip('blob-paths', `${BLOB_INDEX} listar inga sökvägar`);
+  else if (!blobToken) skip('blob-paths', `${absent(tokenName)}; registrets ${blobPaths.length} sökvägar i ${environment.blob.store} kontrolleras inte`);
+  else if (blobTokenStore(blobToken) !== expectedStore) warn('blob-paths', `${tokenName} ${blobTokenStore(blobToken) ? `hör till ett annat lager än ${environment.blob.store}` : 'har inte formen av en Blob-token'}; sökvägarna kontrolleras inte`);
+  else {
+    const headers = { Authorization: `Bearer ${blobToken}`, 'x-api-version': BLOB_API_VERSION, 'x-vercel-blob-store-id': expectedStore };
+    const absentPaths = [], wrongSize = [], unread = [];
+    let found = 0;
+    for (const file of blobPaths) {
+      const response = await fetchJson(`${BLOB_API}?url=${encodeURIComponent(file.pathname)}`, headers);
+      if (response.status === 404) absentPaths.push(file.logicalPath);
+      else if (response.status !== 200) unread.push(`${file.logicalPath} (${answered(response)})`);
+      else if (file.size !== null && response.body?.size !== file.size) { found++; wrongSize.push(`${file.logicalPath} (${Number.isInteger(response.body?.size) ? response.body.size : 'okänd'} byte, registret ${file.size})`); }
+      else found++;
+    }
+    observed.blob = { registryPaths: blobPaths.length, registryFound: found };
+    const problems = [absentPaths.length && `saknas: ${absentPaths.join(', ')}`, wrongSize.length && `annan storlek: ${wrongSize.join(', ')}`, unread.length && `kunde inte läsas: ${unread.join(', ')}`].filter(Boolean);
+    if (problems.length) warn('blob-paths', `${environment.blob.store}: ${problems.join('; ')}`);
+    else ok('blob-paths', `${blobPaths.length} av ${blobPaths.length} sökvägar ur ${BLOB_INDEX} finns i ${environment.blob.store} med registrets storlek`);
+  }
+
+  // 5. The migration ledger, through the same tool CI uses, as the readiness role. An address on
+  // another endpoint is never queried: the manifest names the only database this environment owns.
   const url = databaseUrl(environment.neon.databaseUrlVariable);
   if (!url) skip('migration-ledger', absent(environment.neon.databaseUrlVariable));
   else {
@@ -312,9 +405,14 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
     try { report = line ? JSON.parse(line) : null; } catch { report = null; }
     if (!report) warn('migration-ledger', `readiness gav inget läsbart svar (exit ${result?.status ?? 'okänd'}${code ? `, ${code}` : ''})`);
     else {
+      const { database, appRole, readinessRole } = environment.neon;
+      observed.neon = { ...(plain(report.database) ? { ledgerDatabase: report.database } : {}), ...(plain(report.role) ? { ledgerRole: report.role } : {}), ready: report.ready === true };
       const problems = [];
-      if (report.database !== environment.neon.database) problems.push(`databas ${report.database ?? 'okänd'} ≠ ${environment.neon.database}`);
-      if (report.role !== environment.neon.role) problems.push(`roll ${report.role ?? 'okänd'} ≠ ${environment.neon.role}`);
+      if (report.database !== database) problems.push(`databas ${report.database ?? 'okänd'} ≠ ${database}`);
+      // The readiness URL should use the read role. Until that role exists (ops/neon-game/roles), it is
+      // the app role: a warning that says so, not an error.
+      if (report.role === appRole && appRole !== readinessRole) problems.push(`readiness körde som approllen ${appRole}, inte läsrollen ${readinessRole} (finns läsrollen ännu inte i Neon, byt adressen när den skapats)`);
+      else if (report.role !== readinessRole) problems.push(`roll ${report.role ?? 'okänd'} är varken läsrollen ${readinessRole} eller approllen ${appRole}`);
       if (report.ready !== true) problems.push(`ready ${String(report.ready)}`);
       if (Array.isArray(report.pending) && report.pending.length) problems.push(`väntande: ${report.pending.join(', ')}`);
       if (problems.length) warn('migration-ledger', problems.join('; '));
@@ -323,6 +421,35 @@ export async function checkEnvironment(environment, { registry, team, deps }) {
     }
   }
   return findings;
+}
+
+const hostOf = url => { try { return url ? new URL(url).host : null; } catch { return null; } };
+const defined = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== null));
+
+// One environment as Atlas reads it (tools/system-map/environments.py): the manifest's identity per
+// provider plus what this run read, and the run's findings for the environment.
+export function environmentReport(environment, findings, observed = {}) {
+  const { vercel, neon, blob } = environment;
+  const render = ['engine', 'director', 'gateway'].filter(kind => environment.render?.[kind]).map(kind => {
+    const service = environment.render[kind];
+    return defined({ kind, service: service.name, host: hostOf(service.url), serviceId: service.id, ...observed.render?.[kind] });
+  });
+  return {
+    id: environment.id, label: typeof environment.label === 'string' ? environment.label : environment.id, branch: environment.branch, head: observed.head ?? null,
+    vercel: defined({ project: vercel.project, domain: vercel.domains[0], projectId: vercel.projectId, domains: vercel.domains, target: vercel.target, gitBranch: vercel.gitBranch, ...observed.vercel }),
+    render,
+    neon: defined({ project: neon.project, branch: neon.branchId, database: neon.database, projectId: neon.projectId, endpoint: neon.endpoint, appRole: neon.appRole, readinessRole: neon.readinessRole, ...observed.neon }),
+    blob: defined({ store: blob.store, storeId: blob.storeId, ...observed.blob }),
+    findings: findings.map(({ check, status, detail }) => ({ check, status, detail })),
+  };
+}
+
+// The --json/--report object: warnings in the form tools/check-all.mjs reads (file, line, category,
+// detail), the environments, and which branch each environment follows.
+export function buildReport(entries) {
+  const warnings = entries.flatMap(entry => entry.findings.filter(finding => finding.status === 'warning')
+    .map(finding => ({ file: null, line: null, category: finding.check, environment: entry.id, detail: `${entry.id}: ${finding.detail}` })));
+  return { schemaVersion: 1, warnings, environments: entries, branches: entries.map(entry => ({ name: entry.branch, environment: entry.id })) };
 }
 
 export function formatFindings(findings) {
@@ -347,12 +474,15 @@ async function defaultFetchJson(url, headers) {
 }
 
 // Every request is a GET of the same team-wide or service-bound data, so a run reads each URL once
-// (the store list is shared by every environment).
+// (the store list is shared by every environment). The credential is part of the key: the same Blob
+// lookup with another environment's token asks another store. The key stays in memory.
 function memoized(fetchJson) {
   const cache = new Map();
-  return (url, headers) => {
-    if (!cache.has(url)) cache.set(url, fetchJson(url, headers));
-    return cache.get(url);
+  return (url, headers = {}) => {
+    const key = `${headers.Authorization ?? ''}
+${url}`;
+    if (!cache.has(key)) cache.set(key, fetchJson(url, headers));
+    return cache.get(key);
   };
 }
 
@@ -361,21 +491,28 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
   fetchJson = defaultFetchJson, git = argv => spawnSync('git', argv, { cwd: repositoryRoot, encoding: 'utf8', windowsHide: true }),
   run = (command, argv, extra) => spawnSync(command, argv, { cwd: repositoryRoot, encoding: 'utf8', windowsHide: true, env: { ...env, ...extra } }),
   log = console.log } = {}) {
-  let options, manifest, registry, file;
+  let options, manifest, registry, file, blobPaths;
+  const imageNames = new Map();
   try {
     options = parseArgs(args);
-    // Manifest and registry are the repository's; --env-file and --report are the caller's paths.
-    manifest = loadManifest(path => read(resolve(repositoryRoot, path)));
-    registry = JSON.parse(read(resolve(repositoryRoot, REGISTRY)));
+    // Manifest, registry, media register and Dockerfiles are the repository's; --env-file and --report
+    // are the caller's paths. A Dockerfile the manifest names but the checkout lacks is a manifest error.
+    const repository = path => read(resolve(repositoryRoot, path));
+    manifest = loadManifest(repository);
+    registry = JSON.parse(repository(REGISTRY));
+    blobPaths = blobIndexPaths(JSON.parse(repository(BLOB_INDEX)));
+    for (const environment of manifest.environments) for (const service of Object.values(environment.render ?? {})) {
+      if (service?.dockerfile && !imageNames.has(service.dockerfile)) imageNames.set(service.dockerfile, dockerfileEnvNames(repository(service.dockerfile)));
+    }
     // --keyless never reads the private file, so a missing one is no error there.
     file = options.envFile && !options.keyless ? parseEnvFile(read(resolve(cwd, options.envFile))) : new Map();
   } catch (error) { log(redactSecrets(error.message)); return 2; }
   // --keyless reads no credential at all, whatever the shell or env file holds. Under GitHub Actions
   // this tool never uses the Render key either. That only keeps the tool's own requests local; the
-  // boundary is that the secret does not exist in GitHub (tools/system-map/README.md#miljöer-och-brancher).
+  // boundary is that the secret does not exist in GitHub (docs/plans/MILJOER.md#nycklar-i-ci).
   const localOnly = name => name === RENDER_KEY && env.GITHUB_ACTIONS === 'true';
   const secret = name => options.keyless || localOnly(name) ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
-  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name),
+  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name), blobToken: name => secret(name),
     missing: name => {
       const note = name === RENDER_KEY ? RENDER_NOTE : KEYLESS_NOTE;
       if (options.keyless) return `${name} används inte (--keyless); ${note}`;
@@ -386,9 +523,16 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
   if (!selected.length) { log(`${USAGE}\nokänd miljö ${options.environment}; manifestet har ${manifest.environments.map(environment => environment.id).join(', ')}`); return 2; }
   const findings = [];
   const shared = memoized(fetchJson);
-  for (const environment of selected) findings.push(...await checkEnvironment(environment, { registry, team: manifest.vercelTeam, deps: { fetchJson: shared, git, run, secrets } }));
-  if (options.report) write(resolve(cwd, options.report), `${JSON.stringify(findings, null, 1)}\n`);
-  if (options.json) log(JSON.stringify(findings));
+  const entries = [];
+  for (const environment of selected) {
+    const observed = {};
+    const own = await checkEnvironment(environment, { registry, team: manifest.vercelTeam, blobPaths, imageNames, observed, deps: { fetchJson: shared, git, run, secrets } });
+    findings.push(...own);
+    entries.push(environmentReport(environment, own, observed));
+  }
+  const report = buildReport(entries);
+  if (options.report) write(resolve(cwd, options.report), `${JSON.stringify(report, null, 1)}\n`);
+  if (options.json) log(JSON.stringify(report));
   else for (const line of formatFindings(findings)) log(line);
   return 0;
 }

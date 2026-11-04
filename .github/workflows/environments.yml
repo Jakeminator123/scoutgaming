@@ -1,9 +1,9 @@
 name: Environment check
 
 # Read-only comparison of every environment in tools/environments.json with GitHub, Vercel, Render
-# and the migration ledger (tools/check-environments.mjs): branch head against the deployed commit,
-# variable names against docs/environment-variables.json, Blob store against its project,
-# domain → project → branch. Deviations are warnings in the log and in the uploaded JSON; a job
+# and the migration ledger (tools/check-environments.mjs): branch head against what the Vercel domain
+# serves and the commit Render runs, variable names against docs/environment-variables.json, Blob
+# store against its project, domain → project → branch. Deviations are warnings in the log and in the uploaded JSON; a job
 # fails only for an unusable manifest. Nothing is written to any platform and no secret value is
 # printed.
 #
@@ -16,8 +16,8 @@ name: Environment check
 # - `cloud` runs only for workflow_dispatch on main, never on the schedule (so Jakob gets no
 #   approval request every night), and only in the GitHub Environment `kretslopp-moln`. VERCEL_TOKEN
 #   (team-scoped, with an expiry) exists only as that environment's secret; the environment (created
-#   by Jakob, see tools/system-map/README.md#miljöer-och-brancher) limits deployments to main and
-#   requires Jakob's approval of every run. The `if` below is a convenience; the environment's
+#   by Jakob, see docs/operations/CLOUD-DELIVERY.md#miljökontroll) limits deployments to main and
+#   requires Jakob's approval of every run, with administrator bypass turned off. The `if` below is a convenience; the environment's
 #   branch rule and reviewer are the boundary, since a branch can edit this file.
 #   RENDER_API_KEY is never put in GitHub, neither as a repository nor as an environment secret: it
 #   gives full account access. The Render API checks therefore run only locally

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { checkEnvironment, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, validateManifest } from '../../tools/check-environments.mjs';
+import { blobIndexPaths, blobTokenStore, buildReport, checkEnvironment, dockerfileEnvNames, environmentReport, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, validateManifest } from '../../tools/check-environments.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
 // Render and the migration ledger. Every platform call is injected here, so the test never touches
@@ -22,6 +22,9 @@ const SECRET = new RegExp(`EXAMPLE|pw-|${SECRET_PASSWORD}`);
 const prod = manifest.environments.find(environment => environment.id === 'main');
 const preview = manifest.environments.find(environment => environment.id === 'preview');
 const envNames = services => [...registryNames(registry, services).names];
+// Two register paths: one with the size the register promises, one without (the size is then not compared).
+const BLOB_PATHS = [{ logicalPath: 'game/a.png', pathname: 'croupier/media/game/a-1.png', size: 10 }, { logicalPath: 'game/b.json', pathname: 'croupier/media/game/b-2.json', size: null }];
+const blobTokenFor = environment => `vercel_blob_rw_${environment.blob.storeId.replace(/^store_/, '')}_EXAMPLEsecret`;
 const deployment = (ref, sha, id = 'dpl_1') => ({ id, uid: id, readyState: 'READY', meta: { githubCommitRef: ref, githubCommitSha: sha } });
 
 // A platform that agrees with the manifest for `environment`; `overrides` patch responses by URL fragment
@@ -41,6 +44,7 @@ function platform(environment, overrides = {}) {
     [`/v9/projects/${environment.vercel.projectId}/env`]: { status: 200, body: { envs: vercelNames.map(key => ({ key, value: 'ENCRYPTED-EXAMPLE', type: 'sensitive', target: ['production'] })) } },
     [`/v9/projects/${environment.vercel.projectId}`]: { status: 200, body: { name: environment.vercel.project, framework: 'services', link: { productionBranch: environment.branch }, targets: { production: deployment(environment.branch, HEAD) } } },
     '/v1/storage/stores': { status: 200, body: { stores: [{ id: environment.blob.storeId, name: environment.blob.store, type: 'blob', projectsMetadata: [{ projectId: environment.vercel.projectId }] }] } },
+    'https://vercel.com/api/blob?url=': { status: 200, body: { size: 10, contentType: 'image/png' } },
   };
   for (const [kind, service] of Object.entries(environment.render)) {
     if (!service || kind === 'engine') continue;
@@ -58,15 +62,16 @@ function platform(environment, overrides = {}) {
   const git = argv => ({ status: 0, stdout: argv[0] === 'ls-remote' ? `${HEAD}\t${argv.at(-1)}\n` : '' });
   const run = (command, argv, extra) => {
     calls.push({ run: argv, env: Object.keys(extra) });
-    return { status: 0, stdout: `${JSON.stringify({ database: environment.neon.database, role: environment.neon.role, ready: true, pending: [], optionalPending: ['game-013'] })}\n`, stderr: '' };
+    return { status: 0, stdout: `${JSON.stringify({ database: environment.neon.database, role: environment.neon.readinessRole, ready: true, pending: [], optionalPending: ['game-013'] })}\n`, stderr: '' };
   };
-  const secrets = { vercelToken: SECRET_TOKEN, renderKey: 'render-key-EXAMPLE', databaseUrl: () => SECRET_URL.replace(ENDPOINT, environment.neon.endpoint) };
+  const secrets = { vercelToken: SECRET_TOKEN, renderKey: 'render-key-EXAMPLE', databaseUrl: () => SECRET_URL.replace(ENDPOINT, environment.neon.endpoint), blobToken: name => name === environment.blob.tokenVariable ? blobTokenFor(environment) : null };
   return { calls, deps: { fetchJson, git, run, secrets } };
 }
 
-const leak = findings => findings.filter(finding => SECRET.test(finding.detail) || /Bearer/.test(finding.detail));
+const leak = findings => findings.filter(finding => SECRET.test(finding.detail) || /Bearer|vercel_blob_rw/.test(finding.detail));
+const reportFindings = report => report.environments.flatMap(entry => entry.findings.map(finding => ({ ...finding, environment: entry.id })));
 const byCheck = (findings, check) => findings.find(finding => finding.check === check);
-const context = { registry, team: manifest.vercelTeam };
+const context = { registry, team: manifest.vercelTeam, blobPaths: BLOB_PATHS };
 
 test('the manifest is valid, names today\'s two environments and rejects malformed entries', () => {
   assert.deepEqual(validateManifest(manifest), []);
@@ -104,7 +109,12 @@ test('a platform that matches the manifest yields only ok findings, with names a
     assert.ok(byCheck(findings, 'render-engine').detail.includes(`kör ${HEAD.slice(0, 9)}`));
     assert.ok(byCheck(findings, 'vercel-domains').detail.includes(environment.vercel.domains[0]));
     assert.ok(byCheck(findings, 'vercel-deploy').detail.includes(`serverar ${HEAD.slice(0, 12)} = origin/${environment.branch}`));
-    assert.ok(byCheck(findings, 'migration-ledger').detail.includes(`${environment.neon.database} som ${environment.neon.role}`));
+    assert.ok(byCheck(findings, 'migration-ledger').detail.includes(`${environment.neon.database} som ${environment.neon.readinessRole}`));
+    assert.equal(byCheck(findings, 'blob-paths').detail, `2 av 2 sökvägar ur media/blob-index.json finns i ${environment.blob.store} med registrets storlek`);
+    // The Blob lookup carries the environment's own token and store, and asks for the pathname only.
+    const blobCalls = calls.filter(call => call.url?.startsWith('https://vercel.com/api/blob?url='));
+    assert.deepEqual(blobCalls.map(call => decodeURIComponent(call.url.split('url=')[1])), BLOB_PATHS.map(file => file.pathname));
+    assert.ok(blobCalls.every(call => call.headers.Authorization === `Bearer ${blobTokenFor(environment)}` && call.headers['x-vercel-blob-store-id'] === environment.blob.storeId.replace(/^store_/, '')));
     assert.ok(byCheck(findings, 'blob-store').detail.includes(environment.blob.store));
     // Vercel calls carry the team and the token header; the readiness tool receives the URL as CROUPIER_GAME_DATABASE_URL only.
     assert.ok(calls.filter(call => call.url?.startsWith('https://api.vercel.com/')).every(call => call.url.includes(`teamId=${manifest.vercelTeam}`) && call.headers.Authorization === `Bearer ${SECRET_TOKEN}`));
@@ -183,7 +193,11 @@ test('the ledger check compares database, role and pending versions, never queri
   const run = (report, status = 0, stderr = '') => ({ ...deps, run: () => ({ status, stdout: report === null ? '' : `${JSON.stringify(report)}\n`, stderr }) });
   const ledger = async overrides => byCheck(await checkEnvironment(prod, { ...context, deps: overrides }), 'migration-ledger');
   assert.match((await ledger(run({ database: 'croupier_game', role: 'croupier_game', ready: false, pending: ['studio-024'] }, 1))).detail, /ready false; väntande: studio-024/);
-  assert.match((await ledger(run({ database: 'neondb', role: 'neondb_owner', ready: true, pending: [] }))).detail, /databas neondb ≠ croupier_game; roll neondb_owner ≠ croupier_game/);
+  assert.match((await ledger(run({ database: 'neondb', role: 'neondb_owner', ready: true, pending: [] }))).detail, /databas neondb ≠ croupier_game; roll neondb_owner är varken läsrollen croupier_game_readonly eller approllen croupier_game/);
+  // Until the read role exists, the readiness URL runs as the app role: a warning that names both roles.
+  const asApp = await ledger(run({ database: 'croupier_game', role: 'croupier_game', ready: true, pending: [] }));
+  assert.equal(asApp.status, 'warning');
+  assert.match(asApp.detail, /^readiness körde som approllen croupier_game, inte läsrollen croupier_game_readonly/);
   assert.match((await ledger(run(null, 2, 'migration_check_host_rejected\n'))).detail, /inget läsbart svar \(exit 2, migration_check_host_rejected\)/);
   assert.match((await ledger(run(null, 2, 'postgres://u:pw-EXAMPLE@h/db\n'))).detail, /inget läsbart svar \(exit 2\)$/, 'only safe codes are quoted');
   let ran = false;
@@ -200,7 +214,10 @@ test('missing credentials skip their checks with a note, and the branch head is 
   const { deps } = platform(prod);
   const findings = await checkEnvironment(prod, { ...context, deps: { ...deps, secrets: { vercelToken: null, renderKey: null, databaseUrl: () => null } } });
   assert.deepEqual(findings.filter(finding => finding.status === 'skipped').map(finding => `${finding.check}: ${finding.detail}`),
-    ['render-engine-service: RENDER_API_KEY saknas', 'render-director-service: RENDER_API_KEY saknas', 'render-gateway-service: RENDER_API_KEY saknas', 'vercel: VERCEL_TOKEN saknas', 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas']);
+    ['render-engine-service: RENDER_API_KEY saknas', 'render-director-service: RENDER_API_KEY saknas', 'render-gateway-service: RENDER_API_KEY saknas', 'vercel: VERCEL_TOKEN saknas',
+      'blob-paths: BLOB_READ_WRITE_TOKEN saknas; registrets 2 sökvägar i croupier-media-private kontrolleras inte', 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas']);
+  const noPaths = await checkEnvironment(prod, { ...context, blobPaths: [], deps });
+  assert.equal(byCheck(noPaths, 'blob-paths').detail, 'media/blob-index.json listar inga sökvägar');
   assert.equal(byCheck(findings, 'branch').status, 'ok');
   assert.equal(byCheck(findings, 'render-engine').status, 'ok', 'the public version endpoint needs no credential');
   const offline = await checkEnvironment(prod, { ...context, deps: { ...deps, git: () => ({ status: 128, stdout: '' }) } });
@@ -210,7 +227,10 @@ test('missing credentials skip their checks with a note, and the branch head is 
 
 test('main selects environments, resolves the private file and report against the working directory, reads each URL once, and exits 2 only for usage errors', async () => {
   const lines = [];
-  const files = { 'tools/environments.json': JSON.stringify(manifest), 'docs/environment-variables.json': JSON.stringify(registry), 'secrets/.env.local': `VERCEL_TOKEN=${SECRET_TOKEN}\nRENDER_API_KEY=render-key-EXAMPLE\nCROUPIER_PREVIEW_DATABASE_URL=${SECRET_URL.replace('croupier_game', 'croupier_staging').replace(ENDPOINT, preview.neon.endpoint)}\n` };
+  const blobIndex = { schemaVersion: 1, files: BLOB_PATHS.map(file => ({ logicalPath: file.logicalPath, storage: { provider: 'vercel-blob', pathname: file.pathname, ...(file.size === null ? {} : { size: file.size }) } })) };
+  const files = { 'tools/environments.json': JSON.stringify(manifest), 'docs/environment-variables.json': JSON.stringify(registry), 'media/blob-index.json': JSON.stringify(blobIndex),
+    'ops/cloud/Dockerfile.game': 'FROM node\nENV NODE_ENV=production\n', 'services/openclaw/lab/Dockerfile': 'FROM node\n', 'services/openclaw/lab/deploy/Dockerfile.gateway': 'FROM node\n',
+    'secrets/.env.local': `VERCEL_TOKEN=${SECRET_TOKEN}\nRENDER_API_KEY=render-key-EXAMPLE\nPREVIEW_BLOB_READ_WRITE_TOKEN=${blobTokenFor(preview)}\nCROUPIER_PREVIEW_DATABASE_URL=${SECRET_URL.replace('croupier_game', 'croupier_staging').replace(ENDPOINT, preview.neon.endpoint)}\n` };
   const normalized = path => String(path).replaceAll('\\', '/');
   const read = path => { const key = Object.keys(files).find(name => normalized(path).endsWith(`/${name}`)); if (!key) throw Error(`missing ${normalized(path)}`); return files[key]; };
   const { calls, deps } = platform(preview);
@@ -224,13 +244,26 @@ test('main selects environments, resolves the private file and report against th
   const reportPath = Object.keys(written).find(path => path.endsWith('/work/secrets/out/report.json'));
   assert.ok(reportPath, `report written next to the working directory, got ${Object.keys(written)}`);
   const report = JSON.parse(written[reportPath]);
-  assert.ok(Array.isArray(report) && report.every(finding => finding.environment === 'preview' && !SECRET.test(finding.detail)));
+  // The report form Atlas and tools/check-all.mjs read (tools/system-map/README.md).
+  assert.deepEqual(Object.keys(report), ['schemaVersion', 'warnings', 'environments', 'branches']);
+  assert.equal(report.schemaVersion, 1);
+  assert.deepEqual(report.branches, [{ name: 'preview', environment: 'preview' }]);
+  assert.deepEqual(report.environments.map(entry => entry.id), ['preview']);
+  const [entry] = report.environments;
+  assert.equal(entry.head, HEAD);
+  assert.deepEqual(entry.render, [{ kind: 'engine', service: preview.render.engine.name, host: new URL(preview.render.engine.url).host, serviceId: preview.render.engine.id, runningCommit: HEAD.slice(0, 9), deployedCommit: HEAD }]);
+  assert.equal(entry.vercel.servedCommit, HEAD);
+  assert.equal(entry.neon.ledgerRole, preview.neon.readinessRole);
+  assert.deepEqual(entry.blob, { store: preview.blob.store, storeId: preview.blob.storeId, registryPaths: 2, registryFound: 2 });
+  assert.equal(byCheck(entry.findings, 'blob-paths').status, 'ok', 'the preview Blob token comes from the env file');
+  assert.ok(!SECRET.test(JSON.stringify(report)) && !JSON.stringify(report).includes('vercel_blob_rw'), 'no credential in the report');
+  assert.deepEqual(report.warnings, []);
   const json = [];
   const both = platform(preview);
   const shared = async (url, headers) => (url.includes(prod.vercel.projectId) || url.includes(prod.render.engine.id) || url.includes(prod.blob.storeId)) ? platform(prod).deps.fetchJson(url, headers) : both.deps.fetchJson(url, headers);
   const seen = [];
   assert.equal(await main({ args: ['--json'], env: { VERCEL_TOKEN: SECRET_TOKEN }, read, fetchJson: (url, headers) => { seen.push(url); return shared(url, headers); }, git: deps.git, run: deps.run, log: line => json.push(line) }), 0);
-  const parsed = JSON.parse(json[0]);
+  const parsed = reportFindings(JSON.parse(json[0]));
   assert.deepEqual([...new Set(parsed.map(finding => finding.environment))], ['main', 'preview']);
   assert.ok(parsed.some(finding => finding.check === 'render-engine-service' && finding.status === 'skipped'), 'no Render key in the environment');
   assert.equal(seen.filter(url => url.includes('/v1/storage/stores')).length, 1, 'the team-wide store list is fetched once per run');
@@ -241,9 +274,9 @@ test('main selects environments, resolves the private file and report against th
   const keylessRead = path => { if (normalized(path).endsWith('.env.local')) throw Error('--keyless must not read the env file'); return read(path); };
   assert.equal(await main({ args: ['--json', '--keyless', '--env-file', '.env.local'], cwd: '/work/secrets', env: { VERCEL_TOKEN: SECRET_TOKEN, RENDER_API_KEY: 'render-key-EXAMPLE', CROUPIER_GAME_DATABASE_URL: SECRET_URL }, read: keylessRead,
     fetchJson: (url, headers) => { keylessUrls.push(url); keylessHeaders.push(JSON.stringify(headers)); return shared(url, headers); }, git: deps.git, run: () => { throw Error('the ledger tool must not run keyless'); }, log: line => keyless.push(line) }), 0);
-  const keylessFindings = JSON.parse(keyless[0]);
+  const keylessFindings = reportFindings(JSON.parse(keyless[0]));
   const skipped = keylessFindings.filter(finding => finding.status === 'skipped');
-  assert.ok(skipped.some(finding => finding.check === 'vercel') && skipped.some(finding => finding.check === 'migration-ledger') && skipped.some(finding => finding.check === 'render-engine-service'), JSON.stringify(skipped));
+  assert.ok(['vercel', 'migration-ledger', 'render-engine-service', 'blob-paths'].every(check => skipped.some(finding => finding.check === check)), JSON.stringify(skipped));
   assert.ok(skipped.every(finding => finding.detail.includes('--keyless')), 'each skipped check names --keyless');
   // Render's key never lies in GitHub, so its checks run only locally; Vercel and the ledger also run in kretslopp-moln.
   const renderSkips = skipped.filter(finding => finding.check.startsWith('render-'));
@@ -258,9 +291,12 @@ test('main selects environments, resolves the private file and report against th
   const cloudCalls = [];
   assert.equal(await main({ args: ['--json', '--environment', 'main'], env: { GITHUB_ACTIONS: 'true', VERCEL_TOKEN: SECRET_TOKEN, RENDER_API_KEY: 'render-key-EXAMPLE' }, read,
     fetchJson: (url, headers) => { cloudCalls.push({ url, headers }); return platform(prod).deps.fetchJson(url, headers); }, git: deps.git, run: deps.run, log: line => cloud.push(line) }), 0);
-  const cloudFindings = JSON.parse(cloud[0]);
+  const cloudReport = JSON.parse(cloud[0]);
+  const cloudFindings = reportFindings(cloudReport);
   assert.deepEqual(cloudFindings.filter(finding => finding.status === 'skipped').map(finding => `${finding.check}: ${finding.detail}`),
-    ['render-engine-service', 'render-director-service', 'render-gateway-service'].map(check => `${check}: RENDER_API_KEY används inte i CI; ${RENDER_NOTE}`).concat('migration-ledger: CROUPIER_GAME_DATABASE_URL saknas'));
+    ['render-engine-service', 'render-director-service', 'render-gateway-service'].map(check => `${check}: RENDER_API_KEY används inte i CI; ${RENDER_NOTE}`)
+      .concat('blob-paths: BLOB_READ_WRITE_TOKEN saknas; registrets 2 sökvägar i croupier-media-private kontrolleras inte', 'migration-ledger: CROUPIER_GAME_DATABASE_URL saknas'));
+  assert.deepEqual(cloudReport.warnings, []);
   for (const check of ['vercel-project', 'vercel-domains', 'vercel-deploy', 'vercel-env', 'blob-store']) assert.equal(byCheck(cloudFindings, check)?.status, 'ok', check);
   assert.ok(!cloudCalls.some(call => call.url.startsWith('https://api.render.com/') || JSON.stringify(call.headers).includes('render-key')), 'no Render API request from CI');
   assert.equal(byCheck(cloudFindings, 'render-engine').status, 'ok', 'the public Render version still runs in CI');
@@ -270,4 +306,65 @@ test('main selects environments, resolves the private file and report against th
   assert.equal(await main({ args: ['--nope'], env: {}, read, log: line => usage.push(line) }), 2);
   assert.equal(await main({ args: [], env: {}, read: path => normalized(path).endsWith('environments.json') ? '{"schemaVersion":1}' : read(path), log: line => usage.push(line) }), 2);
   assert.equal(await main({ args: ['--env-file', 'nowhere.env'], env: {}, read, log: line => usage.push(line) }), 2, 'an unreadable env file is a usage error, reported without its path contents');
+  assert.equal(await main({ args: [], env: {}, read: path => normalized(path).endsWith('blob-index.json') ? '{"files":{}}' : read(path), log: line => usage.push(line) }), 2, 'a malformed media register is a usage error');
+  assert.equal(await main({ args: [], env: {}, read: path => { if (normalized(path).endsWith('Dockerfile.game')) throw Error('missing Dockerfile'); return read(path); }, log: line => usage.push(line) }), 2, 'a Dockerfile the manifest names must exist');
+});
+
+test('the media register is checked path by path in the environment\'s own store, by metadata and never by value', async () => {
+  const blob = async (overrides, secretPatch = {}) => {
+    const { deps } = platform(prod, overrides);
+    const findings = await checkEnvironment(prod, { ...context, deps: { ...deps, secrets: { ...deps.secrets, ...secretPatch } } });
+    assert.deepEqual(leak(findings), []);
+    return byCheck(findings, 'blob-paths');
+  };
+  const first = `url=${encodeURIComponent(BLOB_PATHS[0].pathname)}`;
+  const second = `url=${encodeURIComponent(BLOB_PATHS[1].pathname)}`;
+  assert.match((await blob({ [first]: { status: 404, body: 'not found' } })).detail, /croupier-media-private: saknas: game\/a\.png$/);
+  assert.match((await blob({ [first]: { status: 200, body: { size: 11 } } })).detail, /annan storlek: game\/a\.png \(11 byte, registret 10\)/);
+  assert.equal((await blob({ [second]: { status: 200, body: { size: 999 } } })).status, 'ok', 'a path without a register size is found by presence');
+  assert.match((await blob({ [second]: { status: 403, body: 'forbidden' } })).detail, /kunde inte läsas: game\/b\.json \(svarade 403\)/);
+  assert.match((await blob({ [second]: new Error('ECONNRESET') })).detail, /game\/b\.json \(kunde inte nås\)/);
+  // A token of another store would answer for that store, so it is never sent.
+  const { calls, deps } = platform(prod);
+  const other = await checkEnvironment(prod, { ...context, deps: { ...deps, secrets: { ...deps.secrets, blobToken: () => 'vercel_blob_rw_7E06N1P4w9Mu1dZD_EXAMPLEsecret' } } });
+  assert.match(byCheck(other, 'blob-paths').detail, /^BLOB_READ_WRITE_TOKEN hör till ett annat lager än croupier-media-private; sökvägarna kontrolleras inte$/);
+  assert.ok(!calls.some(call => call.url?.startsWith('https://vercel.com/api/blob')), 'no lookup with a foreign token');
+  assert.match((await blob({}, { blobToken: () => 'not-a-token-EXAMPLE' })).detail, /har inte formen av en Blob-token/);
+  assert.equal(blobTokenStore('vercel_blob_rw_AqwvebTbBHarOjvG_EXAMPLEsecret'), 'AqwvebTbBHarOjvG');
+  assert.equal(blobTokenStore('vercel_blob_rw_'), null);
+  // The real register parses, and a malformed entry is refused rather than counted as none.
+  const real = blobIndexPaths(JSON.parse(readFileSync(new URL('../../media/blob-index.json', import.meta.url), 'utf8')));
+  assert.ok(real.length > 0 && real.every(file => file.pathname.startsWith('croupier/media/')));
+  assert.throws(() => blobIndexPaths({ files: [{ storage: { pathname: '../escape' } }] }), /plain path/);
+  assert.throws(() => blobIndexPaths({}), /files must be a list/);
+});
+
+test('names an image sets with ENV count as present, so NODE_ENV from Dockerfile.game is no missing panel entry', async () => {
+  assert.deepEqual([...dockerfileEnvNames('FROM node\nENV NODE_ENV=production HOST=0.0.0.0 \\\n  PORT=4188\nenv LEGACY value here\nRUN echo ENV NOT=this\n')].sort(), ['HOST', 'LEGACY', 'NODE_ENV', 'PORT']);
+  assert.deepEqual([...dockerfileEnvNames('ENV A=1 \\\r\n B=2\r\n')].sort(), ['A', 'B']);
+  const required = [...registryNames(registry, [prod.render.engine.registryService]).names];
+  assert.ok(required.includes('NODE_ENV'), 'the registry lists NODE_ENV for the engine');
+  const withoutNodeEnv = { [`/services/${prod.render.engine.id}/env-vars`]: { status: 200, body: envNames([prod.render.engine.registryService]).filter(key => key !== 'NODE_ENV').map(key => ({ envVar: { key, value: 'x' }, cursor: key })) } };
+  const imageNames = new Map([[prod.render.engine.dockerfile, new Set(['NODE_ENV'])]]);
+  const fromImage = byCheck(await checkEnvironment(prod, { ...context, imageNames, deps: platform(prod, withoutNodeEnv).deps }), 'render-engine-env');
+  assert.equal(fromImage.status, 'ok', fromImage.detail);
+  assert.match(fromImage.detail, /NODE_ENV sätts i ops\/cloud\/Dockerfile\.game/);
+  const notInImage = byCheck(await checkEnvironment(prod, { ...context, deps: platform(prod, withoutNodeEnv).deps }), 'render-engine-env');
+  assert.equal(notInImage.status, 'warning');
+  assert.match(notInImage.detail, /saknar NODE_ENV/);
+});
+
+test('the manifest names both roles, the Blob token variable and repository Dockerfiles', () => {
+  const broken = patch => validateManifest(patch(structuredClone(manifest)));
+  assert.ok(broken(data => { data.environments[0].neon.role = 'croupier_game'; return data; }).some(error => /neon\.role is split/.test(error)));
+  assert.ok(broken(data => { delete data.environments[0].neon.readinessRole; return data; }).some(error => /readinessRole/.test(error)));
+  assert.ok(broken(data => { data.environments[1].blob.tokenVariable = 'lower'; return data; }).some(error => /tokenVariable/.test(error)));
+  assert.ok(broken(data => { data.environments[0].render.engine.dockerfile = '../Dockerfile'; return data; }).some(error => /dockerfile must be a repository-relative path/.test(error)));
+  for (const environment of manifest.environments) for (const service of Object.values(environment.render).filter(Boolean)) {
+    assert.ok(service.dockerfile && readFileSync(new URL(`../../${service.dockerfile}`, import.meta.url), 'utf8').length, `${environment.id} ${service.name} names an existing Dockerfile`);
+  }
+  const report = buildReport([environmentReport(preview, [{ check: 'blob-paths', status: 'warning', detail: 'x' }, { check: 'branch', status: 'ok', detail: 'y' }])]);
+  assert.deepEqual(report.warnings, [{ file: null, line: null, category: 'blob-paths', environment: 'preview', detail: 'preview: x' }]);
+  assert.equal(report.environments[0].head, null);
+  assert.equal(report.environments[0].neon.readinessRole, preview.neon.readinessRole);
 });
