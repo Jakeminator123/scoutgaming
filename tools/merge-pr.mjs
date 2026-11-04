@@ -303,7 +303,6 @@ export function evaluateMerge({ pr, files, head, base = MAIN_BRANCH, environment
     : allowWorkflowChange ? `${workflow.length} CI-filer, tillåtet med --allow-workflow-change` : `${workflow.length} CI-filer, t.ex. ${workflow[0]}; kräver --allow-workflow-change`);
   const fresh = freshnessVerdict(freshness, paths ?? [], complete, knownBase ? base : MAIN_BRANCH, head);
   check('fresh', fresh.ok, fresh.reason);
-  // Into main, the head must not carry the environment branches' own history (readIsolation).
   // Every head but a chain head must be proven free of the isolated environment branches' own
   // history (readIsolation); a chain head is that environment, so its history is the point.
   if (knownBase && !chainHead && isolationEnvironments(base, view).length) check('isolation', isolation?.ok === true, isolation?.reason ?? 'miljöbranchernas historik kunde inte prövas');
@@ -526,7 +525,7 @@ export function readPromotion(git, { gh, repo, head, branch, actor, environment,
     if (ancestor(current, main)) break;
     if (!line.has(current) || !valid(row, environmentRef, current, latest)
       || row.activity_type !== 'push' || row.before === row.after || !ancestor(row.before, row.after)
-      || !sourceExisted(current, Date.parse(row.timestamp))) return fail('sammanhängande feature→preview-historik saknas');
+      || !sourceExisted(current, Date.parse(row.timestamp))) return fail(`sammanhängande feature→${environment}-historik saknas`);
     current = row.before;
     latest = Date.parse(row.timestamp);
     count++;
@@ -540,7 +539,7 @@ export function readPromotion(git, { gh, repo, head, branch, actor, environment,
   const rows = String(fresh.stdout).trim().split(/\r?\n/).filter(Boolean).map(row => row.split(/\s+/));
   if (rows.length !== refs.size || new Set(rows.map(row => row[1])).size !== refs.size
     || rows.some(row => row.length !== 2 || refs.get(row[1]) !== row[0])) return fail('fjärrreferenser ändrades under kontrollen');
-  return { ok: true, reason: `${count} feature→preview-promotioner styrkta av GitHub till main-ankare` };
+  return { ok: true, reason: `${count} feature→${environment}-promotioner styrkta av GitHub till main-ankare` };
 }
 
 // The rules GitHub enforces on a branch (rulesets and classic protection combined). A chain head

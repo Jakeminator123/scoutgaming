@@ -216,7 +216,13 @@ test('with the promotion chain on, preview promotes to main, dev to preview, hig
   assert.ok(promoted.lines.includes('ok  branch: branch preview promoveras till main'));
   assert.ok(promoted.lines.includes('ok  protected: preview skyddas mot radering'), promoted.lines.join('\n'));
   assert.equal(promoted.calls.git.some(argv => argv[0] === 'ls-remote'), false, 'no isolation read for the promotion head');
-  assert.ok(promoted.calls.gh.some(argv => argv[0] === 'api' && argv[1] === 'repos/Jakeminator123/scoutgaming/rules/branches/preview'));
+  assert.ok(promoted.calls.gh.some(argv => argv[0] === 'api' && argv[1] === `repos/${REPOSITORY}/rules/branches/preview`));
+  // The rules are read from the trusted policy's repository, like every other gh call.
+  const movedChain = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), securityResults: [securityReport({ repository: 'Moved-owner/moved-repo' })],
+    trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, repository: 'Moved-owner/moved-repo', promotionChain: chainOn } } });
+  assert.equal(movedChain.run(['42', '--head', HEAD, '--dry-run']), 0, movedChain.lines.join('\n'));
+  assert.ok(movedChain.calls.gh.some(argv => argv[0] === 'api' && argv[1] === 'repos/Moved-owner/moved-repo/rules/branches/preview'));
+  assert.ok(movedChain.calls.gh.filter(argv => argv[0] === 'api').every(argv => argv.some(arg => arg.startsWith('repos/Moved-owner/moved-repo/'))));
   // Without a deletion rule on the head, GitHub would delete preview when the promotion merges: refused.
   const unprotected = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), headRules: [{ type: 'pull_request' }], trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
   assert.equal(unprotected.run(['42', '--head', HEAD]), 1);
