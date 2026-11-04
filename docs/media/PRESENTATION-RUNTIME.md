@@ -79,7 +79,11 @@ Privata bakgrunds-, bords- och stolsversioner lagras i samma Forge-profils
 serverns bildavkodning och hashkontroll. Samma materialversion får inte byta
 bytes eller manifest. En dealerrevision fryser valda material och deras
 manifest; stolens `tableId` jämförs med det valda bordets. Affina bildplan visas
-i ordningen bakgrund → stol → dealer → bord. Detta är underlagsvyn, inte
+i ordningen bakgrund → stol → dealer → bord. En AI-ritad stol (`role: chair` i
+`POST /studio/api/layer-assets/generate`) får sitt manifest av servern över exakt
+de WebP-bytes svaret bär; placeringen kommer från
+[stolmallen](../../apps/studio/lib/filmed-chair-template.mjs) ur dealerns filmade
+profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
 
@@ -246,6 +250,19 @@ Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterad
 profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
 inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkännande.
+
+En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/studio/lib/ai-motion-loop.mjs),
+`POST /studio/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
+biblioteket och registreras med samma prepare/Blob/commit som en importerad
+rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet till
+bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
+den. Svaret bär klippets `motion-clip`-identitet (namn, hash, bakgrundens
+hash, mått, fps, längd och zon), kontrollerad mot profilkontraktet. Runways
+`kling3.0_standard` och `veo3.1_fast` får zonen som både första och sista bildruta,
+så klippet börjar och slutar på samma bild; `gen4.5` och `gen4_turbo` tar bara första
+bildrutan, och där vilar slingan på prompten (provet 2026-11-04 med `gen4.5` gav en
+synlig skarv). Modellen har ingen standard och väljs med `CROUPIER_AI_MOTION_MODEL`.
+Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 ## Runtimekapabilitet
 
