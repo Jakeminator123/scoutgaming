@@ -37,7 +37,7 @@ Errors are JSON `{ "error": "…" }` with HTTP 400/401/403/404/410/503. Key scop
 ### Company binding
 
 Admin creates each partner key for an active company in the engine's Studio scope.
-The key's company is immutable. A bound launch, session and shared room must refer
+The key's company is immutable. A bound launch, session and shared table must refer
 to that same company; rotation or revocation invalidates affected sessions.
 Partner players belong to the key. There is no cross-schema foreign key between
 auth and Studio, so scope and active-company checks remain necessary.
@@ -67,10 +67,10 @@ product/schema decisions in the remaining work above. Never treat a free client
 Returns `{ ok, key, scopes, serverTime }`. Use to verify signing.
 
 ### POST /api/v1/lobby (scope: lobby)
-The retired cloud list answers **410** { "error": "legacy_lobby_retired", "url": "/lobby" }. Published rooms are listed in `/lobby`.
+The retired cloud list answers **410** { "error": "legacy_lobby_retired", "url": "/lobby" }. Published tables are listed in `/lobby`.
 
 ### POST /api/v1/launch (scope: launch)
-Get a game URL for one of your players. Open it in an iframe or a new tab. The session lasts 6 hours. For a bound key, the server puts that key's operator in the signed claims and URL; use the returned URL unchanged.
+Get a game URL for one of your players. Open it in an iframe or a new tab. The session lasts 6 hours. For a bound key, the server puts that key's company in the signed claims and URL; use the returned URL unchanged.
 ```json
 // request
 { "playerId": "your-player-123", "displayName": "Jakob", "currency": "EUR", "language": "sv", "returnUrl": "https://your-site/lobby" }
@@ -109,7 +109,7 @@ Response: `{ version, shoe:{ id, total, remaining, dealt, cutAfter, cutReached, 
 ### POST /api/v1/assets (scope: lobby)
 The legacy Astrid manifest is retired. A valid signed request with the `lobby` scope receives **410** `{ "error": "legacy_assets_retired" }`. Authentication and scope checks still run first (401/403); the optional `dealer` value no longer selects a manifest. The endpoint reads no dealer metadata or media.
 
-Partner clients must handle this retirement response instead of expecting scene URLs, camera geometry or stream/deal/speech catalogues. The published game uses its registered presentation package.
+Partner clients must handle this retirement response instead of expecting scene URLs, camera geometry or stream/deal/speech catalogues. The published game uses its registered published version.
 
 Existing public media aliases are a separate contract: the engine checks registered media before the retired local-dealer route guard. A registered alias can therefore be served before that guard. When no registered media response is returned, the guard answers **410** `local_dealer_retired` for retired local-dealer paths. Retiring this manifest endpoint does not remove Neon records, Blob objects or registered aliases, and does not establish that every old media URL returns 410.
 
@@ -166,4 +166,4 @@ Scout Gaming Group, Kevin Negash — kevin.negash@scoutgaminggroup.com
 
 ## 6. Retired generations endpoints
 
-`GET /api/v1/generations` and `/api/v1/generations/:id/video` belong to the retired generation catalogue and answer **410** after bearer authentication. Authenticated `GET /api/v1/generations/mapping` answers **404** in the cloud runtime. Without an accepted bearer, authentication returns **401** first. The published game plays only the registered presentation package.
+`GET /api/v1/generations` and `/api/v1/generations/:id/video` belong to the retired generation catalogue and answer **410** after bearer authentication. Authenticated `GET /api/v1/generations/mapping` answers **404** in the cloud runtime. Without an accepted bearer, authentication returns **401** first. The published game plays only the registered published version.
