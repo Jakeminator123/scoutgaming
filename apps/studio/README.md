@@ -2,7 +2,7 @@
 
 Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
 (`/admin/guide`) listar vad varje sida gör och länkar till guiden och till
-[TERMINOLOGI](docs/TERMINOLOGI.md). Läget står i
+[TERMINOLOGI](../../docs/TERMINOLOGI.md). Läget står i
 [överlämningen](../../docs/NEXT-AGENT.md).
 
 ## Vad tjänsten gör
@@ -54,8 +54,8 @@ deklarationer och beteendeprov i [`client/admin/lib/roulette/`](client/admin/lib
 node apps/studio/start.mjs --no-open
 ```
 
-Node 24.x (Volta pinnar versionen i `package.json`) och `npm ci` i
-`apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
+Node och verktygsversioner enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa)
+och `npm ci` i `apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
 `--skip-build`) och lägena `--check`, `--cloud-storage` och `--astrid-camera`
 är pensionerade och avvisas. Isolerade prov körs i staging eller i CI:s
 isolerade Postgres.
@@ -100,7 +100,7 @@ policies/     guide till projektets gemensamma startregler
 schemas/      appens videomanifestschema
 test/         Studio-, API- och lagringsprov
 tools/        byggsteg för förhandsvisning och klient
-docs/         användarguiden och TERMINOLOGI (Admins Hjälp länkar hit)
+docs/         användarguiden (Admins Hjälp länkar hit); ordlistan ligger i rotens docs/
 ```
 
 Se också [policies](policies/README.md) och [scheman](schemas/README.md).

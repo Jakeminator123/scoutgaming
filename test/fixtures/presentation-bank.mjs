@@ -19,7 +19,7 @@ export function defaultBankVariants({idleVariants=13}={}) {
   });
 }
 
-/** The manifest the bank builder writes for these files, without touching disk. */
+/** The v2 manifest for these synthetic files, without touching disk. */
 export function syntheticPresentationManifest({variants=defaultBankVariants()}={}) {
   const paths=[...MEDIA_FAMILY_DEFINITIONS.flatMap(definition=>definition.standardPaths),...variants].sort((a,b)=>a<b?-1:a>b?1:0);
   const items=paths.map(relativePath=>{

@@ -90,14 +90,16 @@ jobs:
         run: node -e "if (process.versions.node.split('.')[0] !== '24') throw new Error('Preinstalled Node 24 is required')"
       - name: Verify CI selection and final gate
         run: node --test test/delivery/ci-changes.mjs
-      - name: Classify the complete PR merge diff
-        id: scope
-        run: node tools/ci-changes.mjs
       # Repo growth: files over 1 MiB only via the shrinking allowlist, no new media binaries.
+      # Runs before classification: --ci completes the shallow commit/tree history (blob:none),
+      # which also lets a multi-commit push range be proven.
       - name: Repository size limits (shrinking allowlist)
         run: |
           sh .githooks/pre-commit-full repository
           node tools/check-repo-limits.mjs --ci
+      - name: Classify the complete PR merge diff
+        id: scope
+        run: node tools/ci-changes.mjs
 
   # Prose-only PRs and every push to main (integration scope).
   documentation:
@@ -111,7 +113,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
       # Env checks parse executable reads with Next's locked Babel parser.
       - name: Install the locked environment-check parser
         run: npm --prefix apps/studio ci --ignore-scripts --omit=dev
@@ -124,7 +126,7 @@ jobs:
           node tools/check-documentation.mjs
           python -m unittest discover -s test/system-map -v
           python tools/system-map.py --strict-anchors
-          node --test --test-concurrency=2 test/delivery/check-environment-variables.mjs test/delivery/check-documentation.mjs test/delivery/github-workflow.mjs test/delivery/precommit-checks.mjs test/delivery/inbox.mjs
+          node --test --test-concurrency=2 test/delivery/check-environment-variables.mjs test/delivery/check-documentation.mjs test/delivery/github-workflow.mjs test/delivery/precommit-checks.mjs test/delivery/inbox.mjs test/delivery/toolchain-versions.mjs
           git diff --check HEAD^1 HEAD
       # PR caches are scoped to their own merge ref; only main-scoped entries are shared by
       # every PR. The regression no longer runs on push main, so this keeps the package-tree
@@ -153,7 +155,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -190,7 +192,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -273,19 +275,11 @@ jobs:
           fi
           echo "PostgreSQL source: ${postgres_source[*]}"
           node tools/regression-group.mjs engine/http-postgres 660 node tools/run-engine-qa.mjs "${postgres_source[@]}"
-      - uses: actions/setup-node@v7
-        if: ${{ !cancelled() && matrix.speech_node }}
-        with:
-          node-version: '24.21.0'
       - name: Speech transport on its declared Node runtime
         if: ${{ !cancelled() && matrix.speech_node }}
         run: |
           npm --prefix apps/speech run build
           node --test --test-concurrency=4 apps/web/test/platform-websocket.mjs test/speech/generated/platform-native-websocket.mjs test/speech/moving/platform-moving-speech.mjs
-      - uses: actions/setup-node@v7
-        if: ${{ !cancelled() && matrix.speech_node }}
-        with:
-          node-version: '24'
       - name: Select the worker Python without changing other checks
         if: ${{ matrix.lipsync }}
         id: lipsync_python
@@ -338,7 +332,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
       - name: Install verified ffmpeg packages
         timeout-minutes: 8
         uses: ./.github/actions/setup-ffmpeg
@@ -409,7 +403,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
       - name: Pinned Gateway image drops privilege and releases its lease on SIGTERM
         run: sh .githooks/pre-commit-full container
 
@@ -428,7 +422,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version-file: apps/studio/package.json
           cache: npm
           cache-dependency-path: apps/studio/package-lock.json
       # Push/manual preview and PRs into preview read the preview ledger with its own read-only

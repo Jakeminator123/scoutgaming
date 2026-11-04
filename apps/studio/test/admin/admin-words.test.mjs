@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 // Ordvakt för Admin: legacy-ord får inte stå i text som en administratör kan se.
 // Rätt ord: miljö (inte sammansättning, scenmall), spelbord (inte spelrum, Rumsnamn),
-// Scoutgaming (inte Croupier); Astrid är raderad. Se apps/studio/docs/TERMINOLOGI.md.
+// Scoutgaming (inte Croupier); Astrid är raderad. Se docs/TERMINOLOGI.md.
 const require = createRequire(import.meta.url);
 const studio = fileURLToPath(new URL('../..', import.meta.url));
 const repo = join(studio, '..', '..');

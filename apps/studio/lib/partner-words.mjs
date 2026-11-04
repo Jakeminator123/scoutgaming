@@ -1,4 +1,4 @@
-// Partnerportalens ord som servern också behöver (apps/studio/docs/TERMINOLOGI.md).
+// Partnerportalens ord som servern också behöver (docs/TERMINOLOGI.md).
 // Ren modul utan React: partner-data.mjs läses i serverkomponenter och i
 // app/api/partner-rutten, där en modul med useEffect/useState inte får ingå.
 // Klientens texter (menyn, skalet) ligger i components/partner/partner-copy.mjs.

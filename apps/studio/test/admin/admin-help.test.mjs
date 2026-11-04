@@ -38,7 +38,7 @@ test('Hjälp lists every menu page with its description and links to the user gu
   }
   assert.ok(hrefs.includes('/admin'));
   assert.ok(hrefs.includes('https://github.com/Jakeminator123/scoutgaming/blob/main/apps/studio/docs/README.md'));
-  assert.ok(hrefs.includes('https://github.com/Jakeminator123/scoutgaming/blob/main/apps/studio/docs/TERMINOLOGI.md'));
+  assert.ok(hrefs.includes('https://github.com/Jakeminator123/scoutgaming/blob/main/docs/TERMINOLOGI.md'));
   assert.equal(hrefs.some(href=>/^\/(?:control|lab)(?:\/|$)|\/admin\/(?:publication|compositions|videos|rehearsal|probe|events|admin\/operators|clips|assets|structure|deletion|drift|ekonomi|players|replies|dealer-agent|dealer-studio|ai\/models|admin\/accounts|admin\/api)(?:[?#]|$)/.test(href)),false,'no retired addresses');
   for(const tab of navigation.adminSystemTabs)assert.ok(html.includes(tab.label),'the System tabs are explained: '+tab.label);
   assert.match(html,/<h1[^>]*>Hjälp<\/h1>/);

@@ -61,40 +61,65 @@ test('failure while opening the second pool releases the first pool', async () =
   assert.equal(f.pools.length, 1); assert.equal(f.pools[0].ended, true);
 });
 
-test('isolated SQL evidence binds the actual draft suite imports and immutable migration', async () => {
-  const { STUDIO_ISOLATED_QA_SOURCES } = await import('../../tools/studio-isolated-qa.mjs');
-  const { readFile } = await import('node:fs/promises');
-  const { fileURLToPath } = await import('node:url');
-  const { relative } = await import('node:path');
-  const root = new URL('../../', import.meta.url), suite = new URL('../operators/partner-branding-postgres.mjs', import.meta.url);
-  const fixture = new URL('../../apps/studio/test/fixtures/cloud-presentation.mjs', import.meta.url);
-  const runtimeFixture = new URL('../fixtures/studio-runtime-sql-checks.mjs', import.meta.url);
-  const runtimeImporter = new URL('../../ops/neon-studio/runtime-media-import.mjs', import.meta.url);
-  const required = ['ops/neon-studio/007-partner-branding-drafts.sql', 'test/operators/partner-branding-postgres.mjs',
-    'ops/neon-studio/runtime-speech-provenance.mjs','test/fixtures/runtime-speech-provenance.mjs',
-    'test/fixtures/runtime-speech-provenance-sql-checks.mjs','services/moving-gpu-worker/release.json',
-    'services/game/moving-speech-bank.mjs','services/game/moving-speech-bank-artifacts.mjs',
-    'packages/presentation/contracts/dealer-speech-profile.mjs',
-    'ops/neon-studio/runtime-object-retirement.mjs','test/fixtures/runtime-retirement-sql-checks.mjs','test/fixtures/runtime-retirement-runner.mjs',
-    'ops/neon-studio/020-extended-presentation.sql', 'packages/presentation/server/presentation-storage.mjs',
-    'packages/presentation/contracts/media-timing.mjs',
-    'packages/presentation/contracts/room-game-config.mjs',
-    'packages/presentation/contracts/standard-appearance.mjs',
-    'ops/neon-studio/012-runtime-media-catalog.sql', 'test/fixtures/studio-runtime-sql-checks.mjs',
-    'media/layout.json','media/blob-index.json','media/catalog/presentation.json','media/catalog/legacy.json',
-    'packages/studio-access/studio-native-auth.mjs', 'packages/studio-access/studio-access-policy.mjs',
-    'packages/studio-access/studio-scope.mjs', 'packages/studio-access/account-role.mjs',
-    'packages/studio-access/server/account-credentials.mjs', 'packages/studio-access/server/craig-identity.mjs', 'packages/studio-access/server/bo-auth-epoch.mjs', 'packages/studio-access/server/partner-access-policy.mjs',
-    'packages/studio-access/display-name.mjs',
-    'packages/operators/contracts/branding.mjs', 'apps/studio/lib/partner-branding-api.mjs', 'apps/studio/test/fixtures/cloud-presentation.mjs'];
-  for (const entry of [suite,fixture,runtimeFixture,runtimeImporter]) {
-    const source = await readFile(entry,'utf8');
-    for (const [,path] of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
-      if (path.startsWith('.')) required.push(relative(fileURLToPath(root),fileURLToPath(new URL(path,entry))).replaceAll('\\','/'));
-    }
+test('a timed-out or failed pg_ctl start still stops a live postmaster and never reports the cluster down on unknown status', async () => {
+  const { ownedClusterLifecycle } = await import('../../tools/studio-isolated-qa.mjs');
+  const failure = (exitCode, timedOut = false) => Object.assign(Error('pg_ctl failed'), { exitCode, timedOut });
+  const lifecycle = responses => {
+    const calls = [];
+    const exec = async (_, args, options) => { const action = args.at(-1); calls.push(action);
+      if (action === 'start') assert.deepEqual([args.slice(-3), options.timeout], [['-t', '60', 'start'], 90000], 'pg_ctl waits 60 s inside a 90 s budget');
+      const result = responses[action]; if (result instanceof Error) throw result; return ''; };
+    return { calls, cluster: ownedClusterLifecycle({ pgCtl: '/pg/bin/pg_ctl', data: '/qa/data', log: '/qa/postgres.log', env: {}, guard: async () => {}, exec }) };
+  };
+  // Start timed out after the postmaster came up: status says running, so it is stopped before cleanup.
+  const late = lifecycle({ start: failure(null, true) });
+  await assert.rejects(late.cluster.start(), /pg_ctl failed/);
+  assert.deepEqual(late.cluster.state, { active: false, started: true });
+  await late.cluster.stop();
+  assert.deepEqual(late.calls, ['start', 'status', 'stop']); assert.deepEqual(late.cluster.state, { active: false, started: false });
+  // Start failed and pg_ctl status reports "not running" (exit 3): nothing to stop, cleanup may proceed.
+  const down = lifecycle({ start: failure(1), status: failure(3) });
+  await assert.rejects(down.cluster.start());
+  await down.cluster.stop();
+  assert.deepEqual(down.calls, ['start', 'status']); assert.equal(down.cluster.state.started, false);
+  // An unknown or timed-out status keeps the cluster marked started, so the data directory is kept.
+  for (const status of [failure(4), failure(3, true)]) {
+    const unknown = lifecycle({ start: failure(1), status });
+    await assert.rejects(unknown.cluster.start());
+    await assert.rejects(unknown.cluster.stop(), /pg_ctl failed/);
+    assert.equal(unknown.cluster.state.started, true);
   }
-  assert.equal(new Set(STUDIO_ISOLATED_QA_SOURCES).size,STUDIO_ISOLATED_QA_SOURCES.length,'each source has one receipt hash');
-  for (const path of required) assert.ok(STUDIO_ISOLATED_QA_SOURCES.includes(path),`SQL evidence must hash ${path}`);
+  // A cluster that never started needs no pg_ctl call at all.
+  const idle = lifecycle({});
+  await idle.cluster.stop(); assert.deepEqual(idle.calls, []);
+});
+
+test('the SQL acceptance receipt is the Git commit plus tracked changes, so any tracked edit or commit during a run is caught', async t => {
+  const { isolatedQaSourceReceipt } = await import('../../tools/studio-isolated-qa.mjs');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtemp, rm, writeFile, unlink } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const cwd = await mkdtemp(join(tmpdir(), 'croupier-isolated-receipt-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' };
+  for (const key of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)$/.test(key)) delete env[key];
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
+  git('init', '-q'); git('config', 'user.name', 'QA fixture'); git('config', 'user.email', 'qa@example.invalid'); git('config', 'core.autocrlf', 'false');
+  await writeFile(join(cwd, 'suite.mjs'), 'export const v = 1;\n'); await writeFile(join(cwd, 'legacy.json'), '{}\n');
+  git('add', '.'); git('commit', '-qm', 'fixture');
+  const clean = await isolatedQaSourceReceipt({ cwd });
+  assert.deepEqual(clean, { head: git('rev-parse', 'HEAD'), trackedChanges: null });
+  // Deleting or renaming a source needs no list edit; it is simply a tracked change.
+  await unlink(join(cwd, 'legacy.json'));
+  const deleted = await isolatedQaSourceReceipt({ cwd });
+  assert.equal(deleted.head, clean.head); assert.match(deleted.trackedChanges, /^[a-f0-9]{64}$/);
+  assert.deepEqual(await isolatedQaSourceReceipt({ cwd }), deleted, 'stable while nothing changes');
+  await writeFile(join(cwd, 'suite.mjs'), 'export const v = 2;\n');
+  assert.notDeepEqual(await isolatedQaSourceReceipt({ cwd }), deleted, 'a tracked edit during the run changes the receipt');
+  git('commit', '-qam', 'next');
+  assert.notEqual((await isolatedQaSourceReceipt({ cwd })).head, clean.head, 'a commit or checkout changes the receipt');
+  await assert.rejects(isolatedQaSourceReceipt({ cwd, git: async () => 'not-a-revision' }), /isolated_qa_source_revision_unknown/);
 });
 
 test('disposable runtime copy can load the native frozen-material and storage dependency chain', async t => {

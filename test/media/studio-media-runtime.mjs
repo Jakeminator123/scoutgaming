@@ -30,8 +30,7 @@ const { createStudioGamePolicy } = createSavedGamePolicy({ documentContract: sav
 
 const repositoryRoot=fileURLToPath(new URL('../../',import.meta.url));
 const scope={environment:'media_source_qa',workspaceId:'croupier'};
-const env={BLOB_READ_WRITE_TOKEN:'fixture-no-network',
-  CROUPIER_MEDIA_BLOB_INDEX:fileURLToPath(new URL('../../media/blob-index.json',import.meta.url))};
+const env={BLOB_READ_WRITE_TOKEN:'fixture-no-network'};
 
 test('web aliases use one scoped catalog snapshot over HTTP and never revive Git bytes for registered nonpublic or broken media',async t=>{
   const root=await mkdtemp(join(tmpdir(),'croupier-web-alias-'));t.after(()=>rm(root,{recursive:true,force:true}));

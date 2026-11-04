@@ -29,11 +29,37 @@ test('fully paginates source incidents and location metadata; strips every non-a
     [lnext]:{data:[{...location(101,11),filepath:'web/public/game.js',matches:[{line_start:21,value:marker}]}]},
     [locationsURL(102)]:{data:[location(102)]},[locationsURL(103)]:{data:[location(103)]}});
   const report=await reader.readRepoIncidents();assert.equal(report.incidentCoverage,'complete-for-source');
-  assert.equal(report.locationCoverage,'complete-for-source');assert.deepEqual(report.pagesRead,{incidents:2,locations:4});
+  // The resolved incident 103 is counted, but its locations are never requested.
+  assert.equal(report.locationCoverage,'complete-for-source');assert.deepEqual(report.pagesRead,{incidents:2,locations:3});
+  assert.equal(calls.some(c=>c.url===locationsURL(103)),false);
   assert.equal(report.incidents.length,4);assert.equal(report.incidents[0].line,12);assert.equal(report.incidents[1].file,'web/public/game.js');
+  assert.deepEqual(report.incidents[3],{id:103,status:'RESOLVED',repository:repo,file:null,line:null,time:'2026-10-03T16:30:00Z',
+    incidentURL:'https://dashboard.gitguardian.com/workspace/795524/incidents/103'});
   assert.deepEqual(Object.keys(report.incidents[0]).sort(),['file','id','incidentURL','line','repository','status','time']);
   const encoded=JSON.stringify(report);assert.equal(encoded.includes(marker),false);assert.equal(encoded.includes(token),false);
   assert.equal(encoded.includes('secret'),false);assert.equal(calls.filter(c=>c.url===sourceURL).length,2);
+});
+test('ignored and resolved incidents need no location reads, add no location gaps, and the token is decrypted once',async()=>{
+  const ids=[201,202,203];let tokenReads=0;const calls=[];
+  const routes={[sourceURL]:{data:source(0,3)},[incidentsURL]:{data:[incident(201,'IGNORED'),incident(202,'IGNORED'),incident(203,'RESOLVED')]}};
+  const reader=createGitGuardianReader({tokenProvider:async()=>{tokenReads++;return token;},now:()=>1791046000000,
+    fetchImpl:async url=>{calls.push(url);assert.ok(Object.hasOwn(routes,url),'only the source and incident list are read');return json(routes[url].data);}});
+  const report=await reader.readRepoIncidents();
+  assert.equal(report.incidentCoverage,'complete-for-source');assert.equal(report.locationCoverage,'complete-for-source');
+  assert.deepEqual(report.coverageGaps,[]);assert.deepEqual(report.pagesRead,{incidents:1,locations:0});
+  assert.deepEqual(report.incidents.map(i=>[i.id,i.status,i.file,i.line]),ids.map((id,i)=>[id,i<2?'IGNORED':'RESOLVED',null,null]));
+  assert.equal(calls.length,3,'source, incidents, source re-read');assert.equal(tokenReads,1);
+  // An open incident beside them still gets its locations, and its own gap is still reported.
+  const mixed=fixture({[sourceURL]:{data:source(1,1)},[incidentsURL]:{data:[incident(301,'IGNORED'),incident(302)]},[locationsURL(302)]:{data:[]}});
+  const partial=await mixed.reader.readRepoIncidents();
+  assert.deepEqual(partial.coverageGaps,[{safeCode:'gg_read_location_metadata_unavailable',incidentId:302}]);
+  assert.equal(mixed.calls.some(c=>c.url===locationsURL(301)),false);
+});
+test('repository and GitGuardian binding are read from the repository policy',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const policy=JSON.parse(await readFile(new URL('../../tools/repository-policy.json',import.meta.url),'utf8'));
+  assert.deepEqual({...GITGUARDIAN_BINDING},{workspaceId:policy.gitguardian.workspaceId,sourceId:policy.gitguardian.sourceId,repository:policy.repository});
+  assert.equal(sourceURL,'https://api.gitguardian.com/v1/sources/'+policy.gitguardian.sourceId);
 });
 test('source binding must match exact repository, source ID, type and GitHub URL before listing',async()=>{
   for(const replacement of [{full_name:'Other/repo'},{id:30689543},{type:'gitlab'},{url:'https://github.com/Other/repo'}]){

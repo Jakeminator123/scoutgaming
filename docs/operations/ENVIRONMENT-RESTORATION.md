@@ -163,7 +163,7 @@ Isolerade PostgreSQL-prov täcker målbekräftelse, saknad kolumn utan skrivning
 
 `media/` i repot är käll- och granskningsmaterial och importunderlag, inte produktens register. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till dagens filer; `media/blob-index.json` listar Blob-sökvägarna `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
 
-Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och kringgå aldrig `tools/media/build-index.mjs`:s skydd genom att radera kalibreringsmetadata. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
+Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och ta aldrig bort kalibrering eller godkännande från en godkänd tagning för att få in nya bytes. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
 
 ## Director och Gateway
 
@@ -188,16 +188,18 @@ Konton, saldo och sko återställs alltid från Neon, aldrig från dessa diskar.
 
 ## Byggdelar och Node-versioner
 
-| Källmapp | Ansvar | Node |
-| --- | --- | --- |
-| `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | 24.x, Volta 24.21.0 |
-| `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | 24.x, Volta 24.21.0 |
-| `apps/speech/` | Talingress (lång WebSocket) | 24.x, Volta 24.21.0 |
-| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar | ≥24; containern kör 24 |
-| `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` delar | ≥24 |
-| `services/astrid-gpu-worker/gateway/` | Talrelä och transportkod som spelmotorn importerar | ≥22 |
+Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa).
 
-Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Installera med låsfilerna: `pnpm install --frozen-lockfile` i `apps/web`, `npm ci` i övriga (`npm ci --ignore-scripts` i `apps/speech`). Lokala pinnar styr inte Vercel eller Docker; de installerar själva från låsfilerna.
+| Källmapp | Ansvar | Installation |
+| --- | --- | --- |
+| `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
+| `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | `npm ci --ignore-scripts` |
+| `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
+| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar | `npm ci`; containern `npm ci --omit=dev` |
+| `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` kopierar in i sina träd | Via konsumenten |
+| `services/astrid-gpu-worker/gateway/` | Talrelä och transportkod som spelmotorn importerar | `npm ci` |
+
+Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Docker-imagerna pinnar samma Node-patch som Volta; Vercel väljer bara major via `engines.node` och installerar själv från låsfilerna.
 
 Spelarens moduler på www.scoutgaming.tech byggs på Vercel ur `services/game/public` (`apps/web/tools/prepare-platform-ui.mjs`), medan spelets HTML hämtas från motorn. En återgång av bara den ena sidan ger nya moduler mot gammal motor eller tvärtom; kontrollera båda SHA:erna.
 

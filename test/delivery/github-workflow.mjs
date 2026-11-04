@@ -20,7 +20,16 @@ test('only the approved GitHub branch can be pushed', () => {
   assert.throws(() => validatePush('git@gitlab.com:scout-gg/croupier.git', update, policy), /approved GitHub/);
   assert.throws(() => validatePush(url, update.replace(`refs/heads/${policy.branch}`, 'refs/heads/jakemanator123-github-work'), policy), /feature branches/);
   assert.throws(() => validatePush(url, update.replace(sha('a'), sha('0')), policy, () => true, () => sha('e')), /deletion is not allowed for main/);
-  assert.throws(() => validatePush('git@github.com:someone/else.git', update, policy), /approved GitHub/);
+  assert.throws(() => validatePush('git@github.com:someone/else.git', update, policy), error =>
+    /^Push only to the approved GitHub repository \(policy\.repository\)\.$/.test(error.message));
+});
+test('the policy carries only fields a tool reads', () => {
+  // check-push-target/push-github-work/merge-pr/foreign-branch-guard: mode, repository, branch, the branch lists
+  // and promotionChain (dev → preview → main, off until the cloud side is ready);
+  // security-status/gitguardian-read: repository, branch and the gitguardian binding.
+  assert.deepEqual(Object.keys(policy).sort(), ['branch', 'environmentBranches', 'featureBranches', 'gitguardian', 'mode', 'promotionChain', 'protectedBranches', 'repository']);
+  assert.equal(policy.promotionChain.enabled, false, 'the chain stays off until its own PR turns it on');
+  assert.deepEqual(policy.gitguardian, { workspaceId: 795524, sourceId: 30689542 });
 });
 test('feature branches can be created and fast-forwarded', () => {
   for (const name of ['jakob/repo-ordning', 'jakob/claude-example', 'jakob/a03-agent-rules-delivery-ff96', 'jakob/a/b']) {
@@ -62,8 +71,9 @@ test('the preview environment branch can be fast-forwarded from the policy but n
   for (const pattern of ['kevin*', 'codex/kevin-*', 'john*', 'codex/john-*', 'emil*', 'codex/emil-*', 'roulette-on-kevin-staging']) {
     assert.ok(policy.protectedBranches.includes(pattern), pattern);
   }
+  // Letter case does not make someone else's branch Jakob's (matches merge-pr and the Foreign branch guard).
   for (const local of ['kevin', 'kevin-staging', 'kevin-merge-admin', 'kevin/x', 'codex/kevin-fix', 'john', 'john/x', 'codex/john-fix',
-    'emil', 'emil/x', 'codex/emil-fix', 'jakob-gren', 'roulette-on-kevin-staging']) {
+    'emil', 'emil/x', 'codex/emil-fix', 'jakob-gren', 'roulette-on-kevin-staging', 'Kevin-x', 'KEVIN', 'Codex/Kevin-fix', 'John/x', 'EMIL']) {
     assert.throws(() => validatePush(url, `refs/heads/${local} ${sha('c')} refs/heads/preview ${sha('d')}`, policy, () => true), /Pushing from protected branch/, local);
     assert.throws(() => validatePush(url, `refs/heads/${local} ${sha('c')} refs/heads/jakob/port ${sha('0')}`, policy, () => true), /Pushing from protected branch/, local);
   }
@@ -175,7 +185,7 @@ test('delivery to the preview environment branch is a fast-forward from main, a 
   const logs = [];
   const plan = deliver({ args: ['--environment', 'preview'], policy, git: wrapped, log: line => logs.push(line) });
   assert.equal(plan.environment, true);
-  assert.deepEqual(JSON.parse(logs[0]), { branch: 'preview', source: 'jakob/claude-x', local, remote: sha('d'), gitlab: 'paused', emergency: false, environment: true, pullRequest: null });
+  assert.deepEqual(JSON.parse(logs[0]), { branch: 'preview', source: 'jakob/claude-x', local, remote: sha('d'), emergency: false, environment: true, pullRequest: null });
   assert.ok(calls.includes(`push origin ${local}:refs/heads/preview`));
   assert.ok(calls.includes('remote set-branches --add origin preview'), 'preview becomes fetchable');
   assert.equal(calls.some(call => call.startsWith('branch --set-upstream-to')), false, 'the feature branch keeps its own upstream');
