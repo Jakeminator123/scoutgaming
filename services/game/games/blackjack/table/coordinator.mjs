@@ -655,8 +655,19 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       out.push({ tickId: tickIdOf(r.roomId, kind, anchor, scheduledAt), roomId: r.roomId, kind, anchor, scheduledAt, ...extra });
     // Anchors are part lists, encoded by tickIdOf (ports.mjs); per-player ticks carry the actor.
     if (r.phase === 'bets' && r.deadline) add('window.close', [r.windowId], r.deadline);
-    if (r.phase === 'round' && r.roundPhase === 'insurance') add('insurance.timeout', [r.roundId], r.actionDeadline);
-    if (r.phase === 'round' && r.roundPhase === 'decisions') add('turn.autostand', [r.roundId, publicView(r.game).turnSeq], r.actionDeadline);
+    // G6 (Jakob 4 Nov 2026): the table never waits actionMs for a leaving owner (leave mid-round or
+    // seat.absent), who may only send `leave`. When the turn reaches such an owner's hand (the plan's
+    // turnAt), the same autostand tick stands it; an insurance choice owed only by leaving owners is
+    // declined by the same timeout tick. A present owner keeps the full action deadline.
+    const leavingTurnAt = r.plan?.turnAt ?? r.actionDeadline;
+    if (r.phase === 'round' && r.roundPhase === 'insurance') {
+      const owing = sorted(r.owners).filter(p => handsOf(r, p).length && !Object.hasOwn(r.insurance, p));
+      add('insurance.timeout', [r.roundId], owing.length && owing.every(p => r.leaving.includes(p)) ? leavingTurnAt : r.actionDeadline);
+    }
+    if (r.phase === 'round' && r.roundPhase === 'decisions') {
+      const v = publicView(r.game), hand = v.round?.hands?.[v.round.active];
+      add('turn.autostand', [r.roundId, v.turnSeq], hand && r.leaving.includes(r.owners[hand.box]) ? leavingTurnAt : r.actionDeadline);
+    }
     if (r.phase === 'round' && r.roundPhase === 'settled') add('round.settle', [r.roundId], r.plan.endAt);
     if (r.phase === 'settled') for (const p of r.leaving) add('seat.release', ['leave', r.roundId, p], r.settledAt, { playerId: p });
     // K6: only a betting window stamped with its own id (resetRound, createRoom) has an idle clock. A window
