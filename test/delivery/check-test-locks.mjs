@@ -5,20 +5,28 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { CATEGORIES, checkTestLocks, isTestCandidate, latestCapabilityVersion, loadExceptions, scanSource, withoutComments } from '../../tools/check-test-locks.mjs';
+import { CATEGORIES, checkTestLocks, isTestTreeFile, latestCapabilityVersion, loadExceptions, scanSource, SUITE_REGISTRY_PATH, testCandidates, withoutComments } from '../../tools/check-test-locks.mjs';
 import { isolatedGitEnvironment } from '../../tools/precommit-checks.mjs';
 
 const sha256 = '11cd828ab58d55f3e931c8d07b2bcdb52f3280abdf83d9e39963005d73d31a09';
 const commit = 'f15b2af16ea7113d451f5c5da14fda031901392a';
 const contract = "const contracts = { 1: Object.freeze({ schemaVersion: 1 }), 2: Object.freeze({ schemaVersion: 2 }) };\nconst latest = Object.freeze({ ...contracts[2], schemaVersion: 43 });\n";
 
-test('scanned roots are the product test trees; fixtures count, declarations and dependencies do not', () => {
-  for (const path of ['test/blackjack/core.mjs', 'test/fixtures/layer-media.mjs', 'apps/studio/test/admin/x.test.mjs', 'services/openclaw/lab/test/x.test.mjs', 'ops/cloud/test/version.test.mjs', 'apps/web/test/game-entry.mjs']) {
-    assert.equal(isTestCandidate(path), true, path);
+test('candidates are what the suite registry runs plus helpers in test directories; declarations and dependencies are not', () => {
+  for (const path of ['test/blackjack/core.mjs', 'test/fixtures/layer-media.mjs', 'apps/studio/test/admin/x.test.mjs', 'services/openclaw/lab/test/x.test.mjs', 'ops/cloud/test/version.test.mjs', 'apps/web/test/game-entry.mjs', 'packages/presentation/tests/x.mjs']) {
+    assert.equal(isTestTreeFile(path), true, path);
   }
   for (const path of ['apps/studio/components/x.test.mjs', 'test/README.md', 'test/types.d.mts', 'tools/check-test-locks.mjs', 'test/node_modules/x/index.mjs', 'services/game/games/blackjack/core.mjs']) {
-    assert.equal(isTestCandidate(path), false, path);
+    assert.equal(isTestTreeFile(path), false, path);
   }
+  // A test beside the code counts once the hook registers it, by the same parser the orphan audit uses.
+  const files = ['apps/studio/components/admin/a.test.mjs', 'apps/studio/components/admin/b.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs', 'tools/check-test-locks.mjs', 'docs/a.md'];
+  const suite = "run_node_tests contracts admin 'apps/studio/components/**/*.test.mjs' test/delivery/x.mjs\nrun_node_tests contracts deploy services/openclaw/lab/deploy/*.test.mjs\n";
+  assert.deepEqual(testCandidates(files, suite), {
+    candidates: ['apps/studio/components/admin/a.test.mjs', 'services/openclaw/lab/deploy/gateway.test.mjs', 'test/delivery/x.mjs', 'test/fixtures/helper.mjs'],
+    registered: 3, besideCode: 2,
+  });
+  assert.deepEqual(testCandidates(files, null).candidates, ['test/delivery/x.mjs', 'test/fixtures/helper.mjs'], 'without the registry only test directories are scanned');
 });
 
 test('each category is detected with exact lines, and comments or stand-in values never count', () => {
@@ -71,7 +79,7 @@ test('the exception registry needs scanned paths, known categories, reasons and 
   assert.deepEqual(loadExceptions(null, candidates), { entries: [], errors: [] });
   const files = ['test/a.mjs', 'test/b.mjs', 'packages/presentation/capability-contract.mjs'];
   const read = path => ({ 'test/a.mjs': `const hash = '${sha256}';\n`, 'test/b.mjs': "test('v12 only', () => {});\n" })[path] ?? null;
-  const result = checkTestLocks({ files, read, capabilitySource: contract,
+  const result = checkTestLocks({ files, read, capabilitySource: contract, suiteText: 'run_node_tests contracts x test/a.mjs test/b.mjs\n',
     exceptionsText: JSON.stringify([{ path: 'test/a.mjs', categories: ['content-hash'], reason: 'frozen' }, { path: 'test/b.mjs', categories: ['commit-sha'], reason: 'stale' }]) });
   assert.equal(result.scanned, 2);
   assert.equal(result.capabilityVersion, 43);
@@ -79,6 +87,10 @@ test('the exception registry needs scanned paths, known categories, reasons and 
   assert.equal(result.suppressed, 1);
   assert.deepEqual(result.counts['version-gate'], 1);
   assert.deepEqual(result.errors, ['tools/test-locks-exceptions.json: test/b.mjs no longer has a finding to except; remove the entry']);
+  assert.deepEqual([result.registered, result.besideCode], [2, 0]);
+  // An unreadable suite registry is a registry error, not a quiet smaller scan.
+  const blind = checkTestLocks({ files, read, capabilitySource: contract, exceptionsText: '[]' });
+  assert.match(blind.errors[0], new RegExp(`^${SUITE_REGISTRY_PATH.replace(/[.]/g, '\\.')} could not be read`));
 });
 
 test('the command scans the tracked tests of the repository it runs in; findings warn, broken registries fail', t => {
@@ -91,19 +103,24 @@ test('the command scans the tracked tests of the repository it runs in; findings
   write('packages/presentation/capability-contract.mjs', contract);
   write('test/locks.mjs', `assert.equal(profile.commit, '${commit}');\ntest('requires v41 before writing', () => {});\n`);
   write('test/untracked.mjs', `const x = '${sha256}';\n`);
+  write('apps/studio/components/x.test.mjs', `assert.equal(row.sha, '${sha256}');\n`);
+  write('apps/studio/components/y.mjs', `const product = '${sha256}';\n`);
+  write('.githooks/pre-commit-full', "run_node_tests contracts studio 'apps/studio/components/**/*.test.mjs'\n");
   write('tools/test-locks-exceptions.json', JSON.stringify([{ path: 'test/locks.mjs', categories: ['commit-sha'], reason: 'The frozen profile is identified by its source commit.' }]));
-  git(['add', 'packages', 'test/locks.mjs', 'tools']);
+  git(['add', 'packages', 'test/locks.mjs', 'tools', 'apps', '.githooks']);
   const script = fileURLToPath(new URL('../../tools/check-test-locks.mjs', import.meta.url));
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: root, env, encoding: 'utf8' });
   const json = run('--json');
   assert.equal(json.status, 0, json.stderr);
   const result = JSON.parse(json.stdout);
-  assert.equal(result.scanned, 1);
-  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.category}`), ['test/locks.mjs:2 version-gate']);
+  assert.equal(result.scanned, 2, 'the registered test beside the code and the test directory; product code is not scanned');
+  assert.deepEqual(result.warnings.map(item => `${item.file}:${item.line} ${item.category}`), ['apps/studio/components/x.test.mjs:1 content-hash', 'test/locks.mjs:2 version-gate']);
+  assert.deepEqual([result.registered, result.besideCode], [1, 1]);
   assert.equal(result.suppressed, 1);
   const text = run();
   assert.match(text.stdout, /test\/locks\.mjs:2: \[version-gate\] pinnar v41; capability-contract är på v43/);
-  assert.match(text.stdout, /1 datalås \(version-gate 1\); 1 registrerade undantag/);
+  assert.match(text.stdout, /Granskade 2 provfiler \(1 registrerade i \.githooks\/pre-commit-full, varav 1 bredvid koden, plus hjälpfiler i provmappar\)/);
+  assert.match(text.stdout, /2 datalås \(content-hash 1, version-gate 1\); 1 registrerade undantag/);
   assert.equal(run('--strict').status, 1);
   assert.equal(run('--bogus').status, 1);
   write('tools/test-locks-exceptions.json', JSON.stringify([{ path: 'test/locks.mjs', categories: ['content-hash'], reason: 'nothing to except' }]));

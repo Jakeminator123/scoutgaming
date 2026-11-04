@@ -73,12 +73,13 @@ class KretsloppTests(Fixture):
         (self.root / ".cache/check-all/report.json").write_text(json.dumps(report), encoding="utf-8")
         data, summary, graph = self.kretslopp()
         self.assertEqual(summary["reportState"], "read")
-        self.assertEqual(summary["run"], {"generatedAt": "2026-11-03T22:00:00Z", "revision": "b" * 40, "warnings": 5, "failed": 0, "stale": True})
+        self.assertEqual(summary["run"], {"generatedAt": "2026-11-03T22:00:00Z", "revision": "b" * 40, "warnings": 5, "failed": 0, "unreadable": 0, "stale": True})
         self.assertEqual(summary["checkData"], {}, "checks without data carry none")
         statuses = {c["id"]: (c["status"], c["warnings"], c["counts"]) for c in summary["checks"]}
         self.assertEqual(statuses["documentation"], ("ok", 0, {}))
         self.assertEqual(statuses["terminology"], ("warnings", 5, {"document": 4, "ui": 1}))
         self.assertEqual(statuses["environments"], ("skipped", 0, {}))
+        self.assertEqual(edges_label := next(e["label"] for e in graph["edges"] if e["source"] == "check:environments"), "hoppad", "an old report without a reason is plainly skipped")
         self.assertEqual(next(c for c in summary["checks"] if c["id"] == "environments")["note"], "Valfritt verktyg saknas; kontrollen hoppas över.")
         edges = {(e["source"], e["target"]): e["label"] for e in graph["edges"]}
         self.assertEqual(edges[("check:terminology", "report")], "5 varningar")
@@ -109,6 +110,15 @@ class KretsloppTests(Fixture):
         # A directory outside .cache is never read; the default applies.
         (self.root / "tools/kretslopp-policy.json").write_text(json.dumps({**POLICY, "reportDirectory": "docs/out"}), encoding="utf-8")
         self.assertEqual(self.kretslopp()[1]["reportPath"], ".cache/check-all/report.json")
+
+    def test_a_hand_drawn_graph_with_a_generated_id_is_an_error_and_is_not_shadowed(self):
+        self.with_policy()
+        self.write_relations({"version": 1, "graphs": [{"id": "kretslopp", "category": "code", "title": "Handritad", "nodes": [
+            {"id": "a", "label": "A", "place": "Fixture", "col": 0, "row": 0}], "edges": []}]})
+        self.command("add", "--", "tools/system-map/relations.json")
+        code, out, err = self.invoke("--strict-anchors")
+        self.assertNotEqual(code, 0)
+        self.assertIn("grafen kretslopp krockar med Atlas genererade graf", out + err)
 
     def test_invalid_report_or_policy_never_breaks_the_map(self):
         self.with_policy()

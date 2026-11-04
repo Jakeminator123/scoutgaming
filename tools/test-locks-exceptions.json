@@ -33,5 +33,10 @@
     "path": "test/presentation/filmed/filmed-profile.mjs",
     "categories": ["content-hash", "commit-sha"],
     "reason": "Den frysta filmade profilen är ett godkänt mätresultat; hash och källcommit är dess identitet (AGENTS.md: lagrade kryptografiska bevis kan kräva exakt kompatibilitet)."
+  },
+  {
+    "path": "test/delivery/check-test-locks.mjs",
+    "categories": ["*"],
+    "reason": "Detektorns eget prov: varje värde är en fixtur som provet skriver för att visa att kategorin upptäcks (hash, commit, Blob, antal, identitet, version). Det är detektorns indata, inget lås mot produktdata."
   }
 ]

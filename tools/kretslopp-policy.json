@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Kretsloppets läsande kontroller. tools/check-all.mjs kör dem i ordning och skriver rapporten till reportDirectory; Atlas läser samma rapport. En ny kontroll registreras här med en rad (id, label, tool, args, format, category) utan kodändring; optional betyder att verktyget hoppas över tills filen finns, local att det bara körs utanför CI eftersom det behöver nycklar (Vercel, Render) som aldrig läggs som repository secrets i det publika repot. Varje kontroll jämför repot mot sitt register och ger varningar, inga nya lås.",
+  "description": "Kretsloppets läsande kontroller. tools/check-all.mjs kör dem i ordning och skriver rapporten till reportDirectory; Atlas läser samma rapport. En ny kontroll registreras här med en rad (id, label, tool, args, format, category) utan kodändring; optional betyder att verktyget hoppas över tills filen finns, local att det bara körs utanför CI eftersom det behöver nycklar (Vercel, Render) som aldrig läggs som repository secrets i det publika repot (AGENTS.md#molnverktyg). expects är JSON-rapportens kontrakt (schemaVersion och listor); en rapport i annan form blir varningen unreadable, aldrig grönt. strict: true betyder att verktyget har --strict (exit 1 vid varning). Varje kontroll jämför repot mot sitt register och ger varningar, inga nya lås.",
   "reportDirectory": ".cache/check-all",
   "checks": [
     {
@@ -37,6 +37,7 @@
       "tool": "tools/check-terminology.mjs",
       "args": ["--json"],
       "format": "json-warnings",
+      "strict": true,
       "registers": ["docs/TERMINOLOGI.md"]
     },
     {
@@ -46,7 +47,8 @@
       "tool": "tools/check-test-locks.mjs",
       "args": ["--json"],
       "format": "json-warnings",
-      "registers": ["tools/test-locks-exceptions.json", "packages/presentation/capability-contract.mjs"]
+      "strict": true,
+      "registers": [".githooks/pre-commit-full", "tools/test-locks-exceptions.json", "packages/presentation/capability-contract.mjs"]
     },
     {
       "id": "environments",
@@ -55,9 +57,10 @@
       "tool": "tools/check-environments.mjs",
       "args": ["--json"],
       "format": "auto",
+      "expects": { "schemaVersion": 1, "lists": ["warnings", "environments"] },
       "optional": true,
       "local": true,
-      "registers": ["docs/operations/ENVIRONMENT-VARIABLES.md", "inbox/people.json"]
+      "registers": ["tools/environments.json", "docs/environment-variables.json"]
     },
     {
       "id": "ui-rules",

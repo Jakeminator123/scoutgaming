@@ -278,6 +278,13 @@ function patternsFromShell(text, cwd, followNpm, read) {
   return patterns;
 }
 
+// The files a runner text registers as tests (run_node_tests, node --test), with the
+// same parser the orphan audit uses; tools/check-test-locks.mjs reads the hook this way.
+export function registeredTestFiles(text, files) {
+  const patterns = patternsFromShell(String(text ?? ''), '', false, () => null).filter(item => item.testCommand);
+  return files.filter(file => patterns.some(item => patternHits(item, file)));
+}
+
 function loadRunnerPatterns({ read, workflows }) {
   const found = [];
   const add = (runner, patterns) => {

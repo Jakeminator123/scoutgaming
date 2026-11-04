@@ -374,6 +374,8 @@ export function focusedTests(changes, root = repositoryRoot) {
     // The circulation's registries are read by their checks.
     if (path === 'tools/test-locks-exceptions.json') add('test/delivery/check-test-locks.mjs');
     if (path === 'tools/kretslopp-policy.json') add('test/delivery/check-all.mjs');
+    // The circulation's one file reader and its consumers.
+    if (path === 'tools/repository-files.mjs') for (const file of ['test/delivery/repository-files.mjs', 'test/delivery/check-terminology.mjs', 'test/delivery/check-test-locks.mjs']) add(file);
     if (!own && consumerSource.test(path) && !isDocumentationPath(path)) withoutOwnTests.push(path);
   }
   for (const path of fixtureConsumerTests(changes, root, rootTests)) selected.add(path);

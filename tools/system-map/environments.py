@@ -17,7 +17,7 @@ PEOPLE = "inbox/people.json"
 POLICY = "tools/repository-policy.json"
 ENVIRONMENTS_CHECK = "environments"
 PROVIDERS = (("vercel", "Vercel", ("project", "domain", "projectId")), ("render", "Render", ("service", "host", "serviceId")),
-             ("neon", "Neon", ("project", "branch", "database", "projectId")), ("blob", "Blob", ("store", "storeId", "files", "folders", "observedAt", "source")))
+             ("neon", "Neon", ("project", "branch", "database", "projectId")), ("blob", "Blob", ("store", "storeId", "files", "folders", "registryPaths", "registryFound", "observedAt", "source")))
 LIMITS = ("Brancher läses ur den lokala kopian av origin utan hämtning; ägare följer inbox/people.json och branchpolicyn. "
           "Miljöernas identiteter och Blob-räkningar är den senast sparade rapporten från tools/check-environments.mjs, inte en läsning vid genereringen. "
           "Inget här bevisar deploy, driftstatus eller att en branch är mergad.")
@@ -104,6 +104,30 @@ def _environment_rows(data) -> list[dict] | None:
     return rows
 
 
+# Why the environment links are or are not known, from the circulation's result for check-environments.
+STATE_NOTES = {
+    "read": "Miljöuppgifter från den sparade rapporten.",
+    "not-run": "Miljöer: ingen körning av tools/check-environments.mjs har sparats; kör node tools/check-all.mjs.",
+    "missing": "Miljöer: tools/check-environments.mjs saknas i den här arbetskopian.",
+    "skipped-local": "Miljöer: kontrollen körs bara lokalt (nycklar läggs aldrig i CI); rapporten kommer från en körning i CI. Kör node tools/check-all.mjs lokalt.",
+    "unreadable": "Miljöer: tools/check-environments.mjs svarade, men rapporten saknade sitt kontrakt (schemaVersion 1, warnings, environments); utfallet är okänt.",
+    "failed": "Miljöer: tools/check-environments.mjs kunde inte köras; utfallet är okänt.",
+}
+
+
+def environment_state(environments, check) -> str:
+    if environments is not None:
+        return "read"
+    if check is None or check["status"] == "not-run":
+        return "not-run"
+    if check["status"] == "skipped":
+        return "skipped-local" if check.get("skipped") == "local" else "missing"
+    if check["status"] == "failed":
+        return "failed"
+    # It ran and answered without environments: the report was not in its contract.
+    return "unreadable"
+
+
 def build_environments(root: Path, kretslopp: dict, read_json=_fallback_read_json) -> dict:
     """read_json is the circulation module's guarded reader (kretslopp.read_json), so both modules read JSON the same way."""
     people = read_people(root, read_json)
@@ -120,12 +144,11 @@ def build_environments(root: Path, kretslopp: dict, read_json=_fallback_read_jso
         extra = reported.get(branch["name"])
         if extra and isinstance(extra.get("environment"), str):
             branch["environment"] = extra["environment"]
-    state = ("read" if environments is not None else "not-run" if check is None or check["status"] == "not-run"
-             else "skipped" if check["status"] == "skipped" else "no-data")
+    state = environment_state(environments, check)
     owners = {}
     for branch in branches:
         owners.setdefault(branch["owner"], []).append(branch)
-    summary = {"people": PEOPLE, "policy": POLICY, "state": state, "run": kretslopp.get("run"), "branches": branches,
+    summary = {"people": PEOPLE, "policy": POLICY, "state": state, "stateNote": STATE_NOTES[state], "run": kretslopp.get("run"), "branches": branches,
                "owners": [{"owner": owner, "name": next((p["name"] for p in people if p["key"] == owner), owner), "count": len(items)} for owner, items in sorted(owners.items())],
                "environments": environments or [], "limits": LIMITS}
     summary["graph"] = _graph(summary) if branches or environments else None
@@ -147,7 +170,10 @@ def _graph(summary: dict) -> dict:
             count = ""
             if key == "blob" and first:
                 files, folders = first.get("files"), first.get("folders")
-                count = (f"{files} filer" if isinstance(files, int) else "filer okänt") + (f" · {folders} mappar" if isinstance(folders, int) else "")
+                paths, found = first.get("registryPaths"), first.get("registryFound")
+                parts = [f"{files} filer" if isinstance(files, int) else None, f"{folders} mappar" if isinstance(folders, int) else None,
+                         f"{found} av {paths} registersökvägar" if isinstance(paths, int) and isinstance(found, int) else None]
+                count = " · ".join(part for part in parts if part) or "filer okänt"
             node_id = "env:" + environment["id"] + ":" + key
             place = _text(primary) if entries else "okänt · ingen uppgift i rapporten"
             details = [[field, _text(entry.get(field))] for entry in entries for field in fields if entry.get(field) is not None] or [["Uppgift", "okänt"]]
@@ -169,7 +195,6 @@ def _graph(summary: dict) -> dict:
                 edges.append({"id": "owner:" + owner["owner"] + "->env:" + environment["id"], "source": "owner:" + owner["owner"], "target": "env:" + environment["id"] + ":branch",
                               "kind": "Branch", "label": environment["branch"], "type": "data", "level": "environments", "status": "anchored", "conditional": False, "evidence": [],
                               "explanation": "Miljöns branch tillhör den här ägaren enligt " + PEOPLE + "."})
-    state_note = {"read": "Miljöuppgifter från den sparade rapporten.", "not-run": "Miljöer: ingen körning av tools/check-environments.mjs har sparats.",
-                  "skipped": "Miljöer: tools/check-environments.mjs saknas i den här arbetskopian.", "no-data": "Miljöer: rapporten saknar miljödata."}[summary["state"]]
+    state_note = summary["stateNote"]
     return {"id": "environments", "category": "environments", "kind": "environments", "title": "Miljöer: branch → Vercel → Render → Neon → Blob",
             "note": state_note + " " + str(len(summary["branches"])) + " brancher i den lokala kopian av origin. " + LIMITS, "nodes": nodes, "edges": edges}

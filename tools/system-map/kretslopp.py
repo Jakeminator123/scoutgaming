@@ -13,6 +13,8 @@ POLICY = "tools/kretslopp-policy.json"
 REPORT = ".cache/check-all/report.json"
 MAX_REPORT_BYTES = 8 * 1024 * 1024
 STATUSES = {"ok": "Inga varningar", "warnings": "Varningar", "failed": "Kunde inte köras", "skipped": "Hoppad", "not-run": "Ingen körning"}
+# Why a check was skipped (tools/check-all.mjs): the tool is not in the checkout, or it is but needs keys outside CI.
+SKIPPED = {"missing": "verktyget saknas", "local": "körs bara lokalt"}
 LIMITS = ("Kontrollerna jämför repot med dess register och ger varningar, inga lås. Utfallet är den senast sparade rapporten "
           "från tools/check-all.mjs i arbetskopians .cache, inte en körning vid genereringen och inget produktbevis.")
 
@@ -58,6 +60,9 @@ def _report_results(report) -> dict[str, dict] | None:
         counts = item.get("counts") if isinstance(item.get("counts"), dict) else {}
         results[item["id"]] = {"status": item["status"], "warnings": len(warnings), "counts": {str(k): v for k, v in counts.items() if type(v) is int},
                                "note": item.get("note") if isinstance(item.get("note"), str) else "",
+                               "skipped": item.get("skipped") if item["status"] == "skipped" and item.get("skipped") in SKIPPED else None,
+                               # The tool answered, but not in its contract: the outcome is unknown, not green.
+                               "unreadable": item.get("unreadable") is True,
                                "data": item.get("data") if isinstance(item.get("data"), dict) else None}
     return results
 
@@ -68,7 +73,8 @@ def build_kretslopp(root: Path, allowed: set[str], revision: str | None = None) 
     checks = _policy_checks(policy) if policy_state == "read" else None
     report_path = _report_path(policy) if checks is not None else REPORT
     result = {"policy": POLICY, "policyState": "read" if checks is not None else policy_state if policy_state != "read" else "invalid",
-              "reportPath": report_path, "reportState": "missing", "run": None, "checks": [], "checkData": {}, "graph": None, "statusNames": STATUSES, "limits": LIMITS}
+              "reportPath": report_path, "reportState": "missing", "run": None, "checks": [], "checkData": {}, "graph": None, "statusNames": STATUSES,
+              "skippedNames": SKIPPED, "limits": LIMITS}
     if checks is None:
         return result
     report, report_state = read_json(root / report_path, MAX_REPORT_BYTES)
@@ -80,6 +86,7 @@ def build_kretslopp(root: Path, allowed: set[str], revision: str | None = None) 
         result["run"] = {"generatedAt": report.get("generatedAt") if isinstance(report.get("generatedAt"), str) else None,
                          "revision": report_revision, "warnings": totals.get("warnings") if type(totals.get("warnings")) is int else None,
                          "failed": sum(1 for item in results.values() if item["status"] == "failed"),
+                         "unreadable": sum(1 for item in results.values() if item["unreadable"]),
                          # A report from another commit describes another tree; the map says so instead of trusting it.
                          "stale": bool(revision and report_revision and revision != report_revision)}
         result["checkData"] = {check_id: item["data"] for check_id, item in results.items() if item["data"]}
@@ -87,7 +94,8 @@ def build_kretslopp(root: Path, allowed: set[str], revision: str | None = None) 
         outcome = (results or {}).get(check["id"])
         result["checks"].append({**check, "toolTracked": check["tool"] in allowed,
                                  "status": outcome["status"] if outcome else "not-run", "warnings": outcome["warnings"] if outcome else None,
-                                 "counts": outcome["counts"] if outcome else {}, "note": outcome["note"] if outcome else ""})
+                                 "counts": outcome["counts"] if outcome else {}, "note": outcome["note"] if outcome else "",
+                                 "skipped": outcome["skipped"] if outcome else None, "unreadable": outcome["unreadable"] if outcome else False})
     result["graph"] = _graph(result)
     return result
 
@@ -104,8 +112,9 @@ def _graph(summary: dict) -> dict:
     for row, path in enumerate(registers):
         nodes.append({"id": "register:" + path, "label": Path(path).name, "place": path, "col": 0, "row": row, "files": [path]})
     for row, check in enumerate(checks):
-        outcome = ("ingen körning" if check["status"] == "not-run" else str(check["warnings"]) + " varningar" if check["status"] == "warnings"
-                   else STATUSES[check["status"]].lower())
+        outcome = ("ingen körning" if check["status"] == "not-run" else "rapporten kunde inte läsas" if check["unreadable"]
+                   else "hoppad: " + SKIPPED[check["skipped"]] if check["skipped"]
+                   else str(check["warnings"]) + " varningar" if check["status"] == "warnings" else STATUSES[check["status"]].lower())
         nodes.append({"id": "check:" + check["id"], "label": check["label"], "place": check["tool"], "col": 1, "row": row, "files": [check["tool"]]})
         for path in check["registers"]:
             edges.append({"id": path + "->" + check["id"], "source": "register:" + path, "target": "check:" + check["id"], "kind": "Register",
@@ -123,6 +132,8 @@ def _graph(summary: dict) -> dict:
         report_note += " (från en annan revision än kartan)"
     if run.get("failed"):
         report_note += " · " + str(run["failed"]) + " kontroller kunde inte köras"
+    if run.get("unreadable"):
+        report_note += " · " + str(run["unreadable"]) + " rapporter kunde inte läsas"
     nodes.append({"id": "report", "label": "Kretsloppsrapport", "place": summary["reportPath"] + " · " + report_note, "col": 2, "row": middle, "files": ["tools/check-all.mjs"]})
     nodes.append({"id": "atlas", "label": "Atlas visar utfallet", "place": "tools/system-map/kretslopp.py", "col": 3, "row": middle, "files": ["tools/system-map/kretslopp.py"]})
     edges.append({"id": "report->atlas", "source": "report", "target": "atlas", "kind": "Rapport", "label": "report.json", "type": "data", "level": "kretslopp",

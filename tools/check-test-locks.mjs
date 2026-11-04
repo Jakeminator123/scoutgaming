@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registeredTestFiles } from './check-orphan-tests.mjs';
 import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './repository-files.mjs';
 
 // A test that asserts a stored hash, a Blob address, a counted inventory, a
@@ -10,6 +11,9 @@ import { repositoryRootOf, trackedFiles, trackedReader, unsafePath } from './rep
 // tools/test-locks-exceptions.json.
 export const EXCEPTIONS_PATH = 'tools/test-locks-exceptions.json';
 export const CAPABILITY_CONTRACT_PATH = 'packages/presentation/capability-contract.mjs';
+// The suite registry decides what a test is: every file a run_node_tests line registers,
+// also tests beside the code (apps/studio/components/**/*.test.mjs, …/deploy/*.test.mjs).
+export const SUITE_REGISTRY_PATH = '.githooks/pre-commit-full';
 export const CATEGORIES = Object.freeze({
   'content-hash': 'bokstavlig SHA-256/MD5 av innehåll',
   'commit-sha': 'fast commit-SHA',
@@ -18,7 +22,6 @@ export const CATEGORIES = Object.freeze({
   'environment-id': 'fast miljö- eller tjänsteidentitet',
   'version-gate': 'fast versionsgrind äldre än capability-contract',
 });
-export const TEST_ROOTS = /^(?:test|apps\/[^/]+\/test|services\/(?:[^/]+\/)+test|ops\/cloud\/test)\//;
 const TEST_EXTENSIONS = /\.(?:mjs|js|cjs|ts|mts|cts|tsx)$/;
 const unsafe = unsafePath;
 const SYNTHETIC_HOST = /fixture|example|synthetic|localhost|\.test\b|\.invalid\b|\.local\b/i;
@@ -28,8 +31,19 @@ const PRODUCT_HOST = /croupier|scoutgaming/i;
 // aaaa…, ABCDEF0123… and 0123456789… are stand-ins, not stored values.
 const syntheticHex = value => new Set(value.toLowerCase()).size <= 5 || /abcdef0123|0123456789|deadbeef|cafebabe/i.test(value);
 
-export function isTestCandidate(path) {
-  return TEST_ROOTS.test(path) && TEST_EXTENSIONS.test(path) && !/\.d\.[cm]?ts$/.test(path) && !unsafe(path);
+const scannable = path => TEST_EXTENSIONS.test(path) && !/\.d\.[cm]?ts$/.test(path) && !unsafe(path);
+
+// A helper or fixture that registered tests import lives in a test directory; it can lock
+// data as well as the test itself, so it is scanned even though no runner names it.
+export function isTestTreeFile(path) {
+  return scannable(path) && path.split('/').slice(0, -1).some(part => part === 'test' || part === 'tests');
+}
+
+// Candidates: what the suite registry runs, plus the helpers and fixtures in test directories.
+export function testCandidates(files, suiteText) {
+  const registered = new Set(registeredTestFiles(suiteText, files.filter(scannable)));
+  const candidates = files.filter(path => registered.has(path) || isTestTreeFile(path)).sort();
+  return { candidates, registered: registered.size, besideCode: [...registered].filter(path => !isTestTreeFile(path)).length };
 }
 
 // Comments describe; only code and strings can lock. Offsets are kept so line
@@ -123,10 +137,11 @@ export function loadExceptions(text, candidates) {
   return { entries, errors };
 }
 
-export function checkTestLocks({ files, read, exceptionsText = null, capabilitySource = null }) {
-  const candidates = files.filter(isTestCandidate).sort();
+export function checkTestLocks({ files, read, exceptionsText = null, capabilitySource = null, suiteText = null }) {
+  const { candidates, registered, besideCode } = testCandidates(files, suiteText);
   const latestVersion = capabilitySource ? latestCapabilityVersion(capabilitySource) : null;
   const { entries, errors } = loadExceptions(exceptionsText, new Set(candidates));
+  if (suiteText === null) errors.unshift(`${SUITE_REGISTRY_PATH} could not be read; tests registered beside the code are not scanned`);
   const all = [];
   let scanned = 0;
   for (const path of candidates) {
@@ -145,7 +160,7 @@ export function checkTestLocks({ files, read, exceptionsText = null, capabilityS
   for (const entry of entries) if (!used.has(entry.path)) errors.push(`${EXCEPTIONS_PATH}: ${entry.path} no longer has a finding to except; remove the entry`);
   const counts = Object.fromEntries(Object.keys(CATEGORIES).map(name => [name, 0]));
   for (const warning of warnings) counts[warning.category]++;
-  return { schemaVersion: 1, scanned, candidates: candidates.length, capabilityVersion: latestVersion, warnings, counts,
+  return { schemaVersion: 1, scanned, candidates: candidates.length, registered, besideCode, capabilityVersion: latestVersion, warnings, counts,
     suppressed: suppressed.length, exceptions: entries, errors };
 }
 
@@ -164,13 +179,13 @@ export function main(args = process.argv.slice(2)) {
   const root = repositoryRootOf();
   const files = trackedFiles(root);
   const read = trackedReader(root, files);
-  const result = checkTestLocks({ files, read, exceptionsText: read(EXCEPTIONS_PATH), capabilitySource: read(CAPABILITY_CONTRACT_PATH) });
+  const result = checkTestLocks({ files, read, exceptionsText: read(EXCEPTIONS_PATH), capabilitySource: read(CAPABILITY_CONTRACT_PATH), suiteText: read(SUITE_REGISTRY_PATH) });
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else {
     for (const error of result.errors) console.error(error);
     for (const warning of result.warnings) console.log(`${warning.file}:${warning.line}: [${warning.category}] ${warning.detail}`);
     const summary = Object.entries(result.counts).filter(([, count]) => count).map(([name, count]) => `${name} ${count}`).join(', ') || 'inga';
-    console.log(`Granskade ${result.scanned} provfiler mot capability-contract v${result.capabilityVersion ?? '?'}: ${result.warnings.length} datalås (${summary}); ${result.suppressed} registrerade undantag.`);
+    console.log(`Granskade ${result.scanned} provfiler (${result.registered} registrerade i ${SUITE_REGISTRY_PATH}, varav ${result.besideCode} bredvid koden, plus hjälpfiler i provmappar) mot capability-contract v${result.capabilityVersion ?? '?'}: ${result.warnings.length} datalås (${summary}); ${result.suppressed} registrerade undantag.`);
   }
   return result.errors.length || (options.strict && result.warnings.length) ? 1 : 0;
 }

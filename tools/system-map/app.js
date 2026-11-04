@@ -10,7 +10,7 @@
   const reviewNames={'map-error':'Kartfel','review-needed':'Behöver granskas','not-analyzed':'Ej analyserat'};
   // The circulation: checks from tools/kretslopp-policy.json and the last saved report; absent in fixtures without the policy.
   const kretslopp=data.kretslopp&&data.kretslopp.policyState==='read'?data.kretslopp:null;
-  const kretsloppStatus=check=>check.status==='warnings'?check.warnings+' varningar':(kretslopp?.statusNames?.[check.status]||check.status);
+  const kretsloppStatus=check=>check.unreadable?'Rapporten kunde inte läsas':check.status==='skipped'&&check.skipped?'Hoppad: '+(kretslopp?.skippedNames?.[check.skipped]||check.skipped):check.status==='warnings'?check.warnings+' varningar':(kretslopp?.statusNames?.[check.status]||check.status);
   const documents = new Set(data.catalogue.documents);
   const referenceEdges = [...new Map([...data.controls.edges, ...data.catalogue.edges].map(e=>[[e.source,e.target,e.line].join('|'),e])).values()];
   const modules = new Map();
@@ -317,7 +317,7 @@
     const d=showDetail(node.label,node.id.startsWith('owner:')?'BRANCHER / ÄGARE':'MILJÖ / TJÄNST',node.place);
     for(const [label,value] of node.details||[]){const block=el('div','proof');block.append(el('strong','',label),el('code','breakable',String(value)));d.append(block);}
     if(node.list){d.append(el('h3','','Brancher · '+node.list.length));pagedList(d,node.list,item=>el('div','proof',item),12);}
-    if(!node.id.startsWith('owner:'))d.append(note(env.state==='read'?'Uppgift ur den sparade rapporten från tools/check-environments.mjs; ingen läsning gjordes vid genereringen.':'Ingen sparad miljörapport: kör node tools/check-all.mjs med tools/check-environments.mjs på plats.',env.state==='read'?'':'warn'));
+    if(!node.id.startsWith('owner:'))d.append(note(env.state==='read'?'Uppgift ur den sparade rapporten från tools/check-environments.mjs; ingen läsning gjordes vid genereringen.':(env.stateNote||'Miljöernas koppling är okänd.'),env.state==='read'?'':'warn'));
     d.append(note(env.limits||''));
   }
   function selectNode(node){

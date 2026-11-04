@@ -17,7 +17,8 @@ REPORT_DATA = {"environments": [
      "render": [{"service": "croupier-v3", "host": "croupier-v3.onrender.com"}, {"service": "croupier-lab-director"}],
      "neon": {"project": "croupier-production", "database": "croupier_game"},
      "blob": {"store": "croupier-media-private", "files": 446, "folders": 12, "observedAt": "2026-11-04T03:30:00Z", "source": "vercel blob list"}},
-    {"id": "preview", "label": "Preview", "branch": "preview", "vercel": {"project": "scoutgaming-preview"}},
+    {"id": "preview", "label": "Preview", "branch": "preview", "vercel": {"project": "scoutgaming-preview"},
+     "blob": {"store": "scoutgaming-preview-blob", "storeId": "store_x", "registryPaths": 2, "registryFound": 1}},
     {"id": "../evil", "branch": "x"}],
     "branches": [{"name": "preview", "owner": "miljöbranch", "environment": "preview"}]}
 
@@ -82,6 +83,7 @@ class EnvironmentsTests(Fixture):
         nodes = {n["id"]: n for n in graph["nodes"]}
         self.assertEqual(nodes["env:production:render"]["label"], "Render · 2 tjänster")
         self.assertIn("446 filer · 12 mappar", nodes["env:production:blob"]["place"])
+        self.assertEqual(nodes["env:preview:blob"]["place"], "scoutgaming-preview-blob · 1 av 2 registersökvägar", "the check-environments register count")
         self.assertEqual(nodes["env:preview:neon"]["place"], "okänt · ingen uppgift i rapporten")
         edges = {(e["source"], e["target"]): e for e in graph["edges"]}
         self.assertFalse(edges[("env:production:branch", "env:production:vercel")]["conditional"])
@@ -100,11 +102,12 @@ class EnvironmentsTests(Fixture):
         report = {"schemaVersion": 1, "generatedAt": "2026-11-04T03:31:00Z", "revision": "c" * 40, "totals": {"checks": 3, "warnings": 0, "failed": 1, "skipped": 1},
                   "checks": [{"id": "documentation", "status": "failed", "warnings": [], "counts": {}, "note": "Kontrollen kunde inte köras: exitkod 2."},
                              {"id": "terminology", "status": "ok", "warnings": [], "counts": {}},
-                             {"id": "environments", "status": "skipped", "warnings": [], "counts": {}}]}
+                             {"id": "environments", "status": "skipped", "skipped": "missing", "warnings": [], "counts": {}}]}
         (self.root / ".cache/check-all").mkdir(parents=True)
         (self.root / ".cache/check-all/report.json").write_text(json.dumps(report), encoding="utf-8")
         data, summary, graph = self.environments()
-        self.assertEqual(summary["state"], "skipped")
+        self.assertEqual(summary["state"], "missing")
+        self.assertIn("saknas i den här arbetskopian", summary["stateNote"])
         self.assertEqual(data["kretslopp"]["run"]["stale"], True)
         self.assertEqual(data["kretslopp"]["run"]["failed"], 1)
         kinds = {f["kind"]: f for f in data["reviewSummary"]["findings"]}
@@ -115,6 +118,35 @@ class EnvironmentsTests(Fixture):
         self.assertIn("från en annan revision än kartan", circulation["note"])
         self.assertIn("1 kontroller kunde inte köras", circulation["note"])
         self.assertIsNone(graph, "no branches and no environments means no graph")
+
+    def test_each_reason_without_environment_data_has_its_own_state_and_note(self):
+        self.add({"inbox/people.json": json.dumps(PEOPLE), "tools/kretslopp-policy.json": json.dumps(POLICY), "tools/check-documentation.mjs": "export {};\n",
+                  "docs/README.md": "# Dokument\n", "docs/TERMINOLOGI.md": "# Ordlista\n"})
+        self.refs("main")
+        (self.root / ".cache/check-all").mkdir(parents=True)
+        cases = [({"status": "skipped", "skipped": "local"}, "skipped-local", "körs bara lokalt", "environments-unknown", "not-analyzed"),
+                 ({"status": "skipped"}, "missing", "saknas", "environments-unknown", "not-analyzed"),
+                 ({"status": "warnings", "unreadable": True, "counts": {"unreadable": 1}}, "unreadable", "saknade sitt kontrakt", "environments-unreadable", "review-needed"),
+                 ({"status": "failed"}, "failed", "kunde inte köras", "environments-unreadable", "review-needed")]
+        for outcome, state, words, kind, category in cases:
+            with self.subTest(state=state):
+                check = {"id": "environments", "warnings": [], "counts": {}, **outcome}
+                report = {"schemaVersion": 1, "generatedAt": "2026-11-04T03:31:00Z", "revision": self.command("rev-parse", "HEAD"),
+                          "totals": {"checks": 1, "warnings": 0, "failed": 0, "skipped": 0}, "checks": [check]}
+                (self.root / ".cache/check-all/report.json").write_text(json.dumps(report), encoding="utf-8")
+                data, summary, graph = self.environments()
+                self.assertEqual(summary["state"], state)
+                self.assertIn(words, summary["stateNote"])
+                self.assertIn(summary["stateNote"], graph["note"])
+                finding = next(f for f in data["reviewSummary"]["findings"] if f["kind"] == kind)
+                self.assertEqual(finding["category"], category)
+                circulation = data["kretslopp"]
+                edges = {(e["source"], e["target"]): e["label"] for e in next(g for g in data["graphs"] if g["id"] == "kretslopp")["edges"]}
+                expected = {"skipped-local": "hoppad: körs bara lokalt", "missing": "hoppad", "unreadable": "rapporten kunde inte läsas", "failed": "kunde inte köras"}[state]
+                self.assertEqual(edges[("check:environments", "report")], expected)
+                if state == "unreadable":
+                    self.assertEqual(circulation["run"]["unreadable"], 1)
+                    self.assertIn("1 rapporter kunde inte läsas", next(g for g in data["graphs"] if g["id"] == "kretslopp")["note"])
 
 
 if __name__ == "__main__":

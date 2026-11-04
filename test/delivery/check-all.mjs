@@ -4,19 +4,30 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { buildReport, checkAll, inCi, loadPolicy, looksLikeCrash, normalizeFindings, renderMarkdown, renderSummary, runCheck, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
+import { buildReport, checkAll, inCi, loadPolicy, looksLikeCrash, normalizeFindings, renderMarkdown, renderSummary, runCheck, unreadableReason, writeReport, POLICY_PATH } from '../../tools/check-all.mjs';
 import { isolatedGitEnvironment } from '../../tools/precommit-checks.mjs';
 
 const committedPolicy = () => readFileSync(new URL('../../tools/kretslopp-policy.json', import.meta.url), 'utf8');
 
-test('the committed policy is valid, names existing tools and keeps the report under .cache', () => {
+test('the committed policy is valid, names existing tools and registers, and keeps the report under .cache', async () => {
   const policy = loadPolicy(committedPolicy());
   assert.equal(policy.reportDirectory, '.cache/check-all');
   assert.ok(policy.checks.length >= 5);
   for (const check of policy.checks) {
     if (!check.optional) assert.ok(existsSync(new URL('../../' + check.tool, import.meta.url)), `${check.id}: ${check.tool}`);
     for (const path of check.registers) assert.ok(!path.includes('..') && !path.startsWith('/'), path);
+    // A register is a file the check compares against; it exists unless the whole tool is still optional and absent.
+    const toolHere = existsSync(new URL('../../' + check.tool, import.meta.url));
+    if (toolHere || !check.optional) for (const path of check.registers) assert.ok(existsSync(new URL('../../' + path, import.meta.url)), `${check.id}: register ${path}`);
   }
+  // strict: true means the tool accepts --strict (exit 1 on a warning); its own parser says so.
+  for (const check of policy.checks.filter(entry => entry.strict)) {
+    const { parseArgs } = await import(new URL('../../' + check.tool, import.meta.url));
+    assert.equal(parseArgs([...check.args, '--strict']).strict, true, `${check.id} accepts --strict`);
+  }
+  assert.deepEqual(policy.checks.filter(check => check.strict).map(check => check.id), ['terminology', 'test-locks']);
+  // The environment report has its contract in the policy: a report in another shape is unreadable, never green.
+  assert.deepEqual(policy.checks.find(check => check.id === 'environments').expects, { schemaVersion: 1, lists: ['warnings', 'environments'] });
   assert.deepEqual(policy.checks.filter(check => check.optional).map(check => check.id), ['environments', 'ui-rules']);
   // Cloud keys are never repository secrets of this public repository: the key-dependent check runs locally only.
   assert.deepEqual(policy.checks.filter(check => check.local).map(check => check.id), ['environments']);
@@ -37,6 +48,10 @@ test('policy validation refuses missing ids, tools outside tools/ and report fol
   assert.throws(() => loadPolicy(JSON.stringify({ schemaVersion: 1, checks: [{ id: 'a', label: 'A', tool: 'tools/a.mjs' }, { id: 'a', label: 'B', tool: 'tools/b.mjs' }] })), /unique/);
   assert.throws(() => loadPolicy(base({ category: '' })), /category must be a word/);
   assert.throws(() => loadPolicy(base({ local: 'yes' })), /local must be true or false/);
+  assert.throws(() => loadPolicy(base({ strict: 1 })), /strict must be true or false/);
+  for (const expects of [null, [], 'x', { schemaVersion: '1' }, { lists: 'warnings' }, { lists: [''] }]) assert.throws(() => loadPolicy(base({ expects })), /expects must be/, JSON.stringify(expects));
+  assert.throws(() => loadPolicy(base({ format: 'lines', expects: { schemaVersion: 1 } })), /expects needs a JSON format/);
+  assert.equal(loadPolicy(base({})).checks[0].strict, false);
   assert.equal(loadPolicy(base({})).checks[0].category, 'övrigt', 'a check without category is still a one-line registration');
   assert.equal(loadPolicy(base({})).checks[0].local, false);
 });
@@ -49,7 +64,11 @@ test('a local check is skipped in CI with its reason and runs anywhere else; val
   assert.equal(inCi({}), false);
   const ci = runCheck(check, { root, env: { PATH: process.env.PATH, GITHUB_ACTIONS: 'true' } });
   assert.equal(ci.status, 'skipped');
-  assert.match(ci.note, /Körs bara lokalt/);
+  assert.equal(ci.skipped, 'local', 'the tool is here; only the keys are not');
+  assert.match(ci.note, /Körs bara lokalt: verktyget finns/);
+  // A missing optional tool is "missing" in CI too: the absence is reported before the local rule.
+  const absent = runCheck({ ...check, tool: 'tools/absent.mjs' }, { root, env: { PATH: process.env.PATH, GITHUB_ACTIONS: 'true' } });
+  assert.deepEqual([absent.status, absent.skipped], ['skipped', 'missing']);
   assert.equal(ci.exitCode, null);
   const local = runCheck(check, { root, env: { PATH: process.env.PATH } });
   assert.equal(local.status, 'ok');
@@ -72,10 +91,11 @@ test('every tool output shape becomes the same warning records', () => {
   ]);
   assert.deepEqual(normalizeFindings({ id: 'env', format: 'lines' }, { status: 0, stdout: 'Environment variable registry matches checked deployment entrypoints.\n', stderr: '' }).warnings, []);
   assert.deepEqual(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 0, stdout: JSON.stringify({ warnings: [{ detail: 'x' }] }), stderr: '' }).warnings, [{ file: null, line: null, category: 'auto', detail: 'x' }]);
-  assert.deepEqual(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 1, stdout: 'not json\n', stderr: '' }).warnings, [{ category: 'auto', file: null, line: null, detail: 'not json' }]);
+  // A JSON-registered tool (auto included) that exits 1 with no JSON object crashed; it is no text finding.
+  assert.equal(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 1, stdout: 'not json\n', stderr: '' }).crashed, true);
   assert.equal(normalizeFindings({ id: 'silent', format: 'lines' }, { status: 1, stdout: '', stderr: '' }).warnings[0].detail, 'Verktyget gav exitkod 1 utan läsbara fynd.');
   const registry = normalizeFindings(warnings, { status: 1, stdout: JSON.stringify({ warnings: [], errors: ['tools/x.json: bad entry'] }), stderr: '' });
-  assert.deepEqual(registry, { warnings: [], errors: ['tools/x.json: bad entry'], data: null, crashed: false });
+  assert.deepEqual(registry, { warnings: [], errors: ['tools/x.json: bad entry'], data: null, crashed: false, unreadable: false });
   // Structured data beside the findings (check-environments) is kept for Atlas; the findings themselves are not duplicated.
   const withData = normalizeFindings({ id: 'environments', format: 'auto' }, { status: 0, stdout: JSON.stringify({ schemaVersion: 1, warnings: [], environments: [{ id: 'production' }], branches: [] }), stderr: '' });
   assert.deepEqual(withData.data, { environments: [{ id: 'production' }], branches: [] });
@@ -83,9 +103,31 @@ test('every tool output shape becomes the same warning records', () => {
   // A JSON tool that exits 1 without JSON crashed; a lines tool that prints a stack trace did too.
   assert.equal(normalizeFindings(warnings, { status: 1, stdout: '', stderr: 'TypeError: boom\n    at main (file:///tools/x.mjs:3:5)\n' }).crashed, true);
   // JSON is complete in itself: a --strict exit 1 with empty lists adds no text findings, and exit 0 without JSON is unreadable.
-  assert.deepEqual(normalizeFindings(warnings, { status: 1, stdout: JSON.stringify({ warnings: [], errors: [] }, null, 2), stderr: '' }), { warnings: [], errors: [], data: null, crashed: false });
-  assert.equal(normalizeFindings(warnings, { status: 0, stdout: 'plain text\n', stderr: '' }).crashed, true);
-  assert.equal(normalizeFindings({ id: 'auto', format: 'auto' }, { status: 0, stdout: 'plain text\n', stderr: '' }).crashed, false, 'auto format with exit 0 is a tool without findings');
+  assert.deepEqual(normalizeFindings(warnings, { status: 1, stdout: JSON.stringify({ warnings: [], errors: [] }, null, 2), stderr: '' }), { warnings: [], errors: [], data: null, crashed: false, unreadable: false });
+  // A report without its contract is never "no warnings": it is one unreadable warning, whatever the exit code.
+  const unread = (check, stdout, status = 0) => normalizeFindings(check, { status, stdout, stderr: '' });
+  for (const [check, stdout, reason] of [
+    [warnings, 'plain text\n', 'ingen JSON'],
+    [{ id: 'auto', format: 'auto' }, 'plain text\n', 'ingen JSON'],
+    [{ id: 'auto', format: 'auto' }, '', 'tom utdata'],
+    [{ id: 'auto', format: 'auto' }, '[]', 'en lista, inte ett objekt'],
+    [{ id: 'auto', format: 'auto' }, '"text"', 'string, inte ett objekt'],
+    [{ id: 'auto', format: 'auto' }, '{"ok":true}', 'saknar listan warnings eller errors'],
+    [warnings, '{"errors":[]}', 'saknar listan warnings'],
+    [{ id: 'd', format: 'json-errors' }, '{"warnings":[]}', 'saknar listan errors'],
+    [{ id: 'environments', format: 'auto', expects: { schemaVersion: 1, lists: ['warnings', 'environments'] } }, '{"schemaVersion":2,"warnings":[],"environments":[]}', 'schemaVersion 2, väntade 1'],
+    [{ id: 'environments', format: 'auto', expects: { schemaVersion: 1, lists: ['warnings', 'environments'] } }, '{"warnings":[],"environments":[]}', 'schemaVersion null, väntade 1'],
+    [{ id: 'environments', format: 'auto', expects: { schemaVersion: 1, lists: ['warnings', 'environments'] } }, '{"schemaVersion":1,"warnings":[]}', 'saknar listan environments'],
+  ]) {
+    const result = unread(check, stdout);
+    assert.equal(result.unreadable, true, `${check.id} ${stdout}`);
+    assert.equal(result.reason, reason);
+    assert.deepEqual(result.warnings, [{ file: null, line: null, category: 'unreadable', detail: `Rapporten kunde inte läsas (${reason}).` }]);
+    assert.equal(unreadableReason(check, stdout, (() => { try { return JSON.parse(stdout); } catch { return undefined; } })()), reason);
+  }
+  // A strict run that exits 1 with an object in the wrong shape reported, but not readably: unreadable, not crashed.
+  assert.equal(unread(warnings, '{"errors":[]}', 1).unreadable, true);
+  assert.equal(unread({ id: 'environments', format: 'auto', expects: { schemaVersion: 1, lists: ['warnings', 'environments'] } }, '{"schemaVersion":1,"warnings":[],"environments":[],"branches":[]}').unreadable, false);
   assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'Environment check requires the locked Studio dependencies: npm --prefix apps/studio ci\n' }).crashed, true);
   assert.equal(normalizeFindings({ id: 'env', format: 'lines' }, { status: 1, stdout: '', stderr: 'studio: NEW_KEY is read in apps/studio/x.mjs but missing from registry\n' }).crashed, false);
   assert.equal(looksLikeCrash('', 'Orphan JavaScript/TypeScript tests:\ntest/new.mjs\n'), false);
@@ -119,6 +161,7 @@ test('runCheck runs real tools in a fixture root and classifies ok, warnings, sk
   assert.deepEqual(results[1].counts, { document: 1, ui: 1 });
   assert.deepEqual(results[2].warnings, [{ category: 'lines', file: 'docs/c.md', line: 7, detail: 'broken: lost.md' }]);
   assert.match(results[3].note, /Valfritt verktyg saknas/);
+  assert.equal(results[3].skipped, 'missing');
   const crash = runCheck({ id: 'crash', label: 'Kraschar', tool: 'tools/crash.mjs', args: [], format: 'auto', optional: false, registers: [] }, { root });
   assert.equal(crash.status, 'failed');
   assert.match(crash.note, /exitkod 2/);
@@ -137,8 +180,10 @@ test('runCheck runs real tools in a fixture root and classifies ok, warnings, sk
   assert.equal(runCheck(policy.checks[0], { root }).status, 'failed', 'unparseable output from a JSON tool on exit 1 is a failed run, not a finding');
   write('tools/ok.mjs', "console.log('not json');\n");
   const unreadable = runCheck(policy.checks[0], { root });
-  assert.equal(unreadable.status, 'failed');
-  assert.match(unreadable.note, /ingen läsbar JSON/);
+  assert.equal(unreadable.status, 'warnings', 'exit 0 without the report is unknown, never green');
+  assert.equal(unreadable.unreadable, true);
+  assert.deepEqual(unreadable.counts, { unreadable: 1 });
+  assert.match(unreadable.note, /Rapporten kunde inte läsas \(ingen JSON\); utfallet är okänt, inte grönt/);
   // A registry error (a stale exception entry) is a finding about the register: the check ran, the job stays green.
   write('tools/warn.mjs', "console.log(JSON.stringify({ warnings: [{ file: 'docs/a.md', line: 2, category: 'document', detail: 'x' }], errors: ['tools/x.json: stale entry'] }));\nprocess.exitCode = 1;\n");
   const stale = runCheck(policy.checks[1], { root });

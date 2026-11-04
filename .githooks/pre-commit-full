@@ -65,7 +65,7 @@ run_check contracts no-sqlite 60 node tools/check-no-sqlite.mjs
 run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
 run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
 # The circulation: reading checks, their exception registries and the combined report (tools/kretslopp-policy.json).
-run_node_tests contracts kretslopp test/delivery/check-terminology.mjs test/delivery/check-test-locks.mjs test/delivery/check-all.mjs
+run_node_tests contracts kretslopp test/delivery/check-terminology.mjs test/delivery/check-test-locks.mjs test/delivery/check-all.mjs test/delivery/repository-files.mjs
 run_node_tests contracts material-catalog test/media/material-catalog.mjs test/presentation/runtime/presentation-material-game.mjs apps/studio/client/admin/lib/studio-context.test.mjs
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs

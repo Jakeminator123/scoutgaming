@@ -39,6 +39,7 @@ Raderingsskyddet för aktiva referenser är inte ett krav att spara allt. Radera
 - Neon MCP: läsning är fri; destruktiva verktyg bara efter Jakobs ja.
 - Vercel: CLI-token på Jakobs dator. Produktion deployar `main`, preview deployar branchen `preview` ([START-HERE](START-HERE.md#preview)); ingen deploy via API eller CLI behövs.
 - Inloggningar och nycklar finns lokalt i `.env.local`, aldrig i Git eller chatt.
+- Nycklar i CI: så länge repot är publikt med externa kollaboratörer med skrivrätt läggs inga plattformsnycklar (Vercel, Render, Neon-API, Blob, OpenAI) som repository secrets. `RENDER_API_KEY` läggs aldrig i GitHub. `VERCEL_TOKEN` finns bara som environment-secret i GitHub-miljön `kretslopp-moln`, bakom Jakob som obligatorisk granskare ([Nycklar i CI](docs/plans/MILJOER.md#nycklar-i-ci)).
 
 ## Verifiering och säkerhet
 

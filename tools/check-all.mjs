@@ -29,9 +29,16 @@ export function loadPolicy(text) {
     if (!FORMATS.has(check.format ?? 'auto')) throw Error(`${POLICY_PATH}: ${check.id} has an unknown format`);
     if (!Array.isArray(check.registers ?? []) || (check.registers ?? []).some(path => typeof path !== 'string')) throw Error(`${POLICY_PATH}: ${check.id} registers must be paths`);
     if (check.category !== undefined && (typeof check.category !== 'string' || !check.category.trim())) throw Error(`${POLICY_PATH}: ${check.id} category must be a word`);
-    for (const flag of ['optional', 'local']) if (check[flag] !== undefined && typeof check[flag] !== 'boolean') throw Error(`${POLICY_PATH}: ${check.id} ${flag} must be true or false`);
+    for (const flag of ['optional', 'local', 'strict']) if (check[flag] !== undefined && typeof check[flag] !== 'boolean') throw Error(`${POLICY_PATH}: ${check.id} ${flag} must be true or false`);
+    const expects = check.expects;
+    if (expects !== undefined && (!expects || typeof expects !== 'object' || Array.isArray(expects)
+      || (expects.schemaVersion !== undefined && !Number.isInteger(expects.schemaVersion))
+      || !Array.isArray(expects.lists ?? []) || (expects.lists ?? []).some(name => typeof name !== 'string' || !name))) {
+      throw Error(`${POLICY_PATH}: ${check.id} expects must be { schemaVersion?, lists? }`);
+    }
+    if (expects !== undefined && (check.format ?? 'auto') === 'lines') throw Error(`${POLICY_PATH}: ${check.id} expects needs a JSON format`);
   }
-  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, local: false, registers: [], category: 'övrigt', ...check })) };
+  return { ...policy, reportDirectory: directory, checks: policy.checks.map(check => ({ args: [], format: 'auto', optional: false, local: false, strict: false, registers: [], category: 'övrigt', ...check })) };
 }
 
 // The repository is public with external collaborators, so cloud keys never become
@@ -58,16 +65,42 @@ function parseLines(check, stdout, stderr) {
     .map(line => ({ category: check.id, ...location(line) }));
 }
 
+const describe = value => value === null ? 'null' : Array.isArray(value) ? 'en lista' : typeof value === 'object' ? 'ett objekt' : typeof value;
+
+// Why a JSON report cannot be read as the check's contract, or null when it can. A
+// JSON tool answers with one object; auto takes warnings or errors from it, and
+// expects (in the policy) adds the tool's own schemaVersion and lists.
+export function unreadableReason(check, stdout, parsed) {
+  if (!String(stdout ?? '').trim()) return 'tom utdata';
+  if (parsed === undefined) return 'ingen JSON';
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return `${describe(parsed)}, inte ett objekt`;
+  const format = check.format ?? 'auto';
+  if (format === 'json-warnings' && !Array.isArray(parsed.warnings)) return 'saknar listan warnings';
+  if (format === 'json-errors' && !Array.isArray(parsed.errors)) return 'saknar listan errors';
+  if (format === 'auto' && !Array.isArray(parsed.warnings) && !Array.isArray(parsed.errors)) return 'saknar listan warnings eller errors';
+  const expects = check.expects ?? {};
+  if (expects.schemaVersion !== undefined && parsed.schemaVersion !== expects.schemaVersion) return `schemaVersion ${JSON.stringify(parsed.schemaVersion ?? null)}, väntade ${expects.schemaVersion}`;
+  for (const name of expects.lists ?? []) if (!Array.isArray(parsed[name])) return `saknar listan ${name}`;
+  return null;
+}
+
 // Each tool keeps its own output; this is the one place that reads it. Besides
 // warnings and errors a JSON tool may carry data (check-environments: environments,
 // branches, Blob counts); everything but warnings/errors/counts is kept for Atlas.
+// A JSON report in another shape is never "no warnings": it becomes the warning
+// "Rapporten kunde inte läsas (...)" with unreadable: true, which Atlas shows as such.
 export function normalizeFindings(check, { status, stdout, stderr }) {
-  const parsed = (() => { try { return JSON.parse(stdout); } catch { return null; } })();
-  const format = check.format === 'auto' ? (Array.isArray(parsed?.warnings) ? 'json-warnings' : Array.isArray(parsed?.errors) ? 'json-errors' : 'lines') : check.format;
-  // A tool registered as JSON that printed no JSON did not report: crashed on exit 1, broken output on exit 0.
-  if (format.startsWith('json') && (parsed === null || typeof parsed !== 'object')) {
-    return { warnings: [], errors: [], data: null, crashed: true };
+  const parsed = (() => { try { return JSON.parse(stdout); } catch { return undefined; } })();
+  const declared = check.format ?? 'auto';
+  if (declared !== 'lines') {
+    const reason = unreadableReason(check, stdout, parsed);
+    // Exit 1 without a JSON object is a crash (a stack trace, an uncaught error), not a report.
+    if (reason && status === 1 && (!parsed || typeof parsed !== 'object')) return { warnings: [], errors: [], data: null, crashed: true, unreadable: false };
+    if (reason) {
+      return { warnings: [{ file: null, line: null, category: 'unreadable', detail: `Rapporten kunde inte läsas (${reason}).` }], errors: [], data: null, crashed: false, unreadable: true, reason };
+    }
   }
+  const format = declared === 'auto' ? (Array.isArray(parsed.warnings) ? 'json-warnings' : 'json-errors') : declared;
   let warnings = [];
   const errors = Array.isArray(parsed?.errors) && format === 'json-warnings' ? parsed.errors.map(String) : [];
   const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -85,20 +118,21 @@ export function normalizeFindings(check, { status, stdout, stderr }) {
   // JSON output is complete in itself: exit 1 with empty lists (a --strict run, a registry error) adds no text findings.
   if (!warnings.length && !errors.length && status === 1 && format === 'lines') warnings = [{ file: null, line: null, category: check.id, detail: 'Verktyget gav exitkod 1 utan läsbara fynd.' }];
   const crashed = status === 1 && format === 'lines' && looksLikeCrash(stdout, stderr);
-  return { warnings, errors, data: data && Object.keys(data).length ? data : null, crashed };
+  return { warnings, errors, data: data && Object.keys(data).length ? data : null, crashed, unreadable: false };
 }
 
 export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = isolatedGitEnvironment() } = {}) {
   const started = Date.now();
   const tool = resolve(root, check.tool);
   const base = { id: check.id, label: check.label, category: check.category, tool: check.tool, args: check.args, optional: check.optional, local: check.local, registers: check.registers };
-  if (check.local && inCi(env)) {
-    return { ...base, status: 'skipped', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
-      note: 'Körs bara lokalt: kontrollen behöver nycklar som aldrig läggs i CI för det publika repot.' };
-  }
+  // skipped says why: missing (the file is not here) or local (it is here but needs keys outside CI).
   if (!existsSync(tool)) {
-    return { ...base, status: check.optional ? 'skipped' : 'failed', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
+    return { ...base, status: check.optional ? 'skipped' : 'failed', skipped: check.optional ? 'missing' : null, exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
       note: check.optional ? 'Valfritt verktyg saknas; kontrollen hoppas över.' : 'Verktyget saknas.' };
+  }
+  if (check.local && inCi(env)) {
+    return { ...base, status: 'skipped', skipped: 'local', exitCode: null, durationMs: 0, warnings: [], errors: [], counts: {}, data: null,
+      note: 'Körs bara lokalt: verktyget finns, men kontrollen behöver nycklar som aldrig läggs i CI för det publika repot.' };
   }
   const result = run(process.execPath, [tool, ...check.args], { cwd: root, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   const durationMs = Date.now() - started;
@@ -108,10 +142,14 @@ export function runCheck(check, { root = repositoryRoot, run = spawnSync, env = 
     return { ...base, status: 'failed', exitCode: result.status ?? null, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
       note: `Kontrollen kunde inte köras: ${reason}.` };
   }
-  const { warnings, errors, data, crashed } = normalizeFindings(check, { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' });
+  const { warnings, errors, data, crashed, unreadable, reason } = normalizeFindings(check, { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' });
   if (crashed) {
     return { ...base, status: 'failed', exitCode: result.status, durationMs, warnings: [], errors: [firstError()].filter(Boolean), counts: {}, data: null,
-      note: result.status === 0 ? 'Kontrollen kunde inte läsas: verktyget gav ingen läsbar JSON.' : 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
+      note: 'Kontrollen kunde inte köras: verktyget avbröts med ett fel i stället för fynd.' };
+  }
+  if (unreadable) {
+    return { ...base, status: 'warnings', unreadable: true, exitCode: result.status, durationMs, warnings, errors: [], counts: { unreadable: 1 }, data: null,
+      note: `Rapporten kunde inte läsas (${reason}); utfallet är okänt, inte grönt.` };
   }
   // A registry error (a stale exception entry, an invalid list) is a finding about the
   // register, visible under its own category; the check itself ran and stays a warning.
@@ -157,7 +195,8 @@ export function renderMarkdown(report) {
     if (check.warnings.length > MD_WARNINGS_PER_CHECK) lines.push(`- … ${check.warnings.length - MD_WARNINGS_PER_CHECK} fler i report.json`);
   }
   lines.push('', '## Så läser du rapporten', '',
-    '- En varning är en avvikelse mellan repot och dess register (ordlistan, miljövariabelregistret, svitregistret, undantagslistorna). Den blockerar inget.',
+    '- En varning är en avvikelse mellan repot och dess register (ordlistan, miljövariabelregistret, svitregistret, undantagslistorna). Här blockerar den inget; dokumentlänkar, miljövariabler och oregistrerade prov är dessutom egna lås i full regression och CI.',
+    '- Kategorin `unreadable` betyder att verktygets rapport saknade sitt kontrakt; kontrollens utfall är då okänt, inte grönt.',
     '- Rätta avvikelsen eller registret, aldrig genom att stänga av kontrollen. Ett avsiktligt undantag registreras med motivering i respektive undantagsfil.',
     '- `report.json` i samma mapp har varje varning med fil och rad. Atlas (`python tools/atlas.py --check`) kör kontrollerna och visar utfallet under Kodkedjor → Kretslopp och Miljöer.',
     `- ${report.limits}`);
