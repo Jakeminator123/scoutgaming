@@ -87,7 +87,7 @@ function PublishedChoices({publication}:{publication:PublishedRoomChoices}){
 function RoomBranch({room,tree}:{room:DeletionRoom;tree:ResourceDeletionTree}){
   const composition=tree.compositions.find(row=>row.id===room.compositionId);
   // The shared environment is edited under Miljöer (Lager och placering); room choices use the room editor.
-  const templateHref=!room.archived&&composition&&!composition.missing&&room.game?'/admin/scenes?'+new URLSearchParams({operator:room.operatorId,table:room.id,composition:composition.id,game:room.game}):null;
+  const templateHref=!room.archived&&composition&&!composition.missing&&room.game?environmentHref(composition.id,{operator:room.operatorId,table:room.id,game:room.game}):null;
   return <li className="admin-system-card scroll-mt-6" id={resourceAnchor('room',room.id)}>
     <h4 className="font-semibold">{room.label}</h4><p className="text-sm"><State row={room}/>{!room.archived&&(room.published?'Publicerat spelbord':'Spelbord utan aktuell publicering')}{!room.archived&&room.published&&(room.playable?' · spelbart':' · inte spelbart')}</p>
     <ResourceIdentity id={room.id}/>

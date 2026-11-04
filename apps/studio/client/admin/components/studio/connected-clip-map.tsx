@@ -8,7 +8,7 @@ import { ClipIntakePanel, type ClipIntakeHandle } from './clip-intake-panel';
 import { collectDroppedFiles, type IntakeEntry } from '../../lib/dealers/clip-intake.mjs';
 import {filmedProfileFor} from '../../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { DealerIdentityPortrait } from './dealer-identity-portrait';
-import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoInventory } from '../../lib/connected-studio.mjs';
+import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, uploadMetadata, type ClipSlot, type Workspace, type VideoInventory } from '../../lib/connected-studio.mjs';
 import { readIdleVideoDuration } from '../../../../lib/idle-video-duration.mjs';
 import type { StudioProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link, { replaceContext, usePathname, useSearchParams } from '../../../runtime/navigation';
@@ -143,7 +143,6 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const {operator,room,lane,dealer}=resolved??{};
   // A suggested voice must not create a dirty form before the user opens it.
   useEffect(()=>{if(panel==='room'&&dealer)setSpeechDealer(dealer.id);},[panel,dealer?.id]);
-  const roomChoices = roomChoicesPath(operator,room);
   const rooms=resolved?.rooms??[],dealers=resolved?.dealers??[];
   useEffect(()=>{if(!gameExplicit&&room&&['blackjack','roulette'].includes(room.game))setGame(room.game as 'blackjack'|'roulette');},[room?.id,room?.game,gameExplicit]);
   useEffect(()=>{if(!canvasRef.current)return;const observer=new ResizeObserver(entries=>setCanvasWidth(entries[0].contentRect.width));observer.observe(canvasRef.current);return()=>observer.disconnect();},[Boolean(data),dealer?.id]);
@@ -319,8 +318,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     }
     return true;
   }
-  // Miljöer and the dealer's clip map are the same mounted instance; these links carry its context.
-  const scenesHref=environmentHref(lane?.id,game==='roulette'?{game}:{});
+  // The environment editor under Miljöer gets the map's company and table, so Publicera sparad placering for that
+  // company is one click away, as the retired Scen & lager panel was.
+  const scenesHref=environmentHref(lane?.id,{...(operator?{operator:operator.id}:{}),...(room?{table:room.id}:{}),...(game==='roulette'?{game}:{})});
   const dealerHref=(flik:string,extra:Record<string,string>={})=>dealer?`/admin/dealers/${encodeURIComponent(dealer.id)}?`+new URLSearchParams({flik,...extra}):'/admin/dealers';
   function togglePanel(next:typeof panel) {openPanel(panel===next?null:next);}
   const resourceEditor=Boolean(resourcePanel(panel));

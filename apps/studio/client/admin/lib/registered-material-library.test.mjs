@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {setImmediate} from 'node:timers/promises';
 import {createSeedProject,defaultPresentationLane,validateProject} from '../../../../../packages/presentation/contracts/studio-model.mjs';
-import {environmentHref} from '../../../../../packages/navigation/admin-navigation.mjs';
+import {environmentHref,materialHref} from '../../../../../packages/navigation/admin-navigation.mjs';
 import {layerAssetReferences} from '../../../lib/layer-asset-removal.mjs';
 import {materialLabel} from '../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetFitsGame,layerAssetPath} from '../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
@@ -32,7 +32,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     if(name==='react')return hooks;
     if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
     if(name.endsWith('/runtime/navigation'))return {__esModule:true,default:'a',useSearchParams:()=>new URLSearchParams(search),navigate:href=>{navigated.push(href);search=new URL(href,'https://fixture.invalid').search;}};
-    if(name==='../../lib/admin-navigation')return {environmentHref};
+    if(name==='../../lib/admin-navigation')return {environmentHref,materialHref};
     if(name.includes('studio-model.mjs'))return {validateProject};
     if(name.includes('layer-asset-removal.mjs'))return {layerAssetReferences};
     if(name.includes('material-catalog.mjs'))return {materialLabel};
@@ -47,7 +47,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     if(name.includes('connected-studio.mjs'))return {createStudioClient:()=>({load:async()=>({project,catalog:{administration:{rooms}}})})};
     return require(name);
   }});
-  const props={role,base:'/admin/scenes',visible:true,disabled:false,refreshKey:'1',onChanged:()=>changed++};
+  const props={role,base:'/admin/material',visible:true,disabled:false,refreshKey:'1',onChanged:()=>changed++};
   const renderWith=(store,Component,props)=>{current=store;store.cursor=0;const tree=Component(props);while(store.queue.length)store.queue.shift()();return tree;};
   const render=()=>renderWith(parent,module.exports.RegisteredMaterialLibrary,props);
   const manager=tree=>nodes(tree,node=>node.type===LayerAssetManager)[0];
@@ -73,7 +73,7 @@ test('real assets page scopes table upload and visible library to explicit game,
     const pill=(tree,label)=>nodes(tree,node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)===label)[0];
     assert.equal(pill(tree,'Roulette').props['aria-pressed'],true);
     pill(tree,'Blackjack').props.onClick();tree=h.render();
-    assert.deepEqual(h.navigated,['/admin/scenes?tab=material&filter=bordsgrafik&game=blackjack'],'the game filter stays on the table graphics tab of Scenes');
+    assert.deepEqual(h.navigated,['/admin/material?filter=bordsgrafik&game=blackjack'],'the game filter stays on Material with its filter');
     assert.equal(nodes(tree,node=>node.type===h.LayerLibrary)[0].props.game,'blackjack');
     assert.deepEqual(h.visible(tree).map(asset=>asset.label),['Blackjack board','Legacy board']);
     h.props.role='background';tree=h.render();
@@ -177,8 +177,8 @@ test('mounted material library follows alias context and keeps dealer and room w
     nodes(h.render(),node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)==='Roulette')[0].props.onClick();
     const query=new URLSearchParams(h.query());
     assert.equal(query.get('dealer'),'dragan');assert.equal(query.get('room'),'one');
-    assert.equal(query.get('tab'),'material');assert.equal(query.get('filter'),'bordsgrafik');assert.equal(query.get('game'),'roulette');
-    assert.match(h.navigated.at(-1),/^\/admin\/scenes\?/);
+    assert.equal(query.has('tab'),false,'Material has no tab');assert.equal(query.get('filter'),'bordsgrafik');assert.equal(query.get('game'),'roulette');
+    assert.match(h.navigated.at(-1),/^\/admin\/material\?/);
     assert.deepEqual(h.visible(h.render()).map(asset=>asset.label),['Roulette board']);
     h.navigate('?tab=bakgrunder&game=roulette&dealer=astrid');h.props.role='background';
     assert.equal(nodes(h.render(),node=>node.type===h.LayerLibrary)[0].props.role,'background');

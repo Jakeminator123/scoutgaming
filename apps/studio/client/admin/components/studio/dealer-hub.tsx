@@ -140,7 +140,7 @@ function DealerGeometry({dealerId,templates,saved,workspace,onSaved}:{dealerId:s
       </Card>
     </div>
     <Card title={`Miljöer som tillåter dealern (${templates.length})`} aside={<AsideLink href={environmentHref()}>Miljöer</AsideLink>}>
-      {templates.length?<div className="grid">{templates.map(lane=><Row key={lane.id} chip={<Chip>miljö</Chip>} title={lane.label} text="Dealern kan väljas i miljön" href={environmentHref(lane.id,{dealer:dealerId})}/>)}</div>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" text="Skapa en miljö under Miljöer och tillåt dealern där; Dealer Studios versioner ovan är underlaget."/>}
+      {templates.length?<div className="grid">{templates.map(lane=><Row key={lane.id} chip={<Chip>miljö</Chip>} title={lane.label} text="Dealern kan väljas i miljön" href={environmentHref(lane.id,{dealer:dealerId})}/>)}</div>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" text="Steget Miljö är klart när minst en miljö tillåter dealern. Skapa eller öppna en miljö under Miljöer och tillåt dealern där; versionerna ovan är underlaget." action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
     </Card>
   </div>;
 }

@@ -20,6 +20,7 @@ const leaves={
     'data-autoplay':String(Boolean(props.autoplay&&props.loopDealer)),'data-background-playback':props.backgroundPlayback?props.backgroundAssets.map(row=>row.id).join(','):'none'})},
   '../../lib/scenes/scene-preview-media.mjs':{useScenePreviewMedia},
   './saved-scene-preview':{SavedScenePreview:props=>h('section',{'data-saved-scene':props.presentationLaneId,'data-revision':props.revision??'none','data-dealer':props.dealerId??'none','data-game':props.game,'data-active':String(props.active)})},
+  '../../lib/admin-navigation':await import('../../../../../../packages/navigation/admin-navigation.mjs'),
 };
 const module={exports:{}};
 runInNewContext(compiled,{module,exports:module.exports,require:name=>{if(name==='react'||name.startsWith('react/'))return require(name);if(Object.hasOwn(leaves,name))return leaves[name];throw Error('Unexpected import '+name);}});

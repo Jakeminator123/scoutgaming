@@ -41,6 +41,20 @@ export function environmentRoomContext(catalog, laneId, { operator = null, table
     query: { operator: company.id, ...(room ? { table: room.id } : {}) } };
 }
 
+// Miljöer stays mounted while other pages are shown (entry.tsx keepMounted), so its unsaved draft is announced here
+// and Material locks its library until the draft is saved or discarded: a material change moves the project revision
+// the draft would otherwise collide with.
+let environmentDraft = false;
+const draftListeners = new Set();
+export function markEnvironmentDraft(dirty) {
+  if (environmentDraft === Boolean(dirty)) return;
+  environmentDraft = Boolean(dirty);
+  for (const listener of [...draftListeners]) listener();
+}
+export const readEnvironmentDraft = () => environmentDraft;
+export function subscribeEnvironmentDraft(listener) { draftListeners.add(listener); return () => { draftListeners.delete(listener); }; }
+export const ENVIRONMENT_DRAFT_MESSAGE = 'Miljöerna har ett osparat utkast. Spara eller kasta det under Miljöer innan du ändrar materialet.';
+
 export const UPLOAD_NAVIGATION_MESSAGE = 'Vänta tills uppladdningen är klar innan du lämnar miljön.';
 /** While an upload in the environment editor runs, every in-app navigation is refused (the editor would unmount and
  * abort it) and a reload or close asks first. Returns the cleanup. `target` is the window. */

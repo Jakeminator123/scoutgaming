@@ -218,7 +218,7 @@ test('merged page opens the tab and item of the navigation context and keeps roo
   const view=h.render(),all=nodes(view,()=>true),links=all.filter(row=>row.type==='a').map(row=>row.props.href);
   assert.deepEqual(h.scrolled,[resourceAnchor('room','room-a')]);
   assert.equal(all.find(row=>row.props?.id==='structure-panel-operators').props.hidden,false);
-  assert.ok(links.includes('/admin/scenes?operator=company-a&table=room-a&composition=shared&game=blackjack'),'template edits open the canonical Studio scene with the same room context');
+  assert.ok(links.includes('/admin/scenes?composition=shared&operator=company-a&table=room-a&game=blackjack'),'template edits open the environment editor with the same room context');
   assert.ok(links.includes('/admin/rooms?operator=company-a&table=room-a&composition=shared&game=blackjack'),'room choices use the room editor');
   assert.equal(all.find(row=>row.type==='a'&&text(row)==='Öppna spelbordet')?.props.href,'/admin/rooms/room-a','the table opens in its own nav by its path identity');
   assert.ok(links.includes('/admin/rooms/room-b'),'each table links to its own nav');

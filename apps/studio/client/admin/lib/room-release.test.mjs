@@ -99,7 +99,7 @@ test('nothing to publish disables the button; ready:false keeps Publicera nu ina
 test('blockers link to the place where they are fixed, and every area is listed',()=>{
   const context={roomId:'north-a',dealerId:'dragan',rooms:[{id:'north-b',name:'Norr B'}]};
   assert.deepEqual(roomReleaseBlocker({area:'speech',code:'studio_room_game_material_unavailable',materialReason:'native_material_take_unrecognized'},{...context,language:'sv'}),
-    {text:'En replik saknar godkänt tal på svenska.',href:'/admin/dealers/dragan?flik=tal',linkLabel:'Öppna Röst och tal',run:null,detail:'studio_room_game_material_unavailable · native_material_take_unrecognized'});
+    {text:'En replik saknar godkänt tal på svenska.',href:'/admin/dealers/dragan?flik=tal',linkLabel:'Öppna Röst och persona',run:null,detail:'studio_room_game_material_unavailable · native_material_take_unrecognized'});
   // Mätningen är en knapp som mäter direkt (run), med dealerns klipp som reserv.
   for(const materialReason of ['native_material_measurement_missing','native_material_measurement_mismatch'])
     assert.deepEqual(roomReleaseBlocker({area:'speech',code:'studio_room_game_material_unavailable',materialReason},{...context,dealerName:'Dragan'}),

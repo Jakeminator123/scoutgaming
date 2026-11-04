@@ -1,4 +1,4 @@
-import {useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
 import {Plus} from 'lucide-react';
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link,{navigate} from '../../../runtime/navigation';
@@ -7,7 +7,7 @@ import {Button,Loading,cn,focusRing,plural} from '../ui/kit';
 import {Field,Input,Label,Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '../ui/form';
 import {Sheet} from '../ui/dialog';
 import {environmentHref,materialHref} from '../../lib/admin-navigation';
-import {environmentCounts,environmentRooms} from '../../lib/environment-workspace.mjs';
+import {environmentCounts,environmentRooms,markEnvironmentDraft} from '../../lib/environment-workspace.mjs';
 import {addLane,newCompositionId} from '../../../../components/lane-editor';
 import {activeStudioDealers} from '../../../../components/studio-types';
 import {DealerFaces} from './dealer-identity-portrait';
@@ -22,6 +22,8 @@ export function ScenesPage({compositionId,game,operator=null,table=null,visible,
   const workspace=useEnvironmentWorkspace({active:visible,refreshKey,onChanged});
   const {data,status,dirty,error}=workspace;
   const [creating,setCreating]=useState(false);
+  // Material reads this: its library stays locked while an environment draft is unsaved.
+  useEffect(()=>{markEnvironmentDraft(dirty);return()=>markEnvironmentDraft(false);},[dirty]);
   if(compositionId)return <EnvironmentEditor workspace={workspace} laneId={compositionId} game={game==='roulette'?'roulette':'blackjack'} visible={visible} blocked={blocked} operator={operator} table={table} onChanged={onChanged}/>;
   const project=data?.project,counts=environmentCounts(project),lanes=project?.lanes??[],assets=project?.layerAssets??[];
   const dealerOf=(id:string)=>({id,label:project?.dealers.find(row=>row.id===id)?.label??'Okänd dealer'});

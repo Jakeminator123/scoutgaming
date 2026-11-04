@@ -1,4 +1,5 @@
 import {unmeasuredClips,measureClipsInOrder} from './media-timing.mjs';
+import {environmentHref} from '../../../../../packages/navigation/admin-navigation.mjs';
 
 // Spärrarna i Admin som en mening på svenska och en knapp till rätt plats (enkel väg §3).
 // blockerView(code, ctx) → {title, text, tone, action:{label, href, run?}|null, detail}.
@@ -10,7 +11,7 @@ const code = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.tes
 const enc = encodeURIComponent;
 const roomHref = (roomId, flik) => id(roomId) ? '/admin/rooms/' + enc(roomId) + '?flik=' + flik : '/admin/companies';
 const dealerHref = (dealerId, flik) => id(dealerId) ? '/admin/dealers/' + enc(dealerId) + '?flik=' + flik : '/admin/dealers';
-const sceneHref = compositionId => '/admin/scenes' + (id(compositionId) ? '?composition=' + enc(compositionId) : '');
+const sceneHref = compositionId => environmentHref(id(compositionId) ? compositionId : undefined);
 const companyHref = (operatorId, flik) => id(operatorId) ? '/admin/companies/' + enc(operatorId) + '?flik=' + flik : '/admin/companies';
 const assignmentHref = operatorId => companyHref(operatorId, 'versioner');
 const assignment = ctx => ({label:'Öppna tilldelningen', href:assignmentHref(ctx.operatorId)});
@@ -39,7 +40,7 @@ const language = value => ({sv:'svenska', en:'engelska'})[value] ?? 'valt språk
 function material(reason, ctx) {
   const dealer = typeof ctx.dealerName === 'string' && ctx.dealerName.trim() ? ctx.dealerName.trim() : 'Dealern';
   if (MEASURE.includes(reason)) return {title:'Tidsmätning', text:'Klippen saknar aktuell tidsmätning.', action:{label:'Mät omätta klipp', href:dealerHref(ctx.dealerId, 'klipp'), run:'measure'}};
-  if (SPEECH.includes(reason)) return {title:'Röst och tal', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och tal', href:dealerHref(ctx.dealerId, 'tal')}};
+  if (SPEECH.includes(reason)) return {title:'Röst och persona', text:'En replik saknar godkänt tal på ' + language(ctx.language) + '.', action:{label:'Öppna Röst och persona', href:dealerHref(ctx.dealerId, 'tal')}};
   if (BANK.includes(reason)) return {title:'Klipp', text:dealer + ' saknar klipp för ett fack.', action:clipMap(ctx)};
   // En dealer utan egen filmad profil ärver PAOW:s (#657).
   if (reason === 'native_material_profile_missing') return {title:'Landningar', text:'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.', action:{label:'Öppna Landningar', href:dealerHref(ctx.dealerId, 'landningar')}};

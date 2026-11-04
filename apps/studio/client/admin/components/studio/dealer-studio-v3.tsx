@@ -12,6 +12,7 @@ import {holdNavigationDuringUpload} from '../../lib/environment-workspace.mjs';
 import {buttonVariants,cn} from '../ui/kit';
 import {Card,Chip,Note} from '../ui/hub';
 import {environmentHref} from '../../lib/admin-navigation';
+import {dealerTemplates} from '../../lib/dealers/dealer-coverage.mjs';
 import {AiBackgroundDialog} from './ai-background-dialog';
 import {StudioMaterialIntake} from './studio-material-intake';
 
@@ -87,6 +88,8 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
     }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}
     finally{running.current=null;setBusy(false);setProgress(null);}
   }
+  // The environments that allow the dealer: the placement editor opens the first; none yet means Miljöer's list.
+  const templates=workspace?dealerTemplates(workspace.project,dealerId):[];
   const version=data?.versions.find(v=>v.id===selected),source=version?.source??data?.versions.find(v=>v.id===draft.sourceVersionId)?.source;
   const framing=version?.framing??draft.framing;
   const sourceUrl=localUrl||(source?.kind==='image'?labUrl(base+'/'+(version?.id??draft.sourceVersionId)+'/image'):source?.kind==='video'?labUrl('/api/videos/'+source.id):'');
@@ -158,7 +161,8 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
         {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
-          <Link className={buttonVariants()} href={environmentHref(undefined,{dealer:dealerId})}>Öppna i Lager och placering</Link></div>
+          {templates[0]?<Link className={buttonVariants()} href={environmentHref(templates[0].id,{dealer:dealerId})+'#lager'}>Öppna i Lager och placering{templates.length>1?` · ${templates[0].label}`:''}</Link>
+            :<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}</div>
       </Card>}</div>
     </div>
     {!intake&&version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>

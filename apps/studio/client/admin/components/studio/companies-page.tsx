@@ -183,7 +183,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
           <Card title="Bolag"><KV items={[['Namn',operator.name],['Status',operatorChip(operator)],['Tilldelning',version(operator)]]}/><Footnote>Namnet ändras inte från Admin i dag.</Footnote></Card>
           <Card title="Livscykel" aside="Stäng av, papperskorg, återställ"><ControlResourceLifecycle operatorId={operator.id} kind="operator" available disabled={disabled} onChanged={changed}/></Card>
           <Card title="Standard för nya spel" aside="Ett publicerat blackjackbord blir gemensam standard" className="md:col-span-2">
-            {standardCandidates.length>1&&<label className="mb-2 grid gap-2 text-sm font-semibold">Spelbord<select className={fieldClass} value={standardGame?.id??''} onChange={event=>navigate(companyHref(operator,'installningar')+'&spel='+encodeURIComponent(event.target.value))}>
+            {(standardCandidates.length>1||standardCandidates.length>0&&!standardGame)&&<label className="mb-2 grid gap-2 text-sm font-semibold">Spelbord<select className={fieldClass} value={standardGame?.id??''} onChange={event=>navigate(companyHref(operator,'installningar')+'&spel='+encodeURIComponent(event.target.value))}>
               <option value="">Välj spelbord</option>{standardCandidates.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
             </select></label>}
             {standardGame?<StandardAppearanceChoice key={'standard:'+standardGame.id+':'+operator.packageRevision} operatorId={operator.id} roomId={standardGame.id} disabled={disabled||Boolean(error)} onChanged={changed}/>
@@ -363,7 +363,7 @@ function OperatorAdjustable({laneId,operator,active}:{laneId:string;operator:Ope
     return()=>controller.abort();
   },[active,laneId]);
   const labels:Record<string,string>={table:'Bordsgrafik',background:'Bakgrund',dealer:'Dealer',branding:'Spelbordets materialval'};
-  return <Card title="Vad bolaget får ändra på det här spelbordet" aside={<AsideLink href={companyHref(operator,'tilldelning')}>Ändra i bolagets tilldelning</AsideLink>}>
+  return <Card title="Vad bolaget får ändra på det här spelbordet" aside={<AsideLink href={companyHref(operator,'versioner')}>Ändra i bolagets tilldelning</AsideLink>}>
     {state.status==='loading'&&<Loading label="Läser miljön…" rows={4}/>}
     {state.status==='error'&&<Empty title="Oklart" text="Projektet kunde inte läsas, så bolagets val visas inte."/>}
     {state.status==='ready'&&(state.lane?<div className="grid">{(['dealer','table','background','branding'] as const).map(key=>{const unlocked=state.lane!.operatorAdjustable?.includes(key)??false;return <Row key={key} chip={unlocked?<Chip tone="ok">upplåst</Chip>:<Chip tone="ink">låst</Chip>} title={labels[key]??key} text={unlocked?'Bolaget väljer inom tilldelningen i Partnerportalen':'Låst av Scoutgaming'}/>;})}<Row chip={<Chip tone="ink">per bolag</Chip>} title="Bordsspråk, insatsprofil och paus" text="Låses upp per bolag under Bolag › Tilldelat"/></div>:<Empty title="Oklart" text="Miljön finns inte i det sparade projektet."/>)}

@@ -101,6 +101,15 @@ test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing lib
   // Without a shared register the chips carry no counts and nothing is invented.
   const empty=page({pathname:'/admin/material',search:'',workspace:{...fixture(),data:null}}).html;
   assert.doesNotMatch(empty,/>Bakgrund<span/);
+  // An unsaved environment draft (announced by Miljöer, which stays mounted) locks the library until it is saved or discarded.
+  environmentWorkspace.markEnvironmentDraft(true);
+  try{
+    const held=page({pathname:'/admin/material',search:'filter=bakgrund',workspace:fixture()}).html;
+    assert.match(held,new RegExp(environmentWorkspace.ENVIRONMENT_DRAFT_MESSAGE));assert.match(held,/&quot;disabled&quot;:true/);
+  }finally{environmentWorkspace.markEnvironmentDraft(false);}
+  assert.equal(environmentWorkspace.readEnvironmentDraft(),false);
+  const free=page({pathname:'/admin/material',search:'filter=bakgrund',workspace:fixture()}).html;
+  assert.doesNotMatch(free,new RegExp(environmentWorkspace.ENVIRONMENT_DRAFT_MESSAGE));assert.match(free,/&quot;disabled&quot;:false/);
 });
 
 test('an environment opens in its own view with Lager och placering, Lobbybild and Används av',()=>{
