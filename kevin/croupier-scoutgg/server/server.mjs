@@ -740,12 +740,22 @@ async function handleHttp(req, res) {
   // a query (/t/<slug> redirects to /?dealer=…&session=…), so only the bare address moves.
   if(p==="/"&&!new URL(req.url,"http://x").search){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
   if(p==="/studio"){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
-  if(p==="/studio/")return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  // Kevin 4/11: no login page in front of Table Studio - without a session, sign in as the shared Test Player first.
+  if(p==="/studio/"){let who=null;try{who=await bo.user(req.headers);}catch{}
+    if(!who&&!new URL(req.url,"http://x").searchParams.has("resume")){res.writeHead(303,{Location:"/demo/enter","Cache-Control":"no-store"});res.end();return;}
+    return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));}
   const shared=/^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
   if(shared&&DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
   if(shared){const t=studioTables.get(shared[1]);res.writeHead(t?302:404,t?{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"}:{"Content-Type":"text/plain; charset=utf-8"});res.end(t?"":"No such table");return;}
   if(["/backoffice","/backoffice/","/backoffice.html"].includes(p)){res.writeHead(302,{Location:"https://croupier.scoutgg.dev/bo/#shoes","Cache-Control":"no-store"});res.end();return;}
   // Play demo password (Kevin 12 Oct): the website's /demo posts here; the right password gives a signed 30-day pass.
+  // Kevin 4/11 #kc83be: no password at all - GET /demo/enter signs the visitor in as the shared Test Player and opens Table Studio.
+  if(p==="/demo/enter"&&req.method==="GET"){
+    if(!demoLimit(clientAddress(req))){res.writeHead(429).end("Please try again later");return;}
+    let r=null; try{ if(process.env.DEMO_BO_USER&&process.env.DEMO_BO_PASS) r=await bo.login({user:process.env.DEMO_BO_USER,pass:process.env.DEMO_BO_PASS},clientAddress(req),req.headers["user-agent"]); }catch{}
+    if(r?.status===200&&r.cookie){res.writeHead(303,{Location:"/studio/?resume","Set-Cookie":r.cookie,"Cache-Control":"no-store"});res.end();return;}
+    console.error("demo enter: Test Player sign-in failed", r?.status??"no account"); res.writeHead(503).end("Demo sign-in is down"); return;
+  }
   if(p==="/demo/unlock"&&req.method==="POST"){
     const from=req.headers.origin??"";
     if(from&&!["https://scoutgaminggroup.com","https://www.scoutgaminggroup.com","https://croupier.scoutgg.dev"].includes(from)){res.writeHead(403).end();return;}
