@@ -8,7 +8,7 @@ import { ClipIntakePanel, type ClipIntakeHandle } from './clip-intake-panel';
 import { collectDroppedFiles, type IntakeEntry } from '../../lib/dealers/clip-intake.mjs';
 import {filmedProfileFor} from '../../../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { DealerIdentityPortrait } from './dealer-identity-portrait';
-import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoInventory } from '../../lib/connected-studio.mjs';
+import { bindClip, bindNativeFilmedBank, clipSlots, clipsForSlot, compositionUses, configuredClipIds, createStudioClient, currentClipId, navigationKeepsStudioTab, roomChoicesPath, uploadMetadata, type ClipSlot, type Workspace, type VideoEntry, type VideoInventory } from '../../lib/connected-studio.mjs';
 import { readIdleVideoDuration } from '../../../../lib/idle-video-duration.mjs';
 import type { StudioProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import Link, { replaceContext, usePathname, useSearchParams } from '../../../runtime/navigation';
