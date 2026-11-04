@@ -58,7 +58,6 @@ Ett projekt med tre tjänster (`vercel.json`). Registret delar upp dem som `verc
 | `CROUPIER_STUDIO_MOVING_DRIFT_API`, `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` | villkorlig | web, studio | Driftväljaren för rörligt tal, se nedan |
 | `CROUPIER_VERCEL_FRONTEND_ORIGIN` | valfri | studio | Betrott proxyursprung för en separat förhandsfrontend; tom i produktionen |
 | `CROUPIER_GAME_ORIGIN` | sätts inte på Vercel | web (`vercel-entry`), studio | Behövs bara när `apps/web/tools/player-ui-build.mjs` körs fristående. Vercel-bygget (`prepare-platform-ui.mjs`) tar originen från `CROUPIER_BACKEND_ORIGIN`. Studio läser den bara i den lokala partnerreferensen (`partner-observer.mjs:41`, se nedan) |
-| `CROUPIER_MEDIA_BLOB_INDEX` | sätts inte | studio | Ignoreras: runtime-vägarna skickar alltid med `runtimeCatalog` från Neon (`registry-reader.mjs`, `media-runtime.mjs`), och `media/blob-index.json` utesluts från bundeln i `apps/studio/next.config.mjs` |
 | `CROUPIER_GENERATED_SPEECH`, `CROUPIER_CLOUD_GENERATED_SPEECH`, `CROUPIER_GENERATED_SPEECH_STREAMING` | sätts inte på Vercel | studio | Läses av den delade `generated-speech-runtime.mjs`, men kan aldrig slå på något på Vercel: talet kräver `HOST` `0.0.0.0` (eller `localhost` lokalt) och för molnet en `PUBLIC_URL`, och ingen av dem finns där. Talet körs på Render |
 | `BO_URL` | sätts inte | – | Läses inte på Vercel; bara spelmotorn härleder den |
 | `CROUPIER_ASTRID_CAMERA`, `CROUPIER_PLAYER_ACCOUNTS` | sätts inte | – | Läses bara av spelmotorn |
@@ -75,9 +74,7 @@ Ett projekt med tre tjänster (`vercel.json`). Registret delar upp dem som `verc
 
 **Var Studio och `/admin` läser data.** Datakällan väljs bara av `CROUPIER_GAME_DATABASE_URL` (värden måste sluta på `.neon.tech`, annars 503) och scopet `CROUPIER_STUDIO_ENVIRONMENT_ID`/`CROUPIER_STUDIO_WORKSPACE_ID` (`apps/studio/lib/studio-native-runtime.mjs:63-85`); dokumenten och runtimekatalogen läses per scope (`packages/studio-registry/server/repository.mjs:113-121`). Det finns ingen reserv till fil, JSON, SQLite, PGlite eller seed. `CROUPIER_NEON_*` (16 namn) och `CROUPIER_MEDIA_STORE_ID` är integrationsposter som ingen källfil läser. Ett namn läses i koden men gör ingenting i Vercel-driften och är inte satt där:
 
-- `CROUPIER_MEDIA_BLOB_INDEX`: `packages/studio-registry/server/media-blob-index.mjs:25`; katalogen från Neon (`runtimeCatalog`, `:17` och `media-runtime.mjs:57`) går alltid före.
-
-Studio läser inte längre `CROUPIER_STREAM_LANE` (Admins `connectedLane` är alltid `false`, ingen komponent läste den) eller `CROUPIER_DATABASE` (PostgreSQL är enda vägen).
+Studio läser inte längre `CROUPIER_MEDIA_BLOB_INDEX` (Blob-indexet kommer bara från Neons runtimekatalog), `CROUPIER_STREAM_LANE` (Admins `connectedLane` är alltid `false`, ingen komponent läste den) eller `CROUPIER_DATABASE` (PostgreSQL är enda vägen).
 
 Speech (`apps/speech`) läser `PORT` och samma transportnycklar som web; den har inga egna namn. Native Node-funktionerna `/speech-stream` och `/lipsync-worker` har 300 respektive 600 sekunders gräns i `vercel.json`. Inga `NEXT_PUBLIC_*`-variabler får innehålla hemligheter.
 
@@ -173,7 +170,7 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED` | nekas | Förs aldrig vidare till spelprocessen |
 | `CROUPIER_CLOUD_LAB_CHILD` | pensionerad | Annat än tomt eller `0` stoppar starten; borttagen ur produktionen |
 | `CROUPIER_DATA_DIR`, `LAB_STUDIO_DATA_DIR`, `CROUPIER_PRESENTATION_STUDIO_DIR`, `CROUPIER_GENERATIONS_DIR`, `CROUPIER_GENERATED_SPEECH_DIR` | pensionerad | Satt värde stoppar starten (SQLite- och diskvägarna är borta) |
-| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_MEDIA_BLOB_INDEX`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_STORAGE_EXPORT_SECRET`, `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Läses bara av vakter, den historiska `studio-export` eller tester |
+| `CROUPIER_CLOUD_DATA_ROOT`, `LAB_VIDEO_ARCHIVE`, `CROUPIER_STORAGE_MAINTENANCE`, `CROUPIER_STORAGE_EXPORT_SECRET`, `NEXT_PUBLIC_LAB_BASE_PATH` | sätts inte | Läses bara av vakter, den historiska `studio-export` eller tester |
 
 `LAB_REMOTE_URL`, `LAB_REMOTE_TOKEN` och `BETTALOTTO_PARTNER_*` läses inte av spelmotorns start.
 
@@ -267,7 +264,7 @@ Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), 
 | Registerpost | Namn | Status |
 | --- | --- | --- |
 | `github-actions-tooling` | `CROUPIER_GAME_DATABASE_URL` och `CROUPIER_PREVIEW_DATABASE_URL` (repository secrets), `CROUPIER_MIGRATION_CONFIRM` | Jobbet `migration-readiness` i `.github/workflows/croupier.yml` kör `tools/check-migration-readiness.mjs`. Vid push eller manuell körning på branchen `preview` och PR med bas `preview` läser det previews migreringsledger med `CROUPIER_PREVIEW_DATABASE_URL` (befintlig roll `croupier_staging_app`; själva kontrollen använder lästransaktioner), som stegen ger skriptet som `CROUPIER_GAME_DATABASE_URL`; saknas den secreten fallerar jobbet i stället för att läsa produktionen. Alla andra körningar läser produktionens ledger med `CROUPIER_GAME_DATABASE_URL`. Preview-secreten sätts i GitHub mot avsedd stagingdatabas; ett befintligt secret-namn bevisar inte rätt anslutningsmål. `CROUPIER_MIGRATION_CONFIRM=apply-pending` sätts bara i den terminal där Jakob kör `--apply`, aldrig i CI eller Vercel |
-| `local-runtime-media-import` | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID`, `CROUPIER_GAME_DATABASE_URL`, `CROUPIER_RUNTIME_IMPORT_CONFIRM` | `ops/neon-studio/runtime-media-import-run.mjs` byter runtime-katalogen ([lagringsguidens avvecklingsordning](../storage/BLOB-NEON.md#avveckling-av-produktdata-och-original)). Scope krävs alltid; `prepare` läser ingen databas, `plan` läser och `apply` skriver bara när `CROUPIER_RUNTIME_IMPORT_CONFIRM` är den granskade planens `planHash`. Sätts bara i Jakobs terminal, aldrig i CI, Vercel eller Render |
+| `local-runtime-media-import` | `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID`, `CROUPIER_GAME_DATABASE_URL`, `CROUPIER_RUNTIME_IMPORT_CONFIRM` | `ops/neon-studio/runtime-media-import-run.mjs` lägger till rader från repots mediefiler i runtime-katalogen och nekar en plan som skulle ta bort eller ändra lagrade rader, alltså varje import mot produktionens katalog ([lagringsguidens avvecklingsordning](../storage/BLOB-NEON.md#avveckling-av-produktdata-och-original)). Scope krävs alltid; `prepare` läser ingen databas, `plan` läser och `apply` skriver bara när `CROUPIER_RUNTIME_IMPORT_CONFIRM` är den granskade planens `planHash`. Sätts bara i Jakobs terminal, aldrig i CI, Vercel eller Render |
 | `local-republish-rooms` | `CROUPIER_GAME_DATABASE_URL`, `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID`; `CROUPIER_REPUBLISH_CONFIRM` krävs vid `--apply` | `tools/republish-rooms.mjs` (L3 PR 4) publicerar om bolag vars aktuella paket saknar `rooms` (pkg+1; kräver Studio 023 och kolumnen). Standard är provkörning, även utan `--dry-run`. Skrivning kräver `--apply` och exakt `<databas>/<environment>/<workspace>` i `CROUPIER_REPUBLISH_CONFIRM`; kontrolleras mot läst mål. Sätts bara i Jakobs terminal för körningen, aldrig i CI, Vercel eller Render; ta bort bekräftelsen efteråt. Mål och ordning finns i [återställningsguiden](ENVIRONMENT-RESTORATION.md) |
 | `render-gpu-relay` | `WORKER_SECRET`, `TICKET_SECRET`, `ALLOWED_ORIGINS`, `PORT` | Separat GPU-relä i `services/astrid-gpu-worker/gateway/server.mjs`; inte driftsatt |
 | `runpod-gpu-worker` | `AVATAR_ID`, `NVIDIA_DRIVER_CAPABILITIES`, `NVENC`, `MOVING_CALLBACK_ORIGIN`, `MOVING_BANK_STORE` | GPU-workrarna på RunPod (`services/astrid-gpu-worker`, `services/moving-gpu-worker`); endpoint, nyckel och mallens miljö hanteras i RunPod och läses inte härifrån. `MOVING_CALLBACK_ORIGIN` måste vara spelmotorns exakta origin (`https://croupier-v3.onrender.com`, i preview `https://croupier-k06-k07-staging.onrender.com`, alltså en mall per miljö); mall `5dkkc3wolw` är rättad och återläst mot `croupier-v3` den 30 oktober 16:46 UTC. Endpoints i Kevins RunPod-konto med våra images: se [TALKEDJA-RUNPOD](../media/TALKEDJA-RUNPOD.md) |
@@ -275,7 +272,7 @@ Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), 
 | `local-emil-provider-check` | `EMIL_RUNPOD_API_KEY`, `EMIL_RUNPOD_ENDPOINT_ID`, `EMIL_CARTESIA_API_KEY`, `EMIL_ELEVENLABS_API_KEY`, `EMIL_GEMINI_API_KEY` | `node tools/check-provider-profile.mjs --profile <scoutgaming\|emil> --env-file <fil>` läser bara den valda filen och nekar blandade par. `RUNPOD_ENDPOINT_ID` är inget alias |
 | `vercel-zones-qa` | `CROUPIER_ZONES_*` | Historik: projektet `croupier-player-preview-qa` raderades 8 oktober 2026 |
 
-`RENDER_API_KEY` i `.env.local` ger agenter läsning av Render-konfiguration via REST. Den används inte av produktkoden och står därför inte i registret.
+`RENDER_API_KEY` i `.env.local` ger agenter läsning av Render-konfiguration via REST och den commitlåsta deployen i `tools/render-deploy.mjs`. Den används inte av produktkoden och står därför inte i registret.
 
 ## Databasidentiteter bakom adresserna
 
@@ -310,4 +307,4 @@ Vercel, Render eller CI. Detta ändrar ingen produkttjänsts återförsök.
 
 ## Databasadresser i tester
 
-Tester med injicerad pool eller schemafunktion använder `fixtureDatabaseUrl()` i `test/fixtures/database-url.mjs`: adressen saknar inloggning och lösenordet skapas slumpmässigt vid körningen. `test/delivery/test-credential-fixtures.mjs` stoppar incheckade Neon-adresser med användare och lösenord i `test/` och `apps/studio/test/`. Lägg inte till scannerundantag för att dölja en sådan fixture.
+Tester med injicerad pool eller schemafunktion använder `fixtureDatabaseUrl()` i `test/fixtures/database-url.mjs`: adressen saknar inloggning och lösenordet skapas slumpmässigt vid körningen. `test/delivery/test-credential-fixtures.mjs` (via `tools/check-test-credentials.mjs`) stoppar incheckade Neon-adresser med användare och lösenord i alla spårade JS-, TS- och JSON-testkällor: filer som heter `*.test.*` eller `*.spec.*` och filer under en mapp `test`, `tests`, `fixtures` eller `__fixtures__`, var som helst i repot. Lägg inte till scannerundantag för att dölja en sådan fixture.

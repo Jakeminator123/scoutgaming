@@ -7,7 +7,7 @@ export function CasinoCardFace() {
       <div aria-hidden="true" className="pointer-events-none absolute inset-4 rounded-[1.4rem] border border-lime/20" />
       <div className="relative">
         <p className="font-mono text-[10px] tracking-[0.25em] text-lime uppercase">Scoutgaming · Live casino</p>
-        <p className="mt-3 text-sm text-off/70">Blackjack & roulette</p>
+        <p className="mt-3 text-sm text-off/70">Live blackjack</p>
       </div>
 
       <div aria-hidden="true" className="relative mx-auto my-10 h-48 w-full max-w-64">
@@ -18,9 +18,10 @@ export function CasinoCardFace() {
       </div>
 
       <div className="relative">
-        <p className="text-4xl leading-tight font-semibold tracking-tight">Hitta ditt bord.</p>
-        <p className="mt-3 max-w-64 text-sm leading-relaxed text-off/75">Välj spelbolag, hitta ett rum och möt din dealer.</p>
-        <span className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full bg-lime px-5 py-3 text-sm font-semibold text-ink">
+        <p className="text-4xl leading-tight font-semibold tracking-tight">Hitta ditt spelbord.</p>
+        <p className="mt-3 max-w-64 text-sm leading-relaxed text-off/75">Välj bolag, hitta ett spelbord och möt din dealer.</p>
+        {/* Outline, so the page keeps one filled primary action ("Välj bolag"). */}
+        <span className="mt-6 inline-flex min-h-11 items-center gap-3 rounded-full border border-lime px-5 py-3 text-sm font-semibold text-lime">
           Öppna lobbyn <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </span>
         <p className="mt-4 font-mono text-[10px] text-off/50">18+ · Demo utan riktiga pengar</p>

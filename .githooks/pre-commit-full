@@ -54,18 +54,21 @@ run_node_tests admin environment apps/studio/client/admin/lib/scenes/scene-cover
 run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs
 run_node_tests contracts documentation-link-tests test/delivery/check-documentation.mjs
+run_node_tests contracts ui-rules test/delivery/check-ui-rules.mjs
 run_node_tests contracts portable-workflows test/delivery/portable-workflows.mjs
 run_check contracts system-map-tests 90 python -m unittest discover -s test/system-map -v
 run_check contracts system-map-anchors 60 python tools/system-map.py --strict-anchors
 run_node_tests contracts shared-schema-prepare test/storage/prepare-shared-schema.mjs test/storage/prepare-lissabon-retirement.mjs
 run_node_tests contracts shared-room-qa-entry test/rooms/shared-room-qa-context.mjs
 run_node_tests contracts merge-pr test/delivery/merge-pr.mjs
+run_node_tests contracts toolchain-versions test/delivery/toolchain-versions.mjs
 run_check contracts no-sqlite 60 node tools/check-no-sqlite.mjs
 run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
 run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
 run_node_tests contracts material-catalog test/media/material-catalog.mjs test/presentation/runtime/presentation-material-game.mjs apps/studio/client/admin/lib/studio-context.test.mjs
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
+run_node_tests contracts render-deploy test/delivery/render-deploy.mjs
 run_node_tests contracts partner-access-policy test/access/partner-access-policy.mjs test/operators/operator-store.mjs test/operators/admin-publication-chain.mjs
 run_node_tests contracts operator-appearance-api test/operators/operator-appearance-api.mjs test/operators/operator-appearance-boundary.mjs test/operators/operator-appearance-integration.mjs test/operators/partner-branding-postgres.mjs
 run_node_tests database moving-drift test/speech/moving/moving-drift-controller.mjs test/speech/moving/postgres-moving-drift.mjs test/speech/moving/moving-drift-executor.mjs test/speech/moving/moving-drift-observer.mjs test/speech/moving/moving-drift-diagnostics.mjs
@@ -103,7 +106,7 @@ run_node_tests access preview-session-cookie test/access/preview-session-cookie.
 run_node_tests access player-accounts test/delivery/backup-render-state.mjs test/access/account-credentials.mjs test/access/player-password.mjs test/access/player-signup.mjs test/access/player-history.mjs test/access/player-auth-limiter.mjs apps/web/test/player-ui-build.mjs
 run_node_tests access runtime test/media/vercel-presentation-video-origin.mjs
 run_check access craig-login 180 node test/access/craig-login.mjs
-run_node_tests speech build-index test/speech/playback/build-index.mjs test/speech/playback/speech-playback.mjs
+run_node_tests speech speech-playback test/speech/playback/speech-playback.mjs
 run_node_tests speech openclaw-chat-contract test/speech/chat/openclaw-chat-contract.mjs test/speech/chat/chat-decision-player.mjs test/speech/chat/chat-presentation-context.mjs test/speech/chat/registered-chat-context.mjs test/speech/playback/speech-package-contract.mjs test/speech/playback/speech-pose-gate.mjs test/speech/chat/chat-response.mjs
 run_node_tests speech dealer-camera test/speech/capture/dealer-camera.mjs test/speech/capture/dealer-camera-control.mjs test/speech/capture/dealer-camera-audio.mjs test/speech/capture/dealer-wake-word.mjs test/speech/capture/dealer-transcription.mjs test/speech/capture/dealer-chat-visibility.mjs test/speech/capture/microphone-openclaw-integration.mjs
 run_node_tests speech generated-speech-providers test/speech/generated/generated-speech-provider.mjs test/speech/generated/generated-speech.mjs test/speech/generated/generated-speech-chat.mjs test/speech/generated/generated-speech-player.mjs test/speech/generated/lab-speech-bridge.mjs test/speech/chat/player-chat-memory.mjs test/speech/chat/registered-chat-memory.mjs

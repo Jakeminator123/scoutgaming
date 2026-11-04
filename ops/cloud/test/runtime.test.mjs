@@ -12,10 +12,16 @@ import { createCloudGateway, proxyHeaders, upstreamForHost, upstreamForRequest }
 import { startChildren, terminateChild, observeChildStdout, closeGateway } from '../process-group.mjs';
 import { PassThrough } from 'node:stream';
 import { assertCloudAccessReady, main, openCheckedGateway } from '../start.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
+
+// Inert, per-run fixture credentials (test/fixtures/database-url.mjs), never a static password in Git.
+const gameDatabaseUrl = fixtureDatabaseUrl('postgresql://game.neon.tech/game?sslmode=require', 'game');
+const zonesDatabaseUrl = fixtureDatabaseUrl('postgresql://zones.neon.tech/neondb?sslmode=require', 'zones');
+const zonesDatabaseUrlWithoutTls = fixtureDatabaseUrl('postgresql://zones.neon.tech/neondb', 'zones');
 
 const fixture = () => ({
   NODE_ENV: 'production', PORT: '10000',
-  CROUPIER_GAME_DATABASE_URL:'postgresql://game:fixture-password@game.neon.tech/game?sslmode=require',
+  CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
   CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
   BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token',
   CROUPIER_CLOUD_DATA_ROOT: join(tmpdir(), 'croupier-cloud-test-volume'),
@@ -61,7 +67,7 @@ test('chat deadline reaches only the product relay and does not extend Director 
 
 test('private media credentials reach only the game and zones credentials stay outside it', () => {
   const env = { ...fixture(), BLOB_READ_WRITE_TOKEN: 'fixture-private-blob-token',
-    CROUPIER_ZONES_DATABASE_URL: 'postgresql://zones:fixture-password@zones.neon.tech/neondb?sslmode=require',
+    CROUPIER_ZONES_DATABASE_URL: zonesDatabaseUrl,
     DATABASE_URL: 'postgresql://game:never-forward@game.example/game', NEXT_PUBLIC_BLOB_READ_WRITE_TOKEN: 'never-forward' };
   const specs = childSpecifications(validateCloudConfig(env), env);
   for (const server of Object.values(specs)) {
@@ -73,7 +79,7 @@ test('private media credentials reach only the game and zones credentials stay o
   for (const change of [
     { BLOB_READ_WRITE_TOKEN: '' }, { BLOB_READ_WRITE_TOKEN: 'token with space' },
     { CROUPIER_ZONES_DATABASE_URL: 'https://zones.example.test/database' },
-    { CROUPIER_ZONES_DATABASE_URL: 'postgresql://zones:secret@zones.neon.tech/neondb' },
+    { CROUPIER_ZONES_DATABASE_URL: zonesDatabaseUrlWithoutTls },
   ]) {
     assert.throws(() => validateCloudConfig({ ...env, ...change }), /Invalid or missing/);
   }
@@ -183,7 +189,7 @@ test('configuration rejects local or ambiguous exposure and conflicting storage'
 });
 
 test('Postgres, Neon and private Blob can start without a persistent product mount', async () => {
-  const env = { ...fixture(),     CROUPIER_GAME_DATABASE_URL:'postgresql://game:fixture-password@game.neon.tech/game?sslmode=require',
+  const env = { ...fixture(),     CROUPIER_GAME_DATABASE_URL:gameDatabaseUrl,
     CROUPIER_STUDIO_ENVIRONMENT_ID:'production', CROUPIER_STUDIO_WORKSPACE_ID:'croupier',
     BLOB_READ_WRITE_TOKEN:'fixture-private-blob-token' };
   delete env.CROUPIER_CLOUD_DATA_ROOT;
@@ -195,9 +201,6 @@ test('Postgres, Neon and private Blob can start without a persistent product mou
     assert.equal(specs.web.env[name], undefined);
   }
   assert.equal(specs.web.env.BO_URL, config.boOrigin);
-  for(const server of Object.values(specs))assert.equal(server.env.CROUPIER_MEDIA_BLOB_INDEX,undefined);
-  const obsolete={...env,CROUPIER_MEDIA_BLOB_INDEX:join(tmpdir(),'ignored-retired-index.json')};
-  assert.equal(childSpecifications(validateCloudConfig(obsolete),obsolete).web.env.CROUPIER_MEDIA_BLOB_INDEX,undefined);
   for (const patch of [
     {CROUPIER_STUDIO_ENVIRONMENT_ID:''},{CROUPIER_STUDIO_WORKSPACE_ID:''},
     {BLOB_READ_WRITE_TOKEN:''},{CROUPIER_CLOUD_DATA_ROOT:''}]) {

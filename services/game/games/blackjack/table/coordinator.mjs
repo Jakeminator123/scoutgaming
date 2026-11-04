@@ -649,14 +649,30 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   // ---- ticks ----------------------------------------------------------------------------
   // Presence belongs to membership, including a member whose last empty box was taken.
   const watched = (r, m) => m.active && !r.leaving.includes(m.actorId);
+  // The owners with a hand whose insurance choice is still open (the ones insurance.timeout declines).
+  const owingInsurance = r => {
+    const hands = publicView(r.game).round?.hands ?? [];
+    return sorted(r.owners).filter(p => hands.some(h => r.owners[h.box] === p) && !Object.hasOwn(r.insurance, p));
+  };
   // The time-driven transitions of advance() (:260-292), each with its own identity (O01 2.3).
   function candidates(r, members, seenOf) {
     const out = [], add = (kind, anchor, scheduledAt, extra = {}) =>
       out.push({ tickId: tickIdOf(r.roomId, kind, anchor, scheduledAt), roomId: r.roomId, kind, anchor, scheduledAt, ...extra });
     // Anchors are part lists, encoded by tickIdOf (ports.mjs); per-player ticks carry the actor.
     if (r.phase === 'bets' && r.deadline) add('window.close', [r.windowId], r.deadline);
-    if (r.phase === 'round' && r.roundPhase === 'insurance') add('insurance.timeout', [r.roundId], r.actionDeadline);
-    if (r.phase === 'round' && r.roundPhase === 'decisions') add('turn.autostand', [r.roundId, publicView(r.game).turnSeq], r.actionDeadline);
+    // G6 (Jakob 4 Nov 2026): the table never waits actionMs for a leaving owner (leave mid-round or
+    // seat.absent), who may only send `leave`. When the turn reaches such an owner's hand (the plan's
+    // turnAt), the same autostand tick stands it; an insurance choice owed only by leaving owners is
+    // declined by the same timeout tick. A present owner keeps the full action deadline.
+    const leavingTurnAt = r.plan?.turnAt ?? r.actionDeadline;
+    if (r.phase === 'round' && r.roundPhase === 'insurance') {
+      const owing = owingInsurance(r);
+      add('insurance.timeout', [r.roundId], owing.length && owing.every(p => r.leaving.includes(p)) ? leavingTurnAt : r.actionDeadline);
+    }
+    if (r.phase === 'round' && r.roundPhase === 'decisions') {
+      const v = publicView(r.game), hand = v.round?.hands?.[v.round.active];
+      add('turn.autostand', [r.roundId, v.turnSeq], hand && r.leaving.includes(r.owners[hand.box]) ? leavingTurnAt : r.actionDeadline);
+    }
     if (r.phase === 'round' && r.roundPhase === 'settled') add('round.settle', [r.roundId], r.plan.endAt);
     if (r.phase === 'settled') for (const p of r.leaving) add('seat.release', ['leave', r.roundId, p], r.settledAt, { playerId: p });
     // K6: only a betting window stamped with its own id (resetRound, createRoom) has an idle clock. A window
@@ -777,7 +793,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       try {
         if (desc.kind === 'window.close') result = await startRound(tx, r, cfg, ctx);
         else if (desc.kind === 'insurance.timeout') {
-          for (const p of sorted(r.owners)) if (handsOf(r, p).length && !Object.hasOwn(r.insurance, p)) r.insurance[p] = false;
+          for (const p of owingInsurance(r)) r.insurance[p] = false;
           result = await resolveInsurance(tx, r, cfg, ctx);
         } else if (desc.kind === 'turn.autostand') {
           const v = publicView(r.game);

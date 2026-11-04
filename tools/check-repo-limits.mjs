@@ -17,7 +17,8 @@
 //   node tools/check-repo-limits.mjs --tree <ref>        hela trädet för <ref>
 //   node tools/check-repo-limits.mjs --cached            pre-commit: indexet mot HEAD, bara ändrade filer
 //   node tools/check-repo-limits.mjs --ci                CI: exakt eventintervall, alla nya commits/objekt;
-//                                                        schema/manuellt: bara det aktuella trädet.
+//                                                        schema/manuellt: bara det aktuella trädet; dess
+//                                                        saknade blobbar hämtas i en enda begäran.
 //   node tools/check-repo-limits.mjs --tree HEAD --changed-since HEAD^1
 //                                                        slutdiffen plus ändrade allowlistposter,
 //                                                        så att en gles blob:none-klon bara hämtar diffens blobbar.
@@ -96,8 +97,29 @@ export function checkRepoLimits({ files, allowlist, complete = false }) {
 
 // ---- Git inspection -------------------------------------------------------
 
-function runner(cwd) {
-  return (args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+// strict: a missing object fails instead of being lazily fetched one at a time from the
+// promisor remote (a blob:none clone). Objects are requested only through fetchMissing.
+const STRICT_GIT = { GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0' };
+const OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+
+function runner(cwd, { strict = false } = {}) {
+  return (args, input) => execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    ...(strict ? { env: { ...process.env, ...STRICT_GIT } } : {}), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+}
+
+// One explicit partial-clone request for exactly the given objects that are not local yet,
+// with the arguments of Git's own promisor fetch. Without the noop negotiation a shallow
+// checkout advertises its commits, and the server then omits blobs reachable from them.
+// Returns how many were fetched. git must be strict, so nothing else is fetched implicitly.
+function fetchMissing(git, oids) {
+  const unique = [...new Set(oids)];
+  if (!unique.length) return 0;
+  const missing = git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], unique.join('\n') + '\n')
+    .trim().split(/\r?\n/).filter(line => line.endsWith(' missing')).map(line => line.split(' ')[0]);
+  if (missing.some(oid => !OID.test(oid))) throw Error('CI-gränser: ogiltigt objekt-ID.');
+  if (missing.length) git(['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '--no-tags', '--no-write-fetch-head',
+    '--no-recurse-submodules', '--filter=blob:none', '--stdin', 'origin'], missing.join('\n') + '\n');
+  return missing.length;
 }
 
 function objectSizes(git, oids) {
@@ -150,11 +172,18 @@ function parseNumstat(output) {
 }
 
 // Whole tree: one ls-tree process for every size; every allowlist entry is validated.
-export function inspectTree({ cwd = repository, tree = 'HEAD' } = {}) {
-  const git = runner(cwd);
+// hydrate (CI nightly/manual in a sparse blob:none checkout): every size needs its blob, so the
+// tree's missing blobs are fetched in one request first; lazy fetching stays off throughout.
+export function inspectTree({ cwd = repository, tree = 'HEAD', hydrate = false } = {}) {
+  const git = runner(cwd, { strict: hydrate });
+  const fetched = hydrate ? fetchMissing(git, parseLsTree(git(['ls-tree', '-r', '-z', tree]))
+    .filter(entry => entry.type === 'blob').map(entry => entry.oid)) : 0;
   const blobs = parseLsTree(git(['ls-tree', '-r', '-l', '-z', tree])).filter(entry => entry.type === 'blob');
+  // Without the object ls-tree prints a placeholder size (BAD) and still exits 0.
+  const absent = blobs.find(entry => !Number.isSafeInteger(entry.bytes));
+  if (absent) throw Error(`Git-objektet för ${absent.path} finns inte lokalt; hämta det och försök igen.`);
   const files = blobs.map(({ path, bytes }) => ({ path, bytes }));
-  return { files, allowlist: readJson(git, `${tree}:${ALLOWLIST}`, []), complete: true };
+  return { files, allowlist: readJson(git, `${tree}:${ALLOWLIST}`, []), complete: true, ...(hydrate ? { fetched } : {}) };
 }
 
 // A diff: tree against base (CI) or the index against HEAD (pre-commit, tree null).
@@ -225,21 +254,13 @@ export function inspectPush({ cwd = repository, updates, remote, branch = 'main'
   const git = (args, input) => {
     try {
       return execFileSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0' },
-        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+        env: { ...process.env, ...STRICT_GIT }, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     } catch {
-      throw Error(`Pushgränser: Git-metadata kunde inte läsas (${args[0]}). Hämta den saknade basen eller objekten uttryckligen och försök igen.`);
+      throw Error(`Pushgränser: Git-metadata kunde inte läsas (${args[0] === '-c' ? args[2] : args[0]}). Hämta den saknade basen eller objekten uttryckligen och försök igen.`);
     }
   };
-  const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
-  const hydrateObjects = oids => {
-    if (!hydrate || !oids.length) return;
-    const unique = [...new Set(oids)];
-    const missing = git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], unique.join('\n') + '\n')
-      .trim().split(/\r?\n/).filter(line => line.endsWith(' missing')).map(line => line.split(' ')[0]);
-    if (missing.some(oid => !oidPattern.test(oid))) throw Error('CI-gränser: ogiltigt objekt-ID.');
-    if (missing.length) git(['fetch', '--no-tags', '--no-recurse-submodules', '--filter=blob:none', '--stdin', 'origin'], missing.join('\n') + '\n');
-  };
+  const oidPattern = OID;
+  const hydrateObjects = oids => { if (hydrate) fetchMissing(git, oids); };
   const zero = oid => /^0+$/.test(oid);
   const refs = String(updates ?? '').trim().split(/\r?\n/).filter(Boolean).map(line => {
     const fields = line.trim().split(/\s+/);
@@ -359,15 +380,15 @@ export function inspectPush({ cwd = repository, updates, remote, branch = 'main'
 // an unknown push base is never replaced with HEAD^1.
 export function inspectCi({ cwd = repository, env = process.env, event } = {}) {
   const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0' },
-    stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const oid = value => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && !/^0+$/.test(value);
+    env: { ...process.env, ...STRICT_GIT }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const oid = value => typeof value === 'string' && OID.test(value) && !/^0+$/.test(value);
   const head = env.GITHUB_SHA;
   if (!oid(head) || git(['rev-parse', 'HEAD']) !== head) throw Error('CI-gränser: eventets SHA matchar inte checkout.');
   const name = env.GITHUB_EVENT_NAME;
   if (['schedule', 'workflow_dispatch'].includes(name)) {
-    // These events have no new interval: intentionally inspect the current tree.
-    return { ...inspectTree({ cwd, tree: head }), mode: 'tree' };
+    // These events have no new interval: intentionally inspect the current tree. The sparse
+    // blob:none checkout lacks most blobs; fetch exactly this tree's in one request.
+    return { ...inspectTree({ cwd, tree: head, hydrate: true }), mode: 'tree' };
   }
   if (!['push', 'pull_request'].includes(name)) throw Error('CI-gränser: okänd eventtyp.');
   const payload = event ?? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -419,7 +440,7 @@ export function main(args = process.argv.slice(2), { cwd = repository } = {}) {
     const result = inspectCi({ cwd });
     const errors = result.mode === 'tree' ? checkRepoLimits(result) : result.errors;
     for (const error of errors) console.error(error);
-    if (!errors.length) console.log(result.mode === 'tree' ? `CI-gränser: hela aktuella trädet kontrollerat (${result.files.length} filer).`
+    if (!errors.length) console.log(result.mode === 'tree' ? `CI-gränser: hela aktuella trädet kontrollerat (${result.files.length} filer, ${result.fetched} blobbar hämtade i en begäran).`
       : `CI-gränser: hela eventintervallet kontrollerat (${result.commits} commits, ${result.blobs} blobbar).`);
     return errors.length ? 1 : 0;
   }

@@ -1,9 +1,10 @@
 {
+  "volta": { "extends": "../../apps/studio/package.json" },
   "name": "@croupier/server-transport",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": { "node": "24.x" },
   "exports": {
     "./paths": "./paths.mjs",
     "./configuration": "./configuration.mjs",

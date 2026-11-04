@@ -14,7 +14,7 @@ Spelmotorn är Render `croupier-v3`, tjänst `srv-dbd6nfon74is73aiblf0` i worksp
 | Disk | Ingen |
 | Auto-deploy | Av; deploy sker manuellt efter grön merge |
 
-Imagen installerar bara `services/game` och `services/astrid-gpu-worker/gateway` och kopierar en uttrycklig fillista, se [CONTAINER-CONTEXT](CONTAINER-CONTEXT.md). Build-filter om Render bara ska bygga vid relevanta ändringar: `ops/cloud/**`, `ops/neon-game/**`, `ops/neon-studio/**`, `packages/**`, `services/game/**`, `services/astrid-gpu-worker/gateway/**`, `tools/media-layout.mjs`, `tools/runtime-media-catalog.mjs`, `tools/media-blob-index-reader.mjs`, `.dockerignore`. `ops/cloud/test/game-image.test.mjs` håller listan i takt med spelserverns importer.
+Imagen installerar bara `services/game` och `services/astrid-gpu-worker/gateway` och kopierar en uttrycklig fillista, se [CONTAINER-CONTEXT](CONTAINER-CONTEXT.md). Build-filter om Render bara ska bygga vid relevanta ändringar: `ops/cloud/**`, `ops/neon-game/**`, `ops/neon-studio/**`, `packages/**`, `services/game/**`, `services/astrid-gpu-worker/gateway/**`, `tools/media-layout.mjs`, `.dockerignore`. `ops/cloud/test/game-image.test.mjs` håller listan i takt med spelserverns importer.
 
 Preview (tidigare staging) har en egen Render-tjänst, `scoutgaming-preview-engine` (`srv-dbf61l0m7kps73ft7mk0`, adress `croupier-k06-k07-staging.onrender.com`), med samma recept och egna värden. Den behålls efter O03. Sedan 2026-10-29 är dess branch `preview` (bytt i Render-panelen, MCP kan inte ändra branch): det som pushas till `preview` (bara från `main` eller `jakob/*`, aldrig Kevins arbete; pre-push-hooken nekar också push från en lokal `kevin*`-checkout, se [START-HERE](../../START-HERE.md#preview)) är det som deployas, med `trigger_deploy` eller panelen om auto-deploy är av. Preview är inget obligatoriskt steg före produktion. Jakob startar och stoppar den.
 
@@ -35,7 +35,7 @@ Render MCP kan skriva env men inte läsa värden; en skrivning sammanfogar nyckl
 ## Deploy
 
 1. Merga efter grön CI. Kontrollera att schemat som koden kräver redan är applicerat (`node tools/check-migration-readiness.mjs`).
-2. Starta deployen manuellt för exakt den SHA som mergats: Render MCP `trigger_deploy` för `srv-dbd6nfon74is73aiblf0`, eller panelen.
+2. Starta deployen manuellt för exakt den SHA som mergats: `node tools/render-deploy.mjs --service croupier-v3 --commit <40 hex> --production --wait`, som också gör version- och healthkontrollen nedan ([START-HERE](../../START-HERE.md#publiceringsordning)). Render MCP `trigger_deploy` eller panelen är reserv.
 3. Kontrollera:
    - loggen visar `Cloud pilot listening after local access checks`;
    - `GET https://croupier-v3.onrender.com/__cloud/health` ger `ok`;

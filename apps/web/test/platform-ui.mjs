@@ -24,12 +24,12 @@ const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/vide
 
 test('both real Next ingress functions forward only the original roulette validator',async()=>{
   const require=createRequire(new URL('../package.json',import.meta.url));
-  const {transpileModule,ModuleKind,ScriptTarget}=require('typescript');
+  const {transformSync}=require('esbuild');
   const before=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));Object.assign(process.env,env);
   try{
-    for(const [file,entry] of [['../middleware.ts','middleware'],['../../studio/proxy.ts','proxy']]){
+    for(const [file,entry] of [['../proxy.ts','proxy'],['../../studio/proxy.ts','proxy']]){
       const url=new URL(file,import.meta.url),module={exports:{}};
-      const compiled=transpileModule(await readFile(url,'utf8'),{compilerOptions:{module:ModuleKind.CommonJS,target:ScriptTarget.ES2022}}).outputText;
+      const compiled=transformSync(await readFile(url,'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
       new Function('require','module','exports',compiled)(createRequire(url),module,module.exports);
       for(const method of ['GET','HEAD'])for(const validator of [null,'"hash"','W/"hash"','"old", "hash"','*']){
         const response=await module.exports[entry](new Request(config.publicOrigin+'/roulette/assets/roulette-bord.png',{method,headers:{[ROULETTE_CONDITIONAL_HEADER]:'forged',range:'bytes=9999-',...(validator===null?{}:{'if-none-match':validator})}}));
@@ -54,9 +54,9 @@ test('only four exact marketing URLs select the scoped media reader, leaving doc
 
 test('web media preserves public URLs and only an explicit verified absence continues to static routing', async () => {
   const require = createRequire(new URL('../package.json',import.meta.url));
-  const {transpileModule,ModuleKind,ScriptTarget} = require('typescript');
-  const middlewareUrl = new URL('../middleware.ts',import.meta.url), localRequire = createRequire(middlewareUrl);
-  const compiled = transpileModule(await readFile(middlewareUrl,'utf8'),{compilerOptions:{module:ModuleKind.CommonJS,target:ScriptTarget.ES2022}}).outputText;
+  const {transformSync}=require('esbuild');
+  const proxyUrl = new URL('../proxy.ts',import.meta.url), localRequire = createRequire(proxyUrl);
+  const compiled = transformSync(await readFile(proxyUrl,'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
   const module = {exports:{}};
   new Function('require','module','exports',compiled)(localRequire,module,module.exports);
   const before = Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]])), originalFetch = globalThis.fetch;
@@ -68,7 +68,7 @@ test('web media preserves public URLs and only an explicit verified absence cont
           const request = new Request(config.publicOrigin+path,{method,headers});
           for (const [status,marker,expected] of [[404,'unregistered','static'],[404,null,503],[403,null,403],[503,null,503],[302,null,503]]) {
             globalThis.fetch = async () => new Response(null,{status,headers:{...(marker?{[WEB_MEDIA_ABSENCE_HEADER]:marker}:{}),location:'https://foreign.invalid'}});
-            const response = await module.exports.middleware(request);
+            const response = await module.exports.proxy(request);
             if (expected === 'static') assert.equal(response.headers.get('x-middleware-next'),'1');
             else { assert.equal(response.status,expected); assert.equal(response.headers.get('x-middleware-next'),null); assert.match(response.headers.get('cache-control'),/no-store/); }
           }
@@ -240,17 +240,17 @@ test('unified Studio configuration needs no second UI origin and retains distinc
 
 test('actual unified Studio proxy preserves auth transport and rejects encoded document aliases', async () => {
   const require = createRequire(new URL('../package.json', import.meta.url));
-  const {transpileModule, ModuleKind, ScriptTarget} = require('typescript');
+  const {transformSync}=require('esbuild');
   const {NextRequest} = require('next/server');
-  const middlewareUrl = new URL('../../studio/proxy.ts', import.meta.url);
-  const requireMiddlewareSource = createRequire(middlewareUrl);
+  const proxyUrl = new URL('../../studio/proxy.ts', import.meta.url);
+  const requireProxySource = createRequire(proxyUrl);
   // The frontend service owns Next; Studio dependencies are installed separately.
-  const requireMiddleware = specifier => specifier === 'next/server'
-    ? require(specifier) : requireMiddlewareSource(specifier);
-  const source = await readFile(middlewareUrl, 'utf8');
-  const compiled = transpileModule(source, {compilerOptions:{module:ModuleKind.CommonJS, target:ScriptTarget.ES2022}}).outputText;
+  const requireProxy = specifier => specifier === 'next/server'
+    ? require(specifier) : requireProxySource(specifier);
+  const source = await readFile(proxyUrl, 'utf8');
+  const compiled = transformSync(source,{loader:'ts',format:'cjs',target:'es2022'}).code;
   const module = {exports:{}};
-  new Function('require', 'module', 'exports', compiled)(requireMiddleware, module, module.exports);
+  new Function('require', 'module', 'exports', compiled)(requireProxy, module, module.exports);
   const unifiedEnv = {...env};
   const previous = Object.fromEntries(Object.keys(unifiedEnv).map(key => [key, process.env[key]]));
   Object.assign(process.env, unifiedEnv);
@@ -555,16 +555,16 @@ test('platform tracing keeps player documents without retired BO HTML', async ()
   for (const [route, document] of [['/game','./runtime-ui/game.html'], ['/player-login','./runtime-ui/blackjack.html']]) {
     assert.ok(tracing[route]?.includes(document), `${route} must package its player document`);
   }
-  // Middleware owns canonical launch and retirement; Next must not resurrect
+  // The proxy owns canonical launch and retirement; Next must not resurrect
   // a second document or redirect path for these entries.
-  const middlewareEntries = new Set(['/v2', '/blackjack', '/play/blackjack']);
+  const proxyEntries = new Set(['/v2', '/blackjack', '/play/blackjack']);
   for (const [route, files] of Object.entries(tracing)) {
-    assert.ok(!middlewareEntries.has(route), `${route} belongs to middleware`);
+    assert.ok(!proxyEntries.has(route), `${route} belongs to the proxy`);
     assert.doesNotMatch(route, /^\/bo(?:\/|$)/);
     for (const file of files) assert.doesNotMatch(file, /(?:^|[/\\])runtime-ui[/\\]bo(?:[/\\.]|$)/);
   }
   for (const redirect of await nextConfig.redirects()) {
-    assert.ok(!middlewareEntries.has(redirect.source), `${redirect.source} belongs to middleware`);
+    assert.ok(!proxyEntries.has(redirect.source), `${redirect.source} belongs to the proxy`);
     assert.doesNotMatch(redirect.source, /^\/bo(?:\/|$)/);
     const destination = new URL(redirect.destination, 'https://frontend.example.test');
     assert.equal(destination.origin, 'https://frontend.example.test', 'bookmarks must stay on the current frontend');
@@ -664,11 +664,10 @@ test('prepared player uses the actual shared player and redirects retired BO doc
 test('new frontend serves its built public module graph when the older backend refuses those paths', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'croupier-public-deploy-order-'));
   const require = createRequire(new URL('../package.json', import.meta.url));
-  const {transpileModule, ModuleKind, ScriptTarget} = require('typescript');
+  const {transformSync}=require('esbuild');
   const {NextRequest} = require('next/server');
   const {serveStatic} = require('next/dist/server/serve-static.js');
-  const compiled = transpileModule(await readFile(new URL('../middleware.ts', import.meta.url), 'utf8'),
-    {compilerOptions:{module:ModuleKind.CommonJS, target:ScriptTarget.ES2022}}).outputText;
+  const compiled = transformSync(await readFile(new URL('../proxy.ts', import.meta.url), 'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
   const module = {exports:{}};
   new Function('require', 'module', 'exports', compiled)(require, module, module.exports);
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
@@ -682,7 +681,7 @@ test('new frontend serves its built public module graph when the older backend r
     const backendOrigin = 'http://127.0.0.1:'+backend.address().port;
     frontend = createServer(async(req,res) => {
       try {
-        const response = module.exports.middleware(new NextRequest(config.publicOrigin+req.url, {method:req.method,headers:req.headers}));
+        const response = module.exports.proxy(new NextRequest(config.publicOrigin+req.url, {method:req.method,headers:req.headers}));
         const rewrite = response.headers.get('x-middleware-rewrite');
         if (rewrite) {
           const upstream = await fetch(backendOrigin+new URL(rewrite).pathname, {method:req.method});
@@ -743,10 +742,10 @@ test('new frontend serves its built public module graph when the older backend r
 });
 test('actual /play/{game} route handlers are permanent redirects to /game and the retired route files are gone', async () => {
   const require = createRequire(new URL('../package.json', import.meta.url));
-  const {transpileModule, ModuleKind, ScriptTarget} = require('typescript');
+  const {transformSync}=require('esbuild');
   const load = async name => {
     const routeUrl = new URL(`../app/${name}/route.ts`, import.meta.url);
-    const compiled = transpileModule(await readFile(routeUrl, 'utf8'), {compilerOptions: {module: ModuleKind.CommonJS, target: ScriptTarget.ES2022}}).outputText;
+    const compiled = transformSync(await readFile(routeUrl, 'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
     const module = {exports: {}};
     new Function('require', 'module', 'exports', compiled)(createRequire(routeUrl), module, module.exports);
     return module.exports;
@@ -769,11 +768,11 @@ test('actual /play/{game} route handlers are permanent redirects to /game and th
   assert.equal((await readdir(new URL('../lib/', import.meta.url))).some(name => name.startsWith('game-url')), false, 'no Render game URL default remains');
 });
 
-test('actual Next middleware disables rewrite caching for backend and authenticated Studio without leaking ingress to the UI zone', async () => {
+test('actual Next proxy disables rewrite caching for backend and authenticated Studio without leaking ingress to the UI zone', async () => {
   const require = createRequire(new URL('../package.json', import.meta.url));
-  const {transpileModule, ModuleKind, ScriptTarget} = require('typescript');
+  const {transformSync}=require('esbuild');
   const {NextRequest} = require('next/server');
-  const compiled = transpileModule(await readFile(new URL('../middleware.ts', import.meta.url), 'utf8'), {compilerOptions: {module: ModuleKind.CommonJS, target: ScriptTarget.ES2022}}).outputText;
+  const compiled = transformSync(await readFile(new URL('../proxy.ts', import.meta.url), 'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
   const module = {exports: {}};
   new Function('require', 'module', 'exports', compiled)(require, module, module.exports);
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
@@ -781,7 +780,7 @@ test('actual Next middleware disables rewrite caching for backend and authentica
   try {
     for (const path of ['/api/table', '/studio/api/project', '/studio/activity', '/api/presentation/select']) {
       const studio = path.startsWith('/studio/');
-      const response = module.exports.middleware(new NextRequest(config.publicOrigin + path));
+      const response = module.exports.proxy(new NextRequest(config.publicOrigin + path));
       assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'), '0', path);
       assert.equal(response.headers.get('cdn-cache-control'), 'no-store', path);
       if (studio) {
@@ -790,7 +789,7 @@ test('actual Next middleware disables rewrite caching for backend and authentica
       } else assert.equal(response.headers.get('x-middleware-request-x-croupier-vercel-secret'), config.secret);
     }
     for(const [path,method]of roomPresentationRequests){
-      const response=module.exports.middleware(new NextRequest(config.publicOrigin+path,{method,headers:{cookie:'player_session=isolated',range:'bytes=2-7','if-none-match':'"frozen"','x-croupier-vercel-secret':'spoof'}}));
+      const response=module.exports.proxy(new NextRequest(config.publicOrigin+path,{method,headers:{cookie:'player_session=isolated',range:'bytes=2-7','if-none-match':'"frozen"','x-croupier-vercel-secret':'spoof'}}));
       assert.equal(response.headers.get('x-middleware-rewrite'),config.backendOrigin+path);
       assert.equal(response.headers.get('x-middleware-request-cookie'),'player_session=isolated');
       assert.equal(response.headers.get('x-middleware-request-range'),'bytes=2-7');
@@ -799,7 +798,7 @@ test('actual Next middleware disables rewrite caching for backend and authentica
       assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'),'0');assert.equal(response.headers.get('cdn-cache-control'),'no-store');
     }
     const contextPath = '/api/presentation/select';
-    const context = module.exports.middleware(new NextRequest(config.publicOrigin + contextPath, {method:'GET', headers:{
+    const context = module.exports.proxy(new NextRequest(config.publicOrigin + contextPath, {method:'GET', headers:{
       cookie:'player_session=isolated-unit-session', 'x-croupier-vercel-secret':'spoof', 'x-croupier-player-owner':'spoof',
       'x-croupier-public-origin':'https://foreign.example', 'x-forwarded-host':'foreign.example', 'x-forwarded-proto':'http',
       forwarded:'host=foreign.example',
@@ -815,14 +814,14 @@ test('actual Next middleware disables rewrite caching for backend and authentica
     assert.equal(context.headers.get('cdn-cache-control'), 'no-store');
     assert.equal(context.headers.get('x-vercel-enable-rewrite-caching'), '0');
     for (const extra of ['/api/presentation/native-p6-playback-context', contextPath + '/owner', contextPath + 's', '/api/presentation/unknown']) {
-      const unmatched = module.exports.middleware(new NextRequest(config.publicOrigin + extra));
+      const unmatched = module.exports.proxy(new NextRequest(config.publicOrigin + extra));
       assert.equal(unmatched.headers.get('x-middleware-rewrite'), null, extra);
       assert.equal(unmatched.headers.get('x-middleware-request-x-croupier-vercel-secret'), null, extra);
     }
-    const ordinary = module.exports.middleware(new NextRequest(config.publicOrigin));
+    const ordinary = module.exports.proxy(new NextRequest(config.publicOrigin));
     assert.equal(ordinary.headers.get('x-vercel-enable-rewrite-caching'), null);
     for (const path of ['/admin', '/partner/demo-north']) {
-      const response = module.exports.middleware(new NextRequest(config.publicOrigin + path + '?_rsc=fixture', {headers:{
+      const response = module.exports.proxy(new NextRequest(config.publicOrigin + path + '?_rsc=fixture', {headers:{
         cookie:'bo_session=isolated-admin-fixture', rsc:'1', 'x-croupier-vercel-secret':'spoof', 'x-croupier-lab-authorized':'spoof',
       }}));
       assert.equal(response.headers.get('x-middleware-rewrite'), config.labUiOrigin + '/studio' + path + '?_rsc=fixture');
@@ -835,12 +834,12 @@ test('actual Next middleware disables rewrite caching for backend and authentica
       assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'), '0');
     }
     for (const path of ['/speech-stream', '/lipsync-worker']) {
-      const socket = module.exports.middleware(new NextRequest(config.publicOrigin + path));
+      const socket = module.exports.proxy(new NextRequest(config.publicOrigin + path));
       assert.equal(socket.headers.get('x-middleware-rewrite'), config.publicOrigin + PLATFORM_SOCKET_ENDPOINTS[path]);
       assert.equal(socket.headers.get('cdn-cache-control'), 'no-store');
       assert.equal(socket.headers.get('x-vercel-enable-rewrite-caching'), '0');
       assert.equal(socket.headers.get('x-middleware-request-x-croupier-vercel-secret'), null);
-      const direct = module.exports.middleware(new NextRequest(config.publicOrigin + PLATFORM_SOCKET_ENDPOINTS[path]));
+      const direct = module.exports.proxy(new NextRequest(config.publicOrigin + PLATFORM_SOCKET_ENDPOINTS[path]));
       assert.equal(direct.status, 400);
     }
   } finally {
