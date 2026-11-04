@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { attachSpeechRelay } from './relay.mjs';
-import { ticketAuthenticator } from './auth.mjs';
+import { attachSpeechRelay } from '../../game/speech/relay.mjs';
+import { ticketAuthenticator } from '../../game/speech/auth.mjs';
 
 const server = createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {

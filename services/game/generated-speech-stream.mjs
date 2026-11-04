@@ -4,7 +4,7 @@ import { ASTRID_VOICE_PROFILE } from '../../packages/presentation/contracts/astr
 import { dealerChatLanguage } from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { createSpeechSessionManager, sessionReserveMicroUsd, dailyBudgetMicroUsd } from './generated-speech-session.mjs';
 import { createSpeechJournalLease, requireSpeechJournal } from '../../packages/presentation/server/speech-journal-lease.mjs';
-import { acceptsWorkerBinding } from '../astrid-gpu-worker/gateway/worker-binding.mjs';
+import { acceptsWorkerBinding } from './speech/worker-binding.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const identifier = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(v);
@@ -117,13 +117,13 @@ export async function createGeneratedSpeechStreamService(server, configuration, 
   const track = task => { journalTasks.add(task); task.finally(() => journalTasks.delete(task)).catch(() => {}); return task; };
   if (!configuration || typeof resolveOwner !== 'function') fail('generated_speech_stream_not_configured');
   const [{ issueTicket, ticketAuthenticator }, { createCartesiaSource }] = await Promise.all([
-    import('../astrid-gpu-worker/gateway/auth.mjs'),
-    import('../astrid-gpu-worker/gateway/cartesia-source.mjs'),
+    import('./speech/auth.mjs'),
+    import('./speech/cartesia-source.mjs'),
   ]);
   const { workerSecret, ticketSecret, origin } = configuration;
   const authenticateTicket = ticketAuthenticator(ticketSecret);
   const source = pcmSource ?? createCartesiaSource(configuration, { fetchImpl });
-  const attach = attachRelay ?? (await import('../astrid-gpu-worker/gateway/relay.mjs')).attachSpeechRelay;
+  const attach = attachRelay ?? (await import('./speech/relay.mjs')).attachSpeechRelay;
   const records = new Map(), owners = new Map(), preparations = new Map(), inFlight = new Set();
   const mark = (record, stage, ms) => {
     try { record.input.onTiming?.(stage, ms); } catch { /* Telemetry cannot affect paid work. */ }

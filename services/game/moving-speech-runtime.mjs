@@ -9,7 +9,7 @@ import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idl
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
 import { createDealerPlaybackCondition } from './dealer-playback-condition.mjs';
-const {WebSocketServer,WebSocket}=createRequire(new URL('../astrid-gpu-worker/gateway/package.json',import.meta.url))('ws');
+const {WebSocketServer,WebSocket}=createRequire(new URL('./package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fail = code => {throw Object.assign(Error(code),{code,statusCode:503});};

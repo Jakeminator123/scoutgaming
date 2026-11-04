@@ -195,9 +195,9 @@ Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind e
 | `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
 | `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | `npm ci --ignore-scripts` |
 | `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
-| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar | `npm ci`; containern `npm ci --omit=dev` |
+| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar; talets transport i `speech/` med motorns eget `ws` | `npm ci`; containern `npm ci --omit=dev` |
 | `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` kopierar in i sina träd | Via konsumenten |
-| `services/astrid-gpu-worker/gateway/` | Talrelä och transportkod som spelmotorn importerar | `npm ci` |
+| `services/astrid-gpu-worker/gateway/` | Fristående protokollreferens för talreläet utan egna beroenden; ingår inte i spelmotorns image | Löser moduler och `ws` ur `services/game` |
 
 Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Docker-imagerna pinnar samma Node-patch som Volta; Vercel väljer bara major via `engines.node` och installerar själv från låsfilerna.
 

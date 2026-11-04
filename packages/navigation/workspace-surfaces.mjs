@@ -4,12 +4,12 @@ import {isOperatorSlug} from './operator-slug.mjs';
 
 // Partnerportalen: one view per menu entry, the view ID is the public address
 // segment. The server checks the view's permission (partner-access-policy.mjs).
-export const PARTNER_VIEWS = Object.freeze(['overview', 'rooms', 'players', 'reports', 'team', 'integration', 'help']);
+export const PARTNER_VIEWS = Object.freeze(['overview', 'rooms', 'dealers', 'players', 'reports', 'team', 'integration', 'help']);
 // Kevin's retired partner addresses and view IDs land on the nearest new view.
 const partnerLegacySections = Object.freeze({
   ops: 'overview', 'pit-bosses': 'overview', pit: 'overview', shoes: 'overview',
   tables: 'rooms', 'game-tables': 'rooms', bj: 'rooms', presentation: 'rooms', theme: 'rooms', 'table-design': 'rooms', design: 'rooms',
-  backgrounds: 'rooms', background: 'rooms', lanes: 'rooms', dealers: 'rooms', preview: 'rooms', test: 'rooms', roulette: 'rooms', baccarat: 'rooms',
+  backgrounds: 'rooms', background: 'rooms', lanes: 'rooms', preview: 'rooms', test: 'rooms', roulette: 'rooms', baccarat: 'rooms',
   transactions: 'reports', tx: 'reports', statistics: 'reports', stats: 'reports',
   api: 'integration',
 });
