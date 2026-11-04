@@ -69,6 +69,7 @@ run_node_tests contracts material-catalog test/media/material-catalog.mjs test/p
 run_node_tests contracts browser-runtime-bindings test/delivery/browser-runtime-bindings.mjs
 run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
 run_node_tests contracts render-deploy test/delivery/render-deploy.mjs
+run_node_tests contracts clean-worktrees test/delivery/clean-worktrees.mjs
 run_node_tests contracts partner-access-policy test/access/partner-access-policy.mjs test/operators/operator-store.mjs test/operators/admin-publication-chain.mjs
 run_node_tests contracts operator-appearance-api test/operators/operator-appearance-api.mjs test/operators/operator-appearance-boundary.mjs test/operators/operator-appearance-integration.mjs test/operators/partner-branding-postgres.mjs
 run_node_tests database moving-drift test/speech/moving/moving-drift-controller.mjs test/speech/moving/postgres-moving-drift.mjs test/speech/moving/moving-drift-executor.mjs test/speech/moving/moving-drift-observer.mjs test/speech/moving/moving-drift-diagnostics.mjs
@@ -77,6 +78,7 @@ run_node_tests database studio-game-policy test/rooms/studio-game-policy.mjs tes
 run_node_tests database speech-journal-runtime test/speech/generated/speech-journal-runtime.mjs test/speech/generated/speech-blob-artifacts.mjs test/access/studio-partner-epoch.mjs test/rooms/studio-lab-session.mjs
 run_node_tests database pglite-pool test/storage/pglite-pool.mjs test/storage/db-snapshot.mjs test/storage/api-key-operator-migration.mjs test/storage/player-operator-migration.mjs test/operators/operator-materials-postgres.mjs test/operators/republish-rooms.mjs
 run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
+run_node_tests database database-roles test/storage/database-roles.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs
 run_node_tests presentation registered-cloud-idle test/presentation/runtime/registered-cloud-idle.mjs test/presentation/runtime/registered-cloud-playback.mjs
@@ -112,6 +114,7 @@ run_node_tests speech dealer-camera test/speech/capture/dealer-camera.mjs test/s
 run_node_tests speech generated-speech-providers test/speech/generated/generated-speech-provider.mjs test/speech/generated/generated-speech.mjs test/speech/generated/generated-speech-chat.mjs test/speech/generated/generated-speech-player.mjs test/speech/generated/lab-speech-bridge.mjs test/speech/chat/player-chat-memory.mjs test/speech/chat/registered-chat-memory.mjs
 run_node_tests speech dealer-speech-reference test/speech/generated/dealer-speech-reference.mjs test/speech/generated/dealer-speech-runtime.mjs test/speech/moving/dealer-moving-speech-runtime.mjs test/speech/generated/generated-speech-session.mjs test/speech/generated/generated-speech-stream.mjs test/speech/generated/generated-speech-stream-player.mjs test/delivery/server-shutdown.mjs
 run_node_tests speech player-probe test/speech/chat/player-probe.mjs
+run_node_tests speech speech-transport test/speech/generated/relay.mjs test/speech/generated/cartesia-source.mjs test/speech/generated/elevenlabs-source.mjs
 run_node_tests gameplay dealer-playback-variant test/rooms/dealer-playback-condition.mjs test/blackjack/shared-table-playback-variant.mjs test/presentation/filmed/filmed-deal-choices.mjs test/presentation/filmed/filmed-deal-variant.mjs test/presentation/filmed/filmed-variant-readers.mjs test/presentation/filmed/filmed-variant-publication.mjs
 run_node_tests gameplay factory-filmed-profile test/presentation/filmed/factory-filmed-profile.mjs
 run_node_tests gameplay performance-contact test/presentation/runtime/performance-contact.mjs test/presentation/runtime/performance-player-source.mjs test/presentation/layout/actor-edge-blend.mjs test/presentation/runtime/table-audio.mjs

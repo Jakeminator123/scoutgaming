@@ -28,6 +28,23 @@ test('a measured clip placement is exact, bounded and keeps its own source-frame
   assert.equal(sourceFitHolds(kevinShoe,0),true);assert.equal(sourceFitHolds(kevinShoe,1),false);assert.equal(sourceFitHolds(null,0),false);
 });
 
+test('a presented frame time selects its own source frame on every common frame grid',()=>{
+  // Presentation times are index/fps rounded to whole microseconds (media-timing.mjs);
+  // 30 fps frame 16 is 0.533333 s, just below 16/30. Accept a microsecond either way,
+  // and a browser that reports whole milliseconds.
+  for(const fps of [24,25,30,50,60,24000/1001,30000/1001]){
+    const fit={...kevinShoe,plane:{...plane,fps}};
+    for(let frame=0;frame<2000;frame++){
+      const us=Math.round(frame*1e6/fps);
+      for(const time of [us,us-1,us+1,Math.round(us/1000)*1000].filter(value=>value>=0).map(value=>value/1e6))
+        assert.equal(sourceFitFrame(fit,time),frame,`${fps} fps, ${time} s`);
+    }
+  }
+  assert.equal(sourceFitFrame({...kevinShoe,plane:{...plane,fps:30}},0.533333),16);
+  assert.equal(sourceFitFrame({...kevinShoe,plane:{...plane,fps:60}},0.016667),1);
+  assert.equal(sourceFitFrame(kevinShoe,-1),0);assert.equal(sourceFitFrame(kevinShoe,NaN),0);
+});
+
 test('the fit maps every source pixel by R = s*C + t inside the unchanged framing rectangle',()=>{
   const fit={schemaVersion:1,plane,lead:0,cuts:[],fits:[[1.0191,-7.4,-1.6]]};
   for(const framing of [undefined,{scale:.8,x:.05,y:-.02}]) {

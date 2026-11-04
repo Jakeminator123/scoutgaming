@@ -402,6 +402,8 @@ test('a measured clip placement never blocks publication; one off the clip\'s fr
   const exact = fitted(frames => ({lead:1,cuts:[frames-1],fits:[[0.97,17,14],[1,0,0]]}));
   assert.match(resolve(exact.f).revision,/^native-film-v2-/);
   assert.deepEqual(usableSourceFit(exact.row),exact.row.classification.sourceFit,'a fit on the clip\'s own grid reaches the player');
+  // The measured timing has no picture size: another plane aspect publishes; the player draws it unfitted.
+  assert.match(resolve(fitted(() => ({plane:{width:1920,height:1080,fps:24}})).f).revision,/^native-film-v2-/);
   for (const fit of [frames => ({lead:frames}), frames => ({cuts:[frames],fits:[[1,0,0],[1,0,0]]}), () => ({plane:{width:1080,height:1920,fps:25}})]) {
     const stale = fitted(fit);
     assert.match(resolve(stale.f).revision,/^native-film-v2-/,'Jakob\'s rule: a deviating or stale fit is a warning, never a block');

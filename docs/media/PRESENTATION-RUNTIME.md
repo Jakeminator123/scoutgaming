@@ -79,7 +79,11 @@ Privata bakgrunds-, bords- och stolsversioner lagras i samma Forge-profils
 serverns bildavkodning och hashkontroll. Samma materialversion får inte byta
 bytes eller manifest. En dealerrevision fryser valda material och deras
 manifest; stolens `tableId` jämförs med det valda bordets. Affina bildplan visas
-i ordningen bakgrund → stol → dealer → bord. Detta är underlagsvyn, inte
+i ordningen bakgrund → stol → dealer → bord. En AI-ritad stol (`role: chair` i
+`POST /studio/api/layer-assets/generate`) får sitt manifest av servern över exakt
+de WebP-bytes svaret bär; placeringen kommer från
+[stolmallen](../../apps/studio/lib/filmed-chair-template.mjs) ur dealerns filmade
+profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
 
@@ -298,6 +302,19 @@ profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
 inte originalbildens profil. Tekniskt giltig import innebär inget mediegodkännande.
 
+En AI-bakgrundsloop ([ai-motion-loop.mjs](../../apps/studio/lib/ai-motion-loop.mjs),
+`POST /studio/api/layer-assets/motion-loop`) beställs från en bakgrundsbild i
+biblioteket och registreras med samma prepare/Blob/commit som en importerad
+rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet till
+bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
+den. Svaret bär klippets `motion-clip`-identitet (namn, hash, bakgrundens
+hash, mått, fps, längd och zon), kontrollerad mot profilkontraktet. Runways
+`kling3.0_standard` och `veo3.1_fast` får zonen som både första och sista bildruta,
+så klippet börjar och slutar på samma bild; `gen4.5` och `gen4_turbo` tar bara första
+bildrutan, och där vilar slingan på prompten (provet 2026-11-04 med `gen4.5` gav en
+synlig skarv). Modellen har ingen standard och väljs med `CROUPIER_AI_MOTION_MODEL`.
+Ett klipp med ljudspår eller fel bildformat registreras inte.
+
 ## Runtimekapabilitet
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller paket gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
@@ -353,6 +370,9 @@ Variantens väntande minne förbrukas först när serverns givplan committas.
 V3 på dealer eller material är en mediestandard, skild från dessa
 förhandlade versionsnummer för spelserverns läsförmågor.
 
+Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
+(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
+
 ### Klippassning (v44)
 
 Ett genererat klipp kan vara inramat lite annorlunda än dealerns referens, och
@@ -369,7 +389,9 @@ källruta. Den allra första rutan efter start eller miljöbyte ritas med sitt
 eget segment. Fältet gäller bara blackjackens vilo- och handlingsklipp och tysta gestklipp i talfack (v45), som ritas på samma sätt.
 Uppladdning, klassning, sparning och publicering med fältet kräver v44 på
 Render. En rendition med annat bildformat ritas utan passning i stället för att
-stoppa klippet. Samma passning följer rutan på skärmen i Admins
+stoppa klippet. Källrutans index är `Math.round(mediaTime · fps)`, samma regel som
+övriga rutlåsta spelare, eftersom rutornas tider är avrundade till hela
+mikrosekunder. Samma passning följer rutan på skärmen i Admins
 miljöförhandsvisning (`composition-preview.tsx`, `dealerFit`), i den publicerade
 scenens renderare (`published-scene.mjs`) och i rörligt tal: en kroppssekvens
 skickar stegvideons `sourceFit` till kompositören en gång och varje kroppsruta
@@ -424,8 +446,7 @@ otakt med rutnätet; `native_material_source_fit_mismatch` utgår. Importkatalog
 och assistentens prompt vet att mätningen sker automatiskt
 (`DEALER_IMPORT_FIT_NOTE`, `measurement` i katalogen).
 
-Kapabilitetssvaret för v45 är 2085 byte. Readiness läser högst 4096 byte
-(`JSON_LIMIT`, höjd från 2048 i samma leverans som v45).
+### Bakgrund, borttagning och standardutseende (v37–v41)
 
 Nya bakgrundsfakta kräver v40 redan innan uppladdningstoken utfärdas och igen
 vid commit. Profilen kräver samma läsare vid projektsparning, arkivändringar

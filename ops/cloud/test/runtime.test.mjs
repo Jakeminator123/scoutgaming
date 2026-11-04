@@ -544,7 +544,7 @@ test('gateway diagnostics omit malformed deployment metadata and record version 
 
 test('checked gateway reopens authorized room sockets and still drains them on shutdown',
   { timeout: 5000 }, async t => {
-  const {WebSocket, WebSocketServer} = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+  const {WebSocket, WebSocketServer} = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
   const origin = 'https://preview.example.test', transportOrigin = 'https://isolated.onrender.com';
   const ingress = { publicOrigin:origin, transportOrigin, secret:'fixture-private-ingress-'.repeat(3) };
   const config = { ...validateCloudConfig(fixture()), singleOrigin:true, gameOrigin:origin, boOrigin:origin,

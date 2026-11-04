@@ -14,7 +14,7 @@ const processId=randomUUID();
 const identityHeader='x-croupier-room-instance';
 const logSocketIdentity=value=>console.info(JSON.stringify(value));
 
-const requireGateway=createRequire(new URL('../astrid-gpu-worker/gateway/package.json',import.meta.url));
+const requireEngine=createRequire(new URL('./package.json',import.meta.url));
 const unavailable=()=>Object.assign(Error('shared_room_upgrade_unavailable'),{statusCode:503});
 const exactOrigin=value=>{let url;try{url=new URL(value);}catch{throw unavailable();}
   if(!['https:','http:'].includes(url.protocol)||url.origin!==value)throw unavailable();return url;};
@@ -54,7 +54,7 @@ export function createSharedRoomUpgrade({engineOrigin,origin,channel,WebSocketSe
     ||!Number.isSafeInteger(maxPending)||maxPending<1||maxPending>1024
     ||!Number.isSafeInteger(closeGraceMs)||closeGraceMs<0||closeGraceMs>10000
     ||typeof onSocketIdentity!=='function')throw unavailable();
-  const Server=WebSocketServer??requireGateway('ws').WebSocketServer;
+  const Server=WebSocketServer??requireEngine('ws').WebSocketServer;
   const wss=new Server({noServer:true,perMessageDeflate:false,maxPayload,handleProtocols:()=>false});
   const identities=new WeakMap();
   wss.on?.('headers',(headers,request)=>{

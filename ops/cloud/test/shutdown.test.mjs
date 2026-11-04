@@ -9,7 +9,7 @@ import { terminateChild, closeGateway } from '../process-group.mjs';
 import { stopCloudRuntime } from '../start.mjs';
 import { SHUTDOWN_BUDGET, trackServerConnections } from '../../../services/game/graceful-shutdown.mjs';
 
-const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const script = fileURLToPath(new URL('../../../test/fixtures/shutdown-process.mjs', import.meta.url));
 function child(role, mode) {
   const processChild = spawn(process.execPath, [script, role, mode], {
