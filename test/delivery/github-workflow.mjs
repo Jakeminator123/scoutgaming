@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { environmentBranches, isEnvironmentBranch, redactSecrets, validatePush } from '../../tools/check-push-target.mjs';
+import { chainView, environmentBranches, environmentSources, isEnvironmentBranch, isolationEnvironments, promotionChain, redactSecrets, validatePush } from '../../tools/check-push-target.mjs';
 import { deliver, divergenceAdvice, parseDeliveryArgs, planGithubDelivery } from '../../tools/push-github-work.mjs';
 
 const policy = JSON.parse(await readFile(new URL('../../tools/repository-policy.json', import.meta.url), 'utf8'));
@@ -24,9 +24,11 @@ test('only the approved GitHub branch can be pushed', () => {
     /^Push only to the approved GitHub repository \(policy\.repository\)\.$/.test(error.message));
 });
 test('the policy carries only fields a tool reads', () => {
-  // check-push-target/push-github-work/merge-pr: mode, repository, branch and the branch lists;
+  // check-push-target/push-github-work/merge-pr/foreign-branch-guard: mode, repository, branch, the branch lists
+  // and promotionChain (dev → preview → main, off until the cloud side is ready);
   // security-status/gitguardian-read: repository, branch and the gitguardian binding.
-  assert.deepEqual(Object.keys(policy).sort(), ['branch', 'environmentBranches', 'featureBranches', 'gitguardian', 'mode', 'protectedBranches', 'repository']);
+  assert.deepEqual(Object.keys(policy).sort(), ['branch', 'environmentBranches', 'featureBranches', 'gitguardian', 'mode', 'promotionChain', 'protectedBranches', 'repository']);
+  assert.equal(policy.promotionChain.enabled, false, 'the chain stays off until its own PR turns it on');
   assert.deepEqual(policy.gitguardian, { workspaceId: 795524, sourceId: 30689542 });
 });
 test('feature branches can be created and fast-forwarded', () => {
@@ -40,9 +42,10 @@ test('feature branches can be created and fast-forwarded', () => {
   assert.doesNotThrow(() => validatePush(`https://github.com/${policy.repository}.git`, `${update}\n${feature('jakob/claude-example')}`, policy, () => true));
 });
 test('the preview environment branch can be fast-forwarded from the policy but never deleted or rewritten', () => {
-  assert.deepEqual(policy.environmentBranches, ['preview']);
-  assert.deepEqual(environmentBranches(policy), ['preview']);
+  assert.deepEqual(policy.environmentBranches, ['preview', 'dev']);
+  assert.deepEqual(environmentBranches(policy), ['preview', 'dev']);
   assert.equal(isEnvironmentBranch('preview', policy), true);
+  assert.equal(isEnvironmentBranch('dev', policy), true);
   assert.equal(isEnvironmentBranch('main', policy), false);
   assert.equal(isEnvironmentBranch('jakob/preview', policy), false);
   const preview = (local = sha('c'), remote = sha('d')) => `refs/heads/jakob/x ${local} refs/heads/preview ${remote}`;
@@ -54,15 +57,16 @@ test('the preview environment branch can be fast-forwarded from the policy but n
   assert.throws(() => validatePush(url, feature('previews', sha('c'), sha('0')), policy), /feature branches/);
   assert.throws(() => validatePush(url, feature('preview/x', sha('c'), sha('0')), policy), /feature branches/);
   // The refusal names the environment branches without widening feature-branch matching.
-  assert.throws(() => validatePush(url, feature('kevin', sha('c'), sha('0')), policy), /environment branches \(preview\)/);
+  assert.throws(() => validatePush(url, feature('kevin', sha('c'), sha('0')), policy), /environment branches \(preview, dev\)/);
   // A policy without the field is still valid; a malformed one is refused before any ref is judged.
-  assert.doesNotThrow(() => validatePush(url, update, { ...policy, environmentBranches: undefined }, () => true));
+  assert.doesNotThrow(() => validatePush(url, update, { ...policy, environmentBranches: undefined, promotionChain: undefined }, () => true));
   // Invalid ref names are refused by the same rules as the feature patterns: HEAD, "..", ".lock", trailing dot, "@{".
   for (const bad of [['main'], ['jakob/preview'], ['kevin'], ['kevin-staging'], ['jakob-gren'], ['pre*'], [''], ['preview', 42], 'preview',
     ['HEAD'], ['a..b'], ['x.lock'], ['x.'], ['a@{b'], ['-x'], ['pre/view']]) {
-    assert.throws(() => validatePush(url, update, { ...policy, environmentBranches: bad }, () => true), /environmentBranches/, JSON.stringify(bad));
+    assert.throws(() => validatePush(url, update, { ...policy, environmentBranches: bad, promotionChain: undefined }, () => true), /environmentBranches/, JSON.stringify(bad));
   }
-  assert.doesNotThrow(() => validatePush(url, update, { ...policy, environmentBranches: ['preview', 'preview-2', 'v1.0'] }, () => true));
+  assert.doesNotThrow(() => validatePush(url, update, { ...policy, environmentBranches: ['preview', 'preview-2', 'v1.0'], promotionChain: undefined }, () => true));
+  assert.doesNotThrow(() => validatePush(url, update, { ...policy, environmentBranches: ['preview', 'dev', 'v1.0'] }, () => true), 'extra environments beside the chain are fine');
   // The hook judges the remote ref, so a local checkout of someone else's branch is refused as a source too.
   for (const pattern of ['kevin*', 'codex/kevin-*', 'john*', 'codex/john-*', 'emil*', 'codex/emil-*', 'roulette-on-kevin-staging']) {
     assert.ok(policy.protectedBranches.includes(pattern), pattern);
@@ -158,7 +162,8 @@ test('delivery to the preview environment branch is a fast-forward from main, a 
   }
   assert.throws(() => planGithubDelivery({ branch: 'jakob/claude-x', environment: 'kevin', policy }), /not an environment branch/);
   assert.throws(() => planGithubDelivery({ branch: 'jakob/claude-x', environment: 'main', policy }), /not an environment branch/);
-  assert.throws(() => planGithubDelivery({ branch: 'preview', policy: { ...policy, environmentBranches: [] } }), /not a delivery branch\. Use jakob/);
+  assert.throws(() => planGithubDelivery({ branch: 'preview', policy: { ...policy, environmentBranches: [], promotionChain: undefined } }), /not a delivery branch\. Use jakob/);
+  assert.deepEqual(planGithubDelivery({ branch: 'main', environment: 'dev', policy }), { branch: 'dev', source: 'main', ref: 'refs/heads/dev', emergency: false, environment: true, pullRequest: null });
   assert.throws(() => planGithubDelivery({ branch: 'preview', adminMain: true, policy }), /only pushes main/);
   const local = sha('c');
   const { calls, git } = fakeGit({
@@ -219,6 +224,121 @@ function fakeGit(responses) {
   };
   return { calls, git };
 }
+
+// The promotion chain dev → preview → main is declared in the policy and switched off until the
+// cloud side exists. On: environment branches move only through pull requests, except their creation.
+const chainOn = { ...policy, promotionChain: { enabled: true, order: ['dev', 'preview', 'main'] } };
+
+test('the promotion chain is declared, validated and off; on, environment branches are PR-only except creation', () => {
+  assert.deepEqual(policy.promotionChain, { enabled: false, order: ['dev', 'preview', 'main'] });
+  assert.deepEqual(promotionChain(policy), { enabled: false, order: ['dev', 'preview', 'main'] });
+  assert.deepEqual(promotionChain({ ...policy, promotionChain: undefined }), { enabled: false, order: [] }, 'an absent field is off');
+  assert.deepEqual(promotionChain(chainOn), { enabled: true, order: ['dev', 'preview', 'main'] });
+  assert.deepEqual(chainView(chainOn), { main: 'main', environments: ['preview', 'dev'], chain: { enabled: true, order: ['dev', 'preview', 'main'] } });
+  for (const bad of [true, [], ['dev', 'preview', 'main'], { enabled: 'yes', order: ['dev', 'preview', 'main'] }, { enabled: true },
+    { enabled: true, order: ['dev', 'preview'] }, { enabled: true, order: ['main'] }, { enabled: true, order: ['kevin', 'main'] },
+    { enabled: true, order: ['dev', 'dev', 'main'] }, { enabled: false, order: ['preview', 'main', 'dev'] }, { enabled: true, order: ['jakob/x', 'main'] }]) {
+    assert.throws(() => promotionChain({ ...policy, promotionChain: bad }), /promotionChain/, JSON.stringify(bad));
+  }
+  // Heads into each base. Off: main may enter an environment branch, nothing enters main.
+  assert.deepEqual(environmentSources('main', chainView(policy)), []);
+  assert.deepEqual(environmentSources('preview', chainView(policy)), ['main']);
+  assert.deepEqual(environmentSources('dev', chainView(policy)), ['main']);
+  assert.deepEqual(environmentSources('kevin', chainView(policy)), []);
+  // On: the predecessor promotes, every successor syncs downwards; dev never skips preview.
+  assert.deepEqual(environmentSources('main', chainView(chainOn)), ['preview']);
+  assert.deepEqual(environmentSources('preview', chainView(chainOn)), ['dev', 'main']);
+  assert.deepEqual(environmentSources('dev', chainView(chainOn)), ['preview', 'main']);
+  // Isolation: main keeps every environment's history out; on, a chain member also keeps the lower members out.
+  assert.deepEqual(isolationEnvironments('main', chainView(policy)), ['preview', 'dev']);
+  assert.deepEqual(isolationEnvironments('preview', chainView(policy)), []);
+  assert.deepEqual(isolationEnvironments('main', chainView(chainOn)), ['preview', 'dev']);
+  assert.deepEqual(isolationEnvironments('preview', chainView(chainOn)), ['dev']);
+  assert.deepEqual(isolationEnvironments('dev', chainView(chainOn)), []);
+  // An environment branch outside the chain keeps the old rules even when the chain is on, and its
+  // history stays out of main and of every chain member.
+  const extra = { ...chainOn, environmentBranches: ['preview', 'dev', 'qa'] };
+  assert.deepEqual(environmentSources('qa', chainView(extra)), ['main']);
+  assert.deepEqual(isolationEnvironments('qa', chainView(extra)), []);
+  assert.deepEqual(isolationEnvironments('main', chainView(extra)), ['preview', 'dev', 'qa']);
+  assert.deepEqual(isolationEnvironments('preview', chainView(extra)), ['dev', 'qa']);
+  assert.deepEqual(isolationEnvironments('dev', chainView(extra)), ['qa']);
+  // The hook: off, fast-forward of an existing environment branch passes (today's rule).
+  const existing = name => `refs/heads/jakob/x ${sha('c')} refs/heads/${name} ${sha('d')}`;
+  const creation = name => `refs/heads/main ${sha('a')} refs/heads/${name} ${sha('0')}`;
+  for (const name of ['preview', 'dev']) {
+    assert.doesNotThrow(() => validatePush(url, existing(name), policy, () => true), name);
+    assert.doesNotThrow(() => validatePush(url, creation(name), policy, () => true), name);
+    // On: only the creation is a push, and only from a local main; an existing environment branch takes pull requests.
+    assert.throws(() => validatePush(url, existing(name), chainOn, () => true), new RegExp(`Promotion chain is on: ${name} is updated only through pull requests`), name);
+    assert.doesNotThrow(() => validatePush(url, creation(name), chainOn, () => true), `${name} creation`);
+    assert.throws(() => validatePush(url, `refs/heads/jakob/x ${sha('c')} refs/heads/${name} ${sha('0')}`, chainOn, () => true), /is created from a local main checkout only, not from jakob\/x/, `${name} from a feature tip`);
+    assert.throws(() => validatePush(url, `HEAD ${sha('c')} refs/heads/${name} ${sha('0')}`, chainOn, () => true), /not from a detached HEAD/, `${name} detached`);
+    assert.throws(() => validatePush(url, `(delete) ${sha('0')} refs/heads/${name} ${sha('d')}`, chainOn, () => true, () => sha('e')), /deletion is not allowed for environment branch/, name);
+  }
+  assert.doesNotThrow(() => validatePush(url, update, chainOn, () => true), 'main itself is judged as before');
+  assert.doesNotThrow(() => validatePush(url, feature('jakob/claude-x'), chainOn, () => true));
+  // Deleting a merged feature branch: off, only origin/main counts; on, a branch held in dev or preview counts too.
+  const deletion = `(delete) ${sha('0')} refs/heads/jakob/claude-old ${sha('d')}`;
+  const tips = { main: sha('e'), preview: sha('f'), dev: sha('1') };
+  const mergedInto = (...names) => (before, after) => names.some(name => tips[name] === after) && before === sha('d');
+  assert.throws(() => validatePush(url, deletion, policy, mergedInto('dev'), name => tips[name]), /not merged into main \(origin\/main\)/);
+  assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => tips[name]));
+  assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('preview'), name => tips[name]));
+  assert.doesNotThrow(() => validatePush(url, deletion, chainOn, mergedInto('main'), name => tips[name]));
+  assert.throws(() => validatePush(url, deletion, chainOn, () => false, name => tips[name]), /not merged into main or dev, preview \(origin\/main\)\. Run git fetch origin main dev preview;/);
+  assert.throws(() => validatePush(url, deletion, policy, () => false, name => tips[name]), /Run git fetch origin main;/, 'off: the advice is unchanged');
+  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), name => name === 'main' ? tips.main : null), /not merged into main or dev, preview/, 'an unfetched environment tracking ref proves nothing');
+  assert.throws(() => validatePush(url, deletion, chainOn, mergedInto('dev'), () => null), /origin\/main is missing/);
+  // push-github-work: the plan is unchanged, but delivering to an existing environment branch is refused when the chain is on.
+  assert.deepEqual(planGithubDelivery({ branch: 'main', environment: 'preview', policy: chainOn }).environment, true);
+  const local = sha('c');
+  const refused = fakeGit({
+    'branch --show-current': 'main',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    'ls-remote --heads https://github.com/Jakeminator123/scoutgaming refs/heads/preview': `${sha('d')}\trefs/heads/preview`,
+  });
+  assert.throws(() => deliver({ args: ['--environment', 'preview'], policy: chainOn, git: refused.git, log() {} }),
+    /Promotion chain is on: preview is updated only through pull requests \(gh pr create --repo Jakeminator123\/scoutgaming --base preview --head main\)/);
+  assert.equal(refused.calls.some(call => call.startsWith('push ')), false);
+  // Standing on the local environment branch, the advice names the heads a PR may come from.
+  const onPreview = fakeGit({
+    'branch --show-current': 'preview',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    'ls-remote --heads https://github.com/Jakeminator123/scoutgaming refs/heads/preview': `${sha('d')}\trefs/heads/preview`,
+  });
+  assert.throws(() => deliver({ args: ['--environment', 'preview'], policy: chainOn, git: onPreview.git, log() {} }), /--base preview --head <jakob\/\* or main>\)/);
+  // An environment branch outside the chain is still fast-forwarded (the hook agrees).
+  const outside = { ...chainOn, environmentBranches: ['preview', 'dev', 'qa'] };
+  assert.doesNotThrow(() => validatePush(url, `refs/heads/jakob/x ${sha('c')} refs/heads/qa ${sha('d')}`, outside, () => true));
+  const qa = fakeGit({
+    'branch --show-current': 'jakob/x',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    'ls-remote --heads https://github.com/Jakeminator123/scoutgaming refs/heads/qa': `${sha('d')}\trefs/heads/qa`,
+    [`merge-base --is-ancestor ${sha('d')} ${local}`]: '',
+  });
+  const qaLogs = [];
+  deliver({ args: ['--environment', 'qa', '--check'], policy: outside, git: qa.git, log: line => qaLogs.push(line) });
+  assert.equal(JSON.parse(qaLogs[0]).branch, 'qa');
+  const created = fakeGit({
+    'branch --show-current': 'main',
+    'remote get-url --push --all origin': 'https://github.com/Jakeminator123/scoutgaming',
+    'rev-parse HEAD': local,
+    [`push origin ${local}:refs/heads/dev`]: '',
+    'fetch --no-tags https://github.com/Jakeminator123/scoutgaming refs/heads/dev:refs/remotes/origin/dev': '',
+    'rev-parse refs/remotes/origin/dev': local,
+    'config --get-all remote.origin.fetch': '+refs/heads/*:refs/remotes/origin/*',
+  });
+  let reads = 0;
+  const creating = (...args) => args[0] === 'ls-remote' ? (++reads === 1 ? '' : local) : created.git(...args);
+  const logs = [];
+  assert.equal(deliver({ args: ['--environment', 'dev'], policy: chainOn, git: creating, log: line => logs.push(line) }).branch, 'dev');
+  assert.ok(created.calls.includes(`push origin ${local}:refs/heads/dev`), 'creating the branch is still a push');
+  assert.ok(logs.includes(`GitHub verified: ${local}`));
+});
 
 test('delivery helper pushes the feature branch and only prints the pull-request command', () => {
   const local = sha('c');
