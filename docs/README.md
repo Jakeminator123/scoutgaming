@@ -32,7 +32,7 @@ Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGEN
 | Miljövariabler, aldrig värden | [ENVIRONMENT-VARIABLES](operations/ENVIRONMENT-VARIABLES.md), [maskinläsbart register](environment-variables.json) | I samma leverans som en variabel ändras |
 | Databasroller: migrator, app och läsroll | [DATABASE-ROLES](operations/DATABASE-ROLES.md) | När en tabell, en skrivväg eller ett rollnamn ändras |
 | Neon och Blob | [BLOB-NEON](storage/BLOB-NEON.md) | När schema eller lagringskontrakt ändras |
-| Paows bank och GPU-körning | [PAOW-BANK-KORNING](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) | När verktyg eller endpointmall ändras; mallen är inget genomfört prov |
+| Paows bank och GPU-körning | [PAOW-BANK-KORNING](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) | När verktyg eller endpointmall ändras; kvittomallen är inget genomfört prov |
 | F11: överlapp, återanslutning och releasevillkor | [F11-DRIFTKVITTO](plans/organisation/F11-DRIFTKVITTO.md) | Vid nytt relevant prov; behåll medan releasebeslutet använder bevisen |
 
 ## Sakplaner

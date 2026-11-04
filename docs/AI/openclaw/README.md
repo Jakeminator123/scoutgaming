@@ -16,7 +16,7 @@ dokumentation hämtas aldrig vid spelhändelser, inloggning eller chatt.
 Gateway-rollerna får i stället ett litet versionsmärkt
 [runtimepaket](../../../services/openclaw/lab/deploy/runtime-bundle/README.md)
 i sin AGENTS-kontext vid containerstart: kontrakt för Director och
-begreppsmodell och källindex för chat och operator. Det är ingen kopia av
+begreppsmodell och källindex för rollerna `croupier-chat` och `croupier-operator`. Det är ingen kopia av
 dokumentationen och ger inga nya verktyg.
 
 ## Guider
@@ -31,7 +31,7 @@ dokumentationen och ger inga nya verktyg.
 ### Spelarchatt och tysta reaktioner
 
 `services/game/shared-room-chat-reactions.mjs` skapar högst ett råd efter ett
-validerat chattsvar, från rummets exakta frysta paket. Linnea och andra profiler
+validerat chattsvar, från spelbordets exakta publicerade version. Linnea och andra profiler
 får bara kandidater ur vald dealers `idlePolicy.variants` med `use: openclaw`
 och en beskrivning av **vad klippet visar och när det passar**, exempelvis
 ”Ler och nickar vid en vänlig hälsning. Inte vid förlust.” Beskrivningen fylls i
@@ -41,21 +41,21 @@ ton bland tillåtna alternativ. Vid osäkerhet väljer Director ingen reaktion.
 
 Filnamn och namn som `v3` är inte instruktioner. Mediestandardens V3,
 `assetVersion`, JSON-formatets `schemaVersion`, dealer-ID och paketrevision
-har olika betydelser. Varje publicerat paket fryser beskrivning, medie-UUID
+har olika betydelser. Varje publicerad version fryser beskrivning, medie-UUID
 och hash; ett nytt namn eller nya bytes ärver inte ett äldre klipps godkännande.
 Kandidatversioner blir inte spelbara genom att sparas. Se
 [runtimeguiden](../../media/PRESENTATION-RUNTIME.md) för publicering och urval.
 
 Rådet delas med anslutna spelare som annonserar stöd via
 `?chat-reactions=1`; frågeställaren får samma råd i chattsvaret. Det sparas inte
-för återanslutning. Klienten deduplicerar och kontrollerar rum, dealer, paket,
+för återanslutning. Klienten deduplicerar och kontrollerar spelbord, dealer, publicerad version,
 konfiguration, fönster, runda och högst 30 sekunders giltighet. Det erbjuds till
 befintlig vilokö vid säker klippgräns; tal och spelhändelser behåller företräde.
 En gemensam rumsbudget begränsar chatt- och spelhändelseråd. `shadow` spelar
 inget råd; andra vilolägen frågar inte modellen. Modellfel påverkar inte chattexten.
 
 Offlineproven använder stubbar. Kod och instruktioner måste granskas och
-publiceras separat innan detta gäller ett faktiskt rum; tester är inte
+publiceras separat innan detta gäller ett faktiskt spelbord; tester är inte
 visuell acceptans eller bevis på modellens semantiska träffsäkerhet.
 HTTP-klienten begär reaktioner med `Accept: application/x-ndjson; chat-reactions=1`.
 JSON-kroppen behåller det äldre chattformatet. En äldre motor ignorerar parametern
@@ -67,7 +67,7 @@ inom samma återanslutningsbudget. Samma behörighetskontroller gäller; explici
 behörighetsavslag ändrar aldrig format. Då får endast frågeställaren ett möjligt
 råd via HTTP tills klienten laddas om med den nya transporten. Äldre klienter behåller
 sin ursprungliga adress och får inga nya reaktionsramar. Gateway-paketets
-versionsnummer ändrar inte dealerns medieversion eller rummets publicerade paket.
+versionsnummer ändrar inte dealerns medieversion eller spelbordets publicerade version.
 
 Frasvillkor återanvänder katalogens `triggers`, `triggerIds`, prioritet och
 `includes`; de lägger inte till ett generellt minnessystem. Capability 42 skiljer
@@ -78,7 +78,7 @@ vara uppdaterade och writer-/publiceringskontrollen kräva 42 innan fälten spar
 
 Spelarfraser matchas endast mot den aktuella dealerns frysta klippvillkor.
 Historik och genererad svarstext skapar ingen spelad dealerfras. Runtimekvittot
-har stabilt uttalande-ID, exakt texthash, bolag/rum/dealer, paket, konfiguration
+har stabilt uttalande-ID, exakt texthash, bolag/spelbord/dealer, publicerad version, konfiguration
 och personarevision. Flera lyssnare ger samma händelse; giltigheten räknas från
 uttalandets utfärdande och är högst 30 minuter. Rumstjänsten återkontrollerar
 behörighet och aktuell bindning i sin transaktion. Det är ett klientkvitto för

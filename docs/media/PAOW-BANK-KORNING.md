@@ -10,7 +10,7 @@ Banken byggs ur **samma miljös** register som den ska köras i. Spelmotorn krä
 
 1. Admin i preview → Dealers → Paow → **Röst och tal** → **Förbered röstprofil för realtidstal**.
 2. Röst: förvalet **Paow** ur katalogen (`WZVEBKUreb9jAKojf0QF`). Svenska: `eleven_v3`, stability 0,5, similarity 0,85, speaker boost. Engelska: `eleven_multilingual_v2`, stability 0,38, similarity 0,8, style 0,3 (Kevins inställningar, `packages/presentation/contracts/dealer-voice-catalog.json`).
-3. **Dealerns egen referensvideo**: vilaklippet som ska ge vilarutan (Emils paket använde sista rutan i `pos1-v`). **Referenstyp**: **Rörlig · dealerns bank**.
+3. **Dealerns egen referensvideo**: vilaklippet som ska ge vilarutan (Emils leverans använde sista rutan i `pos1-v`). **Referenstyp**: **Rörlig · dealerns bank**.
 4. **Referensposition**: vilarutans tid i millisekunder, i steg om 125 ms (hel ruta i 24 fps: ruta = ms × 24 / 1000). Sista rutan i ett klipp med `n` rutor går bara om `n − 1` är delbart med 3; välj annars närmaste lägre multipel av 125 ms. Visa rutan, **Lägg talprofil i utkast**, spara projektet. **Begär AI-tal** förblir av: ingen bank finns ännu.
 
 ## 2. Källor ur registret (CPU, Jakobs dator)
@@ -67,7 +67,7 @@ Endpoint och motor använder samma publicerade image. Release-SHA: `cd services/
 
 ## 7. RunPod-endpoint (Kevins konto, vår image)
 
-Serverless endpoint `scoutgaming-moving-paow`: image ur steg 6 med registry-auth (Jakobs GHCR-token; paketet är privat), GPU RTX 4090 24 GB (faller den: 48 GB Ampere; inte 5090 utan prov), workers min 0 / max 1 (min 1 bara under ett budgeterat provfönster), idle timeout 60 s, execution timeout 180 s, flashboot på, container disk 20 GB. Env: `MOVING_CALLBACK_ORIGIN=https://croupier-k06-k07-staging.onrender.com` (previews Render-origin, exakt) och `MOVING_BANK_STORE=/tmp/croupier-moving-banks`. Endpoint-ID:t blir profilens `endpointId`.
+Serverless endpoint `scoutgaming-moving-paow`: image ur steg 6 med registry-auth (Jakobs GHCR-token; GHCR-paketet är privat), GPU RTX 4090 24 GB (faller den: 48 GB Ampere; inte 5090 utan prov), workers min 0 / max 1 (min 1 bara under ett budgeterat provfönster), idle timeout 60 s, execution timeout 180 s, flashboot på, container disk 20 GB. Env: `MOVING_CALLBACK_ORIGIN=https://croupier-k06-k07-staging.onrender.com` (previews Render-origin, exakt) och `MOVING_BANK_STORE=/tmp/croupier-moving-banks`. Endpoint-ID:t blir profilens `endpointId`.
 
 ## 8. Miljö och aktivering
 

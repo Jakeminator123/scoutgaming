@@ -82,7 +82,7 @@ Ett sent svar får inte ersätta ett nytt projektutkast eller en annan dealer.
 Vanlig paketpublicering fryser normaliserat innehåll och SHA-256 över namn +
 innehåll i `registeredDealers`, även när dealern använder standardförslaget.
 Delad blackjackchatt och Director/idle läser den frysta kopian. Utkastet får
-inte ändra ett publicerat rums personlighet. Äldre paket utan fält och äldre
+inte ändra ett publicerat spelbords personlighet. Äldre publicerade versioner utan fält och äldre
 solo-/provspelschatt behåller de statiska standarderna i
 [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs).
 
@@ -96,7 +96,7 @@ Ingen automatisk betald retry tillkommer och AI väntar utanför speltransaktion
 Director kvitterar profilen med `personaReceipt` bundet till normaliserat
 innehåll och anropets scope. Gammal eller felaktig kvittens ger fel i chatten
 och standard/ingen reaktion i presentationen, aldrig en annan tyst persona.
-Spelmotorn kontrollerar bolag, rum, paket, konfiguration och profil igen före
+Spelmotorn kontrollerar bolag, spelbord, publicerad version, konfiguration och profil igen före
 publicerat chattsvar. Befintliga låsta presentationskontroller gäller även råd.
 
 Idle-rådens anropsgräns och konsumerade request-/message-id hör till en stabil
@@ -118,7 +118,7 @@ produktspeech eller `/api/studio/advice`, som har andra anropsvägar.
    kontrakt för samtliga läsare; enbart grönt CI eller en startad deploy räcker inte.
 3. Först efter verifieringen får aktiveringsfasen med Admin, CAS-route och ny
    paketfrysning mergas. Vercels automatiska deploy exponerar då skrivarna.
-   Sparande är fortfarande skilt från publicering av rummets paket.
+   Sparande är fortfarande skilt från publicering av spelbordets version.
 
 En gammal läsare kan avvisa profilpaket. Vid återställning efter aktivering
 krävs läsare som fortfarande förstår profilen. Detta kodprov är inte en live-
@@ -128,7 +128,7 @@ publicering eller acceptans av betalda modellsvar, svarsfrekvens, tal eller vide
 resonemangsnivå kan begära en enda Sol 6.1-passering på hög nivå inom samma
 deadline. Explicit mini-val och `fixed` behåller en enda passering. Det är
 Directors modellrouting, inte OpenAI-parametern `reasoning.effort: adaptive`.
-Personan aktiverar inte tal, GPU, mikrofon eller en dealerprofil i ett rum.
+Personan aktiverar inte tal, GPU, mikrofon eller en dealerprofil vid ett spelbord.
 
 ## Tester
 
