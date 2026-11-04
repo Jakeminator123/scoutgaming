@@ -1,11 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-// The service has no disk and no maintenance mode. A set key from a retired
-// storage path stops startup instead of suggesting that data persists.
-export const RETIRED_STORAGE_KEYS = Object.freeze(['CROUPIER_CLOUD_DATA_ROOT', 'CROUPIER_STORAGE_MAINTENANCE',
-  'CROUPIER_DATA_DIR', 'LAB_STUDIO_DATA_DIR', 'CROUPIER_PRESENTATION_STUDIO_DIR', 'CROUPIER_GENERATIONS_DIR',
-  'CROUPIER_GENERATED_SPEECH_DIR', 'LAB_VIDEO_ARCHIVE']);
+import { RETIRED_STORAGE_KEYS } from './retired-storage.mjs';
 
 // One product shape: Neon over TLS and private Blob, no disk. The image's node
 // account is UID/GID 1000; drop root BEFORE apps, databases, provider settings

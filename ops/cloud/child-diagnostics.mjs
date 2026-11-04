@@ -28,8 +28,6 @@ const oneOf = set => candidate => set.has(candidate);
 const code = candidate => typeof candidate === 'string' && CODE.test(candidate);
 const phase = candidate => typeof candidate === 'string' && PHASE.test(candidate);
 const nullableId = pattern => candidate => candidate === null || typeof candidate === 'string' && pattern.test(candidate);
-// An absent field stays absent; a present one must pass. JSON.stringify drops undefined.
-const optional = accept => candidate => candidate === undefined || accept(candidate);
 const matches = pattern => candidate => typeof candidate === 'string' && pattern.test(candidate);
 const REPLY_LIBRARY_FAILURES = new Map([['skipped', 'reply_library_capture_limit'], ['failed', 'reply_library_save_failed']]);
 const receipt = value => pick(value, { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
@@ -60,13 +58,19 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     return REPLY_LIBRARY_FAILURES.has(state) && REPLY_LIBRARY_FAILURES.get(state) === failure ? { state, code: failure } : null;
   },
   // A post-commit cleanup failed after an accepted Studio command; the player is never named.
-  studio_game_command_settle_failed: value => pick(value, {
-    action: matches(/^[a-z]{1,32}\/[a-z]{1,32}$/),
-    hook: optional(matches(/^[a-z]{1,32}(?:\/[a-z]{1,32})?:[a-z]{1,32}$/)),
-    code: optional(code),
-    statusCode: optional(candidate => Number.isInteger(candidate) && candidate >= 400 && candidate <= 599),
-    step: optional(oneOf(new Set(['speech', 'chat', 'probe']))),
-  }),
+  // The action is required; an unexpected optional field is omitted so the failure still reaches the log.
+  studio_game_command_settle_failed: value => {
+    const action = own(value, 'action');
+    if (!matches(/^[a-z]{1,32}\/[a-z]{1,32}$/)(action)) return null;
+    const output = { action };
+    for (const [key, accept] of Object.entries({ hook: candidate => matches(/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)?:[a-z0-9_-]+$/)(candidate) && candidate.length <= 64, code,
+      statusCode: candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599,
+      step: oneOf(new Set(['speech', 'chat', 'probe'])) })) {
+      const candidate = own(value, key);
+      if (accept(candidate)) output[key] = candidate;
+    }
+    return output;
+  },
 });
 
 export function safeChildDiagnosticLine(line) {

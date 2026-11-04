@@ -207,8 +207,13 @@ test('shared-table, still-speech, reply-library and settle failures reach the lo
   // Extra fields on the field-less events are dropped, never copied.
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'shared_room_runtime_unavailable',error:'private https://x.invalid'}))),
     {event:'shared_room_runtime_unavailable',source:'game'});
-  for (const bad of [{action:'https://evil.invalid'},{action:'players/password',hook:'https://evil.invalid'},
-    {action:'players/password',code:'Bearer secret'},{action:'players/password',statusCode:200},{action:'players/password',step:'provider'},
-    {hook:'apikeys:cancel'}])
+  for (const bad of [{action:'https://evil.invalid'},{action:'players'},{hook:'apikeys:cancel'}])
     assert.equal(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',...bad})), null, JSON.stringify(bad));
+  // An unexpected optional field is omitted, never copied, and the failure itself still reaches the log.
+  for (const extra of [{hook:'https://evil.invalid'},{hook:'players/status:cancel.x'},{code:'Bearer secret'},{statusCode:'503'},
+    {statusCode:600},{step:'provider'},{playerId:'private-player-id'}])
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'players/password',...extra}))),
+      {event:'studio_game_command_settle_failed',source:'game',action:'players/password'}, JSON.stringify(extra));
+  assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'apikeys/rotate',
+    hook:'apikeys:cancel-all',statusCode:302}))).hook, 'apikeys:cancel-all');
 });

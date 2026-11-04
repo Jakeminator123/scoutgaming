@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { childSpecifications, inspectCloudBootstrap, validateCloudConfig } from '../config.mjs';
-import { RETIRED_STORAGE_KEYS } from '../container-entry.mjs';
+import { RETIRED_STORAGE_KEYS } from '../retired-storage.mjs';
 import { createCloudGateway, proxyHeaders, upstreamForRequest } from '../gateway.mjs';
 import { startChildren, terminateChild, observeChildStdout, closeGateway } from '../process-group.mjs';
 import { PassThrough } from 'node:stream';
@@ -162,7 +162,7 @@ test('configuration rejects local or ambiguous exposure and conflicting storage'
     { CROUPIER_GENERATED_SPEECH_DIR: join(tmpdir(), 'speech') },
     { CROUPIER_CLOUD_DATA_ROOT: '.' },
     { CROUPIER_DATA_DIR: join(tmpdir(), 'players') },
-    { CROUPIER_STREAM_LANE: '' }, { CROUPIER_STREAM_LANE: 'Lane With Spaces' },
+    { CROUPIER_STREAM_LANE: 'lissabon-stream' }, { CROUPIER_STREAM_LANE: 'Lane With Spaces' },
   ]) {
     assert.throws(() => validateCloudConfig({ ...fixture(), ...change }));
   }
@@ -182,13 +182,17 @@ test('Postgres, Neon and private Blob start with no disk; every retired storage 
   }
 });
 
-test('the stream lane keeps its default and accepts only a bounded explicit ID', () => {
-  assert.equal(childSpecifications(validateCloudConfig(fixture()), fixture()).web.env.CROUPIER_STREAM_LANE, 'lissabon-stream-lane');
-  const env = { ...fixture(), CROUPIER_STREAM_LANE: 'other-lane' };
-  assert.equal(childSpecifications(validateCloudConfig(env), env).web.env.CROUPIER_STREAM_LANE, 'other-lane');
-  for (const value of ['', 'Other', 'lane/../x', 'x'.repeat(65), ' lane']) {
+test('the stream lane keeps its default; only off is another choice and a typo stops startup', () => {
+  const lane = env => childSpecifications(validateCloudConfig(env), env).web.env.CROUPIER_STREAM_LANE;
+  for (const value of [undefined, '', 'lissabon-stream-lane']) assert.equal(lane({ ...fixture(), CROUPIER_STREAM_LANE: value }), 'lissabon-stream-lane', String(value));
+  assert.equal(lane({ ...fixture(), CROUPIER_STREAM_LANE: 'off' }), 'off');
+  for (const value of ['other-lane', 'lissabon-stream', 'Off', ' off', 'x'.repeat(65)]) {
     assert.throws(() => validateCloudConfig({ ...fixture(), CROUPIER_STREAM_LANE: value }), /CROUPIER_STREAM_LANE/, value);
   }
+  // The game enables the camera only on the default lane: camera on the off lane is refused as optional speech.
+  const camera = { ...fixture(), CROUPIER_ASTRID_CAMERA: '1', CROUPIER_ASTRID_TRANSLATION_KEY: 'fixture-openai-key' };
+  assert.equal(validateCloudConfig(camera).camera, true);
+  assert.throws(() => validateCloudConfig({ ...camera, CROUPIER_STREAM_LANE: 'off' }), /requires the default CROUPIER_STREAM_LANE/);
 });
 
 test('cloud bootstrap, camera, and paid speech credentials are opt-in and Web-only', () => {

@@ -22,6 +22,7 @@ The service, deploy and checks are in [RENDER-V3.md](RENDER-V3.md), the build bo
 | `config.mjs` | Validates the one production shape (signed Vercel ingress, Neon, private Blob, no disk) and refuses retired storage keys |
 | `gateway.mjs`, `vercel-ingress.mjs` | Public listener, signed Vercel ingress, `/__cloud/health` and `/__cloud/version` |
 | `container-entry.mjs` | Entrypoint: checks Neon over TLS, private Blob and no disk configuration, then drops root |
+| `retired-storage.mjs` | The one list of retired disk and maintenance keys that stop the container and the launcher |
 | `process-group.mjs`, `child-diagnostics.mjs` | Child process supervision and the allowlist of finite diagnostics that reach the log |
 | `access-check.mjs` | Read-only local access probes before the public port opens |
 | `lab-session-check.mjs` | Loopback session check the gateway asks the game process for staff requests |

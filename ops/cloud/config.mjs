@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readVercelIngressConfig } from './vercel-ingress.mjs';
-import { RETIRED_STORAGE_KEYS } from './container-entry.mjs';
+import { RETIRED_STORAGE_KEYS } from './retired-storage.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
@@ -13,8 +13,11 @@ export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../.
 export const WEB_PORT = 4173;
 // The game child compares CROUPIER_STREAM_LANE with this ID: the default keeps the
 // cloud lane (player camera, chat results and the active presentation default).
+// The only other accepted value is 'off', so a mistyped lane stops startup instead
+// of silently turning those features off.
 // docs/operations/ENVIRONMENT-VARIABLES.md#render-croupier-v3-spelmotorn
 export const DEFAULT_STREAM_LANE = 'lissabon-stream-lane';
+const STREAM_LANES = new Set([DEFAULT_STREAM_LANE, 'off']);
 
 const fail = name => { throw new Error(`Invalid or missing ${name}.`); };
 class OptionalSpeechConfigError extends Error {}
@@ -64,8 +67,9 @@ export function validateCloudConfig(env) {
     if (env[name] === '1') fail(name);
   }
   for (const name of RETIRED_STORAGE_KEYS) if (env[name] !== undefined) fail(`${name} (retired: no disk or maintenance mode)`);
-  const streamLane = env.CROUPIER_STREAM_LANE ?? DEFAULT_STREAM_LANE;
-  if (!/^[a-z][a-z0-9-]{0,63}$/.test(streamLane)) fail('CROUPIER_STREAM_LANE');
+  // An empty entry counts as unset, like the other optional flags.
+  const streamLane = env.CROUPIER_STREAM_LANE || DEFAULT_STREAM_LANE;
+  if (!STREAM_LANES.has(streamLane)) fail('CROUPIER_STREAM_LANE');
   const bootstrapUser = env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER || '';
   const bootstrapPassword = env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD || '';
   if (Boolean(bootstrapUser) !== Boolean(bootstrapPassword)
@@ -79,6 +83,8 @@ export function validateCloudConfig(env) {
   if (env.CROUPIER_ASTRID_CAMERA && !['0', '1'].includes(env.CROUPIER_ASTRID_CAMERA)) speechFail('CROUPIER_ASTRID_CAMERA');
   const translationKey = env.CROUPIER_ASTRID_TRANSLATION_KEY || '';
   if (camera && (!translationKey || translationKey.length > 2048 || /\s/.test(translationKey))) speechFail('CROUPIER_ASTRID_TRANSLATION_KEY');
+  // The game enables the camera only on the default lane; a camera on 'off' would be a silent no-op.
+  if (camera && streamLane !== DEFAULT_STREAM_LANE) speechFail('CROUPIER_ASTRID_CAMERA (requires the default CROUPIER_STREAM_LANE)');
   const generatedSpeech = env.CROUPIER_GENERATED_SPEECH === '1' && env.CROUPIER_CLOUD_GENERATED_SPEECH === '1';
   if (Boolean(env.CROUPIER_GENERATED_SPEECH === '1') !== Boolean(env.CROUPIER_CLOUD_GENERATED_SPEECH === '1')
     || (env.CROUPIER_GENERATED_SPEECH && !['0', '1'].includes(env.CROUPIER_GENERATED_SPEECH))

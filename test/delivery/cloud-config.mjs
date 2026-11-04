@@ -46,8 +46,8 @@ test('the database path is fixed in code and the stream lane keeps its registere
   assert.equal(children(stale).web.env.CROUPIER_DATABASE,undefined);
   assert.equal(children(stale).web.env.CROUPIER_STREAM_LANE,'lissabon-stream-lane');
   // An explicit lane is validated and forwarded (docs/operations/ENVIRONMENT-VARIABLES.md).
-  assert.equal(children({...base(),CROUPIER_STREAM_LANE:'other'}).web.env.CROUPIER_STREAM_LANE,'other');
-  assert.throws(()=>children({...base(),CROUPIER_STREAM_LANE:'Other Lane'}),/CROUPIER_STREAM_LANE/);
+  assert.equal(children({...base(),CROUPIER_STREAM_LANE:'off'}).web.env.CROUPIER_STREAM_LANE,'off');
+  for(const value of ['other','Other Lane'])assert.throws(()=>children({...base(),CROUPIER_STREAM_LANE:value}),/CROUPIER_STREAM_LANE/);
 });
 
 // Miljövariabler 2: the fixed names come from the registry (no source names them,

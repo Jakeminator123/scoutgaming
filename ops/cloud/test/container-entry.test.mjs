@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RETIRED_STORAGE_KEYS, prepareContainerUser, startFailureReason } from '../container-entry.mjs';
+import { prepareContainerUser, startFailureReason } from '../container-entry.mjs';
+import { RETIRED_STORAGE_KEYS } from '../retired-storage.mjs';
 
 // Pure configuration fixtures: no database client, network or provider token is used.
 function fixtureGameDatabaseUrl(address, username = 'fixture-user') {
