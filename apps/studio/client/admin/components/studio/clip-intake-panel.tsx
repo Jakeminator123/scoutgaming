@@ -8,7 +8,7 @@ import { labUrl, importClassification, importContentType, importErrorMessage, im
 import { INTAKE_DRAG_TYPE, applyIntakeProposals, collectDroppedFiles, intakeConfidenceLabel, intakeDescriptors, intakeDestination, intakeDropCheck, intakeRole, intakeRowIssue, intakeSummary, intakeUploadRows, placeIntakeRow, planIntakeFiles, validateIntakeNoteRepairs, restoreIntakeNotes,
   type IntakeEntry, type IntakeProposal, type IntakeRow, type IntakeNoteRepairPlan, type IntakeNoteRepairResult } from '../../lib/dealers/clip-intake.mjs';
 import type { ClipGroup } from '../../lib/studio-layout.mjs';
-import type { VideoInventory } from '../../lib/connected-studio.mjs';
+import type { VideoEntry, VideoInventory } from '../../lib/connected-studio.mjs';
 import { fitMeasurable, measureClipFit } from '../../lib/clip-fit.mjs';
 
 export type ClipIntakeHandle = {
@@ -178,8 +178,10 @@ export function ClipIntakePanel({ref,dealer,groups,contextKey='',active,blocked,
       const video=row?.state==='saved'&&row.videoId?latest.videos?.find(item=>item.id===row.videoId):undefined;
       if(!row||!video||!fitMeasurable(video))continue;
       update(row.id,{fit:{state:'measuring',summary:'mäter mot basloopen…'}});
+      // A speltid saved on the way replaces the row in the inventory even when the fit then fails.
+      const timed=(saved:VideoEntry)=>{latest={...latest,videos:(latest.videos??[]).map(item=>item.id===saved.id?saved:item)};};
       try{
-        const result=await measureClipFit(video,{fetchImpl:fetch,signal,baseId});
+        const result=await measureClipFit(video,{fetchImpl:fetch,signal,baseId,onTiming:timed});
         update(row.id,{fit:{state:result.description.state,summary:result.description.summary,...(result.description.warning?{warning:result.description.warning}:{})}});
         if(result.inventory&&Array.isArray(result.inventory.videos))latest=result.inventory;
       }catch(cause){

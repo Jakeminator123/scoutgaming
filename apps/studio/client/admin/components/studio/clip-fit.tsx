@@ -25,7 +25,7 @@ export function ClipFitWarning({description}:{description:ClipFitDescription|nul
 }
 
 // Per clip in the detail panel: status, warning and Mät passning / Mät om passning.
-export function ClipFitAction({video,baseId=null,disabled=false,onMeasured,onBusyChange,fetchImpl}:{video:VideoEntry|undefined;baseId?:string|null;disabled?:boolean;onMeasured?:(result:FitResult)=>void;onBusyChange?:(busy:boolean)=>void;fetchImpl?:typeof fetch}) {
+export function ClipFitAction({video,baseId=null,disabled=false,onMeasured,onTimed,onBusyChange,fetchImpl}:{video:VideoEntry|undefined;baseId?:string|null;disabled?:boolean;onMeasured?:(result:FitResult)=>void;onTimed?:(video:VideoEntry)=>void;onBusyChange?:(busy:boolean)=>void;fetchImpl?:typeof fetch}) {
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const lock=useRef(false);
   if(!video)return null;
@@ -35,7 +35,8 @@ export function ClipFitAction({video,baseId=null,disabled=false,onMeasured,onBus
   async function measure(){
     if(lock.current||disabled||!video)return;
     lock.current=true;setBusy(true);setError('');onBusyChange?.(true);
-    try{onMeasured?.(await measureClipFit(video,{...(fetchImpl?{fetchImpl}:{}),baseId}));}
+    // A speltid saved on the way is kept even when the fit then fails, so the card never holds a stale revision.
+    try{onMeasured?.(await measureClipFit(video,{...(fetchImpl?{fetchImpl}:{}),baseId,onTiming:onTimed}));}
     catch(cause){setError((cause as Error)?.message||'Passningen kunde inte mätas.');}
     finally{lock.current=false;setBusy(false);onBusyChange?.(false);}
   }
@@ -50,7 +51,7 @@ export function ClipFitAction({video,baseId=null,disabled=false,onMeasured,onBus
 }
 
 // For the dealer: measure every clip whose fit is missing or stale, or every clip again (after a new base loop).
-export function DealerFitAction({inventory,project,dealerId,disabled=false,onDone,fetchImpl}:{inventory:VideoInventory|null|undefined;project:StudioProject|null|undefined;dealerId:string;disabled?:boolean;onDone?:(result:{measured:FitResult[];inventory:VideoInventory|null})=>void;fetchImpl?:typeof fetch}) {
+export function DealerFitAction({inventory,project,dealerId,disabled=false,onDone,fetchImpl}:{inventory:VideoInventory|null|undefined;project:StudioProject|null|undefined;dealerId:string;disabled?:boolean;onDone?:(result:{measured:FitResult[];timed:VideoEntry[];inventory:VideoInventory|null})=>void;fetchImpl?:typeof fetch}) {
   const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
   const [failed,setFailed]=useState<{id:string;label:string;message:string}[]>([]);
   const [summary,setSummary]=useState('');
@@ -65,7 +66,7 @@ export function DealerFitAction({inventory,project,dealerId,disabled=false,onDon
       const result=await measureClipsFit(videos,{...(fetchImpl?{fetchImpl}:{}),baseId,onProgress:({done,total})=>setProgress({done,total})});
       setFailed(result.failed);
       setSummary(plural(result.measured.length,'passning','passningar')+' uppmätta'+(result.failed.length?', '+plural(result.failed.length,'klipp','klipp')+' kunde inte mätas.':'.'));
-      if(result.measured.length)onDone?.({measured:result.measured,inventory:result.inventory});
+      if(result.measured.length||result.timed.length)onDone?.({measured:result.measured,timed:result.timed,inventory:result.inventory});
     }finally{lock.current=false;setProgress(null);}
   }
   if(!all.length)return null;

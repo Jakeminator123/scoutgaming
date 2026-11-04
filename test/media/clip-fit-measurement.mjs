@@ -83,6 +83,10 @@ test('a REDO→REDO take borrows the block frame from the sibling whose VILA-end
     assert.deepEqual(led.borrowed, [{ from: 1, to: 4, label: 'pos1-iv', frame: 6 }]); assert.deepEqual(led.warnings, []);
     const alone = await measureClipFitFiles({ clipPath: redoPath, referencePath: basePath, clip: { metadata: action('pos1', { startPose: 'REDO', endPose: 'REDO' }), timing: timing(4) }, siblings: [{ label: 'pos9-v', metadata: action('pos9-v', { startPose: 'REDO', endPose: 'VILA' }), timing: timing(3), path: strangerPath }] });
     assert.deepEqual(alone.sourceFit.fits, [[1, 0, 0]]); assert.match(alone.warnings.join(' '), /utan syskonklipp/); assert.match(alone.warnings.join(' '), /kunde inte mätas/);
+    // Without any sibling, the segment right after the keyframe is measured on its own first frame, where the pose continues.
+    const ownFirst = await measureClipFitFiles({ clipPath: iPath, referencePath: basePath, clip: { metadata: action('pos1-i', { startPose: 'VILA', endPose: 'REDO' }), timing: timing(5) } });
+    assert.equal(ownFirst.lead, 1); assert.match(ownFirst.segments[1].source, /VILA ruta 1 \(blockets första ruta efter nyckelrutan\)/);
+    assert.ok(Math.abs(ownFirst.segments[1].fit.s - 1 / BLOCK.s) < 0.04, `own block scale ${ownFirst.segments[1].fit.s}`); assert.deepEqual(ownFirst.warnings, []);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -114,6 +118,13 @@ test('the engine measurer copies verified bytes to its own private files, fetche
     const siblingRun = await measurer.measure({ record: { ...records.clip, classification: action('clip', { startPose: 'REDO', endPose: 'REDO' }) }, reference: records.base, frame: { s: 1, tx: 0, ty: 0 }, siblings: [records.sibling] });
     assert.deepEqual(opened.slice(2), ['clip', 'base', 'sibling'], 'the sibling is fetched when a REDO segment needs it');
     assert.ok(siblingRun.borrowed);
+    // The whole measurement has one deadline; the caller's abort ends it too. Both free the lock.
+    const slow = createClipFitMeasurer({ privateMediaFile, tempRoot: dir, totalMs: 1 });
+    await assert.rejects(slow.measure({ record: records.clip, reference: records.base }), error => error.code === 'clip_fit_timeout' && error.statusCode === 422);
+    assert.equal(slow.busy, false);
+    const controller = new AbortController(); controller.abort();
+    await assert.rejects(measurer.measure({ record: records.clip, reference: records.base, signal: controller.signal }), error => error.code === 'clip_fit_cancelled' && error.statusCode === 408);
+    assert.equal(measurer.busy, false);
     assert.equal(CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames, 16);
     assert.deepEqual(measurementPoses({ kind: 'idle' }), { start: 'VILA', end: 'VILA' });
     assert.deepEqual(measurementPoses({ kind: 'action', startPose: 'REDO' }), { start: 'REDO', end: null });

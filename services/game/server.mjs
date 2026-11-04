@@ -564,9 +564,12 @@ const server = createServer(async (req, res) => {
   }
   if (pathname==='/api/studio-clip-fit') {
     if(!studioClipFit){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"error":"studio_clip_fit_unavailable"}');return;}
-    const request=new Request((process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin)+req.url,{method:req.method,headers:req.headers,
+    // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of measuring for nobody.
+    const gone=new AbortController();res.on('close',()=>{if(!res.writableFinished)gone.abort();});
+    const request=new Request((process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin)+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
       ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
     const response=await studioClipFit.handle(request);
+    if(gone.signal.aborted)return;
     res.writeHead(response.status,Object.fromEntries(response.headers));
     if(response.body&&req.method!=='HEAD')Readable.fromWeb(response.body).on('error',()=>res.destroy()).pipe(res);else res.end();
     return;

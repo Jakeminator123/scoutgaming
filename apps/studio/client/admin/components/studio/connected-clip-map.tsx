@@ -243,6 +243,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // Speech applies its own form to the project; other panels must wait for that form.
   function edit(project:StudioProject, fromSpeech=false) { if(speechDraft.current&&!fromSpeech)return;setData(current => current && ({...current,project})); setError(''); setNotice(base&&JSON.stringify(project)===JSON.stringify(base)?'Alla lokala ändringar är återställda.':'Ändringen finns i utkastet. Spara när du har granskat berörda spelbord.'); }
   const updateInventory=useCallback((inventory:VideoInventory)=>setData(current=>current&&({...current,inventory})),[]);
+  // One registry row replaced by the server's newer copy (a measured speltid or fit), without reloading the inventory.
+  const replaceVideo=useCallback((video:VideoEntry)=>setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}})),[]);
   async function link(slot:ClipSlot, id:string, asAlternative=false) {
     if (!data || !dealer) return;
     await work(async signal => {
@@ -290,7 +292,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
       if (fitMeasurable(result.video)) {
         const {baseId}=dealerBase(data.project,result.inventory,dealer.id);
         try {
-          const fit=await measureClipFit(result.video,{signal,baseId}),measuredInventory=fit.inventory;
+          const fit=await measureClipFit(result.video,{signal,baseId,onTiming:replaceVideo}),measuredInventory=fit.inventory;
           if(measuredInventory)setData(current=>current&&({...current,inventory:measuredInventory}));
           notice+=fit.description.state==='ok'?' Passningen är uppmätt.':' '+(fit.description.warning??fit.description.summary);
         } catch(cause) { if(signal.aborted)throw cause; notice+=' Passningen kunde inte mätas: '+((cause as Error).message??'okänt fel')+' Mät om i kortet.'; }
@@ -439,7 +441,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           <span className="grid gap-1 rounded-xl border border-sg-text bg-sg-surface p-3 shadow-[0_0_0_2px_var(--sg-lime)]" aria-pressed="true"><span className="text-[13px] font-semibold">Ladda upp filer</span><span className="text-xs text-sg-muted">Video placeras per fack med förslag från filnamnet</span></span>
           <Link className="grid gap-1 rounded-xl border border-sg-border bg-sg-surface p-3 text-sg-text no-underline hover:bg-sg-surface-2" href={dealerHref('klipp',{tool:'import'})}><span className="text-[13px] font-semibold">Importera mapp</span><span className="text-xs text-sg-muted">Hela givbanken på en gång med importassistenten</span></Link>
         </div>}
-        {game==='blackjack'&&<div className="mb-3.5" aria-label="Klippassning för dealern"><DealerFitAction inventory={data.inventory} project={data.project} dealerId={dealer.id} disabled={mutationBlocked} onDone={result=>{if(result.inventory)updateInventory(result.inventory);setNotice(`${result.measured.length} passningar uppmätta. Publicera spelbordet igen för att använda dem.`);}}/></div>}
+        {game==='blackjack'&&<div className="mb-3.5" aria-label="Klippassning för dealern"><DealerFitAction inventory={data.inventory} project={data.project} dealerId={dealer.id} disabled={mutationBlocked} onDone={result=>{if(result.inventory)updateInventory(result.inventory);else for(const video of [...result.timed,...result.measured.map(row=>row.video)])replaceVideo(video);if(result.inventory)for(const video of result.timed.filter(row=>!result.inventory!.videos.some(item=>item.id===row.id&&item.revision===row.revision)))replaceVideo(video);setNotice(`${result.measured.length} passningar uppmätta. Publicera spelbordet igen för att använda dem.`);}}/></div>}
         {game==='blackjack'?<ClipIntakePanel key={dealer.id} ref={intakeApi} dealer={{id:dealer.id,label:dealer.label}} groups={cardGroups} contextKey={JSON.stringify([operator?.id,room?.id,compositionId,game])} active={active&&panel==='intake'} blocked={busy||loading||!authorized||speechDirty} baseId={fitBase.baseId}
         hasStandard={slotId=>{const slot=slots.find(row=>row.id===slotId);return Boolean(slot&&currentClipId(data.project,dealer.id,slot,undefined,data.inventory));}}
         onBusyChange={childOperation} onPendingChange={setIntakePending} onInventory={updateInventory} onDragChange={setIntakeDrag}
@@ -455,7 +457,8 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           onMeasured={video=>{setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===video.id?video:row)}}));setNotice('Speltiden är uppmätt. Publicera spelbordet igen för att använda mätningen.');}}/>
           {/* Klippassning: the engine measures against the base loop and Admin saves the fit with CAS; the draft is untouched. */}
           <ClipFitAction key={'fit:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} baseId={fitBase.baseId} disabled={mutationBlocked} onBusyChange={childOperation}
-          onMeasured={result=>{if(result.inventory)updateInventory(result.inventory);else setData(current=>current&&({...current,inventory:{...current.inventory,videos:current.inventory.videos.map(row=>row.id===result.video.id?result.video:row)}}));setNotice(result.description.state==='ok'?'Passningen är uppmätt. Publicera spelbordet igen för att använda den.':(result.description.warning??result.description.summary)+' Publicera spelbordet igen för att använda passningen.');}}/>
+          onTimed={replaceVideo}
+          onMeasured={result=>{if(result.inventory)updateInventory(result.inventory);else replaceVideo(result.video);setNotice(result.description.state==='ok'?'Passningen är uppmätt. Publicera spelbordet igen för att använda den.':(result.description.warning??result.description.summary)+' Publicera spelbordet igen för att använda passningen.');}}/>
           <ClipDeleteAction key={activeCard.selectedId} project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
           disabled={locked||loading||!authorized||dirty||configDirty||Boolean(pending)} onBusyChange={childOperation}
           onDone={result=>{if(result.kind==='archived'||result.kind==='deleted'){setNotice('Klippet är flyttat till arkivet. Återställ det under Inställningar om det behövs.');setMaterialReload(true);}else if(result.kind==='failed')setError(result.message);}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}

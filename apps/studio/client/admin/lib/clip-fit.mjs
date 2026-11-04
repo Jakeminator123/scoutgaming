@@ -51,7 +51,8 @@ export function fitErrorMessage(status, code) {
   return 'Passningen kunde inte mätas' + (status ? ' (' + status + ')' : '') + '. Klippet spelas utan korrigering tills den mäts om.';
 }
 export class FitError extends Error {
-  constructor(message, status = 0) { super(message); this.name = 'FitError'; this.status = status; }
+  /** `video`: the clip as the registry last confirmed it (a new revision after a saved speltid), so a caller never keeps a stale one. */
+  constructor(message, status = 0, video = null) { super(message); this.name = 'FitError'; this.status = status; this.video = video; }
 }
 
 async function post(fetchImpl, url, body, signal) {
@@ -69,40 +70,49 @@ async function post(fetchImpl, url, body, signal) {
 
 /**
  * Measures one clip and saves its fit. The speltid is measured first when it is missing (the engine measures on
- * that frame grid). Returns the saved clip, the engine's measurement and its plain reading.
+ * that frame grid); `onTiming` gets that saved clip at once, and a later failure carries it as `error.video`, so
+ * the caller's registry copy never keeps the revision before the speltid. Returns the saved clip, the engine's
+ * measurement and its plain reading.
  */
-export async function measureClipFit(video, {fetchImpl = fetch, signal, baseId = null} = {}) {
+export async function measureClipFit(video, {fetchImpl = fetch, signal, baseId = null, onTiming} = {}) {
   if (!fitMeasurable(video)) throw new FitError(fitErrorMessage(0, 'studio_clip_fit_not_applicable'), 422);
   let current = video;
-  if (!timingMeasured(current) && timingMeasurable(current)) current = await measureClipTiming(current, {fetchImpl, signal});
+  if (!timingMeasured(current) && timingMeasurable(current)) { current = await measureClipTiming(current, {fetchImpl, signal}); onTiming?.(current); }
+  const timed = current === video ? null : current;
   const measured = await post(fetchImpl, FIT_URL, {id: current.id, sha256: current.sha256, expectedRevision: current.revision}, signal);
-  if (!measured.response.ok) throw new FitError(fitErrorMessage(measured.response.status, measured.result?.error), measured.response.status);
+  if (!measured.response.ok) throw new FitError(fitErrorMessage(measured.response.status, measured.result?.error), measured.response.status, timed);
   const measurement = measured.result;
   let sourceFit;
   try {
     if (measurement?.media?.id !== current.id || measurement.media.sha256 !== current.sha256) throw Error('identity');
     sourceFit = validateDealerSourceFit(measurement.sourceFit);
-  } catch { throw new FitError('Spelmotorn gav en mätning som inte kunde verifieras. Inget sparades.'); }
+  } catch { throw new FitError('Spelmotorn gav en mätning som inte kunde verifieras. Inget sparades.', 0, timed); }
   const previous = current.classification, metadata = {...previous, sourceFit};
   const saved = await post(fetchImpl, CLASSIFY_URL, {id: current.id, sha256: current.sha256, previous, metadata}, signal);
-  if (!saved.response.ok) throw new FitError(saved.response.status === 409 ? fitErrorMessage(409) : 'Passningen mättes men kunde inte sparas' + (saved.response.status ? ' (' + saved.response.status + ')' : '') + '. Mät om.', saved.response.status);
+  if (!saved.response.ok) throw new FitError(saved.response.status === 409 ? fitErrorMessage(409) : 'Passningen mättes men kunde inte sparas' + (saved.response.status ? ' (' + saved.response.status + ')' : '') + '. Mät om.', saved.response.status, timed);
   const entry = saved.result?.videos?.find(row => row.id === current.id);
-  if (!entry || entry.sha256 !== current.sha256 || JSON.stringify(entry.classification?.sourceFit) !== JSON.stringify(sourceFit)) throw new FitError('Den sparade passningen kunde inte verifieras. Läs om registret.');
+  if (!entry || entry.sha256 !== current.sha256 || JSON.stringify(entry.classification?.sourceFit) !== JSON.stringify(sourceFit)) throw new FitError('Den sparade passningen kunde inte verifieras. Läs om registret.', 0, timed);
   const next = {...current, ...entry};
   return {video: next, inventory: saved.result, measurement, description: describeFit(next, {baseId})};
 }
 
-/** Measures clips one at a time. A failure is listed and the rest continue; `onProgress` gets the counter after each clip. */
+/**
+ * Measures clips one at a time. A failure is listed and the rest continue; `onProgress` gets the counter after each
+ * clip. `timed` lists clips whose speltid was saved although their fit was not, so the caller can refresh them.
+ */
 export async function measureClipsFit(videos, {fetchImpl = fetch, signal, onProgress, baseId = null} = {}) {
-  const measured = [], failed = [];
+  const measured = [], failed = [], timed = [];
   let inventory = null;
   for (const video of videos) {
     if (signal?.aborted) break;
     try {
       const result = await measureClipFit(video, {fetchImpl, signal, baseId});
       measured.push(result); inventory = result.inventory ?? inventory;
-    } catch (cause) { failed.push({id: video.id, label: video.label ?? video.id, message: cause instanceof Error ? cause.message : fitErrorMessage(0)}); }
+    } catch (cause) {
+      failed.push({id: video.id, label: video.label ?? video.id, message: cause instanceof Error ? cause.message : fitErrorMessage(0)});
+      if (cause instanceof FitError && cause.video) timed.push(cause.video);
+    }
     onProgress?.({done: measured.length + failed.length, total: videos.length, failed: failed.length});
   }
-  return {measured, failed, inventory};
+  return {measured, failed, timed, inventory};
 }

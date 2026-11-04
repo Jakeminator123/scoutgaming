@@ -75,6 +75,18 @@ test('engine refusals, an unverifiable measurement and a classify conflict becom
   await assert.rejects(fit.measureClipFit(clip('i',{},{eventId:'transition.scene',situation:'enter'}),{fetchImpl:happy}),/mäts inte/);
 });
 
+test('a speltid saved before a failed fit is handed back at once and on the error, never lost',async()=>{
+  const timed=[];
+  const {calls,fetchImpl}=fakeFetch(call=>call.url==='/studio/api/videos/measure-timing'?reply(200,{media:{id:call.body.id,revision:'timed-'+call.body.id,mediaTiming:{schemaVersion:1,video:{fps:24,frameCount:39}}}}):reply(503,{error:'studio_clip_fit_busy'}));
+  const error=await fit.measureClipFit(clip('a',{mediaTiming:undefined}),{fetchImpl,onTiming:video=>timed.push(video)}).then(()=>null,cause=>cause);
+  assert.ok(error instanceof fit.FitError);assert.equal(error.video?.revision,'timed-a');assert.deepEqual(timed.map(video=>video.revision),['timed-a']);
+  assert.equal(calls.filter(call=>call.url.endsWith('/classify')).length,0);
+  const batch=await fit.measureClipsFit([clip('a',{mediaTiming:undefined}),clip('b')],{fetchImpl});
+  assert.deepEqual(batch.timed.map(video=>video.revision),['timed-a'],'b had its speltid already; nothing to hand back');assert.equal(batch.failed.length,2);
+  const untouched=await fit.measureClipFit(clip('b'),{fetchImpl}).then(()=>null,cause=>cause);
+  assert.equal(untouched.video,null,'no speltid was saved, so no newer clip exists');
+});
+
 test('clips are measured one at a time; a failure is listed and the rest continue',async()=>{
   let open=0,peak=0;
   const {calls,fetchImpl}=fakeFetch(async call=>{open++;peak=Math.max(peak,open);await new Promise(resolve=>setImmediate(resolve));open--;return call.body.id==='b'&&call.url==='/api/studio-clip-fit'?reply(409,{error:'studio_clip_fit_conflict'}):happy(call);});
