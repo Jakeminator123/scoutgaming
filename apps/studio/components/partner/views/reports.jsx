@@ -1,4 +1,4 @@
-// Ekonomi: rundor, insatser, utbetalt och netto per spelbord för avslutade rundor,
+// Rapporter (id `reports`): rundor, insatser, utbetalt och netto per spelbord för avslutade rundor,
 // i en valuta i taget, med rundor och netto per dag i ett diagram.
 import React, { useState } from 'react';
 import { Activity, ArrowDownLeft, Coins, TrendingUp } from 'lucide-react';

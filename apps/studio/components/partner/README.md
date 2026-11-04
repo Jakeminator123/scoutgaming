@@ -12,27 +12,45 @@ Kedjan: `app/partner/[[...path]]/page.tsx` → `components/workspace-surface-pag
 adresser omdirigeras) → `lib/partner-data.mjs` (läser snapshoten och nekar en vy
 rollen saknar enligt `PARTNER_VIEW_PERMISSIONS`) → `partner-operator-workspace.jsx`.
 
+Menyn (`packages/navigation/partner-navigation.mjs`) följer Johns nivå 2-skiss: Översikt ·
+Spelbord · Dealers · Spelare · Rapporter (id `reports`) · Team · Integration · Hjälp och
+kontakt. Varje menyval kräver behörigheten i `PARTNER_VIEW_PERMISSIONS`; Dealers kräver
+`presentations.read`, samma rätt som ger snapshoten dess `assignment`. Spelbordets flik med
+bakgrund och bordsgrafik heter Materialval (id `utseende` för bokmärken).
+
+Johns regler gäller varje vy: högst en primär lime-knapp (`.btn.primary`, dialoger räknas
+för sig), chips, flikar och segment 40 px höga (`.seg`, `.tabs`, även i redigerarens
+CSS-modul), klickytor minst 40 px på pekskärm, fokusring i `--sg-mark` (lime i sidomenyn),
+inga attrapper och bara ärliga tomlägen. Statusmärken (`Badge`, klassen `.chip`) är inga
+kontroller och behåller sin lilla höjd.
+
 - `partner-operator-workspace.jsx`: skalet (sidomeny, tilldelning, roll, 403-kort) och
-  vyväxlingen; navigering, rumsval och utkastvakt (`partner-navigation-guard.mjs`).
+  vyväxlingen; navigering, rumsval och utkastvakt (`partner-navigation-guard.mjs`). En länk med
+  `data-request-kind` (till exempel Begär annan dealer) öppnar Hjälp och kontakt med den
+  förfrågan vald.
 - `partner-copy.mjs`: orden (TERMINOLOGI), menyn per behörighet, rollorden, preferenser.
 - `partner-workspace-context.mjs`: validerar snapshoten mot fel bolag och fixturer.
-- `partner-login.tsx`, `partner-workspace.tsx` och `partner-session-actions.tsx`:
-  inloggning, bolagslista och sessionsknappar med sina lokala CSS-moduler.
+- `partner-workspace.tsx`: bolagslistan på `/partner`, i samma skal och sidmall som bolagsvyn
+  (`partner-portal.css`, `Page` och `PreferencesMenu` i `views/ui.tsx`).
+- `partner-login.tsx` och `partner-session-actions.tsx`: inloggning och sessionsknappar med
+  sina lokala CSS-moduler.
 - `partner-team-loader.mjs`: kopplar teamvyn till det behörighetskontrollerade
   team-API:t och de delade utseende- och journaladaptrarna.
 - `partner-portal.css`: alla stilar, fästa under `.partner-portal`; färgerna är `--sg-*` ur
   `packages/ui/tokens.css`, och de få egna namnen (diagram, mjuk lime, skugga) heter också `--sg-*`.
-  Typsnittet är `--sg-font-body` (`--sg-next-body`, annars Inter) och `--sg-font-mono`; den
-  gamla reservkedjan med Segoe UI finns kvar bara i bolagslistan (`partner-workspace.module.css`).
+  Typsnittet är `--sg-font-body` (`--sg-next-body`, annars Inter) och `--sg-font-mono`.
 - `views/`: `overview.jsx`, `rooms.jsx` (kort + `components/partner-appearance.tsx` i flikar),
-  `players.jsx` (tomläge till steg F), `reports.jsx` (aggregat ur `lib/partner-game-readout.mjs`),
+  `dealers.jsx` (läsvy över tilldelade dealers och spelborden de står vid),
+  `players.jsx` (tomläge till steg F), `reports.jsx` (Rapporter: aggregat ur `lib/partner-game-readout.mjs`),
   `team.jsx`, `integration.jsx`, `help.jsx`, sifferhjälpare i `report-figures.mjs` och
   primitiverna i `ui.tsx` med samma namn och props som Admins kit (`Card`, `Badge`, `Row`, `Rows`,
-  `Empty`, `KV`, `Note`, `Stat`, `ActionMenu`, `ConfirmDialog`, `TechnicalDetails`).
+  `Empty`, `KV`, `Note`, `Stat`, `ActionMenu`, `ConfirmDialog`, `TechnicalDetails`), sidmallen
+  `Page` med `PageEyebrow` (bolagets namn, i listan Partnerportalen) och `PreferencesMenu`.
 
 Den gemensamma redigeraren (`components/partner-appearance*`) och journalen
 (`components/partner-journal-loader.mjs`) ligger utanför mappen eftersom Admin också använder dem.
 
-Prov: `apps/studio/test/partner-*.test.mjs` och `workspace-surface*.test.mjs`
-(JSX-vyerna laddas via `test/fixtures/jsx-require.mjs`); de ligger kvar i `apps/studio/test/`,
+Prov: `apps/studio/test/operators/partner-*.test.mjs`, `apps/studio/test/access/partner-*.test.mjs`
+och `apps/studio/test/navigation/workspace-surface*.test.mjs` (JSX-vyerna laddas via
+`test/fixtures/jsx-require.mjs`); de ligger kvar i `apps/studio/test/`,
 där `.githooks/pre-commit-full` och `tools/precommit-checks.mjs` hittar dem.

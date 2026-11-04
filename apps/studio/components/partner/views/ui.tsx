@@ -10,7 +10,7 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { Check, ChevronRight, MoreHorizontal, Settings } from 'lucide-react';
 
 type Language = 'sv' | 'en' | string;
 export type Tone = '' | 'ok' | 'warn' | 'danger' | 'info' | 'accent' | 'ink';
@@ -19,10 +19,14 @@ export type Tone = '' | 'ok' | 'warn' | 'danger' | 'info' | 'accent' | 'ink';
 export const PortalRoot = React.createContext<HTMLElement | null>(null);
 const usePortal = () => React.useContext(PortalRoot) ?? undefined;
 
+// Sidmallen (Johns regel): eyebrow → titel → intro → åtgärder till höger. Skalet sätter eyebrow för
+// alla sidor (bolagets namn i bolagsvyn, Partnerportalen i bolagslistan); `eyebrow` ersätter den.
+export const PageEyebrow = React.createContext<ReactNode>(null);
 export function Page({ eyebrow, title, intro, actions, children }: { eyebrow?: ReactNode; title: ReactNode; intro?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  const shared = React.useContext(PageEyebrow), above = eyebrow ?? shared;
   return <div className="page">
     <div className="page-head">
-      <div className="page-title">{eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}<h1>{title}</h1>{intro ? <p className="intro">{intro}</p> : null}</div>
+      <div className="page-title">{above ? <div className="eyebrow">{above}</div> : null}<h1>{title}</h1>{intro ? <p className="intro">{intro}</p> : null}</div>
       {actions ? <div className="actions">{actions}</div> : null}
     </div>
     {children}
@@ -177,6 +181,26 @@ export function ConfirmDialog({ open, title, description, consequences = [], chi
         {confirmLabel ? <button type="button" className={clsx('btn', danger ? 'danger-solid' : 'primary')} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</button> : null}</div>
     </Dialog.Content></Dialog.Portal>
   </Dialog.Root>;
+}
+
+type PreferenceWords = { settings: string; language: string; theme: string; light: string; dark: string };
+type Preferences = { language: string; theme: string; setLanguage: (value: string) => void; setTheme: (value: string) => void };
+/** Språk och tema i sidomenyns fot (bolagsvyn och bolagslistan). Bara presentation; valet sparas i webbläsaren. */
+export function PreferencesMenu({ copy, preferences }: { copy: PreferenceWords; preferences: Preferences }) {
+  const container = usePortal();
+  const group = (value: string, onChange: (value: string) => void, options: [string, string][]) => <Dropdown.RadioGroup value={value} onValueChange={onChange}>
+    {options.map(([id, label]) => <Dropdown.RadioItem key={id} value={id} className="menu-item"><Dropdown.ItemIndicator className="menu-check"><Check size={14} /></Dropdown.ItemIndicator>{label}</Dropdown.RadioItem>)}
+  </Dropdown.RadioGroup>;
+  return <Dropdown.Root modal={false}>
+    <Dropdown.Trigger asChild><button type="button" className="icon-button" aria-label={copy.settings}><Settings size={16} aria-hidden="true" /></button></Dropdown.Trigger>
+    <Dropdown.Portal container={container}><Dropdown.Content className="menu-content" side="top" align="end" sideOffset={6}>
+      <Dropdown.Label className="menu-label">{copy.language}</Dropdown.Label>
+      {group(preferences.language, preferences.setLanguage, [['sv', 'Svenska'], ['en', 'English']])}
+      <Dropdown.Separator className="menu-separator" />
+      <Dropdown.Label className="menu-label">{copy.theme}</Dropdown.Label>
+      {group(preferences.theme, preferences.setTheme, [['light', copy.light], ['dark', copy.dark]])}
+    </Dropdown.Content></Dropdown.Portal>
+  </Dropdown.Root>;
 }
 
 // Böjning: "1 dealer", "2 dealers"; "1 miljö", "2 miljöer".

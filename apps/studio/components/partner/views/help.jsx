@@ -24,9 +24,10 @@ export function materialRequestMailto({ operator, kind, description, user, field
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-export function PartnerHelp({ snapshot, copy, language = 'sv', user }) {
+// `initialKind` chooses the request when another view links here ("Begär annan dealer").
+export function PartnerHelp({ snapshot, copy, language = 'sv', user, initialKind = null }) {
   const en = language === 'en', t = (sv, english) => en ? english : sv, lang = en ? 1 : 0;
-  const [kindId, setKindId] = useState(KINDS[0].id);
+  const [kindId, setKindId] = useState(() => KINDS.some(item => item.id === initialKind) ? initialKind : KINDS[0].id);
   const [description, setDescription] = useState('');
   const kind = KINDS.find(item => item.id === kindId) ?? KINDS[0], kindLabel = en ? kind.en : kind.sv;
   const may = (snapshot.permissions ?? []).map(permission => partnerPermissionWord(permission, language));
@@ -37,7 +38,7 @@ export function PartnerHelp({ snapshot, copy, language = 'sv', user }) {
         <div className="field"><label htmlFor="help-kind">{t('Vad behöver ni?', 'What do you need?')}</label>
           <select id="help-kind" className="input" value={kindId} onChange={event => setKindId(event.target.value)}>{KINDS.map(item => <option key={item.id} value={item.id}>{en ? item.en : item.sv}</option>)}</select></div>
         <div className="field mt"><label htmlFor="help-description">{kind.field ? kind.field[lang] : t('Beskrivning', 'Description')}</label>
-          <textarea id="help-description" className="input" rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder={kind.placeholder ? kind.placeholder[lang] : t('T.ex. en ljusare bakgrund till Privé-bordet, med vår logga.', 'E.g. a lighter background for the Privé table, with our logo.')} /></div>
+          <textarea id="help-description" className="input" rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder={kind.placeholder ? kind.placeholder[lang] : t('T.ex. en ljusare bakgrund till Privé-spelbordet, med vår logga.', 'E.g. a lighter background for the Privé table, with our logo.')} /></div>
         {kind.note ? <p className="small muted mt">{kind.note[lang]}</p> : null}
         <div className="actions mt"><Btn tone="primary" href={materialRequestMailto({ operator: snapshot.operator, kind: kindLabel, description, user, field: kind.field?.[lang] }, language)}><Mail size={14} aria-hidden="true" />{t('Öppna som e-post till Scoutgaming', 'Open as an email to Scoutgaming')}</Btn></div>
         <Note tone="accent">{t('Begäran öppnas som ett e-postutkast i ert e-postprogram; fyll i Scoutgamings adress och skicka. Inget ändras i era spelbord förrän Scoutgaming publicerat.', 'The request opens as an email draft in your mail program; add the Scoutgaming address and send. Nothing changes on your tables until Scoutgaming has published.')}</Note>

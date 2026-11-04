@@ -1,5 +1,5 @@
 // Spelbord: listan med bolagets spelbord som kort (scenens bild överst) och editorn för
-// det valda spelbordet. Utkast → granska → publicera är dagens flöde och API; inget ändras i det.
+// det valda spelbordets materialval, dealer och inställningar. Utkast → granska → publicera är dagens flöde och API; inget ändras i det.
 import React from 'react';
 import { ChevronRight, Plus, Spade } from 'lucide-react';
 import { PartnerAppearanceLoader, brandingApiBase } from '../../partner-appearance-loader.mjs';
@@ -26,7 +26,7 @@ function publishedLayers(snapshot, room) {
 
 // Scenens bild på kortet: bakgrund, dealerns vila och bordsgrafik ur samma frysta
 // förhandsvisning som editorn läser. Utan bild: en lugn platta med dealerns initialer.
-function SceneThumb({ snapshot, room }) {
+export function SceneThumb({ snapshot, room }) {
   const [payload, setPayload] = React.useState(null);
   const revision = Number(snapshot.packageRevision ?? snapshot.operator?.packageRevision);
   const dealerId = room.dealer?.id ?? null;
@@ -95,7 +95,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
     {editor}
   </div>;
   return <Page title={copy.rooms} intro={t('Välj ett spelbord för att byta dealer, bakgrund eller bordsgrafik. Ni sparar ett utkast, granskar och publicerar; spelarna får den nya versionen vid nästa runda.', 'Choose a table to change dealer, background or table graphics. You save a draft, review and publish; players get the new version at the next round.')}
-    actions={<Btn href={helpHref}><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
+    actions={<Btn href={helpHref} data-request-kind="room"><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
     {all.length ? <div className="room-grid" role="list" aria-label={copy.rooms}>{all.map(room => <div role="listitem" key={room.id}>{card(room)}</div>)}</div>
       : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}
     {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>

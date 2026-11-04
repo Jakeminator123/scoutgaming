@@ -57,7 +57,8 @@ const hrefs = (...views) => views.map(view => workspaceSurfacePath('partner', vi
 
 test('the shell names the company, Partnerportalen, the assignment version and the role word; the menu follows the role', () => {
   const editor = render({ initialSnapshot: realSnapshot({ role: { id: 'partner-editor', label: 'redaktör' }, permissions: [...roleOf('partner-editor').permissions] }) });
-  assert.deepEqual(menuOf(editor), hrefs('overview', 'rooms', 'help'));
+  // Dealers reads the assignment (presentations.read), so the editor has it; Johns skiss puts it after Spelbord.
+  assert.deepEqual(menuOf(editor), hrefs('overview', 'rooms', 'dealers', 'help'));
   assert.match(editor, /Johns Bet/); assert.match(editor, /Partnerportalen/);
   assert.match(editor, /Tilldelning från Scoutgaming/); assert.match(editor, /<b>Version 7<\/b>/);
   assert.match(editor, /1 dealer · 1 bakgrund · 2 bordsgrafik/); assert.doesNotMatch(editor, /miljö|revision 7/);
@@ -97,7 +98,7 @@ test('a denied view renders the 403 card with role and permission inside the she
   assert.match(html, /href="\/partner\/johnsspelbolag"[^>]*>Till översikten</);
   assert.doesNotMatch(html, /data-team="stub"/);
   // The shell stays: company, menu for the role and the role word.
-  assert.deepEqual(menuOf(html), hrefs('overview', 'rooms', 'help')); assert.match(html, /Johns Bet/); assert.match(html, /redaktör/);
+  assert.deepEqual(menuOf(html), hrefs('overview', 'rooms', 'dealers', 'help')); assert.match(html, /Johns Bet/); assert.match(html, /redaktör/);
   const allowed = render({ initialView: 'team' });
   assert.match(allowed, /data-team="stub"/); assert.doesNotMatch(allowed, />403</);
   // A denial for another view than the one shown does not hide the shown view.
@@ -155,11 +156,11 @@ test('the overview shows real figures from the game journal and says Inte anslut
   assert.doesNotMatch(withoutRight, /rundor senaste 7 dagarna|reports\.read/);
 });
 
-test('Spelare, Ekonomi, Integration and Hjälp render honest content without invented numbers', () => {
+test('Spelare, Rapporter, Integration and Hjälp render honest content without invented numbers', () => {
   const players = render({ initialView: 'players' });
   assert.match(players, /<h1>Spelare<\/h1>/); assert.match(players, /Era spelare visas här när de kopplats till er\./); assert.doesNotMatch(players.replace(/<svg[\s\S]*?<\/svg>/g, ''), /<td|preview-area|\d+ USD|\d{4,}|steg F|O03|Det här kommer att visas/);
   const reports = render({ initialView: 'reports' });
-  assert.match(reports, /<h1>Ekonomi<\/h1>/); assert.match(reports, /Rundor och netto per dag/); assert.match(reports, /600 USD/); assert.match(reports, /540 USD/);
+  assert.match(reports, /<h1>Rapporter<\/h1>/); assert.match(reports, /Rundor och netto per dag/); assert.match(reports, /600 USD/); assert.match(reports, /540 USD/);
   assert.doesNotMatch(reports, /Publiceringar|revision 6|steg F|Avräkning|Per spelare|spelets journal/, 'no placeholders, publications live in the table history');
   assert.match(reports, /aria-pressed="true"[^>]*>7 dagar/);
   // Two currencies in the period: amounts per currency, never one added-up sum.
@@ -169,7 +170,7 @@ test('Spelare, Ekonomi, Integration and Hjälp render honest content without inv
   // One currency at a time: a switch at the top, the largest currency first, never a mixed line or a sum.
   assert.match(mixed, /aria-pressed="true"[^>]*>USD</); assert.match(mixed, /aria-pressed="false"[^>]*>EUR</);
   assert.match(mixed, /600 USD/); assert.doesNotMatch(mixed, /20 EUR · 600 USD|· \d+ EUR|620/);
-  // The read window did not reach the whole period: Ekonomi and Översikt both say so, naming the row count only then.
+  // The read window did not reach the whole period: Rapporter and Översikt both say so, naming the row count only then.
   const cut = { ...base, truncated: true, seqWindow: 100000 };
   for (const view of ['reports', 'overview']) {
     const html = render({ initialView: view, initialSnapshot: realSnapshot({ reports: cut }) });
@@ -202,11 +203,50 @@ test('Spelare, Ekonomi, Integration and Hjälp render honest content without inv
   // Hjälp lists the role's menu from the same module as the shell, with each entry's description.
   for (const item of partnerNavigation('sv', PARTNER_PERMISSIONS)) assert.ok(help.includes(`<dt>${item.label}</dt><dd>${item.description}</dd>`), item.id);
   const editorHelp = render({ initialView: 'help', initialSnapshot: realSnapshot({ role: { id: 'partner-editor', label: 'redaktör' }, permissions: [...roleOf('partner-editor').permissions], view: 'help' }) });
-  for (const item of partnerNavigationItems) assert.equal(editorHelp.includes(`<dd>${item.description.sv}</dd>`), ['overview', 'rooms', 'help'].includes(item.id), item.id);
+  for (const item of partnerNavigationItems) assert.equal(editorHelp.includes(`<dd>${item.description.sv}</dd>`), ['overview', 'rooms', 'dealers', 'help'].includes(item.id), item.id);
   // "Önska bakgrund" is only a request by e-mail to Scoutgaming; nothing enters the package from here.
   assert.match(help, /<option value="background-wish" selected="">Önska bakgrund<\/option>/); assert.match(help, /Beskriv bakgrunden/);
   assert.match(help, /Scoutgaming tar fram förslag och lägger det godkända i er tilldelning/); assert.match(help, /href="mailto:\?subject=[^"]*%C3%96nska%20bakgrund/);
   assert.doesNotMatch(help, /steg C|steg F|O03/);
+});
+
+test('Dealers lists the assigned dealers with the tables they stand at, and says honestly when there are none', () => {
+  const html = render({ initialView: 'dealers' });
+  assert.match(html, /<h1>Dealers<\/h1>/); assert.match(html, /<div class="eyebrow">Johns Bet<\/div>/, 'the page template: eyebrow, title, intro, actions');
+  assert.match(html, /aria-label="PAOW"/);
+  // Both tables seat PAOW: each is a link to the table, with its state in words.
+  assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-john"[^>]*>Johns bord</); assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-vip"[^>]*>VIP-bordet</);
+  assert.match(textOf(html), /Johns bord öppet/); assert.match(textOf(html), /VIP-bordet pausat/);
+  // "Begär annan dealer" opens Hjälp och kontakt with that request chosen; no lime button on a read view.
+  assert.match(html, /<a href="\/partner\/johnsspelbolag\/help" class="btn" data-request-kind="dealer">/);
+  assert.doesNotMatch(html.slice(html.indexOf('<main')), /class="btn primary"/);
+  assert.doesNotMatch(html, /Popularitet|Omsättning|Lägg till i mitt paket|Illustration|kommer snart/i, 'no figures or catalogue the data does not have');
+  // Without tables.read the snapshot has no tables: the card says nothing about where the dealer stands.
+  const noTables = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ permissions: PARTNER_PERMISSIONS.filter(permission => permission !== 'tables.read'), tables: [] }) });
+  assert.match(noTables, /aria-label="PAOW"/); assert.doesNotMatch(noTables, /Inte vid något spelbord|room-john/);
+  const free = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [] }) });
+  assert.match(free, /Inte vid något spelbord/);
+  const none = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ assignment: { ...realSnapshot().assignment, dealers: [] } }) });
+  assert.match(none, /Inga dealers tilldelade ännu/); assert.doesNotMatch(none, /aria-label="PAOW"/);
+  // The menu counts the assigned dealers like the tables.
+  assert.match(html, /href="\/partner\/johnsspelbolag\/dealers"[^>]*>[\s\S]*?<span class="count">1<\/span>/);
+  const denied = { view: 'dealers', permission: 'presentations.read', role: { id: 'overview-only', label: 'Nattskift' } };
+  const refused = render({ initialView: 'dealers', denied, initialSnapshot: realSnapshot({ role: denied.role, permissions: ['overview.read'], view: 'dealers', denied, assignment: undefined }) });
+  assert.match(refused, />403</); assert.doesNotMatch(refused, /aria-label="PAOW"/);
+  assert.deepEqual(menuOf(refused), hrefs('overview', 'help'));
+});
+
+test('Hjälp opens with the request another view asked for, and the table tabs say Materialval', () => {
+  const asked = render({ initialView: 'help' }, {});
+  assert.match(asked, /<option value="background-wish" selected="">/);
+  const { PartnerOperatorView } = components();
+  const runtime = createPartnerWorkspaceContext(validatePartnerSnapshot(realSnapshot({ view: 'help' })), { surface: 'partner', user: 'john-admin' });
+  const dealer = renderToStaticMarkup(React.createElement(PartnerOperatorView, { runtime, view: 'help', requestKind: 'dealer', copy: partnerCopy('sv'), language: 'sv', user: 'john-admin' }));
+  assert.match(dealer, /<option value="dealer" selected="">En annan dealer<\/option>/);
+  const unknown = renderToStaticMarkup(React.createElement(PartnerOperatorView, { runtime, view: 'help', requestKind: 'nope', copy: partnerCopy('sv'), language: 'sv', user: 'john-admin' }));
+  assert.match(unknown, /<option value="background-wish" selected="">/);
+  assert.equal(partnerRoomTabs.find(tab => tab.id === 'utseende')?.label, 'Materialval');
+  assert.deepEqual(partnerNavigationItems.map(item => item.label.sv), ['Översikt', 'Spelbord', 'Dealers', 'Spelare', 'Rapporter', 'Team', 'Integration', 'Hjälp och kontakt']);
 });
 
 test('shell strings exist in both languages and the snapshot validator rejects fixtures and foreign resources', () => {
