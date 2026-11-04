@@ -649,6 +649,11 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   // ---- ticks ----------------------------------------------------------------------------
   // Presence belongs to membership, including a member whose last empty box was taken.
   const watched = (r, m) => m.active && !r.leaving.includes(m.actorId);
+  // The owners with a hand whose insurance choice is still open (the ones insurance.timeout declines).
+  const owingInsurance = r => {
+    const hands = publicView(r.game).round?.hands ?? [];
+    return sorted(r.owners).filter(p => hands.some(h => r.owners[h.box] === p) && !Object.hasOwn(r.insurance, p));
+  };
   // The time-driven transitions of advance() (:260-292), each with its own identity (O01 2.3).
   function candidates(r, members, seenOf) {
     const out = [], add = (kind, anchor, scheduledAt, extra = {}) =>
@@ -661,7 +666,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     // declined by the same timeout tick. A present owner keeps the full action deadline.
     const leavingTurnAt = r.plan?.turnAt ?? r.actionDeadline;
     if (r.phase === 'round' && r.roundPhase === 'insurance') {
-      const owing = sorted(r.owners).filter(p => handsOf(r, p).length && !Object.hasOwn(r.insurance, p));
+      const owing = owingInsurance(r);
       add('insurance.timeout', [r.roundId], owing.length && owing.every(p => r.leaving.includes(p)) ? leavingTurnAt : r.actionDeadline);
     }
     if (r.phase === 'round' && r.roundPhase === 'decisions') {
@@ -788,7 +793,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
       try {
         if (desc.kind === 'window.close') result = await startRound(tx, r, cfg, ctx);
         else if (desc.kind === 'insurance.timeout') {
-          for (const p of sorted(r.owners)) if (handsOf(r, p).length && !Object.hasOwn(r.insurance, p)) r.insurance[p] = false;
+          for (const p of owingInsurance(r)) r.insurance[p] = false;
           result = await resolveInsurance(tx, r, cfg, ctx);
         } else if (desc.kind === 'turn.autostand') {
           const v = publicView(r.game);

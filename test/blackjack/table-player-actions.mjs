@@ -16,7 +16,7 @@ function setup({ funds = { kevin: 1000, john: 1000, guest: 1000 }, absentMs } = 
   const store = createMemoryTableStore();
   let time = 100000, n = 0;
   const clock = { now: () => time };
-  const table = createTableCoordinator({ store, clock, random: deterministicRandom('k07-behaviours'), ...(absentMs ? { absentMs } : {}) });
+  const table = createTableCoordinator({ store, clock, random: deterministicRandom('k07-behaviours'), absentMs });
   for (const [p, amount] of Object.entries(funds)) store.test.fund(p, amount);
   const t = {
     store, table, get time() { return time; }, set time(v) { time = v; },
@@ -355,7 +355,7 @@ async function leavingRound(johnLeaves) {
   } else await t.act('john', 'stand');
   const kevinTurn = await t.snap();
   assert.equal(activeBox(kevinTurn), 4);
-  assert.equal(kevinTurn.actionDeadline, kevinTurn.plan.turnAt + 15000, 'the present player keeps the full action time');
+  assert.equal(kevinTurn.actionDeadline - kevinTurn.plan.turnAt, dealt.actionDeadline - dealt.plan.turnAt, 'the present player keeps the full action time');
   assert.ok(!(await dueKinds(t, kevinTurn.actionDeadline - 1)).includes('turn.autostand'), 'nothing stands for the present player early');
   t.time = kevinTurn.actionDeadline - 1; await t.act('kevin', 'stand');
   const lastTurn = await t.snap();
@@ -406,7 +406,7 @@ test('an absence tick during the player\'s own decision stands his hand at once;
   assert.equal(activeBox(kevinTurn), 3);
   assert.equal(kevinTurn.round.hands.find(h => h.box === 4).done, true);
   assert.equal(kevinTurn.round.hands.find(h => h.box === 4).cards.length, 2, 'stood, not hit');
-  assert.equal(kevinTurn.actionDeadline, kevinTurn.plan.turnAt + 15000);
+  assert.equal(kevinTurn.actionDeadline - kevinTurn.plan.turnAt, dealt.actionDeadline - dealt.plan.turnAt);
   t.time = kevinTurn.actionDeadline - 1; await t.table.seen('party', 'kevin');
   assert.ok(!(await dueKinds(t)).includes('turn.autostand'), 'kevin is not stood early');
   await t.act('kevin', 'stand');
