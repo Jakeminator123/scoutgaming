@@ -5,6 +5,7 @@ import {labUrl} from '../lib/lab-url.mjs';
 import {compositionPreviewLayers} from '../lib/studio-composition.mjs';
 import {sceneForComposition,type CompositionSettings} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {drawDealerFrame,type DealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
+import {sourceFitFrame,type DealerSourceFit} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {createBackgroundPlayback} from '../../../packages/presentation/runtime/background-playback.mjs';
 import {createBackgroundExperience,type BackgroundExperiencePlayer,type BackgroundExperienceMedia} from '../../../packages/presentation/runtime/background-experience.mjs';
@@ -91,7 +92,7 @@ function useLayerClips(role:LayerPlaybackRole,{policy,assets,enabled,sourceKey,l
 
 // Optional silent layer videos share playback controls. Only the dealer owns
 // the finite play count, preserving the exact clip chosen by Studio.
-export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,language='sv',backgroundExperience,experienceAssets=[],backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;language?:string;backgroundExperience?:BackgroundExperience;experienceAssets?:BackgroundExperienceMedia[];backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean}) {
+export function CompositionPreview({dealer,background,table,settings,layout,show,compositing,framing,dealerFit=null,language='sv',backgroundExperience,experienceAssets=[],backgroundPlayback,backgroundAssets=[],previewBackgroundRuleId,previewBackgroundRequest=0,tablePlayback,tableAssets=[],previewTableRuleId,previewTableRequest=0,overlay,minimal=false,autoplay=false,loopDealer=false}:{dealer:CompositionMedia|null;background:CompositionMedia|null;table:CompositionMedia|null;settings:CompositionSettings;layout:'mobile'|'desktop';show:Record<Role,boolean>;compositing?:VideoCompositing;framing?:DealerFraming;dealerFit?:DealerSourceFit|null;language?:string;backgroundExperience?:BackgroundExperience;experienceAssets?:BackgroundExperienceMedia[];backgroundPlayback?:BackgroundPlaybackPolicy;backgroundAssets?:ClipMedia[];previewBackgroundRuleId?:string;previewBackgroundRequest?:number;tablePlayback?:BackgroundPlaybackPolicy;tableAssets?:ClipMedia[];previewTableRuleId?:string;previewTableRequest?:number;overlay?:ReactNode;minimal?:boolean;autoplay?:boolean;loopDealer?:boolean}) {
   const t=(sv:string,en:string)=>language==='en'?en:sv;
   const canvas=useRef<HTMLCanvasElement>(null),videos=useRef<Partial<Record<Role,HTMLVideoElement>>>({}),renderer=useRef<Renderer|null>(null);
   const scene=useRef<unknown>(null),remaining=useRef(0),ready=useRef(false),generation=useRef(0),playAttempt=useRef(0),autoResume=useRef(false);
@@ -116,12 +117,14 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[experienceKey,sourceKey]);
   const loadKey=JSON.stringify([sourceKey,language]),loaded=loadedKey===loadKey;
+  // The clip's saved placement (klippassning) follows the frame on screen, like the game compositor.
   const frameSettings=useRef(framing);frameSettings.current=framing;
+  const fitSettings=useRef(dealerFit);fitSettings.current=dealerFit;
   useEffect(()=>{scene.current={...sceneForComposition(settings,layout,visible,{...keyed,mode:'composite',enabled:keyed.mode!=='alpha'}),dealerAspect:16/9};},[settings,layout,show,keyed,framing]);
 
   useEffect(()=>{
     const stage=canvas.current;if(!stage)return;stage.width=1080;stage.height=1920;
-    generation.current++;let active=true,frame=0,actorTime=-1,lastFraming:DealerFraming|undefined,lastInfo=0;
+    generation.current++;let active=true,frame=0,actorTime=-1,lastFraming:DealerFraming|undefined,lastFit:DealerSourceFit|null=null,lastInfo=0;
     const abort=new AbortController(),elements:MediaElement[]=[],assets=new Map<string,Asset>();
     sceneAssets.current=assets;baseAssets.current={background:null,table:null};playbackActive.current=false;
     const actor=document.createElement('canvas') as CanvasActor;actor.width=1080;actor.height=1920;
@@ -165,12 +168,12 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
         try{
           const media=assets.get('dealer')?.el;
           const mediaTime=media instanceof HTMLVideoElement?media.currentTime:0;
-          if(media&&!(media instanceof HTMLCanvasElement)&&context&&(!(media instanceof HTMLVideoElement)||media.readyState>=2)&&(mediaTime!==actorTime||lastFraming!==frameSettings.current)){
-            actorTime=mediaTime;lastFraming=frameSettings.current;
+          if(media&&!(media instanceof HTMLCanvasElement)&&context&&(!(media instanceof HTMLVideoElement)||media.readyState>=2)&&(mediaTime!==actorTime||lastFraming!==frameSettings.current||lastFit!==fitSettings.current)){
+            actorTime=mediaTime;lastFraming=frameSettings.current;lastFit=fitSettings.current;
             // Legacy and local files need the same height fit as classified clips.
             const width=1920,height=1080;if(actor.width!==width||actor.height!==height){actor.width=width;actor.height=height;}
-            drawDealerFrame(context,media,width,height,lastFraming);
-            actor.src=`${media.src}@${actorTime}/${JSON.stringify(lastFraming)}`;
+            drawDealerFrame(context,media,width,height,lastFraming,false,lastFit,lastFit?sourceFitFrame(lastFit,mediaTime):0);
+            actor.src=`${media.src}@${actorTime}/${JSON.stringify(lastFraming)}/${lastFit?'fit':'plain'}`;
           }
           const player=experiencePlayer.current,base=baseAssets.current.background,current=assets.get('background');
           if(player&&base&&(current===base||current?.el===player.canvas)){

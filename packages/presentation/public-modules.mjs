@@ -1,7 +1,7 @@
 // Exact browser-safe sources. Server factories, project seeds and private app code
 // are never served by this allowlist. Old URLs share the canonical source bytes.
 const browserContracts = [
-  'dealer-identity', 'dealer-speech-profile', 'dealer-compositing', 'dealer-framing',
+  'dealer-identity', 'dealer-speech-profile', 'dealer-compositing', 'dealer-framing', 'dealer-source-fit',
   'recorded-speech', 'composition-settings', 'background-playback-policy',
   'roulette-idle-contract', 'roulette-start-contract', 'speech-slot-bindings',
   'speech-lines', 'material-catalog', 'background-materials',
