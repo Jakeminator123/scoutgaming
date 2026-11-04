@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { themeModeBootstrap } from '../apps/studio/lib/theme-mode.mjs';
+import { themeModeBootstrap } from '../packages/ui/theme-mode.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const { parse } = createRequire(new URL('../apps/studio/client/package.json', import.meta.url))('postcss');
