@@ -161,7 +161,7 @@ Isolerade PostgreSQL-prov täcker målbekräftelse, saknad kolumn utan skrivning
 
 ## Media och regression
 
-`media/` i repot är käll- och granskningsmaterial och ett ofullständigt importunderlag, inte produktens register eller en återställningskälla. Runtimekatalogen återställs med Neon-backupen; repoimporten lägger bara till rader och nekar en plan som skulle ta bort lagrade rader. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till spelets kvarvarande filer; `media/blob-index.json` listar deras Blob-sökvägar `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
+`media/` i repot är käll- och granskningsmaterial och ett ofullständigt importunderlag, inte produktens register eller en återställningskälla. Runtimekatalogen återställs med Neon-backupen; repoimporten lägger bara till rader och nekar en plan som skulle ta bort eller ändra lagrade rader. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till spelets kvarvarande filer; `media/blob-index.json` listar deras Blob-sökvägar `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
 
 Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och ta aldrig bort kalibrering eller godkännande från en godkänd tagning för att få in nya bytes. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
 

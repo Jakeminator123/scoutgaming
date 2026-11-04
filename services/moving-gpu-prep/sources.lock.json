@@ -2,6 +2,7 @@
   {
     "file": "preprocessing_mp.py",
     "source": "services/moving-gpu-prep/sources/preprocessing_mp.py",
+    "copiedFrom": "services/astrid-gpu-worker/workers/preprocessing_mp.py",
     "sourceCommit": "cdf200ca95124cf0ba1fa4d106255eef5b79a6b3",
     "sha256": "c44dbb3fbbe1d56615db75ebee63057c13488b1d35a64d10f9bd39d4d243df52"
   },

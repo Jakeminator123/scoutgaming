@@ -7,8 +7,9 @@ It adds no game service, endpoint, runtime download, publication or AV approval.
   `5908716a81532d29e8b2e9aece3a8639258a7f56dad2ee3b6d98fcc343d0c08c`.
 - Source: `sources.lock.json` pins the existing bank builder and MediaPipe helper.
   The builder normalizes CRLF to LF when staging; it never modifies the source files.
-  The helper lives here as `sources/preprocessing_mp.py`, a byte-identical copy of the
-  Astrid worker's file at `sourceCommit`, so prep builds without that folder. It is
+  The helper lives here as `sources/preprocessing_mp.py`, a byte-identical copy of
+  `copiedFrom` at `sourceCommit`, so prep builds without the Astrid worker folder and
+  never follows later edits there. It is
   unchanged, including its historical comments; those comments are not independent
   evidence of model licensing.
 - Wheels: MediaPipe 0.10.31 is intentional. Its four-package overlay reuses the

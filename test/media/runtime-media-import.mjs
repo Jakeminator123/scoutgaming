@@ -401,6 +401,14 @@ test('the repository import never removes a row that only the stored catalogue h
   await assert.rejects(apply(empty,review),error=>['studio_runtime_import_rows_would_be_removed','studio_runtime_import_plan_changed'].includes(error.code));
   assert.deepEqual(empty.snapshot(),seeded);
   assert.deepEqual(pool.snapshot(),before);assert.ok(![...pool.calls,...empty.calls].some(row=>['insert','update','audit'].includes(row.tag)));
+  // A stored alias root counts too, and a kept row may not be rebound to other bytes.
+  const rooted=structuredClone(prepared.value);rooted.layout.roots['fixture/neon-only']='media/game/runtime/neon-only';
+  const rebound=structuredClone(prepared.value),row=rebound.blobIndex.files[0];
+  row.storage.pathname=row.storage.pathname.replace(/\/[^/]+\/([a-f0-9]{64})/,'/00000000-0000-4000-8000-000000000000/$1');
+  for(const [value,code] of [[rooted,'studio_runtime_import_rows_would_be_removed'],[rebound,'studio_runtime_import_rows_would_change']]){
+    const target=memoryPool();target.seed(scope,{value,revision:runtimeCatalogRevision(value)});const seededTarget=target.snapshot();
+    await assert.rejects(plan(target),{code});assert.deepEqual(target.snapshot(),seededTarget);
+  }
   // Adding rows to a smaller stored catalogue remains a reviewed replace.
   const subset=structuredClone(prepared.value),dropped=subset.blobIndex.files.at(-1).logicalPath;
   subset.layout.files=subset.layout.files.filter(row=>row.path!==dropped);subset.blobIndex.files=subset.blobIndex.files.filter(row=>row.logicalPath!==dropped);

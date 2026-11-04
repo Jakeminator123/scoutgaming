@@ -109,7 +109,12 @@ test('the committed public rows are exactly the media the game client requests',
  const files=execFileSync('git',['ls-files','-z','--','services/game/public'],{cwd:source,encoding:'utf8'}).split('\0')
   .filter(path=>/\.(?:css|html|m?js)$/.test(path)&&!path.startsWith('services/game/public/vendor/'));
  const requested=new Set();
- for(const path of files)for(const match of (await readFile(join(source,path),'utf8')).matchAll(/(?<=['"(])\/?((?:assets|sfx)\/[\w.-]+\.[a-z0-9]+)(?=['")])/g))requested.add('/'+match[1]);
+ for(const path of files){
+  const text=await readFile(join(source,path),'utf8');
+  // A built path cannot be read statically; extend this scan before adding one.
+  assert.doesNotMatch(text,/(?<=['"`(])\/?(?:assets|sfx)\/[\w./-]*(?:\$\{|['"`]\s*\+)/,`${path} builds an asset path dynamically`);
+  for(const match of text.matchAll(/(?<=['"`(])\/?((?:assets|sfx)\/[\w./-]+\.[a-z0-9]+)(?=['"`)])/g))requested.add('/'+match[1]);
+ }
  assert.ok(requested.size>0,'the scan finds the client requests');
  for(const url of requested)assert.ok(resolvePublicMedia(url),url);
  const layout=JSON.parse(await readFile(join(source,'media/layout.json'),'utf8'));
