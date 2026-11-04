@@ -1,6 +1,7 @@
 # Ren produktion på `main`
 
-Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn. Gäller före
+Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn; läget 5 november: fas 0
+klar utom 0.2, fas 1 klar utom 1.5. Gäller före
 [miljöplanen](MILJOER.md), som parkeras: ingen preprod och ingen dev nu, inga kunder, allt
 arbete sker i produktionen på `main` med en nystart av produktdata. Jakob bedömer utseende
 och video själv; ingen rad här påstår visuell acceptans. Hemligheter skrivs aldrig i Git, chatt
@@ -43,23 +44,23 @@ Varje steg som rör produktionen kräver Jakobs ja och får ett kvitto i återst
 
 | Steg | Innehåll | Klart när |
 | --- | --- | --- |
-| 0.1 | #935 (START-HERE: ny dator, byta verktyg eller konto) mergas. | Mergad |
-| 0.2 | Blob-lagren i miljökontrollen och Atlas (egen PR) mergas. | Mergad |
-| 0.3 | Denna plan, [NEXT-AGENT](../NEXT-AGENT.md) och designguidens standardregel mergas. Branchen bygger på #935 och mergas efter den. | Mergad |
-| 0.4 | Jakob byter Claude-konto. Nästa session börjar i NEXT-AGENT och denna plan; minne, inställningar och plugins ligger kvar på datorn. | |
+| 0.1 | #935 (START-HERE: ny dator, byta verktyg eller konto) mergas. | Mergad (#935) |
+| 0.2 | Blob-lagren i miljökontrollen och Atlas (egen PR) mergas. | PR öppnas från `jakob/claude-atlas-blob-1104` |
+| 0.3 | Denna plan, [NEXT-AGENT](../NEXT-AGENT.md) och designguidens standardregel mergas. Branchen bygger på #935 och mergas efter den. | Mergad (#936) |
+| 0.4 | Jakob byter Claude-konto. Nästa session börjar i NEXT-AGENT och denna plan; minne, inställningar och plugins ligger kvar på datorn. | Gjort 2026-11-04. Kopplingarna Render och Neon är inte anslutna på det nya kontot; `.env.local` på stationära har `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING` och sedan 2026-11-05 `NEON_API_KEY` (Neons REST-API, verifierad). |
 
 ### Fas 1: stäng läckan och bruset
 
-Godkänt av Jakob 2026-11-03 (miljöplanens fas 1); kommandona står där. Kräver Vercel-token och
-`RENDER_API_KEY` ur `.env.local`.
+Godkänt av Jakob 2026-11-03 (miljöplanens fas 1). Kommandon, svar och återgång för 1.1 och 1.2 står i
+kvittot `fas1-kvitto.md` i återställningsmappen på stationära (`2026-11-04/ren-produktion/`).
 
 | Steg | Innehåll | Kontroll |
 | --- | --- | --- |
-| 1.1 | Branchbyggen av i projektet `scoutgaming-preview` (`previewDeploymentsDisabled: true`). Till dess får varje främmande branchbygge projektets Preview-variabler, bland dem previewlagrets `BLOB_READ_WRITE_TOKEN`. | `GET /v9/projects/$PRJ` visar `true`; inga nya byggen från `kevin*` |
-| 1.2 | Aliaset `croupier-k06-k07-staging.vercel.app` bort. | `curl -sI` ger Vercels 404 |
+| 1.1 | Utförd 2026-11-04: branchbyggen av i projektet `scoutgaming-preview` (`previewDeploymentsDisabled: true`). Före det fick varje främmande branchbygge projektets Preview-variabler, bland dem previewlagrets `BLOB_READ_WRITE_TOKEN`. | `GET /v9/projects/$PRJ` visar `true` (verifierat 2026-11-04) |
+| 1.2 | Utförd 2026-11-04: det gamla `vercel.app`-aliaset borttaget; preview.scoutgaming.tech är projektets enda domän. | Aliaset svarar 404 (verifierat 2026-11-04) |
 | 1.3 | Utgår: `ELEVENLABS_API_KEY` ligger kvar i preview-motorn (Jakobs beslut 2026-11-04; talet är avslaget där, så ingen läsare finns). | |
-| 1.4 | Branchen `preview` får PR-krav. Rulesetet `26090808` spärrar i dag bara radering och force-push, och pre-push-hooken finns bara på Jakobs datorer, så varje konto med skrivrätt (EmaCodeHero, invoicesolv, Johncleochile) kan fast-forwarda `preview` direkt på GitHub, och preview-motorn bygger då deras kod. Regeln enligt [MILJOER](MILJOER.md) steg 6.4 (`pull_request`, `CI`, `Foreign branch guard`, Admin-bypass). **Jakob: ja** (säkerhetsändring). | `gh api repos/Jakeminator123/scoutgaming/rules/branches/preview` listar `pull_request` |
-| 1.5 | Läget 2026-11-04: ingen av de 21 främmande byggena i `scoutgaming-preview` (`kevin-staging`, `kevin-livepatches-20261104` och de tre borttagna `jakob/claude-*`) har körts, alla står som `CANCELED`, så previewlagrets token har aldrig funnits i ett körande främmande bygge. Inga PR:er från andra konton har mergats till `main`; deras commits där är K01–K07-samarbetet 21–22 oktober, inmergat av Jakob. Produktionslagrets token har bara funnits i Production-scope och i spelmotorn på Render. | `node tools/check-environments.mjs --env-file .env.local` |
+| 1.4 | Utgår (Jakobs beslut 2026-11-05): preview får vara slaskig men ska vara skild från `main` och mains resurser, och 1.1 och 1.2 är den avskiljningen. Rulesetet `26090808` (radering och force-push) lämnas oförändrat och `preview` får inget PR-krav, så konton med skrivrätt kan fortfarande fast-forwarda `preview`, och previews Vercel-projekt och motor bygger då deras kod. | |
+| 1.5 | Läget 2026-11-04: ingen av de 21 främmande byggena i `scoutgaming-preview` (`kevin-staging`, `kevin-livepatches-20261104` och de tre borttagna `jakob/claude-*`) har körts, alla står som `CANCELED`, så previewlagrets token har aldrig funnits i ett körande främmande bygge. Inga PR:er från andra konton har mergats till `main`; deras commits där är K01–K07-samarbetet 21–22 oktober, inmergat av Jakob. Produktionslagret `croupier-media-private` är enligt Vercels Storage-panel kopplat till projektet `scoutgaming` för både Preview och Production, men projektets miljövariabler (lästa via API 2026-11-05) har `BLOB_READ_WRITE_TOKEN` bara i Production; det är `CROUPIER_MEDIA_STORE_ID` (lagrets id, ingen hemlighet) som ligger i både Preview och Production. Dessutom har projektet branchbyggen av (`previewDeploymentsDisabled: true`, läst 2026-11-05) och en Ignored Build Step som bara bygger `main`; den senare kan en branch åsidosätta med `ignoreCommand` i sin egen `vercel.json`, så det är den förra som spärrar. Utanför Vercel finns token i spelmotorn på Render. Det nya lagret kopplas bara till Production (2.5). | `node tools/check-environments.mjs --env-file .env.local`, när 0.2 är mergad |
 
 ### Fas 2: nystart av produktdata
 
@@ -69,7 +70,7 @@ Godkänt av Jakob 2026-11-03 (miljöplanens fas 1); kommandona står där. Kräv
 | 2.2 Rollfiler (PR) | `ops/neon-game/roles/01-roles.sql`, `03-grants.sql`, Studios `01-grants.sql`, deras prov och [DATABASE-ROLES](../operations/DATABASE-ROLES.md) känner i dag bara `croupier_game` och `croupier_staging` och avbryter med `roles_unknown_database` för andra databaser. En PR lägger till raden `scoutgaming_main` → `scoutgaming_main_migrator`, `_app`, `_readonly` och samma i readinessens rolltabell. | Mergad PR; proven gröna | Revert |
 | 2.3 Databas | Ny databas `scoutgaming_main` i projektet `croupier-production`, ägd av migratorn; rollerna med filerna från 2.2; schema med `product-schema.sql`, spelmigreringarna och `node tools/check-migration-readiness.mjs --apply` som migratorn; bootstrap-Admin (`CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` vid första start, tas bort efteråt). | Readiness som läsrollen: `ready: true`, `database: scoutgaming_main`, `role: scoutgaming_main_readonly` | `DROP DATABASE` och rollerna så länge inget pekar dit |
 | 2.4 Lager och runtimekatalog | Nytt lager `scoutgaming-main-media` (`vercel blob store add --region arn1 --scope scoutgaming`) med samma åtkomstläge som `croupier-media-private` (läs det i panelen; publika spelobjekt serveras via produktens public-allowlist, se [BLOB-NEON](../storage/BLOB-NEON.md#sökvägar-i-blob)). Registrets två objekt (`media/blob-index.json`: `cardback.png`, `ambience.mp3`) kopieras dit med bevarad `storage.pathname` och hash-kontroll. Därefter runtimekatalogen i den nya databasen med `ops/neon-studio/runtime-media-import-run.mjs` (variablerna i [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md), `local-runtime-media-import`), eftersom runtime aldrig faller tillbaka till lokala filer. | `blob-paths` i miljökontrollen grön mot nya lagret; `runtime_media_catalogs` har en rad för `production`/`croupier` | Lagret tas bort så länge det är tomt; katalograden raderas med databasen |
-| 2.5 Omkoppling | Kort fönster. **Vercel:** koppla loss `croupier-media-private` från projektet `scoutgaming` (Storage → Connected Projects; den integrationsstyrda `BLOB_READ_WRITE_TOKEN` och `CROUPIER_MEDIA_STORE_ID` försvinner med kopplingen), koppla `scoutgaming-main-media` till projektet för Production (Vercel skapar posterna på nytt; kontrollera namn och scope i panelen), byt `CROUPIER_GAME_DATABASE_URL` (pooler, `_app`) och gör en redeploy av aktuell produktionsdeploy, eftersom variabler bara gäller nya deployer. **Render `croupier-v3`:** samma två värden (lagrets token kopieras ur panelen, skrivs aldrig ut), sedan deploy av `main`-head (tar också in #934). **CI:** `gh secret set CROUPIER_GAME_DATABASE_URL` med `scoutgaming_main` och läsrollen, värdet från stdin, så att readiness på PR:er läser den nya databasen. Johns demo och Jakobs speglade inloggningar försvinner tills de laddats upp eller skapats igen; Jakob har sagt ja. Gamla `croupier_game` och `croupier-media-private` raderas inte. | Render `/__cloud/version` = `main`-head och `/__cloud/health` ok; Vercels nya deploy READY; Admin-login via bootstrap visar tom Admin; `node tools/check-environments.mjs --environment main --env-file .env.local` utan avvikelser (manifestet `tools/environments.json` och `docs/environment-variables.json` uppdateras i samma leverans); readiness-jobbet på nästa PR loggar `database: scoutgaming_main`; Atlas visar lagren | I omvänd ordning: koppla tillbaka det gamla lagret, återställ databasadressen och CI-secreten, redeploy i Vercel och deploy av samma SHA i Render; gammal data är orörd |
+| 2.5 Omkoppling | Kort fönster. **Vercel:** koppla loss `croupier-media-private` från projektet `scoutgaming` (Storage → Connected Projects; den integrationsstyrda `BLOB_READ_WRITE_TOKEN` och `CROUPIER_MEDIA_STORE_ID` försvinner med kopplingen), koppla `scoutgaming-main-media` till projektet bara för Production, inte Preview som dagens koppling (Vercel skapar posterna på nytt; kontrollera namn och scope i panelen), byt `CROUPIER_GAME_DATABASE_URL` (pooler, `_app`) och gör en redeploy av aktuell produktionsdeploy, eftersom variabler bara gäller nya deployer. **Render `croupier-v3`:** samma två värden (lagrets token kopieras ur panelen, skrivs aldrig ut), sedan deploy av `main`-head (tar också in #934). **CI:** `gh secret set CROUPIER_GAME_DATABASE_URL` med `scoutgaming_main` och läsrollen, värdet från stdin, så att readiness på PR:er läser den nya databasen. Johns demo och Jakobs speglade inloggningar försvinner tills de laddats upp eller skapats igen; Jakob har sagt ja. Gamla `croupier_game` och `croupier-media-private` raderas inte. | Render `/__cloud/version` = `main`-head och `/__cloud/health` ok; Vercels nya deploy READY; Storage-panelen visar `scoutgaming-main-media` kopplat till `scoutgaming` bara för Production; Admin-login via bootstrap visar tom Admin; `node tools/check-environments.mjs --environment main --env-file .env.local` utan avvikelser (manifestet `tools/environments.json` och `docs/environment-variables.json` uppdateras i samma leverans); readiness-jobbet på nästa PR loggar `database: scoutgaming_main`; Atlas visar lagren | I omvänd ordning: koppla tillbaka det gamla lagret, återställ databasadressen och CI-secreten, redeploy i Vercel och deploy av samma SHA i Render; gammal data är orörd |
 
 ### Fas 3: uppladdning från noll
 
@@ -102,11 +103,10 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 ## Jakob gör
 
 - Q7 är besvarad (2026-11-04): ingen spärr, ingen papperskorg, dialog före radering.
-- Säger ja per steg i fas 2 och fas 5, och till PR-kravet på `preview` (1.4).
-- Kopplar Render och Neon till Claude-kontot (claude.ai → Inställningar → Connectors) om agenten ska använda dem; annars läser agenten `RENDER_API_KEY` och Vercel-token ur `.env.local`, och databasadresserna ur tjänsternas miljö.
+- Säger ja per steg i fas 2 och fas 5, först till 2.1 (backup) och 2.3 (ny databas).
+- Kopplar Render och Neon till Claude-kontot (claude.ai → Inställningar → Connectors) om agenten ska använda MCP; till dess läser agenten `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING` och `NEON_API_KEY` ur `.env.local`, och databasadresserna ur tjänsternas miljö.
 - Laddar upp själv i Admin, eller låter en agent göra det med recepten.
 - Bedömer bild och video.
-- Byter konto efter fas 0.
 
 ## Parkerat
 
