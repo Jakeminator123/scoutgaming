@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { GPU_RESERVATION_WINDOW_MS } from '../../packages/presentation/contracts/speech-journal-constants.mjs';
 import { requireSpeechJournal, createSpeechJournalLease } from '../../packages/presentation/server/speech-journal-lease.mjs';
 import { SHUTDOWN_BUDGET } from './graceful-shutdown.mjs';
-import { avatarBinding, sameBinding, acceptsWorkerBinding } from '../astrid-gpu-worker/gateway/worker-binding.mjs';
+import { avatarBinding, sameBinding, acceptsWorkerBinding } from './speech/worker-binding.mjs';
 
 const terminal = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT']);
 const jobId = /^[A-Za-z0-9_-]{1,128}$/;

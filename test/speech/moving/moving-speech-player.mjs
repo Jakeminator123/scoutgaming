@@ -593,7 +593,7 @@ for(const moving of [false,true])test(`real browser plays hash-bound PCM over ${
       res.setHeader('Content-Type', req.url === '/fixture.js' ? 'text/javascript' : 'text/html');
       res.end(req.url === '/fixture.js' ? outputFiles[0].contents : '<script type="module">import {run} from "/fixture.js"; window.run=run;</script>');
     });
-    const { WebSocketServer } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+    const { WebSocketServer } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
     wss = new WebSocketServer({ server, path: '/moving-speech-stream', handleProtocols: protocols => protocols.has('moving-v1') ? 'moving-v1' : false });
     const credits = [];
     wss.on('connection', socket => {
