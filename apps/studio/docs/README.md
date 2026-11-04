@@ -651,12 +651,31 @@ väntar. **Öppna i spelet** startar spelbordet.
 
 Partnerportalen (`/partner`, `/partner/{bolag}`) är bolagets yta. Bolagets
 personal loggar in på `/partner/login` och ser bara sina aktiva medlemskap;
-intern personal når portalen med sin vanliga inloggning. På sina spelbord
-väljer bolaget bland det tilldelningen tillåter och publicerar med samma
-granskning som under Utseende; ändringar kräver rätt roll och version.
-Placeringen följer miljön. Bolagets egna API-nycklar visas maskerade.
-Spelare, transaktioner och rapporter från spelmotorn är ännu inte kopplade
-till portalen. Ett bolag utan medlemmar får ingen partnerinloggning.
+intern personal når portalen med sin vanliga inloggning. `/partner` listar
+bolagen kontot når, i samma skal som bolagsvyn. Ett bolag utan medlemmar får
+ingen partnerinloggning.
+
+Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** ·
+**Rapporter** · **Team** · **Integration** · **Hjälp och kontakt**. Ett menyval
+som rollen saknar behörighet för visas inte, och servern svarar med ett
+403-kort på dess adress.
+
+- **Spelbord**: spelbordets flikar **Materialval** (bakgrund och bordsgrafik),
+  **Dealer**, **Spelinställningar**, **Tillgänglighet** och **Historik**. Bolaget
+  väljer bland det tilldelningen tillåter, sparar ett utkast, granskar och
+  publicerar; ändringar kräver rätt roll och version. Placeringen följer miljön.
+- **Dealers**: de dealers Scoutgaming har tilldelat bolaget och vid vilka
+  spelbord de står, med bild när ett öppet spelbord har en publicerad bild.
+  Dealern byts under Spelbord › Dealer; **Begär annan dealer** öppnar Hjälp och
+  kontakt med den förfrågan vald. Kräver rätten att se dealers, miljöer och
+  materialval.
+- **Spelare**: ett tomläge tills spelare kopplats till bolaget.
+- **Rapporter**: rundor, insatser, utbetalt och netto per spelbord för
+  avslutade rundor, en valuta i taget, eller *Inte anslutet* när siffrorna
+  saknas.
+- **Integration**: startadressen och bolagets egna API-nycklar, maskerade.
+- **Hjälp och kontakt**: vad rollen får göra, orden och **Begär material**, som
+  öppnar ett e-postutkast till Scoutgaming.
 
 ## System
 

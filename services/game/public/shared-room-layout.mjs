@@ -20,6 +20,8 @@ export function seatWindow(snapshot, focusSeat) {
   return { centre, start, boxes: Array.from({ length: WINDOW_SIZE }, (_, i) => start + i) };
 }
 export const windowLabel = start => `Bordsvy ${start + 1}–${start + WINDOW_SIZE}`;
+// G6: a leaving player's hands stand on the server; the status line and a LEAVING refusal say so.
+export const LEAVING_TEXT = 'Dina händer står; du lämnar efter rundan.';
 
 export function availableBettingSeat(snapshot, index) {
   return Boolean(snapshot && seat(index) && (snapshot.owners[index] === snapshot.me.id
@@ -65,6 +67,20 @@ export function fallbackSeatLayout({ width, height, boxes, filmedProfile = null,
   return { x, y, scale, positions, offsets, cardView: 'table', followCards: true, boxes, source: filmedProfile ? 'filmed-profile' : 'calibration',
     ...(compact && seats.length > 1 ? { adjusted: true } : {}), seats,
     dealer: { x: x + positions.dealer.cx * scale, y: y + positions.dealer.cy * scale }, controlScale };
+}
+
+// G7: each box has two markers, both on points the overlay layout already gives (game-overlay-layout.mjs or
+// fallbackSeatLayout above); this adds no geometry. The betting spot stands on the layout's seat point (`seat.bet`,
+// or under the cards with betMode under-cards), and the place marker stands on the box's card landing: the
+// returned offset is that landing minus the seat point, in screen px. A phone spreads its three touch targets
+// wider than the film's boxes, so there the place marker keeps its spot's column and takes only the landing's height.
+export function seatPlaceOffset(projected, box, { compact = false } = {}) {
+  const spot = projected?.seats?.find(item => item.box === box), id = String(box + 1);
+  const landing = (projected?.positions ?? calibration.positions)[id];
+  const values = [projected?.x, projected?.y, projected?.scale, spot?.x, spot?.y, landing?.cx, landing?.cy, projected?.offsets?.[id] ?? 0];
+  if (!spot || !values.every(Number.isFinite)) return null;
+  const x = projected.x + (landing.cx + (projected.offsets?.[id] ?? 0)) * projected.scale, y = projected.y + landing.cy * projected.scale;
+  return { dx: compact ? 0 : x - spot.x, dy: y - spot.y };
 }
 
 // The heading names the room's stake profile (Admin: Casual, Privé, High): its `limitPreset` when the snapshot

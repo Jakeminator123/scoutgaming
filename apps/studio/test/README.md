@@ -17,7 +17,7 @@ flödet det verifierar; namnet på den tekniska adaptern styr inte mappen.
 | `media/registry/` | Videoregister, manifest, Blob och mediekällor |
 | `media/upload/` | Videointag, uppladdning och medie-API |
 | `navigation/` | Routing, adresser, sidval och navigeringsskydd |
-| `operators/` | Bolag, partnerportal, tilldelning, paket, utseende och team |
+| `operators/` | Bolag, partnerportal, tilldelning, publicerade versioner, materialval och team |
 | `presentation/` | Runtimeval, idle, klipp, talbindningar och readiness |
 | `rooms/` | Rumsval, regler, publicering, livscykel och delad runtime |
 | `storage/` | Projekt, dokument, persistens och databasadapter |

@@ -30,9 +30,11 @@ export const OPERATOR_ADMIN_PERMISSION = 'team.roles.assign';
 
 // Partnerportalen: the permission each view requires. The menu hides a view
 // the role lacks, and the server refuses its direct address with the same map.
+// Dealers reads the assignment (`snapshot.assignment`), which the snapshot only
+// carries with presentations.read.
 export const PARTNER_VIEW_PERMISSIONS = Object.freeze({
-  overview: 'overview.read', rooms: 'tables.read', players: 'players.read', reports: 'reports.read',
-  team: 'team.read', integration: 'integrations.read', help: 'overview.read',
+  overview: 'overview.read', rooms: 'tables.read', dealers: 'presentations.read', players: 'players.read',
+  reports: 'reports.read', team: 'team.read', integration: 'integrations.read', help: 'overview.read',
 });
 
 const permissions = new Set(PARTNER_PERMISSIONS);

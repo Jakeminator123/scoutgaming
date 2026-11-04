@@ -85,7 +85,7 @@
         <div><label>BALANCE</label><span id="balance">$1,000.00</span></div>
         <div><label>TOTAL BET</label><span id="total-bet">$0.00</span></div>
         <div class="wallet-lastwin"><label>LAST RETURN</label><span id="last-win">&ndash;</span></div>
-        <button id="add-funds">+ ADD FUNDS</button>
+        <button id="add-funds" title="Fyll på demosaldo">+ Demosaldo</button>
       </div>
 
       <div id="chip-row">
@@ -101,14 +101,14 @@
         <button id="pitboss" title="call the floor supervisor over to inspect the table"><i>◉</i><em>PIT BOSS</em></button>
       </div>
     </footer>
-    <nav id="dealer-picker" aria-label="Välj dealer"><a class="casino-return" href="/lobby">Till lobbyn</a><span class="dealer-picker-label">Välj dealer</span><div id="dealer-options"></div><span id="dealer-switch-status" role="status"></span></nav>
+    <nav id="dealer-picker" aria-label="Demo: välj dealer"><a class="casino-return" href="/lobby">Till lobbyn</a><span class="dealer-picker-label">Demo · välj dealer</span><div id="dealer-options"></div><span id="dealer-switch-status" role="status"></span></nav>
 
     <div id="cashier" hidden>
       <div id="cashier-panel">
         <div class="cashier-head">
-          <span class="cashier-title">CASHIER</span>
-          <span class="demo-tag">DEMO &middot; TEST CARD &middot; NO REAL MONEY</span>
-          <button id="cashier-close" aria-label="close">&times;</button>
+          <span class="cashier-title">Demokassa</span>
+          <span class="demo-tag">Demo &middot; testkort &middot; inga riktiga pengar</span>
+          <button id="cashier-close" aria-label="Stäng demokassan">&times;</button>
         </div>
         <div class="cashier-currencies">
           <button class="cur sel" data-cur="USD">USD $</button>
@@ -121,15 +121,15 @@
           <button class="amt" data-amt="1000">1,000</button>
           <button class="amt" data-amt="5000">5,000</button>
         </div>
-        <label class="fld">CUSTOM AMOUNT<input id="cc-amount" placeholder="e.g. 777" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
-        <label class="fld">CARD NUMBER<input id="cc-num" value="4111 1111 1111 1111" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+        <label class="fld">Eget belopp<input id="cc-amount" placeholder="t.ex. 777" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+        <label class="fld">Testkortets nummer<input id="cc-num" value="4111 1111 1111 1111" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
         <div class="fld-row">
-          <label class="fld">EXPIRY<input id="cc-exp" value="12/29" autocomplete="off" spellcheck="false"></label>
+          <label class="fld">Utgång<input id="cc-exp" value="12/29" autocomplete="off" spellcheck="false"></label>
           <label class="fld">CVC<input id="cc-cvc" value="000" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
-          <label class="fld grow">NAME ON CARD<input id="cc-name" value="KEVIN NEGASH" autocomplete="off" spellcheck="false"></label>
+          <label class="fld grow">Namn på kortet<input id="cc-name" value="KEVIN NEGASH" autocomplete="off" spellcheck="false"></label>
         </div>
-        <button id="cashier-pay">ADD $500.00</button>
-        <p class="fine">Demo cashier for the Croupier prototype &mdash; the pre-filled card is a public test number. Never enter real card details here.</p>
+        <button id="cashier-pay">Lägg till $500.00</button>
+        <p class="fine">Demokassa utan riktiga pengar. Det förifyllda kortet är ett offentligt testnummer och inget dras från det. Skriv aldrig in riktiga kortuppgifter här.</p>
       </div>
     </div>
 

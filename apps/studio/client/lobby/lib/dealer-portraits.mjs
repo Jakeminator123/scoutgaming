@@ -1,5 +1,12 @@
 // Lobby artwork only. These IDs never add dealers to a published room or grant
 // launch access; the registered catalog remains the authority for every choice.
+//
+// The published catalog has no Lobbybild or Lobbyvideo per dealer: a public dealer is exactly
+// id, label, presentation, independentLayers, table and background (set in
+// packages/operators/server/public-rooms.mjs, checked key for key in operator-rooms-contract.mjs).
+// The only lobby Lobbybild is the room's `illustration`, which belongs to the environment, not the dealer.
+// So a dealer card shows the portrait below only for the exact dealer ID it depicts; every other
+// dealer gets the name placeholder (components/dealer-portrait.tsx), never someone else's portrait.
 const assets = '/admin/_assets/lobby/';
 // Portrait clips are decorative identity media, never a blackjack/roulette
 // gameplay bank. The selected published room supplies the game and dealer ID.

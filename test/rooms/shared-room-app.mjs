@@ -570,9 +570,10 @@ test('existing DOM receives server balances, native seat/chip controls, Swedish 
   const can={join:true,bet:true,leave:true,act:[],insurance:false};
   view.render({snapshot:seated(1,{owners:[actor,null,null,null,null,null,'bob'],bets:snapshot().bets.map((bet,i)=>i===6?{...bet,main:5}:bet),me:{...seated().me,available:17.5}}),chip:.5,can,notice:'Svaret saknas.',retry:true,busy:false,connected:true});
   assert.match(nodes.get('balance').textContent,/17,5 USD demo/);assert.equal(nodes.get('seats').children.length,7);
-  // Selecting a betting box is local; its separate leave control writes membership.
-  const own=nodes.get('seats').children[0],join=own.children[0].children[0],leaveSeat=own.children[0].children[2];
-  assert.equal(join.tagName,'BUTTON');assert.equal(join.getAttribute('aria-label'),'Välj satsningsruta 1, din ruta');assert.equal(join.disabled,false);join.click();assert.deepEqual(calls.pop(),['select',0]);
+  // G7: the chosen own box's betting spot places the chip; its place marker selects locally; its separate leave control writes membership.
+  const own=nodes.get('seats').children[0],join=own.children[0].children[0],leaveSeat=own.children[0].children[2],ownPlace=own.children[1];
+  assert.equal(join.tagName,'BUTTON');assert.equal(join.getAttribute('aria-label'),'Satsningsruta 1, huvudinsats, 0 USD');assert.equal(join.disabled,false);join.click();assert.deepEqual(calls.pop(),['bet',{seat:0,field:'main'}]);
+  assert.equal(ownPlace.className,'seat-shared-place');assert.equal(ownPlace.getAttribute('aria-label'),'Satsningsruta 1, vald');ownPlace.click();assert.deepEqual(calls.pop(),['select',0]);
   assert.equal(leaveSeat.hidden,false);leaveSeat.click();assert.deepEqual(calls[0],['join',{seat:0}]);
   assert.equal(nodes.get('seats').children[1].children[0].children[2].hidden,true,'a free seat has no leave control');
   nodes.get('chips').children[1].disabled=false;nodes.get('chips').children[1].click();assert.deepEqual(calls[1],['chip',1]);
@@ -587,9 +588,10 @@ test('existing DOM receives server balances, native seat/chip controls, Swedish 
   assert.equal(free.children[0].textContent,'+');assert.equal(free.attributes['aria-label'],'Välj satsningsruta 2');
   free.click();assert.deepEqual(calls[3],['select',1]);
   assert.equal(occupied.disabled,true);occupied.click();assert.equal(calls.length,4);
-  // A closed betting window still permits local selection but never enables its main bet.
+  // A closed betting window still permits local selection (the place marker) but never enables the chosen box's main bet (its betting spot).
   view.render({snapshot:seated(2),betSeat:1,chip:.5,can:{...can,bet:false},notice:'',connected:true});
-  assert.equal(free.disabled,false);assert.equal(nodes.get('seats').children[1].children[0].children[1].children[1].disabled,true);
+  assert.equal(nodes.get('seats').children[1].children[1].disabled,false);assert.equal(free.disabled,true);
+  assert.equal(free.getAttribute('aria-label'),'Satsningsruta 2, huvudinsats, 0 USD');
   for(const id of ['chat','table-pick']){assert.equal(nodes.get(id).hidden,true);assert.equal(nodes.get(id).style.display,'none');}
   assert.match(nodes.get('limits').textContent,/^0,5 – 2\s?000 USD · demo$/);
   // Closing betting does not invent another player's ownership or wager on an empty box.
@@ -633,15 +635,16 @@ test('the view closes side bets without a main bet on their box and shows why on
   const can={join:true,bet:true,leave:true,ready:false,repeat:false,act:[],insurance:false};
   const hints={ready:'Lägg en insats först.',repeat:'Det finns ingen tidigare insats att upprepa.',side:'Lägg en insats först.'};
   view.render({snapshot:seated(1),chip:.5,can,hints,notice:'',retry:false,busy:false,connected:true});
-  const bets=nodes.get('seats').children[0].children[0].children[1],[pp,main,tp]=bets.children;
-  assert.equal(main.disabled,false);assert.equal(main.className.split(' ').includes('seat-shared-bet-main'),true);assert.equal(main.title,'Lägg till 0,5 USD');
+  const bets=nodes.get('seats').children[0].children[0].children[1],[pp,tp]=bets.children,main=nodes.get('seats').children[0].children[0].children[0];
+  assert.equal(bets.children.length,2,'the dock keeps the side bets; the main bet is placed on the table (G7)');
+  assert.equal(main.disabled,false);assert.equal(main.className.split(' ').includes('seat-shared-join'),true);assert.equal(main.title,'Lägg 0,5 USD här');
   for(const side of [pp,tp]){assert.equal(side.disabled,true);assert.equal(side.title,'Lägg en insats först.');assert.equal(side.className.split(' ').includes('seat-shared-bet-side'),true);}
   assert.equal(nodes.get('deal-now').disabled,true);assert.equal(nodes.get('deal-now').title,'Lägg en insats först.');
   assert.equal(nodes.get('max-btn').disabled,true);assert.equal(nodes.get('max-btn').title,'Det finns ingen tidigare insats att upprepa.');
   main.click();assert.deepEqual(calls,[['bet',{seat:0,field:'main'}]]);
   view.render({snapshot:seated(2,{bets:[{main:5,pp:0,tp:0},...snapshot().bets.slice(1)]}),chip:.5,can:{...can,ready:true,repeat:true},
     hints:{ready:'',repeat:'',side:hints.side},notice:'',retry:false,busy:false,connected:true});
-  assert.equal(main.getAttribute('aria-label'),'Satsningsruta 1, huvudinsats, 5 USD');assert.equal(main.classes.has('staked'),true);
+  assert.equal(main.getAttribute('aria-label'),'Satsningsruta 1, huvudinsats, 5 USD');assert.equal(nodes.get('seats').children[0].classes.has('staked'),true);
   for(const side of [pp,tp]){assert.equal(side.disabled,false);assert.equal(side.title,'Lägg till 0,5 USD');}
   assert.equal(nodes.get('deal-now').disabled,false);assert.equal(nodes.get('deal-now').title,'');
   view.close();
@@ -1680,6 +1683,25 @@ test('a closed connection ends the binding retries at once',async t=>{
   const h=await bindingHarness(t,{bindingRetryDelaysMs:[60,60],fetchImpl:async()=>{reads++;throw new TypeError('Failed to fetch');}});
   const restoring=h.restore(seated(1),connection.signal);await turn();await turn();connection.abort();
   await assert.rejects(restoring,{name:'AbortError'});await delay(100);assert.equal(reads,1);assert.equal(h.controller.state.connected,false);
+});
+
+// G6 (Jakob 4 Nov 2026): a leaving player may only send leave (coordinator.mjs LEAVING); the server stands his hands
+// and declines his insurance when the turn reaches them, so the client offers no control the server would refuse.
+test('a leaving player is offered no decision, insurance, next round or refill; the 24-hour pause stays open',async t=>{
+  const h=harness(t),can=()=>h.renders.at(-1).can,leaving=[{id:actor,seats:[0],ready:false,leaving:true}];
+  const decision={phase:'round',roundId:'round-1',plan:{turnAt:900,endAt:900},actionDeadline:5000,
+    round:{phase:'decisions',active:0,hands:[{box:0,cards:[]}],dealer:[],legalActions:['hit','stand']}};
+  await h.restore(seated(2,decision));assert.deepEqual(can().act,['hit','stand'],'a present player decides');
+  await h.restore(seated(3,{...decision,players:leaving}));assert.deepEqual(can().act,[]);assert.equal(can().leave,false);
+  await h.controller.dispatch('act',{action:'stand'});assert.equal(h.calls.length,0,'no stand reaches the server');
+  const insurance={...decision,round:{...decision.round,phase:'insurance',legalActions:[]},me:{...seated().me,insuranceDue:true}};
+  await h.restore(seated(4,insurance));assert.equal(can().insurance,true);
+  await h.restore(seated(5,{...insurance,players:leaving}));assert.equal(can().insurance,false);
+  await h.controller.dispatch('insurance',{take:false});assert.equal(h.calls.length,0);
+  const settled={phase:'settled',roundId:'round-1',plan:{turnAt:900,endAt:900}};
+  await h.restore(seated(6,settled));assert.equal(can().next,true);assert.equal(can().refill,true);
+  await h.restore(seated(7,{...settled,players:leaving}));
+  assert.deepEqual([can().next,can().refill,can().pause],[false,false,true]);
 });
 
 // K04 B5 (external review 28 Oct 2026): the server lets a ready player clear, which withdraws ready
