@@ -12,11 +12,11 @@ import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.
 // K03 suite did not name: repeat bet, a returning player sitting down mid-hand, changing boxes mid-round, dropping an
 // unbet box, opening a free box by betting on it, and a rename that keeps boxes, bets and a pending box change.
 // Same harness shape as test/blackjack/blackjack-table.mjs (memory store, deterministic random, explicit clock); no SQL.
-function setup({ funds = { kevin: 1000, john: 1000, guest: 1000 } } = {}) {
+function setup({ funds = { kevin: 1000, john: 1000, guest: 1000 }, absentMs } = {}) {
   const store = createMemoryTableStore();
   let time = 100000, n = 0;
   const clock = { now: () => time };
-  const table = createTableCoordinator({ store, clock, random: deterministicRandom('k07-behaviours') });
+  const table = createTableCoordinator({ store, clock, random: deterministicRandom('k07-behaviours'), absentMs });
   for (const [p, amount] of Object.entries(funds)) store.test.fund(p, amount);
   const t = {
     store, table, get time() { return time; }, set time(v) { time = v; },
@@ -31,6 +31,10 @@ function setup({ funds = { kevin: 1000, john: 1000, guest: 1000 } } = {}) {
     async act(who, action) {
       const s = await t.snap(who); time = Math.max(time, s.plan.turnAt);
       return t.send(who, 'act', { action, roundId: s.roundId, turnSeq: s.turnSeq, box: s.round.hands[s.round.active].box, handIndex: s.round.active });
+    },
+    async insurance(who, take) {
+      const s = await t.snap(who); time = Math.max(time, s.plan.turnAt);
+      return t.send(who, 'insurance', { take, roundId: s.roundId, phase: 'insurance' });
     },
     async drain() { for (let i = 0; i < 100; i++) { const due = await table.dueTicks(); if (!due.length) return; for (const d of due) await table.tick(d); } throw new Error('scheduler did not settle'); },
     setShoe(ranks) { store.test.mutateRoom('party', r => { const c = r.game.shoe.cards; c.splice(-ranks.length, ranks.length, ...ranks.map((x, i) => ({ r: x, s: ['♠', '♦', '♥', '♣'][i % 4], serial: 900 + i })).reverse()); }); },
@@ -321,4 +325,134 @@ test('dueTicks reads only active memberships, no historical presence, and still 
   assert.deepEqual(due.map(d => [d.roomId, d.kind]), [['party', 'window.close']]);
   assert.equal((await table.tick(due[0])).outcome, 'applied');
   assert.equal((await table.snapshot('party', 'kevin')).phase, 'round', 'the seated table still starts its round');
+});
+
+// G6 (Jakob 4 Nov 2026): a leaving owner (leave mid-round or seat.absent) may only send `leave`, so the table never
+// waits actionMs for his hand. The autostand tick stands it as soon as the turn reaches it (the plan's turnAt);
+// insurance owed only by leaving owners is declined by the timeout tick at once. A present owner keeps his time.
+const activeBox = s => s.round.hands[s.round.active].box;
+const dueKinds = async (t, at) => (await t.table.dueTicks(at)).map(d => d.kind);
+async function runDue(t, kind) {
+  const due = (await t.table.dueTicks()).filter(d => d.kind === kind);
+  assert.equal(due.length, 1, `${kind} is due now`);
+  assert.equal((await t.table.tick(due[0])).outcome, 'applied');
+  return due[0];
+}
+// John holds boxes 6 and 2, Kevin box 4; the dealer plays from the right, so the turns are 6 (john), 4 (kevin), 2 (john).
+async function leavingRound(johnLeaves) {
+  const t = setup();
+  await t.join('john', [2, 6]); await t.join('kevin', [4]);
+  await t.bet('john', 2, 10); await t.bet('john', 6, 10); await t.bet('kevin', 4, 10);
+  t.setShoe(['10', '10', '10', '9', '9', '9', '9', '8']);    // every box 19, dealer 9 + 8 stands on 17
+  await t.ready('john'); await t.ready('kevin');
+  const dealt = await t.snap(); t.time = dealt.plan.turnAt;
+  assert.equal(activeBox(dealt), 6);
+  const stood = [];
+  if (johnLeaves) {
+    await t.send('john', 'leave', { memberGen: (await t.snap('john')).me.memberGen });
+    assert.ok((await t.snap()).players.find(p => p.id === 'john').leaving);
+    stood.push((await runDue(t, 'turn.autostand')).scheduledAt);
+  } else await t.act('john', 'stand');
+  const kevinTurn = await t.snap();
+  assert.equal(activeBox(kevinTurn), 4);
+  assert.equal(kevinTurn.actionDeadline - kevinTurn.plan.turnAt, dealt.actionDeadline - dealt.plan.turnAt, 'the present player keeps the full action time');
+  assert.ok(!(await dueKinds(t, kevinTurn.actionDeadline - 1)).includes('turn.autostand'), 'nothing stands for the present player early');
+  t.time = kevinTurn.actionDeadline - 1; await t.act('kevin', 'stand');
+  const lastTurn = await t.snap();
+  assert.equal(activeBox(lastTurn), 2);
+  if (johnLeaves) { t.time = lastTurn.plan.turnAt; stood.push((await runDue(t, 'turn.autostand')).scheduledAt); }
+  else await t.act('john', 'stand');
+  const played = await t.snap();
+  assert.equal(played.round.phase, 'settled');
+  t.time = played.plan.endAt; await runDue(t, 'round.settle');
+  return { t, dealt, kevinTurn, lastTurn, stood, settled: await t.snap('john') };
+}
+
+test('a player who leaves during his decision has every hand stood when its turn comes, without waiting the action time', async () => {
+  const left = await leavingRound(true), stayed = await leavingRound(false);
+  assert.deepEqual(left.stood, [left.dealt.plan.turnAt, left.lastTurn.plan.turnAt], 'each hand stands at its turn, not at the deadline');
+  assert.ok(left.stood[0] < left.dealt.actionDeadline && left.stood[1] < left.lastTurn.actionDeadline);
+  // Cards, shoe, payout and balance are exactly those of a player who pressed Stå himself.
+  assert.deepEqual(left.settled.me.lastSettlement.hands, stayed.settled.me.lastSettlement.hands);
+  for (const k of ['returned', 'staked', 'net']) assert.equal(left.settled.me.lastSettlement[k], stayed.settled.me.lastSettlement[k], k);
+  assert.equal(left.settled.me.available, stayed.settled.me.available);
+  assert.equal(left.settled.me.available, 1020, 'two 19s against 17: stakes back plus even money');
+  assert.deepEqual(left.settled.shoe, stayed.settled.shoe);
+  const money = t => t.store.test.ledger().filter(r => r.playerId === 'john').map(r => [r.kind, r.amountCents]);
+  assert.deepEqual(money(left.t), money(stayed.t));
+  const autostands = left.t.store.test.ticks().filter(x => x.kind === 'turn.autostand');
+  assert.deepEqual(autostands.map(x => x.outcome), ['applied', 'applied']);
+  // The leave is still carried out after the round.
+  await left.t.send('kevin', 'next', { roundId: left.settled.roundId });
+  assert.equal((await left.t.snap('john')).me.active, false);
+});
+
+test('an absence tick during the player\'s own decision stands his hand at once; the present player keeps his time', async () => {
+  const t = setup({ absentMs: 5000 });
+  await t.join('kevin', [3]); await t.join('john', [4]);
+  await t.bet('kevin', 3, 10); await t.bet('john', 4, 10);
+  t.setShoe(['10', '10', '9', '9', '9', '8']);
+  await t.ready('kevin'); await t.ready('john');
+  const dealt = await t.snap();
+  assert.equal(activeBox(dealt), 4, 'john decides first');
+  t.time = (await t.store.read.presence('party', 'john')) + 5000;     // john is gone, kevin is still here
+  assert.ok(t.time < dealt.actionDeadline);
+  await t.table.seen('party', 'kevin');
+  assert.deepEqual(await dueKinds(t), ['seat.absent']);
+  assert.equal((await t.table.tick((await t.table.dueTicks())[0])).outcome, 'applied');
+  assert.ok((await t.snap()).players.find(p => p.id === 'john').leaving);
+  await runDue(t, 'turn.autostand');
+  const kevinTurn = await t.snap();
+  assert.equal(activeBox(kevinTurn), 3);
+  assert.equal(kevinTurn.round.hands.find(h => h.box === 4).done, true);
+  assert.equal(kevinTurn.round.hands.find(h => h.box === 4).cards.length, 2, 'stood, not hit');
+  assert.equal(kevinTurn.actionDeadline - kevinTurn.plan.turnAt, dealt.actionDeadline - dealt.plan.turnAt);
+  t.time = kevinTurn.actionDeadline - 1; await t.table.seen('party', 'kevin');
+  assert.ok(!(await dueKinds(t)).includes('turn.autostand'), 'kevin is not stood early');
+  await t.act('kevin', 'stand');
+  assert.equal((await t.snap()).round.phase, 'settled');
+});
+
+test('a leaving player is still refused every command but leave', async () => {
+  const t = setup();
+  await t.join('kevin', [3]); await t.join('john', [4]);
+  await t.bet('kevin', 3, 10); await t.bet('john', 4, 10);
+  t.setShoe(['10', '10', '9', '9', '9', '8']);
+  await t.ready('kevin'); await t.ready('john');
+  const s = await t.snap('john'); t.time = s.plan.turnAt;
+  await t.send('kevin', 'leave', { memberGen: (await t.snap('kevin')).me.memberGen });   // kevin waits for john's turn
+  const turn = { roundId: s.roundId, turnSeq: s.turnSeq, box: 3, handIndex: 1 };
+  for (const [op, extra] of [['act', { ...turn, action: 'stand' }], ['act', { ...turn, action: 'hit' }],
+    ['insurance', { take: false, roundId: s.roundId, phase: 'insurance' }], ['bet', { seat: 3, field: 'main', chip: 5, windowId: s.windowId }],
+    ['clear', { windowId: s.windowId }], ['ready', { windowId: s.windowId }], ['refill', {}], ['next', { roundId: s.roundId }]])
+    await rejects(t.send('kevin', op, extra), 'LEAVING');
+  await rejects(t.join('kevin', [3]), 'LEAVING');
+  await t.send('kevin', 'leave', { memberGen: (await t.snap('kevin')).me.memberGen });  // leave again is accepted
+  assert.ok((await t.snap()).players.find(p => p.id === 'kevin').leaving);
+  assert.equal(activeBox(await t.snap()), 4, 'john\'s turn is untouched');
+  assert.ok(!(await dueKinds(t, s.actionDeadline - 1)).includes('turn.autostand'), 'john keeps his full time');
+});
+
+test('insurance owed only by leaving players is declined at once; a present player\'s choice keeps the full time', async () => {
+  const t = setup();
+  await t.join('kevin', [3]); await t.join('john', [4]);
+  await t.bet('kevin', 3, 10); await t.bet('john', 4, 10);
+  t.setShoe(['10', '10', 'A', '9', '9', '7']);                 // the dealer shows an ace, no blackjack
+  await t.ready('kevin'); await t.ready('john');
+  const offered = await t.snap(); t.time = offered.plan.turnAt;
+  assert.equal(offered.round.phase, 'insurance');
+  await t.send('john', 'leave', { memberGen: (await t.snap('john')).me.memberGen });
+  assert.ok(!(await dueKinds(t, offered.actionDeadline - 1)).includes('insurance.timeout'), 'kevin still owes a choice and keeps his time');
+  await t.insurance('kevin', true);
+  assert.equal((await t.snap('kevin')).round.phase, 'insurance', 'john\'s choice is still open');
+  const timeout = await runDue(t, 'insurance.timeout');
+  assert.equal(timeout.scheduledAt, offered.plan.turnAt);
+  const decided = await t.snap('john');
+  assert.equal(decided.round.phase, 'decisions');
+  assert.equal(decided.round.hands.find(h => h.box === 4).insured ?? 0, 0, 'john declined');
+  assert.equal(decided.me.available, 990, 'john pays nothing for insurance');
+  assert.deepEqual(t.store.test.ledger().filter(r => r.kind === 'consume:insurance').map(r => [r.playerId, r.amountCents]), [['kevin', -500]]);
+  assert.equal(activeBox(decided), 4);
+  t.time = decided.plan.turnAt; await runDue(t, 'turn.autostand');
+  assert.equal(activeBox(await t.snap()), 3, 'kevin decides with his full time');
 });
