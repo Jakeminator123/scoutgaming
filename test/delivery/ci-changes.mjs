@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
   gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS, LIPSYNC_LEG,
@@ -146,9 +146,22 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   const draftOutput = 'steps.scope.outputs.draft || steps.draft.outputs.draft';
   assert.ok(changes.includes(`      draft: $` + `{{ ${draftOutput} }}`), 'changes exports draft with an early fallback');
   const steps = changes.split('\n      - ').slice(1);
-  const early = steps.findIndex(step => step.startsWith('name: Read the draft state\n        id: draft\n'));
+  const early = steps.findIndex(step => /^\s*id: draft$/m.test(step));
   assert.ok(early >= 0 && /import \{draftPullRequest\} from '\.\/tools\/ci-changes\.mjs'/.test(steps[early]), 'the early step uses draftPullRequest');
   assert.ok(steps.slice(0, early).every(step => step.startsWith('uses: actions/checkout@')), 'only the checkout precedes the draft state');
+  // Run the step's own script with a draft and a ready payload.
+  const script = /^\s*run: node --input-type=module -e "(.+)"$/m.exec(steps[early])?.[1];
+  assert.ok(script, 'the draft step is one inline node script');
+  const scratch = mkdtempSync(join(tmpdir(), 'croupier-ci-draft-step-'));
+  try {
+    for (const draft of [true, false]) {
+      const event = join(scratch, 'event.json'), output = join(scratch, `output-${draft}`);
+      writeFileSync(event, JSON.stringify({ pull_request: { draft } })); writeFileSync(output, '');
+      execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: fileURLToPath(new URL('../../', import.meta.url)),
+        env: { ...process.env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output }, stdio: 'pipe' });
+      assert.equal(readFileSync(output, 'utf8'), `draft=${draft}\n`);
+    }
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
   for (const [scope, draft, expected] of [['', 'true', 'true'], ['', 'false', 'false'], ['false', 'false', 'false'], ['true', 'true', 'true']]) {
     assert.equal(runInNewContext(draftOutput, { steps: { scope: { outputs: { draft: scope } }, draft: { outputs: { draft } } } }), expected);
   }

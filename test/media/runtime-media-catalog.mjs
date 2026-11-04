@@ -111,11 +111,14 @@ test('the committed public rows are exactly the media the game client requests',
  const requested=new Set();
  for(const path of files){
   const text=await readFile(join(source,path),'utf8');
-  // A built path cannot be read statically; extend this scan before adding one.
-  assert.doesNotMatch(text,/(?<=['"`(])\/?(?:assets|sfx)\/[\w./-]*(?:\$\{|['"`]\s*\+)/,`${path} builds an asset path dynamically`);
+  // A built path cannot be read statically (templates, a prefix variable, a bare folder
+  // literal or concatenation); extend this scan before adding one.
+  for(const built of [/(?:assets|sfx)\/?\$\{/,/\}\/?(?:assets|sfx)\//,/['"`]\/?(?:assets|sfx)\/?['"`]/,
+   /['"`]\s*\+\s*['"`]\/?(?:assets|sfx)\//,/(?:assets|sfx)\/[\w./-]*['"`]\s*\+/])assert.doesNotMatch(text,built,`${path} builds an asset path dynamically`);
   for(const match of text.matchAll(/(?<=['"`(])\/?((?:assets|sfx)\/[\w./-]+\.[a-z0-9]+)(?=['"`)])/g))requested.add('/'+match[1]);
  }
  assert.ok(requested.size>0,'the scan finds the client requests');
+ for(const url of requested)assert.ok(url.split('/').slice(1).every(part=>part&&part!=='.'&&part!=='..'),`${url} is not a canonical path`);
  for(const url of requested)assert.ok(resolvePublicMedia(url),url);
  const layout=JSON.parse(await readFile(join(source,'media/layout.json'),'utf8'));
  const registered=layout.files.filter(row=>row.access==='public').map(row=>row.publicUrl).sort();

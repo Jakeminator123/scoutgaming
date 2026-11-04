@@ -148,11 +148,9 @@ async function currentPlan(client,prepared,schema,{lock=false}={}) {
   // Additive only. The checkout is no complete source: Neon alone holds rows such as the
   // site/runtime lobby, web and roulette media. Removing or rebinding a stored entry is never an import.
   if(current){
-    const next=catalogRows(prepared.value);
-    for(const [key,stored] of catalogRows(currentActive)){
-      if(!next.has(key))fail('rows_would_be_removed');
-      if(next.get(key)!==stored)fail('rows_would_change');
-    }
+    const next=catalogRows(prepared.value),stored=[...catalogRows(currentActive)];
+    if(stored.some(([key])=>!next.has(key)))fail('rows_would_be_removed');
+    if(stored.some(([key,content])=>next.get(key)!==content))fail('rows_would_change');
   }
   const effectiveValue=validateRuntimeMediaCatalog({...prepared.value,...(runtimeObjectRetirements?{runtimeObjectRetirements}:{})});
   const effective={...prepared,value:effectiveValue,revision:runtimeCatalogRevision(effectiveValue)};
