@@ -15,7 +15,7 @@ test('loader renders a status line on the server and no lime before the first re
   const html = renderToStaticMarkup(React.createElement(PartnerAppearanceLoader, {
     apiBase: '/studio/api/partner/snapshot', operatorSlug: 'demo-north',
   }));
-  assert.match(html, /Hämtar utseende/);
+  assert.match(html, /Hämtar materialval/);
   assert.doesNotMatch(html, /sg-btn-primary|Spara utseende/);
 });
 
@@ -35,7 +35,7 @@ const ok=data=>({status:200,ok:true,json:async()=>data});
 test('loader immediately hides previous company and suppresses old publication callbacks',async()=>{
  const saved=[],pending=[],h=loaderHarness(()=>new Promise(resolve=>pending.push(resolve))),first={apiBase:'/studio/api/partner/snapshot',operatorId:'op-a',operatorSlug:'alpha',onSaved:value=>saved.push(value)};
  h.render(first);await h.flush();pending[0](ok(receipt('op-a')));await h.flush();const ready=h.render(first),oldCallback=ready.props.children.props.onSaved;
- const next={...first,operatorId:'op-b',operatorSlug:'beta',language:'en'},loading=h.render(next);assert.equal(loading.props.role,'status');assert.match(loading.props.children,/Loading appearance/);
+ const next={...first,operatorId:'op-b',operatorSlug:'beta',language:'en'},loading=h.render(next);assert.equal(loading.props.role,'status');assert.match(loading.props.children,/Loading material choices/);
  oldCallback({...receipt('op-a'),packageRevision:8});assert.equal(saved.length,0);
  await h.flush();pending[1](ok(receipt('op-b')));await h.flush();assert.equal(h.render(next).props.children.props.initial.operatorId,'op-b');
 });
