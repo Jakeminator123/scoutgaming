@@ -219,14 +219,15 @@ test('actual browser expired Admin login restores the real room view through his
     assert.equal(new URL(page.url()).pathname,'/admin/dealers/' + dealerId);
     assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),expectedQuery);
   }
-  // Miljöer is its own editor (#644): the clip map's link opens its environment by the explicit composition, the
-  // room context stays with the clip map, and history back restores the same room view.
+  // Miljöer is its own editor (#644; Lager och placering since 2026-11-04): the clip map's link opens its environment
+  // by the explicit composition with the chosen company and table so the editor can name the room, the dealer and
+  // room id stay with the clip map, and history back restores the same room view.
   async function assertSceneRoundTrip(page) {
     const studio = page.getByRole('region',{name:'Klippkarta för vald dealer'});
-    await studio.getByRole('link',{name:'Öppna i Miljöer',exact:true}).click();
+    await studio.getByRole('link',{name:'Lager och placering',exact:true}).click();
     await page.waitForURL(url=>url.pathname==='/admin/scenes');
-    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),{tab:'miljoer',composition:expectedContext.composition,game:expectedContext.game},
-      'Miljöer opens the clip map\'s environment and game, never the room context');
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),{composition:expectedContext.composition,operator:expectedContext.operator,table:expectedContext.table,game:expectedContext.game},
+      'Miljöer opens the clip map\'s environment with its company, table and game, never the dealer or the room id');
     await page.getByRole('heading',{level:1}).filter({hasText:expectedLabels.composition}).waitFor();
     const uses = page.getByRole('list',{name:'Spelbord som använder miljön',exact:true});
     await uses.getByRole('link',{name:expectedLabels.room,exact:true}).first().waitFor();
@@ -375,9 +376,9 @@ test('actual browser expired Admin login restores the real room view through his
           assert.deepEqual(dataReads.slice(readsBeforeReload).sort(),['/admin/_data/catalog','/studio/api/project','/studio/api/videos']);
           const readsBeforeScene = dataReads.length;
           await assertSceneRoundTrip(page);
-          // The round trip reads the catalog, the project and the videos once each; without a company in the address
-          // Miljöer reads no publication.
-          assert.deepEqual(dataReads.slice(readsBeforeScene).sort(),['/admin/_data/catalog','/studio/api/project','/studio/api/videos']);
+          // The round trip reads the catalog, the project and the videos once each; with the clip map's company in the
+          // address Miljöer also reads that company's publication once (scene-publication), nothing else.
+          assert.deepEqual(dataReads.slice(readsBeforeScene).sort(),['/admin/_data/catalog','/studio/api/partner/branding','/studio/api/project','/studio/api/videos']);
           assert.deepEqual(posts,['/studio/api/auth/login']);assert.ok(documentStatuses.slice(1).every(status=>status===200));
           assert.deepEqual(storedDocuments(),storedBefore,'room inspection does not mutate saved data');
           const cookies = await context.cookies(), cookie = cookies.find(item=>item.name==='bo_jwt');

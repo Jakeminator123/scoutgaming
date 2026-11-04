@@ -63,7 +63,8 @@ async function withPage(width,run,setup=()=>{}){
 for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisions and keeps an unsaved copy through navigation`,{skip},()=>withPage(width,async({page,f})=>{
   await page.getByRole('textbox',{name:'Namn',exact:true}).fill('Kevin · underlag');
   await page.getByRole('textbox',{name:'Beskrivning',exact:true}).fill('Vit skjorta. Första versionen.');
-  await page.getByRole('link',{name:'Placera i miljön',exact:true}).click();
+  // The environment link leads to Miljöer (Lager och placering, or the list when the dealer has no environment yet); the unsaved version guards it.
+  await page.getByRole('link',{name:/^(Öppna i Lager och placering|Till Miljöer)/}).click();
   await page.getByRole('alert').getByText(/Spara versionen eller kasta/).waitFor();
   assert.equal(new URL(page.url()).pathname,'/admin/dealers/paow');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
