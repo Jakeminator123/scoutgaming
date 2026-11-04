@@ -48,8 +48,10 @@ function harness({search='',pathname='/admin/system',data=session(),status=200}=
   const ui={},uiRequire=name=>name.includes('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile('../components/ui/'+name.slice(2)+'.tsx',uiRequire)):require(name);
   const hub=compile('../components/ui/hub.tsx',uiRequire);
   markers.ResourceConnections=marker('ResourceConnections');
-  const system=compile('../components/studio/system-page.tsx',name=>name==='../ui/hub'?hub:name.startsWith('../ui/')?uiRequire('./'+name.slice('../ui/'.length)):name.includes('runtime/navigation')?navigation:name.includes('admin-navigation')?adminNavigation:name==='./connected-services'?connected:name==='./resource-connections'?{ResourceConnections:markers.ResourceConnections}:admin);
-  return {page,connected,hub,system,requests,clients,markers,
+  const pageRequire=name=>name==='../ui/hub'?hub:name.startsWith('../ui/')?uiRequire('./'+name.slice('../ui/'.length)):name.includes('runtime/navigation')?navigation:name.includes('admin-navigation')?adminNavigation:name==='./connected-services'?connected:name==='./resource-connections'?{ResourceConnections:markers.ResourceConnections}:admin;
+  const system=compile('../components/studio/system-page.tsx',pageRequire);
+  const accounts=compile('../components/studio/accounts-page.tsx',pageRequire);
+  return {page,connected,hub,system,accounts,requests,clients,markers,
     navigate(next,path=pathname){search=next;pathname=path;},
     render(fn,props={},key=fn.name){const o=owner(key);active=o;o.cursor=0;return fn(props);},
     async settle(){for(let round=0;round<3&&queue.length;round++){const pending=queue;queue=[];for(const run of pending)run();await new Promise(setImmediate);}}};
@@ -114,7 +116,7 @@ test('Taldrift refuses an unverified session or action list and can retry',async
 });
 
 
-// System replaces the separate Drift, Ekonomi and account pages; its tabs must not discard native drafts.
+// System replaces the separate Drift and integration pages; its tabs must not discard native drafts.
 test('system tabs keep visited panels mounted and ignore tab selection from other pages',async()=>{
   const h=harness({search:'?flik=drift&dealer=elin'});
   let tree;const render=async props=>{h.render(h.system.SystemPage,props);await h.settle();tree=h.render(h.system.SystemPage,props);};
@@ -122,33 +124,52 @@ test('system tabs keep visited panels mounted and ignore tab selection from othe
   const administration=wrapper=>descendants(wrapper).filter(row=>row.type===h.connected.Administration).map(row=>[row.props.group,row.props.section??null]);
   await render({active:true,tab:'drift'});
   assert.equal(wrappers().length,1,'only the opened tab is mounted');assert.deepEqual(administration(wrappers()[0]),[['operations',null]]);
-  await render({active:true,tab:'personal'});
+  await render({active:true,tab:'integration'});
   assert.deepEqual(wrappers().map(row=>row.props.hidden),[true,false],'the earlier tab stays mounted, hidden');
-  assert.deepEqual(administration(wrappers()[1]),[['accounts','users']],'staff accounts read only staff users');
+  assert.deepEqual(administration(wrappers()[1]),[['partners',null]],'integration reads the partner keys');
   // While another Admin page is shown, its query cannot mount a System tab.
-  await render({active:false,tab:'spelare'});
-  assert.equal(wrappers().length,2);assert.equal(descendants(tree).some(row=>row.type===h.connected.EconomyPanel),false);
+  await render({active:false,tab:'beroenden'});
+  assert.equal(wrappers().length,2);assert.equal(descendants(tree).some(row=>row.type===h.markers.ResourceConnections),false);
   await render({active:false,tab:'drift'});assert.equal(wrappers().length,2);
-  await render({active:true,tab:'personal'});
+  await render({active:true,tab:'integration'});
   assert.deepEqual(wrappers().map(row=>row.props.hidden),[true,false],'returning keeps both drafts mounted');
-  await render({active:true,tab:'spelare'});
+  await render({active:true,tab:'beroenden'});
   assert.deepEqual(wrappers().map(row=>row.props.hidden),[true,true,false]);
-  assert.deepEqual(administration(wrappers()[2]),[['accounts','players']],'player accounts read only players');
-  assert.equal(descendants(wrappers()[2]).find(row=>row.type===h.connected.EconomyPanel).props.active,true);
+  assert.ok(descendants(wrappers()[2]).some(row=>row.type===h.markers.ResourceConnections));
+  // The account panels are no System tabs any more (Konton); an old `flik` cannot mount them here.
+  assert.equal(descendants(tree).some(row=>row.type===h.connected.EconomyPanel),false);
+  for(const wrapper of wrappers())assert.ok(administration(wrapper).every(([group])=>group!=='accounts'));
+});
+
+// Konton (accounts-page.tsx) holds Spelarkonton and Scoutgamings personal, each reading only its own accounts.
+test('Konton tabs keep visited panels mounted, read only their own accounts and end the journal visit when hidden',async()=>{
+  const h=harness({search:'?flik=spelare&dealer=elin',pathname:'/admin/accounts'});
+  let tree;const render=async props=>{h.render(h.accounts.AccountsPage,props);await h.settle();tree=h.render(h.accounts.AccountsPage,props);};
+  const wrappers=()=>descendants(tree).filter(row=>row.type==='div'&&Object.hasOwn(row.props,'hidden'));
+  const administration=wrapper=>descendants(wrapper).filter(row=>row.type===h.connected.Administration).map(row=>[row.props.group,row.props.section??null]);
+  await render({active:true,tab:'spelare'});
+  assert.equal(wrappers().length,1);assert.deepEqual(administration(wrappers()[0]),[['accounts','players']],'player accounts read only players');
+  assert.equal(descendants(wrappers()[0]).find(row=>row.type===h.connected.EconomyPanel).props.active,true,'the economy journal sits with the players');
+  await render({active:true,tab:'personal'});
+  assert.deepEqual(wrappers().map(row=>row.props.hidden),[true,false]);
+  assert.deepEqual(administration(wrappers()[1]),[['accounts','users']],'staff accounts read only staff users');
   await render({active:false,tab:'spelare'});
-  assert.equal(descendants(tree).find(row=>row.type===h.connected.EconomyPanel).props.active,false,'leaving System ends the journal visit');
-  assert.equal(wrappers().length,3);
+  assert.equal(descendants(tree).find(row=>row.type===h.connected.EconomyPanel).props.active,false,'leaving Konton ends the journal visit');
+  assert.equal(wrappers().length,2);
+  const tabs=descendants(tree).find(row=>row.type===h.hub.Tabs);
+  assert.deepEqual(tabs.props.items.map(tab=>tab.id),adminNavigation.adminAccountTabs.map(tab=>tab.id));
+  for(const link of descendants(h.render(h.hub.Tabs,tabs.props)).filter(row=>row.type==='a'))assert.equal(new URL(link.props.href,'https://test.invalid').pathname,'/admin/accounts');
 });
 
 test('system navigation retains explicit ambiguous scope on every tab link',()=>{
-  const h=harness({search:'?flik=spelare&dealer=elin&operator=north&operator=other&room=one&room=two&panel=intake'});
-  const page=h.render(h.system.SystemPage,{active:true,tab:'spelare'}),tabs=descendants(page).find(row=>row.type===h.hub.Tabs);
-  assert.equal(tabs.props.active,'spelare');
+  const h=harness({search:'?flik=integration&dealer=elin&operator=north&operator=other&room=one&room=two&panel=intake'});
+  const page=h.render(h.system.SystemPage,{active:true,tab:'integration'}),tabs=descendants(page).find(row=>row.type===h.hub.Tabs);
+  assert.equal(tabs.props.active,'integration');
   // Intern lobby is no tab but a link in System's page header (Enkel väg 8).
   assert.equal(page.props.actions.props.href,'/admin/lobby');assert.equal(page.props.actions.props.children,'Intern lobby');
   const links=descendants(h.render(h.hub.Tabs,tabs.props)).filter(row=>row.type==='a');
   assert.deepEqual(links.map(link=>new URL(link.props.href,'https://test.invalid').searchParams.get('flik')),adminNavigation.adminSystemTabs.map(tab=>tab.id),'every System tab is a link');
-  assert.deepEqual(links.filter(link=>link.props['aria-current']==='page').map(link=>link.props.children[0]),['Spelarkonton']);
+  assert.deepEqual(links.filter(link=>link.props['aria-current']==='page').map(link=>link.props.children[0]),['Integration']);
   for(const link of links){
     const url=new URL(link.props.href,'https://test.invalid');assert.equal(url.pathname,'/admin/system');
     assert.equal(url.searchParams.getAll('flik').length,1);assert.equal(url.searchParams.get('dealer'),'elin');
@@ -159,7 +180,7 @@ test('system navigation retains explicit ambiguous scope on every tab link',()=>
 
 test('the exported context link keeps ambiguous scope and excludes credentials',()=>{
   const h=harness();
-  const query=new URLSearchParams('flik=spelare&dealer=elin&operator=north&operator=other&room=one&room=two&token=secret');
+  const query=new URLSearchParams('flik=drift&dealer=elin&operator=north&operator=other&room=one&room=two&token=secret');
   const url=new URL(h.connected.adminContextHref('/admin/system?flik=integration',query),'https://test.invalid');
   assert.equal(url.pathname,'/admin/system');assert.equal(url.searchParams.get('dealer'),'elin');
   assert.deepEqual(url.searchParams.getAll('operator'),['north','other']);assert.deepEqual(url.searchParams.getAll('room'),['one','two']);
@@ -180,8 +201,8 @@ test('the exported context link never repeats the selector a nav address names',
 
 // The hub tab row copies only the shared Studio context (components/ui/hub.tsx Tabs), never a credential.
 test('system tab links exclude credentials from the address',()=>{
-  const h=harness({search:'?flik=spelare&token=secret'});
-  const tabs=descendants(h.render(h.system.SystemPage,{active:true,tab:'spelare'})).find(row=>row.type===h.hub.Tabs);
+  const h=harness({search:'?flik=drift&token=secret'});
+  const tabs=descendants(h.render(h.system.SystemPage,{active:true,tab:'drift'})).find(row=>row.type===h.hub.Tabs);
   for(const link of descendants(h.render(h.hub.Tabs,tabs.props)).filter(row=>row.type==='a'))
     assert.equal(new URL(link.props.href,'https://test.invalid').searchParams.has('token'),false,link.props.href);
 });

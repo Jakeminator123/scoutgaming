@@ -1,31 +1,28 @@
 import {useEffect,useState} from 'react';
-import Link from '../../../runtime/navigation';
-import {HubPage,Tabs,Card,Chip,Empty,KV} from '../ui/hub';
+import {HubPage,Tabs,Card,Chip,KV} from '../ui/hub';
 import {buttonVariants,Footnote} from '../ui/kit';
 import {adminSystemTabs} from '../../lib/admin-navigation';
-import {Administration,AgentModelsPanel,EconomyPanel} from './connected-services';
+import {Administration,AgentModelsPanel} from './connected-services';
 import {ResourceConnections} from './resource-connections';
 
-// System: drift, AI-agenter, Scoutgamings personal, spelarkonton (support until step F), integration
-// (keys are global until step F) and beroenden. The internal lobby is a link in the page header.
+// System: drift, AI-agenter, integration (keys are global until step F) and beroenden. Spelarkonton and
+// Scoutgamings personal live under Konton. The internal lobby is a link in the page header.
 // Visited tabs stay mounted so the native forms keep their drafts.
 export function SystemPage({active,tab}:{active:boolean;tab:string}) {
   const [visited,setVisited]=useState<string[]>([tab]);
   useEffect(()=>{if(active)setVisited(current=>current.includes(tab)?current:[...current,tab]);},[active,tab]);
   const panel=(id:string,content:React.ReactNode)=>visited.includes(id)?<div key={id} hidden={tab!==id}>{content}</div>:null;
-  return <HubPage wide title="System" intro="Drift, AI-agenter, personal, spelarkonton, integration och beroenden."
+  return <HubPage wide title="System" intro="Drift, AI-agenter, integration och beroenden."
     actions={<a className={buttonVariants()} href="/admin/lobby" title="Alla bolags spelbord, även pausade. Bakom inloggning.">Intern lobby</a>}>
     <Tabs items={adminSystemTabs} active={tab}/>
     {panel('drift',<Administration group="operations"/>)}
     {panel('agenter',<div className="grid gap-4"><OpenAiCard active={active&&tab==='agenter'}/><AgentModelsPanel/></div>)}
-    {panel('personal',<><Footnote className="mb-4 mt-0">Scoutgamings egna konton: administratörer och personal. Spelarnas konton finns under Spelarkonton.</Footnote><Administration group="accounts" section="users"/></>)}
-    {panel('spelare',<><Footnote className="mb-4 mt-0">Alla spelare oavsett bolag, för support. Spelare knyts till bolag senare; då flyttar vyn till bolagets egen sida.</Footnote><Administration group="accounts" section="players"/><EconomyPanel active={active&&tab==='spelare'}/></>)}
     {panel('integration',<><Footnote className="mb-4 mt-0">API-nycklar och testsession. Varje nyckel hör till ett bolag; du väljer bolaget när du skapar nyckeln.</Footnote><Administration group="partners"/></>)}
     {panel('beroenden',<ResourceConnections embedded/>)}
   </HubPage>;
 }
 
-// OPENAI_API_KEY is read by the clip-upload proposal (dealer-import-model.mjs) and the assistant.
+// OPENAI_API_KEY is read by the clip-upload proposal (dealer-import-model.mjs), the assistant and Skapa med AI.
 // GET /studio/api/openclaw/admin now says whether it is configured (true/false, never the value).
 function OpenAiCard({active}:{active:boolean}) {
   const [state,setState]=useState<{status:'loading'}|{status:'ready';configured:boolean|null}|{status:'error'}>({status:'loading'});
@@ -43,7 +40,7 @@ function OpenAiCard({active}:{active:boolean}) {
     })();
     return()=>controller.abort();
   },[active,state.status]);
-  return <Card title="OpenAI" aside="Används av klippuppladdningens förslag och assistenten">
+  return <Card title="OpenAI" aside="Används av klippuppladdningens förslag, assistenten och Skapa med AI">
     <KV items={[['Nyckel',state.status==='loading'?'Läser…':state.status==='error'?<Chip tone="warn">oklart · svaret uteblev</Chip>:state.configured===null?<Chip tone="warn">oklart · svaret saknar uppgiften</Chip>:state.configured?<Chip tone="ok" dot>konfigurerad</Chip>:<Chip tone="danger" dot>saknas</Chip>],['Var','I driftmiljön; nyckeln visas aldrig i Admin']]}/>
   </Card>;
 }

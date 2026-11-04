@@ -39,7 +39,7 @@ async function fixtureSource(){return source??=build({stdin:{contents:
     if(from('/connected-services.tsx')&&['/native-administration','/studio-administration','./connected-economy'].some(name=>args.path.endsWith(name)))return{path:args.path,namespace:'unused-admin'};
     if(args.path==='./composition-preview')return{path:args.path,namespace:'preview'};
   });
-  builder.onLoad({filter:/.*/,namespace:'unused-admin'},()=>({contents:'export default ()=>null;export const StudioSidebar=()=>null,DealerDirectory=()=>null,DealerStudioV3=()=>null,ScenesPage=()=>null,CompaniesPage=()=>null,AdminHome=()=>null,DemoBuilder=()=>null,AdminHelp=()=>null,AdminLogout=()=>null,DealerAvatar=()=>null,TaldriftPanel=()=>null,ResourceConnections=()=>null,SavedScenePreview=()=>null,ScenePreview=()=>null,AdminPublicationPage=()=>null,ControlRepliesPage=()=>null,NativeAdministration=()=>null,StudioAdministration=()=>null,sharedStudioAdminRead=()=>null,ConnectedEconomy=()=>null;'}));
+  builder.onLoad({filter:/.*/,namespace:'unused-admin'},()=>({contents:'export default ()=>null;export const StudioSidebar=()=>null,DealerDirectory=()=>null,DealerStudioV3=()=>null,ScenesPage=()=>null,MaterialPage=()=>null,AccountsPage=()=>null,CompaniesPage=()=>null,AdminHome=()=>null,DemoBuilder=()=>null,AdminHelp=()=>null,AdminLogout=()=>null,DealerAvatar=()=>null,TaldriftPanel=()=>null,ResourceConnections=()=>null,SavedScenePreview=()=>null,ScenePreview=()=>null,AdminPublicationPage=()=>null,ControlRepliesPage=()=>null,NativeAdministration=()=>null,StudioAdministration=()=>null,sharedStudioAdminRead=()=>null,ConnectedEconomy=()=>null;'}));
   builder.onLoad({filter:/.*/,namespace:'clips'},()=>({contents:'export default props=>props.children;'}));
   builder.onLoad({filter:/.*/,namespace:'clip-map'},()=>({resolveDir:lab,contents:'import {useEffect} from "react";const project='+JSON.stringify(fixtureProject())+';export function ConnectedClipMap({onWorkspaceChange}){useEffect(()=>{onWorkspaceChange({project,inventory:{videos:[]},catalog:{administration:{rooms:[],operators:[]}}},project);},[onWorkspaceChange]);return null;}'}));
   builder.onLoad({filter:/.*/,namespace:'preview'},()=>({contents:'export const CompositionPreview=()=>null;'}));
@@ -123,7 +123,7 @@ async function move(f,target){assert.equal(await f.page.evaluate(target=>window.
 const contextOf=href=>{const query=new URL(href,origin).searchParams;return Object.fromEntries(['operator','table','composition','game','event','variant','room'].map(key=>[key,query.getAll(key)]));};
 const reply=(f,dealer,text)=>dialogRegion(f).getByText('Svar för '+dealer+': '+text,{exact:true});
 async function sendChat(f,text){await chatInput(f).fill(text);await sendButton(f).click();}
-const studioLink=f=>f.page.getByRole('navigation',{name:'Flikar',exact:true}).getByRole('link',{name:'Röst och tal',exact:true});
+const studioLink=f=>f.page.getByRole('navigation',{name:'Flikar',exact:true}).getByRole('link',{name:'Röst och persona',exact:true});
 const savedNotice=(f,primary)=>f.page.getByRole('status').filter({hasText:'croupier-director: '+primary+' sparad och bekräftad i AI-agenternas inställningar.'});
 const roomDocument=f=>f.documents.filter(path=>/^\/admin\/(?:rooms(?:[/?]|$)|companies(?:\?|$))/.test(path));
 

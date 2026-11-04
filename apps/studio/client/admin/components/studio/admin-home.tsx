@@ -65,10 +65,10 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
     }
     for(const room of registry.rooms.filter(row=>row.state!=='archived'&&!row.published)){
       const operator=registry.operators.find(row=>row.id===room.operatorId);
-      pending.push({kind:'danger',type:'Ej publicerat',title:room.name,text:`${operator?.name??'Bolaget'} har inte publicerat spelbordet`,href:`/admin/companies/${encodeURIComponent(room.operatorId)}?flik=tilldelning`});
+      pending.push({kind:'danger',type:'Ej publicerat',title:room.name,text:`${operator?.name??'Bolaget'} har inte publicerat spelbordet`,href:`/admin/companies/${encodeURIComponent(room.operatorId)}?flik=versioner`});
     }
     for(const operator of registry.operators.filter(row=>row.status==='active'&&!row.archivedAt&&row.packageRevision===null)){
-      pending.push({kind:'accent',type:'Ingen tilldelning',title:operator.name,text:'Bolaget har ingen publicerad tilldelning ännu',href:`/admin/companies/${encodeURIComponent(operator.id)}?flik=tilldelning`});
+      pending.push({kind:'accent',type:'Ingen tilldelning',title:operator.name,text:'Bolaget har ingen publicerad tilldelning ännu',href:`/admin/companies/${encodeURIComponent(operator.id)}?flik=versioner`});
     }
   }
   const activeOperators=registry?.operators.filter(row=>row.status==='active'&&!row.archivedAt)??[];
@@ -105,7 +105,7 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
         <Card title="Börja med"><div className="grid gap-2">
           <Link className={cn(buttonVariants({variant:'primary'}),'justify-start')} href="/admin/companies?tab=spelbord&view=create"><Table2 aria-hidden="true"/>Nytt spelbord</Link>
           <Link className={cn(buttonVariants(),'justify-start')} href={firstDealer?`/admin/dealers/${encodeURIComponent(firstDealer.id)}?flik=klipp&panel=intake`:'/admin/dealers'}><Upload aria-hidden="true"/>Lägg till klipp</Link>
-          <Link className={cn(buttonVariants(),'justify-start')} href={activeOperators[0]?`/admin/companies/${encodeURIComponent(activeOperators[0].id)}?flik=tilldelning`:'/admin/companies'}><LayoutGrid aria-hidden="true"/>Tilldela innehåll</Link>
+          <Link className={cn(buttonVariants(),'justify-start')} href={activeOperators[0]?`/admin/companies/${encodeURIComponent(activeOperators[0].id)}?flik=versioner`:'/admin/companies'}><LayoutGrid aria-hidden="true"/>Tilldela innehåll</Link>
           <Link className={cn(buttonVariants(),'justify-start')} href="/admin/dealers?view=create"><Plus aria-hidden="true"/>Ny dealer</Link>
           <Link className={cn(buttonVariants(),'justify-start')} href="/admin/demo"><Presentation aria-hidden="true"/>Skapa demo</Link>
         </div></Card>

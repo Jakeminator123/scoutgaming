@@ -5,5 +5,9 @@ export function environmentRooms(catalog:Catalog|null|undefined,laneId:string|nu
 export function environmentCounts(project:StudioProject|null|undefined):{miljoer:number;material:number;bakgrund:number;bordsgrafik:number;arkiverat:number};
 export type EnvironmentRoomContext = {operatorId:string;operatorSlug:string;operatorName:string;room:{id:string;name:string;compositionId:string;game:'blackjack'|'roulette'}|null;sameEnvironment:boolean;choicesHref:string|null;query:Record<string,string>};
 export function environmentRoomContext(catalog:Catalog|null|undefined,laneId:string,context?:{operator?:string|null;table?:string|null}):EnvironmentRoomContext|null;
+export function markEnvironmentDraft(dirty:boolean):void;
+export function readEnvironmentDraft():boolean;
+export function subscribeEnvironmentDraft(listener:()=>void):()=>void;
+export const ENVIRONMENT_DRAFT_MESSAGE:string;
 export const UPLOAD_NAVIGATION_MESSAGE:string;
 export function holdNavigationDuringUpload(target:Pick<EventTarget,'addEventListener'|'removeEventListener'>,onBlocked?:(message:string)=>void):()=>void;

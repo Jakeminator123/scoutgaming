@@ -8,7 +8,7 @@ export function previewHref(href: string) {
 // System hosts the native administration forms, which own beforeunload guards for
 // unsaved changes. Entering or leaving System uses document navigation so those
 // guards run; switching tabs inside System keeps the forms mounted.
-const nativeFormPaths = new Set(['/admin/system']);
+const nativeFormPaths = new Set(['/admin/system', '/admin/accounts']);
 const needsDocumentNavigation = (pathname: string) => nativeFormPaths.has(adminPathname(pathname));
 const historyOwner = () => studioHistory(window);
 const snapshotLocation = () => new URL(historyOwner().snapshotHref(), location.origin);
