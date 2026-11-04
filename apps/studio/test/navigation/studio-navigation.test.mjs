@@ -7,6 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { studioNavigationContextFromQuery } from '../../lib/studio-navigation.mjs';
+import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
 const require = createRequire(import.meta.url);
 const { transformSync } = require('next/dist/build/swc');
@@ -32,8 +33,14 @@ function loadComponent(file, overrides = {}, browser) {
   return module.exports;
 }
 
+// The partner directory shares the portal's shell and primitives (views/ui.tsx), compiled like the portal's views.
+function loadPartnerDirectory() {
+  const source = new URL('../../components/partner/partner-workspace.tsx', import.meta.url), load = jsxRequire(source);
+  return jsxRequire(source, { './views/ui': load('./views/ui.tsx'), './partner-session-actions': load('./partner-session-actions.tsx') })('./partner-workspace.tsx');
+}
+
 test('level-two entrance lists real supplied partners and preserves the administrator login', () => {
-  const { PartnerWorkspace } = loadComponent('partner/partner-workspace.tsx');
+  const { PartnerWorkspace } = loadPartnerDirectory();
   const operators = [{ slug: 'johnsspelbolag', name: 'Johnsspelbolag' }, { slug: 'sg-test', name: 'SG test game provider' }];
   const html = renderToStaticMarkup(React.createElement(PartnerWorkspace, { user: 'jakob', operators, accessClass: 'internal-admin' }));
   const links = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map(match => match[1]);
@@ -44,7 +51,7 @@ test('level-two entrance lists real supplied partners and preserves the administ
 });
 
 test('level-two member entrance is scoped and empty access never selects a fixture', () => {
-  const { PartnerWorkspace } = loadComponent('partner/partner-workspace.tsx');
+  const { PartnerWorkspace } = loadPartnerDirectory();
   const render = operators => renderToStaticMarkup(React.createElement(PartnerWorkspace, { user: 'john', operators, accessClass: 'partner' }));
   const member = render([{ slug: 'johnsspelbolag', name: 'Johnsspelbolag' }]);
   assert.match(member, /href="\/partner\/johnsspelbolag"/);

@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
   gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS, LIPSYNC_LEG,
@@ -140,7 +140,31 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   assert.deepEqual(main, { scope: 'integration', migration: 'true', moving: 'false', gateway: 'false', draft: 'false', browser: 'none', legs: '[]', matrix: '{"include":[]}' });
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const changes = yaml.split('  changes:\n')[1]?.split('  documentation:\n')[0];
-  for (const key of Object.keys(outputs)) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
+  for (const key of Object.keys(outputs).filter(key => key !== 'draft')) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
+  // A step that fails before classification (the size check) must not turn a draft's
+  // gate into the required CI: the draft state is read first, with the same function.
+  const draftOutput = 'steps.scope.outputs.draft || steps.draft.outputs.draft';
+  assert.ok(changes.includes(`      draft: $` + `{{ ${draftOutput} }}`), 'changes exports draft with an early fallback');
+  const steps = changes.split('\n      - ').slice(1);
+  const early = steps.findIndex(step => /^\s*id: draft$/m.test(step));
+  assert.ok(early >= 0 && /import \{draftPullRequest\} from '\.\/tools\/ci-changes\.mjs'/.test(steps[early]), 'the early step uses draftPullRequest');
+  assert.ok(steps.slice(0, early).every(step => step.startsWith('uses: actions/checkout@')), 'only the checkout precedes the draft state');
+  // Run the step's own script with a draft and a ready payload.
+  const script = /^\s*run: node --input-type=module -e "(.+)"$/m.exec(steps[early])?.[1];
+  assert.ok(script, 'the draft step is one inline node script');
+  const scratch = mkdtempSync(join(tmpdir(), 'croupier-ci-draft-step-'));
+  try {
+    for (const draft of [true, false]) {
+      const event = join(scratch, 'event.json'), output = join(scratch, `output-${draft}`);
+      writeFileSync(event, JSON.stringify({ pull_request: { draft } })); writeFileSync(output, '');
+      execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: fileURLToPath(new URL('../../', import.meta.url)),
+        env: { ...process.env, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: event, GITHUB_OUTPUT: output }, stdio: 'pipe' });
+      assert.equal(readFileSync(output, 'utf8'), `draft=${draft}\n`);
+    }
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+  for (const [scope, draft, expected] of [['', 'true', 'true'], ['', 'false', 'false'], ['false', 'false', 'false'], ['true', 'true', 'true']]) {
+    assert.equal(runInNewContext(draftOutput, { steps: { scope: { outputs: { draft: scope } }, draft: { outputs: { draft } } } }), expected);
+  }
 });
 test('only ordinary prose qualifies; runtime, config, mixed changes and file types run full CI', () => {
   assert.equal(documentationOnly([change('docs/history/JOHN-HANDOFF-2026-10.md'), change('apps/studio/docs/README.md')]), true);
@@ -351,7 +375,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
     ['targeted', yaml.split('\n  targeted:\n')[1]?.split('\n  dealer-regression:\n')[0]]]) {
     assert.equal(job.match(/uses: \.\/\.github\/actions\/setup-ffmpeg/g)?.length, 1, `${name}: ffmpeg once`);
     assert.equal(job.match(/uses: \.\/\.github\/actions\/install-dependencies/g)?.length, 1, `${name}: package trees once`);
-    assert.doesNotMatch(job, /npm --prefix \S+ ci|pnpm --dir apps\/web install|pnpm\/action-setup/, `${name}: no second install outside the shared action`);
+    assert.doesNotMatch(job, /npm --prefix \S+ ci|pnpm/, `${name}: no second install outside the shared action`);
   }
   // Each soft step is a timing receipt or main's cache upkeep; checks themselves never fail softly.
   const soft = yaml.split('\n      - ').filter(step => /\n\s+continue-on-error: true/.test(step));
@@ -417,6 +441,10 @@ test('documentation and contract checks run Atlas tests and strict anchors once 
 test('repository limits tests execute once across changes and regression, and once in local all', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const changesJob = yaml.split('\n  changes:\n')[1]?.split('\n  documentation:\n')[0];
+  // check-repo-limits --ci completes the shallow history; classification after it can prove a push range.
+  assert.ok(changesJob.indexOf('node tools/check-repo-limits.mjs --ci') > 0
+    && changesJob.indexOf('node tools/check-repo-limits.mjs --ci') < changesJob.indexOf('run: node tools/ci-changes.mjs'),
+    'the size-limit step (which unshallows) runs before the classifier');
   const limitsStep = changesJob.split('      - name: Repository size limits (shrinking allowlist)\n')[1];
   const body = limitsStep.match(/(?:^|\n)        run: \|\n((?:          .*(?:\n|$))+)/)?.[1]
     .split('\n').map(line => line.slice(10)).join('\n');
@@ -458,8 +486,9 @@ test('repository limits tests execute once across changes and regression, and on
 
 test('the shared package-tree cache is keyed on every installed lockfile and manifest and saves only a clean install', () => {
   const action = readFileSync(new URL('../../.github/actions/install-dependencies/action.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }))
-    .concat([...action.matchAll(/pnpm --dir (\S+) install --frozen-lockfile/g)].map(match => ({ dir: match[1], lock: 'pnpm-lock.yaml' })));
+  // One package manager: every tree is an npm lockfile installed with npm ci.
+  assert.doesNotMatch(action, /pnpm|yarn/);
+  const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
   assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/studio/client', 'apps/web',
     'services/astrid-gpu-worker/gateway', 'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
@@ -482,12 +511,14 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
       if (!String(spec).startsWith('file:')) continue;
       const source = posix.normalize(posix.join(dir, String(spec).slice(5)));
       assert.ok(hashed.includes(`${source}/**`), `key hashes the copied ${source} of ${dir}`);
+      // install-links in the consumer's .npmrc decides copy or symlink.
+      assert.ok(hashed.includes(`${dir}/.npmrc`), `key hashes ${dir}/.npmrc`);
     }
   }
   assert.doesNotMatch(action, /restore-keys/, 'only an exact key skips the install');
   const steps = action.split('\n    - ').slice(1);
-  const installSteps = steps.filter(step => /npm --prefix|pnpm\/action-setup|pnpm --dir|actions\/cache\/save/.test(step));
-  assert.equal(installSteps.length, 4, 'npm trees, pnpm setup, pnpm tree, save');
+  const installSteps = steps.filter(step => /npm --prefix|actions\/cache\/save/.test(step));
+  assert.equal(installSteps.length, 2, 'npm trees, save');
   for (const step of installSteps) {
     assert.match(step, /\n\s+if: steps\.cache\.outputs\.cache-hit != 'true'\n/, 'install and save run only on a miss');
   }
@@ -645,7 +676,15 @@ test('push main runs integration checks only; preview uses its complete push ran
     const shallow=join(root,'shallow');git('clone','-q','--depth=2',pathToFileURL(root).href,shallow);
     assert.deepEqual(ciSelection({cwd:shallow,env:push()}),complete,'an unavailable batch base cannot skip the image');
     assert.deepEqual(ciSelection({cwd:shallow,env:push(base,'refs/heads/main')}),integration,'an unavailable main range builds the Gateway image');
+    // The changes job's size-limit step completes the history first (check-repo-limits --ci unshallows);
+    // then the same multi-commit push range is proven and an untouched worker image is not rebuilt.
+    execFileSync('git',['fetch','-q','--unshallow','origin'],{cwd:shallow,env,stdio:['ignore','pipe','pipe']});
+    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),{...complete,moving:false},'a completed history proves the batch');
     rmSync(shallow,{recursive:true,force:true});
+    // A verified range whose diff is empty (a change and its revert) changed no worker input.
+    const beforeRevert=git('rev-parse','HEAD');put('services/moving-gpu-worker/serverless.py','worker = 9\n');commit('worker edit');
+    git('revert','--no-edit','HEAD');
+    assert.deepEqual(ciSelection({cwd:root,env:push(beforeRevert)}),{...complete,moving:false},'an empty verified range skips the image');
     git('checkout','-qb','side',base);put('README.md','side branch\n');commit('unrelated history');const side=git('rev-parse','HEAD');git('checkout','main');
     assert.deepEqual(ciSelection({cwd:root,env:push(side)}),complete,'a non-ancestor is not a push range');
     assert.deepEqual(ciSelection({cwd:root,env:push(side,'refs/heads/main')}),integration);

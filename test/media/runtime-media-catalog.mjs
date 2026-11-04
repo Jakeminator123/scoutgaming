@@ -101,8 +101,28 @@ test('retired dealer media, public aliases and Blob pointers are gone from the c
  }
  assert.equal(resolvePublicMedia('/dealer-hands/streams/index.json'),null);
  assert.equal(resolvePublicMedia('/speech-media.json'),null);
- // The game's remaining public assets still resolve.
- for(const url of ['/assets/cardback.png','/assets/chip-gold.png','/assets/shoe.png','/sfx/ambience.mp3'])assert.ok(resolvePublicMedia(url),url);
+});
+test('the committed public rows are exactly the media the game client requests',async()=>{
+ const {readFile}=await import('node:fs/promises'),{execFileSync}=await import('node:child_process');
+ const {resolvePublicMedia}=await import('../../tools/media-layout.mjs');
+ // Read the client's own relative and root asset requests (url('assets/x'), load('assets/x'), Audio('sfx/x')).
+ const files=execFileSync('git',['ls-files','-z','--','services/game/public'],{cwd:source,encoding:'utf8'}).split('\0')
+  .filter(path=>/\.(?:css|html|m?js)$/.test(path)&&!path.startsWith('services/game/public/vendor/'));
+ const requested=new Set();
+ for(const path of files){
+  const text=await readFile(join(source,path),'utf8');
+  // A built path cannot be read statically (templates, a prefix variable, a bare folder
+  // literal or concatenation); extend this scan before adding one.
+  for(const built of [/(?:assets|sfx)\/?\$\{/,/\}\/?(?:assets|sfx)\//,/['"`]\/?(?:assets|sfx)\/?['"`]/,
+   /['"`]\s*\+\s*['"`]\/?(?:assets|sfx)\//,/(?:assets|sfx)\/[\w./-]*['"`]\s*\+/])assert.doesNotMatch(text,built,`${path} builds an asset path dynamically`);
+  for(const match of text.matchAll(/(?<=['"`(])\/?((?:assets|sfx)\/[\w./-]+\.[a-z0-9]+)(?=['"`)])/g))requested.add('/'+match[1]);
+ }
+ assert.ok(requested.size>0,'the scan finds the client requests');
+ for(const url of requested)assert.ok(url.split('/').slice(1).every(part=>part&&part!=='.'&&part!=='..'),`${url} is not a canonical path`);
+ for(const url of requested)assert.ok(resolvePublicMedia(url),url);
+ const layout=JSON.parse(await readFile(join(source,'media/layout.json'),'utf8'));
+ const registered=layout.files.filter(row=>row.access==='public').map(row=>row.publicUrl).sort();
+ assert.deepEqual(registered,[...requested].sort(),'a public row without a client request is dead; one missing is a broken asset');
 });
 test('the retired layered preview cannot return through a registry entry',async t=>{
  const {dealerVersionPath}=await import('../../services/game/public/dealer-version-switcher.mjs');

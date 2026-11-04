@@ -496,6 +496,17 @@ test('fixture discovery does not follow linked directories, linked files or prod
   });
 });
 
+test('focused selection runs the delivery tests that read the policy, the shared CI actions and the ffmpeg installer', () => {
+  const delivery = ['test/delivery/ci-changes.mjs', 'test/delivery/github-workflow.mjs', 'test/delivery/precommit-checks.mjs'];
+  for (const path of ['.github/actions/setup-ffmpeg/action.yml', '.github/actions/install-dependencies/action.yml', 'tools/ci-install-ffmpeg.sh']) {
+    const selected = focusedTests([change(path)]);
+    for (const file of delivery) assert.ok(selected.includes(file), `${path} -> ${file}`);
+  }
+  const policy = focusedTests([change('tools/repository-policy.json')]);
+  for (const file of ['test/delivery/merge-pr.mjs', 'test/delivery/github-workflow.mjs', 'test/delivery/security-status.mjs',
+    'test/delivery/gitguardian-read.mjs', 'test/delivery/inbox.mjs']) assert.ok(policy.includes(file), file);
+});
+
 test('focused selection includes the microphone consumer for fixture and camera changes', () => {
   for (const path of ['test/fixtures/microphone-control.mjs', 'services/game/public/astrid-camera-control.mjs']) {
     assert.ok(focusedTests([change(path)]).includes('test/speech/capture/microphone-openclaw-integration.mjs'), path);
@@ -518,9 +529,10 @@ test('focused selection finds registered tests that load a changed component fro
   const run = checkPlan('focused', { changes: components.map(path => change(path)) }).find(args => args.includes('--test'));
   for (const file of selections.flat()) assert.ok(run.includes(file), file);
   // Measured false consumers: a manifest, a lockfile, and file names such as page.tsx
-  // or room.mjs that other tests use for other files.
-  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), []);
-  assert.deepEqual(focusedTests([change('apps/web/package.json')]), []);
+  // or room.mjs that other tests use for other files. A manifest or lockfile selects only the
+  // explicit toolchain matrix check.
+  assert.deepEqual(focusedTests([change('services/game/package-lock.json')]), ['test/delivery/toolchain-versions.mjs']);
+  assert.deepEqual(focusedTests([change('apps/web/package.json')]), ['test/delivery/toolchain-versions.mjs']);
   assert.ok(!focusedTests([change('apps/web/app/about/page.tsx')]).includes('apps/studio/test/access/partner-set-password.test.mjs'));
   assert.ok(!focusedTests([change('apps/studio/lib/room.mjs')]).includes('test/delivery/precommit-checks.mjs'));
 });

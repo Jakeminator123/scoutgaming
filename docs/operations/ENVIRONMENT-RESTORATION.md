@@ -24,7 +24,7 @@ Kodåtergång, när en deploy är fel:
 
 1. Frys läget: aktuell `main`-SHA, Vercels produktionsdeploy (`dpl_…` och dess commit) och spelmotorns `GET https://croupier-v3.onrender.com/__cloud/version` och `/__cloud/health`. Grön CI bevisar inte att båda kör samma version.
 2. Välj en granskad tidigare SHA och kontrollera att den förstår installerat Neon-schema, frysta paket och sparade medieformat. Schema går inte tillbaka med koden.
-3. Spelmotorn: deploya SHA:n låst med Render REST, `POST /v1/services/srv-dbd6nfon74is73aiblf0/deploys` med `{"commitId":"<40 hex>"}`. Render MCP `trigger_deploy` tar branchens senaste commit och duger inte för återgång. Vercel: befordra en tidigare READY-deploy (panelens Instant Rollback eller `POST /v10/projects/<prj>/promote/<dpl_…>`); därefter får nya main-deployer inte produktionsdomänerna förrän en deploy befordras igen. Den varaktiga återgången är en revert-PR med full CI. Director och Gateway deployas bara om deras kod ändrats.
+3. Spelmotorn: deploya SHA:n låst med `node tools/render-deploy.mjs --service croupier-v3 --commit <40 hex> --production --wait`, som anropar Render REST `POST /v1/services/srv-dbd6nfon74is73aiblf0/deploys` med `{"commitId":"<40 hex>","clearCache":"do_not_clear"}` (`--clear-cache` bara uttryckligen). Den nekar en commit som inte finns i nyhämtad `origin/main` (preview: `origin/preview`), kräver `--production` för produktionstjänster, jämför Renders tjänstpost med registret `tools/render-services.json` och nekar om en deploy av samma commit redan pågår; `--dry-run` gör bara läsningarna. Ett tappat svar på själva deployanropet (`deploy_create_unconfirmed`) körs inte om automatiskt; läs tjänstens deploylista först. `--wait` pollar var 30:e sekund i högst 25 minuter, avslutar 0 först vid `live` och när `/__cloud/version` visar samma SHA och `/__cloud/health` svarar 200 (Director och Gateway saknar publik versionsadress och stannar vid `live`). Nyckeln `RENDER_API_KEY` läses ur gitignorerad `.env.local` och skrivs aldrig ut. Render MCP `trigger_deploy` tar branchens senaste commit och duger inte för återgång. Vercel: befordra en tidigare READY-deploy (panelens Instant Rollback eller `POST /v10/projects/<prj>/promote/<dpl_…>`); därefter får nya main-deployer inte produktionsdomänerna förrän en deploy befordras igen. Den varaktiga återgången är en revert-PR med full CI. Director och Gateway deployas bara om deras kod ändrats.
 4. Läs om `/__cloud/version`, `/__cloud/health` och det berörda flödet (med delat bord på: en spelad hand, eftersom `/__cloud/shared-room-health` inte är publikt nåbar): Admin → publicering → lobby → spel. Render kan låta gammal och ny instans överlappa. Verifiera stabil full SHA och berört beteende; en fast väntetid är inget bevis för att bytet är klart.
 
 **Deploy med delat bord på (F11).** [Driftkvittot](../plans/organisation/F11-DRIFTKVITTO.md) verifierar gamla och nya Render-instansen genom 169 s verkligt överlapp, pengar och återanslutning på runtime e8d0b935. F11:s generella tomt-bord-spärr är hävd för kod- och schemakompatibla releaser; bedöm kompatibilitet och återgång separat. Provet är inte generell produktionslast- eller AV-acceptans. Vid flaggbyte, eller publicering/konfigurationsbyte som kräver tomma bord, gäller fortfarande: `SELECT count(*) FROM croupier_game.shared_table_members WHERE active` och `SELECT count(*) FROM croupier_game.shared_wallet_reservations` ska båda vara 0, annars vänta en runda.
@@ -161,7 +161,7 @@ Isolerade PostgreSQL-prov täcker målbekräftelse, saknad kolumn utan skrivning
 
 ## Media och regression
 
-`media/` i repot är käll- och granskningsmaterial och importunderlag, inte produktens register. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till dagens filer; `media/blob-index.json` listar Blob-sökvägarna `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
+`media/` i repot är käll- och granskningsmaterial och ett ofullständigt importunderlag, inte produktens register eller en återställningskälla. Runtimekatalogen återställs med Neon-backupen; repoimporten lägger bara till rader och nekar en plan som skulle ta bort eller ändra lagrade rader. `media/layout.json` binder gamla sökvägar, publika URL:er, storlek och hash till spelets kvarvarande filer; `media/blob-index.json` listar deras Blob-sökvägar `croupier/media/<logisk-katalog>/<id>/<sha256>.<ext>`.
 
 Varje talad replik är ett paket: exakt text, ljud, video, frameindex, kalibrering och mänskligt godkännande. Ny ljud- eller videohash ogiltigförklarar tidigare godkännande. Bygg ersättningstagningar i separat staging och ta aldrig bort kalibrering eller godkännande från en godkänd tagning för att få in nya bytes. Hash, vågform, testpass eller första munrörelse godkänner inte läppsynk; det gör Jakob. Uppspelningskontrakten står i [PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md).
 
@@ -188,16 +188,18 @@ Konton, saldo och sko återställs alltid från Neon, aldrig från dessa diskar.
 
 ## Byggdelar och Node-versioner
 
-| Källmapp | Ansvar | Node |
-| --- | --- | --- |
-| `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | 24.x, Volta 24.21.0 |
-| `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | 24.x, Volta 24.21.0 |
-| `apps/speech/` | Talingress (lång WebSocket) | 24.x, Volta 24.21.0 |
-| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar | ≥24; containern kör 24 |
-| `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` delar | ≥24 |
-| `services/astrid-gpu-worker/gateway/` | Talrelä och transportkod som spelmotorn importerar | ≥22 |
+Alla byggdelar använder samma Node, npm, Next, React, TypeScript och Tailwind enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa).
 
-Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Installera med låsfilerna: `pnpm install --frozen-lockfile` i `apps/web`, `npm ci` i övriga (`npm ci --ignore-scripts` i `apps/speech`). Lokala pinnar styr inte Vercel eller Docker; de installerar själva från låsfilerna.
+| Källmapp | Ansvar | Installation |
+| --- | --- | --- |
+| `apps/studio/` | Admin, partnerportal, lobby, auth och medie-API (`/studio` är teknisk basePath) | `npm ci` |
+| `apps/web/` | Startsida, `/game`, `/play/{game}` och transport till spelmotorn | `npm ci --ignore-scripts` |
+| `apps/speech/` | Talingress (lång WebSocket) | `npm ci --ignore-scripts` |
+| `services/game/` | Spelmotorn: kort, sko, saldo, utbetalningar | `npm ci`; containern `npm ci --omit=dev` |
+| `packages/server-transport/` | WebSocket-transport som `apps/web` och `apps/speech` kopierar in i sina träd | Via konsumenten |
+| `services/astrid-gpu-worker/gateway/` | Talrelä och transportkod som spelmotorn importerar | `npm ci` |
+
+Volta väljer version efter arbetskatalog: kontrollera `node -p process.version` i paketet innan installation eller test. Docker-imagerna pinnar samma Node-patch som Volta; Vercel väljer bara major via `engines.node` och installerar själv från låsfilerna.
 
 Spelarens moduler på www.scoutgaming.tech byggs på Vercel ur `services/game/public` (`apps/web/tools/prepare-platform-ui.mjs`), medan spelets HTML hämtas från motorn. En återgång av bara den ena sidan ger nya moduler mot gammal motor eller tvärtom; kontrollera båda SHA:erna.
 

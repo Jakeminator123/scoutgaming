@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   BASELINE_FOREIGN_BRANCHES, PR_FIELDS, REVIEW_MISSING, changedPaths, evaluateMerge, foreignBranchPatterns, freshnessVerdict, main,
-  matchesGlob, packageRoot, parseArgs, readCiBase, readDocumentationMerge, readFreshness, readIsolation, readPrFiles, reviewVerdict, securityVerdict, SECURITY_RETRY_MS,
+  matchesGlob, packageRoot, parseArgs, readCiBase, readDocumentationMerge, readFreshness, readHeadProtection, readIsolation, readPrFiles, reviewVerdict, securityVerdict, SECURITY_RETRY_MS,
 } from '../../tools/merge-pr.mjs';
 import { environmentBranches, featurePatterns } from '../../tools/check-push-target.mjs';
 import { foreignBranchGuard } from '../../tools/foreign-branch-guard.mjs';
@@ -26,11 +26,17 @@ const WORKFLOW = 'Croupier GitHub checks';
 const people = { jakob: { github: 'Jakeminator123', branch: 'main' }, kevin: { github: 'invoicesolv', branch: 'kevin' },
   john: { github: 'Johncleochile', branch: 'john' }, emil: { github: 'EmaCodeHero', branch: 'emil' } };
 const policy = JSON.parse(readFileSync(new URL('../../tools/repository-policy.json', import.meta.url), 'utf8'));
-const cleanSecurity = { status: 0, stdout: JSON.stringify({ purpose: 'gitguardian-combined-security-status-v1',
-  attention: ['gitguardian_open_incidents'], incidentCounts: { open: 2 } }) };
+const REPOSITORY = policy.repository;
+// security-status --ref HEAD: the report names the head, and the GitGuardian app's run on it is green.
+const ggRun = (overrides = {}) => ({ app: 'gitguardian', name: 'GitGuardian Security Checks', status: 'completed', conclusion: 'success',
+  incidentURL: null, file: null, line: null, ...overrides });
+const securityReport = (overrides = {}) => ({ status: 0, stdout: JSON.stringify({ purpose: 'gitguardian-combined-security-status-v1',
+  repository: REPOSITORY, commitSha: HEAD, checks: [ggRun()], attention: ['gitguardian_open_incidents'], incidentCounts: { open: 2 }, ...overrides }) });
+const cleanSecurity = securityReport();
 const ciRun = (overrides = {}) => ({ __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS', workflowName: WORKFLOW, detailsUrl: CI_URL, ...overrides });
 const currentMain = { base: MAIN, main: MAIN, behind: 0, files: [] };
 const isolated = { ok: true, reason: 'head delar ingen historik med origin/preview utöver sin egen' };
+const protectedHead = { ok: true, reason: 'headbranchen skyddas mot radering' };
 const goodFiles = [{ filename: 'tools/merge-pr.mjs', status: 'added', previous_filename: null },
   { filename: 'docs/README.md', status: 'modified', previous_filename: null }];
 const goodPr = (overrides = {}) => ({
@@ -41,7 +47,7 @@ const goodPr = (overrides = {}) => ({
 });
 const decide = (pr, extra = {}) => evaluateMerge({ pr, files: goodFiles, head: HEAD, jakobLogin: 'Jakeminator123',
   featureBranches: featurePatterns(policy), environments: environmentBranches(policy), foreignPatterns: foreignBranchPatterns({ policy, people }),
-  security: cleanSecurity, freshness: currentMain, isolation: isolated, ...extra });
+  security: cleanSecurity, freshness: currentMain, isolation: isolated, headProtection: protectedHead, ...extra });
 const failed = verdict => verdict.checks.filter(entry => !entry.ok).map(entry => entry.name);
 const withFiles = (files, extra = {}) => decide(goodPr({ changedFiles: files.length }), { files, ...extra });
 
@@ -83,7 +89,8 @@ test('each refusal rule refuses on its own', () => {
       assert.deepEqual(failed(verdict), [rule], `${rule}: ${JSON.stringify(verdict.checks.filter(entry => !entry.ok))}`);
     }
   }
-  assert.deepEqual(failed(decide(goodPr(), { head: 'not-a-sha' })), ['head']);
+  // A head that is no full SHA cannot be bound to the security report either.
+  assert.deepEqual(failed(decide(goodPr(), { head: 'not-a-sha' })), ['head', 'security']);
   assert.deepEqual(failed(decide(goodPr(), { jakobLogin: undefined })), ['author'], 'no trusted owner, no merge');
   assert.deepEqual(failed(decide(goodPr(), { files: null })), ['files', 'workflow'], 'an unreadable file list proves nothing');
   assert.deepEqual(failed(decide(goodPr(), { freshness: null })), ['fresh'], 'an unknown CI base refuses');
@@ -115,7 +122,7 @@ test('only Jakob\'s delivery branches pass, and other people\'s branches never d
 });
 
 test('--base preview merges into the environment branch with the same gate, and preview is never a head', () => {
-  assert.deepEqual(environmentBranches(policy), ['preview']);
+  assert.deepEqual(environmentBranches(policy), ['preview', 'dev']);
   const intoPreview = (overrides = {}) => goodPr({ baseRefName: 'preview', ...overrides });
   // The base must be named explicitly: a PR into preview is refused by the default main gate and vice versa.
   assert.deepEqual(failed(decide(intoPreview())), ['base']);
@@ -128,10 +135,16 @@ test('--base preview merges into the environment branch with the same gate, and 
   assert.ok(verdict.checks.some(entry => entry.name === 'fresh' && entry.reason === `CI mot aktuell preview ${MAIN.slice(0, 12)}`));
   // Only policy environment branches are bases; unknown names fail closed even when the PR agrees.
   assert.deepEqual(failed(decide(goodPr({ baseRefName: 'kevin' }), { base: 'kevin' })), ['base']);
-  assert.match(decide(goodPr({ baseRefName: 'kevin' }), { base: 'kevin' }).checks.find(entry => entry.name === 'base').reason, /varken main eller en miljöbranch \(preview\)/);
+  assert.match(decide(goodPr({ baseRefName: 'kevin' }), { base: 'kevin' }).checks.find(entry => entry.name === 'base').reason, /varken main eller en miljöbranch \(preview, dev\)/);
   assert.deepEqual(failed(decide(intoPreview(), { base: 'preview', environments: [] })), ['base']);
   // main may be merged into preview (sync), never into main; preview is never a head anywhere.
   assert.equal(decide(intoPreview({ headRefName: 'main' }), { base: 'preview' }).ok, true);
+  // A long-lived head (main here) is merged only while a deletion rule protects it from GitHub's auto-delete.
+  const sync = decide(intoPreview({ headRefName: 'main' }), { base: 'preview' });
+  assert.ok(sync.checks.some(entry => entry.name === 'protected' && entry.ok));
+  assert.deepEqual(failed(decide(intoPreview({ headRefName: 'main' }), { base: 'preview', headProtection: null })), ['protected']);
+  assert.deepEqual(failed(decide(intoPreview({ headRefName: 'main' }), { base: 'preview', headProtection: { ok: false, reason: 'main saknar en deletion-regel' } })), ['protected']);
+  assert.equal(decide(goodPr()).checks.some(entry => entry.name === 'protected'), false, 'a feature head is deleted after merge by design');
   assert.deepEqual(failed(decide(goodPr({ headRefName: 'main' }))), ['branch']);
   assert.deepEqual(failed(decide(intoPreview({ headRefName: 'preview' }), { base: 'preview' })), ['branch']);
   assert.deepEqual(failed(decide(goodPr({ headRefName: 'preview' }))), ['branch']);
@@ -147,6 +160,81 @@ test('--base preview merges into the environment branch with the same gate, and 
   const stale = freshnessVerdict({ base: OLD_MAIN, main: MAIN, behind: 2, files: ['docs/x.md'] }, ['docs/x.md'], true, 'preview');
   assert.equal(stale.ok, false);
   assert.match(stale.reason, /^CI mot preview ffffffffffff, 2 commits bakåt; preview har sedan dess ändrat 1 av PR:ens filer, t\.ex\. docs\/x\.md; merga origin\/preview in i branchen/);
+});
+
+// The promotion chain dev → preview → main, declared in the policy and off until the cloud side exists.
+const chainOn = { enabled: true, order: ['dev', 'preview', 'main'] };
+const chainOff = { enabled: false, order: ['dev', 'preview', 'main'] };
+
+test('with the promotion chain on, preview promotes to main, dev to preview, higher branches sync downwards, and no step is skipped', () => {
+  const reason = (verdict, name) => verdict.checks.find(entry => entry.name === name)?.reason;
+  const into = (base, head, extra = {}) => decide(goodPr({ baseRefName: base, headRefName: head }), { base, chain: chainOn, isolation: null, ...extra });
+  // Off (the policy as it stands) behaves exactly as before: preview is never a head into main.
+  assert.deepEqual(policy.promotionChain, chainOff);
+  assert.deepEqual(failed(decide(goodPr({ headRefName: 'preview' }), { chain: chainOff })), ['branch']);
+  assert.deepEqual(failed(decide(goodPr({ headRefName: 'dev' }), { chain: chainOff })), ['branch']);
+  assert.equal(decide(goodPr({ baseRefName: 'dev', headRefName: 'main' }), { base: 'dev', chain: chainOff, isolation: null }).ok, true, 'main syncs into dev, chain off');
+  assert.deepEqual(failed(decide(goodPr({ baseRefName: 'preview', headRefName: 'dev' }), { base: 'preview', chain: chainOff, isolation: null })), ['branch'], 'dev into preview needs the chain');
+  // On: promotion heads pass without an isolation check (the head is the environment).
+  const promotion = into('main', 'preview');
+  assert.equal(promotion.ok, true, JSON.stringify(promotion.checks));
+  assert.equal(reason(promotion, 'branch'), 'branch preview promoveras till main');
+  assert.equal(promotion.checks.some(entry => entry.name === 'isolation'), false, 'preview carries dev commits by design');
+  const step = into('preview', 'dev');
+  assert.equal(step.ok, true, JSON.stringify(step.checks));
+  assert.equal(reason(step, 'branch'), 'branch dev promoveras till preview');
+  // Sync downwards: main into preview or dev, preview into dev.
+  for (const [base, head] of [['preview', 'main'], ['dev', 'main'], ['dev', 'preview']]) {
+    const sync = into(base, head);
+    assert.equal(sync.ok, true, `${head} → ${base}: ${JSON.stringify(sync.checks)}`);
+    assert.equal(reason(sync, 'branch'), `branch ${head} in i miljöbranchen ${base}`);
+  }
+  // Skipping a step is refused with the chain named; an environment branch is never a head into itself,
+  // and a head that is not a chain head is isolated like a feature (fail closed, never skipped).
+  const skipped = into('main', 'dev');
+  assert.deepEqual(failed(skipped), ['branch', 'isolation']);
+  assert.equal(reason(skipped, 'branch'), 'dev är inte ett giltigt steg i kedjan dev → preview → main mot main (tillåtna: preview)');
+  assert.deepEqual(failed(into('preview', 'preview')), ['branch', 'isolation']);
+  assert.deepEqual(failed(into('main', 'main')), ['branch', 'isolation']);
+  // A promotion or sync head must be protected against GitHub's automatic deletion of merged heads.
+  assert.deepEqual(failed(into('main', 'preview', { headProtection: null })), ['protected']);
+  assert.match(reason(into('main', 'preview', { headProtection: null }), 'protected'), /skyddet för preview kunde inte läsas/);
+  assert.deepEqual(failed(into('preview', 'dev', { headProtection: { ok: false, reason: 'dev saknar en deletion-regel' } })), ['protected']);
+  // Feature heads keep every other gate, and isolation now runs for preview (from dev) as well as main.
+  const feature = into('main', 'jakob/claude-x', { isolation: isolated });
+  assert.equal(feature.ok, true, JSON.stringify(feature.checks));
+  assert.deepEqual(failed(into('main', 'jakob/claude-x')), ['isolation'], 'a feature head into main is still isolated');
+  assert.deepEqual(failed(into('preview', 'jakob/claude-x')), ['isolation'], 'a feature head into preview is isolated from dev');
+  assert.equal(into('dev', 'jakob/claude-x').ok, true, 'nothing lies below dev');
+  assert.equal(into('dev', 'jakob/claude-x').checks.some(entry => entry.name === 'isolation'), false);
+  // Other people's branches and other authors are refused exactly as before.
+  assert.deepEqual(failed(into('preview', 'kevin/port')), ['branch', 'isolation']);
+  assert.deepEqual(failed(decide(goodPr({ baseRefName: 'main', headRefName: 'preview', author: { login: 'invoicesolv' } }), { chain: chainOn })), ['author']);
+  // The real tool: isolation is skipped for a promotion head and the lower branches are read for a feature head into preview.
+  const promoted = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
+  assert.equal(promoted.run(['42', '--head', HEAD, '--dry-run']), 0, promoted.lines.join('\n'));
+  assert.ok(promoted.lines.includes('ok  branch: branch preview promoveras till main'));
+  assert.ok(promoted.lines.includes('ok  protected: preview skyddas mot radering'), promoted.lines.join('\n'));
+  assert.equal(promoted.calls.git.some(argv => argv[0] === 'ls-remote'), false, 'no isolation read for the promotion head');
+  assert.ok(promoted.calls.gh.some(argv => argv[0] === 'api' && argv[1] === `repos/${REPOSITORY}/rules/branches/preview`));
+  // The rules are read from the trusted policy's repository, like every other gh call.
+  const movedChain = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), securityResults: [securityReport({ repository: 'Moved-owner/moved-repo' })],
+    trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, repository: 'Moved-owner/moved-repo', promotionChain: chainOn } } });
+  assert.equal(movedChain.run(['42', '--head', HEAD, '--dry-run']), 0, movedChain.lines.join('\n'));
+  assert.ok(movedChain.calls.gh.some(argv => argv[0] === 'api' && argv[1] === 'repos/Moved-owner/moved-repo/rules/branches/preview'));
+  assert.ok(movedChain.calls.gh.filter(argv => argv[0] === 'api').every(argv => argv.some(arg => arg.startsWith('repos/Moved-owner/moved-repo/'))));
+  // Without a deletion rule on the head, GitHub would delete preview when the promotion merges: refused.
+  const unprotected = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }), headRules: [{ type: 'pull_request' }], trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
+  assert.equal(unprotected.run(['42', '--head', HEAD]), 1);
+  assert.ok(unprotected.lines.some(line => line.startsWith('nej protected: preview saknar en deletion-regel')), unprotected.lines.join('\n'));
+  assert.equal(unprotected.calls.gh.filter(argv => argv[1] === 'merge').length, 0);
+  const lower = harness({ pr: goodPr({ baseRefName: 'preview' }), sharedWithDev: [OTHER], trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, promotionChain: chainOn } } });
+  assert.equal(lower.run(['42', '--head', HEAD, '--base', 'preview']), 1);
+  assert.ok(lower.lines.some(line => line.startsWith('nej isolation: head innehåller 1 commits från origin/dev')), lower.lines.join('\n'));
+  assert.ok(lower.calls.git.some(argv => argv[0] === 'ls-remote' && argv.includes('refs/heads/dev') && !argv.includes('refs/heads/preview')));
+  const stillOff = harness({ pr: goodPr({ baseRefName: 'main', headRefName: 'preview' }) });
+  assert.equal(stillOff.run(['42', '--head', HEAD]), 1);
+  assert.ok(stillOff.lines.includes('nej branch: preview matchar inte jakob/*'), stillOff.lines.join('\n'));
 });
 
 test('a PR that changes the CI that judges it needs --allow-workflow-change', () => {
@@ -224,10 +312,10 @@ const runUrl = id => CI_URL.replace('/7/', `/${id}/`);
 
 test('the CI base is the first parent of the merge commit named in the changes job log, and fails closed', () => {
   const ok = ciGh();
-  assert.deepEqual(readCiBase(ok.gh, { number: 42, head: HEAD, rollup }), { base: OLD_MAIN, merge: MERGE, runId: '7' });
+  assert.deepEqual(readCiBase(ok.gh, { repo: REPOSITORY, number: 42, head: HEAD, rollup }), { base: OLD_MAIN, merge: MERGE, runId: '7' });
   assert.deepEqual(ok.calls.map(argv => argv.find(arg => arg.startsWith('repos/'))), ['repos/Jakeminator123/scoutgaming/actions/runs/7/jobs?per_page=100',
     'repos/Jakeminator123/scoutgaming/actions/jobs/9/logs', `repos/Jakeminator123/scoutgaming/commits/${MERGE}`]);
-  const refuses = (gh, extra = {}) => readCiBase(gh, { number: 42, head: HEAD, rollup, ...extra });
+  const refuses = (gh, extra = {}) => readCiBase(gh, { repo: REPOSITORY, number: 42, head: HEAD, rollup, ...extra });
   for (const [why, result, pattern] of [
     ['no CI run url', refuses(ciGh().gh, { rollup: [ciRun({ detailsUrl: undefined })] }), /kunde inte identifieras/],
     ['two CI runs, neither for this PR', refuses(ciGh({ log: mergeLog(43), runs: { 8: { jobs: [{ id: 19, name: 'changes', head_sha: HEAD, workflow_name: WORKFLOW }], log: mergeLog(44) } } }).gh,
@@ -255,17 +343,17 @@ test('with several CI runs on one head, the run whose changes log names this PR\
   const both = () => ciGh({ runs: { 8: { jobs: [{ id: 19, name: 'changes', head_sha: HEAD, workflow_name: WORKFLOW }, { id: 20, name: 'CI', head_sha: HEAD, workflow_name: WORKFLOW }], log: mergeLog(43, previewMerge) } } });
   const twoRuns = [ciRun(), ciRun({ detailsUrl: runUrl(8) })];
   const forMain = both();
-  assert.deepEqual(readCiBase(forMain.gh, { number: 42, head: HEAD, rollup: twoRuns }), { base: OLD_MAIN, merge: MERGE, runId: '7' });
+  assert.deepEqual(readCiBase(forMain.gh, { repo: REPOSITORY, number: 42, head: HEAD, rollup: twoRuns }), { base: OLD_MAIN, merge: MERGE, runId: '7' });
   const forPreview = both();
-  assert.deepEqual(readCiBase(forPreview.gh, { number: 43, head: HEAD, rollup: twoRuns, base: 'preview' }), { base: OLD_MAIN, merge: previewMerge, runId: '8' });
+  assert.deepEqual(readCiBase(forPreview.gh, { repo: REPOSITORY, number: 43, head: HEAD, rollup: twoRuns, base: 'preview' }), { base: OLD_MAIN, merge: previewMerge, runId: '8' });
   assert.ok(forPreview.calls.some(argv => argv.includes('repos/Jakeminator123/scoutgaming/actions/jobs/9/logs')), 'run 7 was tried first and skipped');
   assert.ok(forPreview.calls.some(argv => argv.includes(`repos/Jakeminator123/scoutgaming/commits/${previewMerge}`)));
   // The order of the rollup does not matter, and a push run (no PR merge ref at all) is skipped too.
-  assert.equal(readCiBase(both().gh, { number: 43, head: HEAD, rollup: [...twoRuns].reverse(), base: 'preview' }).runId, '8');
+  assert.equal(readCiBase(both().gh, { repo: REPOSITORY, number: 43, head: HEAD, rollup: [...twoRuns].reverse(), base: 'preview' }).runId, '8');
   const pushRun = ciGh({ runs: { 8: { jobs: [{ id: 19, name: 'changes', head_sha: HEAD, workflow_name: WORKFLOW }], log: 'git checkout --progress --force refs/remotes/origin/main\n' } } });
-  assert.equal(readCiBase(pushRun.gh, { number: 42, head: HEAD, rollup: [ciRun({ detailsUrl: runUrl(8) }), ciRun()] }).runId, '7');
+  assert.equal(readCiBase(pushRun.gh, { repo: REPOSITORY, number: 42, head: HEAD, rollup: [ciRun({ detailsUrl: runUrl(8) }), ciRun()] }).runId, '7');
   // Only the main PR ran CI (the preview trigger is missing): the preview gate refuses with the base named.
-  assert.match(readCiBase(ciGh().gh, { number: 43, head: HEAD, rollup, base: 'preview' }).reason, /^CI saknas för bas preview: ingen av 1 CI-körningar på head aaaaaaaaaaaa testade PR #43 \(körning 7: loggen nämner ingen merge-commit för PR #43\)$/);
+  assert.match(readCiBase(ciGh().gh, { repo: REPOSITORY, number: 43, head: HEAD, rollup, base: 'preview' }).reason, /^CI saknas för bas preview: ingen av 1 CI-körningar på head aaaaaaaaaaaa testade PR #43 \(körning 7: loggen nämner ingen merge-commit för PR #43\)$/);
 });
 
 test('readFreshness diffs origin/main against the CI base', () => {
@@ -277,7 +365,7 @@ test('readFreshness diffs origin/main against the CI base', () => {
     if (argv[0] === 'rev-list') return { status: 0, stdout: count };
     return { status: 1, stdout: '' };
   };
-  const args = { number: 42, head: HEAD, rollup };
+  const args = { repo: REPOSITORY, number: 42, head: HEAD, rollup };
   assert.deepEqual(readFreshness(ciGh().gh, git(), args), { base: OLD_MAIN, main: MAIN, behind: 4, files: ['docs/a.md', 'packages/director/läs mig.mjs'] });
   assert.deepEqual(readFreshness(ciGh().gh, git({ main: OLD_MAIN }), args), { base: OLD_MAIN, main: OLD_MAIN, behind: 0, files: [] });
   assert.match(readFreshness(ciGh().gh, git({ ancestor: false }), args).reason, /ingår inte i origin\/main/);
@@ -369,7 +457,7 @@ test('reviewed docs and code require a safe combined tree; real Git histories ke
       assert.equal(freshnessVerdict(h.freshness, h.paths, true, 'main', OTHER).ok, false, 'proof bound to head');
       assert.equal(freshnessVerdict({ ...h.freshness, main: MAIN }, h.paths, true, 'main', h.head).ok, false, 'proof bound to main');
       const pr = goodPr({ headRefOid: h.head, changedFiles: h.paths.length });
-      const extra = { head: h.head, files: h.paths.map(filename => ({ filename, status: 'modified' })), freshness: h.freshness };
+      const extra = { head: h.head, files: h.paths.map(filename => ({ filename, status: 'modified' })), freshness: h.freshness, security: securityReport({ commitSha: h.head }) };
       assert.equal(decide(pr, extra).ok, true);
       assert.deepEqual(failed(decide({ ...pr, author: { login: 'invoicesolv' } }, extra)), ['author']);
       assert.deepEqual(failed(decide({ ...pr, headRefOid: OTHER }, extra)), ['head']);
@@ -459,17 +547,35 @@ test('review requires a non-empty Buggranskning line in the PR body', () => {
 });
 
 test('security-status refuses failures and reports only safe counts', () => {
-  assert.equal(securityVerdict(cleanSecurity).ok, true);
-  assert.match(securityVerdict(cleanSecurity).reason, /öppna incidenter 2/);
+  assert.equal(securityVerdict(cleanSecurity, HEAD).ok, true);
+  assert.match(securityVerdict(cleanSecurity, HEAD).reason, /^GitGuardian Security Checks success på head; .*öppna incidenter 2/);
   for (const result of [null, { status: 2, stdout: '{}' }, { status: 0, stdout: 'not json' },
     { status: 0, stdout: JSON.stringify({ purpose: 'gitguardian-safe-status-unavailable', attention: [] }) },
-    { status: 0, stdout: JSON.stringify({ attention: ['gitguardian_check_requires_attention'], incidentCounts: { open: 0 } }) },
-    { status: 0, stdout: JSON.stringify({ attention: ['github_security_status_unavailable'] }) }]) {
-    assert.equal(securityVerdict(result).ok, false, JSON.stringify(result));
+    securityReport({ attention: ['gitguardian_check_requires_attention'], incidentCounts: { open: 0 } }),
+    securityReport({ attention: ['github_security_status_unavailable'] })]) {
+    assert.equal(securityVerdict(result, HEAD).ok, false, JSON.stringify(result));
   }
-  const leaky = { status: 0, stdout: JSON.stringify({ attention: ['gitguardian_check_requires_attention'], openIncidents: [{ incidentURL: 'secret-ish' }] }) };
-  assert.doesNotMatch(securityVerdict(leaky).reason, /secret-ish/);
+  const leaky = securityReport({ attention: ['gitguardian_check_requires_attention'], openIncidents: [{ incidentURL: 'secret-ish' }] });
+  assert.doesNotMatch(securityVerdict(leaky, HEAD).reason, /secret-ish/);
   assert.deepEqual(failed(decide(goodPr(), { security: { status: 1, stdout: '' } })), ['security']);
+});
+
+test('the GitGuardian app run on the exact PR head must exist and be green', () => {
+  const refused = (result, head = HEAD, repository = null) => { const verdict = securityVerdict(result, head, repository); assert.equal(verdict.ok, false); return verdict.reason; };
+  // GitGuardian never runs on main: a report for another commit (the main tip) proves nothing about the head.
+  assert.match(refused(securityReport({ commitSha: OTHER })), /^rapporten gäller inte head aaaaaaaaaaaa/);
+  assert.match(refused(cleanSecurity, 'not-a-sha'), /rapporten gäller inte head/);
+  // A report about another repository (a stale working-tree policy) is not this PR's evidence.
+  assert.match(refused(cleanSecurity, HEAD, 'Moved-owner/moved-repo'), /^rapporten gäller inte repot Moved-owner\/moved-repo/);
+  assert.equal(securityVerdict(cleanSecurity, HEAD, REPOSITORY).ok, true);
+  assert.match(refused(securityReport({ checks: [] })), /^GitGuardian Security Checks saknas på head/);
+  // A workflow job (or any other app) with the same name is not GitGuardian's run.
+  assert.match(refused(securityReport({ checks: [ggRun({ app: 'github-actions' }), ggRun({ app: null })] })), /saknas på head/);
+  assert.match(refused(securityReport({ checks: [ggRun({ status: 'queued', conclusion: null })] })), /^GitGuardian Security Checks queued/);
+  assert.match(refused(securityReport({ checks: [ggRun({ conclusion: 'failure' })] })), /^GitGuardian Security Checks failure/);
+  assert.match(refused(securityReport({ checks: [ggRun(), ggRun({ conclusion: 'neutral', file: 'a.mjs', line: 3 })] })), /GitGuardian Security Checks success\/neutral/);
+  assert.equal(securityVerdict(securityReport({ checks: [ggRun(), ggRun({ incidentURL: null, file: 'a.mjs', line: 3 })] }), HEAD).ok, true, 'annotation rows of a green run');
+  assert.deepEqual(failed(decide(goodPr(), { security: securityReport({ checks: [] }) })), ['security']);
 });
 
 test('arguments require a PR number and a full head SHA', () => {
@@ -487,19 +593,42 @@ test('arguments require a PR number and a full head SHA', () => {
   }
 });
 
+test('a chain head is merged only while GitHub forbids deleting it', () => {
+  const gh = rules => argv => {
+    assert.deepEqual(argv, ['api', `repos/${REPOSITORY}/rules/branches/preview`]);
+    return rules;
+  };
+  assert.deepEqual(readHeadProtection(gh({ status: 0, stdout: JSON.stringify([{ type: 'deletion' }, { type: 'non_fast_forward' }]) }), 'preview', REPOSITORY), { ok: true, reason: 'preview skyddas mot radering' });
+  assert.match(readHeadProtection(gh({ status: 0, stdout: JSON.stringify([{ type: 'non_fast_forward' }]) }), 'preview', REPOSITORY).reason, /saknar en deletion-regel/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: '[]' }), 'preview', REPOSITORY).reason, /saknar en deletion-regel/);
+  assert.match(readHeadProtection(gh({ status: 1, stdout: '' }), 'preview', REPOSITORY).reason, /kunde inte läsas/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: 'not json' }), 'preview', REPOSITORY).reason, /oläsbart svar/);
+  assert.match(readHeadProtection(gh({ status: 0, stdout: '{}' }), 'preview', REPOSITORY).reason, /oläsbart svar/);
+  assert.match(readHeadProtection(() => { throw Error('never called'); }, '../x', REPOSITORY).reason, /ogiltigt/);
+  // The repository comes from the trusted policy; without a valid one no gh call is made.
+  for (const repo of [undefined, '', 'owner', 'a/b/c', '../x'])
+    assert.match(readHeadProtection(() => assert.fail('no gh call without a repository'), 'preview', repo).reason, /repot saknas/, String(repo));
+});
+
 test('the REST file list is read as JSON lines and fails closed', () => {
   const lines = goodFiles.map(file => JSON.stringify(file)).join('\n') + '\n';
   let argv;
-  assert.deepEqual(readPrFiles(args => { argv = args; return { status: 0, stdout: lines }; }, 42), goodFiles);
-  assert.deepEqual(argv.slice(0, 3), ['api', 'repos/Jakeminator123/scoutgaming/pulls/42/files?per_page=100', '--paginate']);
-  assert.equal(readPrFiles(() => ({ status: 1, stdout: '' }), 42), null);
-  assert.equal(readPrFiles(() => ({ status: 0, stdout: '{broken\n' }), 42), null);
+  assert.deepEqual(readPrFiles(args => { argv = args; return { status: 0, stdout: lines }; }, 42, REPOSITORY), goodFiles);
+  assert.deepEqual(argv.slice(0, 3), ['api', `repos/${REPOSITORY}/pulls/42/files?per_page=100`, '--paginate']);
+  assert.equal(readPrFiles(() => ({ status: 1, stdout: '' }), 42, REPOSITORY), null);
+  assert.equal(readPrFiles(() => ({ status: 0, stdout: '{broken\n' }), 42, REPOSITORY), null);
+  // The repository comes from the trusted policy; without a valid one no gh call is made.
+  for (const repo of [undefined, '', 'owner', 'a/b/c', '../x'])
+    assert.equal(readPrFiles(() => assert.fail('no gh call without a repository'), 42, repo), null, String(repo));
 });
 
+// remoteEnvironments: the environment branches that exist on origin (ls-remote); the policy names dev
+// before the branch exists, and a missing branch has no history to keep out.
 function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { status: 0, stdout: '' }, fetch = { status: 0, stdout: '' },
   onMain = true, trusted = { 'inbox/people.json': people, 'tools/repository-policy.json': policy },
-  securityResults = [cleanSecurity], testedMain = OLD_MAIN, mainChanged = ['tools/merge-pr.mjs'], sharedWithPreview = [] } = {}) {
-  const calls = { gh: [], git: [], security: 0, sleeps: [] }, lines = [];
+  securityResults = [cleanSecurity], testedMain = OLD_MAIN, mainChanged = ['tools/merge-pr.mjs'], sharedWithPreview = [], sharedWithDev = [],
+  remoteEnvironments = ['preview', 'dev'], headRules = [{ type: 'deletion' }, { type: 'non_fast_forward' }] } = {}) {
+  const calls = { gh: [], git: [], security: 0, securityHeads: [], sleeps: [] }, lines = [];
   const ci = ciGh().gh;
   return {
     calls, lines,
@@ -509,24 +638,26 @@ function harness({ pr = goodPr(), view = null, files = goodFiles, merge = { stat
         calls.gh.push(argv);
         if (argv[1] === 'view') return view ?? { status: 0, stdout: JSON.stringify(pr) };
         if (argv[0] === 'api' && argv[1].includes('/pulls/')) return { status: 0, stdout: files.map(file => JSON.stringify(file)).join('\n') };
+        if (argv[0] === 'api' && argv[1].includes('/rules/branches/')) return { status: 0, stdout: JSON.stringify(headRules) };
         if (argv[0] === 'api') return ci(argv);
         return merge;
       },
       git: argv => {
         calls.git.push(argv);
         if (argv[0] === 'fetch') return fetch;
+        if (argv[0] === 'ls-remote') return { status: 0, stdout: remoteEnvironments.filter(name => argv.includes(`refs/heads/${name}`)).map(name => `${MAIN}\trefs/heads/${name}\n`).join('') };
         if (argv[0] === 'merge-base') return { status: onMain ? 0 : 1, stdout: '' };
         if (argv[0] === 'rev-parse') return { status: 0, stdout: `${testedMain}\n` };
         if (argv[0] === 'cat-file') return { status: 0, stdout: '' };
         if (argv[0] === 'diff') return { status: 0, stdout: mainChanged.map(path => `${path}\0`).join('') };
         if (argv[0] === 'rev-list' && argv[1] === '--count') return { status: 0, stdout: '2\n' };
         // Isolation: the head's own commits are HEAD (on its first-parent line) and OTHER (off it, a merged-in
-        // commit); sharedWithPreview lists the preview-only commits.
-        if (argv[0] === 'rev-list') return { status: 0, stdout: argv.includes('origin/preview') ? sharedWithPreview.join('\n') : argv[1] === '--first-parent' ? `${HEAD}\n` : `${HEAD}\n${OTHER}\n` };
+        // commit); sharedWithPreview/sharedWithDev list the environment-only commits.
+        if (argv[0] === 'rev-list') return { status: 0, stdout: argv.includes('origin/preview') ? sharedWithPreview.join('\n') : argv.includes('origin/dev') ? sharedWithDev.join('\n') : argv[1] === '--first-parent' ? `${HEAD}\n` : `${HEAD}\n${OTHER}\n` };
         const path = argv[1].replace(/^origin\/main:/, '');
         return trusted[path] ? { status: 0, stdout: JSON.stringify(trusted[path]) } : { status: 128, stdout: '' };
       },
-      security: () => securityResults[Math.min(calls.security++, securityResults.length - 1)],
+      security: head => { calls.securityHeads.push(head); return securityResults[Math.min(calls.security++, securityResults.length - 1)]; },
       sleep: ms => { calls.sleeps.push(ms); },
     }),
   };
@@ -537,11 +668,24 @@ test('main fetches main, then merges with gh, the exact head and no admin or aut
   assert.equal(h.run(['42', '--head', HEAD]), 0);
   assert.deepEqual(h.calls.git, [['fetch', '-q', 'origin', 'main'], ['show', 'origin/main:inbox/people.json'],
     ['show', 'origin/main:tools/repository-policy.json'], ['rev-parse', 'origin/main'],
-    // Isolation from preview: the environment branch is fetched explicitly, the head is local, histories compared.
-    ['fetch', '-q', 'origin', '+refs/heads/preview:refs/remotes/origin/preview'], ['cat-file', '-e', `${HEAD}^{commit}`],
-    ['rev-list', HEAD, '^origin/main'], ['rev-list', '--first-parent', HEAD, '^origin/main'], ['rev-list', 'origin/preview', '^origin/main']],
+    // Isolation from the environment branches: those that exist on origin are fetched explicitly, the head is local, histories compared.
+    ['ls-remote', '--heads', 'origin', 'refs/heads/preview', 'refs/heads/dev'],
+    ['fetch', '-q', 'origin', '+refs/heads/preview:refs/remotes/origin/preview', '+refs/heads/dev:refs/remotes/origin/dev'], ['cat-file', '-e', `${HEAD}^{commit}`],
+    ['rev-list', HEAD, '^origin/main'], ['rev-list', '--first-parent', HEAD, '^origin/main'], ['rev-list', 'origin/preview', '^origin/main'], ['rev-list', 'origin/dev', '^origin/main']],
     'owner, policy and main come from freshly fetched main');
-  assert.ok(h.lines.includes('ok  isolation: head delar ingen historik med origin/preview utöver sin egen'), h.lines.join('\n'));
+  assert.ok(h.lines.includes('ok  isolation: head delar ingen historik med origin/preview, origin/dev utöver sin egen'), h.lines.join('\n'));
+  // dev is named in the policy before it exists on GitHub: only preview is fetched and compared.
+  const beforeDev = harness({ remoteEnvironments: ['preview'] });
+  assert.equal(beforeDev.run(['42', '--head', HEAD, '--dry-run']), 0, beforeDev.lines.join('\n'));
+  assert.ok(beforeDev.lines.includes('ok  isolation: head delar ingen historik med origin/preview utöver sin egen; origin/dev finns inte ännu'), beforeDev.lines.join('\n'));
+  assert.ok(beforeDev.calls.git.some(argv => argv[0] === 'fetch' && argv.includes('+refs/heads/preview:refs/remotes/origin/preview') && !argv.some(arg => arg.includes('dev'))));
+  const noEnvironments = harness({ remoteEnvironments: [] });
+  assert.equal(noEnvironments.run(['42', '--head', HEAD, '--dry-run']), 0, noEnvironments.lines.join('\n'));
+  assert.ok(noEnvironments.lines.includes('ok  isolation: miljöbrancherna preview, dev finns inte på origin'));
+  // A dev-only commit merged into the head is refused like a preview-only one.
+  const devTainted = harness({ sharedWithDev: [OTHER] });
+  assert.equal(devTainted.run(['42', '--head', HEAD]), 1);
+  assert.ok(devTainted.lines.some(line => line.startsWith(`nej isolation: head innehåller 1 commits från origin/dev som inte ligger på branchens egen linje, t.ex. ${OTHER.slice(0, 12)};`)), devTainted.lines.join('\n'));
   assert.deepEqual(h.calls.gh[0].slice(-2), ['--json', PR_FIELDS]);
   assert.equal(h.calls.gh[1][0], 'api');
   assert.equal(h.calls.gh.length, 6, 'view, files, CI jobs, CI log, merge commit, merge');
@@ -550,8 +694,20 @@ test('main fetches main, then merges with gh, the exact head and no admin or aut
   assert.ok(h.lines.some(line => /^ok  review: Buggranskning: /.test(line)));
   assert.ok(h.calls.gh.flat().every(arg => !['--admin', '--auto'].includes(arg)));
   assert.equal(h.calls.security, 1);
+  assert.deepEqual(h.calls.securityHeads, [HEAD], 'security-status reads the exact PR head, never the main tip');
+  assert.ok(h.lines.some(line => /^ok  security: GitGuardian Security Checks success på head/.test(line)), h.lines.join('\n'));
   assert.ok(h.lines.some(line => /^ok  ci: CI SUCCESS/.test(line)));
   assert.match(h.lines.at(-1), /^mergad: PR #42/);
+  // The repository is the trusted policy's: a moved repository changes every gh call, with no constant left behind.
+  const moved = harness({ trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, repository: 'Moved-owner/moved-repo' } },
+    securityResults: [securityReport({ repository: 'Moved-owner/moved-repo' })] });
+  assert.equal(moved.run(['42', '--head', HEAD]), 0, moved.lines.join('\n'));
+  assert.deepEqual(moved.calls.gh[0].slice(0, 5), ['pr', 'view', '42', '-R', 'Moved-owner/moved-repo']);
+  assert.deepEqual(moved.calls.gh.at(-1), ['pr', 'merge', '42', '-R', 'Moved-owner/moved-repo', '--merge', '--match-head-commit', HEAD]);
+  assert.ok(moved.calls.gh.filter(argv => argv[0] === 'api').every(argv => argv.some(arg => arg.startsWith('repos/Moved-owner/moved-repo/'))));
+  for (const broken of [{ ...policy, repository: undefined }, { ...policy, repository: '../x' }, { ...policy, branch: 'trunk' }]) {
+    assert.throws(() => harness({ trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': broken } }).run(['42', '--head', HEAD]), /saknar repository/);
+  }
   // CI tested an older main that changed one of the PR's files: refused, nothing merged.
   const stale = harness({ testedMain: MAIN });
   assert.equal(stale.run(['42', '--head', HEAD]), 1);
@@ -584,7 +740,7 @@ test('main with --base preview fetches preview too, diffs against origin/preview
   assert.ok(h.lines.includes(`ok  fresh: CI mot aktuell preview ${OLD_MAIN.slice(0, 12)}`), h.lines.join('\n'));
   assert.deepEqual(h.calls.gh.at(-1), ['pr', 'merge', '42', '-R', 'Jakeminator123/scoutgaming', '--merge', '--match-head-commit', HEAD]);
   // The policy on origin/main decides which environment branches exist: without the field, preview is refused.
-  const unknown = harness({ pr: goodPr({ baseRefName: 'preview' }), trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, environmentBranches: undefined } } });
+  const unknown = harness({ pr: goodPr({ baseRefName: 'preview' }), trusted: { 'inbox/people.json': people, 'tools/repository-policy.json': { ...policy, environmentBranches: undefined, promotionChain: undefined } } });
   assert.equal(unknown.run(['42', '--head', HEAD, '--base', 'preview']), 1);
   assert.ok(unknown.lines.some(line => /^nej base: preview är varken main eller en miljöbranch \(inga\)/.test(line)), unknown.lines.join('\n'));
   assert.equal(merges(unknown), 0);
@@ -664,6 +820,22 @@ test('an unreadable security-status is retried once after ~10 s; attention codes
   assert.equal(clean.run(['42', '--head', HEAD]), 0);
   assert.deepEqual(clean.calls.sleeps, []);
   assert.ok(clean.lines.every(line => !/omförsök/.test(line)));
+  // GitGuardian's run on a fresh head may still be missing or running: one retry, then the verdict stands.
+  for (const early of [securityReport({ checks: [] }), securityReport({ checks: [ggRun({ status: 'in_progress', conclusion: null })] })]) {
+    const settled = harness({ securityResults: [early, cleanSecurity] });
+    assert.equal(settled.run(['42', '--head', HEAD]), 0, settled.lines.join('\n'));
+    assert.deepEqual(settled.calls.sleeps, [SECURITY_RETRY_MS]);
+    assert.deepEqual(settled.calls.securityHeads, [HEAD, HEAD]);
+    const still = harness({ securityResults: [early, early] });
+    assert.equal(still.run(['42', '--head', HEAD]), 1);
+    assert.equal(merges(still), 0);
+  }
+  // A finished non-green run or a report for another head is final: no retry.
+  for (const final of [securityReport({ checks: [ggRun({ conclusion: 'failure' })] }), securityReport({ commitSha: OTHER })]) {
+    const refused = harness({ securityResults: [final, cleanSecurity] });
+    assert.equal(refused.run(['42', '--head', HEAD]), 1);
+    assert.deepEqual(refused.calls.sleeps, []);
+  }
 });
 
 test('readIsolation on a real repository: preview history never reaches main through a PR head', async t => {
@@ -712,7 +884,7 @@ test('readIsolation on a real repository: preview history never reaches main thr
   git('merge', '-q', '--no-ff', '-m', 'merge preview', 'origin/preview');
   const tainted = isolation(git('rev-parse', 'HEAD'));
   assert.equal(tainted.ok, false);
-  assert.match(tainted.reason, new RegExp(`^head innehåller 1 commits från origin/preview som inte ligger på branchens egen linje, t\\.ex\\. ${x1.slice(0, 12)}; origin/preview mergas aldrig in i en branch mot main, öppna i stället en PR mot preview$`));
+  assert.match(tainted.reason, new RegExp(`^head innehåller 1 commits från origin/preview som inte ligger på branchens egen linje, t\\.ex\\. ${x1.slice(0, 12)}; origin/preview mergas aldrig in i en branch mot main, öppna i stället en PR mot preview och låt preview promoveras$`));
   // A PR merged into preview (what GitHub does), then a branch cut from preview: the merged PR's commit is off its line.
   git('switch', '-q', '-c', 'preview', 'origin/preview');
   git('switch', '-q', '-c', 'jakob/z', m1);
@@ -743,7 +915,11 @@ test('readIsolation on a real repository: preview history never reaches main thr
   assert.match(isolation('0'.repeat(39) + '1').reason, /finns inte lokalt och kunde inte hämtas/);
   // The fetch of the environment branch always runs with an explicit refspec, so origin/preview is current.
   assert.equal(run(work, ['rev-parse', 'origin/preview']), run(temp, ['-C', remote, 'rev-parse', 'preview']));
-  assert.match(readIsolation(() => ({ status: 128, stdout: '' }), { head: HEAD, environments: ['preview'] }).reason, /origin\/preview kunde inte hämtas/);
+  assert.match(readIsolation(() => ({ status: 128, stdout: '' }), { head: HEAD, environments: ['preview'] }).reason, /origin\/preview kunde inte listas/);
+  assert.match(readIsolation(argv => argv[0] === 'ls-remote' ? { status: 0, stdout: `${HEAD}\trefs/heads/preview\n` } : { status: 128, stdout: '' }, { head: HEAD, environments: ['preview'] }).reason, /origin\/preview kunde inte hämtas/);
+  // An environment branch named in the policy but absent on origin is reported, not fetched.
+  assert.deepEqual(readIsolation(injected, { head: git('rev-parse', 'HEAD'), environments: ['nowhere'] }), { ok: true, reason: 'miljöbrancherna nowhere finns inte på origin' });
+  assert.match(readIsolation(injected, { head: git('rev-parse', 'HEAD'), environments: ['preview', 'nowhere'] }).reason, /utöver sin egen; origin\/nowhere finns inte ännu$/);
   assert.deepEqual(readIsolation(() => ({ status: 128, stdout: '' }), { head: HEAD, environments: [] }), { ok: true, reason: 'inga miljöbrancher i policyn' });
 });
 
@@ -766,6 +942,22 @@ test('the Foreign branch guard check refuses other people\'s branches and other 
   }
   assert.equal(guard({ people: { ...people, jakob: {} } }).ok, false, 'no trusted owner, no pass');
   assert.equal(guard({ base: 'kevin', head: 'kevin', author: 'invoicesolv' }).ok, true, 'other bases are not guarded');
+  // dev is guarded like preview; off, environment heads are judged by merge-pr.mjs, not here.
+  assert.equal(guard({ base: 'dev' }).ok, true);
+  assert.equal(guard({ base: 'dev', head: 'kevin/x' }).ok, false);
+  assert.equal(guard({ base: 'main', head: 'preview' }).ok, true, 'chain off: the guard adds no order rule');
+  // On: the chain order is enforced on GitHub's side too, so the merge button cannot skip a step.
+  const on = { ...policy, promotionChain: { enabled: true, order: ['dev', 'preview', 'main'] } };
+  for (const [base, head] of [['main', 'preview'], ['preview', 'dev'], ['preview', 'main'], ['dev', 'main'], ['dev', 'preview'], ['main', 'jakob/claude-x'], ['dev', 'jakob/claude-x']]) {
+    assert.equal(guard({ base, head, policy: on }).ok, true, `${head} → ${base}`);
+  }
+  for (const [base, head] of [['main', 'dev'], ['main', 'main'], ['preview', 'preview'], ['dev', 'dev']]) {
+    const verdict = guard({ base, head, policy: on });
+    assert.equal(verdict.ok, false, `${head} → ${base}`);
+    assert.match(verdict.reasons.join('\n'), /inte ett giltigt steg i kedjan dev → preview → main/, `${head} → ${base}`);
+  }
+  assert.match(guard({ base: 'main', head: 'dev', policy: on }).reasons.join('\n'), /tillåtna miljöheads: preview$/);
+  assert.equal(guard({ base: 'main', head: 'kevin', policy: on }).ok, false, 'foreign branches stay refused');
 });
 
 test('multi-parent preview promotions require remote provenance, including repeated promotions', async t => {
@@ -803,7 +995,7 @@ test('multi-parent preview promotions require remote provenance, including repea
   let source = [event(1, branch, '0'.repeat(40), first, 10, 'branch_creation')];
   let promoted = [event(2, 'preview', anchor, first, 20)];
   const check = (head, { feature = branch, sourceRows = source, previewRows = promoted, runner = injected, unavailable = false } = {}) => readIsolation(runner, {
-    head, environments: ['preview'], promotion: { branch: feature, actor, gh: argv => {
+    head, environments: ['preview'], promotion: { repo: REPOSITORY, branch: feature, actor, gh: argv => {
       assert.equal(argv[0], 'api');
       assert.ok(argv[1].startsWith('repos/Jakeminator123/scoutgaming/activity?'));
       const query = new URLSearchParams(argv[1].split('?')[1]);

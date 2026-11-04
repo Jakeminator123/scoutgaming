@@ -1,5 +1,5 @@
 {
-  "volta": { "node": "24.21.0" },
+  "volta": { "extends": "../studio/package.json" },
   "name": "croupier-speech-ingress",
   "version": "0.1.0",
   "private": true,
