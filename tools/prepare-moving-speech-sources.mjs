@@ -106,8 +106,9 @@ async function main() {
     fail('Usage: node tools/prepare-moving-speech-sources.mjs --dealer <id> --output <new-directory>');
   }
   const { studioGamePolicyConfiguration } = await import('../packages/presentation/server/saved-game-policy.mjs');
-  const configuration = studioGamePolicyConfiguration();
-  if (!configuration) fail('moving_bank_cloud_configuration_required');
+  // The reader throws studio_invalid_configuration for missing or invalid CROUPIER_* cloud env.
+  let configuration;
+  try { configuration = studioGamePolicyConfiguration(); } catch { fail('moving_bank_cloud_configuration_required'); }
   const { createStudioRepository } = await import('../packages/studio-registry/server/document-repository.mjs');
   const { createNeonVideoRegistry } = await import('../apps/studio/lib/neon-video-registry.mjs');
   const { Pool } = createRequire(new URL('../services/game/package.json', import.meta.url))('pg');

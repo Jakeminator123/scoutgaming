@@ -139,9 +139,20 @@ test('npm passes quoted recursive globs to Node while unquoted shell globs stay 
   assert.match(result.errors[0], /unsupported recursive glob/);
 });
 
+test('the removed top-level lab/ is no longer a coverage root', t => {
+  // lab/ moved to apps/studio in 2026-10; a leftover registration under it is not judged as a test path.
+  const audit = fixture(t, {
+    '.githooks/pre-commit-full': 'run_node_tests studio lab lab/components/view.test.mjs\nrun_node_tests studio app apps/studio/test/*.test.mjs\n',
+    'apps/studio/test/view.test.mjs': '',
+  });
+  const result = audit();
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.covered.map(item => item.pattern), ['apps/studio/test/*.test.mjs']);
+});
+
 test('unknown recursive globs and invalid or stale classifications cannot produce a clean audit', t => {
   const audit = fixture(t, {
-    '.githooks/pre-commit-full': 'run_node_tests studio components lab/components/**/*.test.mjs\n',
+    '.githooks/pre-commit-full': 'run_node_tests studio components apps/studio/components/**/*.test.mjs\n',
     'apps/studio/components/view.test.mjs': '',
     'apps/studio/components/nested/access.test.mjs': '',
     'tools/orphan-tests-exceptions.json': JSON.stringify([
