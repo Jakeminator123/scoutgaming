@@ -279,8 +279,12 @@ Preview, den tidigare stagingen (se [START-HERE](../../START-HERE.md#preview)), 
 Registerposten `local-atlas-observation` avser den explicita läsexporten
 [`tools/system-map/export-observation.mjs`](../../tools/system-map/export-observation.mjs).
 `CROUPIER_PREVIEW_DATABASE_URL` krävs vid `--environment preview`,
-`CROUPIER_GAME_DATABASE_URL` vid `--environment production`. Värdet sätts i
-Jakobs terminal eller privat `.env.local`, aldrig i Atlas-HTML eller målfilen.
+`CROUPIER_GAME_DATABASE_URL` vid `--environment production`. Värdet är miljöns
+approlls adress och sätts i Jakobs terminal eller privat `.env.local` (lokalt,
+aldrig GitHub-secreten med samma namn, som efter rollbytet håller läsrollen och
+inte når exportens tabeller; se
+[databasroller](DATABASE-ROLES.md#migreringar-och-readiness-efter-bytet)), aldrig i
+Atlas-HTML eller målfilen.
 Ingen ny leverantörsvariabel införs. Exporten kräver dessutom en granskad
 privat målfil med exakt endpoint, databas, metadata-scope, bolag och rum;
 adressens värd/databas och lästransaktionens databas måste stämma.

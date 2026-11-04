@@ -433,8 +433,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/studio/package-lock.json
       # Push/manual preview and PRs into preview read the preview ledger; everything else reads
-      # production. Both secrets hold the environment's read-only role (croupier_staging_readonly,
-      # croupier_game_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role.
+      # production. Target state: both secrets hold the environment's read-only role
+      # (croupier_staging_readonly, croupier_game_readonly; docs/operations/DATABASE-ROLES.md),
+      # never the app or owner role. Current state: until Jakob's role switch they still hold
+      # croupier_staging_app and the owner role croupier_game.
       # Each step receives only its own secret, and a missing preview secret fails here instead
       # of reading production.
       - name: Select the migration ledger (preview or production)

@@ -665,7 +665,7 @@
       "sources": [
         "tools/check-migration-readiness.mjs"
       ],
-      "note": "Both repository secrets hold the environment's read-only role (croupier_game_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
+      "note": "Target state: both repository secrets hold the environment's read-only role (croupier_game_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. Current state: until Jakob's role switch they still hold croupier_staging_app and the owner role croupier_game. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
       "required": [],
       "firstBoot": [],
       "conditional": [
