@@ -1,5 +1,5 @@
 // "Skapa bakgrundsloop": from a background image in the material library, order
-// a 5 s looping clip from Runway's image-to-video model and register it as a
+// a 4-5 s looping clip from a Runway image-to-video model and register it as a
 // silent background video (layer material), so Bakgrundsupplevelse can choose it
 // as a `motion-clip` (background-animation-profile.mjs). Staff only, off unless
 // CROUPIER_AI_MOTION_ENABLED=1, with a daily cap like the AI images. No Admin
@@ -23,21 +23,32 @@ import {RunwayError,createRunwayClient,runwayConfigured,TASK_ID} from './runway-
 import {deletePrivateMedia,getPrivateMedia,putPrivateMedia,validatePrivateMedia} from './cloud-media-store.mjs';
 import {inspectVerifiedLayerFile} from './layer-media-inspection.mjs';
 
-// Runway image-to-video, read 2026-11-04 on https://docs.dev.runwayml.com/guides/pricing/
-// (gen4.5 12 credits/s, gen4_turbo 5 credits/s, 1 credit = 0.01 USD) and in the
-// official SDK's request types (github.com/runwayml/sdk-node, src/resources/image-to-video.ts):
-// both take these ratios and a promptImage with position 'first' only, so neither
-// can pin the last frame to the first. The loop therefore rests on the prompt.
+// Runway image-to-video under the one RUNWAY_API_KEY, read 2026-11-04 on
+// https://docs.dev.runwayml.com/guides/pricing/ (1 credit = 0.01 USD before tax)
+// and in the official SDK's request types (github.com/runwayml/sdk-node,
+// src/resources/image-to-video.ts):
+// - kling3.0_standard: 9 credits/s without audio (13 with); ratios 1280:720,
+//   720:1280, 960:960; promptImage may carry a 'first' and a 'last' frame.
+// - veo3.1_fast: 10 credits/s without audio (15 with); duration 4, 6 or 8 s;
+//   ratios 1280:720, 720:1280, 1080:1920, 1920:1080; first and last frame.
+// - gen4.5 (12 credits/s, 2-10 s) and gen4_turbo (5 credits/s): 'first' only,
+//   so the loop rests on the prompt alone.
+// lastFrame: the zone goes in as both first and last frame, which closes the loop;
+// audio:false is sent where the model can generate sound, so the silent price applies.
 export const AI_MOTION_MODELS = Object.freeze({
-  'gen4.5':Object.freeze({creditsPerSecond:12,ratios:Object.freeze(['1280:720','720:1280','1104:832','960:960','832:1104','1584:672'])}),
-  gen4_turbo:Object.freeze({creditsPerSecond:5,ratios:Object.freeze(['1280:720','720:1280','1104:832','832:1104','960:960','1584:672'])}),
+  'kling3.0_standard':Object.freeze({creditsPerSecond:9,seconds:5,lastFrame:true,audio:false,ratios:Object.freeze(['1280:720','720:1280','960:960'])}),
+  'veo3.1_fast':Object.freeze({creditsPerSecond:10,seconds:4,lastFrame:true,audio:false,ratios:Object.freeze(['1280:720','720:1280','1920:1080','1080:1920'])}),
+  'gen4.5':Object.freeze({creditsPerSecond:12,seconds:5,lastFrame:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','960:960','832:1104','1584:672'])}),
+  gen4_turbo:Object.freeze({creditsPerSecond:5,seconds:5,lastFrame:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','832:1104','960:960','1584:672'])}),
 });
-export const AI_MOTION_DEFAULT_MODEL = 'gen4.5';
-export const AI_MOTION_SECONDS = 5;
+// No default model (orchestrator for Jakob, 2026-11-04): gen4.5 measurably does not
+// loop (first vs last frame PSNR Y 27.3 dB in the paid trial), and the first-and-last
+// models are not yet proven by a trial. CROUPIER_AI_MOTION_MODEL must be set.
+export const AI_MOTION_DEFAULT_MODEL = null;
 export const AI_MOTION_USD_PER_CREDIT = .01;
 export const AI_MOTION_DEFAULT_DAILY_LIMIT = 4;
-// 'prompt': the model cannot take a last frame; the prompt asks for a loop.
-export const AI_MOTION_LOOP = 'prompt';
+// 'first-last': the same frame opens and closes the clip. 'prompt': only the prompt asks for a loop.
+const loopOf=spec=>spec.lastFrame?'first-last':'prompt';
 const MAX_SOURCE_BYTES = 40*1024*1024, MAX_CLIP_BYTES = 64*1024*1024, PIXEL_LIMIT = 40_000_000;
 const HEADERS = Object.freeze({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
 const STATUS = Object.freeze({ai_motion_disabled:503,ai_motion_misconfigured:503,ai_motion_unavailable:503,ai_motion_invalid_request:400,
@@ -54,13 +65,20 @@ export const aiMotionEnabled = (env=process.env) => env.CROUPIER_AI_MOTION_ENABL
 export function aiMotionSetup(env=process.env) {
   if (!runwayConfigured(env)) return Object.freeze({settings:null,problem:'missing_key'});
   const model=(env.CROUPIER_AI_MOTION_MODEL??'').trim()||AI_MOTION_DEFAULT_MODEL;
+  if (!model) return Object.freeze({settings:null,problem:'missing_model'});
   const limit=(env.CROUPIER_AI_MOTION_DAILY_LIMIT??'').trim();
   const dailyLimit=limit===''?AI_MOTION_DEFAULT_DAILY_LIMIT:/^\d{1,3}$/.test(limit)&&Number(limit)<=100?Number(limit):null;
   const spec=Object.hasOwn(AI_MOTION_MODELS,model)?AI_MOTION_MODELS[model]:null;
   if (!spec||dailyLimit===null) return Object.freeze({settings:null,problem:'invalid_setting'});
-  const credits=spec.creditsPerSecond*AI_MOTION_SECONDS;
-  return Object.freeze({settings:Object.freeze({model,seconds:AI_MOTION_SECONDS,credits,usd:Math.round(credits*AI_MOTION_USD_PER_CREDIT*100)/100,
-    ratios:spec.ratios,loop:AI_MOTION_LOOP,dailyLimit}),problem:null});
+  const credits=spec.creditsPerSecond*spec.seconds;
+  return Object.freeze({settings:Object.freeze({model,seconds:spec.seconds,credits,usd:Math.round(credits*AI_MOTION_USD_PER_CREDIT*100)/100,
+    ratios:spec.ratios,loop:loopOf(spec),dailyLimit}),problem:null});
+}
+/** Runway's image_to_video body for one order: the zone as first frame, and as last frame where the model takes one. */
+export function aiMotionTaskBody(settings,{uri,promptText,ratio}) {
+  const spec=AI_MOTION_MODELS[settings.model];
+  return {model:settings.model,promptImage:[{uri,position:'first'},...(spec.lastFrame?[{uri,position:'last'}]:[])],promptText,ratio,duration:spec.seconds,
+    ...(Object.hasOwn(spec,'audio')?{audio:spec.audio}:{})};
 }
 
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
@@ -230,7 +248,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     if (!limiter.reserve(settings.dailyLimit,1)) motionFail('ai_motion_limit_reached');
     let taskId;
     try {
-      taskId=await runway.imageToVideo({model:settings.model,promptImage:[{uri,position:'first'}],promptText,ratio:zone.ratio,duration:settings.seconds});
+      taskId=await runway.imageToVideo(aiMotionTaskBody(settings,{uri,promptText,ratio:zone.ratio}));
     } catch (error) { runwayFailure(error,log,'submit'); }
     log({step:'submitted',taskId,model:settings.model,credits:settings.credits,actor:principal.user});
     const ticket=signAiMotionTicket(key,{taskId,backgroundId:background.id,backgroundSha256:background.sha256,zoneRect:zone.zoneRect,
@@ -301,7 +319,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
       try { body=await readStudioDocumentJson(request); } catch { invalid(); }
       const input=validateAiMotionRequest(body);
       const {settings,problem}=setup();
-      if (!settings) motionFail(problem==='invalid_setting'?'ai_motion_misconfigured':'ai_motion_unavailable');
+      if (!settings) motionFail(problem==='missing_key'?'ai_motion_unavailable':'ai_motion_misconfigured');
       const still=async()=>{const current=await staff(request);if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);return true;};
       const result=input.action==='start'?await start(input,{settings,request,principal,still}):await collectOnce(input,{request,principal,still});
       return Response.json(result,{headers:HEADERS});

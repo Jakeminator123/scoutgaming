@@ -13,7 +13,7 @@ import {layerVideo} from '../../../../test/fixtures/layer-media.mjs';
 const origin='https://studio.example.invalid',scope={environment:'test',workspaceId:'studio-test'};
 const config={scope,apiBase:'/studio/api/admin',authBase:'/studio/api/auth',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid','studio.example.invalid']};
 const KEY='fixture-runway-key-not-real-000000';
-const env={RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1'};
+const env={RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1',CROUPIER_AI_MOTION_MODEL:'kling3.0_standard'};
 const url=origin+'/studio/api/layer-assets/motion-loop';
 const post=(body,headers={})=>new Request(url,{method:'POST',headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin',...headers},body:JSON.stringify(body)});
 const get=()=>new Request(url,{headers:{'sec-fetch-site':'same-origin'}});
@@ -80,24 +80,33 @@ test('off without CROUPIER_AI_MOTION_ENABLED=1; a missing key and an unknown mod
   const missing=(await api({settings:{CROUPIER_AI_MOTION_ENABLED:'1'}})).handler;
   assert.equal((await (await missing.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_unavailable');
   assert.equal((await (await missing.handle(get())).json()).problem,'missing_key');
-  for (const extra of [{CROUPIER_AI_MOTION_MODEL:'veo3.1_fast'},{CROUPIER_AI_MOTION_MODEL:'kling3.0_standard'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'101'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'}]) {
+  // No default model: gen4.5 does not loop and the first-and-last models are not yet proven, so the model must be named.
+  const unnamed=[],noModel=(await api({calls:unnamed,settings:{RUNWAY_API_KEY:KEY,CROUPIER_AI_MOTION_ENABLED:'1'}})).handler;
+  assert.equal((await (await noModel.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured');
+  assert.deepEqual(await (await noModel.handle(get())).json(),{enabled:true,configured:false,problem:'missing_model',dailyLimit:0,remaining:0});
+  assert.equal(unnamed.length,0);
+  for (const extra of [{CROUPIER_AI_MOTION_MODEL:'kling2.5_turbo_pro'},{CROUPIER_AI_MOTION_MODEL:'gen3a_turbo'},{CROUPIER_AI_MOTION_MODEL:'constructor'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'101'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'}]) {
     const {handler}=await api({settings:{...env,...extra}});
     assert.equal((await (await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured',JSON.stringify(extra));
     assert.equal((await (await handler.handle(get())).json()).problem,'invalid_setting');
   }
   const {handler}=await api();
-  assert.deepEqual(await (await handler.handle(get())).json(),{enabled:true,configured:true,problem:null,dailyLimit:4,remaining:4,model:'gen4.5',seconds:5,credits:60,usd:.6,loop:'prompt'});
-  const turbo=aiMotionSetup({...env,CROUPIER_AI_MOTION_MODEL:'gen4_turbo',CROUPIER_AI_MOTION_DAILY_LIMIT:'0'}).settings;
-  assert.deepEqual([turbo.credits,turbo.usd,turbo.dailyLimit],[25,.25,0]);
-  assert.deepEqual(Object.keys(AI_MOTION_MODELS),['gen4.5','gen4_turbo']);
+  assert.deepEqual(await (await handler.handle(get())).json(),{enabled:true,configured:true,problem:null,dailyLimit:4,remaining:4,model:'kling3.0_standard',seconds:5,credits:45,usd:.45,loop:'first-last'});
+  // Prices from Runway's pricing page (2026-11-04): seconds x credits per second, without audio.
+  for (const [model,seconds,credits,usd,loop] of [['veo3.1_fast',4,40,.4,'first-last'],['gen4.5',5,60,.6,'prompt'],['gen4_turbo',5,25,.25,'prompt']]) {
+    const settings=aiMotionSetup({...env,CROUPIER_AI_MOTION_MODEL:model}).settings;
+    assert.deepEqual([settings.seconds,settings.credits,settings.usd,settings.loop],[seconds,credits,usd,loop],model);
+  }
+  assert.equal(aiMotionSetup({...env,CROUPIER_AI_MOTION_DAILY_LIMIT:'0'}).settings.dailyLimit,0);
+  assert.deepEqual(Object.keys(AI_MOTION_MODELS),['kling3.0_standard','veo3.1_fast','gen4.5','gen4_turbo']);
 });
 
-test('start sends the background zone to gen4.5 as the first frame with a loop prompt and answers the task',async()=>{
+test('start sends the background zone to the chosen Kling model as first and last frame, silent, and answers the task',async()=>{
   const calls=[],logs=[],{handler}=await api({calls,logs});
   const response=await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID,prompt:'Lampor som flimrar mjukt'}));
   assert.equal(response.status,200);
   const {ticket:issued,...body}=await response.json();
-  assert.deepEqual(body,{ok:true,status:'running',taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1,1],model:'gen4.5',seconds:5,credits:60,usd:.6,loop:'prompt',remaining:3});
+  assert.deepEqual(body,{ok:true,status:'running',taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,zoneRect:[0,0,1,1],model:'kling3.0_standard',seconds:5,credits:45,usd:.45,loop:'first-last',remaining:3});
   // The ticket is what collect needs; it carries no key.
   assert.match(issued,/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);assert.ok(!Buffer.from(issued.split('.')[0],'base64url').toString().includes(KEY));
   assert.equal((await (await handler.handle(post({action:'collect',ticket:issued}))).json()).status,'running');
@@ -105,15 +114,28 @@ test('start sends the background zone to gen4.5 as the first frame with a loop p
   const [{href,init,body:sent}]=calls;
   assert.equal(href,'https://api.dev.runwayml.com/v1/image_to_video');assert.equal(init.method,'POST');
   assert.equal(init.headers.Authorization,`Bearer ${KEY}`);assert.equal(init.headers['X-Runway-Version'],'2024-11-06');
-  assert.deepEqual(Object.keys(sent).sort(),['duration','model','promptImage','promptText','ratio']);
-  assert.equal(sent.model,'gen4.5');assert.equal(sent.ratio,'1280:720');assert.equal(sent.duration,5);
-  assert.equal(sent.promptImage.length,1);assert.equal(sent.promptImage[0].position,'first');
+  assert.deepEqual(Object.keys(sent).sort(),['audio','duration','model','promptImage','promptText','ratio']);
+  assert.equal(sent.model,'kling3.0_standard');assert.equal(sent.ratio,'1280:720');assert.equal(sent.duration,5);assert.equal(sent.audio,false);
+  // The same zone opens and closes the clip.
+  assert.deepEqual(sent.promptImage.map(row=>row.position),['first','last']);assert.equal(sent.promptImage[1].uri,sent.promptImage[0].uri);
   const frame=await sharp(Buffer.from(sent.promptImage[0].uri.split(',')[1],'base64')).metadata();
   assert.deepEqual([frame.format,frame.width,frame.height],['jpeg',1280,720]);
   for (const phrase of ['Seamless looping','locked off','The last frame returns to the same composition','"Lampor som flimrar mjukt"']) assert.ok(sent.promptText.includes(phrase),phrase);
   assert.ok(sent.promptText.length<=1000);
   assert.ok(!JSON.stringify(body).includes(KEY));assert.ok(!JSON.stringify(logs).includes(KEY));
-  assert.deepEqual(logs,[{step:'submitted',taskId:'task_fixture_1',model:'gen4.5',credits:60,actor:'Personal'}]);
+  assert.deepEqual(logs,[{step:'submitted',taskId:'task_fixture_1',model:'kling3.0_standard',credits:45,actor:'Personal'}]);
+});
+
+test('each model gets its own body: Veo 4 s with first and last frame, gen4.5 and gen4_turbo the first frame only and no audio field',async()=>{
+  for (const [model,keys,positions,duration] of [['veo3.1_fast',['audio','duration','model','promptImage','promptText','ratio'],['first','last'],4],
+    ['gen4.5',['duration','model','promptImage','promptText','ratio'],['first'],5],['gen4_turbo',['duration','model','promptImage','promptText','ratio'],['first'],5]]) {
+    const calls=[],{handler}=await api({calls,settings:{...env,CROUPIER_AI_MOTION_MODEL:model}});
+    assert.equal((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,200,model);
+    const [{body:sent}]=calls;
+    assert.deepEqual(Object.keys(sent).sort(),keys,model);assert.deepEqual(sent.promptImage.map(row=>row.position),positions,model);
+    assert.equal(sent.duration,duration,model);assert.equal(sent.model,model);
+    if (sent.audio!==undefined) assert.equal(sent.audio,false);
+  }
 });
 
 test('the daily cap, a missing background and a zone no ratio fits stop before any paid call',async()=>{

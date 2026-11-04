@@ -168,8 +168,11 @@ rörelsefil. Beställningen svarar med en signerad biljett som binder jobbet til
 bakgrundens exakta bytes, zonen, personen och scopet; hämtningen tar bara emot
 den. Svaret bär klippets `motion-clip`-identitet (namn, hash, bakgrundens
 hash, mått, fps, längd och zon), kontrollerad mot profilkontraktet. Runways
-`gen4.5` och `gen4_turbo` tar bara första bildrutan; slingan vilar på prompten och
-är inte bildrutebunden. Ett klipp med ljudspår eller fel bildformat registreras inte.
+`kling3.0_standard` och `veo3.1_fast` får zonen som både första och sista bildruta,
+så klippet börjar och slutar på samma bild; `gen4.5` och `gen4_turbo` tar bara första
+bildrutan, och där vilar slingan på prompten (provet 2026-11-04 med `gen4.5` gav en
+synlig skarv). Modellen har ingen standard och väljs med `CROUPIER_AI_MOTION_MODEL`.
+Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 ## Runtimekapabilitet
 
