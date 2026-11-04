@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createElevenLabsSource } from '../elevenlabs-source.mjs';
+import { createElevenLabsSource } from '../../../services/game/speech/elevenlabs-source.mjs';
 
 const config = { apiKey: 'test-only', voiceId: 'voice-one', modelId: 'eleven_multilingual_v2' };
 async function collect(source, extra = {}) {

@@ -8,7 +8,8 @@ import { createStudioProjectBindings } from '../../../../../packages/presentatio
 import { speechSlotStandard, speechSlotVariantId } from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { recordedSpeechIdentity } from '../../../../../packages/presentation/contracts/recorded-speech.mjs';
 import { gateRecordedSpeechSelection } from '../../../../../packages/presentation/runtime/recorded-speech-selection.mjs';
-import { clipVariantChoices, clipLibraryForSlot } from './studio-layout.mjs';
+import { clipVariantChoices, clipLibraryForSlot, groupSlots } from './studio-layout.mjs';
+import { dealerCoverage } from './dealers/dealer-coverage.mjs';
 const id1='11111111-1111-4111-8111-111111111111', id2='22222222-2222-4222-8222-222222222222';
 test('room choices in another tab preserve drafts while same-tab navigation retains its leave guard',()=>{
   const event={button:0,metaKey:false,ctrlKey:false,shiftKey:false,altKey:false},anchor={target:'',hasAttribute:()=>false};
@@ -267,6 +268,44 @@ test('each shoe direction keeps its own standard and alternatives without borrow
   }
 });
 
+// Dealer kommer in / går ut (capability v46): two whole-scene slots in their own card. The project gains the deferred
+// slot when the first clip is bound; a dealer without clips shows two empty slots and stays complete or incomplete as before.
+test('the Dealer kommer in / går ut card binds a whole-scene clip per direction and leaves the other dealer\'s slots empty',()=>{
+  const project=addDealer(addDealer(createEmptyProject(),'kevin-v3','Kevin V3'),'photo-2b6f3f97bacb','Mannen i blått'),original=structuredClone(project);
+  const sceneVideo=(n,situation)=>({id:`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`,sha256:String(n).repeat(64),bytes:10649296,dealer:'kevin-v3',available:true,integrity:'verified',contentType:'video/mp4',label:`Kevin V3 · ${situation}`,
+    previewUrl:'/studio/api/videos/x',classification:{dealerId:'kevin-v3',eventId:'transition.scene',situation,kind:'action',role:'standard',label:`Kevin V3 · ${situation}`,notes:'',playback:'once',compositing:{mode:'opaque'}}});
+  const enter=sceneVideo(1,'enter'),exit=sceneVideo(2,'exit'),inventory={families:[],videos:[enter,exit]};
+  const slots=clipSlots(project,inventory,'kevin-v3'),scene=slots.filter(slot=>slot.eventId==='transition.scene');
+  assert.deepEqual(scene.map(slot=>slot.id),['transition.scene/enter','transition.scene/exit'],'both slots show before the project carries the event');
+  const groups=groupSlots(slots);
+  assert.deepEqual(groups.find(group=>group.id==='stage').slots.map(slot=>slot.id),['transition.scene/enter','transition.scene/exit']);
+  assert.deepEqual(groups.find(group=>group.id==='ready').slots.map(slot=>slot.eventId),['transition.shoe','transition.shoe'],'the shoe card keeps only the shoe');
+  assert.deepEqual(clipsForSlot(inventory,'kevin-v3',scene[0]).map(row=>row.id),[enter.id]);
+  assert.equal(currentClipId(project,'kevin-v3',scene[0],undefined,inventory),'');
+  assert.throws(()=>bindClip(project,inventory,'kevin-v3',scene[1],enter.id),/passar inte/,'an entry clip never fills the exit slot');
+  const draft=bindClip(project,inventory,'kevin-v3',scene[0],enter.id);
+  assert.deepEqual(project,original,'binding edits a copy');
+  assert.equal(draft.events.at(-1).id,'transition.scene','the first binding adds the deferred slot');
+  assert.equal(currentClipId(draft,'kevin-v3',scene[0],undefined,inventory),enter.id);
+  assert.equal(currentClipId(draft,'kevin-v3',scene[1],undefined,inventory),'');
+  assert.deepEqual(configuredClipIds(draft,'kevin-v3',scene[0],undefined,inventory),[enter.id]);
+  assert.equal(draft.lines.find(row=>row.dealerId==='kevin-v3'&&row.eventId==='transition.scene').variants.find(row=>row.id==='kevin-v3.transition.scene.slot.enter').label,'Dealer kommer in');
+  const rebound=bindClip(draft,inventory,'kevin-v3',scene[1],exit.id);
+  assert.equal(currentClipId(rebound,'kevin-v3',scene[1],undefined,inventory),exit.id);
+  assert.equal(currentClipId(rebound,'kevin-v3',scene[0],undefined,inventory),enter.id);
+  const coverage=dealerCoverage(rebound,inventory,'kevin-v3');
+  assert.deepEqual(coverage.stage,{bound:2,total:2});assert.equal(coverage.complete,false,'entry and exit never make a dealer complete on their own');
+  // The other dealer: two empty slots, nothing to bind, no event added, and its line exists with no standard.
+  const blue=clipSlots(rebound,inventory,'photo-2b6f3f97bacb').filter(slot=>slot.eventId==='transition.scene');
+  assert.equal(blue.length,2);
+  for(const slot of blue){assert.deepEqual(clipsForSlot(inventory,'photo-2b6f3f97bacb',slot),[]);assert.equal(currentClipId(rebound,'photo-2b6f3f97bacb',slot,undefined,inventory),'');}
+  assert.deepEqual(dealerCoverage(rebound,inventory,'photo-2b6f3f97bacb').stage,{bound:0,total:2});
+  // Uploads to the card are always baked whole scenes, whatever key the dialog proposes.
+  const file={name:'kevin-exit-palma.mp4',size:10250387};
+  assert.deepEqual(uploadMetadata(rebound,'kevin-v3',scene[1],file,{mode:'green-screen',threshold:.38,softness:.12,despill:.6}).compositing,{mode:'opaque'});
+  assert.equal(uploadMetadata(project,'kevin-v3',scene[1],file,{mode:'opaque'}).eventId,'transition.scene','also before the project carries the event');
+});
+
 function speechFixture(){
   const project=addDealer(createEmptyProject(),'dragan','Dragan'),inventory={families:[],videos:[]};
   const slots=clipSlots(project,inventory,'dragan').filter(slot=>slot.sourceType==='speak');
@@ -359,6 +398,16 @@ test('speech binding retains pending and rejected review gates and rejects missi
     const inventory=structuredClone(f.inventory),row=inventory.videos.find(row=>row.id===video.id);edit(row);
     assert.throws(()=>bindClip(f.project,inventory,'dragan',slot,video.id),/inspelningsidentitet|passar inte/);
   }
+});
+test('a silent gesture binds every speech slot with one record per slot; a speech clip with neither tuple nor gesture still cannot',()=>{
+  const f=speechFixture();
+  for(const row of f.inventory.videos){delete row.classification.recordedSpeech;row.classification.silentGesture=true;row.sha256='e'.repeat(64);}
+  let draft=f.project;
+  for(const [index,slot] of f.slots.entries())draft=bindClip(draft,f.inventory,'dragan',slot,f.inventory.videos[index].id);
+  for(const [index,slot] of f.slots.entries())assert.equal(currentClipId(draft,'dragan',slot,undefined,f.inventory),f.inventory.videos[index].id,slot.situation);
+  const other=f.slots.find(row=>row.eventId==='speak.other'),plain=structuredClone(f.inventory),row=plain.videos.find(item=>item.classification.situation===other.situation);
+  delete row.classification.silentGesture;
+  assert.throws(()=>bindClip(f.project,plain,'dragan',other,row.id),/inspelningsidentitet|passar inte/);
 });
 test('runtime readiness 503 retains its explicit explanation and status',async()=>{
   const f=fixture(),client=createStudioClient({fetchImpl:async()=>Response.json({error:'studio_presentation_runtime_update_required'},{status:503})});

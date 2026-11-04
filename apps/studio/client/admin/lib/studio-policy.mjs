@@ -1,4 +1,4 @@
-import { validateProject, allowedPathDescriptors, addVariant } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { validateProject, allowedPathDescriptors, addVariant, catalogEvents } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { validateIdlePolicy } from '../../../../../packages/presentation/runtime/idle-policy.mjs';
 import { createRegisteredIdlePolicy, registeredIdleInventory } from '../../../../../packages/presentation/runtime/registered-idle-policy.mjs';
 import { IDLE_ROTATION_DEALERS, prepareIdleRotation, savedIdleRotationSelection } from '../../../lib/idle-rotation-sources.mjs';
@@ -6,6 +6,7 @@ import { mediaVariantPolicy, upsertMediaVariantPolicy } from '../../../../../pac
 import { selectionFor } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import { clipSlots, clipsForSlot, configuredClipIds, currentClipId } from './connected-studio.mjs';
 import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS, isChatClipPath, validChatClipPredicate } from '../../../../../packages/presentation/contracts/chat-clip-conditions.mjs';
+import { isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 const fail = message => { throw Error(message); };
 const uses = new Set(['idle', 'transition', 'deal', 'reveal', 'speak', 'turn', 'settle']);
@@ -253,7 +254,7 @@ export function applyStudioVariantPolicy(project,inventory,dealerId,slot,variant
 
 // Read-only authoring summary. It never treats the current project as a frozen room package.
 export function studioClipUsage(project, inventory, dealerId, slot, videoId, variantId) {
-  const event = project.events.find(row => row.id === slot.eventId);
+  const event = catalogEvents(project).find(row => row.id === slot.eventId);
   const when = slot.game === 'roulette' ? slot.description : event?.description || slot.description || slot.title;
   const result = (configured, rules) => ({ configured, when, rules });
   if (!videoId) return result(false, [slot.planned ? 'Ingen tagning eller sparad klippregel i detta fack.' : 'Välj en tagning för att se dess körregel.']);
@@ -264,6 +265,10 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     return result(true, [slot.eventId === 'roulette.wheel-start' ? 'Startfilm efter serverns sparade kvitto; filmens kalibrering styr kulsläppet.'
       : slot.situation === 'breathing' ? 'Grundloop medan roulette väntar.' : 'Glasögonvariant i grundloopen; inget tidsintervall är sparat i denna koppling.']);
   }
+  // Dealer kommer in / går ut before the project adopted the slot: the clip is uploaded, the line does not
+  // exist yet (ensureSeedEvent adds it with the first binding). Unbound, no error.
+  if (isSceneTransitionEvent(slot.eventId) && !project.lines.some(row => row.dealerId === dealerId && row.eventId === slot.eventId))
+    return result(false, ['Vald för prov; inte kopplad i projektutkastet. Ett tomt fack spärrar varken spel eller publicering.']);
   let scope;
   try { scope = studioPolicyContext(project,inventory,dealerId,slot); }
   catch { return result(false, ['Körregeln kunde inte läsas för denna exakta situation.']); }
@@ -306,6 +311,7 @@ export function studioClipUsage(project, inventory, dealerId, slot, videoId, var
     : scope.line.variants.some(row=>row.videoGenerationId===videoId);
   if (!configured) return result(false, ['Vald för prov; inte kopplad i projektutkastet.']);
   if (slot.eventId === 'transition.shoe') return result(true, ['Det publicerade standardklippet används i filmsekvenser med känd poskedja när rörelsen behövs. Sparade alternativ väljs inte automatiskt.']);
+  if (isSceneTransitionEvent(slot.eventId)) return result(true, ['Spelas i helbild över hela miljön när dealern kommer in eller går ut: ingen dealerplan, autoScale eller klippassning.', 'Spelkopplingen som startar klippet är ännu inte ansluten. Ett tomt fack spärrar varken spel eller publicering.']);
   const exactVariant=scope.line.variants.find(row=>row.id===variantId&&row.videoGenerationId===videoId);
   const standard = scope.family ? scope.family.standardIds[0] === videoId
     : (!exactVariant||exactVariant.id===scope.line.baselineVariantId) && (slot.sourceType==='speak'?currentClipId(project,dealerId,slot,scope.line.baselineVariantId,inventory):scope.line.variants.find(row=>row.id===scope.line.baselineVariantId)?.videoGenerationId) === videoId;

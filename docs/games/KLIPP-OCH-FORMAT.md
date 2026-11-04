@@ -24,6 +24,7 @@ Ett filnamn som `deal_pos1` är ett förslag. Det bevisar varken målplats, pose
 | Utdelning, hålkortsvändning | REDO → REDO | En gång, med uppmätt målplats och kontaktruta. |
 | Från skon | REDO → VILA | En gång, tillbaka till samma låsta VILA. |
 | Replik | VILA → VILA | En gång med exakt text, språk, röst, ljud och video. Ingen loopad mening över fortsatt ljud. |
+| Dealer kommer in / går ut | Entré: → VILA. Utgång: VILA → | En gång, över hela scenen i 16:9 med miljön inbakad; alltid opak och tyst, ingen friläggning, dealerplan eller klippassning. Bara blackjack. |
 | Rouletteutfall | Hjul och kula till ett fack | En gång efter bekräftat serverkvitto; se [utfallskraven](roulette/UTFALLSFILMER.md). |
 | Bakgrundsvideo | Miljöns egen rörelse | Egen uppspelningspolicy; ingen dealerpose eller spelresultat. |
 

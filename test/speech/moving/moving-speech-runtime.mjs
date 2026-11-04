@@ -12,7 +12,7 @@ import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/fil
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
 
-const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex'), h = 'a'.repeat(64), sessionId = '1'.repeat(32);
 const videoId = '11111111-1111-1111-1111-111111111111', origin = 'https://fixture.example';
 const record = (extension, type, bytes) => ({ provider: 'vercel-blob',
