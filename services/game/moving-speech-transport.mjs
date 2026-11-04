@@ -1,5 +1,5 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
-import { createMovingWorkerChannel } from '../astrid-gpu-worker/gateway/moving-transport.mjs';
+import { createMovingWorkerChannel } from './speech/moving-transport.mjs';
 import { verifyMovingSpeechBinding as verifyBinding, MOVING_ATTESTATION_KEYS as ATTESTATION_KEYS } from './moving-speech-binding.mjs';
 
 const IMAGE = /^ghcr\.io\/emacodehero\/croupier-lipsync-worker:[a-f0-9]{40}$/;

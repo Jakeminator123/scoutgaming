@@ -57,7 +57,7 @@ historiska fixern igen utan en aktuell felbild.
 Bankkartan, dealerbundna driftprofiler och budgetar är införda (#549);
 de gamla variablerna för en enda bank/endpoint är avvecklade.
 T3b gäller den gamla transportvägen och avatarlistan i
-`services/astrid-gpu-worker/gateway/moving-transport.mjs`.
+`services/game/speech/moving-transport.mjs`.
 Spåra aktiva anrop innan radering och behåll den ägda workerns verifierade
 `workerAvatar`-, release-, bankhash- och kvittokontrakt.
 

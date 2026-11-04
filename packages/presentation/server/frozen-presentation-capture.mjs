@@ -7,6 +7,7 @@ import {normalizeProject} from '../contracts/studio-model.mjs';
 import {captureFrozenRegisteredDealers, captureFrozenDealerPlayback, assertFrozenMediaPreconditions, resolveFrozenDealerIdle} from './frozen-dealer-idle.mjs';
 import {validateRevision, StudioStorageError} from '../../studio-registry/server/document-contract.mjs';
 import {assertPresentationRoomMaterials} from '../contracts/presentation-material-game.mjs';
+import {isSceneTransitionEvent} from '../contracts/scene-transitions.mjs';
 
 const fail = () => { throw new StudioStorageError('studio_media_registry_unavailable'); };
 export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory, requiredIdleDealerIds = [], requiredRouletteIdleDealerIds = []} = {}) {
@@ -21,8 +22,10 @@ export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory,
   const events = captured.registeredDealers.length ? captureFrozenDealerPlayback({project:source, inventory, mediaRows, registeredDealers:captured.registeredDealers}) : null;
   // A new publication must not reactivate an explicitly baked dealer source.
   // Reading old immutable packages stays independent of this write guard.
+  // Dealer kommer in / går ut (transition.scene) is a whole scene by definition and is the one opaque dealer video allowed.
   const mediaPreconditions = [...new Map([...captured.mediaPreconditions,...(events?.mediaPreconditions??[])].map(row=>[row.id,row])).values()];
-  if (mediaPreconditions.some(({record}) => record.classification?.mediaType !== 'audio' && record.classification?.compositing?.mode === 'opaque'))
+  if (mediaPreconditions.some(({record}) => record.classification?.mediaType !== 'audio' && record.classification?.compositing?.mode === 'opaque'
+    && !isSceneTransitionEvent(record.classification?.eventId)))
     throw new StudioStorageError('studio_dealer_background_required',422);
   const presentation = buildPresentationPackage(source, selectedLaneIds, source.layerAssets ?? [],
     events ? {registeredDealers:captured.registeredDealers, playback:events.playback} : {});

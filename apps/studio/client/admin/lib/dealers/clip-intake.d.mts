@@ -13,7 +13,9 @@ export type IntakeKind = 'video'|'audio'|'image'|'';
 export type IntakeAlternative = {slotId:string;reason:string};
 export type IntakeRow = {id:string;file:File;path?:string;kind:IntakeKind;label:string;notes?:string;slotId:string;background:string;
   state:'ready'|'saving'|'saved'|'error';blocked?:boolean;message?:string;reason?:string;confidence?:string;warnings?:string[];
-  poses?:ClipPoses;role?:'standard'|'variant';group?:string;alternatives?:IntakeAlternative[];language?:string;take?:number;progress?:number;videoId?:string};
+  poses?:ClipPoses;role?:'standard'|'variant';group?:string;alternatives?:IntakeAlternative[];language?:string;take?:number;progress?:number;videoId?:string;
+  /** Klippassning measured after the upload: a note per saved row, never a blocker. */
+  fit?:{state:string;summary:string;warning?:string}};
 export type IntakeEntry = File|{file:File;path?:string};
 export type IntakeProposal = {fileId:string;slotId:string|null;confidence:string;reason:string;warnings?:string[];poses?:ClipPoses;classification?:{notes?:string}|null;
   role?:string|null;group?:string|null;alternatives?:{slotId:string;reason?:string;caption?:string;group?:string}[];language?:string|null;take?:number|null};

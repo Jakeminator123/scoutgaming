@@ -8,6 +8,7 @@ import { validateDealerFraming } from './dealer-framing.mjs';
 import { validateDealerSourceFit } from './dealer-source-fit.mjs';
 import { assertDealerCompositingWrite } from './dealer-compositing.mjs';
 import { normalizeRecordedSpeech } from './recorded-speech.mjs';
+import { SCENE_TRANSITION_COMPOSITING, isSceneTransitionCompositing, isSceneTransitionEvent } from './scene-transitions.mjs';
 
 export const MAX_VIDEO_BYTES = contract.limits.videoBytes;
 export const VIDEO_KINDS = Object.freeze(contract.videoKinds);
@@ -48,10 +49,15 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
   if (input.situation && !situations.includes(input.situation)) throw new Error('Situationen passar inte eventet.');
   if (event.sourceType === 'speak' && !input.situation) throw new Error('En talvideo måste ha ett exakt replik-ID.');
   if (input.compositing !== undefined) validateVideoCompositing(input.compositing);
+  // Dealer kommer in / går ut (capability v46) is a whole scene with the environment baked in: it is
+  // drawn over the entire scene, so it carries no key, framing, placement or pose chain.
+  const scene = isSceneTransitionEvent(input.eventId);
+  if (scene && input.compositing !== undefined && !isSceneTransitionCompositing(input.compositing)) throw new Error('Entré och utgång är helscensklipp med inbakad miljö: ange compositing.mode "opaque", ingen grön nyckling eller alfa.');
+  if (scene && (input.framing !== undefined || input.sourceFit !== undefined)) throw new Error('Entré och utgång ritas över hela scenen: ingen inramning eller klippassning.');
   if (input.framing !== undefined) validateDealerFraming(input.framing);
   // A measured clip placement belongs to a blackjack dealer video (capability v44).
   if (input.sourceFit !== undefined && (input.game === 'roulette' || input.mediaType !== undefined
-    || rouletteMediaEvent(input.eventId) || !['idle', 'action'].includes(input.kind))) throw new Error('Klippassning gäller bara blackjackens vilo- och handlingsklipp.');
+    || rouletteMediaEvent(input.eventId) || !(['idle', 'action'].includes(input.kind) || input.kind === 'speech' && input.silentGesture === true))) throw new Error('Klippassning gäller bara blackjackens vilo-, handlings- och tysta gestklipp.');
   const sourceFit = input.sourceFit === undefined ? undefined : validateDealerSourceFit(input.sourceFit);
   if (!rouletteMediaEvent(input.eventId)) validateClipPoses(input, event);
   let recordedSpeech;
@@ -59,9 +65,12 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
     if (event.sourceType !== 'speak' || input.mediaType !== undefined || input.game === 'roulette') throw new Error('Inspelat tal kräver en egen talvideo med exakt replik.');
     recordedSpeech = normalizeRecordedSpeech(input.recordedSpeech, {dealerId:input.dealerId,lineId:input.situation});
   }
+  // A silent gesture fills a blackjack speech slot without recorded speech (capability v45).
+  if (Object.hasOwn(input, 'silentGesture') && (input.silentGesture !== true || event.sourceType !== 'speak' || input.kind !== 'speech'
+    || input.mediaType !== undefined || input.game === 'roulette' || Object.hasOwn(input, 'recordedSpeech'))) throw new Error('En tyst gest är en egen talvideo utan inspelat tal.');
   return { ...input, label: input.label.trim(), notes: input.notes.trim(),
     ...(recordedSpeech ? {recordedSpeech} : {}), ...(sourceFit ? {sourceFit} : {}),
-    ...(forWrite && input.mediaType !== 'audio' ? {compositing:assertDealerCompositingWrite(input.compositing)} : {}) };
+    ...(forWrite && input.mediaType !== 'audio' ? {compositing:scene ? {...SCENE_TRANSITION_COMPOSITING} : assertDealerCompositingWrite(input.compositing)} : {}) };
 }
 // A declared hand pose chain is authoring metadata for deal, reveal and shoe
 // transition clips. It never replaces the verified filmed profile that the
@@ -69,6 +78,7 @@ export function validateVideoMetadata(input, { allowLegacySituation = false, for
 export function validateClipPoses(input, event) {
   const declared = input.startPose !== undefined || input.endPose !== undefined;
   if (!declared) return;
+  if (isSceneTransitionEvent(event.id)) throw new Error('Entré och utgång har ingen poskedja: dealern kommer in i eller lämnar hela scenen.');
   if (input.kind !== 'action' || input.mediaType !== undefined || !['deal', 'reveal', 'transition'].includes(event.sourceType) && event.id !== 'transition.shoe') throw new Error('Start- och slutpose gäller bara utdelnings-, vändnings- och övergångsklipp.');
   if (!['VILA', 'REDO'].includes(input.startPose) || !['VILA', 'REDO'].includes(input.endPose)) throw new Error('Ange både start- och slutpose som VILA eller REDO.');
   if (input.eventId === 'transition.shoe') {
@@ -95,7 +105,7 @@ export function videoFitsLine(video, dealerId, eventId) {
 export function videoFitsEvent(video, event) {
   const m = video?.classification;
   if (!m || m.mediaType==='image' || m.game==='roulette') return false;
-  if (m.eventId === 'transition.shoe' || m.situation === 'to-shoe' || m.situation === 'from-shoe') return false;
+  if (m.eventId === 'transition.shoe' || m.situation === 'to-shoe' || m.situation === 'from-shoe' || isSceneTransitionEvent(m.eventId)) return false;
   if (!m?.situation) return true;
   if (m.kind === 'speech') return event.line === m.situation;
   if (m.situation.startsWith('box')) return event.to === 'box' && event.box === Number(m.situation.slice(3));

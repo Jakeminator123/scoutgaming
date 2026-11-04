@@ -17,7 +17,7 @@ import { microphoneControl, until } from '../../fixtures/microphone-control.mjs'
 // The single-dealer fixture is one lane of the per-dealer runtime.
 const oneLane = ({ bank, sessions, admissionCheck, ...options }) => ({ ...options, lanes: [{ bank, sessions, admissionCheck }] });
 
-const { WebSocket } = createRequire(new URL('../../../services/astrid-gpu-worker/gateway/package.json', import.meta.url))('ws');
+const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const videoId = '11111111-1111-4111-8111-111111111111', profileRevision = 'a'.repeat(64);
 const owner = 'fixture-player-one', sessionId = '1'.repeat(32);

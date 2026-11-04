@@ -19,14 +19,24 @@ export function dealerFrameRect(sourceWidth,sourceHeight,width,height,framing=DE
 // sourceFit (validated) places this clip's pixels on its reference plane for
 // the given source frame. The framing rectangle, and so every card, is unchanged.
 // A rendition with another aspect is drawn unfitted rather than failing the clip.
-// Publication checks only the fit's frame grid (sourceFitFitsTiming): the server
-// measurement has no picture size, so this draw is the only aspect check.
+// Publication never blocks on a fit; the player drops one off the clip's frame grid
+// (usableSourceFit). The server measurement has no picture size, so this draw is
+// the only aspect check.
 export function drawDealerFrame(context,video,width,height,framing,green=false,sourceFit=null,frame=0) {
   context.clearRect(0,0,width,height);
   if(green){context.fillStyle='#00ff00';context.fillRect(0,0,width,height);}
   const sourceWidth=video.videoWidth??video.naturalWidth??video.width,sourceHeight=video.videoHeight??video.naturalHeight??video.height;
   const rect=dealerFrameRect(sourceWidth,sourceHeight,width,height,framing);
   context.drawImage(video,...(sourceFitMatches(sourceFit,sourceWidth,sourceHeight)?fittedDealerRect(rect,sourceFit,frame,sourceWidth,sourceHeight):rect));
+}
+// A whole-scene clip (Dealer kommer in / går ut) fills the actor frame edge to edge:
+// cover-fit, centred, no framing, key, placement or hold. A 16:9 source fills it exactly.
+export function drawFullSceneFrame(context,video,width,height) {
+  context.clearRect(0,0,width,height);
+  const sourceWidth=video.videoWidth??video.naturalWidth??video.width,sourceHeight=video.videoHeight??video.naturalHeight??video.height;
+  if (![sourceWidth,sourceHeight,width,height].every(value=>Number.isFinite(value)&&value>0)) throw Error('Videon saknar bildmått.');
+  const scale=Math.max(width/sourceWidth,height/sourceHeight),w=sourceWidth*scale,h=sourceHeight*scale;
+  context.drawImage(video,(width-w)/2,(height-h)/2,w,h);
 }
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 // Matches the shared compositor's key. Soft alpha and spill correction preserve

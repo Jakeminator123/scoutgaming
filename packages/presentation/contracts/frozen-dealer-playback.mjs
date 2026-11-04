@@ -1,6 +1,6 @@
 import { validateRegisteredIdlePolicies } from '../runtime/registered-idle-policy.mjs';
 import seed from './policies/project.seed.json' with { type: 'json' };
-import { validateProject } from './studio-model.mjs';
+import { validateProject, isOptionalSeedEvent, isDeferredSeedEvent, withDeferredSeedLines } from './studio-model.mjs';
 import { validateManagedStudioMedia } from '../../studio-registry/server/managed-media-contract.mjs';
 import { assertStudioFilmedVariantMedia } from './filmed-profiles/studio-profile.mjs';
 
@@ -27,23 +27,44 @@ function data(value, depth = 0) {
   return next;
 }
 function emptyLines(dealerId) {
-  return seed.events.map(event => {
+  // A deferred slot (transition.scene) enters a frozen package only through saved lines.
+  return seed.events.filter(event => !isDeferredSeedEvent(event.id)).map(event => {
     const template = seed.lines.find(line => line.eventId === event.id), baseline = template.variants.find(row => row.id === template.baselineVariantId);
     const id = dealerId + '.' + event.id + '.standard';
     return { dealerId, eventId: event.id, label: template.label, baselineVariantId: id,
       variants: [{ id, label: 'Standard', priority: 0, triggerIds: [], assetId: baseline.assetId, videoGenerationId: null }] };
   });
 }
+// A deferred slot (transition.scene) reaches a package through one dealer's saved lines. Dealers captured
+// before that slot existed keep their frozen lines as they are; their empty standard line is completed on
+// read, exactly as validateProject completes archived snapshots, so dealers × events still holds.
+function completeDeferredLines(lines, registeredDealers, events) {
+  const deferred = events.filter(event => isDeferredSeedEvent(event.id));
+  if (!deferred.length) return lines;
+  const completed = [...lines];
+  for (const dealer of registeredDealers) {
+    const own = lines.filter(line => line?.dealerId === dealer.id);
+    for (const line of withDeferredSeedLines(own, dealer.id, deferred)) if (!own.includes(line)) completed.push(line);
+  }
+  return completed;
+}
+/** A scoped playback without its empty deferred lines and the assets only they reference: what two captures
+ * of the same dealer are compared on, so adopting Dealer kommer in / går ut elsewhere is no conflict here. */
+function comparablePlayback(scoped) {
+  const lines = scoped.lines.filter(line => !(isDeferredSeedEvent(line.eventId) && line.variants.every(variant => variant.videoGenerationId === null)));
+  const assetIds = new Set(lines.flatMap(line => line.variants.map(variant => variant.assetId)));
+  return { ...scoped, lines, assets: scoped.assets.filter(asset => assetIds.has(asset.id)) };
+}
 function projectFrom(playback, { registeredDealers, projectRevision }) {
   const project = structuredClone(seed);
   delete project.idlePolicy; // Frozen packages use only the policies they captured.
-  // Published packages keep the event set they captured. The optional shoe slot
-  // is present only when the frozen lines include it; mandatory events stay required.
+  // Published packages keep the event set they captured. The optional slots (shoe and
+  // scene transitions) are present only when the frozen lines include them; mandatory events stay required.
   const eventIds = new Set(playback.lines.map(line => line?.eventId));
-  project.events = project.events.filter(event => event.id !== 'transition.shoe' || eventIds.has(event.id));
+  project.events = project.events.filter(event => !isOptionalSeedEvent(event.id) || eventIds.has(event.id));
   project.revision = projectRevision;
   project.dealers = registeredDealers.map(({ id, label, personaProfile }) => ({ id, label, ...(personaProfile ? {personaProfile:structuredClone(personaProfile)} : {}) }));
-  project.lines = structuredClone(playback.lines);
+  project.lines = completeDeferredLines(structuredClone(playback.lines), registeredDealers, project.events);
   project.triggers = structuredClone(playback.triggers);
   project.assets = [...new Map([...project.assets, ...playback.assets].map(asset => [asset.id, structuredClone(asset)])).values()];
   if (playback.dealerIdlePolicies !== undefined) project.dealerIdlePolicies = structuredClone(playback.dealerIdlePolicies);
@@ -121,7 +142,7 @@ export function mergeFrozenDealerPlayback(previous, selected, { registeredDealer
   for (const dealer of registeredDealers) {
     const oldDealer = previous.registeredDealers?.find(row => row.id === dealer.id), newDealer = selected.registeredDealers?.find(row => row.id === dealer.id);
     const old = oldDealer ? scopedPlayback(previous, oldDealer) : null, next = newDealer ? scopedPlayback(selected, newDealer) : null;
-    if (old && next && preservedDealerIds.includes(dealer.id) && canonical(old) !== canonical(next))
+    if (old && next && preservedDealerIds.includes(dealer.id) && canonical(comparablePlayback(old)) !== canonical(comparablePlayback(next)))
       throw Object.assign(new Error('studio_shared_dealer_playback_conflict'), { code: 'studio_shared_dealer_playback_conflict', statusCode: 422 });
     const chosen = next ?? old; if (!chosen) fail();
     output.lines.push(...chosen.lines);

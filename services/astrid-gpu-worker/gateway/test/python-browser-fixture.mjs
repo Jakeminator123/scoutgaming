@@ -7,8 +7,8 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
-import { attachSpeechRelay } from '../relay.mjs';
-import { issueTicket, ticketAuthenticator } from '../auth.mjs';
+import { attachSpeechRelay } from '../../../game/speech/relay.mjs';
+import { issueTicket, ticketAuthenticator } from '../../../game/speech/auth.mjs';
 
 const workerSecret = randomBytes(32).toString('hex');
 const ticketSecret = randomBytes(32).toString('hex');

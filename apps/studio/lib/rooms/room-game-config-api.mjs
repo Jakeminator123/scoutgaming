@@ -6,7 +6,7 @@ import {validateRuntimeCatalogRecord} from '../../../../packages/studio-registry
 import {isPresentationRoom,roomGame} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {readPackagePresentation,resolvePackageRoomDealer} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {assertCapturedPresentationMedia} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
-import {recordedSpeechForVideo} from '../../../../packages/presentation/contracts/recorded-speech.mjs';
+import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial,ROOM_GAME_TIMERS} from '../../../../packages/presentation/contracts/room-game-config.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
@@ -20,9 +20,9 @@ const bindingKey='roomGameConfigVersions';
 // Samma standardval som Admin (room-game-config-client.mjs ROOM_GAME_DEFAULTS).
 const ROOM_GAME_FALLBACK=Object.freeze({language:'en',limitPreset:'prive'});
 const materialReasons=new Set(['native_material_bank_incomplete','native_material_contract_unsupported','native_material_dealer_missing',
-  'native_material_frozen_v3_required','native_material_idle_missing','native_material_invalid_publication','native_material_measurement_mismatch',
+  'native_material_frozen_v3_required','native_material_gesture_audio','native_material_idle_missing','native_material_invalid_publication','native_material_measurement_mismatch',
   'native_material_measurement_missing','native_material_media_limit','native_material_profile_missing','native_material_room_mismatch',
-  'native_material_size_mismatch','native_material_slot_unsupported','native_material_speech_pose_unsupported','native_material_speech_slot_missing',
+  'native_material_scene_audio','native_material_size_mismatch','native_material_slot_unsupported','native_material_source_fit_mismatch','native_material_speech_pose_unsupported','native_material_speech_slot_missing',
   'native_material_speech_timing_mismatch','native_material_speech_unbound','native_material_take_audio_truncated','native_material_take_mismatch',
   'native_material_take_unrecognized','native_material_timing_limit','native_material_transition_pose_missing','native_material_video_unavailable']);
 // Den fasta listan av materialskäl som får visas (delas med room-release.mjs).
@@ -80,7 +80,7 @@ export function createRoomGameConfigApi({repository,scope,resolveMaterial=null,n
         if(!frozen||!registered)fail('studio_room_game_material_unavailable',422);
         const {revision,updatedAt,...input}=registered,record=validateStudioMedia(input);
         if(record.deletion||record.classification.archived===true||canonicalStudioJson(record)!==canonicalStudioJson(validateStudioMedia(frozen)))fail('studio_room_game_material_unavailable',422);
-        if(record.classification.kind==='speech'&&!recordedSpeechForVideo(record,{dealerId:value.dealerId,language:gameConfig.language,
+        if(record.classification.kind==='speech'&&!speechSlotClipAdmitted(record,{dealerId:value.dealerId,language:gameConfig.language,
           lineId:frozen.classification.situation,takeId:frozen.classification.recordedSpeech?.takeId}))fail('studio_room_game_material_unavailable',422);
         return {id:record.id,revision:validateRevision(revision),record};
       });

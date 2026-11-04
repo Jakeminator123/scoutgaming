@@ -1,3 +1,4 @@
+import {isSceneTransitionEvent} from './scene-transitions.mjs';
 // These fields expand the shared strict StudioMediaRecord, not just the UI.
 // All readers must support them before a native writer registers the record.
 export function extendedDealerMediaFeatures(metadata) {
@@ -17,5 +18,9 @@ export function extendedDealerMediaFeatures(metadata) {
     clipPoses:poses&&!roulette,
     // A measured per-clip placement on the reference plane (capability v44).
     dealerSourceFit:Boolean(object&&Object.hasOwn(metadata,'sourceFit')),
+    // A silent gesture in an exact speech slot (capability v45).
+    silentGesture:Boolean(object&&Object.hasOwn(metadata,'silentGesture')),
+    // Dealer kommer in / går ut: a full-scene clip in the transition.scene slot (capability v46).
+    sceneTransition:Boolean(object&&isSceneTransitionEvent(metadata.eventId)),
   };
 }

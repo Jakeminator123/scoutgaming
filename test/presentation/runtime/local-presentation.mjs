@@ -2139,6 +2139,78 @@ test('the lookahead prepares a planned step exact take instead of the family sta
   assert.deepEqual(prepared.map(take=>take.media.sha256),[exact.sha256,standard.sha256,standard.sha256],'a take outside the inventory falls back to the standard');
 });
 
+// Dealer kommer in / går ut (capability v46): the configuration names the frozen slot standard per direction; the
+// player draws it whole-scene (composition kind 'scene'), muted, and returns to idle. An empty slot plays nothing.
+test('playSceneTransition plays the configured whole-scene clip once, muted and unkeyed, then hands back to idle', async t => {
+  const inventory = await loadVideoRegistry(), prepared = [];
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const composition = { prepareClip: async (...args) => { prepared.push(args); return true; }, renderFrame: () => true, hold() {} };
+  const exit = { ...enter, id: 'scene-exit', fileName: 'kevin-exit-palma.mp4', sha256: 'e'.repeat(64), src: '/api/presentation/videos/scene-exit',
+    classification: { ...enter.classification, situation: 'exit', label: 'Kevin går ut' } };
+  const f = await controllerFixture(t, { composition, customInventory: { ...inventory, videos: [...inventory.videos, enter, exit] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: { id: exit.id, sha256: exit.sha256 } } } });
+  f.controller.start(); await settle();
+  const idleJobs = f.jobs.length; assert.ok(idleJobs >= 1, 'the idle plays first');
+  const played = f.controller.playSceneTransition('enter'); await settle();
+  const job = f.jobs.at(-1);
+  assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter'); assert.equal(job.take.media.sha256, enter.sha256);
+  assert.equal(job.options.muted, true, 'a whole-scene clip is silent');
+  assert.deepEqual(prepared.at(-1)[2], { kind: 'scene', sourceFit: undefined }, 'the composition enters full-scene mode');
+  assert.equal(prepared.at(-1)[0].mode, 'opaque');
+  assert.equal(f.controller.idleBackground, false);
+  // The clip owns the stage: a ready flag, a chat event or a visibility change while it plays does not restart idle.
+  f.controller.state({ ready: true }); f.controller.state({ ready: false }); await settle();
+  assert.equal(job.options.signal.aborted, false, 'state() while the scene plays leaves the clip alone');
+  assert.equal(f.jobs.at(-1), job, 'no idle was started under the scene clip');
+  job.resolve(); assert.equal(await played, true);
+  await settle();
+  assert.equal(f.receipts.filter(row => row.event === 'scene' && row.state === 'selected').length, 0, 'no selection is made: the clip is the frozen standard');
+  assert.ok(f.jobs.length > idleJobs + 1, 'idle resumes after the entry');
+  // The exit leaves the scene empty: no idle until the dealer enters again or a game step needs the dealer.
+  const left = f.controller.playSceneTransition('exit'); await settle();
+  const exitJob = f.jobs.at(-1); assert.equal(exitJob.take.media.src, '/api/presentation/videos/scene-exit');
+  exitJob.resolve(); assert.equal(await left, true); await settle();
+  const afterExit = f.jobs.length;
+  f.controller.state({}); await settle();
+  assert.equal(f.jobs.length, afterExit, 'no idle resumes after the exit');
+  const back = f.controller.playSceneTransition('enter'); await settle(); f.jobs.at(-1).resolve(); assert.equal(await back, true); await settle();
+  assert.ok(f.jobs.length > afterExit + 1, 'the entry brings the idle back');
+  assert.equal(await f.controller.playSceneTransition('sideways'), false);
+});
+test('playSceneTransition plays nothing for an empty slot', async t => {
+  const inventory = await loadVideoRegistry();
+  const f = await controllerFixture(t, { configExtra: { sceneTransitions: { enter: null, exit: null } } });
+  f.controller.start(); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('exit'), false, 'an empty slot plays nothing');
+  assert.equal(f.jobs.length, before); assert.equal(inventory.videos.length > 0, true);
+});
+test('playSceneTransition never cuts an action film short: it plays nothing while a step is in flight and plays once the step is done', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const f = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: null } } });
+  f.controller.start(); await settle();
+  f.controller.state({ action: true }); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('enter'), false, 'a deal or reveal in flight is left alone');
+  assert.equal(f.jobs.length, before, 'no scene clip started under the step');
+  f.controller.state({ action: false }); await settle();
+  const played = f.controller.playSceneTransition('enter'); await settle();
+  const job = f.jobs.at(-1); assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter');
+  job.resolve(); assert.equal(await played, true);
+});
+test('playSceneTransition plays nothing when the configured hash does not match the inventory', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const g = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: '0'.repeat(64) }, exit: null } } });
+  g.controller.start(); await settle(); const before = g.jobs.length;
+  assert.equal(await g.controller.playSceneTransition('enter'), false);
+  assert.equal(g.jobs.length, before);
+});
+
 // K04 F4 on top of #476: only shared_room_presentation_stale is a moved window. A package conflict, or any
 // other 409 from the configuration read, still reports a changed package that asks the player to reload.
 test('a package conflict at startup keeps its reload error after the shared stale split', async () => {
@@ -2705,6 +2777,58 @@ test('the sound toggle changes only the playing line\'s video.muted: it never st
   assert.equal(elements[1].muted, true, 'an idle film stays silent');
 });
 
+// A silent gesture (capability v45) in a speech slot: the dealer gestures. Nothing waits for sound or a click.
+const gestureRow = (lineId, hex, id = `${lineId}-gesture`) => ({ id, sha256: hex.repeat(64), fileName: id + '.mp4',
+  src: `/api/presentation/room-video/north/room-a/7/paow/${id}`, available: true, contentType: 'video/mp4', bytes: 90000, silentGesture: true });
+function soundPolicyPlayer() {
+  // A browser that refuses unmuted sound before the player's first click: an audible line waits for the sound control.
+  const player = { plays: [], elements: [], prepareLocalClip() {},
+    playLocalClip(take, options) {
+      const video = { muted: options.muted }; player.elements.push(video); options.onVideo?.(video); player.plays.push({ sha256: take.media.sha256, options });
+      if (!options.muted) return new Promise((resolve, reject) => { options.onSoundBlocked?.(() => resolve({ completed: true }));
+        options.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }); });
+      options.onReceipt?.({ state: 'start' }); options.onReceipt?.({ state: 'presented' });
+      return Promise.resolve({ completed: true }); } };
+  return player;
+}
+test('a spoken line on a silent slot plays its gesture muted at once, with sound on: no sound control, click or select', async t => {
+  const hush = gestureRow('goodluck', '6'), lose = speechRow('lose', '2'), player = soundPolicyPlayer();
+  let mutedNow = false;
+  const f = await controllerFixture(t, { player, dealerId: 'paow', entry: roomEntry, configExtra: speechRoom, openclaw: speechModes,
+    customInventory: { videos: [hush, lose], families: [] }, muted: () => mutedNow });
+  f.controller.state({ action: true });
+  const played = await f.controller.present({ type: 'speak', line: 'goodluck', blocking: true, speechTake: { id: hush.id, sha256: hush.sha256 } });
+  assert.equal(played, true, 'the step ends with its film');
+  assert.deepEqual(player.plays.map(row => row.sha256), [hush.sha256]);
+  assert.equal(player.plays[0].options.muted, true); assert.equal(Object.hasOwn(player.plays[0].options, 'onSoundBlocked'), false, 'nothing waits for sound');
+  assert.deepEqual(selectsOf(f), [], 'the plan\'s speechTake is the gesture');
+  assert.equal(f.elements.some(el => String(el.className).includes('local-presentation-sound')), false, 'no sound control is offered');
+  const selected = f.receipts.find(row => row.event === 'speech' && row.state === 'selected');
+  assert.equal(selected.provider, 'planned-speech');
+  // The recorded line of the same hand still asks for sound as before.
+  const recorded = f.controller.present({ type: 'speak', line: 'lose', speechTake: { id: lose.id, sha256: lose.sha256 } }); await settle(); await settle();
+  assert.equal(player.plays[1].options.muted, false); assert.equal(typeof player.plays[1].options.onSoundBlocked, 'function');
+  assert.equal(f.elements.some(el => String(el.className).includes('local-presentation-sound')), true, 'a recorded line offers the sound control');
+  f.controller.close(); assert.equal(await recorded, false);
+});
+test('select\'s silent gesture answer plays muted, and the sound toggle never unmutes it', async t => {
+  const hush = gestureRow('lose', '7'), player = soundPolicyPlayer();
+  let mutedNow = true, finish;
+  player.playLocalClip = (take, options) => { const video = { muted: options.muted }; player.elements.push(video); options.onVideo?.(video);
+    player.plays.push({ sha256: take.media.sha256, options });
+    return new Promise((resolve, reject) => { finish = () => resolve({ completed: true });
+      options.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }); }); };
+  const f = await controllerFixture(t, { player, dealerId: 'paow', entry: roomEntry, configExtra: speechRoom, openclaw: speechModes, selectedVideo: hush,
+    customInventory: { videos: [hush], families: [] }, muted: () => mutedNow });
+  f.controller.state({ action: true });
+  const playing = f.controller.present({ type: 'speak', line: 'lose' }); await settle(); await settle();
+  assert.equal(selectsOf(f).length, 1, 'without speechTake select chooses, as for any line');
+  assert.equal(player.plays[0].options.muted, true);
+  mutedNow = false; f.controller.sound();
+  assert.equal(player.elements[0].muted, true, 'a gesture stays muted when the player turns sound on');
+  finish(); assert.equal(await playing, true);
+});
+
 test('playLocalFilm hands its owner the element before it plays, with the sound it starts with', async t => {
   const { page, host } = filmFixture(t), owner = new AbortController(), video = page.createElement('video'); let handed;
   const result = playLocalFilm({ host, video, src: 'blob:speech', muted: true, signal: owner.signal, onVideo: element => { handed = { element, playCalls: element.playCalls, muted: element.muted }; } });
@@ -2723,16 +2847,25 @@ function speechWarmPlayer() {
   player.loading = () => player.warming.filter(row => !row.done);
   return player;
 }
-async function speechWarmFixture(t, { connection } = {}) {
+async function speechWarmFixture(t, { connection, extra = [] } = {}) {
   const lines = { placebets: speechRow('placebets', '4'), goodluck: speechRow('goodluck', '1'), lose: speechRow('lose', '2'), english: speechRow('lose', '5', { language: 'en' }) };
   const ownIdle = { id: 'paow-idle', fileName: 'idle.mp4', sha256: 'b'.repeat(64), src: '/api/presentation/room-idle/north/room-a/7/paow' };
   const player = speechWarmPlayer();
   const f = await controllerFixture(t, { player, dealerId: 'paow', ownIdle, idlePolicy: false, entry: roomEntry, configExtra: speechRoom, openclaw: speechModes, idleConfigRead: false,
-    filmedMaterial: { language: 'sv' }, customInventory: { videos: Object.values(lines), families: [] }, ...(connection ? { connection } : {}) });
+    filmedMaterial: { language: 'sv' }, customInventory: { videos: [...Object.values(lines), ...extra], families: [] }, ...(connection ? { connection } : {}) });
   f.controller.start(); for (let i = 0; i < 4; i++) await settle();
   return { f, player, lines, ownIdle, frame: () => player.plays.at(-1).options.onReceipt({ state: 'presented' }) };
 }
 const shas = rows => rows.map(row => row.sha256);
+
+test('between hands one silent gesture file is warmed once after the spoken lines, however many slots it fills', async t => {
+  const hush = ['win', 'push', 'dealerbust'].map(line => gestureRow(line, '8', `${line}-gesture`));
+  const { player, lines, ownIdle, frame } = await speechWarmFixture(t, { extra: hush });
+  frame(); player.warming[0].finish(); for (let i = 0; i < 4; i++) await settle();
+  for (let i = 0; i < 4; i++) { player.loading()[0]?.finish(); for (let j = 0; j < 4; j++) await settle(); }
+  assert.deepEqual(shas(player.warming), [ownIdle.sha256, lines.placebets.sha256, lines.goodluck.sha256, lines.lose.sha256, hush[0].sha256]);
+  assert.deepEqual(player.loading(), []);
+});
 
 test('after the dealer\'s first frame every spoken line is warmed one at a time, the lines of every hand first, and a failed file is not asked again', async t => {
   const { player, lines, ownIdle, frame } = await speechWarmFixture(t);
