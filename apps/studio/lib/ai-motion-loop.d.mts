@@ -14,7 +14,7 @@ export type AiMotionRequest={readonly action:'start';readonly backgroundId:strin
 export type AiMotionMeasured={width:number;height:number;contentType:string;video?:{fps?:number;frames?:number;durationMs?:number;hasAudio?:boolean}};
 type Background={id:string;role:string;label:string;sha256:string;size:number;contentType:string;pathname:string;width:number;height:number};
 
-export const AI_MOTION_MODELS: Readonly<Record<AiMotionModelId,{readonly creditsPerSecond:number;readonly seconds:number;readonly lastFrame:boolean;readonly audio?:false;readonly ratios:readonly string[]}>>;
+export const AI_MOTION_MODELS: Readonly<Record<AiMotionModelId,{readonly creditsPerSecond:number;readonly seconds:number;readonly lastFrame:boolean;readonly audioFlag:boolean;readonly ratios:readonly string[]}>>;
 export const AI_MOTION_DEFAULT_MODEL: AiMotionModelId|null;
 export const AI_MOTION_USD_PER_CREDIT: number;
 export const AI_MOTION_DEFAULT_DAILY_LIMIT: number;

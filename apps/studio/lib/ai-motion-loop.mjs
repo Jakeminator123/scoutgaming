@@ -34,12 +34,14 @@ import {inspectVerifiedLayerFile} from './layer-media-inspection.mjs';
 // - gen4.5 (12 credits/s, 2-10 s) and gen4_turbo (5 credits/s): 'first' only,
 //   so the loop rests on the prompt alone.
 // lastFrame: the zone goes in as both first and last frame, which closes the loop;
-// audio:false is sent where the model can generate sound, so the silent price applies.
+// audioFlag: the model can generate sound; audio:false is always sent there, so the
+// silent price applies and the clip stays usable as a silent motion-clip.
 export const AI_MOTION_MODELS = Object.freeze({
-  'kling3.0_standard':Object.freeze({creditsPerSecond:9,seconds:5,lastFrame:true,audio:false,ratios:Object.freeze(['1280:720','720:1280','960:960'])}),
-  'veo3.1_fast':Object.freeze({creditsPerSecond:10,seconds:4,lastFrame:true,audio:false,ratios:Object.freeze(['1280:720','720:1280','1920:1080','1080:1920'])}),
-  'gen4.5':Object.freeze({creditsPerSecond:12,seconds:5,lastFrame:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','960:960','832:1104','1584:672'])}),
-  gen4_turbo:Object.freeze({creditsPerSecond:5,seconds:5,lastFrame:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','832:1104','960:960','1584:672'])}),
+  'kling3.0_standard':Object.freeze({creditsPerSecond:9,seconds:5,lastFrame:true,audioFlag:true,ratios:Object.freeze(['1280:720','720:1280','960:960'])}),
+  // Veo's 1920:1080 and 1080:1920 have the same aspect as 1280:720; the zone is ordered at 720p.
+  'veo3.1_fast':Object.freeze({creditsPerSecond:10,seconds:4,lastFrame:true,audioFlag:true,ratios:Object.freeze(['1280:720','720:1280'])}),
+  'gen4.5':Object.freeze({creditsPerSecond:12,seconds:5,lastFrame:false,audioFlag:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','960:960','832:1104','1584:672'])}),
+  gen4_turbo:Object.freeze({creditsPerSecond:5,seconds:5,lastFrame:false,audioFlag:false,ratios:Object.freeze(['1280:720','720:1280','1104:832','832:1104','960:960','1584:672'])}),
 });
 // No default model (orchestrator for Jakob, 2026-11-04): gen4.5 measurably does not
 // loop (first vs last frame PSNR Y 27.3 dB in the paid trial), and the first-and-last
@@ -76,9 +78,10 @@ export function aiMotionSetup(env=process.env) {
 }
 /** Runway's image_to_video body for one order: the zone as first frame, and as last frame where the model takes one. */
 export function aiMotionTaskBody(settings,{uri,promptText,ratio}) {
+  if (!Object.hasOwn(AI_MOTION_MODELS,settings?.model)) motionFail('ai_motion_misconfigured');
   const spec=AI_MOTION_MODELS[settings.model];
   return {model:settings.model,promptImage:[{uri,position:'first'},...(spec.lastFrame?[{uri,position:'last'}]:[])],promptText,ratio,duration:spec.seconds,
-    ...(Object.hasOwn(spec,'audio')?{audio:spec.audio}:{})};
+    ...(spec.audioFlag?{audio:false}:{})};
 }
 
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
@@ -149,7 +152,8 @@ function readTicket(key,ticket,{actor,scope,now}) {
   let data;try { data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8')); } catch { invalid(); }
   if (!plain(data)||data.v!==1||data.actor!==actor||canonicalStudioJson(data.scope)!==canonicalStudioJson(scope)||!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=now
     ||typeof data.taskId!=='string'||!TASK_ID.test(data.taskId)||typeof data.backgroundId!=='string'||!UUID.test(data.backgroundId)||!/^[a-f0-9]{64}$/.test(data.backgroundSha256??'')) invalid();
-  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect)});
+  if (typeof data.model!=='string'||!/^[a-z0-9._-]{1,64}$/.test(data.model)) invalid();
+  return Object.freeze({taskId:data.taskId,backgroundId:data.backgroundId,backgroundSha256:data.backgroundSha256,zoneRect:zoneRectOf(data.zoneRect),model:data.model});
 }
 
 export function validateAiMotionRequest(body) {
@@ -256,12 +260,14 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     return {ok:true,status:'running',taskId,ticket,backgroundId:background.id,zoneRect:zone.zoneRect,model:settings.model,seconds:settings.seconds,
       credits:settings.credits,usd:settings.usd,loop:settings.loop,remaining:limiter.remaining(settings.dailyLimit)};
   }
+  // Which model made the clip and whether its frames close the loop, from the ticket.
+  const orderedWith=order=>({model:order.model,loop:Object.hasOwn(AI_MOTION_MODELS,order.model)?loopOf(AI_MOTION_MODELS[order.model]):'prompt'});
   // The answer for a clip already in the library: its identity from the stored record.
   function registered(asset,background,order,task,duplicate) {
     const clip=aiMotionClip(background,{sha256:asset.sha256,width:asset.width,height:asset.height,video:asset.video},order.zoneRect);
     if (!clip) motionFail('ai_motion_unusable');
     log({step:'registered',taskId:task.id,assetId:asset.id,credits:task.credits,duplicate});
-    return {ok:true,status:'registered',taskId:task.id,assetId:asset.id,duplicate,credits:task.credits,clip};
+    return {ok:true,status:'registered',taskId:task.id,assetId:asset.id,duplicate,credits:task.credits,...orderedWith(order),clip};
   }
   async function collect(order,{request,principal,still}) {
     let runway,task;
@@ -291,7 +297,7 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
     const assetId=await register({bytes,sha256,label,width:measured.width,height:measured.height,
       video:{fps:video.fps,frames:video.frames,durationMs:video.durationMs,hasAudio:false},actor:principal.user,request,stillAuthorized:still});
     log({step:'registered',taskId:task.id,assetId,credits:task.credits,duplicate:false});
-    return {ok:true,status:'registered',taskId:task.id,assetId,duplicate:false,credits:task.credits,clip};
+    return {ok:true,status:'registered',taskId:task.id,assetId,duplicate:false,credits:task.credits,...orderedWith(order),clip};
   }
   async function collectOnce(input,context) {
     const order=readTicket(ticketKey(),input.ticket,{actor:context.principal.user,scope,now:now()});
@@ -319,7 +325,8 @@ export function createAiMotionLoopApi({authorize,config,setup=()=>aiMotionSetup(
       try { body=await readStudioDocumentJson(request); } catch { invalid(); }
       const input=validateAiMotionRequest(body);
       const {settings,problem}=setup();
-      if (!settings) motionFail(problem==='missing_key'?'ai_motion_unavailable':'ai_motion_misconfigured');
+      // Collecting a paid order needs only the key and its ticket, not today's model setting.
+      if (problem==='missing_key'||!settings&&input.action==='start') motionFail(problem==='missing_key'?'ai_motion_unavailable':'ai_motion_misconfigured');
       const still=async()=>{const current=await staff(request);if (current.user!==principal.user||current.role!==principal.role) throw new StudioStorageError('studio_request_rejected',403);return true;};
       const result=input.action==='start'?await start(input,{settings,request,principal,still}):await collectOnce(input,{request,principal,still});
       return Response.json(result,{headers:HEADERS});

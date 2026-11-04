@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {AI_MOTION_MODELS,AI_MOTION_PROMPT_MAX,aiMotionClip,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionTicketKey,aiMotionZone,createAiMotionLoopApi,measureMotionClip,
+import {AI_MOTION_MODELS,AI_MOTION_PROMPT_MAX,aiMotionClip,aiMotionTaskBody,aiMotionEnabled,aiMotionPrompt,aiMotionSetup,aiMotionTicketKey,aiMotionZone,createAiMotionLoopApi,measureMotionClip,
   signAiMotionTicket,validateAiMotionRequest} from '../../lib/ai-motion-loop.mjs';
 import {aiImageConfiguration,aiImageModels,createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {createRunwayClient} from '../../lib/runway-client.mjs';
@@ -50,7 +50,7 @@ async function api({calls=[],settings=env,role='admin',limiter=createAiImageDail
 async function ticket(overrides={}) {
   const {background}=await fixtureProject();
   return signAiMotionTicket(aiMotionTicketKey(env),{taskId:'task_fixture_1',backgroundId:BACKGROUND_ID,backgroundSha256:background.sha256,zoneRect:[0,0,1,1],
-    model:'gen4.5',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
+    model:'kling3.0_standard',actor:'Personal',scope,expiresAt:Date.now()+60_000,...overrides});
 }
 const collect=async overrides=>({action:'collect',ticket:await ticket(overrides)});
 const succeeded={task:()=>Response.json({id:'task_fixture_1',status:'SUCCEEDED',output:['https://cdn.runway.example.invalid/out.mp4'],cost:{credits:60}})};
@@ -85,6 +85,8 @@ test('off without CROUPIER_AI_MOTION_ENABLED=1; a missing key and an unknown mod
   assert.equal((await (await noModel.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured');
   assert.deepEqual(await (await noModel.handle(get())).json(),{enabled:true,configured:false,problem:'missing_model',dailyLimit:0,remaining:0});
   assert.equal(unnamed.length,0);
+  // A paid order is still collected without today's model setting: only the key and the ticket count.
+  assert.deepEqual(await (await noModel.handle(post(await collect()))).json(),{ok:true,status:'running',taskId:'task_fixture_1',progress:.4});
   for (const extra of [{CROUPIER_AI_MOTION_MODEL:'kling2.5_turbo_pro'},{CROUPIER_AI_MOTION_MODEL:'gen3a_turbo'},{CROUPIER_AI_MOTION_MODEL:'constructor'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'101'},{CROUPIER_AI_MOTION_DAILY_LIMIT:'fyra'}]) {
     const {handler}=await api({settings:{...env,...extra}});
     assert.equal((await (await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).json()).code,'ai_motion_misconfigured',JSON.stringify(extra));
@@ -127,15 +129,17 @@ test('start sends the background zone to the chosen Kling model as first and las
 });
 
 test('each model gets its own body: Veo 4 s with first and last frame, gen4.5 and gen4_turbo the first frame only and no audio field',async()=>{
-  for (const [model,keys,positions,duration] of [['veo3.1_fast',['audio','duration','model','promptImage','promptText','ratio'],['first','last'],4],
-    ['gen4.5',['duration','model','promptImage','promptText','ratio'],['first'],5],['gen4_turbo',['duration','model','promptImage','promptText','ratio'],['first'],5]]) {
+  for (const [model,keys,positions,duration,audio] of [['veo3.1_fast',['audio','duration','model','promptImage','promptText','ratio'],['first','last'],4,false],
+    ['gen4.5',['duration','model','promptImage','promptText','ratio'],['first'],5,undefined],['gen4_turbo',['duration','model','promptImage','promptText','ratio'],['first'],5,undefined]]) {
     const calls=[],{handler}=await api({calls,settings:{...env,CROUPIER_AI_MOTION_MODEL:model}});
     assert.equal((await handler.handle(post({action:'start',backgroundId:BACKGROUND_ID}))).status,200,model);
     const [{body:sent}]=calls;
     assert.deepEqual(Object.keys(sent).sort(),keys,model);assert.deepEqual(sent.promptImage.map(row=>row.position),positions,model);
     assert.equal(sent.duration,duration,model);assert.equal(sent.model,model);
-    if (sent.audio!==undefined) assert.equal(sent.audio,false);
+    assert.equal(sent.audio,audio,model);
   }
+  // A model outside the table is a configuration error, also through the exported builder.
+  for (const model of ['gen3a_turbo','constructor']) assert.throws(()=>aiMotionTaskBody({model},{uri:'data:image/jpeg;base64,AA',promptText:'x',ratio:'1280:720'}),error=>error.code==='ai_motion_misconfigured');
 });
 
 test('the daily cap, a missing background and a zone no ratio fits stop before any paid call',async()=>{
@@ -211,7 +215,7 @@ test('a finished task is downloaded without the key, measured, checked as a moti
   const response=await handler.handle(post(await collect()));
   assert.equal(response.status,200);
   const body=await response.json(),clipSha=sha(clipBytes);
-  assert.deepEqual(body,{ok:true,status:'registered',taskId:'task_fixture_1',assetId:CLIP_ID,duplicate:false,credits:60,
+  assert.deepEqual(body,{ok:true,status:'registered',taskId:'task_fixture_1',assetId:CLIP_ID,duplicate:false,credits:60,model:'kling3.0_standard',loop:'first-last',
     clip:{name:`${clipSha}.mp4`,sha256:clipSha,backgroundSha256:fixture.background.sha256,width:1280,height:720,fps:24,durationMs:5000,zoneRect:[0,0,1,1]}});
   const download=calls.find(row=>row.href.startsWith('https://cdn.runway.example.invalid/'));
   assert.equal(download.init.headers?.Authorization,undefined,'the provider URL never gets the key');
