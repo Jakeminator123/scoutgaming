@@ -376,18 +376,38 @@ async function banklessSource(t){
   return dir;
 }
 
-test('a reviewed replace can remove the presentation bank while the game and site assets stay indexed',async t=>{
+test('a replace that would drop the stored presentation bank is refused before any write',async t=>{
   const source=await prepareRuntimeMediaImport({scope,sourceRoot:await banklessSource(t)});
   assert.deepEqual([source.value.presentation.families,source.value.presentation.items],[[],[]]);
   assert.ok(source.value.blobIndex.files.some(row=>row.access==='public'&&row.logicalPath.startsWith('game/')));
   const {withSyntheticBank}=await import('../fixtures/presentation-bank.mjs');
   const value=withSyntheticBank(prepared.value),current={value,revision:runtimeCatalogRevision(value)};assert.ok(value.presentation.items.length>0);
-  const pool=memoryPool();pool.seed(scope,current);
-  const review=await plan(pool,source);
-  assert.equal(review.operation,'replace');assert.equal(review.expectedRevision,current.revision);assert.equal(review.counts.presentation,0);
-  const result=await apply(pool,review,{prepared:source});assert.equal(result.changed,true);assert.equal(result.previousRevision,current.revision);
-  const saved=pool.snapshot().catalogs.get(key(scope));
-  assert.equal(saved.revision,source.revision);assert.equal(runtimeCatalogJson(saved.value),runtimeCatalogJson(source.value));
+  const pool=memoryPool();pool.seed(scope,current);const before=pool.snapshot();
+  await assert.rejects(plan(pool,source),{code:'studio_runtime_import_rows_would_be_removed'});
+  assert.deepEqual(pool.snapshot(),before);
+});
+
+// Production holds rows the checkout never had (site/runtime lobby, web and roulette media).
+const withNeonOnlyRow=value=>{
+  const next=structuredClone(value);
+  next.layout.files.push({path:'site/runtime/roulette/assets/neon-only.png',legacyPath:'fixture/neon-only.png',access:'source',sha256:'e'.repeat(64),size:10});
+  return {value:next,revision:runtimeCatalogRevision(next)};
+};
+test('the repository import never removes a row that only the stored catalogue holds',async()=>{
+  const pool=memoryPool(),current=withNeonOnlyRow(prepared.value);pool.seed(scope,current);const before=pool.snapshot();
+  await assert.rejects(plan(pool),{code:'studio_runtime_import_rows_would_be_removed'});
+  // A plan reviewed while the row was absent still cannot remove it under the write lock.
+  const empty=memoryPool(),review=await plan(empty);empty.seed(scope,current);const seeded=empty.snapshot();
+  await assert.rejects(apply(empty,review),error=>['studio_runtime_import_rows_would_be_removed','studio_runtime_import_plan_changed'].includes(error.code));
+  assert.deepEqual(empty.snapshot(),seeded);
+  assert.deepEqual(pool.snapshot(),before);assert.ok(![...pool.calls,...empty.calls].some(row=>['insert','update','audit'].includes(row.tag)));
+  // Adding rows to a smaller stored catalogue remains a reviewed replace.
+  const subset=structuredClone(prepared.value),dropped=subset.blobIndex.files.at(-1).logicalPath;
+  subset.layout.files=subset.layout.files.filter(row=>row.path!==dropped);subset.blobIndex.files=subset.blobIndex.files.filter(row=>row.logicalPath!==dropped);
+  const additive=memoryPool();additive.seed(scope,{value:subset,revision:runtimeCatalogRevision(subset)});
+  const grow=await plan(additive);assert.equal(grow.operation,'replace');
+  assert.equal((await apply(additive,grow)).changed,true);
+  assert.equal(additive.snapshot().catalogs.get(key(scope)).revision,prepared.revision);
 });
 
 test('the operator runner plans read-only, saves the review and applies only the confirmed plan hash',async t=>{

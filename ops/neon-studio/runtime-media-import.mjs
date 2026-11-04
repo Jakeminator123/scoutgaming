@@ -1,5 +1,6 @@
 // Explicit one-off catalogue import. Importing this module performs no I/O.
-// The active runtime never falls back to these local source files.
+// The active runtime never falls back to these local source files. The import only adds
+// or updates rows: a plan that would drop a row the stored catalogue holds is refused.
 import {readFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {isAbsolute,join} from 'node:path';
@@ -20,6 +21,11 @@ const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
 const freeze=value=>{if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 const jsonMetadata=row=>['public','private'].includes(row.access)&&(row.storage?.contentType==='application/json'||row.logicalPath?.endsWith('.json'));
 const safePath=value=>typeof value==='string'&&!/[\\\0:]/.test(value)&&!value.startsWith('/')&&value.split('/').every(part=>part&&part!=='.'&&part!=='..');
+// Every addressable catalogue row: layout files, Blob tuples, presentation items and JSON texts.
+const catalogRows=value=>[...(value.layout?.files??[]).map(row=>'layout\0'+row.path),
+  ...(value.blobIndex?.files??[]).map(row=>'blob\0'+row.logicalPath),
+  ...(value.presentation?.items??[]).map(item=>'presentation\0'+item.id),
+  ...Object.keys(value.legacy?.entries??{}).map(path=>'legacy\0'+path)];
 
 /** Pure explicit initialization input. Hash the four generated documents, not
  * historical files; the ordinary plan/apply path still verifies target and ledger. */
@@ -137,6 +143,9 @@ async function currentPlan(client,prepared,schema,{lock=false}={}) {
   // cannot erase an existing bank, including one imported after plan review.
   const {runtimeObjectRetirements,...currentActive}=current?.value??{};
   if(isEmptyRuntimeMediaCatalog(prepared.value)&&current&&!isEmptyRuntimeMediaCatalog(currentActive))fail('empty_target_required');
+  // Additive only. The checkout is no complete source: Neon alone holds rows such as the
+  // site/runtime lobby, web and roulette media. Removing a stored row is never an import.
+  if(current){const kept=new Set(catalogRows(prepared.value));if(catalogRows(currentActive).some(row=>!kept.has(row)))fail('rows_would_be_removed');}
   const effectiveValue=validateRuntimeMediaCatalog({...prepared.value,...(runtimeObjectRetirements?{runtimeObjectRetirements}:{})});
   const effective={...prepared,value:effectiveValue,revision:runtimeCatalogRevision(effectiveValue)};
   const value={schemaVersion:1,scope:prepared.scope,target,expectedRevision:current?.revision??null,...summary(effective),
