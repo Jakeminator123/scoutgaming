@@ -60,11 +60,14 @@ test('company bookmarks keep working and Hjälp describes the current company ta
   for(const tab of [...navigation.adminCompanyTabs,...navigation.adminAccountTabs,...navigation.adminDealerTabs])assert.ok(html.includes(tab.label),tab.label);
 });
 
-test('the menu has five groups, the first being Översikt, and every group has links',()=>{
-  assert.equal(navigation.adminNavigationGroups.length,5);
-  assert.deepEqual(navigation.adminNavigationGroups.map(group=>group.label),['Översikt','Innehåll','Bolag','Konton','Scoutgaming']);
+// The number of groups and their words are design (docs/design/README.md R4, warned by tools/check-ui-rules.mjs),
+// never locked here: the test reads the menu's shape and the address helpers.
+test('every menu group has links, every link is a distinct Admin address and the start page comes first',()=>{
   for(const group of navigation.adminNavigationGroups)assert.ok(group.links.length>0,group.id);
-  assert.deepEqual(navigation.adminMenuLinks.map(link=>link.href),['/admin','/admin/dealers','/admin/scenes','/admin/material','/admin/companies','/admin/accounts','/admin/system','/admin/guide']);
+  const hrefs=navigation.adminMenuLinks.map(link=>link.href);
+  assert.equal(new Set(hrefs).size,hrefs.length,'no address appears twice');
+  assert.ok(hrefs.every(href=>href.startsWith('/admin')),'every link stays in Admin');
+  assert.equal(hrefs[0],'/admin','the start page is the first link');
   assert.equal(navigation.environmentHref('a b',{dealer:'d'}),'/admin/scenes?composition=a+b&dealer=d');
   assert.equal(navigation.environmentHref(),'/admin/scenes');
   assert.equal(navigation.materialHref('okänt'),'/admin/material?filter=bakgrund');
@@ -95,8 +98,8 @@ test('the menu counts dealers missing clips and spelbord that cannot be played, 
   const link=href=>html.match(new RegExp('<a [^>]*href="'+href+'"[^>]*>.*?</a>'))?.[0]??'';
   assert.match(link('/admin/dealers'),/aria-label="Dealers, 2 dealers saknar klipp"/);
   assert.match(link('/admin/companies'),/aria-label="Bolag och spelbord, 2 spelbord är inte spelbara"/);
-  // Five groups: Översikt is the start page without a group label; the four labelled groups follow.
-  assert.deepEqual([...html.matchAll(/class="studio-nav-label">([^<]+)</g)].map(match=>match[1]),['Innehåll','Bolag','Konton','Scoutgaming']);
+  // The first group is the start page and renders without a label; the other groups show theirs, in order.
+  assert.deepEqual([...html.matchAll(/class="studio-nav-label">([^<]+)</g)].map(match=>match[1]),navigation.adminNavigationGroups.slice(1).map(group=>group.label));
   assert.match(html,/<a href="\/admin" title="Översikt" aria-current="page">/);assert.equal((html.match(/aria-current="page"/g)??[]).length,1,'exactly one current entry');
   for(const href of navigation.adminMenuLinks.map(row=>row.href))assert.ok(link(href),href+' is in the menu');
   // Nothing waits: no counter. Before the catalog is read the menu shows none either.

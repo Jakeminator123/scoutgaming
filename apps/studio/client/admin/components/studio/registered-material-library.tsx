@@ -30,8 +30,19 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
   const game=query.get('game')==='roulette'?'roulette':'blackjack';
   const roomIds=query.getAll('room'),fromRoom=roomIds.length===1?rooms.find(row=>row.id===roomIds[0]&&row.state==='live'&&row.published&&row.game!=='roulette'):undefined;
   const aiRoom=fromRoom?{id:fromRoom.id,name:fromRoom.name,operatorId:fromRoom.operatorId,compositionId:fromRoom.compositionId}:null;
-  // The game choice keeps the other context (a room, a company) and lands on Material's own address.
-  function select(key:'game',value:string){const extra:Record<string,string>={};for(const [name,item] of query)if(!['tab','filter',key].includes(name))extra[name]=item;extra[key]=value;navigate(base==='/admin/material'?materialHref(role==='background'?'bakgrund':'bordsgrafik',extra):base+'?'+new URLSearchParams({filter:role==='background'?'bakgrund':'bordsgrafik',...extra}));}
+  // The game choice keeps the other context (a company, a dealer) and lands on Material's own address. A room follows
+  // only when it is a known room of the chosen game; several rooms stay several, so no room is ever picked silently.
+  function select(key:'game',value:string){
+    const roulette=value==='roulette',params=new URLSearchParams();
+    for(const [name,item] of query){
+      if(['tab','filter',key].includes(name))continue;
+      if(name==='room'){const room=rooms.find(row=>row.id===item);if(!room||(room.game==='roulette')!==roulette)continue;}
+      params.append(name,item);
+    }
+    params.set(key,value);
+    const filter=role==='background'?'bakgrund':'bordsgrafik',tail=params.toString();
+    navigate((base==='/admin/material'?materialHref(filter):base+'?filter='+filter)+(tail?'&'+tail:''));
+  }
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
   const [reload,setReload]=useState(0);
   const active=useRef(new Set<string>()),busyRef=useRef(false);

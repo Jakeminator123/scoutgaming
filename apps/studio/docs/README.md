@@ -72,14 +72,14 @@ publicering.
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, utseende och spelinställningar, som ny version |
-| **Publicera** | Bolag › Inställningar › Avancerad tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
+| **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
 På öppna, publicerade blackjackbord sparar du utseendet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
 ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
 pausade bord behåller utseendets egen publicering.
 
-Riktade verktyg ligger avskilt: **Publicera igen** under Inställningar › Avancerad tilldelning ›
+Riktade verktyg ligger avskilt: **Publicera igen** under Versioner › Tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
 under Tillgänglighet › Felsökning uppdaterar bara PAOWs vila.
 **Publicera sparad placering** ligger i en miljö öppnad för ett bolag
@@ -270,7 +270,7 @@ godkänner film eller tal. Spara utkastet och publicera separat.
 #### Provspela
 
 **Provspela sparad scen** finns under **Förhandsvisning** (fliken i kanten
-på Klippkarta) och på fliken Landningar. Välj en sparad
+på Klippkarta) och under Miljö › Landningar. Välj en sparad
 miljö och starta. Provet använder miljöns sparade förval, inte osparade
 ändringar, det markerade klippet eller spelbordets publicerade val. Det har
 eget testsaldo; chatt och genererat tal är avstängda. Provet gäller Blackjack
@@ -379,7 +379,7 @@ klippkartans gamla panel Scen & lager är borttagen och länkar hit.
 spelbordslista) står spelbordet överst, och **Lager och placering** kan
 publicera den sparade placeringen för det bolaget; använder spelbordet en annan
 miljö länkar rutan dit. Medan en fil laddas upp i miljön går det inte att lämna
-sidan. Miljöerna läses bara på fliken **Miljöer**.
+sidan. Miljöerna läses bara på sidan **Miljöer**.
 
 ### Miljöer
 
@@ -517,7 +517,7 @@ kan visa sitt original igen när det åter finns tillgängligt. **Radera permane
 #### Bord och bakgrund med AI
 
 **Skapa med AI** i Bordsgrafik ritar bordet åt en vald dealer och scenmall.
-Spelbordets **Utseende** har länken **Skapa bord och bakgrund med AI för
+Spelbordets **Materialval** har länken **Skapa bord och bakgrund med AI för
 spelbordet**, som öppnar samma dialog för det spelbordet.
 
 - **Stil**: **Mörk lyx** (svart filt, rosenträ, guldkant) och **Aggressiv
@@ -547,7 +547,7 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     scenmallen eller materialet finns inte (`ai_adopt_template_missing`,
     `ai_adopt_material_missing`);
   - bolaget eller spelbordet har ett eget val som döljer mallens standard
-    (`ai_adopt_room_choice`); välj då materialet under Utseende;
+    (`ai_adopt_room_choice`); välj då materialet under Materialval;
   - en ny bredd skulle nå ett annat öppet spelbord hos bolaget på samma
     scenmall som visar ett annat bord, t.ex. Privé
     (`ai_adopt_other_room_table`): bredden gäller hela mallen;
@@ -574,7 +574,7 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
   publicera** låser eller kopierar miljön, mäter omätta klipp och skapar
   spelbordet öppet med tilldelning och spelinställningar i en publicering.
   Stannar kedjan visas en mening och en knapp; ett nytt försök använder samma
-  miljö. Bakgrund och bordsgrafik väljer du efteråt under Utseende.
+  miljö. Bakgrund och bordsgrafik väljer du efteråt under Materialval.
 - **Papperskorg**: arkiverade bolag och spelbord.
 
 ### Ett bolag
@@ -629,7 +629,7 @@ väntar. **Öppna i spelet** startar spelbordet.
   bevarar din redigering tills du väljer hur den ska läsas in. **Kasta
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
   inte. I versionshistoriken återställer **Återställ till utkast** en äldre
-  version som nytt utkast. Utseendet kräver att tilldelningen är publicerad.
+  version som nytt utkast. Materialvalet kräver att tilldelningen är publicerad.
   När utkastet bara byter detta spelbords bakgrund eller bordsgrafik visas
   **Publicera materialval** här. Granska bytet och välj **Publicera nu**.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
@@ -638,7 +638,7 @@ väntar. **Öppna i spelet** startar spelbordet.
   Om utkastet också ändrar dealer, bolagets standard eller ett annat
   spelbord används den fullständiga publiceringen ovanför flikarna.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
-  Dealern väljs under Utseende.
+  Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
   spelinställningar** och sedan **Publicera** ovanför flikarna. Gäller
   öppna, publicerade Blackjack-spelbord.
@@ -789,7 +789,6 @@ och fragment bevarade (`dealerId` blir `dealer`, `lane` blir `composition`):
 | `/admin/drift` | System › Drift |
 | `/admin/ai/models`, `/admin/openclaw?tab=models` | System › AI-agenter |
 | `/admin/admin/accounts`, `/admin/system?flik=personal` | Konton › Scoutgamings personal |
-| `/admin/players`, `/admin/ekonomi` | System › Spelarkonton |
 | `/admin/admin/api` | System › Integration |
 | `/admin/structure` | System › Beroenden |
 

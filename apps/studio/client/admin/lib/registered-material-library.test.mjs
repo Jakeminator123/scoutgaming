@@ -172,11 +172,19 @@ test('the trash tab shows only the archived files of the role, without upload',a
   }finally{h.close();}
 });
 
-test('mounted material library follows alias context and keeps dealer and room while changing filters',async()=>{
-  const h=await harness('?tab=bordsgrafik&game=blackjack&dealer=dragan&room=one');try{
-    nodes(h.render(),node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)==='Roulette')[0].props.onClick();
+test('mounted material library follows alias context and keeps dealer and the chosen game\'s room while changing filters',async()=>{
+  const live={id:'one',name:'Ett',operatorId:'north',compositionId:'lane-one',state:'live',published:true,game:'roulette'};
+  const h=await harness('?tab=bordsgrafik&game=blackjack&dealer=dragan&room=one','table',[live,{...live,id:'bj',game:'blackjack'}]);try{
+    const roulette=tree=>nodes(tree,node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)==='Roulette')[0];
+    roulette(h.render()).props.onClick();
     const query=new URLSearchParams(h.query());
-    assert.equal(query.get('dealer'),'dragan');assert.equal(query.get('room'),'one');
+    assert.equal(query.get('dealer'),'dragan');assert.equal(query.get('room'),'one','a known room of the chosen game follows');
+    // A room of another game, an unknown room and several rooms never fold into one chosen room (the AI dialog would publish there).
+    for(const search of ['?tab=bordsgrafik&game=blackjack&room=bj','?tab=bordsgrafik&game=blackjack&room=unknown','?tab=bordsgrafik&game=blackjack&room=one&room=bj']){
+      h.navigate(search);roulette(h.render()).props.onClick();
+      assert.deepEqual(new URLSearchParams(h.query()).getAll('room'),search.includes('room=one&')?['one']:[],search);
+    }
+    h.navigate('?tab=bordsgrafik&game=blackjack&dealer=dragan&room=one');roulette(h.render()).props.onClick();
     assert.equal(query.has('tab'),false,'Material has no tab');assert.equal(query.get('filter'),'bordsgrafik');assert.equal(query.get('game'),'roulette');
     assert.match(h.navigated.at(-1),/^\/admin\/material\?/);
     assert.deepEqual(h.visible(h.render()).map(asset=>asset.label),['Roulette board']);

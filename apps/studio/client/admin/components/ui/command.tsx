@@ -14,8 +14,7 @@ export function openCommandPalette() { window.dispatchEvent(new Event(COMMAND_EV
 export function commandEntries(catalog:Catalog|null):Entry[] {
   const admin=catalog?.administration,operators=admin?.operators??[];
   return [
-    {id:'page:/admin',group:'Sidor',label:'Översikt',hint:'Det som väntar',href:'/admin',icon:LayoutDashboard},
-    ...adminMenuLinks.map(link=>({id:'page:'+link.href,group:'Sidor',label:link.label,hint:'Sida',href:link.href,icon:LayoutDashboard})),
+    ...adminMenuLinks.map(link=>({id:'page:'+link.href,group:'Sidor',label:link.label,hint:link.href==='/admin'?'Det som väntar':'Sida',href:link.href,icon:LayoutDashboard})),
     ...(admin?.dealers??[]).filter(row=>!row.archived).map(row=>({id:'dealer:'+row.id,group:'Dealers',label:row.name,hint:'Dealer',href:'/admin/dealers/'+encodeURIComponent(row.id)+'?flik=klipp',icon:UserRound})),
     ...operators.filter(row=>!row.archivedAt).map(row=>({id:'operator:'+row.id,group:'Bolag',label:row.name,hint:'Bolag',href:'/admin/companies/'+encodeURIComponent(row.id)+'?flik=spelbord',icon:Building2})),
     ...(admin?.compositions??[]).map(row=>({id:'composition:'+row.id,group:'Miljöer',label:row.name,hint:'Miljö',href:environmentHref(row.id),icon:Image})),

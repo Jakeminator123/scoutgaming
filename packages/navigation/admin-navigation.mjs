@@ -1,6 +1,6 @@
 // Shared menu, tab lists and dealer steps for the Admin shell and Hjälp. Words follow docs/TERMINOLOGI.md.
-// Five groups (Johns regel): Översikt, Innehåll, Bolag, Konton, Scoutgaming. The first group has no label in the
-// menu; it is the start page. `docs/plans/UI-UX.md` 4.1 is the målbild; `tools/check-ui-rules.mjs` warns above five.
+// Five groups (Johns regel R4 in docs/design/README.md): Översikt, Innehåll, Bolag, Konton, Scoutgaming. The first
+// group has no label in the menu; it is the start page. `tools/check-ui-rules.mjs` warns above five.
 export const adminNavigationGroups = [
   {id:'overview',label:'Översikt',description:'Det som väntar på Scoutgaming.',links:[
     {label:'Översikt',href:'/admin',description:'Det som väntar på dig, med länk till platsen där det åtgärdas.'},
