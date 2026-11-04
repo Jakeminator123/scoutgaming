@@ -335,6 +335,10 @@ test('a silent gesture is listed as a gesture with nothing to review, not as a t
   const row=studioRecordedSpeech({},{videos:[gesture]},'dragan')[0];
   assert.equal(row.review,'silent-gesture');assert.equal(row.speech,null);assert.equal(row.exactText,'');
   assert.equal(studioRecordedSpeechStatus(row),'Tyst gest · inget tal att granska');
+  for(const broken of [{available:false},{integrity:'unavailable'}]){
+    const missing=studioRecordedSpeech({},{videos:[{...gesture,...broken}]},'dragan')[0];
+    assert.equal(missing.review,'unavailable');assert.equal(studioRecordedSpeechStatus(missing),'Filen är otillgänglig');
+  }
 });
 
 test('recorded take review posts only the exact played identity and shows the trusted reviewer from the registry',async()=>{
