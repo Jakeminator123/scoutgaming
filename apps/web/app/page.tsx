@@ -20,22 +20,22 @@ export default function Home() {
                 {"// Scoutgaming · Live-dealer för spelbolag"}
               </p>
               <h1 className="mb-6 text-[clamp(2.25rem,9vw,3rem)] leading-[1.02] font-semibold tracking-tight text-off md:text-6xl lg:text-7xl">
-                Välj ditt bord.
+                {/* Only what the lobby offers: the page has no signal for a published roulette spelbord. */}
+                Välj ditt spelbord.
                 <br />
-                <span className="text-lime">Live blackjack</span>
-                <br />
-                och roulette.
+                <span className="text-lime">Live blackjack.</span>
               </h1>
               <p className="mb-10 max-w-xl text-base leading-relaxed text-off/75 md:text-lg">
                 Scoutgaming ger spelbolag egna live-dealerbord: dealers, bord och bakgrunder som bolaget väljer och publicerar själv.
-                Välj spelbolag i lobbyn, hitta ett bord och möt din dealer. Du spelar med demokrediter.
+                Välj bolag i lobbyn, hitta ett spelbord och möt din dealer. Du spelar med demokrediter.
               </p>
 
-              <div className="mb-12 flex flex-wrap gap-4">
+              {/* One primary action; the film is a secondary outline link. */}
+              <div className="mb-12 flex flex-wrap items-center gap-4">
                 <Button
                   asChild
                   size="lg"
-                  className="rounded-full bg-lime px-8 text-sm font-semibold tracking-wide text-ink uppercase transition-all duration-300 hover:bg-lime2 hover:shadow-[0_0_20px_var(--scout-lime),0_0_40px_var(--scout-lime2)]"
+                  className="min-h-11 rounded-full bg-lime px-8 text-sm font-semibold tracking-wide text-ink uppercase transition-all duration-300 hover:bg-lime2 hover:shadow-[0_0_20px_var(--scout-lime),0_0_40px_var(--scout-lime2)]"
                 >
                   <a href="/lobby">
                     Välj bolag <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -45,10 +45,10 @@ export default function Home() {
                   asChild
                   size="lg"
                   variant="outline"
-                  className="rounded-full border-2 border-off/70 bg-transparent px-8 text-sm font-semibold tracking-wide text-off uppercase transition-all duration-300 hover:border-lime hover:bg-off/10 hover:text-lime hover:shadow-[0_0_20px_var(--scout-lime)]"
+                  className="min-h-11 rounded-full border border-off/40 bg-transparent px-6 text-sm font-medium text-off transition-colors duration-300 hover:border-lime hover:bg-transparent hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
                 >
-                  <a href="/videos/ai-casino-demo.mp4" target="_blank" rel="noreferrer">
-                    Se videon
+                  <a href="/videos/ai-casino-demo.mp4" target="_blank" rel="noopener noreferrer">
+                    Se videon<span className="sr-only"> (öppnas i en ny flik)</span>
                   </a>
                 </Button>
               </div>

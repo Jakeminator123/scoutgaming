@@ -1,7 +1,8 @@
 import type { PublicRoomDealer } from '../../../../../packages/presentation/contracts/operator-rooms-contract.mjs';
 export type RoomDealer = Dealer & PublicRoomDealer;
 export type RoomIllustration = { image: string; alt: string };
-export type Dealer = { id: string; name: string; image?: string };
+/** A published dealer carries no picture or video: id and name only (see dealer-portraits.mjs). */
+export type Dealer = { id: string; name: string };
 export type Room = {
   id: string; key: string; operatorId: string; name: string;
   game: 'blackjack' | 'roulette'; presentation: string; dealerDefault: string; dealers: RoomDealer[]; playUrl: string;
