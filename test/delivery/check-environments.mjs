@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkEnvironment, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, validateManifest } from '../../tools/check-environments.mjs';
+import { checkEnvironment, formatFindings, KEYLESS_NOTE, loadManifest, main, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, validateManifest } from '../../tools/check-environments.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
 // Render and the migration ledger. Every platform call is injected here, so the test never touches
@@ -237,10 +237,26 @@ test('main selects environments, resolves the private file and report against th
   const keylessFindings = JSON.parse(keyless[0]);
   const skipped = keylessFindings.filter(finding => finding.status === 'skipped');
   assert.ok(skipped.some(finding => finding.check === 'vercel') && skipped.some(finding => finding.check === 'migration-ledger') && skipped.some(finding => finding.check === 'render-engine-service'), JSON.stringify(skipped));
-  assert.ok(skipped.every(finding => finding.detail.includes('--keyless') && finding.detail.includes(KEYLESS_NOTE)), 'each skipped check says where it runs');
+  assert.ok(skipped.every(finding => finding.detail.includes('--keyless')), 'each skipped check names --keyless');
+  // Render's key never lies in GitHub, so its checks run only locally; Vercel and the ledger also run in kretslopp-moln.
+  const renderSkips = skipped.filter(finding => finding.check.startsWith('render-'));
+  assert.ok(renderSkips.length && renderSkips.every(finding => finding.detail === `RENDER_API_KEY används inte (--keyless); ${RENDER_NOTE}`), JSON.stringify(renderSkips));
+  assert.ok(skipped.filter(finding => !finding.check.startsWith('render-')).every(finding => finding.detail.includes(KEYLESS_NOTE)), 'each other skipped check says where it runs');
   assert.ok(keylessFindings.some(finding => finding.check === 'branch' && finding.status === 'ok'), 'the keyless checks still run');
   assert.ok(keylessUrls.every(url => !url.startsWith('https://api.vercel.com') && !url.startsWith('https://api.render.com')), keylessUrls.join(' '));
   assert.ok(keylessHeaders.every(headers => !/EXAMPLE|Authorization/.test(headers)), 'no credential is sent');
+  // The cloud job: GitHub Actions with only VERCEL_TOKEN. The Vercel checks run; the Render API checks are
+  // skipped as "körs lokalt", and a RENDER_API_KEY that someone added to GitHub anyway is never sent.
+  const cloud = [];
+  const cloudCalls = [];
+  assert.equal(await main({ args: ['--json', '--environment', 'main'], env: { GITHUB_ACTIONS: 'true', VERCEL_TOKEN: SECRET_TOKEN, RENDER_API_KEY: 'render-key-EXAMPLE' }, read,
+    fetchJson: (url, headers) => { cloudCalls.push({ url, headers }); return platform(prod).deps.fetchJson(url, headers); }, git: deps.git, run: deps.run, log: line => cloud.push(line) }), 0);
+  const cloudFindings = JSON.parse(cloud[0]);
+  assert.deepEqual(cloudFindings.filter(finding => finding.status === 'skipped').map(finding => `${finding.check}: ${finding.detail}`),
+    ['render-engine-service', 'render-director-service', 'render-gateway-service'].map(check => `${check}: RENDER_API_KEY används inte i CI; ${RENDER_NOTE}`).concat('migration-ledger: CROUPIER_GAME_DATABASE_URL saknas'));
+  for (const check of ['vercel-project', 'vercel-domains', 'vercel-deploy', 'vercel-env', 'blob-store']) assert.equal(byCheck(cloudFindings, check)?.status, 'ok', check);
+  assert.ok(!cloudCalls.some(call => call.url.startsWith('https://api.render.com/') || JSON.stringify(call.headers).includes('render-key')), 'no Render API request from CI');
+  assert.equal(byCheck(cloudFindings, 'render-engine').status, 'ok', 'the public Render version still runs in CI');
   const usage = [];
   assert.equal(await main({ args: ['--environment', 'nowhere'], env: {}, read, log: line => usage.push(line) }), 2);
   assert.match(usage.join('\n'), /okänd miljö nowhere; manifestet har main, preview/);

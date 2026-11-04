@@ -473,18 +473,25 @@ plattformsnycklarna aldrig repository secrets.
 
 - `keyless` körs nattligen och manuellt utan några secrets
   (`--keyless`). Den kontrollerar branch-head, Renders publika version och
-  health samt manifestet. De nyckelberoende kontrollerna rapporteras som
-  hoppade med noteringen "körs i GitHub Environment kretslopp-moln eller lokalt".
-- `cloud` körs bara vid `schedule` eller `workflow_dispatch` på `main`, och
-  bara i GitHub Environment `kretslopp-moln`. `VERCEL_TOKEN` och
-  `RENDER_API_KEY` finns bara som det environmentets secrets. Varje körning
-  väntar på Jakobs godkännande. Jobbets `if` är bara en bekvämlighet, eftersom
-  en branch kan ändra workflowen. Gränsen sätts av environmentets branchregel
-  och granskare. Den nattliga körningen väntar alltså på godkännande varje natt.
-  En körning som ingen godkänner fallerar efter 30 dagar och håller inte tillbaka
-  nästa. Ett godkännande kör koden på `main` vid just den SHA:n. Kontrollera
-  därför senaste commit på `main` innan du godkänner. Rapporten från `keyless`
-  finns redan medan `cloud` väntar.
+  health samt manifestet. Vercel- och ledgerkontrollerna rapporteras som
+  hoppade med noteringen "körs manuellt i GitHub Environment kretslopp-moln
+  eller lokalt", Render-kontrollerna med "körs lokalt". Vercel och ledgern
+  kontrolleras alltså inte automatiskt; kör `cloud` eller den lokala
+  kontrollen efter en deploy- eller env-ändring.
+- `cloud` körs bara manuellt (`workflow_dispatch`) på `main`, aldrig nattligen,
+  så att Jakob inte får en godkännandefråga varje natt. Jobbet körs bara i
+  GitHub Environment `kretslopp-moln`, där `VERCEL_TOKEN` är den enda secreten.
+  Varje körning väntar på Jakobs godkännande. Jobbets `if` är bara en
+  bekvämlighet, eftersom en branch kan ändra workflowen. Gränsen sätts av
+  environmentets branchregel och granskare. Ett godkännande kör koden på
+  `main` vid just den SHA:n. Kontrollera därför senaste commit på `main`
+  innan du godkänner. Rapporten från `keyless` finns redan medan `cloud` väntar.
+- `RENDER_API_KEY` läggs aldrig i GitHub, varken som repository- eller
+  environment-secret, eftersom den ger full kontoåtkomst. Render-delen av
+  kontrollen körs bara lokalt. Under GitHub Actions använder kontrollen inte
+  nyckeln och rapporterar Render-kontrollerna som hoppade med noteringen
+  "körs lokalt". Det skyddar bara mot verktygets egna anrop; gränsen är att
+  secreten inte finns i GitHub, se steg 4 och 5.
 
 Jakob skapar environmentet en gång, i denna ordning:
 
@@ -493,14 +500,17 @@ Jakob skapar environmentet en gång, i denna ordning:
    skapa det oskyddat genom att referera till det. Ett befintligt environment
    kan alltså sakna skydd. Gör därför alltid steg 2 och 3 före steg 4.
 2. Deployment protection rules: kryssa i Required reviewers, välj
-   `Jakeminator123` och spara.
+   `Jakeminator123` och spara. Lämna Prevent self-review avkryssad, eftersom
+   Jakob både startar och godkänner körningen.
 3. Deployment branches and tags: välj Selected branches and tags och lägg
    till regeln `main`. Lämna Allow administrators to bypass avkryssad.
-4. Environment secrets: lägg till `VERCEL_TOKEN` (en token begränsad till
-   teamet) och `RENDER_API_KEY`. Renders nyckel ger full kontoåtkomst, så
-   den får bara ligga här.
-5. Kontrollera under Settings → Secrets and variables → Actions att
-   `VERCEL_TOKEN` och `RENDER_API_KEY` inte finns som repository secrets.
+4. Environment secrets: lägg till en enda secret, `VERCEL_TOKEN`, en token
+   begränsad till teamet och med utgångsdatum. Lägg inte till `RENDER_API_KEY`;
+   finns den redan i environmentet (från en tidigare version av stegen), ta
+   bort den.
+5. Kontrollera under Settings → Secrets and variables → Actions att varken
+   `VERCEL_TOKEN` eller `RENDER_API_KEY` finns som repository secrets, och att
+   `kretslopp-moln` bara har environment-secreten `VERCEL_TOKEN`.
    Databasadresserna `CROUPIER_GAME_DATABASE_URL` och
    `CROUPIER_PREVIEW_DATABASE_URL` är fortfarande repository secrets, som
    `croupier.yml` behöver. Jobbet ärver dem. En kopia i environmentet med
@@ -511,8 +521,8 @@ Jakob skapar environmentet en gång, i denna ordning:
 6. Actions → Environment check → Run workflow på `main`, och godkänn jobbet
    `cloud` under Review deployments.
 
-Utan environmentet och dess secrets hoppar `cloud` över Vercel- och
-Render-kontrollerna med en notering. Lokalt körs samma kontroll med
+Utan environmentet och dess secret hoppar `cloud` över Vercel-kontrollerna
+med en notering. Hela kontrollen, med Render-delen, körs lokalt med
 `node tools/check-environments.mjs --env-file .env.local`.
 
 ### Kartans källor

@@ -12,8 +12,11 @@
 // the database URL named per environment in the manifest), optionally from a private env file, and
 // are used only for the request; names are reported, values never. A missing credential skips its
 // checks with a note instead of failing. --keyless ignores every credential, so only the keyless
-// checks run (branch head, public Render version and health, manifest); CI's unprotected job uses it,
-// and the credentialed checks run only in the GitHub Environment kretslopp-moln or locally.
+// checks run (branch head, public Render version and health, manifest); CI's unprotected job uses it.
+// The Vercel and ledger checks run in the GitHub Environment kretslopp-moln (VERCEL_TOKEN only) or
+// locally. RENDER_API_KEY gives full account access and never lies in GitHub, so the Render API checks
+// run only locally (--env-file .env.local): under GitHub Actions the key is ignored even if present,
+// and those checks are skipped with the note "körs lokalt".
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -29,7 +32,10 @@ const VERCEL_API = 'https://api.vercel.com';
 const RENDER_API = 'https://api.render.com/v1';
 const USAGE = 'Usage: node tools/check-environments.mjs [--environment <id>] [--json] [--report <path>] [--env-file <path>] [--keyless]';
 // Where the credentialed checks run when this run has no credential by design.
-export const KEYLESS_NOTE = 'körs i GitHub Environment kretslopp-moln eller lokalt';
+export const KEYLESS_NOTE = 'körs manuellt i GitHub Environment kretslopp-moln eller lokalt';
+// RENDER_API_KEY is never a GitHub secret (full account access), so its checks run only on Jakob's machine.
+export const RENDER_NOTE = 'körs lokalt';
+const RENDER_KEY = 'RENDER_API_KEY';
 const plain = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const pathArgument = value => typeof value === 'string' && value !== '' && !value.startsWith('-');
@@ -364,10 +370,18 @@ export async function main({ args = process.argv.slice(2), env = process.env, cw
     // --keyless never reads the private file, so a missing one is no error there.
     file = options.envFile && !options.keyless ? parseEnvFile(read(resolve(cwd, options.envFile))) : new Map();
   } catch (error) { log(redactSecrets(error.message)); return 2; }
-  // --keyless reads no credential at all, whatever the shell or env file holds.
-  const secret = name => options.keyless ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
-  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret('RENDER_API_KEY'), databaseUrl: name => secret(name),
-    missing: name => options.keyless ? `${name} används inte (--keyless); ${KEYLESS_NOTE}` : `${name} saknas` };
+  // --keyless reads no credential at all, whatever the shell or env file holds. Under GitHub Actions
+  // this tool never uses the Render key either. That only keeps the tool's own requests local; the
+  // boundary is that the secret does not exist in GitHub (tools/system-map/README.md#miljöer-och-brancher).
+  const localOnly = name => name === RENDER_KEY && env.GITHUB_ACTIONS === 'true';
+  const secret = name => options.keyless || localOnly(name) ? null : (typeof env[name] === 'string' && env[name]) || file.get(name) || null;
+  const secrets = { vercelToken: secret('VERCEL_TOKEN'), renderKey: secret(RENDER_KEY), databaseUrl: name => secret(name),
+    missing: name => {
+      const note = name === RENDER_KEY ? RENDER_NOTE : KEYLESS_NOTE;
+      if (options.keyless) return `${name} används inte (--keyless); ${note}`;
+      if (localOnly(name)) return `${name} används inte i CI; ${note}`;
+      return `${name} saknas`;
+    } };
   const selected = manifest.environments.filter(environment => !options.environment || environment.id === options.environment);
   if (!selected.length) { log(`${USAGE}\nokänd miljö ${options.environment}; manifestet har ${manifest.environments.map(environment => environment.id).join(', ')}`); return 2; }
   const findings = [];
