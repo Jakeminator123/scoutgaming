@@ -28,8 +28,10 @@ export function studioRecordedSpeech(project,inventory,dealerId,game='blackjack'
       &&(game==='roulette'?metadata.game==='roulette':metadata.game!=='roulette');
   }).map(video=>{
     const metadata=video.classification,declared=metadata.recordedSpeech;
-    // A silent gesture (v45) has no speech to review; it is not a take missing its receipt.
-    let speech=null,review=metadata.silentGesture===true&&!declared?'silent-gesture':'missing-proof';
+    // A silent gesture (v45) has no speech to review; it is not a take missing its receipt. A missing or
+    // broken gesture file still reads as unavailable, never as a harmless gesture.
+    const gestureUnavailable=video.available===false||video.integrity==='unavailable';
+    let speech=null,review=metadata.silentGesture===true&&!declared?gestureUnavailable?'unavailable':'silent-gesture':'missing-proof';
     if(declared)try{
       speech=normalizeRecordedSpeech(declared,{dealerId,lineId:metadata.situation,videoSha256:video.sha256});
       review=speech.review.status==='rejected'?'rejected':recordedSpeechSourceVerified(speech)&&speech.review.status==='approved'
