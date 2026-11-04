@@ -85,12 +85,6 @@ export function parseClipFilename(name, { type = 'video/mp4', path = '' } = {}) 
   if (fromShoe) candidates.add('transition.shoe/from-shoe');
   if (toShoe !== fromShoe) { result.poses = toShoe ? { start: 'VILA', end: 'REDO' } : { start: 'REDO', end: 'VILA' }; result.explicitPose = true; }
   if (toShoe || fromShoe) return finish(result, candidates);
-  // Dealer kommer in / går ut: whole-scene clips (kevin-enter-palma, kevin-exit-palma). No pose chain.
-  const enter = has(joined, 'enter|entre|entrance|entry|kommer-in|dealer-in|walk-in|walkin|arrive|arrival|ankomst|intrade');
-  const exit = has(joined, 'exit|utgang|gar-ut|dealer-ut|walk-out|walkout|leave|leaves|depart|avgang|lamnar');
-  if (enter) candidates.add('transition.scene/enter');
-  if (exit) candidates.add('transition.scene/exit');
-  if (enter || exit) return finish(result, candidates);
   // Deals: pos1–pos7 / plats / seat (1-based) or box0–box6 (0-based). A trailing
   // letter such as pos6b is an alternate take, not a pose.
   for (const match of joined.matchAll(/(?:^|-)(?:deal-)?(pos(?:ition)?|plats|seat|spelarplats|box)-?(\d)(?:[a-z]|-?alt\d*)?(?=-|$)/g)) {
@@ -123,9 +117,16 @@ export function parseClipFilename(name, { type = 'video/mp4', path = '' } = {}) 
       if (tokens.length > 1 && /^\d{1,2}$/.test(tokens.at(-1))) result.take = Number(tokens.at(-1));
     }
   }
+  // Dealer kommer in / går ut: whole-scene clips (kevin-enter-palma, kevin-exit-palma). Read only when no
+  // deal, reveal or speech reading fits: "farewell-leave" stays a line. A behaviour word beside the scene
+  // word (blick-exit) keeps both readings, so the operator chooses the slot.
+  if (!candidates.size) {
+    if (has(joined, 'enter|entre|entrance|entry|kommer-in|dealer-in|walk-in|walkin|arrive|arrival|ankomst|intrade')) candidates.add('transition.scene/enter');
+    if (has(joined, 'exit|utgang|gar-ut|dealer-ut|walk-out|walkout|leave|leaves|depart|avgang|lamnar')) candidates.add('transition.scene/exit');
+  }
   // A behaviour folder makes an otherwise unknown silent take an idle proposal.
   // A speech folder names no line, so it adds nothing on its own.
-  if (!candidates.size && (tokens.some(isIdleToken) || result.folderHint === 'idle')) candidates.add('idle.ready/');
+  if ([...candidates].every(id => id.startsWith('transition.scene/')) && (tokens.some(isIdleToken) || result.folderHint === 'idle')) candidates.add('idle.ready/');
   return finish(result, candidates);
 }
 function finish(result, candidates) {

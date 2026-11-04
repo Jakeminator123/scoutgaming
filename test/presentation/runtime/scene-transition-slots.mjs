@@ -85,10 +85,17 @@ test('classification: an opaque whole scene without key, framing, placement or p
   assert.equal(videoFitsLine(video, 'photo-2b6f3f97bacb', SCENE_TRANSITION_EVENT_ID), false);
   assert.equal(videoFitsEvent(video, { type: 'deal', to: 'box', box: 0 }), false, 'never a game event');
   for (const [name, slotId] of [['kevin-enter-palma.mp4', 'transition.scene/enter'], ['kevin-exit-palma.mp4', 'transition.scene/exit'], ['dealer-kommer-in.mp4', 'transition.scene/enter'], ['utgang.webm', 'transition.scene/exit'],
-    ['pos1-in.mp4', 'deal.player.left/box0'], ['in_vila_till_redo.mp4', 'transition.shoe/to-shoe']]) {
+    ['pos1-in.mp4', 'deal.player.left/box0'], ['in_vila_till_redo.mp4', 'transition.shoe/to-shoe'],
+    // A line, a deal or a flip that happens to contain a scene word keeps its own reading: the scene words are read last.
+    ['dragan-farewell-leave-sv-1.mp4', 'speak.other/farewell'], ['goodluck-exit-en-2.mp4', 'speak.goodluck/goodluck'], ['pos3-entry.mp4', 'deal.player.centre/box2'], ['flip-exit.mp4', 'reveal.dealer/dealer-hole']]) {
     const parsed = parseClipFilename(name); assert.equal(parsed.slotId, slotId, name);
     if (slotId.startsWith('transition.scene/')) { assert.equal(parsed.poses, null, name); assert.equal(parsed.canonical, true, name); }
   }
+  const farewell = parseClipFilename('dragan-farewell-leave-sv-1.mp4'); assert.equal(farewell.language, 'sv'); assert.equal(farewell.take, 1);
+  // A behaviour word beside the scene word proposes both; the operator chooses the slot.
+  assert.deepEqual(parseClipFilename('blick-exit.mp4').slotIds, ['transition.scene/exit', 'idle.ready/']); assert.equal(parseClipFilename('blick-exit.mp4').slotId, null);
+  assert.deepEqual(parseClipFilename('kevin-enter.mp4', { path: 'idle-v2/' }).slotIds, ['transition.scene/enter', 'idle.ready/']);
+  assert.deepEqual(parseClipFilename('blick6101.mp4').slotIds, ['idle.ready/'], 'a plain behaviour take is unchanged');
   const guided = clipNamingGuide().filter(row => row.slotId.startsWith('transition.scene/'));
   assert.deepEqual(guided.map(row => row.slotId), ['transition.scene/enter', 'transition.scene/exit']);
   for (const row of guided) assert.equal(parseClipFilename(row.example).slotId, row.slotId);

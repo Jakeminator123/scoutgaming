@@ -2169,6 +2169,21 @@ test('playSceneTransition plays nothing for an empty slot', async t => {
   assert.equal(await f.controller.playSceneTransition('exit'), false, 'an empty slot plays nothing');
   assert.equal(f.jobs.length, before); assert.equal(inventory.videos.length > 0, true);
 });
+test('playSceneTransition never cuts an action film short: it plays nothing while a step is in flight and plays once the step is done', async t => {
+  const inventory = await loadVideoRegistry();
+  const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
+    classification: { dealerId: 'astrid', eventId: 'transition.scene', situation: 'enter', kind: 'action', role: 'standard', label: 'Kevin kommer in', notes: '', playback: 'once', compositing: { mode: 'opaque' } } };
+  const f = await controllerFixture(t, { customInventory: { ...inventory, videos: [...inventory.videos, enter] },
+    configExtra: { sceneTransitions: { enter: { id: enter.id, sha256: enter.sha256 }, exit: null } } });
+  f.controller.start(); await settle();
+  f.controller.state({ action: true }); await settle(); const before = f.jobs.length;
+  assert.equal(await f.controller.playSceneTransition('enter'), false, 'a deal or reveal in flight is left alone');
+  assert.equal(f.jobs.length, before, 'no scene clip started under the step');
+  f.controller.state({ action: false }); await settle();
+  const played = f.controller.playSceneTransition('enter'); await settle();
+  const job = f.jobs.at(-1); assert.equal(job.take.media.src, '/api/presentation/videos/scene-enter');
+  job.resolve(); assert.equal(await played, true);
+});
 test('playSceneTransition plays nothing when the configured hash does not match the inventory', async t => {
   const inventory = await loadVideoRegistry();
   const enter = { id: 'scene-enter', dealer: 'astrid', fileName: 'kevin-enter-palma.mp4', sha256: 'd'.repeat(64), available: true, src: '/api/presentation/videos/scene-enter',
