@@ -129,7 +129,7 @@ Följande identifierades i inventeringen den 29 oktober och måste återläsas i
 | Integrationsskapade `CROUPIER_NEON_*` och `CROUPIER_MEDIA_STORE_ID` | Ingen produktkod läser namnen. Kontrollera projektkopplingen och att de avsiktliga databas-/Blob-värdena fungerar utan den. Att koppla bort projektet är inte att radera Neon- eller Blob-resursen |
 | Previews `BLOB_READ_WRITE_TOKEN` | Inventeringen visade Encrypted. Kontrollera aktuell typ och ändra till Sensitive med samma värde om det fortfarande behövs |
 | Produktionens `CROUPIER_BACKEND_ORIGIN` | En publik URL hade typen Sensitive. Kan göras Plain; detta är kosmetik och påverkar inte transporten |
-| `CROUPIER_CLOUD_LAYOUT` i `croupier-v3` och `scoutgaming-preview-engine` (namnläsning 4 november) | Starten läser den inte efter avvecklingen av layoutväljaren. Ta bort posten först efter verifierad deploy av den koden; en kvarlämnad post påverkar inget |
+| `CROUPIER_CLOUD_LAYOUT` i `croupier-v3` och `scoutgaming-preview-engine` (namnläsning 4 november) | Ingen läser den: starten slutade läsa den med layoutväljaren (4 november) och ger den inte längre till spelprocessen (5 november). Ta bort posten först efter verifierad deploy av den koden; en kvarlämnad post påverkar inget |
 
 Välj efterkontroller efter den ändrade konsumenten: Admin-inloggning, lobby/launch, assistent eller Render-hälsa. Uppdatera denna guide och JSON-registret vid varje faktisk variabeländring. Panelernas antal poster ändras över tid och ska inte användas som städlista.
 
@@ -141,7 +141,6 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 | --- | --- | --- |
 | `NODE_ENV` | krävs, `production` (imagen sätter) | Produktionsläge |
 | `CROUPIER_CLOUD_LAUNCH` | krävs, `pilot` | Tillåter `start.mjs --start` |
-| `CROUPIER_CLOUD_LAYOUT` | läses inte av starten | Layouten `separate-hosts` och väljaren är borttagna; starten ger spelprocessen `single-origin`. Panelposten i båda motorerna kan tas bort efter deploy ([efter deploy](#att-ta-bort-i-panelen)) |
 | `CROUPIER_STREAM_LANE` | valfri; standard `lissabon-stream-lane` | Anslutnings-ID som starten ger spelprocessen (`DEFAULT_STREAM_LANE` i `ops/cloud/config.mjs`). Standardvärdet slår på spelarkameran, spelresultat i chatten och aktiv presentation som standard; `off` stänger av dem (kameran nekas då). Tomt räknas som osatt; annat värde stoppar starten. Ingen motor har posten (borttagen 30 oktober, [kvittot](#att-ta-bort-i-panelen)), så standardvärdet gäller |
 | `CROUPIER_STUDIO_NEON_POLICY`, `CROUPIER_MEDIA_STORAGE` | läses inte; fasta i koden | Neon och privat Blob är fasta ([Fasta värden](#fasta-värden)); panelposterna togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |
 | `CROUPIER_DATABASE` | läses inte | PostgreSQL är enda databasvägen och fast i koden. Panelposten togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |

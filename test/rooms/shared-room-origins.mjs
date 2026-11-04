@@ -49,7 +49,7 @@ test('single-origin ingress with shared tables composes the room stack on the ca
     'this layout cannot name the frontend origin separately');
   const child = childSpecifications(config, env).web.env;
   assert.equal(child.CROUPIER_SHARED_TABLE_ENABLED, '1');
-  assert.equal(child.CROUPIER_CLOUD_LAYOUT, 'single-origin');
+  assert.equal(Object.hasOwn(child, 'CROUPIER_CLOUD_LAYOUT'), false, 'the retired layout is not forwarded');
   const frontendOrigin = childFrontendOrigin(child);
   assert.equal(frontendOrigin, '');
   // The pre-fix composition passed the empty frontend origin and the child exited before readiness.
