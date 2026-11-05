@@ -696,12 +696,29 @@ test('a dropped folder path is advice: it validates strictly and improves Vila a
     assert.throws(() => validateDealerImportInput({ ...good, files: [withPath('a.mp4', path, 'z')] }, catalog), String(path));
   }
   const rows = finishDealerImportRows(filenameDealerImportRows(body, catalog), body, catalog);
-  assert.equal(rows[0].slotId, 'idle.ready/'); assert.equal(rows[0].group, 'wait'); assert.equal(rows[0].role, 'standard'); assert.equal(rows[0].confidence, 'high');
+  // Kevin's shoulder take is a behaviour: a variant in Vila even as the batch's first rest take (Jakob 2026-11-05).
+  assert.equal(rows[0].slotId, 'idle.ready/'); assert.equal(rows[0].group, 'wait'); assert.equal(rows[0].role, 'variant'); assert.equal(rows[0].confidence, 'high');
+  assert.ok(rows[0].warnings.some(warning => /Beteendeklipp \(axlar\)/.test(warning)));
   assert.equal(rows[1].slotId, 'speak.goodluck/goodluck'); assert.equal(rows[1].language, 'ko'); assert.equal(rows[1].take, 1); assert.equal(rows[1].group, 'speech');
   assert.match(rows[1].classification.notes, /Språk i filnamnet: ko/);
   assert.equal(rows[2].slotId, 'idle.ready/'); assert.equal(rows[2].role, 'variant'); assert.match(rows[2].reason, /^Mappen och filnamnet/);
+  assert.ok(rows[2].warnings.some(warning => /Beteendeklipp \(idle-v2\)/.test(warning)), 'idle-v2/ holds behaviour takes');
   assert.equal(rows[3].slotId, 'deal.player.centre/box3'); assert.deepEqual(rows[3].poses, { start: 'VILA', end: 'VILA' }); assert.equal(rows[3].group, 'players');
   assert.equal(rows[4].slotId, null); assert.equal(rows[4].group, null); assert.equal(rows[4].role, null); assert.deepEqual(rows[4].alternatives, []);
+});
+
+test('a behaviour rest take is never offered as the standard; a plain rest take after it still is', () => {
+  const catalog = dealerImportCatalog(addDealer(createSeedProject(), 'nicke', 'Nicke'));
+  const body = validateDealerImportInput({ dealerId: 'nicke', context: '', files: [file('nicke_vila_ror-handerna_01.mp4', 'a', 'video/mp4'), file('nicke_settle_win.mp4', 'b', 'video/mp4'),
+    file('nicke_idle.mp4', 'c', 'video/mp4'), file('nicke_idle_2.mp4', 'd', 'video/mp4')] }, catalog);
+  const rows = finishDealerImportRows(filenameDealerImportRows(body, catalog), body, catalog);
+  assert.deepEqual(rows.map(row => row.slotId), ['idle.ready/', 'idle.ready/', 'idle.ready/', 'idle.ready/']);
+  assert.deepEqual(rows.map(row => row.role), ['variant', 'variant', 'standard', 'variant'], 'the dealer name Nicke is no nod');
+  assert.ok(rows[0].warnings.some(warning => /Beteendeklipp \(hand\).*aldrig som standard/.test(warning)));
+  assert.ok(rows[1].warnings.some(warning => /Beteendeklipp \(settle\)/.test(warning)));
+  assert.ok(!rows[2].warnings.some(warning => /Beteendeklipp/.test(warning)));
+  // The classification itself stays an alternative; the role is advice the person confirms in the clip map.
+  assert.ok(rows.every(row => row.classification.role === 'alternative'));
 });
 
 test('roles follow the saved standard and batch order; alternatives merge model and filename readings without the chosen slot', () => {

@@ -78,6 +78,12 @@ test('classification: an opaque whole scene without key, framing, placement or p
     [{ ...metadata, kind: 'idle' }, /Videotypen/],
     [{ ...metadata, mediaType: 'audio' }, /./],
   ]) assert.throws(() => validateVideoMetadata(invalid, { forWrite: true }), pattern, JSON.stringify(invalid).slice(0, 90));
+  // Dealer Factory marks the empty end of an entrance or exit "TOM". That is a pose chain on a blackjack
+  // scene clip, refused as such, never as roulette media (robot_scen_enter_01 / _exit_01, 2026-11-05).
+  for (const poses of [{ startPose: 'TOM', endPose: 'VILA' }, { startPose: 'VILA', endPose: 'TOM' }]) {
+    assert.throws(() => validateVideoMetadata({ ...metadata, ...poses }, { forWrite: true }), error => /poskedja/.test(error.message) && !/Roulett/.test(error.message), JSON.stringify(poses));
+    assert.equal(extendedDealerMediaFeatures({ ...metadata, ...poses }).rouletteMedia, false);
+  }
   assert.equal(extendedDealerMediaFeatures(metadata).sceneTransition, true);
   assert.equal(extendedDealerMediaFeatures({ ...metadata, eventId: 'transition.shoe', situation: 'to-shoe' }).sceneTransition, false);
   const video = sceneVideo('kevin-v3', 'enter', 1);
@@ -86,6 +92,9 @@ test('classification: an opaque whole scene without key, framing, placement or p
   assert.equal(videoFitsEvent(video, { type: 'deal', to: 'box', box: 0 }), false, 'never a game event');
   for (const [name, slotId] of [['kevin-enter-palma.mp4', 'transition.scene/enter'], ['kevin-exit-palma.mp4', 'transition.scene/exit'], ['dealer-kommer-in.mp4', 'transition.scene/enter'], ['utgang.webm', 'transition.scene/exit'],
     ['pos1-in.mp4', 'deal.player.left/box0'], ['in_vila_till_redo.mp4', 'transition.shoe/to-shoe'],
+    // Dealer Factory's names for a blackjack dealer: the dealer-plane source and the composed whole scene.
+    ['robot_scen_enter_01.mp4', 'transition.scene/enter'], ['robot_scen_exit_01.mp4', 'transition.scene/exit'],
+    ['robot_scen_enter_full_01.mp4', 'transition.scene/enter'], ['robot_scen_exit_full_01.mp4', 'transition.scene/exit'],
     // A line, a deal or a flip that happens to contain a scene word keeps its own reading: the scene words are read last.
     ['dragan-farewell-leave-sv-1.mp4', 'speak.other/farewell'], ['goodluck-exit-en-2.mp4', 'speak.goodluck/goodluck'], ['pos3-entry.mp4', 'deal.player.centre/box2'], ['flip-exit.mp4', 'reveal.dealer/dealer-hole']]) {
     const parsed = parseClipFilename(name); assert.equal(parsed.slotId, slotId, name);
