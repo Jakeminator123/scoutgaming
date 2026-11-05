@@ -40,12 +40,17 @@ export function isStudioAdminRoute(path){
   return page==='dealer';
 }
 
-// Only the clip map carries room/template context between dealers; the
-// dealer sits in the path, so it is never inherited from a query.
-export function withAdminContext(href,currentSearch){
+// Only the clip map carries room/template context, and only within one dealer's page (its tabs): another dealer
+// opens on its own context (Jakob 2026-11-05). The dealer sits in the path, so it is never inherited from a query.
+// Without `currentPath` (older callers) the context is carried as before.
+export function withAdminContext(href,currentSearch,currentPath){
   if(!href.startsWith('/admin'))return href;
   const url=new URL(href,'https://admin-routing.invalid');
   if(!isStudioAdminRoute(url.pathname))return href;
+  if(typeof currentPath==='string'){
+    const from=parseAdminPath(currentPath),to=parseAdminPath(url.pathname);
+    if(from.page!=='dealer'||from.id!==to.id)return href;
+  }
   const context=new URLSearchParams(currentSearch);
   const explicitComposition=url.searchParams.has('composition')||url.searchParams.has('lane');
   const changedRoom=['operator','table'].some(key=>url.searchParams.has(key)&&url.searchParams.get(key)!==context.get(key));

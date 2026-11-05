@@ -12,6 +12,8 @@ const text=raw=>{const node=expand(raw);return typeof node==='string'||typeof no
 const ui={Button:({children,...props})=>React.createElement('button',props,children),buttonVariants:()=>'',cn:()=>''};
 const dialogs={Dialog:({open,title,description,children,footer,onClose,busy})=>open?React.createElement('dialog',{'aria-busy':busy,onClose},title,description,children,footer):null,DialogSteps:()=>null};
 const hub={Card:({title,children})=>React.createElement('section',null,title,children),Chip:({children})=>children,Note:({children})=>children};
+// The kit's table parts (Miljö's technical checks) as plain table elements.
+const table=Object.fromEntries([['Table','table'],['TableHeader','thead'],['TableBody','tbody'],['TableRow','tr'],['TableHead','th'],['TableCell','td']].map(([name,tag])=>[name,({children,label,numeric,...props})=>React.createElement(tag,props,children)]));
 // `lib/admin-navigation.ts` re-exports the shared menu module; the vm harness cannot load TypeScript through require.
 const adminNavigation=await import('../../../../packages/navigation/admin-navigation.mjs');
 function harness(name,props,overrides={},globals={}) {
@@ -23,7 +25,7 @@ function harness(name,props,overrides={},globals={}) {
   const code=transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
   runInNewContext(code,{module,exports:module.exports,structuredClone,URL,URLSearchParams,AbortController,FormData,crypto:globalThis.crypto,window:new EventTarget(),...globals,require:dep=>{
     if(dep==='react')return hooks;if(dep==='lucide-react')return new Proxy({},{get:()=>()=>null});
-    if(dep==='../ui/kit')return ui;if(dep==='../ui/dialog')return dialogs;if(dep==='../ui/hub')return hub;
+    if(dep==='../ui/kit')return ui;if(dep==='../ui/dialog')return dialogs;if(dep==='../ui/hub')return hub;if(dep==='../ui/table')return table;
     if(dep==='../../lib/admin-navigation')return adminNavigation;
     if(Object.hasOwn(overrides,dep))return overrides[dep];return localRequire(dep);
   }});

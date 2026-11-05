@@ -328,11 +328,16 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
       headers: { ...init.headers, ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
-      const error = new Error(data?.error === 'studio_presentation_runtime_update_required' ? 'Spelmotorn behöver uppdateras för uppsättningskategorier innan de kan sparas. Ditt utkast finns kvar.'
+      const errorCode = [data?.code, data?.error].find(value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(value));
+      const error = new Error(errorCode === 'studio_presentation_runtime_update_required' ? 'Spelmotorn behöver uppdateras för uppsättningskategorier innan de kan sparas. Ditt utkast finns kvar.'
         : response.status === 409 ? 'En annan ändring har sparats. Ditt utkast finns kvar; läs in den senast sparade versionen innan du sparar igen.'
         : [401, 403].includes(response.status) ? 'N1-behörigheten saknas eller har gått ut. Logga in igen.'
-          : 'Riktiga Studio-data är otillgängliga. Försök igen.');
-      error.statusCode = response.status; throw error;
+        // Servern tar emot högst 1 MB per sparning (STUDIO_JSON_LIMIT).
+        : response.status === 413 ? 'Utkastet är för stort för att sparas (över 1 MB). Ditt utkast finns kvar; kasta ändringar du inte behöver och spara igen.'
+        : errorCode === 'studio_speech_bank_missing' ? 'En replik använder talbanken med rörelse, som inte finns i den här miljön. Ditt utkast finns kvar; välj en annan tagning under Röst och persona.'
+        : response.status === 422 ? 'Servern godtar inte en koppling i utkastet. Ditt utkast finns kvar; kontrollera klippen du har ändrat.'
+          : 'Servern svarade inte som väntat. Ditt utkast finns kvar; försök igen.');
+      error.statusCode = response.status; if (errorCode) error.code = errorCode; throw error;
     }
     return data;
   }
