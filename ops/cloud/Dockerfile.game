@@ -14,7 +14,7 @@ RUN npm --prefix services/game ci --omit=dev --ignore-scripts
 # Only what the game server and the cloud launcher resolve. The static closure
 # is checked by ops/cloud/test/game-image.test.mjs against this COPY list.
 COPY packages/ packages/
-COPY tools/media-layout.mjs tools/
+COPY tools/media-layout.mjs tools/core-boundary.mjs tools/
 COPY ops/neon-game/ ops/neon-game/
 COPY ops/neon-studio/ ops/neon-studio/
 COPY ops/cloud/ ops/cloud/

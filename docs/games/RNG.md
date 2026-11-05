@@ -1,11 +1,13 @@
 # Slumpgeneratorn (game-rng)
 
-`packages/game-rng` är spelens slumpkälla: ett ESM-paket utan andra beroenden än `node:crypto`. Det drar kort, blandar skor och snurrar hjulet på servern, loggar varje utfall med ett hashbart kvitto och kan skriva råströmmar till ett provningslabb. Jakobs beslut är att spelkärnan ska klara vanlig labbprovning av RNG: kryptografiskt säker källa, skalning utan modulo-bias, Fisher–Yates-blandning, slump bara på servern, loggade utfall, versionslåst källkod och statistisk provbarhet via råström.
+`packages/game-rng` är spelens enda slumpkälla: ett ESM-paket utan andra beroenden än `node:crypto`. Det blandar skor och snurrar hjulet på servern, loggar varje utfall med ett hashbart kvitto och kan skriva råströmmar till ett provningslabb. Jakobs beslut är att spelkärnan ska klara vanlig labbprovning av RNG: kryptografiskt säker källa, skalning utan modulo-bias, Fisher–Yates-blandning, slump bara på servern, loggade utfall, versionslåst källkod och statistisk provbarhet via råström.
 
 ## Läge
 
-- Biblioteket, proven och labbverktyget finns. Ingen spelväg använder biblioteket ännu: blackjack V3, nativebordet och rouletten har kvar sina nuvarande slumpkällor tills integrationen (avsnittet [Integration i kärnan](#integration-i-kärnan)) är gjord.
+- All spelavgörande slump i motorn går genom biblioteket: blandningen av det delade bordets sko (V3) och nativeskon samt roulettens ficka ([Spelvägarna](#spelvägarna)). Klienten blandar och drar inget. Nonce och id är inga utfall och kommer direkt från `node:crypto`.
+- En importgräns i CI håller kärnan liten och slumpen i biblioteket, och `/__cloud/version` visar kärnans `coreSha` bredvid `commitSha` ([Versionslås](#versionslås)).
 - Proven i CI och självtestet visar att implementationen beter sig som beskrivet. De är ingen certifiering; den görs av ett labb mot en låst version.
+- Kvar: presentationens veto kan fortfarande rulla tillbaka en transaktion där en sko blandats om ([MOTORKARNA](../plans/MOTORKARNA.md) steg 6), och nativebordet har ingen varaktig logg per runda (öppet beslut 1 där).
 
 ## Källa
 
@@ -67,11 +69,12 @@ Gränsen och bytesordningen är desamma som i skobevisets återspelning (`replay
 
 - `RNG_VERSION` (`game-rng/1`) står i varje post och i `proof()`. En ändring som kan ändra ett utfall, ett kvitto eller antalet dragna ord (källa, skalning, blandningsordning, kvittoformat) höjer versionen i samma PR. Proven räknar om HMAC-blocken och kvittona från beskrivningen här och fångar en oavsiktlig ändring.
 - Den certifierade kodmängden är bibliotekets Git-träd: `git rev-parse <commit>:packages/game-rng` ger samma SHA på alla plattformar. `tools/rng-sample.mjs` skriver den som `packageTree` (och `packageClean: false` om arbetskopian avviker) tillsammans med Node- och OpenSSL-version i varje metadatafil, så att varje provfil hör till en bestämd version.
-- `croupier-v3` byggs från en låst commit (`node tools/render-deploy.mjs --commit <sha>`) med `ops/cloud/Dockerfile.game`, som kopierar hela `packages/` och kör den pinnade Node-versionen. Bibliotekets träd-SHA och Node-versionen beskriver därmed slumpkällan i drift. Integrationen gör versionen synlig per utfall (nedan).
+- `croupier-v3` byggs från en låst commit (`node tools/render-deploy.mjs --commit <sha>`) med `ops/cloud/Dockerfile.game`, som kopierar hela `packages/` och kör den pinnade Node-versionen. Bibliotekets träd-SHA och Node-versionen beskriver därmed slumpkällan i drift, och varje loggpost bär `rngVersion` och läget.
+- **coreSha.** Kärnans kodmängd står i `services/game/games/core-boundary.json`: alla `.mjs` under `services/game/games` utom presentationen och roulettens HTTP- och åtkomstfiler, plus biblioteket, skoreglerna och transaktionskontexten. `coreSha` är SHA-256 av `scoutgaming-core/1⏎` följt av en rad `<sökväg>⇥<SHA-256 av filen>⏎` per fil och för manifestet, sorterade på sökväg, med LF som radslut, så samma Git-träd ger samma värde på Windows och Linux (⇥ är ett tabbtecken). Motorn räknar den vid start över filerna i imagen, och `GET /__cloud/version` svarar `{schemaVersion:1, provider:"render", commitSha, coreSha}` (`coreSha: null` om den inte kunde räknas). `node tools/core-boundary.mjs --sha` i en arbetskopia av samma commit ger samma värde och listar filerna. En ändring utanför listan, till exempel i presentation eller tal, ändrar inte `coreSha`.
 
 ## Prov i repot
 
-`test/games/rng/game-rng.mjs` och `test/games/rng/rng-sample.mjs` körs i sviten `gameplay` (`sh .githooks/pre-commit-full gameplay`). De visar att:
+`test/games/rng/game-rng.mjs` och `test/games/rng/rng-sample.mjs` provar biblioteket, `test/games/rng-integration.mjs` och `test/games/core-boundary.mjs` spelvägarna och gränsen. Alla körs i sviten `gameplay` (`sh .githooks/pre-commit-full gameplay`). De visar att:
 
 - `int` är jämn över intervall som inte är tvåpotenser (3, 10, 37, 416) med fast seed, och att andelen under 2³⁰ i intervallet 3 · 2³⁰ stannar på 1/3, där modulo-reduktion ger 1/2;
 - kastade ord är exakt de som ligger på eller över gränsen *L*;
@@ -81,7 +84,13 @@ Gränsen och bytesordningen är desamma som i skobevisets återspelning (`replay
 - kvitton och kedja är exakt formlerna ovan, och `verifyJournal` hittar ändrade utfall, luckor och omkastad ordning;
 - inspelade säkra ord spelas upp till samma utfall och till samma ordning som skobevisets återspelning;
 - biblioteket bara importerar `node:crypto` och inte innehåller `Math.random`;
-- självtestet godkänner seeded-källan och underkänner en generator med modulo-reduktion, och verktygets filer stämmer mot sin metadata.
+- självtestet godkänner seeded-källan och underkänner en generator med modulo-reduktion, och verktygets filer stämmer mot sin metadata;
+- produktionsporten nekar seed, inspelade ord och `allowDeterministic`, och en sko ur den har läget `secure` i sitt kvitto;
+- samma seed i `seeded`-läge ger samma skor, samma rundor och samma roulettefickor, en annan seed inte;
+- inspelade ord från en säker sko, en nativesko och en roulettedragning återspelas till samma utfall och samma kvitto;
+- `engine.start` bär rundans id och skons kvitto, kedjan verifieras, kvittot når varken spelarnas händelser eller outbox medan skon är öppen, och `verifyShoe` underkänner ett ändrat kvitto i ett stängt bevis;
+- importgränsen godkänner repot och underkänner i en fixtur en medvetet felaktig import, `Math.random`, `getRandomValues`, `randomInt`, global `crypto`, `createRng` utanför porten, deterministiskt läge och en kvarlämnad undantagspost;
+- `coreSha` ändras när en kärnfil ändras men inte av CRLF eller av filer utanför kärnan, och motorn startar med samma värde som verktyget.
 
 ## Så kör ett labb proven
 
@@ -128,18 +137,30 @@ Exakt underlag beror på labb och marknad. Typiskt begärs:
 - var slumpen anropas: bara på servern, utan klientslump eller reservkällor, och hur ett utfall hindras från att kasseras och dras om;
 - loggar och kvitton för spelade utfall och hur de verifieras (`verifyJournal`, återspelning).
 
-## Integration i kärnan
+## Spelvägarna
 
-Nästa PR, efter att flytten av `services/game`-roten (#964) har landat. Fil:rad nedan gäller `main` före flytten.
+**Porten.** [`services/game/games/secure-random.mjs`](../../services/game/games/secure-random.mjs) är spelens slumpport: `secureRandom()` ger `{ rng(options), nonce(), uuid() }`, där `rng` alltid skapar en generator i `secure`-läge och nekar seed, inspelade ord och andra val. `journaledDraw(port, operation)` kör exakt en operation på en ny generator med `recordSamples: true` och lämnar ut utfallet först när journalposten finns, verifieras med `verifyJournal`, har generatorns läge och har utfallet som kvitto. En generator per dragning gör varje journal komplett från startvärdet (löpnummer 1), också när den anropande transaktionen rullas tillbaka. Ett fel från källan kastas vidare utan reserv.
 
-1. **Blackjack V3.** `games/blackjack/secure-random.mjs` (rad 4–11) och blandningen i `games/blackjack/core.mjs` (`shuffle`, rad 55–81) använder `rng.shuffle` med `recordSamples: true`. Postens `samples` blir skobevisets `samples` oförändrade, så `verifyShoe` fortsätter att godkänna sparade v1- och v2-bevis. Journalposten (version, kvitto, kedja) sparas med skon. Nonce och id:n är inga spelutfall och kan fortsatt komma direkt från `node:crypto`.
-2. **Rouletten.** `crypto.randomInt` i `games/roulette/index.mjs` (rad 45) ersätts av `rng.rouletteSpin(hjulet)`, och journalposten skrivs i samma transaktion som avräkningen (`games/roulette/storage.mjs`).
-3. **Nativebordet.** Slumpen i `public/blackjack.mjs` (`randInt` rad 10–15, `freshShoe` rad 16–25 och `Round`s standardsko rad 28) flyttas till servern: `shoe-game.mjs` blandar med `rng.shuffle`, och dess användare (`postgres-native-table.mjs`, `preview-table.mjs`, `server.mjs`) får skon därifrån. `public/blackjack.mjs` exporterar därefter bara visningsfunktioner som `handValue`; ingen slumpfunktion ligger kvar under `public/`.
-4. **Version per utfall.** Spelloggen bär `rngVersion` och bibliotekets träd-SHA, till exempel skriven som byggfil före Docker-bygget eller som hash av paketfilerna vid start.
-5. **Prov.** Spelens prov får sin slump från `seeded`-läget i stället för egna attrapper, och en importgräns ser till att kärnfilerna bara får slump via biblioteket.
+| Spelväg | Dragning | Kvittot sparas | Kopplat till runda |
+| --- | --- | --- | --- |
+| Delat bord, blackjack V3 ([`core.mjs`](../../services/game/games/blackjack/core.mjs)) | `rng.shuffle` över 416 kort vid ny sko | Skobeviset (`proof.rng`), den privata `shoe.opened`-händelsen i auditkedjan och vid stängning `shared_table_shoes` | `engine.start` i auditkedjan bär rundans id (`round_id`) och skons kvitto; `draws` anger positionerna |
+| Nativebordet och Provspel ([`native/shoe-game.mjs`](../../services/game/games/blackjack/native/shoe-game.mjs)) | `rng.shuffle` över 416 kort vid ny sko | Spelstaten (`blackjack_tables`): `shoe.rng` och `shoe.samples` | Ingen varaktig logg per runda; kvittot följer skon till nästa blandning |
+| Roulette ([`roulette/index.mjs`](../../services/game/games/roulette/index.mjs)) | `rng.rouletteSpin` över fickorna 0–36 i nummerordning, så index = nummer | Eventet `roulette.spin.resolved` (`rng`: hela posten med ord) och `transactions.meta` i samma transaktion som avräkningen | Eventets `roundId`, `roomId` och `operatorId` |
+
+- **Skon.** Postens `samples` blir skobevisets `samples` oförändrade. Innan skon öppnas kontrollerar kärnan att skobevisets oberoende `replayShuffle` bygger samma ordning ur samma ord, och att orden ryms i transkriptgränsen 10 000. `verifyShoe` kontrollerar för bevis med `rng` att kvittot stämmer med den återspelade ordningen (`game-rng receipt matches the replayed shuffle`); sparade v1- och v2-bevis utan `rng` verifieras som förut. Kvittot är en hash av skons ordning utan nonce och hålls därför, liksom orden, borta från spelarnas händelser och outbox tills skon stängs.
+- **Klienten.** `services/game/public/blackjack.mjs` exporterar bara `handValue`. Nativeformens runda (`NativeRound`) ligger på servern i `shoe-game.mjs` och kräver alltid en sko. Chattens statuskontroll läser en ny spelares tillstånd utan att blanda en sko som aldrig sparas.
+- **Prov.** Ingen anropare kan skicka in ett utfall; prov injicerar en port i `seeded`- eller `replay`-läge (`test/fixtures/game-random.mjs`), och läget står i varje kvitto. Blackjackprovens SHA-256-ström (`test/fixtures/blackjack/deterministic-random.mjs`) matas genom `replay`-läget, så regressionsvektorerna behåller sina exakta ord, nonce och commitments.
+
+## Vad ett labb kan verifiera
+
+1. **Version.** `GET /__cloud/version` ger `commitSha` och `coreSha`. `node tools/core-boundary.mjs --sha` i en arbetskopia av `commitSha` ska ge samma `coreSha` och listar filerna; `git rev-parse <commitSha>:packages/game-rng` ger bibliotekets träd.
+2. **Gräns.** `node tools/core-boundary.mjs` godkänner bara kärnfiler som importerar varandra, biblioteket, skoreglerna och `node:crypto` (namngivet `createHash`, `randomBytes`, `randomUUID`), och nekar `Math.random`, `getRandomValues`, `randomInt`, `randomFill`, global `crypto`, `createRng` utanför porten och `seeded` eller `replay` i kärnan. Kända avvikelser (presentationen i koordinatorn och nativeborden) står med skäl i manifestet och får bara bli färre. CI kör samma kontroll.
+3. **Kvitton och återspelning.** För en stängd sko: ta `samples` och `rng` ur beviset, kör `createRng({ mode: 'replay', samples, allowDeterministic: true })` och `shuffle` på kortleken i ordningen lek, färg (♠ ♥ ♦ ♣), valör (A–K) med `serial` 1–416. Ordningen ska ge samma `receipt`, och `verifyJournal([{ ...rng, outcome }])` ska godkänna kvitto och kedja. `verifyShoe` gör samma sak tillsammans med commitment, dragningar och avslut. Rundorna hittas via `engine.start` med samma kvitto och `round_id`; auditkedjan kontrolleras med `verifyChain`. För rouletten räcker posten i `transactions.meta`: `verifyJournal([rng])` och återspelning av `samples` med `rouletteSpin` ger samma ficka och kvitto.
+4. **Determinism.** Samma seed i `seeded`-läge ger samma skor, rundor och fickor; produktionsporten nekar seed. Proven ovan visar båda.
 
 ## Det som inte görs här
 
-- Inget i `services/game` ändras och ingen spelväg kopplas in; de tre befintliga slumpkällorna finns kvar till integrationen.
+- Presentationens veto flyttas inte här; det tas bort i [MOTORKARNA](../plans/MOTORKARNA.md) steg 6.
+- Nativebordet får ingen ny logg per runda före beslutet om nativebordet (MOTORKARNA, öppet beslut 1).
 - Inga statistiska sviter (STS, Dieharder) körs i CI; de är för tunga och körs av labbet mot filerna ovan.
 - Inga spelregler, sannolikheter eller utbetalningar ändras.

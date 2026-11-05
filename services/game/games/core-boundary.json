@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "about": "Spelkärnans gräns och coreSha. tools/core-boundary.mjs kontrollerar att kärnfilerna bara importerar varandra, filerna i shared och builtins, och att spelslumpen bara kommer från packages/game-rng genom rngPort. Undantagen är kända avvikelser som ska bort (docs/plans/MOTORKARNA.md, Fas 1); listan får bara krympa.",
+  "core": ["services/game/games/**/*.mjs"],
+  "outside": [
+    "services/game/games/blackjack/presentation/**",
+    "services/game/games/roulette/access.mjs",
+    "services/game/games/roulette/http.mjs"
+  ],
+  "shared": [
+    "packages/game-rng/index.mjs",
+    "packages/shared/blackjack-shoe-rules.mjs",
+    "packages/storage/server/postgres-transaction-context.mjs"
+  ],
+  "builtins": ["node:async_hooks", "node:crypto"],
+  "cryptoImports": ["createHash", "randomBytes", "randomUUID"],
+  "rngPort": "services/game/games/secure-random.mjs",
+  "exceptions": [
+    {
+      "file": "services/game/games/blackjack/native/postgres-native-table.mjs",
+      "import": "services/game/presentation/partner-presentation.mjs",
+      "reason": "Nativebordet skriver presentationshändelser i samma transaktion; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
+    },
+    {
+      "file": "services/game/games/blackjack/native/preview-table.mjs",
+      "import": "services/game/presentation/partner-presentation.mjs",
+      "reason": "Provspelets bord speglar nativebordets presentationshändelser; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
+    },
+    {
+      "file": "services/game/games/blackjack/table/coordinator.mjs",
+      "import": "packages/presentation/contracts/native-room-game-budget.mjs",
+      "reason": "Presentationens tidsbudget och veto i koordinatorn; bort med presentationsporten och vetot (MOTORKARNA steg 5 och 6)."
+    },
+    {
+      "file": "services/game/games/blackjack/table/coordinator.mjs",
+      "import": "services/game/presentation/partner-presentation.mjs",
+      "reason": "Koordinatorn bygger presentationsplanen; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
+    },
+    {
+      "file": "services/game/games/blackjack/table/coordinator.mjs",
+      "import": "services/game/shared-room/room-playback-condition.mjs",
+      "reason": "Dealerns uppspelningsvillkor i koordinatorn; flyttas ut med presentationsporten (MOTORKARNA steg 5)."
+    }
+  ]
+}

@@ -13,7 +13,7 @@ Imagen kör `services/game/server.mjs` bakom gatewayn i `ops/cloud`. Admin, lobb
 | `services/game/` | Spelmotorn: konton, saldo, kort, sko och spelregler, samt talets transport i `services/game/speech/` (relä, biljett-auth, providerkällor); bygger eller startar ingen GPU-worker |
 | `packages/` | Delade kontrakt, register-, medie- och publiceringstjänster |
 | `ops/cloud/`, `ops/neon-game/`, `ops/neon-studio/` | Start, gateway och schemakontrakt; bygget applicerar inga migreringar |
-| En uttrycklig `tools/`-modul | Medielayoutadaptern `tools/media-layout.mjs` enligt Dockerfilen |
+| Uttryckliga `tools/`-moduler | Medielayoutadaptern `tools/media-layout.mjs` och kärngränsen `tools/core-boundary.mjs` (coreSha i `/__cloud/version`) enligt Dockerfilen |
 
 `apps/`, `media/`, `services/astrid-gpu-worker/` och lokal bootstrapdata ingår inte; imagen installerar ett enda paket (`services/game`, där `ws` är låst). `ops/cloud/test/game-image.test.mjs` kontrollerar spelserverns importer mot COPY-listan, att varje paket, också de som laddas med `createRequire`, är ett låst beroende i manifestet som Dockerfilen installerar, och att inget löses ur Astrid-mappen. Manifest och låsfil kopieras före koden, så en ren källändring återanvänder beroendelagret. Produktionsberoenden installeras med `--omit=dev`; PGlite stannar utanför imagen.
 

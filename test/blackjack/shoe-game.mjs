@@ -67,19 +67,22 @@ console.log('Persisted split, double, insurance and duplicate payout checks pass
 
 // Native compatibility and V3 share hand mathematics, not wallet or shoe-state formats.
 import test from 'node:test';
-import { Round, freshShoe, handValue } from '../../services/game/public/blackjack.mjs';
+import { NativeRound as Round } from '../../services/game/games/blackjack/native/shoe-game.mjs';
+import * as clientBlackjack from '../../services/game/public/blackjack.mjs';
 import { Round as RuleRound, handValue as ruleValue } from '../../services/game/games/blackjack/round.mjs';
+import { replayShuffle } from '../../services/game/games/blackjack/shoe-proof.mjs';
+import { verifyJournal } from '../../packages/game-rng/index.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { capacityShoeFixture } from '../fixtures/blackjack/deterministic-random.mjs';
+import { replayRandom } from '../fixtures/game-random.mjs';
 import { SHOE_RESERVE_POLICY } from '../../packages/shared/blackjack-shoe-rules.mjs';
 
-test('native full legal shoe replaces the 107-card reserve before seven-box admission', t => {
+test('native full legal shoe replaces the 107-card reserve before seven-box admission', () => {
   const random = capacityShoeFixture().random();
-  t.mock.method(globalThis.crypto, 'getRandomValues', buffer => { buffer[0] = random.uint32(); return buffer; });
   let state = newGame(), balance = 100000, id = 0;
   const apply = (op, extra = {}) => {
     const next = JSON.parse(JSON.stringify(state));
-    const output = command(next, { op, version: next.version, requestId: `capacity-${++id}`, ...extra }, balance);
+    const output = command(next, { op, version: next.version, requestId: `capacity-${++id}`, ...extra }, balance, { random });
     state = JSON.parse(JSON.stringify(next)); balance += output.delta; return output;
   };
   const finish = () => {
@@ -110,32 +113,36 @@ const nativeShape = value => {
 
 test('native compatibility delegates all hand decisions and payouts to the V3 rule class', () => {
   assert.equal(Object.getPrototypeOf(Round.prototype), RuleRound.prototype);
-  assert.equal(handValue, ruleValue);
+  assert.equal(clientBlackjack.handValue, ruleValue);
   for (const method of ['deal', 'draw', 'legal', 'act', 'split', 'dealerPlay', 'settle', 'resolveInsurance']) {
     assert.equal(Round.prototype[method], RuleRound.prototype[method], method);
   }
 });
 
-test('native default shoe keeps eight decks and does not affect explicit V3 shoes', t => {
-  let calls = 0;
-  t.mock.method(globalThis.crypto, 'getRandomValues', buffer => {
-    buffer[0] = calls++ === 0 ? 0xFFFFFFFF : 0;
-    return buffer;
-  });
-  const cards = freshShoe();
-  assert.equal(cards.length, 416);
-  assert.equal(calls, 416, 'one rejected sample plus the existing 415 swaps');
+test('native shoe is one journaled game-rng shuffle: eight decks, unchanged card shape, replayable receipt', () => {
+  // One rejected word (at or above the acceptance limit), then 415 accepted swaps.
+  const random = replayRandom(() => [0xFFFFFFFF, ...Array(415).fill(0)]);
+  const state = newGame();
+  command(state, { op: 'state' }, 1000, { random });
+  const { cards, rng, samples } = state.shoe;
+  assert.deepEqual({ op: rng.op, size: rng.size, words: rng.words, rejections: rng.rejections, mode: rng.mode, sequence: rng.sequence },
+    { op: 'shuffle', size: 416, words: 416, rejections: 1, mode: 'replay', sequence: 1 }, 'the test mode is named in the receipt');
+  assert.equal(cards.length, 415, 'one face-down burn');
   const counts = new Map();
   for (const c of cards) {
     assert.deepEqual(Object.keys(c), ['r', 's'], 'no new persisted physical-card field');
     counts.set(c.r + c.s, (counts.get(c.r + c.s) ?? 0) + 1);
   }
   assert.equal(counts.size, 52);
-  assert.ok([...counts.values()].every(count => count === 8));
-  const before = calls, explicit = shoe(['8♠', '6♦', '8♥', '9♣']);
+  assert.ok([...counts.values()].every(count => count === 7 || count === 8));
+  // Replay: the stored words rebuild the order, and the order reproduces receipt and chain.
+  const order = replayShuffle(samples).reverse().map(({ r, s }) => ({ r, s }));
+  assert.deepEqual(order.slice(0, 415), cards);
+  assert.equal(verifyJournal([{ ...rng, outcome: order }]).verified, true);
+  assert.equal(verifyJournal([{ ...rng, outcome: [...order].reverse() }]).verified, false);
+  const explicit = shoe(['8♠', '6♦', '8♥', '9♣']);
   assert.equal(new RuleRound([10], explicit).shoe, explicit);
-  assert.equal(calls, before, 'pure V3 Round consumes no ambient randomness');
-  assert.equal(new Round([10]).shoe.length, 416, 'old standalone constructor remains supported');
+  assert.deepEqual(Object.keys(clientBlackjack), ['handValue'], 'the browser module only displays');
 });
 
 const cases = [
@@ -205,9 +212,9 @@ test('the browser exposes only the canonical pure rules, not the server engine o
   const source = 'services/game/games/blackjack/round.mjs';
   assert.equal(presentationPublicSource('/games/blackjack/round.mjs'), source);
   assert.equal(presentationPublicSource('/' + source), source, 'build output has an exact canonical URL');
-  for (const file of ['core.mjs','secure-random.mjs','shoe-proof.mjs','table/postgres-store.mjs']) {
-    assert.equal(presentationPublicSource('/games/blackjack/' + file), null);
-    assert.equal(presentationPublicSource('/services/game/games/blackjack/' + file), null);
+  for (const file of ['blackjack/core.mjs','secure-random.mjs','blackjack/shoe-proof.mjs','blackjack/native/shoe-game.mjs','blackjack/table/postgres-store.mjs']) {
+    assert.equal(presentationPublicSource('/games/' + file), null);
+    assert.equal(presentationPublicSource('/services/game/games/' + file), null);
   }
   assert.equal(presentationPublicSource('/games/blackjack/../blackjack/round.mjs'),null);
 });

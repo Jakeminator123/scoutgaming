@@ -1,9 +1,9 @@
 # Motorkärna: liten, certifierbar kärna i croupier-v3
 
 Status: plan, 5 november 2026, för Jakob, Kevin och Emil. Kontrollerad mot `main` 1520a11af;
-produktionen (`croupier-v3`) kör 34e0968a6 (#973) och `main` har inga nyare ändringar i
-`services/game`. Inget i planen är genomfört. Varje skrivning mot Render eller produktionen
-kräver Jakobs uttryckliga ja, enligt [REN-PRODUKTION](REN-PRODUKTION.md).
+produktionen (`croupier-v3`) kör 34e0968a6 (#973). Genomfört står i [Fasstatus](#fasstatus);
+fil:rad i avsnitten nedan gäller `main` före #964 om inget annat sägs. Varje skrivning mot Render
+eller produktionen kräver Jakobs uttryckliga ja, enligt [REN-PRODUKTION](REN-PRODUKTION.md).
 
 **Svar i en mening:** kärnan (slump, regler, spelstate, plånbok och utfallslogg) och
 presentationsplanen stannar på Render bakom en importgräns som prövas i CI och ett eget
@@ -13,6 +13,18 @@ RNG-paket. Död kod raderas nu, och tal, Admin-jobb och spelvy flyttas ut. Kärn
 Underlag: mappkartan i [PR #964](https://github.com/Jakeminator123/scoutgaming/pull/964)
 (13 mappar), spelreglerna i [docs/games](../games/blackjack/README.md) och gapen i
 [spelkärnans framtidsplan](framtida/spelkarna/README.md). Orden följer [ordlistan](../TERMINOLOGI.md).
+
+## Fasstatus
+
+| Steg | Läge |
+| --- | --- |
+| 1. #964 och #951 först | #964 mergad: `services/game` har funktionsmappar och `games/blackjack/native/` finns. #951 är öppen. |
+| 3. Importgräns i CI | Klart: manifestet `services/game/games/core-boundary.json`, verktyget `tools/core-boundary.mjs` och provet `test/games/core-boundary.mjs` i `gameplay`. Kärnan är `services/game/games/**` utom presentationen och roulettens HTTP-/åtkomstfiler, plus `packages/game-rng`, skoreglerna och transaktionskontexten. Gränsen nekar också slump utanför `packages/game-rng` och deterministiskt läge i kärnan. Fem kända korsningar med skäl återstår (koordinatorn mot presentation och uppspelningsvillkor, nativeborden mot `partner-presentation`); de töms i steg 5. |
+| 7. RNG-paketet som enda slumpkälla | Klart: V3-skon, nativeskon och rouletten drar genom porten `services/game/games/secure-random.mjs` (`secureRandom()` med `rng`, `nonce`, `uuid`) och `journaledDraw`; `public/blackjack.mjs` exporterar bara `handValue`. Seeded och replay finns bara i prov (`allowDeterministic`, provfixturen `test/fixtures/game-random.mjs`). Se [RNG](../games/RNG.md#spelvägarna). |
+| 8. Utfallslogg | Delvis: varje dragning har ett game-rng-kvitto. V3 skriver kvittot i `shoe.opened`, i `engine.start` med rundans id och i det stängda skobeviset, som `verifyShoe` kontrollerar; rouletten skriver hela posten i eventet och i `transactions.meta` i avräkningens transaktion. Nativebordet sparar kvitto och ord med skon men saknar logg per runda (öppet beslut 1). |
+| 9. Prov, återspelning och labbexport | Delvis: `test/games/rng/`, `test/games/rng-integration.mjs` och `tools/rng-sample.mjs` (råström, skalade utfall, självtest). Återspelning sker med `createRng({ mode: 'replay' })` och `verifyJournal`; ett separat exportverktyg för spelade utfall finns inte. |
+| 14. coreSha | Delvis: `/__cloud/version` svarar `coreSha` (räknad vid start av `tools/core-boundary.mjs` över kärnans filer) bredvid `commitSha`. CI-kravet på höjd kärnversion vid kärnändring och kärnans egen Postgres-roll återstår. |
+| Övriga steg | Inte påbörjade i denna plan. |
 
 ## Läget i motorn i dag
 
@@ -55,9 +67,10 @@ in i koordinatorn via #400/#403 (a98a21e14, 2026-10-26) och #902 (73d6c4eda, 202
 `coordinator.mjs:11-13`. Avvecklingarna av `/bo` (00c11b517), Astrids proaktiva tal (#819) och
 gatewayen (#919) lämnade rester kvar.
 
-**Tre slumpkällor.** V3 använder `games/blackjack/secure-random.mjs:4-11` med skobevis.
-Nativebordet använder `randInt` i `public/blackjack.mjs:10-15`, en fil som också skickas till
-webbläsaren. Rouletten anropar `crypto.randomInt` direkt (`games/roulette/index.mjs:45`).
+**Tre slumpkällor (före steg 7).** V3 använde `games/blackjack/secure-random.mjs:4-11` med skobevis.
+Nativebordet använde `randInt` i `public/blackjack.mjs:10-15`, en fil som också skickas till
+webbläsaren. Rouletten anropade `crypto.randomInt` direkt (`games/roulette/index.mjs:45`). Alla tre
+går nu genom `packages/game-rng` ([Fasstatus](#fasstatus)).
 
 **Presentationen har veto.** `assertNativePresentation` (`coordinator.mjs:144-151`) kan kasta
 422 efter `core.step` och före COMMIT, och rullar då tillbaka motor, plånbok och audit
@@ -93,7 +106,7 @@ underkänner.
    rutter. Ändra `Location` på `server.mjs:710` till `/`. *Varför:* inga anropare, 0 anrop, och
    mindre yta i ingressen.
 3. **Importgräns i CI.** Checka in importgrafskriptet som `tools/core-boundary.mjs` och provet
-   `test/architecture/core-boundary.mjs` i `.githooks/pre-commit-full`. Kärnfilerna får bara
+   `test/games/core-boundary.mjs` i `.githooks/pre-commit-full` (klart, se [Fasstatus](#fasstatus)). Kärnfilerna får bara
    importera `node:crypto`, varandra, `packages/shared/*` och
    `packages/storage/server/postgres-transaction-context.mjs`. En tillfällig undantagslista
    (`coordinator.mjs:11-13`, nativebordet mot `partner-presentation`, `roulette/access.mjs`)
@@ -115,10 +128,11 @@ underkänner.
    sekvensen. Vid körning faller planen tillbaka på reservtid och ett fryst tak
    `maxPresentationMs`. Acceptans: samma seed med och utan material ger identiska kort,
    utbetalningar och auditposter; en omblandning kan aldrig rullas tillbaka av presentationen.
-7. **RNG-paketet `packages/game-rng`** som enda slumpkälla: `secureRandom`-porten, `int(n)` med
-   rejection sampling, `recording(port)` för återspelning och `seeded(seed)` bara under
-   `game-rng/testing`. Nativeskon och rouletten tar porten; `public/blackjack.mjs` exporterar
-   därefter bara `handValue`.
+7. **RNG-paketet `packages/game-rng`** som enda slumpkälla: `createRng` i lägena `secure`,
+   `seeded` och `replay` (de två senare bara med `allowDeterministic`), `int` med rejection
+   sampling, `shuffle`, `rouletteSpin`, journal med kvitto och kedja och `verifyJournal`
+   ([RNG](../games/RNG.md)). Spelen tar porten `secureRandom()`; `public/blackjack.mjs`
+   exporterar därefter bara `handValue`. Klart.
 8. **Utfallslogg för alla spelvägar.** Generalisera `table/audit-chain.mjs:10-25` till en
    gemensam spellogg för roulette (i samma transaktion som `storage.mjs:12-37`) och nativebordet
    (skobevis via `shoe-proof.mjs`). Om nativebordet blir demo gäller steget bara rouletten.
