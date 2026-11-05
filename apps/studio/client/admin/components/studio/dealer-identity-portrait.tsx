@@ -57,8 +57,8 @@ export function DealerIdentityPortrait({ dealer, className = '' }: DealerIdentit
   }, [requested, eligible, videoSource]);
 
   return <div ref={root} className={`relative overflow-hidden rounded-lg bg-sg-surface-2 ${className}`} style={{ aspectRatio: '1' }}>
-    {image ? <img src={image} alt={`Porträtt av ${dealer.label}`} loading="lazy" style={mediaStyle} onError={() => setFailedImage(image)} />
-      : <span className="absolute inset-0 flex items-center justify-center text-lg font-bold text-white" style={{background:dealerTone(dealer.label)}} role="img" aria-label={`Porträtt saknas för ${dealer.label}`}>{dealerInitials(dealer.label)}</span>}
+    {image ? <img src={image} alt={`Lobbybild av ${dealer.label}`} loading="lazy" style={mediaStyle} onError={() => setFailedImage(image)} />
+      : <span className="absolute inset-0 flex items-center justify-center text-lg font-bold text-white" style={{background:dealerTone(dealer.label)}} role="img" aria-label={`Lobbybild saknas för ${dealer.label}`}>{dealerInitials(dealer.label)}</span>}
     {requested && eligible && videoSource && <video ref={video} src={videoSource} muted playsInline preload="auto" aria-hidden
       style={{ ...mediaStyle, opacity: playing ? 1 : 0, transition: 'opacity 250ms' }}
       onPlaying={() => setPlaying(true)} onEnded={() => playback.current?.finish()}
@@ -80,7 +80,7 @@ export function DealerAvatar({dealer,still,size=56,className='',motion=true,roun
   if(artwork&&motion)return <span className={`block overflow-hidden ${shape} ${className}`} style={box}><DealerIdentityPortrait dealer={dealer} className="size-full rounded-none"/></span>;
   const image=artwork?{url:artwork.image,image:true}:still;
   if(image&&failed!==image.url)return <span className={`relative block overflow-hidden bg-sg-ink ${shape} ${className}`} style={box}>
-    {image.image?<img src={image.url} alt={artwork?`Porträtt av ${dealer.label}`:''} loading="lazy" className="absolute inset-0 size-full object-cover" onError={()=>setFailed(image.url)}/>
+    {image.image?<img src={image.url} alt={artwork?`Lobbybild av ${dealer.label}`:''} loading="lazy" className="absolute inset-0 size-full object-cover" onError={()=>setFailed(image.url)}/>
       :<video src={image.url+'#t=1'} muted playsInline preload="metadata" aria-hidden="true" className="absolute inset-0 size-full object-cover" onError={()=>setFailed(image.url)}/>}
   </span>;
   return <span aria-hidden="true" className={`grid place-items-center font-bold text-white ${shape} ${className}`} style={{...box,background:dealerTone(dealer.label),fontSize:Math.round(size*0.36)}}>{dealerInitials(dealer.label)}</span>;

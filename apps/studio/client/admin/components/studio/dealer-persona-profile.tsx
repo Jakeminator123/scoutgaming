@@ -37,7 +37,7 @@ export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=
       if(pending.current!==controller)return
       if(latest.current.project!==startingProject||latest.current.dealerId!==startingDealer||latest.current.projectDirty)throw Error(errors.studio_conflict)
       if(!response.ok||!result.project)throw Error(errors[result.code]??errors[result.error]??'Personligheten kunde inte sparas.')
-      latest.current.onSaved(result.project);setEditing(false);setNotice('Personligheten är sparad. Publicera som vanligt för att använda den i rum.')
+      latest.current.onSaved(result.project);setEditing(false);setNotice('Personligheten är sparad. Publicera som vanligt för att använda den vid spelborden.')
     }catch(cause){if(pending.current===controller)setError(cause instanceof Error?cause.message:'Personligheten kunde inte sparas.')}
     finally{if(pending.current===controller){pending.current=null;setBusy(false);latest.current.onBusyChange?.(false)}}
   }

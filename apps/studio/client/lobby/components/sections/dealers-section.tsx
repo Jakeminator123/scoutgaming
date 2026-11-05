@@ -28,7 +28,7 @@ function DealerArtwork({ dealer, selected = false, available = false, detail = f
     painted={selected || detail}
     colored={selected || detail}
     playOnMount={detail}
-    alt={detail ? `Porträtt av ${dealer.name}` : ''}
+    alt={detail ? `Lobbybild av ${dealer.name}` : ''}
     sizes={detail ? '(min-width: 768px) 384px, 100vw' : '(min-width: 1280px) 20vw, (min-width: 768px) 33vw, 50vw'}
     className="aspect-square"
   />;
@@ -51,8 +51,8 @@ export function DealersSection() {
           <h2 className="display mt-3 text-balance text-4xl text-off md:text-6xl">{locked ? <>Möt din nästa <span className="font-serif font-medium italic text-muted-foreground">dealer.</span></> : 'Välj din dealer'}</h2>
         </div>
         <p className="max-w-md leading-relaxed text-muted-foreground md:col-span-5 md:justify-self-end">{!locked
-          ? `Välj bland publicerade dealers i ${room.name} hos ${operator.name}. Klicka på ett porträtt för att öppna bordet.`
-          : 'En förhandstitt på våra dealers. Välj bolag och spelbord för att låsa upp de porträtt som ingår.'}</p>
+          ? `Välj bland publicerade dealers i ${room.name} hos ${operator.name}. Klicka på en dealer för att öppna spelbordet.`
+          : 'En förhandstitt på våra dealers. Välj bolag och spelbord för att låsa upp de dealers som ingår.'}</p>
       </div>
       {!locked && <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-4">
         <p className="text-sm text-off">{room.name} <span className="text-muted-foreground">hos {operator.name}</span></p>

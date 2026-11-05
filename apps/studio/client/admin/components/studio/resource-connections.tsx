@@ -38,7 +38,7 @@ function RegistryRows<T extends ResourceNode>({rows,render,columns=false}:{rows:
   </section>)}</div>;
 }
 function State({row}:{row:ResourceNode}){
-  return row.missing?(row.archivedOnly?<span className="text-sg-muted">Post saknas · enbart arkiverade kopplingar</span>:<span className="text-amber-300">Post saknas i registret</span>):row.publishedOnly?<span className="text-sg-muted">Finns i publicerat paket; saknas i sparat register</span>:row.archived?<span className="text-sg-muted">Arkiverad</span>:null;
+  return row.missing?(row.archivedOnly?<span className="text-sg-muted">Post saknas · enbart arkiverade kopplingar</span>:<span className="text-amber-300">Post saknas i registret</span>):row.publishedOnly?<span className="text-sg-muted">Finns i publicerad version; saknas i sparat register</span>:row.archived?<span className="text-sg-muted">Arkiverad</span>:null;
 }
 function Uses({rows}:{rows:ResourceRef[]}){
   return rows.length?<ul className="space-y-1">{rows.map(row=><li key={row.kind+':'+row.id+':'+row.relation}>
@@ -72,13 +72,13 @@ function MediaRows({rows}:{rows:DeletionMedia[]}){
 }
 function PublishedChoices({publication}:{publication:PublishedRoomChoices}){
   return <section className="mt-4 border-t border-sg-line pt-3" aria-label="Publicerade spelval">
-    <h5 className="font-semibold">Publicerade spelval · paket {publication.packageRevision}</h5>
+    <h5 className="font-semibold">Publicerade spelval · version {publication.packageRevision}</h5>
     <ul className="mt-2 space-y-3">{publication.dealers.map(dealer=><li key={dealer.id}>
       <p><a className="underline" href={resourceHref('dealer',dealer.id)}>{dealer.label}</a>{publication.dealerDefault===dealer.id?' (spelbordets förval)':''}</p>
       {!dealer.independentLayers&&<p className="text-sm text-sg-muted">Bakgrunden följer dealerfilmen; separata lager är inte valbara.</p>}
       <dl className="ml-4 mt-1 space-y-1 text-sm">{(['background','table'] as const).map(role=>{
         const layer=dealer[role];
-        return <div key={role}><dt className="font-medium">{role==='background'?'Bakgrund':'Bord'}{!layer.enabled?' · inte valbart':''}</dt>
+        return <div key={role}><dt className="font-medium">{role==='background'?'Bakgrund':'Bordsgrafik'}{!layer.enabled?' · inte valbart':''}</dt>
           <dd>{layer.allowed.length?layer.allowed.map((asset,index)=><span key={asset.id}>{index>0?', ':''}<a className="underline" href={resourceHref('material',asset.id)}>{asset.label}</a>{layer.defaultId===asset.id?' (spelbordets förval)':''}</span>):role==='background'&&layer.mode==='baked'?'Inbakad bakgrund':'Inga publicerade val'}</dd></div>;
       })}</dl>
     </li>)}</ul>
@@ -94,7 +94,7 @@ function RoomBranch({room,tree}:{room:DeletionRoom;tree:ResourceDeletionTree}){
     {composition?<p className="mt-3 text-sm">Sparad miljö: <a className="underline" href={resourceHref('composition',composition.id)}>{composition.label}</a></p>:<p>Ingen sparad miljö angiven.</p>}
     {composition?.layers&&<ol className="mt-3 space-y-2 border-l border-sg-line pl-4" aria-label="Lager i sparad miljö">
       {(['background','dealer','table'] as const).map(role=>{
-        const layer=composition.layers![role],name=role==='background'?'Bakgrund':role==='dealer'?'Dealer':'Bord';
+        const layer=composition.layers![role],name=role==='background'?'Bakgrund':role==='dealer'?'Dealer':'Bordsgrafik';
         return <li key={role}><span className="font-medium">{name}</span>{!layer.enabled&&<span className="text-sg-muted"> · avstängt</span>}
           <div className="text-sm">{layer.ids.length?layer.ids.map((id,index)=>{
             const row=role==='dealer'?tree.dealers.find(item=>item.id===id):tree.materials.find(item=>item.id===id);
@@ -142,7 +142,7 @@ export function ResourceConnections({embedded=false,context}:{embedded?:boolean;
       {tree.warnings.length>0&&<ul role="status" className="space-y-1 text-amber-300">{tree.warnings.map(warning=><li key={warning}>{warning}</li>)}</ul>}
       <MissingReferences rows={tree.missingReferences}/>
       <section role="tabpanel" id="structure-panel-operators" aria-labelledby="structure-tab-operators" hidden={tab!=='operators'} className="space-y-4"><h2 className="text-xl font-semibold">Bolag, spel och spelbord</h2>
-        <p className="text-sm text-sg-muted">Bolaget äger spelbordet. Dealers, bord och bakgrunder är delade filer som flera bolags spelbord kan använda.</p>
+        <p className="text-sm text-sg-muted">Bolaget äger spelbordet. Dealers, bordsgrafik och bakgrunder är delade filer som flera bolags spelbord kan använda.</p>
         {!tree.operators.length&&<p>Inga bolag i det lästa registret.</p>}
         <RegistryRows rows={tree.operators} render={operator=>{
           const rooms=tree.rooms.filter(room=>room.operatorId===operator.id),games=[...new Set(rooms.map(room=>room.game))];
@@ -174,7 +174,7 @@ export function ResourceConnections({embedded=false,context}:{embedded?:boolean;
           <h3 className="font-semibold">{row.label}</h3><p className="text-sm">{row.role==='background'?'Bakgrund':row.role==='illustration'?'Lobbybild':'Bordsgrafik'}{row.game?' · '+gameName(row.game):''}</p><State row={row}/><ResourceIdentity id={row.id}/>
           <div className="mt-3 text-sm"><Uses rows={row.uses}/></div>
           {!row.missing&&row.role!=='illustration'&&<a className="studio-button mt-3" href={materialHref(row.role==='background'?'bakgrund':'bordsgrafik',row.game?{game:row.game}:{})}>Öppna i Material</a>}
-        </li>}/>{!tree.materials.length&&<p>Inga bord eller bakgrunder i de lästa registren.</p>}
+        </li>}/>{!tree.materials.length&&<p>Ingen bordsgrafik och inga bakgrunder i de lästa registren.</p>}
       </section>
       <section role="tabpanel" id="structure-panel-compositions" aria-labelledby="structure-tab-compositions" hidden={tab!=='compositions'} className="space-y-4"><h2 className="text-xl font-semibold">Miljöer</h2>
         <p className="text-sm text-sg-muted">Miljöer som kan användas av flera spelbord. Miljön ändras under Miljöer.</p>
@@ -182,9 +182,9 @@ export function ResourceConnections({embedded=false,context}:{embedded?:boolean;
           <h3 className="font-semibold">{row.label}</h3><State row={row}/><ResourceIdentity id={row.id}/>
           <div className="my-3 space-y-3 text-sm"><Uses rows={row.uses}/>
             {row.publishedTo!==null&&<div><p className="font-medium">Aktuell publicering</p>{row.publishedTo.length?<Uses rows={row.publishedTo}/>:<p className="text-sg-muted">Ingen aktuell bolagspublicering i registret.</p>}</div>}
-            <p>Historiska paketreferenser: {row.historicalPackageReferences===null?'okänt':row.historicalPackageReferences}{row.historicalPackageReferences!==null?' · registerläsningen är komplett':''}</p>
+            <p>Referenser i tidigare versioner: {row.historicalPackageReferences===null?'okänt':row.historicalPackageReferences}{row.historicalPackageReferences!==null?' · registerläsningen är komplett':''}</p>
           </div>
-          {row.layers&&<dl className="space-y-2 text-sm">{(['background','dealer','table'] as const).map(role=><div key={role}><dt className="font-medium">{role==='background'?'Bakgrund':role==='dealer'?'Dealer':'Bord'}{row.layers![role].enabled?'':' · avstängt'}</dt>
+          {row.layers&&<dl className="space-y-2 text-sm">{(['background','dealer','table'] as const).map(role=><div key={role}><dt className="font-medium">{role==='background'?'Bakgrund':role==='dealer'?'Dealer':'Bordsgrafik'}{row.layers![role].enabled?'':' · avstängt'}</dt>
             <dd>{row.layers![role].ids.length?row.layers![role].ids.map((id,index)=><span key={id}>{index>0?', ':''}<a className="underline" href={resourceHref(role==='dealer'?'dealer':'material',id)}>{(role==='dealer'?tree.dealers:tree.materials).find(item=>item.id===id)?.label??id}</a>{row.layers![role].defaultId===id?' (förval)':''}</span>):'Inga sparade val'}</dd></div>)}</dl>}
           {!row.missing&&!row.archived&&<a className="studio-button mt-3" href={environmentHref(row.id)}>Ändra miljön</a>}
         </li>}/>{!tree.compositions.length&&<p>Inga miljöer i det lästa registret.</p>}

@@ -81,7 +81,7 @@ test('keyboard, slider and reset act on the selected layer only; card mode does 
   h.field('Bord storlek').props.onChange({target:{value:'165'}});close(h.props.settings.mobile.table.width,1.65);
   h.button('Återställ lagret').props.onClick();assert.deepEqual(h.props.settings,saved);
   h.button('Kort och marker').props.onClick();assert.equal(h.previewNode().props.overlay,'cards');assert.equal(h.handle(),undefined);
-  h.button('Scenens lager').props.onClick();assert.ok(h.handle());
+  h.button('Miljöns lager').props.onClick();assert.ok(h.handle());
 });
 
 test('pointer cancel and Escape restore the gesture start; secondary touches, lost capture and locks cannot move a layer',()=>{
