@@ -116,10 +116,10 @@ export function dealerClipGuide(slot) {
       guide.verification.checks.push('Verifiera kortets bana, landningsruta, tidpunkt och in-/utgång mot just den valda tagningens hash.');
     }
   } else if (!roulette && event==='idle.ready') {
-    moving();guide.title='Grundloop';guide.summary='Lugn närvaro mellan handlingar, exempelvis andning, en blick eller ett litet leende.';
-    sequence('Lugn rörelse','Rörelsen ska kunna återgå mjukt till vilan och lämna plats för nästa handling.');
-    guide.variations.runtime='configured-policy';guide.variations.note='Flera tagningar kan sparas. Vald grundloop och uttryckligt inställda idlevariationer används genom dealerns publicerade idlepolicy; en ny fil väljs inte automatiskt.';
-    guide.filenames.examples=['breath.mp4','glance.mp4','smile.mp4'];
+    moving();guide.title='Grundloop';guide.summary='Lugn närvaro mellan handlingar. Grundloopen andas bara: bröstet rör sig och händerna ligger stilla. En blick, ett leende eller rörda händer är beteendeklipp, aldrig grundloop.';
+    sequence('Andning','Bara andningen rör sig; händer, huvud och blick ligger stilla så att loopen kan upprepas och lämna plats för nästa handling.');
+    guide.variations.runtime='configured-policy';guide.variations.note='Flera tagningar kan sparas. Vald grundloop och uttryckligt inställda idlevariationer används genom dealerns publicerade idlepolicy; en ny fil väljs inte automatiskt. Beteendeklipp (blick, leende, kliar sig, rör händerna) är variationer och blir aldrig grundloop.';
+    guide.filenames.examples=['dragan_idle.mp4','dragan_vila_blick_01.mp4','dragan_vila_ror-handerna_01.mp4'];
     guide.trigger={title:'Väntan mellan handlingar',detail:'Grundloopen håller dealern närvarande. En inaktivitetsreplik väljs separat av OpenClaw; den är tal och inte en ny idlepose.'};
   } else if (!roulette && (event.startsWith('speak.')||slot.category==='speech'||slot.kind==='speech')) {
     moving();const inactivity=situation==='probe';
