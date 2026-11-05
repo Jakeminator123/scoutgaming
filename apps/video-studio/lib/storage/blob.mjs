@@ -369,6 +369,9 @@ export function createBlobStorage({
     const range = ifRange !== null && ifRange.trim() !== etag ? null : parseRange(request.headers.get('range'), record.size);
     if (range === 'invalid') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${record.size}` } });
     const status = range ? 206 : 200;
+    // Content-Length ur indexet (hela filen eller intervallets längd), även för HEAD. Next 16 tar bort
+    // huvudet ur en routes svar (next/dist/server/send-response.js, FORBIDDEN_HEADERS), så över HTTP/1.1
+    // blir svaret chunked; storleken når webbläsaren via Content-Range vid 206.
     const span = (start, end) => ({ ...headers, 'content-length': String(end - start + 1), ...(range ? { 'content-range': `bytes ${start}-${end}/${record.size}` } : {}) });
     const wanted = range ?? { start: 0, end: record.size - 1 };
     try {
