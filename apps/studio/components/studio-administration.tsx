@@ -32,7 +32,7 @@ export type StudioAdministrationProps = {
   initialGroup?: string;
   /** Connected operations UI bound to the freshly read actor. */
   renderOperations?: (actor: StudioAdminActor) => ReactNode;
-  /** Explain a legacy team editor when this view is embedded in the new Admin. */
+  /** The company-team link's words in the standalone notices (embedded views show no notice of their own). */
   companyTeamLabel?: string;
   /** Admin owns pathname navigation; standalone shells keep their local group tabs. */
   showGroupNavigation?: boolean;
@@ -40,6 +40,9 @@ export type StudioAdministrationProps = {
   sections?: readonly string[];
   /** A read shared with another view of the same page visit, used for the first load. */
   sharedRead?: SharedStudioAdminRead;
+  /** A section under an Admin page (docs/design/README.md, R6): the page owns the heading, the tabs and the
+   *  notes, so this view renders no page template of its own, only who is signed in and the reload. */
+  embedded?: boolean;
 };
 type Resource = { payload?: JsonObject; error?: StudioAdminUiError };
 type Resources = Record<string, Resource>;
@@ -715,18 +718,22 @@ export function StudioAdministration(props: StudioAdministrationProps) {
   const area = activeGroup?.area ?? 'Drift';
   const areaGroups = ACTIVE_GROUPS.filter(item => item.area === area);
   const pageTitle = activeGroup?.label ?? 'Administration';
-  // A view limited to some sections sits under its page's own heading.
+  // A view limited to some sections sits under its page's own heading; an embedded view renders no template at all.
   const ownHeading = !props.sections;
   useEffect(() => {
     publishShellStatus(<span className={dirty ? 'sg-pill sg-pill-ej-sparad' : 'sg-pill sg-pill-sparad'}>{dirty ? 'Ej sparad' : 'Sparad'}</span>);
     return () => publishShellStatus(null);
   }, [dirty]);
+  const signedIn = actor ? `${actor.username} · ${accountRole(actor.role)}` : fatal ? 'Administration kunde inte läsas in' : 'Hämtar session och serverdata…';
   return <div className={styles.administration} aria-busy={busy}>
-    <PageTemplate eyebrow={ownHeading ? (group === 'finance' ? 'EKONOMI' : area.toUpperCase()) : null} title={ownHeading ? pageTitle : null} intro={actor ? `${actor.username} · ${accountRole(actor.role)}` : fatal ? 'Administration kunde inte läsas in' : 'Hämtar session och serverdata…'} />
+    {props.embedded
+      ? <p className={styles.lead}>{signedIn}</p>
+      : <PageTemplate eyebrow={ownHeading ? (group === 'finance' ? 'EKONOMI' : area.toUpperCase()) : null} title={ownHeading ? pageTitle : null} intro={signedIn} />}
     <div className={styles.headerActions}><button type="button" className="sg-btn sg-btn-secondary" data-action="reload" disabled={busy} onClick={() => void load(group)}>Ladda om från servern</button></div>
     {group === 'operations' && actor && !fatal && props.renderOperations?.(actor)}
-    {group === 'accounts' && <p className={styles.notice}>För bolagens medlemmar och behörigheter, öppna <a href={labUrl('/admin/companies')}>{props.companyTeamLabel ?? 'Bolag & team'}</a>. Här hanterar du interna konton och spelare.</p>}
-    {group === 'partners' && <p className={styles.notice}>Tekniska integrationer använder API-nycklar. Personers åtkomst hanteras i <a href={labUrl('/admin/companies')}>{props.companyTeamLabel ?? 'Bolag & team'}</a>.</p>}
+    {/* Embedded, the Admin page's note says where company members and access are managed. */}
+    {!props.embedded && group === 'accounts' && <p className={styles.notice}>För bolagens medlemmar och behörigheter, öppna <a href={labUrl('/admin/companies')}>{props.companyTeamLabel ?? 'Bolag & team'}</a>. Här hanterar du interna konton och spelare.</p>}
+    {!props.embedded && group === 'partners' && <p className={styles.notice}>Tekniska integrationer använder API-nycklar. Personers åtkomst hanteras i <a href={labUrl('/admin/companies')}>{props.companyTeamLabel ?? 'Bolag & team'}</a>.</p>}
     {fatal && <p role="alert" className={styles.error}>{fatal.message}</p>}
     {notice && <p role="status" className={styles.notice} data-notice={writeNoticeKind(notice)}>{notice}</p>}
     {oneTime && actor && <section className={styles.section} data-one-time="" aria-label="Engångsresultat från partneråtgärd">
