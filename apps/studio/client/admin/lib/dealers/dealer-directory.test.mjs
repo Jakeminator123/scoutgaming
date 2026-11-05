@@ -94,7 +94,8 @@ test('dealer library includes Dragan without a table and opens his own clip inta
 test('every registered dealer gets the same ordinary card without a name-bound legacy note',async()=>{
   const h=harness([{id:'astrid',label:'Astrid'}]);await h.settle();
   const astrid=h.card('astrid'),dragan=h.card('dragan');
-  assert.equal(text(astrid).replaceAll('Astrid','X'),text(dragan).replaceAll('Dragan','X'),'no dealer gets text of its own');
+  // The card shows the dealer's name and its id (the mono meta row); nothing else is the dealer's own.
+  assert.equal(text(astrid).replaceAll('Astrid','X').replaceAll('astrid','x'),text(dragan).replaceAll('Dragan','X').replaceAll('dragan','x'),'no dealer gets text of its own');
   for(const [dealer,node] of [['astrid',astrid],['dragan',dragan]]){
     assert.equal(nodes(node,child=>child.type==='a')[0].props.href,`/admin/dealers/${dealer}?flik=klipp`);
     assert.ok(nodes(node,child=>child.type==='button'&&child.props['data-action']==='delete').length,'every registered dealer can be removed');

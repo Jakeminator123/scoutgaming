@@ -21,10 +21,11 @@ import { SystemPage } from './components/studio/system-page';
 import { AdminHelp } from './components/studio/admin-help';
 import {adminDocumentHref} from '../../../../packages/navigation/admin-workspace-routes.mjs';
 import {adminMenuLinks,adminPageLabels,adminTabId} from './lib/admin-navigation';
-import {Search} from 'lucide-react';
+import {Search,SearchX} from 'lucide-react';
 import {CommandPalette,openCommandPalette} from './components/ui/command';
 import {Toaster} from './components/ui/toast';
-import {Kbd,buttonVariants,cn,focusRing} from './components/ui/kit';
+import {HubPage} from './components/ui/hub';
+import {EmptyState,Kbd,buttonVariants,cn,focusRing} from './components/ui/kit';
 
 // Pages that stay mounted once visited so their drafts and native forms survive menu changes.
 const keepMounted=new Set(['dealers','scenes','material','companies','company','room','accounts','system']);
@@ -100,7 +101,11 @@ function App() {
       {visited.includes('system')&&<div hidden={!show('system')}><SystemPage active={show('system')} tab={adminTabId('system',query.get('flik'))}/></div>}
       {show('guide')&&<AdminHelp/>}
       {show('demo')&&<DemoBuilder/>}
-      {show('unknown')&&<section className="px-8 pb-16 pt-7" aria-labelledby="admin-missing-title"><h1 id="admin-missing-title" className="m-0 text-[26px] font-bold tracking-[-0.02em]">Sidan finns inte</h1><p className="mt-1.5 text-sg-muted">Adressen hör inte till någon av Admins sidor.</p><p className="mt-4"><Link className={buttonVariants()} href="/admin">Till översikten</Link></p></section>}
+      {show('unknown')&&<HubPage eyebrow="Okänd adress" title="Sidan finns inte" intro="Adressen hör inte till någon av Admins sidor.">
+        <EmptyState icon={<SearchX/>} title={<>Ingen sida på <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{path}</code></>}
+          text={'Länken kan vara gammal eller felstavad. Välj en sida i menyn, sök med Ctrl K eller gå till översikten.'}
+          action={<Link className={buttonVariants()} href="/admin">Till översikten</Link>}/>
+      </HubPage>}
     </main>
     <CommandPalette/><Toaster/>
   </div>;
