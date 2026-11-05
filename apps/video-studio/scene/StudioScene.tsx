@@ -91,7 +91,7 @@ export function StudioScene(props: StudioSceneProps) {
     {background && bgRect && show('background') && !fullScene && <svg x={bgRect[0]} y={bgRect[1]} width={bgRect[2]} height={bgRect[3]} viewBox={`0 0 ${background.frame.width} ${background.frame.height}`} preserveAspectRatio="none" overflow="hidden">
       {background.renderer === 'three'
         ? <Room3DLayer background={background} frame={{ timeMs, event, interactive }} onInteract={onInteract} withDealer={dealerVisible} exportMode={exportMode} />
-        : background.media && <BackgroundImage background={background} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
+        : background.media && <BackgroundImage background={background} layout={layout} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
     </svg>}
     {chair && geometry.chair && show('chair') && !fullScene && <g data-layer="chair"><ImageLayer url={mediaUrl(chair.media.path)} rect={geometry.chair} label="stol" /></g>}
     {tableFront && dealerLayer}
@@ -112,11 +112,11 @@ export function StudioScene(props: StudioSceneProps) {
 }
 
 /** Fotobakgrunden; med `loop` i filen ritas loopen över stillbilden (BackgroundLoop, README §5). */
-function BackgroundImage({ background, mode, paused, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
+function BackgroundImage({ background, layout, mode, paused, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; layout: Layout; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
   const barrier = useBarrier(), url = mediaUrl(background.media!.path);
   useLayoutEffect(() => { barrier?.track('bakgrund', preloadImage(url)); }, [url, barrier]);
   const base = background.loop ? <BackgroundLoop loop={background.loop} frame={background.frame} mode={mode} timeMs={timeMs} paused={paused} /> : null;
-  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} />;
+  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} layout={layout} mode={mode} />;
 }
 
 /** Kortplatser: kryss för spelarkort, ring för insats, gul punkt för dealerns kort, kortbredd som ram. */
