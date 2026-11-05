@@ -1,11 +1,10 @@
-import { syntheticJpeg } from '../../../../test/fixtures/synthetic-jpeg.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createLabServer } from '../src/server.mjs';
-import { createProductSpeechService } from '../../../../packages/director/product-speech.mjs';
+import { createProductSpeechService, normalizeProductSpeechEnvelope } from '../../../../packages/director/product-speech.mjs';
 import { GatewayError } from '../../../../packages/director/openclaw.mjs';
 
 const speechToken = 'fixture-product-speech-token';
@@ -20,9 +19,9 @@ const settings = (patch = {}) => ({
 });
 
 const envelope = (patch = {}) => ({
-  request: { requestId: 'speech-request-001', message: 'Hej Astrid', history: [{ role: 'user', text: 'Tidigare fråga' }] },
+  request: { requestId: 'speech-request-001', message: 'Hej Nora', history: [{ role: 'user', text: 'Tidigare fråga' }] },
   status: {
-    dealerId: 'astrid', sessionRevision: 'session-7', roundRevision: 'round-12', roundPhase: 'decisions',
+    dealerId: 'nora', sessionRevision: 'session-7', roundRevision: 'round-12', roundPhase: 'decisions',
     displayName: 'Jakob', publishedEvents: [{ type: 'turn', box: 1, handIndex: 0, legalActions: ['hit', 'stand'] }],
     visibleCards: {
       hands: [
@@ -50,12 +49,6 @@ function completion(value) {
   });
 }
 
-function syntheticObservation(requestId = 'speech-request-001') {
-  const jpeg = syntheticJpeg();
-  return { version: 1, turnId: requestId, consentTurnId: requestId, profileRevision: 'a'.repeat(64),
-    images: [`data:image/jpeg;base64,${jpeg.toString('base64')}`] };
-}
-
 test('deduplicated product decisions target only the tool-less speech role and keep injected text as data', async () => {
   let calls = 0; let captured;
   const service = createProductSpeechService({
@@ -70,124 +63,38 @@ test('deduplicated product decisions target only the tool-less speech role and k
   assert.deepEqual(first, expected); assert.deepEqual(duplicate, expected); assert.equal(calls, 1);
   assert.equal(captured[1].model, 'openclaw/croupier-speech');
   assert.equal(captured[1].tool_choice, 'none');
-  assert.equal(captured[1].messages.length, 3);
+  assert.equal(captured[1].messages.length, 2);
   assert.equal(captured[1].messages[0].content.includes(input.request.message), false);
   assert.equal(captured[1].messages[0].content.includes(input.status.displayName), false);
   const modelData = JSON.parse(captured[1].messages[1].content);
-  const currentRequest = JSON.parse(captured[1].messages[2].content.split('\n')[0]);
-  assert.equal(currentRequest.request.message, input.request.message);
-  assert.deepEqual(modelData.history, input.request.history);
-  assert.equal(Object.hasOwn(modelData, 'request'), false);
-  assert.equal(Object.hasOwn(currentRequest.request, 'history'), false);
+  assert.equal(modelData.request.message, input.request.message);
+  assert.deepEqual(modelData.request.history, input.request.history);
   assert.equal(modelData.status.displayName, input.status.displayName);
   assert.deepEqual(modelData.status.visibleCards.hands.map(hand => hand.box), [1, 4]);
   assert.equal(JSON.stringify(modelData).includes('playerId'), false);
 });
 
-test('Astrid gets an English default with explicit language requests preserved as player data', async () => {
-  for (const dealerId of ['astrid', 'vera']) {
-    const input = envelope(); input.status.dealerId = dealerId;
-    input.request.message = 'Svara på svenska: vad heter du?';
-    const service = createProductSpeechService({ settingsProvider: () => settings(), completeImpl: async (_settings, body) => {
-      const system = body.messages[0].content;
-      assert.equal(system.includes('Astrid replies in English by default'), dealerId === 'astrid');
-      if (dealerId === 'astrid') assert.match(system, /explicit request.*another language.*allowed conversational preference/s);
-      const current = JSON.parse(body.messages.at(-1).content.split('\n')[0]);
-      assert.equal(current.request.message, input.request.message);
-      assert.equal(current.replyLanguagePolicy?.default, dealerId === 'astrid' ? 'English' : undefined);
-      assert.equal(system.includes(input.request.message), false);
-      assert.equal(body.messages.length, dealerId === 'astrid' ? 3 : 2);
-      if (dealerId === 'astrid') {
-        assert.deepEqual(JSON.parse(body.messages[1].content).history, input.request.history);
-        assert.equal(Object.hasOwn(current.request, 'history'), false);
-        const instruction = body.messages[2].content.split('\n')[1];
-        assert.match(instruction, /Prior replies are facts to recall, not text or language to copy/);
-        assert.equal(instruction.includes(input.request.message), false);
-        assert.equal(body.messages[2].content.includes(input.status.displayName), false);
-      }
-      return JSON.stringify(silence(input));
-    } });
-    await service.handle(input);
-  }
-});
-
-for (const dealerId of ['astrid', 'dragan', 'vera', 'amira', 'mei', 'paow', 'dragge'])
-for (const model of ['gpt-6-luna', 'gpt-5.6-terra']) test(`Director sends reviewed ${dealerId} image parts through ${model} to the private tool-less Gateway turn`, async () => {
-  const input = envelope({ model }); input.status.dealerId = dealerId;
-  input.request.observation = syntheticObservation();
+test('player images are no longer part of the speech request contract', async () => {
   let calls = 0;
-  const service = createProductSpeechService({ settingsProvider: () => settings(), fetchImpl: async (_url, options) => {
-    calls++;
-    const body = JSON.parse(options.body);
-    assert.equal(body.model, 'openclaw/croupier-speech');
-    assert.equal(body.tool_choice, 'none');
-    assert.equal(body.user, undefined, 'image turn does not choose a stable Gateway session');
-    assert.equal(options.headers['x-openclaw-model'], `lab-provider/${model}`);
-    const current = body.messages.at(-1).content;
-    assert.equal(Array.isArray(current), true);
-    assert.equal(current[0].type, 'text');
-    assert.deepEqual(current.slice(1), [{ type: 'image_url', image_url: { url: input.request.observation.images[0] } }]);
-    const textParts = body.messages.flatMap(message => Array.isArray(message.content)
-      ? message.content.filter(part => part.type === 'text').map(part => part.text) : [message.content]);
-    assert.equal(textParts.some(text => text.includes('data:image/jpeg;base64,')), false);
-    const currentData = JSON.parse(current[0].text.split('\n')[0]);
-    assert.equal(currentData.request.message, input.request.message);
-    if (dealerId === 'astrid') {
-      assert.equal(currentData.replyLanguagePolicy.default, 'English');
-      assert.deepEqual(JSON.parse(body.messages[1].content).history, input.request.history);
-    } else {
-      assert.deepEqual(currentData.status, input.status);
-      assert.deepEqual(currentData.request.history, input.request.history);
-      assert.equal(currentData.request.observation.consentTurnId, input.request.requestId);
-      assert.equal(Object.hasOwn(currentData.request.observation, 'images'), false);
-      assert.equal(Object.hasOwn(currentData, 'replyLanguagePolicy'), false);
-    }
-    return completion(silence(input));
-  } });
-  assert.deepEqual(await service.handle(input), silence(input));
-  assert.deepEqual(await service.handle(structuredClone(input)), silence(input));
-  const changedImage = structuredClone(input);
-  changedImage.request.observation.images.push(input.request.observation.images[0]);
-  await assert.rejects(service.handle(changedImage), { code: 'product_speech_request_conflict', statusCode: 409 });
-  assert.equal(calls, 1);
-});
-
-for(const dealerId of ['astrid','vera','amira','mei','paow','dragge'])for(const model of ['gpt-6-luna','gpt-5.6-terra'])
-test(`reviewed image consent is bound to selected ${dealerId} through ${model}`,async()=>{
-  const input=envelope({model});input.status.dealerId=dealerId;input.request.message='Hello '+dealerId;
-  input.request.observation=syntheticObservation();let calls=0;
-  const service=createProductSpeechService({settingsProvider:()=>settings(),completeImpl:async()=>{calls++;return JSON.stringify(silence(input));}});
-  assert.deepEqual(await service.handle(input),silence(input));
-  assert.deepEqual(await service.handle(structuredClone(input)),silence(input));assert.equal(calls,1);
-  const changed=structuredClone(input);changed.status.dealerId=dealerId==='astrid'?'vera':'astrid';
-  await assert.rejects(service.handle(changed),{code:'product_speech_request_conflict',statusCode:409});assert.equal(calls,1);
-});
-
-test('image models retain dealer identity, consent and image validation before any Gateway call', async () => {
-  let calls = 0;
-  const service = createProductSpeechService({ settingsProvider: () => settings(),
-    completeImpl: async () => { calls++; return JSON.stringify(silence()); } });
-  for (const model of ['gpt-5.4-mini', undefined]) {
-    const input = envelope(model === undefined ? {} : { model });
-    input.request.observation = syntheticObservation();
-    await assert.rejects(service.handle(input), { code: 'observation_model_not_verified', statusCode: 400 });
-  }
-  for (const model of ['gpt-6-luna', 'gpt-5.6-terra']) {
-    for (const [edit, code] of [
-      [input => { input.status.dealerId = 'admin'; }, 'invalid_observation_dealer'],
-      [input => { input.request.observation.consentTurnId = 'other-turn'; }, 'invalid_observation_consent'],
-      [input => { input.request.observation.images.push(...input.request.observation.images, ...input.request.observation.images); }, 'invalid_observation_consent'],
-      [input => { input.request.observation.images = ['https://example.test/player.jpg']; }, 'invalid_observation_url'],
-    ]) {
-      const input = envelope({ model }); input.request.observation = syntheticObservation(); edit(input);
-      await assert.rejects(service.handle(input), { code, statusCode: 400 });
-    }
-    const wrongRole = createProductSpeechService({ settingsProvider: () => settings({ speechAgent: 'openclaw/croupier-chat' }),
-      completeImpl: async () => { calls++; return JSON.stringify(silence()); } });
-    const input = envelope({ model }); input.request.observation = syntheticObservation();
-    await assert.rejects(wrongRole.handle(input), { code: 'openclaw_speech_role_mismatch' });
-  }
+  const service = createProductSpeechService({ settingsProvider: () => settings(), completeImpl: async () => { calls++; return JSON.stringify(silence()); } });
+  const input = envelope({ model: 'gpt-6-luna' });
+  input.request.observation = { version: 1, turnId: input.request.requestId, consentTurnId: input.request.requestId, profileRevision: 'a'.repeat(64), images: [] };
+  await assert.rejects(service.handle(input), { code: 'invalid_chat_request' });
   assert.equal(calls, 0);
+});
+
+test('fact memory travels only for a dealer with a registered chat persona', () => {
+  const asOf = Date.now();
+  const conversationMemory = { asOf, facts: [{ id: 'memory-trip', topicId: 'trip', kind: 'player-assertion',
+    quote: 'I am going to Lisbon.', saidAt: asOf - 1000, expiresAt: asOf + 86400000 }] };
+  for (const dealerId of ['paow', 'dragan', 'jakob-2']) {
+    const input = envelope(); input.status.dealerId = dealerId; input.status.conversationMemory = conversationMemory;
+    assert.deepEqual(normalizeProductSpeechEnvelope(input).status.conversationMemory, conversationMemory, dealerId);
+  }
+  for (const dealerId of ['astrid', 'nora', 'vera-v1']) {
+    const input = envelope(); input.status.dealerId = dealerId; input.status.conversationMemory = conversationMemory;
+    assert.throws(() => normalizeProductSpeechEnvelope(input), { code: 'invalid_conversation_memory' }, dealerId);
+  }
 });
 
 test('wrong role, wrong echoed revision, timeout and conflicting duplicate fail closed', async () => {

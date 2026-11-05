@@ -30,10 +30,8 @@ import { Readable } from 'node:stream';
 import { command as shoeCommand, newGame, gameView } from './games/blackjack/native/shoe-game.mjs';
 import { createPlayerHistoryHandler } from './player/player-history.mjs';
 import { openClawChat } from './chat/openclaw-chat.mjs';
-import { normalizeAstridObservation } from '../../packages/director/astrid-observation.mjs';
-import { createAstridTranscriptionApi } from './chat/astrid-transcription.mjs';
-import { getGeneratedSpeechService, configureGeneratedSpeechJournal } from './speech/generated/generated-speech-runtime.mjs';
-import { completeChatWithSpeech, selectChatSpeechStream } from './speech/generated/generated-speech-chat.mjs';
+import { completeChatWithSpeech, selectChatSpeechStream, STILL_IMAGE_SPEECH_PAUSED } from './speech/generated/generated-speech-chat.mjs';
+import { dealerChatPersona } from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { createChatResponseStream } from './chat/chat-response-stream.mjs';
 import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from './speech/generated/generated-speech-stream.mjs';
 import { createDealerSpeechRuntime } from './speech/dealer-speech-runtime.mjs';
@@ -134,9 +132,6 @@ const authorizeChatDealer = createRegisteredChatContext({
 });
 const speechJournal = studioPolicyRuntime ? await (await import('./speech/postgres-speech-journal.mjs')).createSpeechJournal({
   pool: storage.pool, environmentId: studioPolicyRuntime.scope.environment }) : null;
-if (speechJournal) configureGeneratedSpeechJournal(speechJournal, {
-  artifacts: (await import('./speech/generated/speech-blob-artifacts.mjs')).createSpeechBlobArtifacts(),
-});
 const { handlePlayerSurface } = await import('./player/player-surface.mjs');
 const { createPublicOperatorDirectory } = await import('./operators/public-operators.mjs');
 const publicOperatorStore = studioPolicyRuntime ? await (await import('../../packages/operators/server/operator-store.mjs')).createOperatorStore({
@@ -175,9 +170,9 @@ let speechStreamService = null;
 let speechStartupDisabled = process.env.CROUPIER_SPEECH_STARTUP_DISABLED === '1';
 const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : process.env.CROUPIER_GENERATED_SPEECH === '1' ? 'configured' : 'disabled',
   ...(speechStartupDisabled ? {reason:'configuration_invalid'} : {})};
-const availableGeneratedSpeech = () => speechStartupDisabled ? null : getGeneratedSpeechService();
-// Streamed still-image speech is optional: none of its three provider values means it is off.
-let stillSpeechDisabled = speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
+// Streamed still-image speech is paused (Jakob 2026-11-05; see generated-speech-chat.mjs)
+// and optional: none of its three provider values means it is off.
+let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
   && !['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'].some(name => process.env[name]);
 let movingSpeechService = null;
 const probeStore = (await createPlayerProbeStore(db, playerChatMemory));
@@ -190,8 +185,7 @@ async function loadProbeRuntime() {
     if (!projectStore) throw Object.assign(new Error('studio_read_storage_unavailable'), { statusCode: 503 });
     activeProbeRuntime ??= await createProbeRuntime({store:probeStore,memory:playerChatMemory,
       projectStore,
-      settingsProvider:readSettings,serviceProvider:availableGeneratedSpeech,
-      chatBusy:playerId=>activePlayerChats.has(JSON.stringify([playerId,'astrid']))});
+      settingsProvider:readSettings});
   }
   return activeProbeRuntime;
 }
@@ -431,10 +425,10 @@ const MIME = {
 // Product chat has one active decision owner: OpenClaw. It receives only this
 // freshly projected public state and a closed speech/media allowlist.
 const CHAT_REVISION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-const astridCameraEnabled = process.env.CROUPIER_ASTRID_CAMERA === '1'
-  && process.env.CROUPIER_STREAM_LANE === 'lissabon-stream-lane';
-const astridTranscription = createAstridTranscriptionApi({ apiKey: process.env.CROUPIER_ASTRID_TRANSLATION_KEY });
-const astridVisionModels = new Set(['gpt-6-luna', 'gpt-5.6-terra']);
+// Faktaminne: a dealer with a registered chat persona gets its own fact memory
+// (per player and dealer); every other dealer gets the generic chat. No dealer id
+// is special-cased.
+const personaChat = dealerId => dealerChatPersona(dealerId) !== null;
 
 function chatSpeechPolicy() {
   return { recordedLines: [], generatedText: true, silence: true, mediaFamilies: [] };
@@ -491,12 +485,12 @@ async function chatSessionOwner(req, playerId) {
   throw Object.assign(new Error('stale_chat_session'), { statusCode: 401 });
 }
 // Every step runs even when another fails; the first failure is rethrown with
-// its step and player. Chunks of 4 bound the probe step's pooled transactions.
+// its step and player. Chunks of 4 bound the pooled work per batch.
 const cancelPlayerRuntime=async (playerIds,reason)=>{
   let first;
   const cancelOne=async playerId=>{
     for(const [step,run] of [['speech',()=>speechStreamService?.cancelPlayer(playerId)],
-      ['chat',()=>cancelPlayerChats(activePlayerChats,playerId,reason)],['probe',()=>probeRuntime.cancel({playerId,dealerId:'astrid'},reason)]]){
+      ['chat',()=>cancelPlayerChats(activePlayerChats,playerId,reason)]]){
       try{await run();}catch(error){first??=Object.assign(new Error(error?.message),{statusCode:error?.statusCode,step,subject:playerId});}
     }
   };
@@ -655,7 +649,7 @@ const server = createServer(async (req, res) => {
   try {
     const loggingOut=pathname==='/api/auth/logout'?(await auth.session(req)):null;
     if(await auth.handle(req,res)){
-      if(loggingOut && res.statusCode===200){cancelPlayerChats(activePlayerChats,loggingOut.playerId,'player_logged_out');speechStreamService?.cancelPlayer(loggingOut.playerId);(await probeRuntime.cancel({playerId:loggingOut.playerId,dealerId:'astrid'},'logout'));}
+      if(loggingOut && res.statusCode===200){cancelPlayerChats(activePlayerChats,loggingOut.playerId,'player_logged_out');speechStreamService?.cancelPlayer(loggingOut.playerId);}
       return;
     }
   } catch { if(!res.headersSent){res.writeHead(400);res.end('Invalid request');}return; }
@@ -721,78 +715,11 @@ const server = createServer(async (req, res) => {
     const result = operatorAppearanceApi ? await operatorAppearanceApi(new Request(new URL(req.url,gameOrigin),{method:req.method})) : new Response(JSON.stringify({error:'operator_appearance_unavailable'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
     res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());return;
   }
-  if (['/api/astrid/observation','/api/dealer/observation'].includes(pathname) && req.method === 'GET') {
-    try {
-      const query = new URL(req.url,'http://local').searchParams;
-      if ([...query.keys()].some(key => !['dealer','presentationContext'].includes(key) || query.getAll(key).length !== 1)) throw Error('invalid_chat_context');
-      const dealerId = pathname === '/api/astrid/observation' ? 'astrid' : query.get('dealer');
-      const rawContext = query.get('presentationContext');
-      if (rawContext && rawContext.length > 512) throw Object.assign(Error('invalid_chat_context'),{statusCode:400});
-      const authorization = await authorizeChatDealer({dealerId,presentationContext:rawContext ? JSON.parse(rawContext) : null});
-      await authorization.recheck();
-      const config = await probeRuntime.config();
-      const enabled = astridCameraEnabled;
-      const profileRevision = enabled ? createHash('sha256').update((await chatSessionOwner(req, authenticated))).digest('hex') : null;
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' });
-      res.end(JSON.stringify({ enabled, profileRevision, model: config.policy.model,
-        reason: !enabled ? 'feature_disabled' : !astridTranscription.configured ? 'transcription_unavailable' : null,
-        vision: { enabled: enabled && astridVisionModels.has(config.policy.model),
-          reason: !enabled ? 'feature_disabled' : !astridVisionModels.has(config.policy.model) ? 'model_not_verified' : null },
-        transcription: { enabled: enabled && astridTranscription.configured, provider: 'openai', model: 'whisper-1',
-          outputLanguage: 'original', acceptsAutoLanguage: true } }));
-    } catch { res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"enabled":false}'); }
-    return;
-  }
-  if (['/api/astrid/transcription','/api/dealer/transcription'].includes(pathname)) {
-    const ownerRevision = async () => createHash('sha256').update((await chatSessionOwner(req, authenticated))).digest('hex');
-    let profileRevision, authorization, dealerId;
-    try {
-      dealerId = pathname === '/api/astrid/transcription' ? 'astrid' : req.headers['x-astrid-dealer'];
-      const rawContext = req.headers['x-dealer-presentation-context'];
-      if (rawContext && (typeof rawContext !== 'string' || rawContext.length > 512)) throw Error('invalid_chat_context');
-      authorization = await authorizeChatDealer({dealerId,presentationContext:rawContext ? JSON.parse(rawContext) : null});
-      profileRevision = (await ownerRevision());
-    }
-    catch { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"error":"stale_transcription_context"}'); return; }
-    await astridTranscription.handle(req, res, { enabled: astridCameraEnabled, profileRevision, dealerId,
-      checkCurrent: async context => {
-        await authorization.recheck();
-        if ((await ownerRevision()) !== profileRevision) {
-          throw Object.assign(new Error('stale_transcription_context'), { code: 'stale_transcription_context', statusCode: 409 });
-        }
-        (await authoritativeChatStatus(authenticated, (await playerSession(req)), context));
-      } });
-    return;
-  }
-  if (pathname === '/api/probe' || pathname.startsWith('/api/probe/')) {
-    const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify(value));};
-    const scope={playerId:authenticated,dealerId:'astrid'};
-    const controller=new AbortController();
-    const disconnected=()=>{if(!res.writableEnded)controller.abort();};res.once('close',disconnected);
-    try {
-      const owner=(await chatSessionOwner(req,authenticated));
-      if(pathname==='/api/probe'&&req.method==='GET'){json(200,await probeRuntime.inspect(scope));return;}
-      if(req.method!=='POST')throw Object.assign(new Error('method_not_allowed'),{code:'method_not_allowed',statusCode:405});
-      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>12000)throw Object.assign(new Error('request_too_large'),{code:'request_too_large',statusCode:413});}
-      const body=JSON.parse(raw||'{}');
-      const context={owner,signal:controller.signal,readOwner:async ()=>(await chatSessionOwner(req,authenticated)),
-        readState:async ()=>({playerId:authenticated,...(await authoritativeChatStatus(authenticated,(await playerSession(req)),{dealerId:'astrid',sessionRevision:body.sessionRevision,roundRevision:body.roundRevision}))})};
-      if(pathname==='/api/probe/presence')json(200,await probeRuntime.presence(scope,body,owner));
-      else if(pathname==='/api/probe/forget'){
-        activePlayerChats.get(JSON.stringify([authenticated,'astrid']))?.abort('chat_memory_changed');
-        speechStreamService?.cancelPlayer(authenticated);
-        (await probeRuntime.forget(scope,body.factId));json(200,await probeRuntime.inspect(scope));
-      }
-      else if(pathname==='/api/probe/decide'||pathname==='/api/probe/receipt'||pathname==='/api/probe/test'){
-        if(!CHAT_REVISION.test(body.sessionRevision)||!CHAT_REVISION.test(body.roundRevision))throw Object.assign(new Error('invalid_probe_context'),{code:'invalid_probe_context',statusCode:400});
-        if(pathname.endsWith('/test')){
-          if(!guestPreview || host!=='127.0.0.1' || process.env.NODE_ENV==='production')throw Object.assign(new Error('probe_test_local_only'),{code:'probe_test_local_only',statusCode:403});
-          json(200,await probeRuntime.test(scope,body,context));
-        }else json(200,pathname.endsWith('/decide')?await probeRuntime.run(scope,body,context):await probeRuntime.receipt(scope,body,context));
-      } else throw Object.assign(new Error('not_found'),{code:'not_found',statusCode:404});
-    }catch(error){if(!res.destroyed)json(error.statusCode||400,{error:error.code||'probe_failed'});}
-    finally{res.removeListener('close',disconnected);}
-    return;
+  // Retired with the player camera, microphone, Probe panel and full-file speech
+  // (Jakob 2026-11-05): an explicit 410 for every method, never the static 404.
+  if (/^\/api\/(?:(?:astrid|dealer)\/(?:observation|transcription)|probe|generated-speech)(?:\/|$)/.test(pathname)) {
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : '{"error":"route_retired"}'); return;
   }
   if (pathname.startsWith('/api/presentation/') && !pathname.startsWith('/api/presentation/layers/') || presentationPublicSource(pathname)) {
     try {
@@ -816,7 +743,7 @@ const server = createServer(async (req, res) => {
         if (pathname.endsWith('/forget')) {
           const key = JSON.stringify([authenticated, dealerId]);
           activePlayerChats.get(key)?.abort('chat_memory_changed');
-          if (dealerId === 'astrid') speechStreamService?.cancelPlayer(authenticated);
+          if (personaChat(dealerId)) speechStreamService?.cancelPlayer(authenticated);
           (await probeRuntime.forget(scope));
           respond(200, (await playerChatMemory.forget(scope)));
         } else respond(200, (await playerChatMemory.profile(scope)));
@@ -835,17 +762,6 @@ const server = createServer(async (req, res) => {
       req.on('data', chunk => { body += chunk; if (body.length > 2000) req.destroy(); });
       req.on('end', async () => { try { (await handle(JSON.parse(body || '{}'))); } catch { respond(400, { error: 'invalid_request' }); } });
     } else respond(405, { error: 'method_not_allowed' });
-    return;
-  }
-  if (pathname.startsWith('/api/generated-speech/')) {
-    try {
-      const match = /^\/api\/generated-speech\/([a-f0-9-]{32,64})\/(audio|video)$/.exec(pathname);
-      const service = availableGeneratedSpeech();
-      if (!match || !service || !['GET', 'HEAD'].includes(req.method)) { res.writeHead(404); res.end(); return; }
-      const media = await service.media({ id: match[1], kind: match[2], owner: (await chatSessionOwner(req, authenticated)) });
-      res.writeHead(200, { 'Content-Type': media.contentType, 'Content-Length': media.bytes.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-      res.end(req.method === 'HEAD' ? undefined : media.bytes);
-    } catch (error) { res.writeHead(error.statusCode || 404); res.end(); }
     return;
   }
   // Retired local writer: placement is owned by the published Admin layout.
@@ -892,20 +808,9 @@ const server = createServer(async (req, res) => {
         const status = (await authoritativeChatStatus(authenticated, session, { dealerId, sessionRevision: incoming.sessionRevision, roundRevision: incoming.roundRevision }));
         speechStreamService?.cancelOwner(owner);
         const voiceConfig = await probeRuntime.config();
-        const probeConfig = dealerId === 'astrid' ? voiceConfig : null;
-        let observation;
-        if (incoming.observation !== undefined) {
-          if (!astridCameraEnabled) throw Object.assign(new Error('observation_disabled'), { statusCode: 403 });
-          if (!req.headers.origin || !URL.canParse(req.headers.origin)
-            || !['http:', 'https:'].includes(new URL(req.headers.origin).protocol)
-            || new URL(req.headers.origin).origin !== req.headers.origin
-            || new URL(req.headers.origin).host !== req.headers.host || req.headers['sec-fetch-site'] === 'cross-site') {
-            throw Object.assign(new Error('observation_same_origin_required'), { statusCode: 403 });
-          }
-          if (!astridVisionModels.has(voiceConfig.policy.model)) throw Object.assign(new Error('observation_model_not_verified'), { statusCode: 409 });
-          observation = normalizeAstridObservation(incoming.observation, incoming.requestId, dealerId,
-            createHash('sha256').update(owner).digest('hex'));
-        }
+        const probeConfig = personaChat(dealerId) ? voiceConfig : null;
+        // Player camera images are retired with the camera (Jakob 2026-11-05).
+        if (incoming.observation !== undefined) throw Object.assign(new Error('observation_retired'), { statusCode: 410 });
         const scope = { playerId: authenticated, dealerId };
         await probeRuntime.cancel(scope);
         memoryTurn = (await playerChatMemory.begin({ ...scope, requestId: incoming.requestId, message: incoming.message }));
@@ -916,8 +821,7 @@ const server = createServer(async (req, res) => {
         if (conversation) status.conversationMemory = conversation.context;
         // Neither a browser-supplied player ID nor fabricated assistant history
         // may enter the model. Stable identity and bounded recall are server-owned.
-        const request = { requestId: incoming.requestId, message: incoming.message, history: memoryTurn.history,
-          ...(observation ? { observation } : {}) };
+        const request = { requestId: incoming.requestId, message: incoming.message, history: memoryTurn.history };
         const readStatus = async () => {
           await chatAuthorization.recheck();
           if (conversation) {
@@ -937,14 +841,14 @@ const server = createServer(async (req, res) => {
         if(incoming.presentationVersion!==undefined&&(!movingSpeechService?.supports(dealerId)
           ||!Number.isSafeInteger(incoming.presentationVersion)||String(incoming.presentationVersion)!==incoming.roundRevision))
           throw Object.assign(Error('invalid_moving_deal_context'),{statusCode:409});
-        const speechRoute = selectChatSpeechStream({ dealerId, registeredSpeech, selected: selectedSpeechStream,
+        const speechRoute = selectChatSpeechStream({ registeredSpeech, selected: selectedSpeechStream,
           acceptsSpeechStream: incoming.acceptsSpeechStream, stillSpeechDisabled });
         const decision = await completeChatWithSpeech({ request, status, owner, playerId: authenticated,
           onTiming: (stage, ms) => {
             if (speechStreamService && incoming.acceptsSpeechStream === true && Number.isSafeInteger(ms) && ms >= 0) {
               // A request-local random correlation key; never log text, player ids,
               // cookies, tickets, provider responses or credential-bearing URLs.
-              console.info(JSON.stringify({ event: 'astrid_speech_timing', trace: speechTrace, stage, ms }));
+              console.info(JSON.stringify({ event: 'chat_speech_timing', trace: speechTrace, stage, ms }));
             }
           },
           onProgress: (stage, metrics) => { if (stream && Object.hasOwn(CHAT_STAGES, stage)) frame({ type: 'progress', stage, elapsedMs: Math.round(performance.now() - startedAt), ...(metrics ? { metrics } : {}) }); },
@@ -953,12 +857,11 @@ const server = createServer(async (req, res) => {
           readStatus,
           signal: controller.signal,
           decide: async (value, state) => {
-            const model = probeConfig?.policy.model ?? (observation ? voiceConfig.policy.model : 'gateway-default');
+            const model = probeConfig?.policy.model ?? 'gateway-default';
             return openClawChat(value, state, { model, fetchImpl: ((url, options = {}) => fetch(url, {
               ...options, signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
             })) });
           },
-          service: dealerId==='astrid'?availableGeneratedSpeech():null,
           streamService: speechRoute.streamService, textOnlyReason: speechRoute.textOnlyReason,
         });
         // completeChatWithSpeech rechecks ownership/round after all async work.
@@ -970,7 +873,7 @@ const server = createServer(async (req, res) => {
         await readStatus();
         if(await chatSessionOwner(req,authenticated)!==owner)throw Object.assign(Error('stale_chat_session'),{statusCode:401});
         if(controller.signal.aborted)throw Object.assign(Error('chat_cancelled'),{statusCode:409});
-        if(dealerId==='astrid')void probeRuntime.rememberMessage(scope,incoming.requestId,incoming.message).catch(()=>{});
+        if(personaChat(dealerId))void probeRuntime.rememberMessage(scope,incoming.requestId,incoming.message).catch(()=>{});
         if (stream) { frame({ type: 'result', decision }); res.end(); return; }
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(decision));
@@ -1258,7 +1161,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       speechStartupStatus.state='ready';
       const existing=speechStreamService;
       // Existing login/logout/profile/room cancellation continues to reach both
-      // paths; all Astrid preparation and relay methods remain unchanged.
+      // paths; the still-image preparation and relay methods remain unchanged.
       speechStreamService={...existing,
         cancelOwner:value=>Promise.all([existing?.cancelOwner(value),movingSpeechService.cancelOwner(value)]),
         cancelPlayer:value=>Promise.all([existing?.cancelPlayer(value),movingSpeechService.cancelPlayer(value)]),
@@ -1280,7 +1183,7 @@ const gameShutdown = installGracefulShutdown({ server, closeRuntime: async ({ si
     controller.abort('server_shutdown');
     try {
       const [playerId, dealerId] = JSON.parse(key);
-      if (dealerId === 'astrid') probeCancellations.push(probeRuntime.cancel({ playerId, dealerId }, 'server_shutdown'));
+      if (personaChat(dealerId)) probeCancellations.push(probeRuntime.cancel({ playerId, dealerId }, 'server_shutdown'));
     } catch { /* An invalid internal key cannot delay the remaining cancellations. */ }
   }
   sharedRoomChat?.close?.();

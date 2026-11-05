@@ -11,12 +11,11 @@ function chatBody({ requestId, message, history, dealer, entrySelection, identit
 // Both paths use the game's existing API client. Only the native player can
 // consume origin-bound speech streams; the linked lab transfers finished bytes.
 export async function requestPlayerChat({ request, requestId, message, history, dealer, entrySelection, identity,
-  signal, progressEvents = false, presentationVersion, images = [], profileRevision = null, onProgress, onPreview }) {
+  signal, progressEvents = false, presentationVersion, onProgress, onPreview }) {
   const response = await request('/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: progressEvents ? 'application/x-ndjson' : 'application/json' }, signal,
     body: JSON.stringify({ ...chatBody({ requestId, message, history, dealer, entrySelection, identity }), acceptsSpeechStream: true,
-      ...(presentationVersion !== undefined ? { presentationVersion } : {}),
-      ...(images.length ? { observation: { version: 1, turnId: requestId, consentTurnId: requestId, profileRevision, images } } : {}) }),
+      ...(presentationVersion !== undefined ? { presentationVersion } : {}) }),
   });
   return readChatResponse(response, onProgress, onPreview);
 }

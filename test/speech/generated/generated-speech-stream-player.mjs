@@ -270,7 +270,6 @@ const chatDecision = { kind: 'generatedText', requestId: 'request-a', exactText:
 test('player chat posts stream capability through the game API and reads JSON or progress replies', async () => {
   for (const progressEvents of [false, true]) {
     const signal = new AbortController().signal, progress = [], previews = [], calls = [];
-    const images = progressEvents ? [{ id: 'reviewed-image', sha256: 'c'.repeat(64) }] : [];
     const frames = [{ type: 'progress', stage: 'voice', elapsedMs: 42 }, { type: 'preview', exactText: text },
       { type: 'result', decision: chatDecision }];
     const request = createStudioPreviewClient({ fetchImpl: async (url, init) => {
@@ -280,14 +279,13 @@ test('player chat posts stream capability through the game API and reads JSON or
     } }).request;
     assert.deepEqual(await requestPlayerChat({ request, requestId: 'request-a', message: 'Hello',
       history: [{ role: 'user', text: 'Earlier' }], dealer: 'astrid', entrySelection: progressEvents ? chatEntry : {}, identity: chatIdentity,
-      signal, progressEvents, ...(progressEvents ? { presentationVersion: 9 } : {}), images, profileRevision: 'profile-3',
+      signal, progressEvents, ...(progressEvents ? { presentationVersion: 9 } : {}),
       onProgress: value => progress.push(value), onPreview: value => previews.push(value) }), chatDecision);
     assert.deepEqual(calls, [{ url: '/chat', method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Accept: progressEvents ? 'application/x-ndjson' : 'application/json' },
       body: { requestId: 'request-a', message: 'Hello', history: [{ role: 'user', text: 'Earlier' }], dealer: 'astrid',
         sessionRevision: 'session-1', roundRevision: '7', acceptsSpeechStream: true,
-        ...(progressEvents ? { presentationContext: chatContext, presentationVersion: 9,
-          observation: { version: 1, turnId: 'request-a', consentTurnId: 'request-a', profileRevision: 'profile-3', images } } : {}) } }]);
+        ...(progressEvents ? { presentationContext: chatContext, presentationVersion: 9 } : {}) } }]);
     assert.deepEqual(progress, progressEvents ? [frames[0]] : []);
     assert.deepEqual(previews, progressEvents ? [text] : []);
   }

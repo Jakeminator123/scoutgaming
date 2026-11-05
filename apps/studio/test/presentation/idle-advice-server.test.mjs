@@ -581,14 +581,3 @@ test('registered advice never falls back to the former global idle policy or ano
  const foreign=inventory();foreign.families[0].dealerId='vera';
  assert.equal((await fixture({registry:foreign,fetchImpl:noFetch}).advise(body())).provider,'idle_family_unavailable_baseline');
 });
-
-test('explicit cloud Astrid retains the existing neutral and latest-user reaction safety instructions',async()=>{
- const cloud=registeredCloudFixture('astrid'),policy=registeredIdlePolicy(cloud.project,'astrid');
- const registry=registeredIdleInventory(cloud.inventory,{dealerId:'astrid',policy}),selected=policy.variants.find(row=>row.use==='openclaw').videoId;
- const f=fixture({registry,answer:input=>({requestId:input.requestId,catalogRevision:input.catalogRevision,variantId:'astrid.idle.ready.file-'+selected})});
- const result=await f.advise(body({project:cloud.project,dealerId:'astrid'}));assert.equal(result.videoId,selected);
- assert.equal(f.calls.length,1);const sent=f.calls[0].payload;
- assert.match(sent.messages[0].content, /ONLY for a clear insult/);
- assert.match(sent.messages[0].content, /most recent user message/);
- assert.match(sent.messages[0].content, /neutral baseline is the normal choice/);
-});

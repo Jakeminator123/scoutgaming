@@ -21,7 +21,7 @@ export function createPlayerChatController({state, studioPreview, $, DEALER, cli
     if(state.activeDealSpeech?.jobId)state.speechPoseGate?.cancel(state.activeDealSpeech.jobId,'explicit-interrupt');
     refreshNextDealChat();
   }
-  async function sendChat({ message: reviewedMessage, images = [], profileRevision = null, dealSpeech=null } = {}) {
+  async function sendChat({ message: reviewedMessage, dealSpeech=null } = {}) {
     if(studioPreview){setChatStatus(STUDIO_PREVIEW_NOTICE);return false;}
     const input = $('#chat-input');
     const message = (reviewedMessage ?? input.value).trim();
@@ -58,7 +58,7 @@ export function createPlayerChatController({state, studioPreview, $, DEALER, cli
       if (received.record.status === 'cancelled') throw new Error(received.record.reason);
       if(dealSpeech){dealSpeech.jobId=requestId;state.speechPoseGate.reserveDeal(requestId,dealSpeech.version);refreshNextDealChat();}
       const decision = await requestPlayerChat({ request: apiFetch, requestId, message, history, dealer: DEALER.key, entrySelection, identity,
-        signal: controller.signal, progressEvents: localPresentationEnabled, presentationVersion: dealSpeech?.version, images, profileRevision,
+        signal: controller.signal, progressEvents: localPresentationEnabled, presentationVersion: dealSpeech?.version,
         onProgress: progress => {
         stages.push({ stage: progress.stage, elapsedMs: progress.elapsedMs, ...(progress.metrics ? { metrics: progress.metrics } : {}) });
         if (state.chatStatus) {

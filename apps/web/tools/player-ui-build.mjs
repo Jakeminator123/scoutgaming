@@ -11,8 +11,7 @@ const previewRoot = 'frontend-preview';
 const textExtensions = new Set(['.mjs', '.js', '.css', '.json']);
 const styles = [
   'styles.css', 'environment.css', 'auth-modal.css',
-  'local-presentation.css', 'astrid-voice-shell.css',
-  'astrid-voice-control.css', 'blackjack-entry.css',
+  'local-presentation.css', 'blackjack-entry.css',
 ];
 
 function canonicalSource(candidate) {
@@ -55,7 +54,6 @@ async function writePreview(output) {
   // Reused build output must not retain the retired dealer speech manifest.
   await rm(new URL('speech-media.json', output), {force:true});
   const queue = [join(publicRoot, 'app.mjs'), join(publicRoot, 'shared-room-app.mjs'), join(publicRoot, 'blackjack-entry.mjs'),
-    join(publicRoot, 'astrid-camera-audio-worklet.mjs'),
     // The proxy serves every exact public registry URL, including modules not
     // currently imported by the player entry. Reuse the same alias/import walk.
     ...presentationPublicModules.map(({source}) => join(repo, source))];
@@ -72,7 +70,7 @@ async function writePreview(output) {
     if (name === 'blackjack-entry.mjs') {
       const previous = "const destination = '/lobby';";
       if (!content.includes(previous)) throw Error('Inloggningens interna destination har ändrats.');
-      content = content.replace(previous, "const destination = '/frontend-preview/game/?dealer=astrid&presentation=local';");
+      content = content.replace(previous, "const destination = '/frontend-preview/game/?dealer=vera-v1&presentation=local';");
     }
     if (name === 'auth-modal.mjs') {
       const previous = "const playerLoginPath = '/blackjack';";

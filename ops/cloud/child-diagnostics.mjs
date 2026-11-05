@@ -2,7 +2,7 @@
 // finite moving-speech/drift, shared-table, speech-startup and settle diagnostics. Every
 // forwarded field is an enum, a safe application code or a bounded identifier; text, URLs,
 // tickets, player identifiers, provider responses and arbitrary objects never reach the
-// parent log. Not forwarded on purpose: Astrid speech timing traces, saved-reply successes
+// parent log. Not forwarded on purpose: chat speech timing traces, saved-reply successes
 // and per-advice idle records (volume would exhaust the per-process cap).
 import { sanitizeDriftGuardDiagnostic } from '../../services/game/moving-drift-diagnostics.mjs';
 

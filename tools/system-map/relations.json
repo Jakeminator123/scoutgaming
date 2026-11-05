@@ -1575,13 +1575,13 @@
           "source": "engine",
           "target": "presentation",
           "kind": "Import",
-          "label": "Talruntime",
-          "explanation": "Spelmotorns taladapter använder presentationspaketets runtimefactory.",
+          "label": "Taljournal",
+          "explanation": "Spelmotorns strömmade tal använder presentationspaketets journal-lease.",
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/speech/generated/generated-speech-runtime.mjs",
-              "match": "import { acquireGeneratedSpeechRuntime } from '../../../../packages/presentation/server/generated-speech-runtime.mjs';"
+              "path": "services/game/speech/generated/generated-speech-stream.mjs",
+              "match": "import { createSpeechJournalLease, requireSpeechJournal } from '../../../../packages/presentation/server/speech-journal-lease.mjs';"
             }
           ]
         },
