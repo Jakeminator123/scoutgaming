@@ -256,7 +256,7 @@ Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
 intervall** (ungefär var N:e sekund med variation, minsta paus och tak per
 minut), **Vid spelhändelse** eller via **OpenClaw**. Händelseregler körs när
-miljöns **Automatik / OpenClaw** står på **Regler** och utkastet är sparat
+miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** och utkastet är sparat
 och publicerat. De
 väntar på kort, tal och basfilmens klippgräns; de skapar aldrig tal eller
 ändrar spelresultat. Kontrollera att ett beteendeklipp är tyst och återgår
@@ -461,22 +461,36 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   eller tilldelningar som hindrar.
 - **Dealers i den gemensamma miljön** och **Förvald dealer**: här tillåter du
   dealern i miljön, steg 7 i arbetsgången.
+- Panelen följer arbetsordningen: **Redigera gemensam miljö**, format,
+  **Förhandsvisa och placera**, spelbilden och sedan tre hopfällda rubriker.
+  Ändringarna sparas med **Spara utkast** överst på sidan.
 - **Förhandsvisa och placera** växlar mellan tillåtet material utan att ändra
-  standardval eller spelbord.
+  förval eller spelbord.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
-  bakgrund och bordsstorlek delas inom formatet.
+  bakgrund och bordsgrafikens storlek placeras en gång per format.
 - **Flytta och skala alla lager tillsammans** flyttar dealer, bakgrund och bordsgrafik med
   bibehållet avstånd. **Storlek och placering** justerar ett lager i taget;
   bordsbredden är 10–400 procent av scenbredden.
 - **Spelknappar och chatt** anger önskad placering; spelet flyttar kontroller
   som annars skulle täcka kort eller menyer.
-- **Automatik / OpenClaw** väljer klippval per fas (Vänta, Deal, Visa, Tal,
+- **Tillåtna dealers och material** (fällt under spelbilden): dealers som
+  spelborden får välja, förvald dealer samt uppladdning och papperskorg för
+  bakgrunder och bordsgrafik.
+- **Uppspelning och händelser** (fällt under spelbilden): klipp på bakgrund
+  och bordsgrafik, bakgrundens händelser och bakgrundsljud.
+- **Avancerat: namn och automatik** har miljöns namn och **Automatik /
+  OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
   Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
   **Aktiv**. Ett publicerat spelbord följer det här valet.
 
 #### Kort och marker
 
+- Läget **Kort och marker** visar tre lager per plats: **Plats** (där
+  spelaren sätter sig; står där insatsen ligger och flyttas med **Insats**),
+  **Insats** (där markerna läggs, gul oval) och **Landning** (där korten
+  landar, vit ruta; D är dealerns kort). De sparas per bordsgrafik och format
+  och ritas ovanpå bordsgrafiken i spelvyn.
 - **Autoskala efter dealern** låter kortens landning, storlek och marker följa
   filmen. Utan den används de sparade kortpunkterna.
 - **Korten följer** och **Markerna följer** väljer **Bordet**, **Dealern**
@@ -485,8 +499,8 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   kort/marker** gäller bara vald grupp i aktuellt format. Desktop har sju
   platser och en dealerplats; mobil visar tre platser åt gången.
 - **Kortvisning** väljer **På bordet** eller **Upplyfta**.
-- **Återanvänd kort och marker** kopierar båda formatens placering från en
-  annan tillåten bordsgrafik.
+- **Hämta kort och marker från** kopierar båda formatens placering från en
+  annan tillåten bordsgrafik och ersätter den valda bordsgrafikens.
 
 #### Levande lager
 

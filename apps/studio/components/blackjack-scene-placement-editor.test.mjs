@@ -123,3 +123,11 @@ test('Admin projects the same reference framing as the player and exposes unreso
  assert.equal(dealer.props.transform,'translate('+runtime.dealer.x+' '+runtime.dealer.y+')');
  assert.ok(runtime.geometryWarning);assert.equal(text(nodes(rendered,n=>n.props?.role==='status')[0]),runtime.geometryWarning);
 });
+test('Kort och marker names three layers per table graphic and format',()=>{
+  for(const layout of ['mobile','desktop']){
+    const h=fixture();h.props.layout=layout;const tree=h.render(),all=text(tree);
+    const list=nodes(tree,n=>n.type==='ul'&&n.props['aria-label']==='Tre lager per plats');assert.equal(list.length,1,layout);
+    assert.deepEqual(nodes(list[0],n=>n.type==='li').map(li=>text(li).split(' ')[0]),['Plats','Insats','Landning']);
+    assert.match(all,/sparas för den här bordsgrafiken och det här formatet/);assert.match(all,/ovanpå bordsgrafiken i spelvyn/);
+  }
+});

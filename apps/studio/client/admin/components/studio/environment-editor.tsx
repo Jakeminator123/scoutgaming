@@ -45,7 +45,7 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
     <Button variant="primary" disabled={locked||!dirty||conflicts.length>0} onClick={()=>void workspace.save()}>{busy?'Sparar…':'Spara utkast'}</Button></>;
   const state=dirty?<Badge tone="warn" dot>Osparat utkast</Badge>:savedLane?<Badge tone="draft" dot>Sparat</Badge>:<Badge tone="warn" dot>Inte sparad än</Badge>;
   return <HubPage eyebrow="Äldre miljöer" title={lane.label} chip={state} actions={actions}
-    intro="En äldre miljö placerar bakgrund, dealer och bordsgrafik för hand för dator och mobil och säger vilka dealers och vilket material den tillåter. Spelborden som använder den får ändringen när de publiceras.">
+    intro="Här placerar du bakgrund, dealer, bordsgrafik, kort och marker för hand, för mobil och desktop var för sig. Så gör du: tryck Redigera gemensam miljö, placera, tryck Spara utkast och publicera sedan från spelbordet under Används av. Spelborden med miljön får ändringen först när de publiceras.">
     <div className="grid gap-4" aria-busy={busy||undefined}>
       {blocked&&<Note tone="warn">Klippkartan har ett osparat utkast eller en pågående import. Spara eller avsluta där innan du ändrar miljön.</Note>}
       {error&&<p role="alert" className="m-0 text-[13px] text-sg-danger">{error} {stale&&<Button variant="link" onClick={()=>void workspace.compare()}>Jämför senaste revision</Button>}</p>}

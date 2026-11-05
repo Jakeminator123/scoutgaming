@@ -76,11 +76,16 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
     <div className={styles.preview}>{renderPreview(value?<SceneOverlay framing={scene.framing} dealerId={scene.dealerId} value={value} frames={frames} layout={layout} selected={selected?.id??''} disabled={disabled} onSelect={setTarget} onPlace={placeInScene}/>:undefined)}</div>
     <div className={styles.controls} hidden={!showControls}>{children}
     <fieldset disabled={disabled}><legend>Kort och marker · {layout==='mobile'?'mobil':'desktop'}</legend>
-    {!value?<><p>Ingen egen placering sparad för detta bord. Spelet använder tidigare placering.</p><button type="button" className="sg-btn sg-btn-secondary" onClick={()=>{
+    {!value?<><p>Den här bordsgrafiken har ingen egen placering av kort och marker än. Spelet använder den tidigare placeringen.</p><button type="button" className="sg-btn sg-btn-secondary" onClick={()=>{
       // New geometry starts with autoScale in both formats.
       const next=defaultBlackjackTableGeometry(tableId);for(const format of ['mobile','desktop'] as const)next[format].autoScale=defaultBlackjackAutoScale();update(next);
     }}>Placera på detta bord</button></>:geometry?<>
-      <p>{layout==='mobile'?'Mobil · tre synliga platser, här visas 3–5':'Desktop · sju platser'}. Placeringen hör till denna borddesign och detta format.</p>
+      <p>{layout==='mobile'?'Mobil · tre synliga platser, här visas plats 3–5':'Desktop · sju platser'}. Platser, insatser och landningar sparas för den här bordsgrafiken och det här formatet. Spelet ritar dem ovanpå bordsgrafiken i spelvyn.</p>
+      <ul className={styles.legend} aria-label="Tre lager per plats">
+        <li><strong>Plats</strong> – där spelaren sätter sig. I spelvyn står platsen där insatsen ligger och flyttas med Insats. Platsens nummer visas vid landningen.</li>
+        <li><strong>Insats</strong> – där markerna läggs. Gul oval med platsens nummer i spelbilden.</li>
+        <li><strong>Landning</strong> – där korten landar. Vit ruta med platsens nummer, D för dealerns kort.</li>
+      </ul>
       <label>Kortvisning<select aria-label="Kortvisning" value={geometry.cardView??'table'} onChange={event=>{const next=structuredClone(value);next[layout].cardView=event.target.value as 'table'|'raised';update(next);}}><option value="table">På bordet</option><option value="raised">Upplyfta</option></select></label>
       <label>Kortspridning · %<input aria-label="Kortspridning" type="number" min="25" max="150" step="5" value={Math.round((geometry.fanSpread??1)*100)} onChange={event=>{if(!Number.isFinite(event.target.valueAsNumber))return;const next=structuredClone(value);next[layout].fanSpread=event.target.valueAsNumber/100;update(next);}}/></label>
       <small>Spridningen ändrar avståndet mellan korten i handen. Det nya kortets landningspunkt ligger kvar. Stäng av ”Korten landar där filmen visar” för att flytta kortpunkterna fritt.</small>
@@ -117,7 +122,7 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
         <div className={styles.numbers}>{(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Punkt vågrätt':'Punkt lodrätt'} %<input type="number" min="0" max="100" step="0.5" value={Math.round(point[axis]*10000)/100} onChange={event=>{if(Number.isFinite(event.target.valueAsNumber))place(selected.id,{...point,[axis]:event.target.valueAsNumber/100});}}/></label>)}</div>
       </>:null}
       {auto?.cardSize?<p>Kortbredden följer dealerns rekvisitakort.</p>:<label>Kortbredd · % av kortramen<input type="range" min="2" max="15" step="0.1" value={geometry.cardWidth*100} onChange={event=>{const next=structuredClone(value);next[layout].cardWidth=Number(event.target.value)/100;update(next);}}/><output>{Math.round(geometry.cardWidth*1000)/10} %</output></label>}
-      <p>Dra en punkt i spelbilden eller använd procentfälten. Gruppens läge kan flyttas separat. Filmens handrörelse och kortspår ändras inte.</p>
+      <p>Dra en ruta eller oval i spelbilden, eller skriv procent i fälten. Gruppens läge flyttas separat. Filmens handrörelse och kortspår ändras inte.</p>
       <button type="button" className="sg-btn sg-btn-secondary" onClick={()=>update(undefined)}>Ta bort bordets placering</button>
     </>:null}
     {error&&<p role="alert">{error}</p>}
