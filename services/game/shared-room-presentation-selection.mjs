@@ -112,9 +112,12 @@ export async function selectSharedRoomPresentation({capture,body,frozenDealerCon
   const mode=publishedSelectionMode(frozen.lane,sourceEvent,'off'),idleMode=publishedSelectionMode(frozen.lane,{type:'idle'},'off');
   const rule=()=>{const value=idleRuleFor(body,project,inventory,sourceEvent,requestId,idleMode);return value&&allowed.has(value.videoId)?value:null;};
   if(['turn','settle'].includes(sourceEvent.type)){
-    const idleAdvice=['active','shadow'].includes(idleMode)?await gameEventAdvice({adviseIdle,frozen,project,capture,body,sourceEvent,
+    // OpenClaw (active) runs a matching saved event rule first, exactly as Regler; OpenClaw is asked
+    // only when no rule matched. A clip's own choice (rule or OpenClaw) decides which may play.
+    const idleRule=rule();
+    const idleAdvice=['active','shadow'].includes(idleMode)&&!(idleMode==='active'&&idleRule)?await gameEventAdvice({adviseIdle,frozen,project,capture,body,sourceEvent,
       requestId,mode:idleMode,directorFetchFactory,request,playerId,signal,log}):null;
-    return finish({video:null,standard:null,idleRule:rule(),...(idleAdvice?{idleAdvice}:{}),decision:{requestId,sourceEvent}});
+    return finish({video:null,standard:null,idleRule,...(idleAdvice?{idleAdvice}:{}),decision:{requestId,sourceEvent}});
   }
   let nativePlanning;
   try { nativePlanning=nativeRoomFilmedPlanning(capture.material); } catch { fail(); }
