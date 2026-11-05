@@ -1343,7 +1343,36 @@ html[data-shared-room="1"] #chips .chip { --chip-size: 44px; border-width: 3px; 
 html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-2px); box-shadow: 0 0 0 2px #101618,0 0 0 4px #d6ff3a,0 5px 12px rgba(0,0,0,.45); }
 html[data-shared-room="1"] #chips .chip:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 5px; }
 html[data-shared-room="1"] #chips .chip:disabled { opacity: .5; cursor: default; }
-html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn { min-height: 44px; }
+html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn, html[data-shared-room="1"] #max-btn { min-height: 44px; }
+/* A phone's demo top-up keeps a 40 px touch target (the native 32 px circle measured 32 px at 390 px width). */
+@media (max-width: 860px) {
+  html[data-shared-room="1"] #add-funds { width: 40px; height: 40px; flex: 0 0 40px; }
+}
+
+/* The background preferences (packages/presentation/runtime/background-experience-controls.mjs) are a disclosure
+   appended to the bottom grid without an area. Unplaced, it took whichever row was free (above the status line, or
+   below the chips once the dock showed), unstyled, and the HUD's pass-through let taps on it fall to the seats. It
+   now takes the grid's last row, takes its own taps and, like the chips, shows in the betting window only. */
+html[data-shared-room="1"] .background-experience-controls { grid-column: 1 / -1; grid-row: -1; justify-self: center; max-width: 100%;
+  pointer-events: auto; color: #c9cbd2; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .background-experience-controls { grid-column: 1; justify-self: end; }
+html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .background-experience-controls { display: none; }
+html[data-shared-room="1"] .background-experience-controls > summary { display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 14px; border-radius: 999px; list-style: none; cursor: pointer; }
+html[data-shared-room="1"] .background-experience-controls > summary::-webkit-details-marker { display: none; }
+html[data-shared-room="1"] .background-experience-controls > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.6px solid #D6FF3A;
+  border-bottom: 1.6px solid #D6FF3A; transform: translateY(-2px) rotate(45deg); }
+html[data-shared-room="1"] .background-experience-controls[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+html[data-shared-room="1"] .background-experience-controls > summary:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
+html[data-shared-room="1"] .background-experience-controls .choice-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-bottom: 4px; }
+html[data-shared-room="1"] .background-experience-controls .choice-row button { min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(242,241,237,.16); background: rgba(10,11,13,.78); color: #F2F1ED; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .04em; }
+html[data-shared-room="1"] .background-experience-controls .choice-row button[aria-pressed="true"] { border-color: #D6FF3A; }
+html[data-shared-room="1"] .background-experience-controls .choice-row button:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
+/* A phone keeps its bottom controls in place during a round while the betting spots sit below the cards and totals,
+   so a low table can put a spot under the decision panel or the status line (shared-room-view.mjs fitScreen). Like a
+   crowded place marker, a covered spot steps aside; the wallet keeps the stake and the timer names the box. */
+.seat-shared.seat-shared-covered .seat-shared-join { visibility: hidden; }
 
 .shared-room-timer { font: 700 13px 'Space Grotesk', sans-serif; color: #f2f1ed; font-variant-numeric: tabular-nums; }
 .shared-room-timer[hidden] { display: none; }
@@ -1353,6 +1382,12 @@ html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn { m
 /* A short landscape window uses its width for the wallet and decisions instead
    of stacking another row across the cards. */
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 860px) {
+  /* The betting window leaves the wallet a narrow column beside the chips: saldo and insats take a line each
+     instead of breaking "1 003,5 USD demo" over three lines. */
+  html[data-shared-room="1"] #wallet { flex-wrap: wrap; row-gap: 2px; }
+  /* A short window has no height for another row: the background disclosure takes the free left end of the status
+     row (the status line and Redo stay centred), so the seats are not lifted further into the dealer. */
+  html[data-shared-room="1"] .background-experience-controls { grid-row: 2; grid-column: 1; justify-self: start; align-self: center; }
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom {
     grid-template-columns: auto minmax(0,1fr); grid-template-areas: "status wallet"; align-items: end; }
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #wallet { justify-self: end; flex-wrap: wrap; }

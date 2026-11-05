@@ -202,6 +202,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // Chrome moves focus off a closed control at its next frame, so the check runs again then.
   const keepFocusSoon=()=>{keepFocus();view?.requestAnimationFrame?.(keepFocus);};
   const rect=node=>typeof node?.getBoundingClientRect==='function'?node.getBoundingClientRect():null;
+  const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
   // Settle the dock before presentation measures the reserved control area.
   function arrange(){
     const s=model.snapshot,phone=compact(),visible=phone?seatWindow(s,model.focusSeat).boxes:slots.map((_,i)=>i);
@@ -221,7 +222,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(model?.snapshot?.phase!=='bets')return;
     const live=slots.filter(slot=>!slot.root.hidden),spots=live.map(slot=>shown(slot.join)).filter(Boolean);
     const places=live.map(slot=>shown(slot.place)).filter(Boolean),bar=shown(extra);
-    const hit=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+    const hit=overlap;
     scene.classList?.toggle?.('shared-places-crowded',places.some((place,i)=>spots.some(spot=>hit(place,spot))
       ||places.some((other,j)=>j!==i&&hit(place,other))||Boolean(bar&&hit(place,bar))));
   }
@@ -238,7 +239,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const seatRects=[];
     for(const slot of slots){
       if(slot.root.hidden)continue;
-      slot.root.style.removeProperty('--seat-clearance');
+      slot.root.style.removeProperty('--seat-clearance');slot.root.classList?.remove?.('seat-shared-covered');
       const circle=shown(slot.join);if(!circle)continue;
       const obstacles=totals.map(shown).filter(r=>r&&r.right>circle.left&&r.left<circle.right);
       const below=Math.max(circle.top,...obstacles.map(r=>r.bottom+8));
@@ -259,6 +260,12 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       if(model.snapshot.phase==='bets'){
         const lift=Math.max(0,bottom-(floor.top-12));
         if(lift)for(const slot of slots)if(!slot.root.hidden)slot.root.style.setProperty('--seat-clearance',`${-lift}px`);
+      }else{
+        // A round keeps the bottom controls in place, so a betting spot pushed below the cards can land under the
+        // decision panel or the status line (mobile play test 2026-11-06). It steps aside instead of showing
+        // through them (styles.css .seat-shared-covered); the wallet keeps the stake and the timer names the box.
+        const bars=[...(hud.children??[])].map(shown).filter(Boolean);
+        for(const slot of slots){const circle=!slot.root.hidden&&shown(slot.join);if(circle&&bars.some(bar=>overlap(circle,bar)))slot.root.classList?.add?.('seat-shared-covered');}
       }
       return;
     }
@@ -277,6 +284,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
 
   const resized=()=>{syncMenu();view?.requestAnimationFrame?.(onScreen);};
   if(typeof view?.addEventListener==='function'){view.addEventListener('resize',resized);cleanups.push(()=>view.removeEventListener('resize',resized));}
+  // An opened disclosure in the bottom controls (the background preferences) makes them taller; the seats measure again.
+  // toggle does not bubble, so the listener captures it.
+  const toggled=()=>view?.requestAnimationFrame?.(onScreen);
+  if(typeof hud?.addEventListener==='function'){hud.addEventListener('toggle',toggled,true);cleanups.push(()=>hud.removeEventListener('toggle',toggled,true));}
   let chipKey='';
   return Object.freeze({
     bind(value){actions=value;},
