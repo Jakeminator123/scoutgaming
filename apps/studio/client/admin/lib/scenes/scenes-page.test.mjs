@@ -77,8 +77,8 @@ test('Miljöer lists cards that open each environment in its editor and links to
   assert.match(html,/>Ny miljö</);
   // Measured environments (V3, per dealer) come first; the free-placed ones (V2) follow under Äldre miljöer.
   assert.match(html,/data-v3-environments="astrid,nora"/);
-  assert.ok(html.indexOf('data-v3-environments')<html.indexOf('>Äldre miljöer<'),'V3 before Äldre miljöer');
-  assert.ok(html.indexOf('>Äldre miljöer<')<html.indexOf('data-cover="studion"'),'the V2 cards sit under Äldre miljöer');
+  assert.ok(html.indexOf('data-v3-environments')<html.indexOf('>Äldre miljöer (V2, fritt placerade)<'),'V3 before Äldre miljöer');
+  assert.ok(html.indexOf('>Äldre miljöer (V2, fritt placerade)<')<html.indexOf('data-cover="studion"'),'the V2 cards sit under Äldre miljöer');
   assert.match(html,/>Ny äldre miljö</);
   assert.doesNotMatch(html,/Scenmall|ingen papperskorg|Sceneditor|Spelbord och publicering|Bakgrunder<|Papperskorg<|Miljöer och material|Miljöbild|miljöbild/);
   // Retired bookmarks redirect once to the new pages; the new addresses are canonical.

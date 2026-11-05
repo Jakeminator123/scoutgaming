@@ -4,7 +4,9 @@ import type {LayerAsset,StudioLane} from '../../../../../../packages/presentatio
 import {labUrl} from '../../../../lib/lab-url.mjs';
 import {Chip,Empty,Note} from '../ui/hub';
 import {Button,Loading,buttonVariants,cn,focusRing,plural} from '../ui/kit';
-import {V3_STATUS,dealerEnvironmentHref,laneVersionMatch,v3Environments,versionChecks,type DealerStudioState} from '../../lib/scenes/v3-environments.mjs';
+import {V3_CANDIDATE,V3_STATUS,dealerEnvironmentHref,laneVersionMatch,v3Environments,versionChecks,type DealerStudioState,type V3Cover,type V3EnvironmentRow} from '../../lib/scenes/v3-environments.mjs';
+import {DealerFaces} from './dealer-identity-portrait';
+import {CoverFrame,coverMotion} from './scene-cover';
 
 type Dealer={id:string;label:string};
 export type DealerStudios={status:'idle'|'loading'|'ready';states:DealerStudioState[];failed:Dealer[];reload:()=>void};
@@ -39,18 +41,43 @@ export function V3EnvironmentList({dealers,active,refreshKey}:{dealers:readonly 
   const studios=useDealerStudios({active,dealers,refreshKey});
   const rows=v3Environments(studios.states);
   return <section className="grid gap-3" aria-labelledby="v3-environments-title">
-    <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="v3-environments-title" className="m-0 text-[16px] font-semibold">Uppmätta miljöer</h2>
-      <span className="text-[12.5px] text-sg-muted">Standard V3 · en version per dealer och sparning</span></div>
+    <div className="grid gap-1"><h2 id="v3-environments-title" className="m-0 text-[16px] font-semibold">Miljöer (V3, uppmätta)</h2>
+      <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">Sparas under dealerns miljö, en version per sparning, och kontrolleras mot standard V3. En version är en kandidat; spelborden använder ännu de äldre miljöerna.</p></div>
     {studios.failed.length>0&&<Note tone="warn">{plural(studios.failed.length,'dealer','dealers')} kunde inte läsas: {studios.failed.map(row=>row.label).join(', ')}. <Button variant="link" onClick={studios.reload}>Läs om</Button></Note>}
     {studios.status!=='ready'?<Loading label="Läser dealernas miljöer…" rows={2}/>
-      :rows.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3" role="list" aria-label="Uppmätta miljöer">{rows.map(row=>{const status=V3_STATUS[row.status];
-        return <Link key={row.dealerId+':'+row.id} role="listitem" href={row.href} className={cn('group grid gap-2 rounded-[10px] border border-sg-border bg-sg-surface p-4 text-sg-text no-underline transition-colors duration-200 hover:border-sg-faint motion-reduce:transition-none',focusRing)}>
-          <span className="flex items-center justify-between gap-2"><span className="truncate font-semibold group-hover:underline">{row.title}</span><Chip tone={status.tone} dot>{status.label}</Chip></span>
-          <span className="text-[12.5px] text-sg-muted">{row.dealerLabel} · version {row.sequence}</span>
-        </Link>;})}</div>
+      :rows.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" role="list" aria-label="Uppmätta miljöer">{rows.map(row=><V3EnvironmentCard key={row.dealerId+':'+row.id} row={row}/>)}</div>
       :<Empty chip={null} title="Inga uppmätta miljöer ännu" text="En uppmätt miljö sparas under Dealer › Miljö: dealerunderlag, bakgrund, bordsgrafik och stol, kontrollerade mot standard V3."
         action={<Link className={buttonVariants({variant:'secondary'})} href="/admin/dealers">Till dealers</Link>}/>}
   </section>;
+}
+
+/** One measured version as a card, the same template as the older environments' cards (scenes-page.tsx): picture, name and
+ *  chips, the dealer, and a quiet line with the version and the hash its title ended with. */
+export function V3EnvironmentCard({row}:{row:V3EnvironmentRow}) {
+  const status=V3_STATUS[row.status];
+  return <Link role="listitem" href={row.href} className={cn('group grid overflow-hidden rounded-[10px] border border-sg-border bg-sg-surface text-sg-text no-underline transition-colors duration-200 hover:border-sg-faint motion-reduce:transition-none',focusRing)}>
+    <VersionCover cover={row.cover}/>
+    <span className="grid gap-2 p-4">
+      <span className="truncate font-semibold group-hover:underline" title={row.title}>{row.name}</span>
+      <span className="flex flex-wrap items-center gap-1.5"><Chip title={V3_CANDIDATE.detail}>{V3_CANDIDATE.label}</Chip><Chip tone={status.tone} dot title="Kontroll mot standard V3">Kontroll: {status.label}</Chip></span>
+      <span className="text-[12.5px] text-sg-muted"><DealerFaces dealers={[{id:row.dealerId,label:row.dealerLabel}]}/></span>
+      <span className="truncate text-xs text-sg-faint">Version {row.sequence}{row.hash?' · '+row.hash:''}</span>
+    </span>
+  </Link>;
+}
+
+// The version's background and table graphics in the card frame of the older environments; a file that fails to load is left out.
+function VersionCover({cover}:{cover:V3Cover}) {
+  const [failed,setFailed]=useState<string[]>([]);
+  const fail=(url:string)=>()=>setFailed(current=>[...current,url]);
+  const background=cover.background&&!failed.includes(cover.background.url)?cover.background:null,table=cover.table&&!failed.includes(cover.table.url)?cover.table:null;
+  return <CoverFrame empty={!background&&!table} caption={background?null:cover.caption??'Ingen bakgrund vald'}>
+    <span className={'absolute inset-0 '+coverMotion}>
+      {background&&<img src={labUrl(background.url)} alt="" loading="lazy" data-cover="background" onError={fail(background.url)} style={background.style??undefined} className={background.style?'absolute max-w-none':'absolute inset-0 size-full object-cover'}/>}
+      {table?.measured?<svg data-cover="table" viewBox={'0 0 '+table.measured.canvas.join(' ')} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full"><image href={labUrl(table.url)} width={table.width} height={table.height} transform={'matrix('+table.measured.transform.join(' ')+')'} onError={fail(table.url)}/></svg>
+        :table?.style?<img src={labUrl(table.url)} alt="" loading="lazy" data-cover="table" onError={fail(table.url)} style={table.style} className="absolute max-w-none"/>:null}
+    </span>
+  </CoverFrame>;
 }
 
 const matchText={same:'Samma fil som versionen',different:'Avsteg: miljön använder en annan fil',unset:'Avsteg: miljön har inget valt',missing:'Versionen har ingen',['not-in-v2']:'Finns inte i äldre miljöer'};
