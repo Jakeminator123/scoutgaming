@@ -598,9 +598,6 @@ const RUNTIME = Object.freeze(['apps/studio', 'apps/web', 'apps/speech', 'packag
 const MIGRATOR_ONLY = new Set(['ops/neon-studio/migrations.mjs']);
 // Table names built at runtime: each list is the code's own array at that call site.
 const DYNAMIC = Object.freeze({
-  'apps/studio/lib/permanent-deletion-api.mjs': { DELETE: ['croupier_studio.operator_branding_drafts', 'croupier_studio.operator_audit_events',
-    'croupier_studio.operator_packages', 'croupier_studio.operator_memberships', 'croupier_studio.operator_roles',
-    'croupier_studio.operator_material_policies', 'croupier_studio.operator_ai_attempts'] },
   'packages/storage/server/player-administration.mjs': { DELETE: ['croupier_game.player_sessions', 'croupier_game.preview_sessions'] },
   'services/game/games/blackjack/presentation/postgres-receiver.mjs': { INSERT: ['croupier_game.shared_table_presentation_receiver'],
     UPDATE: ['croupier_game.shared_table_presentation_receiver'] },

@@ -4,8 +4,13 @@ import {validateLayerAsset} from '../../../packages/presentation/contracts/layer
 import {decodePresentationPackage,PRESENTATION_PACKAGE_KEY} from '../../../packages/presentation/server/presentation-package.mjs';
 import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
 import {isCloudMediaConfigured,purgeLayerAsset} from './cloud-media-store.mjs';
-import {removeLayerAsset} from './layer-asset-removal.mjs';
+import {removeLayerAsset,layerAssetReferences} from './layer-asset-removal.mjs';
 import {PRESENTATION_RETIREMENT_MUTATION} from './presentation-runtime-readiness.mjs';
+import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
+import {readOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
+import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
+import {laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {isPresentationRoom} from '../../../packages/presentation/contracts/presentation-room.mjs';
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const contains=(value,asset)=>value===asset.id||typeof value==='string'&&value.includes(asset.pathname)
@@ -19,12 +24,35 @@ function input(body,apply=false){
 const strip=(value,id)=>({...((value.layerAssets??[]).some(row=>row.id===id)?removeLayerAsset(value,id):value),
  layerAssetTrash:(value.layerAssetTrash??[]).filter(row=>row.asset.id!==id),layerAssetDeletions:(value.layerAssetDeletions??[]).filter(row=>row.asset.id!==id)});
 
+// Ta bort (Q7) shows the consequence before the one confirmation: the environments that carry the material
+// and the companies, versions and tables whose published version shows it. No table closes and no version
+// changes: playback filters the removed choice (today's contract), and the bytes wait for the reference gate.
+async function materialConsequence(repository,project,asset){
+ const compositions=layerAssetReferences(project,asset.id).map(({id,label})=>({id,name:label}));
+ if(typeof repository.withTransactionClient!=='function')return {compositions,operators:[],rooms:[],versions:[],coverage:'incomplete'};
+ const administration=(await repository.readDocument('administration'))?.value??{rooms:[]};
+ return repository.withTransactionClient(async client=>{
+  const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)});
+  const operators=[],rooms=[],versions=[];
+  for(const operator of [...await store.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
+   const pack=await store.getCurrentPackage(operator.id);
+   if(!pack||isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding)))continue;
+   const lanes=new Set((readPackagePresentation(pack)?.lanes??[]).filter(lane=>laneMaterialIds(lane).includes(asset.id)).map(lane=>lane.id));
+   if(!lanes.size)continue;
+   operators.push({id:operator.id,name:operator.name});versions.push({operatorId:operator.id,packageRevision:pack.revision});
+   for(const room of administration.rooms??[])if(isPresentationRoom(room)&&room.operatorId===operator.id&&lanes.has(room.presentationLaneId))
+    rooms.push({id:room.id,name:room.name,operatorId:operator.id,state:room.state,published:pack.tables.includes(room.id)});
+  }
+  return {compositions,operators,rooms,versions,coverage:'complete'};
+ });
+}
+
 /** Permanent deletion for an exact archived layer. SQL and Blob are separate
  * phases: a committed tombstone fences every writer before provider I/O.
  * A failed provider/final commit is resumed with a fresh revision + plan. */
 export function createLayerAssetDeletion({repository,mutationTransaction,env=process.env,options={},now=Date.now,purge=purgeLayerAsset}={}){
  const mediaOptions={...options,env:Object.freeze({...env})};
- async function plan(body){
+ async function plan(body,{consequence=true}={}){
   const saved=await repository.readDocument('project');
   if(!saved)fail('studio_document_missing',503);
   if(saved.revision!==body.expectedRevision)fail('studio_conflict');
@@ -32,10 +60,14 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    deletion=saved.value.layerAssetDeletions?.find(row=>row.asset.id===body.id);
   const asset=validateLayerAsset(live??trash?.asset??deletion?.asset??fail('studio_material_missing',404));
   if(['pathname','sha256','size'].some(key=>asset[key]!==body[key]))fail('studio_conflict');
-  const result={allowed:true,blockers:[],physicalBlockers:[],cleanupPending:false,id:asset.id,asset,state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision};
-  // The confirmation authorizes retirement of this exact current choice.
-  // Physical owners are rechecked separately and can only postpone byte cleanup.
-  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision})).digest('hex');
+  // The resume path below only compares the tombstone; it reads in a read-only snapshot.
+  const affects=consequence?await materialConsequence(repository,saved.value,asset):null;
+  const result={allowed:true,requires:[],blockers:[],physicalBlockers:[],cleanupPending:false,id:asset.id,kind:'material',name:asset.label,asset,
+   state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision,affects,keeps:['journal','ledger','publicationHistory']};
+  // The confirmation authorizes retirement of this exact current choice and the consequence it was shown:
+  // a new use published after the check is a conflict. Physical owners are rechecked separately and can
+  // only postpone byte cleanup.
+  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision,affects})).digest('hex');
   return {saved,trash,deletion,result};
  }
  async function physicalBlockers({trash,deletion,result},{grantDrained=false}={}){
@@ -76,7 +108,8 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
  const checked=async(body,work)=>mutationTransaction(()=>repository.withLayerAssetLock(body,work),{presentationMutation:await descriptor()});
  const api={
   async check(body){
-   input(body);const current=await repository.transaction(()=>plan(body),{readOnly:true});
+   // A scope-locked read: the consequence needs the operator store's transaction client.
+   input(body);const current=await repository.transaction(()=>plan(body));
    const blockers=await physicalBlockers(current);
    return {...current.result,physicalBlockers:blockers,cleanupPending:blockers.length>0};
   },
@@ -99,14 +132,14 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    async function revalidate(finish=false){
     const snapshot=await repository.transaction(async()=>{
      const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
-     return plan({...body,expectedRevision:saved.revision});
+     return plan({...body,expectedRevision:saved.revision},{consequence:false});
     },{readOnly:true});
     if(snapshot.deletion?.state==='deleted')return snapshot.deletion;
     if((await physicalBlockers(snapshot,{grantDrained})).length)return null;
     return checked(body,async()=>{
      const actor=validateActor(await stillAuthorized()),saved=await repository.readDocument('project');
      if(!saved)fail('studio_document_missing',503);
-     const current=await plan({...body,expectedRevision:saved.revision});
+     const current=await plan({...body,expectedRevision:saved.revision},{consequence:false});
      if(current.deletion?.state==='deleted')return current.deletion;
      if(canonicalStudioJson(current.deletion)!==canonicalStudioJson(pending))fail('studio_conflict');
      if(!finish)return current.deletion;
