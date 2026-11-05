@@ -1069,68 +1069,6 @@
       "silentGesture": true,
       "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
       "sourceFit": null
-    },
-    {
-      "slot": "transition.scene/enter",
-      "path": "dealers/vera/clips/vera_scen_enter_full_01.mp4",
-      "source": "nydealer:vera/scen/vera_scen_enter_full_01.mp4",
-      "sha256": "a3fe65106d6fa96b07bce6d13f29864c2d0870bc841c7d2e27a55fbce80c829b",
-      "frames": 120,
-      "fps": 24,
-      "durationMs": 5000,
-      "hasAudio": false,
-      "width": 1920,
-      "height": 1080,
-      "variant": null,
-      "role": "standard",
-      "poses": null,
-      "confirmed": true,
-      "evidence": "Dealern kommer in genom högra bildkanten bakom bordet, sätter sig och landar i VILA. Helscen 1920×1080, opak, 120 rutor, utan ljud. Det är wan3 image_to_video auto_1080p (task b5e74cad-effb-4cde-88d6-6e0d2afc03e0) med studioscenen vera-olive som första och sista ruta. Efterarbetet (skript/entre-utgang/finish.py) gör 24 fps, ritar den tomma scenen pixelexakt utanför dealerns rörelse och tonar 8 rutor i varje ände. Mätt (andel > 24/255): VILA-änden 0,12 % av robotrutan (rå 3,391 %), den tomma änden 0,011 %, utanför korridoren högst 0,009 %.",
-      "sourceFit": null,
-      "fullScene": true,
-      "environment": {
-        "scene": "vera-olive",
-        "background": "rw-bg-3868f8011f-v1",
-        "table": "olive-blackjack-orbit-v1",
-        "chair": "rw-chair-a16566803d-v1"
-      },
-      "derivedFrom": {
-        "runwayTaskId": "b5e74cad-effb-4cde-88d6-6e0d2afc03e0",
-        "model": "wan3",
-        "ratio": "auto_1080p",
-        "rawSha256": "9df87e94518e5447aa2025622f8e7729069fea87b024f1082b6e04bf28801fbe"
-      }
-    },
-    {
-      "slot": "transition.scene/exit",
-      "path": "dealers/vera/clips/vera_scen_exit_full_01.mp4",
-      "source": "nydealer:vera/scen/vera_scen_exit_full_01.mp4",
-      "sha256": "ea143e4722da4d69e8872f09a8bd03b34c11fb3a72a3a0d39914523ff44f53b2",
-      "frames": 120,
-      "fps": 24,
-      "durationMs": 5000,
-      "hasAudio": false,
-      "width": 1920,
-      "height": 1080,
-      "variant": null,
-      "role": "standard",
-      "poses": null,
-      "confirmed": true,
-      "evidence": "Dealern reser sig och går bakom bordet ut genom högra bildkanten. Helscen 1920×1080, opak, 120 rutor, utan ljud. Det är wan3 image_to_video auto_1080p (task 46a70899-8404-4935-94cd-9a23f339c049) med studioscenen vera-olive som första och sista ruta. Efterarbetet (skript/entre-utgang/finish.py) gör 24 fps, ritar den tomma scenen pixelexakt utanför dealerns rörelse och tonar 8 rutor i varje ände. Mätt (andel > 24/255): VILA-änden 0,069 % av robotrutan (rå 0,124 %), den tomma änden 0,012 %, utanför korridoren högst 0,011 %.",
-      "sourceFit": null,
-      "fullScene": true,
-      "environment": {
-        "scene": "vera-olive",
-        "background": "rw-bg-3868f8011f-v1",
-        "table": "olive-blackjack-orbit-v1",
-        "chair": "rw-chair-a16566803d-v1"
-      },
-      "derivedFrom": {
-        "runwayTaskId": "46a70899-8404-4935-94cd-9a23f339c049",
-        "model": "wan3",
-        "ratio": "auto_1080p",
-        "rawSha256": "bb1ba5b7884b98c704a62797cc0d7b69a7040f61cf2672f690f77d1255392899"
-      }
     }
   ]
 }
