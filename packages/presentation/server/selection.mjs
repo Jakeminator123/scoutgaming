@@ -77,13 +77,15 @@ export function createPresentationSelection({ projectModel, director, videoRules
     // match, exactly as in rules. Only otherwise does OpenClaw choose among the
     // alternatives marked OpenClaw.
     let ruleFirst = false;
-    if (body.mode === 'active' && !frequency) {
+    const ruleOnly = variant => variant.id !== lineForEvent.baselineVariantId && !excluded.has(variant.id)
+      && selectionFor(variant).rules && !selectionFor(variant).model;
+    // The rule pass builds its own catalog only when the line has such an alternative.
+    if (body.mode === 'active' && !frequency && lineForEvent.variants.some(ruleOnly)) {
       const rules = decisionCatalog(project, body.dealerId, 'rules');
       const node = rules.events.find(item => item.id === event.id);
       const own = new Map(lineForEvent.variants.map(variant => [variant.id, variant]));
       if (node) {
-        node.variants = node.variants.filter(variant => variant.id === node.baselineVariantId
-          || (!excluded.has(variant.id) && !selectionFor(own.get(variant.id)).model));
+        node.variants = node.variants.filter(variant => variant.id === node.baselineVariantId || ruleOnly(own.get(variant.id) ?? variant));
         rules.revision = `draft-${createHash('sha256').update(JSON.stringify(rules)).digest('hex')}`;
       }
       const ruled = node ? prepareDecision(rules, input) : null;
