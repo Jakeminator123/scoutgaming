@@ -8,9 +8,10 @@ import {buttonVariants} from '../ui/kit';
 
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm';
 const roles:Record<StudioMaterialRole,string>={background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
-export function StudioMaterialIntake({dealerId,revision,disabled,onSaved,onBusyChange,onRefresh}:{dealerId:string;revision:number|null;disabled:boolean;
-  onSaved:(value:{material:StudioMaterialVersion;revision:number})=>void;onBusyChange:(busy:boolean)=>void;onRefresh:()=>Promise<void>}){
-  const [open,setOpen]=useState(false),[role,setRole]=useState<StudioMaterialRole>('background'),[label,setLabel]=useState('');
+// `initialRole`: the kind the dialog opens with (Material's filter: Bakgrund, Bordsgrafik or Stol).
+export function StudioMaterialIntake({dealerId,revision,disabled,initialRole='background',onSaved,onBusyChange,onRefresh}:{dealerId:string;revision:number|null;disabled:boolean;
+  initialRole?:StudioMaterialRole;onSaved:(value:{material:StudioMaterialVersion;revision:number})=>void;onBusyChange:(busy:boolean)=>void;onRefresh:()=>Promise<void>}){
+  const [open,setOpen]=useState(false),[role,setRole]=useState<StudioMaterialRole>(initialRole),[label,setLabel]=useState('');
   const [file,setFile]=useState<File|null>(null),[manifest,setManifest]=useState<MediaStandardV3|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const request=useRef<AbortController|null>(null),key=useRef(crypto.randomUUID()),mounted=useRef(true),busyCallback=useRef(onBusyChange);
   busyCallback.current=onBusyChange;
@@ -37,7 +38,7 @@ export function StudioMaterialIntake({dealerId,revision,disabled,onSaved,onBusyC
     }catch(cause){if(!controller.signal.aborted&&mounted.current)setError((cause as Error).message);}
     finally{request.current=null;if(mounted.current)setBusy(false);}
   }
-  return <><button className={buttonVariants()} disabled={disabled} onClick={()=>setOpen(true)}><Upload aria-hidden="true"/>Lägg till material</button>
+  return <><button className={buttonVariants()} disabled={disabled} onClick={()=>{setRole(initialRole);setOpen(true);}}><Upload aria-hidden="true"/>Lägg till material</button>
     <Dialog open={open} title="Ny materialversion" description="Spara bakgrund, bordsgrafik eller stol som en egen version. Originalet och transparensen behålls. Materialet väljs i ditt utkast."
       busy={busy} ariaBusy={busy} onClose={close} footer={<button className={buttonVariants({variant:'primary'})} disabled={busy||!file||!label.trim()} onClick={()=>void save()}>{busy?'Sparar…':'Spara materialversion'}</button>}>
       <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">

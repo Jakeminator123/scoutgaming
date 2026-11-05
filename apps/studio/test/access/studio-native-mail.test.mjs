@@ -95,7 +95,7 @@ test('partner mail uses the operator set-password link and refuses the Studio li
     operatorName: 'North & Co', roleLabel: 'Viewer "ett"',
   }), { sent: true });
   const sent = calls[0];
-  assert.match(sent.subject, /Inbjudan – operatörspersonal, nivå 2/);
+  assert.match(sent.subject, /Inbjudan – bolagspersonal, nivå 2/);
   assert.match(sent.text, /hos North & Co/);
   assert.match(sent.text, /med rollen Viewer "ett"/);
   assert.ok(sent.text.includes(link));
@@ -108,7 +108,7 @@ test('partner mail uses the operator set-password link and refuses the Studio li
   assert.equal(calls.length, 1);
   calls.length = 0;
   assert.deepEqual(await mail.send({ ...invitation, role: 'partner', kind: 'reset', link, operatorName: '', roleLabel: '' }), { sent: true });
-  assert.match(calls[0].subject, /Återställ lösenord – operatörspersonal, nivå 2/);
+  assert.match(calls[0].subject, /Återställ lösenord – bolagspersonal, nivå 2/);
   assert.doesNotMatch(calls[0].text, /hos |rollen/);
   let refused = 0;
   const blocked = createNativeStudioMail({ env, fetchImpl: async () => { refused += 1; return Response.json({}); } });

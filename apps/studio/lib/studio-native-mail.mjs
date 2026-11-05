@@ -18,12 +18,12 @@ function message({ to, kind, role, link, operatorName, roleLabel }, origin) {
   const company = partner ? partnerDetail(operatorName, 120) : '';
   const label = partner ? partnerDetail(roleLabel, 80) : '';
   const heading = partner
-    ? `${invite ? 'Inbjudan' : 'Återställ lösenord'} – operatörspersonal, nivå 2`
+    ? `${invite ? 'Inbjudan' : 'Återställ lösenord'} – bolagspersonal, nivå 2`
     : admin
     ? `${invite ? 'Inbjudan' : 'Återställ lösenord'} – adminpersonal, nivå 1`
     : `${invite ? 'Aktivera ditt konto' : 'Återställ lösenord'} – spelare, nivå 3`;
   const introduction = partner
-    ? `${invite ? 'Du har bjudits in som' : 'Det här mejlet gäller ditt konto som'} operatörspersonal${company ? ` hos ${company}` : ''}${label ? ` med rollen ${label}` : ''}.`
+    ? `${invite ? 'Du har bjudits in som' : 'Det här mejlet gäller ditt konto som'} bolagspersonal${company ? ` hos ${company}` : ''}${label ? ` med rollen ${label}` : ''}.`
     : admin
     ? `${invite ? 'Du har bjudits in som' : 'Det här mejlet gäller ditt konto som'} intern adminpersonal hos ScoutGamingGroup med administratörsbehörighet på nivå 1.`
     : `${invite ? 'Aktivera' : 'Återställ lösenordet för'} ditt spelarkonto hos ScoutGamingGroup.`;

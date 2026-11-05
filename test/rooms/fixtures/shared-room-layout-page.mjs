@@ -15,6 +15,12 @@ import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry } from '../../
 // cards and the seats stand on the dealer's filmed boxes as on a table drawn after the landing template.
 const tableGeometry = defaultBlackjackTableGeometry('00000000-0000-4000-8000-0000000000aa');
 for (const format of ['mobile', 'desktop']) tableGeometry[format].autoScale = defaultBlackjackAutoScale();
+// ?plane=low: the same table with its desktop boxes low on the felt across the dealer plane's width, where Kevin V3's
+// landings put them in the production play test of 2026-11-05 (box 4's betting spot at [693,773,54,44] at 1440x900).
+// The bottom controls then have no room below the seat row.
+const lowTableGeometry = structuredClone(tableGeometry);
+lowTableGeometry.desktop.autoScale = { landing: false, cardSize: true, chips: true };
+lowTableGeometry.desktop.seats = lowTableGeometry.desktop.seats.map((seat, i) => ({ ...seat, card: { x: .01 + .98 * i / 6, y: .782 + Math.sin(Math.PI * i / 6) * .068 } }));
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -36,10 +42,10 @@ const pageScript = `
   const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=scene.width<scene.height;
     const dims=phone?[1080,1920]:[1920,1080],fit=Math.min(scene.width/dims[0],scene.height/dims[1]),s=Math.min(dims[0]/1080,dims[1]/1920);
     return {layout:phone?'mobile':'desktop',x:(scene.width-dims[0]*fit)/2+(dims[0]-1080*s)/2*fit,y:(scene.height-dims[1]*fit)/2+(dims[1]-1920*s)/2*fit,scale:s*fit};};
-  const tableGeometry=${JSON.stringify(tableGeometry)};
+  const tableGeometry=mode==='low'?${JSON.stringify(lowTableGeometry)}:${JSON.stringify(tableGeometry)};
   let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
-    :mode==='table'?{referencePlane(){const {layout,...dealerPlane}=stage();
+    :mode==='table'||mode==='low'?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
       onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}:null;
   // Rotation coverage uses the real scene selector and reference plane. Only
