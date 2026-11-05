@@ -604,7 +604,9 @@ basbilden.
 Under **Bakgrundens händelser** skapar du ljuszoner på en tillåten bakgrundsbild.
 Namnge zonen, beskriv händelsen och välj placering, effekt och styrka. Händelsen
 kan gå löpande, styras av ett klick eller återkomma med intervall, tidsvariation
-och sannolikhet. Dagsljus har ett eget tidsförlopp.
+och sannolikhet. Dagsljus har ett eget tidsförlopp. Med **Av/på** eller **Ett
+tillfälle** klickar spelaren direkt på zonen i spelet; zonens namn är knappens
+namn för skärmläsare.
 
 En exporterad animationsprofil kan importeras tillsammans med **Bakgrundens
 V3-metadata** och de rörelse- eller ljudfiler som saknas. Alla filer måste
@@ -623,6 +625,15 @@ visas jobbets id; jobbet kan synas i Runway-portalen, så beställ inte igen inn
 du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobbet,
 och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
 efter att sidan laddats om).
+
+Avsnittet **Panorering** låter spelaren dra bakgrunden i sidled bakom bordet;
+bord, dealer och kort står still. Bocka i **Aktiverad**, ställ in **Räckvidd på
+dator** och **Räckvidd i mobil** (hur långt bilden flyttas åt varje håll, i
+procent av bredden; förval 5,5 % och 72 %) och **Återcentrering** i sekunder
+(förval 6; 0 betyder att bilden stannar där spelaren släppte den). Bilden
+förstoras 1,14 gånger så att den räcker till panoreringen; förhandsvisningen
+och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+(kapabilitet v49) innan miljön kan sparas.
 
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.

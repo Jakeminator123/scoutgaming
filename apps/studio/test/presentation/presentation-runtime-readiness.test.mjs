@@ -320,6 +320,36 @@ test('a dealerSplit contact row gates active, archived and frozen compositions o
   await h.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),blackjackTables:[]}}]}});
   assert.equal(h.writes.length,1);
 });
+test('Panorering (a background profile experience.pan) gates active, archived and frozen environments on v49 before SQL',async()=>{
+  const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14};
+  const experience=value=>({schemaVersion:1,profile:{schemaVersion:3,experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],...value}}});
+  // A frozen package carries a complete, valid experience: the exact source, manifest and profile.
+  const id='00000000-0000-4000-8000-000000000001',sha256='a'.repeat(64),lane=defaultPresentationLane('nora');
+  const source={schemaVersion:1,id,role:'background',label:'Bakgrund',sha256,size:128,contentType:'image/png',width:1920,height:1080};source.pathname=layerAssetPath(source);
+  const sourceManifest={schemaVersion:1,standard:{id:'scoutgaming-media-v3',revision:1},kind:'background',assetVersion:id,sha256,size:128,contentType:'image/png',width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}};
+  lane.layers.background={enabled:true,mode:'image',default:id,allowed:[id]};
+  lane.backgroundExperience={schemaVersion:1,versionId:id,backgroundId:id,sourceManifest,media:[],profile:{schemaVersion:3,source:{assetVersion:id,sha256,width:1920,height:1080},
+    quality:{target:'high'},playback:{enabled:true},zones:[],effects:[],experience:{timeline:{durationSeconds:120,start:0,autoplay:false,loop:false},audio:[],pan}}};
+  const frozen=cloudPresentationFixture({lanes:[lane],assets:[source]}).presentation;
+  const descriptors=[['project',{lanes:[{backgroundExperience:experience({pan})}]}],['dealer-archive',{dealerTrash:[{compositions:[{backgroundExperience:experience({pan:{...pan,enabled:false}})}]}]}],
+    ['presentation-package',frozen]];
+  for(const [kind,value] of descriptors)for(const version of [48,49]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===48)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===49?1:0,kind);
+  }
+  // A verified v48 transaction cannot acquire the v49 permission inside it.
+  const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(48))});
+  await f.wrapped.withMutationContext(async()=>{
+    await assert.rejects(()=>f.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience({pan})}]}}),blocked);
+  },{kind:'project',value:{lanes:[{composition:{...defaultCompositionSettings(),dealerSplit:{y:.385}}}]}});
+  assert.equal(f.writes.length,0);
+  // A background experience without pan keeps its previous requirement (v40).
+  const h=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'40');return Response.json(presentationCapabilitiesForVersion(40));}});
+  await h.wrapped.saveDocument('project',{value:{lanes:[{backgroundExperience:experience({})}]}});
+  assert.equal(h.writes.length,1);
+});
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
   const illustration={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',role:'illustration',label:'Miljö · miljöbild v1',sha256:'b'.repeat(64),size:4096,contentType:'image/webp',width:1920,height:1080};
   const values=[['project',{lanes:[{illustration:illustration.id}]}],['project',{layerAssets:[illustration]}],['project',{layerAssetTrash:[{asset:illustration,archivedAt:'2026-10-29T00:00:00.000Z'}]}],
