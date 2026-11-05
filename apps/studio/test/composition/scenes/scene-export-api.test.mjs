@@ -237,6 +237,19 @@ test('a dealerSplit still puts her body behind the table edge and her hands in f
   const whole=await renderSceneStill({composition:defaultCompositionSettings(),background,table,dealer},{sharp});
   for(const row of [above,below])assert.ok((await pixel(whole.bytes,x,row)).every(value=>value>220),'the dealer stays in front at row '+row);
 });
+test("a background's Panorering shows in the still as its zoom at the centre, never a look aside",async()=>{
+  // A red background with a blue band at its left edge: the 1.14 zoom around the centre crops the band away.
+  const band=await sharp({create:{width:100,height:1080,channels:4,background:{r:20,g:40,b:230,alpha:1}}}).png().toBuffer();
+  const background={bytes:await sharp({create:{width:1920,height:1080,channels:4,background:{r:220,g:30,b:30,alpha:1}}}).composite([{input:band,left:0,top:0}]).png().toBuffer()};
+  const pan={enabled:true,rangeDesktop:.055,rangeMobile:.72,recenterMs:6000,zoom:1.14};
+  const plain=await renderSceneStill({composition:defaultCompositionSettings(),background,table:null,dealer:null},{sharp});
+  const zoomed=await renderSceneStill({composition:defaultCompositionSettings(),background,table:null,dealer:null,backgroundPan:pan},{sharp});
+  assert.ok((await pixel(plain.bytes,50,540))[2]>180,'the band without pan');
+  assert.ok((await pixel(zoomed.bytes,50,540))[0]>180,'cropped by the zoom');
+  assert.ok((await pixel(zoomed.bytes,960,540))[0]>180,'the centre stays the centre');
+  const off=await renderSceneStill({composition:defaultCompositionSettings(),background,table:null,dealer:null,backgroundPan:null},{sharp});
+  assert.ok(off.bytes.equals(plain.bytes),'no pan, the same bytes as before');
+});
 test('labels stay within the material limit and count only this environment',()=>{
   const project={layerAssets:[{role:'illustration',label:'Studion · miljöbild v4'},{role:'illustration',label:'Studion 2 · miljöbild v9'},{role:'background',label:'Studion · miljöbild v7'}]};
   // Pictures saved as " · miljöbild v<n>" keep their labels and count toward the next Lobbybild number.

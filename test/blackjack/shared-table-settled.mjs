@@ -144,3 +144,102 @@ test('a player who takes a box in a settled round may also open the next window,
   assert.equal(s.phase, 'bets');
   assert.deepEqual(s.owners, ['bob', null, null, 'alice', null, 'alice', null]);
 });
+
+// Production 5 Nov 2026: after a republish of an empty table the lobby and the catalogue showed the new
+// version while the game kept the old table, background and placement for hours. A betting window without
+// a bet has no deadline and no tick, so nothing opened a new one. Players get the new version at the next
+// round; an empty table gets it at once when someone sits down: the first join rebinds an untouched window
+// (betting, no box taken, no stake) to the newest published version as a new window. The head is read in
+// that join only, never by the scheduler, and a window someone holds is left alone.
+const republished = () => ({ ...structuredClone(DEFAULT_CONFIG), chips: [5, 10, 25], packageRevision: 2 });
+function headReads(h) {
+  const reads = [], runLocked = h.store.runLocked;
+  h.store.runLocked = (plan, work) => runLocked(plan, tx => {
+    const latest = tx.config.latest;
+    tx.config.latest = room => { reads.push(room); return latest.call(tx.config, room); };
+    return work(tx);
+  });
+  return reads;
+}
+// alice plays one round, opens the next window and leaves it: the table stands empty in a window bound to v1.
+async function emptiedAfterPlay(h, reads) {
+  await h.join('alice', [2]);
+  assert.deepEqual(reads, [ROOM], 'a join that opens the table reads the head once, when it creates the room');
+  const open = await h.snap();
+  await h.send('alice', 'bet', { seat: 2, field: 'main', chip: 5, windowId: open.windowId });
+  await h.send('alice', 'ready', { windowId: open.windowId });
+  await h.standAll();
+  await h.next('alice');
+  await h.send('alice', 'leave', { memberGen: (await h.snap()).me.memberGen });
+  const empty = await h.snap('bob');
+  assert.equal(empty.phase, 'bets'); assert.equal(empty.configVersion, 'v1'); assert.equal(empty.deadline, null);
+  assert.deepEqual(empty.owners, Array(7).fill(null)); assert.ok(empty.bets.every(b => !b.main && !b.pp && !b.tp));
+  assert.ok(empty.presentationVer > 0, 'the empty window has its own presentation');
+  return empty;
+}
+
+test('a republished empty table rebinds its untouched window when the first player sits down', async t => {
+  const h = await setup(t), reads = headReads(h);
+  const empty = await emptiedAfterPlay(h, reads);
+  await h.store.config.publish(ROOM, 'v2', republished());
+  reads.length = 0;
+  h.time += 3 * 3_600_000; await h.drain();
+  assert.equal((await h.snap('bob')).configVersion, 'v1', 'nothing time-driven rebinds the empty window');
+  assert.deepEqual(reads, [], 'the scheduler reads no head');
+  const joined = await h.join('bob', [4]);
+  assert.deepEqual(reads, [ROOM], 'the join reads the head once');
+  assert.deepEqual(joined.result.seats, [4]);
+  const s = joined.snapshot;
+  assert.equal(s.phase, 'bets');
+  assert.equal(s.configVersion, 'v2', 'the player who sits down gets the published version');
+  assert.notEqual(s.windowId, empty.windowId, 'as a new betting window');
+  assert.deepEqual(s.owners, [null, null, null, null, 'bob', null, null]);
+  assert.equal(s.presentationVer, empty.presentationVer + 1);
+  assert.deepEqual((await h.audit('presentation.window')).at(-1), { windowId: s.windowId, configVersion: 'v2' });
+  assert.deepEqual((await h.store.read.room(ROOM)).windowAt, { windowId: s.windowId, at: h.time }, 'the new window has its own seat clock');
+  // The presentation reads the room's configVersion: its frozen config is the new package, and the
+  // committed presentation the socket sends with the snapshot is the new window on that version.
+  assert.equal((await h.store.read.config(ROOM, s.configVersion)).packageRevision, 2);
+  const settings = (await h.table.snapshot(ROOM, 'bob', { client: true })).settings;
+  assert.equal(settings.configVersion, 'v2'); assert.deepEqual(settings.chips, [5, 10, 25]);
+  const delivered = [];
+  await h.table.deliverOutbox(async row => { delivered.push(row); return 'applied'; });
+  const last = delivered.at(-1);
+  assert.equal(last.ver, s.presentationVer);
+  assert.deepEqual([last.payload.presentation.kind, last.payload.presentation.configVersion, last.payload.presentation.windowId],
+    ['window', 'v2', s.windowId]);
+  assert.equal(await h.rejection('bob', 'bet', { seat: 4, field: 'main', chip: 100, windowId: s.windowId }), 'INVALID_CHIP', 'v1 chips are gone');
+  await h.send('bob', 'bet', { seat: 4, field: 'main', chip: 25, windowId: s.windowId });
+  assert.equal((await h.snap('bob')).bets[4].main, 25);
+  assert.equal(h.exceeded, 0);
+});
+
+for (const [held, stake] of [['a stake', true], ['a box without a stake', false]]) {
+  test(`a republish leaves a window with ${held} alone: a join keeps its version and window and reads no head`, async t => {
+    const h = await setup(t), reads = headReads(h);
+    await h.join('alice', [2]);
+    if (stake) await h.send('alice', 'bet', { seat: 2, field: 'main', chip: 5, windowId: (await h.snap()).windowId });
+    const before = await h.snap();
+    await h.store.config.publish(ROOM, 'v2', republished());
+    reads.length = 0;
+    await h.join('bob', [4]);
+    assert.deepEqual(reads, [], 'a held window never reads the head on join');
+    const s = await h.snap('bob');
+    assert.equal(s.configVersion, 'v1'); assert.equal(s.windowId, before.windowId);
+    assert.deepEqual(s.bets, before.bets); assert.equal(s.deadline, before.deadline); assert.equal(s.presentationVer, before.presentationVer);
+    assert.deepEqual(s.owners, [null, null, 'alice', null, 'bob', null, null]);
+  });
+}
+
+test('without a new version the first join of an empty window keeps that window', async t => {
+  const h = await setup(t), reads = headReads(h);
+  const empty = await emptiedAfterPlay(h, reads);
+  const windows = (await h.audit('presentation.window')).length;
+  reads.length = 0;
+  await h.join('bob', [4]);
+  assert.deepEqual(reads, [ROOM], 'the join reads the head once and finds the window current');
+  const s = await h.snap('bob');
+  assert.equal(s.configVersion, 'v1'); assert.equal(s.windowId, empty.windowId); assert.equal(s.presentationVer, empty.presentationVer);
+  assert.equal((await h.audit('presentation.window')).length, windows, 'no new window');
+  assert.deepEqual(s.owners, [null, null, null, null, 'bob', null, null]);
+});
