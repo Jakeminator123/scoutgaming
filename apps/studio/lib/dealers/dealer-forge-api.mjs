@@ -75,6 +75,10 @@ export function createDealerForgeApi(runtime, { service } = {}) {
       if (!isDealerId(dealerId)) fail('studio_media_unknown', 404);
       const rest = parts.slice(1);
       if (['GET','HEAD'].includes(request.method) && rest.length===1 && rest[0]==='studio') return json(await forge.studio.state(dealerId));
+      // Standardbord, read only: /studio/table-standard[/<environment>[/<table graphic>]] (path segments: the
+      // native request guards admit no query string on /api/forge).
+      if (['GET','HEAD'].includes(request.method) && rest.length>=2 && rest.length<=4 && rest[0]==='studio' && rest[1]==='table-standard')
+        return json(await forge.studio.tableStandard(dealerId, {compositionId:rest[2]??null, tableId:rest[3]??null}));
       if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && rest[2]==='image') return forge.studio.image(dealerId,rest[1],request);
       if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && uuid.test(rest[1]) && ['background','table','chair'].includes(rest[2])) return forge.studio.material(dealerId,rest[1],rest[2],request);
       if (['GET','HEAD'].includes(request.method) && rest.length===3 && rest[0]==='studio' && rest[1]==='materials' && uuid.test(rest[2])) return forge.studio.materialImage(dealerId,rest[2],request);
