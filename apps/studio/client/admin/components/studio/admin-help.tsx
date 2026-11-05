@@ -17,9 +17,9 @@ const sources:[string,string,string][]=[
   ['Dealers, fliken Miljö','GET/POST /api/forge/<id>/studio (versioner och material, V3-manifest); PUT /studio/api/dealers/<id>/filmed-profile (landningar)','forge_dealers.profile.studioVersions[], studioMaterials[]; dealers[].filmedProfile; Blob dealers/<id>/'],
   ['Dealers, fliken Används av','GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; A:resource-lifecycle','doc.project, doc.administration, operators, operator_packages'],
   ['Dealers, fliken Inställningar','POST /studio/api/dealers/{archive,retire,delete}; PUT /studio/api/project','doc.project dealers[], dealerTrash[], dealerSets[]; media_records; Blob'],
-  ['Miljöer','GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; PUT /studio/api/project','doc.project lanes[], layerAssets[]'],
+  ['Miljöer','GET /api/forge/<id>/studio per dealer (uppmätta miljöer); GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; PUT /studio/api/project (äldre miljöer)','forge_dealers.profile.studioVersions[]; doc.project lanes[], layerAssets[]'],
   ['Miljöer, Exportera lobbybild','POST /studio/api/layer-assets/scene-export (sharp på servern)','doc.project layerAssets[] roll illustration, lanes[].illustration; Blob croupier/media/illustrations/'],
-  ['Material','POST /studio/api/layer-assets/upload; A:material-trash','doc.project layerAssets[], layerAssetTrash[]; Blob backgrounds/, tables/'],
+  ['Material','POST /api/forge/<id>/studio/materials (uppmätt, med vald dealer); POST /studio/api/layer-assets/upload (äldre); A:material-trash','forge_dealers.profile.studioMaterials[]; doc.project layerAssets[], layerAssetTrash[]; Blob dealers/<id>/, backgrounds/, tables/'],
   ['Material, Skapa med AI','GET/POST /studio/api/layer-assets/generate (bara förslag); Använd laddar upp som ovan','sparar inget själv; det valda förslaget blir layerAssets[] med etiketten "AI · …"'],
   ['Bolag och spelbord','GET /admin/_data/catalog; A:resource-lifecycle; GET /studio/api/admin/workspace/company-team?operator=<id>','operators, operator_roles, operator_memberships, operator_packages; doc.administration rooms[]'],
   ['Papperskorg för spelbord: egen flik bredvid Alla spelbord, och på bolagets flik Spelbord','GET /admin/_data/catalog (rooms[].state = archived); GET /api/admin/resource-lifecycle; A:room-lifecycle {archived:false}','doc.administration rooms[].state, archivedAt; spelbordet återställs pausat'],
@@ -62,7 +62,7 @@ export function AdminHelp() {
     <TechnicalDetails title="Tekniska detaljer · var uppgifterna kommer ifrån">
       <div className="overflow-x-auto"><table className="w-full border-collapse text-[12.5px] [&_td]:border-b [&_td]:border-sg-line-2 [&_td]:px-2 [&_td]:py-2 [&_td]:align-top [&_th]:border-b [&_th]:border-sg-border [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold"><thead><tr><th>Sida och flik</th><th>Läsning / åtgärd</th><th>Lagring</th></tr></thead>
         <tbody>{sources.map(([page,read,storage])=><tr key={page}><td className="font-semibold text-sg-text">{page}</td><td className="font-mono text-[11.5px]">{read}</td><td>{storage}</td></tr>)}</tbody></table></div>
-      <p className="m-0">A:x = /studio/api/admin/x. Spelare och transaktioner saknar bolag i dag; det kommer senare. Varje API-nyckel hör till ett bolag.</p>
+      <p className="m-0">A:x = /studio/api/admin/x. Spelare och transaktioner bär inget bolag i dag, så listorna visar alla bolag tillsammans. Varje API-nyckel hör till ett bolag.</p>
     </TechnicalDetails>
   </HubPage>;
 }

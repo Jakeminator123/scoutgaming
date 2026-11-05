@@ -156,7 +156,7 @@ const WRITE_NOTICES = {
   acknowledged: 'Servern bekräftade åtgärden. Tillgänglig serverdata har lästs om.',
   'acknowledged-unrefreshed': 'Servern bekräftade åtgärden, men serverdata kunde inte läsas om helt. Skicka inte samma åtgärd igen; ladda om och kontrollera resultatet först.',
   'email-not-sent': 'Servern bekräftade åtgärden, men mejlet skickades inte. Ingen inbjudningslänk eller hemlighet visas här.',
-  'invite-sent': 'Inbjudan till Scoutgamings personal har skickats för leverans. Kontot ger tillgång till Admin, Partnerportalen och spelet; bolagsåtkomst följer tilldelade medlemskap. Mottagaren aktiverar kontot genom att välja eget lösenord via mejlet.',
+  'invite-sent': 'Inbjudan till Scoutgamings personal har skickats för leverans. Kontot ger åtkomst till Admin, Partnerportalen och spelet; bolagsåtkomst följer tilldelade medlemskap. Mottagaren aktiverar kontot genom att välja eget lösenord via mejlet.',
   'resend-sent': 'Aktiverings-/återställningsmejlet har skickats för leverans. Be mottagaren kontrollera inkorgen och skräpposten.',
 } as const;
 const writeNoticeKind = (notice: string) => (Object.keys(WRITE_NOTICES) as (keyof typeof WRITE_NOTICES)[]).find(kind => WRITE_NOTICES[kind] === notice);
@@ -450,7 +450,7 @@ export function StudioAdministrationView({ actor, group, resources, busy, availa
         </>}
       </>}
       {section === 'players' && <>
-        <p>Spelarkonton ger tillgång till lobbyn och spelen. För åtkomst till Admin använder du Bjud in personal till Admin under Användare och roller. Stängning bevarar saldo och journal; kontot hårdraderas inte.</p>
+        <p>Spelarkonton ger åtkomst till lobbyn och spelen. För åtkomst till Admin använder du Bjud in personal till Admin under Användare och roller. Stängning bevarar saldo och journal; kontot hårdraderas inte.</p>
         {missing(resources.players, 'players')}
         {unavailableWrite('players/create')}{unavailableWrite('players/status')}{unavailableWrite('players/password')}
         {resources.players?.payload && <><EmptyRows count={rows(resources.players.payload.players).length} /><div className={styles.tableWrap}><table>

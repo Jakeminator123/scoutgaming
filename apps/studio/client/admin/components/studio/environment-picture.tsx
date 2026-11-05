@@ -42,7 +42,7 @@ export function EnvironmentPicture({project,savedProject,inventory,laneId,blocke
     }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}
     finally{if(running.current===controller){running.current=null;setBusy(false);}}
   }
-  const hint=dirty?'Spara utkastet först, så blir bilden det du ser.':'Ritar den sparade scenen för dator, 1920 × 1080, med bakgrund, bordsgrafik och dealer på sin placering.';
+  const hint=dirty?'Spara utkastet först, så blir bilden det du ser.':'Ritar den sparade miljön för dator, 1920 × 1080, med bakgrund, bordsgrafik och dealer på sin placering.';
   return <section aria-label="Lobbybild" className="grid gap-3">
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{environmentPictureLabel}</Label>

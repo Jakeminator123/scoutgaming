@@ -70,7 +70,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
   useEffect(()=>{setRoomStatus(null);},[page,id]);
   const changed=()=>{setRefresh(value=>value+1);onChanged();};
   const operators=catalog?.administration.operators??[],compositions=catalog?.administration.compositions??[];
-  // The saved project revision that "Provspela sparad scen" starts against (room preview and Nytt spelbord).
+  // The saved project revision that "Provspela sparad miljö" starts against (room preview and Nytt spelbord).
   const revision=catalog?.administration.revisions?.project;
   // Archived rooms stay with their company until restored through the rooms lifecycle; companies in the
   // trash (archivedAt) are listed only under Papperskorg, beside the archived rooms.
@@ -187,7 +187,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
               <option value="">Välj spelbord</option>{standardCandidates.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
             </select></label>}
             {standardGame?<StandardAppearanceChoice key={'standard:'+standardGame.id+':'+operator.packageRevision} operatorId={operator.id} roomId={standardGame.id} disabled={disabled||Boolean(error)} onChanged={changed}/>
-              :<Empty chip={null} title={standardCandidates.length?'Välj det spelbord vars utseende ska bli standard':'Inget publicerat blackjackbord ännu'} text="Standarden används för nya blackjackspel. Befintliga spel behåller sina val."/>}
+              :<Empty chip={null} title={standardCandidates.length?'Välj det spelbord vars materialval ska bli standard':'Inget publicerat blackjackbord ännu'} text="Standarden används för nya blackjackspel. Befintliga spel behåller sina val."/>}
           </Card>
           <Card title="Journal" aside="Bolagets händelser och utkast för materialval" className="md:col-span-2"><PartnerJournal base="/studio/api/partner" operatorSlug={operator.slug} operatorId={operator.id}/></Card>
         </div>}
@@ -317,7 +317,7 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
         <label className="grid gap-1.5 text-[13px] font-semibold">Namn<input className={fieldClass} value={choice.name} maxLength={100} disabled={pickLocked} onChange={event=>change({name:event.target.value})}/></label>
         <p className="m-0 self-end text-[13px] text-sg-muted">{[gameLabel(choice.game),dealerLabel(choice.dealerId)||'ingen dealer',started?'miljön från förra försöket':lanes.find(row=>row.id===choice.laneId)?.label??'ny miljö utan vald bakgrund',choice.language==='sv'?'svenska':'engelska',limitLabels[choice.limitPreset]??choice.limitPreset].join(' · ')}</p>
       </div>
-      {!choice.dealerId&&<p role="status" className="m-0 text-[13px] text-sg-warn">{QUICK_CREATE_NO_DEALER} <Link href="/admin/companies">Välj standardutseende</Link></p>}
+      {!choice.dealerId&&<p role="status" className="m-0 text-[13px] text-sg-warn">{QUICK_CREATE_NO_DEALER} <Link href="/admin/companies">Välj standardmaterialval</Link></p>}
       {choice.dealerId&&!choice.laneId&&!started&&<p role="status" className="m-0 text-[13px] text-sg-muted">{newLaneText(dealerLabel(choice.dealerId))}</p>}
       {started&&!finished&&<p className="m-0 text-[13px] text-sg-muted">Miljön är klar sedan förra försöket: dealer, miljö och namn står fast{uncertain?'':'; språk och insatsprofil kan ändras'}.</p>}
       <details open={!choice.dealerId||(!choice.laneId&&!started)||undefined} className="rounded-xl border border-sg-border bg-sg-surface-2 px-3.5 py-2.5"><summary className="cursor-pointer text-[13px] font-semibold">Avancerat</summary>
@@ -329,7 +329,7 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
           {choice.game==='blackjack'&&select('Bordsspråk',choice.language,value=>change({language:value as QuickChoice['language']}),[['en','Engelska'],['sv','Svenska']],settingsLocked)}
           {choice.game==='blackjack'&&select('Insatsprofil',choice.limitPreset,value=>change({limitPreset:value as QuickChoice['limitPreset']}),Object.entries(limitLabels),settingsLocked)}
         </div>
-        <Footnote>{choice.game==='blackjack'?'Det publicerade standardutseendet används. Utseendet kan anpassas efter att spelet har skapats.':'Bakgrund och bordsgrafik följer miljöns standard.'}</Footnote>
+        <Footnote>{choice.game==='blackjack'?'Det publicerade standardmaterialvalet används. Materialvalet kan anpassas efter att spelet har skapats.':'Bakgrund och bordsgrafik följer miljöns standard.'}</Footnote>
       </details>
       {(busy||result)&&<ol className="m-0 grid list-none gap-1.5 p-0" aria-label="Kedjan">{QUICK_CREATE_STEPS.map(([id,label])=>{const row=steps[id];
         return <li key={id} data-step={id} className="flex flex-wrap items-center gap-2 text-[13px]">{row?stepChip[row.status]:<Chip tone="draft">väntar</Chip>}<span className="font-semibold">{label}</span>{row?.text&&<span className={row.status==='stopped'?'text-sg-warn':'text-sg-muted'}>{row.text}</span>}</li>;})}</ol>}

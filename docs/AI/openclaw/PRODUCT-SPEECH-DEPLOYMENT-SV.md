@@ -73,8 +73,9 @@ token och deploya om spelmotorn; övriga roller lämnas orörda.
 ## Dealerpersona
 
 Admin → dealerredigering → **Personlighet och beteende** sparar språk,
-ton/personlighet och preferenser för godkända reaktionsklipp i
-`dealers[].personaProfile`. Sparningen använder projektets revisionskontroll,
+ton/personlighet, svarslängd (en eller två meningar, 40–220 tecken) och
+preferenser för godkända reaktionsklipp i `dealers[].personaProfile`.
+**Regler för bordet** visas skrivskyddade i samma formulär. Sparningen använder projektets revisionskontroll,
 behörighet och audit. Den publicerar inget. Osparade personafält omfattas av
 det vanliga navigeringsskyddet; pågående sparning spärrar andra ändringar.
 Ett sent svar får inte ersätta ett nytt projektutkast eller en annan dealer.

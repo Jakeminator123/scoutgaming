@@ -82,7 +82,7 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
       consequences={impact.archived||impact.replacement?[`${impact.replacement?'Ersätts i':'Kopplas loss från'} ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
         rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} fortsätter: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
         ...(impact.replacement?['Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.']:[]),
-        ...(impact.standardAppearance?[`Standardutseendets ${impact.role==='table'?'bord':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
+        ...(impact.standardAppearance?[`Standardmaterialvalets ${impact.role==='table'?'bordsgrafik':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
         ...(impact.replacement&&impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]:[]}
       confirmLabel={impact.replacement?'Ersätt':impact.archived?'Flytta till papperskorgen':'Återställ'} confirmDisabled={impact.archiveBlocked} danger={impact.archived} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
       {plan.replacementControl}

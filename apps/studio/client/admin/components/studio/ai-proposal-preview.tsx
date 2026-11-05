@@ -66,7 +66,7 @@ export function AiProposalPreview({role, proposal, companion = null, project = n
   } catch { layouts = []; }
   if (!layouts.length) return <p role="status" className="m-0 text-xs text-sg-muted">Förhandsvisningen kunde inte ritas för den här miljön.</p>;
   const missing = [
-    !dealer ? (scene.dealer ? 'dealern (grön skärm visas bara i scenen)' : 'dealern (inget viloklipp)') : '',
+    !dealer ? (scene.dealer ? 'dealern (grön skärm visas bara i spelbilden)' : 'dealern (inget viloklipp)') : '',
     role === 'table' && !background ? 'bakgrund' : '',
     role === 'background' && !table ? 'bordsgrafik' : '',
   ].filter(Boolean);

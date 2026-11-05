@@ -86,7 +86,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
  const replacementControl=role!=='background-audio'&&plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.standardAppearance?'@standard':plan.impact.replacement?.id??''}
   onChange={event=>void run(plan.impact.id,true,false,event.target.value||undefined)}>
   <option value="">Ta bort – använd tillåtet reservmaterial eller tomt lager</option>
-  <option value="@standard" disabled={!project.standardAppearance}>Använd standardutseendets {role==='table'?'bord':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>
+  <option value="@standard" disabled={!project.standardAppearance}>Använd standardmaterialvalets {role==='table'?'bordsgrafik':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>
   {assets.filter(asset=>asset.id!==plan.impact.id).map(asset=><option key={asset.id} value={asset.id}>{asset.label}</option>)}
  </select></label>:null;
  return <Container>{expanded?<h3>{heading}</h3>:<summary>{heading}</summary>}

@@ -820,6 +820,20 @@
       "managed": [],
       "blocked": []
     },
+    "local-seed-studio-registry": {
+      "sources": [
+        "tools/seed-studio-registry.mjs"
+      ],
+      "required": [
+        "CROUPIER_GAME_DATABASE_URL",
+        "CROUPIER_STUDIO_ENVIRONMENT_ID",
+        "CROUPIER_STUDIO_WORKSPACE_ID"
+      ],
+      "firstBoot": [],
+      "conditional": [],
+      "managed": [],
+      "blocked": []
+    },
     "local-emil-provider-check": {
       "sources": [
         "tools/check-provider-profile.mjs"

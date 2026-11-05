@@ -84,7 +84,7 @@ export function dealerDeletePlan({ label, mediaCount = 0, eligibility, pending =
     summary: allowed ? 'Dealern tas bort direkt. Egna filer raderas automatiskt när de inte längre har andra ägare. Det går inte att återställa dealern.' : 'Servern tillåter inte permanent radering just nu. Dealern ligger kvar i papperskorgen.',
     items: allowed ? [
       files > 0 ? `${plural(files, 'fil', 'filer')} läggs i den automatiska raderingskön` : 'Inga egna filer finns kvar att radera',
-      'Delad originalmedia och publicerade paket rörs inte; servern har kontrollerat beroendena.',
+      'Delad originalmedia och publicerade versioner rörs inte; servern har kontrollerat beroendena.',
     ] : [],
     error: allowed || !eligibility ? '' : lifecycleMessage(eligibility.reason) + retryHint(eligibility),
     requiresAcknowledgement: allowed && files > 0,
