@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dealerClipGuide} from '../../packages/presentation/contracts/dealer-clip-guide.mjs';
+import {parseClipFilename} from '../../packages/presentation/contracts/clip-naming.mjs';
 import {forgeSlots} from '../../apps/studio/lib/dealers/dealer-forge-catalog.mjs';
 import {createSeedProject} from '../../packages/presentation/contracts/studio-model.mjs';
 import {dealerMediaSlots} from '../../apps/studio/lib/dealers/dealer-media-library.mjs';
@@ -82,6 +83,9 @@ test('moving reactions, transitions and speech may have takes without implying a
   const idle=dealerClipGuide({id:'idle.ready/'});
   assert.equal(idle.variations.runtime,'configured-policy');
   assert.match(idle.variations.note,/ny fil väljs inte automatiskt/);
+  // The base loop only breathes (Jakob 2026-11-05); a glance, smile or moving hands is a behaviour variation.
+  assert.match(idle.summary,/andas bara/); assert.match(idle.variations.note,/aldrig grundloop/);
+  assert.ok(idle.filenames.examples.every(name=>parseClipFilename(name).slotId==='idle.ready/'),idle.filenames.examples.join());
 });
 
 test('inactivity text selection is distinct from filenames used for a technical probe',()=>{

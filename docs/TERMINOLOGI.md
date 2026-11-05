@@ -68,7 +68,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Dealer | `project.dealers[]` (`id`, `label`) | Filmad person med egna klipp, röst och repliker | Miljö, Spelbord | |
 | Underlag | Miljöversionens `source`; V3-typerna `dealer-reference` och `dealer-video`; bindningen pekar ut det med `dealerVersion` | Dealerns foto eller tysta video (eller en beskrivning) som en miljöversion bygger på. Där sammanhanget behövs skrivs *dealerns underlag*. Koden säger `dealerVersion` | Miljö, Miljöversion | dealerversion, dealerunderlag, dealerrevision |
 | Klipp och klippkarta | `clip`, `media_records`, klippens platser (`slots`) | Filmad situation och vilken händelse i spelet den hör till | | |
-| Vila och körregel | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies`, `mediaPolicy` | Dealerns grundloop och viloklipp mellan händelserna, och villkoren för uppspelning | Klipp | |
+| Vila och körregel | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies`, `mediaPolicy` | Dealerns grundloop och viloklipp mellan händelserna, och villkoren för uppspelning. Grundloopen (standardvilan, `base[0]`) andas bara och händerna ligger stilla. Beteendeklipp (`variants[]`; i klippkartan `role: variant`, `behaviour: true`) rör händerna, blickar, kliar sig eller reagerar och blir aldrig standard | Klipp, Lobbymedia | |
 | Replik och tagning | `lines`, `take` | Exakt text och en godkänd inspelning av den | Röst | |
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
 | Persona | `personaProfile` | Ton och svarsspråk i dealerns chattsvar | | |
