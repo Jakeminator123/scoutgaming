@@ -9,7 +9,6 @@ const guides = new Set([
   "GEMINI.md",
   "README.md",
   "START-HERE.md",
-  "apps/studio/AGENTS.md",
   "apps/studio/README.md",
   "apps/studio/client/README.md",
   "apps/studio/components/partner/README.md",
