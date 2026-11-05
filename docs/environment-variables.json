@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revisionNote": "3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
+  "revisionNote": "5 Nov 2026 Ren produktion step 2.5 (docs/plans/REN-PRODUKTION.md): CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming (Production, Sensitive) holds the pooler URL of scoutgaming_main_app to the new database scoutgaming_main (same Neon project croupier-production, branch and endpoint), and the GitHub repository secret CROUPIER_GAME_DATABASE_URL the URL of scoutgaming_main_readonly. BLOB_READ_WRITE_TOKEN in Render croupier-v3 and BLOB_READ_WRITE_TOKEN and CROUPIER_MEDIA_STORE_ID in Vercel scoutgaming (Production only) belong to the new private store scoutgaming-main-media (store_2JzgrF9f6fNlHVTZ, arn1); croupier-media-private is disconnected from the project and kept, like croupier_game, until phase 5. No service name added or removed; the local post local-ren-produktion names the per-role URLs in .env.local. 3 Nov 2026 database roles (Jakob's decision, docs/operations/DATABASE-ROLES.md): CROUPIER_GAME_DATABASE_URL keeps its name; once Jakob switches the values, Render croupier-v3 and Vercel scoutgaming connect as croupier_game_app instead of the owner croupier_game, and the GitHub secrets CROUPIER_GAME_DATABASE_URL and CROUPIER_PREVIEW_DATABASE_URL hold the read-only roles croupier_game_readonly and croupier_staging_readonly. This delivery changes no provider value. Gateway startup also uses OPENCLAW_STATE_DIR to recognize the retired generated social role's canonical paths; the optional Render setting and /data/openclaw default are unchanged, and workspace/session files stay on disk. 30 Oct 2026 closeout: Jakob-2 moving lipsync is paused. Live preview audit confirms three distinct 64-character stream/stream-ticket/moving-ticket secrets, separate from production. Preview generated/moving flags remain 0. Preview and production currently use the same ElevenLabs key; voice listing contains Jakob and ABYDM, not Paow/Dragan. No key/profile changes made. At 16:46 UTC, explicitly approved RunPod template 5dkkc3wolw callback changed from removed croupier-v2 to croupier-v3; image and other env verified unchanged. At 16:50 UTC, unread production CROUPIER_MOVING_SPEECH_BANK_RECORD and CROUPIER_MOVING_SPEECH_ENDPOINT_ID removed after encrypted local backup, 42 to 40 keys, other values unchanged. Preview retains 26 keys. Authenticated still/moving endpoint health returned 200 at 16:52 UTC with no active/queued jobs; no generation or AV acceptance. Previous migrations/removals remain documented in ENVIRONMENT-VARIABLES.md and Git history. No secret values recorded.",
   "hardcodedNames": {
     "names": [
       "CROUPIER_VERCEL_UNIFIED_UI",
@@ -157,7 +157,7 @@
         "production",
         "preview"
       ],
-      "storageConnections": "2026-10-08: Neon resource croupier-production (store_f0uLTbYiQKqQjLCY) and Blob store croupier-media-private (store_AqwvebTbBHarOjvG) were transferred from team jakeminator123s-projects to team scoutgaming and connected to this project (Production, Preview; Sensitive). The connections inject managed names with custom prefixes so CROUPIER_GAME_DATABASE_URL and BLOB_READ_WRITE_TOKEN stay authoritative. 2026-10-13: only the unused CROUPIER_MEDIA_WEBHOOK_PUBLIC_KEY project env was removed from Production and Preview at Jakob's explicit request; the private store, project connection and token remained. The managed list below describes the remaining names. Code does not read them; reconnecting storage can provision metadata again. 2026-10-29 read: store_f0uLTbYiQKqQjLCY has externalResourceId wandering-hill-60561912 (croupier-production); the 16 CROUPIER_NEON_* entries exist in Production only since 2026-10-28, CROUPIER_MEDIA_STORE_ID in Production and Preview.",
+      "storageConnections": "2026-10-08: Neon resource croupier-production (store_f0uLTbYiQKqQjLCY) and Blob store croupier-media-private (store_AqwvebTbBHarOjvG) were transferred from team jakeminator123s-projects to team scoutgaming and connected to this project (Production, Preview; Sensitive). The connections inject managed names with custom prefixes so CROUPIER_GAME_DATABASE_URL and BLOB_READ_WRITE_TOKEN stay authoritative. 2026-10-13: only the unused CROUPIER_MEDIA_WEBHOOK_PUBLIC_KEY project env was removed from Production and Preview at Jakob's explicit request; the private store, project connection and token remained. The managed list below describes the remaining names. Code does not read them; reconnecting storage can provision metadata again. 2026-10-29 read: store_f0uLTbYiQKqQjLCY has externalResourceId wandering-hill-60561912 (croupier-production); the 16 CROUPIER_NEON_* entries exist in Production only since 2026-10-28, CROUPIER_MEDIA_STORE_ID in Production and Preview. 2026-11-05 (Ren produktion step 2.5): croupier-media-private was disconnected from this project and the new private store scoutgaming-main-media (store_2JzgrF9f6fNlHVTZ, arn1) connected for Production only; the old store is kept, unconnected, until phase 5.",
       "panelState_2026_10_29": {
         "read": "2026-10-29 16:10, names and targets only",
         "production": 41,
@@ -574,11 +574,11 @@
             "reason": "Injected by the Neon connection store_f0uLTbYiQKqQjLCY; unread. Disconnect the project connection, never delete the resource."
           },
           {
-            "where": "vercel scoutgaming (production, preview)",
+            "where": "vercel scoutgaming (production)",
             "names": [
               "CROUPIER_MEDIA_STORE_ID"
             ],
-            "reason": "Injected by the Blob connection store_AqwvebTbBHarOjvG; unread. Verify the hand-set BLOB_READ_WRITE_TOKEN without the connection first."
+            "reason": "Injected by the Blob connection of scoutgaming-main-media (store_2JzgrF9f6fNlHVTZ, Production only since 2026-11-05); unread. Disconnecting removes the connection's names; verify BLOB_READ_WRITE_TOKEN without the connection first."
           }
         ],
         "hygiene": [
@@ -679,7 +679,7 @@
       "sources": [
         "tools/check-migration-readiness.mjs"
       ],
-      "note": "Target state: both repository secrets hold the environment's read-only role (croupier_game_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. Current state: until Jakob's role switch they still hold croupier_staging_app and the owner role croupier_game. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
+      "note": "Target state: both repository secrets hold the environment's read-only role (scoutgaming_main_readonly, croupier_staging_readonly; docs/operations/DATABASE-ROLES.md), never the app or owner role. Current state: CROUPIER_GAME_DATABASE_URL holds scoutgaming_main_readonly since 2026-11-05 (Ren produktion step 2.5); until Jakob's preview switch CROUPIER_PREVIEW_DATABASE_URL still holds croupier_staging_app. CROUPIER_MIGRATION_CONFIRM is set only in Jakob's terminal, together with the migrator's URL.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -730,7 +730,7 @@
       "sources": [
         "tools/blob-mirror.mjs"
       ],
-      "note": "Read-only mirror of one whole Blob store to the recovery folder with a SHA-256 receipt per object (Ren produktion step 2.1), run from Jakob's or an agent's terminal, never in CI. The store token is read from the variable --token-env names, in the gitignored env file given with --env-file or the process environment; BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE holds the token of croupier-media-private (store_AqwvebTbBHarOjvG), copied from BLOB_READ_WRITE_TOKEN of Render croupier-v3 by --save-token-from-render, which reads RENDER_API_KEY from the same env file. Values are used for the requests only and never printed.",
+      "note": "Read-only mirror of one whole Blob store to the recovery folder with a SHA-256 receipt per object (Ren produktion step 2.1), run from Jakob's or an agent's terminal, never in CI. The store token is read from the variable --token-env names, in the gitignored env file given with --env-file or the process environment; BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE holds the token of croupier-media-private (store_AqwvebTbBHarOjvG), copied from BLOB_READ_WRITE_TOKEN of Render croupier-v3 by --save-token-from-render, which reads RENDER_API_KEY from the same env file. Since the switch on 2026-11-05 croupier-v3 holds the new store's token, so the copy in .env.local is the only local way to the old store; --expect-store rejects a token of another store. Values are used for the requests only and never printed.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -742,11 +742,24 @@
     },
     "local-neon-snapshot": {
       "sources": [],
-      "note": "Neon API key for a manual branch snapshot (POST /api/v2/projects/{project_id}/branches/{branch_id}/snapshot) before a destructive production step, such as Ren produktion step 2.1. Kept only in the gitignored .env.local on Jakob's machine and never in GitHub; no tracked tool reads it. Today the key is absent and the snapshot is taken in the Neon console or through Neon MCP create_snapshot instead.",
+      "note": "Neon API key for a manual branch snapshot (POST /api/v2/projects/{project_id}/branches/{branch_id}/snapshot) before a destructive production step, such as Ren produktion step 2.1, and for the rest of Neon's REST API (connection URIs, roles). Kept only in the gitignored .env.local on Jakob's machine (on the stationary since 2026-11-05) and never in GitHub; no tracked tool reads it. Without it the snapshot is taken in the Neon console or through Neon MCP create_snapshot.",
       "required": [],
       "firstBoot": [],
       "conditional": [
         "NEON_API_KEY"
+      ],
+      "managed": [],
+      "blocked": []
+    },
+    "local-ren-produktion": {
+      "sources": [],
+      "note": "Per-role URLs of the production database scoutgaming_main (Ren produktion steps 2.3 and 2.5, docs/operations/DATABASE-ROLES.md), kept only in the gitignored .env.local on Jakob's machine and never in GitHub or chat. SCOUTGAMING_MAIN_MIGRATOR_URL (direct host) is used for migrations and the role files; SCOUTGAMING_MAIN_APP_URL and SCOUTGAMING_MAIN_READONLY_URL (pooler host) hold the same values as CROUPIER_GAME_DATABASE_URL in Render croupier-v3 and Vercel scoutgaming and in the GitHub secret respectively. All use sslmode=verify-full. No tracked tool reads these names: the value is passed to a command as CROUPIER_GAME_DATABASE_URL in the terminal (readiness as the read role, runtime-media-import-run.mjs plan/apply and other data tools as the app role, --apply as the migrator). The plan's other local keys are listed in their own posts: VERCEL_TOKEN_SCOUTGAMING and PREVIEW_BLOB_READ_WRITE_TOKEN in local-check-environments, BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE in local-blob-mirror, NEON_API_KEY in local-neon-snapshot.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "SCOUTGAMING_MAIN_APP_URL",
+        "SCOUTGAMING_MAIN_MIGRATOR_URL",
+        "SCOUTGAMING_MAIN_READONLY_URL"
       ],
       "managed": [],
       "blocked": []
@@ -804,6 +817,20 @@
       "conditional": [
         "CROUPIER_REPUBLISH_CONFIRM"
       ],
+      "managed": [],
+      "blocked": []
+    },
+    "local-seed-studio-registry": {
+      "sources": [
+        "tools/seed-studio-registry.mjs"
+      ],
+      "required": [
+        "CROUPIER_GAME_DATABASE_URL",
+        "CROUPIER_STUDIO_ENVIRONMENT_ID",
+        "CROUPIER_STUDIO_WORKSPACE_ID"
+      ],
+      "firstBoot": [],
+      "conditional": [],
       "managed": [],
       "blocked": []
     },

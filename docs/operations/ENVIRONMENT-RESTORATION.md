@@ -72,6 +72,21 @@ Kodåtergång, när en deploy är fel:
 
 Efter en restore eller PITR återöppnas inga rum och inget tal aktiveras automatiskt. Schemaändringar är framåtriktade: det finns ingen DOWN-migrering. Fel före COMMIT rullar tillbaka hela transaktionen; efter COMMIT behålls objekten och återgång sker med kompatibel kod. Ordningen är tolerant kod → godkänd migrering → kravhöjning ([AGENTS.md](../../AGENTS.md#verifiering-och-säkerhet)).
 
+### Ny databas utan dump
+
+En databas som byggs från schemat i stället för från en dump, som `scoutgaming_main` i planen [Ren produktion](../plans/REN-PRODUKTION.md), har komplett schema men inga registerdokument. Motorn och Studio kräver dokumenten `project` och `administration` i `croupier_studio.documents` för sitt scope (`CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID`) och stoppar annars med `studio_game_policy_missing` före lyssning. Produkten sår dem inte. En restore från dump behöver inte steget: dumpen har dokumenten.
+
+1. Bygg databasen enligt [stegplanen](DATABASE-ROLES.md#4-ny-databas-scoutgaming_main): roller, product-v1, spelets och Studios migreringar, grant-filerna och runtimekatalogen.
+2. **Så registrets grunddokument** som approllen (migratorn går också), med samma scope som motorn:
+   ```sh
+   node tools/seed-studio-registry.mjs --dry-run
+   node tools/seed-studio-registry.mjs --actor <namn>
+   ```
+   Verktyget kontrollerar product-v1 och Studios schema som motorn gör vid start och skapar bara de dokument som saknas: `project` som tomt projekt och `administration` som `{}` (inga spelvägar eller bord; `social-policy` behövs inte vid start). Motorns kontroll av sparad konfiguration körs i samma transaktion, så en kombination som motorn skulle neka skrivs aldrig. Befintliga dokument ändras inte, och en andra körning ger `seed_studio_registry_unchanged`. Ett scope som inte är exakt nekas med `studio_invalid_scope`, och ett nytt scope i en databas där ett annat scope redan har dokument nekas med `seed_studio_registry_other_scope_present`. Utdata är koder, revisioner och antal; variablerna står i [registret](ENVIRONMENT-VARIABLES.md#övriga-poster-i-registret) (`local-seed-studio-registry`).
+3. Starta eller deploya om motorn och kontrollera `/__cloud/version` och `/__cloud/health`. Motorn skapar då bootstrap-Admin om `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER` och `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD` är satta.
+
+Den 5 november 2026 såddes dokumenten för hand i `scoutgaming_main` med samma anrop (`initializeDocument` i registret); verktyget gör det repeterbart.
+
 ### Två migreringsledgrar
 
 Databasen har två ledgrar med olika format och egna nummer. Spelets 011 och 012 är andra migreringar än Studios 011 och 012, så `node tools/check-migration-readiness.mjs` läser båda och skriver dem i samma rad som `studio-NNN` och `game-NNN` (till exempel `studio-012` och `game-012`). En obligatorisk version som saknas i någon av dem ger exit 1 och blockerar CI; en ändrad checksumma eller en okänd version ger exit 2. `--apply`, `--only` och `--skip` gäller bara Studios versioner och tar Studios nakna nummer (`--only 021`); stderr-raderna (`migration_apply_plan`, vägran) namnger dem `studio-NNN`.

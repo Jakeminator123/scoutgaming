@@ -61,6 +61,11 @@ dem före `next build --webpack`, som också typkontrollerar. Versionerna står 
 reporoten. Talservicen har egen lockfil: kör `npm ci --ignore-scripts` i
 [`apps/speech`](../speech/package.json).
 
+Next.js 16 skiljer sig från äldre Next-versioner; läs guiden i
+`node_modules/next/dist/docs/` före ändringar i routing, serverkomponenter,
+Next-API:er eller `next.config.mjs`. Där är `agentRules: false` satt, så
+`next dev` skriver ingen egen `AGENTS.md` i appen.
+
 `node_modules/`, `.next/`, `runtime-ui/` och spelresurserna som
 `tools/prepare-platform-ui.mjs` skriver i `public/` genereras och är
 Git-ignorerade. Ändra spelkällan i `services/game/public` och den delade
