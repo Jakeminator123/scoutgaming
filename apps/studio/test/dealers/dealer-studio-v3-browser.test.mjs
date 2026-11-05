@@ -69,9 +69,9 @@ for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisio
   assert.equal(new URL(page.url()).pathname,'/admin/dealers/paow');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
   await page.getByRole('heading',{name:'Tekniska kontroller',exact:true}).waitFor();
-  assert.equal(await page.getByText('Ej verifierad',{exact:true}).count(),4);
+  assert.equal(await page.getByRole('table').getByText('Ej verifierad',{exact:true}).count(),4);
   // The saved version is selected in the list, which says so without relying on colour.
-  assert.equal(await page.getByRole('button',{name:/Version 1.*Kevin/,pressed:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:/^Version 1.*Kevin/,pressed:true}).count(),1);
   await page.getByRole('button',{name:'Utgå från denna version',exact:true}).click();
   await page.getByRole('textbox',{name:'Beskrivning',exact:true}).fill('Andra versionens beskrivning.');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
