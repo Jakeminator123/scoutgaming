@@ -1,4 +1,4 @@
-import type { Kind, CoordinateDoc, BackgroundDoc, TableDoc, ChairDoc, DealerDoc, SceneDoc, MediaRef } from './types.mjs';
+import type { Kind, CoordinateDoc, BackgroundDoc, BackgroundLoop, TableDoc, ChairDoc, DealerDoc, SceneDoc, MediaRef } from './types.mjs';
 export const KINDS: Readonly<Record<Kind, string>>;
 export const KIND_NAMES: readonly Kind[];
 export const ID_PATTERN: RegExp;
@@ -11,6 +11,7 @@ export function isSafeMediaPath(path: unknown): path is string;
 export function parseSource(source: unknown): { root: string; relative: string } | null;
 export function validateMedia(media: unknown, name: string, options?: { dimensions?: boolean; optional?: boolean }): MediaRef | null;
 export function validateBackground(doc: unknown): BackgroundDoc;
+export function validateBackgroundLoop(loop: unknown): BackgroundLoop;
 export function validateTable(doc: unknown): TableDoc;
 export function validateChair(doc: unknown): ChairDoc;
 export function validateDealer(doc: unknown): DealerDoc;

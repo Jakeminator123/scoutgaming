@@ -1,8 +1,8 @@
 'use client';
 // /scen?export=1&scene=<id>: bara scenen, i exportens mått, utan UI-krom. Fast klocka.
 // window.__videoStudio = { setTime(ms): Promise<void>, durationMs, ready: Promise<void> }.
-// setTime löser först när alla lager (bilder, 3D-rummet och den seekade, ritade dealerbilden)
-// visar exakt den tiden.
+// setTime löser först när alla lager (bilder, 3D-rummet, bakgrundsloopens och dealerns seekade,
+// ritade bildrutor) visar exakt den tiden.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { MediaIndex, SceneDoc } from '../lib/coordinates/types.mjs';

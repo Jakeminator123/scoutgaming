@@ -12,12 +12,14 @@ export type InteractAction = 'lamp' | 'music' | 'projector' | 'chair' | 'curtain
 type Props = {
   background: BackgroundDoc; src: string; event: SceneEvent | null; interactive: InteractiveState;
   timeMs: number; clockDegrees: number; onInteract?: (action: InteractAction) => void; showGuides?: boolean;
+  /** Ritas direkt över stillbilden och under effekterna: bakgrundsloopen (BackgroundLoop), om filen har en. */
+  base?: React.ReactNode;
 };
 const degrees = (r: number) => r * 180 / Math.PI;
 const has = (e: SceneEvent | null, kind: string) => e?.kind === kind;
 const pulse = (e: SceneEvent | null, kind: string) => (e && e.kind === kind ? envelope(e.progress) : 0);
 
-export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false }: Props) {
+export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base }: Props) {
   const id = useId().replaceAll(':', '');
   const { width: W, height: H } = background.frame;
   // Palmas konstanter är satta i 1672 × 941; skalas till ramen.
@@ -53,6 +55,7 @@ export function PhotoBackground({ background, src, event, interactive, timeMs, c
       <filter id={`${id}-soft`}><feColorMatrix type="saturate" values=".15" /><feComponentTransfer><feFuncR type="linear" slope=".42" /><feFuncG type="linear" slope=".36" /><feFuncB type="linear" slope=".3" /></feComponentTransfer><feGaussianBlur stdDeviation=".65" /></filter>
     </defs>
     <image href={src} width={W} height={H} />
+    {base}
     {has(event, 'person') && a.guestQuad && a.guestOrigin && a.guestScale && <g clipPath={`url(#${id}-door)`} filter={`url(#${id}-soft)`} opacity={shadowGuests ? .3 : 1} style={shadowGuests ? { mixBlendMode: 'multiply' } : undefined}>
       <g transform={`translate(${a.guestOrigin.join(' ')}) scale(${a.guestScale})`}>
         {Array.from({ length: event!.id === 'two-friends' ? 2 : 1 }, (_, index) => <Guest key={`${event!.seed}-${index}`} event={event!} index={index} />)}

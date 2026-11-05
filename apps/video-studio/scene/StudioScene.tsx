@@ -1,5 +1,5 @@
 'use client';
-// Scenens komposition (README §5), bakifrån och fram: 1 bakgrund (foto i 2,5D eller 3D-rum),
+// Scenens komposition (README §5), bakifrån och fram: 1 bakgrund (foto i 2,5D, med loop om filen har en, eller 3D-rum),
 // 2 stol, 3 bord, 4 kortplatser, 5 dealer (grönnycklad, med sourceFit), 6 bordsremsa över midjan,
 // 7 förgrund (ingen än). Med tableFront: true ritas dealern före bordet och remsan behövs inte.
 // Entré och utgång är helscen och döljer lager 1–4. Allt läses ur koordinatfilerna.
@@ -9,6 +9,7 @@ import type { ScheduledEvent } from './clock.mjs';
 import { clockAngle, eventAt } from './clock.mjs';
 import { backgroundLayout, calibrationPairs, chairRect, dealerPlacement, getTableGeometry, planeToScene, sceneDims, tableStripRect, type DealerComposition, type DealerPlacement, type TableGeometry } from './geometry.mjs';
 import { PhotoBackground, type InteractAction } from './PhotoBackground';
+import { BackgroundLoop } from './BackgroundLoop';
 import { DealerLayer, type DealerFixed } from './DealerLayer';
 import { EditHandles, type Selection, type SceneEdits } from './EditHandles';
 import { mediaUrl, preloadImage, useBarrier } from './barrier';
@@ -90,7 +91,7 @@ export function StudioScene(props: StudioSceneProps) {
     {background && bgRect && show('background') && !fullScene && <svg x={bgRect[0]} y={bgRect[1]} width={bgRect[2]} height={bgRect[3]} viewBox={`0 0 ${background.frame.width} ${background.frame.height}`} preserveAspectRatio="none" overflow="hidden">
       {background.renderer === 'three'
         ? <Room3DLayer background={background} frame={{ timeMs, event, interactive }} onInteract={onInteract} withDealer={dealerVisible} exportMode={exportMode} />
-        : background.media && <BackgroundImage background={background} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
+        : background.media && <BackgroundImage background={background} mode={mode} paused={paused} timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} measure={measure} />}
     </svg>}
     {chair && geometry.chair && show('chair') && !fullScene && <g data-layer="chair"><ImageLayer url={mediaUrl(chair.media.path)} rect={geometry.chair} label="stol" /></g>}
     {tableFront && dealerLayer}
@@ -110,10 +111,12 @@ export function StudioScene(props: StudioSceneProps) {
   </svg>;
 }
 
-function BackgroundImage({ background, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
+/** Fotobakgrunden; med `loop` i filen ritas loopen över stillbilden (BackgroundLoop, README §5). */
+function BackgroundImage({ background, mode, paused, timeMs, schedule, interactive, onInteract, measure }: { background: BackgroundDoc; mode: 'live' | 'fixed'; paused?: boolean; timeMs: number; schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void; measure: boolean }) {
   const barrier = useBarrier(), url = mediaUrl(background.media!.path);
   useLayoutEffect(() => { barrier?.track('bakgrund', preloadImage(url)); }, [url, barrier]);
-  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} />;
+  const base = background.loop ? <BackgroundLoop loop={background.loop} frame={background.frame} mode={mode} timeMs={timeMs} paused={paused} /> : null;
+  return <PhotoBackground background={background} src={url} event={eventAt(schedule, timeMs)} interactive={interactive} timeMs={timeMs} clockDegrees={clockAngle(schedule, timeMs)} onInteract={onInteract} showGuides={measure} base={base} />;
 }
 
 /** Kortplatser: kryss för spelarkort, ring för insats, gul punkt för dealerns kort, kortbredd som ram. */

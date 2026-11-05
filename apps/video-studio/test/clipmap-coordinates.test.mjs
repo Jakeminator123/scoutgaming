@@ -19,7 +19,7 @@ const HEX = /^[0-9a-f]{64}$/;
 const media = entry => entry && typeof entry.path === 'string' && HEX.test(entry.sha256 ?? '');
 
 test('dealer- och scenfilerna finns och är giltig JSON med schemaVersion, kind och id = filnamn', () => {
-  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'paow.json']);
+  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'paow.json', 'vera.json']);
   assert.ok(scenes.length >= 3);
   for (const { name, doc } of [...dealers, ...scenes]) {
     assert.equal(doc.schemaVersion, 1, name);

@@ -19,12 +19,15 @@ export type RoomModel = {
   performance?: { dprWithDealer: number; dprWithoutDealer: number; ambientFps: number; chairFps: number; shadowMapSize: number };
   objects: Record<string, [number, number, number]>;
 };
+/** Bakgrundsloop (README §5): video utan ljud som ritas i stället för stillbilden, i bakgrundsramen med cover. */
+export type BackgroundLoop = MediaRef & { width: number; height: number; fps: number; frames: number; durationMs: number; hasAudio: false };
 export type BackgroundDoc = {
   schemaVersion: 1; kind: 'background'; id: string; label?: string; renderer: 'image' | 'three';
   media?: MediaRef; frame: { width: number; height: number }; anchors?: RoomAnchors;
   camera?: Record<string, number>; events?: string[]; eventLabels?: Record<string, string>;
   look?: { guests?: 'figure' | 'shadow'; clock?: 'dial' | 'reflection' };
   model?: string; roomModel?: RoomModel; assets?: Record<string, MediaRef>;
+  loop?: BackgroundLoop | null;
 };
 export type TablePoint = { x: number; y: number };
 export type TablePlacement = { width: number; x: number; y: number };

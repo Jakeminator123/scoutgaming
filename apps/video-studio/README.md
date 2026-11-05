@@ -244,7 +244,7 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
 
 Studion ritar bakifrån och fram:
 
-1. **Bakgrund**: foto i 2,5D med effekter och klickytor, eller 3D-rummet.
+1. **Bakgrund**: foto i 2,5D med effekter och klickytor, eller 3D-rummet. Har bakgrundsfilen `loop` (`{path, sha256, width, height, fps, frames, durationMs, hasAudio: false}`) ritas loopens video över stillbilden med samma cover-passning, alltid utan ljud: i fast tid och export seekas ruta `floor((t mod durationMs) · fps / 1000)` och ritas innan bildrutan räknas som klar, live spelar den i loop, och med minskad rörelse visas stillbilden.
 2. **Stol**: bakom dealern. Spelets kompositör har ingen stol; studion lägger den här, som Dealer Studios underlagsvy.
 3. **Bord**: bordsgrafiken med alfa.
 4. **Kort**: motorns kort i spelet. I studion visas bara platsmarkeringar.

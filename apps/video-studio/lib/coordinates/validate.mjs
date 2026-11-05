@@ -94,7 +94,24 @@ export function validateBackground(doc) {
     if (!plain(doc.eventLabels) || Object.entries(doc.eventLabels).some(([id, label]) => !EVENT_IDS.includes(id) || typeof label !== 'string')) fail('eventLabels: okänd händelse eller text');
   }
   if (doc.camera !== undefined && (!plain(doc.camera) || Object.values(doc.camera).some(value => !finite(value)))) fail('camera ska vara tal');
+  if (doc.loop !== undefined && doc.loop !== null) {
+    if (doc.renderer !== 'image') fail('loop gäller bara renderer image');
+    validateBackgroundLoop(doc.loop);
+  }
   return doc;
+}
+
+/** Bakgrundsloopen: {path, sha256, width, height, fps, frames, durationMs, hasAudio: false}. */
+export function validateBackgroundLoop(loop) {
+  if (!plain(loop)) fail('loop ska vara ett objekt');
+  validateMedia(loop, 'loop', { dimensions: true });
+  if (!/\.(mp4|webm)$/i.test(loop.path)) fail('loop: videon ska vara .mp4 eller .webm');
+  if (!finite(loop.fps) || loop.fps <= 0 || loop.fps > 120) fail('loop: fps ska vara ett tal över 0 och högst 120');
+  if (!Number.isSafeInteger(loop.frames) || loop.frames <= 0) fail('loop: frames ska vara ett positivt heltal');
+  if (!finite(loop.durationMs) || loop.durationMs <= 0) fail('loop: durationMs ska vara över 0');
+  if (Math.abs(loop.frames * 1000 / loop.fps - loop.durationMs) > 1000 / loop.fps) fail('loop: frames, fps och durationMs stämmer inte överens');
+  if (loop.hasAudio !== false) fail('loop: hasAudio ska vara false (bakgrundsloopen spelas utan ljud)');
+  return loop;
 }
 
 export function validateTable(doc) {

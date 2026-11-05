@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "vera-lounge",
+  "label": "Vera i loungen",
+  "background": "rw-bg-loop-a5877b3573-v1",
+  "table": "paow-gron-filt-v1",
+  "chair": "rw-chair-a16566803d-v1",
+  "dealer": "vera",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "sequence": [
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 5000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/vera/clips/vera_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/vera/clips/vera_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/vera/clips/vera_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/vera/clips/vera_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/vera/clips/vera_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/vera/clips/vera_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/vera/clips/vera_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/vera/clips/vera_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/vera/clips/vera_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/vera/clips/vera_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 2500
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/vera/clips/vera_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/vera/clips/vera_gest_mun_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/vera/clips/vera_idle.mp4",
+      "holdMs": 4500
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  }
+}
