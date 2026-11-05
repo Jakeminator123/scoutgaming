@@ -3,7 +3,6 @@ import type { DealerId, StudioAsset, StudioProject, StudioVariant } from '../../
 import { labUrl, stripLabBasePath } from "../lib/lab-url.mjs";
 import { canonicalControlHref } from '../../../packages/navigation/control-flow.mjs';
 
-export type StudioView = 'tree' | 'lab' | 'videos' | 'activity' | 'openclaw' | 'guide' | 'probe';
 export type DirectorMode = 'off' | 'rules' | 'random' | 'shadow' | 'active';
 
 export interface ConnectionStatus {
@@ -16,13 +15,6 @@ export interface ConnectionStatus {
   [key: string]: unknown;
 }
 
-export interface TestContext {
-  chat: { signal: 'none' | 'praise' | 'inappropriate' };
-  playerHistory: { returning: boolean; preferredLanguage: 'sv' | 'en' | 'de' };
-  session: { recentWins: number; recentLosses: number };
-  temperament: { mood: 'calm' | 'warm' | 'playful' | 'reserved' };
-}
-
 export interface SimulationResult {
   decision?: { variantId?: string; reason?: string; [key: string]: unknown };
   trace?: unknown;
@@ -33,19 +25,6 @@ export interface SimulationResult {
   provider?: string;
   [key: string]: unknown;
 }
-
-// A real test result owns its media choice, including an explicit lack of video.
-// Never borrow the editor selection's film for another variant or social reply.
-export function previewVideoIdFor(variant: StudioVariant, result: SimulationResult | null, social: boolean) {
-  return social ? undefined : result ? result.videoGenerationId : variant.videoGenerationId;
-}
-
-// Staff editor views use their active public document addresses. Dealer chat and
-// global model settings are separate Admin documents.
-export const viewPaths: Record<StudioView, string> = {
-  tree: '/admin/clips', lab: '/admin/clips', videos: '/admin/videos', activity: '/admin/rehearsal',
-  openclaw: '/admin/dealer-agent', guide: '/admin/guide', probe: '/admin/probe',
-};
 
 const EDITOR_TABS = new Set(['event', 'triggers', 'variants']);
 
@@ -78,10 +57,6 @@ export function selectionHref(pathname: string, search: string, dealerId: string
   const situation = previous.get('event') === eventId ? previous.get('situation') ?? undefined : undefined;
   const nextTab = onEvents && EDITOR_TABS.has(tab) ? tab : onOpenClaw && tab === 'chat' ? tab : undefined;
   return studioHref(path, { dealerId, eventId, variantId: onEvents || onVideos ? variantId : undefined, tab: nextTab, situation, laneId: previous.get('composition') ?? previous.get('lane') ?? undefined, operatorId: previous.get('operator') ?? undefined, tableId: previous.get('table') ?? undefined });
-}
-
-export function firstQueryValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
 }
 
 /** Active views never remove historical dealers from the saved project. */

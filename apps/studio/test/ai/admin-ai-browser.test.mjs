@@ -30,7 +30,7 @@ async function fixtureSource(){return source??=build({stdin:{contents:
     if(from('/client/admin/entry.tsx')){
       // Klippkartan levererar dealerns arbetsyta till DealerHub; stubben ger samma register utan media.
       if(args.path==='./components/studio/connected-clip-map')return{path:args.path,namespace:'clip-map'};
-      if(args.path.startsWith('./app/'))return{path:args.path,namespace:'clips'};
+      if(args.path==='./components/studio/clip-workspace')return{path:args.path,namespace:'clips'};
       if(args.path.startsWith('./components/')&&!args.path.startsWith('./components/ui/')&&!['./components/studio/dealer-hub','./components/studio/system-page'].includes(args.path))return{path:args.path,namespace:'unused-admin'};
     }
     if(from('/dealer-hub.tsx')&&['./dealer-identity-portrait','./taldrift-panel','./resource-connections','./saved-scene-preview','./scene-preview'].includes(args.path))return{path:args.path,namespace:'unused-admin'};

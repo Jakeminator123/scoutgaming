@@ -1,4 +1,3 @@
-import { SPEECH_LINES } from '../../../../../packages/presentation/contracts/speech-lines.mjs';
 import { speechSlotStandard, speechSlotSituation } from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { SCENE_TRANSITION_CAPTIONS, isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { clipsForSlot, currentClipId } from './connected-studio.mjs';
@@ -39,7 +38,6 @@ export function slotExplanation(slot) {
     'settle.push':'Rundan avslutas oavgjort.','settle.other':'Rundan avslutas med övrigt resultat, till exempel förlust.',
   })[slot.eventId]??slot.title;
 }
-export function slotSpeech(slot) { return slot.sourceType === 'speak' ? SPEECH_LINES[slot.situation] ?? '' : ''; }
 // A line can serve several places or speech situations. Its other slot standards
 // are not variants of this situation; keep the baseline alias used by the writer.
 export function clipVariantChoices(project, inventory, dealerId, slot) {

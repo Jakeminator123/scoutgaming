@@ -3,8 +3,7 @@
 Så här arbetar du i Scoutgaming Admin (`/admin`) i dag. Varje avsnitt nedan
 motsvarar ett menyval och dess flikar. Orden förklaras i
 [ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
-versionen i produkten. Vissa äldre paneler säger fortfarande **rum** (spelbord)
-eller **sammansättning** (miljö); guiden citerar knapparna som de står.
+versionen i produkten. Guiden citerar knapparna som de står i koden.
 
 ## Menyn
 
@@ -18,7 +17,7 @@ Miljöer, Material), **Bolag** (Bolag och spelbord), **Konton** (Konton) och
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klipp · Röst och persona · Miljö · Används av · Inställningar; gamla `flik=studio` och `flik=landningar` öppnar Miljö |
 | Miljöer | `/admin/scenes`, en miljö `/admin/scenes?composition=…` | Inga; listan och en miljös editor |
-| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik; gamla `filter=arkiverat` öppnar Bakgrund |
+| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik · Stol; gamla `filter=arkiverat` öppnar Bakgrund |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord; gamla `tab=papperskorg` öppnar Bolag |
 | ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Team · Versioner · Inställningar; gamla `flik=utseende` öppnar Spelbord, `flik=tilldelning` Versioner |
 | ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Materialval · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |

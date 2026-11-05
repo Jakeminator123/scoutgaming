@@ -35,7 +35,7 @@ async function fixtureBundle(){return bundle??=build({stdin:{contents:"import '.
     builder.onLoad({filter:/.*/,namespace:'fixture-css'},()=>({contents:'export default {}'}));
     builder.onResolve({filter:/^\./},args=>{const importer=args.importer.replaceAll('\\','/'),from=name=>importer.endsWith(name);
       if(from('/client/admin/entry.tsx')){
-        if(args.path.startsWith('./app/'))return{path:args.path,namespace:'clips'};
+        if(args.path==='./components/studio/clip-workspace')return{path:args.path,namespace:'clips'};
         if(args.path.startsWith('./components/')&&!args.path.startsWith('./components/ui/')&&!['./components/studio/dealer-hub','./components/studio/connected-clip-map'].includes(args.path))return{path:args.path,namespace:'unused'};
       }
       if(from('/dealer-hub.tsx')&&['./taldrift-panel','./workspace-tools','./resource-connections','./saved-scene-preview','./scene-preview'].includes(args.path))return{path:args.path,namespace:'unused'};
