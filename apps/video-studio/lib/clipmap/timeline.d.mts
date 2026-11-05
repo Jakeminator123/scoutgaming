@@ -34,6 +34,8 @@ export const TRANSITION_BLEND_FRAMES: 3;
 export const CLIP_ROLES: readonly ClipRole[];
 export const VARIANT_LEAD_LOOPS: 1;
 export function clipRole(clip: { role?: unknown } | null | undefined): ClipRole;
+/** Varningar när standardvilan bär behaviour eller heter som ett beteende (koderna idle-standard-behaviour, idle-behaviour-standard). */
+export function idleRoleWarnings(dealer: { id?: string; clips?: Array<{ slot: string; path?: string; role?: unknown; behaviour?: unknown; [key: string]: unknown }> } | null | undefined): TimelineWarning[];
 export function seededUnit(seed: number, salt?: number): number;
 export function seededIndex(seed: number, salt: number, count: number): number;
 export function idleRotation<T extends { slot: string; role?: unknown }>(clips: T[] | null | undefined, options?: { standardLoops?: number }): T[];
