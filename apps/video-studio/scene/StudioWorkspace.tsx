@@ -1,0 +1,225 @@
+'use client';
+// Studion: en arbetsyta. Vänster bibliotek (Bakgrund, Bord, Stol, Dealer), mitten scenen med lager,
+// höger inspektör (egenskaper och koordinater för valt lager), nederst tidslinjen.
+// Panelerna är fristående komponenter i scene/panels, så att fler kan dockas in (t.ex. Generera).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { BackgroundDoc, ChairDoc, CoordinateDoc, CoordinateLists, DealerDoc, InteractiveState, Kind, Layout, MediaIndex, SceneDoc, TableDoc } from '../lib/coordinates/types.mjs';
+import { KINDS } from '../lib/coordinates/validate.mjs';
+import { buildEventSchedule, chairMoving, eventAt, hashSeed, interactiveState, withManualEvent, type ScheduledEvent } from './clock.mjs';
+import { StudioScene, LAYERS, computeGeometry, type LayerName } from './StudioScene';
+import type { Selection } from './EditHandles';
+import type { InteractAction } from './PhotoBackground';
+import { Library, type LibraryTab } from './panels/Library';
+import { Inspector, type SaveState } from './panels/Inspector';
+import { TimelinePanel, formatTime } from './panels/Timeline';
+import { EventsPanel, type EventSettings } from './panels/EventsPanel';
+import { eventById } from './events.mjs';
+import { dealerFrameAt, docsOf, find, sceneSchedule, sceneTimeline, type PartIds } from './model';
+
+type EditableKind = 'table' | 'chair' | 'dealer';
+const LIVE_HORIZON_MS = 6 * 60 * 60 * 1000;
+const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
+const idle: SaveState = { dirty: false, saving: false, message: null, error: false };
+
+function pickDefault<T extends { id: string }>(docs: T[], preferred: string): string | null {
+  return (docs.find(doc => doc.id === preferred) ?? docs[0])?.id ?? null;
+}
+
+export type StudioLinks = { catalog: string | null; generate: string | null; export: string | null };
+export function StudioWorkspace({ lists, index, initialScene, dock, links, runway }: { lists: CoordinateLists; index: MediaIndex | null; initialScene: string | null; dock?: ReactNode; links: StudioLinks; runway: { configured: boolean } | null }) {
+  // Grunddokument (senast sparade) och utkast med osparade ändringar.
+  const [base, setBase] = useState(() => {
+    const map: Record<string, CoordinateDoc> = {};
+    for (const kind of Object.keys(KINDS) as Kind[]) for (const item of lists[kind]) if (item.doc) map[keyOf(kind, item.id)] = item.doc;
+    return map;
+  });
+  const [drafts, setDrafts] = useState<Record<string, CoordinateDoc>>({});
+  const [saves, setSaves] = useState<Record<string, SaveState>>({});
+  const docs = useMemo(() => ({
+    background: docsOf(lists, 'background'), table: docsOf(lists, 'table'), chair: docsOf(lists, 'chair'), dealer: docsOf(lists, 'dealer'), scene: docsOf(lists, 'scene'),
+  }), [lists]);
+  const current = <T extends CoordinateDoc>(kind: Kind, id: string | null) => (id ? (drafts[keyOf(kind, id)] ?? base[keyOf(kind, id)] ?? null) as T | null : null);
+
+  const firstScene = find(docs.scene, initialScene) ?? find(docs.scene, 'palma-man-boden') ?? docs.scene[0] ?? null;
+  const [sceneId, setSceneId] = useState<string | null>(() => firstScene?.id ?? null);
+  const scene = find(docs.scene, sceneId) as SceneDoc | null;
+  const [ids, setIds] = useState<PartIds>(() => {
+    const s = firstScene;
+    return s ? { background: s.background, table: s.table, chair: s.chair ?? null, dealer: s.dealer ?? null }
+      : { background: pickDefault(docs.background, 'palma-photo-front-v1'), table: pickDefault(docs.table, 'olive-blackjack-v1'), chair: null, dealer: pickDefault(docs.dealer, '') };
+  });
+  const [layout, setLayout] = useState<Layout>(scene?.view ?? 'desktop');
+  const [tableFront, setTableFront] = useState(scene?.tableFront ?? false);
+  const [measure, setMeasure] = useState(false);
+  const [hidden, setHidden] = useState<Set<LayerName>>(new Set());
+  const [selection, setSelection] = useState<Selection>('table');
+  const [tab, setTab] = useState<LibraryTab>('table');
+  const [seat, setSeat] = useState<number | null>(null);
+  const [events, setEvents] = useState<EventSettings>(() => scene?.events ? { ...scene.events, ids: scene.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
+  const [interactive, setInteractive] = useState<InteractiveState>(() => interactiveState(scene?.interactive));
+
+  const background = current<BackgroundDoc>('background', ids.background);
+  const table = current<TableDoc>('table', ids.table), chair = current<ChairDoc>('chair', ids.chair), dealer = current<DealerDoc>('dealer', ids.dealer);
+
+  // Klockan. Live: tid sedan sidan öppnades, ritas om bara när något rör sig. Fast tid: spelhuvudet.
+  const [mode, setMode] = useState<'live' | 'fixed'>('live');
+  const [fixedMs, setFixedMs] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [liveMs, setLiveMs] = useState(0);
+  const liveStart = useRef(0);
+  const [reduced, setReduced] = useState(false);
+  const [manual, setManual] = useState<ScheduledEvent[]>([]);
+  useEffect(() => { liveStart.current = performance.now(); const q = window.matchMedia('(prefers-reduced-motion: reduce)'); const sync = () => setReduced(q.matches); sync(); q.addEventListener('change', sync); return () => q.removeEventListener('change', sync); }, []);
+  const liveNow = useCallback(() => performance.now() - liveStart.current, []);
+
+  const timelineScene = useMemo(() => ({ ...(scene ?? {}), id: scene?.id ?? 'studio', sequence: scene?.sequence }), [scene]);
+  const timeline = useMemo(() => sceneTimeline(timelineScene, dealer, index), [timelineScene, dealer, index]);
+  const fixedSchedule = useMemo(() => sceneSchedule(timelineScene, timeline.durationMs, events), [timelineScene, timeline.durationMs, events]);
+  const liveSchedule = useMemo(() => events.auto && !reduced ? buildEventSchedule({ ids: events.ids, pace: events.pace, seed: hashSeed(sceneId ?? 'studio'), durationMs: LIVE_HORIZON_MS }) : [], [events, reduced, sceneId]);
+  const schedule = useMemo(() => manual.reduce((list, item) => withManualEvent(list, item.id, item.startMs, item.seed), mode === 'live' ? liveSchedule : fixedSchedule), [manual, mode, liveSchedule, fixedSchedule]);
+  const timeMs = mode === 'live' ? liveMs : fixedMs;
+
+  // Live: rita om i 24 bilder/s medan en händelse, projektor, skivspelare eller stol rör sig.
+  const moving = mode === 'live' && Boolean(eventAt(schedule, liveMs) || interactive.projectorOn || interactive.musicOn || chairMoving(interactive.chairSwings, liveMs) || schedule.some(item => item.startMs > liveMs && item.startMs - liveMs < 1000));
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let frame = 0, last = 0;
+    const tick = (now: number) => { if (now - last > 1000 / 24) { last = now; setLiveMs(liveNow()); } frame = requestAnimationFrame(tick); };
+    if (moving) frame = requestAnimationFrame(tick);
+    // Utan rörelse: titta en gång per sekund om automatiken har nästa händelse på väg.
+    const timer = moving ? 0 : window.setInterval(() => setLiveMs(liveNow()), 1000);
+    return () => { cancelAnimationFrame(frame); clearInterval(timer); };
+  }, [mode, moving, liveNow]);
+  // Fast tid med Spela: spelhuvudet följer verklig tid, varvar vid slutet.
+  useEffect(() => {
+    if (mode !== 'fixed' || !playing) return;
+    let frame = 0, last = performance.now();
+    const tick = (now: number) => { const dt = now - last; last = now; setFixedMs(ms => (ms + dt) % Math.max(1, timeline.durationMs)); frame = requestAnimationFrame(tick); };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [mode, playing, timeline.durationMs]);
+
+  const onInteract = useCallback((action: InteractAction) => {
+    const at = mode === 'live' ? liveNow() : fixedMs;
+    setInteractive(state => action === 'lamp' ? { ...state, lampOn: !state.lampOn } : action === 'music' ? { ...state, musicOn: !state.musicOn }
+      : action === 'projector' ? { ...state, projectorOn: !state.projectorOn } : action === 'curtains' ? { ...state, curtainsOpen: !state.curtainsOpen }
+      : { ...state, chairSwings: [...state.chairSwings.filter(t => t > at - 60000), at] });
+    if (mode === 'live') setLiveMs(at);
+  }, [mode, fixedMs, liveNow]);
+  const playEvent = (id: string) => {
+    const at = mode === 'live' ? liveNow() : fixedMs;
+    setManual(list => [...list.filter(item => item.startMs > at - 120000), { id, kind: '', startMs: at, durationMs: 0, seed: list.length + 1 }]);
+    if (mode === 'live') setLiveMs(at);
+  };
+
+  const pickScene = (id: string | null) => {
+    setSceneId(id);
+    const s = find(docs.scene, id);
+    if (!s) return;
+    setIds({ background: s.background, table: s.table, chair: s.chair ?? null, dealer: s.dealer ?? null });
+    setLayout(s.view ?? 'desktop'); setTableFront(s.tableFront ?? false);
+    setEvents(s.events ? { ...s.events, ids: s.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
+    setInteractive(interactiveState(s.interactive)); setFixedMs(0); setManual([]);
+  };
+  const pick = (kind: Exclude<LibraryTab, 'scene'>, id: string | null) => { setIds(value => ({ ...value, [kind]: id })); setSelection(kind); };
+
+  const edit = <T extends CoordinateDoc>(kind: EditableKind) => (doc: T) => {
+    setDrafts(value => ({ ...value, [keyOf(kind, doc.id)]: doc }));
+    setSaves(value => ({ ...value, [keyOf(kind, doc.id)]: { ...idle, dirty: true } }));
+  };
+  const idFor = (kind: EditableKind) => ids[kind];
+  const saveState = (kind: EditableKind): SaveState => { const id = idFor(kind); return id ? saves[keyOf(kind, id)] ?? { ...idle, dirty: Boolean(drafts[keyOf(kind, id)]) } : idle; };
+  const save = async (kind: EditableKind) => {
+    const id = idFor(kind); if (!id) return;
+    const key = keyOf(kind, id), doc = drafts[key]; if (!doc) return;
+    setSaves(value => ({ ...value, [key]: { dirty: true, saving: true, message: null, error: false } }));
+    try {
+      const response = await fetch(`/api/coordinates/${KINDS[kind]}/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(doc) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+      setBase(value => ({ ...value, [key]: body.doc }));
+      setDrafts(value => { const next = { ...value }; delete next[key]; return next; });
+      setSaves(value => ({ ...value, [key]: { dirty: false, saving: false, message: `Sparat ${new Date().toLocaleTimeString('sv-SE')} · coordinates/${KINDS[kind]}/${id}.json`, error: false } }));
+    } catch (error) {
+      setSaves(value => ({ ...value, [key]: { dirty: true, saving: false, message: `Kunde inte spara: ${error instanceof Error ? error.message : String(error)}`, error: true } }));
+    }
+  };
+  const revert = (kind: EditableKind) => {
+    const id = idFor(kind); if (!id) return;
+    const key = keyOf(kind, id);
+    setDrafts(value => { const next = { ...value }; delete next[key]; return next; });
+    setSaves(value => ({ ...value, [key]: idle }));
+  };
+
+  const geometry = useMemo(() => { try { return computeGeometry(table, chair, dealer, layout); } catch { return computeGeometry(null, null, null, layout); } }, [table, chair, dealer, layout]);
+  const dealerFixed = mode === 'fixed' && dealer ? dealerFrameAt(timeline, fixedMs) : null;
+  const currentEvent = eventAt(schedule, timeMs);
+  const toggleLayer = (layer: LayerName) => setHidden(value => { const next = new Set(value); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });
+  const layerSelection: Record<LayerName, Selection> = { background: 'background', chair: 'chair', table: 'table', cards: 'table', dealer: 'dealer', strip: 'table' };
+  const layerMeta: Record<LayerName, string> = {
+    strip: dealer ? `midja ${dealer.body.waistY} px` : 'ingen dealer', dealer: dealer ? `${dealer.id} · ${mode === 'live' ? 'vila' : dealerFixed?.clip.slot ?? '–'}` : 'ingen',
+    table: table?.id ?? 'inget', cards: '', chair: chair?.id ?? 'ingen', background: background?.id ?? 'ingen',
+  };
+  const [W, H] = geometry.dims;
+  const frame = Math.round(timeMs / (1000 / timeline.fps));
+  const exportHref = links.export && sceneId ? `${links.export}?scene=${encodeURIComponent(sceneId)}` : null;
+
+  return <div className="vs-studio">
+    <header className="vs-topbar">
+      <div className="vs-logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></div>
+      <label className="vs-scene-picker"><span className="vs-muted">Scen</span>
+        <select value={sceneId ?? ''} onChange={event => pickScene(event.target.value || null)} aria-label="Scen">
+          <option value="">Fria delar</option>
+          {docs.scene.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
+        </select>
+      </label>
+      <div className="vs-segmented vs-view" role="group" aria-label="Vy">
+        {(['desktop', 'mobile'] as const).map(value => <button key={value} type="button" aria-pressed={layout === value} onClick={() => setLayout(value)}>{value === 'desktop' ? 'Dator' : 'Mobil'}</button>)}
+      </div>
+      <button type="button" className="vs-btn" aria-pressed={measure} onClick={() => setMeasure(value => !value)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 7h18M3 7v10M21 7v10M7 7v4M11 7v6M15 7v4M19 7v6" /></svg>Visa mått
+      </button>
+      <span className="vs-grow" />
+      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal · 127.0.0.1:64690</span>
+      {runway && <span className="vs-pill">Runway: {runway.configured ? 'nyckel finns' : 'nyckel saknas'}</span>}
+      {links.catalog && <a className="vs-btn" href={links.catalog}>Katalog</a>}
+      {links.generate && <a className="vs-btn vs-btn-outline" href={links.generate}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></svg>Generera</a>}
+      {exportHref && <a className="vs-btn vs-btn-brass" href={exportHref}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Exportera video</a>}
+    </header>
+    <div className="vs-body">
+      <Library lists={lists} index={index} ids={ids} sceneId={sceneId} onPick={pick} onScene={id => pickScene(id)} tab={tab} onTab={setTab} newHref={links.generate} />
+      <main className="vs-main">
+        <div className="vs-stage-head">
+          <span className="vs-muted">Scen {W} × {H} · {timeline.fps} fps · {layout === 'mobile' ? `mobil · ${table?.layouts.mobile.anchors.seats.length ?? 3} platser` : tableFront ? 'bordet framför dealern' : 'dealern framför bordet'}</span>
+          <span className="vs-muted vs-mono">{mode === 'live' ? 'live' : `ruta ${frame} · ${formatTime(timeMs)}`}</span>
+        </div>
+        <div className="vs-stage" data-layout={layout}>
+          {background || table ? <StudioScene background={background} table={table} chair={chair} dealer={dealer} layout={layout} tableFront={tableFront} mode={mode}
+            timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} measure={measure}
+            hidden={hidden} paused={reduced} selection={selection} selectedSeat={selection === 'table' ? seat : null}
+            edits={{ onTable: edit<TableDoc>('table'), onChair: edit<ChairDoc>('chair'), onDealer: edit<DealerDoc>('dealer'), onSeat: setSeat }} />
+            : <p className="vs-empty">Ingen bakgrund eller bordsgrafik finns i coordinates/.</p>}
+          {currentEvent && <div className="vs-event-playing" role="status">{background?.eventLabels?.[currentEvent.id] ?? eventById(currentEvent.id)?.label}</div>}
+        </div>
+        <div className="vs-layers" role="group" aria-label="Lager">
+          <div className="vs-layer" data-empty=""><span className="vs-layer-eye" aria-hidden="true" /><span className="vs-layer-text"><span>Förgrund</span><span className="vs-mono vs-muted">tom</span></span></div>
+          {LAYERS.map(layer => { const visible = !hidden.has(layer.id); return <div key={layer.id} className="vs-layer" data-hidden={!visible || undefined} data-selected={layerSelection[layer.id] === selection && layer.id !== 'strip' || undefined}>
+            <button type="button" className="vs-layer-eye" aria-pressed={visible} aria-label={`${visible ? 'Dölj' : 'Visa'} ${layer.label}`} onClick={() => toggleLayer(layer.id)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{visible ? <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></> : <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6" />}</svg>
+            </button>
+            <button type="button" className="vs-layer-text" onClick={() => setSelection(layerSelection[layer.id])}><span>{layer.label}</span><span className="vs-mono vs-muted">{layerMeta[layer.id]}</span></button>
+          </div>; })}
+          <label className="vs-check"><input type="checkbox" checked={tableFront} onChange={event => setTableFront(event.target.checked)} /> Bordet framför dealern</label>
+        </div>
+        <TimelinePanel timeline={timeline} schedule={schedule} labels={background?.eventLabels} mode={mode} onMode={value => { setMode(value); if (value === 'live') { setPlaying(false); setLiveMs(liveNow()); } }}
+          timeMs={timeMs} onTime={ms => { setFixedMs(ms); }} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)} />
+        <EventsPanel background={background} settings={events} onSettings={setEvents} onPlay={playEvent} current={currentEvent?.id ?? null} />
+        {dock}
+      </main>
+      <Inspector selection={selection} layout={layout} geometry={geometry} index={index} background={background} table={table} chair={chair} dealer={dealer}
+        onTable={edit<TableDoc>('table')} onChair={edit<ChairDoc>('chair')} onDealer={edit<DealerDoc>('dealer')}
+        save={{ table: saveState('table'), chair: saveState('chair'), dealer: saveState('dealer') }} onSave={kind => void save(kind)} onRevert={revert}
+        interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat} />
+    </div>
+  </div>;
+}

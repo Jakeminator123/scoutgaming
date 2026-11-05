@@ -1,0 +1,458 @@
+'use client';
+
+// Generering med Runway som en fristående panel. /generera renderar bara den; studion
+// (/scen) dockar in den med förval: recept, referenser, vald plats/fack, bord och dealer.
+// Planera visar exakt payload och uppskattning; Skicka kräver en bekräftelse med kostnad.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { publicRecipes, type PublicRecipe, type RecipeEstimate } from '../../lib/runway/recipes.mjs';
+import styles from './generation-panel.module.css';
+
+export type GenerationPanelProps = {
+  /** Förvalt recept, t.ex. "table-image". */
+  recipeId?: string;
+  /** Förvalda referenser per referensfack i receptet, som sökvägar i workspace/media. */
+  references?: Record<string, string[]>;
+  /** Valt fack i klippkartan, t.ex. "deal.player.centre/box2". */
+  slot?: string;
+  /** Vald plats "1"–"7" eller "dealer"; blir givfacket när inget fack anges. */
+  target?: string;
+  /** Bordsfil (coordinates/tables/<id>.json) för kortmål. */
+  tableId?: string;
+  /** Dealerfil (coordinates/dealers/<id>.json) för kortmål. */
+  dealerId?: string;
+  view?: 'desktop' | 'mobile';
+  /** Dockad i studion: utan sidhuvud. */
+  compact?: boolean;
+  /** Ett koordinatutkast skapades med Använd. */
+  onUse?: (draft: { id: string; file: string }) => void;
+  /** Ett jobb ändrade status. */
+  onJobChange?: (job: JobView) => void;
+};
+
+type Reference = { path: string; origin: string; contentType: string | null; bytes: number };
+type Status = { configured: boolean; source: string | null; tools: { ffmpeg: boolean; ffprobe: boolean } };
+type Derived = { kind: string; as: string; path: string; note: string };
+export type JobView = {
+  jobId: string; journal: string; recipe: { id: string; version: number } | null; recipeLabel: string; model: string | null;
+  slot: { id: string; label: string } | null; createdAt: string | null; estimate: RecipeEstimate | null; requestSha256: string;
+  status: string; statusLabel: string; canSubmit: boolean; canLink: boolean; canUse: boolean;
+  submit: { status: string; taskId: string | null; error: { message: string } | null } | null;
+  task: { status: string; progress: number | null; failure: string } | null;
+  result: { path: string; file: string; contentType: string; width: number; height: number; v3: { status: string } } | null;
+  derived: Derived[]; requestText?: string; pollError?: string | null;
+};
+type Planned = { jobId: string; requestSha256: string; requestText: string; estimate: RecipeEstimate; request: { derived: Derived[] } };
+
+const RECIPES = publicRecipes();
+const ACTIVE = new Set(['submitted', 'pending', 'throttled', 'running', 'succeeded']);
+const DEAL_SLOTS = ['left/box0', 'left/box1', 'centre/box2', 'centre/box3', 'centre/box4', 'right/box5', 'right/box6'];
+const V3_LABELS: Record<string, string> = { passed: 'V3: godkänd', unverified: 'V3: ej verifierad', failed: 'V3: avviker' };
+const credits = new Intl.NumberFormat('sv-SE');
+const usd = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
+const time = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
+
+// Agent A:s route GET /api/media/<sökväg i workspace/media> (bara lokalt).
+const mediaUrl = (path: string) => `/api/media/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+const slotForTarget = (target?: string) => (target === 'dealer' ? 'deal.dealer/dealer-up'
+  : target && /^[1-7]$/.test(target) ? `deal.player.${DEAL_SLOTS[Number(target) - 1]}` : undefined);
+
+async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const response = await fetch(path, {
+    method: init?.method ?? 'GET', cache: 'no-store',
+    headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error : `Fel ${response.status}`);
+  return data as T;
+}
+
+function estimateText(estimate: RecipeEstimate) {
+  return `≈ ${credits.format(estimate.credits)} credits (${usd.format(estimate.usd)}) · ${estimate.label}`;
+}
+
+type Form = { model: string; ratio: string; duration: string; seed: string; slot: string; fields: Record<string, string>; refs: Record<string, string[]> };
+
+function initialForm(recipe: PublicRecipe, props: GenerationPanelProps): Form {
+  const model = recipe.defaultModel ?? '';
+  const fields: Record<string, string> = {};
+  for (const field of recipe.fields) fields[field.id] = field.default ?? '';
+  if (props.tableId && 'table' in fields) fields.table = props.tableId;
+  if (props.dealerId && 'dealer' in fields) fields.dealer = props.dealerId;
+  if (props.view && 'view' in fields) fields.view = props.view;
+  const wanted = props.slot ?? slotForTarget(props.target);
+  const slot = recipe.slots?.some(row => row.id === wanted) ? wanted! : recipe.defaultSlot ?? '';
+  const refs: Record<string, string[]> = {};
+  for (const rule of recipe.references) refs[rule.id] = (props.references?.[rule.id] ?? []).slice(0, rule.max);
+  return { model, ratio: recipe.ratios[model]?.[0] ?? '', duration: String(recipe.durations?.[model]?.[0] ?? ''), seed: '', slot, fields, refs };
+}
+
+export function GenerationPanel(props: GenerationPanelProps) {
+  const { compact = false, onUse, onJobChange } = props;
+  const startRecipe = RECIPES.find(row => row.id === props.recipeId) ?? RECIPES[0];
+  const [recipeId, setRecipeId] = useState(startRecipe.id);
+  const recipe = useMemo(() => RECIPES.find(row => row.id === recipeId) ?? RECIPES[0], [recipeId]);
+  const [form, setForm] = useState<Form>(() => initialForm(startRecipe, props));
+  const [status, setStatus] = useState<Status | null>(null);
+  const [references, setReferences] = useState<Reference[]>([]);
+  const [coordinates, setCoordinates] = useState<{ tables: string[]; dealers: string[] }>({ tables: [], dealers: [] });
+  const [jobs, setJobs] = useState<JobView[]>([]);
+  const [selected, setSelected] = useState<JobView | null>(null);
+  const [planned, setPlanned] = useState<Planned | null>(null);
+  const [confirming, setConfirming] = useState<{ jobId: string; requestSha256: string; estimate: RecipeEstimate | null; label: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
+  const [linkTask, setLinkTask] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const changed = useRef(onJobChange);
+  changed.current = onJobChange;
+
+  // Förval från studion: byt recept och fält när valt lager, plats eller fack ändras.
+  const preset = JSON.stringify([props.recipeId, props.slot, props.target, props.tableId, props.dealerId, props.view, props.references]);
+  useEffect(() => {
+    const next = RECIPES.find(row => row.id === props.recipeId) ?? RECIPES.find(row => row.id === recipeId) ?? RECIPES[0];
+    setRecipeId(next.id);
+    setForm(initialForm(next, props));
+    setPlanned(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset]);
+
+  const loadJobs = useCallback(async () => {
+    const data = await api<{ jobs: JobView[] }>('/api/runway/jobs');
+    setJobs(data.jobs);
+  }, []);
+
+  useEffect(() => {
+    api<Status>('/api/runway/status').then(setStatus).catch(error => setNotice({ tone: 'error', text: error.message }));
+    api<{ references: Reference[]; coordinates: { tables: string[]; dealers: string[] } }>('/api/runway/references')
+      .then(data => { setReferences(data.references); setCoordinates(data.coordinates); })
+      .catch(error => setNotice({ tone: 'error', text: error.message }));
+    loadJobs().catch(error => setNotice({ tone: 'error', text: error.message }));
+  }, [loadJobs]);
+
+  const openJob = useCallback(async (jobId: string, poll = true) => {
+    const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}${poll ? '' : '?poll=0'}`);
+    setSelected(job);
+    setJobs(list => list.map(row => (row.jobId === job.jobId ? { ...row, ...job, requestText: undefined } : row)));
+    changed.current?.(job);
+    return job;
+  }, []);
+
+  // Pågående jobb pollas var tionde sekund medan fliken syns (servern frågar Runway högst var fjärde).
+  const active = jobs.filter(job => ACTIVE.has(job.status)).map(job => job.jobId).slice(0, 3).join(',');
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      for (const jobId of active.split(',')) openJob(jobId).catch(() => {});
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [active, openJob]);
+
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (confirming && !node.open) node.showModal();
+    if (!confirming && node.open) node.close();
+  }, [confirming]);
+
+  const chooseRecipe = (id: string) => {
+    const next = RECIPES.find(row => row.id === id) ?? RECIPES[0];
+    setRecipeId(next.id);
+    setForm(initialForm(next, { ...props, references: next.id === props.recipeId ? props.references : undefined }));
+    setPlanned(null);
+    setNotice(null);
+  };
+  const chooseModel = (model: string) => setForm(current => ({ ...current, model, ratio: recipe.ratios[model]?.[0] ?? '', duration: String(recipe.durations?.[model]?.[0] ?? ''),
+    seed: recipe.seed[model] ? current.seed : '' }));
+  const setField = (id: string, value: string) => setForm(current => ({ ...current, fields: { ...current.fields, [id]: value } }));
+  const setRef = (id: string, index: number, value: string) => setForm(current => {
+    const list = [...(current.refs[id] ?? [])];
+    if (value) list[index] = value; else list.splice(index, 1);
+    return { ...current, refs: { ...current.refs, [id]: list.filter(Boolean) } };
+  });
+
+  const ratios = recipe.ratios[form.model] ?? [];
+  const durations = recipe.durations?.[form.model] ?? [];
+  const seedAllowed = Boolean(recipe.seed[form.model]);
+
+  async function plan() {
+    setBusy('plan'); setNotice(null); setPlanned(null);
+    try {
+      const body: Record<string, unknown> = { recipe: recipe.id, fields: form.fields, references: form.refs };
+      if (form.model) body.model = form.model;
+      if (ratios.length) body.ratio = form.ratio;
+      if (durations.length) body.duration = Number(form.duration);
+      if (seedAllowed && form.seed.trim()) body.seed = Number(form.seed);
+      if (recipe.slots) body.slot = form.slot;
+      const result = await api<Planned>('/api/runway/plan', { method: 'POST', body });
+      setPlanned(result);
+      await loadJobs();
+    } catch (error) {
+      setNotice({ tone: 'error', text: (error as Error).message });
+    } finally { setBusy(null); }
+  }
+
+  async function submit() {
+    if (!confirming) return;
+    const { jobId, requestSha256 } = confirming;
+    setBusy('submit');
+    try {
+      const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}/submit`, { method: 'POST', body: { confirm: true, requestSha256 } });
+      setConfirming(null);
+      setPlanned(current => (current?.jobId === jobId ? null : current));
+      setSelected(job);
+      changed.current?.(job);
+      setNotice(job.status === 'unknown' ? { tone: 'error', text: 'Osäkert utfall. Kontrollera Runway-portalen och koppla task-ID; jobbet skickas inte igen.' }
+        : job.status === 'rejected' || job.status === 'not_sent' ? { tone: 'error', text: job.submit?.error?.message ?? 'Runway tog inte emot jobbet.' }
+          : { tone: 'info', text: `Skickat. Task ${job.submit?.taskId ?? ''}.` });
+      await loadJobs();
+    } catch (error) {
+      setConfirming(null);
+      setNotice({ tone: 'error', text: (error as Error).message });
+    } finally { setBusy(null); }
+  }
+
+  async function link(jobId: string) {
+    setBusy('link');
+    try {
+      const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}/link-task`, { method: 'POST', body: { taskId: linkTask.trim() } });
+      setLinkTask(''); setSelected(job); await loadJobs();
+    } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }
+  }
+
+  async function useResult(jobId: string) {
+    setBusy('use');
+    try {
+      const draft = await api<{ id: string; file: string }>(`/api/runway/jobs/${encodeURIComponent(jobId)}/use`, { method: 'POST', body: {} });
+      setNotice({ tone: 'info', text: `Utkast skapat: ${draft.file}` });
+      onUse?.(draft);
+    } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }
+  }
+
+  const askSubmit = (job: { jobId: string; requestSha256: string; estimate: RecipeEstimate | null; recipeLabel?: string }) =>
+    setConfirming({ jobId: job.jobId, requestSha256: job.requestSha256, estimate: job.estimate, label: job.recipeLabel ?? recipe.label });
+
+  const keyMissing = status !== null && !status.configured;
+  const optionsFor = (types: string[]) => references.filter(row => row.contentType && types.includes(row.contentType));
+
+  return (
+    <section className={`${styles.panel} ${compact ? styles.compact : ''}`} aria-labelledby="generera-titel">
+      {!compact && (
+        <header className={styles.header}>
+          <p className={styles.eyebrow}>Runway</p>
+          <div className={styles.titleRow}>
+            <h1 id="generera-titel" className={styles.title}>Generera</h1>
+            {status && <span className={`${styles.chip} ${status.configured ? styles.ok : styles.warn}`}>{status.configured ? `Nyckel: finns (${status.source})` : 'Nyckel: saknas'}</span>}
+          </div>
+          <p className={styles.intro}>Välj recept och referenser. Planera visar exakt vad som skickas. Inget skickas utan din bekräftelse.</p>
+        </header>
+      )}
+      {compact && <h2 id="generera-titel" className={styles.compactTitle}>Generera med Runway</h2>}
+
+      {keyMissing && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">RUNWAY_API_KEY saknas. Lägg den i apps/video-studio/.env.local eller i huvudcheckoutens .env.local. Planering fungerar ändå.</p>}
+      {status && (!status.tools.ffmpeg || !status.tools.ffprobe) && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">ffmpeg eller ffprobe saknas i studio.local.json. Mätning, kortmål och maskning fungerar inte utan dem.</p>}
+      {notice && <p className={`${styles.notice} ${notice.tone === 'error' ? styles.errorNotice : ''}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
+
+      <div className={styles.grid}>
+        <form className={styles.form} onSubmit={event => { event.preventDefault(); plan(); }}>
+          <fieldset className={styles.recipes}>
+            <legend>Recept</legend>
+            {RECIPES.map(row => (
+              <label key={row.id} className={`${styles.recipe} ${row.id === recipe.id ? styles.recipeOn : ''}`}>
+                <input type="radio" name="recipe" value={row.id} checked={row.id === recipe.id} onChange={() => chooseRecipe(row.id)} />
+                <span className={styles.recipeLabel}>{row.label}{row.recommended ? ' · rekommenderas' : ''}</span>
+                <span className={styles.recipeSummary}>{row.summary}</span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div className={styles.row}>
+            <label className={styles.field}>
+              <span>Modell</span>
+              <select value={form.model} onChange={event => chooseModel(event.target.value)} required>
+                {!recipe.defaultModel && <option value="">Välj modell</option>}
+                {recipe.models.map(model => <option key={model} value={model}>{model}</option>)}
+              </select>
+            </label>
+            {ratios.length > 0 && (
+              <label className={styles.field}>
+                <span>Format</span>
+                <select value={form.ratio} onChange={event => setForm(current => ({ ...current, ratio: event.target.value }))}>
+                  {ratios.map(ratio => <option key={ratio} value={ratio}>{ratio}</option>)}
+                </select>
+              </label>
+            )}
+            {durations.length > 0 && (
+              <label className={styles.field}>
+                <span>Längd</span>
+                <select value={form.duration} onChange={event => setForm(current => ({ ...current, duration: event.target.value }))}>
+                  {durations.map(seconds => <option key={seconds} value={seconds}>{seconds} s</option>)}
+                </select>
+              </label>
+            )}
+            {seedAllowed && (
+              <label className={styles.field}>
+                <span>Seed (tomt = slump)</span>
+                <input inputMode="numeric" pattern="\d{0,10}" value={form.seed} onChange={event => setForm(current => ({ ...current, seed: event.target.value }))} />
+              </label>
+            )}
+          </div>
+
+          {recipe.slots && (
+            <label className={styles.field}>
+              <span>Fack</span>
+              <select value={form.slot} onChange={event => setForm(current => ({ ...current, slot: event.target.value }))}>
+                {recipe.slots.map(slot => <option key={slot.id} value={slot.id}>{slot.label} · {slot.id}</option>)}
+              </select>
+            </label>
+          )}
+
+          {recipe.fields.map(field => (
+            <label key={field.id} className={styles.field}>
+              <span>{field.label}</span>
+              {field.kind === 'textarea' ? (
+                <textarea rows={field.id === 'prompt' ? 3 : 4} maxLength={field.max} value={form.fields[field.id] ?? ''} onChange={event => setField(field.id, event.target.value)} />
+              ) : field.kind === 'select' ? (
+                <select value={form.fields[field.id] ?? ''} onChange={event => setField(field.id, event.target.value)}>
+                  {field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              ) : field.kind === 'coordinate' ? (
+                <select value={form.fields[field.id] ?? ''} onChange={event => setField(field.id, event.target.value)}>
+                  <option value="">{field.dir === 'dealers' ? 'Standard (Paow-positioner)' : 'Ingen'}</option>
+                  {(field.dir === 'dealers' ? coordinates.dealers : coordinates.tables).map(id => <option key={id} value={id}>{id}</option>)}
+                </select>
+              ) : (
+                <input value={form.fields[field.id] ?? ''} maxLength={field.max} onChange={event => setField(field.id, event.target.value)} />
+              )}
+            </label>
+          ))}
+
+          <fieldset className={styles.refs}>
+            <legend>Referenser</legend>
+            {recipe.references.map(rule => {
+              const options = optionsFor(rule.types);
+              const chosen = form.refs[rule.id] ?? [];
+              return Array.from({ length: Math.max(1, Math.min(rule.max, chosen.length + (chosen.length < rule.max ? 1 : 0))) }, (_, index) => (
+                <label key={`${rule.id}-${index}`} className={styles.field}>
+                  <span>{rule.label}{rule.min ? '' : ' (valfri)'}</span>
+                  <select value={chosen[index] ?? ''} onChange={event => setRef(rule.id, index, event.target.value)}>
+                    <option value="">{options.length ? 'Ingen' : 'Inga filer av rätt typ i workspace/media'}</option>
+                    {chosen[index] && !options.some(row => row.path === chosen[index]) && <option value={chosen[index]}>{chosen[index]}</option>}
+                    {options.map(row => <option key={row.path} value={row.path}>{row.path}</option>)}
+                  </select>
+                </label>
+              ));
+            })}
+          </fieldset>
+
+          {recipe.cardTargets && <p className={styles.hint}>Kortmål: {recipe.id === 'table-image' ? 'bordsfilens seats[].card ritas som ramar i layoutbilden.' : 'med wan3 ritas kortet in på platsen i sista bildrutan (dealerfilens positions).'}</p>}
+          {recipe.notes.map(note => <p key={note} className={styles.hint}>{note}</p>)}
+          {recipe.unverified.map(note => <p key={note} className={styles.hint}><strong>Ej belagt:</strong> {note}</p>)}
+
+          <div className={styles.actions}>
+            <button type="submit" className={styles.primary} disabled={busy !== null}>{busy === 'plan' ? 'Planerar…' : 'Planera'}</button>
+          </div>
+        </form>
+
+        <div className={styles.side}>
+          <h3 className={styles.sectionTitle}>Payload</h3>
+          {planned ? (
+            <div className={styles.planned}>
+              <p className={styles.estimate}>{estimateText(planned.estimate)}{planned.estimate.unverified ? ' · priset för det här valet är inte belagt' : ''}</p>
+              <p className={styles.small}>{planned.estimate.formula}. Källa: {planned.estimate.source}.</p>
+              {planned.request.derived.map(row => (
+                <figure key={row.path} className={styles.figure}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img className={styles.preview} src={mediaUrl(row.path)} alt={`Kortmålsbild: ${row.note}`} />
+                  <figcaption className={styles.small}>Kortmålsbild ({row.note}): workspace/media/{row.path}</figcaption>
+                </figure>
+              ))}
+              <pre className={styles.code} tabIndex={0} aria-label="Exakt request.json">{planned.requestText}</pre>
+              <p className={styles.small}>request.json sha256 {planned.requestSha256}. Referenserna skickas som data-URI eller uppladdning först vid Skicka.</p>
+              <button type="button" className={styles.secondary} disabled={busy !== null || keyMissing}
+                onClick={() => askSubmit({ jobId: planned.jobId, requestSha256: planned.requestSha256, estimate: planned.estimate, recipeLabel: recipe.label })}>Skicka till Runway…</button>
+            </div>
+          ) : <p className={styles.empty}>Inget planerat. Fyll i receptet och tryck Planera; inget skickas då.</p>}
+
+          <h3 className={styles.sectionTitle}>Jobb</h3>
+          {jobs.length === 0 ? <p className={styles.empty}>Inga jobb i workspace/runway ännu.</p> : (
+            <ul className={styles.jobs}>
+              {jobs.slice(0, 40).map(job => (
+                <li key={job.jobId}>
+                  <button type="button" className={`${styles.job} ${selected?.jobId === job.jobId ? styles.jobOn : ''}`} onClick={() => openJob(job.jobId).catch(error => setNotice({ tone: 'error', text: error.message }))}>
+                    <span>{job.recipeLabel}{job.slot ? ` · ${job.slot.label}` : ''}</span>
+                    <span className={styles.small}>{job.createdAt ? time.format(new Date(job.createdAt)) : ''} · {job.estimate ? `${credits.format(job.estimate.credits)} credits` : ''}</span>
+                    <span className={`${styles.chip} ${job.status === 'done' ? styles.ok : ['unknown', 'failed', 'rejected', 'not_sent', 'cancelled'].includes(job.status) ? styles.warn : ''}`}>{job.statusLabel}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {selected && (
+            <div className={styles.detail} aria-live="polite">
+              <h4 className={styles.detailTitle}>{selected.recipeLabel} · {selected.statusLabel}</h4>
+              <p className={styles.small}>Journal: {selected.journal}</p>
+              {selected.submit?.taskId && <p className={styles.small}>Task: {selected.submit.taskId}{selected.task?.progress != null ? ` · ${Math.round(selected.task.progress * 100)} %` : ''}</p>}
+              {selected.submit?.error && <p className={styles.small}>Svar: {selected.submit.error.message}</p>}
+              {selected.task?.failure && <p className={styles.small}>Runway: {selected.task.failure}</p>}
+              {selected.pollError && <p className={styles.small}>Senaste kontroll: {selected.pollError}</p>}
+              {selected.derived.map(row => <p key={row.path} className={styles.small}>Kortmålsbild: workspace/media/{row.path}</p>)}
+              {selected.result && (
+                <>
+                  {selected.result.contentType.startsWith('video/')
+                    ? <video className={styles.preview} src={mediaUrl(selected.result.path)} controls muted loop playsInline aria-label="Resultatet" />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img className={styles.preview} src={mediaUrl(selected.result.path)} alt="Resultatet" />}
+                  <p className={styles.small}>Fil: {selected.result.file} · {selected.result.width}×{selected.result.height} · {V3_LABELS[selected.result.v3.status] ?? selected.result.v3.status}</p>
+                  {selected.slot && <p className={styles.small}>Fack: {selected.slot.label} ({selected.slot.id})</p>}
+                </>
+              )}
+              <div className={styles.actions}>
+                {selected.canSubmit && <button type="button" className={styles.secondary} disabled={busy !== null || keyMissing} onClick={() => askSubmit(selected)}>Skicka till Runway…</button>}
+                {selected.canUse && <button type="button" className={styles.secondary} disabled={busy !== null} onClick={() => useResult(selected.jobId)}>Använd</button>}
+                {ACTIVE.has(selected.status) && <button type="button" className={styles.ghost} disabled={busy !== null} onClick={() => openJob(selected.jobId).catch(error => setNotice({ tone: 'error', text: error.message }))}>Uppdatera</button>}
+              </div>
+              {selected.canLink && (
+                <form className={styles.link} onSubmit={event => { event.preventDefault(); link(selected.jobId); }}>
+                  <label className={styles.field}>
+                    <span>Task-ID från Runway-portalen</span>
+                    <input value={linkTask} onChange={event => setLinkTask(event.target.value)} required maxLength={120} spellCheck={false} />
+                  </label>
+                  <button type="submit" className={styles.secondary} disabled={busy !== null}>Koppla task-ID</button>
+                </form>
+              )}
+              {selected.requestText && (
+                <details>
+                  <summary>request.json</summary>
+                  <pre className={styles.code} tabIndex={0}>{selected.requestText}</pre>
+                </details>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <dialog ref={dialog} className={styles.dialog} aria-labelledby="skicka-titel" onClose={() => setConfirming(null)}>
+        {confirming && (
+          <form method="dialog" onSubmit={event => { event.preventDefault(); submit(); }}>
+            <h3 id="skicka-titel" className={styles.sectionTitle}>Skicka till Runway?</h3>
+            <p>{confirming.label}. Det här är ett betalt anrop.</p>
+            {confirming.estimate && <p className={styles.estimate}>{estimateText(confirming.estimate)}</p>}
+            <p className={styles.small}>Anropet görs aldrig om automatiskt. Vid timeout eller serverfel blir jobbet osäkert, och du kopplar task-ID för hand.</p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.ghost} onClick={() => setConfirming(null)} disabled={busy === 'submit'}>Avbryt</button>
+              <button type="submit" className={styles.primary} disabled={busy === 'submit'}>
+                {busy === 'submit' ? 'Skickar…' : `Skicka${confirming.estimate ? ` · ${credits.format(confirming.estimate.credits)} credits` : ''}`}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+    </section>
+  );
+}
+
+export default GenerationPanel;

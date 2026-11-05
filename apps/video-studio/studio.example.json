@@ -1,0 +1,13 @@
+{
+  "roots": {
+    "barbar": "C:/Users/<du>/Desktop/barbar-raddning",
+    "palma": "C:/Users/<du>/Desktop/barbar-raddning/feature-scoutgaming/Scoutgaming-Palma-Lounge",
+    "factory": "C:/Users/<du>/Desktop/barbar-raddning/feature-scoutgaming/video-klipps-gen/dealer-factory",
+    "preview": "C:/Users/<du>/dev/scoutgaming-recovery/2026-11-05/preview-blob",
+    "croupier": "C:/Users/<du>/Desktop/_croupier"
+  },
+  "tools": {
+    "ffmpeg": "C:/sökväg/till/ffmpeg.exe",
+    "ffprobe": "C:/sökväg/till/ffprobe.exe"
+  }
+}

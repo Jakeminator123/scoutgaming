@@ -98,7 +98,18 @@ apps/video-studio/
 
 Regeln: **JSON med koordinater ligger i Git, bytes gör det aldrig.** Repot är publikt; bilder, klipp och foton av verkliga personer eller rum stannar i `workspace/`. Varje koordinatfil pekar på sin bild med en sökväg relativ till `workspace/media/` och med filens sha256, så att en ändrad bild syns direkt.
 
-Källmappar utanför repot (räddningen på skrivbordet, Palma Lounge, Dealer Factory) läses bara av `scripts/import-media.mjs`. Sökvägarna står i den gitignorerade `studio.local.json`; mallen är `studio.example.json`.
+Källmappar utanför repot (räddningen på skrivbordet, Palma Lounge, Dealer Factory, speglingen av preview-lagret) läses bara av `scripts/import-media.mjs`. En koordinatfil anger källan som `"source": "<rot>:<relativ sökväg>"`, till exempel `"palma:source/apps/studio/components/dealer-table-assets/olive-blackjack-v1.webp"`. Rötternas absoluta sökvägar står bara i den gitignorerade `studio.local.json` (mallen är `studio.example.json`):
+
+```json
+{ "roots": {
+  "barbar": "C:/Users/<du>/Desktop/barbar-raddning",
+  "palma": "C:/Users/<du>/Desktop/barbar-raddning/feature-scoutgaming/Scoutgaming-Palma-Lounge",
+  "factory": "C:/Users/<du>/Desktop/barbar-raddning/feature-scoutgaming/video-klipps-gen/dealer-factory",
+  "preview": "C:/Users/<du>/dev/scoutgaming-recovery/2026-11-05/preview-blob"
+} }
+```
+
+Importen kopierar varje `source` till `workspace/media/<path>`, kontrollerar sha256 och skriver `workspace/media/index.json`. En fil utan `source` (till exempel ett Runway-resultat) ska redan ligga i `workspace/media/<path>`.
 
 ## 4. Koordinatfiler
 

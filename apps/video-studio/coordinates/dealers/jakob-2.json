@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "kind": "dealer",
+  "id": "jakob-2",
+  "label": "Jakob · Palma Lounge",
+  "origin": {
+    "source": "palma:private-media/jakob-2.mp4",
+    "notes": [
+      "Bara viloklippet. Samma dealer som palma-man (Admin-id jakob-2 i fabrikens export); hela klippbanken finns i palma-man."
+    ]
+  },
+  "plane": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "chroma": {
+    "color": "#00FF00",
+    "threshold": 0.23,
+    "softness": 0.15,
+    "despill": 0,
+    "propCut": {
+      "x": 0.745,
+      "y": 0.425
+    },
+    "from": "palma:source/apps/studio/components/lounge-dealers.ts (key)"
+  },
+  "body": {
+    "crownY": 165,
+    "handY": 915,
+    "waistY": 814,
+    "cropHeight": 990,
+    "estimated": false,
+    "from": "palma:source/apps/studio/components/lounge-dealers.ts (jakob-2)"
+  },
+  "card": {
+    "width": 78,
+    "height": 106
+  },
+  "positions": {
+    "1": {
+      "cx": 110,
+      "cy": 1025
+    },
+    "2": {
+      "cx": 253,
+      "cy": 1075
+    },
+    "3": {
+      "cx": 396,
+      "cy": 1105
+    },
+    "4": {
+      "cx": 540,
+      "cy": 1115
+    },
+    "5": {
+      "cx": 684,
+      "cy": 1105
+    },
+    "6": {
+      "cx": 827,
+      "cy": 1075
+    },
+    "7": {
+      "cx": 970,
+      "cy": 1025
+    },
+    "dealer": {
+      "cx": 540,
+      "cy": 895
+    }
+  },
+  "filmedProfile": {
+    "id": "kevin-paow-c7138759",
+    "inherited": true,
+    "file": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
+    "note": "Ärvd PAOW-geometri; samma värden som palma-mans fabriksprofil."
+  },
+  "lounge": {
+    "desktop": {
+      "x": 0,
+      "y": 0.183,
+      "scale": 1.22
+    },
+    "mobile": {
+      "x": 0,
+      "y": 0.277,
+      "scale": 1.16
+    },
+    "registry": {
+      "desktop": {
+        "x": 0,
+        "y": 0,
+        "scale": 1.14
+      },
+      "mobile": {
+        "x": 0,
+        "y": -0.03,
+        "scale": 1.04
+      }
+    },
+    "from": "palma:source/apps/studio/components/lounge-dealers.ts (jakob-2)"
+  },
+  "reference": null,
+  "clips": [
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/jakob-2/clips/jakob-2_idle.mp4",
+      "source": "palma:private-media/jakob-2.mp4",
+      "sha256": "bba52ff2fc0379747d746b39753c254511ef3a4fa9b0e155af3dbc61763647fe",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "lounge-dealers.ts: viloklipp (videoId 1c0d8836…, samma sha256). Samma bytes som palma-man_idle.mp4 (Dealer Factory, idle.ready/).",
+      "sourceFit": null
+    }
+  ]
+}

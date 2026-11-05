@@ -1,0 +1,507 @@
+{
+  "schemaVersion": 1,
+  "kind": "table",
+  "id": "paow-ljus-ek-v1",
+  "label": "PAOW · ljus ek",
+  "media": {
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/bord/ljus-ek.webp",
+    "path": "tables/paow-ljus-ek-v1.webp",
+    "sha256": "f4fe8f6a0fe1f66be03abfa3f2dd715f1293ab8b4f6a94aa64f51e8184ebbcae",
+    "width": 1920,
+    "height": 1404
+  },
+  "pivot": {
+    "x": 0.5,
+    "y": 0
+  },
+  "contactFraction": 0.050481,
+  "layouts": {
+    "desktop": {
+      "placement": {
+        "width": 0.5,
+        "x": 0,
+        "y": 0.35
+      },
+      "anchors": {
+        "cardWidth": 0.045703,
+        "dealer": {
+          "x": 0.5,
+          "y": 0.178689
+        },
+        "seats": [
+          {
+            "card": {
+              "x": 0.248047,
+              "y": 0.282856
+            },
+            "bet": {
+              "x": 0.248047,
+              "y": 0.376603
+            }
+          },
+          {
+            "card": {
+              "x": 0.331839,
+              "y": 0.32292
+            },
+            "bet": {
+              "x": 0.331839,
+              "y": 0.416667
+            }
+          },
+          {
+            "card": {
+              "x": 0.415625,
+              "y": 0.346959
+            },
+            "bet": {
+              "x": 0.415625,
+              "y": 0.440705
+            }
+          },
+          {
+            "card": {
+              "x": 0.5,
+              "y": 0.354972
+            },
+            "bet": {
+              "x": 0.5,
+              "y": 0.448718
+            }
+          },
+          {
+            "card": {
+              "x": 0.584375,
+              "y": 0.346959
+            },
+            "bet": {
+              "x": 0.584375,
+              "y": 0.440705
+            }
+          },
+          {
+            "card": {
+              "x": 0.668167,
+              "y": 0.32292
+            },
+            "bet": {
+              "x": 0.668167,
+              "y": 0.416667
+            }
+          },
+          {
+            "card": {
+              "x": 0.751953,
+              "y": 0.282856
+            },
+            "bet": {
+              "x": 0.751953,
+              "y": 0.376603
+            }
+          }
+        ]
+      }
+    },
+    "mobile": {
+      "placement": {
+        "width": 1.580246913580247,
+        "x": 0,
+        "y": 0.35
+      },
+      "anchors": {
+        "cardWidth": 0.045703,
+        "dealer": {
+          "x": 0.5,
+          "y": 0.178689
+        },
+        "seats": [
+          {
+            "card": {
+              "x": 0.415625,
+              "y": 0.346959
+            },
+            "bet": {
+              "x": 0.415625,
+              "y": 0.440705
+            }
+          },
+          {
+            "card": {
+              "x": 0.5,
+              "y": 0.354972
+            },
+            "bet": {
+              "x": 0.5,
+              "y": 0.448718
+            }
+          },
+          {
+            "card": {
+              "x": 0.584375,
+              "y": 0.346959
+            },
+            "bet": {
+              "x": 0.584375,
+              "y": 0.440705
+            }
+          }
+        ]
+      }
+    }
+  },
+  "filmTemplate": {
+    "schema": "scoutgaming-table-template/1",
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/mall/bordsmatt-paow.json",
+    "dealer": "paow",
+    "filmedProfile": "kevin-paow-c7138759",
+    "profileSource": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
+    "units": "Table-graphic pixels (u right, v down, origin top-left) unless a key says film px. Film px = the 1080x1920 dealer plane of the profile.",
+    "tableGraphic": {
+      "width": 1920,
+      "height": 1404,
+      "filmPxPerTablePx": 0.8888888888888888,
+      "tablePxPerFilmPx": 1.125,
+      "coversFilmPx": {
+        "x0": -313.33,
+        "x1": 1393.33,
+        "y0": 672,
+        "y1": 1920
+      },
+      "fromFilm": "u = (filmX + 313.33) * 1.125; v = (filmY - 672) * 1.125",
+      "scaleInvariant": "Any export with the same aspect (1920:1404, e.g. 3840x2808) maps identically; only the ratio is read (tableRect).",
+      "transparentOutsideTable": true,
+      "format": "PNG or WebP with alpha"
+    },
+    "composition": {
+      "mustSet": {
+        "desktop": {
+          "table": {
+            "width": 0.5,
+            "x": 0,
+            "y": 0.35
+          },
+          "dealer": {
+            "scale": 1,
+            "x": 0,
+            "y": 0
+          }
+        },
+        "mobile": {
+          "table": {
+            "width": 1.58,
+            "x": 0,
+            "y": 0.35
+          },
+          "dealer": {
+            "scale": 1,
+            "x": 0,
+            "y": 0
+          }
+        },
+        "tableFront": false,
+        "blackjackTables": "one row for this table asset id, desktop (7 seats) and mobile (3 seats), each with autoScale {landing: true, cardSize: true, chips: true}; without it phones move the cards 240-580 table px off the boxes"
+      },
+      "mobileTableWidthExact": 1.580246913580247
+    },
+    "card": {
+      "filmPx": {
+        "width": 78,
+        "height": 106
+      },
+      "tablePx": {
+        "width": 87.75,
+        "height": 119.25
+      },
+      "measuredInFilm": "79x106 white prop card, centre within 1 film px of every profile position (landing frames of the base takes)",
+      "restingCardOnScreen": "cardView table draws the resting card 63x85 calibration units * 1.238 = 78 wide and 62 % high (65 film px); raised = 78x105"
+    },
+    "boxes": {
+      "1": {
+        "film": {
+          "cx": 110,
+          "cy": 1025
+        },
+        "centre": {
+          "u": 476.25,
+          "v": 397.13
+        },
+        "card": {
+          "x": 432.38,
+          "y": 337.5,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 417.75,
+          "y": 322.88,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 476.25,
+          "v": 528.75,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "2": {
+        "film": {
+          "cx": 253,
+          "cy": 1075
+        },
+        "centre": {
+          "u": 637.13,
+          "v": 453.38
+        },
+        "card": {
+          "x": 593.25,
+          "y": 393.75,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 578.63,
+          "y": 379.13,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 637.13,
+          "v": 585,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "3": {
+        "film": {
+          "cx": 396,
+          "cy": 1105
+        },
+        "centre": {
+          "u": 798,
+          "v": 487.13
+        },
+        "card": {
+          "x": 754.13,
+          "y": 427.5,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 739.5,
+          "y": 412.88,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 798,
+          "v": 618.75,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "4": {
+        "film": {
+          "cx": 540,
+          "cy": 1115
+        },
+        "centre": {
+          "u": 960,
+          "v": 498.38
+        },
+        "card": {
+          "x": 916.13,
+          "y": 438.75,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 901.5,
+          "y": 424.13,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 960,
+          "v": 630,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "5": {
+        "film": {
+          "cx": 684,
+          "cy": 1105
+        },
+        "centre": {
+          "u": 1122,
+          "v": 487.13
+        },
+        "card": {
+          "x": 1078.13,
+          "y": 427.5,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 1063.5,
+          "y": 412.88,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 1122,
+          "v": 618.75,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "6": {
+        "film": {
+          "cx": 827,
+          "cy": 1075
+        },
+        "centre": {
+          "u": 1282.88,
+          "v": 453.38
+        },
+        "card": {
+          "x": 1239,
+          "y": 393.75,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 1224.38,
+          "y": 379.13,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 1282.88,
+          "v": 585,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      },
+      "7": {
+        "film": {
+          "cx": 970,
+          "cy": 1025
+        },
+        "centre": {
+          "u": 1443.75,
+          "v": 397.13
+        },
+        "card": {
+          "x": 1399.88,
+          "y": 337.5,
+          "width": 87.75,
+          "height": 119.25
+        },
+        "box": {
+          "x": 1385.25,
+          "y": 322.88,
+          "width": 117,
+          "height": 148.5
+        },
+        "desktopChip": {
+          "u": 1443.75,
+          "v": 528.75,
+          "rx": 49.5,
+          "ry": 30.38
+        }
+      }
+    },
+    "dealerCard": {
+      "film": {
+        "cx": 540,
+        "cy": 895
+      },
+      "centre": {
+        "u": 960,
+        "v": 250.88
+      },
+      "card": {
+        "x": 916.13,
+        "y": 191.25,
+        "width": 87.75,
+        "height": 119.25
+      },
+      "box": {
+        "x": 901.5,
+        "y": 176.63,
+        "width": 117,
+        "height": 148.5
+      }
+    },
+    "boxArc": {
+      "centreFilm": {
+        "x": 540,
+        "y": 84
+      },
+      "radiusFilm": 1031,
+      "centre": {
+        "u": 960,
+        "v": -661.5
+      },
+      "radius": 1159.88
+    },
+    "filmedTableShape": {
+      "torsoBottomFilmY": 735,
+      "farRailTopFilmY": 730,
+      "tablePx": {
+        "railTop": 65.25,
+        "feltTop": 108,
+        "innerEllipse": {
+          "cx": 960,
+          "cy": -324,
+          "a": 850.5,
+          "b": 1363.5
+        },
+        "outerEllipse": {
+          "cx": 960,
+          "cy": -324,
+          "a": 895.5,
+          "b": 1433.25
+        },
+        "apron": 117
+      }
+    },
+    "mobile": {
+      "windows": [
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          2,
+          3,
+          4
+        ],
+        [
+          3,
+          4,
+          5
+        ],
+        [
+          4,
+          5,
+          6
+        ],
+        [
+          5,
+          6,
+          7
+        ]
+      ],
+      "windowRule": "boxes = [clamp(centre-1,0,4) .. +2], centre = active hand box, else focus seat, else own first seat, else box 4 (shared-room-presentation.mjs layout())"
+    }
+  },
+  "calibration": {
+    "status": "template",
+    "description": "PAOW-bordsmallen: platser och dealerkort ur filmplanet (0,00 px landningsfel på dator). Mobilen visar boxarna 3–5."
+  },
+  "origin": "PAOW bord-och-bakgrunder 2026-10-28, bord/ljus-ek.webp"
+}

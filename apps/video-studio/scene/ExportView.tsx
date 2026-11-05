@@ -1,0 +1,54 @@
+'use client';
+// /scen?export=1&scene=<id>: bara scenen, i exportens mått, utan UI-krom. Fast klocka.
+// window.__videoStudio = { setTime(ms): Promise<void>, durationMs, ready: Promise<void> }.
+// setTime löser först när alla lager (bilder, 3D-rummet och den seekade, ritade dealerbilden)
+// visar exakt den tiden.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { MediaIndex, SceneDoc } from '../lib/coordinates/types.mjs';
+import { interactiveState } from './clock.mjs';
+import { StudioScene } from './StudioScene';
+import { BarrierContext, createBarrier, nextPaint } from './barrier';
+import { dealerFrameAt, sceneSchedule, sceneTimeline, type Parts } from './model';
+
+declare global {
+  interface Window { __videoStudio?: { setTime: (ms: number) => Promise<void>; durationMs: number; fps: number; width: number; height: number; ready: Promise<void>; errors: string[]; sceneId: string } }
+}
+
+export function ExportView({ scene, parts, index }: { scene: SceneDoc; parts: Parts; index: MediaIndex | null }) {
+  const timeline = useMemo(() => sceneTimeline(scene, parts.dealer, index), [scene, parts.dealer, index]);
+  const durationMs = timeline.durationMs;
+  const schedule = useMemo(() => sceneSchedule(scene, durationMs), [scene, durationMs]);
+  const interactive = useMemo(() => interactiveState(scene.interactive), [scene]);
+  const barrier = useMemo(createBarrier, []);
+  const [timeMs, setTimeMs] = useState(0);
+  const queue = useRef(Promise.resolve());
+  const layout = scene.view ?? 'desktop';
+  const width = scene.export?.width ?? (layout === 'mobile' ? 1080 : 1920), height = scene.export?.height ?? (layout === 'mobile' ? 1920 : 1080);
+
+  useEffect(() => {
+    const settle = async () => { await barrier.settle(); await nextPaint(); await barrier.settle(); };
+    const setTime = (ms: number) => {
+      // Anropen köas, så att två setTime aldrig blandar sina bildrutor.
+      const run = queue.current.then(async () => {
+        const t = Math.max(0, Math.min(Number(ms) || 0, durationMs));
+        flushSync(() => setTimeMs(t));
+        await settle();
+      });
+      queue.current = run.catch(() => {});
+      return run;
+    };
+    window.__videoStudio = { setTime, durationMs, fps: scene.export?.fps ?? timeline.fps, width, height, ready: settle(), errors: barrier.errors, sceneId: scene.id };
+    document.documentElement.dataset.exportReady = 'pending';
+    void window.__videoStudio.ready.then(() => { document.documentElement.dataset.exportReady = 'true'; });
+    return () => { delete window.__videoStudio; };
+  }, [barrier, durationMs, scene, timeline.fps, width, height]);
+
+  const dealerFixed = parts.dealer ? dealerFrameAt(timeline, timeMs) : null;
+  return <div className="vs-export" style={{ width, height }} data-export-mode="" data-scene={scene.id}>
+    <BarrierContext.Provider value={barrier}>
+      <StudioScene {...parts} layout={layout} tableFront={scene.tableFront ?? false} mode="fixed" timeMs={timeMs} schedule={schedule}
+        interactive={interactive} dealerFixed={dealerFixed} exportMode />
+    </BarrierContext.Provider>
+  </div>;
+}

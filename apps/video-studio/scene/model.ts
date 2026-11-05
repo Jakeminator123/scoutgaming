@@ -1,0 +1,45 @@
+// Delad logik för studion och exportvyn: tidslinje, händelseschema och bildruta vid en tid.
+import type { BackgroundDoc, ChairDoc, CoordinateLists, DealerDoc, MediaIndex, SceneDoc, TableDoc } from '../lib/coordinates/types.mjs';
+import { buildEventSchedule, hashSeed, type ScheduledEvent } from './clock.mjs';
+import { buildTimeline, clipAt, type Timeline } from './timeline.mjs';
+
+export type Parts = { background: BackgroundDoc | null; table: TableDoc | null; chair: ChairDoc | null; dealer: DealerDoc | null };
+export type PartIds = { background: string | null; table: string | null; chair: string | null; dealer: string | null };
+
+export function docsOf<K extends keyof CoordinateLists>(lists: CoordinateLists, kind: K) {
+  return lists[kind].flatMap(item => (item.doc ? [item.doc] : [])) as NonNullable<CoordinateLists[K][number]['doc']>[];
+}
+export function find<T extends { id: string }>(docs: T[], id: string | null | undefined): T | null {
+  return id ? docs.find(doc => doc.id === id) ?? null : null;
+}
+
+/** Antal bildrutor ur workspace/media/index.json när dealerfilen saknar frames. */
+export function framesFromIndex(index: MediaIndex | null) {
+  return (path: string) => index?.files?.[path]?.frames ?? null;
+}
+
+export function sceneTimeline(scene: Partial<SceneDoc> | null, dealer: DealerDoc | null, index: MediaIndex | null): Timeline {
+  return buildTimeline(scene, dealer, { framesFor: framesFromIndex(index) });
+}
+
+/** Automatiken i fast tid: frö ur scenens id, så att samma scen alltid får samma händelser. */
+export function sceneSchedule(scene: Partial<SceneDoc> | null, durationMs: number, override?: { auto: boolean; pace: 'calm' | 'normal' | 'demo'; ids: string[] }): ScheduledEvent[] {
+  const events = override ?? scene?.events;
+  if (!events?.auto || !events.ids?.length) return [];
+  return buildEventSchedule({ ids: events.ids, pace: events.pace, seed: hashSeed(scene?.id ?? 'studio'), durationMs });
+}
+
+export function dealerFrameAt(timeline: Timeline, ms: number) {
+  const hit = clipAt(timeline, ms);
+  return hit ? { clip: hit.item, frame: hit.frame, fullScene: hit.item.fullScene } : null;
+}
+
+export type MediaStatus = 'ok' | 'missing' | 'sha-mismatch' | 'source-missing' | 'unknown';
+export function mediaStatus(index: MediaIndex | null, path: string | undefined, sha256?: string): MediaStatus {
+  if (!path) return 'unknown';
+  const entry = index?.files?.[path];
+  if (!entry) return index ? 'missing' : 'unknown';
+  if (sha256 && entry.sha256 && entry.sha256 !== sha256) return 'sha-mismatch';
+  return entry.status;
+}
+export const STATUS_LABEL: Record<MediaStatus, string> = { ok: 'Importerad', missing: 'Saknas', 'sha-mismatch': 'Fel sha256', 'source-missing': 'Källa saknas', unknown: 'Ej importerad' };
