@@ -178,7 +178,10 @@ export async function runIsolatedStudioQa({ postgresBin, downloadPostgres = fals
     const drift = await runMovingDriftPostgresChecks({pool,restart,createPool:()=>open(1)}); pool = drift.pool;
     const {runMovingDriftExecutorSqlChecks}=await import('../test/fixtures/moving-drift-executor-sql-checks.mjs');
     const execution=await runMovingDriftExecutorSqlChecks({pool});
-    const integrationChecks = [...current.checks, ...partnerChecks, ...roulette.checks, ...drift.checks,...execution.checks];
+    // Studio-jobbens kö (025): två anslutningar visar FOR UPDATE SKIP LOCKED, som PGlite inte kan.
+    const {runStudioJobQueueSqlChecks}=await import('../test/fixtures/studio-job-queue-sql-checks.mjs');
+    const jobQueue=await runStudioJobQueueSqlChecks({pool,concurrent:true});
+    const integrationChecks = [...current.checks, ...partnerChecks, ...roulette.checks, ...drift.checks,...execution.checks,...jobQueue.checks];
     if (JSON.stringify(await isolatedQaSourceReceipt()) !== JSON.stringify(before)) throw new Error('isolated_qa_sources_changed_rerun_required');
     console.log(JSON.stringify({ acceptance: 'isolated-studio-sql-restart-https', postgres: 'localhost/studio_qa/postgres', retainedContractChecks, legacyChecks: existing.checks, integrationChecks, source: before }, null, 2));
     await pool.end(); pool = null; await stop();

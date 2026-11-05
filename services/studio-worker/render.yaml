@@ -1,0 +1,41 @@
+# Studio-workern på Render. Tjänsten skapas av huvudagenten via Renders API (inte av den här filen
+# automatiskt); filen är referensen för inställningarna. Workern kör Studio-jobb ur kön i Neon
+# (croupier_studio.studio_jobs, migrering 025) som sin egen databasroll och skriver journal och
+# artefakter i privat Blob under croupier/jobs/. Guide: services/studio-worker/README.md.
+services:
+  - type: web
+    name: scoutgaming-studio-worker
+    runtime: docker
+    region: frankfurt
+    # Starter räcker för kön och eko-jobbet. Standard (2 GB) när jobb med ffmpeg eller Python körs.
+    plan: starter
+    dockerfilePath: ./services/studio-worker/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    # Snabblägets tillstånd mellan stegjobben ligger på /var/data/snabblage när tjänsten har en disk;
+    # utan disk bara tills instansen byts. Lägg till disken (5 GB, 0,25 USD/GB och månad) när
+    # snabblägets betalda steg ska köras här:
+    #   disk: { name: studio-worker-data, mountPath: /var/data, sizeGB: 5 }
+    envVars:
+      # Workerns egen roll (scoutgaming_main_worker, ops/neon-studio/roles/02-worker-role.sql), pooler-värd, sslmode=verify-full.
+      - key: STUDIO_WORKER_DATABASE_URL
+        sync: false
+      - key: CROUPIER_STUDIO_ENVIRONMENT_ID
+        value: production
+      - key: CROUPIER_STUDIO_WORKSPACE_ID
+        value: croupier
+      # Miljöns privata lager (scoutgaming-main-media), samma som Studio och motorn.
+      - key: BLOB_READ_WRITE_TOKEN
+        sync: false
+      # Bearer-token för /status och /wake; Render genererar ett värde.
+      - key: STUDIO_WORKER_TOKEN
+        generateValue: true
+      # Betalda jobbtyper (snabbläget); aldrig RUNWAY_API_KEY_DESKTOP, som stoppar starten.
+      - key: RUNWAY_API_KEY
+        sync: false
+    buildFilter:
+      paths:
+        - services/studio-worker/**
+        - packages/studio-registry/server/studio-jobs-contract.mjs
+        - packages/studio-registry/server/studio-job-blob.mjs

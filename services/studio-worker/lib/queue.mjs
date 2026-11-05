@@ -1,0 +1,151 @@
+// Kön sedd från workern (migrering 025). Workerns roll (ops/neon-studio/roles/03-worker-grants.sql) har
+// SELECT och UPDATE på croupier_studio.studio_jobs och SELECT på studio_job_cancellations, inget annat:
+// Studio köar, workern hämtar och avslutar. Varje sats är en egen autocommit; hämtningen låser raden med
+// FOR UPDATE SKIP LOCKED i samma sats som den markeras running, så två workers aldrig tar samma jobb.
+// Alla senare skrivningar är inhägnade med worker_id, försöksnumret och status running: en worker vars
+// jobb redan räknats som avbrutet (livstecknet uteblev) kan inte skriva över det som hänt sedan.
+import { STUDIO_WORKER_ID, isStudioJobId, studioJobErrorText, validateStudioJobProgress } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+
+const SCOPE_ENV = /^[a-z][a-z0-9_-]{0,62}$/, SCOPE_WORKSPACE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
+const FROM_CANCEL = `SELECT 1 FROM croupier_studio.studio_job_cancellations c
+  WHERE c.environment_id=j.environment_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id`;
+export const STATEMENT_TIMEOUT = '15000ms', LOCK_TIMEOUT = '5000ms';
+// Väntan före nästa försök efter ett fel: 30 s, 60 s, 120 s … högst 15 minuter.
+export const retryDelaySeconds = attempts => Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
+
+const job = row => row && Object.freeze({
+  id: row.id, kind: row.kind, payload: row.payload, attempt: Number(row.attempts), maxAttempts: Number(row.max_attempts),
+  leaseSeconds: Number(row.lease_seconds), createdBy: row.created_by,
+});
+
+/**
+ * `pool` är en pool (pg.Pool): varje sats får en egen klient och transaktion. `client` är en redan
+ * ansluten klient i anroparens egen transaktion (ett prov som håller ett radlås): satserna körs då
+ * direkt på den. Exakt ett av dem anges; en klient tas aldrig för en pool, eftersom pg.Client också har
+ * connect() och en andra anslutning av samma klient nekas ("Client has already been connected").
+ */
+export function createStudioJobQueue({ pool = null, client: owned = null, scope, workerId } = {}) {
+  if ((pool === null) === (owned === null) || (pool !== null && (typeof pool.connect !== 'function' || typeof pool.query !== 'function'))
+    || (owned !== null && typeof owned.query !== 'function')
+    || !SCOPE_ENV.test(scope?.environment ?? '') || !SCOPE_WORKSPACE.test(scope?.workspaceId ?? '')
+    || typeof workerId !== 'string' || !STUDIO_WORKER_ID.test(workerId)) throw new TypeError('studio_worker_queue_configuration');
+  const base = [scope.environment, scope.workspaceId, workerId];
+  // Neons pooler (PgBouncer, transaktionsläge) godtar inte statement_timeout som startparameter, och en
+  // SET på sessionen kan följa med serveranslutningen till nästa klient. Varje sats körs därför i en egen
+  // transaktion med SET LOCAL. En klient som anroparen äger körs som den är, i anroparens transaktion.
+  const query = async (sql, values = []) => {
+    if (owned) return owned.query(sql, [...base, ...values]);
+    const client = await pool.connect();
+    let begun = false;
+    try {
+      await client.query('BEGIN'); begun = true;
+      await client.query(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
+      await client.query(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`);
+      const result = await client.query(sql, [...base, ...values]);
+      await client.query('COMMIT'); begun = false;
+      return result;
+    } catch (error) {
+      if (begun) await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally { client.release(); }
+  };
+  const fence = current => {
+    if (!isStudioJobId(current?.id) || !Number.isSafeInteger(current?.attempt)) throw new TypeError('studio_worker_job_invalid');
+    return [current.id, current.attempt];
+  };
+
+  return Object.freeze({
+    workerId,
+    /** Sant när 025 är installerad och rollen når båda tabellerna. */
+    async ready() {
+      const { rows } = await query(`/* studio-worker:ready */ SELECT to_regclass('croupier_studio.studio_jobs') IS NOT NULL
+        AND to_regclass('croupier_studio.studio_job_cancellations') IS NOT NULL AS ready
+        WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND $3::text IS NOT NULL`);
+      return rows[0]?.ready === true;
+    },
+    /**
+     * Städning före varje hämtning: köade jobb med begärd avbrytning blir cancelled, och körande jobb utan
+     * livstecken i lease_seconds köas igen (försök kvar) eller blir failed; begärd avbrytning vinner.
+     */
+    async maintain() {
+      const cancelled = await query(`/* studio-worker:cancel-queued */ UPDATE croupier_studio.studio_jobs j
+        SET status='cancelled', finished_at=now(), last_error='studio_job_cancelled'
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='queued' AND EXISTS (${FROM_CANCEL})
+        RETURNING j.id::text AS id`);
+      const stale = await query(`/* studio-worker:reap-stale */ WITH stale AS (
+          SELECT j.id, EXISTS (${FROM_CANCEL}) AS cancel_requested FROM croupier_studio.studio_jobs j
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND $3::text IS NOT NULL AND j.status='running'
+            AND j.heartbeat_at < now() - make_interval(secs => j.lease_seconds)
+          ORDER BY j.heartbeat_at, j.id LIMIT 20 FOR UPDATE OF j SKIP LOCKED)
+        UPDATE croupier_studio.studio_jobs j SET
+          status = CASE WHEN s.cancel_requested THEN 'cancelled' WHEN j.attempts < j.max_attempts THEN 'queued' ELSE 'failed' END,
+          finished_at = CASE WHEN s.cancel_requested OR j.attempts >= j.max_attempts THEN now() ELSE NULL END,
+          available_at = CASE WHEN s.cancel_requested OR j.attempts >= j.max_attempts THEN j.available_at
+            ELSE now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, j.attempts - 1)))::integer) END,
+          last_error = CASE WHEN s.cancel_requested THEN 'studio_job_cancelled' ELSE 'studio_job_stale: inget livstecken från workern' END
+        FROM stale s WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=s.id
+        RETURNING j.id::text AS id, j.status`);
+      return Object.freeze({ cancelled: cancelled.rows.map(row => row.id), stale: stale.rows.map(row => ({ id: row.id, status: row.status })) });
+    },
+    /** Hämtar det äldsta köade jobbet av en känd typ, eller null. Raden låses och markeras running i en sats. */
+    async claim(kinds) {
+      if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => typeof kind !== 'string')) throw new TypeError('studio_worker_kinds_invalid');
+      const { rows } = await query(`/* studio-worker:claim */ WITH next AS (
+          SELECT j.id FROM croupier_studio.studio_jobs j
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.status='queued' AND j.available_at <= now()
+            AND j.kind = ANY($4::text[]) AND NOT EXISTS (${FROM_CANCEL})
+          ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
+        UPDATE croupier_studio.studio_jobs j SET status='running', attempts=j.attempts+1, started_at=now(), heartbeat_at=now(), worker_id=$3
+        FROM next WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=next.id
+        RETURNING j.id::text AS id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_seconds, j.created_by`, [kinds]);
+      return job(rows[0]) ?? null;
+    },
+    /**
+     * Lämnar tillbaka ett nyss hämtat jobb som aldrig startade (workern stängs under hämtningen):
+     * status queued igen och försöket räknas av, så nästa worker tar det direkt. Svarar sant när jobbet
+     * fortfarande var vårt.
+     */
+    async release(current) {
+      const { rowCount } = await query(`/* studio-worker:release */ UPDATE croupier_studio.studio_jobs j
+        SET status='queued', attempts=j.attempts-1, heartbeat_at=NULL
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'`,
+      fence(current));
+      return rowCount === 1;
+    },
+    /** Livstecken och stegen. {lost} när jobbet inte längre är vårt; {cancelRequested} när Admin bett om avbrott. */
+    async heartbeat(current, progress) {
+      const value = progress === undefined || progress === null ? null : JSON.stringify(validateStudioJobProgress(progress));
+      const { rows } = await query(`/* studio-worker:heartbeat */ UPDATE croupier_studio.studio_jobs j
+        SET heartbeat_at=now(), progress=COALESCE($6::jsonb, j.progress)
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'
+        RETURNING EXISTS (${FROM_CANCEL}) AS cancel_requested`, [...fence(current), value]);
+      return rows[0] ? Object.freeze({ lost: false, cancelRequested: rows[0].cancel_requested === true }) : Object.freeze({ lost: true, cancelRequested: false });
+    },
+    /** Lagrets privata adress till journal.json (studioJobPrivateUrl); visas aldrig utanför servern. */
+    async setJournalUrl(current, url) {
+      const { rowCount } = await query(`/* studio-worker:journal */ UPDATE croupier_studio.studio_jobs j SET journal_url=$6::text
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'`,
+      [...fence(current), url]);
+      return rowCount === 1;
+    },
+    /**
+     * Avslutar försöket. succeeded och cancelled är slutliga; failed med retry köar jobbet igen när försök
+     * finns kvar (available_at enligt retryDelaySeconds), annars blir det failed. Svarar med ny status,
+     * eller null när jobbet inte längre var vårt.
+     */
+    async finish(current, { status, code, detail, retry = false }) {
+      if (!['succeeded', 'failed', 'cancelled'].includes(status)) throw new TypeError('studio_worker_status_invalid');
+      const error = status === 'succeeded' ? null : studioJobErrorText(code, detail);
+      const requeue = status === 'failed' && retry === true;
+      const { rows } = await query(`/* studio-worker:finish */ UPDATE croupier_studio.studio_jobs j SET
+          status = CASE WHEN $7::boolean AND j.attempts < j.max_attempts THEN 'queued' ELSE $6::text END,
+          finished_at = CASE WHEN $7::boolean AND j.attempts < j.max_attempts THEN NULL ELSE now() END,
+          available_at = CASE WHEN $7::boolean AND j.attempts < j.max_attempts
+            THEN now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, j.attempts - 1)))::integer) ELSE j.available_at END,
+          last_error = CASE WHEN $6::text = 'succeeded' THEN NULL ELSE COALESCE($8::text, j.last_error) END, heartbeat_at = now()
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'
+        RETURNING j.status`, [...fence(current), status, requeue, error]);
+      return rows[0]?.status ?? null;
+    },
+  });
+}

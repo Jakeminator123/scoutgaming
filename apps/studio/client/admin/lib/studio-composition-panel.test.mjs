@@ -15,7 +15,7 @@ import {aiTableFitsTemplate} from './ai-background.mjs';
 import * as scenePreviewMedia from './scenes/scene-preview-media.mjs';
 import * as tableStandard from '../../../../../packages/presentation/contracts/table-standard.mjs';
 import * as tableStandardViewModule from './scenes/table-standard-view.mjs';
-import {T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
+import {OLIVE_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
@@ -373,13 +373,15 @@ test('inside the environment editor the panel leaves publication, the room list 
 });
 
 // Standardbord (2026-11-05): the dealer's film bank names a table graphic with a measured placement in its manifest.
-function standardHarness(lane=()=>{}){
+function standardHarness(lane=()=>{},{inView}={}){
   const h=panelHarness(),t2=tableAssetFor(T2_V2_MANIFEST,'00000000-0000-4000-8000-000000000011','Bord 3D v2');
-  h.props.project.layerAssets=[t2];lane(h.props.project.lanes[0]);h.props.project=validateProject(h.props.project);h.props.savedProject=structuredClone(h.props.project);
-  h.standard.read={standard:tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST]}),dealerSplit:{y:.381,applied:false}};
+  const olive=tableAssetFor(OLIVE_MANIFEST,'00000000-0000-4000-8000-000000000012','Olivbordet');
+  h.props.project.layerAssets=[t2,olive];lane(h.props.project.lanes[0],{t2,olive});h.props.project=validateProject(h.props.project);h.props.savedProject=structuredClone(h.props.project);
+  const read=tableId=>tableStandard.tableStandardFor({dealerId:'astrid',project:h.props.project,manifests:[T2_V2_MANIFEST,OLIVE_MANIFEST],tableId});
+  h.standard.read={standard:read(inView==='olive'?olive.id:undefined),bankStandard:read(),dealerSplit:{y:.381,applied:false}};
   const row=()=>nodes(h.render(),n=>n.type===h.TableStandardRow)[0];
   const edit=()=>nodes(h.render(),n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();
-  return {...h,t2,row,edit};
+  return {...h,t2,olive,row,edit};
 }
 test('Placera shows the Standardbord row; a new environment gets the standard in its draft when editing starts, once',()=>{
   const h=standardHarness();
@@ -403,4 +405,21 @@ test('an environment with its own placement keeps it; Återställ till standarde
   row.props.onReset();
   assert.equal(h.edits.length,1);assert.deepEqual(h.props.project.lanes[0].composition.desktop.table,{width:1,x:0,y:0});
   assert.deepEqual(h.props.project.lanes[0].composition.blackjackTables.map(item=>item.tableId),[h.t2.id]);
+});
+
+test('an environment that already has the standard, rows in any order, is not offered Återställ till standarden',()=>{
+  const h=standardHarness((lane,{t2,olive})=>{lane.layers.table={enabled:true,default:t2.id,allowed:[t2.id,olive.id]};
+    const standard={tableId:t2.id,placement:T2_V2_MANIFEST.placements[0]};
+    const composition=tableStandard.applyTableStandard(settings.defaultCompositionSettings(),standard);
+    lane.composition={...composition,blackjackTables:[settings.defaultBlackjackTableGeometry(olive.id),...composition.blackjackTables]};});
+  h.edit();h.render();assert.equal(h.edits.length,0);
+  const view=h.row().props.view;assert.equal(view.action,false);assert.match(view.detail,/miljön använder standarden$/);
+});
+test('with an alternative open in the preview, the prefill still chooses the bank\'s standard table graphic',()=>{
+  const h=standardHarness(()=>{},{inView:'olive'});
+  assert.equal(h.row().props.view.detail,'Alternativ till Standardbordet: Kevins olivbord (olive-blackjack-v1, 2048×768)');
+  h.edit();h.render();
+  assert.equal(h.edits.length,1);const lane=h.props.project.lanes[0];
+  assert.deepEqual(lane.layers.table,{enabled:true,default:h.t2.id,allowed:[h.t2.id]},'never the alternative');
+  assert.deepEqual(lane.composition.desktop.table,{width:1,x:0,y:0});
 });

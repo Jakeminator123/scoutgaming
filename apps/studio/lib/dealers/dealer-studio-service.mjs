@@ -66,9 +66,10 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     /**
      * Standardbord (read only): the film bank's standard table graphic for this dealer, matched by sha256
      * against the uploaded table graphics and the V3 manifests of the bank's dealers' materials and versions,
-     * and the environment's composition-settings with it. `prefill` is the environment as it would be
-     * prefilled (a new environment without placement of its own), `reset` with Återställ till standarden for
-     * the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
+     * and the environment's composition-settings with it. `standard` is the one for the table in view (an
+     * alternative uses its own placement), `bankStandard` the bank's own standard table graphic. `prefill` is
+     * the environment as it would be prefilled (no default table graphic and no placement of its own; always
+     * with bankStandard), `reset` with Återställ till standarden for the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
      * dealerSplit is left out until the engine's capability is known here (v48); `dealerSplit` names it.
      */
     async tableStandard(dealerId,{compositionId=null,tableId=null}={}){
@@ -84,11 +85,12 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         }
       }
       const standard=tableStandardFor({dealerId,project:value,manifests,tableId});
+      const bankStandard=tableId?tableStandardFor({dealerId,project:value,manifests}):standard;
       const lane=compositionId?value.lanes.find(row=>row.id===compositionId):null;
       if(compositionId&&!lane)fail('Miljön finns inte.','forge_version_missing',404);
-      const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard,mode,tableId}):null;
+      const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard:mode==='prefill'?bankStandard:standard,mode,tableId}):null;
       const prefill=plan('prefill'),reset=plan('reset');
-      return {standard,revision:saved.revision,
+      return {standard,bankStandard,revision:saved.revision,
         prefill:prefill&&prefill.reason===null&&prefill.changed?prefill.lane:null,prefillReason:prefill?.reason??null,
         reset:reset&&reset.reason===null?reset.lane:null,resetReason:reset?.reason??null,
         inUse:Boolean(lane&&usesTableStandard(lane.composition,standard)),
