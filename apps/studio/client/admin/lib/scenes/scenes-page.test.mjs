@@ -37,7 +37,7 @@ function page({search='',workspace,pathname='/admin/scenes'}){
     :name==='../../../../components/studio-types'?{activeStudioDealers:project=>project.dealers}:null;
   const editor=compile(new URL('../../components/studio/environment-editor.tsx',import.meta.url),name=>shared(name)??(name==='./environment-picture'?{EnvironmentPicture:stub('data-picture')}
     :name==='./studio-composition-panel'?{StudioCompositionPanel:props=>{panels.push(props);return h('section',{'data-layers':props.compositionId,'data-game':props.game,'data-in-environment':String(props.inEnvironment),'data-dealer':props.dealerId});}}
-    :name==='./saved-scene-preview'?{SavedScenePreview:stub('data-preview')}:name==='./permanent-delete'?{PermanentDeleteButton:props=>{deletes.push(props);return h('button',{'data-permanent-delete':props.target.id,disabled:props.disabled});}}
+    :name==='./saved-scene-preview'?{SavedScenePreview:stub('data-preview')}:name==='./delete-dialog'?{DeleteButton:props=>{deletes.push(props);return h('button',{'data-delete':props.target.id,disabled:props.disabled});}}
     :name==='./room-settings-warning'?compile(new URL('../../components/studio/room-settings-warning.tsx',import.meta.url),shared):name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
   const scenes=compile(new URL('../../components/studio/scenes-page.tsx',import.meta.url),name=>shared(name)??(name==='./environment-editor'?editor
     :name==='./dealer-identity-portrait'?{DealerFaces:()=>null}
@@ -165,13 +165,13 @@ test('an environment opens in its own view with Lager och placering, Lobbybild a
 test('Används av warns about a table without published game settings, and the environment is deleted from its own view',()=>{
   const workspace=fixture();workspace.data.catalog.administration.rooms[0].settingsMissing=true;
   const {html,deletes,navigated}=page({search:'composition=studion',workspace});
-  const used=html.slice(html.indexOf('>Används av<'),html.indexOf('>Radera miljön<'));
+  const used=html.slice(html.indexOf('>Används av<'),html.indexOf('>Ta bort miljön<'));
   assert.match(used,/>Förbereds</);assert.match(used,/data-room-settings-missing/);assert.match(used,/Saknar spelinställningar/);
   assert.ok(hrefs(used).includes('/admin/rooms/kvall?flik=spel'),'the warning links to the table\'s Spelinställningar');
   assert.equal(used.match(/data-room-settings-missing/g).length,1,'only the table without settings warns');
   assert.doesNotMatch(page({search:'composition=studion',workspace:fixture()}).html,/data-room-settings-missing/);
-  // Radera permanent (#632): the server's check decides; the button follows the draft and returns to the list.
-  assert.equal(deletes.length,1);assert.equal(JSON.stringify(deletes[0].target),JSON.stringify({kind:'composition',id:'studion',name:'Studion'}));assert.equal(deletes[0].disabled,false);
+  // Ta bort (Q7): the server's check decides; the button follows the draft and returns to the list.
+  assert.equal(deletes.length,1);assert.equal(deletes[0].kind,'composition');assert.equal(deletes[0].name,'Studion');assert.equal(JSON.stringify(deletes[0].target),JSON.stringify({id:'studion'}));assert.equal(deletes[0].disabled,false);
   deletes[0].onDeleted();assert.deepEqual(navigated,['/admin/scenes']);
   assert.equal(page({search:'composition=studion',workspace:fixture({dirty:true})}).deletes[0].disabled,true,'an unsaved draft is saved or discarded first');
 });

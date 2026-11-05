@@ -11,7 +11,7 @@ import type {EnvironmentWorkspace} from './environment-workspace';
 import {EnvironmentPicture} from './environment-picture';
 import {StudioCompositionPanel} from './studio-composition-panel';
 import {SavedScenePreview} from './saved-scene-preview';
-import {PermanentDeleteButton} from './permanent-delete';
+import {DeleteButton} from './delete-dialog';
 import {RoomSettingsWarning,roomPreparing} from './room-settings-warning';
 import {V3VersionReference} from './v3-environments';
 
@@ -21,7 +21,8 @@ import {V3VersionReference} from './v3-environments';
  * The editor owns the single scene preview; an explicit game test still uses only the saved revision.
  * Används av lists the tables that use it,
  * each linking to its own editor, where publication happens, and warning when a table cannot be played yet); last
- * Radera miljön (permanent; the server's check names what still uses it). Saving is one draft for the whole project. */
+ * Ta bort miljön (Q7: one step; the server's check names what uses it and offers the standard as replacement). Saving is one
+ * draft for the whole project. */
 export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operator=null,table=null,dealer=null,version=null,onChanged}:{workspace:EnvironmentWorkspace;laneId:string;game:'blackjack'|'roulette';visible:boolean;blocked:boolean;operator?:string|null;table?:string|null;dealer?:string|null;version?:string|null;onChanged:()=>void}) {
   const [previewOpen,setPreviewOpen]=useState(false);
   const {data,base,status,busy,dirty,error,notice,conflicts,stale}=workspace;
@@ -86,8 +87,8 @@ export function EnvironmentEditor({workspace,laneId,game,visible,blocked,operato
           :<div className="p-5"><Empty chip={null} title="Inget spelbord använder miljön" text="Ett spelbord väljer miljö när det skapas under Bolag och spelbord." action={<Link className={buttonVariants({variant:'secondary'})} href="/admin/companies?tab=spelbord">Till spelborden</Link>}/></div>}
         {rooms.length>0&&<p className="m-0 border-t border-sg-line-2 px-5 py-3 text-[12.5px] text-sg-muted">{plural(rooms.length,'spelbord använder','spelbord använder')} miljön. Ändringar här når spelarna först när spelbordet publiceras.</p>}
       </Card>
-      <Card title="Radera miljön" id="radera" aside={<PermanentDeleteButton target={{kind:'composition',id:lane.id,name:lane.label}} disabled={locked||dirty||!savedLane} onDeleted={()=>{navigate(listHref);onChanged();}}/>}>
-        <p className="m-0 text-[13px] text-sg-muted">Miljöer har ingen papperskorg. En miljö går att radera permanent när inget spelbord och ingen aktiv tilldelning använder den; kontrollen visar vad som hindrar.{dirty&&' Spara eller kasta utkastet först.'}</p>
+      <Card title="Ta bort miljön" id="radera" aside={<DeleteButton kind="composition" name={lane.label} target={{id:lane.id}} disabled={locked||dirty||!savedLane} onDeleted={()=>{navigate(listHref);onChanged();}}/>}>
+        <p className="m-0 text-[13px] text-sg-muted">Ta bort visar först vilka spelbord, bolag och versioner som påverkas. Spelbord som visar miljön kan byta till standarden för nya spel i samma steg.{dirty&&' Spara eller kasta utkastet först.'}</p>
       </Card>
     </div>
   </HubPage>;
