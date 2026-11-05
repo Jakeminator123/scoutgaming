@@ -13,27 +13,32 @@ Studion gör samma steg som produkten, i samma format, men lokalt.
 | Steg | Vad | Produktens källa (main) |
 | --- | --- | --- |
 | 1. Dealerreferens | VILA-bild i dealerplanet 1080×1920, grön bakgrund `#00FF00`. V3-typ `dealer-reference`. | `apps/studio/lib/dealers/dealer-forge-catalog.mjs` (`FORGE_CANVAS`) |
-| 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `apps/studio/lib/clip-naming.mjs` |
+| 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `packages/presentation/contracts/clip-naming.mjs` |
 | 3. Klippassning | `sourceFit` per klipp: skala och förskjutning per segment, R = s·C + t. Mäts med ffmpeg. | `packages/presentation/contracts/dealer-source-fit.mjs`, `packages/presentation/server/clip-fit-measurement.mjs` |
 | 4. Material V3 | Bakgrund 1920×1080, bord med alfa och platsgeometri, stol med alfa och transform. Ett V3-manifest per fil. | `packages/presentation/contracts/media-standard-v3.mjs` |
 | 5. Miljö | Dealerversion + bakgrund + bord + stol + geometri. | `apps/studio/lib/dealers/dealer-studio-versions.mjs`, [TERMINOLOGI](../../docs/TERMINOLOGI.md) |
-| 6. Komposition | Lagerordning, se avsnitt 4. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
+| 6. Komposition | Lagerordning, se avsnitt 5. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
 | 7. Video | Klippen spelas i klippkartans ordning över scenen och spelas in. | Studions egen export, avsnitt 6 |
 
 **Klippkartans fack** (blackjack, `eventId/situation`):
 
 | Fack | Pose | Klippnamn i filen |
 | --- | --- | --- |
-| `idle.ready/` | VILA→VILA | `<dealer>_idle_*` |
+| `idle.ready/`, standard | VILA→VILA, bara andning | `<dealer>_idle` |
+| `idle.ready/`, varianter | VILA→VILA, ett beteende | `<dealer>_vila_<beteende>_<nr>` (`role: variant`, `behaviour: true`) |
 | `transition.shoe/to-shoe`, `/from-shoe` | VILA→REDO, REDO→VILA | `_vila_till_redo`, `_redo_till_vila` |
 | `deal.player.left/box0-1`, `.centre/box2-4`, `.right/box5-6` | REDO→REDO, varianter `i`/`v`/`iv` | `_pos1` … `_pos7`, `_pos1-iv` |
 | `deal.dealer/dealer-up` | REDO→REDO | `_posdealer` |
 | `deal.dealer/dealer-hole` | REDO→VILA (dolt kort slutar i VILA) | `_hole`, `_hole-i` |
 | `reveal.dealer/dealer-hole` | VILA→VILA | `_flip` |
-| `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest | `_<replik>_<språk>_<nr>` |
-| `transition.scene/enter`, `/exit` | helscen 1920×1080, opak | `<dealer>-enter[-<miljö>]` |
+| `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest (`silentGesture`, v45) | `_<replik>_<språk>_<nr>`; en tyst gest har inget eget namnmönster utan placeras per talfack |
+| `transition.scene/enter`, `/exit` | helscen 1920×1080, opak, ingen poskedja (v46) | `<dealer>-enter[-<miljö>]`; Dealer Factorys `<dealer>_scen_enter_<nr>` tolkas likadant |
 
-Suffix: `i` börjar i VILA, `v` slutar i VILA, `iv` gör båda. Filnamnet är bara ett förslag; facket avgör.
+Suffix: `i` börjar i VILA, `v` slutar i VILA, `iv` gör båda. Dolt kort (`deal.dealer/dealer-hole`) slutar alltid i VILA: utan suffix REDO→VILA, med `-i` VILA→VILA; dealerns öppna kort och spelarplatserna har `base`, `i`, `v` och `iv`, vändningen bara `base`. Kevins äldre `-u` och `-iu` läses som `-v` och `-iv` men är andra filmer. Filnamnet är bara ett förslag; facket avgör.
+
+**Vilan (Jakobs beslut 2026-11-05).** Standardvilan andas bara: bröstet rör sig och händerna ligger stilla. Klipp som rör händerna, kliar sig i huvudet, blinkar, blickar eller reagerar är varianter (`role: "variant"`, `behaviour: true`) och blir aldrig standard. `lib/clipmap/timeline.mjs` (`idleRoleWarnings`) varnar i tidslinjen med *Standardvilan har ett beteende* (standard med `behaviour`) och *Beteendeklippet är standard* (standard som heter som ett beteende, samma ordregel som Admins intag: `clipIdleBehaviour` i `clip-naming.mjs`). **Använd** ger en reaktion i vilan (receptfältet `reaction`) `role: "variant"` och `behaviour: true`. Standardvilan är också källan till lobbymedia (v47: stillbild och loop ur grundloopen) och ramen för klippassningen, så ett byte av standardvila kräver ny passning och nya lobbymedia.
+
+**Kontaktraden (v48).** Miljöns `composition.dealerSplit: {y}` delar dealern vid midjan: kroppen bakom bordet, händerna framför. Studions `body.waistY` och bordsremsan (avsnitt 5) gör samma sak lokalt.
 
 ## 2. Vilka källor studion bygger på
 
@@ -225,7 +230,7 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
 
 `positions` och `card` följer den filmade profilen (`packages/presentation/contracts/filmed-profiles/`). `sourceFit` följer `dealer-source-fit.mjs`.
 
-**Fackvarianter.** Ett klipp kan ha `role: "standard"` eller `role: "variant"` (klippkartans ord; utan fält är klippet standard). Ett fack med flera klipp spelar standardklippet; varianterna är till exempel vila-beteenden (`behaviour: true`, idle-policyns `variants[]`). Dealern `robot` har grundloopen som standard och fyra vila-varianter i `idle.ready/`.
+**Fackvarianter.** Ett klipp kan ha `role: "standard"` eller `role: "variant"` (klippkartans ord; utan fält är klippet standard). Ett fack med flera klipp spelar standardklippet; varianterna är till exempel vila-beteenden (`behaviour: true`, idle-policyns `variants[]`). Dealern `robot` har grundloopen som standard och fyra vila-varianter i `idle.ready/`. Standardvilan bär aldrig `behaviour` och ska bara andas; ett beteendeklipp är alltid `role: "variant"` med `behaviour: true`. Ett klipp med `behaviour: true` men utan `role` räknas här som standard (i Dealer Factorys klippkarta som variant), så ange alltid båda; tidslinjen varnar annars (avsnitt 1, *Vilan*).
 
 ### `scenes/<id>.json`
 

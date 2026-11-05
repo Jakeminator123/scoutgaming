@@ -27,6 +27,7 @@
 //   ritas: under blendIn tonas det nya klippet in över föregående klipps sista ruta (blendWeight).
 import { CLIPMAP_FPS, slotById, isKnownSlot, clipPoses, clipMode, slotVariant } from './slots.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
+import { clipIdleBehaviour } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 
 export const TIMELINE_FPS = CLIPMAP_FPS;
 export const IDLE_SLOT = 'idle.ready/';
@@ -41,6 +42,29 @@ export const VARIANT_LEAD_LOOPS = 1;
 
 /** Klippets roll: 'variant' bara när filen säger det, annars 'standard'. */
 export const clipRole = clip => clip?.role === 'variant' ? 'variant' : 'standard';
+
+/**
+ * Vilans roller mot produkten (Jakob 2026-11-05): standardvilan andas bara och händerna ligger stilla;
+ * beteendeklipp (blick, kliar huvudet, rör händerna, reaktioner) är `role: 'variant'` med `behaviour: true`
+ * och aldrig standard. Varnar, ändrar inget:
+ * - `idle-standard-behaviour`: ett standardklipp i vilan bär `behaviour`.
+ * - `idle-behaviour-standard`: ett standardklipp i vilan heter som ett beteende (produktens
+ *   clipIdleBehaviour i clip-naming.mjs, samma regel som Admins intag). Dealerns eget id räknas inte.
+ */
+export function idleRoleWarnings(dealer) {
+  const warnings = [];
+  for (const [index, clip] of (dealer?.clips ?? []).entries()) {
+    if (clip?.slot !== IDLE_SLOT || clipRole(clip) !== 'standard') continue;
+    const name = String(clip.path ?? '').split('/').at(-1);
+    if (clip.behaviour !== undefined && clip.behaviour !== null && clip.behaviour !== false) {
+      warn(warnings, 'idle-standard-behaviour', null, IDLE_SLOT, `Standardvilan har ett beteende: ${name} (clips[${index}]) har behaviour men är standard. Standardvilan ska bara andas; gör klippet till role: variant eller ta bort behaviour.`);
+      continue;
+    }
+    const behaviour = clipIdleBehaviour(name, { path: clip.path ?? '', ignore: typeof dealer.id === 'string' ? [dealer.id] : [] });
+    if (behaviour) warn(warnings, 'idle-behaviour-standard', null, IDLE_SLOT, `Beteendeklippet är standard: ${name} (clips[${index}]) heter som ett beteende (${behaviour}) men ligger som standardvila. Gör det till role: variant med behaviour: true; standardvilan ska bara andas.`);
+  }
+  return warnings;
+}
 const isVariant = row => clipRole(row.clip) === 'variant';
 /** En vilovariant som kan blandas in mellan standardvarv: börjar och slutar i VILA (live och holdMs-vilan). */
 const restsInVila = clip => { const poses = clipPoses(clip); return poses?.start === 'VILA' && poses?.end === 'VILA'; };
@@ -183,6 +207,7 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
   if (scene?.export?.fps !== undefined && scene.export.fps !== fps) {
     warn(warnings, 'export-fps', null, null, `Exporten anger ${scene.export.fps} fps; tidslinjen räknar 24 fps.`);
   }
+  warnings.push(...idleRoleWarnings(dealer));
   const sequence = Array.isArray(scene?.sequence) && scene.sequence.length ? scene.sequence : DEFAULT_SEQUENCE;
   const mixVariants = scene?.idle?.variants === true;
   let frame = 0, lastVariant = null;

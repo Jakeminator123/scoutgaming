@@ -172,8 +172,9 @@ npm --prefix apps/studio run build
   `sh .githooks/pre-commit-full <svit>`. Högst fyra testarbetare.
 - `node tools/check-orphan-tests.mjs` visar JS/TS-prov som ingen körlista tar
   med; `tools/orphan-tests-exceptions.json` namnger manuella prov med skäl.
-- Studio-kommandot och CI:s Studio-svit hittar `*.test.mjs` rekursivt under
-  `test/` och `components/`, med högst fyra testarbetare.
+- Studio-kommandot hittar `*.test.mjs` rekursivt under `test/` och
+  `components/`; CI kör samma filer i två parallella halvor per undermapp
+  (`studio-a`, `studio-b`), med högst fyra testarbetare.
 - Prov använder isolerade filer och simulerade modelltransporter, aldrig
   riktiga spelare eller modellnycklar. Lägg nya kontroller i ett befintligt
   beteendeprov när det räcker; behåll negativa prov för hemliga fält, åtkomst
