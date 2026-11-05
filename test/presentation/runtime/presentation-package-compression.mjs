@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {gzipSync,brotliCompressSync,constants} from 'node:zlib';
 import {createSeedProject,defaultPresentationLane} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {buildPresentationPackage,validatePresentationPackage} from '../../../packages/presentation/contracts/presentation-layers.mjs';
+import {buildPresentationPackage,validatePresentationPackage,retainFrozenBackgroundExperiences} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {compactBackgroundExperience,validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {resolveBackgroundAnimationProfile} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
 import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
@@ -184,6 +184,12 @@ test('the writer freezes the compact experience and old full-precision packages 
   assert.equal(stored.sha256,digest(bytes));assert.deepEqual(read,old);assert.deepEqual(read.lanes[0].backgroundExperience,experience);
   // The old experience and the new capture are the same environment for a new room in the lane.
   assert.deepEqual(compactBackgroundExperience(read.lanes[0].backgroundExperience),pack.lanes[0].backgroundExperience);
+  // A new capture of the unchanged experience keeps the frozen bytes, so the presentation is unchanged.
+  assert.equal(canonicalStudioJson(retainFrozenBackgroundExperiences(pack,read)),canonicalStudioJson(old));
+  assert.equal(retainFrozenBackgroundExperiences(pack,null),pack);
+  const edited=structuredClone(project);edited.lanes[0].backgroundExperience.profile.zones[0].label='Ny lampa';
+  const next=retainFrozenBackgroundExperiences(buildPresentationPackage(edited,[lane.id],assets),read);
+  assert.deepEqual(next.lanes[0].backgroundExperience,compactBackgroundExperience(edited.lanes[0].backgroundExperience),'an edit freezes compact');
 });
 
 test('a publication that does not fit names its code, current size and limit',()=>{

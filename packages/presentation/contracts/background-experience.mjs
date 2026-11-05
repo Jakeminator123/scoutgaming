@@ -46,6 +46,11 @@ export function compactBackgroundExperience(value){
   for(const effect of next.profile.effects)if(effect.clip)effect.clip.zoneRect=[...rects.get(effect.zoneId)];
   try{return validateBackgroundExperience(next);}catch{return value;}
 }
+/** The same environment: equal after compact geometry. An experience frozen before compaction
+ * and its unchanged saved source are the same experience. */
+export function sameBackgroundExperience(left,right){
+  try{return canonical(compactBackgroundExperience(left))===canonical(compactBackgroundExperience(right));}catch{return false;}
+}
 export function validateBackgroundExperience(value,{assets,allowed}={}){
   // Bound both parser work and the frozen package; there is no script, URL or provider field.
   if(canonical(value).length>65536)fail();

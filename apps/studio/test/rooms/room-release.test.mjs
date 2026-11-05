@@ -34,7 +34,12 @@ import {publicEditableBranding} from '../../../../packages/operators/contracts/b
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {createPartnerBrandingApi} from '../../lib/partner-branding-api.mjs';
 import {operatorAuditContext} from '../../lib/operator-audit-context.mjs';
-import {readPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {readPackagePresentation,withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {validatePresentationPackage} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
+import {compactBackgroundExperience} from '../../../../packages/presentation/contracts/background-experience.mjs';
+import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {fullBackgroundExperienceFixture} from '../../../../test/fixtures/background-experience-full.mjs';
+import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 
 // Utan konto-id: en betrodd adapter utan rätt att publicera utseende (som före andra versionen).
 const actor={user:'release-admin',role:'admin'};
@@ -462,6 +467,78 @@ test('the release error body carries the size of a publication that does not fit
     assert.deepEqual(roomReleaseErrorBody(Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE,413),{details}),413),
       {error:PRESENTATION_PACKAGE_TOO_LARGE,code:PRESENTATION_PACKAGE_TOO_LARGE});
   assert.equal(roomReleaseErrorBody(new StudioStorageError('studio_invalid_presentation',413),413),null);
+});
+
+// Som i produktionen: bolagets version är publicerad med det tidigare upplevelseformatet (full
+// precision) och fyra spelbord har bundna spelinställningar, tre av dem i miljöer med upplevelse.
+// Med den nya skrivaren publiceras ETT spelbord; de oförändrade upplevelserna är samma miljö.
+test('a version frozen with full-precision experiences: one room publishes, its three neighbours neither rebind nor block',async t=>{
+  const f=await releaseFixture(t),names=['north-a','north-b','north-c','north-d'];
+  const project=await f.raw.readDocument('project'),base=project.value.lanes.find(lane=>lane.id===f.lane);
+  const experiences=[1,2,3].map(n=>fullBackgroundExperienceFixture({seed:`release-experience-${n}`}));
+  const laneIds=experiences.map((_,n)=>`${f.lane}-upplevelse-${n+1}`);
+  const lanes=experiences.map(({experience,background},n)=>({...structuredClone(base),id:laneIds[n],label:`Upplevelse ${n+1}`,
+    layers:{...structuredClone(base.layers),background:{enabled:true,mode:'image',default:background.id,allowed:[background.id]}},backgroundExperience:experience}));
+  await f.raw.saveDocument('project',{expectedRevision:project.revision,actor:'fixture',layerMeasurementAuthority,value:{...project.value,
+    layerAssets:[...(project.value.layerAssets??[]),...experiences.flatMap(row=>row.assets)],lanes:[...project.value.lanes,...lanes]}});
+  await f.post({operatorId:'north',lanes:[f.lane,...laneIds]});
+  // The same version as the earlier writer froze it: every experience with its exact saved geometry.
+  const captured=await f.direct.getCurrentPackage('north'),presentation=readPackagePresentation(captured);
+  const old=validatePresentationPackage({...presentation,lanes:presentation.lanes.map(lane=>{
+    const index=laneIds.indexOf(lane.id);return index<0?lane:{...lane,backgroundExperience:structuredClone(experiences[index].experience)};})});
+  const rooms=names.map((name,index)=>({schemaVersion:2,id:f.id(name),name:f.id(name),operatorId:'north',
+    presentationLaneId:index?laneIds[index-1]:f.lane,gameLaneId:'fixture-lane',state:'live'}));
+  await f.direct.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:captured.revision,lanes:captured.lanes,games:captured.games,
+    tables:rooms.map(room=>room.id),rooms,branding:withPackagePresentation(captured.branding,old,{allowExtended:true})});
+  // Every room's settings bound to that version by the existing J08 writer, which does not capture again.
+  const configs=createRoomGameConfigApi({repository:f.raw,scope:f.scope,resolveMaterial:input=>resolveNativeRoomGameMaterial(input,{version:2})});
+  for(const name of names){
+    const draft=await f.saveDraft(name,{language:'sv',limitPreset:'casual'});
+    const admin=await f.raw.readDocument('administration'),pack=await f.direct.getCurrentPackage('north');
+    await withNativeFilmedPlanningReadiness(true,()=>configs.handlers.get('POST /studio/api/admin/room-game-config')({actor,scope:f.scope,body:{action:'publish',
+      operatorId:'north',roomId:f.id(name),expectedAdministrationRevision:admin.revision,expectedPackageRevision:pack.revision,expectedDraftRevision:draft.draft.revision}}));
+  }
+  const before=await f.direct.getCurrentPackage('north'),frozen=readPackagePresentation(before);
+  assert.equal(canonicalStudioJson(frozen),canonicalStudioJson(old),'the published version keeps the full-precision experiences');
+  assert.equal(Object.keys(before.branding.roomGameConfigVersions).length,4);
+
+  await t.test('publishing one room keeps the version and every neighbour configuration',async()=>{
+    await f.saveDraft('north-b',{language:'sv',limitPreset:'high'});
+    const view=await f.read('north-b');
+    t.diagnostic(`förhandsvisning: ready=${view.ready}, hinder=${JSON.stringify(view.blockers)}, ändringar=${JSON.stringify(view.changes.map(row=>row.area))}, `
+      +`grannar=${JSON.stringify(view.affectedRooms.map(row=>[row.name,row.bound,row.rebinds]))}`);
+    assert.equal(view.ready,true,JSON.stringify(view.blockers));assert.deepEqual(view.blockers,[]);
+    assert.deepEqual(view.changes.map(row=>row.area),['settings'],'an unchanged experience is not a changed presentation');
+    assert.deepEqual(view.affectedRooms.map(row=>[row.id,row.bound,row.rebinds]),
+      names.filter(name=>name!=='north-b').map(name=>[f.id(name),true,false]));
+    await f.publish(view);
+    const after=await f.direct.getCurrentPackage('north');
+    assert.equal(canonicalStudioJson(readPackagePresentation(after)),canonicalStudioJson(old),'the frozen experiences keep their exact bytes');
+    for(const name of names.filter(name=>name!=='north-b'))
+      assert.equal(after.branding.roomGameConfigVersions[f.id(name)],before.branding.roomGameConfigVersions[f.id(name)],name);
+    assert.notEqual(after.branding.roomGameConfigVersions[f.id('north-b')],before.branding.roomGameConfigVersions[f.id('north-b')]);
+  });
+
+  await t.test('an edited experience freezes compact, the unchanged ones keep their bytes',async()=>{
+    const saved=await f.raw.readDocument('project'),value=structuredClone(saved.value);
+    const edited=value.lanes.find(lane=>lane.id===laneIds[1]).backgroundExperience.profile.zones.find(zone=>!zone.mask&&!zone.description);
+    edited.label='Bardisk ny';
+    await f.raw.saveDocument('project',{value,expectedRevision:saved.revision,actor:'fixture'});
+    await f.saveDraft('north-c',{language:'sv',limitPreset:'high'});
+    const view=await f.read('north-c');
+    assert.equal(view.ready,true,JSON.stringify(view.blockers));
+    const previous=await f.direct.getCurrentPackage('north');
+    await f.publish(view);
+    const after=readPackagePresentation(await f.direct.getCurrentPackage('north')),lane=id=>after.lanes.find(row=>row.id===id).backgroundExperience;
+    assert.deepEqual(lane(laneIds[1]),compactBackgroundExperience(value.lanes.find(row=>row.id===laneIds[1]).backgroundExperience));
+    assert.notDeepEqual(lane(laneIds[1]),value.lanes.find(row=>row.id===laneIds[1]).backgroundExperience);
+    for(const index of [0,2])assert.equal(canonicalStudioJson(lane(laneIds[index])),canonicalStudioJson(experiences[index].experience));
+    const current=await f.direct.getCurrentPackage('north');
+    assert.equal(current.revision,previous.revision+1);
+    // Rooms in other environments keep their settings: their own frozen content did not change.
+    for(const name of ['north-a','north-b','north-d'])
+      assert.equal(current.branding.roomGameConfigVersions[f.id(name)],previous.branding.roomGameConfigVersions[f.id(name)],name);
+  });
 });
 
 // Andra versionen (ADMIN-FORENKLING §7 punkt 3): bolagets utseendeutkast följer med i samma

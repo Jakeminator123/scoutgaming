@@ -264,7 +264,8 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     return { ok: true, duplicate, room: structuredClone(room), administrationRevision: saved.administrationRevision,
       packageRevision: saved.pack.revision, playUrl: roomPlayPath(room,saved.operator.slug) };
   }
-  async function capture(snapshotValue, id, game='blackjack') {
+  // previous: the frozen presentation, so an unchanged background experience keeps its bytes.
+  async function capture(snapshotValue, id, game='blackjack', previous=null) {
     const project = normalizeProject(snapshotValue.projectDocument.value), source = sourceProject(project, id);
     if(game==='blackjack'&&project.standardAppearance?.presentationLaneId===id) {
       const standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope,reference:project.standardAppearance,project})));
@@ -276,7 +277,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const hasDealers = selectedDealerIds(source.lanes.filter(lane => lane.id === id)).size > 0;
     if (hasDealers && (!videoRegistry?.loadCaptured || !videoRegistry?.verifyCapturedMedia)) fail(503, 'studio_media_registry_unavailable');
     const inventory = hasDealers ? await videoRegistry.loadCaptured(snapshotValue) : null;
-    const captured = captureFrozenPresentation({ snapshot: snapshotValue, selectedLaneIds: [id], inventory,
+    const captured = captureFrozenPresentation({ snapshot: snapshotValue, selectedLaneIds: [id], inventory, previous,
       ...(game==='roulette'?{requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source,[id])}
         :{requiredIdleDealerIds: selectedRegisteredIdleDefaults(source, [id])}) });
     if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(captured.mediaPreconditions);
@@ -300,7 +301,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
         return saved;
       }));
       if ((saved.pack?.revision ?? null) !== body.expectedPackageRevision) fail(409);
-      captured = await capture(snapshotValue, body.presentationLaneId,roomGame(body));
+      captured = await capture(snapshotValue, body.presentationLaneId,roomGame(body),adminFrozen(saved));
       requireRoomEnvironment(captured.standardAppearance?{lanes:captured.presentation.lanes,layerAssets:captured.presentation.assets}:saved.project,body.presentationLaneId);
       assertStandardTarget(saved,captured);
       const frozen = adminFrozen(saved);
@@ -334,7 +335,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     let environment = roomEnvironment(saved.project, id);
     let selected = null, merged = null, packageReason = null, conflictCode = null, runtime = null, packageSize = null;
     try {
-      selected = await capture(snapshotValue, id,game);
+      selected = await capture(snapshotValue, id,game,adminFrozen(saved));
       if(selected.standardAppearance)environment=roomEnvironment({lanes:selected.presentation.lanes,layerAssets:selected.presentation.assets},id);
       assertStandardTarget(saved,selected);
       const frozen = adminFrozen(saved);
