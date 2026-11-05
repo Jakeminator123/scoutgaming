@@ -49,18 +49,24 @@ export function deletionApplyRequest(kind,target,check,choice={}){
 }
 
 const items=value=>list(value).every(row=>row&&text(row.code)&&list(row.items).every(item=>item&&typeof item.id==='string'));
-export function validDeletionCheck(kind,target,value){
+// The standard replacement names the rooms that get the standard and the locked games that keep their picture.
+const replacementShape=value=>Boolean(value&&Array.isArray(value.rooms)&&value.rooms.every(room=>room&&typeof room.id==='string'&&typeof room.name==='string'
+  &&typeof room.operatorId==='string')&&Number.isSafeInteger(value.retainedWindows)&&value.retainedWindows>=0);
+const standardOf=(kind,choice)=>kind==='composition'&&choice?.useStandard===true;
+export function validDeletionCheck(kind,target,value,choice={}){
   if(!value||typeof value!=='object'||typeof value.allowed!=='boolean'||!Array.isArray(value.requires)||!items(value.requires)||!Array.isArray(value.keeps))return false;
   const id=kind==='dealer'?target.dealerId:target.id;
   if(value.id!==id||value.kind!==undefined&&value.kind!==kind)return false;
   if(value.allowed!==(value.requires.length===0))return false;
   if(kind==='material')return hash(value.planHash);
+  if(standardOf(kind,choice)&&!replacementShape(value.replacement))return false;
   if(kind==='composition'||kind==='operator'||kind==='room')return hash(value.token);
   return kind!=='dealer'||(target.active===true?hash(value.token)||value.requires.length>0:value.token===undefined||value.token===null);
 }
 
-export function validDeletionReceipt(kind,target,value){
+export function validDeletionReceipt(kind,target,value,choice={}){
   if(!value||typeof value!=='object')return false;
+  if(standardOf(kind,choice)&&!replacementShape(value.replacement))return false;
   if(kind==='dealer')return value.deleted?.id===target.dealerId&&Array.isArray(value.project?.dealers)
     &&!value.project.dealers.some(row=>row.id===target.dealerId)&&!list(value.project.dealerTrash).some(row=>row.dealer?.id===target.dealerId);
   if(kind==='material')return value.deleted===true&&value.id===target.id;
@@ -206,14 +212,14 @@ export function createDeletionClient({fetchImpl=(input,init)=>fetch(input,init)}
     async check(kind,target,choice={}){
       const request=deletionCheckRequest(kind,target,choice);
       const value=await post(fetchImpl,request.path,request.body);
-      if(!validDeletionCheck(kind,target,value))fail('studio_deletion_response_invalid');
+      if(!validDeletionCheck(kind,target,value,choice))fail('studio_deletion_response_invalid');
       return value;
     },
     async remove(kind,target,check,choice={}){
-      if(!validDeletionCheck(kind,target,check)||!check.allowed)fail('studio_deletion_check_required');
+      if(!validDeletionCheck(kind,target,check,choice)||!check.allowed)fail('studio_deletion_check_required');
       const request=deletionApplyRequest(kind,target,check,choice);
       const value=await post(fetchImpl,request.path,request.body);
-      if(!validDeletionReceipt(kind,target,value))fail('studio_deletion_response_invalid');
+      if(!validDeletionReceipt(kind,target,value,choice))fail('studio_deletion_response_invalid');
       return value;
     },
   };

@@ -171,3 +171,17 @@ test('a clip is offered Ta bort only with its registered hash and revision, and 
     delete video.deletion;video.revision='studio.clip.4';video.classification={label:'Vila 1',dealerId:'paow'};
   }
 });
+
+test('a standard replacement is confirmed only with the rooms it moves and the locked games it keeps, in check and receipt',async()=>{
+  const lane={id:'lane-1'},standard={kind:'composition',id:'lane-1',name:'Salong',allowed:true,requires:[],keeps,token,
+    replacement:{rooms:[{id:'bord-1',name:'Bord 1',operatorId:'nordic'}],retainedWindows:1},affects:{operators:[],rooms:[],versions:[],compositions:[]}};
+  const missing=server([{body:{...standard,replacement:undefined}}]);
+  await assert.rejects(missing.client.check('composition',lane,{useStandard:true}),/kunde inte bekräftas/,'a check without the replacement is not shown');
+  const {sent,client}=server([{body:standard},{body:{ok:true,deleted:{kind:'composition',id:'lane-1',name:'Salong'},keeps}},{body:standard},
+    {body:{ok:true,deleted:{kind:'composition',id:'lane-1',name:'Salong'},keeps,replacement:standard.replacement}}]);
+  const first=await client.check('composition',lane,{useStandard:true});
+  await assert.rejects(client.remove('composition',lane,first,{useStandard:true}),/kunde inte bekräftas/,'a receipt without the replacement is not a success');
+  assert.deepEqual(sent[1].body,{kind:'composition',id:'lane-1',useStandard:true,token});
+  const second=await client.check('composition',lane,{useStandard:true});
+  assert.equal((await client.remove('composition',lane,second,{useStandard:true})).replacement.retainedWindows,1);
+});

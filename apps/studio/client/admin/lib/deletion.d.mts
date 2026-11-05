@@ -33,8 +33,8 @@ export const REPLACEABLE_REQUIREMENTS:Readonly<Partial<Record<DeletionKind,strin
 export function deletionCheckRequest(kind:DeletionKind,target:DeletionTarget,choice?:DeletionChoice):{path:string;body:Record<string,unknown>};
 export function deletionApplyRequest(kind:DeletionKind,target:DeletionTarget,check:DeletionCheck,choice?:DeletionChoice):{path:string;body:Record<string,unknown>};
 export function deletionToken(kind:DeletionKind,check:DeletionCheck|null|undefined):string|null;
-export function validDeletionCheck(kind:DeletionKind,target:DeletionTarget,value:unknown):value is DeletionCheck;
-export function validDeletionReceipt(kind:DeletionKind,target:DeletionTarget,value:unknown):value is DeletionReceipt;
+export function validDeletionCheck(kind:DeletionKind,target:DeletionTarget,value:unknown,choice?:DeletionChoice):value is DeletionCheck;
+export function validDeletionReceipt(kind:DeletionKind,target:DeletionTarget,value:unknown,choice?:DeletionChoice):value is DeletionReceipt;
 export function deletionMessage(code:unknown,status?:number):string;
 export function requirementText(code:string):string;
 export function deletionNotice(name:string,receipt?:DeletionReceipt|null,check?:DeletionCheck|null):string;
