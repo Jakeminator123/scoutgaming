@@ -118,6 +118,19 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
     assert.deepEqual([again.id, again.attempt], [id, 1], 'the next worker gets the single attempt');
   });
 
+  await check('studio jobs: a queue on a caller-owned connected client runs inside the caller\'s transaction', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const id = await seed(pool, scope);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const a = createStudioJobQueue({ client, scope, workerId: 'qa-worker-a' });
+      assert.equal((await a.claim(['echo'])).id, id);
+      await client.query('ROLLBACK');
+    } finally { client.release(); }
+    assert.equal((await row(pool, scope, id)).status, 'queued', 'the caller\'s rollback undid the claim');
+  });
+
   if (concurrent) await check('studio jobs: FOR UPDATE SKIP LOCKED gives two concurrent workers two different jobs without waiting', async () => {
     const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
     const first = await seed(pool, scope, { createdAt: '2026-11-05T10:00:00Z' }), second = await seed(pool, scope, { createdAt: '2026-11-05T10:01:00Z' });
@@ -125,7 +138,7 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
     try {
       await client.query('BEGIN');
       // A's claim holds the row lock of the oldest job until COMMIT.
-      const a = createStudioJobQueue({ pool: client, scope, workerId: 'qa-worker-a' });
+      const a = createStudioJobQueue({ client, scope, workerId: 'qa-worker-a' });
       assert.equal((await a.claim(['echo'])).id, first);
       const b = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-b' });
       const started = Date.now(), claimed = await b.claim(['echo']);

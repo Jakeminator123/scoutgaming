@@ -18,15 +18,23 @@ const job = row => row && Object.freeze({
   leaseSeconds: Number(row.lease_seconds), createdBy: row.created_by,
 });
 
-export function createStudioJobQueue({ pool, scope, workerId } = {}) {
-  if (typeof pool?.query !== 'function' || !SCOPE_ENV.test(scope?.environment ?? '') || !SCOPE_WORKSPACE.test(scope?.workspaceId ?? '')
+/**
+ * `pool` är en pool (pg.Pool): varje sats får en egen klient och transaktion. `client` är en redan
+ * ansluten klient i anroparens egen transaktion (ett prov som håller ett radlås): satserna körs då
+ * direkt på den. Exakt ett av dem anges; en klient tas aldrig för en pool, eftersom pg.Client också har
+ * connect() och en andra anslutning av samma klient nekas ("Client has already been connected").
+ */
+export function createStudioJobQueue({ pool = null, client: owned = null, scope, workerId } = {}) {
+  if ((pool === null) === (owned === null) || (pool !== null && (typeof pool.connect !== 'function' || typeof pool.query !== 'function'))
+    || (owned !== null && typeof owned.query !== 'function')
+    || !SCOPE_ENV.test(scope?.environment ?? '') || !SCOPE_WORKSPACE.test(scope?.workspaceId ?? '')
     || typeof workerId !== 'string' || !STUDIO_WORKER_ID.test(workerId)) throw new TypeError('studio_worker_queue_configuration');
   const base = [scope.environment, scope.workspaceId, workerId];
   // Neons pooler (PgBouncer, transaktionsläge) godtar inte statement_timeout som startparameter, och en
   // SET på sessionen kan följa med serveranslutningen till nästa klient. Varje sats körs därför i en egen
-  // transaktion med SET LOCAL. En enskild klient (utan connect) ägs av anroparen och körs som den är.
+  // transaktion med SET LOCAL. En klient som anroparen äger körs som den är, i anroparens transaktion.
   const query = async (sql, values = []) => {
-    if (typeof pool.connect !== 'function') return pool.query(sql, [...base, ...values]);
+    if (owned) return owned.query(sql, [...base, ...values]);
     const client = await pool.connect();
     let begun = false;
     try {

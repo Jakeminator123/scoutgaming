@@ -150,7 +150,7 @@ test('Studio enqueues and cancels as the app role; the worker claims, heartbeats
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });
-  assert.equal(checks.length, 5);
+  assert.equal(checks.length, 6);
 });
 
 test('the worker role file refuses the old database and a console-created role', async () => {

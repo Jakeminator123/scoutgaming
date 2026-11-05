@@ -150,7 +150,24 @@ test('(4) the pool sends no startup parameter Neon\'s pooler refuses; each queue
   assert.equal(releases.length, 2, 'every client goes back to the pool');
   // A single client handed in by the caller (its own transaction) is used as it is.
   const direct = [];
-  const own = createStudioJobQueue({ pool: { async query(sql) { direct.push(sql); return { rows: [{ ready: true }] }; } }, scope, workerId: 'w:1:a' });
+  const own = createStudioJobQueue({ client: { async query(sql) { direct.push(sql); return { rows: [{ ready: true }] }; } }, scope, workerId: 'w:1:a' });
   assert.equal(await own.ready(), true);
   assert.equal(direct.length, 1);
+});
+
+test('(5) a connected client in the caller\'s transaction is never connected again (CI: "Client has already been connected")', async () => {
+  // pg's PoolClient has connect() too; calling it on a connected client throws. The isolated QA hands the
+  // queue such a client to hold a row lock, which the first version of the wrapper connected a second time.
+  const sql = [];
+  const connected = { connect() { throw new Error('Client has already been connected. You cannot reuse a client.'); },
+    async query(text) { sql.push(text.trim().split('\n')[0]); return text.includes('studio-worker:claim') ? { rows: [] } : { rows: [{ ready: true }] }; }, release() {} };
+  const scope = { environment: 'production', workspaceId: 'croupier' };
+  const queue = createStudioJobQueue({ client: connected, scope, workerId: 'w:1:a' });
+  assert.equal(await queue.ready(), true);
+  assert.equal(await queue.claim(['echo']), null);
+  assert.equal(sql.some(text => /^(BEGIN|COMMIT|SET LOCAL)/.test(text)), false, 'the caller owns the transaction');
+  // Exactly one of pool and client, and a pool must be able to hand out clients.
+  for (const options of [{}, { pool: connected, client: connected }, { pool: { async query() {} } }]) {
+    assert.throws(() => createStudioJobQueue({ ...options, scope, workerId: 'w:1:a' }), /studio_worker_queue_configuration/);
+  }
 });
