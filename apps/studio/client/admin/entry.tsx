@@ -7,7 +7,7 @@ import { AdminLogout } from './components/studio/admin-logout';
 import Link, { navigate, previewHref, usePathname, useSearchParams } from '../runtime/navigation';
 import {adminPathname,parseAdminPath} from '../runtime/admin-routing.mjs';
 import { ConnectedClipMap, type ClipMapWorkspace } from './components/studio/connected-clip-map';
-import { ClipWorkspace } from './components/studio/clip-workspace';
+import ClipWorkspace from './components/studio/clip-workspace';
 import { AdminHome } from './components/studio/admin-home';
 import { DemoBuilder } from './components/studio/demo-builder';
 import { DealerDirectory } from './components/studio/dealer-directory';
