@@ -195,18 +195,12 @@ test('the stream lane keeps its default; only off is another choice and a typo s
   for (const value of ['other-lane', 'lissabon-stream', 'Off', ' off', 'x'.repeat(65)]) {
     assert.throws(() => validateCloudConfig({ ...fixture(), CROUPIER_STREAM_LANE: value }), /CROUPIER_STREAM_LANE/, value);
   }
-  // The game enables the camera only on the default lane: camera on the off lane is refused as optional speech.
-  const camera = { ...fixture(), CROUPIER_ASTRID_CAMERA: '1', CROUPIER_ASTRID_TRANSLATION_KEY: 'fixture-openai-key' };
-  assert.equal(validateCloudConfig(camera).camera, true);
-  assert.throws(() => validateCloudConfig({ ...camera, CROUPIER_STREAM_LANE: 'off' }), /requires the default CROUPIER_STREAM_LANE/);
 });
 
-test('cloud bootstrap, camera, and paid speech credentials are opt-in and Web-only', () => {
+test('cloud bootstrap and paid speech credentials are opt-in and Web-only', () => {
   const env = { ...fixture(),
     CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: 'cloudadmin',
     CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD: 'fixture-private-passphrase-2026',
-    CROUPIER_ASTRID_CAMERA: '1',
-    CROUPIER_ASTRID_TRANSLATION_KEY: 'fixture-openai-key',
     CROUPIER_GENERATED_SPEECH: '1', CROUPIER_CLOUD_GENERATED_SPEECH: '1',
     CARTESIA_API_KEY: 'fixture-cartesia-key', RUNPOD_API_KEY: 'fixture-runpod-key',
     CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: 'fixture-endpoint', OPENCLAW_TIMEOUT_MS: '12000',
@@ -216,8 +210,6 @@ test('cloud bootstrap, camera, and paid speech credentials are opt-in and Web-on
   const specs = childSpecifications(validateCloudConfig(env), env);
   assert.equal(specs.web.env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER, env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER);
   assert.equal(specs.web.env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD, env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD);
-  assert.equal(specs.web.env.CROUPIER_ASTRID_CAMERA, '1');
-  assert.equal(specs.web.env.CROUPIER_ASTRID_TRANSLATION_KEY, env.CROUPIER_ASTRID_TRANSLATION_KEY);
   assert.equal(specs.web.env.CROUPIER_GENERATED_SPEECH, '1');
   assert.equal(specs.web.env.CROUPIER_CLOUD_GENERATED_SPEECH, '1');
   assert.equal(specs.web.env.CARTESIA_API_KEY, env.CARTESIA_API_KEY);
@@ -231,13 +223,11 @@ test('cloud bootstrap, camera, and paid speech credentials are opt-in and Web-on
     { CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: 'kevin' },
     { CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: 'CloudAdmin' },
     { CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD: 'short' },
-    { CROUPIER_ASTRID_TRANSLATION_KEY: '' },
     { CROUPIER_GENERATED_SPEECH: '0' },
     { CARTESIA_API_KEY: '' },
     { CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: '' },
   ]) assert.throws(() => validateCloudConfig({ ...env, ...change }));
   const inactive = childSpecifications(validateCloudConfig(fixture()), fixture());
-  assert.equal(inactive.web.env.CROUPIER_ASTRID_CAMERA, '');
   assert.equal(inactive.web.env.CROUPIER_GENERATED_SPEECH, '');
   assert.equal(inactive.web.env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD, undefined);
 });
@@ -646,7 +636,6 @@ test('cloud game without AI does not require a relay, but partial or active AI c
   for (const change of [
     { OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test' },
     { OPENCLAW_PRODUCT_SPEECH_TOKEN: 'unused-fixture-token' },
-    { CROUPIER_ASTRID_CAMERA: '1', CROUPIER_ASTRID_TRANSLATION_KEY: 'unused-camera-key' },
   ]) assert.throws(() => validateCloudConfig({ ...env, ...change }), /OPENCLAW_PRODUCT_SPEECH_URL/);
 });
 

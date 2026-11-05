@@ -5,7 +5,7 @@ import { completeChatWithSpeech, selectChatSpeechStream } from '../../../service
 function fixture(change = () => {}) {
   let owner = 'session-one', stale = false, jobs = 0;
   const controller = new AbortController();
-  const data = { request: { requestId: 'request-one' }, status: { dealerId: 'astrid' }, owner,
+  const data = { request: { requestId: 'request-one' }, status: { dealerId: 'paow' }, owner,
     readOwner: () => owner, readStatus: () => { if (stale) throw Error('stale-round'); }, signal: controller.signal,
     decide: async () => { change({ setOwner: v => owner = v, stale: () => stale = true, abort: () => controller.abort() }); return { kind: 'generatedText', exactText: 'Hej.' }; },
     service: { generate: async input => { jobs++; assert.equal(input.owner, 'session-one'); assert.equal(input.signal, controller.signal); return { preview: true }; } } };
@@ -58,10 +58,10 @@ test('paid stages recheck memory after waiting and a later change cannot publish
     assert.equal(charged,atStage==='before-publish');
   }
 });
-test('recorded lines and other dealers do not enter generated preview', async () => {
-  const f = fixture(); f.data.status.dealerId = 'vera';
+test('recorded lines and dealers without a full-file service do not enter generated preview', async () => {
+  const f = fixture(); const service = f.data.service; f.data.status.dealerId = 'vera-v1'; f.data.service = null;
   assert.equal((await completeChatWithSpeech(f.data)).speechPackage, undefined); assert.equal(f.jobs, 0);
-  f.data.status.dealerId = 'astrid'; f.data.decide = async () => ({ kind: 'recordedLine' });
+  f.data.service = service; f.data.decide = async () => ({ kind: 'recordedLine' });
   assert.equal((await completeChatWithSpeech(f.data)).speechPackage, undefined); assert.equal(f.jobs, 0);
 });
 
@@ -82,7 +82,7 @@ test('without negotiated stream service existing fullfile API is retained', asyn
   const result = await completeChatWithSpeech(f.data);
   assert.ok(result.speechPackage); assert.equal(result.speechStream, undefined); assert.equal(f.jobs, 1);
 });
-test('registered dealer uses negotiated own stream; failure never generates an Astrid package',async()=>{
+test('registered dealer uses negotiated own stream; failure never falls back to a full-file package',async()=>{
   const f=fixture();f.data.status.dealerId='paow';
   f.data.streamService={prepare:async value=>{assert.equal(value.dealerId,'paow');await value.beforeCostly();return {dealerId:'paow',schemaVersion:2};}};
   const result=await completeChatWithSpeech(f.data);assert.equal(result.speechStream.dealerId,'paow');assert.equal(f.jobs,0);
@@ -108,15 +108,16 @@ test('failed unpaid preparation never substitutes a voice or masks a paid prepar
 
 test('without the still-image provider a registered still dealer answers text-only with a reason, never 503', async () => {
   const wrapper = { cancelOwner() {}, cancelPlayer() {}, close() {} }; // moving cancellation wrapper, no prepare
-  const route = selectChatSpeechStream({ dealerId: 'paow', registeredSpeech: true, selected: wrapper, acceptsSpeechStream: true, stillSpeechDisabled: true });
+  const route = selectChatSpeechStream({ registeredSpeech: true, selected: wrapper, acceptsSpeechStream: true, stillSpeechDisabled: true });
   assert.deepEqual(route, { streamService: null, textOnlyReason: 'generated_speech_still_not_configured' });
-  assert.deepEqual(selectChatSpeechStream({ dealerId: 'paow', registeredSpeech: true, selected: null, acceptsSpeechStream: false, stillSpeechDisabled: true }), route);
+  assert.deepEqual(selectChatSpeechStream({ registeredSpeech: true, selected: null, acceptsSpeechStream: false, stillSpeechDisabled: true }), route);
   const f = fixture(); f.data.status = { dealerId: 'paow' }; f.data.service = null;
   const result = await completeChatWithSpeech({ ...f.data, ...route });
   assert.deepEqual(result, { kind: 'generatedText', exactText: 'Hej.', speech: 'text-only', reason: 'generated_speech_still_not_configured' });
   // A configured still path keeps its contract: a missing stream is still an error.
-  assert.throws(() => selectChatSpeechStream({ dealerId: 'paow', registeredSpeech: true, selected: wrapper, acceptsSpeechStream: true, stillSpeechDisabled: false }), /generated_speech_stream_required/);
+  assert.throws(() => selectChatSpeechStream({ registeredSpeech: true, selected: wrapper, acceptsSpeechStream: true, stillSpeechDisabled: false }), /generated_speech_stream_required/);
   const stream = { prepare: async () => ({}) };
-  assert.equal(selectChatSpeechStream({ dealerId: 'paow', registeredSpeech: true, selected: stream, acceptsSpeechStream: true, stillSpeechDisabled: true }).streamService, stream);
-  assert.equal(selectChatSpeechStream({ dealerId: 'astrid', registeredSpeech: false, selected: wrapper, acceptsSpeechStream: true, stillSpeechDisabled: true }).streamService, null);
+  assert.equal(selectChatSpeechStream({ registeredSpeech: true, selected: stream, acceptsSpeechStream: true, stillSpeechDisabled: true }).streamService, stream);
+  // No dealer id is special-cased: an unregistered dealer never gets a still-image stream.
+  for (const stillSpeechDisabled of [true, false]) assert.equal(selectChatSpeechStream({ registeredSpeech: false, selected: stream, acceptsSpeechStream: true, stillSpeechDisabled }).streamService, null);
 });

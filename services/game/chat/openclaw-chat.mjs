@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { normalizeConversationMemory } from '../../../packages/director/conversation-memory.mjs';
 import { normalizeGeneratedSpeechText } from '../../../packages/director/generated-speech-text.mjs';
 
-import { normalizeAstridObservation } from '../../../packages/director/astrid-observation.mjs';
+import { dealerChatPersona } from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 
 class GatewayError extends Error {
   constructor(code, statusCode = 503) { super(code); this.code = code; this.statusCode = statusCode; }
@@ -154,7 +154,7 @@ export function projectOpenClawGameStatus(authoritative) {
     displayName, publishedEvents: eventsSource.map(projectPublishedEvent),
     visibleCards: { hands, dealer: { cards: dealerCards, publicTotal: publicTotal(dealerCards) } },
     occupiedBoxes,
-    ...(authoritative.dealerId === 'astrid' && authoritative.conversationMemory !== undefined
+    ...(dealerChatPersona(authoritative.dealerId) && authoritative.conversationMemory !== undefined
       ? { conversationMemory: normalizeConversationMemory(authoritative.conversationMemory) } : {}),
     // Explicit server-owned summary; never copy arbitrary wallet/state fields.
     ...(authoritative.playResults ? { playResults: {
@@ -175,8 +175,8 @@ export function projectOpenClawGameStatus(authoritative) {
   };
 }
 
-function normalizeRequest(value, dealerId) {
-  if (!exact(value, ['requestId', 'message', 'history', ...(value?.observation === undefined ? [] : ['observation'])]) || !safeId(value.requestId) || !safeText(value.message, OPENCLAW_CHAT_LIMITS.message)
+function normalizeRequest(value) {
+  if (!exact(value, ['requestId', 'message', 'history']) || !safeId(value.requestId) || !safeText(value.message, OPENCLAW_CHAT_LIMITS.message)
     || !Array.isArray(value.history) || value.history.length > OPENCLAW_CHAT_LIMITS.history) fail('invalid_chat_request');
   let total = 0;
   const history = value.history.map(entry => {
@@ -185,8 +185,7 @@ function normalizeRequest(value, dealerId) {
     return { role: entry.role, text: entry.text };
   });
   if (total > OPENCLAW_CHAT_LIMITS.historyChars) fail('invalid_chat_history');
-  return { requestId: value.requestId, message: value.message, history,
-    ...(value.observation === undefined ? {} : { observation: normalizeAstridObservation(value.observation, value.requestId, dealerId) }) };
+  return { requestId: value.requestId, message: value.message, history };
 }
 
 function validateChoice(value, request, status) {
@@ -223,7 +222,7 @@ export async function openClawChat(requestValue, authoritativeStatus, {
   settingsProvider = null, completeImpl = null, fetchImpl = fetch, model = 'gateway-default',
 } = {}) {
   const status = projectOpenClawGameStatus(authoritativeStatus);
-  const request = normalizeRequest(requestValue, status.dealerId);
+  const request = normalizeRequest(requestValue);
   if (!settingsProvider) {
     const { readSettings } = await import('./director-settings.mjs');
     settingsProvider ??= readSettings;

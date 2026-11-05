@@ -124,7 +124,7 @@ run_node_tests access runtime test/media/vercel-presentation-video-origin.mjs
 run_check access craig-login 180 node test/access/craig-login.mjs
 run_node_tests speech speech-playback test/speech/playback/speech-playback.mjs
 run_node_tests speech openclaw-chat-contract test/speech/chat/openclaw-chat-contract.mjs test/speech/chat/chat-decision-player.mjs test/speech/chat/chat-presentation-context.mjs test/speech/chat/registered-chat-context.mjs test/speech/playback/speech-package-contract.mjs test/speech/playback/speech-pose-gate.mjs test/speech/chat/chat-response.mjs
-run_node_tests speech dealer-camera test/speech/capture/dealer-camera.mjs test/speech/capture/dealer-camera-control.mjs test/speech/capture/dealer-camera-audio.mjs test/speech/capture/dealer-wake-word.mjs test/speech/capture/dealer-transcription.mjs test/speech/capture/dealer-chat-visibility.mjs test/speech/capture/microphone-openclaw-integration.mjs
+run_node_tests speech dealer-chat test/speech/capture/dealer-chat-visibility.mjs
 run_node_tests speech generated-speech-providers test/speech/generated/generated-speech-provider.mjs test/speech/generated/generated-speech.mjs test/speech/generated/generated-speech-chat.mjs test/speech/generated/generated-speech-player.mjs test/speech/generated/lab-speech-bridge.mjs test/speech/chat/player-chat-memory.mjs test/speech/chat/registered-chat-memory.mjs
 run_node_tests speech dealer-speech-reference test/speech/generated/dealer-speech-reference.mjs test/speech/generated/dealer-speech-runtime.mjs test/speech/moving/dealer-moving-speech-runtime.mjs test/speech/generated/generated-speech-session.mjs test/speech/generated/generated-speech-stream.mjs test/speech/generated/generated-speech-stream-player.mjs test/delivery/server-shutdown.mjs
 run_node_tests speech player-probe test/speech/chat/player-probe.mjs
@@ -150,6 +150,6 @@ run_node_tests gameplay player-results test/access/player-results.mjs
 # Real engine over HTTP on PostgreSQL. Without the harness these skip with a reason;
 # CI runs exactly this list through tools/run-engine-qa.mjs (owned TLS cluster), which
 # reads it from here and fails on any skip.
-run_node_tests engine engine-http test/access/engine-public-routes-http.mjs test/blackjack/table-http.mjs test/access/partner-launch-http.mjs test/access/cloud-admin-bootstrap.mjs test/access/vercel-frontend-origin.mjs test/access/game-entry-auth-http.mjs test/blackjack/blackjack-entry-http.mjs test/presentation/filmed/clip-mapping-runtime.mjs test/speech/chat/product-chat-http.mjs test/speech/generated/generated-speech-stream-http.mjs
+run_node_tests engine engine-http test/access/engine-public-routes-http.mjs test/blackjack/table-http.mjs test/access/partner-launch-http.mjs test/access/cloud-admin-bootstrap.mjs test/access/vercel-frontend-origin.mjs test/access/game-entry-auth-http.mjs test/blackjack/blackjack-entry-http.mjs test/presentation/filmed/clip-mapping-runtime.mjs test/speech/chat/product-chat-http.mjs
 # Pinned OpenClaw Gateway image on Linux Docker; CI runs it as its own job beside the regression legs.
 run_node_tests container gateway-container services/openclaw/lab/deploy/container/gateway-container.test.mjs

@@ -8,6 +8,9 @@ import { assertLocalRequest, readLocalJson, jsonResponse, errorResponse } from '
 import { StudioError } from './project-store.mjs';
 import { sanitizeObservation } from './partner-trace.mjs';
 import {publicGamePath} from '../../../packages/navigation/game-entry.mjs';
+// Basdealer for the explicit staged-base diagnostic launch (Jakob 2026-11-05: Astrid is no
+// longer the base dealer; vera-v1 replaces her until Jakob chooses another).
+const STAGED_BASE_DEALER_ID = 'vera-v1';
 
 function generationToken(env) {
   if (Object.hasOwn(env, 'BETTALOTTO_API')) return env.BETTALOTTO_API;
@@ -86,14 +89,14 @@ export function createPartnerReference({ env = () => process.env, token = genera
         try { url = new URL(result.url); } catch { throw new StudioError('Spelets öppningslänk är ogiltig.', 502); }
         const gamePath = publicGamePath(settings.raw);
         if (url.origin !== settings.origin || url.pathname !== gamePath || url.username || url.password || !url.searchParams.get('launch')) throw new StudioError('Spelets öppningslänk har fel adress.', 502);
-        const presentationMode = body.action === 'launch-staged-base' ? 'astrid-staged-base' : 'partner-default';
-        if (presentationMode === 'astrid-staged-base') {
+        const presentationMode = body.action === 'launch-staged-base' ? 'staged-base' : 'partner-default';
+        if (presentationMode === 'staged-base') {
           // Explicit diagnostic choice. Keep the validated launch identity but
           // use only the base manifest, never inherit motion/scene overrides.
           const launchToken = url.searchParams.get('launch');
           url = new URL(gamePath, settings.origin);
           url.searchParams.set('launch', launchToken);
-          url.searchParams.set('dealer', 'astrid');
+          url.searchParams.set('dealer', STAGED_BASE_DEALER_ID);
           url.searchParams.set('performance', 'staged');
         }
         // This short-lived URL is only for navigation. Never put it in activity/trace data.

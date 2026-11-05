@@ -35,7 +35,7 @@ The service, deploy and checks are in [RENDER-V3.md](RENDER-V3.md), the build bo
 - Signed Vercel ingress is required: `PUBLIC_URL` and `CROUPIER_PUBLIC_ORIGIN` are the same public origin, and `CROUPIER_VERCEL_TRANSPORT_ORIGIN` with `CROUPIER_VERCEL_INGRESS_SECRET` admit Vercel's calls. There is no unsigned direct mode and no separate BO or Lab host; the gateway refuses to start without ingress.
 - There is no Studio child and the gateway never proxies `/studio` to a local Next server; old document links redirect to Vercel.
 - An empty authentication database needs strong `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` once; remove them after the first administrator exists. Startup never creates a default administrator or prints a password.
-- The speech relay pair `OPENCLAW_PRODUCT_SPEECH_URL/TOKEN` may be absent only while generated speech, camera and moving speech are off; half a pair is rejected. Without it, chat answers as unconfigured.
+- The speech relay pair `OPENCLAW_PRODUCT_SPEECH_URL/TOKEN` may be absent only while generated speech and moving speech are off; half a pair is rejected. Without it, chat answers as unconfigured.
 
 ## Routing
 

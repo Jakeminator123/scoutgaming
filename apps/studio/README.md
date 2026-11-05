@@ -57,7 +57,7 @@ node apps/studio/start.mjs --no-open
 
 Node och verktygsversioner enligt [versionsmatrisen](../../START-HERE.md#köra-och-testa)
 och `npm ci` i `apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
-`--skip-build`) och lägena `--check`, `--cloud-storage` och `--astrid-camera`
+`--skip-build`) och lägena `--check` och `--cloud-storage`
 är pensionerade och avvisas. Isolerade prov körs i staging eller i CI:s
 isolerade Postgres.
 

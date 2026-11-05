@@ -25,14 +25,14 @@ Kassan med testkort och dealerväljaren finns bara i den individuella klienten, 
 | --- | --- |
 | [environment.css](environment.css) | Rum, dealerplacering och responsiva presentationslager. Bordets aktiva 2D-overlay styrs av spel- och kortpresentationsmodulerna. |
 | [card-presentation/](card-presentation/README.md) | Aktiv kortprojektion, handocklusion och kalibrering från granskad GitLab-kod. `local-card-overlay.mjs` är produktadaptern. |
-| [game-interface.mjs](game-interface.mjs) | Sittplatser, action-/givknappar och chattplacering för `app.mjs`. Läser serverrundan; samordnar första synliga frame, resize och stängning. |
-| [dealer-chat-controls.mjs](dealer-chat-controls.mjs) | Chattens öppning/oläststatus och montering av röstkontroller efter kamerakontrollens servervaliderade readiness. Provspel exponerar inte chatt/röst. |
+| [game-interface.mjs](game-interface.mjs) | Sittplatser och action-/givknappar för `app.mjs`. Läser serverrundan; samordnar första synliga frame, resize och stängning. |
+| [dealer-chat-controls.mjs](dealer-chat-controls.mjs) | Chattens öppning och oläststatus. Provspel exponerar inte chatten. |
 | [player-entry-controls.mjs](player-entry-controls.mjs), [dealer-picker.mjs](dealer-picker.mjs), [dealer-rehearsal.mjs](dealer-rehearsal.mjs) | Previewnotis, sessionsbunden retur, tillåtna dealers och repetition genom samma taluppspelning. Repetition väntar på serverstart och stängning stoppar vidare batchuppspelning. |
 | [blackjack-bet-controls.mjs](blackjack-bet-controls.mjs), [blackjack-table-client.mjs](blackjack-table-client.mjs) | Insatsutkast, befintliga Classic-gränser och serverkommandon. Ett tvetydigt startsvar behåller samma request-id och låser klienten tills serverläget återhämtats. |
 | [filmed-action-controls.mjs](filmed-action-controls.mjs), [moving-speech-sequence.mjs](moving-speech-sequence.mjs) | Filmens actionägare och kortvisning enligt serverns draw-id, rundversion och exakta källframes. |
 | [player-chat-controller.mjs](player-chat-controller.mjs), [blackjack-feedback.mjs](blackjack-feedback.mjs) | Köad utdelningschatt, begärans livscykel och tal/ljud/markering utifrån serverns avräkning. |
 | [roulette/round-controller.mjs](roulette/round-controller.mjs), [roulette/wheel.mjs](roulette/wheel.mjs) | Sparat insatskommando och bekräftat kvitto; bildfel får inte skicka en ny insats. Hjulet får serverns utfall och den europeiska fickordningen från scenen. |
-| `performance-player.mjs`, `local-film-player.mjs`, `speech-*`, `astrid-*` | Filmuppspelning, tal och generiska kamerafunktioner för vald dealer. Astrid förekommer i äldre namn och ett fortfarande konsumerat headerkontrakt; namnet gör inte funktionerna dealerspecifika. |
+| `performance-player.mjs`, `local-film-player.mjs`, `speech-*` | Filmuppspelning och tal för vald dealer. |
 | `vendor/three/` | Versionsbundna Three.js-resurser som speluppspelning och kompositorer importerar direkt. De behövs i leveransen. |
 | `roulette/` | Spelklienten för roulette. |
 
@@ -40,7 +40,7 @@ Kassan med testkort och dealerväljaren finns bara i den individuella klienten, 
 [sittplatsproven](../../../test/presentation/layout/game-overlay-layout.mjs) och
 [chattproven](../../../test/speech/capture/dealer-chat-visibility.mjs) importerar samma moduler
 som klienten. De mäter mobilernas hinder, återupptagna ytterhänder, start/stängning
-och röstberedskap med DOM-fixturer. Det är kodprov, inte ny visuell driftacceptans.
+och chattens synlighet med DOM-fixturer. Det är kodprov, inte ny visuell driftacceptans.
 Modulerna levereras från den publika mappen; webbens importföljande byggsteg
 inkluderar dem utan nya alias i det delade publika modulregistret.
 

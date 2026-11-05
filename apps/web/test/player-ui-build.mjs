@@ -57,7 +57,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
       'blackjack-entry.mjs', 'app.mjs', 'styles.css', 'vendor/three/three.module.js',
       'vendor/three/three.core.min.js',
       'presentation-runtime/live-idle.mjs', 'packages/presentation/contracts/policies/idle-policy.seed.json',
-      'astrid-camera-audio-worklet.mjs', 'dealer-identity.mjs',
+      'dealer-identity.mjs',
       'packages/presentation/contracts/game-lane-id.mjs', 'packages/navigation/game-entry.mjs',
       'player-account-rules.mjs', 'sg-tokens.css', 'theme-mode.js',
     ]) assert.ok(names.includes(required), `missing ${required}`);
@@ -85,7 +85,7 @@ test('opt-in preview includes game/login text dependencies, internal navigation,
     assert.equal(await readFile(join(directory, 'dealer-identity.mjs'), 'utf8'), await readFile(new URL('../../../packages/presentation/contracts/dealer-identity.mjs', import.meta.url), 'utf8'));
     const login = await readFile(join(directory, 'blackjack-entry.mjs'), 'utf8');
     const modal = await readFile(join(directory, 'auth-modal.mjs'), 'utf8');
-    assert.match(login, /const destination = '\/frontend-preview\/game\/\?dealer=astrid&presentation=local'/);
+    assert.match(login, /const destination = '\/frontend-preview\/game\/\?dealer=vera-v1&presentation=local'/);
     assert.match(modal, /\/api\/auth\/login/);
     assert.doesNotMatch(modal, /\/api\/auth\/player\/(?:login|register)/);
     assert.match(modal, /const playerLoginPath = '\/frontend-preview\/blackjack\/'/);

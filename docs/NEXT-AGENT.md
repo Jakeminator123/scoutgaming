@@ -106,7 +106,7 @@ Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status
   generiska. Stillbildstal är pausat.
 - Render-variablerna `CROUPIER_ASTRID_CAMERA` och `CROUPIER_ASTRID_TRANSLATION_KEY` tas bort av Jakob
   efter deploy av borttagningen. Materialet är arkiverat lokalt hos Jakob.
-- Borttagnings-PR:en görs efter G (#964) och #951.
+- Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) väntar på CI och merge; #951 tar GPU-workern.
 
 ## Leveranser i produktion 5 november
 

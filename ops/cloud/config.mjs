@@ -12,7 +12,7 @@ import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
 // The game child compares CROUPIER_STREAM_LANE with this ID: the default keeps the
-// cloud lane (player camera, chat results and the active presentation default).
+// cloud lane (chat results and the active presentation default).
 // The only other accepted value is 'off', so a mistyped lane stops startup instead
 // of silently turning those features off.
 // docs/operations/ENVIRONMENT-VARIABLES.md#render-croupier-v3-spelmotorn
@@ -77,14 +77,6 @@ export function validateCloudConfig(env) {
       || bootstrapUser.toLowerCase() === 'kevin'
       || bootstrapPassword.length < 16 || bootstrapPassword.length > 256
       || /[\u0000-\u001f\u007f-\u009f]/u.test(bootstrapPassword)))) fail('CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD');
-  // Player microphone, camera and transcription: a retained product feature for every dealer
-  // (docs/media/PRESENTATION-RUNTIME.md#kamera-och-mikrofon); the game still reads these names.
-  const camera = env.CROUPIER_ASTRID_CAMERA === '1';
-  if (env.CROUPIER_ASTRID_CAMERA && !['0', '1'].includes(env.CROUPIER_ASTRID_CAMERA)) speechFail('CROUPIER_ASTRID_CAMERA');
-  const translationKey = env.CROUPIER_ASTRID_TRANSLATION_KEY || '';
-  if (camera && (!translationKey || translationKey.length > 2048 || /\s/.test(translationKey))) speechFail('CROUPIER_ASTRID_TRANSLATION_KEY');
-  // The game enables the camera only on the default lane; a camera on 'off' would be a silent no-op.
-  if (camera && streamLane !== DEFAULT_STREAM_LANE) speechFail('CROUPIER_ASTRID_CAMERA (requires the default CROUPIER_STREAM_LANE)');
   const generatedSpeech = env.CROUPIER_GENERATED_SPEECH === '1' && env.CROUPIER_CLOUD_GENERATED_SPEECH === '1';
   if (Boolean(env.CROUPIER_GENERATED_SPEECH === '1') !== Boolean(env.CROUPIER_CLOUD_GENERATED_SPEECH === '1')
     || (env.CROUPIER_GENERATED_SPEECH && !['0', '1'].includes(env.CROUPIER_GENERATED_SPEECH))
@@ -186,7 +178,7 @@ export function validateCloudConfig(env) {
     if (!credential(runpodKey, 1)) speechFail(prefix + 'RUNPOD_API_KEY');
     if (!/^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/.test(image ?? '')) speechFail(prefix + 'IMAGE');
     if (!/^[a-f0-9]{64}$/.test(releaseSha256 ?? '')) speechFail(prefix + 'RELEASE_SHA256');
-    if (!credential(movingTicket, 32) || [workerSecret, ticketSecret, translationKey, cartesiaKey, runpodKey,
+    if (!credential(movingTicket, 32) || [workerSecret, ticketSecret, cartesiaKey, runpodKey,
       env.RUNPOD_API_KEY, elevenLabsKey, blobToken, vercelIngress.secret].includes(movingTicket)) speechFail(prefix + 'TICKET_SECRET');
     // Exactly one drift profile (own endpoint, this release) per bank, and no profile without a bank.
     let drift;
@@ -211,21 +203,20 @@ export function validateCloudConfig(env) {
   const productSpeech = optionalPair(env, 'OPENCLAW_PRODUCT_SPEECH_URL', 'OPENCLAW_PRODUCT_SPEECH_TOKEN', speechFail);
   // Recorded-media games can run without AI. Enabled AI media still needs its
   // real relay; an absent pair must never be replaced by fixture credentials.
-  if ((generatedSpeech || camera || movingSpeech) && !productSpeech.url) speechFail('OPENCLAW_PRODUCT_SPEECH_URL/TOKEN');
+  if ((generatedSpeech || movingSpeech) && !productSpeech.url) speechFail('OPENCLAW_PRODUCT_SPEECH_URL/TOKEN');
   const timeoutMs = Number(env.OPENCLAW_TIMEOUT_MS ?? 8000);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) fail('OPENCLAW_TIMEOUT_MS');
   const speechTimeoutMs = Number(env.OPENCLAW_SPEECH_TIMEOUT_MS ?? timeoutMs);
   if (!Number.isInteger(speechTimeoutMs) || speechTimeoutMs < 1000 || speechTimeoutMs > 30000) speechFail('OPENCLAW_SPEECH_TIMEOUT_MS');
   return Object.freeze({ gameOrigin, frontendOrigin, publicPort, gameDatabaseUrl, streamLane,
     vercelIngress: {...vercelIngress, ...(movingSpeech ? {movingWorkerOrigin:movingSpeech.workerOrigin} : {})},
-    director, productSpeech, timeoutMs, speechTimeoutMs, camera, generatedSpeech, streaming, dealerSpeechProfiles, elevenLabsKey, movingSpeech,
+    director, productSpeech, timeoutMs, speechTimeoutMs, generatedSpeech, streaming, dealerSpeechProfiles, elevenLabsKey, movingSpeech,
     studioPolicy, blobToken, zonesDatabaseUrl,
     playerAccounts: env.CROUPIER_PLAYER_ACCOUNTS === '1',
     sharedTableEnabled: sharedTableFlag === '1',
     streamSecrets: streaming ? { workerSecret, ticketSecret, sessionReserveUsd, dailyBudgetUsd } : null,
     fullfileBudget: fullfileBudgetRequired ? { reserveUsd:fullfileReserveUsd, dailyBudgetUsd } : null,
     bootstrapAdmin: bootstrapUser ? { user: bootstrapUser, password: bootstrapPassword } : null,
-    translationKey: camera ? translationKey : '',
     speechProvider: stillSpeech ? { cartesiaKey, runpodKey, runpodEndpointId } : null });
 }
 
@@ -235,7 +226,7 @@ export function resolveCloudConfig(env) {
   try { return validateCloudConfig(env); }
   catch (error) {
     if (!(error instanceof OptionalSpeechConfigError)) throw error;
-    const effective = {...env, CROUPIER_ASTRID_CAMERA:'0', CROUPIER_GENERATED_SPEECH:'0',
+    const effective = {...env, CROUPIER_GENERATED_SPEECH:'0',
       CROUPIER_CLOUD_GENERATED_SPEECH:'0', CROUPIER_GENERATED_SPEECH_STREAMING:'0',
       CROUPIER_DEALER_SPEECH_PROFILES:'0', CROUPIER_MOVING_SPEECH_ENABLED:'0',
       OPENCLAW_SPEECH_TIMEOUT_MS:undefined};
@@ -315,8 +306,6 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
         } : {}),
-        CROUPIER_ASTRID_CAMERA: config.camera ? '1' : '',
-        CROUPIER_ASTRID_TRANSLATION_KEY: config.translationKey,
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,
         CROUPIER_PRESENTATION_DIRECTOR_TOKEN: config.director.token,
         OPENCLAW_PRODUCT_SPEECH_URL: config.productSpeech.url,

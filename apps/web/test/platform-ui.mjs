@@ -889,17 +889,15 @@ test('anonymous room preview proxy has exact descriptor/media paths without a ge
   for(const path of [base+'/',base+'/draft',base+'/media',media+'/',media+'/private',media.replace('/7/','/0/'),media.replace('/dealer/','/speech/'),media.replace('/north/','/%6eorth/'),media.replace('/room-north/','/../')])assert.equal(backendPlatformPath(path),false,path);
 });
 
-test('shared dealer voice has only two exact transport paths and preserves untrusted context for backend validation',()=>{
-  for(const path of ['/api/dealer/observation','/api/dealer/transcription']) {
-    assert.equal(backendPlatformPath(path),true);
-    const route=platformRoute(new URL(config.publicOrigin+path+'?dealer=vera'),config);
-    assert.equal(route.kind,'backend');assert.equal(route.destination,config.backendOrigin+path+'?dealer=vera');
-    for(const suffix of ['/extra','-extra'])assert.equal(backendPlatformPath(path+suffix),false);
+test('retired dealer camera and transcription paths have no backend ingress while chat context headers still pass',()=>{
+  for(const path of ['/api/dealer/observation','/api/dealer/transcription','/api/astrid/observation','/api/astrid/transcription','/api/probe','/api/probe/presence','/api/probe/forget']) {
+    assert.equal(backendPlatformPath(path),false,path);
+    assert.notEqual(platformRoute(new URL(config.publicOrigin+path+'?dealer=vera-v1'),config).kind,'backend',path);
   }
-  assert.equal(backendPlatformPath('/api/dealer/%6fbservation'),false);
+  for(const path of ['/api/chat/memory','/api/chat/memory/forget'])assert.equal(backendPlatformPath(path),true,path);
   const context=JSON.stringify({operatorSlug:'north',roomId:'paow-room',packageRevision:7,dealerId:'paow'});
-  const headers=platformBackendHeaders({'x-dealer-presentation-context':context,'x-astrid-dealer':'paow',cookie:'fixture-player-session',origin:config.publicOrigin,'x-croupier-lab-authorized':'spoof'},config);
-  assert.equal(headers.get('x-dealer-presentation-context'),context);assert.equal(headers.get('x-astrid-dealer'),'paow');
+  const headers=platformBackendHeaders({'x-dealer-presentation-context':context,cookie:'fixture-player-session',origin:config.publicOrigin,'x-croupier-lab-authorized':'spoof'},config);
+  assert.equal(headers.get('x-dealer-presentation-context'),context);
   assert.equal(headers.get('cookie'),'fixture-player-session');assert.equal(headers.get('origin'),config.publicOrigin);
   assert.equal(headers.get('x-croupier-lab-authorized'),null);assert.equal(headers.get('x-croupier-vercel-secret'),config.secret);
 });
@@ -920,7 +918,7 @@ test('static redirects leave credentials and APIs to their authenticated handler
  }finally{for(const [key,value]of Object.entries(saved)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });
 
-test('public dealer media is dealer-independent while retired camera observation has no backend ingress', () => {
+test('public dealer media is dealer-independent while retired camera, transcription and idle-talk paths have no backend ingress', () => {
   for (const path of ['/dealers/astrid/poster.jpg', '/dealers/linnea/poster.jpg', '/dealers/paow-v2/streams/index.json',
     '/media/dealers/linnea/runtime/presentation/idle.mp4', '/media/game/runtime/table.png']) {
     assert.equal(backendPlatformPath(path), true, path);
@@ -928,7 +926,6 @@ test('public dealer media is dealer-independent while retired camera observation
   }
   for (const path of ['/dealers/Linnea/poster.jpg', '/dealers/-linnea/poster.jpg', '/dealers/linnea-/poster.jpg', '/dealers', '/media/dealers/linnea/source/raw.mp4',
     '/api/astrid/observation']) assert.equal(backendPlatformPath(path), false, path);
-  // The speech chain stays: player speech (Whisper transcription) and the
-  // engine's idle-talk route.
-  for (const path of ['/api/astrid/transcription', '/api/dealer/transcription', '/api/probe/presence']) assert.equal(backendPlatformPath(path), true, path);
+  // Player camera, transcription and the idle-talk routes are retired with their engine handlers.
+  for (const path of ['/api/astrid/transcription', '/api/dealer/transcription', '/api/probe/presence']) assert.equal(backendPlatformPath(path), false, path);
 });
