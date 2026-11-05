@@ -8,7 +8,7 @@ import { createPostgresStore } from '../../services/game/storage/postgres-store.
 import { postgresStatement,validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioDocumentApi } from '../../apps/studio/lib/studio-document-api.mjs';
-import { createPostgresNativeTableCommand } from '../../services/game/postgres-native-table.mjs';
+import { createPostgresNativeTableCommand } from '../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
@@ -19,7 +19,7 @@ import { createDefaultProbePolicy } from '../../packages/presentation/contracts/
 import { installPartnerApi } from '../../services/game/storage/async-partner-api.mjs';
 import { depositAmount } from '../../services/game/storage/deposit-amount.mjs';
 import { createPgliteStore, WITH_API_KEY_OPERATOR } from '../fixtures/pglite-pool.mjs';
-import { command as shoeCommand, newGame } from '../../services/game/shoe-game.mjs';
+import { command as shoeCommand, newGame } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 
 async function invoke(handler,url,{cookie='',body='',headers={},method='GET'}={}){
   const target=new URL(url),req={url:target.pathname+target.search,method,headers:{host:target.host,cookie,...headers},socket:{encrypted:true,remoteAddress:'127.0.0.1'},async *[Symbol.asyncIterator](){if(body)yield body;}};

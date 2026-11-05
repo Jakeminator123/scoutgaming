@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
 
 const origin = 'https://player.example.test', engineOrigin = 'https://engine.example.test';
 const path = '/api/shared-room/room-a/command';

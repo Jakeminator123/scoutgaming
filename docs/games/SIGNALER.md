@@ -13,7 +13,7 @@ Inget nytt databasfält behövs: kontraktet pekar på de rader som redan finns (
 
 ## Vad som skickas
 
-`presentationEvents()` i `services/game/partner-presentation.mjs` gör spelsteget till en ordnad lista av händelser. Det finns sex typer; fyra är klippfack och två är spelfakta:
+`presentationEvents()` i `services/game/presentation/partner-presentation.mjs` gör spelsteget till en ordnad lista av händelser. Det finns sex typer; fyra är klippfack och två är spelfakta:
 
 | Typ | Publika fält (delade bordets kanal släpper inte igenom något annat) | Fack |
 | --- | --- | --- |

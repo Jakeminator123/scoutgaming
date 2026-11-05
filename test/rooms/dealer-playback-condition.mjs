@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recordDealerPlaybackCondition, pendingDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../services/game/room-playback-condition.mjs';
+import { recordDealerPlaybackCondition, pendingDealerPlaybackCondition, consumeDealerPlaybackCondition } from '../../services/game/shared-room/room-playback-condition.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';

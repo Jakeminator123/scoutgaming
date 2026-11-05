@@ -2,7 +2,7 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createAccountCredentialResolver } from '../../../packages/studio-access/server/account-credentials.mjs';
-import { claimedOperator, keyOperator, partnerRefusal, PARTNER_OPERATOR_MISMATCH } from '../partner-operator.mjs';
+import { claimedOperator, keyOperator, partnerRefusal, PARTNER_OPERATOR_MISMATCH } from '../access/partner-operator.mjs';
 import { playerOperator } from '../../../packages/storage/server/player-operator.mjs';
 import { normalizePlayerUsername, playerAccountProblem, PLAYER_PASSWORD_LENGTH, PLAYER_USERNAME } from '../public/player-account-rules.mjs';
 

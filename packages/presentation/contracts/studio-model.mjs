@@ -151,6 +151,8 @@ export function defaultPresentationLane(dealerId) {
       table: { enabled: true, default: null, allowed: [] },
       dealer: { enabled: true, default: dealerId, allowed: [dealerId] },
     },
+    // Förval (Jakob 2026-11-05): OpenClaw in every clip phase, a superset of Regler, so each clip's
+    // own choice decides what plays. Bildgranskning stays off. Existing lanes are changed only in Admin.
     openclaw: { idle: 'active', deal: 'active', reveal: 'active', speak: 'active', probe: 'off' },
     operatorAdjustable: ['table.color', 'branding'],
   };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openClawChat, projectOpenClawGameStatus } from '../../../services/game/openclaw-chat.mjs';
-import { completeChatWithSpeech } from '../../../services/game/generated-speech-chat.mjs';
+import { openClawChat, projectOpenClawGameStatus } from '../../../services/game/chat/openclaw-chat.mjs';
+import { completeChatWithSpeech } from '../../../services/game/speech/generated/generated-speech-chat.mjs';
 import { readChatResponse } from '../../../packages/presentation/contracts/chat-response.mjs';
 import { validateProductSpeechChoice } from '../../../packages/director/product-speech.mjs';
 import {createDealerPersonaContext,dealerPersonaReceipt} from '../../../packages/director/engine.mjs';

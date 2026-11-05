@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMovingDriftController } from '../../../services/game/moving-drift-controller.mjs';
+import { createMovingDriftController } from '../../../services/game/speech/moving/moving-drift-controller.mjs';
 
 const epoch = Date.parse('2026-10-19T10:00:00Z');
 const profiles = [

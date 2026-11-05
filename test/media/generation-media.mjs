@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { posix, win32 } from 'node:path';
-import { publicRoutePaths, isRetiredGenerationRoute, isRetiredLocalDealerRoute } from '../../services/game/retired-public-routes.mjs';
+import { publicRoutePaths, isRetiredGenerationRoute, isRetiredLocalDealerRoute } from '../../services/game/http/retired-public-routes.mjs';
 
 // Formerly proven through the SQLite comparison launcher over HTTP. The route
 // table is now checked directly with both Windows and POSIX path semantics, so

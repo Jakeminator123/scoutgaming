@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
+import { createSharedRoomService } from '../../services/game/shared-room/shared-room-service.mjs';
 import { runPostgresTransactionOwner } from '../../packages/storage/server/postgres-transaction-context.mjs';
 import { EventEmitter } from 'node:events';
 import { createPostgresTableRuntime } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';

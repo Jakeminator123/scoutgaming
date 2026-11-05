@@ -12,7 +12,7 @@ import type {VideoInventory} from '../../lib/connected-studio.mjs';
 import {AiLandingBadge, AiProposalPreview} from './ai-proposal-preview';
 import {Dialog} from '../ui/dialog';
 import {Checkbox, Label} from '../ui/form';
-import {Button, buttonVariants, cn} from '../ui/kit';
+import {Button, buttonVariants, chipVariants, cn} from '../ui/kit';
 
 /** The spelbord the dialog was opened from (Admin › spelbordet › Utseende). */
 export type AiDialogRoom = {id: string; name: string; operatorId: string; compositionId: string};
@@ -190,7 +190,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
       } catch (cause) {
         outcome = `Sparad i ${labels}, men miljön ändrades inte: ${cause instanceof Error ? cause.message : 'försök igen'}.`;
       }
-    } else if (tableWidth) outcome += ` Bordet är ritat för Bordsbredd ${percent(tableWidth.desktop * 100)} (dator) och ${percent(tableWidth.mobile * 100)} (mobil); sätt dem i miljöns Avancerat innan du väljer det.`;
+    } else if (tableWidth) outcome += ` Bordsgrafiken är ritad för Bordsbredd ${percent(tableWidth.desktop * 100)} (dator) och ${percent(tableWidth.mobile * 100)} (mobil); sätt dem i miljöns Avancerat innan du väljer det.`;
     if (request.current === controller) request.current = null;
     if (!mounted.current) return;
     setProgress(null); setConfirmation(outcome); close(false);
@@ -210,7 +210,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
     <p className="m-0 font-medium">{drawn?.theme ? (kind === 'table' ? 'Välj bordsgrafik' : 'Välj bakgrund') : 'Välj ett förslag'}</p>
     <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={kind === 'table' ? 'Förslag på bordsgrafik' : 'Förslag på bakgrund'}>
       {proposals[kind].map((row, index) => <button key={row.id} type="button" role="radio" aria-checked={selected[kind] === row.id} disabled={phase === 'saving'}
-        className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2', selected[kind] === row.id ? 'border-sg-lime' : 'border-sg-border')} onClick={() => setSelected(current => ({...current, [kind]: row.id}))}>
+        className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2', selected[kind] === row.id ? 'border-sg-mark' : 'border-sg-border')} onClick={() => setSelected(current => ({...current, [kind]: row.id}))}>
         <img src={row.dataUrl} alt={`Förslag ${index + 1}`} className="block h-auto w-full" />
         {selected[kind] === row.id ? <span className="absolute right-2 top-2 rounded-full bg-sg-lime p-1 text-sg-on-accent"><Check className="size-3.5" aria-hidden="true" /></span> : null}
         <AiLandingBadge role={kind} proposal={row} className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate" />
@@ -237,7 +237,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
 
         {phase === 'form' || phase === 'generating' ? <div className="grid gap-4">
           <label className="grid gap-1">
-            <span className="font-medium">Beskriv {table ? 'bordet' : 'bakgrunden'} · valfritt med vald stil eller bild</span>
+            <span className="font-medium">Beskriv {table ? 'bordsgrafiken' : 'bakgrunden'} · valfritt med vald stil eller bild</span>
             <textarea className={field} rows={3} maxLength={AI_IMAGE_PROMPT_LENGTH.max} value={prompt} disabled={busy}
               placeholder={table ? 'T.ex. svart filt, tjock läderrail och guldkant' : 'T.ex. lugn kvällsstudio med mjukt sidoljus'} onChange={event => setPrompt(event.target.value)} />
             <span className="text-xs text-sg-muted">{description.length}/{AI_IMAGE_PROMPT_LENGTH.max} tecken. Beskriv färg, material och känsla. Perspektiv och storlek anpassas automatiskt.</span>
@@ -246,7 +246,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
             <legend className="mb-1 font-medium">Stil</legend>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Stil">
               {AI_IMAGE_PRESETS.map(row => <button key={row.id} type="button" role="radio" aria-checked={preset === row.id}
-                className={cn(buttonVariants({size: 'sm', variant: preset === row.id ? 'ink' : 'secondary'}), 'rounded-full')} onClick={() => setPreset(row.id)}>{row.label}</button>)}
+                className={cn(chipVariants({selected: preset === row.id}), 'cursor-pointer')} onClick={() => setPreset(row.id)}>{row.label}</button>)}
             </div>
             {preset === 'free' ? <span className="text-xs text-sg-muted">Fri: din beskrivning och inspirationsbilden styr material och färg.</span> : null}
           </fieldset>
@@ -258,7 +258,7 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
                 <select className={field} value={dealerId} disabled={busy} onChange={event => setDealerId(event.target.value)}>
                   {filmed.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
                 </select>
-                <span className="text-xs text-sg-muted">Bordet ritas efter dealerns filmade landningar.</span>
+                <span className="text-xs text-sg-muted">Bordsgrafiken ritas efter dealerns filmade landningar.</span>
               </label>
               <label className="grid gap-1">
                 <span className="font-medium">Miljö</span>
@@ -266,25 +266,25 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
                   {scenes.map(row => <option key={row.id} value={row.id}>{row.label}{row.id === roomTemplate ? ' · spelbordets' : ''}</option>)}
                   <option value="">Standardplacering (ingen miljö)</option>
                 </select>
-                <span className="text-xs text-sg-muted">Bordsgrafiken passar miljöns placering. Ändras placeringen senare behöver bordet ritas om.</span>
+                <span className="text-xs text-sg-muted">Bordsgrafiken passar miljöns placering. Ändras placeringen senare behöver bordsgrafiken ritas om.</span>
               </label>
               {suggestion ? <div className="flex items-start gap-2">
                 <Checkbox id="ai-fit-width" checked={fitWidth} disabled={busy || !suggestion.changed} onCheckedChange={value => setFitWidth(value === true)} className="mt-0.5" />
                 <Label htmlFor="ai-fit-width" className="grid gap-0.5">
-                  <span className="font-medium">Anpassa bordets bredd efter dealerns räckvidd</span>
+                  <span className="font-medium">Anpassa bordsgrafikens bredd efter dealerns räckvidd</span>
                   <span className="text-xs text-sg-muted">{suggestion.changed
-                    ? `Rekommenderad bredd: ${percent(suggestion.suggested.percent.desktop)} (dator), ${percent(suggestion.suggested.percent.mobile)} (mobil). Boxarna fyller då ${share(suggestion.suggested.share)} av bordet. Bredden följer med till miljön.`
-                    : `Boxarna fyller redan ${share(suggestion.current.share)} av bordet.`}</span>
+                    ? `Rekommenderad bredd: ${percent(suggestion.suggested.percent.desktop)} (dator), ${percent(suggestion.suggested.percent.mobile)} (mobil). Boxarna fyller då ${share(suggestion.suggested.share)} av bordsgrafiken. Bredden följer med till miljön.`
+                    : `Boxarna fyller redan ${share(suggestion.current.share)} av bordsgrafiken.`}</span>
                 </Label>
               </div> : null}
             </div>
           </details> : null}
           {table && shape ? <div className="grid gap-2 rounded-lg border border-sg-border p-3">
-            <p className="m-0 font-medium">Bordets form och storlek</p>
+            <p className="m-0 font-medium">Bordsgrafikens form och storlek</p>
             <AiProposalPreview role="table" proposal={shape} project={project} inventory={inventory} laneId={scene?.id ?? ''} dealerId={dealerId} composition={drawComposition} />
-            <p className="m-0 text-xs text-sg-muted">Formmall före generering. AI ger bordet material och ljus; perspektivet, storleken och kortens platser behålls. Inspirationsbilden ändrar bara stilen.</p>
+            <p className="m-0 text-xs text-sg-muted">Formmall före generering. AI ger bordsgrafiken material och ljus; perspektivet, storleken och kortens platser behålls. Inspirationsbilden ändrar bara stilen.</p>
           </div> : null}
-          {table && dealerId && !shape ? <p role="alert" className={notice}>Bordet kan inte ritas för den här placeringen. Välj en annan miljö eller justera bordets och dealerns placering för dator och mobil.</p> : null}
+          {table && dealerId && !shape ? <p role="alert" className={notice}>Bordsgrafiken kan inte ritas för den här placeringen. Välj en annan miljö eller justera bordsgrafikens och dealerns placering för dator och mobil.</p> : null}
           <div className="grid gap-1 rounded-lg border border-dashed border-sg-border p-3" onDragOver={event => { event.preventDefault(); }}
             onDrop={event => { event.preventDefault(); void pickReference(event.dataTransfer.files?.[0]); }}>
             <span className="font-medium">Inspirationsbild · valfri</span>

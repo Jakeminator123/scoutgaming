@@ -16,8 +16,8 @@ import {handlePartnerAuth, partnerSessionDigest} from '../../apps/studio/lib/par
 import {partnerWorkspaceInitialData} from '../../apps/studio/lib/partner-data.mjs';
 import {resolveWorkspaceSurfacePath} from '../../packages/navigation/workspace-surfaces.mjs';
 import {partnerRoomRequest} from '../../apps/studio/lib/rooms/partner-room-selection.mjs';
-import {createPublicOperatorRooms} from '../../services/game/public-operator-rooms.mjs';
-import {createPublicOperatorDirectory} from '../../services/game/public-operators.mjs';
+import {createPublicOperatorRooms} from '../../services/game/operators/public-operator-rooms.mjs';
+import {createPublicOperatorDirectory} from '../../services/game/operators/public-operators.mjs';
 import {createGameEntrySelector} from '../../packages/presentation/server/game-entry-selector.mjs';
 import {decorateGameEntryHtml} from '../../services/game/public/game-entry-contract.mjs';
 import {presentationCapabilitiesForVersion} from '../../packages/presentation/capability-contract.mjs';

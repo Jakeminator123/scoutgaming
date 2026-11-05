@@ -37,3 +37,16 @@
 .main a { color: var(--vs-brass); }
 .main a:hover { color: var(--vs-brass-hover); }
 .main code { font-family: var(--vs-font-mono); font-size: 12px; }
+.warnings { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.storedRow { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel); }
+/* Webbläsarens export: scenen över sidan medan fliken fångas. Bara scenen och märket ligger i det
+   som fångas (.capture); stegraden ligger ovanför och kommer aldrig med i videon. */
+.stage { position: fixed; inset: 0; z-index: 100; background: var(--vs-bg); overflow: hidden; }
+.stageBar { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--vs-line); background: var(--vs-panel); color: var(--vs-text); }
+.stageProgress { width: min(240px, 30vw); height: 10px; accent-color: var(--vs-brass); }
+.capture { position: fixed; overflow: hidden; background: #000; }
+/* Rutmärket är en maskinläsbar remsa (rent svart och vitt, inga tema-färger); Gray-koden byter bara
+   två block per ruta, så remsan blinkar inte. */
+.stamp { position: absolute; left: 0; width: 100%; display: flex; background: #000; }
+.stamp span { flex: 1 1 0; background: #000; }
+.stamp span[data-on="1"] { background: #fff; }

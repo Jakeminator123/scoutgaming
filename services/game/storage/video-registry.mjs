@@ -3,8 +3,8 @@ import { createVideoRegistry } from '../../../packages/studio-registry/server/re
 import { createNeonVideoRegistry as createRegistryReader } from '../../../packages/studio-registry/server/registry-reader.mjs';
 import { createLocalVideoReaders } from '../../../packages/studio-registry/server/local-video-readers.mjs';
 import { createMediaBlobIndex } from '../../../packages/studio-registry/server/media-blob-index.mjs';
-import { getPrivateMedia } from '../blob-media.mjs';
-import * as mediaBlobIndex from '../media-blob-index.mjs';
+import { getPrivateMedia } from './blob-media.mjs';
+import * as mediaBlobIndex from './media-blob-index.mjs';
 export { exactHttpsOrigin } from '../../../packages/studio-registry/server/registry-core.mjs';
 
 const repositoryRoot = () => basename(process.cwd()) === 'lab' ? resolve(process.cwd(), '..') : process.cwd();

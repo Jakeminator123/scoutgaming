@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { keyOperator } from '../partner-operator.mjs';
+import { keyOperator } from '../access/partner-operator.mjs';
 
 const fingerprint = row => row?.salt && row?.hash
   ? createHash('sha256').update(`${row.salt}:${row.hash}`).digest('hex') : null;

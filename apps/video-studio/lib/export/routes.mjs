@@ -1,8 +1,9 @@
 // Begäranshantering för app/api/export/**. Route-filerna är tunna omslag, så att logiken prövas med
 // vanliga Request-objekt. Lokalt svarar allt bara på 127.0.0.1 (lib/request-guard.mjs); POST kräver
 // dessutom JSON. På webben (/skapa) finns ingen serverexport: headless Chromium och ffmpeg kör bara
-// på datorn, så varje route svarar 503 export_server_unavailable efter skyddet (export i webbläsaren
-// kommer i PR 3). Server only.
+// på datorn, så varje route svarar 503 export_server_unavailable efter skyddet. Sidan /export
+// exporterar där i stället i webbläsaren (app/export/web-export-panel.tsx), utan de här routerna och
+// med lagrets vanliga uppladdning. Server only.
 import { assertLocalFeature, assertStudioRequest, guardErrorResponse } from '../request-guard.mjs';
 import { studioRoot } from '../platform.mjs';
 import { serveExportFile } from './files.mjs';
@@ -10,7 +11,7 @@ import { currentExportJob, getExportJob, listExports, listLobbyMedia, startExpor
 
 const HEADERS = Object.freeze({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
 const MAX_BODY = 16 * 1024;
-export const EXPORT_WEB_MESSAGE = 'Export till MP4 finns bara i den lokala studion än så länge.';
+export const EXPORT_WEB_MESSAGE = 'Serverexporten (Chromium och ffmpeg) finns bara i den lokala studion. På webben exporterar sidan Exportera video i webbläsaren.';
 const json = (data, status = 200) => Response.json(data, { status, headers: HEADERS });
 
 function errorResponse(error) {

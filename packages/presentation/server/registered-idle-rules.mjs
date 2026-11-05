@@ -11,9 +11,11 @@ export function createRegisteredIdleRuleSelector({ prepareDecision }) {
  * The API must supply its receipt-backed sourceEvent, then bind the result to
  * that request's mode/version/presentation context. This helper never accepts
  * client examples as proof and never supplies simulated chat/history values.
+ * Rules and OpenClaw (active, a superset of rules) run saved event rules; the
+ * other modes never do.
  */
 function selectRegisteredIdleRule({ project, dealerId, sourceEvent, mode, requestId = '' } = {}, { inventory } = {}) {
-  if (mode !== 'rules' || !['deal', 'reveal', 'turn', 'settle'].includes(sourceEvent?.type)
+  if (!['rules', 'active'].includes(mode) || !['deal', 'reveal', 'turn', 'settle'].includes(sourceEvent?.type)
     || !isActiveDealerId(dealerId) || !registeredDealerIds(project).has(dealerId)) return null;
   const policy = registeredIdlePolicy(project, dealerId);
   if (!policy?.variants.some(item => item.use === 'rules')) return null;

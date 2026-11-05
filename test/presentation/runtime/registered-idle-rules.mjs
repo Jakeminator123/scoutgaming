@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDealer, createEmptyProject, defaultPresentationLane, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { createRegisteredIdlePolicy, registeredIdleInventory, registeredIdlePolicy } from '../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { selectRegisteredIdleRule } from '../../../services/game/presentation-selection.mjs';
+import { selectRegisteredIdleRule } from '../../../services/game/presentation/presentation-selection.mjs';
 import { createLiveIdleController } from '../../../packages/presentation/runtime/live-idle.mjs';
 import { captureFrozenPresentation } from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
@@ -43,7 +43,9 @@ test('saved explicit idle rule matches only the received public game event and l
   assert.deepEqual(f.select(), { videoId: uuid(2), variantId: 'linnea.idle.ready.rule1', reason: 'deterministic_rules' });
   assert.equal(f.select({ sourceEvent: { ...f.sourceEvent, box: 4 } }), null);
   assert.equal(JSON.stringify(f.project), before);
-  for (const mode of ['off', 'random', 'active', 'shadow']) assert.equal(f.select({ mode }), null);
+  for (const mode of ['off', 'random', 'shadow']) assert.equal(f.select({ mode }), null);
+  // OpenClaw (active) is a superset of Regler: the same saved rule runs there too.
+  assert.deepEqual(f.select({ mode: 'active' }), f.select());
   for (const sourceEvent of [{ type: 'idle' }, { type: 'speak', line: 'goodluck' }]) assert.equal(f.select({ sourceEvent }), null);
   assert.equal(f.select({sourceEvent:{type:'turn',box:3,handIndex:0,legalActions:['stand']}}).videoId,uuid(2));
 });
@@ -169,15 +171,16 @@ import { createIdleAdviceService, idleGameEvent } from '../../../packages/presen
 import { normalizeInput, prepareDecision, finalizeDecision, SOURCE_TYPES } from '../../../packages/director/engine.mjs';
 import { buildRuntimeCatalog } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import { selectSharedRoomPresentation } from '../../../services/game/shared-room-presentation-selection.mjs';
-import { createSharedRoomChatReactions } from '../../../services/game/shared-room-chat-reactions.mjs';
+import { selectSharedRoomPresentation } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { createSharedRoomChatReactions } from '../../../services/game/shared-room/shared-room-chat-reactions.mjs';
 import { createHash } from 'node:crypto';
 
 const settle = (hands, dealerTotal = 19) => ({ type: 'settle', dealerTotal, dealerBlackjack: false, hands });
 const hand = (outcome, stake = 10, returned = { win: 20, blackjack: 25, push: 10, lose: 0 }[outcome]) => ({ box: 3, stake, returned, outcome });
-function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.priority === 10)?.id ?? null } = {}) {
+function adviceFixture({ answer = prepared => prepared.eligible.find(row => row.priority === 10)?.id ?? null, prepare = () => {} } = {}) {
   const f = fixture();
   f.policy.variants[0].use = 'openclaw'; f.policy.variants[0].description = 'jublar kort med händerna';
+  prepare(f);
   validateProject(f.project);
   for (const video of f.inventory.videos) video.fileName = video.id + '.mp4';
   const idleInventory = registeredIdleInventory(f.inventory, { dealerId: 'linnea', policy: f.policy });
@@ -309,8 +312,8 @@ test('a game event must be a committed turn or settlement whose name matches; no
   assert.equal(f.asked.length, 0);
 });
 
-function sharedRoomFixture(idleMode, adviseIdle, { publishedAt = Date.now() } = {}) {
-  const f = adviceFixture(), context = { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' };
+function sharedRoomFixture(idleMode, adviseIdle, { publishedAt = Date.now(), prepare } = {}) {
+  const f = adviceFixture({ prepare }), context = { operatorSlug: 'north', roomId: 'room-a', packageRevision: 7, dealerId: 'linnea' };
   const frozen = { context, dealer: { id: 'linnea' }, project: f.project, inventory: { videos: structuredClone(f.inventory.videos), families: [] },
     idleInventory: f.idleInventory, projectRevision: 'frozen-7', configurationSource: 'operator-package-v3', lane: { openclaw: { idle: idleMode } } };
   const material = { revision: 'casual-' + 'a'.repeat(16), dealerId: 'linnea', language: 'sv', leadMs: 1000, cardMs: 1000,
@@ -366,4 +369,48 @@ test('the 30 s limit counts from the event\'s publication, not from the request'
   assert.equal(unknown.f.asked.length, 0);
   const fresh = sharedRoomFixture('active', undefined, { publishedAt: Date.now() - 1000 });
   assert.equal((await fresh.run(won)).idleAdvice.videoId, uuid(2));
+});
+
+// One environment with all three idle clip choices: uuid(2) OpenClaw (adviceFixture), uuid(3) Vid spelhändelse
+// (the saved rule for box 3) and uuid(4) Ibland · intervall.
+function threeClips(f) {
+  for (const n of [3, 4]) {
+    const record = { ...structuredClone(f.records[1]), id: uuid(n), sha256: String(n).repeat(64),
+      pathname: 'croupier/media/dealers/linnea/review/uploads/' + uuid(n) + '/' + String(n).repeat(64) + '.mp4' };
+    f.records.push(record);
+    f.inventory.videos.push({ id: record.id, sha256: record.sha256, bytes: record.size, dealer: 'linnea',
+      classification: record.classification, available: true, integrity: 'verified' });
+  }
+  f.policy.variants.push({ videoId: uuid(3), durationMs: 1000, use: 'rules', automatic: null },
+    { videoId: uuid(4), durationMs: 1000, use: 'automatic', automatic: { averageEveryMs: 5000, jitterMs: 0, cooldownMs: 0, maxPerMinute: 12 } });
+  f.line.variants.find(row => row.id === 'linnea.idle.ready.rule1').videoGenerationId = uuid(3);
+}
+
+test('OpenClaw (active) keeps each clip\'s own choice: event rules first, OpenClaw only among its own clips, interval clips by themselves', async () => {
+  const turn = { type: 'turn', box: 3, handIndex: 0, legalActions: ['hit', 'stand'] }, won = settle([hand('win', 10, 25)]);
+  // Vid spelhändelse: the matching rule plays, and OpenClaw is neither asked nor logged.
+  const ruled = sharedRoomFixture('active', undefined, { prepare: threeClips }), first = await ruled.run(turn);
+  assert.deepEqual([first.idleRule.videoId, first.idleRule.mode], [uuid(3), 'active']);
+  assert.equal(Object.hasOwn(first, 'idleAdvice'), false);
+  assert.equal(ruled.f.asked.length, 0);assert.equal(ruled.logged.length, 0);
+  // No rule matches a settlement: OpenClaw chooses, and only among the clips marked OpenClaw.
+  const asked = sharedRoomFixture('active', undefined, { prepare: threeClips }), second = await asked.run(won);
+  assert.equal(second.idleRule, null);assert.equal(second.idleAdvice.videoId, uuid(2));
+  assert.deepEqual(asked.f.asked[0].node.variants.map(row => row.id).sort(),
+    ['linnea.idle.ready.file-' + uuid(2), 'linnea.idle.ready.standard'], 'neither the rule nor the interval clip is an OpenClaw candidate');
+  // Regler keeps its rule; shadow never plays one.
+  assert.equal((await sharedRoomFixture('rules', undefined, { prepare: threeClips }).run(turn)).idleRule.videoId, uuid(3));
+  assert.equal((await sharedRoomFixture('shadow', undefined, { prepare: threeClips }).run(turn)).idleRule, null);
+  // Ibland · intervall: the live idle plays the interval clip on its own schedule; it has no mode.
+  const f = adviceFixture({ prepare: threeClips });
+  let clock = 0;
+  const controller = createLiveIdleController({ policy: f.policy, inventory: registeredIdleInventory(f.inventory, { dealerId: 'linnea', policy: f.policy }),
+    dealerId: 'linnea', now: () => clock, initialScene: { active: true } });
+  const played = new Set();
+  for (let step = 0; step < 60; step++) {
+    const clip = controller.snapshot().clip;played.add(clip.videoId);
+    controller.presented(clip.playId);clock += 1000;controller.completed(clip.playId);
+  }
+  assert.ok(played.has(uuid(4)), 'the interval clip plays by itself');
+  assert.equal(played.has(uuid(2)) || played.has(uuid(3)), false, 'rule and OpenClaw clips play only when offered');
 });

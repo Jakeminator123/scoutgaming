@@ -58,6 +58,8 @@ test('a new composition uses the explicitly selected dealer and validates', () =
   assert.deepEqual(added.dealers, base.dealers);
   assert.deepEqual(added.layers, base.layers);
   assert.deepEqual(added.openclaw, base.openclaw);
+  // A new environment defaults to OpenClaw in every clip phase; Bildgranskning stays off.
+  assert.deepEqual(base.openclaw, { idle: 'active', deal: 'active', reveal: 'active', speak: 'active', probe: 'off' });
   assert.deepEqual(added.operatorAdjustable, base.operatorAdjustable);
   assert.deepEqual(project.lanes, before);
   assert.equal(LANE_ID.test('tablet-lane'), true);

@@ -10,7 +10,7 @@ export type SceneOption = {
   id: string; label: string; view: ExportView; dealer: string | null; dealerLabel: string | null;
   frames: number; durationMs: number; width: number; height: number; speech: number;
 };
-type Props = { scenes: SceneOption[]; initialScene: string | null; initialExports: ExportSummary[]; initialLobbyMedia: LobbyMediaSummary[]; initialJob: ExportJob | null };
+type Props = { scenes: SceneOption[]; initialScene: string | null; initialExports: ExportSummary[]; initialLobbyMedia: LobbyMediaSummary[]; initialJob: ExportJob | null; browserExportHref?: string | null };
 
 const PHASES: Record<string, string> = { start: 'Startar', browser: 'Öppnar exportläget', render: 'Renderar rutor', encode: 'Kodar MP4', 'lobby-media': 'Härleder lobbymedia', done: 'Klar' };
 const fileUrl = (path: string) => skapaUrl(`/api/export/files/${path.split('/').map(encodeURIComponent).join('/')}`);
@@ -25,7 +25,7 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export function ExportPanel({ scenes, initialScene, initialExports, initialLobbyMedia, initialJob }: Props) {
+export function ExportPanel({ scenes, initialScene, initialExports, initialLobbyMedia, initialJob, browserExportHref = null }: Props) {
   const [sceneId, setSceneId] = useState(initialScene ?? '');
   const scene = scenes.find(row => row.id === sceneId) ?? null;
   const [view, setView] = useState<ExportView>(scene?.view ?? 'desktop');
@@ -96,6 +96,7 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
       <span className={styles.title}>Exportera video</span>
       <span className="vs-grow" />
       <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal</span>
+      {browserExportHref && <a className="vs-btn" href={scene ? `${browserExportHref}&scene=${encodeURIComponent(scene.id)}` : browserExportHref}>I webbläsaren</a>}
       <a className="vs-btn" href={skapaUrl(scene ? `/scen?scene=${encodeURIComponent(scene.id)}` : '/scen')}>Till studion</a>
     </header>
     <main className={styles.main}>
