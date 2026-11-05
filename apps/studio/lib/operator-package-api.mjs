@@ -260,9 +260,12 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     const blackjackLanes=lanes.filter(id=>!rooms.some(room=>room.presentationLaneId===id)
       ||rooms.some(room=>room.presentationLaneId===id&&(room.game??'blackjack')==='blackjack'));
     const rouletteLanes=lanes.filter(id=>rooms.some(room=>room.presentationLaneId===id&&room.game==='roulette'));
+    // An unchanged background experience keeps the bytes of the current version (a legacy or unreadable one gives none).
+    let previous = null;
+    try { previous = current ? readPackagePresentation(current) : null; } catch { previous = null; }
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(source, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes)});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes), previous});
     if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(captured.mediaPreconditions);
     const merged = mergedMaterials(captured.presentation, await materialRows(pool, operatorId),
       {administration:snapshot.administrationDocument.value, pack:current, branding:current?.branding ?? {}, allowExtended:canExtend()});
