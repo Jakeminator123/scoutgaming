@@ -14,7 +14,7 @@ Läget före bytet (miljögenomgången 2026-11-03): Render `croupier-v3` och Ver
 
 Neons egna roller (`neondb_owner`, `neon_superuser`, `cloud_admin`) och Kevins `kevin_migration_readonly` ändras inte av filerna. `neondb_owner` skapar de nya rollerna. Skapa aldrig app- eller läsrollen i Neon-konsolens Roles-vy eller via Neons API: sådana roller blir medlemmar i `neon_superuser` och får därmed läsa och skriva allt. `01-roles.sql` nekar en sådan roll.
 
-Produktionens nya databas `scoutgaming_main` i Neon-projektet `croupier-production` (planen Ren produktion; miljöstämpeln är fortsatt `production`) har rollerna `scoutgaming_main_migrator`, `scoutgaming_main_app` och `scoutgaming_main_readonly`. `croupier_game` och `croupier_staging` behåller sina namn. Rollerna för `scoutgaming_main` finns inte än: de skapas i planens steg 2.3 enligt [stegplanen](#4-ny-databas-scoutgaming_main). En ny databas eller ett namnbyte ändrar namnlistan överst i varje rollfil, `ROLE_NAMES` i [`matrix.mjs`](../../ops/neon-game/roles/matrix.mjs) och provet, inte matrisen.
+Produktionens nya databas `scoutgaming_main` i Neon-projektet `croupier-production` (planen Ren produktion; miljöstämpeln är fortsatt `production`) har rollerna `scoutgaming_main_migrator`, `scoutgaming_main_app` och `scoutgaming_main_readonly`. `croupier_game` och `croupier_staging` behåller sina namn. Rollerna för `scoutgaming_main` skapades 2026-11-05 i planens steg 2.3 enligt [stegplanen](#4-ny-databas-scoutgaming_main), och sedan steg 2.5 samma dag ansluter Render `croupier-v3` och Vercel `scoutgaming` som `scoutgaming_main_app` och GitHub-secreten som `scoutgaming_main_readonly`. En ny databas eller ett namnbyte ändrar namnlistan överst i varje rollfil, `ROLE_NAMES` i [`matrix.mjs`](../../ops/neon-game/roles/matrix.mjs) och provet, inte matrisen.
 
 ### Appens matris
 
@@ -68,14 +68,15 @@ Filerna väljer namnen efter `current_database()` (`croupier_game`, `croupier_st
 
 ### Lösenord
 
-Skriv aldrig ett lösenord i klartext i en SQL-sats, inte heller i Neon-konsolens SQL-redigerare: produktionens `pg_stat_statements` sparar satstexten, och den syns för roller med `pg_read_all_stats`. Sätt lösenordet så att bara SCRAM-hashen når servern:
+Skriv aldrig ett lösenord i klartext i Neon-konsolens SQL-redigerare: produktionens `pg_stat_statements` sparar satstexten, och den syns för roller med `pg_read_all_stats`. Sätt lösenordet så att bara SCRAM-hashen når servern där Neon tillåter det (punkt 1 och 2), annars enligt punkt 3:
 
 1. psql inloggad som `neondb_owner` i miljöns databas: `\password croupier_game_app`. psql frågar två gånger, hashar lokalt och skickar `ALTER ROLE ... PASSWORD 'SCRAM-SHA-256$...'`.
 2. Nekar Neon den förhashade satsen: Reset password i Neon-konsolens Roles-vy, om rollen visas där, eller Neons API (`POST /projects/{project_id}/branches/{branch_id}/roles/{role_name}/reset_password`). Neon genererar lösenordet och visar det en gång; medlemskapen ändras inte.
+3. För en roll som skapats med SQL nekar Neon båda (verifierat 2026-11-05 för rollerna i `scoutgaming_main`): punkt 1 med "Neon only supports being given plaintext passwords" och API:t i punkt 2 med `ROLE_PASSWORD_NOT_AVAILABLE`, eftersom rollen saknar lösenord. Vägen som fungerar: `neondb_owner` sätter ett lokalt genererat lösenord i klartext (`ALTER ROLE ... PASSWORD '...'`) från en lokal klient, inte i konsolens SQL-redigerare. Töm sedan genast statistiken i `croupier_game` och kör kontrollfrågan enligt stycket nedan; den ska ge 0. Statistiken är gemensam för grenens databaser, så tömningen tar även bort satserna som kördes i `scoutgaming_main`.
 
 Generera ett eget lösenord lokalt, till exempel `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`, och spara lösenord bara i lösenordshanteraren eller gitignorerad `.env.local`. En ny URL har samma värd och parametrar som dagens (pooler-värd, `sslmode=verify-full`); bara användare och lösenord byts.
 
-Har en klartextsats ändå körts, till exempel med en tidigare version av `02-password.sql` (en `DO`-sats med lösenordet), töm statistiken som tilläggets ägare och byt lösenordet igen enligt punkt 1 eller 2. I produktionen äger `croupier_game` tillägget, som ligger i schemat `croupier_game`: `SELECT croupier_game.pg_stat_statements_reset();`. Kontrollera efteråt som samma roll att ingen klartextsats finns kvar: `SELECT count(*) FROM croupier_game.pg_stat_statements WHERE query ILIKE '%password%' AND query NOT LIKE '%SCRAM-SHA-256$%' AND query NOT ILIKE '%pg_stat_statements%';` ska vara 0. Frågan räknar inte de satser med SCRAM-hash som `\password` skickar.
+Efter punkt 3, och när en klartextsats ändå har körts av misstag (till exempel med en tidigare version av `02-password.sql`, en `DO`-sats med lösenordet), töm statistiken som tilläggets ägare; efter en oavsiktlig sats byts lösenordet dessutom igen. I produktionen äger `croupier_game` tillägget, som ligger i schemat `croupier_game`: `SELECT croupier_game.pg_stat_statements_reset();`. Kontrollera efteråt som samma roll att ingen klartextsats finns kvar: `SELECT count(*) FROM croupier_game.pg_stat_statements WHERE query ILIKE '%password%' AND query NOT LIKE '%SCRAM-SHA-256$%' AND query NOT ILIKE '%pg_stat_statements%';` ska vara 0. Frågan räknar inte de satser med SCRAM-hash som `\password` skickar.
 
 ## Stegplan
 
@@ -129,19 +130,27 @@ Planen Ren produktion, steg 2.3, i projektet `croupier-production`. Databasen ä
    REVOKE scoutgaming_main_migrator FROM neondb_owner;
    ```
 
-3. Sätt lösenord för de tre rollerna enligt [Lösenord](#lösenord).
+3. Sätt lösenord för de tre rollerna enligt [Lösenord](#lösenord), punkt 3: i Neon nekas punkt 1 och 2 för de SQL-skapade rollerna, så lösenorden sätts i klartext som `neondb_owner`, varefter statistiken töms och kontrollfrågan ska ge 0. Spara URL:erna bara i `.env.local` (`SCOUTGAMING_MAIN_MIGRATOR_URL` med direkt värd, `SCOUTGAMING_MAIN_APP_URL` och `SCOUTGAMING_MAIN_READONLY_URL` med pooler-värd, alla `sslmode=verify-full`; registerposten `local-ren-produktion` i [ENVIRONMENT-VARIABLES](ENVIRONMENT-VARIABLES.md#övriga-poster-i-registret)).
 4. Bygg schemat som migratorn (`product-schema.sql`, spelets och Studios migreringar, `tools/check-migration-readiness.mjs --apply`), så att migratorn äger schemana och tabellerna. Före steg 2 nekar `03-grants.sql` med `roles_database_owner` och före steg 4 båda grant-filerna med `roles_schema_owner`.
-5. Kör `03-grants.sql` och sedan Studios fil som migratorn, en gång var.
-6. Logga in som `scoutgaming_main_readonly` och kör `verify.sql`. Förväntat: fråga 5 tom, fråga 6 tre `SELECT`-rader, fråga 3 noll skrivbara tabeller för läsrollen och fråga 10 `on`.
+5. Kör `03-grants.sql` och sedan Studios fil som migratorn, en gång var. Ta sedan bort `CONNECT` från `PUBLIC` på den nya databasen, som migratorn (databasens ägare), så att bara de namngivna rollerna kan ansluta; filerna gör det inte:
 
-Att runtime, Vercel och GitHub-secrets byter till den nya databasen hör till planens steg 2.5, inte till rollfilerna.
+   ```sql
+   REVOKE CONNECT ON DATABASE scoutgaming_main FROM PUBLIC;
+   GRANT CONNECT ON DATABASE scoutgaming_main TO neondb_owner;
+   ```
+
+   Efteråt har `PUBLIC` bara `TEMPORARY` i `datacl`, och migratorn, app-, läsrollen och `neondb_owner` har `CONNECT`.
+6. Logga in som `scoutgaming_main_readonly` och kör `verify.sql`. Förväntat: fråga 5 tom, fråga 6 tre `SELECT`-rader, fråga 3 noll skrivbara tabeller för läsrollen och fråga 10 `on`.
+7. Runtimekatalogen (planens steg 2.4) läses och skrivs som approllen: läsrollen har bara `SELECT` på ledgrarna och `operator_packages`, så `ops/neon-studio/runtime-media-import-run.mjs plan` nekar som läsrollen med `studio_storage_unavailable`. Kör både `plan` och `apply` med approllens URL som `CROUPIER_GAME_DATABASE_URL`.
+
+Att runtime, Vercel och GitHub-secrets byter till den nya databasen hör till planens steg 2.5, inte till rollfilerna; det gjordes 2026-11-05.
 
 ## Migreringar och readiness efter bytet
 
 - `tools/check-migration-readiness.mjs` läser båda ledgrarna och katalogen i en `REPEATABLE READ READ ONLY`-transaktion och räknar paket utan rum i `operator_packages`. Den behöver bara `SELECT` på de tre tabellerna; att migratorn äger ledgern spelar ingen roll. Rapportraden visar den anslutna rollen, så CI-loggen visar läsrollen.
 - `--apply` körs bara med migratorns URL i Jakobs terminal (`CROUPIER_MIGRATION_CONFIRM=apply-pending`). Med läs- eller approllen nekar PostgreSQL redan första `CREATE` och ledgern är oförändrad (provat). Spelets migreringar renderas med `{{role}}` = migratorn, och deras förkontroll kräver att `current_user` och `session_user` är ägaren.
 - Efter en migrering som skapar en tabell: lägg till raden i matriserna och kör rollfilerna igen (avsnittet Framtida tabeller). Readiness jämför dessutom matrisen med approllens rättigheter och är röd när en rättighet saknas ([releaseordningen](#releaseordning-för-rättigheter)).
-- Läsrollen räcker bara för readiness och `verify.sql`. Atlas läsexport läser fler tabeller och använder approllen, som exporten redan kör i en skrivskyddad transaktion. Skrivande dataverktyg använder approllen.
+- Läsrollen räcker bara för readiness och `verify.sql`. Atlas läsexport läser fler tabeller och använder approllen, som exporten redan kör i en skrivskyddad transaktion. Skrivande dataverktyg använder approllen, även för sina läsande steg: `runtime-media-import-run.mjs plan` nekar som läsrollen (`studio_storage_unavailable`).
 
 ## Kvar utanför filerna
 
