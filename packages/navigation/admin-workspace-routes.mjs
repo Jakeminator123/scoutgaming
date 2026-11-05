@@ -57,7 +57,7 @@ const openClawHomes=Object.freeze({drift:'dealer:tal',models:SYSTEM('agenter'),
   agent:'dealer:tal&verktyg=dialog',probe:'dealer:tal',assistant:'/admin'});
 const dealerView=view=>view==='generate'?'dealer:klipp&panel=generera':view==='speech'?'dealer:tal':view==='settings'?'dealer:installningar':'dealer:klipp';
 const clipPanel=panel=>panel==='layers'?SCENES:panel==='room'?'dealer:tal':panel==='dealer'?'dealer:installningar':panel==='intake'?'dealer:klipp&panel=intake':'dealer:klipp';
-const MATERIAL_FILTERS=new Set(['bakgrund','bordsgrafik','arkiverat']);
+const MATERIAL_FILTERS=new Set(['bakgrund','bordsgrafik','stol','arkiverat']);
 const materialFilter=(tab,role)=>tab==='backgrounds'||tab==='bakgrunder'||!tab&&role==='background'?'bakgrund':'bordsgrafik';
 // Miljöer och material was one page with tabs until 2026-11-04: Miljöer is /admin/scenes (no tab), Material its own
 // page. The older four tabs (until 2026-10-29) land the same way.

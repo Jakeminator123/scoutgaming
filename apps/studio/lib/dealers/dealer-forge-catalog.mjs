@@ -48,7 +48,7 @@ export const FORGE_GROUPS = Object.freeze([
   Object.freeze({ id: 'transition', label: 'Övergångar' }),
   Object.freeze({ id: 'deal', label: 'Givning' }),
   Object.freeze({ id: 'speech', label: 'Talade repliker' }),
-  Object.freeze({ id: 'layer', label: 'Bord & bakgrund' }),
+  Object.freeze({ id: 'layer', label: 'Bordsgrafik & bakgrund' }),
 ]);
 
 // Slots that exist in the forge before (or regardless of) the saved project events.
@@ -59,8 +59,8 @@ const EXTRA_SLOTS = Object.freeze([
   Object.freeze({ id: 'pose/redo', group: 'pose', kind: 'pose', pose: 'redo', label: 'REDO · handen vid skon (genereras)', start: 'REDO', end: 'REDO', required: true }),
   Object.freeze({ id: 'transition.shoe/to-shoe', group: 'transition', kind: 'clip', eventId: 'transition.shoe', situation: 'to-shoe', label: 'Till skon · VILA → REDO', start: 'VILA', end: 'REDO', frames: 22 }),
   Object.freeze({ id: 'transition.shoe/from-shoe', group: 'transition', kind: 'clip', eventId: 'transition.shoe', situation: 'from-shoe', label: 'Från skon · REDO → VILA', start: 'REDO', end: 'VILA', frames: 22 }),
-  Object.freeze({ id: 'layer/table', group: 'layer', kind: 'table', label: 'Bord · separat bildlager', role: 'table' }),
-  Object.freeze({ id: 'layer/background', group: 'layer', kind: 'background', label: 'Bakgrund · tomt rum', role: 'background' }),
+  Object.freeze({ id: 'layer/table', group: 'layer', kind: 'table', label: 'Bordsgrafik · separat bildlager', role: 'table' }),
+  Object.freeze({ id: 'layer/background', group: 'layer', kind: 'background', label: 'Bakgrund · utan bord och dealer', role: 'background' }),
 ]);
 
 const DEAL_TARGETS = Object.freeze({ box0: '1', box1: '2', box2: '3', box3: '4', box4: '5', box5: '6', box6: '7', 'dealer-up': 'dealer', 'dealer-hole': 'dealer' });

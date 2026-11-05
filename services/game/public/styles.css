@@ -1311,6 +1311,22 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
   html[data-shared-room="1"] #bottom-right { justify-self: start; }
   .shared-room-actions { min-height: 52px; }
 }
+/* A table whose boxes sit low reaches into the bottom controls (production play test 2026-11-05: at 1440x900 Alla egna
+   covered box 4's betting spot). shared-room-view.mjs fitScreen then measures the seat row (betting spots, place
+   markers, cards and totals) as --shared-seat-span, and the controls step aside to both sides of it. The middle
+   column stays empty, so every betting spot takes its own click. */
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside { grid-template-columns: minmax(0,1fr) var(--shared-seat-span, 0px) minmax(0,1fr);
+  grid-template-areas: "dock . status" "chips . right" "wallet . right"; justify-content: stretch; align-items: end; gap: 8px 0; }
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > * { min-width: 0; max-width: 100%; }
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #wallet, html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #chip-row,
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .shared-room-dock { justify-self: end; }
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #bottom-right,
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .shared-room-actions { justify-self: start; justify-content: flex-start; }
+html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #chip-row, html[data-shared-room="1"] #hud-bottom.shared-hud-beside #chips {
+  flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+/* The chip row and the table buttons take clicks on their own buttons only; a gap between two buttons lets the
+   click through to the table below. */
+html[data-shared-room="1"] #chip-row, html[data-shared-room="1"] #bottom-right { pointer-events: none; }
 
 html[data-shared-room="1"] #chips .chip { --chip-size: 44px; border-width: 3px; font-size: 12px; }
 html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-2px); box-shadow: 0 0 0 2px #101618,0 0 0 4px #d6ff3a,0 5px 12px rgba(0,0,0,.45); }

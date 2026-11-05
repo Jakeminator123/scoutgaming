@@ -52,9 +52,9 @@ test('publishing sends the displayed revision as CAS and maps failures without d
   assert.deepEqual(calls[0].body,{operatorId:'north',lanes:['mobile-phone','evening'],expectedPackageRevision:4});assert.equal(calls[0].credentials,'same-origin');
   assert.deepEqual(await publishOperatorPackage({...input,revision:null,fetchImpl:async()=>Response.json({ok:true,operatorId:'north',packageRevision:1,lanes:['mobile-phone','evening']})}),{ok:true,revision:1});
   const conflict=await publishOperatorPackage({...input,fetchImpl:async()=>Response.json({error:'studio_conflict'},{status:409})});
-  assert.equal(conflict.ok,false);assert.equal(conflict.needsRefresh,true);assert.match(conflict.error,/Paketet kunde inte uppdateras/);
+  assert.equal(conflict.ok,false);assert.equal(conflict.needsRefresh,true);assert.match(conflict.error,/Den publicerade versionen kunde inte uppdateras/);
   const invalid=await publishOperatorPackage({...input,fetchImpl:async()=>Response.json({error:'studio_presentation_required'},{status:422})});
-  assert.equal(invalid.needsRefresh,false);assert.match(invalid.error,/Kontrollera lagerfiler/);
+  assert.equal(invalid.needsRefresh,false);assert.match(invalid.error,/Kontrollera material/);
   const runtime=await publishOperatorPackage({...input,fetchImpl:async()=>Response.json({code:'studio_presentation_runtime_update_required'},{status:503})});
   assert.match(runtime.error,/Spelmotorn behöver uppdateras/);
   const storage=await publishOperatorPackage({...input,fetchImpl:async()=>Response.json({error:'studio_native_unavailable',code:'studio_storage_unavailable'},{status:503})});

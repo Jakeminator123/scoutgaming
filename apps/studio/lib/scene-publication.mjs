@@ -19,7 +19,7 @@ export const sameSceneValue=(a,b)=>JSON.stringify(ordered(a))===JSON.stringify(o
 // choice remain in the shared project, including other dealers' active work.
 export function importPublishedSceneLayout(project,compositionId,presentation){
   const source=presentation?.lanes.find(row=>row.id===compositionId),target=project.lanes.find(row=>row.id===compositionId);
-  if(!source?.composition||!target)throw Error('Den publicerade scenen saknas.');
+  if(!source?.composition||!target)throw Error('Den publicerade miljöns placering saknas.');
   const composition=structuredClone(source.composition);
   const incoming=new Set((composition.blackjackTables??[]).map(row=>row.tableId));
   const rows=[...(target.composition?.blackjackTables??[]).filter(row=>!incoming.has(row.tableId)),...(composition.blackjackTables??[])];
@@ -37,7 +37,7 @@ export function scenePublicationPreview(project,compositionId,presentation){
 
 export async function publishSavedScene({project,compositionId,initial,operatorSlug,fetchImpl=fetch}){
   const expected=scenePublicationPreview(project,compositionId,initial.presentation);
-  if(!expected||sameSceneValue(expected,initial.presentation))throw Error('Scenens sparade placering är redan publicerad.');
+  if(!expected||sameSceneValue(expected,initial.presentation))throw Error('Miljöns sparade placering är redan publicerad.');
   // The same check as the server: a moved placement or another dealer blocks an AI table graphic drawn for the old one.
   const [misfit]=aiTableMisfits(expected.lanes.filter(row=>row.id===compositionId),expected.assets);
   if(misfit)throw Error(aiTableMisfitMessage(misfit));

@@ -47,8 +47,8 @@ export function packagePublishError(status, payload) {
   if (payload?.code === AI_TABLE_MISFIT_CODE) return (typeof payload.compositionId === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(payload.compositionId) ? 'Miljön ' + payload.compositionId + ': ' : '')
     + aiTableMisfitMessage({code:payload.reason}) + ' Inget publicerades.';
   if (status === 413) return 'Publiceringspaketet är för stort. Inget publicerades; dina sparade val finns kvar.';
-  if (status === 422) return 'Kontrollera lagerfiler, vald grundloop och tillåtna val. Spara miljön och försök igen.';
-  if (status === 409) return 'Paketet kunde inte uppdateras. Uppgifterna kan ha ändrats, eller så påverkar urvalet ett befintligt spelrum. Läs in bolagets publicerade paket och behåll miljöer som används av spelrum.';
+  if (status === 422) return 'Kontrollera material, vald grundloop och tillåtna val. Spara miljön och försök igen.';
+  if (status === 409) return 'Den publicerade versionen kunde inte uppdateras. Uppgifterna kan ha ändrats, eller så påverkar urvalet ett befintligt spelbord. Läs in bolagets publicerade version och behåll miljöer som används av spelbord.';
   // A fixed server code (never provider text) lets support find the failing layer.
   const code = typeof payload?.code === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(payload.code) ? payload.code : '';
   return code ? 'Publiceringen gick inte igenom: ' + code : 'Publiceringen gick inte igenom.';

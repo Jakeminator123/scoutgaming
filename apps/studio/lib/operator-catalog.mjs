@@ -26,7 +26,7 @@ export function buildOperatorCatalog(project, inventory, dealerId, { scope = 'sa
     return { path, op, value };
   });
   const files = new Map((inventory?.videos ?? []).map(video => [video.id, video]));
-  catalog.sourceNote = `Operatörens läsande katalogvy: ${scope === 'draft' ? 'osparat utkast' : 'senast sparat projekt'} och aktuellt videomanifest. Inte en spelobservation eller ett variantbeslut. Etiketter visar tillåtna urval, inte att ett klipp är visuellt godkänt eller uppspelat. Box 0–6 motsvarar plats 1–7. Idlepolicy är separat från eventens variantval.`;
+  catalog.sourceNote = `Bolagets läsande katalogvy: ${scope === 'draft' ? 'osparat utkast' : 'senast sparat projekt'} och aktuellt videomanifest. Inte en spelobservation eller ett variantbeslut. Etiketter visar tillåtna urval, inte att ett klipp är visuellt godkänt eller uppspelat. Box 0–6 motsvarar plats 1–7. Idlepolicy är separat från eventens variantval.`;
   catalog.events = catalog.events.flatMap(node => {
     const saved = project.lines.find(line => line.dealerId === dealerId && line.eventId === node.id);
     if (!managed) return [{ ...node, variants: node.variants.map(variant => {
