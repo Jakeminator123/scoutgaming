@@ -8,7 +8,7 @@
 // klipps sista ruta med vikterna 1/4, 2/4, 3/4 (blendWeight). Fast tid får vikten ur tidslinjen
 // (samma ruta ger samma bild); live räknar rutan ur klippets mediatid. Helscen klipps hårt.
 // Två videoelement: det ena visar klippet, det andra håller föregående klipps sista ruta.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DealerClip, DealerDoc } from '../lib/coordinates/types.mjs';
 import type { DealerPlacement } from './geometry.mjs';
 import { dealerDrawRect, sourceFitFrame } from './geometry.mjs';
@@ -167,7 +167,7 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
 
   // Live: facket idle.ready/ i tur och ordning, med övertoning vid varje klippbyte (ett ensamt klipp loopar utan).
   // Med fackvarianter (role: variant) loopar standardvilan och en variant spelas efter var tredje varv (idleRotation).
-  const idle = idleRotation(dealer.clips);
+  const idle = useMemo(() => idleRotation(dealer.clips), [dealer.clips]);
   const idleKey = idle.map(clip => clip.path).join('|');
   const live = useRef<{ index: number; cur: number; prev: { video: HTMLVideoElement; clip: DealerClip; frame: number } | null }>({ index: 0, cur: 0, prev: null });
   useEffect(() => {

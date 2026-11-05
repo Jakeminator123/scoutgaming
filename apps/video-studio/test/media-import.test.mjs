@@ -93,6 +93,7 @@ test('Range-huvudet tolkas för ett intervall, och Content-Type följer filände
   assert.equal(contentTypeFor('a/b.WEBP'), 'image/webp');
   assert.equal(contentTypeFor('a/b.gltf.json'), 'application/json');
   assert.equal(contentTypeFor('a/b.exe'), 'application/octet-stream');
+  assert.equal(contentTypeFor('a/b.SVG'), 'application/octet-stream', 'en SVG från studions origin kan bära skript');
 });
 
 test('bildmått läses ur PNG- och WebP-huvuden', () => {

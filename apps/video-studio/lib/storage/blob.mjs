@@ -20,6 +20,8 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_COORDINATE = 2_000_000;
 const CACHE_LIMIT = 384 * 1024 * 1024;
+// En fil som serverats så nyligen (mtime sätts vid varje träff) kan läsas av ett pågående svar.
+const IN_USE_MS = 60_000;
 const LIST_PAGES = 20;
 
 const error = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
@@ -53,7 +55,7 @@ async function readStreamText(stream, max) {
 
 export function createBlobStorage({
   env = process.env, client: loadClient = () => import('@vercel/blob'), uploadClient = () => import('@vercel/blob/client'),
-  cacheDir = join(tmpdir(), 'croupier-skapa-media'), now = Date.now, indexMaxAgeMs = 10_000,
+  cacheDir = join(tmpdir(), 'croupier-skapa-media'), cacheLimit = CACHE_LIMIT, now = Date.now, indexMaxAgeMs = 10_000,
 } = {}) {
   const token = () => { const value = env.BLOB_READ_WRITE_TOKEN?.trim(); if (!value) throw unavailable(); return value; };
   let sdk = null;
@@ -159,18 +161,25 @@ export function createBlobStorage({
 
   // --- Verifierad cache i /tmp --------------------------------------------------------------
   const verified = new Map(), pending = new Map();
+  // Tar bort de äldst använda filerna tills `incoming` ryms. En pågående hämtning (.part, även en annan
+  // begärans) och en fil som serverats inom IN_USE_MS tas aldrig bort, men räknas mot gränsen.
   async function evict(incoming) {
     let files = [];
     try { files = await readdir(cacheDir); } catch { return; }
     const rows = [];
+    let busy = 0;
     for (const name of files) {
       const file = join(cacheDir, name);
-      if (pending.has(file)) continue;
-      try { const info = await lstat(file); if (info.isFile()) rows.push({ file, size: info.size, used: info.mtimeMs }); } catch {}
+      try {
+        const info = await lstat(file);
+        if (!info.isFile()) continue;
+        if (pending.has(file) || name.endsWith('.part') || now() - info.mtimeMs < IN_USE_MS) busy += info.size;
+        else rows.push({ file, size: info.size, used: info.mtimeMs });
+      } catch {}
     }
-    let total = rows.reduce((sum, row) => sum + row.size, 0);
+    let total = busy + rows.reduce((sum, row) => sum + row.size, 0);
     for (const row of rows.sort((a, b) => a.used - b.used)) {
-      if (total + incoming <= CACHE_LIMIT) break;
+      if (total + incoming <= cacheLimit) break;
       await unlink(row.file).catch(() => {}); verified.delete(row.file); total -= row.size;
     }
   }

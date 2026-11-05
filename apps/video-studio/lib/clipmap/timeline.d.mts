@@ -1,9 +1,10 @@
 // Typer för lib/clipmap/timeline.mjs. Bara typer; ingen körbar kod.
 import type { DealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import type { ClipMode, Pose, Poses, Variant } from './slots.mjs';
+import type { ClipRole } from '../coordinates/types.mjs';
 
 /** Klippets roll i facket (klippkartans role). Förval standard. */
-export type ClipRole = 'standard' | 'variant';
+export type { ClipRole };
 /**
  * Ett steg i scenens sekvens. `clip` (index i facket eller sökväg) går före allt; `variant` (index bland
  * fackets varianter eller sökväg) och `behaviour: true` väljer en variant; utan dem väljs standard.

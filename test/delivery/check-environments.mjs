@@ -544,7 +544,7 @@ test('the video studio\'s drafts under croupier/skapa/ are their own entry, neve
   const { deps } = platform(prod, { [list]: { status: 200, body: { blobs: [...BLOB_OBJECTS, ...drafts], cursor: null, hasMore: false } } });
   const finding = byCheck(await checkEnvironment(prod, { ...context, observed, deps }), 'blob-contents');
   assert.equal(finding.status, 'ok');
-  assert.equal(finding.detail, `croupier-media-private: 9 objekt, 7,4 kB; ${CONTENT_ROLES}; videostudions utkast under croupier/skapa/: 3 objekt (1,0 kB); inget utanför croupier/media/`);
+  assert.equal(finding.detail, `${prod.blob.store}: 9 objekt, 7,4 kB; ${CONTENT_ROLES}; videostudions utkast under croupier/skapa/: 3 objekt (1,0 kB); inget utanför croupier/media/`);
   assert.deepEqual(observed.blob.skapa, { objects: 3, bytes: 1000 });
   assert.deepEqual(observed.blob.outside, { objects: 0, bytes: 0, examples: [] });
 });

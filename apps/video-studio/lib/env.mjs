@@ -11,23 +11,17 @@
 // through readRunwayKey(), whose caller hands it to the Runway client; status,
 // errors and journal files carry the source name at most.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Samma appmapp som lagret, koordinaterna och exporten (lib/platform.mjs).
+import { studioRoot } from './platform.mjs';
+export { studioRoot };
 
 export const KEY_NAME = 'RUNWAY_API_KEY';
 const MIN_KEY_LENGTH = 16; // Same floor as runwayConfigured() in apps/studio/lib/runway-client.mjs.
 const MAX_ENV_FILE = 256 * 1024;
 // `RUNWAY_API_KEY=` exactly: `RUNWAY_API_KEY_DESKTOP=` does not match because `=` must follow the name.
 const KEY_LINE = /^\s*(?:export\s+)?RUNWAY_API_KEY\s*=(.*)$/;
-
-/** The studio folder (apps/video-studio). Next runs from it; tests pass their own folder. */
-export function studioRoot() {
-  const cwd = process.cwd();
-  if (existsSync(join(cwd, 'lib', 'runway')) && existsSync(join(cwd, 'lib', 'env.mjs'))) return cwd;
-  // Not `new URL('..', import.meta.url)`: webpack would treat that as an asset to bundle.
-  return dirname(dirname(fileURLToPath(import.meta.url)));
-}
 
 function unquote(raw) {
   const value = raw.trim();

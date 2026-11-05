@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -120,6 +120,23 @@ test('Blob-JSON: läses förbi CDN-cachen, skapas bara om den saknas och skrivs 
   // Utan token: 503 med en text som inte nämner något värde.
   const missing = createBlobStorage({ env: {}, client: async () => blob.client });
   await assert.rejects(missing.readJson(key), error => error.statusCode === 503 && error.code === 'skapa_storage_unavailable');
+});
+
+test('Blob-cachen: tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som serveras', async t => {
+  const blob = fakeBlob(), cacheDir = temporary(t, 'skapa-cache-');
+  const storage = createBlobStorage({ env: { BLOB_READ_WRITE_TOKEN: TOKEN }, client: async () => blob.client, cacheDir, cacheLimit: 100, indexMaxAgeMs: 0 });
+  const long = new Date(Date.now() - 10 * 60_000);
+  const put = (name, at) => { const file = join(cacheDir, name); writeFileSync(file, Buffer.alloc(50)); if (at) utimesSync(file, at, at); return file; };
+  const old = put(`${'b'.repeat(64)}.png`, long);
+  const part = put(`${'c'.repeat(64)}.png.0f1e2d3c.part`, long); // en annan begärans hämtning
+  const served = put(`${'d'.repeat(64)}.png`); // serverad nyss (mtime nu)
+  const bytes = Buffer.concat([PNG, Buffer.from('0123456789')]), hash = sha(bytes), key = mediaKey(hash, 'png');
+  await storage.putImmutable(key, bytes, { sha256: hash, size: bytes.length, contentType: 'image/png' });
+  await writeMediaIndexEntries({ 'tables/ny.png': { sha256: hash, expectedSha256: hash, bytes: bytes.length, status: 'ok', source: null, coordinates: [], key } }, { storage });
+  const response = await serveMedia(new Request('https://x/'), 'tables/ny.png', { storage });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.deepEqual([existsSync(old), existsSync(part), existsSync(served)], [false, true, true]);
 });
 
 test('Blob-media: oföränderliga, verifierade mot indexet, cachade och serverade med Range', async t => {

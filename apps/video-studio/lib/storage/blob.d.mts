@@ -5,6 +5,8 @@ export function createBlobStorage(options?: {
   client?: () => Promise<unknown>;
   uploadClient?: () => Promise<unknown>;
   cacheDir?: string;
+  /** Cachens gräns i byte (standard 384 MB). */
+  cacheLimit?: number;
   now?: () => number;
   indexMaxAgeMs?: number;
 }): SkapaStorage;

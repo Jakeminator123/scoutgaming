@@ -42,6 +42,8 @@ export const VARIANT_LEAD_LOOPS = 1;
 /** Klippets roll: 'variant' bara när filen säger det, annars 'standard'. */
 export const clipRole = clip => clip?.role === 'variant' ? 'variant' : 'standard';
 const isVariant = row => clipRole(row.clip) === 'variant';
+/** En vilovariant som kan blandas in mellan standardvarv: börjar och slutar i VILA (live och holdMs-vilan). */
+const restsInVila = clip => { const poses = clipPoses(clip); return poses?.start === 'VILA' && poses?.end === 'VILA'; };
 
 /** Deterministiskt tal i [0, 1) ur frö och salt (heltalshash; ingen Math.random, ingen klocka). */
 export function seededUnit(seed, salt = 0) {
@@ -53,16 +55,20 @@ export function seededUnit(seed, salt = 0) {
 export const seededIndex = (seed, salt, count) => count > 0 ? Math.floor(seededUnit(seed, salt) * count) : -1;
 
 /**
- * Vilans ordning live (scenen utan fast klocka): standardklippen, och med varianter i facket en variant
- * efter var `standardLoops`:e standardvarv, i dealerfilens ordning. Utan roller blir det alla
- * vilans klipp i tur och ordning, som förut.
+ * Vilans ordning live (scenen utan fast klocka): standardklippen i tur och ordning, och med varianter
+ * i facket en variant efter var `standardLoops`:e standardvarv, i dealerfilens ordning. Som i
+ * holdMs-vilan blandas bara varianter som börjar och slutar i VILA in. Varje standardklipp och varje
+ * variant spelas minst en gång per rotation. Utan roller blir det alla vilans klipp i tur och ordning.
  */
 export function idleRotation(clips, { standardLoops = 3 } = {}) {
   const idle = (clips ?? []).filter(clip => clip?.slot === IDLE_SLOT);
-  const standard = idle.filter(clip => clipRole(clip) === 'standard'), variants = idle.filter(clip => clipRole(clip) === 'variant');
-  if (!standard.length || !variants.length) return idle;
-  const loops = Math.max(1, Math.floor(standardLoops));
-  return variants.flatMap(variant => [...Array.from({ length: loops }, (_, i) => standard[i % standard.length]), variant]);
+  const standard = idle.filter(clip => clipRole(clip) === 'standard');
+  if (!standard.length) return idle;
+  const variants = idle.filter(clip => clipRole(clip) === 'variant' && restsInVila(clip));
+  if (!variants.length) return standard;
+  const loops = Math.max(1, Math.floor(standardLoops)), rounds = Math.max(variants.length, Math.ceil(standard.length / loops));
+  let next = 0;
+  return Array.from({ length: rounds }, (_, round) => [...Array.from({ length: loops }, () => standard[next++ % standard.length]), variants[round % variants.length]]).flat();
 }
 
 /** Rutor → millisekunder på tidslinjens rutnät. */
@@ -105,8 +111,8 @@ function candidates(rows, entry) {
 // Poser som nästa steg kan börja i: det angivna klippets start, annars alla kandidaters starter.
 function nextStarts(dealer, entry) {
   if (!entry || slotById(entry.slot)?.fullScene) return null;
+  // Samma kandidater som pick(): ett angivet klipp som saknas faller tillbaka till varianter/standard.
   const rows = slotClips(dealer, entry.slot);
-  if (hasValue(entry.clip) && !byRef(rows, entry.clip)) return null;
   const starts = new Set(candidates(rows, entry).map(row => clipPoses(row.clip)?.start).filter(Boolean));
   return starts.size ? starts : null;
 }
@@ -233,7 +239,7 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
     const baseFrames = clipFrames(base.clip, framesFor).frames;
     let left = total, salt = 1;
     const variants = mixVariants && baseFrames ? idle.filter(row => isVariant(row) && row !== base && clipFrames(row.clip, framesFor).frames
-      && clipPoses(row.clip)?.start === 'VILA' && clipPoses(row.clip)?.end === 'VILA') : [];
+      && restsInVila(row.clip)) : [];
     const lead = baseFrames * VARIANT_LEAD_LOOPS;
     while (variants.length) {
       const fitting = variants.filter(row => lead + clipFrames(row.clip, framesFor).frames <= left);

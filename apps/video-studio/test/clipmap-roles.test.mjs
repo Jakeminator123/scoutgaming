@@ -137,6 +137,25 @@ test('idleRotation: live loopar standard och spelar en variant efter var tredje 
   ]);
   assert.equal(idleRotation(DEALER.clips, { standardLoops: 1 }).length, 6);
   assert.deepEqual(idleRotation([]), []);
+  // Fler standardklipp än varv per variant: alla spelas i tur och ordning, ingen börjar om på det första.
+  const many = ['s0', 's1', 's2', 's3'].map(name => clip('idle.ready/', `${name}.mp4`, 10)).concat(['v0', 'v1'].map(name => clip('idle.ready/', `${name}.mp4`, 10, behaviour)));
+  assert.deepEqual(idleRotation(many).map(c => c.path), ['s0.mp4', 's1.mp4', 's2.mp4', 'v0.mp4', 's3.mp4', 's0.mp4', 's1.mp4', 'v1.mp4']);
+  // Som holdMs-vilan: en variant som inte börjar och slutar i VILA blandas aldrig in live.
+  const ready = clip('idle.ready/', 'v-redo.mp4', 10, { ...behaviour, poses: { start: 'VILA', end: 'REDO' } });
+  assert.deepEqual(idleRotation([clip('idle.ready/', 's.mp4', 10), ready]).map(c => c.path), ['s.mp4']);
+  assert.deepEqual(idleRotation([clip('idle.ready/', 's.mp4', 10), ready, clip('idle.ready/', 'v.mp4', 10, behaviour)], { standardLoops: 1 }).map(c => c.path), ['s.mp4', 'v.mp4']);
+});
+
+test('ett angivet klipp som saknas ger samma lookahead som valet: poskedjan hålls ändå', () => {
+  const dealer = { plane: { fps: 24 }, clips: [
+    clip('idle.ready/', 'd/idle.mp4', 24),
+    clip('transition.shoe/to-shoe', 'd/to-redo.mp4', 24, { poses: { start: 'VILA', end: 'REDO' } }),
+    clip('transition.shoe/to-shoe', 'd/to-vila.mp4', 24, { poses: { start: 'VILA', end: 'VILA' } }),
+  ] };
+  const timeline = buildTimeline({ sequence: [{ slot: 'transition.shoe/to-shoe' }, { slot: 'idle.ready/', clip: 'd/finns-inte.mp4' }] }, dealer);
+  assert.deepEqual(timeline.items.map(item => item.path), ['d/to-vila.mp4', 'd/idle.mp4']);
+  assert.ok(timeline.warnings.some(warning => warning.code === 'clip-missing'));
+  assert.ok(!timeline.warnings.some(warning => warning.code === 'pose-chain'));
 });
 
 test('fröet: heltalshash i [0, 1), samma svar varje gång, jämnt fördelat', () => {

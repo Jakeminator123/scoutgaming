@@ -9,8 +9,10 @@ import { studioRoot } from '../platform.mjs';
 import { getStorage } from '../storage/index.mjs';
 import { MEDIA_INDEX_KEY } from '../storage/keys.mjs';
 
+// Ingen SVG: från studions egen origin kan en SVG bära skript (samma regel som lagrets MEDIA_TYPES);
+// en .svg serveras som application/octet-stream med nosniff och renderas aldrig.
 export const CONTENT_TYPES = Object.freeze({
-  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
   '.json': 'application/json', '.gltf': 'model/gltf+json', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream',
 });

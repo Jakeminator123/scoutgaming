@@ -5,6 +5,9 @@ import { validateFrame, validateRoomAnchors, missingAnchorsForKind } from './roo
 import { validateTableDefinition } from './table-geometry.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import { EVENT_IDS, eventById, PACE_GAPS } from '../../scene/events.mjs';
+// Klippets roll i facket (klippkartans role); utan fält är klippet standard. En källa: tidslinjen.
+import { CLIP_ROLES } from '../clipmap/timeline.mjs';
+export { CLIP_ROLES };
 
 export const KINDS = Object.freeze({ background: 'backgrounds', table: 'tables', chair: 'chairs', dealer: 'dealers', scene: 'scenes' });
 export const KIND_NAMES = Object.freeze(Object.keys(KINDS));
@@ -15,8 +18,6 @@ export const SOURCE_PATTERN = /^([a-z][a-z0-9-]{0,31}):(.+)$/;
 /** Klippkartans fack, eventId/situation (README §1), t.ex. idle.ready/ eller deal.player.left/box0-1. */
 export const SLOT_PATTERN = /^[a-z][a-z0-9-]*(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9._-]*)?$/;
 const MEDIA_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._@+-]*$/;
-/** Klippets roll i facket (klippkartans role); utan fält är klippet standard. */
-export const CLIP_ROLES = Object.freeze(['standard', 'variant']);
 
 const fail = message => { throw Object.assign(new Error(message), { statusCode: 422 }); };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);

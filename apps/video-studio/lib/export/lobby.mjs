@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { deriveLobbyMediaFiles, lobbyCropFor, lobbyKeyParameters } from '../../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { LOBBY_MEDIA_PLANE, LOBBY_MEDIA_ROLE } from '../../../../packages/presentation/contracts/lobby-media.mjs';
 import { resolveExistingMediaPath } from '../coordinates/media.mjs';
+import { clipRole } from '../clipmap/timeline.mjs';
 import { sha256Bytes, sha256File } from '../v3/measure.mjs';
 
 export const LOBBY_MEDIA_CAPABILITY = 47;
@@ -25,7 +26,7 @@ const fail = (message, code) => { throw Object.assign(new Error(message), { code
 export function baseLoopOf(dealer) {
   const all = (dealer?.clips ?? []).filter(clip => clip?.slot === 'idle.ready/' && typeof clip.path === 'string');
   if (!all.length) fail(`Dealern ${dealer?.id ?? '?'} har inget klipp i idle.ready/ att härleda lobbymedia ur.`, 'lobby_media_no_base');
-  const standard = all.filter(clip => clip.role !== 'variant'), idle = standard.length ? standard : all;
+  const standard = all.filter(clip => clipRole(clip) === 'standard'), idle = standard.length ? standard : all;
   return idle.find(clip => clip.confirmed !== false) ?? idle[0];
 }
 
