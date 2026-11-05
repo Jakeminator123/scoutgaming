@@ -158,7 +158,7 @@ test('the dialog shows each state honestly: missing model and off without an ord
   const missing=view({status:{enabled:true,problem:'missing_model',dailyLimit:0,remaining:0,offer:null}});
   assert.match(text(missing),/Ingen modell är vald/);assert.match(missing,/missing_model/);assert.doesNotMatch(missing,/Beställ loop</);assert.equal(primaries(missing),0);
   const off=view({status:{enabled:false,problem:null,dailyLimit:0,remaining:0,offer:null}});
-  assert.match(text(off),/avstängd i den här miljön/);assert.match(off,/CROUPIER_AI_MOTION_ENABLED=1/);assert.doesNotMatch(off,/Beställ loop</);
+  assert.match(text(off),/avstängd på den här servern/);assert.match(off,/CROUPIER_AI_MOTION_ENABLED=1/);assert.doesNotMatch(off,/Beställ loop</);
   const limit=view({status:{enabled:true,problem:null,dailyLimit:4,remaining:0,offer:{model:'kling3.0_standard',seconds:5,credits:45,usd:.45,loop:'first-last'}}});
   assert.match(text(limit),/Dagens gräns är nådd/);assert.doesNotMatch(limit,/Beställ loop</);
   const ready=view({status:{enabled:true,problem:null,dailyLimit:4,remaining:3,offer:{model:'kling3.0_standard',seconds:5,credits:45,usd:.45,loop:'first-last'}}});

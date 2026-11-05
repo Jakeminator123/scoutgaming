@@ -124,7 +124,10 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
   const source=readFileSync(new URL('../components/studio/registered-studio.tsx',import.meta.url),'utf8');
   const output=transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}),module={exports:{}},hooks=fakeHooks(React);
   runInNewContext(output.code,{module,exports:module.exports,URLSearchParams,URL,AbortController,location:locationState,confirm:()=>{confirms++;return allowLeave;},window:windowState,document:{addEventListener:()=>{},removeEventListener:()=>{},getElementById:()=>null},
-    fetch:customFetch??(async()=>Response.json(value)),require:name=>name==='react'?hooks.react:name==='../ui/kit'?{cn:(...names)=>names.filter(Boolean).join(' '),buttonVariants:()=>'button',TechnicalDetails:props=>React.createElement('details',null,React.createElement('summary',null,props.title),props.children)}
+    fetch:customFetch??(async()=>Response.json(value)),require:name=>name==='react'?hooks.react:name==='../ui/kit'?{cn:(...names)=>names.filter(Boolean).join(' '),buttonVariants:()=>'button',badgeVariants:()=>'badge',cardClass:'card',TechnicalDetails:props=>React.createElement('details',null,React.createElement('summary',null,props.title),props.children),
+      // The kit's panels keep their landmarks and roles: a card with its title, the empty state and loading as status.
+      Card:props=>React.createElement('section',{id:props.id},props.title&&React.createElement('h2',null,props.title),props.aside,props.children),
+      EmptyState:props=>React.createElement('div',{role:'status'},React.createElement('h3',null,props.title),props.text,props.action),Loading:props=>React.createElement('div',{role:'status'},props.label)}
       :name.includes('partner-appearance-loader.mjs')?{PartnerAppearanceLoader:props=>React.createElement('section',{'data-room-editor':props.roomId,'data-operator':props.operatorId,'data-room-layout':props.roomLayout,'data-admin-choices':String(Boolean(props.adminChoices)),'data-disabled':String(Boolean(props.disabled))},props.children)}:name==='../../../runtime/navigation'?{useSearchParams:()=>new URLSearchParams(currentSearch)}:name.endsWith('studio-history.mjs')?historyModule:name.includes('connected-studio.mjs')?{navigationKeepsStudioTab:()=>false}:name.includes('studio-resource-lifecycle.mjs')?lifecycle
       :name.endsWith('components/control-resource-lifecycle')?{ControlResourceLifecycle:stub('data-lifecycle',props=>props.kind)}:name.endsWith('components/room-game-config')?{RoomGameConfig:stub('data-game-config',props=>props.roomId)}
       :name==='./dealer-identity-portrait'?portraitStubs(React)
@@ -410,7 +413,8 @@ async function deferredRoomDialog(){
     return Response.json(url.pathname==='/studio/api/project'?{project}:url.pathname==='/studio/api/videos'?{videos:[]}:value);
   };
   await companiesPageHtml({page:'company',id:'a',dialog,capture,fetchImpl});
-  const button=()=>walk(capture.render().props.footer,node=>node.props?.children==='Skapa och publicera')[0];
+  // Nytt spelbord is a side panel: its actions are the last row of the panel, not a dialog footer.
+  const button=()=>walk(capture.render(),node=>node.props?.children==='Skapa och publicera')[0];
   const select=label=>walk(capture.render(),node=>node.type==='label'&&node.props.children[0]===label)[0]?.props.children[1];
   const reply=(read,language)=>read.resolve(Response.json({ok:true,operatorId:read.operatorId,roomId:read.roomId,administrationRevision:'a1',packageRevision:1,draft:null,
     published:{configVersion:'v1',packageRevision:1,gameConfig:{language,limitPreset:'prive'},betMs:20000,actionMs:15000},publication:{ready:true}}));
@@ -867,4 +871,21 @@ test('Tilldelning publishes the selection and what the company may change with o
   assert.deepEqual(p.requests.slice(1).map(row=>[row.body.action,row.body.expectedPackageRevision]),[['publish-assignment',5]]);
   assert.ok(p.html().includes(escapeHtml(assignmentPublishError(409))));
   await p.publish();assert.equal(p.requests.length,2,'no new attempt before the readback');
+});
+
+// The page template (docs/design/README.md, R1 and R6): the tab row sits in the header's tab slot on the room and the
+// company page, the room's editor and publication row follow the header, and a tab's one primary stands in the header.
+test('room and company pages put their tab row in the header and keep one primary per view',async()=>{
+  const primaries=html=>(html.match(/(?<![:\w-])bg-sg-lime(?=[\s"])/g)??[]).length;
+  const header=html=>html.slice(0,html.indexOf('</header>'));
+  const room=await companiesPageHtml({page:'room',id:'bj',search:'?flik=utseende',compositions});
+  assert.match(header(room),/<nav[^>]*aria-label="Flikar"/,'the room tabs are in the header');
+  assert.ok(room.indexOf('</header>')<room.indexOf('data-registered-studio='),'the editor with its publication row follows the header');
+  assert.equal(primaries(room),0,'the page adds no primary beside the room publication');
+  const company=await companiesPageHtml({page:'company',id:'a',search:'?flik=spelbord',compositions});
+  assert.match(header(company),/<nav[^>]*aria-label="Flikar"/);
+  assert.equal(primaries(header(company)),1,'Nytt spelbord is the tab\'s primary, in the header');assert.equal(primaries(company),1);
+  const list=await companiesPageHtml({page:'companies',search:'?tab=spelbord',compositions});
+  assert.match(header(list),/role="group" aria-label="Filtrera på bolag"/,'the company filter sits in the header under the tab row');
+  assert.equal(primaries(list),1);
 });

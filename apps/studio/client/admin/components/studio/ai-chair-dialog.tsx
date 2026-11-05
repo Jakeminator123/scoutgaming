@@ -7,7 +7,7 @@ import {aiImageErrorMessage, formatUsd as usd, readAiImageStatus, type AiImageSt
 import {AI_CHAIR_LABEL_MAX, aiChairDealers, aiChairOffer, aiChairTableId, requestAiChairs, saveAiChair, type AiChairProposal} from '../../lib/ai-chair.mjs';
 import {Dialog} from '../ui/dialog';
 import {Empty, KV} from '../ui/hub';
-import {Button, buttonVariants, cn} from '../ui/kit';
+import {Button, chipVariants, cn} from '../ui/kit';
 
 /** A dealer the chair can be saved for, with the Dealer Studio revision the intake expects. */
 export type AiChairDealer = {id: string; label: string; revision: number | null};
@@ -83,7 +83,7 @@ export function AiChairDialog({dealers, dealerId = '', tableId = null, label: tr
       const saved = await saveAiChair(proposal, {dealerId: dealer.id, expectedRevision: dealer.revision, label, requestId: requestId.current}, {signal: controller.signal});
       if (!mounted.current) return;
       onSaved({dealerId: dealer.id, ...saved});
-      setConfirmation(`Stolen "${saved.material.label}" är sparad som uppmätt material hos ${dealer.label}. Välj den i en miljöversion under Dealer › Miljö.`);
+      setConfirmation(`Stolen "${saved.material.label}" är sparad som uppmätt material hos ${dealer.label}. Välj den i en miljöversion på dealerns flik Miljö.`);
       close(false);
     } catch (cause) {
       if (mounted.current) { setError(cause instanceof Error ? cause.message : 'Stolen kunde inte sparas.'); setPhase('results'); }
@@ -130,7 +130,7 @@ export function AiChairDialog({dealers, dealerId = '', tableId = null, label: tr
               <legend className="mb-1 font-medium">Stil</legend>
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Stil">
                 {AI_IMAGE_PRESETS.map(row => <button key={row.id} type="button" role="radio" aria-checked={preset === row.id}
-                  className={cn(buttonVariants({size: 'sm', variant: preset === row.id ? 'ink' : 'secondary'}), 'h-10 rounded-full')} onClick={() => setPreset(row.id)}>{row.label}</button>)}
+                  className={cn(chipVariants({selected: preset === row.id}), 'cursor-pointer')} onClick={() => setPreset(row.id)}>{row.label}</button>)}
               </div>
             </fieldset>
             <label className="grid w-fit gap-1">
@@ -165,7 +165,7 @@ export function AiChairDialog({dealers, dealerId = '', tableId = null, label: tr
             <p className="m-0 font-medium">Välj ett förslag</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Förslag på stol">
               {proposals.map((row, index) => <button key={row.id} type="button" role="radio" aria-checked={selected === row.id} disabled={phase === 'saving'}
-                className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2 p-2', selected === row.id ? 'border-sg-lime' : 'border-sg-border')} onClick={() => { setSelected(row.id); fresh(); }}>
+                className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2 p-2', selected === row.id ? 'border-sg-mark' : 'border-sg-border')} onClick={() => { setSelected(row.id); fresh(); }}>
                 <img src={row.dataUrl} alt={`Förslag ${index + 1}`} className="block h-auto w-full" />
                 {selected === row.id ? <span className="absolute right-2 top-2 rounded-full bg-sg-lime p-1 text-sg-on-accent"><Check className="size-3.5" aria-hidden="true" /></span> : null}
               </button>)}
