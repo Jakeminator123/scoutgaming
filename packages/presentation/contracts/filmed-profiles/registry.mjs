@@ -26,3 +26,43 @@ export function filmedProfileOrPaow(dealerId){
   if (typeof dealerId !== 'string' || !/^[a-z0-9_-]{1,128}$/.test(dealerId)) return null;
   return registeredFilmedProfile(dealerId) ?? INHERITED_PAOW;
 }
+
+// A film bank is a registered profile: its landings are shared by every dealer
+// whose studio profile copies it (and by dealers that inherit PAOW's). Jakob
+// 2026-11-05: the bank names its standard table graphic (Standardbord) by the
+// exact image bytes; how that image is placed for the bank is measured in the
+// image's own V3 manifest (media-standard-v3.mjs placements), never here.
+// Absent: no standard, as before.
+const hash = /^[a-f0-9]{64}$/;
+const tableLabel = value => typeof value === 'string' && value.length > 0 && value.length <= 120 && value === value.trim()
+  && !/[\u0000-\u001f\u007f-\u009f<>]/u.test(value);
+const exactKeys = (value, required, optional = []) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && required.every(key => Object.hasOwn(value, key)) && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+const tableStandardError = () => { throw Object.assign(new Error('filmed_table_standard_invalid'), { code: 'filmed_table_standard_invalid', statusCode: 422 }); };
+/** The bank's table standard, exact: { tableSha256, label, alternatives?: [{ tableSha256, label }] }. */
+export function validateTableStandard(value) {
+  const table = row => exactKeys(row, ['tableSha256', 'label']) && hash.test(row.tableSha256) && tableLabel(row.label);
+  if (!exactKeys(value, ['tableSha256', 'label'], ['alternatives']) || !table({ tableSha256: value.tableSha256, label: value.label })
+    || value.alternatives !== undefined && (!Array.isArray(value.alternatives) || !value.alternatives.length || value.alternatives.length > 8
+      || !value.alternatives.every(table))
+    || new Set([value.tableSha256, ...(value.alternatives ?? []).map(row => row.tableSha256)]).size !== 1 + (value.alternatives?.length ?? 0)) tableStandardError();
+  return structuredClone(value);
+}
+const freeze = value => Object.freeze({ ...value, ...(value.alternatives ? { alternatives: Object.freeze(value.alternatives.map(row => Object.freeze({ ...row }))) } : {}) });
+const BANKS = new Map([
+  [PAOW_KEVIN_PROFILE.id, Object.freeze({ label: 'PAOW',
+    // Measured 2026-11-05 for Orbit (robot), whose landings are PAOW's: 33-bord-3d-v2 (bord-3d-v2-c917dcd3b17b)
+    // fills the 16:9 scene; Kevin's olive table (olive-blackjack-v1, Vera's values) is the alternative.
+    tableStandard: freeze(validateTableStandard({ tableSha256: 'c917dcd3b17b708abed9062b43390f70f67a64245a975e4e573c4128c6f4ae1c',
+      label: 'bord-3d-v2 (valnöt och smaragd, 1920×1080)',
+      alternatives: [{ tableSha256: '4dca31a10e2940648c51571cfa11c4cc0633b25056cc120c5b6390ab28f33f33', label: 'Kevins olivbord (olive-blackjack-v1, 2048×768)' }] })) })],
+  [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
+]);
+/** A bank's name in Admin ("PAOW"), else its profile id. */
+export function filmBankLabel(bankId) {
+  return BANKS.get(bankId)?.label ?? (typeof bankId === 'string' ? bankId : '');
+}
+/** The bank's table standard, or null. */
+export function registeredTableStandard(bankId) {
+  return BANKS.get(bankId)?.tableStandard ?? null;
+}

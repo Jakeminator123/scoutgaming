@@ -185,6 +185,7 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
 - `anchors` är normaliserade mot bordsgrafiken. Dator har 7 platser och mobil 3.
 - `contactFraction` är raden där dealerns midja möter bordskanten, som andel av bordets höjd.
 - `filmTemplate` kan bära PAOW-mallens omräkning mellan film-px och bord-px (`scoutgaming-table-template/1`).
+- I produkten kan bordets placering för en filmbank också komma från bordsgrafikens V3-manifest (`placements[]`, filmbankens Standardbord): Admin förifyller då en ny miljö med `placement` och `anchors` därifrån ([Standardbord per filmbank](../../docs/media/PRESENTATION-RUNTIME.md#standardbord-per-filmbank)). Studion läser inte fältet.
 
 ### `chairs/<id>.json`
 

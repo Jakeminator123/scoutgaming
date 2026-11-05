@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MEDIA_STANDARD_V3,validateMediaStandardV3,checkMediaStandardV3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {MEDIA_STANDARD_V3,validateMediaStandardV3,checkMediaStandardV3,tablePlacementFor} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
+import {OLIVE_MANIFEST,PAOW_BANK,T2_V2_MANIFEST} from '../fixtures/table-standard-manifests.mjs';
 const sample=()=>({schemaVersion:1,standard:{...MEDIA_STANDARD_V3},kind:'background',assetVersion:'background-1',sha256:'a'.repeat(64),size:1234,contentType:'image/png',width:1920,height:1080,binding:{sceneCanvas:{width:1920,height:1080}}});
 test('the standard version, asset version and JSON schema have independent meanings',()=>{
   const one=sample(),two={...sample(),assetVersion:'background-2',sha256:'b'.repeat(64)};
@@ -31,4 +32,47 @@ test('table/chair format facts do not prove contact or accept incompatible table
   assert.equal(checkMediaStandardV3(manifest,manifest,{tableId:'table-b',calibrationId:'geometry-a'}).status,'failed');
   assert.throws(()=>validateMediaStandardV3({...manifest,binding:{...manifest.binding,transform:[0,0,0,0,0,0]}}));
   assert.throws(()=>validateMediaStandardV3({...manifest,standard:{...MEDIA_STANDARD_V3,revision:2}}));
+});
+// Standardbord (2026-11-05): a table graphic's manifest carries its placement per film bank, exact and whitelisted.
+const placed=()=>structuredClone(T2_V2_MANIFEST);
+test('a table manifest may carry placements per film bank; absent placements change nothing',()=>{
+  assert.deepEqual(validateMediaStandardV3(placed()),placed());
+  const {placements:_omit,...plain}=placed();
+  assert.deepEqual(validateMediaStandardV3(plain),plain);
+  assert.deepEqual(checkMediaStandardV3(plain,plain,{filmBank:PAOW_BANK}).checks.find(row=>row.id==='placement'),
+    {id:'placement',status:'unverified',detail:'Placering och fysisk passning behöver granskas i den bundna scenen.'});
+  assert.deepEqual(validateMediaStandardV3({...structuredClone(OLIVE_MANIFEST)}),structuredClone(OLIVE_MANIFEST));
+});
+test('placements are exact: unknown keys, other kinds, duplicate banks and out-of-range values are refused',()=>{
+  const broken=[
+    value=>{value.placements[0].extra=1;},
+    value=>{value.placements[0].desktop.table.depth=1;},
+    value=>{value.placements[0].geometry.desktop.seats.pop();},
+    value=>{value.placements[0].geometry.mobile.autoScale.adjust.chips.dy=.9;},
+    value=>{value.placements[0].mobile.table.width=9;},
+    value=>{value.placements[0].measuredAt='2026-11-31';},
+    value=>{value.placements[0].measuredAt='2026-11-05T10:00:00Z';},
+    value=>{value.placements[0].method='godkänd';},
+    value=>{value.placements[0].filmBank='PAOW';},
+    value=>{value.placements[0].dealerSplit={y:1};},
+    value=>{value.placements[0].contactY=0;},
+    value=>{value.placements[0].note='<b>';},
+    value=>{value.placements.push(structuredClone(value.placements[0]));},
+    value=>{value.placements=[];},
+    value=>{value.kind='chair';},
+    value=>{value.placements[0].geometry.desktop.tableId='00000000-0000-4000-8000-000000000000';},
+  ];
+  for(const [index,change] of broken.entries()){const value=placed();change(value);assert.throws(()=>validateMediaStandardV3(value),undefined,'case '+index);}
+});
+test('a placement measured for the dealer\'s film bank on these bytes is Uppmätt; a proposal or another bank is not',()=>{
+  const manifest=placed(),bank={filmBank:PAOW_BANK,filmBankLabel:'PAOW'};
+  const placement=report=>report.checks.find(row=>row.id==='placement');
+  assert.deepEqual(placement(checkMediaStandardV3(manifest,manifest,bank)),{id:'placement',status:'passed',detail:'Uppmätt placering för filmbanken PAOW (2026-11-05).'});
+  assert.equal(tablePlacementFor(manifest,PAOW_BANK).method,'uppmätt');
+  assert.equal(placement(checkMediaStandardV3(manifest,manifest,{filmBank:'kevin-dragan-f15b2af1'})).status,'unverified');
+  assert.equal(placement(checkMediaStandardV3(manifest,manifest)).status,'unverified');
+  manifest.placements[0].method='förslag';
+  assert.deepEqual(placement(checkMediaStandardV3(manifest,manifest,bank)),{id:'placement',status:'unverified',detail:'Föreslagen placering för filmbanken PAOW (2026-11-05); den är inte uppmätt.'});
+  // Bytes still decide: a placement never makes another file pass.
+  assert.equal(checkMediaStandardV3(placed(),{...placed(),sha256:'b'.repeat(64)},bank).status,'failed');
 });
