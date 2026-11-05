@@ -257,8 +257,9 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
   // without a box leaves like releaseSeats. Should this ever differ from endingAtReset, the
   // membership write falls outside the lock plan and the unit rolls back (LockSetExceeded).
   // K6: the reset uses the waiting registrations and clears them; a viewer still without a box
-  // registers again (the client renews it while the table is full).
-  async function resetRound(tx, r, parent = null) {
+  // registers again (the client renews it while the table is full). The first join of an untouched
+  // window (apply) passes the head it has read as configVersion, so the reset does not read it again.
+  async function resetRound(tx, r, parent = null, configVersion = null) {
     const t = now(), waiting = waitingAt(r, t);
     for (const p of sorted(r.owners)) {
       const played = keptAfterRound(r, p, false), keep = keptAfterRound(r, p, waiting.length > 0);
@@ -275,7 +276,7 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     const windowId = random.uuid();
     Object.assign(r, { boxesAfterRound: {}, unplayed: {}, phase: 'bets', roundPhase: null, plan: null, bets: emptyBets(), ready: [], history: {},
       deadline: null, insurance: {}, leaving: [], actionDeadline: null, settledAt: null, waiting: {}, lastAct: {}, windowAt: { windowId, at: t },
-      windowId, configVersion: await tx.config.latest(r.roomId) });
+      windowId, configVersion: configVersion ?? await tx.config.latest(r.roomId) });
     const cfg = await tx.config.frozen(r.roomId, r.configVersion);
     // K04: placebets follows the betting window actually opened here, not collect or a poll.
     const seq = await audit(tx, r.roomId, null, 'presentation.window', { windowId: r.windowId, configVersion: r.configVersion });
@@ -452,9 +453,17 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     if (pausedUntil > t && (PAUSE_BLOCKS.has(op) || (op === 'act' && input.action !== 'stand') || (op === 'insurance' && input.take)))
       fail('PAUSED', 'Your demo break is active for 24 hours');
     if (op === 'pause') return pause(tx, plan, actorId, input, t);
-    let r = await tx.rooms.read(roomId);
-    if (!r) { if (op !== 'join') fail('NO_ROOM', 'This table has not opened yet'); r = await createRoom(tx, roomId); }
+    let r = await tx.rooms.read(roomId), created = false;
+    if (!r) { if (op !== 'join') fail('NO_ROOM', 'This table has not opened yet'); r = await createRoom(tx, roomId); created = true; }
     if (op === 'wait') return waitForBox(tx, r, actorId, input.commandId, t);
+    // An untouched betting window (no box taken, no stake) has no player to protect. Without a bet it has
+    // no deadline and no tick, so after a republish it would keep the old configVersion until someone plays.
+    // The first join rebinds it as a new window on the newest published version (resetRound). The head is
+    // read here, in this join only, never in the scheduler. A window someone holds keeps its version.
+    if (op === 'join' && !created && r.phase === 'bets' && !r.owners.some(Boolean) && !r.bets.some(b => sum(b) > 0)) {
+      const latest = await tx.config.latest(roomId);
+      if (latest !== r.configVersion) await resetRound(tx, r, null, latest);
+    }
     const cfg = await tx.config.frozen(roomId, r.configVersion);
     const me = await tx.members.get(roomId, actorId);
     const parent = await audit(tx, roomId, r.phase === 'bets' ? null : r.roundId, `player.${op}`,
