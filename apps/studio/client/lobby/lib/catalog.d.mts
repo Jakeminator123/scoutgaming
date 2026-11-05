@@ -19,6 +19,7 @@ export type Operator = {
 };
 export type LobbyCatalog = { operators: Operator[]; rooms: Room[]; dealers: Dealer[] };
 export function roomIllustration(): RoomIllustration;
+export function roomDealerLine(dealers?: readonly { name: string }[]): string;
 export function parseLobbyCatalog(payload: unknown): LobbyCatalog;
 export function loadLobbyCatalog(options?: { fetchImpl?: typeof fetch; signal?: AbortSignal }): Promise<LobbyCatalog>;
 export function lobbySelection(catalog: LobbyCatalog, selected?: { operatorId?: string | null; roomKey?: string | null; dealerId?: string | null }): {

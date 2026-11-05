@@ -387,7 +387,7 @@ test('a replace that would drop the stored presentation bank is refused before a
   assert.deepEqual(pool.snapshot(),before);
 });
 
-// Production holds rows the checkout never had (site/runtime lobby, web and roulette media).
+// A stored catalogue may hold rows the checkout never had.
 const withNeonOnlyRow=value=>{
   const next=structuredClone(value);
   next.layout.files.push({path:'site/runtime/roulette/assets/neon-only.png',legacyPath:'fixture/neon-only.png',access:'source',sha256:'e'.repeat(64),size:10});

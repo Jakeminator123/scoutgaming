@@ -330,26 +330,22 @@ test('lobby browser preserves choices, authenticated launch contract, account na
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    // Before a room is chosen, the remaining portrait teasers stay locked under the glass.
+    // Before a room is chosen the dealer step shows only its lock: no hand-made teaser cards.
     const dealerCards = page.locator('ul[aria-label="Dealers"] > li');
     await page.goto(origin + '/lobby');
-    await dealerCards.first().waitFor();
-    assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])),
-      ['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]));
-    assert.equal(await page.locator('ul[aria-label="Dealers"] button:not([disabled])').count(), 0);
+    await page.getByRole('button', {name: /Välj bolag först/}).waitFor();
+    assert.equal(await dealerCards.count(), 0);
     assert.equal(await page.locator('a[href^="/game?game=blackjack"], a[href^="/game?game=roulette"]').count(), 0);
     await page.goto(origin + '/lobby?operator=alpha&room=shared-room');
     await page.getByRole('button', {name: 'Välj Oskar', exact: true}).waitFor();
     assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])), [
       ['Välj Nora', false], ['Välj Oskar', false],
-      ...['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]),
-    ], 'published dealers first, then disabled teasers');
+    ], 'only the published dealers');
     // The image request reaches the fixture server after the buttons render; wait for it (up to 5 s).
     const requested = async (path, message) => {
       for (let i = 0; i < 100 && !portraitRequests.has(path); i++) await new Promise(resolve => setTimeout(resolve, 50));
       assert.ok(portraitRequests.has(path), message);
     };
-    await requested('/lobby/_assets/lobby/images/dealers/marten.jpg', 'the Mårten teaser loads its portrait from the public base');
     // The bet profile picks no picture (#641): a High room without miljöbild or background shows the design illustration.
     await requested('/lobby/_assets/lobby/images/lobby/room-salongen.png', 'the High room card shows the design illustration from the public base');
     for (const [name, close] of [['Nora', 'Escape'], ['Oskar', 'button']]) {

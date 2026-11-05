@@ -7,13 +7,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DealerPlaceholder, DealerPortrait } from '@/components/dealer-portrait';
 import { LockedOverlay } from '@/components/locked-overlay';
 import { STEP_IDS, scrollToSection, useLobby } from '@/components/lobby-provider';
-import { dealerCards, portraitFor, portraitBackdrop } from '@/lib/dealer-portraits.mjs';
+import { portraitFor, portraitBackdrop } from '@/lib/dealer-portraits.mjs';
 import { pad, playUrlFor, type Dealer } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
 /** The card picture: the dealer's published lobbymedia from the catalogue (capability v47, a still and a
- * silent loop derived from the base loop) or one of the three hand-made portraits (see lib/dealer-portraits.mjs),
- * always for exactly this dealer ID; every other dealer, or a picture that fails to load, gets the name placeholder. */
+ * silent loop derived from the base loop), always for exactly this dealer ID; every other dealer, or a picture
+ * that fails to load, gets the name placeholder. */
 function DealerArtwork({ dealer, selected = false, available = false, detail = false }: {
   dealer: Dealer; selected?: boolean; available?: boolean; detail?: boolean;
 }) {
@@ -39,7 +39,8 @@ export function DealersSection() {
   const [openFor, setOpenFor] = useState<string | null>(null);
   const dialogTrigger = useRef<HTMLButtonElement | null>(null);
   const locked = status !== 'ready' || !operator || !room;
-  const cards = dealerCards(locked ? [] : availableDealers);
+  // Only the chosen spelbord's published dealers; before that choice the step shows nothing but the lock.
+  const cards = locked ? [] : availableDealers.map(item => ({ ...item, available: true }));
   const selectionKey = operator && room && dealer ? `${room.key}:${dealer.id}` : null;
   const playUrl = operator && room && dealer ? playUrlFor({ operator, room, dealer }) : undefined;
 
@@ -52,13 +53,13 @@ export function DealersSection() {
         </div>
         <p className="max-w-md leading-relaxed text-muted-foreground md:col-span-5 md:justify-self-end">{!locked
           ? `Välj bland publicerade dealers i ${room.name} hos ${operator.name}. Klicka på en dealer för att öppna spelbordet.`
-          : 'En förhandstitt på våra dealers. Välj bolag och spelbord för att låsa upp de dealers som ingår.'}</p>
+          : 'Välj bolag och spelbord så visas de dealers som ingår i spelbordet.'}</p>
       </div>
       {!locked && <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-4">
         <p className="text-sm text-off">{room.name} <span className="text-muted-foreground">hos {operator.name}</span></p>
         <button type="button" onClick={() => scrollToSection(STEP_IDS.room)} className="-my-2 inline-flex min-h-11 items-center text-sm text-lime underline-offset-4 hover:underline">Byt spelbord</button>
       </div>}
-      <div className="relative mt-8">
+      <div className={cn('relative mt-8', locked && 'min-h-64')}>
         <ul aria-label="Dealers" aria-hidden={locked} className={cn(
           'grid grid-cols-2 gap-3 transition-[opacity,filter] duration-500 motion-reduce:transition-none md:grid-cols-3 md:gap-4 xl:grid-cols-5',
           locked && 'pointer-events-none select-none opacity-40 blur-[2px]',
