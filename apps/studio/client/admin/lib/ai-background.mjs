@@ -36,9 +36,13 @@ export function aiImageErrorMessage(error) {
   if (error?.name==='AbortError') return 'Avbrutet. Inga förslag skapades.';
   return error instanceof AiImageRequestError?error.message:GENERIC;
 }
-async function readCode(response) {
+/** The route's fixed code from an error answer, or null; nothing else of the body is read. */
+export async function readAiErrorCode(response) {
   try { const body=await response.json(); return typeof body?.code==='string'?body.code:null; } catch { return null; }
 }
+const readCode=readAiErrorCode;
+/** A server price for the AI dialogs ("0,45 USD"). */
+export const formatUsd=value=>value.toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2})+' USD';
 const MODEL_NAME=/^[a-z0-9][a-z0-9.-]{0,63}$/;
 // What each role orders ("modell · pris" before an order): the server's model, renderer and estimate per image.
 // A role the server leaves out, or sends malformed, has no offer; the key is never part of the answer.

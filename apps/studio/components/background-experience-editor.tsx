@@ -25,7 +25,7 @@ export function BackgroundExperienceEditor(props:Props){
   const [draft,setDraft]=useState<Draft|null>(()=>fromValue(value)),[dirty,setDirty]=useState(false),[selected,setSelected]=useState('');
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState('');
   // "Skapa bakgrundsloop" for one motion-clip effect; the dialog lives outside the fieldset so its own fields stay usable.
-  const [loopFor,setLoopFor]=useState<{effectId:string;zoneId:string}|null>(null);
+  const [loopFor,setLoopFor]=useState<{effectId:string;zoneId:string;replaces:boolean}|null>(null);
   const latest=useRef(props),request=useRef<AbortController|null>(null),current=useRef(draft);latest.current=props;current.current=draft;
   useEffect(()=>{if(!dirty)setDraft(fromValue(value));},[value?.versionId,dirty]);
   useEffect(()=>()=>{request.current?.abort();latest.current.onBusyChange(false);},[]);
@@ -128,7 +128,7 @@ export function BackgroundExperienceEditor(props:Props){
     const project=await readSavedProject();
     latest.current.onRegistered(project,assetId,'background',{select:false});
     const now=current.current;
-    if(!now)throw Error('Händelseutkastet finns inte längre. Klippet ligger kvar i biblioteket.');
+    if(!now)throw Object.assign(Error('Händelseutkastet finns inte längre. Klippet ligger kvar i biblioteket.'),{final:true});
     change({...now,profile:aiLoopFillEffect(now.profile,effectId,clip)});
   }
   const loopZone=loopFor?profile?.zones.find(row=>row.id===loopFor.zoneId):undefined;
@@ -165,7 +165,7 @@ export function BackgroundExperienceEditor(props:Props){
               editProfile({...profile!,schemaVersion:3,zones:profile!.zones.map(row=>row.id===zone.id&&kind==='daylight'?{...row,mask:row.mask??{polygons:[[[0,0],[1,0],[1,1],[0,1]]]}}:row),effects:profile!.effects.map(row=>row.id===effect.id?{...createBackgroundAnimationEffect(kind,zone.id,effect.id),enabled:kind!=='motion-clip'}:row)});}}>{BACKGROUND_ANIMATION_EFFECTS.map(row=><option key={row.kind} value={row.kind}>{row.label}</option>)}</select></label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={effect.enabled} onChange={event=>updateEffect({enabled:event.target.checked})}/>Aktiverad</label>
             {effect.kind==='motion-clip'&&!effect.clip&&<p>Importera en profil med rörelseklippets exakta metadata och sedan den tillhörande MP4-filen, eller skapa en loop av zonen med AI.</p>}
-            {effect.kind==='motion-clip'&&source&&<div><AiBackgroundLoopButton onOpen={()=>setLoopFor({effectId:effect.id,zoneId:zone.id})}/></div>}
+            {effect.kind==='motion-clip'&&source&&<div><AiBackgroundLoopButton onOpen={()=>setLoopFor({effectId:effect.id,zoneId:zone.id,replaces:Boolean(effect.clip)})}/></div>}
             {effect.kind!=='motion-clip'&&<label className="studio-field">Styrka<input type="range" min="0" max={BACKGROUND_ANIMATION_EFFECTS.find(row=>row.kind===effect.kind)!.maxIntensity} step=".01" value={effect.intensity} onChange={event=>updateEffect({intensity:event.target.valueAsNumber})}/></label>}
             {effect.kind!=='daylight'&&<label className="studio-field">Utlösning<select value={effect.trigger?.mode??'loop'} onChange={event=>updateEffect({trigger:{mode:event.target.value,initialOn:true,...(event.target.value==='schedule'?{schedule:{...DEFAULT_SCENE_SCHEDULE}}:{})}})}>
               <option value="loop">Löpande</option><option value="toggle">Av/på</option><option value="once">Ett tillfälle</option><option value="schedule">Automatiska tillfällen</option>
@@ -197,8 +197,8 @@ export function BackgroundExperienceEditor(props:Props){
     </fieldset>
     {progress&&<p role="status">{progress}</p>}{error&&<p role="alert">{error}</p>}
   </details>
-  {loopFor&&source&&loopZone&&<AiBackgroundLoopDialog open background={{id:source.id,label:source.label,sha256:source.sha256,width:source.width,height:source.height,url:labUrl('/api/layer-assets/'+source.id)}}
-    zone={{id:loopZone.id,label:loopZone.label,rect:loopZone.rect}} onClose={()=>setLoopFor(null)} onCollected={result=>loopCollected(loopFor.effectId,result)}
+  {loopFor&&source&&loopZone&&<AiBackgroundLoopDialog background={{id:source.id,label:source.label,sha256:source.sha256,width:source.width,height:source.height,url:labUrl('/api/layer-assets/'+source.id)}}
+    zone={{id:loopZone.id,label:loopZone.label,rect:loopZone.rect}} replaces={loopFor.replaces} onClose={()=>setLoopFor(null)} onCollected={result=>loopCollected(loopFor.effectId,result)}
     onBusyChange={value=>latest.current.onBusyChange(value)}/>}
   </>;
 }

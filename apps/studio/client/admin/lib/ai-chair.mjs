@@ -7,7 +7,7 @@ import {labUrl} from '../../../lib/lab-url.mjs';
 import {AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PROPOSAL_MAX_BYTES} from '../../../lib/ai-image-contract.mjs';
 import {filmedChairTemplate} from '../../../lib/filmed-chair-template.mjs';
 import {validateMediaStandardV3} from '../../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {AI_IMAGE_ENDPOINT,AiImageRequestError,dataUrlFile} from './ai-background.mjs';
+import {AI_IMAGE_ENDPOINT,AiImageRequestError,dataUrlFile,readAiErrorCode} from './ai-background.mjs';
 
 const DEALER=/^[a-z0-9-]{1,100}$/,TABLE=/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -32,9 +32,6 @@ export function aiChairOffer(status,count) {
   return {model:row.model,renderer:row.renderer,reasoning:row.reasoning??null,estimateUsd:row.estimateUsd,totalUsd:total};
 }
 
-async function readCode(response) {
-  try { const body=await response.json(); return typeof body?.code==='string'?body.code:null; } catch { return null; }
-}
 const decodedLength=text=>text.length/4*3-(text.endsWith('==')?2:text.endsWith('=')?1:0);
 // One proposal as the dialog may save it: WebP bytes and a chair manifest that names exactly those bytes' size and
 // format. The intake checks the hash itself; anything malformed is dropped here.
@@ -54,7 +51,7 @@ export async function requestAiChairs({prompt,preset,count,dealerId,tableId=null
   const table=aiChairTableId(tableId);
   const body={role:'chair',prompt,preset,count,dealerId,...(table?{tableId:table}:{})};
   const response=await fetchImpl(labUrl(AI_IMAGE_ENDPOINT),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
-  if (!response.ok) throw new AiImageRequestError(await readCode(response));
+  if (!response.ok) throw new AiImageRequestError(await readAiErrorCode(response));
   const value=await response.json().catch(()=>null);
   const images=(Array.isArray(value?.images)?value.images:[]).map(chairProposal).filter(Boolean).slice(0,AI_IMAGE_MAX_PROPOSALS);
   // An answer for another dealer or table is not this order.

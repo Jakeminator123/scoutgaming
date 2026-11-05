@@ -12,11 +12,9 @@ import {useDealerStudios} from './v3-environments';
 type Dealer={id:string;label:string};
 type Role='background'|'table'|'chair';
 const nouns={background:'bakgrunder',table:'bordsgrafik',chair:'stolar'};
-const intros={
-  background:'Servern mäter varje fil och binder den till en dealers miljöversioner (standard V3). Välj dealer för att lägga till; utan dealer laddas filen upp som äldre material nedan.',
-  table:'Servern mäter varje fil och binder den till en dealers miljöversioner (standard V3). Välj dealer för att lägga till; utan dealer laddas filen upp som äldre material nedan.',
-  chair:'En stol finns bara som uppmätt material (standard V3): servern mäter filen och binder den till en dealers miljöversioner. Välj dealer för att lägga till en egen bild; Skapa med AI ritar stolen efter dealerns filmade profil.',
-};
+const intro=(role:Role)=>role==='chair'
+  ?'En stol finns bara som uppmätt material (standard V3): servern mäter filen och binder den till en dealers miljöversioner. Välj dealer för att lägga till en egen bild; Skapa med AI ritar stolen efter dealerns filmade profil.'
+  :'Servern mäter varje fil och binder den till en dealers miljöversioner (standard V3). Välj dealer för att lägga till; utan dealer laddas filen upp som äldre material nedan.';
 /** Material › the measured files (V3 intake) of one role, before the older library. Uploading here needs a dealer:
  *  the server measures the file and binds it to that dealer's versions. Without a dealer, upload under Äldre material.
  *  A chair has no older library; Skapa med AI draws it for one filmed dealer and saves it through the same intake. */
@@ -27,7 +25,7 @@ export function V3MaterialSection({role,dealers,active,disabled,refreshKey,onCha
   const saved=()=>{studios.reload();onChanged();};
   return <section className="grid gap-3" aria-labelledby={'v3-material-'+role}>
     <div className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><h2 id={'v3-material-'+role} className="m-0 text-[16px] font-semibold">Uppmätt material</h2>
-      <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">{intros[role]}</p></div>
+      <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">{intro(role)}</p></div>
       <div className="flex flex-wrap items-end gap-2"><div className="grid gap-1.5"><Label htmlFor={'v3-material-dealer-'+role}>Dealer</Label>
         <Select value={dealer} onValueChange={setDealer} disabled={disabled||busy}><SelectTrigger id={'v3-material-dealer-'+role} className="w-48"><SelectValue placeholder="Välj dealer"/></SelectTrigger>
           <SelectContent>{dealers.map(row=><SelectItem key={row.id} value={row.id}>{row.label}</SelectItem>)}</SelectContent></Select></div>

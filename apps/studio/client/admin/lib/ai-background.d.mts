@@ -18,6 +18,8 @@ export const AI_IMAGE_ENDPOINT: string;
 export const AI_IMAGE_MESSAGES: Readonly<Record<AiImageErrorCode,string>>;
 export class AiImageRequestError extends Error { readonly code:AiImageErrorCode|null; constructor(code:string|null); }
 export function aiImageErrorMessage(error:unknown):string;
+export function readAiErrorCode(response:Response):Promise<string|null>;
+export function formatUsd(value:number):string;
 export function readAiImageStatus(options?:{fetchImpl?:typeof fetch;signal?:AbortSignal}):Promise<AiImageStatus>;
 export function requestAiProposals(input:{role:AiImageRole;prompt:string;preset:AiImagePresetId;count:number;dealerId?:string;sceneTemplate?:{id:string;composition?:CompositionSettings}|null;reference?:string|null},
   options?:{fetchImpl?:typeof fetch;signal?:AbortSignal}):Promise<{images:AiProposal[];remaining:number;fit:AiTableFit|null}>;

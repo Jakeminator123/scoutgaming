@@ -93,7 +93,7 @@ test('start then collect: the clip the route registers fills the effect\'s clip 
   const resolved=resolveBackgroundAnimationProfile(filled,{assetVersion:'bg-v1',sha256:background.sha256,width:1920,height:1080});
   assert.equal(resolved.effects[0].status,'ready');
   // Another zone or another background never takes the clip.
-  assert.throws(()=>loop.aiLoopFillEffect(profileWithLoop([0,0,.5,.5]),'lampan',result.clip),/passar inte längre/);
+  assert.throws(()=>loop.aiLoopFillEffect(profileWithLoop([0,0,.5,.5]),'lampan',result.clip),error=>/passar inte längre/.test(error.message)&&error.final===true,'final: collecting again cannot make it fit');
   assert.throws(()=>loop.aiLoopFillEffect({...profileWithLoop(),source:{...profileWithLoop().source,sha256:'f'.repeat(64)}},'lampan',result.clip),/passar inte längre/);
   assert.throws(()=>loop.aiLoopFillEffect(profileWithLoop(),'okand',result.clip),/passar inte längre/);
 });
@@ -146,7 +146,9 @@ const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transfor
 const ui={},uiUrl=name=>new URL('../../client/admin/components/ui/'+name+'.tsx',import.meta.url);
 const navigation={__esModule:true,default:({href,children})=>React.createElement('a',{href},children),usePathname:()=>'/admin',useSearchParams:()=>new URLSearchParams()};
 const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):name.endsWith('lib/admin-navigation')?{}:require(name);
-const dialog=compile(new URL('../../client/admin/components/studio/ai-background-loop-dialog.tsx',import.meta.url),name=>name==='../../lib/ai-background-loop.mjs'?loop:name.startsWith('../ui/')?uiRequire('./'+name.slice(6)):require(name));
+const backgroundLib=await import('../../client/admin/lib/ai-background.mjs');
+const dialog=compile(new URL('../../client/admin/components/studio/ai-background-loop-dialog.tsx',import.meta.url),name=>name==='../../lib/ai-background-loop.mjs'?loop
+  :name==='../../lib/ai-background.mjs'?backgroundLib:name.startsWith('../ui/')?uiRequire('./'+name.slice(6)):require(name));
 const view=props=>renderToStaticMarkup(React.createElement(dialog.AiBackgroundLoopView,{open:true,background:{...background,url:'/api/layer-assets/'+BACKGROUND_ID},zone:{id:'lampan',label:'Lampan',rect:[0,0,1,1]},
   phase:'form',status:null,statusError:'',prompt:'',order:null,progress:null,problem:null,formError:'',onPrompt(){},onClose(){},onStart(){},onRetry(){},...props}));
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
@@ -174,4 +176,11 @@ test('the dialog shows each state honestly: missing model and off without an ord
   assert.match(text(lost),/Jobb task_fixture_1 kan synas i Runway-portalen/);assert.match(lost,/Hämta igen/);
   const done=view({phase:'done',order});
   assert.match(text(done),/ifyllt i effekten/);
+  // A new clip replaces an existing one only after saying so; a clip that no longer fits is final, a lost project read is not.
+  assert.match(text(view({replaces:true,status:{enabled:true,problem:null,dailyLimit:4,remaining:3,offer:{model:'kling3.0_standard',seconds:5,credits:45,usd:.45,loop:'first-last'}}})),/Effekten har redan ett klipp/);
+  assert.doesNotMatch(text(ready),/Effekten har redan ett klipp/);
+  assert.doesNotMatch(view({phase:'problem',order,problem:Object.assign(new Error('Klippet passar inte längre.'),{final:true})}),/Hämta igen/);
+  assert.match(view({phase:'problem',order,problem:new Error('Klippet är registrerat, men biblioteket kunde inte läsas. Hämta igen.')}),/<button[^>]*>.*Hämta igen<\/button>/);
+  const failed=view({phase:'problem',order,problem:new loop.AiLoopError('ai_motion_failed',{step:'collect',taskId:'task_fixture_1'})});
+  assert.match(failed,/ai_motion_failed/);assert.doesNotMatch(failed,/Hämta igen/,'a failed task is final');
 });

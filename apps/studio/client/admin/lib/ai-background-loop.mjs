@@ -162,12 +162,13 @@ export function aiLoopClipFits(clip,{backgroundSha256,zoneRect}) {
 }
 /**
  * The profile with the collected clip in the motion-clip effect it was ordered for, switched on, normalized by the
- * profile contract. Throws when the effect, its background or its zone changed after the order.
+ * profile contract. Throws an error marked `final` when the effect, its background or its zone changed after the
+ * order: collecting again cannot make that clip fit.
  */
 export function aiLoopFillEffect(profile,effectId,clip) {
   const effect=profile?.effects?.find(row=>row.id===effectId),zone=profile?.zones?.find(row=>row.id===effect?.zoneId);
   if (!effect||effect.kind!=='motion-clip'||!zone||!aiLoopClipFits(clip,{backgroundSha256:profile.source?.sha256,zoneRect:zone.rect}))
-    throw new Error('Klippet är registrerat i biblioteket men passar inte längre effektens bakgrund eller zon. Välj zonen igen och skapa en ny loop.');
+    throw Object.assign(new Error('Klippet är registrerat i biblioteket men passar inte längre effektens bakgrund eller zon. Välj zonen igen och skapa en ny loop.'),{final:true});
   return normalizeBackgroundAnimationProfile({...profile,schemaVersion:3,effects:profile.effects.map(row=>row.id===effectId?{...row,clip:{...clip,zoneRect:[...clip.zoneRect]},enabled:true}:row)});
 }
 /** The zone in the background's own pixels, as Runway receives it (before it is scaled to the model's size). */

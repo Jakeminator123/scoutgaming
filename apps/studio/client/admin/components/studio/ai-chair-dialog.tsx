@@ -3,7 +3,7 @@ import {Check, RefreshCw, Sparkles} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {AI_IMAGE_MAX_PROPOSALS, AI_IMAGE_PRESETS, AI_IMAGE_PROMPT_LENGTH, aiImageLabel, type AiImagePresetId} from '../../../../lib/ai-image-contract.mjs';
 import type {StudioMaterialVersion} from '../../../../lib/dealers/studio-material-versions.mjs';
-import {aiImageErrorMessage, readAiImageStatus, type AiImageStatus} from '../../lib/ai-background.mjs';
+import {aiImageErrorMessage, formatUsd as usd, readAiImageStatus, type AiImageStatus} from '../../lib/ai-background.mjs';
 import {AI_CHAIR_LABEL_MAX, aiChairDealers, aiChairOffer, aiChairTableId, requestAiChairs, saveAiChair, type AiChairProposal} from '../../lib/ai-chair.mjs';
 import {Dialog} from '../ui/dialog';
 import {Empty, KV} from '../ui/hub';
@@ -14,7 +14,6 @@ export type AiChairDealer = {id: string; label: string; revision: number | null}
 type Phase = 'form' | 'generating' | 'results' | 'saving';
 const field = 'min-w-0 w-full rounded-lg border border-sg-border bg-sg-surface px-3 py-2 text-[13.5px] text-sg-text';
 const notice = 'm-0 rounded-lg border border-sg-border bg-sg-surface-2 p-3';
-const usd = (value: number) => value.toLocaleString('sv-SE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' USD';
 const images = (count: number) => count === 1 ? '1 bild' : `${count} bilder`;
 
 // "Skapa med AI" for a Stol (Material › Stol and Dealer › Miljö). Proposals follow the dealer's filmed profile and

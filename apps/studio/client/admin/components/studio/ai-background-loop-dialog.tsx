@@ -3,6 +3,7 @@ import {Film, RefreshCw} from 'lucide-react';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {AI_LOOP_POLL_MS, AI_LOOP_PROMPT_MAX, AiLoopError, aiLoopAvailability, aiLoopErrorMessage, aiLoopKey, aiLoopZoneSize, forgetAiLoop, pollAiLoop,
   readAiLoopStatus, recallAiLoop, rememberAiLoop, startAiLoop, type AiLoopCollected, type AiLoopOrder, type AiLoopStatus} from '../../lib/ai-background-loop.mjs';
+import {formatUsd} from '../../lib/ai-background.mjs';
 import {Dialog} from '../ui/dialog';
 import {KV} from '../ui/hub';
 import {Button} from '../ui/kit';
@@ -13,9 +14,10 @@ type Phase = 'form' | 'starting' | 'waiting' | 'filling' | 'done' | 'problem';
 const field = 'min-w-0 w-full rounded-lg border border-sg-border bg-sg-surface px-3 py-2 text-[13.5px] text-sg-text';
 const box = 'grid gap-2 rounded-lg border border-dashed border-sg-border p-4';
 const mono = 'font-mono text-[12.5px]';
-const usd = (value: number) => value.toLocaleString('sv-SE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' USD';
 // Codes the person can act on in the form (another zone or description, a new login); everything else is a state.
 const FIXABLE = new Set(['ai_motion_zone_aspect', 'ai_motion_rejected', 'ai_motion_invalid_request', 'ai_motion_background_missing', 'refused']);
+// A fill that can never succeed (the effect, its zone or its background changed) ends the order like a final code.
+const final = (cause: unknown) => cause instanceof AiLoopError ? !cause.retry : (cause as {final?: unknown} | null)?.final === true;
 
 /** The trigger for "Skapa bakgrundsloop", placed at the motion-clip effect. */
 export function AiBackgroundLoopButton({onOpen, disabled = false}: {onOpen: () => void; disabled?: boolean}) {
@@ -26,8 +28,9 @@ export function AiBackgroundLoopButton({onOpen, disabled = false}: {onOpen: () =
 // the zone from Runway (start), then the dialog collects it until the server has registered it, and `onCollected`
 // fills the effect's clip. An order is kept per background and zone for the page's lifetime, so closing the dialog
 // never loses a paid job: opening it again on the same zone collects it. Off, missing model, missing key, today's
-// cap and an uncertain outcome are honest states with the server's code, not an order button.
-export function AiBackgroundLoopDialog({open, background, zone, onClose, onCollected, onBusyChange}: {open: boolean; background: AiLoopBackground; zone: AiLoopZone;
+// cap and an uncertain outcome are honest states with the server's code, not an order button. The dialog is open
+// while mounted; the editor unmounts it to close. `replaces`: the effect already has a clip that a new one replaces.
+export function AiBackgroundLoopDialog({background, zone, replaces = false, onClose, onCollected, onBusyChange}: {background: AiLoopBackground; zone: AiLoopZone; replaces?: boolean;
   onClose: () => void; onCollected: (result: AiLoopCollected) => Promise<void> | void; onBusyChange?: (busy: boolean) => void}) {
   const key = aiLoopKey(background.id, zone.rect);
   const [phase, setPhase] = useState<Phase>('form'), [status, setStatus] = useState<AiLoopStatus | null>(null), [statusError, setStatusError] = useState('');
@@ -52,13 +55,13 @@ export function AiBackgroundLoopDialog({open, background, zone, onClose, onColle
       if (mounted.current && !controller.signal.aborted) setPhase('done');
     } catch (cause) {
       if (!mounted.current || controller.signal.aborted) return;
-      // A final answer (failed, unusable, an expired ticket) ends the order; anything else can be collected again.
-      if (cause instanceof AiLoopError && !cause.retry) forgetAiLoop(key);
+      // A final answer (failed, unusable, an expired ticket, a clip that no longer fits) ends the order; anything
+      // else can be collected again.
+      if (final(cause)) forgetAiLoop(key);
       setProblem(cause instanceof Error ? cause : new Error(aiLoopErrorMessage(cause))); setPhase('problem');
     } finally { if (request.current === controller) request.current = null; }
   }
   useEffect(() => {
-    if (!open) { request.current?.abort(); request.current = null; setPhase('form'); setProblem(null); setFormError(''); return undefined; }
     // A paid order for this background and zone is collected, never ordered again.
     const pending = recallAiLoop(key);
     if (pending) { void collect(pending, 0); return undefined; }
@@ -68,43 +71,43 @@ export function AiBackgroundLoopDialog({open, background, zone, onClose, onColle
       .catch(cause => { if (!controller.signal.aborted) setStatusError(aiLoopErrorMessage(cause)); });
     return () => controller.abort();
     // `collect` reads only refs and setters; the order key decides what opening means.
-  }, [open, key]);
+  }, [key]);
 
   async function start() {
     if (aiLoopAvailability(status) !== 'ready' || busy) return;
-    const controller = new AbortController(); request.current = controller;
     setPhase('starting'); setProblem(null); setFormError('');
     let next: AiLoopOrder;
-    try { next = await startAiLoop({backgroundId: background.id, zoneRect: zone.rect, prompt}, {signal: controller.signal}); }
+    // The paid order is never aborted from here: once it reaches the server a job may be billed, so its answer is
+    // remembered even when the dialog is gone, and the next opening on this zone collects it.
+    try { next = await startAiLoop({backgroundId: background.id, zoneRect: zone.rect, prompt}); }
     catch (cause) {
-      if (request.current === controller) request.current = null;
-      if (!mounted.current || controller.signal.aborted) return;
+      if (!mounted.current) return;
       if (cause instanceof AiLoopError && cause.code === 'ai_motion_limit_reached') setStatus(current => current ? {...current, remaining: 0} : current);
       if (cause instanceof AiLoopError && FIXABLE.has(cause.code)) { setFormError(cause.message); setPhase('form'); return; }
       setProblem(cause instanceof Error ? cause : new Error(aiLoopErrorMessage(cause))); setPhase('problem');
       return;
     }
-    if (request.current === controller) request.current = null;
     rememberAiLoop(key, next);
+    if (!mounted.current) return;
     setStatus(current => current ? {...current, remaining: next.remaining} : current);
-    if (mounted.current) void collect(next, AI_LOOP_POLL_MS);
+    void collect(next, AI_LOOP_POLL_MS);
   }
 
-  return <AiBackgroundLoopView open={open} background={background} zone={zone} phase={phase} status={status} statusError={statusError} prompt={prompt} order={order}
+  return <AiBackgroundLoopView open background={background} zone={zone} replaces={replaces} phase={phase} status={status} statusError={statusError} prompt={prompt} order={order}
     progress={progress} problem={problem} formError={formError} onPrompt={setPrompt} onClose={onClose} onStart={() => void start()} onRetry={() => { if (order) void collect(order, 0); }} />;
 }
 
 export type AiLoopPhase = Phase;
-export type AiBackgroundLoopViewProps = {open: boolean; background: AiLoopBackground; zone: AiLoopZone; phase: Phase; status: AiLoopStatus | null; statusError: string;
+export type AiBackgroundLoopViewProps = {open: boolean; background: AiLoopBackground; zone: AiLoopZone; replaces?: boolean; phase: Phase; status: AiLoopStatus | null; statusError: string;
   prompt: string; order: AiLoopOrder | null; progress: number | null; problem: Error | null; formError: string;
   onPrompt: (value: string) => void; onClose: () => void; onStart: () => void; onRetry: () => void};
 /** The dialog's content for one state, without effects or requests (AiBackgroundLoopDialog owns those). */
-export function AiBackgroundLoopView({open, background, zone, phase, status, statusError, prompt, order, progress, problem, formError, onPrompt, onClose, onStart, onRetry}: AiBackgroundLoopViewProps) {
+export function AiBackgroundLoopView({open, background, zone, replaces = false, phase, status, statusError, prompt, order, progress, problem, formError, onPrompt, onClose, onStart, onRetry}: AiBackgroundLoopViewProps) {
   const busy = phase === 'starting' || phase === 'waiting' || phase === 'filling';
   const availability = aiLoopAvailability(status), offer = status?.offer ?? null;
   const size = aiLoopZoneSize(background, zone.rect), [x, y, width, height] = zone.rect;
   const known = problem instanceof AiLoopError ? problem : null, taskId = known?.taskId ?? order?.taskId ?? null;
-  const retry = Boolean(order) && (known ? known.retry : phase === 'problem');
+  const retry = Boolean(order) && phase === 'problem' && !final(problem);
   const portal = Boolean(taskId) || Boolean(known?.uncertain);
   const footer = phase === 'starting' || phase === 'filling' ? undefined
     : phase === 'form' && availability === 'ready'
@@ -125,6 +128,7 @@ export function AiBackgroundLoopView({open, background, zone, phase, status, sta
         {availability === 'limit' ? state('Dagens gräns är nådd', `0 av ${status?.dailyLimit ?? 0} loopar kvar i dag på den här servern. Försök igen i morgon.`) : null}
         {availability === 'ready' && offer ? <>
           <KV items={[['Bakgrund', `${background.label} · zon ${zone.label}`], ['Modell (från servern)', <code className={mono}>{offer.model}</code>]]} />
+          {replaces ? <p role="status" className="m-0 rounded-lg border border-sg-border bg-sg-surface-2 p-3"><strong>Effekten har redan ett klipp.</strong> Det nya klippet ersätter det i utkastet när det är klart; det gamla finns kvar i biblioteket.</p> : null}
           <label className="grid gap-1">
             <span className="font-medium">Beskrivning · valfri</span>
             <textarea className={field} rows={3} maxLength={AI_LOOP_PROMPT_MAX} value={prompt} placeholder="T.ex. lampans ljus andas mjukt och damm driver i strålen, allt annat stilla" onChange={event => onPrompt(event.target.value)} />
@@ -143,7 +147,7 @@ export function AiBackgroundLoopView({open, background, zone, phase, status, sta
             </div>
           </div>
           <div className="rounded-lg border border-sg-border bg-sg-surface-2 p-3">
-            <KV items={[['Pris (från servern)', `${usd(offer.usd)} · ${offer.seconds} s (${offer.credits} krediter)`],
+            <KV items={[['Pris (från servern)', `${formatUsd(offer.usd)} · ${offer.seconds} s (${offer.credits} krediter)`],
               ['Resultat', 'Tyst rörelseklipp (motion-clip) som fyller effektens klipp'],
               ['Dagens gräns', `${status?.remaining ?? 0} av ${status?.dailyLimit ?? 0} kvar i dag på den här servern`]]} />
           </div>
