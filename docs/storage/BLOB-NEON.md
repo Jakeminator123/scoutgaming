@@ -127,7 +127,8 @@ Videostudion (`apps/video-studio`, www.scoutgaming.tech/skapa) har ett eget pref
 croupier/skapa/media/<sha256>.<format>                 mediebytes, oföränderliga, en nyckel per innehåll
 croupier/skapa/media/index.json                        logisk sökväg → sha256, storlek, mått, mätning
 croupier/skapa/coordinates/<typ>/<id>.json             sparade koordinatfiler (vinner över repots standardvärden)
-croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>        Runway-journalen (när den flyttar till lagret)
+croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>        Runway-journalen på webben (request, submit, task, download, output, manifest.v3)
+croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/usage.json          dagens Runway-förbrukning (credits per jobb, UTC-dygn)
 ```
 
 - Allt under prefixet är verktygsutkast, aldrig produktens register: Neon är fortfarande registret, och inget här publiceras, spelas upp i lobbyn eller räknas som godkänt material. Material når produkten bara genom uppladdning i Admin.

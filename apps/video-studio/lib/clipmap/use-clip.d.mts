@@ -9,6 +9,6 @@ export function clipPlanFor(job: unknown): {
   variant: Variant | null; poses: Poses; name: string;
 };
 export function useDealerClip(jobId: string, options?: {
-  root?: string; workspace?: string; now?: () => Date;
+  root?: string; workspace?: string; now?: () => Date; env?: Record<string, string | undefined>; storage?: import('../storage/index.mjs').SkapaStorage | null;
   measure?: (file: string) => Promise<{ sha256: string; size: number; width: number | null; height: number | null; video?: { fps: number; frames: number; durationMs: number; hasAudio: boolean } | null }>;
 }): Promise<UsedClip>;

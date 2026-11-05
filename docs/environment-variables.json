@@ -689,9 +689,12 @@
         "apps/video-studio/lib/storage/blob.mjs",
         "apps/video-studio/lib/env.mjs",
         "apps/video-studio/lib/coordinates/store.mjs",
+        "apps/video-studio/lib/runway/jobs.mjs",
+        "apps/video-studio/lib/runway/space-web.mjs",
+        "apps/video-studio/lib/runway/budget.mjs",
         "apps/studio/lib/runway-client.mjs"
       ],
-      "note": "The video studio at www.scoutgaming.tech/skapa: the fourth service of the scoutgaming project (vercel.json, rewrite /skapa/:path*), deployed with main and with the preview project from the preview branch. It adds no panel entry: it reads values the project already holds for web and studio. VERCEL alone selects the web mode (Admin session, private Blob); without VERCEL the app is the local studio on 127.0.0.1 as before. The Admin session reuses CROUPIER_GAME_DATABASE_URL and the Studio scope (bo_jwt or lab_session, role admin); missing or invalid values give 503. BLOB_READ_WRITE_TOKEN is the project's own store; the studio writes only under croupier/skapa/ (tool drafts, never the product register), which validatePrivateMedia refuses, so Studio cannot read, publish or delete those objects. RUNWAY_API_KEY is read only by the local studio in PR 1: on Vercel the Runway routes answer 503 runway_unavailable before any key is read. VIDEO_STUDIO_ROOT is a local override of the app folder and is never set on Vercel.",
+      "note": "The video studio at www.scoutgaming.tech/skapa: the fourth service of the scoutgaming project (vercel.json, rewrite /skapa/:path*), deployed with main and with the preview project from the preview branch. It adds no panel entry: it reads values the project already holds for web and studio. VERCEL alone selects the web mode (Admin session, private Blob); without VERCEL the app is the local studio on 127.0.0.1 as before. The Admin session reuses CROUPIER_GAME_DATABASE_URL and the Studio scope (bo_jwt or lab_session, role admin); missing or invalid values give 503. BLOB_READ_WRITE_TOKEN is the project's own store; the studio writes only under croupier/skapa/ (tool drafts, never the product register), which validatePrivateMedia refuses, so Studio cannot read, publish or delete those objects. RUNWAY_API_KEY (already in the project for studio) is read on Vercel from the process environment only (lib/env.mjs envOnly; never RUNWAY_API_KEY_DESKTOP, never a file): the Runway routes plan, submit, poll and download with the journal in the store under croupier/skapa/runway/. SKAPA_RUNWAY_DAILY_CREDITS is optional and not set: unset means no daily cap; set to an integer >= 0 it caps the credits submitted per UTC day (429 runway_daily_budget), and a set but invalid value stops paid submits (503 runway_budget_invalid). Setting or raising a cap is Jakob's decision. The day's usage is journalled in croupier/skapa/runway/<date>/usage.json either way. VIDEO_STUDIO_ROOT is a local override of the app folder and is never set on Vercel.",
       "required": [],
       "firstBoot": [],
       "conditional": [
@@ -701,6 +704,7 @@
         "CROUPIER_STUDIO_ENVIRONMENT_ID",
         "CROUPIER_STUDIO_WORKSPACE_ID",
         "RUNWAY_API_KEY",
+        "SKAPA_RUNWAY_DAILY_CREDITS",
         "VIDEO_STUDIO_ROOT"
       ],
       "managed": [

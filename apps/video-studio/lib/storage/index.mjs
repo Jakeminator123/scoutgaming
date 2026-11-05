@@ -3,13 +3,14 @@
 // miljövariabel väljer lagring. Ett lager per process (Blob) respektive per appmapp (lokalt). Server only.
 //
 // Gränssnittet (local.mjs, blob.mjs):
-//   readJson(key) → {value, etag, invalid} | null
+//   readJson(key) → {value, etag, invalid, text} | null
 //   writeJson(key, value, {ifMatch} | {create}) → {etag}        krock 409; Blob utan villkor 428
 //   list(prefix) → [{key, size, etag}]
 //   putImmutable(key, bytes, {sha256, size, contentType}) → {created}
 //   serveMedia(request, path, {head}) → Response                 Range, ETag, sha256 kontrollerad
 //   uploadGrant({key, sha256, size, contentType, validUntil}) → {clientToken}
 //   inspectMedia({key, sha256, size, contentType}) → {head, text}
+//   readMedia({key, sha256, size, contentType}) → Buffer         hela filen, kontrollerad (bara Blob)
 //   headMedia(key) → {size, contentType} | null
 //   sharesDefaults: true när lagret är repots egen coordinates/-mapp (lokalt)
 import { resolve } from 'node:path';

@@ -6,7 +6,8 @@
 //   croupier/skapa/media/<sha256>.<ext>                   mediebytes, oföränderliga (en nyckel per innehåll)
 //   croupier/skapa/media/index.json                       logisk sökväg → sha256, storlek, mått, mätning
 //   croupier/skapa/coordinates/<typ>/<id>.json            sparade koordinatfiler (lagret vinner över repots)
-//   croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>       Runway-journalen (PR 2)
+//   croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>       Runway-journalen
+//   croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/usage.json         dagens förbrukning mot kredittaket (lib/runway/budget.mjs)
 import { ID_PATTERN, KINDS, KIND_NAMES, SHA256_PATTERN, isSafeMediaPath } from '../coordinates/validate.mjs';
 
 export const SKAPA_PREFIX = 'croupier/skapa/';
@@ -31,6 +32,7 @@ export const MAX_MEDIA_BYTES = Object.freeze({ image: 40 * 1024 * 1024, video: 2
 const MEDIA_KEY = new RegExp(`^croupier/skapa/media/([0-9a-f]{64})\\.(${Object.keys(MEDIA_TYPES).join('|')})$`);
 const COORDINATE_KEY = new RegExp(`^croupier/skapa/coordinates/(${Object.values(KINDS).join('|')})/([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)\\.json$`);
 const RUNWAY_KEY = /^croupier\/skapa\/runway\/(\d{4}-\d{2}-\d{2})\/(\d{8}-\d{6}-[a-z][a-z0-9-]{1,39}-[a-f0-9]{6})\/([a-z][a-z0-9.-]{0,63})$/;
+const RUNWAY_USAGE_KEY = /^croupier\/skapa\/runway\/(\d{4}-\d{2}-\d{2})\/usage\.json$/;
 
 const fail = (message, statusCode = 400, code = 'storage_key_invalid') => { throw Object.assign(new Error(message), { statusCode, code }); };
 
@@ -60,7 +62,7 @@ export function coordinateKey(kind, id) {
   return `${COORDINATES_PREFIX}${folder}/${id}.json`;
 }
 
-/** croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil> (journalen flyttar hit i PR 2). */
+/** croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/<jobb>/<fil>: Runway-journalen på webben. */
 export function runwayKey(jobId, file) {
   const match = typeof jobId === 'string' ? /^(\d{4})(\d{2})(\d{2})-\d{6}-[a-z][a-z0-9-]{1,39}-[a-f0-9]{6}$/.exec(jobId) : null;
   if (!match) fail('Ogiltigt jobb-id.');
@@ -79,8 +81,13 @@ export function parseKey(key) {
   if (match) return { type: 'coordinate', folder: match[1], kind: KIND_NAMES.find(kind => KINDS[kind] === match[1]), id: match[2] };
   match = RUNWAY_KEY.exec(key);
   if (match) return { type: 'runway', date: match[1], jobId: match[2], file: match[3] };
+  match = RUNWAY_USAGE_KEY.exec(key);
+  if (match) return { type: 'runway-usage', date: match[1] };
   return null;
 }
 
 export const isSkapaKey = key => parseKey(key) !== null;
-export const isJsonKey = key => { const parsed = parseKey(key); return parsed?.type === 'media-index' || parsed?.type === 'coordinate' || (parsed?.type === 'runway' && parsed.file.endsWith('.json')); };
+export const isJsonKey = key => {
+  const parsed = parseKey(key);
+  return parsed?.type === 'media-index' || parsed?.type === 'coordinate' || parsed?.type === 'runway-usage' || (parsed?.type === 'runway' && parsed.file.endsWith('.json'));
+};
