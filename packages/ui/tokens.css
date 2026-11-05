@@ -120,7 +120,9 @@
    apps/video-studio/scene/studio.css). Ett mörkt läge som standardläget: sidan, kort och sidomenyn är
    studions tre panelnivåer, mässing ersätter lime som fyllning och som text i mörka ytor, och den ljusa
    mässingen är markering, fokus och accenttext. Tokens utan motsvarighet i studion (skugga, toning
-   bakom dialoger, typsnitt) har inga värden här och är standardlägets. */
+   bakom dialoger, typsnitt) har inga värden här och är standardlägets. <html> bär också klassen
+   dark (theme-mode.mjs). Färger som ytorna har hårdkodat utanför --sg-* (diagramfärger,
+   startsidans lägesaccenter) följer inte temat. */
 :root.skapa {
   color-scheme: dark;
   --sg-bg: #0D1714;

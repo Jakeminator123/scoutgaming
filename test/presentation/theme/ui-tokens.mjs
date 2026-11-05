@@ -66,6 +66,8 @@ async function adminFixture(contents) {
     define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   return { css, script: outputFiles[0].text };
 }
+// The classes on <html> per mode (packages/ui/theme-mode.mjs): skapa is a dark theme and keeps dark.
+const htmlClasses = { dark: 'dark', light: 'light', skapa: 'dark skapa' };
 const launchBrowser = async () => {
   const { chromium } = await import(pathToFileURL(browserModule).href);
   return chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
@@ -98,7 +100,7 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><html class="' + url.searchParams.get('mode') + '"><head><link rel="stylesheet" href="/theme.css"></head><body class="preview-admin"><div id="root"></div><script src="/fixture.js"></script></body></html>' });
     });
     for (const mode of ['dark', 'light', 'skapa']) {
-      await page.goto('https://text-contrast.fixture.invalid/?mode=' + mode);
+      await page.goto('https://text-contrast.fixture.invalid/?mode=' + encodeURIComponent(htmlClasses[mode]));
       await page.getByRole('textbox', { name: 'Namn' }).waitFor();
       const samples = await page.locator('#root').evaluate(measureRenderedText);
       assert.ok(samples.length > 0, mode + ': rendered text was measured');
@@ -146,6 +148,8 @@ const hexLuminance = hex => {
     .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((sum, c, index) => sum + c * [.2126, .7152, .0722][index], 0);
 };
 const contrast = (a, b) => { const [light, dark] = [hexLuminance(a), hexLuminance(b)].sort((x, y) => y - x); return (light + .05) / (dark + .05); };
+// A computed rgb()/rgba() colour as #rrggbb (alpha ignored).
+const hex = color => '#' + color.match(/\d+/g).slice(0, 3).map(value => Number(value).toString(16).padStart(2, '0')).join('');
 const textPairs = [['--foreground', '--background'], ['--foreground', '--card'], ['--card-foreground', '--card'], ['--popover-foreground', '--popover'],
   ['--secondary-foreground', '--secondary'], ['--muted-foreground', '--background'], ['--muted-foreground', '--card'], ['--muted-foreground', '--secondary'],
   ['--primary-foreground', '--primary'], ['--accent-foreground', '--accent'], ['--destructive', '--background'], ['--destructive', '--card'],
@@ -250,19 +254,28 @@ test('the Admin theme choice offers Mörkt, Ljust and Skapa, applies and saves a
     assert.deepEqual(await saved(), ['dark', null], 'nothing is saved before a pick');
     for (const name of ['Mörkt', 'Ljust', 'Skapa']) { await page.keyboard.press('Tab'); assert.equal(await focused(), name, 'Tab reaches ' + name); }
     await page.keyboard.press('Enter');
-    assert.deepEqual(await saved(), ['skapa', 'skapa'], 'Enter applies and saves skapa at once');
+    assert.deepEqual(await saved(), ['dark skapa', 'skapa'], 'Enter applies and saves skapa at once');
     assert.deepEqual(await pressed(), [['Mörkt', 'false'], ['Ljust', 'false'], ['Skapa', 'true']]);
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark', 'skapa is a dark theme');
     await page.reload(); await buttons.first().waitFor();
-    assert.deepEqual(await saved(), ['skapa', 'skapa'], 'the start script restores skapa');
+    assert.deepEqual(await saved(), ['dark skapa', 'skapa'], 'the start script restores skapa');
     assert.deepEqual(await pressed(), [['Mörkt', 'false'], ['Ljust', 'false'], ['Skapa', 'true']], 'the menu shows the saved pick');
+    // In forced colours the pick keeps the system highlight, which the other choices do not have.
+    await page.emulateMedia({ forcedColors: 'active' });
+    const highlighted = await buttons.evaluateAll(list => {
+      const probe = document.body.appendChild(document.createElement('i'));
+      probe.style.backgroundColor = 'Highlight';
+      const highlight = getComputedStyle(probe).backgroundColor; probe.remove();
+      return list.map(button => getComputedStyle(button).backgroundColor === highlight);
+    });
+    assert.deepEqual(highlighted, [false, false, true], 'forced colours mark the pick with the system highlight');
+    await page.emulateMedia({ forcedColors: 'none' });
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Space');
     assert.deepEqual(await saved(), ['light', 'light'], 'Space picks light');
-    const hex = color => '#' + color.match(/\d+/g).slice(0, 3).map(value => Number(value).toString(16).padStart(2, '0')).join('');
     for (const mode of ['dark', 'light', 'skapa']) {
       await page.evaluate(choice => localStorage.setItem('sg-theme', choice), mode);
       await page.reload(); await buttons.first().waitFor();
-      assert.equal(await page.evaluate(() => document.documentElement.className), mode);
+      assert.equal(await page.evaluate(() => document.documentElement.className), htmlClasses[mode]);
       const samples = await page.locator('#root').evaluate(measureRenderedText);
       assert.deepEqual(samples.map(sample => sample.text), ['Mörkt', 'Ljust', 'Skapa'], mode + ': each choice shows its word');
       for (const { text, ratio } of samples) assert.ok(ratio >= 4.5, `${mode}: ${text} is ${ratio.toFixed(2)}:1`);
@@ -311,13 +324,12 @@ test('rendered lobby text and marks keep their contrast in every theme, and phot
       // The saved choice, not the document's own class, decides the mode (packages/ui/theme-mode.mjs).
       await page.addInitScript(saved => { try { localStorage.setItem('sg-theme', saved); } catch {} }, mode);
       await page.goto('https://lobby-contrast.fixture.invalid/');
-      assert.equal(await page.evaluate(() => document.documentElement.className), mode);
+      assert.equal(await page.evaluate(() => document.documentElement.className), htmlClasses[mode]);
       const samples = await page.locator('#root').evaluate(measureRenderedText);
       assert.ok(samples.length >= 6, mode + ': rendered lobby text was measured');
       // Names on a gradient over a photo depend on the photo; only their colour is checked below.
       for (const { text, ratio } of samples.filter(sample => !['Elin', 'Salongen'].includes(sample.text))) assert.ok(ratio >= 4.5, `${mode}: ${text} is ${ratio.toFixed(2)}:1`);
       const edge = await page.evaluate(() => [getComputedStyle(document.getElementById('selected')).borderTopColor, getComputedStyle(document.body).backgroundColor]);
-      const hex = color => '#' + color.match(/\d+/g).slice(0, 3).map(value => Number(value).toString(16).padStart(2, '0')).join('');
       assert.ok(contrast(hex(edge[0]), hex(edge[1])) >= 3, `${mode}: the selected edge ${edge[0]} on ${edge[1]}`);
       const photo = await page.evaluate(() => ['photo-label', 'photo-name', 'room-name'].map(id => getComputedStyle(document.getElementById(id)).color));
       assert.deepEqual(photo, Array(3).fill(photoText[mode]), `${mode}: text on a photo stays light`);
@@ -335,9 +347,10 @@ function fakeDocument(initial = []) {
   } }, classes };
 }
 
-test('the start script sets exactly one mode class: light or skapa only when that choice is saved', () => {
+test('the start script sets one mode\'s classes: light or skapa (which keeps dark) only when that choice is saved', () => {
   assert.deepEqual([...themeModes], ['dark', 'light', 'skapa']);
-  const cases = [['light', ['light']], ['skapa', ['skapa']], ['dark', ['dark']], [null, ['dark']], ['system', ['dark']], ['Skapa', ['dark']], [Error('blocked'), ['dark']]];
+  const cases = [['light', ['light']], ['skapa', ['dark', 'skapa']], ['dark', ['dark']], [null, ['dark']], ['system', ['dark']], ['Skapa', ['dark']],
+    ['toString', ['dark']], ['__proto__', ['dark']], [Error('blocked'), ['dark']]];
   for (const [saved, expected] of cases) {
     // <html> may carry another mode's class from the server or a previous script; only the saved one stays.
     for (const initial of [['dark', 'sg-font'], ['light', 'skapa', 'sg-font']]) {
@@ -370,7 +383,7 @@ test('the start script moves the old portal choice to sg-theme once and removes 
   for (const [before, mode, after] of cases) {
     const document = fakeDocument(['dark']), localStorage = fakeStorage(before);
     runInNewContext(themeModeBootstrap, { document, localStorage });
-    assert.deepEqual([...document.classes], [mode], JSON.stringify(before));
+    assert.deepEqual([...document.classes], htmlClasses[mode].split(' '), JSON.stringify(before));
     assert.deepEqual(Object.fromEntries(localStorage.map), after, JSON.stringify(before));
   }
   const document = fakeDocument(['dark']);
@@ -385,7 +398,7 @@ test('a change applies at once, is saved under sg-theme and survives blocked sto
   assert.equal(readThemeMode(document), 'light');
   assert.equal(applyThemeMode('skapa', { document, storage }), 'skapa');
   assert.equal(readThemeMode(document), 'skapa');
-  assert.deepEqual([...document.classes], ['skapa'], 'the skapa theme replaces light');
+  assert.deepEqual([...document.classes], ['dark', 'skapa'], 'the skapa theme replaces light and keeps dark');
   assert.deepEqual(saved, [['sg-theme', 'light'], ['sg-theme', 'skapa']]);
   assert.equal(applyThemeMode('sepia', { document, storage: { setItem() { throw Error('blocked'); } } }), 'dark');
   assert.equal(readThemeMode(document), 'dark');
