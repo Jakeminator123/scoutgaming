@@ -88,23 +88,28 @@ test('Miljöer lists cards that open each environment in its editor and links to
   assert.equal(adminDocumentHref('/admin/scenes?tab=bordsgrafik'),'/admin/material?filter=bordsgrafik');
   assert.equal(adminDocumentHref('/admin/scenes?tab=papperskorg'),'/admin/material?filter=arkiverat');
   assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=bakgrund'),'/admin/material?filter=bakgrund');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=stol'),'/admin/material?filter=stol');
   assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=okänt&room=vip'),'/admin/material?filter=bakgrund&room=vip');
   for(const canonical of ['/admin/scenes','/admin/scenes?composition=studion','/admin/material?filter=bordsgrafik&game=roulette'])assert.equal(adminDocumentHref(canonical),canonical,canonical);
 });
 
-test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing libraries, with counts from the shared register',()=>{
-  for(const [filter,roles,trash] of [[null,['background'],false],['bakgrund',['background'],false],['bordsgrafik',['table'],false],['arkiverat',['background','table'],true]]){
+test('Material filters Bakgrund, Bordsgrafik, Stol and Arkiverat over the existing libraries, with counts from the shared register',()=>{
+  for(const [filter,roles,v3,trash] of [[null,['background'],['background'],false],['bakgrund',['background'],['background'],false],['bordsgrafik',['table'],['table'],false],
+    ['stol',[],['chair'],false],['arkiverat',['background','table'],[],true]]){
     const {html}=page({pathname:'/admin/material',search:filter?'filter='+filter:'',workspace:fixture()});
     assert.match(html,/<h1[^>]*>Material<\/h1>/);
-    const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Arkiverat)/g)];
-    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',arkiverat:'Arkiverat'}[filter??'bakgrund']);
+    const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Stol|Arkiverat)/g)];
+    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',stol:'Stol',arkiverat:'Arkiverat'}[filter??'bakgrund']);
     const libraries=[...html.matchAll(/data-library="([^"]+)"/g)].map(match=>JSON.parse(match[1].replaceAll('&quot;','"')));
     assert.deepEqual(libraries.map(row=>row.role),roles);
-    // Measured material (V3) first, the older library under Äldre material; Arkiverat is only the older trash.
+    // Measured material (V3) first, the older library under Äldre material; a chair is measured material only;
+    // Arkiverat is only the older trash.
     const measured=[...html.matchAll(/data-v3-material="([^"]+)"/g)].map(match=>match[1]);
-    assert.deepEqual(measured,trash?[]:roles);
-    if(!trash){assert.match(html,/data-dealers="astrid,nora"/);assert.ok(html.indexOf('data-v3-material')<html.indexOf('>Äldre material')&&html.indexOf('>Äldre material')<html.indexOf('data-library'));
+    assert.deepEqual(measured,v3);
+    if(v3.length)assert.match(html,/data-dealers="astrid,nora"/);
+    if(roles.length&&!trash){assert.ok(html.indexOf('data-v3-material')<html.indexOf('>Äldre material')&&html.indexOf('>Äldre material')<html.indexOf('data-library'));
       assert.match(html,/>Äldre \(V2\)</);}
+    if(filter==='stol'){assert.doesNotMatch(html,/>Äldre material/,'a chair has no older library');assert.doesNotMatch(html,/>Stol<span/,'the register counts no chairs, so the chip shows none');}
     assert.ok(libraries.every(row=>Boolean(row.trashOnly)===trash&&row.base==='/admin/material'));
     assert.doesNotMatch(html,/ingen papperskorg|Miljöer och material/);
   }
