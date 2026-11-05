@@ -77,6 +77,14 @@ test('Använd lägger klippet i dealerfilen under facket, med variant, poser, sh
   assert.deepEqual([hole.path, hole.variant, hole.poses], ['dealers/prov-dealer/clips/prov-dealer_hole.mp4', 'base', { start: 'REDO', end: 'VILA' }]);
   const rest = await useDealerClip(await job(root, { recipe: 'dealer-clip-v2v', slot: 'idle.ready/', fields: { variant: 'base', dealer: 'prov-dealer', extra: '' }, bytes: 'vila' }), { root, measure: fakeMeasure(39) });
   assert.deepEqual([rest.path, rest.variant, rest.poses], ['dealers/prov-dealer/clips/prov-dealer_idle.mp4', null, { start: 'VILA', end: 'VILA' }]);
+  assert.equal(Object.hasOwn(rest, 'role'), false, 'en vanlig vila får ingen roll (standard)');
+  // En reaktion i vilan är ett beteende: variant med behaviour, aldrig standardvila.
+  const reaction = await useDealerClip(await job(root, { slot: 'idle.ready/', fields: { variant: 'base', dealer: 'prov-dealer', reaction: 'settle.win' }, bytes: 'reaktion' }), { root, measure: fakeMeasure(48) });
+  assert.deepEqual([reaction.role, reaction.behaviour, reaction.path], ['variant', true, 'dealers/prov-dealer/clips/prov-dealer_idle_2.mp4']);
+  const saved = JSON.parse(await readFile(join(root, 'coordinates', 'dealers', 'prov-dealer.json'), 'utf8'));
+  assert.doesNotThrow(() => validateDealer(saved));
+  assert.deepEqual(saved.clips.filter(row => row.slot === 'idle.ready/').map(row => [row.path.split('/').at(-1), row.role ?? null, row.behaviour ?? null]),
+    [['prov-dealer_idle.mp4', null, null], ['prov-dealer_idle_2.mp4', 'variant', true]]);
 });
 
 test('Använd vägrar block, saknad dealer, fel variant, andra recept och omätta klipp', async t => {
