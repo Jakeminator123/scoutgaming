@@ -59,11 +59,11 @@
     },
     {
       "slot": "transition.shoe/from-shoe",
-      "clip": "dealers/robot/clips/robot_redo_till_vila_v2.mp4"
+      "clip": "dealers/robot/clips/robot_redo_till_vila_v3.mp4"
     },
     {
       "slot": "deal.dealer/dealer-hole",
-      "clip": "dealers/robot/clips/robot_hole-i.mp4"
+      "clip": "dealers/robot/clips/robot_hole-i_v2.mp4"
     },
     {
       "slot": "idle.ready/",
@@ -72,7 +72,7 @@
     },
     {
       "slot": "reveal.dealer/dealer-hole",
-      "clip": "dealers/robot/clips/robot_flip.mp4"
+      "clip": "dealers/robot/clips/robot_flip_v2.mp4"
     },
     {
       "slot": "speak.other/win",

@@ -194,7 +194,19 @@
         "registeredEnds": [
           "end"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "reference": "klippets ruta 0 (VILA), inom 0,1 px från robot_idle ruta 0; slutet mätt 0,33 källpx mot reference/vila.png",
+        "rounds": [
+          {
+            "round": 1,
+            "from": "robot_vila_kliar-huvud_01.mp4",
+            "fromSha256": "8a2cdeb2275ecbee91151ae4e8af7b00a94eb1faf3b5129e5677258146b502a9",
+            "registeredEnds": [
+              "end"
+            ],
+            "seam": "vila"
+          }
+        ]
       }
     },
     {
@@ -250,9 +262,9 @@
     },
     {
       "slot": "transition.shoe/from-shoe",
-      "path": "dealers/robot/clips/robot_redo_till_vila_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_redo_till_vila_v2.mp4",
-      "sha256": "dec7d164865f5e2e9de7b72653318967692ab2de95422f6e1c769733b980877d",
+      "path": "dealers/robot/clips/robot_redo_till_vila_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_redo_till_vila_v3.mp4",
+      "sha256": "b6b009b690b18afc6145e673eead83dbce8e3c2fc2f8bae5ccb35729fc6f89bb",
       "frames": 21,
       "fps": 24,
       "durationMs": 875,
@@ -274,7 +286,28 @@
         "registeredEnds": [
           "start"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_redo_till_vila.mp4",
+            "fromSha256": "4c9af34f9ec33f2266e43ed368a8103d0350389a04a4020ea4da7d114553ca9d",
+            "registeredEnds": [
+              "start"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_redo_till_vila_v2.mp4",
+            "fromSha256": "dec7d164865f5e2e9de7b72653318967692ab2de95422f6e1c769733b980877d",
+            "to": "robot_redo_till_vila_v3.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ]
       }
     },
     {
@@ -337,9 +370,9 @@
     },
     {
       "slot": "deal.player.left/box0",
-      "path": "dealers/robot/clips/robot_pos1-v.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos1-v.mp4",
-      "sha256": "8b69a7eb5005fa923c32d87329096b631346ff58221d4b62944b2c627685e265",
+      "path": "dealers/robot/clips/robot_pos1-v_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1-v_v2.mp4",
+      "sha256": "1e625b83efeba2ac3b285369c33084a7341bffd46bede3246761e5ff58dac575",
       "frames": 60,
       "fps": 24,
       "durationMs": 2500,
@@ -354,13 +387,33 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant v, REDO → VILA landning ruta 28 (spår 1), role standard), samma sha256; ffprobe 60 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_pos1-v.mp4",
+        "fromSha256": "8b69a7eb5005fa923c32d87329096b631346ff58221d4b62944b2c627685e265",
+        "registeredEnds": [
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos1-v.mp4",
+            "fromSha256": "8b69a7eb5005fa923c32d87329096b631346ff58221d4b62944b2c627685e265",
+            "to": "robot_pos1-v_v2.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "deal.player.left/box0",
-      "path": "dealers/robot/clips/robot_pos1-iv.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos1-iv.mp4",
-      "sha256": "ea4f20f8f15b42ed2ab9825a91853af509bb013cd743ce4573bb8677d9dcae6a",
+      "path": "dealers/robot/clips/robot_pos1-iv_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1-iv_v2.mp4",
+      "sha256": "76242747c96fcb09bda066f41c4d99bf72afe8fa1cd91c70ac4a7726de0ba62a",
       "frames": 81,
       "fps": 24,
       "durationMs": 3375,
@@ -375,7 +428,27 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant iv, VILA → VILA landning ruta 49 (spår 1), role standard), samma sha256; ffprobe 81 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_pos1-iv.mp4",
+        "fromSha256": "ea4f20f8f15b42ed2ab9825a91853af509bb013cd743ce4573bb8677d9dcae6a",
+        "registeredEnds": [
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos1-iv.mp4",
+            "fromSha256": "ea4f20f8f15b42ed2ab9825a91853af509bb013cd743ce4573bb8677d9dcae6a",
+            "to": "robot_pos1-iv_v2.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "deal.player.left/box1",
@@ -408,9 +481,9 @@
     },
     {
       "slot": "deal.player.left/box1",
-      "path": "dealers/robot/clips/robot_pos2-i_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos2-i_v2.mp4",
-      "sha256": "8575b5f9874c6d3b46ecce3fe23ce94469e02eae98c5ef9bb6c1504f8a59464d",
+      "path": "dealers/robot/clips/robot_pos2-i_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2-i_v3.mp4",
+      "sha256": "c194e79e96fb6f89ddb5a57003f9847d4003af4da7c58e875a43ee1a08070984",
       "frames": 60,
       "fps": 24,
       "durationMs": 2500,
@@ -432,7 +505,28 @@
         "registeredEnds": [
           "end"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_pos2-i.mp4",
+            "fromSha256": "27aff55174ff73f7768ffa39eefb2ca7bde2f2594dcdd7f879134ec43dfb2b1b",
+            "registeredEnds": [
+              "end"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos2-i_v2.mp4",
+            "fromSha256": "8575b5f9874c6d3b46ecce3fe23ce94469e02eae98c5ef9bb6c1504f8a59464d",
+            "to": "robot_pos2-i_v3.mp4",
+            "registeredEnds": [
+              "start"
+            ]
+          }
+        ]
       }
     },
     {
@@ -458,9 +552,9 @@
     },
     {
       "slot": "deal.player.left/box1",
-      "path": "dealers/robot/clips/robot_pos2-iv.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos2-iv.mp4",
-      "sha256": "8344d059b41759077980f066800127a9da17c6f4d07c7c26aa38ee6e9b98fd8f",
+      "path": "dealers/robot/clips/robot_pos2-iv_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2-iv_v2.mp4",
+      "sha256": "ffca341ade34c5df6e44feaaf96a44e1de0201c94718ed79be20df4d2ee29194",
       "frames": 78,
       "fps": 24,
       "durationMs": 3250,
@@ -475,7 +569,27 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant iv, VILA → VILA landning ruta 54 (spår 2), role standard), samma sha256; ffprobe 78 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_pos2-iv.mp4",
+        "fromSha256": "8344d059b41759077980f066800127a9da17c6f4d07c7c26aa38ee6e9b98fd8f",
+        "registeredEnds": [
+          "start"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos2-iv.mp4",
+            "fromSha256": "8344d059b41759077980f066800127a9da17c6f4d07c7c26aa38ee6e9b98fd8f",
+            "to": "robot_pos2-iv_v2.mp4",
+            "registeredEnds": [
+              "start"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "deal.player.centre/box2",
@@ -706,9 +820,9 @@
     },
     {
       "slot": "deal.player.centre/box4",
-      "path": "dealers/robot/clips/robot_pos5-v_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos5-v_v2.mp4",
-      "sha256": "f45e8fe68b6fccfc310e370da1f6b935bea63f697a264418299d84a4588646de",
+      "path": "dealers/robot/clips/robot_pos5-v_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5-v_v3.mp4",
+      "sha256": "f8ae4e5cc81180def1b42bc284f8b7dccf74b4292789625f6689d8dff0740bee",
       "frames": 51,
       "fps": 24,
       "durationMs": 2125,
@@ -730,14 +844,35 @@
         "registeredEnds": [
           "start"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_pos5-v.mp4",
+            "fromSha256": "1f49dad2602300aa05b88d3f2060f449543e5f1ef999b57da910ad0b2cc24a9d",
+            "registeredEnds": [
+              "start"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos5-v_v2.mp4",
+            "fromSha256": "f45e8fe68b6fccfc310e370da1f6b935bea63f697a264418299d84a4588646de",
+            "to": "robot_pos5-v_v3.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ]
       }
     },
     {
       "slot": "deal.player.centre/box4",
-      "path": "dealers/robot/clips/robot_pos5-iv.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos5-iv.mp4",
-      "sha256": "b033b1de5fc66baaa379151d15dda14f5c0344006c0cdafc3ddf1441cfb8a03e",
+      "path": "dealers/robot/clips/robot_pos5-iv_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5-iv_v2.mp4",
+      "sha256": "de9c1437482f7d3950a2296e07f6a98a97de811d4774a06b0cab473d2bb208c7",
       "frames": 72,
       "fps": 24,
       "durationMs": 3000,
@@ -752,7 +887,27 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant iv, VILA → VILA landning ruta 47 (spår 5), role standard), samma sha256; ffprobe 72 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_pos5-iv.mp4",
+        "fromSha256": "b033b1de5fc66baaa379151d15dda14f5c0344006c0cdafc3ddf1441cfb8a03e",
+        "registeredEnds": [
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos5-iv.mp4",
+            "fromSha256": "b033b1de5fc66baaa379151d15dda14f5c0344006c0cdafc3ddf1441cfb8a03e",
+            "to": "robot_pos5-iv_v2.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "deal.player.right/box5",
@@ -786,9 +941,9 @@
     },
     {
       "slot": "deal.player.right/box5",
-      "path": "dealers/robot/clips/robot_pos6-i_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos6-i_v2.mp4",
-      "sha256": "7e1b82b38dc29494a14ec041af8c943172aa27833a4b69869104f6a4405cd3fe",
+      "path": "dealers/robot/clips/robot_pos6-i_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-i_v3.mp4",
+      "sha256": "dc6c03ed3994e266a786f6e114e586917b7dfed5e9c736defcc26e58608f9a11",
       "frames": 60,
       "fps": 24,
       "durationMs": 2500,
@@ -810,14 +965,35 @@
         "registeredEnds": [
           "end"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_pos6-i.mp4",
+            "fromSha256": "2cbf13b43b4afe021bed8b78de919f3699e6a64e236b44deed4f826bce38da4a",
+            "registeredEnds": [
+              "end"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos6-i_v2.mp4",
+            "fromSha256": "7e1b82b38dc29494a14ec041af8c943172aa27833a4b69869104f6a4405cd3fe",
+            "to": "robot_pos6-i_v3.mp4",
+            "registeredEnds": [
+              "start"
+            ]
+          }
+        ]
       }
     },
     {
       "slot": "deal.player.right/box5",
-      "path": "dealers/robot/clips/robot_pos6-v_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos6-v_v2.mp4",
-      "sha256": "23a0d1c774fd3e379246f1ab42d5c80d174a405a08ae188a487109087209df33",
+      "path": "dealers/robot/clips/robot_pos6-v_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-v_v3.mp4",
+      "sha256": "4e293566c9b292dc01e10ab46d3b4c3902f0632ae8ad763b817d5bd1f4fd4c44",
       "frames": 52,
       "fps": 24,
       "durationMs": 2167,
@@ -839,14 +1015,35 @@
         "registeredEnds": [
           "start"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_pos6-v.mp4",
+            "fromSha256": "36573d381ec1b274ee84dca8abaceb9217a01326e171e6f3d1d514af7a924ba3",
+            "registeredEnds": [
+              "start"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos6-v_v2.mp4",
+            "fromSha256": "23a0d1c774fd3e379246f1ab42d5c80d174a405a08ae188a487109087209df33",
+            "to": "robot_pos6-v_v3.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ]
       }
     },
     {
       "slot": "deal.player.right/box5",
-      "path": "dealers/robot/clips/robot_pos6-iv.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_pos6-iv.mp4",
-      "sha256": "f5180d7a8801d463883d25b0380d3da10ca897f6ab42996bb90d4d9a91e17002",
+      "path": "dealers/robot/clips/robot_pos6-iv_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-iv_v2.mp4",
+      "sha256": "82e40a42b577a8349a6c627d874df4c982a2b5890d6ffe6fd715d11b7fd4a23e",
       "frames": 73,
       "fps": 24,
       "durationMs": 3042,
@@ -861,7 +1058,29 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant iv, VILA → VILA landning ruta 48 (spår 6), role standard), samma sha256; ffprobe 73 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_pos6-iv.mp4",
+        "fromSha256": "f5180d7a8801d463883d25b0380d3da10ca897f6ab42996bb90d4d9a91e17002",
+        "registeredEnds": [
+          "start",
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_pos6-iv.mp4",
+            "fromSha256": "f5180d7a8801d463883d25b0380d3da10ca897f6ab42996bb90d4d9a91e17002",
+            "to": "robot_pos6-iv_v2.mp4",
+            "registeredEnds": [
+              "start",
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "deal.player.right/box6",
@@ -1083,9 +1302,9 @@
     },
     {
       "slot": "deal.dealer/dealer-hole",
-      "path": "dealers/robot/clips/robot_hole_v2.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_hole_v2.mp4",
-      "sha256": "277f572f8a2ec9f7536d6235fb6ac183a11b6cb85eef978fdcf2eeaa2a4f7e9b",
+      "path": "dealers/robot/clips/robot_hole_v3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_hole_v3.mp4",
+      "sha256": "09068c5f0fb8077469b5f2c99204194c74e2c57c8b504cfba1fad1bc95c643c6",
       "frames": 39,
       "fps": 24,
       "durationMs": 1625,
@@ -1107,14 +1326,35 @@
         "registeredEnds": [
           "start"
         ],
-        "report": "ny-dealer/robot/redo-sommar-matning.md"
+        "report": "ny-dealer/robot/redo-sommar-matning.md",
+        "rounds": [
+          {
+            "round": 1,
+            "seam": "redo",
+            "from": "robot_hole.mp4",
+            "fromSha256": "9aa64be185c88ab256518b273703adf20a6d0d83161347e60107175befccc70a",
+            "registeredEnds": [
+              "start"
+            ]
+          },
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_hole_v2.mp4",
+            "fromSha256": "277f572f8a2ec9f7536d6235fb6ac183a11b6cb85eef978fdcf2eeaa2a4f7e9b",
+            "to": "robot_hole_v3.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ]
       }
     },
     {
       "slot": "deal.dealer/dealer-hole",
-      "path": "dealers/robot/clips/robot_hole-i.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_hole-i.mp4",
-      "sha256": "ff20b13e6ba8e37d976ae42af8cd9b0847ffab72530ef5b836570e49a19facfc",
+      "path": "dealers/robot/clips/robot_hole-i_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_hole-i_v2.mp4",
+      "sha256": "191bab0ebbd7539f5aa4bf77e939ae7ddb4fcbfb7994dad1e51674acbe2ed1a3",
       "frames": 60,
       "fps": 24,
       "durationMs": 2500,
@@ -1129,13 +1369,33 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-hole, variant i, VILA → VILA landning ruta 50 (spår hole), role standard), samma sha256; ffprobe 60 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_hole-i.mp4",
+        "fromSha256": "ff20b13e6ba8e37d976ae42af8cd9b0847ffab72530ef5b836570e49a19facfc",
+        "registeredEnds": [
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_hole-i.mp4",
+            "fromSha256": "ff20b13e6ba8e37d976ae42af8cd9b0847ffab72530ef5b836570e49a19facfc",
+            "to": "robot_hole-i_v2.mp4",
+            "registeredEnds": [
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "reveal.dealer/dealer-hole",
-      "path": "dealers/robot/clips/robot_flip.mp4",
-      "source": "nydealer:robot/admin_export/klipp/robot_flip.mp4",
-      "sha256": "4d73bcd045be3353acc349cb19df062c6723bae383c7c9c4beff80f0fefa1951",
+      "path": "dealers/robot/clips/robot_flip_v2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_flip_v2.mp4",
+      "sha256": "6bef095520c31e4d3be42ec66b31bb4b1fbe7535e64467b8a11c52a9a1033860",
       "frames": 56,
       "fps": 24,
       "durationMs": 2333,
@@ -1150,7 +1410,29 @@
       },
       "confirmed": true,
       "evidence": "Dealer Factory: klippkarta.json clips[] (fack reveal.dealer/dealer-hole, variant base, VILA → VILA landning ruta 31 (spår flip), role standard), samma sha256; ffprobe 56 rutor.",
-      "sourceFit": null
+      "sourceFit": null,
+      "redoSeamFix": {
+        "from": "robot_flip.mp4",
+        "fromSha256": "4d73bcd045be3353acc349cb19df062c6723bae383c7c9c4beff80f0fefa1951",
+        "registeredEnds": [
+          "start",
+          "end"
+        ],
+        "rounds": [
+          {
+            "round": 2,
+            "seam": "vila",
+            "from": "robot_flip.mp4",
+            "fromSha256": "4d73bcd045be3353acc349cb19df062c6723bae383c7c9c4beff80f0fefa1951",
+            "to": "robot_flip_v2.mp4",
+            "registeredEnds": [
+              "start",
+              "end"
+            ]
+          }
+        ],
+        "report": "ny-dealer/robot/redo-sommar-matning.md"
+      }
     },
     {
       "slot": "speak.goodluck/goodluck",
