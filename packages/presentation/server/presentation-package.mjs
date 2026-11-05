@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, EXTENDED_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
+import { PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { validatePresentationPackage } from '../contracts/presentation-layers.mjs';
@@ -15,11 +16,15 @@ export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
 export const PARTNER_ASSIGNMENT_KEY = 'assignment';
 const GZIP_LIMIT = 6500, BROTLI_LIMIT = 7400, OUTPUT_LIMIT = 256 * 1024;
 const fail = (status = 422) => { throw new StudioStorageError('studio_invalid_presentation', status); };
+// 413 names the limit that was exceeded, so Admin and scripts can show the size (presentation-package-size.mjs).
+const tooLarge = (size, limit, measure) => {
+  throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
+};
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export function encodePresentationPackage(value, {allowExtended=false} = {}) {
   const checked = validatePresentationPackage(value);
   const bytes = Buffer.from(canonicalStudioJson(checked));
-  if (bytes.length > OUTPUT_LIMIT) fail();
+  if (bytes.length > OUTPUT_LIMIT) tooLarge(bytes.length, OUTPUT_LIMIT, 'uncompressed');
   // Preserve historical bytes for packages that already fit the gzip contract.
   let data = gzipSync(bytes).toString('base64url'), encoding = 'gzip-base64url', format = 'croupier-lanes-v1';
   if (data.length > GZIP_LIMIT) {
@@ -31,7 +36,8 @@ export function encodePresentationPackage(value, {allowExtended=false} = {}) {
     if (data.length > BROTLI_LIMIT) data = brotliCompressSync(bytes, { params: {
       [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT } }).toString('base64url');
     if (data.length > BROTLI_LIMIT) {
-      if (allowExtended !== true || data.length > EXTENDED_PRESENTATION_DATA_LIMIT) fail(413);
+      if (allowExtended !== true || data.length > EXTENDED_PRESENTATION_DATA_LIMIT)
+        tooLarge(data.length, allowExtended === true ? EXTENDED_PRESENTATION_DATA_LIMIT : BROTLI_LIMIT, 'compressed');
       format = EXTENDED_PRESENTATION_FORMAT;
     }
   }
@@ -80,8 +86,19 @@ export function resolvePackageRoomDealer(pack, room, presentation = readPackageP
 export function withPackagePresentation(branding, presentation, options) {
   const kept = Object.fromEntries([OPERATOR_LIFECYCLE_KEY, PARTNER_ASSIGNMENT_KEY].filter(key => Object.hasOwn(branding ?? {}, key)).map(key => [key, structuredClone(branding[key])]));
   const next = { ...normalizePresentationBranding(branding,presentation), ...kept, [PRESENTATION_PACKAGE_KEY]: encodePresentationPackage(presentation,options) };
-  try { validatePresentationBranding(next); } catch { fail(413); }
+  try { validatePresentationBranding(next); } catch { brandingTooLarge(next); }
   return next;
+}
+// The whole branding (the company's choices and the envelope) and its ordinary part have
+// the storage bounds of presentation-storage.mjs. Other refusals keep the earlier 413.
+function brandingTooLarge(next) {
+  const bytes = value => { try { return Buffer.byteLength(canonicalStudioJson(value)); } catch { return 0; } };
+  const ordinary = { ...next }; delete ordinary[PRESENTATION_PACKAGE_KEY];
+  const total = bytes(next), own = bytes(ordinary);
+  const limit = next[PRESENTATION_PACKAGE_KEY].format === EXTENDED_PRESENTATION_FORMAT ? EXTENDED_BRANDING_LIMIT : LEGACY_BRANDING_LIMIT;
+  if (total > limit) tooLarge(total, limit, 'branding');
+  if (own > LEGACY_BRANDING_LIMIT) tooLarge(own, LEGACY_BRANDING_LIMIT, 'branding');
+  fail(413);
 }
 export function normalizePresentationBranding(branding,presentation) {
   const next=publicPackageBranding(branding);

@@ -16,3 +16,4 @@ export function laneMaterialIds(lane: StudioLane): string[];
 export function validatePresentationLane(value: unknown, options?:{dealerIds?:readonly string[]}): StudioLane;
 export function validatePresentationPackage(value: unknown): PresentationPackage;
 export function buildPresentationPackage(project: StudioProject, ids: string[], library: LayerAsset[], options?:{registeredDealers?:readonly FrozenRegisteredDealer[]; playback?:FrozenDealerPlayback}): PresentationPackage;
+export function retainFrozenBackgroundExperiences(presentation: PresentationPackage, previous?: PresentationPackage|null): PresentationPackage;
