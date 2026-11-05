@@ -120,7 +120,8 @@ export function createDealerLobbyMediaApi({authorize,config,repository,mutationT
     const storage=await privateMedia.put(pathname,part.bytes,{sha256,size:draft.size,contentType:draft.contentType,env:mediaOptions.env,cacheDir:mediaOptions.cacheDir});
     stored.push(storage??validatePrivateMedia({provider:'vercel-blob',pathname,sha256,size:draft.size,contentType:draft.contentType}));
     const video=part.contentType.startsWith('video/');
-    const inspected=await inspectMedia({pathname,sha256,size:draft.size,contentType:draft.contentType},{...mediaOptions,signal:request.signal,studio:video});
+    // Inspect the stored record itself: the private-media reader refuses a reference without its provider.
+    const inspected=await inspectMedia(stored.at(-1),{...mediaOptions,signal:request.signal,studio:video});
     if (inspected.contentType!==draft.contentType||!inspected.width||!inspected.height) lobbyFail('lobby_media_invalid_file');
     if (video&&inspected.video?.hasAudio!==false) lobbyFail('lobby_media_loop_audio');
     try { return validateLayerAsset({...draft,pathname,width:inspected.width,height:inspected.height,...(video?{video:inspected.video}:{})}); }

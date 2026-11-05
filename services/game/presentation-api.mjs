@@ -52,7 +52,8 @@ export function presentationInput(event, published) {
     if (!source) fail('No committed instruction for this behaviour',409);
     return structuredClone(source);
   }
-  if (event?.type === 'speak' && typeof event.line === 'string' && /^[a-z]{2,40}$/.test(event.line)) {
+  // A line id is lower-case letters, then letters or digits (chatter1, chatter2), 2 to 40 characters.
+  if (event?.type === 'speak' && typeof event.line === 'string' && /^[a-z][a-z0-9]{1,39}$/.test(event.line)) {
     return published.find(item => item.type === 'speak' && item.line === event.line) ?? { type: 'speak', line: event.line };
   }
   fail('Unsupported presentation request');

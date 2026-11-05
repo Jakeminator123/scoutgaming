@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 import {adminDocumentHref} from '../../packages/navigation/admin-workspace-routes.mjs';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Hindra `next dev` från att skriva AGENTS.md i appen; Next 16-guiden: se appens README.md.
+  agentRules: false,
   // Keep local Windows builds responsive while other apps and agents are running.
   ...(process.platform === 'win32' && !process.env.CI ? { experimental: { cpus: 4 } } : {}),
   outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)),

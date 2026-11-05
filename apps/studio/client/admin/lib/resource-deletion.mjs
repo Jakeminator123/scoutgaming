@@ -89,7 +89,7 @@ export function buildResourceDeletionTree(workspace,lifecycle=null){
       }
     }
     // The miljöbild is the environment's picture, not a layer; it is still a use of that material.
-    if(typeof row.illustration==='string')addRef(ensureMaterial(row.illustration,'illustration').uses,ref('composition',row.id,row.label,(archived?'Arkiverad':'Sparad')+' miljö · miljöbild'));
+    if(typeof row.illustration==='string')addRef(ensureMaterial(row.illustration,'illustration').uses,ref('composition',row.id,row.label,(archived?'Arkiverad':'Sparad')+' miljö · lobbybild'));
     compositions.set(row.id,{...node(row.id,row.label,archived),layers,publishedTo:null,historicalPackageReferences:null});
   }
   for(const row of list(project.lanes))addComposition(row,false);
@@ -153,12 +153,12 @@ export function buildResourceDeletionTree(workspace,lifecycle=null){
     if(!composition)continue;
     composition.publishedTo=list(presentation.publishedTo).map(row=>{
       if(!operators.has(row.id))operators.set(row.id,{...node(row.id,row.name,false,true),status:'unknown',roomIds:[]});
-      return ref('operator',row.id,row.name,'Aktuellt publicerat paket');
+      return ref('operator',row.id,row.name,'Aktuell publicerad version');
     });
     const count=presentation.historicalPackageReferences;
     composition.historicalPackageReferences=historyCoverage==='complete'&&Number.isSafeInteger(count)&&count>=0?count:null;
   }
-  if(historyCoverage==='incomplete')warnings.push('Miljöernas historiska paketreferenser kunde inte räknas fullständigt.');
+  if(historyCoverage==='incomplete')warnings.push('Miljöernas referenser i tidigare versioner kunde inte räknas fullständigt.');
   function useMedia(id,dealerId,relation){
     if(!id)return;
     const value=ensureMedia(id);
@@ -207,9 +207,9 @@ export function buildResourceDeletionTree(workspace,lifecycle=null){
     unownedRoomIds:[...rooms.values()].filter(row=>!operators.has(row.operatorId)).map(row=>row.id),
     coverage:[
       'Sparad miljö och publicerade spelval visas separat. Spelbordens egna förval ingår i publicerade spelval för spelbara spelbord. Pausade och arkiverade spelbords publicerade lagerval ingår inte.',
-      'Miljöernas historiska paketreferenser visas som antal med täckningsstatus. Historiska paketens fullständiga filinnehåll ingår inte.',
+      'Miljöernas referenser i tidigare versioner visas som antal med täckningsstatus. De tidigare versionernas fullständiga filinnehåll ingår inte.',
       'Råa filer i Blob och statiska lobbybilder ingår inte i denna läsning. Äldre filbaserade klippbindningar ingår inte heller.',
-      'Klippimporten tar för närvarande emot MP4 och WebM. Bord och bakgrundsbilder visas i materialbiblioteket.',
+      'Klippimporten tar för närvarande emot MP4 och WebM. Bordsgrafik och bakgrundsbilder visas i materialbiblioteket.',
       'Inga synliga kopplingar betyder inte att ett objekt kan raderas permanent.',
     ]};
 }

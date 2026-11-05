@@ -22,11 +22,13 @@ Repo-JSON (`media/layout.json`, `media/blob-index.json`, importfiler) och äldre
 
 Webbläsarens `/lobby/_assets/lobby/{images|videos}/...` och den behörighetskontrollerade `/admin/_assets/lobby/{images|videos}/...` behåller sina adresser. Validerade PNG-, JPEG-, WebP- och MP4-filer läses via det interna aliaset `/media/site/runtime/lobby/{images|videos}/...` i den scoped Neon-katalogens publika index och den befintliga privata Blob-läsaren. Admin kontrollerar behörigheten innan katalogen öppnas; dokument, JS, CSS och typsnitt använder inte denna läsväg.
 
-Registrerad lobby-media har inga Git-bytes som reserv. Kvar i bygget är porträtten `marten.jpg` och `paow.jpg`; endast en faktiskt frånvarande logisk registrering får använda en kvarvarande byggfil. En registrering med `private` eller `source` ger 404 och `private, no-store`, även om gamla byggbytes finns kvar eller anropet är villkorat. Åtkomst och bytes avgörs från samma katalogversion. Katalogfel eller ett registrerat publikt objekt med saknade/felaktiga bytes ger 503 och `private, no-store`. Verifierade svar behåller samma CSP, `Vary: Cookie`, same-origin-policy och `private, max-age=3600`, med SHA-256-ETag, HEAD, villkorade svar och enskilda byteintervall. Blob-ETag har annan form än byggfilens gamla ETag; en gammal `If-Range` hämtar därför hela filen.
+Registrerad lobby-media har inga Git-bytes som reserv, och lobbyn har inga egna publika filer kvar i bygget; endast en faktiskt frånvarande logisk registrering får använda en byggfil. En registrering med `private` eller `source` ger 404 och `private, no-store`, även om gamla byggbytes finns kvar eller anropet är villkorat. Åtkomst och bytes avgörs från samma katalogversion. Katalogfel eller ett registrerat publikt objekt med saknade/felaktiga bytes ger 503 och `private, no-store`. Verifierade svar behåller samma CSP, `Vary: Cookie`, same-origin-policy och `private, max-age=3600`, med SHA-256-ETag, HEAD, villkorade svar och enskilda byteintervall. Blob-ETag har annan form än byggfilens gamla ETag; en gammal `If-Range` hämtar därför hela filen.
 
 Ett matchande `If-None-Match` ska ge 304 före behandling av Range, även för ett ogiltigt intervall. Vercels steg mellan Studio-proxy och route kan ta bort standardheadern. Därför överför proxyn dess värde i `x-croupier-lobby-if-none-match` för dessa medieanrop; en klientinskickad kopia rensas alltid först. Läsaren återställer standardheadern efter sökvägsvalidering och, för Admin, efter behörighetskontroll. Den interna headern är bara en cachevalidator och ger ingen åtkomst.
 
 Bygget rensar tidigare kopior under lobbyns genererade `images` och `videos` innan de kvarvarande publika filerna kopieras. Därmed kan en inkrementell byggning inte lämna kvar migrerade Git-bytes som reserv. Komponenternas medieadresser och spelarnas/Admins åtkomstvägar behålls; de registrerade filerna kommer från Neon/Blob även efter att Gitkopiorna tagits bort.
+
+Katalograderna för sajtens 12 objekt under `site/runtime` (lobbyns sex bilder och film, webbens fyra alias och roulettebordet nedan) finns i `media/layout.json` och `media/blob-index.json`. En ny miljös additiva import (`ops/neon-studio/runtime-media-import-run.mjs`) återställer dem därför; bytes finns bara i Blob och kopieras dit med exakt pathname ur indexet. [Katalogprovet](../../test/media/runtime-media-catalog.mjs) kräver att raderna är exakt de som en levande konsument begär. Saknas ett objekt visar lobbyns dekorativa bilder ingenting, aldrig en trasig bild eller alt-text.
 
 ## Roulettebild under övergången
 
@@ -179,11 +181,22 @@ Frysta importkällor i `apps/studio/lib/dealers/dealer-import-sources.mjs` anvä
 
 ## Radering
 
-Arkivering och återställning ändrar registerstatus utan att ändra mediebytes. Permanent radering är det sista steget för exakt valda, registrerade medier. Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser; andra källoriginal och historik raderas inte som bieffekt. Skydden som finns i koden ska återanvändas, inte byggas om:
+**Ta bort** är ett steg för dealer, material, miljö, bolag, spelbord och klipp (Jakobs beslut Q7, 2026-11-04): ingen papperskorg, inget Ångra-fönster och ingen spärr. Varje typ har en läsande kontroll som visar konsekvensen och en radering som kräver kontrollens token:
 
-- Arkivering före permanent radering, revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`).
+| Typ | Kontroll och radering | Kod |
+| --- | --- | --- |
+| Dealer | `POST /studio/api/dealers/delete-check`, `delete` | `apps/studio/lib/dealers/dealer-deletion.mjs` |
+| Material | `POST /studio/api/layer-assets/delete-check`, `delete` | `apps/studio/lib/layer-asset-deletion.mjs` |
+| Miljö, bolag, spelbord | `POST /studio/api/admin/resource-delete-check`, `resource-delete` | `apps/studio/lib/permanent-deletion-api.mjs` |
+| Klipp | `POST /studio/api/videos/delete-check`, `delete` | `apps/studio/lib/studio-media-deletion.mjs` |
+
+Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardutseendet behöver sitt spelbord, sin miljö och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgsvägarna (`dealers/archive`, `videos/archive`, `material-trash`, `operator-lifecycle`, `room-lifecycle`) finns kvar tills Admin-klienten har gått över till Ta bort.
+
+Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
+
+- Revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`). Ett aktivt klipp arkiveras och får `pending` i samma transaktion; en öppen uppladdningsgrant (15 minuter från registreringen, ingen för rader utan registreringslogg) skjuter bara upp dess bytes, och varje ägarprov nedan stoppar borttagningen med sin egen kod även inom fönstret.
 - `inspectMediaDeletion` (`packages/studio-registry/server/repository.mjs`) läser dokument, paket, alias, Forge-profiler och icke-avslutade Forge-jobb, sparade talrepliker och talpaketens metadata, och kontrollerar Neons runtimeindex. Saknade tabeller, fler sidor eller okända svar stoppar raderingen.
-- Aktiva referenser, publicerade paket, andra ägares poster och aktiva uppladdningar spärrar.
+- Aktiva referenser, publicerade paket och andra ägares poster håller kvar bytes. För ett enskilt klipp stoppar de också borttagningen, eftersom spelbordet annars tappar sin uppspelning; aktiva uppladdningar skjuter bara upp städningen.
 - En aktiv GPU-session, giltig tallease eller oavslutad helfilsbegäran i miljön stoppar radering konservativt, eftersom äldre talsessioner saknar exakta indatareferenser.
 - Nya Forge-jobb kontrolleras atomiskt mot pending, deleted och arkiverad media under samma scopelås; ett sent providerutfall får aldrig återaktivera raderad media.
 
@@ -242,11 +255,12 @@ har ett eget verifierat kontrakt.
 Prov: `apps/studio/test/media/lifecycle/material-trash.test.mjs` och
 `test/rooms/shared-room-access.mjs` och `test/blackjack/blackjack-table.mjs`.
 
-Materialpapperskorgen erbjuder **Radera permanent** för bord och bakgrunder.
-`POST /studio/api/layer-assets/delete-check` tar exakt `{id, expectedRevision,
-pathname, sha256, size}`. Apply tar samma tuple och kontrollens `planHash`.
-Även ett aktivt material kan tas bort genom API:t; kopplingarna frikopplas i
-samma transaktion. Capabilitet **41**, `presentationRetirement:
+Material tas bort med `POST /studio/api/layer-assets/delete-check`, som tar exakt
+`{id, expectedRevision, pathname, sha256, size}` och visar miljöerna som har
+materialet och bolagen, versionerna och spelborden vars publicerade version
+visar det. Apply tar samma tuple och kontrollens `planHash`, som binder även den
+konsekvensen: en ny publicering efter kontrollen ger `studio_conflict`. Ett
+aktivt material tas bort direkt; kopplingarna frikopplas i samma transaktion. Capabilitet **41**, `presentationRetirement:
 'scoped-absence-v1'`, krävs före första skrivningen. Leverera alla läsare först.
 
 Apply tar bort valet direkt och skriver en beständig `layerAssetDeletions`-post
@@ -266,8 +280,9 @@ städning väntar tills biblioteket öppnas igen.
 Uppladdningsgrants dräneras i 15 minuter innan bytes tas bort. Andra scopes,
 mediaalias, bolagsmaterial, runtimekataloger och pågående Forge-/talägare kan
 skjuta upp fysisk städning; okänd täckning gör samma sak. Egna frysta
-presentationspaket, utkast och rumspins är historiska bildval och låser inte
-produktvalet eller filen. Historik, spelbevis och pengajournaler raderas inte.
+presentationspaket, utkast och rumspins är historiska bildval och låser varken
+produktvalet eller filen, inte heller bolagets aktuella publicerade version (Q7);
+kontrollen visar dem som konsekvens. Historik, spelbevis och pengajournaler raderas inte.
 Samma scope-/objektlås och tombstones skyddar alla återimporterande skrivare.
 Prov: `apps/studio/test/media/lifecycle/layer-asset-deletion.test.mjs`.
 
@@ -285,8 +300,13 @@ skrivs inte om. En uttrycklig ersättare måste redan ingå i samma bolags
 publicerade presentation och passa spelet. En annan bolagsdealer lånas aldrig.
 Spelregler, insatsgränser, tider, kort och pengar förblir serverägda.
 
-Permanent dealerradering tar bort identiteten ur papperskorgen direkt och
-skriver pending på dess filer atomiskt. Samma automatiska rescan städar dem;
+Ta bort på en aktiv dealer frikopplar den först i en transaktion, med ersättare
+som ovan eller som dagens arkivering när inget publicerat spelbord visar den,
+och tar sedan bort katalogposten och skriver pending på dess filer atomiskt.
+Kontrollen prövar det andra steget innan det första skrivs. Avbryts raderingen
+mellan stegen står dealern kvar som katalogpost utan uppspelning, och nästa Ta
+bort fortsätter därifrån. En dealer i den gamla papperskorgen tas bort på samma
+sätt. Samma automatiska rescan städar filerna;
 providerfel återför inte dealern till valen. Andra dealers och främmande
 byteägare behålls. Exakt oförändrad aktuell presentation kan följa med senare
 rumsarkivering eller branding utan att de pensionerade filerna återaktiveras.
@@ -296,8 +316,9 @@ Nya eller ändrade referenser måste fortfarande finnas i dagens scoped register
 
 Uttryckligt beställd avveckling kan även omfatta original. Uppdragets aktuella
 kandidater och bevaringsidentiteter står i [körplanen](../plans/organisation/KORPLAN-v2.md#data-och-medieavveckling),
-inte i en gammal objektlista. Vanlig livscykel får fortfarande inte radera
-källmedia, historik eller plånboksjournal som bieffekt.
+inte i en gammal objektlista. Ta bort raderar källmedia bara genom
+referensgrinden när inget annat refererar dem, och aldrig historik eller
+plånboksjournal.
 
 1. Frys miljö, scope, exakt kandidatlista, konsumenter och revisioner; kontrollera pågående jobb och andra agenters ägarskap. Följ `operator-store.mjs`, publicerade `operator_packages.rooms` och sparade paket som aktiva rum eller låsta konfigurationer använder. Administrationsdokumentets gamla rumskopia är inte rumsregistret.
 2. Följ dealerposter, `media_records`, registrerade filmprofiler, lager, `shared_table_configs` och deras heads/materialrevisioner. För tal behövs profiler, `moving_speech_bindings`, driftprofiler, bankkarta, journal, budget, reservationer och callbackbindningar. Följ körbara anrop; en textreferens eller ett tomt rum räcker inte.
@@ -314,24 +335,35 @@ behöver; avslutade körlistor hör till Git-historiken.
 
 `tools/blob-mirror.mjs` kopierar ett helt Blob-lager till en lokal mapp med ett SHA-256-kvitto per objekt. Lagret läses bara: listningen (samma API som `list()` i `@vercel/blob`, `x-api-version: 12`, alla cursorsidor) och en GET per objekt. Verktyget används för backupen i steg 2.1 i planen Ren produktion och för varje annan hemtagning av ett lager. Kör från huvudcheckouten; målet är återställningsmappen ([lokala mappar](../../START-HERE.md#lokala-mappar)) med en `README.md` som anger ägare, syfte och gallringsvillkor. Exemplen gäller produktionslagret `croupier-media-private` (`store_AqwvebTbBHarOjvG`).
 
-1. **Token.** Lagrets token finns i spelmotorns Render-miljö (`croupier-v3`, `srv-dbd6nfon74is73aiblf0`) som `BLOB_READ_WRITE_TOKEN`. Verktyget läser den med Renders REST-API (`GET https://api.render.com/v1/services/<srv-id>/env-vars`, sida för sida, med `RENDER_API_KEY` ur `.env.local`) och skriver den bara till den gitignorerade env-filen, under ett eget namn. Värdet visas aldrig. En token till ett annat lager (`token_other_store`), en env-fil som Git inte ignorerar (`env_file_not_ignored`) och ett befintligt namn med annat värde (`token_env_exists`, ersätts bara med `--replace`) nekas:
+1. **Token.** Lagrets token finns i spelmotorns Render-miljö (`croupier-v3`, `srv-dbd6nfon74is73aiblf0`) som `BLOB_READ_WRITE_TOKEN`. Verktyget läser den med Renders REST-API (`GET https://api.render.com/v1/services/<srv-id>/env-vars`, sida för sida, med `RENDER_API_KEY` ur `.env.local`) och skriver den bara till den gitignorerade env-filen, under ett eget namn. Värdet visas aldrig. Svaren 429 och 5xx och ett tappat anrop försöks om upp till fyra gånger med paus (`Retry-After`, annars 2, 4 och 8 sekunder); ett felsvar läses aldrig utan stängs. En token till ett annat lager (`token_other_store`), en env-fil eller dess syskonfil `<fil>.tmp` som Git inte ignorerar (`env_file_not_ignored`; token skrivs först till `.tmp` och byter sedan namn) och ett befintligt namn med annat värde (`token_env_exists`, ersätts bara med `--replace`) nekas. `--replace` byter bara variabelns egen rad och behåller indrag, `export`, tomma rader och CRLF; en ersättning som skulle ändra någon annan variabel nekas (`token_env_replace_unsafe`):
    ```sh
    node tools/blob-mirror.mjs --save-token-from-render srv-dbd6nfon74is73aiblf0 --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG
    ```
    Det egna namnet håller isär det gamla lagret och miljökontrollens `BLOB_READ_WRITE_TOKEN`, som följer main-miljöns aktuella lager.
+   Övriga avbrott i det här steget (exit 2): `invalid_arguments`, `render_key_missing` och `render_key_invalid` (`RENDER_API_KEY` i env-filen), `render_transport_failed` (inget svar efter omförsöken), `render_unauthorized`, `render_http_failed`, `render_response_unreadable`, `render_variable_missing`, `render_variable_unreadable` och `token_invalid` (värdet är ingen Blob-token).
 2. **Provkörning.** Listar och räknar, skriver inget:
    ```sh
    node tools/blob-mirror.mjs --env-file .env.local --token-env BLOB_READ_WRITE_TOKEN_CROUPIER_MEDIA_PRIVATE --expect-store store_AqwvebTbBHarOjvG --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private --dry-run
    ```
    Sista raden är en JSON-sammanfattning med antal objekt, bytes, sidor och avvikelser.
 3. **Spegling.** Samma kommando utan `--dry-run`, fyra hämtningar åt gången (`--concurrency 1`–`16`). Mappen får:
-   - `objects/<pathname>`: objektens bytes, nedladdade via en `.part`-fil och hashade under nedladdningen, med bevarad sökväg.
+   - `objects/<pathname>`: objektens bytes med bevarad sökväg, hashade under nedladdningen. Varje objekt laddas först ned till en temporär fil i `.partial/` bredvid `objects/`, så att det temporära namnet aldrig kan vara ett annat objekts sökväg (lagret kan ha både `x` och `x.part`). Mappen tas bort när den är tom; en kvarlämnad fil där rapporteras som `untracked_file`.
    - `receipt.jsonl`: en rad per objekt med `pathname`, `url`, `size`, `uploadedAt`, `etag`, `sha256` och `path`, sorterad efter körningen.
    - `summary.json`: listade objekt och bytes, sidor, speglade objekt (hämtade, oförändrade och mappmarkörer), en ny listning efter kopieringen, kvittots SHA-256, `deviations` och `ok`.
    - `mirror.json`: vilket lager mappen speglar.
 
-   Körningen kan återupptas. Ett objekt hämtas inte igen när kvittot redan har samma url, storlek och `uploadedAt` och den lokala filen har samma storlek och hash. Målet måste vara tomt eller en tidigare spegling av samma lager, får inte ligga i en Git-checkout och måste ha plats (`disk_space`). Token skickas bara till lagrets egna värdar (`<lager>.private|public.blob.vercel-storage.com`), objekten hämtas okomprimerade (`accept-encoding: identity`) och omdirigeringar följs inte. Avbrott (exit 2): `blob_unauthorized` (401/403), `listing_cursor_repeated`, `listing_incomplete` (`hasMore` utan cursor), `listing_duplicate_pathname`, `listing_unreadable` och `receipt_write_failed`. Avvikelser (exit 1, `ok: false`): `unsafe_pathname` (traversal eller ett namn Windows inte kan lagra), `pathname_case_collision`, `pathname_conflict` (en fil där ett annat objekt behöver en mapp), `folder_marker_with_bytes`, `unexpected_host`, `download_size_mismatch`, `download_failed`, `object_vanished`, `write_failed` (lokalt filfel för ett objekt; resten kopieras), `store_changed` (lagret ändrades under kopieringen) och `untracked_file`. Exit 0 betyder att varje listat objekt finns med kvitto och att den andra listningen är lika. Kvittot har sökvägar och URL:er men ingen token.
-4. **Verifiera.** Hashar om varje fil i kvittot och rapporterar ändrade, saknade och okända filer samt ett ändrat kvitto. Exit 0 kräver dessutom `ok: true` i sammanfattningen:
+   Körningen kan återupptas. Ett objekt hämtas inte igen när kvittot redan har samma url, storlek och `uploadedAt` och den lokala filen har samma storlek och hash. Målet måste vara tomt eller en tidigare spegling av samma lager, får inte ligga i en Git-checkout och måste ha plats. Token skickas bara till lagrets egna värdar (`<lager>.private|public.blob.vercel-storage.com`), objekten hämtas okomprimerade (`accept-encoding: identity`) och omdirigeringar följs inte. Ett tappat anrop, 429 och 5xx försöks om upp till fyra gånger; ett lokalt skrivfel försöks inte om.
+
+   Avbrott (exit 2; lagret ändras aldrig):
+   - Argument och token: `invalid_arguments`, `env_file_unreadable`, `token_missing`, `token_invalid` (inte en läs-/skrivtoken för Blob), `token_other_store`.
+   - Målet: `target_inside_checkout`, `target_unreadable`, `target_not_empty` (inte tomt och ingen spegling), `target_other_store`, `disk_space` (för lite ledigt utrymme för det som ska hämtas plus 256 MB), `receipt_would_shrink` (se nedan).
+   - Listningen: `blob_unauthorized` (401/403, också vid en hämtning), `listing_http_failed` (annan status efter omförsöken; 0 betyder inget svar), `listing_too_many_pages` (fler än 1000 sidor), `listing_cursor_repeated`, `listing_incomplete` (`hasMore` utan cursor), `listing_duplicate_pathname`, `listing_unreadable`.
+   - Skrivning: `receipt_write_failed` (kvittoraden kunde inte läggas till). Ett oväntat fel skrivs som `unexpected_error`.
+
+   Avvikelser (exit 1, `ok: false`): `unsafe_pathname` (traversal eller ett namn Windows inte kan lagra), `pathname_case_collision`, `pathname_conflict` (en fil där ett annat objekt behöver en mapp), `folder_marker_with_bytes`, `unexpected_host`, `download_size_mismatch`, `download_failed` (felstatus eller avbruten överföring efter omförsöken), `object_vanished`, `write_failed` (lokalt filfel för ett objekt, till exempel full disk, nekad åtkomst eller för lång sökväg; resten kopieras), `store_changed` (lagret ändrades under kopieringen) och `untracked_file`. Exit 0 betyder att varje listat objekt finns med kvitto och att den andra listningen är lika. Kvittot har sökvägar och URL:er men ingen token.
+
+   **En färdig backup kontrolleras bara med `--verify`.** En ny spegling mot samma mapp skriver om `receipt.jsonl` och `summary.json` efter den nya listningen. Har lagret sedan dess tappat objekt som kvittot har, skulle deras rader försvinna ur backupen; körningen (även `--dry-run`) nekas då med `receipt_would_shrink` innan något hämtas eller skrivs, med antalet och de första sökvägarna. Spegla ett ändrat lager till en ny mapp.
+4. **Verifiera.** Läser bara lokalt: hashar om varje fil i kvittot och rapporterar ändrade (`changed`), saknade (`missing`) och okända filer (`untracked_file`), ett ändrat kvitto (`receipt_changed`), ett kvitto med annat antal rader än sammanfattningen (`receipt_count`) och en osäker sökväg i kvittot (`unsafe_pathname`). Exit 0 kräver dessutom `ok: true` i sammanfattningen. En mapp utan läsbar `mirror.json` och `summary.json` (`mirror_unreadable`) eller med en trasig kvittorad (`receipt_unreadable`) ger exit 2:
    ```sh
    node tools/blob-mirror.mjs --verify --target <återställningsmappen>/<datum>/ren-produktion/croupier-media-private
    ```
@@ -354,7 +386,7 @@ Flödet är OpenClaw-beslut → registrerad röst (TTS) → exakt PCM → vald o
 | --- | --- |
 | Import och klassning | `apps/studio/lib/dealers/dealer-import-*.mjs`, `packages/presentation/contracts/video-intake.mjs`, `packages/presentation/contracts/schemas/video.schema.json` |
 | Pose och utdelning | `packages/presentation/runtime/filmed-deal-sequence.mjs`, `services/game/filmed-deal-selection.mjs` |
-| Register och radering | `packages/studio-registry/server/repository.mjs`, `apps/studio/lib/studio-media-deletion.mjs`, `apps/studio/lib/dealers/dealer-lifecycle.mjs` |
+| Register och radering | `packages/studio-registry/server/repository.mjs`, `apps/studio/lib/studio-media-deletion.mjs`, `apps/studio/lib/dealers/dealer-deletion.mjs`, `apps/studio/lib/dealers/dealer-lifecycle.mjs`, `apps/studio/lib/permanent-deletion-api.mjs` |
 | Talrepliker | `packages/presentation/server/speech-reply-repository.mjs` |
 | Import av färdigt runtimeindex | `ops/neon-studio/runtime-media-import-run.mjs` och `runtime-media-import.mjs`: verifierar färdigt index och scoped katalogrevision före Neon-import och lägger bara till rader; en plan som skulle ta bort eller ändra en lagrad rad nekas. Ingen Blob-uppladdning. Den avslutade massuppladdningens exporter är pensionerad; privata migrationskvitton behålls som bevis. |
 | Rörligt tal | `services/moving-gpu-worker/`, `services/game/moving-speech-*.mjs`, `services/game/generated-speech-stream.mjs` |

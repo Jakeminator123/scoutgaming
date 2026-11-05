@@ -17,10 +17,12 @@ const sources:[string,string,string][]=[
   ['Dealers, fliken Miljö','GET/POST /api/forge/<id>/studio (versioner och material, V3-manifest); PUT /studio/api/dealers/<id>/filmed-profile (landningar)','forge_dealers.profile.studioVersions[], studioMaterials[]; dealers[].filmedProfile; Blob dealers/<id>/'],
   ['Dealers, fliken Används av','GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; A:resource-lifecycle','doc.project, doc.administration, operators, operator_packages'],
   ['Dealers, fliken Inställningar','POST /studio/api/dealers/{archive,retire,delete}; PUT /studio/api/project','doc.project dealers[], dealerTrash[], dealerSets[]; media_records; Blob'],
-  ['Miljöer','GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; PUT /studio/api/project','doc.project lanes[], layerAssets[]'],
+  ['Miljöer','GET /api/forge/<id>/studio per dealer (uppmätta miljöer); GET /admin/_data/catalog + /studio/api/project + /studio/api/videos; PUT /studio/api/project (äldre miljöer)','forge_dealers.profile.studioVersions[]; doc.project lanes[], layerAssets[]'],
   ['Miljöer, Exportera lobbybild','POST /studio/api/layer-assets/scene-export (sharp på servern)','doc.project layerAssets[] roll illustration, lanes[].illustration; Blob croupier/media/illustrations/'],
-  ['Material','POST /studio/api/layer-assets/upload; A:material-trash','doc.project layerAssets[], layerAssetTrash[]; Blob backgrounds/, tables/'],
+  ['Material','POST /api/forge/<id>/studio/materials (uppmätt, med vald dealer); POST /studio/api/layer-assets/upload (äldre); A:material-trash','forge_dealers.profile.studioMaterials[]; doc.project layerAssets[], layerAssetTrash[]; Blob dealers/<id>/, backgrounds/, tables/'],
   ['Material, Skapa med AI','GET/POST /studio/api/layer-assets/generate (bara förslag); Använd laddar upp som ovan','sparar inget själv; det valda förslaget blir layerAssets[] med etiketten "AI · …"'],
+  ['Material, filtret Stol, och Dealers, fliken Miljö: Skapa stol med AI','GET/POST /studio/api/layer-assets/generate (roll chair, bara förslag, med serverns V3-manifest); Använd: POST /api/forge/<id>/studio/materials','forge_dealers.profile.studioMaterials[] roll chair; Blob dealers/<id>/'],
+  ['Miljöer, Bakgrundens händelser: Skapa bakgrundsloop','GET/POST /studio/api/layer-assets/motion-loop (start, sedan collect med biljetten); GET /studio/api/project','doc.project layerAssets[] (tyst bakgrundsvideo, etiketten "AI-loop …"); effektens clip i miljöutkastets bakgrundsupplevelse'],
   ['Bolag och spelbord','GET /admin/_data/catalog; A:resource-lifecycle; GET /studio/api/admin/workspace/company-team?operator=<id>','operators, operator_roles, operator_memberships, operator_packages; doc.administration rooms[]'],
   ['Papperskorg för spelbord: egen flik bredvid Alla spelbord, och på bolagets flik Spelbord','GET /admin/_data/catalog (rooms[].state = archived); GET /api/admin/resource-lifecycle; A:room-lifecycle {archived:false}','doc.administration rooms[].state, archivedAt; spelbordet återställs pausat'],
   ['Bolag, fliken Versioner','en Publicera: A:operator-package publish-company-assignment när både urval och tilldelning ändras; annars separat publicering; GET /studio/api/partner/journal?kind=publications','operator_packages (en atomisk revision), fryst presentation, branding.assignment; operator_audit_events'],
@@ -52,7 +54,7 @@ export function AdminHelp() {
       </Card>
       <Card title="Skapa med AI">
         <p className="m-0 text-[13.5px]">Under <Link href={materialHref('bakgrund')} className={textLinkClass}>Material</Link> (Bakgrund och Bordsgrafik) tar AI fram förslag efter din beskrivning. Du väljer ett och klickar Använd. Bilden hamnar i materialbiblioteket. Inget bolag ser den förrän den ligger i en miljö som publiceras.</p>
-        <Footnote>Bordsgrafik ritas efter en filmad dealers landningar och passar bara miljöer med samma landningar och placering; annars går den inte att välja eller publicera. AI kräver <code>CROUPIER_AI_IMAGE_ENABLED=1</code> på servern; utan den står det "Inte påslaget".</Footnote>
+        <Footnote>Bordsgrafik ritas efter en filmad dealers landningar och passar bara miljöer med samma landningar och placering; annars går den inte att välja eller publicera. En stol ritas efter dealerns filmade profil och sparas som dealerns uppmätta material (Material › Stol eller Dealer › Miljö). AI kräver <code>CROUPIER_AI_IMAGE_ENABLED=1</code> på servern; utan den står det "Inte påslaget". Skapa bakgrundsloop (effekten Egen rörelse · videoklipp i Bakgrundens händelser) visar modell och pris från servern och kräver <code>CROUPIER_AI_MOTION_ENABLED=1</code> och <code>CROUPIER_AI_MOTION_MODEL</code>.</Footnote>
       </Card>
       <Card title="Flödet för en ny dealer">
         <ol className="m-0 grid list-none gap-2 p-0">{adminDealerSteps.map((step,index)=><li key={step} className="flex items-center gap-2.5 text-[13.5px]"><span className="grid size-6 place-items-center rounded-full bg-sg-hover text-[11px] font-bold text-sg-muted">{index+1}</span>{step}</li>)}</ol>
@@ -62,7 +64,7 @@ export function AdminHelp() {
     <TechnicalDetails title="Tekniska detaljer · var uppgifterna kommer ifrån">
       <div className="overflow-x-auto"><table className="w-full border-collapse text-[12.5px] [&_td]:border-b [&_td]:border-sg-line-2 [&_td]:px-2 [&_td]:py-2 [&_td]:align-top [&_th]:border-b [&_th]:border-sg-border [&_th]:px-2 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold"><thead><tr><th>Sida och flik</th><th>Läsning / åtgärd</th><th>Lagring</th></tr></thead>
         <tbody>{sources.map(([page,read,storage])=><tr key={page}><td className="font-semibold text-sg-text">{page}</td><td className="font-mono text-[11.5px]">{read}</td><td>{storage}</td></tr>)}</tbody></table></div>
-      <p className="m-0">A:x = /studio/api/admin/x. Spelare och transaktioner saknar bolag i dag; det kommer senare. Varje API-nyckel hör till ett bolag.</p>
+      <p className="m-0">A:x = /studio/api/admin/x. Spelare och transaktioner bär inget bolag i dag, så listorna visar alla bolag tillsammans. Varje API-nyckel hör till ett bolag.</p>
     </TechnicalDetails>
   </HubPage>;
 }

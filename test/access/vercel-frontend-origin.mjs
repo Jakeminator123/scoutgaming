@@ -13,7 +13,7 @@ async function fixture(t) {
   let engine;
   async function start(extra={}){
     engine=await startEngine(t,{database,port,preload:studio.preload,env:{...studio.env,NODE_ENV:'production',
-      PUBLIC_URL:game,BO_URL:game,LAB_PUBLIC_URL:game,CROUPIER_CLOUD_LAYOUT:'single-origin',
+      PUBLIC_URL:game,BO_URL:game,LAB_PUBLIC_URL:game,
       CROUPIER_CLOUD_RUNTIME:'1',...extra}});
   }
   async function stop(){

@@ -50,14 +50,14 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
    leder till spelbordets sida i Admin.
 
 Standardvalet gäller nya blackjackspel. Roulette behåller sina egna val.
-I materialbibliotekets ersättningsval kan du även välja **Använd standardutseendets
-bord/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
+I materialbibliotekets ersättningsval kan du även välja **Använd standardmaterialvalets
+bordsgrafik/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
 Originalet finns kvar för låsta spel och arkiveras separat. Bord behöver redan
 vara tillåtna och ha egen kalibrering. Saknad eller ändrad standard, okända
 spelfönster och påverkan på andra spel stoppar bytet.
 Att välja en ny standard flyttar inte befintliga spel. För en miljö finns ett
 separat val: **Ersätt med standard och radera**. Kontrollera listan över berörda
-spelbord och skriv miljöns namn. Spelborden får standardutseendet och miljön tas
+spelbord och skriv miljöns namn. Spelborden får standardmaterialvalet och miljön tas
 bort ur katalogen; redan låsta spel behåller sina gamla materialval. Historik och
 uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
 på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
@@ -119,7 +119,7 @@ dealeridentitet; gamla klippkopplingar och tal återaktiveras inte.
 Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
-den. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
+den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -145,11 +145,25 @@ under 3,9 MB. Välj bilden och dess eventuella V3-manifest; originalets transpar
 och bytes behålls. Varje uppladdning får en egen materialversion som väljs i
 utkastet. En revisionskonflikt kan uppdateras i dialogen utan att välja om filen.
 
+**Skapa stol med AI** ritar en stol bakom dealern efter dealerns filmade profil,
+som ger storlek och vinkel. Dialogen visar serverns modell, pris per bild och
+dagens gräns innan något beställs. Välj ett förslag, ge det ett namn och
+**Använd**: stolen sparas som dealerns materialversion med serverns V3-manifest
+och väljs i utkastet. Har utkastets bordsgrafik ett `tableId` binds stolen till
+samma bord. Placeringen är **Ej verifierad** tills den granskats. Utan filmad
+profil säger dialogen det i stället för att erbjuda en beställning.
+
 Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
 en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
 studion. Spelplacering och det spelbara biblioteket hanteras fortfarande i
-**Miljöer**. Sparning av en dealerversion beställer inga betalda
+de äldre miljöerna under **Miljöer**. **Öppna i Lager och placering** öppnar
+den första äldre miljön som tillåter dealern; med en vald version visar
+editorn versionens delar överst, med V3-kontrollen per del (**Uppmätt**,
+**Avvikelse** eller **Ej verifierad**) och var den äldre miljön avviker:
+annan fil, inget val eller stol, som äldre miljöer saknar. Placeringen i en
+äldre miljö sätts för hand och räknas alltid som avsteg från versionens
+uppmätta bindning. Sparning av en dealerversion beställer inga betalda
 AI-jobb. Versionerna ligger i den befintliga
 Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
@@ -290,7 +304,7 @@ godkänner film eller tal. Spara utkastet och publicera separat.
 
 #### Provspela
 
-**Provspela sparad scen** finns under **Förhandsvisning** (fliken i kanten
+**Provspela sparad miljö** finns under **Förhandsvisning** (fliken i kanten
 på Klippkarta) och under Miljö › Landningar. Välj en sparad
 miljö och starta. Provet använder miljöns sparade förval, inte osparade
 ändringar, det markerade klippet eller spelbordets publicerade val. Det har
@@ -336,6 +350,13 @@ Referensen ska vara ett av bankens klipp. Referenstypen kan inte
 bytas medan AI-tal är begärt. Paows körning:
 [PAOW-BANK-KORNING](../../../docs/media/PAOW-BANK-KORNING.md).
 
+**Personlighet och beteende** styr dealerns textchatt och OpenClaws val
+bland godkända reaktionsklipp. **Ändra personlighet** öppnar språk, ton och
+personlighet, stil vid klippval och svarslängd (högst en eller två meningar,
+40–220 tecken). **Regler för bordet** står under formuläret och gäller alltid;
+de kan inte ändras här. **Spara personlighet** sparar i projektutkastet med
+revisionskontroll. Publicera spelbordet för att använda den.
+
 Under talpanelen finns:
 
 - **Taldrift**: talets GPU-läge. Välj Av, Sparläge eller Varm och en
@@ -359,7 +380,7 @@ bekräftat Av.
 ### Miljö › Landningar
 
 Visar hur dealerns givklipp är kopplade och miljöerna som tillåter
-dealern, med **Provspela sparad scen**. Bordsgrafiken ritas efter dealern, inte
+dealern, med **Provspela sparad miljö**. Bordsgrafiken ritas efter dealern, inte
 tvärtom; lagrens storlek och läge ändras under Miljöer.
 
 En egen dealer kan importera **filmed_profile.json** från dealerfabriken här.
@@ -385,12 +406,21 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
 
 ## Miljöer
 
-En miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och
-säger vilka dealers och vilket material den tillåter. Flera spelbord kan dela
-samma miljö. Filerna laddas upp under **Material** (egen sida sedan 4 november
-2026); miljön väljer vad den tillåter.
+En miljö är en uppmätt uppsättning för en dealer: dealerversion, bakgrund,
+bordsgrafik och stol (standard V3). Sidan visar först **Uppmätta miljöer**, ett
+kort per sparad version med dealer, versionsnummer och V3-kontrollens sämsta
+del (**Uppmätt**, **Avvikelse** eller **Ej verifierad**); kortet öppnar
+dealerns flik **Miljö** med versionen vald. **Ny miljö** frågar efter dealer och
+öppnar dealerns Miljö, där **Nytt underlag** börjar versionen.
 
-Sidan är listan över miljöer. En miljö öppnas i en egen
+Under **Äldre miljöer** ligger de fritt placerade miljöerna (V2). En äldre
+miljö placerar bakgrund, dealer och bordsgrafik för hand för dator och mobil
+och säger vilka dealers och vilket material den tillåter. Spelborden binds
+till äldre miljöer tills de flyttats till uppmätta, och flera spelbord kan dela
+samma miljö. Filerna laddas upp under **Material**; miljön väljer vad den
+tillåter.
+
+En äldre miljö öppnas i en egen
 vy med tre delar: **Lager och placering**, **Lobbybild** och **Används av**,
 sist **Radera miljön**. Lager och placering är den enda editorn för miljön;
 klippkartans gamla lagerpanel är borttagen och länkar hit.
@@ -402,10 +432,10 @@ publicera den sparade placeringen för det bolaget; använder spelbordet en anna
 miljö länkar rutan dit. Medan en fil laddas upp i miljön går det inte att lämna
 sidan. Miljöerna läses bara på sidan **Miljöer**.
 
-### Miljöer
+### Äldre miljöer
 
-Korten visar varje miljö med dealers och spelbord som använder den. Välj ett
-kort för att öppna miljön. **Ny miljö** frågar efter namn och dealer och
+Korten visar varje äldre miljö med dealers och spelbord som använder den. Välj ett
+kort för att öppna miljön. **Ny äldre miljö** frågar efter namn och dealer och
 skapar miljön i utkastet; det tekniska id:t skapas automatiskt. Kortet visar
 lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 
@@ -487,6 +517,18 @@ matcha exakt; zonerna kan inte flyttas till en annan bildversion. Rörelseklipp
 ska vara tysta MP4. **Lägg till eget bakgrundsljud** tar okomprimerad WAV,
 högst tio minuter och 40 MiB. Ljudet är av tills spelaren aktiverar det.
 
+Effekten **Egen rörelse · videoklipp** har **Skapa bakgrundsloop**. Dialogen
+visar serverns modell, pris, längd och dagens gräns innan något beställs, och
+om modellen sluter loopen med samma första och sista bildruta. **Beställ loop**
+skickar bara zonen till Runway; när klippet är klart registreras det som tyst
+bakgrundsvideo i biblioteket och fylls i effektens klipp. Välj sedan **Använd i
+miljöutkast**. Avstängd loop, saknad modell (`missing_model`), saknad nyckel och
+nådd dagsgräns visas som läge i dialogen, utan beställning. Vid osäkert utfall
+visas jobbets id; jobbet kan synas i Runway-portalen, så beställ inte igen innan
+du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobbet,
+och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
+efter att sidan laddats om).
+
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.
 Paus och dold flik fryser bakgrunden utan att köa missade händelser.
@@ -502,8 +544,22 @@ utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 ## Material
 
 Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
-de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Arkiverat** visar biblioteket
-per lager respektive det arkiverade materialet. **Ladda upp** tar PNG, JPEG, WebP, MP4 eller
+de tillåter. Filtren **Bakgrund**, **Bordsgrafik**, **Stol** och **Arkiverat** visar
+biblioteket per lager respektive det arkiverade materialet. **Stol** finns bara som
+uppmätt material: välj **Dealer** och **Lägg till material** (dialogen öppnas med
+typen Stol), eller **Skapa med AI**, som ritar stolen efter en filmad dealers
+profil och sparar den på samma sätt som under Dealer › Miljö.
+
+**Uppmätt material** kommer först: filer från dealernas V3-intag, med
+**Uppmätt (V3)**, dealern, måtten och hur många versioner som använder filen.
+Välj **Dealer** och **Lägg till material** för att spara en ny fil som
+uppmätt för den dealern; servern mäter den och binder den till dealerns
+versioner. Utan dealer laddas filen upp under **Äldre material**
+(**Äldre (V2)**: utan manifest och utan mätning per dealer), som äldre
+miljöer och spelbordens materialval väljer från. Arkiverat gäller bara det
+äldre materialet.
+
+I **Äldre material** tar **Ladda upp** PNG, JPEG, WebP, MP4 eller
 WebM, högst 128 MB. **Skapa med AI** tar fram förslag efter din beskrivning;
 välj ett och **Använd**. Bakgrunden ritas alltid från dealerkameran med golvet
 synligt; rumsbilder blir lobbybilder. Valt förslag visas i miljön för dator och mobil;
@@ -578,7 +634,7 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     det ur miljön eller rita om det;
   - samma material är redan live, så inget skiljer sig
     (`studio_release_unchanged`).
-- **Tema**: **Skapa bord + bakgrund + lobbybild från samma tema** skapar bord
+- **Tema**: **Skapa bordsgrafik + bakgrund** skapar bordsgrafik
   och bakgrund parallellt med samma beskrivning, stil och inspirationsbild;
   välj ett av varje och **Använd** lägger in båda. Lobbybilden hoppas över
   och dialogen säger det: scenexporten och rollen illustration finns inte
@@ -737,7 +793,7 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
 
 I Admin: öppna dealerns Klippkarta och välj **Spel → Roulette**. Korten visar
 vila, insatser, hjulstart, utfall och resultat. Bara befintliga videofack kan
-laddas upp, via respektive kort. **Bakgrund och bord · bild/video** väljer
+laddas upp, via respektive kort. **Bakgrund och bordsgrafik · bild/video** väljer
 separata lager; bordsgrafik filtreras efter speltyp. Roulette använder Desktop
 16:9 även på mobil och har ingen inbäddad provstart. Se
 [roulettens klippkarta](../../../docs/games/roulette/KLIPPKARTA.md).

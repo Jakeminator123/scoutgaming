@@ -12,7 +12,8 @@ Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
   API:er. `/studio` är tjänstens tekniska basePath; API:erna ligger under
   `/studio/api/…`.
 - [`client/`](client/README.md) är Admin- och lobbyklienten med eget
-  React-/TypeScript-bygge till `design-preview-build/`.
+  React-/TypeScript-bygge till `design-preview-build/`. Den hör till Studios
+  npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/studio`.
 - Spelmotorn är `services/game` på Render `croupier-v3`. Neon är
   produktregistret och privat Blob lagrar mediebytes. Checkouten har inget
   lokalt produktregister och ingen diskreserv.
@@ -59,6 +60,11 @@ och `npm ci` i `apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
 `--skip-build`) och lägena `--check`, `--cloud-storage` och `--astrid-camera`
 är pensionerade och avvisas. Isolerade prov körs i staging eller i CI:s
 isolerade Postgres.
+
+Next.js 16 skiljer sig från äldre Next-versioner; läs guiden i
+`node_modules/next/dist/docs/` före ändringar i routing, serverkomponenter,
+Next-API:er eller `next.config.mjs`. Där är `agentRules: false` satt, så
+`next dev` skriver ingen egen `AGENTS.md` i appen.
 
 Admin-UI:t kan provas lokalt mot den isolerade fixturen:
 

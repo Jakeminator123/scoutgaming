@@ -4,6 +4,8 @@ import {readMediaBlobIndex} from './media-blob-index.mjs';
 import {readRuntimeCatalog} from '../../../packages/studio-registry/server/runtime-catalog.mjs';
 import {isCloudMediaConfigured,purgeManagedMedia} from './cloud-media-store.mjs';
 import {PRESENTATION_RETIREMENT_MUTATION} from './presentation-runtime-readiness.mjs';
+import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
+import {deletionKeeps} from './deletion-contract.mjs';
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const denied=reason=>({allowed:false,reason});
 const contains=(value,id,path)=>value===id||typeof value==='string'&&value.includes(path)||value&&typeof value==='object'&&Object.values(value).some(item=>contains(item,id,path));
@@ -19,7 +21,8 @@ function withoutTrashMembership(value,id){
  if(next.dealerTrash)for(const entry of next.dealerTrash)entry.activeMediaIds=entry.activeMediaIds.filter(value=>value!==id);
  return next;
 }
-function withoutDealerTrash(value,dealerId){
+// The project once a dealer's catalogue entry is gone; Ta bort validates it before it archives the dealer.
+export function withoutDealerTrash(value,dealerId){
  const next=structuredClone(value);
  next.dealerTrash=(next.dealerTrash??[]).filter(row=>row.dealer.id!==dealerId);
  for(const entry of next.dealerTrash)if(entry.compositions)entry.compositions=entry.compositions.filter(lane=>!lane.dealers.includes(dealerId));
@@ -28,15 +31,7 @@ function withoutDealerTrash(value,dealerId){
 async function eligibility(repository,row,{indexVerified=false,now=Date.now,ignoreTrashDealer=null}={}){
  if(row.deletion?.state==='deleted')return denied('studio_media_already_deleted');
  if(row.classification.archived!==true)return denied('studio_media_archive_required');
- {
-  const registered=typeof repository.mediaRegisteredAt==='function'?await repository.mediaRegisteredAt(row.id):null;
-  const at=Date.parse(registered??row.deletion?.requestedAt??row.updatedAt);if(!Number.isFinite(at))return denied('studio_media_delete_coverage_incomplete');
-  // Upload tokens are path-bound, non-overwriting, valid for 15 minutes and
-  // issued before registration. Old rows without registration audit use the latest change conservatively.
-  const remaining=at+15*60*1000-now();
-  if(remaining>0)return {...denied('studio_media_upload_grant_active'),retryAfterMs:remaining};
- }
- if(typeof repository.inspectMediaDeletion!=='function')return denied('studio_media_delete_coverage_incomplete');
+ if(typeof repository.inspectMediaDeletion!=='function'||typeof repository.mediaRegisteredAt!=='function')return denied('studio_media_delete_coverage_incomplete');
  const dependencies=await repository.inspectMediaDeletion(row);
  if(!Array.isArray(dependencies?.documents)||!Array.isArray(dependencies.packages)||!Array.isArray(dependencies.aliases)
    ||!Array.isArray(dependencies.references)||dependencies.coverage?.complete!==true)return denied('studio_media_delete_coverage_incomplete');
@@ -56,7 +51,48 @@ async function eligibility(repository,row,{indexVerified=false,now=Date.now,igno
  catch(error){if(error.code==='studio_media_published')return denied(error.code);throw error;}
  // Only current references are owners. Historical drafts may remain readable,
  // but later activation must pass the current registry/binding/tombstone checks.
- return indexVerified?{allowed:true}:denied('studio_media_delete_coverage_incomplete');
+ if(!indexVerified)return denied('studio_media_delete_coverage_incomplete');
+ // The upload grant is judged last, after every owner above: it only postpones the bytes and never
+ // stands in for a reference. Upload tokens are path-bound, non-overwriting, valid for 15 minutes and
+ // issued before registration, so the window counts from the registration audit, never from a later
+ // change. A row without that audit predates the log; its grant expired long ago, so it has no window.
+ const registered=await repository.mediaRegisteredAt(row.id);
+ if(registered!==null&&registered!==undefined){
+  const at=Date.parse(registered);if(!Number.isFinite(at))return denied('studio_media_delete_coverage_incomplete');
+  const remaining=at+15*60*1000-now();
+  if(remaining>0)return {...denied('studio_media_upload_grant_active'),retryAfterMs:remaining};
+ }
+ return {allowed:true};
+}
+// Ta bort a clip (Q7): one step. An active clip is judged as if it were already archived; the 15-minute upload
+// grant only postpones its bytes (pending now, the drain purges later), every other owner keeps today's rule.
+const archivedView=row=>row.classification.archived===true?row:{...row,classification:{...row.classification,archived:true}};
+const BYTES_ONLY=new Set(['studio_media_upload_grant_active']);
+// Where the clip is bound today, for the dialog: environments, lines, families and published versions.
+async function clipUses(repository,row){
+ const saved=await repository.readDocument('project'),project=saved?.value??{};
+ const holds=value=>contains(value,row.id,row.pathname);
+ const compositions=(project.lanes??[]).filter(holds).map(lane=>({id:lane.id,name:compositionLabel(lane.label)}));
+ const lines=(project.lines??[]).filter(holds).map(line=>({id:line.id,name:line.id}));
+ const families=(project.mediaPolicy??[]).filter(holds).map(family=>({id:family.familyId,name:family.familyId}));
+ const versions=[],operators=[];
+ let packages=[];try{packages=await repository.listLifecyclePackages();}catch{return {compositions,lines,families,operators,versions,coverage:'incomplete'};}
+ for(const pack of Array.isArray(packages)?packages:[]){
+  // The same decoding as the publication gate: a frozen presentation is compressed inside its branding.
+  try{assertLifecyclePackages([pack],{mediaIds:[row.id,row.pathname]});continue;}
+  catch(error){if(error?.code!=='studio_media_published')return {compositions,lines,families,operators,versions,coverage:'incomplete'};}
+  versions.push({operatorId:pack.operator_id,packageRevision:pack.package_revision??null});
+  if(!operators.some(item=>item.id===pack.operator_id))operators.push({id:pack.operator_id,name:pack.operator_id});
+ }
+ return {compositions,lines,families,operators,versions,coverage:'complete'};
+}
+async function clipPlan(repository,row,options){
+ if(row.deletion?.state==='deleted')return {allowed:false,reason:'studio_media_already_deleted',requires:[{code:'studio_media_already_deleted',items:[]}],physicalBlockers:[],cleanupPending:false};
+ const check=await eligibility(repository,archivedView(row),options);
+ const reason=check.allowed?null:check.reason,bytesOnly=reason!==null&&BYTES_ONLY.has(reason);
+ const requires=reason&&!bytesOnly?[{code:reason,items:[]}]:[];
+ return {allowed:!requires.length,...(requires.length?{reason}:{}),requires,physicalBlockers:bytesOnly?[reason]:[],
+  ...(check.retryAfterMs?{retryAfterMs:check.retryAfterMs}:{}),cleanupPending:bytesOnly};
 }
 export async function checkPermanentMediaDeletion(repository,body,options={}){
  validateInput(body);
@@ -64,7 +100,9 @@ export async function checkPermanentMediaDeletion(repository,body,options={}){
   const row=await repository.getMedia(body.id);
   if(!row)fail('studio_media_missing',404);
   if(row.revision!==body.expectedRevision||row.sha256!==body.sha256)fail('studio_conflict');
-  return eligibility(repository,row,options);
+  const plan=await clipPlan(repository,row,options);
+  return {...plan,kind:'clip',id:row.id,name:row.classification.label??row.id,state:row.deletion?.state??(row.classification.archived?'archived':'active'),
+   affects:await clipUses(repository,row),keeps:deletionKeeps()};
  },{readOnly:true});
 }
 export function createStudioMediaDeletion({repository,mutationTransaction,env=process.env,options={},now=Date.now,
@@ -151,21 +189,30 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
   async remove(body,{stillAuthorized}={}){
    validateInput(body);const indexVerified=await verifiedIndex();
    if(typeof mutationTransaction!=='function'||typeof stillAuthorized!=='function'||typeof repository.withMediaObjectLock!=='function'||typeof repository.setMediaDeletion!=='function')fail('studio_mutation_transaction_required',503);
+   const source=await repository.getMedia(body.id);if(!source)fail('studio_media_missing',404);
+   let waitsForBytes=false;
    const pending=await mutationTransaction(()=>repository.withMediaObjectLock(body.id,async row=>{
     const actor=await stillAuthorized();
     if(row.revision!==body.expectedRevision||row.sha256!==body.sha256)fail('studio_conflict');
     if(row.deletion?.state==='deleted')return row;
-    const result=await eligibility(repository,row,{indexVerified,now});if(!result.allowed)fail(result.reason);
+    const result=await clipPlan(repository,row,{indexVerified,now});if(!result.allowed)fail(result.reason);
+    waitsForBytes=result.cleanupPending;
     if(row.deletion?.state==='pending')return row;
+    // An active clip is archived in the same transaction: the archive fences every later binding.
+    let current=row;
+    if(row.classification.archived!==true)current=await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,
+     metadata:{...row.classification,archived:true},actor});
     const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
     const next=withoutTrashMembership(saved.value,row.id);next.dealerTrash??=[];
-    const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:row.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});
+    const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:current.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});
     // Invalidates old prepared PUT/publication before the external delete. The
     // v5 field also makes old readers fail closed instead of ignoring tombstones.
     await repository.saveDealerLifecycle(next,{expectedRevision:saved.revision,actor});
     return marked;
-   }),{presentationMutation:await deletionDescriptor()});
+   }),{presentationMutation:[...await deletionDescriptor(),{metadata:{...source.classification,archived:true}}]});
    if(pending.deletion.state==='deleted')return pending;
+   // The upload grant is still open: the drain purges the bytes once it has expired.
+   if(waitsForBytes)return {...pending,cleanupPending:true};
    await stillAuthorized();
    try{await purge(pending,mediaOptions);}catch{fail('studio_media_delete_failed',503);}
    return mutationTransaction(()=>repository.withMediaObjectLock(body.id,async row=>{

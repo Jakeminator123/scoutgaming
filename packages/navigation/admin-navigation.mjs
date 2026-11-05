@@ -8,7 +8,7 @@ export const adminNavigationGroups = [
   {id:'content',label:'Innehåll',description:'Dealers, miljöer och material.',links:[
     {label:'Dealers',href:'/admin/dealers',description:'Ett nav per dealer: klipp, röst och persona, miljö, används av och inställningar.'},
     {label:'Miljöer',href:'/admin/scenes',description:'Varje miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och säger vilka dealers och vilket material den tillåter.'},
-    {label:'Material',href:'/admin/material',description:'Bakgrunder och bordsgrafik på ett ställe: ladda upp, skapa med AI, ersätt och arkivera.'},
+    {label:'Material',href:'/admin/material',description:'Bakgrunder, bordsgrafik och stolar på ett ställe: ladda upp, skapa med AI, ersätt och arkivera.'},
   ]},
   {id:'companies',label:'Bolag',description:'Bolagen och deras spelbord.',links:[
     {label:'Bolag och spelbord',href:'/admin/companies',description:'Ett nav per bolag: spelbord, team, publicerade versioner och inställningar med journalen.'},
@@ -30,14 +30,14 @@ export const adminDealerTabs = [
 ];
 // Jakobs dealerflöde, each step with a real done state read from the register (dealer-hub.tsx).
 export const adminDealerSteps = ['Skapa dealer','Klipp','Röst och persona','Miljö','Spelbord','Publicera'];
-// Material (/admin/material) filters by kind; the ids stay for old bookmarks. Miljöer (/admin/scenes) has no tabs:
-// the list, or one environment's editor (`composition=<id>`).
-export const adminMaterialFilters = [{id:'bakgrund',label:'Bakgrund'},{id:'bordsgrafik',label:'Bordsgrafik'},{id:'arkiverat',label:'Arkiverat'}];
+// Material (/admin/material) filters by kind; the ids stay for old bookmarks. Stol is measured material only (V3).
+// Miljöer (/admin/scenes) has no tabs: the list, or one environment's editor (`composition=<id>`).
+export const adminMaterialFilters = [{id:'bakgrund',label:'Bakgrund'},{id:'bordsgrafik',label:'Bordsgrafik'},{id:'stol',label:'Stol'},{id:'arkiverat',label:'Arkiverat'}];
 export const adminMaterialFilterId = value => adminMaterialFilters.some(row=>row.id===value) ? value : adminMaterialFilters[0].id;
 const query = params => {const text=new URLSearchParams(Object.entries(params).filter(([,value])=>typeof value==='string'&&value)).toString();return text?'?'+text:'';};
 /** The environment list, or one environment's editor when `id` is given; `extra` keeps a dealer, room or game choice. */
 export const environmentHref = (id, extra={}) => '/admin/scenes' + query({composition:id, ...extra});
-/** Material with one filter (bakgrund, bordsgrafik, arkiverat); `extra` keeps a game or room choice. */
+/** Material with one filter (bakgrund, bordsgrafik, stol, arkiverat); `extra` keeps a game or room choice. */
 export const materialHref = (filter, extra={}) => '/admin/material' + query({filter:adminMaterialFilterId(filter), ...extra});
 export const adminCompanyListTabs = [{id:'bolag',label:'Bolag'},{id:'spelbord',label:'Alla spelbord'},{id:'papperskorg',label:'Papperskorg'}];
 // Spelbord first (the default tab). Versioner holds the company's assignment and its published versions.

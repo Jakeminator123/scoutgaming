@@ -16,6 +16,8 @@ test('scene retirement switches only its consumers and preserves immutable confi
  const checked=await f.request('resource-delete-check',body);assert.equal(checked.status,200,JSON.stringify(checked.body));
  const check=checked.body;assert.equal(check.allowed,true);assert.deepEqual(check.replacement.standardAppearance,reference);
  assert.deepEqual(check.replacement.rooms.map(row=>row.id),[f.target.room.id]);assert.equal(check.replacement.retainedWindows,1);
+ const savedRoom=(await f.raw.readDocument('administration')).value.rooms.find(row=>row.id===f.target.room.id);
+ assert.deepEqual(check.affects.rooms.map(({id,state,published})=>({id,state,published})),[{id:f.target.room.id,state:savedRoom.state,published:true}],'the consequence shows the saved room state');
  assert.deepEqual(await f.snapshot(),before,'preview does not write');
  const ordinary=await f.request('resource-delete-check',{kind:'composition',id:body.id});assert.equal(ordinary.status,200);
  assert.equal((await apply(f,{...check,token:ordinary.body.token})).status,409,'ordinary deletion cannot authorize replacement');

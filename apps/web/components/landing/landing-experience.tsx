@@ -58,7 +58,7 @@ export function LandingHero() {
   const effects = useContext(DesktopContext)
   return effects ? <effects.HeroCard /> : (
     <a href="/lobby" aria-label="Välj bolag, spelrum och dealer"
-      className="relative block w-full max-w-sm overflow-hidden rounded-[2rem] border border-off/20 bg-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime">
+      className="relative block w-full max-w-sm overflow-hidden rounded-[2rem] border border-off/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime">
       <CasinoCardFace />
     </a>
   )

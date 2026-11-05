@@ -16,13 +16,13 @@
       "edges":[
         {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
           "explanation":"Miljöns raderingsdialog visar berörda rum. Vanlig radering och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
-          "evidence":[{"path":"apps/studio/client/admin/components/studio/permanent-delete.tsx","symbol":"PermanentDeleteButton","match":"async function start(standard=false) {"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.useStandard)return sceneStandardRetirementPlan({repository,id:body.id});"}]},
+          "evidence":[{"path":"apps/studio/client/admin/components/studio/permanent-delete.tsx","symbol":"PermanentDeleteButton","match":"async function start(standard=false) {"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
         {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
           "explanation":"Planen låser scope, bolag och rum, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
           "evidence":[{"path":"apps/studio/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/studio/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
         {"id":"write-head","source":"write","target":"head","kind":"SQL","label":"Nya paket och huvuden, bevarad historik","conditional":true,
           "explanation":"Administration, nya paket och katalogradering sker i samma transaktion. Spelkonfigurationens språk, gränser och tider följer tidigare val; gamla paket, konfigurationer och pins skrivs inte om.",
-          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit:operatorAuditContext(context.actor)});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
+          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
         {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
           "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Det frysta källpaketet levererar scen/adapter; dagens bolag, rum och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
           "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
@@ -558,12 +558,12 @@
         {
           "id":"api-delete","source":"api","target":"deletion","kind":"Anrop","label":"Permanent radering",
           "explanation":"Den autentiserade begäran delegerar endast exakt angiven media; behörigheten kontrolleras igen före metadata- och providerstegen.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
+          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"const removed=await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
         },
         {
           "id":"deletion-pending","source":"deletion","target":"registry","kind":"Anrop","label":"Durable pending före Blob",
           "explanation":"Referenser, andra scopes, jobb, leases och uppladdningsgrant måste vara avklarade innan tombstone och projektrevision sparas.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:row.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
+          "evidence":[{"path":"apps/studio/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:current.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
         },
         {
           "id":"registry-catalog","source":"registry","target":"catalog","kind":"SQL","label":"Exakta aktiva katalogreferenser",

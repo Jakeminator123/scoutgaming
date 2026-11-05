@@ -26,12 +26,12 @@
         "projectId": "wandering-hill-60561912",
         "branchId": "br-flat-fog-b161a6r8",
         "endpoint": "ep-fragrant-meadow-b1qzb0qv",
-        "database": "croupier_game",
-        "appRole": "croupier_game",
-        "readinessRole": "croupier_game_readonly",
+        "database": "scoutgaming_main",
+        "appRole": "scoutgaming_main_app",
+        "readinessRole": "scoutgaming_main_readonly",
         "databaseUrlVariable": "CROUPIER_GAME_DATABASE_URL"
       },
-      "blob": { "store": "croupier-media-private", "storeId": "store_AqwvebTbBHarOjvG", "tokenVariable": "BLOB_READ_WRITE_TOKEN" }
+      "blob": { "store": "scoutgaming-main-media", "storeId": "store_2JzgrF9f6fNlHVTZ", "tokenVariable": "BLOB_READ_WRITE_TOKEN" }
     },
     {
       "id": "preview",

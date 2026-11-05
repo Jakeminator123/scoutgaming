@@ -224,53 +224,53 @@ export function playerAreaModel(data, surface) {
 function pillsHtml(pills) {
   if (!pills.length) return '';
   return `<p class="mt-6 flex flex-wrap gap-2">${pills.map(pill =>
-    `<span class="rounded-full border border-white/15 px-3 py-1 text-sm text-slate-300">${escapeHtml(pill.label)} · ${escapeHtml(pill.status)}</span>`).join('')}</p>`;
+    `<span class="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground">${escapeHtml(pill.label)} · ${escapeHtml(pill.status)}</span>`).join('')}</p>`;
 }
 
 function fieldsHtml(fields) {
   if (!fields.length) return '';
   return `<dl class="mt-6 space-y-2">${fields.map(field =>
-    `<div class="flex flex-wrap gap-2 text-slate-200"><dt class="text-slate-400">${escapeHtml(field.label)}</dt><dd data-field="${escapeHtml(field.label)}">${escapeHtml(field.value)}</dd></div>`).join('')}</dl>`;
+    `<div class="flex flex-wrap gap-2 text-foreground"><dt class="text-muted-foreground">${escapeHtml(field.label)}</dt><dd data-field="${escapeHtml(field.label)}">${escapeHtml(field.value)}</dd></div>`).join('')}</dl>`;
 }
 
 function profileFormHtml(form) {
   if (!form) return '';
   const option = (value, label) => `<option value="${value}"${form.locale === value ? ' selected' : ''}>${label}</option>`;
   return `<form class="mt-6 space-y-4" data-profile-form>
-      <label class="block text-slate-200">Visningsnamn
-        <input name="displayName" value="${escapeHtml(form.displayName)}" minlength="2" maxlength="40" required autocomplete="nickname" class="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white" />
+      <label class="block text-foreground">Visningsnamn
+        <input name="displayName" value="${escapeHtml(form.displayName)}" minlength="2" maxlength="40" required autocomplete="nickname" class="mt-1 block w-full rounded-lg border border-input bg-card px-3 py-2 text-foreground" />
       </label>
-      <label class="block text-slate-200">Språk
-        <select name="locale" class="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white">${option('sv', 'Svenska')}${option('en', 'English')}</select>
+      <label class="block text-foreground">Språk
+        <select name="locale" class="mt-1 block w-full rounded-lg border border-input bg-card px-3 py-2 text-foreground">${option('sv', 'Svenska')}${option('en', 'English')}</select>
       </label>
       <button type="submit" class="rounded-lg bg-lime px-6 py-3 font-semibold text-ink">Spara profil</button>
-      <p role="alert" data-profile-error class="text-rose-200"></p>
-      <p role="status" data-profile-saved class="text-emerald-300"></p>
+      <p role="alert" data-profile-error class="text-destructive"></p>
+      <p role="status" data-profile-saved class="text-lime"></p>
     </form>`;
 }
 
 function primaryHtml(primary) {
   if (!primary) return '';
-  return `<a href="${escapeHtml(primary.href)}" class="mt-7 inline-block rounded-lg bg-emerald-300 px-6 py-3 font-semibold text-slate-950">${escapeHtml(primary.label)}</a>`;
+  return `<a href="${escapeHtml(primary.href)}" class="mt-7 inline-block rounded-lg border border-border bg-secondary px-6 py-3 font-semibold text-secondary-foreground">${escapeHtml(primary.label)}</a>`;
 }
 
 export function renderPlayerAreaHtml(model) {
-  const history = model.historyLines?.length ? `<ul class="mt-6 space-y-2 text-slate-200">${model.historyLines.map(line =>
+  const history = model.historyLines?.length ? `<ul class="mt-6 space-y-2 text-foreground">${model.historyLines.map(line =>
     `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : '';
   const links = model.links?.length ? `<nav class="mt-6 flex flex-wrap gap-4" aria-label="Spelarkonto">${model.links.map(link =>
-    `<a href="${escapeHtml(link.href)}" class="text-emerald-300 underline decoration-emerald-300/70 underline-offset-4">${escapeHtml(link.label)}</a>`).join('')}</nav>` : '';
-  return `<main class="min-h-screen bg-[#0b151b] px-6 py-14 text-white">
+    `<a href="${escapeHtml(link.href)}" class="text-lime underline decoration-lime/70 underline-offset-4">${escapeHtml(link.label)}</a>`).join('')}</nav>` : '';
+  return `<main class="min-h-screen bg-background px-6 py-14 text-foreground">
     <div class="mx-auto max-w-3xl">
-      <a href="/" class="text-sm text-slate-300">← Scoutgaming</a>
-      <p class="mt-12 text-sm uppercase tracking-widest text-emerald-300">${escapeHtml(model.eyebrow)}</p>
+      <a href="/" class="text-sm text-muted-foreground">← Scoutgaming</a>
+      <p class="mt-12 text-sm uppercase tracking-widest text-lime">${escapeHtml(model.eyebrow)}</p>
       <h1 class="mt-3 text-4xl font-semibold">${escapeHtml(model.title)}</h1>
-      <p class="mt-4 text-slate-300">${escapeHtml(model.intro)}</p>
-      ${model.notice ? `<p role="status" class="mt-6 inline-block rounded-full border border-white/15 px-3 py-1 text-sm text-slate-200">${escapeHtml(model.notice)}</p>` : ''}
-      ${model.profileNote ? `<p role="status" class="mt-6 text-slate-300">${escapeHtml(model.profileNote)}</p>` : ''}
+      <p class="mt-4 text-muted-foreground">${escapeHtml(model.intro)}</p>
+      ${model.notice ? `<p role="status" class="mt-6 inline-block rounded-full border border-border px-3 py-1 text-sm text-foreground">${escapeHtml(model.notice)}</p>` : ''}
+      ${model.profileNote ? `<p role="status" class="mt-6 text-muted-foreground">${escapeHtml(model.profileNote)}</p>` : ''}
       ${profileFormHtml(model.profileForm)}
       ${fieldsHtml(model.fields || [])}
-      ${model.sentence ? `<p class="mt-6 text-slate-300">${escapeHtml(model.sentence)}</p>` : ''}
-      ${model.empty ? `<p role="status" class="mt-6 text-slate-300">${escapeHtml(model.empty)}</p>` : ''}
+      ${model.sentence ? `<p class="mt-6 text-muted-foreground">${escapeHtml(model.sentence)}</p>` : ''}
+      ${model.empty ? `<p role="status" class="mt-6 text-muted-foreground">${escapeHtml(model.empty)}</p>` : ''}
       ${history}
       ${links}
       ${primaryHtml(model.primary)}

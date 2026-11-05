@@ -9,7 +9,7 @@ import {build} from 'esbuild';
 // Class names, colour tokens, outline widths and corner radii are implementation choices.
 const admin=fileURLToPath(new URL('../../client/admin/',import.meta.url));
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
-const alias={react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url))};
+const alias={react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))};
 const fixture=`import {ChartContainer} from './components/ui/chart';import {Button} from './components/ui/kit';import {BarChart,Bar,XAxis} from 'recharts';
 const data=[{day:'mån',value:3},{day:'tis',value:5}];
 export const Chart=()=><ChartContainer config={{value:{label:'Värde',color:'var(--sg-lime)'}}} style={{width:320,height:180}}>

@@ -72,7 +72,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
    callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice(replacing?'Materialet är ersatt. Originalet kan arkiveras eller raderas separat.':archived?'Filen ligger i papperskorgen. Spelborden fortsätter med reservmaterial eller utan lagret.':'Filen är återställd i biblioteket. Välj den på nytt där den ska användas.');
   }catch(error){
    const unknown=apply||error instanceof Error&&error.message==='invalid_receipt';
-   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardutseendet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
+   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardmaterialvalet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
   }finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
  async function refresh(){
@@ -86,7 +86,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
  const replacementControl=role!=='background-audio'&&plan&&(plan.impact.archived||plan.impact.replacement)?<label>Ersätt materialet med <select aria-label="Ersätt materialet med" disabled={blocked} value={plan.impact.standardAppearance?'@standard':plan.impact.replacement?.id??''}
   onChange={event=>void run(plan.impact.id,true,false,event.target.value||undefined)}>
   <option value="">Ta bort – använd tillåtet reservmaterial eller tomt lager</option>
-  <option value="@standard" disabled={!project.standardAppearance}>Använd standardutseendets {role==='table'?'bord':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>
+  <option value="@standard" disabled={!project.standardAppearance}>Använd standardmaterialvalets {role==='table'?'bordsgrafik':'bakgrund'}{!project.standardAppearance?' – välj standard under Bolag först':''}</option>
   {assets.filter(asset=>asset.id!==plan.impact.id).map(asset=><option key={asset.id} value={asset.id}>{asset.label}</option>)}
  </select></label>:null;
  return <Container>{expanded?<h3>{heading}</h3>:<summary>{heading}</summary>}

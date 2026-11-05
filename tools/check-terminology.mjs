@@ -93,17 +93,55 @@ export function wordPattern(word) {
   return new RegExp(`${BOUNDARY_BEFORE}(${literal}${doubled}${INFLECTIONS})${BOUNDARY_AFTER}`, 'giu');
 }
 
+// Columns of leading whitespace, with tab stops every four columns as in CommonMark.
+function indentOf(line) {
+  let column = 0;
+  for (const char of line) {
+    if (char === ' ') column++;
+    else if (char === '\t') column += 4 - (column % 4);
+    else break;
+  }
+  return column;
+}
+const LIST_ITEM = /^[ \t]*([-*+]|\d{1,9}[.)])([ \t]+|$)/;
+const BLOCK_START = /^[ \t]*(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|>)/;
+
 // Prose only: fenced and indented code, inline code, HTML comments, link
 // destinations and bare URLs are blanked while line numbers are kept.
+// Indented code is CommonMark's: four columns past the open list item's content
+// (or the margin outside lists) and not directly after paragraph text, so the
+// continuation lines of a list item or a wrapped paragraph stay prose.
 export function proseOf(source) {
   let fence;
+  const items = []; // content columns of the open list items, innermost last
+  let paragraph = false;
   const text = source.replace(/<!--[\s\S]*?(?:-->|$)/g, blank).split('\n').map(line => {
-    const match = line.match(/^ {0,3}(`{3,}|~{3,})/);
-    if (match && (!fence || (match[1][0] === fence[0] && match[1].length >= fence.length))) {
-      fence = fence ? undefined : match[1];
+    const indent = indentOf(line);
+    if (fence) {
+      const close = line.match(/^[ \t]*(`{3,}|~{3,})/);
+      if (close && indent - fence.base <= 3 && close[1][0] === fence.marker[0] && close[1].length >= fence.marker.length) fence = undefined;
       return blank(line);
     }
-    return fence || /^(?: {4}|\t)/.test(line) ? blank(line) : line;
+    if (!line.trim()) { paragraph = false; return line; }
+    if (!paragraph && indent >= (items.at(-1) ?? 0) + 4) return blank(line);
+    const item = indent < (items.at(-1) ?? 0) + 4 && line.match(LIST_ITEM);
+    // A line left of an item's content closes the item, unless it lazily continues the item's paragraph.
+    if (item || !paragraph || BLOCK_START.test(line)) while (items.length && indent < items.at(-1)) items.pop();
+    if (item) {
+      // Content starts after the marker and one to four spaces; more spaces start indented code inside the item.
+      const gap = item[2].replace(/\t/g, '    ').length;
+      items.push(indent + item[1].length + (gap >= 1 && gap <= 4 ? gap : 1));
+      paragraph = true;
+      return line;
+    }
+    const open = indent - (items.at(-1) ?? 0) <= 3 && line.match(/^[ \t]*(`{3,}|~{3,})/);
+    if (open) {
+      fence = { marker: open[1], base: items.at(-1) ?? 0 };
+      paragraph = false;
+      return blank(line);
+    }
+    paragraph = !/^[ \t]*#{1,6}(?:[ \t]|$)/.test(line);
+    return line;
   }).join('\n');
   // Inline code closes on the same line; a stray backtick must not swallow the paragraphs after it.
   return text.replace(/(`+)[^`\n]*?\1/g, blank).replace(/\]\([^)\n]*\)/g, blank).replace(/^ {0,3}\[[^\]\n]+\]:[^\n]*$/gm, blank)
@@ -115,28 +153,70 @@ export function proseOf(source) {
 // code; a lone word is text only when it starts with a capital letter.
 const CODE_LIKE = value => !/\s/.test(value) && (/^[^\p{Lu}]/u.test(value) || /[^\p{L}]/u.test(value));
 const CODE_TOKEN = /\S*[\p{L}\d][_./][\p{L}\d]\S*|\b[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+\b/gu;
-export function* visibleTexts(source) {
+const SCRIPT_TOKEN = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`/;
+// In a JSX file also tag starts (<name, </name, <>, </>), tag ends (>, />) and braces.
+const JSX_TOKEN = new RegExp(`${SCRIPT_TOKEN.source}|<\\/?[\\p{L}_$][\\p{L}\\p{N}_$.:-]*(?=[\\s/>])|<\\/?(?=>)|\\/?>|[{}]`, 'u');
+const JSX_TEXT = /[^<>{}]*(?=[<{])/y;
+
+// A '<' outside JSX children starts an element only where an expression can start
+// (after ( [ { , = : ? & | > or return). After a name or a bracket it is a
+// comparison or type arguments: a<b, useState<Tab>(…), new Set<string>().
+function opensElement(source, index) {
+  let i = index - 1;
+  while (i >= 0 && /\s/.test(source[i])) i--;
+  return i < 0 || '([{,=:?&|>'.includes(source[i]) || (/return$/.test(source.slice(Math.max(0, i - 5), i + 1)) && !/[\p{L}\p{N}_$]/u.test(source[i - 6] ?? ''));
+}
+
+// JSX text is read only in the children of an open element: between its tags and
+// after its braced expressions. Code inside an expression ({…}) or an attribute is
+// script again, and elements inside it (action={<Link>…</Link>}) open their own children.
+export function* visibleTexts(source, { jsx = true } = {}) {
   // Tokens arrive in source order, so the line is counted forward from the last token.
   let cursor = 0, line = 1;
   const lineOf = index => {
     for (; cursor < index; cursor++) if (source.charCodeAt(cursor) === 10) line++;
     return line;
   };
-  const tokens = source.matchAll(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`|(?<![=-])>([^<>{}`]*[\p{L}][^<>{}`]*)(?=[<{])/gu);
-  for (const token of tokens) {
+  const tokens = new RegExp(jsx ? JSX_TOKEN.source : SCRIPT_TOKEN.source, 'gu');
+  // Innermost last: 'element' (its children), 'open' or 'close' (inside a tag) and
+  // the brace depth of an expression (a number).
+  const frames = [];
+  // Children up to the element's next tag or expression; the scan resumes there.
+  const children = from => {
+    JSX_TEXT.lastIndex = from;
+    const run = frames.at(-1) === 'element' && JSX_TEXT.exec(source);
+    if (!run) return null;
+    tokens.lastIndex = from + run[0].length;
+    const value = run[0].replace(/\s+/g, ' ').trim();
+    // A lone word between tags is mostly a label next to code; sentences are text.
+    return value && /\s/.test(value) && /\p{L}{2}/u.test(value) ? { line: lineOf(from + run[0].search(/\S/)), text: value } : null;
+  };
+  for (let token; (token = tokens.exec(source));) {
     const { 0: text, index } = token;
-    if (text[0] === '/') continue;
-    if (text[0] === '>') {
-      const value = token[1].replace(/\s+/g, ' ').trim();
-      // JSX text after a tag, up to the next tag or expression. Text that follows an
-      // expression ({count} kvar) is not collected: a closing brace is mostly code.
-      // Comparisons and generics never contain sentence spacing with letters on both sides.
-      if (value && /\s/.test(value) && /\p{L}{2}/u.test(value)) yield { line: lineOf(index + 1), text: value };
-      continue;
+    const top = frames.at(-1);
+    let item = null;
+    if (text === '{') {
+      if (typeof top === 'number') frames[frames.length - 1]++;
+      else if (top) frames.push(1);
+    } else if (text === '}') {
+      if (typeof top !== 'number' || --frames[frames.length - 1]) continue;
+      frames.pop();
+      item = children(index + 1);
+    } else if (text.at(-1) === '>' && text[0] !== '<') {
+      if (top !== 'open' && top !== 'close') continue;
+      frames.pop();
+      if (top === 'close') { if (frames.at(-1) === 'element') frames.pop(); }
+      else if (text !== '/>') frames.push('element');
+      item = children(index + text.length);
+    } else if (text[0] === '<') {
+      const closing = text[1] === '/';
+      if (top === 'open' || top === 'close' || (top !== 'element' && !closing && !opensElement(source, index))) continue;
+      frames.push(closing ? 'close' : 'open');
+    } else if (text[0] !== '/' && !(text[0] === '`' && text.includes('${'))) {
+      const value = text.slice(1, -1).replace(/\s+/g, ' ').trim();
+      if (value && !CODE_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index), text: value };
     }
-    if (text[0] === '`' && text.includes('${')) continue;
-    const value = text.slice(1, -1).replace(/\s+/g, ' ').trim();
-    if (value && !CODE_LIKE(value) && !TECHNICAL_TEXT.test(value)) yield { line: lineOf(index), text: value };
+    if (item) yield item;
   }
 }
 
@@ -165,7 +245,7 @@ export function isDocumentTarget(path, glossaryPath) {
 }
 
 export function isUiTarget(path) {
-  return /^apps\/studio\/.+\.(?:tsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
+  return /^apps\/studio\/.+\.(?:tsx|jsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
     && !/^apps\/studio\/(?:test|docs|public|preview-build|design-preview-build)\//.test(path)
     && !path.split('/').some(part => part === 'node_modules' || part === 'test' || part === 'tests');
 }
@@ -187,7 +267,8 @@ export function checkTerminology({ files, read, glossaryPath, glossarySource, sc
       if (document) { scanned.documents++; warnings.push(...findOldWords(proseOf(source), glossary, { file, kind: 'document', ...options })); }
       if (ui) {
         scanned.ui++;
-        for (const text of visibleTexts(source)) warnings.push(...findOldWords(text.text, glossary, { file, kind: 'ui', lineOffset: text.line - 1, ...options }));
+        // JSX exists only in .tsx and .jsx; in other scripts a '>' is a comparison or an arrow.
+        for (const text of visibleTexts(source, { jsx: /\.[jt]sx$/.test(file) })) warnings.push(...findOldWords(text.text, glossary, { file, kind: 'ui', lineOffset: text.line - 1, ...options }));
       }
     }
   }

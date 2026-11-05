@@ -137,7 +137,7 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
   return {render,listeners,allowLeave:value=>{allowLeave=value;},setProps(next){currentProps={...currentProps,...next};},
     get href(){return currentPath+currentSearch+currentHash;},get search(){return currentSearch;},get hash(){return currentHash;},get confirms(){return confirms;},get notifications(){return notifications;}};
 }
-// Portraits are presentation only (their own test is dealer-artwork.test.mjs); the names stay as text.
+// Portraits are presentation only; the names stay as text.
 const portraitStubs=React=>({DealerAvatar:()=>null,DealerFaces:props=>React.createElement('span',{'data-dealer-faces':''},props.dealers.map(row=>row.label).join(', ')||props.empty||'–')});
 async function registeredStudioHtml(props,options){return renderToStaticMarkupOf(await mountRegisteredStudio(props,options));}
 function renderToStaticMarkupOf(h){const {renderToStaticMarkup}=reactDomServer;return renderToStaticMarkup(h.render());}
@@ -337,7 +337,7 @@ test('library context accepts only the explicitly selected room and its register
   }
 });
 
-// "Provspela sparad scen" needs the saved project revision; without it the button is always disabled.
+// "Provspela sparad miljö" needs the saved project revision; without it the button is always disabled.
 test('the room preview hands the saved project revision to the saved-scene preview',async()=>{
   const room=await companiesPageHtml({page:'room',id:'bj',search:'?flik=utseende',compositions,previews:true});
   assert.match(room,/data-(?:scene-preview|saved-scene)="[^"]+" data-revision="p1"/,'the room preview receives the catalog project revision');

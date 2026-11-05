@@ -48,8 +48,9 @@ export function DecoCardBack({ className }: { className?: string }) {
 }
 
 export function PitchCard({ className }: { className?: string }) {
+  // Planen är en mörk bildyta i båda lägena: scout-dark-surface (app/globals.css) ger etiketten lägets ljusa accent.
   return (
-    <div aria-hidden="true" className={cn("@container w-full", className)}>
+    <div aria-hidden="true" className={cn("scout-dark-surface @container w-full", className)}>
       <div className="relative aspect-[5/7] w-full overflow-hidden rounded-[6cqw] bg-[#1f7a3a] shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-1 ring-black/30">
         <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(255,255,255,0.05)_0_14%,transparent_14%_28%)]" />
         <div className="absolute inset-[6cqw] rounded-[1cqw] border-[1.5cqw] border-white/85" />

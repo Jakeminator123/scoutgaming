@@ -13,7 +13,7 @@ import { applyThemeMode, readThemeMode, themeModeBootstrap } from '../../../pack
 // existing css-focus-ring and admin-chart-focus browser suites.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const admin = fileURLToPath(new URL('../../../apps/studio/client/admin/', import.meta.url));
-const require = createRequire(new URL('../../../apps/studio/client/package.json', import.meta.url));
+const require = createRequire(new URL('../../../apps/studio/package.json', import.meta.url));
 
 // Runs in the page: the contrast of every visible text node (and input value) against the surface it
 // is drawn on, compositing translucent fills over their rendered ancestors.
@@ -73,7 +73,7 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
         <TableBody><TableRow data-state="selected"><TableCell>Valt material</TableCell></TableRow></TableBody></Table>
     </Card>);
   ` }, bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
-    alias: { react: resolve(admin, '../node_modules/react'), 'react-dom': resolve(admin, '../node_modules/react-dom') },
+    alias: { react: resolve(admin, '../../node_modules/react'), 'react-dom': resolve(admin, '../../node_modules/react-dom') },
     define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
@@ -110,10 +110,14 @@ function rootValues(css, selector) {
   });
   return values;
 }
-async function surfaceModes(file) {
+// `section` adds the values a top-level rule (a startsida mode such as [data-mode="live"]) sets on a
+// descendant of <html>, on top of both modes' root values.
+async function surfaceModes(file, section = null) {
   const tokens = await readFile(resolve(repoRoot, 'packages/ui/tokens.css'), 'utf8'), css = await readFile(resolve(repoRoot, file), 'utf8');
-  const dark = new Map([...rootValues(tokens, ':root'), ...rootValues(css, ':root')]);
-  const light = new Map([...dark, ...rootValues(tokens, ':root.light'), ...rootValues(css, ':root.light')]);
+  const own = section ? rootValues(css, section) : new Map();
+  const root = new Map([...rootValues(tokens, ':root'), ...rootValues(css, ':root')]);
+  const dark = new Map([...root, ...own]);
+  const light = new Map([...root, ...rootValues(tokens, ':root.light'), ...rootValues(css, ':root.light'), ...own]);
   const resolver = values => function value(name, seen = new Set()) {
     assert.ok(!seen.has(name), `${name} refers to itself`);
     const raw = values.get(name);
@@ -153,6 +157,23 @@ test('lobby and web text keeps 4.5:1 and marks keep 3:1 on their token surfaces 
     }
     // The page follows the saved mode: dark and light differ, and both come from tokens.css.
     assert.notEqual(modes.dark('--background'), modes.light('--background'), `${surface}: light mode changes the page`);
+  }
+});
+
+// The web's startsida swaps its accent per section mode: --scout-accent is the fill and the text on the
+// dark hero cards, --scout-accent-text the text and edges on the light page. The page is a gradient over
+// --background, --card and --secondary, and text-ink sits on the fill and its hover (lime2).
+test('the web startsida modes keep their accent text and fills readable in both themes', async () => {
+  for (const section of ['casino', 'live', 'fantasy']) {
+    const modes = await surfaceModes(surfaces.web, `[data-mode="${section}"]`);
+    const pairs = { dark: [['--scout-accent', '--background'], ['--scout-accent', '--card'], ['--scout-accent', '--secondary']],
+      light: [['--scout-accent-text', '--background'], ['--scout-accent-text', '--card'], ['--scout-accent-text', '--secondary']] };
+    for (const [mode, value] of Object.entries(modes)) {
+      for (const [text, ground] of [...pairs[mode], ['--scout-ink', '--scout-accent'], ['--scout-ink', '--scout-lime2']]) {
+        const ratio = contrast(value(text), value(ground));
+        assert.ok(ratio >= 4.5, `web ${section} ${mode}: ${text} on ${ground} is ${ratio.toFixed(2)}:1`);
+      }
+    }
   }
 });
 

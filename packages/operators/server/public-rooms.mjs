@@ -60,6 +60,20 @@ export function roomSettingsMissing(pack, roomId, heads) {
   return !Object.hasOwn(pack?.branding?.roomGameConfigVersions ?? {}, roomId) || heads instanceof Set && !heads.has(roomId);
 }
 
+/** The layer ids this anonymous catalogue itself publishes: each room's miljöbild, lobby portraits and every
+ * dealer's offered table and background. The public allowlist for anonymous layer reads
+ * (`/api/presentation/layers/<bolag>/<id>`); every other material of the package keeps the sign-in gate. */
+export function publicCatalogLayerIds(catalog) {
+  const ids = new Set();
+  for (const room of catalog?.rooms ?? []) {
+    if (typeof room.illustration === 'string') ids.add(room.illustration);
+    for (const portrait of room.portraits ?? []) { ids.add(portrait.still); if (portrait.loop) ids.add(portrait.loop); }
+    for (const dealer of room.dealers ?? []) for (const role of ['table', 'background'])
+      for (const item of dealer[role]?.allowed ?? []) ids.add(item.id);
+  }
+  return ids;
+}
+
 /** Anonymous read-only directory. Its store is the same validated, scoped
  * operator store used by the public name endpoint. No fixture rooms, draft
  * presentation fallback, private media, player state or launch tokens. */

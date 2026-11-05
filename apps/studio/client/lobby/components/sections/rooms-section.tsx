@@ -4,6 +4,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { CatalogueArtwork } from '@/components/catalogue-artwork';
 import { LockedOverlay } from '@/components/locked-overlay';
 import { STEP_IDS, scrollToSection, useLobby } from '@/components/lobby-provider';
+import { roomDealerLine } from '@/lib/catalog.mjs';
 import { genitive, pad } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
@@ -32,8 +33,10 @@ export function RoomsSection() {
                 <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-3"><span className="font-mono text-[10px] uppercase tracking-wider text-off/80">Bord {pad(i + 1)}</span>
                   {selected ? <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-1 text-xs text-ink"><Check size={13} />Valt</span> : <span className="rounded-full border border-off/30 bg-ink/40 px-2 py-1 font-mono text-[9px] uppercase text-off/80">{locked ? companyName ?? 'Välj bolag' : item.preparing ? 'Förbereds' : 'Publicerat'}</span>}
                 </div>
-                <div className="absolute inset-x-5 bottom-10"><h3 className="display break-words text-2xl text-off md:text-3xl">{item.name}</h3><p className="mt-1 font-serif text-lg italic text-off/80">{item.environmentLabel ?? item.presentation}</p>
-                  <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-off/70">{item.game === 'roulette' ? 'Roulette' : 'Blackjack'} · {item.dealers.length} dealers</p>
+                {/* The spelbord is the room; its dealers and its environment are what the room offers. */}
+                <div className="absolute inset-x-5 bottom-10"><h3 className="display break-words text-2xl text-off md:text-3xl">{item.name}</h3><p className="mt-1 font-serif text-lg italic text-off/80">{roomDealerLine(item.dealers)}</p>
+                  <p className="mt-1 text-sm text-off/70">{item.environmentLabel ?? item.presentation}</p>
+                  <p className="mt-3 font-mono text-[10px] uppercase tracking-wider text-off/70">{item.game === 'roulette' ? 'Roulette' : 'Blackjack'}</p>
                 </div>
               </button>
             </li>;

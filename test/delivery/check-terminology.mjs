@@ -65,6 +65,37 @@ test('prose excludes code fences, inline code, link destinations, comments and U
   assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'rum'], [9, 'rum'], [11, 'rum']], 'a stray backtick never blanks the following lines');
 });
 
+test('indented lines are code only past the list item content and never inside a paragraph', () => {
+  const source = [
+    '- ett listat rum som fortsätter', //  1 prose
+    '    på nästa rad med rum', //          2 prose: continues the item, not code
+    '  - inre punkt', //                    3 content column 4
+    '      rum i den inre punkten', //      4 prose: continuation
+    '',
+    '      rum i ett nytt stycke', //       6 prose: a paragraph in the item, two columns past its content
+    '',
+    '        rum i kod i punkten', //       8 code: four columns past the item content
+    '1. numrerad punkt', //                 9 closes both items, content column 3
+    '',
+    '   ```', //                            11 a fence inside the item
+    '   rum i staket',
+    '   ```',
+    '',
+    'Ett stycke som bryts', //              15 closes the list
+    '    mitt i med rum', //                16 prose: indented code cannot interrupt a paragraph
+    '',
+    '    rum i indenterad kod', //          18 code
+    '',
+    '\trum efter tabb', //                  20 code
+    '## Rubrik',
+    '    rum direkt efter rubrik', //       22 code: a heading is no paragraph
+  ].join('\n');
+  const prose = proseOf(source);
+  assert.equal(prose.split('\n').length, source.split('\n').length);
+  const found = findOldWords(prose, parseGlossary(glossary), { file: 'docs/a.md', kind: 'document' });
+  assert.deepEqual(found.map(item => item.line), [1, 2, 4, 6, 16]);
+});
+
 test('visible UI text is strings and JSX text, not identifiers, paths or technical listings', () => {
   const source = [
     "import { x } from './rum.mjs';", // 1
@@ -83,6 +114,30 @@ test('visible UI text is strings and JSX text, not identifiers, paths or technic
   assert.equal(findOldWords('operator-store och croupier_room', parseGlossary(glossary), { file: 'x.tsx', kind: 'ui' }).length, 0, 'code tokens are masked in UI text');
 });
 
+test('JSX text is read only inside elements: code after a closing tag, generics, comparisons and expressions stay code', () => {
+  const source = [
+    "const chip = (operator) => <Chip tone={operator.live ? 'on' : 'off'}>{operator.label}</Chip>;", // 1
+    'const [tab, setTab] = useState<Tab>(rum ? room : lane);', //                                       2
+    'if (a.start > b.start && room) count++;', //                                                       3
+    'return <div>', //                                                                                   4
+    '  {data && !operator ? <p role="alert">Bolaget {id} finns inte i rummet.</p> : null}', //           5
+    '  <Empty action={<Link href="/x">Öppna ett rum</Link>} title="Inget rum" />', //                    6
+    '  Text efter en tagg <b>i rummet</b> och efter {n} rum kvar.', //                                   7
+    "  <option value=\"scene\">Ligg still i scenen</option>{' '}", //                                     8
+    '</div>;', //                                                                                        9
+    'const next = items.length > 0 && lane ? operator : null;', //                                       10
+    "const description = <>Ett rum. {note}{table ? ' Bordet i rummet.' : ''}</>;", //                    11
+  ].join('\n');
+  const texts = [...visibleTexts(source)];
+  assert.deepEqual(texts.map(item => [item.line, item.text]), [
+    [5, 'finns inte i rummet.'], [6, 'Öppna ett rum'], [6, 'Inget rum'], [7, 'Text efter en tagg'], [7, 'i rummet'],
+    [7, 'och efter'], [7, 'rum kvar.'], [8, 'Ligg still i scenen'], [11, 'Ett rum.'], [11, 'Bordet i rummet.'],
+  ]);
+  // A script without JSX reads only its strings: a comparison or an arrow is never a tag.
+  const script = "const ok = a.length > 1 && room ? 'Välj rum' : lane;\nconst f = x => x > 2 ? operator : rum;\n";
+  assert.deepEqual([...visibleTexts(script, { jsx: false })].map(item => item.text), ['Välj rum']);
+});
+
 test('scope: reviewed documents and Studio UI files, never the glossary, incidents, tests or dependencies', () => {
   for (const path of ['docs/guide.md', 'START-HERE.md', 'AGENTS.md', 'apps/studio/docs/README.md', 'tools/system-map/README.md', 'packages/x/README.md']) {
     assert.equal(isDocumentTarget(path, 'docs/TERMINOLOGI.md'), true, path);
@@ -90,7 +145,7 @@ test('scope: reviewed documents and Studio UI files, never the glossary, inciden
   for (const path of ['docs/TERMINOLOGI.md', 'apps/studio/docs/TERMINOLOGI.md', 'docs/incidents/2026-10-31-x.md', 'apps/studio/lib/x.mjs', 'random-stuff-jakob/x.md', 'docs/data.json']) {
     assert.equal(isDocumentTarget(path, 'docs/TERMINOLOGI.md'), false, path);
   }
-  for (const path of ['apps/studio/components/x.tsx', 'apps/studio/lib/partner-words.mjs', 'apps/studio/client/admin/components/ui/kit.tsx', 'apps/studio/app/page.tsx']) {
+  for (const path of ['apps/studio/components/x.tsx', 'apps/studio/components/partner/views/team.jsx', 'apps/studio/lib/partner-words.mjs', 'apps/studio/client/admin/components/ui/kit.tsx', 'apps/studio/app/page.tsx']) {
     assert.equal(isUiTarget(path), true, path);
   }
   for (const path of ['apps/studio/components/x.test.tsx', 'apps/studio/test/admin/x.test.mjs', 'apps/studio/node_modules/x/index.mjs', 'apps/studio/docs/README.md',

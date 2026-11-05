@@ -121,6 +121,8 @@ const frozenDealerContext = studioPolicyRuntime ? await (async () => {
 const publishedLayerAssets = studioPolicyRuntime ? (await import('./storage/published-layer-assets.mjs')).createPublishedLayerAssets({
   readCurrentContext:(await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
   privateMedia:sharedRoomQa?.privateMedia ?? (await import('./blob-media.mjs')).getPrivateMedia,
+  // Called per request, after publicOperatorRooms below exists: the anonymous lobby catalogue is the public allowlist.
+  publicLayers:slug=>publicOperatorRooms.publicLayers(slug),
 }) : null;
 
 const authorizeChatDealer = createRegisteredChatContext({
@@ -686,6 +688,13 @@ const server = createServer(async (req, res) => {
   if (['/blackjack','/blackjack/'].includes(pathname) && !authenticated && ['GET','HEAD'].includes(req.method)) {
     res.writeHead(303,{Location:playerLoginDestination(new URL(req.url,gameOrigin)), 'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
     res.end(); return;
+  }
+  // A published spelbord's lobby pictures are public game objects: without a player session only a layer
+  // the anonymous room catalogue publishes is served. Every other layer, method and /api/ path keeps the gate below.
+  if(pathname.startsWith('/api/presentation/layers/') && !authenticated && !backoffice && publishedLayerAssets) {
+    const response=await publishedLayerAssets(new Request(gameOrigin+req.url,{method:req.method,headers:req.headers}),{anonymous:true});
+    if(response){res.writeHead(response.status,Object.fromEntries(response.headers));if(!response.body){res.end();return;}
+      const stream=Readable.fromWeb(response.body);res.once('close',()=>stream.destroy());stream.once('error',()=>res.destroy());stream.pipe(res);return;}
   }
   const guest=guestPreview && !authenticated && !backoffice && (pathname.startsWith('/api/') || pathname==='/chat');
   if(guest)authenticated=(await previewPlayer(req,res));

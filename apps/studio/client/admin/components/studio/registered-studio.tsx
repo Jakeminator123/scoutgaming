@@ -311,7 +311,7 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
           </section>}
           {!stateSection&&lifecycleReader}
         </>}
-      <footer className="mt-auto border-t border-sg-line-2 pt-3 text-xs text-sg-faint">{state.status === 'ready' ? `Uppgifterna lästa ${new Date(state.value.readAt).toLocaleString('sv-SE')}` : 'Datastatus visas ovan'}{lifecycleSnapshot?' · Paket och livscykel lästa':''}</footer>
+      <footer className="mt-auto border-t border-sg-line-2 pt-3 text-xs text-sg-faint">{state.status === 'ready' ? `Uppgifterna lästa ${new Date(state.value.readAt).toLocaleString('sv-SE')}` : 'Datastatus visas ovan'}{lifecycleSnapshot?' · Publicerade versioner och livscykel lästa':''}</footer>
     </section>
   </>;
 }

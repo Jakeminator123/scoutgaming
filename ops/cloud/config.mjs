@@ -273,7 +273,7 @@ export function childSpecifications(config, env = process.env) {
         HOST: '127.0.0.1', PORT: String(WEB_PORT), PUBLIC_URL: config.gameOrigin,
         CROUPIER_GAME_DATABASE_URL: config.gameDatabaseUrl,
         // The game still reads the retired host names; on the one public origin they are that origin.
-        BO_URL: config.gameOrigin, LAB_PUBLIC_URL: config.gameOrigin, CROUPIER_CLOUD_LAYOUT: 'single-origin',
+        BO_URL: config.gameOrigin, LAB_PUBLIC_URL: config.gameOrigin,
         CROUPIER_VERCEL_FRONTEND_ORIGIN: config.frontendOrigin,
         CROUPIER_CLOUD_RUNTIME: '1',
         CROUPIER_SPEECH_STARTUP_DISABLED: config.speechUnavailable ? '1' : '0',

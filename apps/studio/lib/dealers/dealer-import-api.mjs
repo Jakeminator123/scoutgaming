@@ -15,7 +15,7 @@ export function frozenImportNote(rows) {
   const sources = [...new Set(recognised.map(row => row.evidence.source))].join(', ');
   return `${recognised.length} av ${rows.length} filer känns igen på namn och storlek i ${sources}. ${placed} fick fack automatiskt enligt källan`
     + (missing ? `; ${missing} saknar fack i klippkartan och väntar på ett nytt fack eller manuellt val` : '')
-    + '. Källträffar ersätter filnamns- och AI-förslag för de filerna; innehållet är fortfarande inte verifierat, och dealern får ingen operatörs- eller rumstilldelning av importen.';
+    + '. Källträffar ersätter filnamns- och AI-förslag för de filerna; innehållet är fortfarande inte verifierat, och importen tilldelar inte dealern något bolag eller spelbord.';
 }
 
 const fail = (code, status = 403) => { throw new StudioStorageError(code, status); };
@@ -84,7 +84,7 @@ export function createDealerImportApi({ repository, authorize, config, videoRegi
       let assistantMessage = chat ? 'AI-chatten är inte tillgänglig just nu. Frågan har inte besvarats och inga placeringar har ändrats.'
         : 'Det här är förslag från filnamnsregler, inte AI. Kontrollera varje fack. Plats 1–7 motsvarar box0–box6; utdelning av dolt kort och vändning är olika klipp.';
       const notes = [...warnings];
-      if (chat) notes.push('Chatten har inga data om ekonomi, drift, spelare eller spelrum. Den kan förklara sådana ämnen allmänt.');
+      if (chat) notes.push('Chatten har inga data om ekonomi, drift, spelare eller spelbord. Den kan förklara sådana ämnen allmänt.');
       if (model) {
         try {
           const advice = validateDealerImportAdvice(await askDealerImportModel(model, input, catalog, { fetchImpl, signal: request.signal }), input, catalog);

@@ -12,11 +12,11 @@ const packageRevision = value => Number.isSafeInteger(value) && value > 0;
 const roomName = (value, maximum = 100) => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= maximum && !/[\u0000-\u001f\u007f-\u009f]/u.test(value);
 const reasons = new Set(['studio_presentation_runtime_update_required', 'presentation_lane_incompatible', 'presentation_package_conflict', 'presentation_package_too_large', 'presentation_room_environment_required']);
 const conflictMessages = Object.freeze({
-  standard_appearance_existing_games:'Standardutseendet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.',
-  standard_appearance_unavailable:'Standardutseendet saknas eller är ändrat. Välj ett aktuellt publicerat standardutseende under Bolag.',
-  presentation_shared_dealer_conflict: 'En dealer har olika sparade definitioner i paketets presentationer, till exempel klipp eller automatik. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
-  presentation_shared_layer_conflict: 'Ett bord eller en bakgrund skiljer sig från paketets frysta definition. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
-  presentation_legacy_package_conflict: 'Paketets äldre format kan inte uppdateras en presentation i taget. Granska hela bolagets nuvarande paketurval och publicera alla dessa presentationer tillsammans först. Behåll befintliga spelbord och dealers.',
+  standard_appearance_existing_games:'Standardmaterialvalet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.',
+  standard_appearance_unavailable:'Standardmaterialvalet saknas eller är ändrat. Välj ett aktuellt publicerat standardmaterialval under Bolag.',
+  presentation_shared_dealer_conflict: 'En dealer har olika sparade definitioner i miljöerna i bolagets publicerade version, till exempel klipp eller automatik. Granska bolagets hela urval av miljöer och publicera dem tillsammans först. Behåll befintliga spelbord och dealers.',
+  presentation_shared_layer_conflict: 'En bordsgrafik eller en bakgrund skiljer sig från den publicerade versionens frysta definition. Granska bolagets hela urval av miljöer och publicera dem tillsammans först. Behåll befintliga spelbord och dealers.',
+  presentation_legacy_package_conflict: 'Den publicerade versionens äldre format kan inte uppdateras en miljö i taget. Granska bolagets hela urval av miljöer och publicera dem tillsammans först. Behåll befintliga spelbord och dealers.',
   presentation_room_binding_conflict: 'Ett befintligt spelbord är kopplat till en annan startdealer eller spelkonfiguration. Kontrollera miljöns startdealer mot spelbordets inställningar i Admin. Spelbordets koppling ändras inte av publicering.',
   presentation_game_lane_conflict: 'Den tekniska spelkonfigurationen krockar med en befintlig definition. Kontrollera bolagets spelbord i Admin. Skapa inte ett extra spelbord för att kringgå konflikten.',
   presentation_room_environment_conflict: 'Miljön används redan av publicerade spelbord med en annan miljö. Skapa en separat miljö för det nya spelbordets fasta bakgrund. Befintliga spelbord och deras publicerade miljöer ändras inte här.',
@@ -148,8 +148,8 @@ function readinessMessage(prepared, context) {
   if (prepared.reason === 'studio_presentation_runtime_update_required') return 'Spelservern behöver uppdateras innan spelbordet kan skapas.';
   if (prepared.reason === 'presentation_lane_incompatible') return 'Presentationen saknar en spelbar miljö. Kontrollera vald grundloop, dealer och lager i Miljö och spara.';
   if (prepared.reason === 'presentation_package_conflict' && prepared.conflictCode) return conflictMessages[prepared.conflictCode];
-  if (prepared.reason === 'presentation_package_conflict') return 'Paketet kan inte uppdateras eftersom uppgifter har ändrats eller ett befintligt spelbord påverkas. Läs in bolagets aktuella paket och kontrollera presentationerna.';
-  if (prepared.reason === 'presentation_package_too_large') return 'Paketet är för stort. Minska presentationens innehåll eller paketets urval och försök igen.';
+  if (prepared.reason === 'presentation_package_conflict') return 'Den publicerade versionen kan inte uppdateras eftersom uppgifter har ändrats eller ett befintligt spelbord påverkas. Läs in bolagets aktuella version och kontrollera miljöerna.';
+  if (prepared.reason === 'presentation_package_too_large') return 'Den publicerade versionen blir för stor. Minska miljöns innehåll eller bolagets urval och försök igen.';
   return prepared.ready ? null : 'Spelbordet kan inte skapas ännu.';
 }
   const empty = Object.freeze({ key: null, name: '', game: 'blackjack', status: 'idle', preflight: null, receipt: null, message: null });

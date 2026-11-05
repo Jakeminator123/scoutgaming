@@ -278,6 +278,35 @@ export async function dealerRetirementPlan({repository,inventory,includeReplacem
  });
 }
 
+// Ta bort (Q7) without a replacement: the tables whose published version shows this dealer (they need a
+// replacement, as for Avveckla) and which other dealers would fit. The tables are read from the packages
+// alone; the candidates need the full retirement read, whose refusal only leaves the list empty.
+export async function dealerReplacementNeed({repository,inventory,dealerId,expectedRevision,includeReplacements=true}){
+ validateRevision(expectedRevision);
+ const rooms=await repository.transaction(()=>repository.withTransactionClient(async client=>{
+  const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)}),found=[];
+  for(const operator of [...await store.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
+   const pack=await store.getCurrentPackage(operator.id);if(!pack)continue;
+   const presentation=readPackagePresentation(pack);
+   for(const room of pack.rooms??[])if(resolvePackageRoomDealer(pack,room,presentation)===dealerId)found.push(view(room));
+  }
+  return found;
+ }));
+ if(!rooms.length||!includeReplacements)return {rooms,replacements:[]};
+ let replacements=[],replacementsUnavailable=null;
+ try{
+  replacements=await repository.transaction(async()=>{
+   const context=await readContext(repository,{dealerId,expectedRevision}),rows=[];
+   for(const candidate of context.projectDocument.value.dealers.filter(row=>row.id!==dealerId)){
+    let blockers=[];try{candidatePlan(context,{dealerId,expectedRevision,replacementDealerId:candidate.id,inventory});}catch(error){blockers=[code(error)];}
+    rows.push({id:candidate.id,label:candidate.label,compatible:!blockers.length,blockers});
+   }
+   return rows;
+  });
+ }catch(error){if(error?.code==='studio_conflict'||!(error instanceof StudioStorageError)||error.statusCode>=500)throw error;replacementsUnavailable=error.code;}
+ return {rooms,replacements,...(replacementsUnavailable?{replacementsUnavailable}:{})};
+}
+
 function request(body,apply){
  const keys=['dealerId','expectedRevision','replacementDealerId',...(apply?['impactToken','discardRestore']:[])].sort().join(',');
  if(!body||Object.keys(body).sort().join(',')!==keys||typeof body.dealerId!=='string'||!(/^[a-z0-9-]{1,40}$/).test(body.dealerId)
