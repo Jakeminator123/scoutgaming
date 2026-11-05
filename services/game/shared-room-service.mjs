@@ -59,6 +59,8 @@ export function createSharedRoomService({
   const planReader = typeof access.readPlanPresentationContextLocked === 'function'
     && typeof repository?.sharedTransaction === 'function';
   const runtime = createRuntime({ pool, walletMode, clock, random, intervalMs, onError,
+    // The plan budget's line lengths: the filmed-step reader's memory of the config's package, never SQL.
+    speechDurations: ({ roomId, configVersion }) => filmedSteps.speechDurations?.(roomId, configVersion) ?? null,
     ...(planReader ? {
       withTickTransaction: work => repository.sharedTransaction(work, { serialize: true }),
       prepareDealerPlaybackChoice: async (_tx, value) => {
@@ -227,6 +229,8 @@ export function createSharedRoomService({
     if (typeof runtime.withLockedRead !== 'function' || typeof receiver.currentLocked !== 'function') throw unavailable();
     presentationAccess ??= createPresentationAccess({ access, repository,
       ...(privateMedia?{privateMedia}:{}),
+      // The receiver's accepted public presentation (no lock, as the channel reads it) for a granted select.
+      ...(typeof receiver.current==='function'?{readCommittedPresentation:roomId=>receiver.current(roomId)}:{}),
       withLockedRead: (...values) => runtime.withLockedRead(...values),
       readPresentationLocked: (...values) => receiver.currentLocked(...values) });
     const signal = args.request?.signal && args.signal ? AbortSignal.any([args.request.signal,args.signal]) : args.request?.signal ?? args.signal;
