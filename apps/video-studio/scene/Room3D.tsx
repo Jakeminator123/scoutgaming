@@ -13,6 +13,7 @@ import type { SceneEvent } from './clock.mjs';
 import { chairSpinAngle, recordAngle } from './clock.mjs';
 import { envelope } from './motion.mjs';
 import type { InteractAction } from './PhotoBackground';
+import { useExportResolution } from './barrier';
 
 type V3 = [number, number, number];
 export type RoomFrame = { timeMs: number; event: SceneEvent | null; interactive: InteractiveState };
@@ -266,8 +267,10 @@ export function Room3D({ model, urls, frameRef, onReady, onInteract, withDealer,
   onInteract?: (action: InteractAction) => void; withDealer: boolean; preserveDrawingBuffer?: boolean;
 }) {
   const perf = model.performance;
+  // I webbläsarens export visas scenen förminskad; dukens täthet räknas upp så att den ritar som lokalt.
+  const resolution = useExportResolution();
   return <div className="vs-room3d" data-react-room="">
-    <Canvas events={roomEvents} frameloop="never" dpr={withDealer ? perf?.dprWithDealer ?? .65 : perf?.dprWithoutDealer ?? .85} camera={{ fov: model.camera.fov, near: .05, far: 10 }}
+    <Canvas events={roomEvents} frameloop="never" dpr={(withDealer ? perf?.dprWithDealer ?? .65 : perf?.dprWithoutDealer ?? .85) * resolution} camera={{ fov: model.camera.fov, near: .05, far: 10 }}
       shadows={{ type: THREE.PCFSoftShadowMap }} gl={{ antialias: true, alpha: false, powerPreference: 'low-power', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1, preserveDrawingBuffer }}
       fallback={<div className="vs-layer-status">3D stöds inte här. Välj en fotobakgrund.</div>}>
       <FrameContext.Provider value={frameRef}>

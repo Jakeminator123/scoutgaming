@@ -11,10 +11,10 @@ import { ExportView } from '../../scene/ExportView';
 import { docsOf, find } from '../../scene/model';
 import { runwayStatus } from '../../lib/env.mjs';
 
-// Länkar visas bara till sidor som fungerar här (R3): på webben finns ännu varken Runway-generering
-// eller serverexport. Runway-status anger bara om nyckeln finns, aldrig värdet.
+// Länkar visas bara till sidor som fungerar här (R3): på webben finns ännu ingen Runway-generering;
+// exporten finns, i webbläsaren. Runway-status anger bara om nyckeln finns, aldrig värdet.
 function route(path: 'katalog' | 'generera' | 'export', web: boolean) {
-  return web && path !== 'katalog' ? null : skapaUrl(`/${path}`);
+  return web && path === 'generera' ? null : skapaUrl(`/${path}`);
 }
 function runway(web: boolean) { if (web) return null; try { return { configured: runwayStatus().configured }; } catch { return null; } }
 
