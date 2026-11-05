@@ -13,6 +13,7 @@ import { publicMovingDriftError } from '../../../packages/presentation/contracts
 import { StudioStorageError } from '../../../packages/studio-access/studio-scope.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
 import { aiTableMisfitBody } from './ai-table-publication-guard.mjs';
+import { PRESENTATION_PACKAGE_TOO_LARGE, presentationPackageSize } from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // Spelbordets publicering och "Använd i miljön och i spelbordet" delar kontrakt och transaktion.
 const ROOM_RELEASE_ACTIONS = [ROOM_RELEASE_ACTION, AI_ADOPT_ACTION];
@@ -229,6 +230,11 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       if (releaseBody) {
         if (status >= 500) logStudioServerFailure(error, { method: request.method, route: action });
         return json(releaseBody, status);
+      }
+      // A publication that does not fit names its size and limit for Admin and scripts (presentation-package-size.mjs).
+      if (status === 413 && error instanceof StudioStorageError && error.code === PRESENTATION_PACKAGE_TOO_LARGE) {
+        const details = presentationPackageSize(error.details);
+        return json({ error: error.code, code: error.code, ...(details ? { details } : {}) }, status);
       }
       // Ta bort names why it refused (a requirement, wrong name, stale check), never provider text.
       if (['resource-delete','resource-delete-check'].includes(action) && error instanceof StudioStorageError && RESOURCE_DELETE_CODES.has(error.code)) return json({ error: publicErrors.get(status), code: error.code }, status);

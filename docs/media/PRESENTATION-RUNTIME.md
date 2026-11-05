@@ -56,7 +56,11 @@ till `provenance`; exporterade `passed`-fält accepteras inte som mätbevis.
 `checkMediaStandardV3` jämför deklarationen med separat uppmätta fakta och
 förväntade bindningar. Avvikelse ger **failed**, saknat underlag **unverified**.
 Matchande tekniska fält bevisar inte läppsynk, geometri eller fysisk passning.
-Placering av bord/stol kräver fortfarande granskning av den bundna miljön.
+Placering av bord/stol kräver fortfarande granskning av den bundna miljön, utom
+när bordsgrafikens manifest har en placering som är uppmätt för dealerns
+filmbank (nedan): då blir kontrollen `placement` **passed** (*Uppmätt placering
+för filmbanken PAOW (2026-11-05).*); en placering med `method: "förslag"` förblir
+**unverified**.
 
 Admins studioversioner fryser kandidater i `forge_dealers.profile.studioVersions`
 med profilens jämför-och-byt-revision. Bilder lagras som oföränderliga privata
@@ -86,6 +90,48 @@ de WebP-bytes svaret bär; placeringen kommer från
 profil (`calibrationId` är profilens id) och `tableId` från anropet. Detta är underlagsvyn, inte
 runtimekalibrering eller godkänd fysisk passning. Privata material läggs inte
 automatiskt till i projektets spelbara `layerAssets`.
+
+#### Standardbord per filmbank
+
+En filmbank är en registrerad filmad profil
+([registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)): de
+landningar som flera dealers delar. `filmBankFor` ger en kodprofils eget id, en
+studiokopias (`kind: "copy"`) `base` och PAOW:s för en dealer utan profil; en
+uppmätt studioprofil (`kind: "measured"`) har ingen bank. PAOW-banken delas av
+Vera, Orbit (robot) och kommande dealers ur samma tagningar; Kevins egna har egna.
+
+Banken pekar ut sitt **Standardbord** med exakt bild: `tableStandard:
+{tableSha256, label, alternatives?: [{tableSha256, label}]}` (exakt, okända
+nycklar nekas, frånvaro = ingen standard). PAOW: `bord-3d-v2` (sha256
+`c917dcd3…`, 1920 × 1080), alternativ Kevins olivbord (`4dca31a1…`, 2048 × 768).
+Hur bilden placeras står i dess eget V3-manifest, inte i banken: `kind: "table"`
+får valfria `placements[]` (högst 8, en per `filmBank`) med `desktop`/`mobile`
+`{table: {width, x, y}, dealer: {scale, x, y}}`, `geometry: {desktop, mobile}`
+(en `blackjackTables`-rad utan `tableId`, med `autoScale` och `adjust`),
+`measuredAt` (`ÅÅÅÅ-MM-DD`), `method` (`uppmätt` eller `förslag`) och valfritt
+`dealerSplit: {y}`, `contactY` (kontaktraden som andel av dealerplanet) och
+`note`. Värdena valideras med samma regler som en sparad miljö
+(`validateCompositionSettings`). Sha256 och bytes binder placeringen till exakt
+den bilden; en ny bildversion får ett nytt manifest, och eftersom samma
+`assetVersion` inte får byta manifest kräver tillagda placeringar på ett redan
+uppladdat manifest en ny materialversion.
+
+[table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) möter
+miljön: standardens bild söks i `project.layerAssets` på sha256, och manifestet
+måste ha samma sha256, storlek, typ och mått som servern mätte vid uppladdningen.
+Servern läser manifesten ur alla bankens dealers material och miljöversioner
+(`GET /api/forge/<dealer>/studio/table-standard/<miljö>[/<bordsgrafik>]`, bara
+läsning). Admin lägger standarden i sitt eget utkast: en miljö utan egen placering
+(ingen `composition`, eller standardplanen och ingen `blackjackTables`-rad) får
+bordets och dealerns plan i båda formaten, raden för bordet och, när miljön saknar
+förvald bordsgrafik, standarden som tillåten och förvald. En miljö med egen
+placering, en annan förvald bordsgrafik eller bara ett förslag rörs inte.
+**Återställ till standarden** sätter standarden för bordsgrafiken i vyn.
+Bordets och dealerns plan delas av all bordsgrafik i miljön. `dealerSplit` sätts
+först när motorn läser v48 (servern känner inte motorns version i läsningen, så
+den utelämnas i dag med en not). Saknas bilden visas *Standardbordet är inte
+uppladdat än*, saknas placeringen *Standardbordet saknar uppmätt placering för
+den här filmbanken*. Inget av detta är visuell acceptans.
 
 ## Kort, marker och placering
 
@@ -611,6 +657,12 @@ Presentationen ligger i den publicerade versionens `branding` under den reserver
 | `croupier-lanes-v2` | `br-base64url` ≤ 30 KiB | Studio-migrering 020 och runtimekapabilitet v29. Väljs bara när v1 inte räcker och skrivaren uttryckligen tillåter det. |
 
 Den redigerbara delen av `branding` får vara högst 8 000 byte. Med ett v2-kuvert får hela `branding` vara högst 32 KiB, men den vanliga delen är fortfarande högst 8 000 byte. Studio-migrering **020** (`ops/neon-studio/020-extended-presentation.sql`) höjer bara de två CHECK-gränserna på `operator_packages.branding` och `operator_branding_drafts.branding` till 32 768 byte; den ändrar inga befintliga rader. Skrivaren kontrollerar på samma transaktionsanslutning att 020 finns i `storage_migrations` med exakt checksumma och att båda CHECK:arna är validerade (`assertExtendedPresentationStorage` i `packages/presentation/server/presentation-storage.mjs`), annars 503 `studio_extended_presentation_storage_unavailable`. 020 är applicerad i produktionen.
+
+När en publicering inte ryms svarar skrivaren 413 med koden `studio_presentation_package_too_large` och `details: {size, limit, measure}` (`packages/presentation/contracts/presentation-package-size.mjs`). `measure` är `compressed` (kuvertets tecken mot 7 400 eller 30 720), `uncompressed` (uppackad JSON mot 256 KiB) eller `branding` (hela `branding` mot 32 768 byte, eller den vanliga delen mot 8 000). Admin-API:t, spelbordets publicering (förhandsvisningens hinder och svaret) och Nytt spelbord skickar koden och storleken vidare, och Admin visar dem.
+
+Gränserna är oförändrade. Hela `branding` begränsas av CHECK-villkoret från migrering 020, och spelmotorn i drift nekar kuvert över 30 720 tecken. En högre gräns kräver därför en ny Studio-migrering och en ny kapabilitetsversion som motorn har innan Admin skriver större kuvert. Läsningen (`readPackagePresentation`) styrs av den uppackade JSON:en, som är högst 256 KiB oavsett komprimerad storlek. En syntetisk presentation på 250 KB JSON läses på cirka 20 ms lokalt, och motorn läser samma publicerade version flera gånger per låst läsning.
+
+Skrivaren (`buildPresentationPackage`) fryser bakgrundsupplevelsens zoner, ankare, masker och klippens `zoneRect` med fyra decimaler (`compactBackgroundExperience` i `packages/presentation/contracts/background-experience.mjs`). En tiotusendel av en bild på 1 920 px är 0,19 px, så placeringen blir densamma. Formatet är oförändrat, så alla läsare läser det som förut och ingen kapabilitetsversion behövs. Det sparade projektet behåller sina exakta värden, och redan publicerade versioner läses oförändrade. En oförändrad upplevelse behåller de bytes som den aktuella versionen frös (`retainFrozenBackgroundExperiences`, via `previous` i `captureFrozenPresentation`), också från före kompakteringen. Därför räknas den aldrig som en ändrad presentation, och inga spelbords spelinställningar binds om för den. En ny eller redigerad upplevelse fryses kompakt. Nytt spelbord jämför miljön efter kompaktering. En upplevelse som valideringen skulle neka efter avrundningen, till exempel en mycket liten mask, fryses exakt.
 
 Det frysta innehållet omfattar miljöerna (`lanes`) med tre lager (bakgrund, dealer, bord), tillåtna val och förval, `playback.media` med fullständiga medieposter och `registeredDealers` (eget ID, visningsnamn och grundloopens medieport med UUID, SHA-256, storlek, MIME, sökväg och klassificering). Spelklienten och partnerportalen läser samma projektion (`readPackagePresentation`); kuvertet exponeras aldrig råt. En publicerad version utan fryst lagerformat måste publiceras om innan det kan redigeras i de nyare vyerna.
 

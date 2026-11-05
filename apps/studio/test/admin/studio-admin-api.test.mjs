@@ -139,6 +139,18 @@ test('storage validation and busy errors keep safe status messages and scope is 
   assert.equal((await api({ authorize: () => ({ ...session, scope: {} }) }).handle(new Request(origin + path('players')))).status, 422);
 });
 
+test('a publication that does not fit answers 413 with its fixed code, size and limit and nothing else', async () => {
+  const thrown = details => () => { throw Object.assign(new StudioStorageError('studio_presentation_package_too_large', 413), { details }); };
+  const read = handler => api({ handlers: new Map([['GET ' + path('players'), handler]]) }).handle(new Request(origin + path('players')));
+  const response = await read(thrown({ size: 30812, limit: 30720, measure: 'compressed', path: 'private' }));
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: 'studio_presentation_package_too_large', code: 'studio_presentation_package_too_large',
+    details: { size: 30812, limit: 30720, measure: 'compressed' } });
+  assert.deepEqual(await (await read(thrown({ size: 'large' }))).json(), { error: 'studio_presentation_package_too_large', code: 'studio_presentation_package_too_large' });
+  const other = await read(() => { throw new StudioStorageError('studio_invalid_presentation', 413); });
+  assert.equal(other.status, 413); assert.deepEqual(await other.json(), { error: 'Request too large' });
+});
+
 // Captures console.error for one async block and restores it.
 async function capturedErrors(work) {
   const original = console.error, lines = []; console.error = (...args) => { lines.push(args); };
