@@ -17,7 +17,9 @@ const roomHref = (roomId, flik) => '/admin/rooms/' + enc(roomId) + (flik ? '?fli
 const OWN_AREAS = Object.freeze(['settings', 'roomChoices', 'appearance']);
 
 /** Publiceras härifrån: öppet, publicerat blackjack-spelbord (samma villkor som spelbordets egen Publicera). */
-export const dealerReleaseEligible = room => room?.published === true && room.state === 'live' && room.game === 'blackjack';
+// An older room row without `game` is blackjack, as everywhere else in Admin.
+const gameOf = room => room?.game ?? 'blackjack';
+export const dealerReleaseEligible = room => room?.published === true && room.state === 'live' && gameOf(room) === 'blackjack';
 
 /** Spelborden som använder dealern: de som kan publiceras här och de som inte kan, med skäl och länk. */
 export function dealerReleaseRooms(catalog, dealerId) {
@@ -28,7 +30,7 @@ export function dealerReleaseRooms(catalog, dealerId) {
   for (const room of dealerUses(catalog, dealerId).rooms) {
     const row = {roomId:room.id, roomName:room.name || room.id, operatorId:room.operatorId, operatorName:operatorName(room.operatorId)};
     if (dealerReleaseEligible(room)) { eligible.push(row); continue; }
-    const reason = room.game !== 'blackjack' ? 'Roulette publiceras från spelbordet.'
+    const reason = gameOf(room) !== 'blackjack' ? 'Roulette publiceras från spelbordet.'
       : room.state !== 'live' ? 'Pausat. Spelbordet publiceras när det är öppet.'
         : 'Ingår inte i bolagets publicerade version ännu.';
     skipped.push({...row, reason, href:roomHref(room.id)});
@@ -36,14 +38,18 @@ export function dealerReleaseRooms(catalog, dealerId) {
   return {eligible, skipped};
 }
 
+/** Okänt utfall vid publicering: inget svar, 5xx eller ett kvitto som inte kunde bekräftas. */
+export const dealerReleaseUnknownOutcome = failure => { const status = failure?.status ?? 0; return status === 0 || status >= 500 || (status >= 200 && status < 300); };
+
 /** Felets omfång: 'all' avbryter resten, 'operator' stoppar bolaget, 'room' bara spelbordet. */
 export function dealerReleaseFailureScope(failure, phase = 'publish') {
   const status = Number.isSafeInteger(failure?.status) ? failure.status : 0;
   if (status === 401 || status === 403) return 'all';
   if (failure?.code === 'studio_conflict' && ['project', 'administration'].includes(failure.step)) return 'all';
   if (phase === 'read') return 'room';
-  // Okänt utfall: servern kan ha publicerat. Inget mer skickas förrän någon läst in igen.
-  if (status === 0 || status >= 500) return 'all';
+  // Okänt utfall: servern kan ha publicerat (inget svar, 5xx, eller ett 2xx-svar vars kvitto inte kunde bekräftas).
+  // Inget mer skickas förrän någon läst in igen.
+  if (status === 0 || status >= 500 || (status >= 200 && status < 300)) return 'all';
   return 'operator';
 }
 
@@ -101,7 +107,8 @@ const failed = (scope, failure, text) => ({ok:false, scope, status:failure?.stat
 export async function prepareDealerRelease({control, rooms, read = readRoomRelease, fetchImpl, onStep = () => {}, signal} = {}) {
   if (!control || typeof control.saveForPublish !== 'function') return failed('all', null, 'Klippkartan är inte inläst. Läs in sidan igen.');
   const saved = await control.saveForPublish({signal, onStep});
-  if (signal?.aborted) return failed('all', null, 'Avbrutet.');
+  // Avbrutet efter sparningen: utkastet (och lobbymedia) kan vara sparade; anroparen läser om registret.
+  if (signal?.aborted) return {...failed('all', null, 'Avbrutet.'), saved};
   if (!saved?.ok) return {...failed('all', saved, saved?.error ?? 'Utkastet kunde inte sparas.'), step:'save'};
   // Från det sparade utkastet tills rutan stängs tar kartan inga ändringar: det som jämförs är det som publiceras.
   control.hold?.(true);
@@ -119,7 +126,10 @@ export async function prepareDealerRelease({control, rooms, read = readRoomRelea
       // Utloggad eller samtidig sparning: övriga spelbord läses inte.
       for (const rest of rooms.slice(reads.length)) reads.push({room:rest, read:{ok:false, status:result.status, error:'Lästes inte: ' + result.error}});
       onStep({step:'read', state:'failed', done:reads.length, total, text:result.error});
-      return {ok:true, saved, plan:planDealerRelease(reads), stopped:result.error};
+      // Inget publiceras efter ett sådant stopp: planen har inget mål förrän någon läst in igen.
+      const plan = planDealerRelease(reads);
+      for (const operator of plan.operators) operator.targetRoomId = null;
+      return {ok:true, saved, plan:{...plan, ready:0, publishable:0}, stopped:result.error};
     }
   }
   onStep({step:'read', state:'done', done:total, total});

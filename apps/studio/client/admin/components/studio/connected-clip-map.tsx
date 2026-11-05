@@ -390,6 +390,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   // Why Spara och publicera waits: the same things that stop Spara utkast or leaving the page, each in words.
   const blockedBy=!data||!dealer?(loading?'Läser registret…':'Klippkartan är inte inläst.')
     :!authorized?'Logga in igen för att spara och publicera.'
+    :revisionConflict?'Registret har ändrats. Jämför med senast sparade först.'
     :held?''
     :busy||childBusy||loading?'Vänta tills pågående åtgärd är klar.'
     :speechDirty?'Spara eller avbryt formuläret under Röst och persona först.'
@@ -397,14 +398,14 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
     :pending?'Ladda upp eller avbryt det valda videoklippet först.'
     :intakePending>0?'Spara eller töm listan Lägg till klipp först.'
     :conflictPaths.length?'Välj först vad som gäller för de samtidiga ändringarna.'
-    :revisionConflict?'Registret har ändrats. Jämför med senast sparade först.'
     :'';
-  const controlReady=Boolean(dealerRoute&&data&&base&&dealer);
+  // Published as soon as the map has a dealer route, so a failed first read is said in words instead of a wait.
+  const controlDealer=dealer?.id??dealerRoute?.dealerId??'';
   useEffect(()=>{
     if(!onDraftControl)return;
-    onDraftControl(controlReady&&dealer&&base?{dealerId:dealer.id,dirty,revision:base.revision,blockedBy,
+    onDraftControl(controlDealer?{dealerId:controlDealer,dirty,revision:base?.revision??'',blockedBy,
       saveForPublish:input=>draftCalls.current.saveForPublish(input),hold,compareRevision:()=>draftCalls.current.compareRevision()}:null);
-  },[onDraftControl,controlReady,dealer?.id,dirty,base?.revision,blockedBy,hold]);
+  },[onDraftControl,controlDealer,dirty,base?.revision,blockedBy,hold]);
   useEffect(()=>()=>{heldRef.current=false;onDraftControl?.(null);},[onDraftControl]);
   useEffect(()=>()=>intakeDrop.current?.abort(),[active,dealer?.id,game,operator?.id,room?.id,compositionId]);
   function changeContext(action:()=>void) {

@@ -232,3 +232,16 @@ test('the header button: hidden without a publishable table (R3), primary or sec
   assert.match(button(html({control:{...ready,dealerId:'someone-else'}}))[0],/disabled=""/,'the map of another dealer is never used');
   assert.match(html({importBusy:true}),/Importen pågår/);
 });
+
+test('a receipt that cannot be confirmed is an unknown outcome; a stopped read leaves nothing to publish; a row without game is blackjack',async()=>{
+  const s=server(call=>call.method==='POST'&&call.body?.operatorId==='north'?{status:200,body:{ok:true,operatorId:'north'}}:undefined);
+  const {result}=await prepared(s.fetchImpl),run=await runDealerRelease({plan:result.plan,fetchImpl:s.fetchImpl});
+  assert.match(run.results['north-a'].text,/kvittot kunde inte bekräftas/);
+  assert.equal(dealerRelease.dealerReleaseUnknownOutcome(run.results['north-a'].failure),true,'the dialog says Okänt utfall, not Inget publicerades');
+  assert.equal(run.results['south-a'].state,'stopped','nothing more is sent after an unknown outcome');
+  const late=server(call=>call.query?.roomId==='south-a'?{status:401,body:{error:'studio_login_required'}}:undefined),stopped=(await prepared(late.fetchImpl)).result;
+  assert.match(stopped.stopped,/Logga in igen/);assert.equal(stopped.plan.ready,0,'tables read before the stop are not published');
+  assert.equal(stopped.plan.operators.every(row=>row.targetRoomId===null),true);
+  const legacy={...catalog,administration:{...catalog.administration,rooms:[{...room('old','north'),game:undefined}]}};
+  assert.deepEqual(dealerReleaseRooms(legacy,dealer).eligible.map(row=>row.roomId),['old']);
+});

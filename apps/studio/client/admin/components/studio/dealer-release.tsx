@@ -5,7 +5,7 @@ import {Chip} from '../ui/hub';
 import {Dialog} from '../ui/dialog';
 import type {Tone} from '../ui/kit';
 import type {Workspace} from '../../lib/connected-studio.mjs';
-import {dealerReleaseRooms,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,
+import {dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,
   type DealerReleasePlanRoom,type DealerReleaseResult,type DealerReleaseStep} from '../../lib/dealer-release.mjs';
 import {roomReleaseAreas,roomReleaseBlocker} from '../../lib/room-release.mjs';
 import {runBlockerAction} from '../../lib/blocker-view.mjs';
@@ -27,7 +27,7 @@ const linkClass=cn('inline-flex items-center gap-0.5 rounded font-semibold text-
 const stateChip:Record<DealerReleasePlanRoom['state'],[string,Tone]>={ready:['Redo','ok'],blocked:['Hinder','danger'],unchanged:['Inget att publicera',''],own:['Egna ändringar','warn'],error:['Kunde inte läsas','danger']};
 const resultChip:Record<DealerReleaseResult['state'],[string,Tone]>={publishing:['Publicerar…','info'],reading:['Läser…','info'],published:['Publicerat','ok'],live:['Publicerat','ok'],
   own:['Egna ändringar kvar','warn'],pending:['Inte publicerat','warn'],failed:['Inget publicerades','danger'],changed:['Ändrat','warn'],stopped:['Stoppat','']};
-const unknownOutcome=(result?:DealerReleaseResult)=>result?.state==='failed'&&(result.failure?.status===0||(result.failure?.status??0)>=500);
+const unknownOutcome=(result?:DealerReleaseResult)=>result?.state==='failed'&&dealerReleaseUnknownOutcome(result.failure);
 
 export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=false,primary=true,onChanged}:Props) {
   const [open,setOpen]=useState(false),[phase,setPhase]=useState<Phase>('preparing');
@@ -57,8 +57,15 @@ export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=
     // The lib holds the map once the draft is saved; the dialog releases it when it closes.
     const tracked:DealerDraftControl={...own,hold:value=>{held.current=value;own.hold(value);}};
     try{
+      // The map's own reason (another save, a conflict, a logout) is read again on every start, also from the dialog.
+      if(own.blockedBy){setFailure({ok:false,scope:'all',status:0,error:own.blockedBy,failure:null});setPhase('failed');return;}
       const result=await prepareDealerRelease({control:tracked,rooms:eligible,signal:controller.signal,onStep:step=>setSteps(current=>({...current,[step.step]:step}))});
-      if(controller.signal.aborted)return;
+      if(controller.signal.aborted){
+        // Closed while saving: what was saved is read again now that the map's work is over.
+        const saved=result.saved;
+        if(saved?.ok&&(saved.saved||saved.lobby.state==='created'))onChanged?.();
+        return;
+      }
       if(!result.ok){setFailure(result);setPhase('failed');return;}
       if(result.saved.saved||result.saved.lobby.state==='created')touched.current=true;
       setPlan(result.plan);setStopped(result.stopped??'');setPhase('review');
@@ -131,13 +138,13 @@ export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=
                 :target?`Publicerad version ${operator.packageRevision} → ${operator.packageRevision+1}`:`Publicerad version ${operator.packageRevision}`}</span>
             </div>
             <ul className="m-0 grid list-none gap-3 p-0">{operator.rooms.map(room=><RoomRow key={room.roomId} room={room} result={results[room.roomId]} dealerId={dealerId}
-              dealerName={nameOf} rooms={rooms} busy={phase==='publishing'||fixing.endsWith('…')} onMeasure={()=>void measure()} onReload={()=>void start()}/>)}</ul>
+              dealerName={nameOf} rooms={rooms} busy={phase==='publishing'||fixing.endsWith('…')} onMeasure={()=>void measure()} onReload={()=>void start()} onLeave={close}/>)}</ul>
           </section>;})}
         {fixing&&<p role="status" className="m-0 text-[13px] text-sg-text">{fixing}</p>}
         {runError&&<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">Publiceringen stoppades: {runError}</p>}
         {plan&&skipped.length>0&&<section aria-label="Publiceras inte här" className="grid gap-1.5">
           <h3 className="m-0 text-[13px] font-semibold text-sg-muted">Publiceras inte här</h3>
-          <ul className="m-0 grid list-none gap-1 p-0 text-[13px]">{skipped.map(room=><li key={room.roomId} className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold">{room.roomName}</span><span className="text-sg-muted">{room.operatorName} · {room.reason}</span><Link className={linkClass} href={room.href}>Öppna spelbordet</Link></li>)}</ul>
+          <ul className="m-0 grid list-none gap-1 p-0 text-[13px]">{skipped.map(room=><li key={room.roomId} className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold">{room.roomName}</span><span className="text-sg-muted">{room.operatorName} · {room.reason}</span><Link className={linkClass} href={room.href} onClick={close}>Öppna spelbordet</Link></li>)}</ul>
         </section>}
         {plan&&<p className="m-0 text-[12.5px] text-sg-muted">Publiceringen tar med det sparade utkastet: klipp, vila, tal och körregler. Miljöversionerna under fliken Miljö är kandidater och publiceras inte här.</p>}
       </div>
@@ -145,8 +152,8 @@ export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=
   </>;
 }
 
-function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload}:{room:DealerReleasePlanRoom;result?:DealerReleaseResult;dealerId:string;
-  dealerName:(id:string)=>string;rooms:{id:string;name:string}[];busy:boolean;onMeasure:()=>void;onReload:()=>void}) {
+function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload,onLeave}:{room:DealerReleasePlanRoom;result?:DealerReleaseResult;dealerId:string;
+  dealerName:(id:string)=>string;rooms:{id:string;name:string}[];busy:boolean;onMeasure:()=>void;onReload:()=>void;onLeave:()=>void}) {
   const preview=room.preview;
   const [label,tone]=result?(unknownOutcome(result)?['Okänt utfall','danger'] as [string,Tone]:resultChip[result.state])
     :room.state==='blocked'&&preview?[preview.blockers.length===1?'1 hinder':`${preview.blockers.length||1} hinder`,'danger'] as [string,Tone]:stateChip[room.state];
@@ -156,18 +163,18 @@ function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload}
     <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{room.roomName}</span><Chip tone={tone} dot>{label}</Chip></div>
     {!result&&room.state==='unchanged'&&<p className="m-0 text-[13px] text-sg-muted">Samma som den publicerade versionen.</p>}
     {!result&&room.state==='error'&&<p className="m-0 text-[13px] text-sg-danger">{room.error}</p>}
-    {!result&&room.state==='own'&&<p className="m-0 text-[13px] text-sg-warn">Spelbordet har egna ändringar ({room.own.join(', ')}). De publiceras från spelbordet. <Link className={linkClass} href={room.href}>Öppna spelbordet</Link></p>}
+    {!result&&room.state==='own'&&<p className="m-0 text-[13px] text-sg-warn">Spelbordet har egna ändringar ({room.own.join(', ')}). De publiceras från spelbordet. <Link className={linkClass} href={room.href} onClick={onLeave}>Öppna spelbordet</Link></p>}
     {areas.length>0&&<dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1 text-[13px] max-md:grid-cols-1">{areas.map(area=><div key={area.area} className="contents" data-area={area.area}>
       <dt className="text-sg-muted">{area.label}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{area.rows.length===1?area.rows[0]:<ul className="m-0 grid gap-0.5 pl-4">{area.rows.map((row,index)=><li key={index}>{row}</li>)}</ul>}</dd></div>)}</dl>}
     {!result&&room.state==='blocked'&&preview&&<ul className="m-0 grid gap-1 pl-4 text-[13px] text-sg-danger">{preview.blockers.map((blocker,index)=>{
       const view=roomReleaseBlocker(blocker,{roomId:room.roomId,dealerId,dealerName:dealerName(dealerId),rooms,language:preview.gameConfig?.language});
       return <li key={index} data-blocker={blocker.code}>{view.text}{view.run==='measure'?<> <Button size="sm" data-action="blocker-measure" disabled={busy} onClick={onMeasure}>{view.linkLabel}</Button></>
         :view.run==='reload'?<> <Button size="sm" disabled={busy} onClick={onReload}>{view.linkLabel}</Button></>
-        :view.href?<> <Link className={linkClass} href={view.href}>{view.linkLabel}</Link></>:null}</li>;})}</ul>}
+        :view.href?<> <Link className={linkClass} href={view.href} onClick={onLeave}>{view.linkLabel}</Link></>:null}</li>;})}</ul>}
     {result&&<p className={cn('m-0 text-[13px]',result.state==='failed'?'text-sg-danger':result.state==='published'||result.state==='live'?'text-sg-ok':'text-sg-muted')} role={result.state==='failed'?'alert':undefined}>
       {result.text}{unknownOutcome(result)?' Publicera inte igen förrän du har läst in igen.':''}
       {material?.run==='measure'&&<> <Button size="sm" data-action="blocker-measure" disabled={busy} onClick={onMeasure}>{material.linkLabel}</Button></>}
-      {material&&material.run!=='measure'&&material.href&&<> <Link className={linkClass} href={material.href}>{material.linkLabel}</Link></>}
-      {result.href&&<> <Link className={linkClass} href={result.href}>Öppna spelbordet</Link></>}</p>}
+      {material&&material.run!=='measure'&&material.href&&<> <Link className={linkClass} href={material.href} onClick={onLeave}>{material.linkLabel}</Link></>}
+      {result.href&&<> <Link className={linkClass} href={result.href} onClick={onLeave}>Öppna spelbordet</Link></>}</p>}
   </li>;
 }

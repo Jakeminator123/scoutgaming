@@ -9,7 +9,9 @@ export type DealerReleasePlanRoom = DealerReleaseRoom & {state:DealerReleaseRoom
   failure:RoomReleaseFailure|null;key:string;own:string[];href:string};
 export type DealerReleasePlanOperator = {operatorId:string;operatorName:string;packageRevision:number|null;targetRoomId:string|null;rooms:DealerReleasePlanRoom[]};
 export type DealerReleasePlan = {operators:DealerReleasePlanOperator[];ready:number;publishable:number};
-export type DealerReleaseFailure = {ok:false;scope:'all'|'operator'|'room';status:number;code?:string;error:string;failure:unknown;step?:'save'};
+export type DealerReleaseFailure = {ok:false;scope:'all'|'operator'|'room';status:number;code?:string;error:string;failure:unknown;step?:'save';
+  /** Set when the dialog was closed after the map's save: what the save did. */
+  saved?:DealerDraftSaved};
 export type DealerReleaseLobby = {state:'none'|'current'|'created'|'failed';text:string};
 /** Klippkartans svar på "spara för publicering": utkastet sparat (eller redan sparat) och lobbymedia klara. */
 export type DealerDraftSaved = {ok:true;saved:boolean;revision:string;lobby:DealerReleaseLobby}|{ok:false;error:string;status:number;code?:string};
@@ -32,6 +34,7 @@ export type DealerReleaseResult = {state:'publishing'|'reading'|'published'|'liv
 
 export function dealerReleaseEligible(room:Catalog['administration']['rooms'][number]|null|undefined):boolean;
 export function dealerReleaseRooms(catalog:Catalog|null|undefined,dealerId:string):{eligible:DealerReleaseRoom[];skipped:DealerReleaseSkipped[]};
+export function dealerReleaseUnknownOutcome(failure:{status?:number}|null|undefined):boolean;
 export function dealerReleaseFailureScope(failure:{status?:number;code?:string;step?:string}|null|undefined,phase?:'read'|'publish'):'all'|'operator'|'room';
 export function dealerReleaseKey(preview:RoomReleasePreview|null|undefined):string;
 export function dealerReleaseRoomState(read:DealerReleaseRead|null|undefined):DealerReleaseRoomState;

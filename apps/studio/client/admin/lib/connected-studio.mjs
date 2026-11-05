@@ -336,7 +336,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
         : response.status === 413 ? 'Utkastet är för stort för att sparas (över 1 MB). Ditt utkast finns kvar; kasta ändringar du inte behöver och spara igen.'
         : errorCode === 'studio_speech_bank_missing' ? 'En replik använder talbanken med rörelse, som inte finns i den här miljön. Ditt utkast finns kvar; välj en annan tagning under Röst och persona.'
         : response.status === 422 ? 'Servern godtar inte en koppling i utkastet. Ditt utkast finns kvar; kontrollera klippen du har ändrat.'
-          : 'Det sparade registret kunde inte läsas. Försök igen.');
+          : 'Servern svarade inte som väntat. Ditt utkast finns kvar; försök igen.');
       error.statusCode = response.status; if (errorCode) error.code = errorCode; throw error;
     }
     return data;
