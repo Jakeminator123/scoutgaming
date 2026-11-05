@@ -69,27 +69,6 @@ export function clipLifecycleBlocker(project, video, dealerId, operation) {
   return '';
 }
 
-export function validArchiveImpact(value, dealerId) {
-  return Boolean(value && value.dealerId === dealerId && hash(value.token) && Number.isSafeInteger(value.mediaCount) && value.mediaCount >= 0 && typeof value.speechEnabled === 'boolean'
-    && Array.isArray(value.compositions) && value.compositions.every(row => row && text(row.id) && text(row.label))
-    && Array.isArray(value.rooms) && value.rooms.every(row => row && text(row.id) && text(row.name) && (row.operatorId === null || text(row.operatorId)))
-    && Array.isArray(value.operators) && value.operators.every(row => row && text(row.id) && text(row.name)));
-}
-
-export function validDealerRetirementImpact(value, dealerId) {
-  const rooms = rows => Array.isArray(rows) && rows.every(row => row && text(row.id) && text(row.name) && text(row.operatorId));
-  const blockers = rows => Array.isArray(rows) && rows.every(text);
-  return Boolean(value && value.dealerId === dealerId && hash(value.token) && Number.isSafeInteger(value.mediaCount) && value.mediaCount >= 0
-    && rooms(value.rooms) && rooms(value.restoreRooms)
-    && Array.isArray(value.operators) && value.operators.every(row => row && text(row.id) && text(row.name))
-    && Array.isArray(value.compositions) && value.compositions.every(row => row && text(row.id) && text(row.label))
-    && Array.isArray(value.drafts) && value.drafts.every(row => row && text(row.operatorId))
-    && Array.isArray(value.replacements) && value.replacements.every(row => row && text(row.id) && row.id !== dealerId && text(row.label) && typeof row.compatible === 'boolean' && blockers(row.blockers) && row.compatible === (row.blockers.length === 0))
-    && new Set(value.replacements.map(row => row.id)).size === value.replacements.length
-    && typeof value.replacementRequired === 'boolean' && value.replacementRequired === (value.rooms.length > 0) && blockers(value.blockers)
-    && Number.isSafeInteger(value.retainedWindows) && value.retainedWindows >= 0 && value.physicalDeletion === false);
-}
-
 export function lifecycleMessage(cause) {
   const code = typeof cause === 'string' ? cause : cause?.code ?? cause?.message;
   return ({
@@ -134,7 +113,6 @@ export function lifecycleMessage(cause) {
 }
 
 export function createLifecycleClient({ fetchImpl = fetch } = {}) {
-  const retirementChecks = new WeakMap();
   async function json(path, body) {
     const response = await fetchImpl('/studio/api/' + path, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
@@ -157,45 +135,6 @@ export function createLifecycleClient({ fetchImpl = fetch } = {}) {
     });
   }
   return {
-    async checkDealerRetirement(project, dealerId, replacementDealerId = null) {
-      if (!project.dealers.some(row => row.id === dealerId) && !project.dealerTrash?.some(row => row.dealer.id === dealerId && !row.deletion)) fail('studio_dealer_missing');
-      if (replacementDealerId !== null && (!text(replacementDealerId) || replacementDealerId === dealerId)) fail('studio_invalid_request');
-      const result = await json('dealers/retire-check', { dealerId, expectedRevision: project.revision, replacementDealerId });
-      if (!validDealerRetirementImpact(result.impact, dealerId)) fail('studio_lifecycle_response_invalid');
-      retirementChecks.set(result.impact, { dealerId, revision: project.revision, replacementDealerId });
-      return result.impact;
-    },
-    async retireDealer(project, dealerId, replacementDealerId, impact, discardRestore, stillCurrent = () => true) {
-      if (!stillCurrent()) fail('studio_conflict');
-      const checked = impact && retirementChecks.get(impact);
-      if (!checked || checked.dealerId !== dealerId || checked.revision !== project.revision || checked.replacementDealerId !== replacementDealerId || !validDealerRetirementImpact(impact, dealerId) || typeof discardRestore !== 'boolean') fail('studio_invalid_request');
-      if (impact.blockers.length) fail(impact.blockers[0]);
-      if (impact.replacementRequired && !replacementDealerId) fail('studio_dealer_replacement_required');
-      if (replacementDealerId && !impact.replacements.some(row => row.id === replacementDealerId && row.compatible)) fail('studio_dealer_replacement_incompatible');
-      if (impact.restoreRooms.length && !discardRestore) fail('studio_dealer_retirement_restore_confirmation');
-      // Each review authorizes one attempt. A lost response must be reconciled by a read, never replayed.
-      retirementChecks.delete(impact);
-      const result = await json('dealers/retire', { dealerId, expectedRevision: project.revision, replacementDealerId, impactToken: impact.token, discardRestore });
-      validateProject(result.project, { allowIncompatibleAnimations: true });
-      if (!Array.isArray(result.inventory?.videos) || result.project.revision === project.revision || result.project.dealers.some(row => row.id === dealerId) || !result.project.dealerTrash?.some(row => row.dealer.id === dealerId)
-        || !validDealerRetirementImpact(result.impact, dealerId) || result.impact.token !== impact.token) fail('studio_lifecycle_response_invalid');
-      return result;
-    },
-    async checkDealerArchive(project, dealerId) {
-      if (!project.dealers.some(row => row.id === dealerId)) fail('studio_dealer_missing');
-      const result = await json('dealers/archive-check', { dealerId, expectedRevision: project.revision });
-      if (!validArchiveImpact(result.impact, dealerId)) fail('studio_lifecycle_response_invalid');
-      return result.impact;
-    },
-    async dealerLifecycle(project, dealerId, archived, impact, stillCurrent = () => true) {
-      if (!stillCurrent()) fail('studio_conflict');
-      if (archived ? !project.dealers.some(row => row.id === dealerId) || !validArchiveImpact(impact, dealerId) : !project.dealerTrash?.some(row => row.dealer.id === dealerId && !row.deletion)) fail('studio_invalid_request');
-      const result = await json('dealers/archive', { dealerId, expectedRevision: project.revision, archived, ...(archived ? { impactToken: impact.token } : {}) });
-      validateProject(result.project, { allowIncompatibleAnimations: true });
-      const active = result.project.dealers.some(row => row.id === dealerId), trash = result.project.dealerTrash?.some(row => row.dealer.id === dealerId);
-      if (!Array.isArray(result.inventory?.videos) || result.project.revision === project.revision || (archived ? active || !trash : !active || trash)) fail('studio_lifecycle_response_invalid');
-      return result;
-    },
     async archiveClips({ project, inventory, dealerId, ids, archived, stillCurrent = () => true }) {
       const rows = targets(project, inventory, dealerId, ids, archived ? 'archive' : 'restore');
       const completed = [];
@@ -220,18 +159,6 @@ export function createLifecycleClient({ fetchImpl = fetch } = {}) {
       const result = await json('videos/delete', { id, sha256: row.sha256, expectedRevision: row.revision });
       validateProject(result.project, { allowIncompatibleAnimations: true });
       if (!Array.isArray(result.inventory?.videos) || result.inventory.videos.some(video => video.id === id && video.deletion?.state !== 'deleted')) fail('studio_lifecycle_response_invalid');
-      return result;
-    },
-    async checkDealerDeletion(project, dealerId) {
-      if (!project.dealerTrash?.some(row => row.dealer.id === dealerId)) fail('studio_dealer_missing');
-      return checkPlan(await json('dealers/delete-check', { dealerId, expectedRevision: project.revision }));
-    },
-    async deleteDealer(project, dealerId, stillCurrent = () => true) {
-      if (!stillCurrent()) fail('studio_conflict');
-      if (!project.dealerTrash?.some(row => row.dealer.id === dealerId)) fail('studio_dealer_missing');
-      const result = await json('dealers/delete', { dealerId, expectedRevision: project.revision });
-      validateProject(result.project, { allowIncompatibleAnimations: true });
-      if (!Array.isArray(result.inventory?.videos) || result.project.dealers.some(row => row.id === dealerId) || result.project.dealerTrash?.some(row => row.dealer.id === dealerId)) fail('studio_lifecycle_response_invalid');
       return result;
     },
   };

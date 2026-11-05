@@ -37,6 +37,7 @@ export function validDeletionCheck(kind:DeletionKind,target:DeletionTarget,value
 export function validDeletionReceipt(kind:DeletionKind,target:DeletionTarget,value:unknown):value is DeletionReceipt;
 export function deletionMessage(code:unknown,status?:number):string;
 export function requirementText(code:string):string;
+export function deletionNotice(name:string,receipt?:DeletionReceipt|null,check?:DeletionCheck|null):string;
 export function deletionView(kind:DeletionKind,check:DeletionCheck|null,options?:{choice?:DeletionChoice;target?:DeletionTarget|Record<string,unknown>}):DeletionView;
 export function createDeletionClient(options?:{fetchImpl?:typeof fetch}):{
   check(kind:DeletionKind,target:DeletionTarget,choice?:DeletionChoice):Promise<DeletionCheck>;

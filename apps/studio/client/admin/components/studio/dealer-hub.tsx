@@ -15,6 +15,8 @@ import {SavedScenePreview} from './saved-scene-preview';
 import {ScenePreview} from './scene-preview';
 import {DealerTimingAction} from './clip-timing';
 import {DealerFilmedProfilePanel} from './dealer-filmed-profile';
+import {DeleteDialog} from './delete-dialog';
+import {deletionNotice} from '../../lib/deletion.mjs';
 
 type Props={part:'head'|'tail';dealerId:string;tab:string;workspace:Workspace|null;saved:StudioProject|null;onMaterialChanged?:()=>void};
 const base=(dealerId:string)=>'/admin/dealers/'+encodeURIComponent(dealerId);
@@ -32,6 +34,8 @@ export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:
   const query=useSearchParams();
   // Svarsbiblioteket and Dialogtest keep their drafts across tab changes on this dealer.
   const [talVisited,setTalVisited]=useState(tab==='tal');
+  // Ta bort (Q7) opens the server's check here; the removed dealer's page leaves for the list.
+  const [removing,setRemoving]=useState(false),[removedNotice,setRemovedNotice]=useState('');
   useEffect(()=>{if(tab==='tal')setTalVisited(true);},[tab]);
   const dealer=workspace?.project.dealers.find(row=>row.id===dealerId);
   const coverage=workspace&&dealer?dealerCoverage(workspace.project,workspace.inventory,dealer.id):null;
@@ -55,15 +59,16 @@ export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:
   const usedBy=uses.operators.length?`Används av ${uses.operators.map(row=>row.name).join(', ')}`:'Inte tilldelad något bolag';
   if(part==='head')return <HubPage wide continued
     title={<span className="inline-flex items-center gap-4">{dealer?<DealerAvatar dealer={dealer} still={dealerStill(workspace!.project,workspace!.inventory,dealer.id)} size={60}/>:null}<span>{label}</span></span>}
-    chip={coverage?<Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'Redo för spel':'Klipp saknas'}</Chip>:trashed?<Chip tone="danger">I papperskorgen</Chip>:undefined}
+    chip={coverage?<Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'Redo för spel':'Klipp saknas'}</Chip>:trashed?<Chip tone="off">arkiverad</Chip>:undefined}
     eyebrow={<Crumbs items={[{label:'Dealers',href:'/admin/dealers'},{label}]}/>}
-    intro={workspace?dealer?`${usedBy} · ${plural(uses.rooms.length,'spelbord','spelbord')} · tillåten i ${plural(templates.length,'miljö','miljöer')}`:trashed?'Dealern ligger i papperskorgen. Återställ den under Dealers.':'Dealern finns inte i registret.':'Läser register…'}
+    intro={workspace?dealer?`${usedBy} · ${plural(uses.rooms.length,'spelbord','spelbord')} · tillåten i ${plural(templates.length,'miljö','miljöer')}`:trashed?'Dealern arkiverades före Ta bort och kan bara tas bort, under Dealers.':removedNotice||'Dealern finns inte i registret.':'Läser register…'}
     actions={<>
       {tab==='klipp'&&dealer&&<Link className={buttonVariants({variant:'primary'})} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
       {dealer&&<ActionMenu name={label} actions={[
-        {id:'archive',label:'Arkivera',onSelect:()=>navigate(href('installningar'))},
-        {id:'delete',label:'Radera permanent',tone:'danger',onSelect:()=>navigate(href('installningar'))},
+        {id:'delete',label:'Ta bort',tone:'danger',disabled:workspace?undefined:'Vänta tills registret är läst',onSelect:()=>setRemoving(true)},
       ]}/>}
+      {dealer&&workspace&&<DeleteDialog open={removing} kind="dealer" name={label} target={{dealerId:dealer.id,expectedRevision:workspace.project.revision,active:true}}
+        onClose={()=>setRemoving(false)} onDeleted={(receipt,check)=>{setRemoving(false);setRemovedNotice(deletionNotice(label,receipt,check));onMaterialChanged?.();navigate('/admin/dealers');}}/>}
     </>}>
     {dealer&&<Steps steps={steps}/>}
     <Tabs items={adminDealerTabs} active={tab} counts={coverage?{klipp:`${coverage.deal.bound+coverage.idle.bound+coverage.speech.bound}/${coverage.deal.total+coverage.idle.total+coverage.speech.total}`,miljo:templates.length,anvands:uses.rooms.length}:{}}/>

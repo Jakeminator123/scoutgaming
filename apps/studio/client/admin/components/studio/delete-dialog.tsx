@@ -67,7 +67,7 @@ const idle:State={request:0,checking:false,check:null,error:'',choice:{}};
 /** Ta bort for one object. `open` is the caller's: a menu entry or a button opens it. */
 export function DeleteDialog({open,kind,name,target,disabled=false,client=defaultClient,onClose,onDeleted,onBusyChange}:{
   open:boolean;kind:DeletionKind;name:string;target:DeletionTarget;disabled?:boolean;client?:DeletionClient;
-  onClose:()=>void;onDeleted:(receipt:DeletionReceipt)=>void;onBusyChange?:(busy:boolean)=>void;
+  onClose:()=>void;onDeleted:(receipt:DeletionReceipt,check:DeletionCheck)=>void;onBusyChange?:(busy:boolean)=>void;
 }) {
   const [state,setState]=useState<State>(idle),[busy,setBusy]=useState(false);
   const sequence=useRef(0),lock=useRef(false),callbacks=useRef({onBusyChange});
@@ -93,7 +93,7 @@ export function DeleteDialog({open,kind,name,target,disabled=false,client=defaul
     lock.current=true;setBusy(true);callbacks.current.onBusyChange?.(true);
     try{
       const receipt=await client.remove(kind,target,value,choice);
-      ++sequence.current;setState(idle);onDeleted(receipt);
+      ++sequence.current;setState(idle);onDeleted(receipt,value);
     }catch(cause){
       // The token is spent or stale either way: show why and let the user check again, never retry by itself.
       setState(current=>({...current,check:null,error:cause instanceof Error?cause.message:'Borttagningen kunde inte bekräftas. Läs om listan.'}));
@@ -107,12 +107,12 @@ export function DeleteDialog({open,kind,name,target,disabled=false,client=defaul
 /** A Ta bort button with its own dialog, for rows and cards. */
 export function DeleteButton({kind,name,target,disabled=false,label='Ta bort',onDeleted,onBusyChange,client}:{
   kind:DeletionKind;name:string;target:DeletionTarget;disabled?:boolean;label?:string;client?:DeletionClient;
-  onDeleted:(receipt:DeletionReceipt)=>void;onBusyChange?:(busy:boolean)=>void;
+  onDeleted:(receipt:DeletionReceipt,check:DeletionCheck)=>void;onBusyChange?:(busy:boolean)=>void;
 }) {
   const [open,setOpen]=useState(false);
   return <>
     <Button size="sm" variant="ghost" data-action="delete" aria-haspopup="dialog" disabled={disabled} onClick={()=>setOpen(true)}><Trash2 aria-hidden="true"/>{label}</Button>
     <DeleteDialog open={open} kind={kind} name={name} target={target} disabled={disabled} client={client} onBusyChange={onBusyChange}
-      onClose={()=>setOpen(false)} onDeleted={receipt=>{setOpen(false);onDeleted(receipt);}}/>
+      onClose={()=>setOpen(false)} onDeleted={(receipt,check)=>{setOpen(false);onDeleted(receipt,check);}}/>
   </>;
 }

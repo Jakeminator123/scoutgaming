@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {lifecycleFingerprint,lifecycleMessage} from './studio-lifecycle.mjs';
 import { addDealer, createEmptyProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
-import { clipArchivePlan, clipDeletePlan, dealerArchivePlan, dealerDeletePlan, dealerRestorePlan } from './lifecycle-actions.mjs';
+import { clipArchivePlan, clipDeletePlan } from './lifecycle-actions.mjs';
 
 const a = '11111111-1111-4111-8111-111111111111', b = '22222222-2222-4222-8222-222222222222', sha256 = 'a'.repeat(64);
 function fixture() {
@@ -47,27 +47,6 @@ test('permanent clip deletion needs the server verdict; a refusal keeps the clip
   assert.match(denied.error, /uppladdningstillåtelse/); assert.match(denied.error, /om cirka 2 minuter/); assert.match(denied.summary, /ligger kvar i arkivet/);
   assert.doesNotMatch(clipDeletePlan({ video, eligibility: { allowed: false, reason: 'studio_media_published' } }).error, /Försök igen/);
 });
-test('dealer archive lists clips, compositions, rooms and companies from the server impact', () => {
-  const impact = { dealerId: 'paow-v2', token: 'b'.repeat(64), mediaCount: 3, speechEnabled: true, compositions: [{ id: 'c', label: 'Standard' }], rooms: [{ id: 'r', name: 'Rum 1', operatorId: 'o' }], operators: [{ id: 'o', name: 'Nordic' }] };
-  const plan = dealerArchivePlan({ label: 'PAOW', impact });
-  assert.equal(plan.title, 'Ta bort PAOW?'); assert.equal(plan.confirmLabel, 'Flytta till papperskorgen');
-  assert.ok(plan.items.some(item=>item.includes('3 klipp')));assert.ok(plan.items.some(item=>item.includes('Standard')));
-  assert.ok(plan.items.some(item=>item.includes('Rum 1')&&item.includes('fortsätter')));
-  assert.match(plan.summary, /Källfiler och publiceringshistorik bevaras/);
-  assert.deepEqual(dealerArchivePlan({ label: 'PAOW' }).items, [], 'no consequences are invented before the server answered');
-  assert.deepEqual(dealerRestorePlan({ label: 'PAOW', compositions: [{ id: 'c', label: 'Standard' }] }).items, ['Sparade miljöer (1)', 'Miljö: Standard']);
-});
-test('permanent dealer deletion requires the file acknowledgement only when files are deleted', () => {
-  const allowed = dealerDeletePlan({ label: 'PAOW', mediaCount: 2, eligibility: { allowed: true, count: 5 } });
-  assert.equal(allowed.requiresAcknowledgement, true); assert.match(allowed.items[0], /5 filer/); assert.equal(allowed.confirmLabel, 'Radera permanent');
-  const empty = dealerDeletePlan({ label: 'PAOW', mediaCount: 0, eligibility: { allowed: true } });
-  assert.equal(empty.requiresAcknowledgement, false); assert.match(empty.items[0], /Inga egna filer/);
-  const resume = dealerDeletePlan({ label: 'PAOW', mediaCount: 1, eligibility: { allowed: true }, pending: true });
-  assert.equal(resume.title, 'Slutför raderingen av PAOW?'); assert.equal(resume.confirmLabel, 'Slutför radering');
-  const denied = dealerDeletePlan({ label: 'PAOW', mediaCount: 1, eligibility: { allowed: false, reason: 'studio_dealer_published' } });
-  assert.equal(denied.confirmLabel, undefined); assert.equal(denied.requiresAcknowledgement, false); assert.equal(denied.cancelLabel, 'Behåll i papperskorgen'); assert.match(denied.error, /publicerat bolagspaket/);
-});
-
 function clipActionHarness(variant='permanent') {
   const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
   const code=transformSync(readFileSync(new URL('../components/studio/clip-delete-action.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;

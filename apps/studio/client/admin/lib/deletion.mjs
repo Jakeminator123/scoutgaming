@@ -181,6 +181,12 @@ export function deletionView(kind,check,{choice={},target={}}={}){
     cleanupText:cleanupPending?'Filerna raderas senare, när inget annat längre pekar på dem.':'',coverage,replacement,ready};
 }
 
+/** The status line after a confirmed delete. The files' own cleanup is reported when the check or receipt says so. */
+export function deletionNotice(name,receipt,check){
+  const later=receipt?.cleanupPending===true||check?.cleanupPending===true;
+  return `${name} har tagits bort.${later?' Filerna raderas senare, när inget annat pekar på dem.':''}`;
+}
+
 async function post(fetchImpl,path,body){
   const response=await fetchImpl(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
     headers:{'Content-Type':'application/json',accept:'application/json'},body:JSON.stringify(body)});
