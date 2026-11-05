@@ -1,4 +1,5 @@
 import {canonicalGameDestination} from '../../../packages/navigation/game-entry.mjs';
+import {normalizePlayerUsername, playerAccountProblem} from './player-account-rules.mjs';
 const form = document.querySelector('form');
 const status = document.querySelector('#status');
 const submit = document.querySelector('#submit');
@@ -45,6 +46,77 @@ form.onsubmit = async event => {
   } catch { status.textContent = loginError(503); }
   finally { delete body.password; busy = false; submit.disabled = false; }
 };
+
+// A new player account (POST /api/auth/player/register) where the engine has player accounts.
+// The page checks the server's own rules first (player-account-rules.mjs); the server sets the
+// session, so a created account opens the same destination as a login, table included.
+const registration = Object.fromEntries(['register-form','register-entry','register-username','register-password',
+  'register-confirm','register-error','register-submit','show-register','show-login'].map(id => [id, document.querySelector('#' + id)]));
+const registrationShown = Object.values(registration).every(Boolean);
+const registerText = {
+  username:'Användarnamnet ska vara 3–32 tecken: a–z, 0–9, punkt, bindestreck eller understreck, och börja med en bokstav eller siffra.',
+  password:'Lösenordet ska vara 12–128 tecken.',
+  confirm:'Lösenorden är inte likadana. Skriv samma lösenord i båda fälten.',
+  account_unavailable:'Användarnamnet är upptaget. Välj ett annat, eller logga in om kontot är ditt.',
+  closed:'Det går inte att skapa spelarkonton här just nu. Logga in med ett befintligt konto.',
+  unavailable:'Kontot kunde inte skapas just nu. Försök igen senare.',
+};
+const registerFields = {username:registration['register-username'],password:registration['register-password'],confirm:registration['register-confirm']};
+function registerProblem(field, text = registerText[field]) {
+  registration['register-error'].textContent = text;
+  for (const [name, input] of Object.entries(registerFields)) {
+    if (name === field) input.setAttribute('aria-invalid','true'); else input.removeAttribute('aria-invalid');
+  }
+  registerFields[field]?.focus();
+}
+function limitedText(response) {
+  const seconds = Number(response.headers.get('retry-after'));
+  const wait = Number.isSafeInteger(seconds) && seconds > 0 ? `om cirka ${Math.ceil(seconds / 60)} min` : 'senare';
+  return `För många nya konton har skapats från det här nätverket. Försök igen ${wait}, eller logga in med ett befintligt konto.`;
+}
+function showView(view) {
+  const registering = view === 'register';
+  form.hidden = registering; registration['register-form'].hidden = !registering;
+  registration['register-entry'].hidden = registering; administratorEntry.hidden = registering || !localLogin;
+  status.textContent = ''; registerProblem(null, '');
+  (registering ? registerFields.username : username).focus();
+}
+let registerBusy = false;
+if (registrationShown) {
+  registration['show-register'].onclick = () => showView('register');
+  registration['show-login'].onclick = () => showView('login');
+  registration['register-form'].onsubmit = async event => {
+    event.preventDefault(); if (registerBusy) return;
+    const name = normalizePlayerUsername(registerFields.username.value), secret = registerFields.password.value;
+    const field = playerAccountProblem(name, secret) ?? (secret === registerFields.confirm.value ? null : 'confirm');
+    if (field) { registerProblem(field); return; }
+    registerBusy = true; registration['register-submit'].disabled = true;
+    registerProblem(null, ''); status.textContent = 'Skapar kontot…';
+    const body = {username:name,password:secret};
+    registerFields.password.value = ''; registerFields.confirm.value = '';
+    try {
+      const response = await fetch('/api/auth/player/register', {
+        method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => null);
+      status.textContent = '';
+      if (!response.ok) {
+        if (response.status === 429) registerProblem(null, limitedText(response));
+        else if (response.status === 403) registerProblem(null, registerText.closed);
+        else if (result?.code === 'account_unavailable') registerProblem('username', registerText.account_unavailable);
+        else if (result?.code === 'invalid_account_details' && ['username','password'].includes(result.field)) registerProblem(result.field);
+        else registerProblem(null, registerText.unavailable);
+        return;
+      }
+      if (result?.ok !== true) throw Error('registration_unconfirmed');
+      status.textContent = 'Kontot är skapat. Öppnar spelet…';
+      location.assign(gameDestination);
+    } catch { status.textContent = ''; registerProblem(null, registerText.unavailable); }
+    finally { delete body.password; registerBusy = false; registration['register-submit'].disabled = false; }
+  };
+}
+
 try {
   const response = await fetch('/api/auth/session', {credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
   if (!response.ok) throw Error('session_unavailable');
@@ -61,6 +133,8 @@ try {
         : 'Logga in med ditt befintliga Croupier-konto. Spelserverns gemensamma inloggning är ännu inte aktiverad.';
     administratorEntry.hidden = !localLogin;
     username.maxLength = localLogin ? 32 : 254;
+    // Only an engine with player accounts accepts registration; elsewhere no form is offered (R3).
+    if (registrationShown) registration['register-entry'].hidden = session.playerAccounts !== true;
     status.textContent = ''; form.hidden = false; submit.disabled = false;
   }
 } catch { status.textContent = 'Inloggningen är inte tillgänglig. Ladda om för att försöka igen.'; }

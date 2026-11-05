@@ -93,17 +93,20 @@ const sceneTransitionContract=Object.freeze({...silentGestureContract,schemaVers
 // v47 reads lobbymedia: the material role `portrait` (a dealer's lobby still and silent lobby loop, derived
 // from the base loop) and the registered dealer's `lobby` binding in saved projects and frozen packages,
 // projected as room `portraits` in the public catalogue. Older strict readers reject the role and the field.
+const lobbyMediaContract=Object.freeze({...sceneTransitionContract,schemaVersion:47,lobbyMedia:'dealer-portraits-v1'});
+// v48 reads a composition's dealerSplit (the dealer's contact row: body behind the table, hands in front) in saved
+// projects, archived environments and frozen packages. Older strict readers reject the whole composition.
 const contracts=Object.freeze({...earlierContracts,42:chatClipContract,43:variantContract,44:sourceFitContract,45:silentGestureContract,
-  46:sceneTransitionContract,47:Object.freeze({...sceneTransitionContract,schemaVersion:47,lobbyMedia:'dealer-portraits-v1'})});
+  46:sceneTransitionContract,47:lobbyMediaContract,48:Object.freeze({...lobbyMediaContract,schemaVersion:48,dealerSplit:'contact-row-v1'})});
 function failure(code, statusCode) { return Object.assign(new Error(code), { code, statusCode }); }
 const invalid = () => { throw failure('presentation_capability_invalid', 503); };
 function version(value) {
-  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47].includes(value)) invalid();
+  if (!Number.isInteger(value) || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48].includes(value)) invalid();
   return value;
 }
 
 // v1 is read compatibility for older deployments. The current endpoint keeps
-// its v2 representation unless a caller explicitly negotiates v3-v47. Malformed,
+// its v2 representation unless a caller explicitly negotiates v3-v48. Malformed,
 // duplicate or unsupported version headers never silently choose another version.
 export function negotiatePresentationCapabilityVersion(header) {
   if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;
@@ -153,6 +156,7 @@ export function negotiatePresentationCapabilityVersion(header) {
   if (header === '45') return 45;
   if (header === '46') return 46;
   if (header === '47') return 47;
+  if (header === '48') return 48;
   throw failure('presentation_capability_version_unsupported', 406);
 }
 export function presentationCapabilitiesForVersion(requestedVersion) {

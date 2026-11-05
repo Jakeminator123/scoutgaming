@@ -9,17 +9,12 @@ const operators=[
 ];
 const rooms=[{id:'a',operatorId:'johns-bet',state:'live'},{id:'b',operatorId:'nord',state:'pending'},{id:'c',operatorId:'johns-bet',state:'archived'}];
 
-test('companies in the trash are listed only under Papperskorg, and its count includes them', () => {
+test('every company is listed under Bolag; rooms archived before Ta bort are listed apart and there is no trash count', () => {
   const groups=companyListGroups(operators,rooms);
-  assert.deepEqual(groups.companies.map(row=>row.id),['johns-bet','nord'],'Bolag shows active and suspended companies, never an archived one');
-  assert.deepEqual(groups.trashCompanies.map(row=>row.id),['gammal']);
-  assert.deepEqual(groups.rooms.map(row=>row.id),['a','b']);assert.deepEqual(groups.trashRooms.map(row=>row.id),['c']);
-  assert.deepEqual(groups.counts,{bolag:2,spelbord:2,papperskorg:2});
-  // The list and the lifecycle groups agree on what the trash is.
-  assert.deepEqual(groups.trashCompanies,operatorLifecycleGroups(operators).trash);
-});
-
-test('an archived company with no archived rooms still makes the trash count non-zero', () => {
-  const groups=companyListGroups([operators[2]],[]);
-  assert.deepEqual(groups.counts,{bolag:0,spelbord:0,papperskorg:1});
+  assert.deepEqual(groups.companies.map(row=>row.id),['johns-bet','nord','gammal'],'an archived company is listed (marked arkiverat) so it can be removed');
+  assert.deepEqual(groups.rooms.map(row=>row.id),['a','b']);assert.deepEqual(groups.archivedRooms.map(row=>row.id),['c']);
+  assert.deepEqual(groups.counts,{bolag:3,spelbord:2});
+  assert.equal('trashCompanies' in groups||'trashRooms' in groups||'papperskorg' in groups.counts,false);
+  // Elsewhere an archived company is still not an active one.
+  assert.deepEqual(operatorLifecycleGroups(operators).active.map(row=>row.id),['johns-bet']);
 });

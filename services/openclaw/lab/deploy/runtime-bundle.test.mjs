@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gatewayConfig } from './gateway-config.mjs';
 import { prepareGatewayRuntime } from './start-gateway.mjs';
 import { loadRuntimeBundle, planManagedAgents, syncRuntimeBundle } from './runtime-bundle.mjs';
@@ -236,9 +236,24 @@ test('startup sync runs even when an existing native config is reused byte-for-b
   assert.ok((await readdir(stateDir)).includes('workspaces'));
 });
 
-test('gateway image copies both synchronizer and versioned runtime sources', async () => {
+test('the gateway image file set loads the starter and its versioned runtime bundle', async (t) => {
   const dockerfile = await readFile(new URL('./Dockerfile.gateway', import.meta.url), 'utf8');
-  assert.match(dockerfile, /COPY.*deploy\/runtime-bundle\.mjs.*\/opt\/croupier-gateway\//);
-  assert.match(dockerfile, /COPY.*deploy\/runtime-bundle\/.*\/opt\/croupier-gateway\/runtime-bundle\//);
-  assert.match(dockerfile, /2026\.9\.5@sha256:/);
+  assert.match(dockerfile.match(/^FROM (\S+)/m)[1], /^ghcr\.io\/openclaw\/openclaw:\d{4}\.\d{1,2}\.\d{1,2}@sha256:[a-f0-9]{64}$/, 'an official release pinned by digest');
+  // Run the COPY lines into a scratch root (build context services/openclaw/lab) and load from there.
+  const image = await mkdtemp(path.join(os.tmpdir(), 'croupier-gateway-image-'));
+  t.after(() => rm(image, { recursive: true, force: true }));
+  for (const [line, args] of dockerfile.matchAll(/^COPY (.+)$/gm)) {
+    assert.ok(!/\\\s*$|^\s*\[|[*?[]|--from=/.test(args), `unsupported COPY line: ${line}`);
+    const words = args.trim().split(/\s+/).filter((word) => !word.startsWith('--')), destination = words.pop();
+    for (const source of words) {
+      // Docker copies a directory's contents into the destination, and a file into a destination ending in /.
+      const from = fileURLToPath(new URL(`../${source}`, import.meta.url));
+      const target = (await stat(from)).isDirectory() || !destination.endsWith('/') ? destination : destination + path.basename(source);
+      await cp(from, path.join(image, target), { recursive: true });
+    }
+  }
+  const opt = (file) => pathToFileURL(path.join(image, 'opt/croupier-gateway', file)).href;
+  assert.equal(typeof (await import(opt('start-gateway.mjs'))).prepareGatewayRuntime, 'function');
+  const bundle = await (await import(opt('runtime-bundle.mjs'))).loadRuntimeBundle();
+  assert.deepEqual(Object.keys(bundle.blocks).sort(), [...roles].sort(), 'the image bundle carries every managed role');
 });

@@ -91,6 +91,8 @@ automatiskt till i projektets spelbara `layerAssets`.
 
 I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/studio/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/studio/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
+**Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Den filmade profilen bär ingen kontaktrad, så värdet sätts manuellt per miljö; Admin har ännu inget reglage för det.
+
 [Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
 
 ## Medieidentitet
@@ -323,7 +325,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v47). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v48). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
@@ -363,6 +365,8 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 44 | `dealerSourceFit: 'reference-plane-v1'` (klippets uppmätta passning `classification.sourceFit` mot dealerns ram; flyttar bara dealerns pixlar) |
 | 45 | `silentGesture: 'speech-slot-gesture-v1'` (ett tyst gestklipp `classification.silentGesture` i ett blackjacktalfack, utan inspelat tal, ljudspår eller replikgodkännande) |
 | 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
+| 47 | `lobbyMedia: 'dealer-portraits-v1'` (materialrollen `portrait` och dealerns `lobby`-bindning) |
+| 48 | `dealerSplit: 'contact-row-v1'` (kompositionens `dealerSplit`, dealerns kontaktrad, i aktiva, arkiverade och frysta miljöer) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i en
@@ -416,7 +420,13 @@ vilo-, handlings-, sko- och tyst gestklipp mot dealerns basloop: hårda klippnin
 (rutskillnad ≥ 6 och ≥ 4× den lokala medianen), överhoppad nyckelruta i början
 (`lead`, högst 4 rutor i ett klipp som börjar i VILA), skala (medianen av
 krona→list, huvudbredd och huvudhöjd) och ankare (listen vertikalt, halsens mitt
-horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade. Ett
+horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade.
+Kroppsmåtten är hela pixlar (1 px av en cirka 222 px hög huvudhöjd är 0,45 %
+skala), så en mätpunkt är medianen av s, tx och ty över upp till fem rutor i
+samma stilla pose (`stillWindow`, `fitFromMeasures`), och en passning under 2 %
+skala och 6 px förflyttning vid både halsen och bordskanten sparas som identitet
+mot basloopen (`FIT_DEAD_ZONE`, `fitShift`): en enda ruta gav Veras stilla klipp
+upp till 1,8 % skala och flyttade huvudet 9 px vid skarven. Ett
 REDO-segment har ingen egen ruta att mäta och lånar blockets ram av det
 syskonklipp (same fack först) som slutar i VILA och delar REDO-rutan vid sin
 segmentgräns (`borrowFromSiblings`); en överhoppad nyckelruta lånar aldrig ut
@@ -664,10 +674,14 @@ Mätningen i preview den 28 oktober (48 repliker i 17 händer) visade att varje 
 - Ljudknappen ändrar bara den pågående replikens `video.muted`, så repliken stoppas eller startas aldrig om. Valet sparas för fliken i `sessionStorage` (`scoutgaming.shared-room.sound`), och en ny montering, till exempel efter en ompublicering, behåller ljudet. Utan lagring startar bordet ljudlöst.
 - En ny montering spelar fortfarande insatsfönstrets placebets om fönstret är öppet. Repliken väntar högst 5 s på sin första ruta.
 - `room-video` skickas med `Cache-Control: private, max-age=31536000, immutable` när servern har verifierat filen mot postens SHA-256. Adressen namnger en paketrevision som inte kan ändras och ett media-ID, så samma adress kan aldrig ge andra bytes. `room-idle`, `registered-*` och felsvar revaliderar eller lagras inte, som förut.
+- Läsrätt för klipp och lager (`withRoomMedia` i `services/game/shared-room-presentation-access.mjs`). Varje fullständig läsning av spelbordets aktiva presentation går genom båda capture-varven: bindning, config, `room-video` eller `room-layers`. Den ger sedan spelarsessionen rätt att läsa just den configens klipp och lager i 60 s, aldrig efter sessionens utgång. Därefter läses `room-video` och `room-layers` för samma paketrevision, dealer och media-ID utan SQL och utanför låsen, men genom samma verifierade privata läsare (`getPrivateMedia` med diskcache, SHA-256, Range/206 och 304). Cache-huvudena är oförändrade. Bakgrund: i produktionen 5 nov tog låsen 2–3 s per läsning, medan Blob-läsningen tog 0,4 s. Fyra klipp samtidigt gav 503.
+  - Inloggningsgrinden prövar sessionen vid varje anrop. Rätten är knuten till en härledd nyckel av sessionstoken, spelare, bolag, spelbord och paketrevision; token sparas inte. Den flyttar inget tillstånd för spelbord, plånbok, runda eller fönster.
+  - Ett klipp eller lager som tas ur bruk, eller ett spelbord som får en ny config, kan läsas av en session som nyss haft rätten i högst 60 s till.
+  - Ett misslyckat delat presentationsanrop loggas som `shared_room_presentation_failure` med status, kod, sökväg, tid och orsakens namn och SQLSTATE, till exempel `55P03` för låsväntan. Meddelandet loggas inte.
 
 ### Saknat media och långsam uppkoppling
 
-Gäller sedan K04-rättningen (PR #451). På delat bord öppnas plats, marker, insats och **Redo** när presentationsadaptern är monterad och servern har bekräftat samma bindning före och efter monteringen; dealerns första filmruta är ingen grind längre. Tills den första verifierade rutan visas står *Dealern laddas…* på dealerns plats (*Dealern kunde inte visas.* om idlefilmen fallerar). Den verifierade bufferten begränsar en nedladdning med tystnad (15 s utan nya byte), aldrig med filens längd. Mottagna byte förnyar stegets framstegsvakt, och presentationens frysta totalbudget är fortfarande den absoluta gränsen. En ofullständig nedladdning som sista ägaren lämnar fortsätter i 5 s, så att en omstartad idle eller nästa steg återanvänder samma byte. Ett exakt klipp som svarar 404/410 eller `studio_presentation_idle_media_unavailable` avslutar sitt steg direkt utan standardfilm. Resten av samma presentationsversion visar sina committade kort utan film, och spelarens knappar öppnas vid serverns `turnAt`. Spelaren ser *Talet kunde inte spelas.* eller *Filmen kunde inte spelas.* i minst 6 s; kvittot behåller `reason`, `code`, `status`, `serverCode` och `unavailable`. Kontrollerna av SHA-256, UUID, publicerad version och talidentitet är oförändrade.
+Gäller sedan K04-rättningen (PR #451). På delat bord öppnas plats, marker, insats och **Redo** när presentationsadaptern är monterad och servern har bekräftat samma bindning före och efter monteringen; dealerns första filmruta är ingen grind längre. Tills den första verifierade rutan visas står *Dealern laddas…* på dealerns plats (*Dealern kunde inte visas.* om idlefilmen fallerar). Svarar servern 502, 503 eller 504 på grundloopen görs två nya försök, efter 250 ms och efter 1 s, samma väntetider som bindningen har. Varningen försvinner med den första rutan. Den verifierade bufferten begränsar en nedladdning med tystnad (15 s utan nya byte), aldrig med filens längd. Mottagna byte förnyar stegets framstegsvakt, och presentationens frysta totalbudget är fortfarande den absoluta gränsen. En ofullständig nedladdning som sista ägaren lämnar fortsätter i 5 s, så att en omstartad idle eller nästa steg återanvänder samma byte. Ett exakt klipp som svarar 404/410 eller `studio_presentation_idle_media_unavailable` avslutar sitt steg direkt utan standardfilm. Resten av samma presentationsversion visar sina committade kort utan film, och spelarens knappar öppnas vid serverns `turnAt`. Spelaren ser *Talet kunde inte spelas.* eller *Filmen kunde inte spelas.* i minst 6 s; kvittot behåller `reason`, `code`, `status`, `serverCode` och `unavailable`. Kontrollerna av SHA-256, UUID, publicerad version och talidentitet är oförändrade.
 
 Sedan K04-omprovet 28 oktober (F1 och F2) får media inte hålla bordet efter stegets tid. En tagning som bordsklockan eller överlämningen avslutar innan uppspelningen har börjat (`playing`) kom för sent: steget hoppas över utan standardfilm, feltext eller mediefel, och kvittot får `state: 'skipped'` med `late: true` i stället för `local_film_incomplete`. Ett steg är förfallet när dess fönster på bordsklockan är slut och, i en plan som öppnar ett beslut (`decisions` eller `insurance`), senast vid serverns `turnAt`. En filmdel som inte har visat någon ruta då lämnas: det committade kortet visas direkt, kvittot får `late: true` och `reason: 'step_time_over'`, och nedladdningen ligger kvar i buffertens 5 s grace för den som behöver samma bytes. Efter `turnAt` visar resten av planen sina kort utan film, så knapparna öppnas vid `turnAt` även om ett klipp inte hunnit laddas. En del som redan visar rutor spelar klart på sin egen klocka; klipp som hinner i tid har oförändrad tidtagning. Ett klipp som `/api/presentation/select` just har valt läser inte konfigurationen en gång till, eftersom select-anropet är paketkontrollen för det klippet. Vilofilmer och Studio-repetitionen läser konfigurationen före varje uppspelning som förut.
 

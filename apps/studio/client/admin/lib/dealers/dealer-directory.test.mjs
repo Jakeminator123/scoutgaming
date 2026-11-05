@@ -6,9 +6,7 @@ import {runInNewContext} from 'node:vm';
 import {createEmptyProject,addDealer,defaultPresentationLane} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {setTemplateDealers,dealerIdFromName} from './dealer-directory.mjs';
 import * as dealerDirectoryLib from './dealer-directory.mjs';
-import {lifecycleMessage} from '../studio-lifecycle.mjs';
-import * as lifecycleActions from '../lifecycle-actions.mjs';
-import {dealerArchivePlan,dealerRestorePlan,dealerDeletePlan} from '../lifecycle-actions.mjs';
+import * as deletion from '../deletion.mjs';
 import * as dealerCoverage from './dealer-coverage.mjs';
 import * as navigation from '../../../../../../packages/navigation/admin-navigation.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
@@ -25,41 +23,23 @@ const hub={
   ActionMenu:({name,actions})=>React.createElement('span',{'aria-label':'Åtgärder för '+name},actions.map(a=>React.createElement('button',{key:a.id,type:'button','data-action':a.id,disabled:Boolean(a.disabled),onClick:a.onSelect},a.label))),
 };
 const tsx=name=>transformSync(readFileSync(new URL('../../components/'+(name.includes('/')?name:'studio/'+name)+'.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
-function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dragan') {
+function harness(additionalDealers=[],search='?dealer=dragan') {
   let remote={project:addDealer(createEmptyProject(),'dragan','Dragan'),inventory:{videos:[]},catalog:{source:'registered',administration:{operators:[],rooms:[],dealers:[{id:'dragan',name:'Dragan'}]}}};
   for(const dealer of additionalDealers){remote.project=addDealer(remote.project,dealer.id,dealer.label);remote.catalog.administration.dealers.push({id:dealer.id,name:dealer.label});}
-  const saves=[],changes=[],navigations=[],toasts=[],archives=[],checks=[],deletionChecks=[],deletions=[],retirementChecks=[],retirements=[],slots=[],effects=[],module={exports:{}},dialogModule={exports:{}},kitModule={exports:{}},retirementModule={exports:{}};
-  let cursor=0,saveFailure='',readFailure=false,lifecycleFailure='',loads=0,eligibility={allowed:true,count:2};
+  const saves=[],changes=[],navigations=[],toasts=[],slots=[],effects=[],module={exports:{}},dialogModule={exports:{}},kitModule={exports:{}};
+  let cursor=0,saveFailure='',readFailure=false,loads=0;
   const props={active:true,onChanged:()=>changes.push(true)};
   const hooks={...React,useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return[slots[index],next=>slots[index]=typeof next==='function'?next(slots[index]):next];},useRef(initial){const index=cursor++;return slots[index]??={current:initial};},useEffect(fn,deps){const index=cursor++;if(!slots[index]||deps.some((dep,i)=>dep!==slots[index].deps[i])){effects.push(()=>{slots[index]?.cleanup?.();slots[index]={deps,cleanup:fn()};});}}};
-  let archiveCheck=null,retirementCheck=null;
-  const impact={dealerId:'dragan',token:'a'.repeat(64),mediaCount:0,speechEnabled:false,operators:[],rooms:[],compositions:[]};
-  const retirementImpact={dealerId:'dragan',token:'b'.repeat(64),mediaCount:7,operators:[],rooms:[],compositions:[],restoreRooms:[],drafts:[],replacements:[],replacementRequired:false,blockers:[],retainedWindows:0,physicalDeletion:false};
   const client={load:async()=>{loads++;if(readFailure)throw Error('read unavailable');return structuredClone(remote);},save:async project=>{
     saves.push(project);
     if(saveFailure==='conflict')throw Error('En annan ändring har sparats.');
     remote={...remote,project:{...project,revision:'studio.project.2'}};
     if(saveFailure==='lost')throw Error('lost response');return remote.project;
   }};
-  const lifecycle={checkDealerRetirement:async(project,id,replacementDealerId)=>{retirementChecks.push({id,revision:project.revision,replacementDealerId});return retirementCheck?retirementCheck(project,id,replacementDealerId):retirementImpact;},retireDealer:async(project,id,replacementDealerId,plan,discardRestore,current)=>{
-    assert.equal(current(),true);retirements.push({id,replacementDealerId,plan,discardRestore,revision:project.revision});
-    if(lifecycleFailure==='conflict')throw Object.assign(Error('studio_conflict'),{code:'studio_conflict'});
-    remote={...remote,project:{...remote.project,revision:'studio.project.5',dealers:remote.project.dealers.filter(row=>row.id!==id),dealerTrash:[...(remote.project.dealerTrash??[]).filter(row=>row.dealer.id!==id),{dealer:{id,label:'Dragan'},lines:[],compositions:[]}]}};
-    if(lifecycleFailure==='lost')throw Error('Network lost');
-  },checkDealerArchive:async(project,id)=>{checks.push({id,revision:project.revision});return archiveCheck?archiveCheck(project,id):impact;},dealerLifecycle:async(project,id,archived,plan,current)=>{
-    assert.equal(current(),true);archives.push({id,archived,plan,revision:project.revision});
-    if(lifecycleFailure==='conflict')throw Object.assign(Error('studio_conflict'),{code:'studio_conflict'});
-    remote={...remote,project:{...remote.project,revision:'studio.project.3',dealers:[],dealerTrash:[{dealer:{id,label:'Dragan'},lines:[],compositions:restoreCompositions}]}};
-    if(lifecycleFailure==='lost')throw Error('Network lost');
-  },checkDealerDeletion:async(project,id)=>{deletionChecks.push({id,revision:project.revision});return eligibility;},deleteDealer:async(project,id,current)=>{
-    assert.equal(current(),true);deletions.push({id,revision:project.revision});
-    remote={...remote,project:{...remote.project,revision:'studio.project.4',dealers:[],dealerTrash:[]}};
-  }};
   const shared={URLSearchParams,AbortController,structuredClone,window:{addEventListener(){},removeEventListener(){}}};
   // The kit's dialog (ConfirmDialog, Dialog) shares the directory's hook cursor, like the hub stand-ins.
   runInNewContext(tsx('ui/kit'),{...shared,module:kitModule,exports:kitModule.exports,require:name=>name==='react'?hooks:require(name)});
   runInNewContext(tsx('ui/dialog'),{...shared,module:dialogModule,exports:dialogModule.exports,require:name=>name==='react'?hooks:name==='lucide-react'?new Proxy({},{get:()=>()=>null}):name==='./kit'?kitModule.exports:require(name)});
-  runInNewContext(tsx('dealer-retirement-dialog'),{...shared,module:retirementModule,exports:retirementModule.exports,require:name=>name==='../ui/dialog'?dialogModule.exports:name==='../ui/kit'?kitModule.exports:name.includes('studio-lifecycle')?{lifecycleMessage}:require(name)});
   runInNewContext(tsx('dealer-directory'),{...shared,module,exports:module.exports,require:name=>{
     if(name==='react')return hooks;
     if(name.endsWith('/studio-types'))return {requestJson:async()=>({})};
@@ -68,25 +48,27 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
     if(name==='../ui/kit')return kitModule.exports;
     if(name==='../ui/toast')return{toast:text=>toasts.push(text)};
     if(name.includes('lib/dealers/dealer-directory'))return dealerDirectoryLib;
-    if(name.includes('lifecycle-actions'))return lifecycleActions;
     if(name.includes('studio-model'))return{addDealer};
     if(name.includes('connected-studio'))return{createStudioClient:()=>client};
-    if(name.includes('studio-lifecycle'))return{createLifecycleClient:()=>lifecycle,lifecycleMessage};
+    if(name.includes('lib/deletion'))return deletion;
     if(name.includes('runtime/navigation'))return{__esModule:true,default:'a',useSearchParams:()=>new URLSearchParams(search),navigate:href=>navigations.push(href)};
     if(name==='../ui/hub')return hub;
     if(name==='./dealer-identity-portrait')return{DealerAvatar:()=>null};
-    if(name==='./dealer-retirement-dialog')return retirementModule.exports;
+    // The Ta bort dialog has its own prov (deletion.test.mjs); here it records what the list hands it.
+    if(name==='./delete-dialog')return{DeleteDialog:props=>React.createElement('delete-dialog',props)};
     if(name==='./dealer-create-dialog')return{DealerCreateDialog:props=>React.createElement('dealer-create',props)};
     if(name.includes('dealer-coverage'))return dealerCoverage;
     return require(name);
   }});
-  const h={setArchiveCheck:handler=>archiveCheck=handler,setRetirementCheck:handler=>retirementCheck=handler,retirementImpact,retirementChecks,retirements,props,saves,toasts,archives,checks,deletionChecks,deletions,changes,navigations,impact,setSaveFailure:value=>saveFailure=value,setReadFailure:value=>readFailure=value,setEligibility:value=>eligibility=value,
-    setLifecycleFailure:value=>lifecycleFailure=value,patchRemote:change=>{remote=change(structuredClone(remote));},loads:()=>loads,
+  const h={props,saves,toasts,changes,navigations,setSaveFailure:value=>saveFailure=value,setReadFailure:value=>readFailure=value,
+    patchRemote:change=>{remote=change(structuredClone(remote));},loads:()=>loads,
     render(){cursor=0;return module.exports.DealerDirectory(props);},
     async settle(){for(let i=0;i<5;i++){h.render();while(effects.length)effects.shift()();await new Promise(resolve=>setImmediate(resolve));}},
     // Controls are found by their action id or role in the dialog, never by their words.
     button(action){return nodes(h.render(),node=>node.type==='button'&&node.props['data-action']===action)[0];},
     dialog(){return nodes(h.render(),node=>node.type==='dialog'&&Boolean(node.props.children))[0];},
+    removal(){return nodes(h.render(),node=>node.type==='delete-dialog')[0];},
+    revision(){return nodes(h.render(),node=>node.type==='dealer-create')[0].props.workspace.project.revision;},
     dialogButton(action){return nodes(h.dialog(),node=>node.type==='button'&&node.props['data-action']===action)[0];},
     /** The confirm button of a ConfirmDialog: the one action that is not its cancel button. */
     confirm(){return nodes(h.dialog(),node=>node.type==='button'&&!('data-dialog-cancel' in node.props))[0];},
@@ -97,85 +79,9 @@ function harness(restoreCompositions=[],additionalDealers=[],search='?dealer=dra
     input(){const form=h.form();return form&&nodes(form,node=>node.type==='input')[0];},
     status(){return nodes(h.render(),node=>node.props?.role==='status').map(text).join(' ');},
     alert(){return nodes(h.render(),node=>node.props?.role==='alert').map(text).join(' ');},
-    // An active dealer card links to the dealer; a trash row with the same key does not.
+    // An active dealer card links to the dealer; an archived row with the same key does not.
     card(id){return nodes(h.render(),node=>node.type==='li'&&node.key===id&&nodes(node,child=>child.type==='a').length>0)[0];},
   };return h;
-}
-
-/** The dialog shows the plan the lifecycle helpers made: its title, summary and every consequence row. */
-test('dealer retirement without rooms never chooses a replacement and keeps media',async()=>{
-  const h=harness();await h.settle();h.button('retire').props.onClick();
-  assert.equal(h.dialog().props['aria-busy'],true);await h.settle();
-  assert.deepEqual(h.retirementChecks,[{id:'dragan',revision:h.retirementChecks[0].revision,replacementDealerId:null}]);
-  assert.equal(nodes(h.dialog(),node=>node.type==='select').length,0);
-  assert.match(text(h.dialog()),/7 mediefiler.*bevaras/);assert.equal(h.confirm().props.disabled,false);
-  const confirm=h.confirm().props.onClick;confirm();confirm();await h.settle();
-  assert.equal(h.retirements.length,1);assert.equal(h.retirements[0].replacementDealerId,null);assert.equal(h.retirements[0].discardRestore,false);
-  assert.match(h.status(),/Dragan är avvecklad.*bevaras/);assert.equal(h.card('dragan'),undefined);assert.equal(h.dialog(),undefined);
-});
-test('retirement names actual dependencies, requires an explicit compatible identity and checks it again',async()=>{
-  const h=harness([],[{id:'paow-a',label:'PAOW'},{id:'paow-b',label:'PAOW'}]);
-  const room={id:'room-a',name:'Bord A',operatorId:'operator-a'};
-  const impact={...h.retirementImpact,rooms:[room],restoreRooms:[{...room,id:'room-old',name:'Tidigare bord'}],operators:[{id:'operator-a',name:'Bolag A'}],compositions:[{id:'scene-a',label:'Scen A'}],drafts:[{operatorId:'operator-a'}],replacementRequired:true,replacements:[{id:'paow-a',label:'PAOW',compatible:false,blockers:['studio_dealer_replacement_profile_missing']},{id:'paow-b',label:'PAOW',compatible:true,blockers:[]}]};
-  h.setRetirementCheck((_project,_id,replacement)=>({...impact,token:(replacement?'c':'b').repeat(64),blockers:replacement?[]:['studio_dealer_replacement_required']}));
-  await h.settle();h.button('retire').props.onClick();await h.settle();
-  for(const value of ['Bord A','Bolag A','Scen A','Tidigare bord'])assert.ok(text(h.dialog()).includes(value));
-  let select=nodes(h.dialog(),node=>node.type==='select')[0];assert.equal(select.props.value,'');
-  assert.deepEqual(nodes(select,node=>node.type==='option').map(node=>[node.props.value,node.props.disabled??false]),[['',false],['paow-a',true],['paow-b',false]]);
-  assert.match(text(select),/PAOW · paow-a/);assert.match(text(select),/PAOW · paow-b/);
-  const oldConfirm=h.confirm().props.onClick;assert.equal(h.confirm().props.disabled,true);
-  select.props.onChange({target:{value:'paow-b'}});oldConfirm();await h.settle();
-  assert.deepEqual(h.retirementChecks.map(row=>row.replacementDealerId),[null,'paow-b']);assert.equal(h.retirements.length,0);
-  assert.equal(h.confirm().props.disabled,true,'restoration acknowledgement is still missing');h.confirm().props.onClick();await h.settle();assert.equal(h.retirements.length,0);
-  nodes(h.dialog(),node=>node.type==='input'&&node.props.type==='checkbox')[0].props.onChange({target:{checked:true}});
-  assert.equal(h.confirm().props.disabled,false);h.confirm().props.onClick();await h.settle();
-  assert.equal(h.retirements.length,1);assert.equal(h.retirements[0].replacementDealerId,'paow-b');assert.equal(h.retirements[0].plan.token,'c'.repeat(64));assert.equal(h.retirements[0].discardRestore,true);
-});
-test('late retirement checks cannot replace the current dealer or replacement review',async()=>{
-  const h=harness([],[{id:'nora',label:'Nora'}]),pending=[];
-  h.setRetirementCheck((_project,id,replacementDealerId)=>new Promise(resolve=>pending.push({id,replacementDealerId,resolve})));
-  await h.settle();h.button('retire').props.onClick();await h.settle();h.cancel().props.onClick();
-  nodes(h.card('nora'),node=>node.type==='button'&&node.props['data-action']==='retire')[0].props.onClick();await h.settle();
-  pending[0].resolve({...h.retirementImpact,mediaCount:99});await h.settle();assert.equal(h.confirm(),undefined);assert.equal(h.dialog().props['aria-busy'],true);
-  pending[1].resolve({...h.retirementImpact,dealerId:'nora'});await h.settle();assert.equal(h.confirm().props.disabled,false);assert.match(text(h.dialog()),/Nora/);assert.doesNotMatch(text(h.dialog()),/99 mediefiler/);
-});
-test('a cancelled, stale or blocked retirement confirmation cannot submit a mutation',async()=>{
-  for(const change of ['cancel','refresh','blocked']){
-    const h=harness();await h.settle();h.button('retire').props.onClick();await h.settle();const confirm=h.confirm().props.onClick;
-    if(change==='cancel')h.cancel().props.onClick();
-    if(change==='refresh'){h.patchRemote(remote=>({...remote,project:{...remote.project,revision:'studio.project.changed'}}));h.props.refreshKey=1;await h.settle();}
-    if(change==='blocked'){h.props.blocked=true;h.render();}
-    if(change==='blocked')h.confirm().props.onClick();else confirm();await h.settle();
-    assert.equal(h.retirements.length,0,change);
-  }
-});
-test('retirement cannot bypass a server blocker and keeps the dealer active',async()=>{
-  const h=harness();h.setRetirementCheck(()=>({...h.retirementImpact,retainedWindows:1,blockers:['studio_dealer_retirement_active_window']}));
-  await h.settle();h.button('retire').props.onClick();await h.settle();assert.equal(h.confirm().props.disabled,true);assert.match(h.alert(),/pågående spel eller en återleverans/);
-  h.confirm().props.onClick();await h.settle();assert.equal(h.retirements.length,0);assert.ok(h.card('dragan'));
-});
-test('uncertain retirement is read once without replay; a failed read leaves mutations disabled',async()=>{
-  for(const failure of ['lost','conflict','read']){
-    const h=harness();await h.settle();h.button('retire').props.onClick();await h.settle();const reads=h.loads();
-    if(failure==='read')h.setReadFailure(true);else h.setLifecycleFailure(failure);
-    h.confirm().props.onClick();await h.settle();assert.equal(h.retirements.length,1);assert.equal(h.loads(),reads+1);assert.equal(h.dialog(),undefined);
-    if(failure==='lost'){assert.doesNotMatch(h.status(),/avvecklad/);assert.match(h.alert(),/kunde inte bekräftas/);assert.equal(h.card('dragan'),undefined,'read-back still shows the current registry');}
-    if(failure==='conflict'){assert.equal(h.status(),'');assert.ok(h.card('dragan'));assert.equal(h.alert(),lifecycleMessage('studio_conflict'));}
-    if(failure==='read'){assert.equal(h.status(),'');assert.match(h.alert(),/upprepas inte automatiskt/);assert.equal(h.button('create').props.disabled,true);}
-  }
-});
-test('a refused retirement of an already archived dealer cannot mistake its old trash entry for success',async()=>{
-  const compositions=[{id:'previous-scene',label:'Tidigare scen'}],h=harness(compositions);
-  await h.settle();h.button('archive').props.onClick();await h.settle();h.confirm().props.onClick();await h.settle();
-  h.button('retire').props.onClick();await h.settle();h.setLifecycleFailure('conflict');const reads=h.loads();
-  h.confirm().props.onClick();await h.settle();assert.equal(h.retirements.length,1);assert.equal(h.loads(),reads+1);
-  assert.doesNotMatch(h.status(),/avvecklad/);assert.equal(h.alert(),lifecycleMessage('studio_conflict'));assert.ok(h.button('restore'));
-  h.button('restore').props.onClick();await h.settle();assert.ok(text(h.dialog()).includes('Tidigare scen'),'the unchanged archive retains its original scene');
-});
-
-function showsPlan(dialog,plan){
-  const shown=text(dialog);
-  for(const part of [plan.title,plan.summary,...plan.items])assert.ok(shown.includes(part),part);
 }
 
 test('dealer library includes Dragan without a table and opens his own clip intake',async()=>{
@@ -186,12 +92,12 @@ test('dealer library includes Dragan without a table and opens his own clip inta
   assert.equal(h.saves.length,0);
 });
 test('every registered dealer gets the same ordinary card without a name-bound legacy note',async()=>{
-  const h=harness([],[{id:'astrid',label:'Astrid'}]);await h.settle();
+  const h=harness([{id:'astrid',label:'Astrid'}]);await h.settle();
   const astrid=h.card('astrid'),dragan=h.card('dragan');
   assert.equal(text(astrid).replaceAll('Astrid','X'),text(dragan).replaceAll('Dragan','X'),'no dealer gets text of its own');
   for(const [dealer,node] of [['astrid',astrid],['dragan',dragan]]){
     assert.equal(nodes(node,child=>child.type==='a')[0].props.href,`/admin/dealers/${dealer}?flik=klipp`);
-    assert.ok(nodes(node,child=>child.type==='button'&&child.props['data-action']==='retire').length,'every registered dealer can be reviewed for retirement');
+    assert.ok(nodes(node,child=>child.type==='button'&&child.props['data-action']==='delete').length,'every registered dealer can be removed');
     nodes(node,child=>child.type==='button'&&child.props['data-action']==='intake')[0].props.onClick();
     assert.equal(h.navigations.at(-1),`/admin/dealers/${dealer}?flik=klipp&panel=intake`);
   }
@@ -223,68 +129,13 @@ test('the id is made from the name by the validation rule and never clashes with
 test('creation receives current workspace, blocking and busy state without duplicating writes',async()=>{
   const h=harness();await h.settle();h.button('create').props.onClick();
   const dialog=h.creation();assert.equal(dialog.props.open,true);assert.equal(dialog.props.workspace.project.dealers[0].id,'dragan');
-  dialog.props.onBusyChange(true);assert.equal(h.button('archive').props.disabled,true);
+  dialog.props.onBusyChange(true);assert.equal(h.button('delete').props.disabled,true);
   dialog.props.onBusyChange(false);h.props.blocked=true;assert.equal(h.creation().props.blocked,true);
   const next={...dialog.props.workspace,project:{...dialog.props.workspace.project,revision:'confirmed'}};
   dialog.props.onWorkspaceChange(next);assert.equal(h.creation().props.workspace.project.revision,'confirmed');
   dialog.props.onChanged();assert.equal(h.changes.length,1);assert.equal(h.saves.length,0);
 });
 
-test('removal opens one dialog, checks the server impact inside it, then sends its exact revision and token',async()=>{
-  const h=harness();await h.settle();assert.equal(h.dialog(),undefined);
-  h.button('archive').props.onClick();
-  assert.ok(h.dialog());assert.equal(h.dialog().props['aria-busy'],true,'the server check runs inside the dialog');assert.equal(h.confirm(),undefined);
-  await h.settle();
-  assert.equal(h.checks.length,1);assert.equal(h.archives.length,0);
-  showsPlan(h.dialog(),dealerArchivePlan({label:'Dragan',impact:h.impact}));
-  h.confirm().props.onClick();await h.settle();
-  assert.equal(h.dialog(),undefined);
-  assert.equal(h.archives.length,1);assert.equal(h.archives[0].plan,h.impact);assert.equal(h.archives[0].revision,h.checks[0].revision);
-  assert.match(h.status(),/Dragan/);assert.equal(h.card('dragan'),undefined);assert.ok(h.button('restore'),'the dealer is in the trash');
-});
-test('a pending Studio draft blocks dealer mutations even when a stale button handler is called',async()=>{
-  const h=harness();await h.settle();h.props.blocked=true;assert.equal(h.button('archive').props.disabled,true);h.button('archive').props.onClick();await h.settle();
-  assert.equal(h.checks.length,0);assert.equal(h.archives.length,0);assert.equal(h.button('create').props.disabled,true);
-});
-
-test('restore confirmation names the saved compositions before any restore is submitted',async()=>{
-  const compositions=[{id:'first',label:'Första miljön'},{id:'second',label:'Andra miljön'}];
-  const h=harness(compositions);await h.settle();
-  h.button('archive').props.onClick();await h.settle();h.confirm().props.onClick();await h.settle();
-  h.button('restore').props.onClick();await h.settle();
-  showsPlan(h.dialog(),dealerRestorePlan({label:'Dragan',compositions}));
-  for(const row of compositions)assert.ok(text(h.dialog()).includes(row.label));
-  assert.equal(h.archives.length,1);assert.ok(h.confirm());
-  h.cancel().props.onClick();assert.equal(h.dialog(),undefined);assert.equal(h.archives.length,1);
-});
-test('permanent deletion checks the server inside the dialog and requires the file acknowledgement, never an id',async()=>{
-  const h=harness();await h.settle();h.button('archive').props.onClick();await h.settle();h.confirm().props.onClick();await h.settle();
-  h.button('delete').props.onClick();
-  assert.equal(h.dialog().props['aria-busy'],true);assert.equal(h.confirm(),undefined);
-  await h.settle();
-  assert.deepEqual(h.deletionChecks,[{id:'dragan',revision:'studio.project.3'}]);
-  const plan=dealerDeletePlan({label:'Dragan',eligibility:{allowed:true,count:2}});
-  showsPlan(h.dialog(),plan);assert.equal(plan.requiresAcknowledgement,true);
-  assert.equal(nodes(h.dialog(),node=>node.type==='input').length,1,'no id confirmation field, only the acknowledgement checkbox');
-  const confirm=h.confirm();assert.equal(confirm.props.disabled,true);
-  confirm.props.onClick();await h.settle();assert.equal(h.deletions.length,0);
-  nodes(h.dialog(),node=>node.type==='input'&&node.props.type==='checkbox')[0].props.onChange({target:{checked:true}});
-  assert.equal(h.confirm().props.disabled,false);
-  h.confirm().props.onClick();await h.settle();
-  assert.deepEqual(h.deletions,[{id:'dragan',revision:'studio.project.3'}]);assert.equal(h.dialog(),undefined);
-  assert.match(h.status(),/Dragan/);assert.equal(h.button('restore'),undefined,'the trash is empty');assert.equal(h.button('delete'),undefined);
-});
-test('a server refusal keeps the dealer in the trash and explains the wait without any confirm button',async()=>{
-  const h=harness();await h.settle();h.button('archive').props.onClick();await h.settle();h.confirm().props.onClick();await h.settle();
-  const eligibility={allowed:false,reason:'studio_media_upload_grant_active',retryAfterMs:9*60000};
-  h.setEligibility(eligibility);
-  h.button('delete').props.onClick();await h.settle();
-  const plan=dealerDeletePlan({label:'Dragan',eligibility});
-  assert.ok(plan.error);assert.ok(text(h.dialog()).includes(plan.error),'the reason and the wait are explained');assert.match(plan.error,/9/);
-  assert.equal(h.confirm(),undefined);assert.ok(h.cancel());
-  h.cancel().props.onClick();await h.settle();
-  assert.equal(h.deletions.length,0);assert.equal(h.dialog(),undefined);assert.ok(h.button('delete'));
-});
 test('template dealer choices remain explicit, preserve unrelated state and require a valid default',()=>{
   let project=addDealer(addDealer(createEmptyProject(),'dragan','Dragan'),'nora','Nora');project.lanes=[defaultPresentationLane('nora')];
   const before=structuredClone(project),id=project.lanes[0].id;
@@ -295,7 +146,7 @@ test('template dealer choices remain explicit, preserve unrelated state and requ
 });
 
 test('home create link opens the existing dealer form without a write and contextual tools retain their dealer',async()=>{
-  const h=harness([],[],'?view=create');await h.settle();
+  const h=harness([],'?view=create');await h.settle();
   assert.equal(h.creation().props.open,true);assert.equal(h.saves.length,0);
   h.button('open').props.onClick();h.button('intake').props.onClick();
   const destinations=[...nodes(h.render(),row=>row.type==='a').map(link=>link.props.href),...h.navigations].map(href=>new URL(href,'https://test.invalid'));
@@ -305,51 +156,44 @@ test('home create link opens the existing dealer form without a write and contex
   assert.equal(h.saves.length,0);
 });
 
-
-test('late lifecycle checks cannot fill a reopened dialog for the same or another dealer',async()=>{
-  for(const target of ['dragan','nora']){
-    const h=harness([],[{id:'nora',label:'Nora'}]),pending=[];
-    h.setArchiveCheck((_project,id)=>new Promise(resolve=>pending.push({id,resolve})));
-    await h.settle();
-    const open=id=>nodes(h.card(id),node=>node.type==='button'&&node.props['data-action']==='archive')[0].props.onClick();
-    open('dragan');await h.settle();h.dialog().props.onCancel({preventDefault(){}});
-    open(target);await h.settle();assert.equal(pending[1].id,target);
-    pending[0].resolve({...h.impact,mediaCount:99});await h.settle();
-    assert.equal(h.dialog().props['aria-busy'],true);
-    assert.equal(h.confirm(),undefined);
-    pending[1].resolve({...h.impact,dealerId:target,mediaCount:0});await h.settle();
-    assert.ok(h.confirm());
-    assert.equal(h.archives.length,0);
-  }
+test('Ta bort opens one dialog bound to the dealer, the revision the list was read at and its active state',async()=>{
+  const h=harness([{id:'nora',label:'Nora'}]);await h.settle();
+  assert.equal(h.removal().props.open,false);
+  for(const action of ['archive','retire','restore'])assert.equal(h.button(action),undefined,action+' is gone: Ta bort is one step');
+  nodes(h.card('nora'),node=>node.type==='button'&&node.props['data-action']==='delete')[0].props.onClick();
+  const dialog=h.removal();
+  assert.equal(dialog.props.open,true);assert.equal(dialog.props.kind,'dealer');assert.equal(dialog.props.name,'Nora');
+  assert.deepEqual({...dialog.props.target},{dealerId:'nora',expectedRevision:h.revision(),active:true});
+  assert.equal(h.saves.length,0,'opening the dialog writes nothing');
+  dialog.props.onClose();assert.equal(h.removal().props.open,false);
 });
-
-test('a repeated archive confirmation submits exactly one archive request',async()=>{
-  const h=harness();await h.settle();h.button('archive').props.onClick();await h.settle();
-  const confirm=h.confirm().props.onClick;confirm();confirm();await h.settle();
-  assert.equal(h.checks.length,1);assert.equal(h.archives.length,1);
-  assert.match(h.status(),/Dragan/);assert.equal(h.card('dragan'),undefined);
+test('a confirmed removal names it, says the files go later and reads the list back once',async()=>{
+  const h=harness();await h.settle();h.button('delete').props.onClick();
+  const reads=h.loads();h.patchRemote(remote=>({...remote,project:{...remote.project,revision:'studio.project.9',dealers:[]}}));
+  h.removal().props.onBusyChange(true);assert.equal(h.button('create').props.disabled,true,'the list is locked while the server deletes');
+  h.removal().props.onBusyChange(false);
+  h.removal().props.onDeleted({deleted:{kind:'dealer',id:'dragan'}},{cleanupPending:true});await h.settle();
+  assert.equal(h.loads(),reads+1);assert.equal(h.removal().props.open,false);assert.equal(h.card('dragan'),undefined);
+  assert.ok(h.status().startsWith(deletion.deletionNotice('Dragan',{},{cleanupPending:true})));assert.match(h.status(),/raderas senare/);assert.equal(h.changes.length,1);
 });
-test('an uncertain or refused archive is settled by one registry read and is never repeated',async()=>{
-  for(const failure of ['lost','conflict']){
-    const h=harness();await h.settle();h.button('archive').props.onClick();await h.settle();
-    h.setLifecycleFailure(failure);const reads=h.loads();
-    h.confirm().props.onClick();await h.settle();
-    assert.equal(h.archives.length,1,failure+' never repeats the archive');assert.equal(h.loads(),reads+1,failure+' reads the registry once');
-    assert.equal(h.dialog(),undefined);assert.equal(h.button('create').props.disabled,false,'the write lock is released');
-    if(failure==='lost'){assert.match(h.status(),/Dragan/);assert.equal(h.alert(),'');assert.equal(h.card('dragan'),undefined);}
-    else{assert.equal(h.status(),'');assert.equal(h.alert(),lifecycleMessage('studio_conflict'));assert.ok(h.card('dragan'),'the refused dealer stays active');}
-  }
-});
-test('a pending permanent deletion disables restore and only offers to finish the deletion',async()=>{
-  const h=harness();await h.settle();h.button('archive').props.onClick();await h.settle();h.confirm().props.onClick();await h.settle();
-  const before=text(nodes(h.button('delete'),()=>true)[0]);
+test('a dealer archived before Ta bort can only be removed, never restored',async()=>{
+  const h=harness();
+  h.patchRemote(remote=>({...remote,project:{...remote.project,dealers:[],dealerTrash:[{dealer:{id:'dragan',label:'Dragan'},lines:[],compositions:[]}]}}));
+  await h.settle();
+  assert.equal(h.button('restore'),undefined);assert.equal(h.button('retire'),undefined);assert.equal(h.card('dragan'),undefined);
+  h.button('delete').props.onClick();
+  assert.deepEqual({...h.removal().props.target},{dealerId:'dragan',expectedRevision:h.revision(),active:false});
+  h.removal().props.onClose();
   h.patchRemote(remote=>{remote.project.dealerTrash[0].deletion={state:'pending',requestedAt:'2026-10-11T12:00:00.000Z',mediaIds:[]};return remote;});
   h.props.refreshKey=1;await h.settle();
-  assert.equal(h.button('restore').props.disabled,true);
-  assert.notEqual(text(h.button('delete')),before,'the delete action now finishes the started deletion');h.button('delete').props.onClick();await h.settle();
-  assert.equal(text(nodes(h.dialog(),node=>node.type==='h2')[0]),dealerDeletePlan({label:'Dragan',eligibility:{allowed:true,count:2},pending:true}).title);
-  assert.deepEqual(h.deletionChecks,[{id:'dragan',revision:'studio.project.3'}]);
-  assert.equal(h.archives.length,1,'restore is never submitted');assert.equal(h.deletions.length,0);
+  assert.equal(text(h.button('delete')),'Slutför borttagningen','an interrupted removal is finished by the same dialog');
+});
+test('a pending Studio draft or a new read keeps Ta bort closed, also when its handler is called',async()=>{
+  const h=harness();await h.settle();
+  h.props.blocked=true;assert.equal(h.button('delete').props.disabled,true);h.button('delete').props.onClick();
+  assert.equal(h.removal().props.open,false);assert.equal(h.button('create').props.disabled,true);
+  h.props.blocked=false;h.button('delete').props.onClick();assert.equal(h.removal().props.open,true);
+  h.props.refreshKey=1;await h.settle();assert.equal(h.removal().props.open,false,'a new revision closes the old check');
 });
 
 test('dealer hub binds Taldrift to the shown dealer',()=>{

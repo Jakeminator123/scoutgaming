@@ -1,18 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { prepareGatewayOwner, gatewayStartupFailure, runGatewayInit, runGatewayBootstrap } from './gateway-bootstrap.mjs';
 
 function fixture({ uid=0, gid=0, owner=0, group=1000, directory=true, groups=[0], env={}, failure }={}) {
   const calls=[];let closed=false;
   const record=(name,...args)=>{calls.push([name,...args]);if(failure===name)throw Error('PRIVATE');};
-  const filesystem={
+  // A spy: any other file system call (chmod, a recursive walk, a file read) fails the test.
+  const filesystem=new Proxy({
     constants:{O_RDONLY:0,O_DIRECTORY:65536,O_NOFOLLOW:131072},
     openSync(path,flags){record('open',path,flags);return 42;},
     fstatSync(fd){record('stat',fd);return {uid:owner,gid:group,isDirectory:()=>directory};},
     fchownSync(fd,nextUid,nextGid){record('chown',fd,nextUid,nextGid);owner=nextUid;group=nextGid;},
     closeSync(fd){record('close',fd);closed=true;},
-  };
+  },{get:(target,name)=>{if(!Object.hasOwn(target,name))assert.fail(`unexpected filesystem.${String(name)}`);return target[name];}});
   const system={platform:'linux',env:{OPENCLAW_STATE_DIR:'/data/openclaw',...env},
     getuid:()=>uid,geteuid:()=>uid,getgid:()=>gid,getegid:()=>gid,getgroups:()=>groups,
     setgroups(value){record('groups',value);groups=value;},
@@ -54,7 +55,8 @@ test('bootstrap loads the starter after identity/environment setup and gives dia
   const f=fixture({env:{HOME:'/root'}});const output=[];
   const ok=await runGatewayBootstrap({owner:()=>prepareGatewayOwner(f),logger:{info:s=>output.push(s),error:s=>output.push(s)},
     loadStarter:async()=>{
-      assert.equal(f.system.getuid(),1000);assert.equal(f.system.env.HOME,'/home/node');
+      assert.equal(f.system.getuid(),1000);assert.equal(f.system.getgid(),1000);assert.deepEqual(f.system.getgroups(),[]);
+      assert.equal(f.system.env.HOME,'/home/node');
       return {startGateway:async({onPhase})=>{onPhase('config-validate');throw Object.assign(Error('PRIVATE key/path'),{code:'GATEWAY_CONFIG_VALIDATION_FAILED'});}};
     }});
   assert.equal(ok,false);
@@ -95,18 +97,43 @@ test('ownership failures close the descriptor and privilege-drop failures stop s
   const f=fixture();f.system.setuid=()=>{};assert.throws(()=>prepareGatewayOwner(f),/gateway_mount_owner_unavailable/);
 });
 
-test('Docker runs a root-owned bootstrap and imports the existing starter only after privilege drop',()=>{
+// Owner and mode of each image path after the Dockerfile's RUN and COPY lines (the base image's paths are root:root 0755).
+// A line this reader does not model (continuation, JSON or glob COPY, --from, shell separators, symbolic chmod) fails.
+const isDirectory=source=>statSync(new URL(`../${source}`,import.meta.url),{throwIfNoEntry:false})?.isDirectory()??false;
+const octal=mode=>{assert.match(mode,/^[0-7]{3,4}$/,`octal mode ${mode}`);return mode;};
+function imagePaths(docker) {
+  const paths=new Map(),key=path=>path.replace(/(.)\/+$/,'$1'),set=(path,change)=>paths.set(key(path),{owner:'root:root',mode:'0755',...paths.get(key(path)),...change});
+  for(const [line,op,args] of docker.matchAll(/^(RUN|COPY) (.+)$/gm)) {
+    assert.ok(!/\\\s*$/.test(args)&&!(op==='COPY'?/^\s*\[|[*?[]|--from=/:/[;|`]|\$\(/).test(args),`unsupported Dockerfile line: ${line}`);
+    if(op==='COPY') {
+      const words=args.trim().split(/\s+/),flags=Object.fromEntries(words.filter(word=>word.startsWith('--')).map(word=>word.slice(2).split('=')));
+      const operands=words.filter(word=>!word.startsWith('--')),destination=operands.pop(),owner=flags.chown??'root:root';
+      for(const source of operands) {
+        // Docker copies a directory's contents into the destination (a missing destination gets the --chown owner).
+        if(isDirectory(source)){if(!paths.has(key(destination)))set(destination,{owner});}
+        else set(destination.endsWith('/')?destination+source.split('/').at(-1):destination,{owner,mode:octal(flags.chmod??'0644')});
+      }
+    } else for(const [command,...words] of args.split('&&').map(part=>part.trim().split(/\s+/))) {
+      if(command==='mkdir')for(const path of words.filter(word=>word!=='-p'))set(path,{});
+      else if(command==='chown'){assert.ok(!words.includes('-R'),'no recursive chown');for(const path of words.slice(1))set(path,{owner:words[0]});}
+      else if(command==='chmod')for(const path of words.slice(1))set(path,{mode:octal(words[0])});
+      else assert.equal(command,'test','every other RUN command only checks');
+    }
+  }
+  return paths;
+}
+// node is uid/gid 1000 in the pinned image; an owner can always chmod its own path.
+const NODE=new Set(['node','1000']);
+const nodeWritable=({owner,mode})=>{const [user,group=user]=owner.split(':'),bits=parseInt(mode,8);return NODE.has(user)||(NODE.has(group)&&(bits&0o020)>0)||(bits&0o002)>0;};
+
+test('Docker runs a root-owned bootstrap that the node user can neither rewrite nor replace',()=>{
   const docker=readFileSync(new URL('./Dockerfile.gateway',import.meta.url),'utf8');
-  const source=readFileSync(new URL('./gateway-bootstrap.mjs',import.meta.url),'utf8');
-  assert.match(docker,/COPY --chown=root:root --chmod=0444 deploy\/gateway-bootstrap\.mjs/);
-  assert.match(docker,/RUN mkdir -p \/data\/openclaw \/opt\/croupier-gateway && chown node:node \/data\/openclaw\r?\n/);
-  assert.match(docker,/RUN chown root:root \/opt\/croupier-gateway && chmod 0755 \/opt\/croupier-gateway/);
-  assert.doesNotMatch(docker,/chown -R|chown node:node \/opt/);
   assert.deepEqual(JSON.parse(docker.match(/^ENTRYPOINT (.+)$/m)[1]),[]);
-  assert.deepEqual(JSON.parse(docker.match(/^CMD (.+)$/m)[1]),['node','/opt/croupier-gateway/gateway-bootstrap.mjs']);
-  assert.ok(source.indexOf('owner();')<source.indexOf('await loadStarter();'));
-  assert.doesNotMatch(source,/chmod|recursive|readFile|process\.env\./);
-  assert.match(source,/O_NOFOLLOW/);
+  const command=JSON.parse(docker.match(/^CMD (.+)$/m)[1]);
+  assert.deepEqual(command,['node','/opt/croupier-gateway/gateway-bootstrap.mjs']);
+  const paths=imagePaths(docker),bootstrap=command[1],directory=bootstrap.slice(0,bootstrap.lastIndexOf('/'));
+  for(const path of [bootstrap,directory]){assert.ok(paths.has(path),path);assert.equal(nodeWritable(paths.get(path)),false,`${path} runs as root and stays root's`);}
+  assert.equal(paths.get('/data/openclaw').owner,'node:node','the unmounted state directory belongs to node');
 });
 
 test('init handoff follows irreversible identity drop and execs the pinned unprivileged reaper', () => {

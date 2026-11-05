@@ -15,8 +15,14 @@ export function defaultCompositionSettings() {
     desktop: { dealer: plane(), background: plane(), table: { width: .31640625, x: 0, y: .04 } }, tableFront: false };
 }
 export function validateCompositionSettings(value,{tableIds,assets}={}) {
-  exact(value, ['mobile', 'desktop', 'tableFront', ...(Object.hasOwn(value??{}, 'blackjackTables')?['blackjackTables']:[])]);
+  exact(value, ['mobile', 'desktop', 'tableFront', ...['blackjackTables','dealerSplit'].filter(key=>Object.hasOwn(value??{}, key))]);
   if (typeof value.tableFront !== 'boolean') fail();
+  // dealerSplit.y: the dealer's contact row (waist at the table edge) as a fraction of her 16:9 actor
+  // plane from the top, strictly inside it. Absent keeps the whole dealer in one pass.
+  if (Object.hasOwn(value, 'dealerSplit')) {
+    exact(value.dealerSplit, ['y']);
+    if (!Number.isFinite(value.dealerSplit.y) || value.dealerSplit.y <= 0 || value.dealerSplit.y >= 1) fail();
+  }
   for (const layout of ['mobile', 'desktop']) {
     exact(value[layout], ['dealer', 'background', 'table', ...(Object.hasOwn(value[layout]??{},'gameUi')?['gameUi']:[])]);
     placement(value[layout].dealer, 'scale'); placement(value[layout].background, 'scale'); placement(value[layout].table, 'width');
@@ -95,6 +101,13 @@ export function retainBlackjackTableGeometry(settings,tableIds){
   settings.blackjackTables=settings.blackjackTables.filter(row=>tableIds.includes(row.tableId));
   if(!settings.blackjackTables.length)delete settings.blackjackTables;
 }
+// The dealer's passes around the table (compositor.js render). A saved dealerSplit draws her body above
+// the contact row behind the table, so its edge can cover her waist, and her hands below it in front.
+// Without it the whole dealer passes over the table. tableFront: true still draws all of her behind it.
+export function dealerLayering(settings) {
+  const y = settings?.dealerSplit?.y;
+  return Number.isFinite(y) ? { layerMode: 'split', splitY: y } : { layerMode: 'full', splitY: .4 };
+}
 export function sceneForComposition(settings, layout, show = {}, key = {}) {
   const checked = validateCompositionSettings(settings);
   if (!['mobile', 'desktop'].includes(layout)) fail();
@@ -102,7 +115,7 @@ export function sceneForComposition(settings, layout, show = {}, key = {}) {
     background: 'background', table: 'table', backgroundFit: 'cover',
     backgroundTransform: { mobile: checked.mobile.background, desktop: checked.desktop.background },
     tablePlacement: checked[layout].table, tableFront: checked.tableFront,
-    tableTransform: { width: 1, x: 0, y: 0 }, layerMode: 'full', splitY: .4, anchors: false,
+    tableTransform: { width: 1, x: 0, y: 0 }, ...dealerLayering(checked), anchors: false,
     key: { mode: 'composite', enabled: false, threshold: .23, softness: .15, despill: 0, ...key },
     show: { background: true, dealer: true, table: true, cards: false, foreground: false, overlay: false, ...show } };
 }

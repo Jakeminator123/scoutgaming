@@ -1,4 +1,5 @@
 import {laneMaterialIds,validatePresentationPackage} from './presentation-layers.mjs';
+import {lobbyMediaAssetIds} from './lobby-media.mjs';
 
 // The ordinary archive contract: retain whole surviving frozen lanes and only
 // their exact referenced records. Never recapture drafts or choose replacement
@@ -9,9 +10,10 @@ export function withoutPresentationLanes(presentation,removedIds) {
   next.lanes=next.lanes.filter(lane=>!removed.has(lane.id));
   if(!next.lanes.length)return null;
   const dealers=new Set(next.lanes.flatMap(lane=>[...lane.dealers,...lane.layers.dealer.allowed]));
-  const layerAssets=new Set(next.lanes.flatMap(laneMaterialIds));
-  next.assets=next.assets.filter(asset=>layerAssets.has(asset.id));
   if(next.registeredDealers)next.registeredDealers=next.registeredDealers.filter(dealer=>dealers.has(dealer.id));
+  // A surviving registered dealer keeps its lobbymedia, so the package keeps its portraits (as mergePresentation does).
+  const layerAssets=new Set([...next.lanes.flatMap(laneMaterialIds),...(next.registeredDealers??[]).flatMap(dealer=>lobbyMediaAssetIds(dealer.lobby))]);
+  next.assets=next.assets.filter(asset=>layerAssets.has(asset.id));
   if(next.playback) {
     const playback=next.playback;
     playback.lines=playback.lines.filter(line=>dealers.has(line.dealerId));
