@@ -8,12 +8,14 @@
 //
 // Mirror: lists the store (the Blob API that @vercel/blob's list() calls, cursor pages, every page
 // read; a repeated cursor or hasMore without a cursor stops the run), downloads every object to
-// <target>/objects/<pathname> through a .part file while hashing it, and appends one JSON line per
-// object to <target>/receipt.jsonl (pathname, url, size, uploadedAt, etag, sha256, path). At the end
-// the store is listed again, the receipt is rewritten sorted and <target>/summary.json counts
-// listed and mirrored objects and bytes and lists every deviation. Resumable: an object whose
-// earlier receipt line has the listed url, size and uploadedAt and whose local file still has that
-// size and hash is not downloaded again. --dry-run only lists and counts and writes nothing.
+// <target>/objects/<pathname> through a file in <target>/.partial/ while hashing it, and appends one
+// JSON line per object to <target>/receipt.jsonl (pathname, url, size, uploadedAt, etag, sha256,
+// path). At the end the store is listed again, the receipt is rewritten sorted and
+// <target>/summary.json counts listed and mirrored objects and bytes and lists every deviation.
+// Resumable: an object whose earlier receipt line has the listed url, size and uploadedAt and whose
+// local file still has that size and hash is not downloaded again. A run whose earlier receipt names
+// objects the store no longer lists is refused (receipt_would_shrink): a finished backup is checked
+// with --verify, never mirrored again. --dry-run only lists and counts and writes nothing.
 // The token is read from the variable --token-env names (the --env-file first, then the process
 // environment), must belong to --expect-store and is sent only to that store's Blob hosts.
 // Verify: re-hashes every file of the receipt and reports changed, missing and untracked files.
@@ -21,11 +23,11 @@
 // the REST API and stores it in the gitignored env file under --token-env.
 // No value is ever printed. Exit codes: 0 no deviation, 1 deviations, 2 refused or failed.
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
+import { appendFile, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
-import { Readable, Transform } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
@@ -41,7 +43,8 @@ const ATTEMPTS = 4;
 const REQUEST_TIMEOUT_MS = 30_000;
 const IDLE_TIMEOUT_MS = 60_000;
 const DISK_MARGIN_BYTES = 256 * 1024 * 1024;
-const OBJECTS = 'objects', RECEIPT = 'receipt.jsonl', SUMMARY = 'summary.json', MARKER = 'mirror.json';
+// Downloads land in PARTIAL, outside OBJECTS: no temporary name can be another object's pathname.
+const OBJECTS = 'objects', PARTIAL = '.partial', RECEIPT = 'receipt.jsonl', SUMMARY = 'summary.json', MARKER = 'mirror.json';
 const NAME = /^[A-Z][A-Z0-9_]*$/, STORE = /^store_([A-Za-z0-9]+)$/, SERVICE = /^srv-[a-z0-9]+$/;
 const TOKEN = /^vercel_blob_rw_([A-Za-z0-9]+)_[A-Za-z0-9]+$/;
 const RESERVED = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?$/i;
@@ -111,6 +114,23 @@ async function attempt(sleep, run) {
   }
 }
 
+// Error bodies are never read (they can echo the request); cancelling one frees its connection.
+const discard = response => response.body?.cancel().catch(() => {});
+
+// One GET, tried again after a lost connection, 429 or 5xx (Retry-After, else 2, 4 and 8 s).
+// Status 0 is no answer at all; the response is returned only with status 200.
+async function getWithRetry({ fetchImpl, sleep }, url, headers) {
+  return attempt(sleep, async () => {
+    let response;
+    try { response = await fetchImpl(url, { headers, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }); }
+    catch { return { retry: true, status: 0 }; }
+    if (response.status === 200) return { status: 200, response };
+    await discard(response);
+    if (response.status !== 429 && response.status < 500) return { status: response.status };
+    return { retry: true, status: response.status, retryAfter: Number(response.headers.get('retry-after')) || undefined };
+  });
+}
+
 // Every page of the store. Each row is checked before it is trusted; a pathname seen twice, a
 // repeated cursor or hasMore without a cursor means the listing cannot be shown complete.
 export async function listStore({ fetchImpl, sleep, token, storeId }) {
@@ -120,17 +140,7 @@ export async function listStore({ fetchImpl, sleep, token, storeId }) {
   do {
     if (++pages > MAX_PAGES) fail('listing_too_many_pages', { pages: MAX_PAGES });
     const url = `${BLOB_API}?limit=${LIST_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const result = await attempt(sleep, async () => {
-      let response;
-      try { response = await fetchImpl(url, { headers, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }); }
-      catch { return { retry: true, status: 0 }; }
-      if (response.status === 429 || response.status >= 500) {
-        await response.body?.cancel();
-        return { retry: true, status: response.status, retryAfter: Number(response.headers.get('retry-after')) || undefined };
-      }
-      return { response, status: response.status };
-    });
-    if (result.status !== 200) await result.response?.body?.cancel();
+    const result = await getWithRetry({ fetchImpl, sleep }, url, headers);
     if (result.status === 401 || result.status === 403) fail('blob_unauthorized', { status: result.status });
     if (result.status !== 200) fail('listing_http_failed', { status: result.status, page: pages });
     let body;
@@ -192,10 +202,22 @@ async function fileSize(path) {
   try { const info = await lstat(path); return info.isFile() ? info.size : null; } catch { return null; }
 }
 
-// One object to <file>.part while hashing, renamed only when the byte count is the listed size.
-async function download({ fetchImpl, sleep, token, entry, file }) {
-  const part = `${file}.part`;
+// The whole chunk, also when the file system takes it in parts.
+async function writeAll(handle, chunk) {
+  for (let at = 0; at < chunk.length;) {
+    const { bytesWritten } = await handle.write(chunk, at);
+    if (!(bytesWritten > 0)) throw Object.assign(new Error('short write'), { code: 'EIO' });
+    at += bytesWritten;
+  }
+}
+
+// One object to <part> while hashing, renamed to <file> only when the byte count is the listed size.
+// The bytes go through a file handle of the run's own, so a local file error (ENOSPC, EACCES, a path
+// too long) is told apart from an interrupted transfer: it is thrown and becomes that object's
+// write_failed, while only the transfer is tried again.
+async function download({ fetchImpl, sleep, openFile, token, entry, file, part }) {
   await mkdir(dirname(file), { recursive: true });
+  await mkdir(dirname(part), { recursive: true });
   const result = await attempt(sleep, async () => {
     const controller = new AbortController();
     let timer = null;
@@ -211,11 +233,18 @@ async function download({ fetchImpl, sleep, token, entry, file }) {
       if (status !== 200) { await response.body?.cancel(); return { status }; }
       const length = response.headers.get('content-length');
       if (length !== null && !response.headers.get('content-encoding') && Number(length) !== entry.blob.size) { await response.body?.cancel(); return { status, mismatch: Number(length) }; }
+      let handle;
+      try { handle = await openFile(part); } catch (error) { await discard(response); throw error; }
       const hash = createHash('sha256');
-      let bytes = 0;
-      const tap = new Transform({ transform(chunk, _, done) { hash.update(chunk); bytes += chunk.length; touch(); done(null, chunk); } });
-      try { await pipeline(response.body ? Readable.fromWeb(response.body) : Readable.from([]), tap, createWriteStream(part)); }
-      catch { await rm(part, { force: true }); return { retry: true, status: 0 }; }
+      let bytes = 0, local = null, broken = false;
+      // Only a failed write or close of the local file sets local; a failed source is the transfer's.
+      const sink = new Writable({ write(chunk, _, done) {
+        hash.update(chunk); bytes += chunk.length; touch();
+        writeAll(handle, chunk).then(() => done(), error => { local ??= error; done(error); });
+      } });
+      try { await pipeline(response.body ? Readable.fromWeb(response.body) : Readable.from([]), sink); } catch { broken = true; }
+      await handle.close().catch(error => { local ??= error; });
+      if (local || broken) { await rm(part, { force: true }); if (local) throw local; return { retry: true, status: 0 }; }
       if (bytes !== entry.blob.size) { await rm(part, { force: true }); return { status, mismatch: bytes }; }
       try { await rename(part, file); } catch (error) { await rm(part, { force: true }); throw error; }
       return { status, sha256: hash.digest('hex'), bytes };
@@ -245,7 +274,7 @@ async function readReceipt(file, strict) {
   return { lines, text };
 }
 
-// Every file under objects/ that the receipt does not name (also .part leftovers).
+// Every file under objects/ that the receipt does not name, and every leftover in .partial/.
 async function untrackedFiles(target, known) {
   const found = [];
   const walk = async (relative) => {
@@ -258,6 +287,7 @@ async function untrackedFiles(target, known) {
     }
   };
   await walk(OBJECTS);
+  await walk(PARTIAL);
   return found.sort();
 }
 
@@ -302,6 +332,12 @@ export async function mirror(options, deps) {
   const listing = await listStore({ ...deps, token, storeId: options.storeId });
   const plan = planObjects(listing.blobs, options.storeId);
   const { lines: earlier } = await readReceipt(join(target, RECEIPT), false);
+  // The rewritten receipt names only what is listed now: rows of objects the store has dropped since
+  // would be lost from the backup, so the run stops before anything is fetched or written.
+  const listed = new Set(listing.blobs.map(blob => blob.pathname));
+  const dropped = [...earlier.keys()].filter(pathname => !listed.has(pathname)).sort();
+  if (dropped.length) fail('receipt_would_shrink', { missing: dropped.length, pathnames: dropped.slice(0, 5),
+    hint: 'kontrollera en färdig backup med --verify; spegla ett ändrat lager till en ny mapp' });
   const present = await Promise.all(plan.entries.map(async entry => (await fileSize(join(target, entry.path))) === entry.blob.size));
   say(`store_${options.storeId}: ${listing.blobs.length} objekt, ${megabytes(listing.bytes)} på ${listing.pages} sidor; ${present.filter(Boolean).length} finns lokalt med rätt storlek`);
   if (options.dryRun) {
@@ -330,7 +366,7 @@ export async function mirror(options, deps) {
     const before = earlier.get(blob.pathname);
     if (before && before.url === blob.url && before.size === blob.size && before.uploadedAt === blob.uploadedAt && before.path === entry.path &&
       (await fileSize(local)) === blob.size && (await hashFile(local)).sha256 === before.sha256) { skipped++; return record({ ...row, sha256: before.sha256 }); }
-    const result = await download({ ...deps, token, entry, file: local });
+    const result = await download({ ...deps, token, entry, file: local, part: join(target, PARTIAL, `${sha256(entry.path)}.part`) });
     if (result.deviation) { deviations.push(result.deviation); return; }
     downloaded++;
     return record({ ...row, sha256: result.sha256 });
@@ -346,7 +382,9 @@ export async function mirror(options, deps) {
     }
   }));
   await journal;
-  if (stopped) throw stopped instanceof MirrorError ? stopped : new MirrorError('mirror_failed', { error: String(stopped.code ?? 'unknown') });
+  if (stopped) throw stopped;
+  // Each download removes its own temporary file; the folder goes when empty, a leftover is untracked_file.
+  await rmdir(join(target, PARTIAL)).catch(() => {});
 
   // A second listing shows whether the store changed while it was copied.
   const again = await listStore({ ...deps, token, storeId: options.storeId });
@@ -408,18 +446,17 @@ export async function verify(options, deps) {
 }
 
 // One variable of a Render service (env-vars pages: [{ envVar: { key, value }, cursor }]).
-async function renderVariable({ fetchImpl, key, service, variable }) {
+// A lost connection, 429 and 5xx are tried again like the Blob listing; error bodies are cancelled unread.
+async function renderVariable({ fetchImpl, sleep, key, service, variable }) {
   let cursor = null;
   for (let page = 0; page < 20; page++) {
-    let response;
-    try {
-      response = await fetchImpl(`${RENDER_API}/services/${service}/env-vars?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-        { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    } catch { fail('render_transport_failed'); }
-    if (response.status === 401 || response.status === 403) fail('render_unauthorized', { status: response.status });
-    if (response.status !== 200) fail('render_http_failed', { status: response.status });
+    const url = `${RENDER_API}/services/${service}/env-vars?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const result = await getWithRetry({ fetchImpl, sleep }, url, { Authorization: `Bearer ${key}`, Accept: 'application/json' });
+    if (result.status === 0) fail('render_transport_failed');
+    if (result.status === 401 || result.status === 403) fail('render_unauthorized', { status: result.status });
+    if (result.status !== 200) fail('render_http_failed', { status: result.status });
     let rows;
-    try { rows = await response.json(); } catch { fail('render_response_unreadable'); }
+    try { rows = await result.response.json(); } catch { fail('render_response_unreadable'); }
     if (!Array.isArray(rows)) fail('render_response_unreadable');
     const row = rows.find(item => item?.envVar?.key === variable);
     if (row) return typeof row.envVar.value === 'string' ? row.envVar.value : fail('render_variable_unreadable', { variable });
@@ -437,20 +474,26 @@ function ignoredByGit(file) {
 
 export async function saveToken(options, deps) {
   const envFile = resolve(deps.cwd, options.envFile);
-  if (!deps.ignored(envFile)) fail('env_file_not_ignored');
+  // The token is first written to <file>.tmp and then renamed: Git must ignore both names.
+  for (const file of [envFile, `${envFile}.tmp`]) if (!deps.ignored(file)) fail('env_file_not_ignored', { file: basename(file) });
   let key;
   try { key = await readRenderKey([envFile], deps.readText); } catch (error) { fail(error.code ?? 'render_key_missing'); }
   const token = await renderVariable({ ...deps, key, service: options.service, variable: options.variable });
   if (!TOKEN.test(token)) fail('token_invalid', { variable: options.variable });
   if (tokenStore(token) !== options.storeId) fail('token_other_store', { variable: options.variable, expected: `store_${options.storeId}` });
   const text = await deps.readText(envFile);
-  const current = parseEnv(text)[options.tokenEnv];
+  const before = parseEnv(text), current = before[options.tokenEnv];
   const where = `${options.tokenEnv} i ${envFile} (store_${options.storeId}, ${options.variable} ur ${options.service})`;
   if (current === token) { deps.log(`oförändrad: ${where}`); return 0; }
   if (current !== undefined && !options.replace) fail('token_env_exists', { variable: options.tokenEnv });
   const line = `${options.tokenEnv}=${token}`;
-  const pattern = new RegExp(`^\\s*(?:export\\s+)?${options.tokenEnv}\\s*=[^\r\n]*$`, 'gm');
-  const next = current !== undefined ? text.replace(pattern, line) : `${text}${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`;
+  // Within one line only ([ \t], never \s across line breaks): blank lines above, the indent and an
+  // export prefix (spaces, as parseEnv reads it) stay, and a CRLF line keeps its \r.
+  const pattern = new RegExp(`^([ \\t]*(?:export +)?)${options.tokenEnv}[ \\t]*=[^\\r\\n]*(?=\\r?$)`, 'gm');
+  const next = current !== undefined ? text.replace(pattern, (_, prefix) => `${prefix}${line}`) : `${text}${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`;
+  // The written file must read as the old one with only this variable set to the token.
+  const after = parseEnv(next), expected = { ...before, [options.tokenEnv]: token };
+  if (Object.keys(after).length !== Object.keys(expected).length || Object.keys(expected).some(name => after[name] !== expected[name])) fail('token_env_replace_unsafe', { variable: options.tokenEnv });
   await deps.writeText(`${envFile}.tmp`, next);
   await rename(`${envFile}.tmp`, envFile);
   deps.log(`${current !== undefined ? 'ersatt' : 'sparad'}: ${where}`);
@@ -461,7 +504,7 @@ export async function runBlobMirror(argv, overrides = {}) {
   const deps = {
     fetchImpl: globalThis.fetch, sleep: ms => new Promise(done => setTimeout(done, ms)), now: () => new Date(), cwd: process.cwd(), env: process.env,
     readText: path => readFile(path, 'utf8'), writeText: (path, text) => writeFile(path, text, { mode: 0o600 }), log: line => console.log(line),
-    ignored: ignoredByGit, insideCheckout,
+    ignored: ignoredByGit, insideCheckout, openFile: path => open(path, 'w'),
     freeBytes: async path => { try { const info = await statfs(path); return info.bavail * info.bsize; } catch { return null; } },
     ...overrides,
   };

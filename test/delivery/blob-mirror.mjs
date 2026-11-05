@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,7 +132,7 @@ test('a rejected download stops the run and the next run resumes from the journa
   const { target, world, logs, overrides } = await setup(t, objects, { download: pathname => reject && pathname === 'c.txt' ? new Response('no', { status: 401 }) : null });
   await assert.rejects(runBlobMirror(mirrorArgs('mirror', ['--concurrency', '1']), overrides), error => error instanceof MirrorError && error.code === 'blob_unauthorized');
   assert.ok(!existsSync(join(target, 'summary.json')));
-  assert.ok(!existsSync(join(target, 'objects', 'c.txt')) && !existsSync(join(target, 'objects', 'c.txt.part')));
+  assert.ok(!existsSync(join(target, 'objects', 'c.txt')) && !existsSync(join(target, '.partial', `${hash('objects/c.txt')}.part`)));
   reject = false;
   world.calls.downloads.length = 0;
   assert.equal(await runBlobMirror(mirrorArgs('mirror', ['--concurrency', '1']), overrides), 0);
@@ -194,14 +195,76 @@ test('a compressed transfer is judged by its decoded bytes', async t => {
 });
 
 test('a local file error is that object\'s deviation and the rest of the store is still copied', async t => {
-  const { root, target, overrides } = await setup(t, [object('a', 'was a file')]);
+  const { root, target, overrides } = await setup(t, [object('c.txt', 'charlie')]);
   assert.equal(await runBlobMirror(mirrorArgs('mirror'), overrides), 0);
+  await writeFile(join(target, 'objects', 'a'), 'a stray file where a folder is needed');
   const next = store([object('a/b.txt', 'now a folder'), object('c.txt', 'charlie')]);
   assert.equal(await runBlobMirror(mirrorArgs('mirror'), deps(next.fetchImpl, root).overrides), 1);
   const result = await summary(target);
   assert.deepEqual(result.deviations.map(item => [item.code, item.pathname ?? item.path]).sort(), [['untracked_file', 'objects/a'], ['write_failed', 'a/b.txt']]);
   assert.deepEqual((await receipt(target)).map(row => row.pathname), ['c.txt']);
-  assert.ok(!existsSync(join(target, 'objects', 'a', 'b.txt.part')));
+  assert.ok(!existsSync(join(target, '.partial')));
+});
+
+test('the temporary download file is outside objects/, so an object named <x>.part is never overwritten', async t => {
+  // Old behaviour: x was downloaded to objects/x.part, which is the object x.part, and renamed away.
+  const objects = [object('x.part', 'the object x.part'), object('x', 'the object x'), object('d/y', 'y'), object('d/y.part', 'y.part')];
+  const { target, overrides } = await setup(t, objects, { pageSize: 10 });
+  const opened = [];
+  const openFile = async path => { opened.push(path); return open(path, 'w'); };
+  assert.equal(await runBlobMirror(mirrorArgs('mirror', ['--concurrency', '1']), { ...overrides, openFile }), 0);
+  for (const item of objects) assert.deepEqual(await readFile(join(target, 'objects', ...item.pathname.split('/'))), item.body, item.pathname);
+  assert.equal(opened.length, objects.length);
+  assert.ok(opened.every(path => dirname(path) === join(target, '.partial')), 'every temporary file is in .partial/');
+  assert.ok(!existsSync(join(target, '.partial')), 'the emptied .partial/ is removed');
+  assert.equal(await runBlobMirror(['--verify', '--target', 'mirror'], overrides), 0);
+  // A leftover in .partial/ (an interrupted run) is reported, not silently kept.
+  await mkdir(join(target, '.partial'));
+  await writeFile(join(target, '.partial', 'left.part'), 'half');
+  assert.equal(await runBlobMirror(['--verify', '--target', 'mirror'], overrides), 1);
+});
+
+test('a local write error (ENOSPC) is write_failed at once, while an interrupted transfer is tried again', async t => {
+  const objects = [object('a.txt', 'alpha'), object('full.bin', 'no room for this'), object('flaky.bin', 'second time lucky')];
+  let flaky = 0;
+  const { target, world, overrides } = await setup(t, objects, { download: pathname => {
+    if (pathname !== 'flaky.bin' || flaky++) return null;
+    return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('second')); controller.error(new Error('connection reset')); } }), { status: 200 });
+  } });
+  const pauses = [];
+  const openFile = async path => {
+    const handle = await open(path, 'w');
+    if (path !== join(target, '.partial', `${hash('objects/full.bin')}.part`)) return handle;
+    return { write: async () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); }, close: () => handle.close() };
+  };
+  assert.equal(await runBlobMirror(mirrorArgs('mirror', ['--concurrency', '1']), { ...overrides, openFile, sleep: async ms => { pauses.push(ms); } }), 1);
+  const result = await summary(target);
+  assert.deepEqual(result.deviations, [{ code: 'write_failed', pathname: 'full.bin', error: 'ENOSPC' }]);
+  assert.deepEqual(world.calls.downloads.filter(name => name === 'full.bin'), ['full.bin'], 'a local write error is not retried');
+  assert.deepEqual(world.calls.downloads.filter(name => name === 'flaky.bin'), ['flaky.bin', 'flaky.bin'], 'a broken transfer is retried');
+  assert.deepEqual(pauses, [2000]);
+  assert.deepEqual((await receipt(target)).map(row => row.pathname), ['a.txt', 'flaky.bin']);
+  assert.equal(await readFile(join(target, 'objects', 'flaky.bin'), 'utf8'), 'second time lucky');
+  assert.deepEqual(await readdir(join(target, 'objects')), ['a.txt', 'flaky.bin']);
+  assert.ok(!existsSync(join(target, '.partial')));
+});
+
+test('a run that would drop receipt rows of objects the store no longer lists is refused and changes nothing', async t => {
+  const objects = [object('a.txt', 'alpha'), object('b.txt', 'bravo'), object('c.txt', 'charlie')];
+  const { root, target, overrides } = await setup(t, objects);
+  assert.equal(await runBlobMirror(mirrorArgs('mirror'), overrides), 0);
+  const before = { receipt: await readFile(join(target, 'receipt.jsonl')), summary: await readFile(join(target, 'summary.json')) };
+  const smaller = store([objects[0], objects[1], object('new.txt', 'new')]);
+  const { overrides: next } = deps(smaller.fetchImpl, root);
+  for (const extra of [[], ['--dry-run']]) {
+    await assert.rejects(runBlobMirror(mirrorArgs('mirror', extra), next), error => error instanceof MirrorError && error.code === 'receipt_would_shrink' &&
+      error.detail.missing === 1 && error.detail.pathnames[0] === 'c.txt' && error.detail.hint.includes('--verify'));
+  }
+  assert.deepEqual(smaller.calls.downloads, []);
+  assert.deepEqual(await readFile(join(target, 'receipt.jsonl')), before.receipt);
+  assert.deepEqual(await readFile(join(target, 'summary.json')), before.summary);
+  assert.ok(!existsSync(join(target, 'objects', 'new.txt')));
+  assert.equal(await runBlobMirror(['--verify', '--target', 'mirror'], next), 0, 'the finished backup still verifies');
 });
 
 test('unsafe pathnames, foreign hosts and case collisions are deviations and are never written or sent the token', async t => {
@@ -298,6 +361,97 @@ test('--save-token-from-render stores one Render variable in the env file withou
     error => error.code === 'env_file_not_ignored');
   assertNoSecret(logs);
   assert.ok(requests.length >= 5);
+});
+
+const saveArgs = (...extra) => ['--save-token-from-render', 'srv-fixture', '--env-file', '.env.local', '--token-env', 'FIXTURE_BLOB_TOKEN', '--expect-store', 'store_Fixture1', ...extra];
+const renderRows = value => [{ envVar: { key: 'OTHER', value: 'x' }, cursor: 'c1' }, { envVar: { key: 'BLOB_READ_WRITE_TOKEN', value }, cursor: 'c2' }];
+
+test('--replace changes only the token line: blank lines above, the indent, export and CRLF stay', async t => {
+  const root = await scratch(t);
+  const envFile = join(root, '.env.local');
+  const fresh = `vercel_blob_rw_Fixture1_${SECRET}Rotated`;
+  const { logs, overrides } = deps(async () => json(renderRows(fresh)), root);
+  const cases = [
+    [`RENDER_API_KEY=${RENDER_KEY}\n\n\nexport FIXTURE_BLOB_TOKEN=${TOKEN}\nOTHER=1\n`, `RENDER_API_KEY=${RENDER_KEY}\n\n\nexport FIXTURE_BLOB_TOKEN=${fresh}\nOTHER=1\n`],
+    [`RENDER_API_KEY=${RENDER_KEY}\r\n\r\n  FIXTURE_BLOB_TOKEN = ${TOKEN}\r\nOTHER=1\r\n`, `RENDER_API_KEY=${RENDER_KEY}\r\n\r\n  FIXTURE_BLOB_TOKEN=${fresh}\r\nOTHER=1\r\n`],
+    [`RENDER_API_KEY=${RENDER_KEY}\nFIXTURE_BLOB_TOKEN=${TOKEN}`, `RENDER_API_KEY=${RENDER_KEY}\nFIXTURE_BLOB_TOKEN=${fresh}`],
+  ];
+  for (const [before, after] of cases) {
+    await writeFile(envFile, before);
+    assert.equal(await runBlobMirror(saveArgs('--replace'), overrides), 0);
+    assert.equal(await readFile(envFile, 'utf8'), after, JSON.stringify(before.replaceAll(SECRET, '…')));
+  }
+  // A replacement that would also change another variable (here inside a quoted multi-line value) is refused.
+  const quoted = `RENDER_API_KEY=${RENDER_KEY}\nNOTE="first\nFIXTURE_BLOB_TOKEN=inside\n"\nFIXTURE_BLOB_TOKEN=${TOKEN}\n`;
+  await writeFile(envFile, quoted);
+  await assert.rejects(runBlobMirror(saveArgs('--replace'), overrides), error => error.code === 'token_env_replace_unsafe');
+  assert.equal(await readFile(envFile, 'utf8'), quoted);
+  assertNoSecret(logs);
+});
+
+test('Render answers 429 and 5xx are tried again with backoff and every error body is cancelled unread', async t => {
+  const root = await scratch(t);
+  await writeFile(join(root, '.env.local'), `RENDER_API_KEY=${RENDER_KEY}\n`);
+  const cancelled = [];
+  const answer = (status, label, headers = {}) => new Response(new ReadableStream({ pull(controller) { controller.enqueue(new TextEncoder().encode('echo')); }, cancel() { cancelled.push(label); } }), { status, headers });
+  const run = async script => {
+    const pauses = [], seen = [];
+    const fetchImpl = async () => { const next = script[seen.length]; seen.push(next); return typeof next === 'function' ? next() : next; };
+    const { overrides } = deps(fetchImpl, root, { sleep: async ms => { pauses.push(ms); } });
+    return { pauses, seen, result: runBlobMirror(saveArgs('--replace'), overrides) };
+  };
+  let attempt = await run([() => answer(429, '429a', { 'retry-after': '3' }), () => answer(503, '503'), () => json(renderRows(TOKEN))]);
+  assert.equal(await attempt.result, 0);
+  assert.deepEqual(attempt.pauses, [3000, 4000]);
+  assert.deepEqual(cancelled.splice(0), ['429a', '503']);
+  attempt = await run(Array.from({ length: 4 }, (_, index) => () => answer(429, `limit${index}`)));
+  await assert.rejects(attempt.result, error => error.code === 'render_http_failed' && error.detail.status === 429);
+  assert.equal(attempt.seen.length, 4, 'four attempts, then refused');
+  assert.deepEqual(attempt.pauses, [2000, 4000, 8000]);
+  assert.deepEqual(cancelled.splice(0), ['limit0', 'limit1', 'limit2', 'limit3']);
+  attempt = await run([() => answer(404, 'missing')]);
+  await assert.rejects(attempt.result, error => error.code === 'render_http_failed' && error.detail.status === 404);
+  assert.equal(attempt.seen.length, 1);
+  assert.deepEqual(cancelled.splice(0), ['missing']);
+  attempt = await run([() => answer(401, 'denied')]);
+  await assert.rejects(attempt.result, error => error.code === 'render_unauthorized');
+  assert.deepEqual(cancelled.splice(0), ['denied']);
+});
+
+test('the env file and its .tmp sibling must both be ignored by Git', async t => {
+  const root = await scratch(t);
+  await writeFile(join(root, '.env.local'), `RENDER_API_KEY=${RENDER_KEY}\n`);
+  const asked = [];
+  const { overrides } = deps(async () => json(renderRows(TOKEN)), root);
+  await assert.rejects(runBlobMirror(saveArgs(), { ...overrides, ignored: file => { asked.push(file); return !file.endsWith('.tmp'); } }),
+    error => error.code === 'env_file_not_ignored' && error.detail.file === '.env.local.tmp');
+  assert.deepEqual(asked, [join(root, '.env.local'), join(root, '.env.local.tmp')]);
+  assert.ok(!(await readFile(join(root, '.env.local'), 'utf8')).includes('FIXTURE_BLOB_TOKEN'));
+  // The real check in a real checkout: an ignore rule for the file alone leaves its .tmp committable.
+  const checkout = join(root, 'checkout');
+  await mkdir(checkout);
+  assert.equal(spawnSync('git', ['init', '-q', checkout], { windowsHide: true }).status, 0);
+  await writeFile(join(checkout, '.env.local'), `RENDER_API_KEY=${RENDER_KEY}\n`);
+  const { ignored, ...real } = deps(async () => json(renderRows(TOKEN)), checkout).overrides;
+  assert.equal(typeof ignored, 'function');
+  await writeFile(join(checkout, '.gitignore'), '/.env.local\n');
+  await assert.rejects(runBlobMirror(saveArgs(), real), error => error.code === 'env_file_not_ignored' && error.detail.file === '.env.local.tmp');
+  await writeFile(join(checkout, '.gitignore'), '/.env.local.tmp\n');
+  await assert.rejects(runBlobMirror(saveArgs(), real), error => error.code === 'env_file_not_ignored' && error.detail.file === '.env.local');
+  await writeFile(join(checkout, '.gitignore'), '.env*\n');
+  assert.equal(await runBlobMirror(saveArgs(), real), 0);
+  assert.equal(await readFile(join(checkout, '.env.local'), 'utf8'), `RENDER_API_KEY=${RENDER_KEY}\nFIXTURE_BLOB_TOKEN=${TOKEN}\n`);
+});
+
+test('the storage guide names every refusal and deviation code of the tool', async () => {
+  const source = await readFile(join(REPO, 'tools', 'blob-mirror.mjs'), 'utf8');
+  const guide = await readFile(join(REPO, 'docs', 'storage', 'BLOB-NEON.md'), 'utf8');
+  const section = guide.slice(guide.indexOf('## Spegling av ett lager till återställningsmappen'));
+  const mirrorSection = section.slice(0, section.indexOf('\n## ', 3));
+  const codes = new Set([...source.matchAll(/(?:fail|new MirrorError)\('([a-z_]+)'|code: '([a-z_]+)'/g)].map(match => match[1] ?? match[2]));
+  assert.ok(codes.size > 40, `found ${codes.size} codes`);
+  const missing = [...codes].filter(code => !mirrorSection.includes(`\`${code}\``));
+  assert.deepEqual(missing, [], 'every code is in the guide section as `code`');
 });
 
 test('arguments, pathnames and planning are strict', () => {
