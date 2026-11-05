@@ -49,7 +49,7 @@ test('webben kör samma Next, React, TypeScript och esbuild som Studio och samma
 test('Studio äger den enda Node-pinnen; övriga paket ärver den och anger samma Vercel-major', () => {
   assert.match(NODE ?? '', /^\d+\.\d+\.\d+$/, `${STUDIO} ska pinna en exakt Node-version`);
   const major = NODE.split('.')[0], list = packages();
-  assert.ok(list.length >= 8, list.join(', '));
+  assert.ok(list.length >= 7, list.join(', '));
   for (const path of list) {
     const pkg = manifest(path);
     assert.equal(pkg.engines?.node, `${major}.x`, `${path}: engines.node`);

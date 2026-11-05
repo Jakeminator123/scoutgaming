@@ -17,7 +17,7 @@ export const REGRESSION_LEGS = Object.freeze([
   { leg: 'studio', suites: 'studio' },
   { leg: 'database-admin-contracts', suites: 'database admin contracts', postgres: true, policy: true },
   { leg: 'access-presentation', suites: 'access presentation', build: true },
-  { leg: 'speech-gameplay', suites: 'speech gameplay', speech_node: true, lipsync: true },
+  { leg: 'speech-gameplay', suites: 'speech gameplay', speech_node: true },
 ].map(Object.freeze));
 // Full CI leaves Studio's long fixture tests on their own existing worker.
 // Narrow scopes retain their original suites and two-worker setup; moving
@@ -26,7 +26,6 @@ const UI_REGRESSION_LEGS = Object.freeze([
   Object.freeze({ leg: 'studio-admin-contracts', suites: 'studio admin contracts', policy: true }),
   REGRESSION_LEGS.find(({ leg }) => leg === 'access-presentation'),
 ]);
-export const LIPSYNC_LEG = 'speech-gameplay';
 
 // Real-browser acceptance (Chrome) shares one step list across mutually exclusive
 // required/advisory jobs outside the leg matrix. Only the required job is in CI.needs:
@@ -263,5 +262,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         ? `Push to main: documentation contracts, live migration readiness and the Gateway container (${gateway}). The PR's own CI ran the regression on its merge commit; the complete regression on main runs nightly and on manual runs.`
       : draft === 'true'
         ? 'Draft PR: precommit-checks on the merge diff only. The full regression runs when the PR is marked ready for review.'
-        : `Regression legs: ${JSON.parse(outputs.legs).join(', ')}${scope === 'full' ? ' (full product checks, Studio build, isolated SQL/HTTPS acceptance and worker checks)' : ''}. Browser (Chrome): ${browser}. Gateway container: ${gateway}. Live migration readiness: ${migration === 'true' ? 'required' : 'not needed for client/test-only edits'}.`}\n`);
+        : `Regression legs: ${JSON.parse(outputs.legs).join(', ')}${scope === 'full' ? ' (full product checks, Studio build and isolated SQL/HTTPS acceptance)' : ''}. Browser (Chrome): ${browser}. Gateway container: ${gateway}. Live migration readiness: ${migration === 'true' ? 'required' : 'not needed for client/test-only edits'}.`}\n`);
 }
