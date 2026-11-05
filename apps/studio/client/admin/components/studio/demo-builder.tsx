@@ -42,20 +42,20 @@ function Field({id,label,hint,children}:{id:string;label:ReactNode;hint?:ReactNo
 }
 
 function CompanyStep({companies,selected,onSelect}:{companies:DemoCompany[];selected:string|null;onSelect:(id:string)=>void}) {
-  if(!companies.length)return <Empty chip="Inga bolag" title="Det finns inget aktivt bolag att bygga en demo åt" text="Skapa bolaget först under Bolag och spelbord, lägg till ett spelbord och publicera paketet."
+  if(!companies.length)return <Empty chip="Inga bolag" title="Det finns inget aktivt bolag att bygga en demo åt" text="Skapa bolaget först under Bolag och spelbord, lägg till ett spelbord och publicera bolagets version."
     action={<Link className={buttonVariants()} href="/admin/companies?view=create">Nytt bolag</Link>}/>;
   return <div className={choiceGrid} role="group" aria-label="Bolag">{companies.map(company=><button key={company.id} type="button" className={choiceClass(company.id===selected)} aria-pressed={company.id===selected} onClick={()=>onSelect(company.id)}>
     <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><span className="min-w-0 text-[13.5px] font-semibold [overflow-wrap:break-word]">{company.name}</span>{company.playable?<Chip tone="ok" dot>{company.playable} spelbara</Chip>:<Chip tone="warn">Inga spelbara spelbord</Chip>}</span>
-    <span className="text-xs text-sg-muted">{plural(company.rooms,'spelbord','spelbord')} · {company.packageRevision===null?'inget publicerat paket':`publicerad version ${company.packageRevision}`}</span>
+    <span className="text-xs text-sg-muted">{plural(company.rooms,'spelbord','spelbord')} · {company.packageRevision===null?'ingen publicerad version':`publicerad version ${company.packageRevision}`}</span>
   </button>)}</div>;
 }
 
 function RoomStep({company,rooms,selected,onSelect}:{company:DemoCompany;rooms:DemoRoom[];selected:string|null;onSelect:(room:DemoRoom)=>void}) {
-  if(!rooms.length)return <Empty chip="Inga spelbord" title={`${company.name} har inget spelbord`} text="Lägg till ett spelbord hos bolaget under Bolag och spelbord och publicera paketet, så går det att välja här."
+  if(!rooms.length)return <Empty chip="Inga spelbord" title={`${company.name} har inget spelbord`} text="Lägg till ett spelbord hos bolaget under Bolag och spelbord och publicera bolagets version, så går det att välja här."
     action={<Link className={buttonVariants()} href={companyHref(company,'spelbord')}>Spelbord hos {company.name}</Link>}/>;
   return <div className={choiceGrid} role="group" aria-label="Spelbord">{rooms.map(room=><button key={room.id} type="button" className={choiceClass(room.id===selected)} aria-pressed={room.id===selected} disabled={!room.selectable} onClick={()=>onSelect(room)}>
     <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><span className="min-w-0 text-[13.5px] font-semibold [overflow-wrap:break-word]">{room.name}</span>{room.selectable?<Chip tone="ok" dot>öppet</Chip>:<Chip tone="warn">{room.state==='live'?'inte spelbart':'pausat'}</Chip>}</span>
-    <span className="text-xs text-sg-muted">{GAMES[room.game]??room.game} · {room.dealers.length?`${plural(room.dealers.length,'dealer','dealers')}: ${room.dealers.map(row=>row.name).join(', ')}`:'inga dealers i paketet'}</span>
+    <span className="text-xs text-sg-muted">{GAMES[room.game]??room.game} · {room.dealers.length?`${plural(room.dealers.length,'dealer','dealers')}: ${room.dealers.map(row=>row.name).join(', ')}`:'inga dealers i den publicerade versionen'}</span>
     {!room.selectable&&<span className="text-xs text-sg-warn">{room.reason}</span>}
   </button>)}</div>;
 }
@@ -64,10 +64,10 @@ function DealerStep({company,dealers,selected,onSelect}:{company:DemoCompany;dea
   const assign=<Link className={linkClass} href={companyHref(company,'tilldelning')}>Tilldelning för {company.name}</Link>;
   return <div className="grid gap-3">
     {dealers.selectable.length?<div className={choiceGrid} role="group" aria-label="Dealer">{dealers.selectable.map(dealer=><button key={dealer.id} type="button" className={choiceClass(dealer.id===selected)} aria-pressed={dealer.id===selected} onClick={()=>onSelect(dealer.id)}>
-      <span className="flex items-center justify-between gap-2"><DealerAvatar dealer={{id:dealer.id,label:dealer.name}} size={44}/><Chip tone="ok" dot>i paketet</Chip></span>
+      <span className="flex items-center justify-between gap-2"><DealerAvatar dealer={{id:dealer.id,label:dealer.name}} size={44}/><Chip tone="ok" dot>publicerad</Chip></span>
       <span className="text-[13.5px] font-semibold [overflow-wrap:anywhere]">{dealer.name}</span>
     </button>)}</div>
-    :<Empty chip="Ingen dealer" title="Spelbordets publicerade paket har ingen dealer" text={<>Tilldela en dealer till bolaget och publicera paketet: {assign}.</>}/>}
+    :<Empty chip="Ingen dealer" title="Spelbordets publicerade version har ingen dealer" text={<>Tilldela en dealer till bolaget och publicera bolagets version: {assign}.</>}/>}
     {dealers.others.length>0&&<p className={small}>Fler dealers finns i Admin: {dealers.others.map(row=>row.name).join(', ')}; de måste tilldelas bolaget och publiceras först ({assign}).</p>}
   </div>;
 }
@@ -178,9 +178,9 @@ function TopUp({value,permissions,revoked}:{value:DemoLaunch;permissions:DemoPer
 function Summary({state,company,room,dealer,done,onStep}:{state:DemoState;company:DemoCompany|null;room:DemoRoom|null;dealer:DemoDealer|null;done:boolean;onStep:(step:number)=>void}) {
   const name=state.form.name.trim();
   const rows:{label:string;value:ReactNode;text?:ReactNode;step:number}[]=[
-    {label:'Bolag',value:company?.name,text:company&&(company.packageRevision===null?'inget publicerat paket':`publicerad version ${company.packageRevision}`),step:1},
+    {label:'Bolag',value:company?.name,text:company&&(company.packageRevision===null?'ingen publicerad version':`publicerad version ${company.packageRevision}`),step:1},
     {label:'Spelbord',value:room?.name,text:room&&(GAMES[room.game]??room.game),step:2},
-    {label:'Dealer',value:dealer?.name,text:dealer&&'i spelbordets paket',step:3},
+    {label:'Dealer',value:dealer?.name,text:dealer&&'i spelbordets publicerade version',step:3},
     {label:'Demo',value:name||undefined,text:name&&`${demoKeyName(state.form)} · ${safeDisplayName(state.form)} · ${languageLabel(state.form.language)} · ${state.form.currency}`,step:4},
   ];
   return <aside aria-label="Din demo"><Card title="Din demo" aside={done?'klar':`steg ${state.step} av ${DEMO_STEPS.length}`}>
@@ -269,10 +269,10 @@ export function DemoBuilder() {
     ['Skrivningar','apikeys/create (med bolags-id) och apikeys/launch; Fyll på: apikeys/credit; Återkalla: apikeys/revoke'],
   ];
   return <HubPage eyebrow={<Crumbs items={[{label:'Översikt',href:'/admin'},{label:'Skapa demo'}]}/>} title="Skapa demo"
-    intro="Bygg en demo åt ett bolag i fyra steg och få en länk att skicka. Demon använder bolagets publicerade paket och spelbord; inget ändras i paketet.">
+    intro="Bygg en demo åt ett bolag i fyra steg och få en länk att skicka. Demon använder bolagets publicerade version och spelbord; inget ändras i versionen.">
     <DialogSteps steps={DEMO_STEPS.map(step=>step.label)} current={done?DEMO_STEPS.length:effective.step-1} reachable={reachableStep(effective)-1} onSelect={done||busy?undefined:index=>go(index+1)} className="mb-5"/>
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] min-[1600px]:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="min-w-0" aria-live="polite"><Card title={done?stepTitle:`${effective.step}. ${stepTitle}`} aside={!done&&catalog.status==='ready'?(effective.step===1?`${companies.length} aktiva bolag`:effective.step===2?`${rooms.filter(row=>row.selectable).length} av ${rooms.length} spelbara`:effective.step===3?`${dealers.selectable.length} i paketet`:undefined):undefined}>
+      <div className="min-w-0" aria-live="polite"><Card title={done?stepTitle:`${effective.step}. ${stepTitle}`} aside={!done&&catalog.status==='ready'?(effective.step===1?`${companies.length} aktiva bolag`:effective.step===2?`${rooms.filter(row=>row.selectable).length} av ${rooms.length} spelbara`:effective.step===3?`${dealers.selectable.length} i versionen`:undefined):undefined}>
         {body}
         {launch.phase==='error'&&<div className={cn(alertClass,'mt-4')} role="alert">{launch.message}{launch.key&&<> Nyckeln <b>{launch.key.name}</b> skapades innan felet. {permissions?.canRevoke&&revoke.phase!=='done'&&<Button size="sm" variant="danger" className="ml-1" disabled={revoke.phase==='busy'} onClick={()=>askRevoke(launch.key as DemoKey)}>{revoke.phase==='busy'?'Återkallar…':'Återkalla nyckeln'}</Button>}{revoke.phase==='done'&&' Nyckeln är återkallad.'}{revoke.phase==='error'&&confirmKey===null&&` ${revoke.message}`}</>}</div>}
         {busy&&<p className={cn(small,'mt-3')} role="status">{launch.phase==='create'?'Skapar nyckeln…':'Startar testsessionen i spelmotorn…'}</p>}

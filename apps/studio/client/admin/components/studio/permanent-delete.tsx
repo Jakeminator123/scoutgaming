@@ -79,7 +79,7 @@ export function PermanentDeleteButton({target,disabled=false,onDeleted}:{target:
     <ConfirmDialog open={open} title={`Radera ${target.name} permanent`} checking={open&&!check&&!error} checkingLabel="Kontrollerar vad som pekar hit…" error={error} busy={busy} busyLabel="Raderar…"
       confirmLabel={check?.allowed?(useStandard?'Ersätt och radera':'Radera permanent'):undefined} confirmDisabled={!check?.allowed||typed.trim()!==check.name.trim()} onConfirm={()=>void confirm()} onCancel={()=>{generation.current++;setOpen(false);}}
       description={check?(check.allowed?`Det här går inte att ångra. ${kindText[target.kind][0].toUpperCase()+kindText[target.kind].slice(1)} tas bort ur alla listor. Uppladdade filer raderas inte.`:`${kindText[target.kind][0].toUpperCase()+kindText[target.kind].slice(1)} kan inte raderas ännu.`):undefined}>
-      {check?.replacement&&<div><p>Berörda spelbord får standardutseendet. Miljön tas bort ur katalogen. Historik och uppladdade filer behålls.</p><ul>{check.replacement.rooms.map(room=><li key={room.id}>{room.name} ({room.operatorId})</li>)}</ul><p>{check.replacement.retainedWindows} låsta spel behåller sitt tidigare utseende tills de är färdiga.</p></div>}
+      {check?.replacement&&<div><p>Berörda spelbord får standardmaterialvalet. Miljön tas bort ur katalogen. Historik och uppladdade filer behålls.</p><ul>{check.replacement.rooms.map(room=><li key={room.id}>{room.name} ({room.operatorId})</li>)}</ul><p>{check.replacement.retainedWindows} låsta spel behåller sitt tidigare utseende tills de är färdiga.</p></div>}
       {check&&!check.allowed&&<ul className="m-0 grid gap-2 p-0">{check.blockers.map(blocker=><li key={blocker.code} className="list-none rounded-lg bg-sg-warn-bg px-3 py-2 text-[13.5px] text-sg-text">
         {blockerText[blocker.code]??'Ett beroende hindrar raderingen.'}
         {blocker.items.length>0&&<ul className="mb-0 mt-1 grid gap-0.5 pl-4">{blocker.items.map(item=><li key={item.id} className="list-disc">{item.name}</li>)}</ul>}
@@ -128,7 +128,7 @@ export function CompositionPermanentDelete({disabled=false,onChanged}:{disabled?
     return()=>controller.abort();
   },[reload]);
   return <Card title="Miljöer" aside="Radera permanent">
-    <Note className="mb-3">Miljöer har ingen papperskorg. Ersätt berörda spelbord med standardutseendet och radera miljön, eller radera en oanvänd miljö direkt. Historik och uppladdade filer behålls.</Note>
+    <Note className="mb-3">Miljöer har ingen papperskorg. Ersätt berörda spelbord med standardmaterialvalet och radera miljön, eller radera en oanvänd miljö direkt. Historik och uppladdade filer behålls.</Note>
     {failed?<p role="alert" className="m-0 text-[13px]">Miljöerna kunde inte läsas. <Button size="sm" onClick={()=>setReload(value=>value+1)}>Försök igen</Button></p>
       :!lanes?<Loading label="Läser miljöerna…" rows={2}/>
       :!lanes.length?<p className="m-0 text-[13px] text-sg-muted">Inga miljöer.</p>

@@ -236,7 +236,7 @@ test('table clips edit lanes[0].tablePlayback behind template edit ownership and
   const previewOf=tree=>nodes(tree,node=>node.type===h.CompositionPreview)[0]??nodes(nodes(tree,node=>node.type===h.BlackjackScenePlacementEditor)[0].props.renderPreview(),n=>n.type===h.CompositionPreview)[0];
   tree=h.render();let preview=previewOf(tree);
   assert.deepEqual(preview.props.tablePlayback,policy);assert.deepEqual(preview.props.tableAssets.map(row=>row.id),[still.id,clip.id]);
-  assert.deepEqual(nodes(tree,n=>n.props?.['aria-label']==='Bord att placera kort på').flatMap(select=>nodes(select,n=>n.type==='option').map(option=>option.props.value)),[still.id]);
+  assert.deepEqual(nodes(tree,n=>n.props?.['aria-label']==='Bordsgrafik att placera kort på').flatMap(select=>nodes(select,n=>n.type==='option').map(option=>option.props.value)),[still.id]);
   assert.equal(preview.props.previewTableRequest,0);assert.equal(preview.props.previewBackgroundRequest,0);
   nodes(tree,node=>node.type===h.LayerPlaybackEditor&&node.props.role==='table')[0].props.onPreview('table-1');tree=h.render();
   preview=previewOf(tree);assert.equal(preview.props.previewTableRuleId,'table-1');assert.equal(preview.props.previewTableRequest,1);
@@ -260,7 +260,7 @@ test('every allowed board can be edited without changing defaults or room bindin
  const assets=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'].map((id,i)=>{const row={...base,id,label:'Board '+i};return {...row,pathname:layerAssetPath(row)};});
  h.props.project.layerAssets=assets;const lane=h.props.project.lanes[0];lane.layers.table={enabled:true,default:assets[0].id,allowed:assets.map(a=>a.id)};
  const room=structuredClone(h.props.room),defaults=structuredClone(lane.layers),original=structuredClone(h.props.project);
- let tree=h.render();nodes(tree,n=>n.props?.['aria-label']==='Bord att placera kort på')[0].props.onChange({target:{value:assets[1].id}});
+ let tree=h.render();nodes(tree,n=>n.props?.['aria-label']==='Bordsgrafik att placera kort på')[0].props.onChange({target:{value:assets[1].id}});
  tree=h.render();const editor=nodes(tree,n=>n.type===h.BlackjackScenePlacementEditor)[0];assert.equal(editor.props.tableId,assets[1].id);
  assert.equal(nodes(editor.props.renderPreview(),n=>n.type===h.CompositionPreview)[0].props.table.url,'/studio/api/layer-assets/'+assets[1].id);assert.deepEqual(h.props.project,original);assert.deepEqual(h.props.room,room);
  nodes(tree,n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();tree=h.render();
@@ -297,7 +297,7 @@ test('manual background and table clip previews restore their own base and polic
     lane[role+'Playback']={schemaVersion:1,rules:[defaultLayerRule(assets[2].id,role+'-motion',{role})]};
   }
   const before=structuredClone(h.props.project),room=structuredClone(h.props.room);
-  const choose=(role,id)=>nodes(h.render(),node=>node.props?.['aria-label']===(role==='background'?'Bakgrund att förhandsvisa':'Bord att placera kort på'))[0].props.onChange({target:{value:id}});
+  const choose=(role,id)=>nodes(h.render(),node=>node.props?.['aria-label']===(role==='background'?'Bakgrund att förhandsvisa':'Bordsgrafik att placera kort på'))[0].props.onChange({target:{value:id}});
   const preview=()=>nodes(nodes(h.render(),node=>node.type===h.BlackjackScenePlacementEditor)[0].props.renderPreview(),n=>n.type===h.CompositionPreview)[0].props;
   const start=role=>nodes(h.render(),node=>node.type===(role==='background'?h.BackgroundPlaybackEditor:h.LayerPlaybackEditor))[0].props.onPreview(role+'-motion');
   for(const request of [1,2]){
@@ -340,8 +340,8 @@ test('copying placement updates only the selected allowed board in both formats'
  lane.composition.blackjackTables[0].mobile.fanSpread=.65;lane.composition.blackjackTables[0].desktop.fanSpread=.7;
  assert.doesNotThrow(()=>validateProject(h.props.project),'fixture is a valid saved project');
  const source=structuredClone(lane.composition.blackjackTables[0]),layers=structuredClone(lane.layers);
- nodes(h.render(),n=>n.props?.['aria-label']==='Bord att placera kort på')[0].props.onChange({target:{value:assets[1].id}});
- let tree=h.render();const copy=()=>nodes(h.render(),n=>n.type==='button'&&text(n)==='Kopiera båda formaten till valt bord')[0];assert.equal(copy().props.disabled,true);
+ nodes(h.render(),n=>n.props?.['aria-label']==='Bordsgrafik att placera kort på')[0].props.onChange({target:{value:assets[1].id}});
+ let tree=h.render();const copy=()=>nodes(h.render(),n=>n.type==='button'&&text(n)==='Kopiera båda formaten till vald bordsgrafik')[0];assert.equal(copy().props.disabled,true);
  nodes(tree,n=>n.type==='button'&&text(n)==='Redigera gemensam miljö')[0].props.onClick();copy().props.onClick();
  assert.deepEqual(nodes(h.render(),n=>n.props?.role==='alert').map(text),[]);assert.equal(h.edits.length,1,'copy commits one valid project edit');
  const next=h.props.project.lanes[0];assert.deepEqual(next.composition.blackjackTables.find(row=>row.tableId===assets[1].id),{...source,tableId:assets[1].id});

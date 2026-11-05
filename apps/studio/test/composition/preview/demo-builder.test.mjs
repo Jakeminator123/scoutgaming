@@ -77,7 +77,7 @@ test('catalog: only active companies, playable live blackjack rooms and the room
   const rooms=demoRooms(view,'op-johns');
   assert.deepEqual(rooms.map(row=>[row.id,row.selectable]),[['room-paow',true],['room-duo',true],['room-paused',false],['room-draft',false],['room-roulette',false]]);
   assert.match(rooms.find(row=>row.id==='room-paused').reason,/pausat/);
-  assert.match(rooms.find(row=>row.id==='room-draft').reason,/publicerade paket/);
+  assert.match(rooms.find(row=>row.id==='room-draft').reason,/publicerade version/);
   assert.match(rooms.find(row=>row.id==='room-roulette').reason,/bara blackjack/);
   const dealers=demoDealers(view,rooms.find(row=>row.id==='room-paow'));
   assert.deepEqual(dealers.selectable,[{id:'paow',name:'PAOW'}]);

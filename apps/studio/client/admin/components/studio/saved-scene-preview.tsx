@@ -44,7 +44,7 @@ export function SavedScenePreview(props:SavedScenePreviewProps){
   async function start(){
     if(!active||unavailable||pending.current||currentSession.current||document.hidden)return;
     const epoch=++generation.current,key=contextKey;
-    pending.current=true;setStarting(true);setError('');setMessage('Startar sparad scen…');
+    pending.current=true;setStarting(true);setError('');setMessage('Startar sparad miljö…');
     try{
       onStart?.();
       // Read the response even after hiding: an allocated session must be closed.
@@ -62,14 +62,14 @@ export function SavedScenePreview(props:SavedScenePreviewProps){
       const page=frame.current.contentWindow,raw=frame.current.contentDocument?.documentElement.dataset.studioPreview;
       const bound=raw?JSON.parse(raw):null;
       if(page?.location.pathname!==value.entryUrl||bound?.sessionId!==value.sessionId||bound.projectRevision!==value.projectRevision||bound.presentationLaneId!==value.presentationLaneId)throw Error();
-      setMessage('Sparad scen öppnad · Blackjack med separat testsaldo.');
+      setMessage('Sparad miljö öppnad · Blackjack med separat testsaldo.');
     }catch{stop('');setError('Provspelet kunde inte laddas eller sessionen har gått ut. Starta igen efter att du kontrollerat inloggningen.');}
   }
-  return <section className="saved-scene-preview" aria-label="Provspela sparad scen">
-    <div className="saved-scene-preview-actions"><button type="button" className="studio-button" disabled={!active||Boolean(unavailable)||starting||Boolean(session)} onClick={()=>void start()}>{starting?'Startar provspelning…':'Provspela sparad scen'}</button>
+  return <section className="saved-scene-preview" aria-label="Provspela sparad miljö">
+    <div className="saved-scene-preview-actions"><button type="button" className="studio-button" disabled={!active||Boolean(unavailable)||starting||Boolean(session)} onClick={()=>void start()}>{starting?'Startar provspelning…':'Provspela sparad miljö'}</button>
       {(session||starting)&&<button type="button" className="studio-button" onClick={()=>stop()}>Stoppa provspelning</button>}</div>
     {unavailable&&<p>{unavailable}</p>}{message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
-    {session&&active&&!blocked&&<iframe ref={frame} title="Sparad scen · Blackjack med testsaldo" src={session.entryUrl} onLoad={frameLoaded} referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin"/>}
+    {session&&active&&!blocked&&<iframe ref={frame} title="Sparad miljö · Blackjack med testsaldo" src={session.entryUrl} onLoad={frameLoaded} referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin"/>}
     <details><summary>Detaljer</summary><p>Provar den sparade miljöns startdealer och bibliotek i ett separat provspel. Ingen publicering sker. Chatt och genererat tal är avstängda.</p><p>Projektrevision: {session?.projectRevision??revision??'Ej inläst'}.</p></details>
   </section>;
 }

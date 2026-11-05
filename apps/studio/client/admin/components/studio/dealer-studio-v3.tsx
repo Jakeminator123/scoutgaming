@@ -19,7 +19,7 @@ import {StudioMaterialIntake} from './studio-material-intake';
 type State={dealer:{id:string;label:string};revision:number|null;versions:DealerStudioVersion[];materials:StudioMaterial[]};
 type Draft={requestId:string;title:string;description:string;sourceVersionId?:string;sourceMediaId?:string;framing:StudioFraming;backgroundId?:string;tableId?:string;chairId?:string;manifests?:DealerStudioVersion['manifests']};
 const materialRoles=['background','table','chair'] as const;
-const materialLabels={background:'Bakgrund',table:'Bord',chair:'Stol'};
+const materialLabels={background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
 const blank=():Draft=>({requestId:crypto.randomUUID(),title:'',description:'',framing:{fit:'contain',zoom:1,x:0,y:0}});
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm text-sg-text focus:outline-none focus:ring-2 focus:ring-sg-accent';
 const accept='image/png,image/jpeg,image/webp,video/mp4';
@@ -131,7 +131,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       <Card title={version?'Sparat underlag':intake?'Foto, tyst video eller beskrivning':'1 · Ditt underlag'}>
         {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><button className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
           {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>}
-          <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Utseende, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
+          <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Ansikte, hår, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
           <p className="m-0 text-xs text-sg-muted">Skriv en beskrivning, välj en fil eller kombinera båda.</p>
           <div tabIndex={0} role="group" aria-label="Klistra in eller släpp dealerunderlag" className="rounded-xl border border-dashed border-sg-border bg-sg-bg p-5 text-center focus:outline-none focus:ring-2 focus:ring-sg-accent"
             onPaste={e=>{const item=[...e.clipboardData.files][0];if(item){e.preventDefault();choose(item);}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files[0]);}}>
@@ -168,7 +168,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
     </div>
     {!intake&&version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-sg-border"><th className="py-2">Del</th><th>Materialversion</th><th>Kontroll</th></tr></thead><tbody>
-        {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bord',chair:'Stol'}[role]}</th>
+        {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'}[role]}</th>
           <td className="max-w-[260px] break-all py-3 pr-4 text-xs">{manifest?.assetVersion??(item&&'id' in item?item.id:item?.sha256.slice(0,16))??'Saknas'}{item&&<details className="mt-1 text-sg-muted"><summary>Filens identitet</summary><code className="break-all">{item.sha256}</code></details>}</td>
           <td className="py-3"><Chip tone={report.status==='failed'?'danger':report.status==='passed'?'ok':'warn'}>{{passed:'Tekniska kontroller godkända',failed:'Avvikelse',unverified:'Ej verifierad'}[report.status]}</Chip><ul className="mb-0 mt-2 pl-4 text-xs text-sg-muted">{report.checks.filter(row=>row.status!=='passed').map(row=><li key={row.id}>{row.detail}</li>)}</ul></td></tr>;})}
       </tbody></table></div>

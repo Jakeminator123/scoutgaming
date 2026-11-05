@@ -50,14 +50,14 @@ gång sökningen öppnas. Ett bolag öppnas på **Spelbord**, en miljö i sin ed
    leder till spelbordets sida i Admin.
 
 Standardvalet gäller nya blackjackspel. Roulette behåller sina egna val.
-I materialbibliotekets ersättningsval kan du även välja **Använd standardutseendets
-bord/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
+I materialbibliotekets ersättningsval kan du även välja **Använd standardmaterialvalets
+bordsgrafik/bakgrund**. Kontrollera vilka miljöer och spel som berörs och bekräfta bytet.
 Originalet finns kvar för låsta spel och arkiveras separat. Bord behöver redan
 vara tillåtna och ha egen kalibrering. Saknad eller ändrad standard, okända
 spelfönster och påverkan på andra spel stoppar bytet.
 Att välja en ny standard flyttar inte befintliga spel. För en miljö finns ett
 separat val: **Ersätt med standard och radera**. Kontrollera listan över berörda
-spelbord och skriv miljöns namn. Spelborden får standardutseendet och miljön tas
+spelbord och skriv miljöns namn. Spelborden får standardmaterialvalet och miljön tas
 bort ur katalogen; redan låsta spel behåller sina gamla materialval. Historik och
 uppladdade filer behålls. Standardens källa, återställningsberoenden och påverkan
 på andra spel stoppar bytet. Äldre spelmaterial som inte stöder standardbyte
@@ -296,7 +296,7 @@ godkänner film eller tal. Spara utkastet och publicera separat.
 
 #### Provspela
 
-**Provspela sparad scen** finns under **Förhandsvisning** (fliken i kanten
+**Provspela sparad miljö** finns under **Förhandsvisning** (fliken i kanten
 på Klippkarta) och under Miljö › Landningar. Välj en sparad
 miljö och starta. Provet använder miljöns sparade förval, inte osparade
 ändringar, det markerade klippet eller spelbordets publicerade val. Det har
@@ -365,7 +365,7 @@ bekräftat Av.
 ### Miljö › Landningar
 
 Visar hur dealerns givklipp är kopplade och miljöerna som tillåter
-dealern, med **Provspela sparad scen**. Bordsgrafiken ritas efter dealern, inte
+dealern, med **Provspela sparad miljö**. Bordsgrafiken ritas efter dealern, inte
 tvärtom; lagrens storlek och läge ändras under Miljöer.
 
 En egen dealer kan importera **filmed_profile.json** från dealerfabriken här.
@@ -604,7 +604,7 @@ spelbordet**, som öppnar samma dialog för det spelbordet.
     det ur miljön eller rita om det;
   - samma material är redan live, så inget skiljer sig
     (`studio_release_unchanged`).
-- **Tema**: **Skapa bord + bakgrund + lobbybild från samma tema** skapar bord
+- **Tema**: **Skapa bordsgrafik + bakgrund** skapar bordsgrafik
   och bakgrund parallellt med samma beskrivning, stil och inspirationsbild;
   välj ett av varje och **Använd** lägger in båda. Lobbybilden hoppas över
   och dialogen säger det: scenexporten och rollen illustration finns inte
@@ -763,7 +763,7 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
 
 I Admin: öppna dealerns Klippkarta och välj **Spel → Roulette**. Korten visar
 vila, insatser, hjulstart, utfall och resultat. Bara befintliga videofack kan
-laddas upp, via respektive kort. **Bakgrund och bord · bild/video** väljer
+laddas upp, via respektive kort. **Bakgrund och bordsgrafik · bild/video** väljer
 separata lager; bordsgrafik filtreras efter speltyp. Roulette använder Desktop
 16:9 även på mobil och har ingen inbäddad provstart. Se
 [roulettens klippkarta](../../../docs/games/roulette/KLIPPKARTA.md).
