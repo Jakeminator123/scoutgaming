@@ -2,7 +2,7 @@ import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mj
 import * as savedGameDocumentContract from '../../../packages/studio-registry/server/document-contract.mjs';
 
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
-import {readOperatorLifecycle,withOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
+import {readOperatorLifecycle,withOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {packageRoomsFor} from '../../../packages/presentation/server/package-rooms.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope,validateRevision} from '../../../packages/studio-registry/server/document-contract.mjs';
@@ -58,8 +58,11 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   const pack=await operators.getCurrentPackage(operatorId),presentation=readPackagePresentation(pack);
   // Native preflight includes this frozen package, not only the mutable draft.
   // Inside the existing transaction this is a coverage check, never HTTP.
+  const lifecycle=lifecycleFor(pack,operatorId);
+  // A company removed with Ta bort is gone: no restore, room or state change reaches it again.
+  if(isDeletedOperatorLifecycle(lifecycle))fail('studio_operator_not_found',404);
   if(presentation&&repository.withMutationContext)await repository.withMutationContext(async()=>{}, [{kind:'presentation-package',value:presentation},...nativeFilmedPlanningMutations(pack)]);
-  return {operator,pack,lifecycle:lifecycleFor(pack,operatorId)};
+  return {operator,pack,lifecycle};
  }
  const endpoint=(method,action,handler)=>handlers.set(`${method} /studio/api/admin/${action}`,async context=>{trusted(context);return repository.transaction(()=>repository.withTransactionClient(async client=>handler(context,await store(client))));});
  endpoint('GET','resource-lifecycle',async(context,operators)=>{
@@ -67,6 +70,7 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   const published=[];
   for(const operator of await operators.listOperators()){
    const pack=await operators.getCurrentPackage(operator.id),lifecycle=lifecycleFor(pack,operator.id),rooms=saved.administration.rooms.filter(room=>isPresentationRoom(room)&&room.operatorId===operator.id);
+   if(isDeletedOperatorLifecycle(lifecycle))continue;
    result.operators.push({id:operator.id,slug:operator.slug,name:operator.name,status:operator.status,packageRevision:pack?.revision??null,lanes:[...(pack?.lanes??[])],
     archivedAt:lifecycle.operator?.archivedAt??null,roomCount:rooms.length,archivedRoomCount:lifecycle.rooms.length});
    for(const room of rooms)result.rooms.push({...room,archivedAt:null,packageRevision:pack?.revision??null,published:Boolean(pack?.tables.includes(room.id)),canArchive:Boolean(pack),canRestore:false,restoreBlockers:[]});

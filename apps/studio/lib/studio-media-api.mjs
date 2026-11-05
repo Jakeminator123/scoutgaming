@@ -160,10 +160,11 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         const body=await readStudioDocumentJson(request);await refresh();
         if(path===`${base}/delete-check`)return json(mediaDeletion?await mediaDeletion.check(body):await checkPermanentMediaDeletion(repository,body));
         if(!mediaDeletion)fail('studio_media_delete_coverage_incomplete',503);
-        await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});
+        // Ta bort: the clip is gone; cleanupPending says its bytes still wait for the reference gate.
+        const removed=await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});
         const saved=await repository.readDocument('project');
         if(!saved)fail('studio_document_missing');
-        return json({project:saved.value,inventory:await videoRegistry()});
+        return json({project:saved.value,inventory:await videoRegistry(),...(removed?.cleanupPending?{cleanupPending:true}:{})});
       }
       if (baseOverride === undefined && path === `${base}/archive` && request.method === 'POST') {
         if (request.headers.get('origin') !== new URL(request.url).origin

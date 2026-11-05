@@ -15,7 +15,9 @@ const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
 const timestamp=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value));
 function checked(value){
  if(!exact(value,['schemaVersion','operator','rooms'])||value.schemaVersion!==1||!Array.isArray(value.rooms)||value.rooms.length>1000)fail();
- if(value.operator!==null&&(!exact(value.operator,['archivedAt'])||!timestamp(value.operator.archivedAt)))fail();
+ // `deletedAt` marks a company removed with Ta bort (Q7): no restore, no listing; its rows stay history.
+ if(value.operator!==null&&(!(exact(value.operator,['archivedAt'])||exact(value.operator,['archivedAt','deletedAt'])&&timestamp(value.operator.deletedAt))
+  ||!timestamp(value.operator.archivedAt)))fail();
  const ids=new Set();
  for(const entry of value.rooms){
   if(!exact(entry,['archivedAt','room','gameLane','sourcePackageRevision'])||!timestamp(entry.archivedAt)||!isPresentationRoom(entry.room)
@@ -36,6 +38,8 @@ export function readOperatorLifecycle(branding){
   const parsed=checked(JSON.parse(bytes.toString('utf8')));if(canonicalStudioJson(parsed)!==bytes.toString('utf8'))fail();return parsed;
  }catch{fail();}
 }
+/** A company removed with Ta bort: suspended for good, its journal and packages kept. */
+export function isDeletedOperatorLifecycle(lifecycle){return typeof lifecycle?.operator?.deletedAt==='string';}
 export function withOperatorLifecycle(branding,lifecycle){
  const next=structuredClone(branding??{}),value=checked(structuredClone(lifecycle));
  if(value.operator===null&&!value.rooms.length){delete next[OPERATOR_LIFECYCLE_KEY];return next;}

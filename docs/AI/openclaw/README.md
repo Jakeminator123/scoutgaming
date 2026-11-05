@@ -99,3 +99,65 @@ väljer fil och datarot med den gemensamma läsaren
 är avvecklad; historiska social-policy-dokument valideras i
 `packages/studio-registry/server/document-contract.mjs` vid generell
 läsning, export och återställning.
+
+## Personlighet, klippkarta och styrning i Admin
+
+Jakobs beslut 2026-11-05: OpenClaw ska kunna ställas in i Admin
+(personlighet med mera), förstå systemet och styra kommande klipp
+(varianter) efter beskrivningar. Läget:
+
+- **Personlighet.** Admin › Dealers › Röst och persona › **Personlighet och
+  beteende** sparar dealerns `personaProfile` (version 1): språk, ton och
+  personlighet, stil vid klippval och svarslängd (`replyStyle`, en eller två
+  meningar och 40–220 tecken) med `POST /studio/api/dealers/persona`, projektets
+  revision och audit. **Regler för bordet** (`DEALER_TABLE_RULES` i
+  [dealer-chat-persona.mjs](../../../packages/presentation/contracts/dealer-chat-persona.mjs))
+  visas skrivskyddade; de ligger i servern och ingen personlighetstext kan ändra
+  dem. Publiceringen fryser profilen. Director får den som `context.persona`
+  och talrollen som `status.persona`, alltid som data och aldrig som
+  systemtext ([produkttalet](PRODUCT-SPEECH-DEPLOYMENT-SV.md#dealerpersona)).
+- **Systemförståelse.** Adminrobotens läskälla `clips`
+  ([dealer-clip-map.mjs](../../../apps/studio/lib/dealers/dealer-clip-map.mjs))
+  ger en rad per aktivt blackjackklipp: fack, klippnamn, standard eller variant,
+  valsätt, körregel, uppmätt längd, passning, sparad beskrivning och taggar.
+  Läskällan `dealers` bär personligheten. OpenClaw-läget får läsa just de två
+  källorna; inga filvägar, hashar eller URL:er lämnas ut.
+- **Styrning efter beskrivning.**
+  [clip-direction.mjs](../../../packages/presentation/contracts/clip-direction.mjs)
+  tolkar ord som "lugn", "glad" eller "snabb giv" mot sparade fakta: taggar ur
+  körregel (lugn, huvudrörelse, fas, knäppta händer), valsätt och uppmätt längd
+  bland klipp med samma fack och poser, klippkartans grupp och sparad
+  beskrivning eller klippnamn. Ord som inget klipp förklarar returneras som
+  `unmatched`. Läsningen väljer, kopplar och publicerar inget. I spelet läser
+  vilans OpenClaw-förslag redan körregelns beskrivning; givvarianter väljs bara
+  av regler i serverns givplan, och repliker binds till exakt tagning.
+
+Namnregel för nya klipp (förslag; befintliga klipp döps inte om): klippnamnet är
+`<fackets ord> · <vad klippet visar>`, till exempel "Vila · ler och nickar" eller
+"Plats 4 · snabb giv". Facket kommer från klippkartan, aldrig från filnamnet.
+Beskrivningen säger vad klippet visar och när det passar, som körregelns
+beskrivning. Variant-ID förblir `<dealerId>.<eventId>.variant<n>`; namn och
+beskrivning är data, inga instruktioner, och skapar ingen kompatibilitet.
+
+### Nästa steg i Admin
+
+Talet är pausat, och Director-tjänsten och Gateway-imagen ändras inte i den här
+etappen. Spelmotorns läsare är strikta, så varje nytt sparat fält följer
+ordningen tolerant läsare → deploy → skrivare
+([runtimekapabilitet](../../media/PRESENTATION-RUNTIME.md#runtimekapabilitet)).
+
+1. **Beskrivning per variant.** Valfri `lines[].variants[].description` (högst
+   80 tecken, samma regel som vilans beskrivning), redigerbar på klippkortet och
+   använd som Director-kandidatens `label`. Kräver nästa runtimekapabilitet (i dag
+   v47) i spelmotorn före skrivning; Director-kontraktet har redan fältet `label`.
+2. **Regler för bordet per dealer.** Valfritt `tableRules` i `personaProfile`,
+   utelämnat när det är tomt så att befintliga `personaRevision` inte ändras.
+   Spelmotorns och Director-tjänstens profilläsare
+   (`normalizeDealerPersonaProfile`) måste vara toleranta och deployade före
+   Admins skrivare. Fasta regler går fortsatt först.
+3. **Granskade förslag från Adminroboten.** Åtgärder för personlighet och
+   klippbeskrivning med samma förhandsgranskning, separata bekräftelse och CAS
+   som övriga åtgärder; värdet behöver ett längre fält än dagens 180 tecken.
+4. **Taggar i spelbordets urval.** Körregelns taggar i vilans
+   kandidatetikett först efter visuell acceptans i preview. I dag får Director
+   bara den sparade beskrivningen.

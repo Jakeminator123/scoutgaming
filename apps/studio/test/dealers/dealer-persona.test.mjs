@@ -59,7 +59,18 @@ test('invalid profiles, unknown dealer and foreign scope cannot mutate the proje
   for(const [patch,status] of [
     [{personaProfile:{...profile,tools:['wallet']}},422], [{personaProfile:{...profile,persona:'x'.repeat(1601)}},422],
     [{personaProfile:{...profile,language:'xx'}},422], [{personaProfile:{...profile,replyStyle:{maxCharacters:999,maxSentences:2}}},422],
+    [{personaProfile:{...profile,replyStyle:{maxCharacters:39,maxSentences:1}}},422], [{personaProfile:{...profile,replyStyle:{maxCharacters:120,maxSentences:3}}},422],
+    [{personaProfile:{...profile,replyStyle:{maxCharacters:120.5,maxSentences:1}}},422], [{personaProfile:{...profile,replyStyle:{maxCharacters:120,maxSentences:1,tableRules:'x'}}},422],
     [{dealerId:'ghost'},409], [{scope:{environment:'other',workspaceId:'other'}},400],
   ])assert.equal((await f.api.handle(req({dealerId:'paow',expectedRevision:f.revision,personaProfile:profile,...patch}))).status,status);
   assert.deepEqual(await f.journal(),before);
+});
+test('Admin reply length (Svarslängd) is saved with CAS at the contract bounds',async t=>{
+  const f=await fixture(t);let revision=f.revision;
+  for(const replyStyle of [{maxSentences:1,maxCharacters:40},{maxSentences:2,maxCharacters:220},{maxSentences:1,maxCharacters:120}]){
+    const response=await f.api.handle(req({dealerId:'paow',expectedRevision:revision,personaProfile:{...profile,replyStyle}}));
+    assert.equal(response.status,200);const {project}=await response.json();
+    assert.deepEqual(project.dealers.find(d=>d.id==='paow').personaProfile.replyStyle,replyStyle);revision=project.revision;
+  }
+  assert.equal((await f.api.handle(req({dealerId:'paow',expectedRevision:f.revision,personaProfile:profile}))).status,409,'a stale revision is still refused');
 });
