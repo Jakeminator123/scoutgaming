@@ -1,0 +1,274 @@
+# Videostudio
+
+En fristående lokal sida där man skapar egna dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video på en 2,5D- eller 3D-bakgrund med interaktiva element. Studion följer produktens kontrakt men skriver aldrig till produkten (Neon, Blob, Admin).
+
+- **Uppdrag:** VIDEO, branch `jakob/claude-video-studio-1105`, worktree `.worktrees/video-studio-1105`. Separat uppdrag enligt [NEXT-AGENT](../../docs/NEXT-AGENT.md#aktiva-gränser); det mergas inte till `main` utan Jakobs ord.
+- **Nyckel:** bara `RUNWAY_API_KEY`. `RUNWAY_API_KEY_DESKTOP` används inte.
+- **Adress:** `http://127.0.0.1:64690/` (endast lokalt).
+
+## 1. Hur ett klipp blir till i Scoutgaming
+
+Studion gör samma steg som produkten, i samma format, men lokalt.
+
+| Steg | Vad | Produktens källa (main) |
+| --- | --- | --- |
+| 1. Dealerreferens | VILA-bild i dealerplanet 1080×1920, grön bakgrund `#00FF00`. V3-typ `dealer-reference`. | `apps/studio/lib/dealers/dealer-forge-catalog.mjs` (`FORGE_CANVAS`) |
+| 2. Dealerklipp | Ett klipp per fack i klippkartan (tabellen nedan), 24 fps, stumt utom tal. Grönskärm, ingen alfa. V3-typ `dealer-video`. | `packages/presentation/contracts/policies/studio-contract.json`, `apps/studio/lib/clip-naming.mjs` |
+| 3. Klippassning | `sourceFit` per klipp: skala och förskjutning per segment, R = s·C + t. Mäts med ffmpeg. | `packages/presentation/contracts/dealer-source-fit.mjs`, `packages/presentation/server/clip-fit-measurement.mjs` |
+| 4. Material V3 | Bakgrund 1920×1080, bord med alfa och platsgeometri, stol med alfa och transform. Ett V3-manifest per fil. | `packages/presentation/contracts/media-standard-v3.mjs` |
+| 5. Miljö | Dealerversion + bakgrund + bord + stol + geometri. | `apps/studio/lib/dealers/dealer-studio-versions.mjs`, [TERMINOLOGI](../../docs/TERMINOLOGI.md) |
+| 6. Komposition | Lagerordning, se avsnitt 4. | `packages/presentation/compositor/compositor.js`, `geometry.js` |
+| 7. Video | Klippen spelas i klippkartans ordning över scenen och spelas in. | Studions egen export, avsnitt 6 |
+
+**Klippkartans fack** (blackjack, `eventId/situation`):
+
+| Fack | Pose | Klippnamn i filen |
+| --- | --- | --- |
+| `idle.ready/` | VILA→VILA | `<dealer>_idle_*` |
+| `transition.shoe/to-shoe`, `/from-shoe` | VILA→REDO, REDO→VILA | `_vila_till_redo`, `_redo_till_vila` |
+| `deal.player.left/box0-1`, `.centre/box2-4`, `.right/box5-6` | REDO→REDO, varianter `i`/`v`/`iv` | `_pos1` … `_pos7`, `_pos1-iv` |
+| `deal.dealer/dealer-up`, `/dealer-hole` | REDO→REDO | `_posdealer`, `_hole`, `_hole-i` |
+| `reveal.dealer/dealer-hole` | VILA→VILA | `_flip` |
+| `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest | `_<replik>_<språk>_<nr>` |
+| `transition.scene/enter`, `/exit` | helscen 1920×1080, opak | `<dealer>-enter[-<miljö>]` |
+
+Suffix: `i` börjar i VILA, `v` slutar i VILA, `iv` gör båda. Filnamnet är bara ett förslag; facket avgör.
+
+## 2. Vilka källor studion bygger på
+
+Utredningen 2026-11-05 jämförde alla kända versioner. Studion tar det bästa ur var och en:
+
+| Källa | Vad som tas | Varför |
+| --- | --- | --- |
+| **main** (`packages/presentation`, `apps/studio/lib`) | V3-manifest, klippkarta, klippassning, geometri, kompositörens lagerordning, Runway-klienten | Det är produktens kontrakt; studion ska kunna lämna material som Admin tar emot |
+| **Palma Lounge 08** (`Desktop/barbar-raddning/feature-scoutgaming/Scoutgaming-Palma-Lounge`, 2026-10-30) | 2,5D-fotoscen med klickbara element, 3D-rummet (three.js/R3F), ankarfiler med schema, bordsdeskriptorer, 25 händelser, grönnyckel i WebGL | Enda versionen med 2,5D och 3D och interaktiva element; har tester |
+| **Dealer Factory v1.7.0** (`…/video-klipps-gen/dealer-factory`, 2026-10-30) | Receptet för dealerklipp: `aleph2` video-till-video på PAOW-banken, ruteexakt uppdelning, tal, Admin-export; den färdiga dealern `palma-man` (38 klipp, 10 talklipp) | Enda metoden som träffade kortmålen; image-to-video underkändes |
+| **Bordsmall PAOW** (`media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/mall/bordsmatt-paow.json`) | Film-px ↔ bord-px, boxar 1–7, dealer, säkra zoner | Mest exakta bordsgeometrin (0,00 px fel på dator) |
+| **Dealerverkstad-Light** (`Desktop/_croupier/videoskapare`) | Lagerkontraktet `SCENKONTRAKT.json` och klippkontrollen mot VILA/REDO | Bästa specen; själva genereringen underkändes |
+
+Inte med: laptopdiffen `interactive-lounge-1030` (bygger på det äldre V2-spåret, krockar med capability v35 och saknar filer), Croupier Studio v8–v15 (spelaravatarer) och 3d-meshy (om oss-sidan).
+
+**Kevin V3 och mannen i blått:** de uppladdade klippen från 4 november (96 klipp med uppmätt passning), loungen, Palma och vattenbruset ligger i preview-lagret `scoutgaming-preview-blob`. En läsande spegling med sha256 per objekt finns i `<förälder-till-repot>/scoutgaming-recovery/2026-11-05/preview-blob/` (`receipt.jsonl`). Klippkartorna och `sourceFit` ligger i previews Neon-databas `croupier_staging` (`media_records.classification`). Studion läser speglingen; den skriver aldrig till preview.
+
+**Saknas på den här datorn:** VIDEO-brancherna (sparade som bundlar), originalfilmerna i arbetskopian `video4-environment` (med `dealer-studio/KLIPPKARTA.md`), receptet `kevin-blue-upload-1103` och demofilmerna i `video-chefen`. Allt ligger i laptopens `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-0{3,4}/`.
+
+## 3. Mappsystemet
+
+```
+apps/video-studio/
+├── README.md                 den här filen
+├── package.json              Next 16.4.1, React 19.3.0, three, @react-three/fiber (repots versionsmatris)
+├── app/                      sidorna och serverns routes
+│   ├── page.tsx              Översikt: scener och senaste jobb
+│   ├── scen/                 Komposition: bakgrund, stol, bord, dealer, händelser, mått
+│   ├── generera/             Runway: välj recept, se exakt payload, skicka
+│   ├── export/               Spela in scenen till video
+│   └── api/
+│       ├── media/            läser filer ur workspace/media (bara lokalt)
+│       ├── coordinates/      läser och sparar koordinatfiler
+│       ├── runway/           plan, skicka, status, hämta
+│       └── export/           tar emot inspelningen och kodar MP4 med ffmpeg
+├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren
+├── lib/
+│   ├── runway/               recept, payloadbyggare, jobbjournal (server)
+│   ├── v3/                   V3-manifest för det studion skapar
+│   ├── coordinates/          läsning och validering av koordinatfilerna
+│   └── clipmap/              fack, klippnamn och sekvenser
+├── coordinates/              KOORDINATFILER, i Git (bara JSON)
+│   ├── backgrounds/<id>.json
+│   ├── tables/<id>.json
+│   ├── chairs/<id>.json
+│   ├── dealers/<id>.json
+│   └── scenes/<id>.json
+├── scripts/
+│   └── import-media.mjs      kopierar valda källfiler till workspace/media
+└── workspace/                MEDIA OCH KÖRNINGAR, aldrig i Git (.gitignore)
+    ├── media/
+    │   ├── index.json        filnamn → sha256, storlek, mått, källa
+    │   ├── backgrounds/  tables/  chairs/
+    │   └── dealers/<id>/{reference,clips,speech}/
+    ├── runway/<ÅÅÅÅ-MM-DD>/<jobb>/
+    │   ├── request.json      exakt det som skickas (utan nyckel), skrivs FÖRE anropet
+    │   ├── submit.json       task-id eller felet
+    │   ├── task.json         senaste status från Runway
+    │   ├── output.<ext>      resultatet
+    │   └── manifest.v3.json  V3-manifestet för resultatet
+    └── exports/<ÅÅÅÅ-MM-DD>/<scen>-<tid>.{webm,mp4,json}
+```
+
+Regeln: **JSON med koordinater ligger i Git, bytes gör det aldrig.** Repot är publikt; bilder, klipp och foton av verkliga personer eller rum stannar i `workspace/`. Varje koordinatfil pekar på sin bild med en sökväg relativ till `workspace/media/` och med filens sha256, så att en ändrad bild syns direkt.
+
+Källmappar utanför repot (räddningen på skrivbordet, Palma Lounge, Dealer Factory) läses bara av `scripts/import-media.mjs`. Sökvägarna står i den gitignorerade `studio.local.json`; mallen är `studio.example.json`.
+
+## 4. Koordinatfiler
+
+Alla filer har `schemaVersion: 1`, `kind` och `id`. Ett `id` med versionssuffix (`-v1`, `-v2`) byts när geometrin ändras; den gamla filen blir kvar.
+
+### Koordinatsystem
+
+| System | Enhet | Används för |
+| --- | --- | --- |
+| Scen, dator | 1920×1080 px, eller 0–1 normaliserat | Lagerplacering, V3 `binding.sceneCanvas` |
+| Scen, mobil | 1080×1920 px, eller 0–1 normaliserat | Samma i stående format |
+| Dealerplan | 1080×1920 px i källklippet, 24 fps | Dealerns kropp, platser för kort (`positions`), `sourceFit` |
+| Bakgrundsram | px i bakgrundsbilden (Palma: 1672×941) | Ankare för klickytor och effekter; ritas med `backgroundRect` (cover) |
+| Bordsgrafik | px i bordsbilden (2048×768 eller 1920×1404) | Bordets ankare; placeras med `tableRect` |
+| 3D-rum | meter | Kamera, möbler och klickbara objekt |
+
+### `backgrounds/<id>.json`
+
+```json
+{
+  "schemaVersion": 1, "kind": "background", "id": "palma-photo-front-v1",
+  "label": "Min bod · bearbetat foto", "renderer": "image",
+  "media": { "path": "backgrounds/palma-photo-front-v1.webp", "sha256": "<64 hex>" },
+  "frame": { "width": 1672, "height": 941 },
+  "anchors": {
+    "lampHit": [493, 269, 89, 105],
+    "projector": { "hit": [554, 42, 110, 102], "screen": [914, 267, 284, 170], "lens": [618, 88] },
+    "chair": [50, 320, 355, 580]
+  },
+  "camera": { "horizonY": 0.47, "floorY": 0.6 },
+  "events": ["lamp-flicker", "curtain-breeze"]
+}
+```
+
+`renderer: "three"` pekar på en rumsmodell (`"model": "palma-room-model-v1"`, i meter) i stället för en bild. Ankarnas namn och form valideras med Palma Lounges `lounge-room-contract.mjs`; rektanglar är `[x, y, bredd, höjd]` i bakgrundsramens pixlar.
+
+### `tables/<id>.json`
+
+Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackTables` (`packages/presentation/contracts/composition-settings.mjs`):
+
+```json
+{
+  "schemaVersion": 1, "kind": "table", "id": "olive-blackjack-v1",
+  "media": { "path": "tables/olive-blackjack-v1.webp", "sha256": "<64 hex>", "width": 2048, "height": 768 },
+  "pivot": { "x": 0.5, "y": 0 },
+  "contactFraction": 0.2383,
+  "layouts": {
+    "desktop": {
+      "placement": { "width": 0.8597, "x": 0, "y": 0.476 },
+      "anchors": { "cardWidth": 0.04, "dealer": { "x": 0.5, "y": 0.3 },
+        "seats": [ { "card": { "x": 0.17, "y": 0.285 }, "bet": { "x": 0.17, "y": 0.365 } } ] }
+    },
+    "mobile": { "placement": { "width": 1.18, "x": 0, "y": 0.61 }, "anchors": { "...": "3 platser" } }
+  },
+  "filmTemplate": null,
+  "calibration": { "status": "uncalibrated" }
+}
+```
+
+- `placement` är bordets bredd och läge i scenen (andel av scenbredden), som Admins fält *Bord*.
+- `anchors` är normaliserade mot bordsgrafiken. Dator har 7 platser och mobil 3.
+- `contactFraction` är raden där dealerns midja möter bordskanten, som andel av bordets höjd.
+- `filmTemplate` kan bära PAOW-mallens omräkning mellan film-px och bord-px (`scoutgaming-table-template/1`).
+
+### `chairs/<id>.json`
+
+```json
+{
+  "schemaVersion": 1, "kind": "chair", "id": "lounge-chair-v1",
+  "media": { "path": "chairs/lounge-chair-v1.webp", "sha256": "<64 hex>", "width": 1024, "height": 1024 },
+  "layouts": {
+    "desktop": { "x": 0.5, "y": 0.42, "width": 0.18 },
+    "mobile": { "x": 0.5, "y": 0.47, "width": 0.42 }
+  },
+  "transform": null, "calibrationId": null
+}
+```
+
+`x`/`y` anger stolens mittpunkt nedtill i scenen. `transform` är V3:s matris `[a, b, c, d, e, f]` när stolen är kalibrerad mot en dealerprofil (`calibrationId`).
+
+### `dealers/<id>.json`
+
+```json
+{
+  "schemaVersion": 1, "kind": "dealer", "id": "palma-man",
+  "plane": { "width": 1080, "height": 1920, "fps": 24 },
+  "chroma": { "color": "#00FF00", "threshold": 0.23, "softness": 0.15 },
+  "body": { "crownY": 165, "handY": 915, "waistY": 814, "cropHeight": 1920 },
+  "card": { "width": 79, "height": 106 },
+  "positions": { "1": { "cx": 110, "cy": 1025 }, "dealer": { "cx": 540, "cy": 895 } },
+  "reference": { "path": "dealers/palma-man/reference/vila.png", "sha256": "<64 hex>" },
+  "clips": [
+    { "slot": "idle.ready/", "path": "dealers/palma-man/clips/palma-man_idle_01.mp4",
+      "sha256": "<64 hex>", "frames": 120, "sourceFit": null }
+  ]
+}
+```
+
+`positions` och `card` följer den filmade profilen (`packages/presentation/contracts/filmed-profiles/`). `sourceFit` följer `dealer-source-fit.mjs`.
+
+### `scenes/<id>.json`
+
+```json
+{
+  "schemaVersion": 1, "kind": "scene", "id": "palma-man-i-boden",
+  "background": "palma-photo-front-v1", "table": "olive-blackjack-v1",
+  "chair": "lounge-chair-v1", "dealer": "palma-man",
+  "view": "desktop", "tableFront": false,
+  "events": { "auto": true, "pace": "normal", "ids": ["lamp-flicker"] },
+  "sequence": [
+    { "slot": "idle.ready/" },
+    { "slot": "transition.shoe/to-shoe" },
+    { "slot": "deal.player.centre/box3" },
+    { "slot": "reveal.dealer/dealer-hole" },
+    { "slot": "idle.ready/", "holdMs": 2000 }
+  ],
+  "export": { "width": 1920, "height": 1080, "fps": 24 }
+}
+```
+
+## 5. Lagerordning
+
+Studion ritar bakifrån och fram:
+
+1. **Bakgrund**: foto i 2,5D med effekter och klickytor, eller 3D-rummet.
+2. **Stol**: bakom dealern. Spelets kompositör har ingen stol; studion lägger den här, som Dealer Studios underlagsvy.
+3. **Bord**: bordsgrafiken med alfa.
+4. **Kort**: motorns kort i spelet. I studion visas bara platsmarkeringar.
+5. **Dealer**: grönnycklad med `sourceFit`. Ordningen gäller `tableFront: false`, spelets standard (`compositor.js`).
+6. **Bordsremsa**: bordets kant ritas igen över dealerns midja (Palma Lounge), så att händerna ser ut att vila på bordet.
+7. **Förgrund**: om scenen har någon.
+
+Entré och utgång är helscen och döljer lager 1–4, som i spelet.
+
+## 6. Vad som skickas till Runway
+
+Alla anrop går till `https://api.dev.runwayml.com` med headern `X-Runway-Version: 2024-11-06` och `Authorization: Bearer <RUNWAY_API_KEY>`. Nyckeln läses från miljön eller från huvudcheckoutens `.env.local`. Den skrivs aldrig till disk, journal eller logg.
+
+Varje jobb går i två steg:
+
+1. **Planera:** studion bygger payloaden och skriver `workspace/runway/<datum>/<jobb>/request.json`. Filen innehåller endpoint, modell, fullständig body (referensbilder ersatta av filnamn och sha256) och uppskattade credits. Inget skickas.
+2. **Skicka:** först när du trycker *Skicka till Runway* för just det jobbet. Ett betalt anrop görs aldrig om automatiskt; vid timeout eller 5xx markeras jobbet *osäkert*, så att du kan kontrollera i Runway-portalen (samma regel som `apps/studio/lib/runway-client.mjs`).
+
+| Recept | Endpoint | Body (fält) | Används för |
+| --- | --- | --- | --- |
+| `background-image` | `POST /v1/text_to_image` | `model: "gen4_image"` (eller `gen4_image_turbo`), `promptText`, `ratio: "1920:1080"`, `referenceImages: [{uri, tag}]`, `seed` | Bakgrund 1920×1080 |
+| `table-image` | `POST /v1/text_to_image` | som ovan, med en layoutbild (`tag: "layout"`) som visar platserna | Bord; maskas till alfa lokalt |
+| `chair-image` | `POST /v1/text_to_image` | som ovan, med en stolsreferens | Stol; maskas till silhuett lokalt |
+| `dealer-reference` | `POST /v1/text_to_image` | `model: "gpt_image_2_5_flare"`, `ratio: "1088:1920"`, `referenceImages: [{uri, tag:"pose"}, {uri, tag:"identity"}]` | VILA-bild på grönt |
+| `dealer-clip-v2v` (rekommenderad) | `POST /v1/video_to_video` | `model: "aleph2"`, `videoUri` (block ur PAOW-banken), `promptText` (≤1000 tecken), `keyframes: [{uri, seconds: 0}]`, `outputFormat: "mp4"`, `seed` | Dealerklipp som följer bankens rörelse |
+| `dealer-clip-i2v` | `POST /v1/image_to_video` | `model: "gen4_turbo"`, `promptImage`, `promptText`, `ratio: "720:1280"`, `duration: 5` eller `10`, `seed` | Vila och reaktioner; träffar inte kortmål |
+| `background-loop` | `POST /v1/image_to_video` | `model` (`kling3.0_standard`, `veo3.1_fast`, `gen4.5`, `gen4_turbo`), `promptImage: [{uri, position: "first"}]` (+ `last` för kling och veo), `promptText`, `ratio`, `duration`, `audio: false` | 4–5 s rörelse i en bakgrundszon (`apps/studio/lib/ai-motion-loop.mjs`) |
+| `speech` | `POST /v1/avatar_videos` | `model: "gwm1_avatars"`, `avatar: {type: "custom", avatarId}`, `speech: {type: "audio", audio}` | Talklipp |
+
+Referensbilder under cirka 4,7 MB skickas som data-URI; större filer laddas först upp med `POST /v1/uploads`. Status hämtas med `GET /v1/tasks/<id>`, och resultatet laddas ner utan nyckel. Priserna i credits (1 credit = 0,01 USD) följer `apps/studio/lib/dealers/dealer-forge-catalog.mjs` och kontrolleras mot Runways prislista innan studion visar dem.
+
+I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/ai-background-api.mjs`). Studion använder Runway för allt, så att en nyckel räcker.
+
+## 7. Skapa en video
+
+1. `npm ci` i `apps/video-studio`, och sedan `npm run media:import`, som hämtar de källfiler som `studio.local.json` pekar på.
+2. `npm run dev` och öppna `http://127.0.0.1:64690/`.
+3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
+4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i `workspace/runway/…` och kan väljas i scenen.
+5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
+6. **Export:** spela in. Studion spelar sekvensen bildruta för bildruta, sparar WebM och kodar MP4 (H.264, yuv420p, 24 fps) med ffmpeg i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes.
+
+## 8. Gränser
+
+- Ingen skrivning till Neon, Blob, Admin, Vercel eller Render. Studion lämnar filer och V3-manifest som kan laddas upp i Admin.
+- Inga spelregler, inga kort från motorn och inga pengar. Kortplatserna visas bara som markeringar.
+- OpenClaw-valen är lokala och märkta *EJ INKOPPLAT*.
+- Ingen visuell acceptans: en grön kontroll betyder att filen följer formatet, inte att bilden är bra.
