@@ -330,7 +330,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     return presets;
   }
   // The bound tables whose game settings have a published head: the row the shared table reads at entry
-  // (services/game/shared-room-access.mjs refuses a binding without a head with room_config_missing). The
+  // (services/game/shared-room/shared-room-access.mjs refuses a binding without a head with room_config_missing). The
   // lobby and Admin read it so they say the same as the table. Same unscoped $1/$2 typing as above.
   async function getPublishedRoomConfigHeads(pack) {
     const bound = Object.keys(pack?.branding?.roomGameConfigVersions ?? {});

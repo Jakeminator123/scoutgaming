@@ -50,7 +50,7 @@ test('a published cloud lane is independent of a historical active indexed lane'
 });
 
 test('historical box variants remain stored without automatically becoming the standard',async()=>{
- const {selectPresentation}=await import('../../../services/game/presentation-selection.mjs');
+ const {selectPresentation}=await import('../../../services/game/presentation/presentation-selection.mjs');
  const project=historicalDealerProject('vera');
  const line=project.lines.find(row=>row.dealerId==='vera'&&row.eventId==='deal.player.centre');
  project.triggers.push({id:'legacy.box.3',label:'Plats 4',category:'deterministic',path:'event.box',op:'eq',value:3});

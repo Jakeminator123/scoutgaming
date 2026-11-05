@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPreviewTable} from '../../../services/game/preview-table.mjs';
-import {createPostgresNativeTableCommand} from '../../../services/game/postgres-native-table.mjs';
-import {command as shoeCommand,newGame} from '../../../services/game/shoe-game.mjs';
+import {createPreviewTable} from '../../../services/game/games/blackjack/native/preview-table.mjs';
+import {createPostgresNativeTableCommand} from '../../../services/game/games/blackjack/native/postgres-native-table.mjs';
+import {command as shoeCommand,newGame} from '../../../services/game/games/blackjack/native/shoe-game.mjs';
 import {fakeNativeTablePool} from '../../fixtures/native-table-fake-pool.mjs';
 
 const bets=[{main:5,pp:0,tp:0},...Array.from({length:6},()=>({main:0,pp:0,tp:0}))];

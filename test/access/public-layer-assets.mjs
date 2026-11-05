@@ -9,7 +9,7 @@ import {layerAssetPath} from '../../packages/presentation/contracts/presentation
 import {withPackagePresentation,readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {publicCatalogLayerIds} from '../../packages/operators/server/public-rooms.mjs';
 import {createPublishedLayerAssets} from '../../services/game/storage/published-layer-assets.mjs';
-import {createPublicOperatorRooms} from '../../services/game/public-operator-rooms.mjs';
+import {createPublicOperatorRooms} from '../../services/game/operators/public-operator-rooms.mjs';
 
 function asset(role,n) {
   const value={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:role,sha256:'a'.repeat(64),size:128,contentType:'image/png',width:720,height:1280};
@@ -109,7 +109,7 @@ test('concurrent anonymous pictures of one company share one catalogue read and 
 // test/operators/operator-appearance-integration.mjs): the gate order itself, no PostgreSQL needed.
 async function engineHandler({publishedLayerAssets}) {
   const [{readFile},{createRequire},{Readable,Writable}]=await Promise.all([import('node:fs/promises'),import('node:module'),import('node:stream')]);
-  const {handleSharedRoomHttp}=await import('../../services/game/shared-room-http.mjs');
+  const {handleSharedRoomHttp}=await import('../../services/game/shared-room/shared-room-http.mjs');
   const {parse}=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
   const source=await readFile(new URL('../../services/game/server.mjs',import.meta.url),'utf8');
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});

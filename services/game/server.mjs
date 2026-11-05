@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-import { startMovingSpeech } from './speech-startup.mjs';
-import { webMediaAliasResponse } from './web-media.mjs';
-import { movingTrialBudget } from './moving-speech-budget.mjs';
-import { handleSharedRoomHttp } from './shared-room-http.mjs';
-import { withSharedRoomEntry } from './shared-room-entry.mjs';
-import { consumeSharedRoomQaContext } from './shared-room-qa-context.mjs';
-import { sharedRoomOrigins } from './shared-room-origins.mjs';
+import { startMovingSpeech } from './speech/moving/speech-startup.mjs';
+import { webMediaAliasResponse } from './storage/web-media.mjs';
+import { movingTrialBudget } from './speech/moving/moving-speech-budget.mjs';
+import { handleSharedRoomHttp } from './shared-room/shared-room-http.mjs';
+import { withSharedRoomEntry } from './shared-room/shared-room-entry.mjs';
+import { consumeSharedRoomQaContext } from './shared-room/shared-room-qa-context.mjs';
+import { sharedRoomOrigins } from './shared-room/shared-room-origins.mjs';
 import {OPERATOR_NOT_FOUND_HTML} from '../../packages/navigation/operator-entry.mjs';
-import { partnerLaunchOperator, partnerRefusalHtml, partnerRoomRefusal } from './partner-operator.mjs';
-import {currentAdministratorAccount} from './administrator-session.mjs';
-import { createPreviewPlayer } from './preview-session.mjs';
+import { partnerLaunchOperator, partnerRefusalHtml, partnerRoomRefusal } from './access/partner-operator.mjs';
+import {currentAdministratorAccount} from './access/administrator-session.mjs';
+import { createPreviewPlayer } from './access/preview-session.mjs';
 import { isAdministratorRole } from '../../packages/studio-access/server/account-credentials.mjs';
 // Static server with Range-request support (the engine range-fetches clip
 // bytes in production; locally it serves whole files and ranges alike).
 // Listens on 0.0.0.0 so phones on the LAN can open the demo.
 import { playerAuth, playerPostOriginOk } from './storage/async-player-auth.mjs';
-import { playerPageAsset } from './player-page-assets.mjs';
+import { playerPageAsset } from './player/player-page-assets.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
 import { readPlayerResults } from './storage/async-player-results.mjs';
@@ -24,25 +24,25 @@ import { createPlayerProbeStore } from './storage/async-player-probe-store.mjs';
 import { installPartnerApi } from './storage/async-partner-api.mjs';
 import { createPostgresStore } from './storage/postgres-store.mjs';
 import { depositAmount } from './storage/deposit-amount.mjs';
-import { createPostgresNativeTableCommand } from './postgres-native-table.mjs';
+import { createPostgresNativeTableCommand } from './games/blackjack/native/postgres-native-table.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
-import { command as shoeCommand, newGame } from './shoe-game.mjs';
-import { createPlayerHistoryHandler } from './player-history.mjs';
-import { openClawChat } from './openclaw-chat.mjs';
+import { command as shoeCommand, newGame } from './games/blackjack/native/shoe-game.mjs';
+import { createPlayerHistoryHandler } from './player/player-history.mjs';
+import { openClawChat } from './chat/openclaw-chat.mjs';
 import { normalizeAstridObservation } from '../../packages/director/astrid-observation.mjs';
-import { createAstridTranscriptionApi } from './astrid-transcription.mjs';
-import { getGeneratedSpeechService, configureGeneratedSpeechJournal } from './generated-speech-runtime.mjs';
-import { completeChatWithSpeech, selectChatSpeechStream } from './generated-speech-chat.mjs';
-import { createChatResponseStream } from './chat-response-stream.mjs';
-import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from './generated-speech-stream.mjs';
-import { createDealerSpeechRuntime } from './dealer-speech-runtime.mjs';
-import { createDealerSpeechReferenceService } from './dealer-speech-reference.mjs';
+import { createAstridTranscriptionApi } from './chat/astrid-transcription.mjs';
+import { getGeneratedSpeechService, configureGeneratedSpeechJournal } from './speech/generated/generated-speech-runtime.mjs';
+import { completeChatWithSpeech, selectChatSpeechStream } from './speech/generated/generated-speech-chat.mjs';
+import { createChatResponseStream } from './chat/chat-response-stream.mjs';
+import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from './speech/generated/generated-speech-stream.mjs';
+import { createDealerSpeechRuntime } from './speech/dealer-speech-runtime.mjs';
+import { createDealerSpeechReferenceService } from './speech/dealer-speech-reference.mjs';
 import { CHAT_STAGES } from '../../packages/presentation/contracts/chat-response.mjs';
-import {createRegisteredChatContext,createPublishedChatResolver,cancelPlayerChats} from './registered-chat-context.mjs';
-import { createNativeObservationPublisher } from './native-observation-publisher.mjs';
-import { installGenerationsApi } from './generations-api.mjs';
-import { publicRoutePaths, isRetiredGenerationRoute, isRetiredLocalDealerRoute } from './retired-public-routes.mjs';
+import {createRegisteredChatContext,createPublishedChatResolver,cancelPlayerChats} from './chat/registered-chat-context.mjs';
+import { createNativeObservationPublisher } from './presentation/native-observation-publisher.mjs';
+import { installGenerationsApi } from './presentation/generations-api.mjs';
+import { publicRoutePaths, isRetiredGenerationRoute, isRetiredLocalDealerRoute } from './http/retired-public-routes.mjs';
 import { installGracefulShutdown } from './graceful-shutdown.mjs';
 const persistenceFailure = error => Boolean(error?.severity)
   || /^[0-9A-Z]{5}$/.test(error?.code || '')
@@ -56,8 +56,8 @@ import { statSync, createReadStream, existsSync, realpathSync } from 'node:fs';
 import { join, normalize, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, scryptSync, randomBytes, timingSafeEqual, createHmac, createHash } from 'node:crypto';
-import { compositionRuntimeResponse } from './composition-runtime.mjs';
-import { presentationCapabilitiesResponse } from './presentation-capabilities.mjs';
+import { compositionRuntimeResponse } from './presentation/composition-runtime.mjs';
+import { presentationCapabilitiesResponse } from './presentation/presentation-capabilities.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { createPostgresRouletteCommand } from './games/roulette/storage.mjs';
 import { rouletteDocument } from './games/roulette/http.mjs';
@@ -86,17 +86,17 @@ const storage = sharedRoomQa?.storage ?? createPostgresStore({ connectionString:
 await storage.db.assertInstalled();
 const { decorateGameEntryHtml } = await import('./public/game-entry-contract.mjs');
 const { gameEntryRedirect, playerLoginDestination, publicGamePath } = await import('../../packages/navigation/game-entry.mjs');
-const { launchGameStart } = await import('./game-start.mjs');
+const { launchGameStart } = await import('./http/game-start.mjs');
 const { gameLaneSelection } = await import('../../packages/presentation/contracts/game-selection.mjs');
 const { createRenderStudioPolicy } = await import('./storage/studio-runtime.mjs');
-const { createStudioGameCommandApi } = await import('./studio-game-commands.mjs');
+const { createStudioGameCommandApi } = await import('./studio/studio-game-commands.mjs');
 const { createStudioNativeAuth } = await import('../../packages/studio-access/studio-native-auth.mjs');
-const { createStudioLabSessionCheck } = await import('./studio-lab-session.mjs');
+const { createStudioLabSessionCheck } = await import('./access/studio-lab-session.mjs');
 const { createStudioMediaRuntime } = await import('./storage/studio-media-runtime.mjs');
 const studioPolicyRuntime = sharedRoomQa?.studioPolicyRuntime ?? await createRenderStudioPolicy({ storage });
 const studioMediaRuntime = sharedRoomQa?.studioMediaRuntime ?? (studioPolicyRuntime ? createStudioMediaRuntime({ ...studioPolicyRuntime, repositoryRoot: mediaRepository }) : null);
 const speechReplyLibrary = studioPolicyRuntime
-  ? (await import('../../packages/presentation/server/speech-reply-library.mjs')).createSpeechReplyLibrary({mediaStore:await import('./blob-media.mjs'),env:process.env,...studioPolicyRuntime.scope,
+  ? (await import('../../packages/presentation/server/speech-reply-library.mjs')).createSpeechReplyLibrary({mediaStore:await import('./storage/blob-media.mjs'),env:process.env,...studioPolicyRuntime.scope,
     repository:(await import('../../packages/presentation/server/speech-reply-repository.mjs')).createSpeechReplyRepository({sql:storage.pool,scope:studioPolicyRuntime.scope})}) : null;
 const dealerSpeechRuntime = studioPolicyRuntime ? createDealerSpeechRuntime({
   readProject: () => studioPolicyRuntime.policy.projectStore().load(),
@@ -107,13 +107,13 @@ const dealerSpeechRuntime = studioPolicyRuntime ? createDealerSpeechRuntime({
 const { createGameEntrySelector } = studioPolicyRuntime ? await import('../../packages/presentation/server/game-entry-selector.mjs') : {};
 const selectGameEntry = studioPolicyRuntime ? createGameEntrySelector({ policy: studioPolicyRuntime.policy,
   packages: (await import('./storage/operator-package-reader.mjs')).createOperatorPackageReader({ sql: storage.pool, scope: studioPolicyRuntime.scope, ttlMs:0 }) }) : null;
-const operatorAppearanceApi = selectGameEntry ? (await import('./operator-appearance-api.mjs')).createOperatorAppearanceApi({selectGameEntry}) : null;
+const operatorAppearanceApi = selectGameEntry ? (await import('./operators/operator-appearance-api.mjs')).createOperatorAppearanceApi({selectGameEntry}) : null;
 const frozenDealerContext = studioPolicyRuntime ? await (async () => {
   const { createFrozenDealerPresentationContext, createFrozenDealerContextReader } = await import('../../packages/presentation/server/frozen-dealer-presentation.mjs');
   return createFrozenDealerPresentationContext({
     readCurrentContext: createFrozenDealerContextReader({ pool: storage.pool, scope: studioPolicyRuntime.scope }),
     readPresentation: (await import('../../packages/presentation/server/presentation-package.mjs')).readPackagePresentation,
-    privateMedia: sharedRoomQa?.privateMedia ?? ((record, request) => (import('./blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
+    privateMedia: sharedRoomQa?.privateMedia ?? ((record, request) => (import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
       trustedProxyOrigin:process.env.CROUPIER_CLOUD_RUNTIME==='1'&&process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN&&
         new URL(request.url).origin===process.env.PUBLIC_URL&&[new URL(process.env.PUBLIC_URL).host,new URL(process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN).host].includes(request.headers.get('host'))
         ?process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN:null}))),
@@ -121,7 +121,7 @@ const frozenDealerContext = studioPolicyRuntime ? await (async () => {
 })() : null;
 const publishedLayerAssets = studioPolicyRuntime ? (await import('./storage/published-layer-assets.mjs')).createPublishedLayerAssets({
   readCurrentContext:(await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
-  privateMedia:sharedRoomQa?.privateMedia ?? (await import('./blob-media.mjs')).getPrivateMedia,
+  privateMedia:sharedRoomQa?.privateMedia ?? (await import('./storage/blob-media.mjs')).getPrivateMedia,
   // Called per request, after publicOperatorRooms below exists: the anonymous lobby catalogue is the public allowlist.
   publicLayers:slug=>publicOperatorRooms.publicLayers(slug),
 }) : null;
@@ -132,13 +132,13 @@ const authorizeChatDealer = createRegisteredChatContext({
     readPresentation:(await import('../../packages/presentation/server/presentation-package.mjs')).readPackagePresentation,
   }) : null,
 });
-const speechJournal = studioPolicyRuntime ? await (await import('./postgres-speech-journal.mjs')).createSpeechJournal({
+const speechJournal = studioPolicyRuntime ? await (await import('./speech/postgres-speech-journal.mjs')).createSpeechJournal({
   pool: storage.pool, environmentId: studioPolicyRuntime.scope.environment }) : null;
 if (speechJournal) configureGeneratedSpeechJournal(speechJournal, {
-  artifacts: (await import('./speech-blob-artifacts.mjs')).createSpeechBlobArtifacts(),
+  artifacts: (await import('./speech/generated/speech-blob-artifacts.mjs')).createSpeechBlobArtifacts(),
 });
-const { handlePlayerSurface } = await import('./player-surface.mjs');
-const { createPublicOperatorDirectory } = await import('./public-operators.mjs');
+const { handlePlayerSurface } = await import('./player/player-surface.mjs');
+const { createPublicOperatorDirectory } = await import('./operators/public-operators.mjs');
 const publicOperatorStore = studioPolicyRuntime ? await (await import('../../packages/operators/server/operator-store.mjs')).createOperatorStore({
   sql: storage.pool, scope: studioPolicyRuntime.scope,
 }) : null;
@@ -150,13 +150,13 @@ const partnerRefused = (req, res, code) => {
   res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : html);
 };
-const publicOperatorRooms = (await import('./public-operator-rooms.mjs')).createPublicOperatorRooms({
+const publicOperatorRooms = (await import('./operators/public-operator-rooms.mjs')).createPublicOperatorRooms({
   store: publicOperatorStore, policy: studioPolicyRuntime?.policy ?? null,
 });
 const publicOperators = createPublicOperatorDirectory({ store: publicOperatorStore, readRooms: publicOperatorRooms.read });
-const publicOperatorPreview = studioPolicyRuntime ? (await import('./public-operator-preview.mjs')).createPublicOperatorPreview({
+const publicOperatorPreview = studioPolicyRuntime ? (await import('./operators/public-operator-preview.mjs')).createPublicOperatorPreview({
   readCurrentContext: (await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
-  privateMedia: sharedRoomQa?.privateMedia ?? ((record,request)=>(import('./blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
+  privateMedia: sharedRoomQa?.privateMedia ?? ((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
     trustedProxyOrigin:process.env.CROUPIER_CLOUD_RUNTIME==='1'&&process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN&&
       new URL(request.url).origin===process.env.PUBLIC_URL&&[new URL(process.env.PUBLIC_URL).host,new URL(process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN).host].includes(request.headers.get('host'))
       ?process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN:null}))),
@@ -185,7 +185,7 @@ let activeProbeRuntime;
 async function loadProbeRuntime() {
   if(!activeProbeRuntime){
     const [{createProbeRuntime},{readSettings}]=await Promise.all([
-      import('./storage/async-probe-runtime.mjs'),import('./director-settings.mjs')]);
+      import('./storage/async-probe-runtime.mjs'),import('./chat/director-settings.mjs')]);
     const projectStore = studioPolicyRuntime?.policy.projectStore() ?? null;
     if (!projectStore) throw Object.assign(new Error('studio_read_storage_unavailable'), { statusCode: 503 });
     activeProbeRuntime ??= await createProbeRuntime({store:probeStore,memory:playerChatMemory,
@@ -539,8 +539,8 @@ const studioLabSession = studioPolicyRuntime && !sharedRoomQa ? createStudioLabS
   publicOrigin:process.env.CROUPIER_PUBLIC_ORIGIN,labOrigin:process.env.LAB_PUBLIC_URL,
 }) : null;
 const studioPreview = studioPolicyRuntime ? await (async () => {
-  const { createStudioPreview } = await import('./studio-preview.mjs');
-  const { getPrivateMedia } = await import('./blob-media.mjs');
+  const { createStudioPreview } = await import('./studio/studio-preview.mjs');
+  const { getPrivateMedia } = await import('./storage/blob-media.mjs');
   return createStudioPreview({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}),
     scope:studioPolicyRuntime.scope,repository:studioPolicyRuntime.repository,
     registryLoader:studioMediaRuntime.videoRegistryCaptured,
@@ -552,9 +552,9 @@ const studioPreview = studioPolicyRuntime ? await (async () => {
 // Klippassning: Admin asks the engine (ffmpeg in this image) to measure one clip against its dealer's base loop.
 // The isolated QA start has no private Blob store, so the measurer is absent there and the route answers 503.
 const studioClipFit = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
-  const { createStudioClipFit } = await import('./studio-clip-fit.mjs');
+  const { createStudioClipFit } = await import('./studio/studio-clip-fit.mjs');
   const { createClipFitMeasurer } = await import('../../packages/presentation/server/clip-fit-measurement.mjs');
-  const { withVerifiedPrivateMediaFile } = await import('./blob-media.mjs');
+  const { withVerifiedPrivateMediaFile } = await import('./storage/blob-media.mjs');
   return createStudioClipFit({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
     repository:studioPolicyRuntime.repository, measurer:createClipFitMeasurer({privateMediaFile:withVerifiedPrivateMediaFile}),
     origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
@@ -562,9 +562,9 @@ const studioClipFit = studioPolicyRuntime && !sharedRoomQa ? await (async () => 
 // Lobbymedia: Admin asks the engine to derive a dealer's lobby still and silent loop from the base loop (ffmpeg here).
 // Same session, same absence on the isolated QA start as the clip fit above.
 const studioLobbyMedia = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
-  const { createStudioLobbyMedia } = await import('./studio-lobby-media.mjs');
+  const { createStudioLobbyMedia } = await import('./studio/studio-lobby-media.mjs');
   const { createLobbyMediaDeriver } = await import('../../packages/presentation/server/lobby-media-derivation.mjs');
-  const { withVerifiedPrivateMediaFile } = await import('./blob-media.mjs');
+  const { withVerifiedPrivateMediaFile } = await import('./storage/blob-media.mjs');
   return createStudioLobbyMedia({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
     repository:studioPolicyRuntime.repository, deriver:createLobbyMediaDeriver({privateMediaFile:withVerifiedPrivateMediaFile}),
     origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
@@ -796,9 +796,9 @@ const server = createServer(async (req, res) => {
   }
   if (pathname.startsWith('/api/presentation/') && !pathname.startsWith('/api/presentation/layers/') || presentationPublicSource(pathname)) {
     try {
-      presentationApi ??= (await import('./presentation-api.mjs')).createPresentationApi({ db, frozenDealerContext, qaPublicOrigin:sharedRoomQa?.publicOrigin,
+      presentationApi ??= (await import('./presentation/presentation-api.mjs')).createPresentationApi({ db, frozenDealerContext, qaPublicOrigin:sharedRoomQa?.publicOrigin,
         adviseIdle:sharedIdleAdvice,
-        ...(sharedRoomsEnabled?(await import('./shared-room-presentation-http.mjs')).createSharedRoomPresentationBridge({
+        ...(sharedRoomsEnabled?(await import('./shared-room/shared-room-presentation-http.mjs')).createSharedRoomPresentationBridge({
           service:()=>sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin}):{}),
         beforeActionPresentation:({playerId,version})=>movingSpeechService?.normalPresentation(playerId,version),
         ...(studioPolicyRuntime ? { store: studioPolicyRuntime.policy.projectStore(), registryLoader: studioMediaRuntime.videoRegistry,
@@ -1150,14 +1150,14 @@ let gameUpgradeDispatcher = null;
 if (sharedRoomsEnabled) {
   if (!studioPolicyRuntime || !storage.gamePool) throw Error('shared_room_postgres_registry_required');
   const [{createSharedRoomService},{createGameUpgradeDispatcher},{createSharedCommandAuth},{createSharedRoomCommand},{createSharedRoomChat}] = await Promise.all([
-    import('./shared-room-service.mjs'), import('./game-upgrade-dispatcher.mjs'),
-    import('./storage/shared-command-auth.mjs'), import('./shared-room-command.mjs'), import('./shared-room-chat.mjs'),
+    import('./shared-room/shared-room-service.mjs'), import('./http/game-upgrade-dispatcher.mjs'),
+    import('./storage/shared-command-auth.mjs'), import('./shared-room/shared-room-command.mjs'), import('./shared-room/shared-room-chat.mjs'),
   ]);
   const commandAuth = createSharedCommandAuth({db,boDb,scope:studioPolicyRuntime.scope,playerAccounts});
   sharedRoomService = createSharedRoomService({
     pool:storage.gamePool, walletMode:'demo', auth, commandAuth,
     repository:studioPolicyRuntime.repository, scope:studioPolicyRuntime.scope,
-    privateMedia:sharedRoomQa?.privateMedia??((record,request)=>(import('./blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,signal:request.signal,
+    privateMedia:sharedRoomQa?.privateMedia??((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,signal:request.signal,
       trustedProxyOrigin:cloudRuntime&&frontendOrigin&&new URL(request.url).origin===gameOrigin
         &&[new URL(gameOrigin).host,new URL(frontendOrigin).host].includes(request.headers.get('host'))?frontendOrigin:null}))),
     engineOrigin:roomOrigins.engineOrigin,
@@ -1168,7 +1168,7 @@ if (sharedRoomsEnabled) {
     engineOrigin:roomOrigins.engineOrigin});
   // Speech services are created below; the chat reads them per request (PR 2: ticket to the asker).
   const [{createIdleAdviceServer},{createSharedRoomChatReactions}]=await Promise.all([
-    import('./presentation-selection.mjs'),import('./shared-room-chat-reactions.mjs')]);
+    import('./presentation/presentation-selection.mjs'),import('./shared-room/shared-room-chat-reactions.mjs')]);
   sharedIdleAdvice=createIdleAdviceServer({settings:{remoteUrl:process.env.CROUPIER_PRESENTATION_DIRECTOR_URL||'',
     remoteToken:process.env.CROUPIER_PRESENTATION_DIRECTOR_TOKEN||'',adviceTimeoutMs:2200}});
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
@@ -1201,11 +1201,11 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
   try {
     if (!studioPolicyRuntime || !speechJournal || !dealerSpeechRuntime) throw Error('moving_speech_registry_required');
     const [{loadMovingBankArtifacts,movingBankStorageOptions},{createMovingSpeechRunPod},{createMovingDriftRuntime},{createMovingSpeechRuntime},{getPrivateMedia,withVerifiedPrivateMediaFile},{createRequire}] = await Promise.all([
-      import('./moving-speech-bank-artifacts.mjs'),import('./moving-speech-runpod.mjs'),import('./moving-drift-executor.mjs'),
-      import('./moving-speech-runtime.mjs'),import('./blob-media.mjs'),import('node:module')]);
+      import('./speech/moving/moving-speech-bank-artifacts.mjs'),import('./speech/moving/moving-speech-runpod.mjs'),import('./speech/moving/moving-drift-executor.mjs'),
+      import('./speech/moving/moving-speech-runtime.mjs'),import('./storage/blob-media.mjs'),import('node:module')]);
     const bankOptions=movingBankStorageOptions(createRequire(new URL('./package.json',import.meta.url))('@vercel/blob'));
     const repository=studioPolicyRuntime.repository;
-    const {assertMovingSpeechSource}=await import('./moving-speech-bank.mjs');
+    const {assertMovingSpeechSource}=await import('./speech/moving/moving-speech-bank.mjs');
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),

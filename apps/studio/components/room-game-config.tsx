@@ -36,7 +36,7 @@ export function RoomGameConfig({operatorId,roomId,roomName,dealers=[],disabled=f
   function edit(field:'language'|'limitPreset',value:string){controller.edit(field,value);callbacks.current.onDirtyChange?.(controller.dirty());}
   // Admin's kit (client/admin/components/ui): Card, Field and Button; the section keeps its landmark name.
   return <section aria-label="Spelinställningar för spelbordet"><Card as="div" title={<>Spelinställningar · {roomName}</>}><div className="grid gap-4 text-[13px] leading-[1.6] text-sg-muted">
-    <p>Spara dina val här. Publicera ovanför flikarna när spelbordet är klart. En pågående runda behåller sin publicerade version.</p>
+    <p>Spara dina val här. Publicera spelbordet i raden under flikarna när det är klart. En pågående runda behåller sin publicerade version.</p>
     <Field label="Bordsspråk" className="max-w-sm"><select className={fieldClass} value={state.fields.language} disabled={off||!receipt} onChange={event=>edit('language',event.target.value)}>
       <option value="en">Engelska</option><option value="sv">Svenska</option>
     </select></Field>

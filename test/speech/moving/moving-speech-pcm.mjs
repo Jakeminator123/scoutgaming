@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { prepareMovingSpeechPcmInput } from '../../../services/game/moving-speech-pcm.mjs';
-import { MOVING_SPEECH_MAX_PCM_BYTES, MOVING_SPEECH_MAX_FRAMES, movingSpeechPcmFrameCount } from '../../../services/game/moving-speech-timing.mjs';
+import { prepareMovingSpeechPcmInput } from '../../../services/game/speech/moving/moving-speech-pcm.mjs';
+import { MOVING_SPEECH_MAX_PCM_BYTES, MOVING_SPEECH_MAX_FRAMES, movingSpeechPcmFrameCount } from '../../../services/game/speech/moving/moving-speech-timing.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 function fixture(dealerId = 'paow', workerAvatar = dealerId) {

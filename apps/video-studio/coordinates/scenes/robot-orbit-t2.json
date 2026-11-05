@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "robot-orbit-t2",
+  "label": "Robot vid Orbit · T2 (produktionens förval: bod A, bord-3d-v2, S1)",
+  "background": "palma-bod-1080-v1",
+  "table": "bord-3d-v2",
+  "chair": "s1-konjak-t2-v1",
+  "dealer": "robot",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "idle": {
+    "variants": true
+  },
+  "sequence": [
+    {
+      "slot": "transition.scene/enter"
+    },
+    {
+      "slot": "idle.ready/",
+      "holdMs": 5000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/robot/clips/robot_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/robot/clips/robot_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/robot/clips/robot_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "variant": "dealers/robot/clips/robot_vila_kliar-huvud_01.mp4",
+      "holdMs": 6500
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/robot/clips/robot_gest_mun_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "holdMs": 8000
+    },
+    {
+      "slot": "transition.scene/exit"
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  },
+  "dealerFit": {
+    "table": "bord-3d-v2",
+    "dealer": "robot",
+    "desktop": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "mobile": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "method": "Produktionens komposition (orbit-apply.mjs, kvittot 2026-11-05T15-21-23-628Z placement): bord-3d-v2 {1,0,0} på dator och {3,160494,0,0} i mobil, dealern i identitet {1,0,0}, tableFront false, dealerSplit null.",
+    "fittedAt": "2026-11-05T17:00:00.000Z",
+    "residualPx": {
+      "desktop": 0.003,
+      "mobile": 0.001
+    }
+  }
+}

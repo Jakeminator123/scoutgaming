@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createDealerPlaybackCondition } from '../../../game/dealer-playback-condition.mjs';
+import { createDealerPlaybackCondition } from '../../../game/speech/moving/dealer-playback-condition.mjs';
 import { dealerPersonaProfileView } from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { dealerPersonaRevision } from '../../../../packages/director/engine.mjs';
 import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS } from '../../../../packages/presentation/contracts/chat-clip-conditions.mjs';

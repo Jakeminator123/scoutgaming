@@ -8,8 +8,8 @@ import {createRequire, registerHooks} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {createCloudGateway} from '../../ops/cloud/gateway.mjs';
 import {readVercelIngressConfig, vercelIngressRequest} from '../../ops/cloud/vercel-ingress.mjs';
-import {createSharedRoomUpgrade} from '../../services/game/shared-room-upgrade.mjs';
-import {createSharedRoomChannel} from '../../services/game/shared-room-channel.mjs';
+import {createSharedRoomUpgrade} from '../../services/game/shared-room/shared-room-upgrade.mjs';
+import {createSharedRoomChannel} from '../../services/game/shared-room/shared-room-channel.mjs';
 
 // Speech uses its actual 8.22.0; the game upgrade uses its default, separate
 // engine-owned 8.21.3 (services/game). Neither production dependency is changed by this fixture.

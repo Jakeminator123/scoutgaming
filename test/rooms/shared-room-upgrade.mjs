@@ -8,8 +8,8 @@ import { promisify } from 'node:util';
 import { createServer, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
-import { createSharedRoomUpgrade } from '../../services/game/shared-room-upgrade.mjs';
-import { createSharedRoomChannel } from '../../services/game/shared-room-channel.mjs';
+import { createSharedRoomUpgrade } from '../../services/game/shared-room/shared-room-upgrade.mjs';
+import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
 import { SHARED_ROOM_SOCKET } from '../../packages/server-transport/paths.mjs';
 
 const origin='https://player.invalid',engineOrigin='https://engine.invalid';
@@ -159,7 +159,7 @@ test('F11 identities belong to the authorized process/socket, never client heade
 test('F11 a fresh Node process has a different process identity, without a client-supplied identity option',async()=>{
   const source=`
     import {EventEmitter} from 'node:events';
-    import {createSharedRoomUpgrade} from ${JSON.stringify(new URL('../../services/game/shared-room-upgrade.mjs',import.meta.url).href)};
+    import {createSharedRoomUpgrade} from ${JSON.stringify(new URL('../../services/game/shared-room/shared-room-upgrade.mjs',import.meta.url).href)};
     class Server extends EventEmitter {handleUpgrade(r,s,h,done){const c=new EventEmitter();c.readyState=3;done(c);}close(done){done();}}
     const raw=Object.assign(new EventEmitter(),{readable:true,writable:true,readableEnded:false,destroyed:false,pause(){},resume(){}});
     const request=Object.assign(new EventEmitter(),{method:'GET',url:'/shared-room/synthetic',headers:{host:'engine.invalid',origin:'https://player.invalid',upgrade:'websocket',connection:'Upgrade'},rawHeaders:[]});

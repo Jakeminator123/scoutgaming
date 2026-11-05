@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { createBlobStorage } from '../lib/storage/blob.mjs';
 import { MEDIA_INDEX_KEY, mediaKey } from '../lib/storage/keys.mjs';
 import { etagMatches, parseContentRange, sliceStream } from '../lib/storage/media-stream.mjs';
+import { handleMedia, mediaLogLine } from '../lib/coordinates/routes.mjs';
 
 const TOKEN = 'vercel_blob_rw_abc123_EXAMPLEsecret';
 const HOST = 'abc123.private.blob.vercel-storage.com';
@@ -220,6 +221,67 @@ test('medieindexet: en läsning åt gången, och ett gammalt index används meda
   storage.invalidateIndex();
   await (await storage.serveMedia(get(), PATH)).arrayBuffer();
   assert.equal(indexReads(), 4);
+});
+
+test('Content-Length ur indexet på 200, 206 och HEAD, med och utan Range hos Blob', async t => {
+  for (const ranges of [true, false]) {
+    const { storage } = setup(t, { open: true, ranges });
+    const head = request => storage.serveMedia(request, PATH, { head: true });
+    const cases = [
+      [await storage.serveMedia(get(), PATH), 200, '4096'],
+      [await storage.serveMedia(get({ range: 'bytes=0-' }), PATH), 206, '4096'],
+      [await storage.serveMedia(get({ range: 'bytes=10-19' }), PATH), 206, '10'],
+      [await head(new Request('https://x/', { method: 'HEAD' })), 200, '4096'],
+      [await head(new Request('https://x/', { method: 'HEAD', headers: { range: 'bytes=4000-' } })), 206, '96'],
+    ];
+    for (const [index, [response, status, length]] of cases.entries()) {
+      assert.deepEqual([response.status, response.headers.get('content-length')], [status, length], `ranges=${ranges} fall ${index}`);
+      const body = response.body ? Buffer.from(await response.arrayBuffer()) : null;
+      if (body) assert.equal(String(body.length), length, 'Content-Length stämmer med byten som skickas');
+    }
+  }
+});
+
+test('loggraden per mediesvar: status, ms, sha-prefix och Range, aldrig sökväg, kaka eller frågesträng', async t => {
+  const { storage } = setup(t, { open: true });
+  const ORIGIN = 'https://www.scoutgaming.tech', env = { VERCEL: '1' };
+  const session = { configuration: () => ({ publicOrigin: ORIGIN }), async authorize() { return { role: 'admin' }; } };
+  const lines = [];
+  let clock = 0;
+  const request = (headers = {}, query = `?v=${HASH}`) => new Request(`${ORIGIN}/skapa/api/media/${PATH}${query}`, { headers: { 'sec-fetch-site': 'same-origin', cookie: 'bo_jwt=HEMLIG-KAKA', ...headers } });
+  const serve = async (req, segments = PATH.split('/'), extra = {}) => {
+    const response = await handleMedia(req, segments, { env, session, storage, log: line => lines.push(JSON.parse(line)), now: () => (clock += 7), ...extra });
+    await response.arrayBuffer().catch(() => {});
+    return response;
+  };
+  await serve(request());
+  await serve(request({ range: 'bytes=0-' }));
+  await serve(request({ 'if-none-match': ETAG }));
+  await serve(request(), ['dealers', 'prov', 'clips', 'saknas.mp4']);
+  await serve(request({ 'sec-fetch-site': 'cross-site' }));
+  await serve(new Request('https://x/', { method: 'HEAD', headers: { 'sec-fetch-site': 'same-origin' } }), PATH.split('/'), { head: true });
+  const sha = HASH.slice(0, 12);
+  assert.deepEqual(lines.map(line => [line.event, line.method, line.status, line.kind, line.sha, line.range, line.ms]), [
+    ['skapa_media', 'GET', 200, '200', sha, false, 7],
+    ['skapa_media', 'GET', 206, '206', sha, true, 7],
+    ['skapa_media', 'GET', 304, '304', sha, false, 7],
+    ['skapa_media', 'GET', 404, '4xx', null, false, 7],
+    ['skapa_media', 'GET', 403, '4xx', null, false, 7],
+    ['skapa_media', 'HEAD', 200, '200', sha, false, 7],
+  ]);
+  const text = JSON.stringify(lines);
+  for (const secret of ['HEMLIG-KAKA', 'dealers/', PATH, HASH, '?v=', TOKEN]) assert.ok(!text.includes(secret), secret);
+  assert.equal(mediaLogLine(new Request('https://x/'), new Response(null, { status: 503 }), -3), JSON.stringify({ event: 'skapa_media', method: 'GET', status: 503, kind: '5xx', ms: 0, sha: null, range: false }));
+  // Utan log: en rad via console.log på Vercel, ingen lokalt.
+  const original = console.log, printed = [];
+  console.log = line => printed.push(line);
+  try {
+    await (await handleMedia(request(), PATH.split('/'), { env, session, storage })).arrayBuffer();
+    const localRequest = new Request(`http://127.0.0.1:64690/skapa/api/media/${PATH}`, { headers: { host: '127.0.0.1:64690', 'x-forwarded-for': '127.0.0.1' } });
+    await (await handleMedia(localRequest, PATH.split('/'), { env: {}, storage })).arrayBuffer();
+  } finally { console.log = original; }
+  assert.equal(printed.length, 1);
+  assert.equal(JSON.parse(printed[0]).status, 200);
 });
 
 test('media-stream: intervall över bitgränser, för kort källa, för lång källa och huvudena', async () => {

@@ -4,7 +4,7 @@ import {createHmac} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {installPartnerApi as asyncFactory} from '../../services/game/storage/async-partner-api.mjs';
 import {createPartnerDb} from '../fixtures/partner-db.mjs';
-import {launchGameStart} from '../../services/game/game-start.mjs';
+import {launchGameStart} from '../../services/game/http/game-start.mjs';
 import {launchBackendSearch, platformConfiguration, platformRoute} from '../../packages/navigation/server/platform-routing.mjs';
 
 test('async storage contract partner launch returns canonical game address with preserved identity and wallet',async () => {
