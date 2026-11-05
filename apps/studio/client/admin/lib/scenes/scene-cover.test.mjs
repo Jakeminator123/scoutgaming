@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import * as sceneStill from '../../../../../../packages/presentation/runtime/scene-still.mjs';
+import * as backgroundPan from '../../../../../../packages/presentation/contracts/background-pan.mjs';
 import {defaultPresentationLane} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../../../../../packages/presentation/contracts/composition-settings.mjs';
 
@@ -12,7 +13,7 @@ import {defaultCompositionSettings} from '../../../../../../packages/presentatio
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compiled=transformSync(readFileSync(new URL('../../components/studio/scene-cover.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const leaves={'lucide-react':{Layers:()=>React.createElement('svg',{'data-icon':'layers'})},
-  '../../../../../../packages/presentation/runtime/scene-still.mjs':sceneStill};
+  '../../../../../../packages/presentation/runtime/scene-still.mjs':sceneStill,'../../../../../../packages/presentation/contracts/background-pan.mjs':backgroundPan};
 const module={exports:{}};
 runInNewContext(compiled,{module,exports:module.exports,require:name=>{if(name==='react'||name.startsWith('react/'))return require(name);if(Object.hasOwn(leaves,name))return leaves[name];throw Error('Unexpected import '+name);}});
 const {SceneCover}=module.exports;
@@ -50,6 +51,17 @@ test('without a miljöbild the card shows the real placement on a computer scree
   assert.ok(Math.abs(movedStyle.width-50)<1e-6&&Math.abs(movedStyle.top-50)<1e-6&&Math.abs(movedStyle.left-35)<1e-6);
   // A picture that is not an illustration, or is missing, is never shown as the miljöbild.
   assert.doesNotMatch(render(lane({illustration:background.id})),/data-cover="illustration"/);
+});
+
+test("the card shows a background's Panorering like the game at rest: zoomed at the centre, the table unchanged",()=>{
+  const pan={...backgroundPan.BACKGROUND_PAN_DEFAULTS},experience=backgroundId=>({backgroundId,profile:{experience:{pan}}});
+  const plain=render(lane()),zoomed=render(lane({backgroundExperience:experience(background.id)}));
+  const still=sceneStill.desktopSceneStill({composition:defaultCompositionSettings(),background,table,backgroundPan:pan});
+  const expected=sceneStill.stillRectPercent(still.layers.find(row=>row.role==='background').rect),shown=styleOf(zoomed,'background');
+  for(const key of ['left','top','width','height'])assert.ok(Math.abs(shown[key]-expected[key])<1e-6,key);
+  assert.ok(Math.abs(shown.width-114)<1e-6,'1.14 times as wide');
+  assert.deepEqual(styleOf(zoomed,'table'),styleOf(plain,'table'));
+  assert.equal(render(lane({backgroundExperience:experience('00000000-0000-4000-8000-000000000009')})),plain,"another background's pan is not this card's");
 });
 
 test('a background baked into the dealer film says so in the new words',()=>{

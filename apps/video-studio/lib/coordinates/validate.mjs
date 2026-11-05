@@ -4,6 +4,7 @@
 import { validateFrame, validateRoomAnchors, missingAnchorsForKind } from './room-contract.mjs';
 import { validateTableDefinition } from './table-geometry.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
+import { normalizeBackgroundPan } from '../../../../packages/presentation/contracts/background-pan.mjs';
 import { EVENT_IDS, eventById, PACE_GAPS } from '../../scene/events.mjs';
 // Klippets roll i facket (klippkartans role); utan fält är klippet standard. En källa: tidslinjen.
 import { CLIP_ROLES } from '../clipmap/timeline.mjs';
@@ -100,6 +101,11 @@ export function validateBackground(doc) {
   if (doc.loop !== undefined && doc.loop !== null) {
     if (doc.renderer !== 'image') fail('loop gäller bara renderer image');
     validateBackgroundLoop(doc.loop);
+  }
+  // Panorering: exakt spelets experience.pan, så att en exporterad profil kan bära fältet oförändrat.
+  if (doc.pan !== undefined) {
+    if (doc.renderer !== 'image') fail('pan gäller bara renderer image');
+    try { normalizeBackgroundPan(doc.pan); } catch (error) { fail(`pan: ${error.message}`); }
   }
   return doc;
 }
