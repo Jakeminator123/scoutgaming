@@ -7,7 +7,7 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
-  gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS, LIPSYNC_LEG,
+  gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS,
   BROWSER_MODES, BROWSER_CLIENT_PREFIXES, BROWSER_CLIENT_FILES, browserAcceptanceRequired } from '../../tools/ci-changes.mjs';
 
 const change = (path, extra = {}) => ({ path, before: '100644', after: '100644', status: 'M', ...extra });
@@ -66,7 +66,6 @@ test('scope matrix: documentation, integration, openclaw-deploy and full select 
   assert.ok(REGRESSION_LEGS.find(({ leg }) => leg === DEPLOY_LEGS[1]).suites.split(' ').includes('access'));
   // The engine-signals test (presentation suite) reads deploy/runtime-bundle, so the deploy scope must run it.
   assert.ok(REGRESSION_LEGS.find(({ leg }) => leg === DEPLOY_LEGS[1]).suites.split(' ').includes('presentation'));
-  assert.ok(SCOPE_LEGS.full.includes(LIPSYNC_LEG));
   for (const path of ['services/openclaw/lab/deploy/Dockerfile.gateway', 'services/openclaw/lab/deploy/gateway-config.mjs',
     'services/openclaw/lab/deploy/runtime-bundle/roles/croupier-speech.md', 'services/openclaw/lab/deploy/container/gateway-container.test.mjs']) {
     for (const extra of [{}, {status:'A', before:'000000'}, {status:'D', after:'000000'}]) {
@@ -291,7 +290,7 @@ test('client-directory dependencies, schemas and configuration cannot bypass mig
 });
 
 test('regression setup stays with its owning suite in full, narrow and unknown scopes', () => {
-  const owners = { policy: 'contracts', postgres: 'database', build: 'access', speech_node: 'speech', lipsync: 'speech' };
+  const owners = { policy: 'contracts', postgres: 'database', build: 'access', speech_node: 'speech' };
   for (const scope of [...Object.keys(SCOPE_LEGS), 'unknown']) {
     const legs = regressionLegs(scope);
     assert.deepEqual(legs.map(({ leg }) => leg), SCOPE_LEGS[scope] ?? SCOPE_LEGS.full, scope);
@@ -306,7 +305,7 @@ test('regression setup stays with its owning suite in full, narrow and unknown s
     }
     if (scope === 'openclaw-deploy' || scope === 'admin-styles') {
       assert.deepEqual([...suites].sort(), ['access', 'admin', 'contracts', 'presentation', 'studio'], scope);
-      assert.ok(legs.every(leg => !leg.postgres && !leg.speech_node && !leg.lipsync), `${scope}: no unrelated acceptance steps`);
+      assert.ok(legs.every(leg => !leg.postgres && !leg.speech_node), `${scope}: no unrelated acceptance steps`);
     }
   }
 });
@@ -502,7 +501,7 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
   assert.doesNotMatch(action, /pnpm|yarn/);
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
   assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/video-studio', 'apps/web',
-    'services/astrid-gpu-worker/gateway', 'services/game']);
+    'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
   assert.match(key, /runner\.os.*runner\.arch.*steps\.node\.outputs\.abi.*hashFiles\(/, 'OS, architecture and Node ABI are part of the key');
   const hashed = [...key.matchAll(/'([^']+)'/g)].map(match => match[1]);
@@ -733,7 +732,7 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   // A ready full-scope PR: every leg, Chrome advisory.
   const full = { changes:{result:'success',outputs:{scope:'full',migration:'true',moving:'false',gateway:'true',draft:'false',browser:'advisory',legs:allLegs}},
     documentation:{result:'skipped'}, targeted:{result:'skipped'},
-    'dealer-regression':{result:'success',outputs:{lipsync_verified:'true'}}, 'browser-regression':{result:'skipped'}, 'gateway-container':{result:'success'},
+    'dealer-regression':{result:'success'}, 'browser-regression':{result:'skipped'}, 'gateway-container':{result:'success'},
     'migration-readiness':{result:'success'}, 'moving-worker':{result:'skipped'} };
   assert.equal(run(full),0);
   for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
@@ -743,8 +742,7 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   const styles = structuredClone(full);
   Object.assign(styles.changes.outputs, ciOutputs({scope:'admin-styles',migration:false,moving:false,gateway:false,draft:false,browser:'required'}));
   styles['browser-regression'].result='success'; styles['gateway-container'].result='skipped'; styles['migration-readiness'].result='skipped';
-  delete styles['dealer-regression'].outputs;
-  assert.equal(run(styles),0,'Admin CSS requires UI/build and Chrome, with no unrelated lipsync receipt');
+  assert.equal(run(styles),0,'Admin CSS requires UI/build and Chrome');
   for (const browser of ['none','advisory',undefined]) {
     const broken=structuredClone(styles); broken.changes.outputs.browser=browser; broken['browser-regression'].result='skipped';
     assert.notEqual(run(broken),0,'Admin CSS cannot downgrade browser acceptance: '+browser);
@@ -800,10 +798,10 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   for (const job of ['documentation','migration-readiness']) for (const result of ['skipped','failure','cancelled',undefined]) {
     const broken=structuredClone(main); broken[job].result=result; assert.notEqual(run(broken),0,`main ${job}: ${result}`);
   }
-  for (const [job, outputs] of [['dealer-regression',{lipsync_verified:'true'}],['browser-regression',undefined]]) {
-    const broken=structuredClone(main); broken[job]={result:'success',...(outputs ? {outputs} : {})}; assert.notEqual(run(broken),0,`main must not run ${job}`);
+  for (const job of ['dealer-regression','browser-regression']) {
+    const broken=structuredClone(main); broken[job]={result:'success'}; assert.notEqual(run(broken),0,`main must not run ${job}`);
   }
-  const mainWithLegs=structuredClone(main); mainWithLegs.changes.outputs.legs=allLegs; mainWithLegs['dealer-regression']={result:'success',outputs:{lipsync_verified:'true'}};
+  const mainWithLegs=structuredClone(main); mainWithLegs.changes.outputs.legs=allLegs; mainWithLegs['dealer-regression']={result:'success'};
   assert.notEqual(run(mainWithLegs),0,'integration scope and a leg list contradict each other');
   const mainDraft=structuredClone(main); mainDraft.changes.outputs.draft='true'; assert.notEqual(run(mainDraft),0,'a push is never a draft');
   const mainNoReadiness=structuredClone(main); mainNoReadiness.changes.outputs.migration='false'; mainNoReadiness['migration-readiness'].result='skipped';
@@ -820,22 +818,19 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   for (const value of ['',undefined,'unknown',true]) {
     const broken=structuredClone(full); broken.changes.outputs.gateway=value; assert.notEqual(run(broken),0,'unreported gateway selection is rejected');
   }
-  // Narrow scope: only its legs ran, the lipsync receipt is not required when its leg did not run.
+  // Narrow scope: only its legs ran.
   const deploy = structuredClone(full); deploy.changes.outputs.scope='openclaw-deploy'; deploy.changes.outputs.legs=JSON.stringify(SCOPE_LEGS['openclaw-deploy']);
   deploy.changes.outputs.browser='none'; deploy['browser-regression'].result='skipped';
-  delete deploy['dealer-regression'].outputs;
   assert.equal(run(deploy),0,'openclaw-deploy requires its legs and the Gateway container');
   const deployNoGateway = structuredClone(deploy); deployNoGateway.changes.outputs.gateway='false'; deployNoGateway['gateway-container'].result='skipped';
   assert.equal(run(deployNoGateway),0);
   for (const result of ['failure','cancelled','skipped',undefined]) {
     const broken=structuredClone(deploy); broken['dealer-regression'].result=result; assert.notEqual(run(broken),0,'narrow scope still needs its legs: '+result);
   }
-  const lipsyncLegOnly = structuredClone(full); lipsyncLegOnly.changes.outputs.legs=JSON.stringify([LIPSYNC_LEG]); delete lipsyncLegOnly['dealer-regression'].outputs;
-  assert.notEqual(run(lipsyncLegOnly),0,'the lipsync leg must attest whenever it runs');
   for (const legs of ['','not json','{}','[1]','[""]',undefined]) {
     const broken=structuredClone(full); broken.changes.outputs.legs=legs; assert.notEqual(run(broken),0,'malformed leg list: '+legs);
   }
-  const emptyFull = structuredClone(full); emptyFull.changes.outputs.legs='[]'; emptyFull['dealer-regression'].result='skipped'; delete emptyFull['dealer-regression'].outputs;
+  const emptyFull = structuredClone(full); emptyFull.changes.outputs.legs='[]'; emptyFull['dealer-regression'].result='skipped';
   assert.notEqual(run(emptyFull),0,'a full scope without legs verifies nothing');
   // Draft runs: only the targeted job (or documentation) may run; the gate is not named CI there.
   const draft = structuredClone(full); draft.changes.outputs.draft='true'; draft.changes.outputs.browser='none'; draft.targeted.result='success';
@@ -901,10 +896,6 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
     result['migration-readiness'].result=allowed?'success':'skipped';
     assert.equal(run(result)===0,migration==='false' || context.allowed,'fork readiness must block without exposing production access');
   }
-  for (const receipt of [undefined,'','false',false]) {
-    const broken=structuredClone(full); broken['dealer-regression'].outputs.lipsync_verified=receipt; assert.notEqual(run(broken),0);
-  }
-  const missingOutputs=structuredClone(full); delete missingOutputs['dealer-regression'].outputs; assert.notEqual(run(missingOutputs),0);
   for (const job of ['dealer-regression','gateway-container']) {
     const missing=structuredClone(full); delete missing[job]; assert.notEqual(run(missing),0,job);
     for (const result of ['failure','cancelled','skipped']) {
@@ -1005,62 +996,6 @@ test('migration readiness reads the preview ledger on preview runs, production o
     }
   } finally { rmSync(root, {recursive: true, force: true}); }
 });
-
-test('lipsync worker checks run in one regression leg with isolated Python and only attest after every command passes', () => {
-  const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml',import.meta.url),'utf8').replaceAll('\r\n', '\n');
-  const dealer = yaml.split('  dealer-regression:\n')[1]?.split('  browser-regression:\n')[0];
-  assert.ok(dealer, 'the full regression job must exist');
-  assert.doesNotMatch(yaml, /^  lipsync-worker:/m, 'the worker checks stay a leg of the regression job');
-  assert.equal(REGRESSION_LEGS.filter(leg => leg.lipsync === true).length, 1, 'exactly one leg runs and attests the worker checks');
-  assert.equal(REGRESSION_LEGS.find(leg => leg.lipsync === true).leg, LIPSYNC_LEG, 'the gate requires the receipt from that leg');
-  assert.ok(dealer.includes('lipsync_verified: $' + '{{ steps.lipsync_contracts.outputs.verified }}'));
-  const python = dealer.split('      - name: Select the worker Python without changing other checks\n')[1]?.split('      - name:')[0];
-  assert.ok(python?.includes('id: lipsync_python'));
-  assert.ok(python.includes('uses: actions/setup-python@v6'));
-  assert.ok(python.includes("python-version: '3.11'"));
-  assert.ok(python.includes('update-environment: false'), 'worker setup must not replace other checks\' Python');
-  const step = dealer.split('      - name: Verify lipsync worker contracts in the prepared regression VM\n')[1]?.split('\n      - ')[0];
-  assert.ok(step?.includes('id: lipsync_contracts'));
-  assert.ok(step.includes('shell: bash'));
-  assert.ok(step.includes('LIPSYNC_PYTHON: $' + "{{ steps.lipsync_python.outputs['python-path'] }}"));
-  // The only condition is the leg selector; a missing receipt fails the final gate.
-  for (const part of [python, step]) {
-    assert.deepEqual(part.match(/^\s+if: .*$/gm), ['        if: $' + '{{ matrix.lipsync }}'], 'worker checks cannot silently skip');
-    assert.doesNotMatch(part, /^\s+continue-on-error:/m, 'worker checks cannot ignore failure');
-  }
-  const script = step.split('        run: |\n')[1]?.split('\n').filter(line=>line.trim()).map(line=>line.slice(10)).join('\n');
-  assert.ok(script);
-  const expected = [
-    'npm --prefix services/astrid-gpu-worker/gateway test',
-    'python -m unittest discover -s services/astrid-gpu-worker/tests -v',
-    'python -m compileall -q services/astrid-gpu-worker/workers services/astrid-gpu-worker/handler.py',
-    'bash -n services/astrid-gpu-worker/fetch/fetch-musetalk.sh',
-  ];
-  const root = mkdtempSync(join(tmpdir(),'ci-lipsync-step-'));
-  const output = join(root,'output'), calls = join(root,'calls');
-  const shell = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
-  const driver = [
-    'calls=0',
-    'record() { calls=$((calls+1)); printf \'%s\\n\' "$*" >> "$WORKER_CALLS"; if [ "$calls" = "$FAIL_CALL" ]; then return 23; fi; }',
-    'npm() { record "npm $*"; }',
-    'worker_python() { record "python $*"; }',
-    'bash() { record "bash $*"; }',
-    script,
-  ].join('\n');
-  try {
-    for (const fail of [0,1,2,3,4]) {
-      writeFileSync(output,''); writeFileSync(calls,'');
-      const run = spawnSync(shell,['--noprofile','--norc','-e','-o','pipefail','-c',driver],{
-        encoding:'utf8',env:{...process.env,LIPSYNC_PYTHON:'worker_python',GITHUB_OUTPUT:output.replaceAll('\\','/'),WORKER_CALLS:calls.replaceAll('\\','/'),FAIL_CALL:String(fail)},
-      });
-      assert.ifError(run.error);
-      assert.equal(run.status,fail === 0 ? 0 : 23,run.stderr);
-      assert.deepEqual(readFileSync(calls,'utf8').trim().split('\n'),expected.slice(0,fail || 4));
-      assert.equal(readFileSync(output,'utf8'),fail === 0 ? 'verified=true\n' : '', 'a failed command must not produce a success receipt');
-    }
-  } finally { rmSync(root,{recursive:true,force:true}); }
-});
-
 
 test('classifier rejects an unavailable or incompatible preinstalled Node runtime', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml',import.meta.url),'utf8').replaceAll('\r\n','\n');

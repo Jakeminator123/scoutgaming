@@ -1,7 +1,7 @@
 # Spelklientens publika resurser
 
 `index.html` och `app.mjs` bygger den individuella blackjackklienten och Provspel.
-För delade rum väljer `services/game/shared-room-entry.mjs` i stället exakt en
+För delade rum väljer `services/game/shared-room/shared-room-entry.mjs` i stället exakt en
 `shared-room-app.mjs`-entré. Dess vy och kontroller skickar avsikter över HTTP
 och visar serverns WebSocket-snapshot. Det är två alternativa klientflöden.
 Presentationerna läser serverns spelstatus; kort, saldo och utbetalningar
