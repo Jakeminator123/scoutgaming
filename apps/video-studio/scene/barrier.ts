@@ -21,6 +21,14 @@ export const BarrierContext = createContext<FrameBarrier | null>(null);
 export const useBarrier = () => useContext(BarrierContext);
 
 /**
+ * Exportlägets upplösning för dukar som mäter sin storlek på skärmen (3D-rummet): visas scenen
+ * förminskad i webbläsarens export (CSS-px per scenpixel < 1) multipliceras dukens pixeltäthet med
+ * det inversa värdet, så att den ritar lika många pixlar som i den lokala exporten. Förval 1.
+ */
+export const ExportResolutionContext = createContext(1);
+export const useExportResolution = () => useContext(ExportResolutionContext);
+
+/**
  * /skapa/api/media/<path>, en kodad del i taget (fetch och <img> prefixas inte av Next). Med filens
  * sha256 blir adressen ?v=<sha256>: på webben cachar webbläsaren den då ett år, eftersom servern bara
  * svarar så när indexet pekar på exakt de byten (lib/storage/blob.mjs).
