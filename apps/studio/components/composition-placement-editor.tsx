@@ -9,8 +9,9 @@ const roles:CompositionRole[]=['background','dealer','table'];
 const names={background:'Bakgrund',dealer:'Dealer',table:'Bord'};
 type Drag={pointer:number;x:number;y:number;width:number;height:number;settings:CompositionSettings;role:CompositionRole};
 
-export function CompositionPlacementEditor({settings,savedSettings,layout,disabled,available,tableAsset,backgroundAsset,cardEditing=false,onCardEditingChange,onChange,children}:{
-  settings:CompositionSettings;savedSettings?:CompositionSettings;layout:CompositionLayout;disabled:boolean;
+// lockedReason says why disabled is set (undefined: not in edit mode); missingAllowed marks layers without allowed material.
+export function CompositionPlacementEditor({settings,savedSettings,layout,disabled,lockedReason,available,missingAllowed,tableAsset,backgroundAsset,cardEditing=false,onCardEditingChange,onChange,children}:{
+  settings:CompositionSettings;savedSettings?:CompositionSettings;layout:CompositionLayout;disabled:boolean;lockedReason?:'blocked'|'busy';missingAllowed?:Partial<Record<CompositionRole,boolean>>;
   available:Record<CompositionRole,boolean>;tableAsset?:CompositionAssetSize;backgroundAsset?:CompositionAssetSize;
   cardEditing?:boolean;onCardEditingChange?:(value:boolean)=>void;onChange:(value:CompositionSettings)=>void;
   children:ReactElement<{overlay?:ReactNode}>;
@@ -27,6 +28,13 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
   const rect=unavailable?null:compositionLayerRect(settings,layout,role,asset);
   const clipped=rect?{x:Math.max(0,rect.x),y:Math.max(0,rect.y),right:Math.min(1,rect.x+rect.width),bottom:Math.min(1,rect.y+rect.height)}:null;
   const visible=clipped&&clipped.right>clipped.x&&clipped.bottom>clipped.y;
+  const outsideX=Boolean(rect&&(rect.x>=1||rect.x+rect.width<=0)),outsideY=Boolean(rect&&(rect.y>=1||rect.y+rect.height<=0)),vertical=role==='table'?'Överkant':'Lodrätt';
+  const hint=disabled?lockedReason==='busy'?'Vänta tills uppladdningen eller publiceringen är klar. Sedan kan du flytta lagren.':lockedReason==='blocked'?'Miljön är låst medan något annat sparas eller har ett osparat utkast. Lagren går att flytta när det är klart.':'Tryck Redigera gemensam miljö ovanför för att flytta lagren.'
+    :unavailable?missingAllowed?.[role]?'Det här lagret har inget tillåtet material. Lägg till det under Tillåtna dealers och material längre ned.':'Det här lagret har inget material. Välj ett under Förhandsvisa och placera.'
+    :visible?'Välj lager ovanför bilden och dra det. Piltangenterna flyttar lite, med Shift mer.'
+    :outsideY&&!outsideX?`Lagret ligger utanför bilden lodrätt. Ändra ${vertical} under Exakta värden nedan.`
+    :outsideY?`Lagret ligger utanför bilden. Tryck Centrera vågrätt och ändra ${vertical} under Exakta värden nedan.`
+    :'Lagret ligger utanför bilden. Tryck Centrera vågrätt eller ändra Vågrätt under Exakta värden nedan.';
   useEffect(()=>{drag.current=null;},[disabled,layout,role,cardEditing]);
 
   function update(operation:()=>CompositionSettings){
@@ -70,13 +78,13 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
       <button type="button" aria-pressed={!cardEditing} onClick={()=>onCardEditingChange(false)}>Miljöns lager</button>
       <button type="button" aria-pressed={cardEditing} onClick={()=>onCardEditingChange(true)}>Kort och marker</button>
     </div>}
-    {!cardEditing&&<div className={styles.layers} aria-label="Välj lager att placera">{roles.map((item,index)=><button type="button" key={item} disabled={!editable[item]} aria-label={`Välj ${names[item].toLowerCase()}`} aria-pressed={role===item} onClick={()=>{setSelection(item);setError('');}}><span aria-hidden="true">{index+1}</span>{names[item]}</button>)}</div>}
+    {!cardEditing&&<div className={styles.layers} aria-label="Välj lager att placera">{roles.map(item=><button type="button" key={item} disabled={!editable[item]} aria-label={`Välj ${names[item].toLowerCase()}`} aria-pressed={role===item} onClick={()=>{setSelection(item);setError('');}}>{names[item]}</button>)}</div>}
     {cloneElement(children,{overlay:cardEditing?children.props.overlay:overlay})}
     {!cardEditing&&<>
       {available.table&&!tableSizeKnown&&<p role="status" className={styles.hint}>Bordets bildstorlek saknas. Välj en annan bordsbild för att placera bordet.</p>}
-      <p className={styles.hint}>{disabled?'Lås upp miljön med Redigera gemensam miljö för att placera lagren.':unavailable?'Välj material för att placera det i spelbilden.':visible?'Dra det valda lagret i bilden. Piltangenter finjusterar; Shift ger större steg.':'Lagret ligger utanför bilden. Använd placering och finjustering nedan för att ta tillbaka det.'}</p>
+      <p className={styles.hint}>{hint}</p>
       <fieldset className={styles.controls} disabled={locked}>
-        <legend>{names[role]} <span>{dirty?'· ändrat i utkastet':savedSettings?'· sparad placering':'· nytt utkast'}</span></legend>
+        <legend>{names[role]} <span>{dirty?'· ändrad, inte sparad':savedSettings?'· oförändrad':'· ny, inte sparad'}</span></legend>
         <div className={styles.size}><label><span className={styles.sizeCaption}>{role==='table'?'Bredd':'Storlek'} <output>{Math.round(size*1000)/10} %</output></span>
           <input aria-label={`${names[role]} storlek`} type="range" min="10" max="400" step="1" value={size*100} onChange={event=>resize(Number(event.target.value)/100)}/></label></div>
         <div className={styles.actions}>
@@ -90,13 +98,13 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
         {role==='table'&&<label className={styles.toggle}><input type="checkbox" checked={keepBottom} disabled={locked||together} onChange={event=>setKeepBottom(event.target.checked)}/> Behåll bordets nederkant när bredden ändras</label>}
         <label className={styles.toggle}><input type="checkbox" checked={together} onChange={event=>setTogether(event.target.checked)}/> Flytta och skala alla lager tillsammans</label>
         <details className={styles.precision}><summary>Exakta värden</summary><div className={styles.fields}>
-          <label>{role==='table'?'Bredd':'Skala'} %<input type="number" min="10" max="400" step=".1" value={Math.round(size*10000)/100} onChange={event=>resize(event.target.valueAsNumber/100)}/></label>
+          <label>{role==='table'?'Bredd':'Storlek'} %<input type="number" min="10" max="400" step=".1" value={Math.round(size*10000)/100} onChange={event=>resize(event.target.valueAsNumber/100)}/></label>
           {(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Vågrätt':role==='table'?'Överkant':'Lodrätt'} %<input type="number" min="-200" max="200" step=".1" value={Math.round(plane[axis]*10000)/100} onChange={event=>{const value=event.target.valueAsNumber;if(Number.isFinite(value))move(axis==='x'?value/100-plane.x:0,axis==='y'?value/100-plane.y:0);}}/></label>)}
         </div>{role==='table'&&<small>Överkanten mäts från bildens topp. Nederkanten beror också på bordets bredd och bildformat.</small>}</details>
       </fieldset>
-      <details className={styles.precision}><summary>Hela spelbildens storlek och lagerordning</summary>
+      <label className={styles.toggle}><input type="checkbox" checked={settings.tableFront} disabled={disabled} onChange={event=>{if(!disabled)onChange({...settings,tableFront:event.target.checked});}}/> Bordsgrafiken framför dealern</label>
+      <details className={styles.precision}><summary>Hela spelbildens storlek</summary>
         <CompositionZoomControls settings={settings} layout={layout} disabled={disabled} onChange={value=>{if(!disabled)onChange(value);}}/>
-        <label className={styles.toggle}><input type="checkbox" checked={settings.tableFront} disabled={disabled} onChange={event=>{if(!disabled)onChange({...settings,tableFront:event.target.checked});}}/> Bord framför dealer</label>
       </details>
     </>}
     {error&&<p role="alert">{error}</p>}

@@ -88,5 +88,16 @@ export function createActiveRoomPresentationContext({saved,context,availability,
     const response=await fetchPrivate({provider:'vercel-blob',pathname,sha256,size,contentType},request);
     return revalidatePrivateMedia(response,request,sha256);
   }
-  return Object.freeze({resolve,configuration,selection,publicVideo:(resolved,id)=>videoForRoom(frozen.publicVideo(resolved,id)),response,layerResponse});
+  // Exactly the clips (response) and layers (layerResponse) this active config serves, with the same filters, for
+  // a short read grant (shared-room-presentation-access.mjs). Storage identities only; no URL or caller input.
+  async function grantable() {
+    const resolved=await resolve(context),lane=laneMaterialIds(resolved.lane);
+    const identity=({id,pathname,sha256,size,contentType})=>({id,pathname,sha256,size,contentType});
+    const media=resolved.schemaVersion===3?resolved.records.filter(row=>row.classification?.dealerId===context.dealerId).map(identity):[];
+    const assets=readPackagePresentation(saved.package).assets
+      .filter(asset=>lane.includes(asset.id)&&(!availability||availability.assets.some(row=>row.id===asset.id)))
+      .map(asset=>identity({...validateLayerAsset(asset),id:asset.id}));
+    return {context:{...context},media,assets};
+  }
+  return Object.freeze({resolve,configuration,selection,publicVideo:(resolved,id)=>videoForRoom(frozen.publicVideo(resolved,id)),response,layerResponse,grantable});
 }

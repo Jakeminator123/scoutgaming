@@ -129,3 +129,17 @@ test('missing or invalid table dimensions disable its placement without crashing
     assert.throws(()=>placement.compositionLayerRect(before,'mobile','table',dimensions));
   }
 });
+
+test('the hint names why the layers are locked, missing allowed material and the axis outside the picture',()=>{
+  const h=fixture(),hint=()=>text(nodes(h.render(),n=>n.type==='p'&&!n.props.role)[0]);
+  assert.match(hint(),/dra det/);
+  h.props.disabled=true;assert.match(hint(),/Tryck Redigera gemensam miljö/);
+  h.props.lockedReason='busy';assert.match(hint(),/uppladdningen/);assert.doesNotMatch(hint(),/Redigera/);
+  h.props.lockedReason='blocked';assert.match(hint(),/låst/);assert.doesNotMatch(hint(),/Redigera/);
+  h.props.disabled=false;delete h.props.lockedReason;
+  h.select('table');h.props.settings.mobile.table.y=1.5;assert.match(hint(),/Ändra Överkant under Exakta värden/);assert.doesNotMatch(hint(),/Centrera/);
+  h.props.settings.mobile.table.x=2;assert.match(hint(),/Centrera vågrätt och ändra Överkant/);
+  h.props.settings.mobile.table.y=.04;assert.match(hint(),/Centrera vågrätt eller ändra Vågrätt/);
+  h.props.available={dealer:false,table:false,background:false};h.props.missingAllowed={table:true};assert.match(hint(),/Tillåtna dealers och material/);
+  h.props.missingAllowed={};assert.match(hint(),/Förhandsvisa och placera/);
+});

@@ -475,7 +475,7 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
         onChooseDealer={()=>dealerSelect.current?.focus()}/>
         :<p className="studio-intake-intro">Roulettefilmer laddas upp direkt via respektive kort. Intaget med placeringsförslag gäller Blackjack.</p>}</div>
       {clipPanel&&panel!=='policy'&&activeCard&&<ConnectedClipDetails key={dealer.id+'/'+activeCard.slot.id} data={game==='blackjack'&&activeCard.clips.some(row=>row.id===activeCard.selectedId)?{...activeCard,
-        // Radera archives the selected clip through the lifecycle API. A dirty
+        // Ta bort removes the selected clip after the server's check (Q7). A dirty
         // draft blocks it so draft references are never judged against stale data.
         // Mät speltid writes only the server's timing receipt and a new media revision; the draft is untouched.
         actions:<><ClipTimingAction key={'timing:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} disabled={mutationBlocked} onBusyChange={childOperation}
@@ -484,9 +484,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
           <ClipFitAction key={'fit:'+activeCard.selectedId} video={data.inventory.videos.find(row=>row.id===activeCard.selectedId)} baseId={fitBase.baseId} disabled={mutationBlocked} onBusyChange={childOperation}
           onTimed={replaceVideo}
           onMeasured={result=>{if(result.inventory)updateInventory(result.inventory);else replaceVideo(result.video);setNotice(result.description.state==='ok'?'Passningen är uppmätt. Publicera spelbordet igen för att använda den.':(result.description.warning??result.description.summary)+' Publicera spelbordet igen för att använda passningen.');}}/>
-          <ClipDeleteAction key={activeCard.selectedId} project={data.project} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
+          <ClipDeleteAction key={activeCard.selectedId} inventory={data.inventory} catalog={data.catalog} dealerId={dealer.id} videoId={activeCard.selectedId}
           disabled={locked||loading||!authorized||dirty||configDirty||Boolean(pending)} onBusyChange={childOperation}
-          onDone={result=>{if(result.kind==='archived'||result.kind==='deleted'){setNotice('Klippet är flyttat till arkivet. Återställ det under Inställningar om det behövs.');setMaterialReload(true);}else if(result.kind==='failed')setError(result.message);}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}
+          onDone={result=>{if(result.kind==='deleted'){setNotice(result.notice);setMaterialReload(true);}}}/></>}:activeCard} settingsOpen={panel!=='clip'} active={active&&!pending}/>}
       {panel==='policy'&&activeCard&&settingsSlot&&<div className="studio-rule-context"><ClipThumb url={activeCard.clips.find(row=>row.id===activeCard.selectedId)?.previewUrl}/><div><span className="studio-card-eyebrow">Valt klipp</span><p>{activeCard.clips.find(row=>row.id===activeCard.selectedId)?.label??'Inget klipp valt'}</p><small>{slotExplanation(settingsSlot)}</small></div><button type="button" className="studio-button" disabled={locked} onClick={()=>openPanel('clip')}>Till klippet</button></div>}
       {panel==='roulette-start'&&<RouletteStartEditor key={`${dealer.id}:${startVideoId}:${panelEpoch}`} project={data.project} inventory={data.inventory} dealerId={dealer.id} laneId={lane?.id??''} videoId={startVideoId} blocked={mutationBlocked} onEdit={edit} onDirtyChange={setStartDirty} onInventory={updateInventory} onBusyChange={childOperation}/>}
       {panel==='roulette-media'&&data.inventory.videos.filter(video=>video.id===startVideoId).map(video=><RouletteIdleEditor key={`${dealer.id}:${video.id}:${panelEpoch}`} project={data.project} inventory={data.inventory} video={video} dealerId={dealer.id} blocked={mutationBlocked} onEdit={edit} onSaved={updateInventory} onDirtyChange={setStartDirty} onBusyChange={childOperation}/>)}

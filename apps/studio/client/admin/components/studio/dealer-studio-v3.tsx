@@ -13,6 +13,7 @@ import {buttonVariants,cn} from '../ui/kit';
 import {Card,Chip,Note} from '../ui/hub';
 import {environmentHref} from '../../lib/admin-navigation';
 import {dealerTemplates} from '../../lib/dealers/dealer-coverage.mjs';
+import {studioCheckLabels,studioCheckSummary,studioVersionStatus} from '../../lib/dealers/dealer-studio-status.mjs';
 import {AiBackgroundDialog} from './ai-background-dialog';
 import {AiChairDialog} from './ai-chair-dialog';
 import {StudioMaterialIntake} from './studio-material-intake';
@@ -21,9 +22,20 @@ type State={dealer:{id:string;label:string};revision:number|null;versions:Dealer
 type Draft={requestId:string;title:string;description:string;sourceVersionId?:string;sourceMediaId?:string;framing:StudioFraming;backgroundId?:string;tableId?:string;chairId?:string;manifests?:DealerStudioVersion['manifests']};
 const materialRoles=['background','table','chair'] as const;
 const materialLabels={background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
+// A saved version never changes, so its V3 check is computed once per version object, not on every draft keystroke.
+const versionChecks=new WeakMap<DealerStudioVersion,{report:ReturnType<typeof studioVersionCompatibility>;summary:ReturnType<typeof studioCheckSummary>}>();
+function checksOf(version:DealerStudioVersion) {
+  let value=versionChecks.get(version);
+  if(!value){const report=studioVersionCompatibility(version);value={report,summary:studioCheckSummary(report)};versionChecks.set(version,value);}
+  return value;
+}
 const blank=():Draft=>({requestId:crypto.randomUUID(),title:'',description:'',framing:{fit:'contain',zoom:1,x:0,y:0}});
 const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm text-sg-text focus:outline-none focus:ring-2 focus:ring-sg-accent';
 const accept='image/png,image/jpeg,image/webp,video/mp4';
+const partLabels={source:'Underlag (dealerversion)',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
+// The four steps of one environment version, in the order the cards below follow.
+const steps=[['Underlag','Foto, tyst video eller beskrivning av dealern.'],['Förhandsvisning','Underlaget med valda material, utan chroma-nyckel.'],
+  ['Miljö och material','Bakgrund, bordsgrafik och stol.'],['Godkännande','Kontroll av filerna. Godkännande för spel finns inte här ännu.']] as const;
 async function json<T>(url:string,init:RequestInit={}):Promise<T> {
   const response=await fetch(labUrl(url),{credentials:'same-origin',...init});
   const body=await response.json();if(!response.ok)throw Error(body.message??body.error??'Studion kunde inte nås.');return body;
@@ -85,7 +97,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       if(result.version?.id!==draft.requestId||!Number.isSafeInteger(result.revision)||result.revision<1)throw Error('Underlaget kunde inte bekräftas. Ditt utkast finns kvar; läs in senaste innan du försöker igen.');
       setData(previous=>previous&&({...previous,revision:result.revision,versions:[...previous.versions.filter(v=>v.id!==result.version.id),result.version]}));
       setSelected(result.version.id);draftChanged(false);setFile(null);uploaded.current=null;setDraft({...blank(),title:initialTitle});
-      setNotice(intake?'Underlaget är sparat. Inga nya klipp har genererats. Fortsätt till dealerns klipp när du är redo.':`Version ${result.version.sequence} sparad. Underlaget är en kandidat för fortsatt arbete.`);
+      setNotice(intake?'Underlaget är sparat. Inga nya klipp har genererats. Fortsätt till dealerns klipp när du är redo.':`Version ${result.version.sequence} sparad som kandidat. Se kontrollen i steg 4.`);
       onSaved?.(result.version);onChanged();
     }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}
     finally{running.current=null;setBusy(false);setProgress(null);}
@@ -122,15 +134,16 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       change({manifests:{...draft.manifests,[role]:manifest}});setError('');
     }catch(cause){setError((cause as Error).message);}
   }
-  return <section className={intake?'grid min-w-0 gap-4':'mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8'} aria-label={intake?'Dealerunderlag':'Miljö · dealerns versioner'}>
-    {!intake&&<div className="flex flex-wrap items-center justify-between gap-3"><div><div className="mb-1 flex items-center gap-2"><Chip tone="accent">Uppmätt standard V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealer'}</span></div>
-      <h2 className="m-0 text-2xl font-semibold tracking-tight">Dealerns miljöversioner</h2><p className="mb-0 mt-2 text-sm text-sg-muted">Varje version är en uppmätt uppsättning: dealerunderlag (foto eller tyst video), bakgrund, bordsgrafik och stol. Spara varje försök som en egen version.</p></div>
-      <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>}
+  return <section className={intake?'grid min-w-0 gap-4':'mx-auto grid w-full max-w-[1600px] gap-5 px-5 py-5 lg:px-8'} aria-label={intake?'Dealerunderlag':'Dealerns miljöversioner'}>
+    {!intake&&<div className="grid gap-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 max-w-3xl"><div className="mb-1 flex items-center gap-2"><Chip tone="accent">Uppmätt standard V3</Chip><span className="text-xs text-sg-muted">{data?.dealer.label??'Dealer'}</span></div>
+      <h2 className="m-0 text-2xl font-semibold tracking-tight">Dealerns miljöversioner</h2><p className="mb-0 mt-2 text-sm text-sg-muted">En miljöversion är en uppmätt uppsättning: dealerns underlag, bakgrund, bordsgrafik och stol. Varje sparning blir en ny version med eget nummer, och en sparad version ändras aldrig. En ny version är en kandidat: den är inte godkänd och används inte i något spelbord.</p></div>
+      <button className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>
+      <ol aria-label="Steg för en miljöversion" className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-4">{steps.map(([title,text],index)=><li key={title} className="rounded-lg border border-sg-border px-3 py-2"><strong className="block text-sm">{index+1} · {title}</strong><span className="text-xs text-sg-muted">{text}</span></li>)}</ol></div>}
     {error&&<div role="alert"><Note tone="warn">{error} <button className="underline" disabled={locked} onClick={()=>void load().then(()=>setError('Senaste versionerna är inlästa. Ditt utkast finns kvar.')).catch(e=>setError(e.message))}>Läs in senaste</button></Note></div>}
     {notice&&<p role="status" className="m-0 text-sm text-sg-ok">{notice}</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.4fr)]">
-      <Card title={version?'Sparat underlag':intake?'Foto, tyst video eller beskrivning':'1 · Ditt underlag'}>
-        {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><button className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+      <Card title={!intake?(version?'1 · Sparat underlag':'1 · Underlag'):version?'Sparat underlag':'Foto, tyst video eller beskrivning'} aside={version&&<Chip>{studioVersionStatus.label}</Chip>}>
+        {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><p className="m-0 text-xs text-sg-muted">Sparad version {version.sequence} kan inte ändras. Utgå från den för att göra en ny version.</p><button className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
           {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>}
           <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Ansikte, hår, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
           <p className="m-0 text-xs text-sg-muted">Skriv en beskrivning, välj en fil eller kombinera båda.</p>
@@ -153,12 +166,14 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
         </fieldset>}
       </Card>
       <div className="grid gap-5"><Card title={intake?'Förhandsvisning':'2 · Förhandsvisning'} aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-[#111820]" aria-label="Förhandsvisning av underlaget">
+        <p className="m-0 mb-2 text-sm font-medium">Underlag – utan chroma-nyckel</p>
+        <div className="relative aspect-video overflow-hidden rounded-xl bg-[#111820]" role="group" aria-label="Förhandsvisning av underlaget utan chroma-nyckel">
           {background&&<Media url={materialUrl('background',background)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
           {plane('chair',chair)}{sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Dealerunderlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:!table&&!chair?<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/60"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>:null}{plane('table',table)}
-        </div><p className="mb-0 mt-3 text-xs text-sg-muted">Underlagsvy. Bildutsnittet ändrar inte originalet eller dealerns kalibrering i spel.</p>
+        </div><p className="mb-0 mt-3 text-xs text-sg-muted">Underlaget visas som filen är, ovanpå valda material: en grön bakgrund i filen tas inte bort här. Bildutsnittet ändrar inte originalet eller dealerns kalibrering i spel.</p>
       </Card>
       {!intake&&<Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>
+        <p className="mb-3 mt-0 text-xs text-sg-muted">{version?'En sparad version har låsta materialval. Utgå från versionen för att byta material.':'Välj bakgrund, bordsgrafik och stol, eller lägg till nytt material. Allt kan vänta.'}</p>
         <div className="grid gap-3 sm:grid-cols-2">{materialRoles.map(role=><label key={role} className="grid gap-1.5 text-sm">{materialLabels[role]}<select aria-label={materialLabels[role]} className={field} disabled={locked||Boolean(version)} value={version?.[role]?.id??draft[role+'Id' as 'backgroundId'|'tableId'|'chairId']??''} onChange={e=>chooseMaterial(role,e.target.value)}><option value="">Välj senare</option>{version?.[role]&&!data?.materials.some(row=>row.id===version[role]?.id)&&<option value={version[role]!.id}>{version[role]!.label} · sparad version</option>}{data?.materials.filter(row=>row.role===role).map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>)}</div>
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
         {data&&<div className="mt-4 flex flex-wrap items-start gap-2"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/>
@@ -169,17 +184,21 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
             :<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}</div>
       </Card>}</div>
     </div>
-    {!intake&&version&&<Card title="Versioner och kompatibilitet"><p className="mt-0 text-sm text-sg-muted">Målstandard V3 · dealerrevision {version.sequence}. En sparad version är inte i sig ett kompatibilitetsgodkännande.</p>
+    {!intake&&<Card title="4 · Godkännande" aside={version&&<Chip>{studioVersionStatus.label}</Chip>}>
+      {!version?<p className="m-0 text-sm text-sg-muted">Välj en sparad version nedan, eller spara ditt utkast, för att se kontrollen av filerna.</p>:<>
+      <p className="mt-0 text-sm text-sg-muted">Version {version.sequence} är en kandidat. {studioVersionStatus.detail} Dealer Studio har ännu inget godkännande för spel.</p>
+      <h3 className="mb-1 mt-4 text-sm font-semibold">Tekniska kontroller</h3><p className="mt-0 text-xs text-sg-muted">Varje fil jämförs med sitt V3-manifest. Placering och fysisk passning granskas separat.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-sg-border"><th className="py-2">Del</th><th>Materialversion</th><th>Kontroll</th></tr></thead><tbody>
-        {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=studioVersionCompatibility(version)[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{{source:'Dealer / video',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'}[role]}</th>
+        {(['source','background','table','chair'] as const).map(role=>{const item=version[role],manifest=version.manifests?.[role],report=checksOf(version).report[role];return <tr key={role} className="border-b border-sg-border align-top"><th className="py-3 font-medium">{partLabels[role]}</th>
           <td className="max-w-[260px] break-all py-3 pr-4 text-xs">{manifest?.assetVersion??(item&&'id' in item?item.id:item?.sha256.slice(0,16))??'Saknas'}{item&&<details className="mt-1 text-sg-muted"><summary>Filens identitet</summary><code className="break-all">{item.sha256}</code></details>}</td>
-          <td className="py-3"><Chip tone={report.status==='failed'?'danger':report.status==='passed'?'ok':'warn'}>{{passed:'Tekniska kontroller godkända',failed:'Avvikelse',unverified:'Ej verifierad'}[report.status]}</Chip><ul className="mb-0 mt-2 pl-4 text-xs text-sg-muted">{report.checks.filter(row=>row.status!=='passed').map(row=><li key={row.id}>{row.detail}</li>)}</ul></td></tr>;})}
-      </tbody></table></div>
+          <td className="py-3"><Chip tone={studioCheckLabels[report.status].tone}>{studioCheckLabels[report.status].label}</Chip><ul className="mb-0 mt-2 pl-4 text-xs text-sg-muted">{report.checks.filter(row=>row.status!=='passed').map(row=><li key={row.id}>{row.detail}</li>)}</ul></td></tr>;})}
+      </tbody></table></div></>}
     </Card>}
-    {!intake&&<Card title="Dealerns versioner" aside={<span className="text-xs text-sg-muted">{data?.versions.length??0} sparade</span>}>
-      {!data?<p className="text-sm text-sg-muted">Läser studion…</p>:!data.versions.length?<p className="text-sm text-sg-muted">Din första version visas här när du sparar.</p>:<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[...data.versions].reverse().map(row=><button key={row.id} disabled={locked||dirty} onClick={()=>{setSelected(row.id);setNotice('');}} className={cn('rounded-xl border p-4 text-left transition-colors hover:bg-sg-hover',selected===row.id?'border-sg-accent bg-sg-hover':'border-sg-border')}>
+    {!intake&&<Card title="Sparade miljöversioner" aside={<span className="text-xs text-sg-muted">{data?.versions.length??0} sparade</span>}>
+      {!data?<p className="text-sm text-sg-muted">Läser studion…</p>:!data.versions.length?<p className="text-sm text-sg-muted">Din första version visas här när du sparar.</p>:<><p className="mb-3 mt-0 text-xs text-sg-muted">Välj en version för att se den i stegen ovan. Alla versioner är kandidater.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[...data.versions].reverse().map(row=>{const summary=checksOf(row).summary;return <button key={row.id} aria-pressed={selected===row.id} disabled={locked||dirty} onClick={()=>{setSelected(row.id);setNotice('');}} className={cn('rounded-xl border p-4 text-left transition-colors hover:bg-sg-hover',selected===row.id?'border-sg-accent bg-sg-hover':'border-sg-border')}>
         <div className="mb-2 flex items-center justify-between gap-2"><Chip>Version {row.sequence}</Chip><span className="text-xs text-sg-muted">{new Date(row.createdAt).toLocaleDateString('sv-SE')}</span></div><strong className="text-sm">{row.title}</strong><p className="mb-0 mt-1 line-clamp-2 text-xs text-sg-muted">{row.description||({image:'Foto',video:'Videoreferens'}[row.source?.kind??'image'])}</p>
-      </button>)}</div>}
+        <div className="mt-3 flex flex-wrap items-center gap-2"><Chip>{studioVersionStatus.label}</Chip><Chip tone={summary.tone}>Kontroll: {summary.label}</Chip></div>
+      </button>;})}</div></>}
     </Card>}
   </section>;
 }

@@ -104,16 +104,23 @@ test('prepared player login and modal distinguish canonical game from account en
   assert.match(login,/canonicalGameDestination/);assert.match(login,/location\.assign\(gameDestination\)/);
   const modal = await readFile(join(directory,'public/auth-modal.mjs'),'utf8');
   const html = await readFile(join(directory,'runtime-ui/blackjack.html'),'utf8');
-  for (const text of [html,login,modal]) assert.doesNotMatch(text,/account-kind|name="kind"|Skapa spelarkonto|\/api\/auth\/player\/register|existing Scout account/);
+  for (const text of [html,login,modal]) assert.doesNotMatch(text,/account-kind|name="kind"|existing Scout account/);
+  // Players create their own account on the sign-in page (Jakob 2026-11-05), never in the game modal.
+  assert.match(html,/id="register-form"/);assert.match(login,/'\/api\/auth\/player\/register'/);
+  assert.doesNotMatch(modal,/Skapa spelarkonto|\/api\/auth\/player\/register/);
+  // The page's rules module, design tokens and theme script are published beside it.
+  for (const path of ['/player-account-rules.mjs','/sg-tokens.css','/theme-mode.js']) assert.ok(result.files.includes(path),path);
   // The hidden staff entry links an admin login route; its copy is not locked.
   assert.match(html,/id="legacy-admin" hidden>[^<]*<a href="\/(?:studio|admin)\/login"/);
 });
 
+// A data: module needs absolute imports; resolve every relative one against the product module.
+const absoluteImports=(source,base)=>source.replace(/\bfrom\s*(['"])(\.[^'"]+)\1/g,(_,quote,specifier)=>'from '+JSON.stringify(new URL(specifier,base).href));
 test('actual login module sends fresh and existing player sessions to the game without an entry loop',async t => {
   const original = new Map(['document','location','fetch'].map(key => [key,globalThis[key]]));
   t.after(() => {for (const [key,value] of original) {if (value === undefined) delete globalThis[key];else globalThis[key] = value;}});
   const sourceUrl = new URL('../../../services/game/public/blackjack-entry.mjs',import.meta.url);
-  const source = (await readFile(sourceUrl,'utf8')).replace("'../../../packages/navigation/game-entry.mjs'",JSON.stringify(new URL('../../../packages/navigation/game-entry.mjs',sourceUrl).href));
+  const source = absoluteImports(await readFile(sourceUrl,'utf8'),sourceUrl);
   for (const [canonical,authenticated,query='?dealer=nora&motion=smooth60&launch=a.b.c&returnTo=https://evil.invalid'] of [[true,false],[true,true],[false,true],[true,false,''],[true,true,'']]) {
     const form = {hidden:true};
     const nodes = {form,'#status':{},'#submit':{},'#password':{value:'isolated-password'},'#username':{value:'isolated-player'},'#login-help':{},'#legacy-admin':{}};
@@ -142,7 +149,7 @@ test('shared login clears credentials before pending dispatch, prevents duplicat
   const original=new Map(['document','location','fetch'].map(key=>[key,globalThis[key]]));
   t.after(()=>{for(const [key,value]of original){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}});
   const sourceUrl=new URL('../../../services/game/public/blackjack-entry.mjs',import.meta.url);
-  const source=(await readFile(sourceUrl,'utf8')).replace("'../../../packages/navigation/game-entry.mjs'",JSON.stringify(new URL('../../../packages/navigation/game-entry.mjs',sourceUrl).href));
+  const source=absoluteImports(await readFile(sourceUrl,'utf8'),sourceUrl);
   const form={hidden:true},nodes={form,'#status':{},'#submit':{},'#password':{value:'fixture-login-password'},'#username':{value:' Administrator '},'#login-help':{},'#legacy-admin':{}};
   globalThis.document={documentElement:{dataset:{gamePath:'/blackjack'}},querySelector:key=>nodes[key]};
   const navigations=[];globalThis.location={href:env.CROUPIER_PUBLIC_ORIGIN+'/player-login',origin:env.CROUPIER_PUBLIC_ORIGIN,search:'',assign:x=>navigations.push(x),replace:x=>navigations.push(x)};
@@ -192,7 +199,7 @@ async function capabilityFixture(kind,{canonical=true,session={authenticated:fal
   globalThis.fetch=async(url,init)=>{requests.push([url,init]);return url==='/api/auth/session' ? capability?capability():Response.json(session) : post?post(url,init):Response.json({ok:true});};
   try{
     const url=new URL('../../../services/game/public/'+(kind==='entry'?'blackjack-entry.mjs':'auth-modal.mjs'),import.meta.url);
-    const source=(await readFile(url,'utf8')).replace("'../../../packages/navigation/game-entry.mjs'",JSON.stringify(new URL('../../../packages/navigation/game-entry.mjs',url).href));
+    const source=absoluteImports(await readFile(url,'utf8'),url);
     const module=await import('data:text/javascript;base64,'+Buffer.from(source+'\n// capability case '+(++importCase)).toString('base64'));
     await run({nodes,dialog,module,requests,navigations,writes:()=>requests.filter(([,init])=>init?.method==='POST')});
   }finally{for(const[key,value]of original){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}
