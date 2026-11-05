@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createPresentationApi} from '../../../services/game/presentation/presentation-api.mjs';
 import {presentationCapabilitiesResponse} from '../../../services/game/presentation/presentation-capabilities.mjs';
-import {defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale,validateCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale,validateCompositionSettings,sceneForComposition,dealerLayering} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {foregroundLayering} from '../../../packages/presentation/runtime/published-scene.mjs';
+import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
 import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
@@ -263,6 +265,75 @@ test('render forwards the per-frame prop card to dealer passes only, and nothing
   assert.deepEqual(calls,[['actor',null,1],['table',null,0],['actor',null,2]]);
 });
 
+// dealerSplit: the dealer's contact row (Vera's waist at 739/1920 of her plane). Optional and strict; absent is the old scene.
+const split=(y=.385,edit=()=>{})=>{const settings=defaultCompositionSettings();settings.dealerSplit={y};edit(settings);return settings;};
+// Draw calls of one composite render: [source, pass, splitY] for the dealer, [source, pass] for the table.
+function passes(scene){
+  const actor={},table={el:{table:true},width:720,height:1280},calls=[];
+  const compositor={ready:true,gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor(){},clear(){}},canvas:{},geometry:stageGeometry,paintCards(){},
+    draw:(source,rect,options)=>calls.push(source===actor?['actor',options?.pass??0,options?.splitY]:['table',options?.pass??0])};
+  Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table]]),[],null);
+  return calls;
+}
+test('dealerSplit is optional and strict, frozen with publication, and absent from defaults and older packages',()=>{
+  const legacy=defaultCompositionSettings();
+  assert.equal(Object.hasOwn(legacy,'dealerSplit'),false);
+  assert.deepEqual(dealerLayering(legacy),{layerMode:'full',splitY:.4});assert.deepEqual(dealerLayering(null),{layerMode:'full',splitY:.4});
+  const old=sceneForComposition(legacy,'desktop');assert.equal(old.layerMode,'full');assert.equal(old.splitY,.4);
+  const settings=split();
+  assert.deepEqual(validateCompositionSettings(settings),settings);
+  for(const layout of ['mobile','desktop']){const scene=sceneForComposition(settings,layout);
+    assert.equal(scene.layerMode,'split');assert.equal(scene.splitY,.385);assert.equal(scene.tableFront,false);}
+  for(const dealerSplit of [null,undefined,.4,[],{},{y:0},{y:1},{y:-.1},{y:1.2},{y:NaN},{y:Infinity},{y:'.4'},{y:null},{y:.4,x:0},{splitY:.4}])
+    assert.throws(()=>validateCompositionSettings({...defaultCompositionSettings(),dealerSplit}),/Invalid composition settings/,JSON.stringify(dealerSplit));
+  for(const y of [.001,.5,.999])assert.equal(validateCompositionSettings(split(y)).dealerSplit.y,y);
+  // The frozen package carries the contact row; a package frozen without it keeps the whole-dealer scene.
+  const {pack,descriptor,project}=fixture('nora','Nora',settings);
+  assert.deepEqual(validateComposition(descriptor).settings.dealerSplit,{y:.385});
+  const frozen=structuredClone(readPackagePresentation(pack));
+  project.lanes[0].composition.dealerSplit.y=.5;
+  assert.deepEqual(readPackagePresentation(pack),frozen);assert.deepEqual(frozen.lanes[0].composition.dealerSplit,{y:.385});
+  const before=readPackagePresentation(fixture('nora','Nora',defaultCompositionSettings()).pack).lanes[0].composition;
+  assert.equal(Object.hasOwn(before,'dealerSplit'),false);assert.equal(sceneForComposition(before,'mobile').layerMode,'full');
+});
+test('a dealerSplit draws her body before the table and her hands after it; without it the dealer passes over the table as before',()=>{
+  assert.deepEqual(passes(sceneForComposition(split(),'mobile',{background:false},{enabled:true})),[['actor',1,.385],['table',0],['actor',2,.385]]);
+  assert.deepEqual(passes(sceneForComposition(defaultCompositionSettings(),'mobile',{background:false},{enabled:true})),[['table',0],['actor',0,.4]]);
+  // tableFront still puts the whole dealer behind the table, split or not (roulette's own table).
+  assert.deepEqual(passes(sceneForComposition(split(.385,s=>{s.tableFront=true;}),'desktop',{background:false},{enabled:true})),[['actor',0,.385],['table',0]]);
+});
+test('Canvas2D splits at the dealerSplit row when no hand matte is given',()=>withCpuCompositor(f=>{
+  Object.assign(f.scene,sceneForComposition(split(),'desktop',{background:false,table:false}));delete f.scene.handmatte;
+  // The fixture's one pixel is the top row: above the contact row it belongs to the body, not the hands.
+  f.render();const {cpu}=f.compositor;
+  assert.equal(cpu.body.context.output[3],255);assert.equal(cpu.hands.context.output[3],0);
+}));
+test('a published scene keeps its dealerSplit without a hand matte, and roulette hand regions still win',()=>{
+  const settings=split(),scene=sceneForComposition(settings,'mobile');
+  foregroundLayering(scene,settings,'dealer-foreground');
+  assert.deepEqual([scene.handmatte,scene.layerMode,scene.tableFront],['dealer-foreground','split',false]);
+  // The next clip without polygons returns to the contact row, not to a whole dealer over the table.
+  foregroundLayering(scene,settings);
+  assert.equal(Object.hasOwn(scene,'handmatte'),false);assert.deepEqual([scene.layerMode,scene.splitY,scene.tableFront],['split',.385,false]);
+  assert.deepEqual(passes({...scene,show:{...scene.show,dealer:true,table:true},key:{...scene.key,enabled:true}}),[['actor',1,.385],['table',0],['actor',2,.385]]);
+  // Without the field the published scene is unchanged: the whole dealer in front, tableFront from the settings.
+  for(const [value,tableFront] of [[defaultCompositionSettings(),false],[{...defaultCompositionSettings(),tableFront:true},true],[null,false]]){
+    const plain=sceneForComposition(value??defaultCompositionSettings(),'mobile');plain.handmatte='stale';plain.layerMode='split';
+    foregroundLayering(plain,value);
+    assert.deepEqual([Object.hasOwn(plain,'handmatte'),plain.layerMode,plain.splitY,plain.tableFront],[false,'full',.4,tableFront]);
+  }
+});
+test('scene stills split the dealer at the contact row like the compositor; legacy, tableFront and table-less stills are unchanged',()=>{
+  const sizes={background:{width:1920,height:1080},table:{width:400,height:200},dealer:true};
+  const legacy=desktopSceneStill({composition:defaultCompositionSettings(),...sizes});
+  assert.deepEqual(legacy.layers.map(row=>[row.role,row.rows]),[['background',undefined],['table',undefined],['dealer',undefined]]);
+  const still=desktopSceneStill({composition:split(),...sizes});
+  assert.deepEqual(still.layers.map(row=>[row.role,row.rows]),[['background',undefined],['dealer',[0,.385]],['table',undefined],['dealer',[.385,1]]]);
+  assert.deepEqual(still.layers[1].rect,legacy.layers[2].rect);assert.deepEqual(still.layers[3].rect,legacy.layers[2].rect);
+  assert.deepEqual(desktopSceneStill({composition:split(.385,s=>{s.tableFront=true;}),...sizes}).layers.map(row=>[row.role,row.rows]),[['background',undefined],['dealer',undefined],['table',undefined]]);
+  assert.deepEqual(desktopSceneStill({composition:split(),...sizes,table:null}).layers.map(row=>[row.role,row.rows]),[['background',undefined],['dealer',undefined]]);
+});
+
 test("skin eyedropper takes the median hue and saturation of skin pixels and keeps Kevin's default below fifty",()=>{
   assert.deepEqual([...DEFAULT_SKIN],[.07,.45]);assert.ok(Object.isFrozen(DEFAULT_SKIN));
   const px=(r,g,b,n)=>Array.from({length:n},()=>[r,g,b,255]).flat();
@@ -464,7 +535,7 @@ test('two exact dealer plays and legacy metadata always use the shared keyed com
 // table, unkeyed, with the stage at identity, and the card plane keeps the idle's geometry throughout.
 test('a full-scene clip covers the whole scene without key, framing or fit, and hands the dealer plane back to the next idle',async()=>{
   for(const [clientWidth,clientHeight,layout] of [[1920,1080,'desktop'],[390,844,'mobile']]){
-    const settings=defaultCompositionSettings();Object.assign(settings.desktop.dealer,{scale:.8,x:.1,y:.05});Object.assign(settings.mobile.dealer,{scale:1.2,x:-.05,y:.1});
+    const settings=defaultCompositionSettings();Object.assign(settings.desktop.dealer,{scale:.8,x:.1,y:.05});Object.assign(settings.mobile.dealer,{scale:1.2,x:-.05,y:.1});settings.dealerSplit={y:.385};
     const {descriptor}=fixture('nora','Nora',settings),renders=[],draws=[],host={dataset:{},clientWidth,clientHeight,append(){}};
     const document={documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>({tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:1672,naturalHeight:941,
       setAttribute(){},remove(){},addEventListener(){},removeEventListener(){},getContext:()=>({clearRect(){},drawImage:(video,...rect)=>{draws.push([video.id,...rect]);}})})};
@@ -473,7 +544,7 @@ test('a full-scene clip covers the whole scene without key, framing or fit, and 
     const idle={id:'idle',videoWidth:1080,videoHeight:1920},wide={id:'kevin-enter-palma',videoWidth:1920,videoHeight:1080};
     await c.prepareClip(key,{scale:1,x:0,y:0},{kind:'idle'});c.renderFrame(idle);
     const plane=c.referencePlane(),idleScene=renders.at(-1);
-    assert.equal(idleScene.show.background,true);assert.equal(idleScene.show.table,true);assert.equal(idleScene.key.enabled,true);
+    assert.equal(idleScene.show.background,true);assert.equal(idleScene.show.table,true);assert.equal(idleScene.key.enabled,true);assert.equal(idleScene.layerMode,'split');
     // The stored opaque compositing is not a dealer key: kind 'scene' decides, framing and fit are ignored.
     assert.equal(await c.prepareClip({mode:'opaque'},{scale:2,x:.5,y:.5},{kind:'scene',sourceFit:{schemaVersion:1,plane:{width:1920,height:1080,fps:24},lead:4,cuts:[],fits:[[1.5,20,20]]}}),true);
     assert.equal(c.renderFrame(wide,undefined,0),true,'a lead never holds a full-scene clip');
@@ -481,7 +552,7 @@ test('a full-scene clip covers the whole scene without key, framing or fit, and 
     assert.equal(host.dataset.presentationClipMode,'full-scene',layout);
     assert.deepEqual(draws.at(-1),['kevin-enter-palma',0,0,1920,1080],`${layout}: the 16:9 source fills the actor frame edge to edge`);
     assert.equal(scene.show.background,false);assert.equal(scene.show.table,false);assert.equal(scene.show.dealer,true);
-    assert.equal(scene.key.enabled,false);assert.equal(scene.key.mode,'composite');
+    assert.equal(scene.key.enabled,false);assert.equal(scene.key.mode,'composite');assert.equal(scene.layerMode,'full','a dealerSplit seam never cuts the baked scene');
     assert.deepEqual(scene.stage,{mobile:{scale:1,x:0,y:0},desktop:{scale:1,x:0,y:0}},'the actor frame covers the viewport in either orientation');
     assert.equal(scene.layout,layout);
     const {dims,s,y}=stageGeometry(scene);

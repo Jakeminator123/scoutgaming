@@ -28,6 +28,8 @@ Blackjack har en gemensam handregelklass men ännu olika kommando- och lagringsa
 
 Spelarsessioner från den pensionerade BO-överlämningen (`bo:`) godtas inte längre; de kräver en ny inloggning. Aktuella konto-, lokala och partnerinloggningar behåller sina behörighetskontroller. [administrator-session.mjs](access/administrator-session.mjs) läser den aktuella administratörens signerade session för gemensam utloggning; den skapar inga spelarsessioner. Partnerportalens aktiva `lab_sessions` är en separat konsument och påverkas inte av denna avveckling.
 
+Egen registrering (`POST /api/auth/player/register`, formuläret på `/player-login`) följer reglerna i [player-account-rules.mjs](public/player-account-rules.mjs) och har en timbudget per klientnät i [async-player-auth.mjs](storage/async-player-auth.mjs): 20 nya konton och 60 anrop per IPv4-adress eller IPv6-/64; i molnet läses adressen ur Vercels `x-vercel-forwarded-for` bakom signerad ingress, och en okänd adress delar en tiofaldig budget. Inloggning och spel räknas aldrig.
+
 ## Vad som får ändras
 
 Spelkärnan bestämmer regler, slump, sko, kort och utfall. Presentation, navigation, sittperspektiv, insatsrutornas UI, rumspublicering och tal är andra ansvar och får förbättras eller ersättas. En befintlig adapter får också avvecklas när dess aktiva anrop har ersatts. Mappnamnet är inget ändringsförbud. Behörighet, atomisk bokföring och serverägda utfall ska fortfarande fungera efter ändringen.

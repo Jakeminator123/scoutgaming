@@ -7,9 +7,8 @@ import {spawnSync} from 'node:child_process';
 // En versionsmatris för hela repot (START-HERE, "Köra och testa"). apps/studio/package.json
 // är källan: dess Volta-pin väljer Node lokalt (övriga paket ärver den med volta.extends) och i
 // CI (node-version-file), Docker-imagerna pinnar samma patchversion och Vercel kör samma major
-// via engines. De delade komponenterna i apps/studio/components byggs både av Next och av
-// Admin-bundeln i apps/studio/client; webben kör samma Next/React/TypeScript som Studio och
-// samma Tailwind som klienten.
+// via engines. Admin-/lobbyklienten i apps/studio/client hör till Studios npm-paket och har
+// inget eget manifest; webben kör samma Next/React/TypeScript/Tailwind som Studio.
 const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const manifest = path => JSON.parse(read(path));
@@ -23,8 +22,8 @@ const files = (...patterns) => {
 };
 // Paket med namn; services/game/public/card-presentation/package.json anger bara modultyp.
 const packages = () => files('package.json', '*/package.json').filter(path => manifest(path).name);
-const STUDIO = 'apps/studio/package.json', CLIENT = 'apps/studio/client/package.json', WEB = 'apps/web/package.json';
-const studio = manifest(STUDIO), client = manifest(CLIENT), web = manifest(WEB);
+const STUDIO = 'apps/studio/package.json', WEB = 'apps/web/package.json';
+const studio = manifest(STUDIO), web = manifest(WEB);
 const NODE = studio.volta?.node;
 
 function assertSame(source, sourcePath, target, targetPath, names) {
@@ -35,21 +34,22 @@ function assertSame(source, sourcePath, target, targetPath, names) {
   }
 }
 
-test('Studio och Admin-klienten har exakt samma version av den delade verktygskedjan', () => {
-  assertSame(studio, STUDIO, client, CLIENT,
-    ['react', 'react-dom', 'react-is', 'recharts', '@types/react', '@types/react-dom', 'esbuild', 'typescript']);
+test('Admin-klienten byggs ur Studios paket: inget eget manifest eller egen låsfil', () => {
+  // Git-pathspecens * matchar även /, så */ täcker undermappar; **/ skulle missa client/package.json.
+  assert.deepEqual(files(...['package.json', 'package-lock.json'].flatMap(name =>
+    [`apps/studio/client/${name}`, `apps/studio/client/*/${name}`])), []);
 });
 
-test('webben kör samma Next, React, TypeScript och esbuild som Studio och samma Tailwind som klienten', () => {
+test('webben kör samma Next, React, TypeScript, esbuild och Tailwind som Studio', () => {
   assertSame(studio, STUDIO, web, WEB,
-    ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'esbuild', 'typescript']);
-  assertSame(client, CLIENT, web, WEB, ['tailwindcss', '@tailwindcss/postcss', 'postcss', 'tw-animate-css']);
+    ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'esbuild', 'typescript',
+      'tailwindcss', '@tailwindcss/postcss', 'postcss', 'tw-animate-css']);
 });
 
 test('Studio äger den enda Node-pinnen; övriga paket ärver den och anger samma Vercel-major', () => {
   assert.match(NODE ?? '', /^\d+\.\d+\.\d+$/, `${STUDIO} ska pinna en exakt Node-version`);
   const major = NODE.split('.')[0], list = packages();
-  assert.ok(list.length >= 8, list.join(', '));
+  assert.ok(list.length >= 7, list.join(', '));
   for (const path of list) {
     const pkg = manifest(path);
     assert.equal(pkg.engines?.node, `${major}.x`, `${path}: engines.node`);
@@ -94,12 +94,12 @@ test('versionsmatrisen i START-HERE visar manifestens versioner', () => {
     'Next': version(studio, 'next'),
     'React, react-dom, `@types/react`, `@types/react-dom`': version(studio, 'react'),
     'TypeScript': version(studio, 'typescript'),
-    'Tailwind, `@tailwindcss/postcss`': `${version(client, 'tailwindcss')}, postcss ${version(client, 'postcss')}`,
+    'Tailwind, `@tailwindcss/postcss`': `${version(studio, 'tailwindcss')}, postcss ${version(studio, 'postcss')}`,
     'esbuild': version(studio, 'esbuild'),
   };
   for (const [tool, value] of Object.entries(expected)) assert.equal(rows[tool]?.value, value, `START-HERE: ${tool}`);
   for (const name of ['react-dom', '@types/react', '@types/react-dom']) assert.equal(version(studio, name), version(studio, 'react'), name);
-  assert.equal(version(client, '@tailwindcss/postcss'), version(client, 'tailwindcss'));
+  assert.equal(version(studio, '@tailwindcss/postcss'), version(studio, 'tailwindcss'));
   assert.match(rows.Node.scope, new RegExp(`node:${NODE.replaceAll('.', '\\.')}-bookworm-slim`), 'START-HERE: Docker-taggen');
 });
 

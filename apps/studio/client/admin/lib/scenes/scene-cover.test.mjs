@@ -4,16 +4,15 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import * as sceneStill from '../../../../../../packages/presentation/runtime/scene-still.mjs';
-import * as dealerArtwork from '../dealers/dealer-artwork.mjs';
 import {defaultPresentationLane} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../../../../../packages/presentation/contracts/composition-settings.mjs';
 
-// The real SceneCover (scene-cover.tsx), rendered on the server: the shared still geometry and the dealer
-// artwork are the real modules; only the icon is a leaf.
+// The real SceneCover (scene-cover.tsx), rendered on the server: the shared still geometry is the real
+// module; only the icon is a leaf.
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compiled=transformSync(readFileSync(new URL('../../components/studio/scene-cover.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const leaves={'lucide-react':{Layers:()=>React.createElement('svg',{'data-icon':'layers'})},
-  '../../../../../../packages/presentation/runtime/scene-still.mjs':sceneStill,'../../lib/dealers/dealer-artwork.mjs':dealerArtwork};
+  '../../../../../../packages/presentation/runtime/scene-still.mjs':sceneStill};
 const module={exports:{}};
 runInNewContext(compiled,{module,exports:module.exports,require:name=>{if(name==='react'||name.startsWith('react/'))return require(name);if(Object.hasOwn(leaves,name))return leaves[name];throw Error('Unexpected import '+name);}});
 const {SceneCover}=module.exports;
@@ -26,7 +25,7 @@ function lane(extra={}){
   value.layers.table={enabled:true,default:table.id,allowed:[table.id]};
   return {...value,composition:defaultCompositionSettings(),...extra};
 }
-const render=(value,assets=[background,table,picture])=>renderToStaticMarkup(React.createElement(SceneCover,{lane:value,assets,dealer:{id:'astrid',label:'Astrid'}}));
+const render=(value,assets=[background,table,picture])=>renderToStaticMarkup(React.createElement(SceneCover,{lane:value,assets}));
 const styleOf=(html,role)=>Object.fromEntries([...new RegExp(`data-cover="${role}"[^>]*style="([^"]*)"`).exec(html)[1].matchAll(/([a-z-]+):([^;]+)/g)].map(([,key,value])=>[key,parseFloat(value)]));
 
 test('an environment with a miljöbild shows only that picture',()=>{

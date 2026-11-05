@@ -6,7 +6,7 @@
       "id":"scene-standard-retirement", "category":"code", "title":"Byt scen till standard och radera katalogmallen",
       "note":"Logisk katalogradering med nya paket; frysta konfigurationer och mediebytes bevaras. Aktuell åtkomst kan fortfarande återkallas. Dealer- och filradering är separata flöden.",
       "nodes":[
-        {"id":"ui","label":"Granska rum och bekräfta namn","place":"PermanentDeleteButton","col":0,"row":0},
+        {"id":"ui","label":"Granska spelbord och bekräfta","place":"Ta bort-dialogen (DeleteDialog)","col":0,"row":0},
         {"id":"plan","label":"Lås och verifiera standard, mål och pins","place":"sceneStandardRetirementPlan","col":1,"row":0},
         {"id":"write","label":"Atomisk katalog- och paketändring","place":"permanent-deletion-api","col":2,"row":0},
         {"id":"head","label":"Ny konfiguration för berörda rum","place":"prepareRoomGamePublication","col":2,"row":1},
@@ -15,8 +15,8 @@
       ],
       "edges":[
         {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
-          "explanation":"Miljöns raderingsdialog visar berörda rum. Vanlig radering och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
-          "evidence":[{"path":"apps/studio/client/admin/components/studio/permanent-delete.tsx","symbol":"PermanentDeleteButton","match":"async function start(standard=false) {"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
+          "explanation":"Ta bort-dialogen visar berörda spelbord. Vanlig borttagning och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
+          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
         {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
           "explanation":"Planen låser scope, bolag och rum, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
           "evidence":[{"path":"apps/studio/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/studio/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
@@ -56,7 +56,7 @@
     },
     {
       "id":"material-replacement", "category":"code", "title":"Byt material före separat pensionering",
-      "note":"Explicit ersättare eller verifierad standard väljs i samma plan. Byte lämnar källan kvar; standardläget verifierar gamla pins och avgränsat urval före skrivning. Papperskorgen har en separat referensgrind.",
+      "note":"Explicit ersättare eller verifierad standard väljs i samma plan. Byte lämnar källan kvar; standardläget verifierar gamla pins och avgränsat urval före skrivning. Ta bort har en separat referensgrind.",
       "nodes":[
         {"id":"ui","label":"Kontrollera byte och genomför","place":"layer-asset-manager","col":0,"row":0},
         {"id":"api","label":"Behörighet, readiness och CAS","place":"studio-admin-api / resource-lifecycle-api","col":1,"row":0},
@@ -67,8 +67,8 @@
       ],
       "edges":[
         {"id":"ui-api","source":"ui","target":"api","kind":"HTTP","label":"material-replace-check / material-replace","conditional":true,
-          "explanation":"Materialvyn skiljer byte från papperskorg. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
-          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const action=replacing?'material-replace':'material-trash';"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
+          "explanation":"Materialvyn skiljer Ersätt från Ta bort. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
+          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/material-replace'+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
         {"id":"api-plan","source":"api","target":"plan","kind":"Anrop","label":"Färsk konsumentplan","conditional":true,
           "explanation":"Handlern anropar samma konsumentplan med explicit replacementId eller useStandard för kontroll och genomförande.",
           "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});"}]},
@@ -531,7 +531,7 @@
       "title": "Registrerade mediers livscykel",
       "note": "Även de sex befintliga retained-identiteterna följer kedjan. Exakt proveniens består; aktuell behörighet, CAS och referenser avgör åtgärden. Pilen är ett kodsamband, inte bevis för utförd medieradering.",
       "nodes": [
-        {"id":"client","label":"Mediebibliotek","place":"Admin · studio-lifecycle.mjs","col":0,"row":0},
+        {"id":"client","label":"Mediebibliotek","place":"Admin · deletion.mjs","col":0,"row":0},
         {"id":"api","label":"Behörig arkiv-/raderingsbegäran","place":"studio-media-api.mjs","col":1,"row":0},
         {"id":"dealer","label":"Dealerns atomiska arkiv/återställning","place":"dealers/dealer-lifecycle.mjs","col":1,"row":1},
         {"id":"deletion","label":"Referenser → pending → deleted","place":"studio-media-deletion.mjs","col":2,"row":0},
@@ -541,9 +541,9 @@
       ],
       "edges": [
         {
-          "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Arkivera / återställ exakt klipp",
-          "explanation":"Klienten skickar id, hash, föregående klassificering och arkivflagga. Registrerade retainedposter behåller originalets metadata.","conditional":true,
-          "evidence":[{"path":"apps/studio/client/admin/lib/studio-lifecycle.mjs","match":"const result = await json('videos/archive', { id: row.id, sha256: row.sha256, previous: row.classification, archived });"}]
+          "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Ta bort exakt klipp",
+          "explanation":"Admin skickar klippets id, hash och revision till delete-check och samma begäran till delete (Ta bort, Q7). Servern avgör referenserna; arkivflaggan sätts i samma transaktion.","conditional":true,
+          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
         },
         {
           "id":"api-classify","source":"api","target":"registry","kind":"Anrop","label":"CAS och arkivflagga",

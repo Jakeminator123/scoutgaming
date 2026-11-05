@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { OptionalImage } from "@/components/optional-image";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -279,7 +279,7 @@ function DoorColumn({ side, images, width, gap, eased, progress, radius, labelOp
               willChange: "transform",
             }}
           >
-            <Image
+            <OptionalImage
               src={img.src}
               alt={img.alt}
               fill

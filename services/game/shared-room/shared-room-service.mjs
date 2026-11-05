@@ -234,6 +234,8 @@ export function createSharedRoomService({
   }
   const withSharedCommittedReceipt=(args={},selectFrozen)=>presentationRead('withSharedCommittedReceipt',args,selectFrozen);
   const withActiveRoomPresentation=(args={},selectFrozen)=>presentationRead('withActiveRoomPresentation',args,selectFrozen);
+  // A clip or layer of the active config; a session's current grant reads its bytes without the room locks.
+  const withRoomMedia=(args={})=>presentationRead('withRoomMedia',args,null);
   channel = createChannel({ origin, now: () => clock.now(), readTimeoutMs,
     authorize: (request, { roomId, signal }) => read(active => access.authorize(request, { roomId, signal: active }), signal),
     revalidate: (binding, { signal }) => read(active => access.revalidate(binding, { signal: active }), signal),
@@ -372,7 +374,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

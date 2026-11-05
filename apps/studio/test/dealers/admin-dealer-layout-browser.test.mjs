@@ -26,7 +26,7 @@ const catalog={schemaVersion:1,source:'registered',administration:{revisions:{pr
 let bundle,stylesheet;
 async function fixtureBundle(){return bundle??=build({stdin:{contents:"import './client/admin/entry';",resolveDir:studio,loader:'tsx'},bundle:true,write:false,outfile:resolve(studio,'fixture.js'),platform:'browser',format:'iife',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
-  alias:{react:resolve(client,'node_modules/react'),'react-dom':resolve(client,'node_modules/react-dom'),'next/navigation':resolve(client,'runtime/navigation.tsx')},plugins:[{name:'dealer-page-boundaries',setup(builder){
+  alias:{react:resolve(studio,'node_modules/react'),'react-dom':resolve(studio,'node_modules/react-dom'),'next/navigation':resolve(client,'runtime/navigation.tsx')},plugins:[{name:'dealer-page-boundaries',setup(builder){
     builder.onResolve({filter:/^\/composition-runtime\//},args=>({path:args.path,external:true}));
     builder.onResolve({filter:/\.module\.css$/},args=>({path:args.path,namespace:'fixture-css'}));
     builder.onLoad({filter:/.*/,namespace:'fixture-css'},()=>({contents:'export default {}'}));

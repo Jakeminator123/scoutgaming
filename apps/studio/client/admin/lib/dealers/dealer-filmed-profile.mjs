@@ -20,7 +20,7 @@ function message(status,body){
     const details=(body.mismatch??[]).slice(0,6).map(row=>`${row.key}: ${reasons[row.reason]??'kontrollera profilen'}`).join('; ');
     return 'Profilen matchar inte klippen. '+details;
   }
-  if(status===409)return 'Projektet har ändrats. Läs in senaste revisionen och försök igen.';
+  if(status===409)return 'Projektet har ändrats. Läs in den senast sparade versionen och försök igen.';
   if(status===401||status===403)return 'Logga in med behörighet att ändra dealern.';
   return 'Profilen kunde inte bekräftas. Försök igen.';
 }

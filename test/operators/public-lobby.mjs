@@ -59,7 +59,7 @@ test('public file selection rejects admin, data, traversal and unrelated documen
 });
 
 test('native lobby and Admin routes bind media lazily and keep anonymous Admin assets at 401', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const state = { authorized: false, initializations: 0, aliases: [] };
   const guard = { errorResponse: error => new Response(null, { status: error.statusCode ?? 500 }) };
   const dependencies = {
@@ -221,7 +221,7 @@ test('cinematic scroll reaches its target and removes frames/listeners on finish
 
 
 test('public lobby exposes one profile entry through the existing authenticated account surface', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
   const {outputFiles} = await require('esbuild').build({stdin:{contents:
     "export {Header} from './components/header.tsx'; export {LobbyProvider} from './components/lobby-provider.tsx';",
@@ -243,7 +243,7 @@ test('public lobby exposes one profile entry through the existing authenticated 
 // The anonymous lobby cannot read /admin/_assets (401 without an Admin session). Build the shipped
 // public bundle with build.mjs's own options and check that every lobby image uses the public base.
 test('the public lobby bundle never asks for an admin asset path, room illustrations included', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const {surfaceBundleOptions} = await import('../../apps/studio/client/surface-bundle.mjs');
   const options = surfaceBundleOptions('public-lobby');
   const {outputFiles} = await require('esbuild').build({...options, minify: false, write: false, outfile: join(tmpdir(), 'public-lobby-check.js'), logLevel: 'silent'});
@@ -256,7 +256,7 @@ test('the public lobby bundle never asks for an admin asset path, room illustrat
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 test('lobby browser preserves choices, authenticated launch contract, account navigation and invalid-link isolation',
   {skip: browserModule ? false : 'Set CROUPIER_BROWSER_FIXTURE_MODULE for the isolated lobby browser check', timeout: 45_000}, async t => {
-    const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+    const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
     const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
     const {outputFiles} = await require('esbuild').build({stdin: {contents: `
       import React from 'react';
@@ -330,26 +330,22 @@ test('lobby browser preserves choices, authenticated launch contract, account na
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    // Before a room is chosen, the remaining portrait teasers stay locked under the glass.
+    // Before a room is chosen the dealer step shows only its lock: no hand-made teaser cards.
     const dealerCards = page.locator('ul[aria-label="Dealers"] > li');
     await page.goto(origin + '/lobby');
-    await dealerCards.first().waitFor();
-    assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])),
-      ['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]));
-    assert.equal(await page.locator('ul[aria-label="Dealers"] button:not([disabled])').count(), 0);
+    await page.getByRole('button', {name: /Välj bolag först/}).waitFor();
+    assert.equal(await dealerCards.count(), 0);
     assert.equal(await page.locator('a[href^="/game?game=blackjack"], a[href^="/game?game=roulette"]').count(), 0);
     await page.goto(origin + '/lobby?operator=alpha&room=shared-room');
     await page.getByRole('button', {name: 'Välj Oskar', exact: true}).waitFor();
     assert.deepEqual(await dealerCards.locator('button').evaluateAll(rows => rows.map(row => [row.getAttribute('aria-label'), row.disabled])), [
       ['Välj Nora', false], ['Välj Oskar', false],
-      ...['Mårten', 'Anna', 'Paow'].map(name => [name + ' – inte tillgänglig vid valt spelbord', true]),
-    ], 'published dealers first, then disabled teasers');
+    ], 'only the published dealers');
     // The image request reaches the fixture server after the buttons render; wait for it (up to 5 s).
     const requested = async (path, message) => {
       for (let i = 0; i < 100 && !portraitRequests.has(path); i++) await new Promise(resolve => setTimeout(resolve, 50));
       assert.ok(portraitRequests.has(path), message);
     };
-    await requested('/lobby/_assets/lobby/images/dealers/marten.jpg', 'the Mårten teaser loads its portrait from the public base');
     // The bet profile picks no picture (#641): a High room without miljöbild or background shows the design illustration.
     await requested('/lobby/_assets/lobby/images/lobby/room-salongen.png', 'the High room card shows the design illustration from the public base');
     for (const [name, close] of [['Nora', 'Escape'], ['Oskar', 'button']]) {

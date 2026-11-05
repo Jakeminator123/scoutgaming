@@ -299,6 +299,27 @@ test('lobbymedia (dealers[].lobby and portrait materials) gates project, archive
   await h.wrapped.saveDocument('project',{value:{dealers:[{id:'astrid',label:'Astrid'}],layerAssets:[{...still,role:'illustration',contentType:'image/webp'}]}});
   assert.equal(h.writes.length,1);
 });
+test('a dealerSplit contact row gates active, archived and frozen compositions on v48 before SQL',async()=>{
+  const composition={...defaultCompositionSettings(),dealerSplit:{y:.385}};
+  const frozen=frozenPackage(value=>{value.lanes[0].composition=structuredClone(composition);});
+  const descriptors=[['project',{lanes:[{composition}]}],['project',{dealerTrash:[{compositions:[{composition}]}]}],['presentation-package',frozen]];
+  for(const [kind,value] of descriptors)for(const version of [47,48]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'48');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===47)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===48?1:0,kind);
+  }
+  // A verified v47 transaction cannot acquire the v48 permission inside it.
+  const f=fixture({fetcher:async()=>Response.json(presentationCapabilitiesForVersion(47))});
+  await f.wrapped.withMutationContext(async()=>{
+    await assert.rejects(()=>f.wrapped.saveDocument('project',{value:{lanes:[{composition}]}}),blocked);
+  },{kind:'project',value:{dealers:[{id:'astrid',lobby:{}}]}});
+  assert.equal(f.writes.length,0);
+  // A composition without dealerSplit keeps its previous requirement.
+  const h=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'16');return Response.json(presentationCapabilitiesForVersion(16));}});
+  await h.wrapped.saveDocument('project',{value:{lanes:[{composition:{...defaultCompositionSettings(),blackjackTables:[]}}]}});
+  assert.equal(h.writes.length,1);
+});
 test('a miljöbild (lane field or illustration material) gates project, trash and frozen writes on v33 before SQL',async()=>{
   const illustration={schemaVersion:1,id:'00000000-0000-4000-8000-0000000000b1',role:'illustration',label:'Miljö · miljöbild v1',sha256:'b'.repeat(64),size:4096,contentType:'image/webp',width:1920,height:1080};
   const values=[['project',{lanes:[{illustration:illustration.id}]}],['project',{layerAssets:[illustration]}],['project',{layerAssetTrash:[{asset:illustration,archivedAt:'2026-10-29T00:00:00.000Z'}]}],

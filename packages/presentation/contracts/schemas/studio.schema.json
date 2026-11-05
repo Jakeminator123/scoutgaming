@@ -1029,6 +1029,20 @@
         },
         "tableFront": {
           "type": "boolean"
+        },
+        "dealerSplit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "y"
+          ],
+          "properties": {
+            "y": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            }
+          }
         }
       }
     },

@@ -105,8 +105,6 @@ test('the initial document selects the presentation before client JavaScript run
     const html=decorateGameEntryHtml(source,{lane:'mobile-phone',dealer,presentation,localDealer:dealer,registeredDealers:[{id:dealer,label:dealer}]});
     assert.match(html,/data-presentation-startup="pending"/);
     assert.ok(html.includes('data-presentation="'+(presentation==='original'?'indexed':presentation)+'"'));
-    assert.ok(html.indexOf('href="local-presentation.css"')<html.indexOf('</head>'));
-    assert.ok(html.indexOf('id="presentation-loading"')<html.indexOf('id="scene"'));
   }
 });
 

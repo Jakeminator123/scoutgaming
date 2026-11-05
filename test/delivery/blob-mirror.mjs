@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MirrorError, localPath, parseCommand, planObjects, runBlobMirror, tokenStore } from '../../tools/blob-mirror.mjs';
+import { DEVIATION_CODES, MirrorError, REFUSAL_CODES, localPath, parseCommand, planObjects, runBlobMirror, tokenStore } from '../../tools/blob-mirror.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SECRET = 'fixtureSecretValueNeverPrinted';
@@ -64,9 +64,12 @@ async function scratch(t) {
   return root;
 }
 
+// Every deviation a run reports (mirror, --dry-run and --verify all print `avvikelse <code>:`) is a listed code.
+const listedDeviation = line => { const code = /^avvikelse ([a-z_]+):/.exec(line)?.[1]; if (code) assert.ok(DEVIATION_CODES.includes(code), `unlisted deviation code ${code}`); };
+
 function deps(fetchImpl, root, extra = {}) {
   const logs = [];
-  return { logs, overrides: { fetchImpl, cwd: root, env: {}, sleep: async () => {}, log: line => logs.push(line), insideCheckout: async () => false,
+  return { logs, overrides: { fetchImpl, cwd: root, env: {}, sleep: async () => {}, log: line => { listedDeviation(line); logs.push(line); }, insideCheckout: async () => false,
     ignored: () => true, freeBytes: async () => null, ...extra } };
 }
 
@@ -444,14 +447,14 @@ test('the env file and its .tmp sibling must both be ignored by Git', async t =>
 });
 
 test('the storage guide names every refusal and deviation code of the tool', async () => {
-  const source = await readFile(join(REPO, 'tools', 'blob-mirror.mjs'), 'utf8');
   const guide = await readFile(join(REPO, 'docs', 'storage', 'BLOB-NEON.md'), 'utf8');
   const section = guide.slice(guide.indexOf('## Spegling av ett lager till återställningsmappen'));
   const mirrorSection = section.slice(0, section.indexOf('\n## ', 3));
-  const codes = new Set([...source.matchAll(/(?:fail|new MirrorError)\('([a-z_]+)'|code: '([a-z_]+)'/g)].map(match => match[1] ?? match[2]));
-  assert.ok(codes.size > 40, `found ${codes.size} codes`);
-  const missing = [...codes].filter(code => !mirrorSection.includes(`\`${code}\``));
-  assert.deepEqual(missing, [], 'every code is in the guide section as `code`');
+  const codes = [...REFUSAL_CODES, ...DEVIATION_CODES];
+  assert.equal(new Set(codes).size, codes.length, 'a code is either a refusal or a deviation');
+  assert.deepEqual(codes.filter(code => !mirrorSection.includes(`\`${code}\``)), [], 'every code is in the guide section as `code`');
+  // The lists are the tool's: a refusal outside them cannot be raised, and deps() checks every reported deviation.
+  assert.throws(() => new MirrorError('unlisted_refusal'), /unlisted refusal code unlisted_refusal/);
 });
 
 test('arguments, pathnames and planning are strict', () => {

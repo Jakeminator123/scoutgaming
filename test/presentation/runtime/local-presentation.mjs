@@ -1426,6 +1426,34 @@ test('a stalled own idle retries the exact clip once; frames and state changes c
   assert.equal(f.jobs.length,2);assert.equal(f.proofs,2);assert.match(f.status.textContent,/stalled/);
 });
 
+// Production 5 Nov 2026 (Vera): one 503 on the base loop left the dealer unshown until a reload.
+const serverUnavailableIdle = (status=503) => Object.assign(new Error('Local film unavailable'), {code:'local_film_unavailable',status,retryable:true,serverCode:'shared_room_presentation_unavailable'});
+test('a 502/503/504 on the own idle is read again after 250 ms and 1 s; a frame clears its warning and restores the budget',async t=>{
+  const recovered=[],errors=[];
+  const f=await controllerFixture(t,{dealerId:'nora',ownIdle:{id:'own',fileName:'own.mp4',sha256:'a'.repeat(64)},onError:error=>errors.push(error),onRecovered:error=>recovered.push(error)});
+  t.mock.timers.enable({apis:['setTimeout']});
+  f.controller.start();await flushIdle();
+  const first=serverUnavailableIdle(503);f.jobs[0].reject(first);await flushIdle();
+  assert.match(f.status.textContent,/unavailable/);t.mock.timers.tick(249);await flushIdle();assert.equal(f.jobs.length,1,'not before 250 ms');
+  t.mock.timers.tick(1);await flushIdle();assert.equal(f.jobs.length,2);assert.deepEqual(f.jobs[1].take,f.jobs[0].take,'the same exact idle');
+  f.jobs[1].reject(serverUnavailableIdle(504));await flushIdle();t.mock.timers.tick(999);await flushIdle();assert.equal(f.jobs.length,2);
+  t.mock.timers.tick(1);await flushIdle();assert.equal(f.jobs.length,3);
+  f.jobs[2].options.onReceipt({state:'presented'});assert.equal(f.status.textContent,'');assert.equal(f.proofs,1);
+  assert.equal(recovered.length,1,'the dealer\'s warning clears with the first frame');
+  f.jobs[2].reject(serverUnavailableIdle(502));await flushIdle();t.mock.timers.tick(250);await flushIdle();
+  assert.equal(f.jobs.length,4,'a shown frame restores the budget');
+  for(const answer of [serverUnavailableIdle(503),serverUnavailableIdle(503)]){f.jobs.at(-1).reject(answer);await flushIdle();t.mock.timers.tick(1000);await flushIdle();}
+  assert.equal(f.jobs.length,5,'two more attempts, then the failure stands');
+  await assert.rejects(createLocalPresentation({dealerId:'nora',idleServerRetryMs:[0,0,0,0,0]}),/Invalid idle retry policy/);
+});
+for(const [status,retryable] of [[404,false],[500,true]])test(`a ${status} on the own idle is not read again`,async t=>{
+  const f=await controllerFixture(t,{dealerId:'nora',ownIdle:{id:'own',fileName:'own.mp4',sha256:'a'.repeat(64)}});
+  t.mock.timers.enable({apis:['setTimeout']});
+  f.controller.start();await flushIdle();
+  f.jobs[0].reject(Object.assign(new Error('Local film unavailable'),{code:'local_film_unavailable',status,retryable}));await flushIdle();
+  t.mock.timers.tick(5000);await flushIdle();assert.equal(f.jobs.length,1);
+});
+
 test('only a fully completed own idle restores the stall retry budget',async t=>{
   const f=await idleRetryFixture(t);t.mock.timers.enable({apis:['setTimeout']});
   f.controller.start();await flushIdle();f.jobs[0].reject(stalledIdle());await flushIdle();

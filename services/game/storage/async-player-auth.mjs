@@ -1,8 +1,31 @@
 // PostgreSQL implementation; explicit schema is installed before service initialization.
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createAccountCredentialResolver } from '../../../packages/studio-access/server/account-credentials.mjs';
 import { claimedOperator, keyOperator, partnerRefusal, PARTNER_OPERATOR_MISMATCH } from '../access/partner-operator.mjs';
 import { playerOperator } from '../../../packages/storage/server/player-operator.mjs';
+import { normalizePlayerUsername, playerAccountProblem, PLAYER_PASSWORD_LENGTH, PLAYER_USERNAME } from '../public/player-account-rules.mjs';
+
+// Self-registration creates a player with a demo balance, so each client network has an
+// hourly budget. It limits only new accounts: sign-in and play on the same network are
+// never counted. IPv6 counts per /64, so one host cannot rotate through its own prefix.
+// Without a known client address every request shares one larger budget.
+export const REGISTRATION_LIMITS = Object.freeze({
+  windowMs: 3_600_000, created: 20, requests: 60, unknownCreated: 200, unknownRequests: 600, maxNetworks: 50_000,
+});
+export function registrationNetwork(value) {
+  if (typeof value !== 'string') return null;
+  const address = value.split(',')[0].trim().split('%')[0];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address)?.[1];
+  if (isIP(mapped ?? address) === 4) return mapped ?? address;
+  if (isIP(address) !== 6) return null;
+  const [head, tail] = address.toLowerCase().split('::');
+  const parts = text => text ? text.split(':') : [];
+  const width = list => list.reduce((sum, part) => sum + (part.includes('.') ? 2 : 1), 0);
+  const left = parts(head), right = parts(tail);
+  const groups = [...left, ...Array(tail === undefined ? 0 : 8 - width(left) - width(right)).fill('0'), ...right];
+  return groups.slice(0, 4).map(group => Number.parseInt(group, 16).toString(16)).join(':') + '::/64';
+}
 
 // Vercel's preview proxy is trusted only when the cloud launcher has supplied
 // one exact origin. Web still expects its own public Host behind the proxy.
@@ -23,7 +46,7 @@ export function playerPostOriginOk(req, { gameOrigin = '', frontendOrigin = '' }
 }
 
 export function playerAuth(db, createPlayer, identity = null, { playerAccounts = false, gameOrigin = '', frontendOrigin = '', administratorSession, partnerAuthority, sharedBackofficeOrigin = false, backofficeLogout,
-  allowLegacyPartnerSessions = false } = {}) {
+  allowLegacyPartnerSessions = false, clientAddress = req => req.socket?.remoteAddress, now = Date.now } = {}) {
 
   const credentials = createAccountCredentialResolver({identity,playerDb:db,playerAccounts});
   const digest=t=>createHash('sha256').update(t).digest('hex');
@@ -52,6 +75,23 @@ export function playerAuth(db, createPlayer, identity = null, { playerAccounts =
     const previous=attempts.get(key);
     attempts.set(key,{at:Date.now(),n:(previous?.n??0)+1});
   }
+  // Entries are kept in window-start order, so expired budgets are removed from the front.
+  const registrations=new Map();
+  function registrationBudget(req) {
+    const at=now(), limits=REGISTRATION_LIMITS;
+    for(const [network,entry] of registrations){if(at-entry.start<limits.windowMs)break;registrations.delete(network);}
+    let address=null;
+    try{address=registrationNetwork(clientAddress(req));}catch{/* An unreadable address shares the unknown budget. */}
+    let key=address??'unknown';
+    if(!registrations.has(key)&&key!=='unknown'&&registrations.size>=limits.maxNetworks)key='unknown';
+    let entry=registrations.get(key);
+    if(!entry){entry={start:at,created:0,requests:0};registrations.set(key,entry);}
+    const shared=key==='unknown';
+    entry.requests++;
+    const limited=entry.requests>(shared?limits.unknownRequests:limits.requests)||entry.created>=(shared?limits.unknownCreated:limits.created);
+    return {entry,retryAfter:limited?Math.max(1,Math.ceil((entry.start+limits.windowMs-at)/1000)):0};
+  }
+  const accountUnavailable=()=>({error:'Account unavailable. Try signing in.',code:'account_unavailable'});
   async function validatedSession(sessionDigest) {
     const session=(await db.prepare('SELECT player_id,source_stamp,display_name,expires FROM player_sessions WHERE digest=? AND expires>?').get(sessionDigest,Date.now()));
     if(!session)return null;
@@ -167,6 +207,8 @@ export function playerAuth(db, createPlayer, identity = null, { playerAccounts =
       reply(200,{ok:true},{'Set-Cookie':Array.isArray(cleared)?cleared:[cleared]});return true;
     }
     if(identity && req.url==='/api/auth/register'){reply(403,{error:'Use your existing Scout account. New accounts are managed in the backoffice.'});return true;}
+    const budget=req.url==='/api/auth/player/register' ? registrationBudget(req) : null;
+    if(budget?.retryAfter){reply(429,{error:'Too many new accounts from this network. Try again later.',code:'registration_limited'},{'Retry-After':String(budget.retryAfter)});return true;}
     try {
       let raw='';for await(const part of req){raw+=part;if(raw.length>4096)throw Error('Request too large');}
       const body=JSON.parse(raw);
@@ -199,24 +241,35 @@ export function playerAuth(db, createPlayer, identity = null, { playerAccounts =
         return true;
       }
       if(localAccount) {
-        const username=String(body.username??'').trim().toLowerCase(), password=body.password;
+        const username=normalizePlayerUsername(body?.username), password=body?.password;
         const registering=req.url.endsWith('/register');
-        if(!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username) || typeof password!=='string' || password.length<(registering?12:1) || password.length>128)throw Error('Use a username of 3–32 letters/numbers and a password of 12–128 characters when creating an account.');
+        const invalid='Use a username of 3–32 letters/numbers and a password of 12–128 characters when creating an account.';
+        if(registering){
+          const field=playerAccountProblem(username,password);
+          if(field){reply(400,{error:invalid,code:'invalid_account_details',field});return true;}
+        }else if(!PLAYER_USERNAME.test(username) || typeof password!=='string' || !password.length || password.length>PLAYER_PASSWORD_LENGTH.max)throw Error(invalid);
         // A separate namespace cannot shadow a Scout/CRAIG operator identity.
         const key=`username:${username}`;
         const loginKey=registering ? `player:${key}` : await credentials.keyFor(username);
         if(!registering && loginBlocked(loginKey)){reply(429,{error:'Too many attempts. Try again in 10 minutes.'});return true;}
         let account=(await db.prepare('SELECT * FROM player_accounts WHERE email=?').get(key));
         if(registering) {
-          if(identity && (await identity.candidates(username)).length)throw Error('Account unavailable. Try signing in.');
-          if(account)throw Error('Account unavailable. Try signing in.');
+          if(account || identity && (await identity.candidates(username)).length){reply(400,accountUnavailable());return true;}
           const salt=randomBytes(16).toString('hex'), hash=scryptSync(password,salt,64).toString('hex');
-          const header = await db.transaction(async () => {
-            const player=(await createPlayer({name:username}));
-            (await db.prepare('INSERT INTO player_accounts VALUES (?,?,?,?)').run(key,player.id,salt,hash));
-            account={player_id:player.id,salt,hash};
-            return issue(req,{...account,source_stamp:accountStamp(account)});
-          });
+          let header;
+          try {
+            header = await db.transaction(async () => {
+              const player=(await createPlayer({name:username}));
+              (await db.prepare('INSERT INTO player_accounts VALUES (?,?,?,?)').run(key,player.id,salt,hash));
+              account={player_id:player.id,salt,hash};
+              return issue(req,{...account,source_stamp:accountStamp(account)});
+            });
+          } catch(error) {
+            // A concurrent registration of the same name loses on the primary key, never with database text.
+            if(error?.code==='23505'){reply(400,accountUnavailable());return true;}
+            throw error;
+          }
+          budget.entry.created++;
           attempts.delete(loginKey);
           reply(200,{ok:true},{'Set-Cookie':header});
         } else {

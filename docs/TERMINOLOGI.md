@@ -21,7 +21,7 @@ Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Miljö**,
 
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
-| Spelbord | `room`: `administration.rooms[]`, `operator_packages.rooms` och `tables`; fälten `id`, `name`, `operatorId`, `presentationLaneId`, `gameLaneId`, `state`, `game` | Bolagets ingång till ett spel i lobbyn | Bolag, Miljö, Publicerad version | rum, room |
+| Spelbord | `room`: `administration.rooms[]`, `operator_packages.rooms` och `tables`; fälten `id`, `name`, `operatorId`, `presentationLaneId`, `gameLaneId`, `state`, `game` | Bolagets ingång till ett spel i lobbyn. Dealern är vid spelbordet: lobbykortet visar spelbordets namn, dess dealer (eller antal dealers) och miljön | Bolag, Dealer, Miljö, Publicerad version | rum, room |
 | Öppet / pausat | `room.state`: `live` är öppet, `preview` och `pending` visas som pausat | Om spelare kan välja spelbordet i lobbyn | Livscykel nedan | live (för öppet) |
 | Spelinställningar | Utkast: `administration.roomGameConfigs`. Publicerat: `croupier_game.shared_table_configs` med huvudet `shared_table_config_heads`; versionen pekar ut dem med `roomGameConfigVersions` | Språk, tider, gränser och insatsprofil för just detta spelbord | Publicerad version | |
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
@@ -71,6 +71,7 @@ En version är en kandidat: den är inget godkännande och binder ännu inte nå
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
 | Persona | `personaProfile` | Ton och svarsspråk i dealerns chattsvar | | |
 | Landningar | `filmedProfile` (filmad profil) | Var dealerns hand lägger kort i bild; bär bordsgeometrin | Miljö | |
+| Landning och Insats (kortläget i Miljöer) | `blackjackTables[]` (`dealer`, `seats[].card`, `seats[].bet`, `anchors.cards`, `anchors.bets`) | Landning är kortets plats på bordet och Insats markernas plats, per plats, bordsgrafik och format. Skilj landningen från dealerns Landningar ovan (filmad profil): med Autoskala landar korten där filmen visar | Landningar, Miljö | |
 | Dealer kommer in / går ut | `transition.scene` (`enter`, `exit`) på dealerns linje | Helscensklipp i 16:9 med inbakad miljö när dealern kommer till (entré) eller lämnar (utgång) bordet; ritas över hela spelbilden, inte som dealerlager. Tomma fack spärrar inget | Klipp, Miljö, Spelbild | |
 | Passning (klippassning) | `classification.sourceFit` (`plane`, `lead`, `cuts`, `fits`), `clip-fit-measure.mjs`, `clip-fit-status.mjs`, `POST /api/studio-clip-fit` | Klippets uppmätta läge i dealerns ram: hur dealerns pixlar skalas och flyttas så att de ligger som basloopen och givklippen. Mäts automatiskt av spelmotorn efter uppladdning; saknad, inaktuell eller avvikande passning är en varning, aldrig en spärr | Klipp, Vila, Landningar | clipFit, fit |
 | Dealerns ram | basloopens `sourceFit` (`dealerFitFrame`) | Den gemensamma ram alla passningar uttrycks i: där givklippen landades och korten ligger. Basloopens egen passning är ramen | Passning, Landningar | referensplan |

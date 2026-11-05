@@ -45,12 +45,12 @@ export function ScenesPage({compositionId,game,operator=null,table=null,dealer=n
     {data&&<div className="grid gap-8">
     <V3EnvironmentList dealers={activeStudioDealers(data.project)} active={visible} refreshKey={refreshKey}/>
     <section className="grid gap-3" aria-labelledby="older-environments-title">
-    <div className="flex flex-wrap items-center justify-between gap-2"><div className="grid gap-1"><h2 id="older-environments-title" className="m-0 text-[16px] font-semibold">Äldre miljöer</h2>
-      <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">Fritt placerade, utan mätning (V2). Spelborden binds till dem tills de flyttats till uppmätta miljöer.</p></div>{lanes.length>0&&newOlder}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><div className="grid gap-1"><h2 id="older-environments-title" className="m-0 text-[16px] font-semibold">Äldre miljöer (V2, fritt placerade)</h2>
+      <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">Placeras för hand, utan mätning. Spelborden binds till dem tills de flyttats till uppmätta miljöer.</p></div>{lanes.length>0&&newOlder}</div>
     {lanes.length?<div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3" role="list" aria-label="Äldre miljöer">{lanes.map(lane=>{
       const used=environmentRooms(data.catalog,lane.id),dealers=lane.layers.dealer.allowed.map(dealerOf);
       return <Link key={lane.id} role="listitem" href={environmentHref(lane.id)} className={cn('group grid overflow-hidden rounded-[10px] border border-sg-border bg-sg-surface text-sg-text no-underline transition-colors duration-200 hover:border-sg-faint motion-reduce:transition-none',focusRing)}>
-        <SceneCover lane={lane} assets={assets} dealer={dealers.find(row=>row.id===lane.layers.dealer.default)??dealers[0]}/>
+        <SceneCover lane={lane} assets={assets}/>
         <span className="grid gap-2 p-4">
           <span className="flex items-center justify-between gap-2"><span className="truncate font-semibold group-hover:underline">{lane.label}</span><Chip tone={used.length?'live':'off'} dot>{used.length?plural(used.length,'spelbord','spelbord'):'Oanvänd'}</Chip></span>
           <span className="text-[12.5px] text-sg-muted"><DealerFaces dealers={dealers} empty="Inga dealers ännu"/></span>

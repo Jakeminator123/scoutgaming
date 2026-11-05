@@ -40,8 +40,6 @@ function loadTs(fileUrl, overrides = {}) {
   return module.exports;
 }
 
-
-
 const source=new URL('../../../components/control-resource-lifecycle.tsx',import.meta.url);
 const company=(id='north',extra={})=>({id,slug:id,name:id==='north'?'North':'South',status:'active',packageRevision:4,lanes:['standard'],archivedAt:null,roomCount:1,archivedRoomCount:0,...extra});
 const room=(extra={})=>({id:'room-one',name:'Nordiska rummet',operatorId:'north',presentationLaneId:'standard',state:'live',archivedAt:null,packageRevision:4,published:true,canArchive:true,canRestore:false,restoreBlockers:[],...extra});
@@ -94,38 +92,17 @@ test('shared lifecycle navigation defaults remain compatible while Admin can kee
   assert.equal(admin.requests.length,1,'navigation does not mutate or reload the shared register');
 });
 
-test('archiving confirms a concrete room and sends exactly its tenant and observed revisions',async()=>{
-  const h=harness();await h.ready();h.button('room-archive').props.onClick();
-  assert.equal(h.requests.length,1);assert.match(h.text(h.dialog()),/Nordiska rummet/,'the dialog names the concrete room');
-  const confirm=h.confirm();confirm.props.onClick();confirm.props.onClick();assert.equal(h.requests.length,2);
-  assert.deepEqual(JSON.parse(h.requests[1].options.body),{operatorId:'north',roomId:'room-one',expectedAdministrationRevision:'admin-1',expectedPackageRevision:4,archived:true});
-  assert.equal(h.busy.at(-1),true);
-  await h.reply(1,{ok:true,room:room({state:'archived',archivedAt:'2026-10-12T00:00:00Z'}),administrationRevision:'admin-2',packageRevision:5});
-  assert.equal(h.requests.length,3);
-  await h.reply(2,snapshot({administrationRevision:'admin-2',operators:[company('north',{packageRevision:5})],rooms:[room({state:'archived',archivedAt:'2026-10-12T00:00:00Z',packageRevision:5,canArchive:false,canRestore:true})]}));
-  h.render();assert.equal(h.changed.length,2);assert.equal(h.changed.at(-1).operators[0].packageRevision,5);assert.equal(h.busy.at(-1),false);
-  assert.equal(h.requests.length,3,'successful readback must not trigger a fetch loop');
-});
-
 test('a selected confirmation cannot operate on another company after a context switch',async()=>{
-  const h=harness({kind:'operator'});await h.ready();h.button('operator-lifecycle').props.onClick();assert.ok(h.confirm());
+  const h=harness();await h.ready();h.button('room-state').props.onClick();assert.ok(h.confirm());
   h.input.operatorId='south';h.render();assert.equal(h.confirm(),undefined);assert.equal(h.requests.length,1);
 });
 
-test('old suspended companies are distinct from archived companies that can be restored',async()=>{
-  const h=harness({kind:'operator'});await h.ready(snapshot({operators:[company('north',{status:'suspended'})]}));
-  assert.equal(h.button('operator-lifecycle'),undefined,'an old suspension cannot be restored through the archive');
-  h.input.refreshKey=1;h.render();await h.reply(1,snapshot({operators:[company('north',{status:'suspended',archivedAt:'2026-10-12T00:00:00Z'})]}));
-  h.button('operator-lifecycle').props.onClick();h.confirm().props.onClick();
-  assert.deepEqual(h.body(2),{operatorId:'north',archived:false,expectedPackageRevision:4,expectedAdministrationRevision:'admin-1'},'the archived company is restored, never archived again');
-});
-
 test('foreign receipts block retries until a fresh read and never update another tenant',async()=>{
-  const h=harness();await h.ready();h.button('room-archive').props.onClick();h.confirm().props.onClick();
-  await h.reply(1,{ok:true,room:room({operatorId:'south'}),administrationRevision:'admin-2',packageRevision:5});
+  const h=harness();await h.ready();h.button('room-state').props.onClick();h.confirm().props.onClick();
+  await h.reply(1,{ok:true,room:room({operatorId:'south',state:'pending'}),administrationRevision:'admin-2',packageRevision:5});
   assert.equal(h.requests.length,2);assert.equal(h.changed.length,1);assert.equal(h.uncertain.length,1);
-  assert.equal(h.button('room-archive').props.disabled,true);assert.equal(h.confirm(),undefined);
-  h.button('refresh').props.onClick();h.render();await h.reply(2,snapshot());assert.equal(h.button('room-archive').props.disabled,false);
+  assert.equal(h.button('room-state').props.disabled,true);assert.equal(h.confirm(),undefined);
+  h.button('refresh').props.onClick();h.render();await h.reply(2,snapshot());assert.equal(h.button('room-state').props.disabled,false);
 });
 
 test('failed readback after a saved mutation blocks another write and retains a visible recovery action',async()=>{
@@ -137,11 +114,10 @@ test('failed readback after a saved mutation blocks another write and retains a 
 
 test('an external write lock and missing package both disable mutations, and unmounted reads are ignored',async()=>{
   const h=harness({disabled:true});await h.ready(snapshot({operators:[company('north',{packageRevision:null,lanes:[]})],rooms:[room({packageRevision:null,published:false,canArchive:false})]}));
-  assert.equal(h.button('room-archive').props.disabled,true);assert.equal(h.button('room-state').props.disabled,true);
-  h.button('room-archive').props.onClick();h.confirm().props.onClick();assert.equal(h.requests.length,1);
+  assert.equal(h.button('room-state').props.disabled,true);
+  h.button('room-state').props.onClick();h.confirm().props.onClick();assert.equal(h.requests.length,1);
   const late=harness();late.render();late.unmount();await late.reply(0,snapshot());assert.equal(late.changed.length,0);
 });
-
 
 // A pause is a package revision (plan L3 PR 3): 4 → 5.
 const pausedReceipt=()=>({ok:true,room:room({state:'pending'}),administrationRevision:'admin-2',packageRevision:5});
@@ -188,58 +164,10 @@ test('a confirmed room pause updates the visible status and releases writes only
   assert.deepEqual(h.body(3),{operatorId:'north',roomId:'room-one',expectedAdministrationRevision:'admin-2',expectedPackageRevision:5,state:'live'},'the paused room is now offered for opening');
 });
 
-test('operator archive readback must confirm both suspended status and the recorded archive',async()=>{
-  const archived=company('north',{status:'suspended',archivedAt:'2026-10-12T00:00:00Z',packageRevision:5});
-  for(const returned of [archived,{...archived,status:'active'},{...archived,archivedAt:null},{...archived,archivedAt:'2026-10-12T01:00:00Z'}]){
-    const h=harness({kind:'operator'});await h.ready();h.button('operator-lifecycle').props.onClick();h.confirm().props.onClick();
-    assert.equal(h.body(1).archived,true);
-    await h.reply(1,{ok:true,operator:archived,packageRevision:5,administrationRevision:'admin-1'});await h.reply(2,snapshot({operators:[returned]}));
-    if(returned===archived){
-      assert.equal(h.uncertain.length,0);assert.equal(h.role('status'),1);assert.equal(h.button('operator-lifecycle').props.disabled,false);
-      h.button('operator-lifecycle').props.onClick();h.confirm().props.onClick();assert.equal(h.body(3).archived,false,'the archived company is now offered for restore');
-    }
-    else{assert.equal(h.uncertain.length,1);assert.equal(h.button('operator-lifecycle').props.disabled,true);assert.equal(h.role('status'),0);}
-  }
-});
-
-
-test('restoring a room requires readback of the same room as paused and unarchived',async()=>{
-  const archived=room({state:'archived',archivedAt:'2026-10-12T00:00:00Z',canArchive:false,canRestore:true,published:false});
-  for(const returnedState of ['pending','live']){
-    const h=harness();await h.ready(snapshot({rooms:[archived]}));
-    const archive=h.nodes(node=>node.type==='button'&&node.props['aria-pressed']===false)[0];archive.props.onClick();
-    h.button('room-restore').props.onClick();h.confirm().props.onClick();assert.equal(h.body(1).archived,false);
-    await h.reply(1,{ok:true,room:room({state:'pending'}),administrationRevision:'admin-2',packageRevision:5});
-    await h.reply(2,snapshot({administrationRevision:'admin-2',operators:[company('north',{packageRevision:5})],rooms:[room({state:returnedState,packageRevision:5})]}));
-    if(returnedState==='pending'){assert.equal(h.uncertain.length,0);assert.equal(h.role('status'),1);}
-    else{assert.equal(h.uncertain.length,1);assert.equal(h.button('room-restore').props.disabled,true);assert.equal(h.role('status'),0);}
-  }
-});
-
-test('a game card removal confirms the scoped room, keeps CAS and ignores foreign rooms',async()=>{
-  const h=harness({compact:true,onRequestHandled:()=>{h.input.request=undefined;}});await h.ready();
-  h.input.request={kind:'archive',roomId:'room-one'};h.render();h.render();
-  assert.ok(h.confirm());assert.equal(h.requests.length,1);
-  h.button('cancel').props.onClick();assert.equal(h.confirm(),undefined);assert.equal(h.requests.length,1);
-  h.input.operatorId='south';h.input.request={kind:'archive',roomId:'room-one'};h.render();h.render();
-  assert.equal(h.confirm(),undefined);assert.equal(h.requests.length,1);
-  h.input.operatorId='north';h.input.request={kind:'archive',roomId:'room-one'};h.render();h.render();
-  h.confirm().props.onClick();
-  assert.deepEqual(JSON.parse(h.requests[1].options.body),{operatorId:'north',roomId:'room-one',expectedAdministrationRevision:'admin-1',expectedPackageRevision:4,archived:true});
-});
-
-test('restore view only offers archived rooms and compact opening keeps the scoped state contract',async()=>{
-  const h=harness({archiveOnly:true});await h.ready(snapshot({rooms:[room(),room({id:'archived',name:'Borttaget',state:'archived',archivedAt:'2026-10-12',canArchive:false,canRestore:true})]}));
-  assert.equal(h.button('room-archive'),undefined);assert.equal(h.nodes(node=>node.props?.['data-action']==='room-restore').length,1);
-  const open=harness({compact:true,request:{kind:'state',roomId:'room-one'},onRequestHandled:()=>{open.input.request=undefined;}});
-  await open.ready(snapshot({rooms:[room({state:'pending'})]}));open.render();open.confirm().props.onClick();
-  assert.deepEqual(JSON.parse(open.requests[1].options.body),{operatorId:'north',roomId:'room-one',expectedAdministrationRevision:'admin-1',expectedPackageRevision:4,state:'live'});
-});
-
 test('a pending card action is replaced as one room and action, never mixed with another card',async()=>{
   const h=harness({compact:true,onRequestHandled:()=>{h.input.request=undefined;}});
   await h.ready(snapshot({rooms:[room(),room({id:'room-two',name:'Andra spelet',state:'pending'})]}));
-  h.input.request={kind:'archive',roomId:'room-one'};h.render();h.render();
+  h.input.request={kind:'state',roomId:'room-one'};h.render();h.render();
   const legend=()=>h.text(h.nodes(node=>node.type==='legend')[0]);
   assert.ok(h.confirm());assert.match(legend(),/Nordiska rummet/);assert.equal(h.requests.length,1);
   h.input.request={kind:'state',roomId:'missing'};h.render();h.render();
@@ -249,4 +177,16 @@ test('a pending card action is replaced as one room and action, never mixed with
   h.confirm().props.onClick();
   assert.equal(h.requests[1].path.endsWith('/room-state'),true);
   assert.deepEqual(JSON.parse(h.requests[1].options.body),{operatorId:'north',roomId:'room-two',expectedAdministrationRevision:'admin-1',expectedPackageRevision:4,state:'live'});
+});
+
+// Ta bort (Jakobs beslut Q7): the shared lifecycle only pauses and opens tables. Removal is the Ta bort dialog on the
+// table and the company; nothing here archives, lists a trash or restores.
+test('the rooms lifecycle offers no archive, trash or restore, and an archived room is not listed',async()=>{
+  const h=harness();await h.ready(snapshot({rooms:[room(),room({id:'archived',name:'Borttaget',state:'archived',archivedAt:'2026-10-12',canArchive:false,canRestore:true})]}));
+  for(const action of ['room-archive','room-restore','operator-lifecycle'])assert.equal(h.button(action),undefined,action);
+  assert.doesNotMatch(h.html(),/Borttaget|papperskorg|Återställ/i);
+  assert.equal(h.nodes(node=>node.props?.['aria-pressed']!==undefined).length,0,'no Spelbord/Papperskorg toggle');
+  const open=harness({compact:true,request:{kind:'state',roomId:'room-one'},onRequestHandled:()=>{open.input.request=undefined;}});
+  await open.ready(snapshot({rooms:[room({state:'pending'})]}));open.render();open.confirm().props.onClick();
+  assert.deepEqual(JSON.parse(open.requests[1].options.body),{operatorId:'north',roomId:'room-one',expectedAdministrationRevision:'admin-1',expectedPackageRevision:4,state:'live'});
 });

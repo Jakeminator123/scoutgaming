@@ -238,7 +238,7 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
     {minimal?null:<p role="status">{status}</p>}{error?<p role="alert">{error}</p>:null}
     {!minimal&&backgroundStatus?<p role="status">{backgroundStatus}</p>:null}
     {!minimal&&tableStatus?<p role="status">{tableStatus}</p>:null}
-    {minimal?null:<><details><summary>{t('Avancerat · uppspelning','Advanced · playback')}</summary><button className="sg-btn sg-btn-secondary" disabled={!loaded||!sources.dealer?.contentType.startsWith('video/')} onClick={()=>void play(2)}>{t('Spela två gånger','Play twice')}</button><pre aria-live="off" style={{whiteSpace:'pre-wrap',fontSize:12}}>{mediaInfo}</pre></details>
-    <small>{Object.values(sources).filter(Boolean).map(media=>media!.label).join(' · ')}</small></>}
+    {minimal?null:<details><summary>{t('Avancerat · uppspelning','Advanced · playback')}</summary><button className="sg-btn sg-btn-secondary" disabled={!loaded||!sources.dealer?.contentType.startsWith('video/')} onClick={()=>void play(2)}>{t('Spela två gånger','Play twice')}</button><pre aria-live="off" style={{whiteSpace:'pre-wrap',fontSize:12}}>{mediaInfo}</pre>
+      <small>{t('Visas nu: ','Showing now: ')}{Object.values(sources).filter(Boolean).map(media=>media!.label).join(' · ')}</small></details>}
   </div>;
 }

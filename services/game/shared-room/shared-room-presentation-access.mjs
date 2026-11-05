@@ -5,6 +5,7 @@ import { isActiveDealerId } from '../../../packages/presentation/contracts/deale
 import { isOperatorSlug } from '../../../packages/navigation/operator-slug.mjs';
 import { assertSharedPostgresOwner } from '../../../packages/storage/server/postgres-transaction-context.mjs';
 import { createActiveRoomPresentationContext } from './shared-room-presentation-context.mjs';
+import { revalidatePrivateMedia } from '../../../packages/studio-registry/server/private-media-revalidation.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const roomId = value => typeof value === 'string' && /^[a-z0-9_-]{1,128}$/.test(value);
@@ -17,6 +18,19 @@ const denied = () => fail('shared_room_presentation_forbidden', 403);
 const digest = value => createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const freeze = value => { if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 const abort = signal => signal.throwIfAborted();
+const mediaId = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+
+// Read grants for clip and layer bytes. Production 5 Nov 2026: every presentation read passes the scope lock and
+// twice the global serialized lock (repository.mjs, lock_timeout 3 s), and the 2-3 s of that, not the 0.4 s of Blob
+// reading, decided each clip's time; four clips at once gave two 503s. A full read of the active room (binding,
+// config, clip or layer) that passes both captures grants that player session, for GRANT_MS and never past the
+// session's expiry, exactly the clips and layers that config serves. A grant names immutable bytes of one package
+// revision. The server's sign-in gate still checks the session on every request; the grant moves no room,
+// wallet, round or window state. Only a key derived from the session token is kept, never the token.
+const GRANT_MS = 60000, GRANT_LIMIT = 1024;
+const sessionToken = request => /(?:^|;\s*)player_session=([a-f0-9]{64})(?:;|$)/.exec(request?.headers?.get?.('cookie') ?? '')?.[1] ?? null;
+const grantKey = (token, actorId, context) => digest({ session: createHash('sha256').update(token).digest('hex'), actorId,
+  operatorSlug: context?.operatorSlug ?? null, roomId: context?.roomId ?? null, packageRevision: context?.packageRevision ?? null });
 
 function inputOf(body) {
   let copy;
@@ -53,14 +67,32 @@ function committedEvent(requested, published) {
  */
 export function createSharedRoomPresentationAccess({ access, repository, withLockedRead, readPresentationLocked,
   privateMedia = async () => fail(), createContext = createActiveRoomPresentationContext,
-  timeoutMs = 15000, maxResultBytes = 256 * 1024 } = {}) {
+  timeoutMs = 15000, maxResultBytes = 256 * 1024, now = Date.now, grantMs = GRANT_MS, grantLimit = GRANT_LIMIT } = {}) {
   if (typeof access?.authorize !== 'function' || typeof access?.revalidateLocked !== 'function'
     || typeof access?.readPresentationContextLocked !== 'function' || typeof createContext !== 'function' || typeof privateMedia !== 'function'
     || typeof repository?.sharedTransaction !== 'function' || typeof withLockedRead !== 'function' || typeof readPresentationLocked !== 'function'
     || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000
-    || !Number.isSafeInteger(maxResultBytes) || maxResultBytes < 1 || maxResultBytes > 1024 * 1024) throw new TypeError('Explicit shared presentation ports required');
+    || !Number.isSafeInteger(maxResultBytes) || maxResultBytes < 1 || maxResultBytes > 1024 * 1024
+    || typeof now !== 'function' || !Number.isSafeInteger(grantMs) || grantMs < 0 || grantMs > 300000
+    || !Number.isSafeInteger(grantLimit) || grantLimit < 0 || grantLimit > 65536) throw new TypeError('Explicit shared presentation ports required');
+  const grants = new Map();
 
-  async function leased({ request, playerId, signal, roomId: selectedRoom }, captureState, selectFrozen, allowResponse = false) {
+  // After both captures agreed: the session's grant for this config's exact clips and layers (see GRANT_MS).
+  async function remember({ binding, frozenDealerContext, request }) {
+    const token = sessionToken(request);
+    if (!grantMs || !grantLimit || !token || typeof frozenDealerContext?.grantable !== 'function') return;
+    const value = await frozenDealerContext.grantable(), context = value?.context;
+    if (!object(context) || context.roomId !== binding.roomId || !isOperatorSlug(context.operatorSlug) || !integer(context.packageRevision)
+      || !isActiveDealerId(context.dealerId)) return;
+    const rows = list => new Map(list.filter(row => mediaId(row?.id) && /^[a-f0-9]{64}$/.test(row.sha256 ?? '')).map(row => [row.id, freeze({ ...row })]));
+    const key = grantKey(token, binding.actorId, context);
+    grants.delete(key);
+    grants.set(key, freeze({ dealerId: context.dealerId, expiresAt: Math.min(now() + grantMs, binding.expiresAt),
+      media: rows(value.media ?? []), assets: rows(value.assets ?? []) }));
+    while (grants.size > grantLimit) grants.delete(grants.keys().next().value);
+  }
+
+  async function leased({ request, playerId, signal, roomId: selectedRoom }, captureState, selectFrozen, allowResponse = false, grant = null) {
     // An outer owner would retain its locks while the selector runs. Refuse
     // nesting before authentication rather than silently extending that lease.
     assertSharedPostgresOwner();
@@ -120,7 +152,10 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
         if (first.fingerprint !== second.fingerprint) stale();
         return response ?? cloneStudioJson(detached, { maxBytes: maxResultBytes });
       });
-      abort(active); return result;
+      abort(active);
+      // A grant is an optimization: failing to derive one never fails this read.
+      if (grant) try { await grant({ binding, frozenDealerContext, request }); } catch {}
+      return result;
     } catch(error) {
       if(response?.body)try{await response.body.cancel();}catch{}
       throw error;
@@ -178,8 +213,34 @@ export function createSharedRoomPresentationAccess({ access, repository, withLoc
       return {context,state:{windowId,context},value:{roomId:binding.roomId,configVersion:config.configVersion,windowId,
         presentationContext:context.context,operatorId:binding.operatorId,packageRevision:config.packageRevision,
         ...(filmedMaterial?{filmedMaterial}:{})}};
-    },selectFrozen,true);
+    },selectFrozen,true,remember);
   }
-  return Object.freeze({ withSharedCommittedReceipt, withActiveRoomPresentation });
+  // A clip (kind video, the room-video route) or layer (kind layer, room-layers) of the active config. With the
+  // session's current grant for this exact package revision the bytes are read without SQL, outside every lock,
+  // through the same verified private reader and cache headers; otherwise the full two-capture read runs (and grants).
+  async function withRoomMedia(args = {}) {
+    const { request, playerId, signal, roomId: selectedRoom, presentationContext: requested, kind, mediaId: wanted } = args;
+    if (!['video', 'layer'].includes(kind) || !id(playerId) || !roomId(selectedRoom) || !mediaId(wanted) || !object(requested)
+      || requested.roomId !== selectedRoom || kind === 'video' && !isActiveDealerId(requested.dealerId)) fail('shared_room_presentation_invalid', 400);
+    const token = grantMs ? sessionToken(request) : null, key = token ? grantKey(token, playerId, requested) : null;
+    let grant = key ? grants.get(key) : null;
+    if (grant && grant.expiresAt <= now()) { grants.delete(key); grant = null; }
+    const record = kind === 'video' ? grant?.dealerId === requested.dealerId ? grant.media.get(wanted) : null : grant?.assets.get(wanted);
+    if (!record) {
+      const { kind: _kind, mediaId: _media, ...read } = args;
+      return withActiveRoomPresentation(read, (_capture, { frozenDealerContext }) =>
+        kind === 'video' ? frozenDealerContext.response() : frozenDealerContext.layerResponse());
+    }
+    if (!['GET', 'HEAD'].includes(request.method)) fail('shared_room_presentation_invalid', 400);
+    const parents = [...new Set([signal, request.signal].filter(Boolean))];
+    const active = parents.length > 1 ? AbortSignal.any(parents) : parents[0];
+    active?.throwIfAborted();
+    const { pathname, sha256, size, contentType } = record;
+    const media = await privateMedia({ provider: 'vercel-blob', pathname, sha256, size, contentType }, new Request(request, active ? { signal: active } : {}));
+    if (active?.aborted) { try { await media.body?.cancel(); } catch {} active.throwIfAborted(); }
+    // Same headers as the full read: a room-video file is immutable, a layer revalidates (shared-room-presentation-context.mjs).
+    return revalidatePrivateMedia(media, request, sha256, { immutable: kind === 'video' });
+  }
+  return Object.freeze({ withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia });
 }
 

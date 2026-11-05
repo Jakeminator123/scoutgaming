@@ -69,8 +69,8 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
   env = process.env, store = unavailableStore,
   registryOptions = { env, repositoryRoot: root },
   select = selectPresentation, directorFetchFactory = null, frozenDealerContext = null, registryLoader = () => loadVideoRegistry(registryOptions), videoResponse,
-  recordedSpeechPreview = false, beforeActionPresentation = () => {}, withSharedCommittedReceipt = null, withActiveRoomPresentation = null, qaPublicOrigin = null,
-  savedDealerConfiguration = false, adviseIdle: sharedIdleAdvice = null } = {}) {
+  recordedSpeechPreview = false, beforeActionPresentation = () => {}, withSharedCommittedReceipt = null, withActiveRoomPresentation = null, withRoomMedia = null, qaPublicOrigin = null,
+  savedDealerConfiguration = false, adviseIdle: sharedIdleAdvice = null, logSharedFailure = row => console.warn(JSON.stringify(row)) } = {}) {
   // Only the verified server QA capability supplies this constructor port.
   if (qaPublicOrigin !== null && (typeof qaPublicOrigin !== 'string'
     || !/^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})$/.test(qaPublicOrigin)
@@ -116,7 +116,7 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
       res.end(req.method === 'HEAD' ? undefined : content); return true;
     }
     if (!pathname.startsWith('/api/presentation/')) return false;
-    let sharedRequest=false,sharedSignal;
+    let sharedRequest=false,sharedSignal;const started=Date.now();
     try {
       if (!playerId) fail('Sign in required', 401);
       const sharedIdle=/^\/api\/presentation\/shared-room\/([a-z0-9_-]{1,128})\/idle-advice$/.exec(pathname);
@@ -128,7 +128,7 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
         let response,stream;
         try {
           controller.signal.throwIfAborted();
-          response=await sharedRoomPresentationRead({request:req,playerId,signal:controller.signal},withActiveRoomPresentation);
+          response=await sharedRoomPresentationRead({request:req,playerId,signal:controller.signal},withActiveRoomPresentation,withRoomMedia);
           controller.signal.throwIfAborted();
           res.writeHead(response.status,Object.fromEntries(response.headers));
           controller.signal.throwIfAborted();
@@ -360,6 +360,12 @@ export function createPresentationApi({ db, readNativeReceipt = playerId => db.p
     } catch (error) { if(sharedRequest){
       const known={shared_room_presentation_invalid:400,shared_room_presentation_not_found:404,shared_room_presentation_unavailable:503,shared_room_presentation_stale:409,shared_room_presentation_forbidden:403,shared_room_authentication_required:401};
       const code=Object.hasOwn(known,error?.code)?error.code:error?.statusCode===401?'shared_room_authentication_required':error?.statusCode===403?'shared_room_presentation_forbidden':typeof error?.code==='string'&&error.code.startsWith('studio_presentation_idle_')&&error.statusCode===409?'shared_room_presentation_stale':'shared_room_presentation_unavailable';
+      // Production 5 Nov 2026: 503s on clips and config left no trace. The cause is its error name and code only
+      // (a Postgres SQLSTATE such as 55P03 lock_not_available, an AbortError), never a message, SQL or value.
+      try{logSharedFailure({event:'shared_room_presentation_failure',status:known[code],code,path:pathname,ms:Date.now()-started,
+        clientGone:Boolean(res.destroyed||sharedSignal?.aborted),
+        cause:{name:typeof error?.name==='string'?error.name.slice(0,64):null,
+          code:typeof error?.code==='string'&&/^[A-Za-z0-9_.:-]{1,64}$/.test(error.code)?error.code:null}});}catch{}
       if(!res.destroyed&&!sharedSignal?.aborted)json(known[code],{error:code});return true;
     } json(error.statusCode || 400, { error: error.message || 'Presentation unavailable', ...(error.code?.startsWith('studio_presentation_idle_') ? {code:error.code} : {}) }); }
     return true;
