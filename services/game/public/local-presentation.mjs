@@ -32,7 +32,9 @@ const untilAborted = (work, signal) => !signal ? work : new Promise((resolve, re
 });
 
 export async function createLocalPresentation({ player, host, dealerId, version, receipt, onIdle, onBusy, onError = () => {}, onRecovered = () => {}, onGestureWait = () => {}, muted, composition = null, entry = null, transport = null, idlePhase = () => 'bets', idleConfigRead = true,
-  connection = globalThis.navigator?.connection ?? null }) {
+  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000] }) {
+  if (!Array.isArray(idleServerRetryMs) || idleServerRetryMs.length > 4 || !idleServerRetryMs.every(ms => Number.isSafeInteger(ms) && ms >= 0 && ms <= 5000))
+    throw new TypeError('Invalid idle retry policy');
   if (!isActiveDealerId(dealerId)) throw new Error('Invalid presentation dealer');
   if (typeof idleConfigRead !== 'boolean') throw new TypeError('Invalid idle configuration policy');
   const preview=Boolean(transport?.context);
@@ -213,11 +215,15 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // idle and the speech gate stayed shut ("väntar på ledigt bord") until a
   // reload. Retry the same clip shortly, and again when the tab is visible.
   const transientPlayback = error => /paused to save power|play\(\) request was interrupted/i.test(error?.message ?? '');
+  // Production 5 Nov 2026 (Vera): one 503 on the base loop left the dealer unshown until a reload. A server or
+  // gateway answer (502/503/504, not a missing or withdrawn file) is read again after the binding's waits
+  // (shared-room-app.mjs bindingRetryDelaysMs); its warning clears with the first frame.
+  const serverUnavailable = error => error?.code === 'local_film_unavailable' && error.retryable !== false && [502, 503, 504].includes(error.status);
   // Recovery belongs to this failure and these exact bytes. A different idle,
   // a later action or a newly published asset cannot clear its warning.
   let idleRecovery = null;
   const failedIdle = (error, video) => {
-    idleRecovery = transientPlayback(error) || ['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)
+    idleRecovery = transientPlayback(error) || serverUnavailable(error) || ['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)
       ? { error, id: video.id, sha256: video.sha256 } : null;
     onError(error);
   };
@@ -225,7 +231,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!idleRecovery || !video.sha256 || idleRecovery.id !== video.id || idleRecovery.sha256 !== video.sha256) return;
     const { error } = idleRecovery; idleRecovery = null; onRecovered(error);
   };
-  let idleTransientRetries = 0;
+  let idleTransientRetries = 0, idleServerRetries = 0;
   const retryIdleSoon = () => { clearTimeout(idleRetryTimer); idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (closed || document.hidden) return; idleRun = 0; resumeIdle(); }, 700); };
   // The retry budget belongs to this configuration's exact idle, not a UI epoch.
   // Visibility/action changes must not turn a broken loop into endless retries.
@@ -523,7 +529,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     void film(video, { kind: 'idle', details: { idleKind: 'standard', standardBase: true,
       reason: 'saved_exact_baseline', projectRevision: config.projectRevision || config.revision, configurationSource },
       onFrame: () => { if (epoch !== serial || closed) return;
-        idleTransientRetries = 0;
+        idleTransientRetries = 0; idleServerRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
         recoveredIdle(video); seenDealer(); onIdle(); },
     }).then(() => { if (epoch !== serial || closed) return; idleRetries = 0; idleRun = 0; resumeOwnIdle(); })
@@ -533,6 +539,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         onBusy();
         idleError = `Idle: ${error.message}`; status.textContent = idleError; failedIdle(error, video);
         if (transientPlayback(error) && idleTransientRetries++ < 20) { idleRun = 0; retryIdleSoon(); return; }
+        if (serverUnavailable(error) && idleServerRetries < idleServerRetryMs.length) {
+          clearTimeout(idleRetryTimer);
+          idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (epoch !== serial || closed) return; idleRun = 0; resumeOwnIdle(); },
+            idleServerRetryMs[idleServerRetries++]);
+          return;
+        }
         if (!['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)) return;
         if (idleRetries >= 1) { idleFailed = true; return; }
         // Retry the same frozen idle once. Neither a timer nor 'playing' opens
