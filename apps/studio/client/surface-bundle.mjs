@@ -1,8 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
+// One React for client and shared Studio components: the client is part of Studio's npm package.
+const studioRequire = createRequire(resolve(root, '../package.json'));
+const packageRoot = name => dirname(studioRequire.resolve(`${name}/package.json`));
 
 /** esbuild options for one surface's app.js (admin, lobby, public-lobby), shared by build.mjs and the
  * public-lobby bundle test, so the test checks the bundle the build actually ships. */
@@ -19,7 +23,7 @@ export function surfaceBundleOptions(surface) {
       // Studio's basePath is the fixed /studio (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
       'process.env.NEXT_PUBLIC_LAB_BASE_PATH': '"/studio"' },
     alias: { ...(publicLobby ? { '@/lib/catalog.mjs': resolve(root, 'runtime/public-lobby-catalog.mjs') } : {}),
-      'react': resolve(root, 'node_modules/react'), 'react-dom': resolve(root, 'node_modules/react-dom'),
+      'react': packageRoot('react'), 'react-dom': packageRoot('react-dom'),
       '@': source, 'next/link': resolve(root, 'runtime/navigation.tsx'),
       'next/navigation': resolve(root, 'runtime/navigation.tsx'), 'next/image': resolve(root, 'runtime/image.ts') },
     // Keep the imported internal design intact. The independent public bundle

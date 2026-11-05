@@ -59,7 +59,7 @@ test('public file selection rejects admin, data, traversal and unrelated documen
 });
 
 test('native lobby and Admin routes bind media lazily and keep anonymous Admin assets at 401', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const state = { authorized: false, initializations: 0, aliases: [] };
   const guard = { errorResponse: error => new Response(null, { status: error.statusCode ?? 500 }) };
   const dependencies = {
@@ -221,7 +221,7 @@ test('cinematic scroll reaches its target and removes frames/listeners on finish
 
 
 test('public lobby exposes one profile entry through the existing authenticated account surface', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
   const {outputFiles} = await require('esbuild').build({stdin:{contents:
     "export {Header} from './components/header.tsx'; export {LobbyProvider} from './components/lobby-provider.tsx';",
@@ -243,7 +243,7 @@ test('public lobby exposes one profile entry through the existing authenticated 
 // The anonymous lobby cannot read /admin/_assets (401 without an Admin session). Build the shipped
 // public bundle with build.mjs's own options and check that every lobby image uses the public base.
 test('the public lobby bundle never asks for an admin asset path, room illustrations included', async () => {
-  const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
   const {surfaceBundleOptions} = await import('../../apps/studio/client/surface-bundle.mjs');
   const options = surfaceBundleOptions('public-lobby');
   const {outputFiles} = await require('esbuild').build({...options, minify: false, write: false, outfile: join(tmpdir(), 'public-lobby-check.js'), logLevel: 'silent'});
@@ -256,7 +256,7 @@ test('the public lobby bundle never asks for an admin asset path, room illustrat
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 test('lobby browser preserves choices, authenticated launch contract, account navigation and invalid-link isolation',
   {skip: browserModule ? false : 'Set CROUPIER_BROWSER_FIXTURE_MODULE for the isolated lobby browser check', timeout: 45_000}, async t => {
-    const require = createRequire(new URL('../../apps/studio/client/package.json', import.meta.url));
+    const require = createRequire(new URL('../../apps/studio/package.json', import.meta.url));
     const root = fileURLToPath(new URL('../../apps/studio/client/lobby/', import.meta.url));
     const {outputFiles} = await require('esbuild').build({stdin: {contents: `
       import React from 'react';

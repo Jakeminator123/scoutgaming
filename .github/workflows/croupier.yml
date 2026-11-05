@@ -83,7 +83,6 @@ jobs:
             tools/repo-limits-allowlist.json
             test/delivery/check-repo-limits.mjs
             apps/studio/package.json
-            apps/studio/client/package.json
             services/game/package.json
             services/astrid-gpu-worker/gateway/package.json
             apps/speech/package.json

@@ -3,6 +3,7 @@ import postcss from 'postcss';
 import tailwind from '@tailwindcss/postcss';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -12,8 +13,10 @@ import { copyLobbyPublicAssets } from './lobby-public-assets.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const output = resolve(root, '../design-preview-build');
+// The client is part of Studio's npm package; TypeScript comes from apps/studio/node_modules.
+const tsc = resolve(dirname(createRequire(resolve(root, '../package.json')).resolve('typescript/package.json')), 'bin/tsc');
 for (const surface of ['admin', 'lobby']) {
-  const check = spawnSync(process.execPath, [resolve(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '-p', surface],
+  const check = spawnSync(process.execPath, [tsc, '--noEmit', '-p', surface],
     { cwd: root, stdio: 'inherit', windowsHide: true });
   if (check.error || check.status !== 0) throw new Error(`Typecheck failed for ${surface}.`);
 }
