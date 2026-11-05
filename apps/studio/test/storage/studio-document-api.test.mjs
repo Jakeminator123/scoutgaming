@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server.js';
 import { createStudioDocumentApi } from '../../lib/studio-document-api.mjs';
+import { lobbyMediaAutoCandidates, lobbyMediaBaseChanges, lobbyMediaClassifiedDealer } from '../../lib/dealers/dealer-lobby-media-api.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {normalizeBackgroundAnimationProfile} from '../../../../packages/presentation/contracts/background-animation-profile.mjs';
 import { createSeedProject, addDealer, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
@@ -273,4 +274,29 @@ test('a project save refuses a new motion reference for a dealer without a movin
   saved = result.body.project;
   result = await put(withProfile(saved, profile({ voice: { ...voice, voiceId: 'voice-b' }, reference: { ...reference, offsetMs: 125 } })), saved.revision);
   assert.equal(result.status, 422, 'a changed motion reference needs the bank'); assert.equal(result.body.code, 'studio_speech_bank_missing');
+});
+
+test('a save that gives a dealer its base loop schedules its lobbymedia after the response; other saves do not', async () => {
+  const scheduled = [];
+  const lobbyMediaAuto = { candidates: lobbyMediaAutoCandidates, changes: lobbyMediaBaseChanges, classified: lobbyMediaClassifiedDealer,
+    schedule: call => scheduled.push({ dealerIds: call.dealerIds, request: call.request instanceof Request }) };
+  const { api, initial, pool } = await fixture({ lobbyMediaAuto });
+  const put = async (project, expectedRevision) => {
+    const response = await api.handle(request(undefined, { method: 'PUT', body: { project, expectedRevision } }));
+    return { status: response.status, body: await response.json() };
+  };
+  const unrelated = structuredClone(initial.value); unrelated.events[0].label = 'Bara en etikett';
+  let result = await put(unrelated, initial.revision);
+  assert.equal(result.status, 200); assert.deepEqual(scheduled, [], 'no dealer has a base loop: nothing read or scheduled');
+  const draft = structuredClone(result.body.project);
+  draft.lines.find(line => line.dealerId === 'astrid' && line.eventId === 'idle.ready').variants[0].videoGenerationId = '80000000-0000-4000-8000-000000000001';
+  result = await put(draft, draft.revision);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.deepEqual(scheduled, [{ dealerIds: ['astrid'], request: true }], 'the dealer got its base loop in this save');
+  const again = structuredClone(result.body.project); again.events[0].label = 'Ny etikett';
+  result = await put(again, again.revision);
+  assert.equal(result.status, 200); assert.deepEqual(scheduled.at(-1), { dealerIds: [], request: true }, 'it had the base loop before this save');
+  const stale = await put(again, again.revision);
+  assert.equal(stale.status, 409); assert.equal(scheduled.length, 2, 'a refused save schedules nothing');
+  assert.equal(pool.snapshot().audits.at(-1).actor, 'Operator');
 });
