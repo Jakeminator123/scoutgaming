@@ -392,25 +392,27 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
 
   await t.test('registered dealer HTTP requests cannot forge publication or reach a provider without context',async()=>{
     const {client,state}=await guest(),count=captured.length;
-    const presentationContext={operatorSlug:'north',roomId:'paow-room',packageRevision:7,dealerId:'paow'};
-    const query=context=>'/api/chat/memory?'+new URLSearchParams({dealer:'paow',presentationContext:JSON.stringify(context)});
-    assert.equal((await client.post('/chat',chat(state,{dealer:'paow'}),400)).error,'invalid_chat_context');
-    assert.equal((await client.get('/api/chat/memory?dealer=paow',400)).error,'invalid_chat_context');
-    assert.equal((await client.post('/api/chat/memory/forget',{dealer:'paow'},400)).error,'invalid_chat_context');
+    // A valid dealer ID that the fixture operator never published; paow is the published one.
+    const dealer='unpublished';
+    const presentationContext={operatorSlug:'north',roomId:dealer+'-room',packageRevision:7,dealerId:dealer};
+    const query=context=>'/api/chat/memory?'+new URLSearchParams({dealer,presentationContext:JSON.stringify(context)});
+    assert.equal((await client.post('/chat',chat(state,{dealer}),400)).error,'invalid_chat_context');
+    assert.equal((await client.get('/api/chat/memory?dealer='+dealer,400)).error,'invalid_chat_context');
+    assert.equal((await client.post('/api/chat/memory/forget',{dealer},400)).error,'invalid_chat_context');
     // This operator/dealer has no published package. Plausible fields never substitute
     // for it, and neither the model nor memory is invoked. The real operator store answers
     // "no such active operator" (404 -> 403), where the former in-memory snapshot had no
     // reader answer at all (503).
-    assert.equal((await client.post('/chat',chat(state,{dealer:'paow',presentationContext}),403)).error,'chat_dealer_unavailable');
+    assert.equal((await client.post('/chat',chat(state,{dealer,presentationContext}),403)).error,'chat_dealer_unavailable');
     assert.equal((await client.get(query(presentationContext),403)).error,'chat_dealer_unavailable');
-    assert.equal((await client.post('/api/chat/memory/forget',{dealer:'paow',presentationContext},403)).error,'chat_dealer_unavailable');
+    assert.equal((await client.post('/api/chat/memory/forget',{dealer,presentationContext},403)).error,'chat_dealer_unavailable');
     assert.equal((await client.get(query({...presentationContext,dealerId:'paow'}),400)).error,'invalid_chat_context');
-    for(const path of ['/api/chat/memory?dealer=paow&dealer=paow','/api/chat/memory?dealer=paow&presentationContext=%7B',
-      '/api/chat/memory?dealer=paow&presentationContext=null&presentationContext=null']){
+    for(const path of [`/api/chat/memory?dealer=paow&dealer=${dealer}`,`/api/chat/memory?dealer=${dealer}&presentationContext=%7B`,
+      `/api/chat/memory?dealer=${dealer}&presentationContext=null&presentationContext=null`]){
       assert.equal((await client.get(path,400)).error,'invalid_chat_context');
     }
     const own=publishedChatContext('paow');
-    assert.equal((await client.post('/chat',chat(state,{dealer:'paow',presentationContext:{...own,dealerId:'paow'}}),403)).error,'chat_dealer_unavailable');
+    assert.equal((await client.post('/chat',chat(state,{dealer,presentationContext:{...own,dealerId:dealer}}),403)).error,'chat_dealer_unavailable');
     assert.equal((await client.post('/chat',chat(state,{presentationContext:{...own,packageRevision:own.packageRevision+1}}),409)).error,'chat_presentation_changed');
     assert.equal(captured.length,count);
     assert.deepEqual((await client.get('/api/chat/memory?dealer=paow')).history,[]);
