@@ -7,13 +7,14 @@
 // Övertoning (blendIn, TRANSITION_BLEND_FRAMES = 3 rutor): det nya klippet tonas in över föregående
 // klipps sista ruta med vikterna 1/4, 2/4, 3/4 (blendWeight). Fast tid får vikten ur tidslinjen
 // (samma ruta ger samma bild); live räknar rutan ur klippets mediatid. Helscen klipps hårt.
-// Två videoelement: det ena visar klippet, det andra håller föregående klipps sista ruta.
+// Två videoelement: det ena visar klippet, det andra håller föregående klipps sista ruta och laddar
+// sedan nästa klipp i förväg (live). Adressen bär klippets sha256 (?v=), så att webbläsaren cachar den.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DealerClip, DealerDoc } from '../lib/coordinates/types.mjs';
 import type { DealerPlacement } from './geometry.mjs';
 import { dealerDrawRect, sourceFitFrame } from './geometry.mjs';
 import { blendWeight, idleRotation, TRANSITION_BLEND_FRAMES } from './timeline.mjs';
-import { useBarrier, mediaUrl } from './barrier';
+import { useBarrier, mediaUrl, MEDIA_LOAD_MS } from './barrier';
 
 const vertex = `attribute vec2 point; uniform vec4 place; varying vec2 uv;
 void main(){uv=point;vec2 p=place.xy+point*place.zw;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}`;
@@ -73,9 +74,11 @@ const waitFor = (target: EventTarget, name: string, ms = 10000) => new Promise<v
   const cleanup = () => { clearTimeout(timer); target.removeEventListener(name, done); target.removeEventListener('error', fail); };
   target.addEventListener(name, done, { once: true }); target.addEventListener('error', fail, { once: true });
 });
-async function ensureLoaded(video: HTMLVideoElement, url: string) {
-  if (video.dataset.src !== url) { video.dataset.src = url; video.src = url; video.load(); }
-  if (video.readyState < 2) await waitFor(video, 'loadeddata');
+/** Klippets första ruta. `onWait` anropas bara när rutan inte redan finns (t.ex. förladdad). Ett element
+ *  vars förladdning misslyckades laddas om. */
+async function ensureLoaded(video: HTMLVideoElement, url: string, onWait?: () => void) {
+  if (video.dataset.src !== url || video.error) { video.dataset.src = url; video.src = url; video.load(); }
+  if (video.readyState < 2) { onWait?.(); await waitFor(video, 'loadeddata', MEDIA_LOAD_MS); }
 }
 /** Seek till mitten av bildrutan (robust mot avrundning) och vänta tills den är avkodad. */
 async function seekFrame(video: HTMLVideoElement, frame: number, fps: number) {
@@ -143,7 +146,7 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
   useLayoutEffect(() => {
     if (mode !== 'fixed' || !fixed) return;
     const run = ++generation.current;
-    const urls = [mediaUrl(fixed.clip.path), ...(blend ? [mediaUrl(blend.clip.path)] : [])];
+    const urls = [mediaUrl(fixed.clip.path, fixed.clip.sha256), ...(blend ? [mediaUrl(blend.clip.path, blend.clip.sha256)] : [])];
     const [v, from] = claim(urls);
     const job = (async () => {
       for (const element of pool()) element.pause();
@@ -177,6 +180,14 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
     let alive = true;
     const handles = new Map<HTMLVideoElement, number>();
     const clipNow = () => idle[state.index % idle.length];
+    const urlOf = (clip: DealerClip) => mediaUrl(clip.path, clip.sha256);
+    // Nästa klipp laddas i förväg i det andra elementet medan det här spelar, så att bytet inte väntar
+    // på nätet. Under övertoningen håller det elementet föregående klipps sista ruta; då väntar förladdningen.
+    const preloadNext = () => {
+      if (!alive || idle.length < 2 || state.prev) return;
+      const other = videos[1 - state.cur], url = urlOf(idle[(state.index + 1) % idle.length]);
+      if (other.dataset.src !== url) { other.dataset.src = url; other.src = url; other.load(); }
+    };
     const frameOf = (clip: DealerClip, mediaTime: number) => clip.sourceFit ? sourceFitFrame(clip.sourceFit, mediaTime) : Math.round(mediaTime * fps);
     const draw = (v: HTMLVideoElement, mediaTime: number) => {
       if (!gl.current || v.readyState < 2) return;
@@ -185,7 +196,7 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
       if (prev && weight < 1 && prev.video.readyState >= 2) layers.push({ video: prev.video, place: placeFor(prev.clip, prev.frame, prev.video), opacity: 1 - weight });
       layers.push({ video: v, place: placeFor(clip, frameOf(clip, mediaTime), v), opacity: layers.length ? weight : 1 });
       paint(gl.current, layers, dealer, true);
-      if (weight >= 1) state.prev = null;
+      if (weight >= 1 && state.prev) { state.prev = null; preloadNext(); }
     };
     const queue = (v: HTMLVideoElement) => {
       if (!alive || v !== videos[state.cur]) return;
@@ -196,12 +207,13 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
       const v = videos[state.cur], clip = clipNow();
       try {
         v.loop = idle.length === 1;
-        await ensureLoaded(v, mediaUrl(clip.path));
+        // Under väntan visas att klippet laddas; felet först när väntetiden (MEDIA_LOAD_MS) gått ut.
+        await ensureLoaded(v, urlOf(clip), () => { if (alive) setStatus('Laddar klipp …'); });
         if (v.currentTime > .5 / fps) { const seeked = waitFor(v, 'seeked'); v.currentTime = 0; await seeked; }
         if (!alive) return;
         draw(v, v.currentTime);
         if (!paused) await v.play();
-        setStatus(''); queue(v);
+        setStatus(''); queue(v); preloadNext();
       } catch { if (alive) setStatus('Dealerklippet kunde inte spelas. Kör npm run media:import.'); }
     };
     const ended = (event: Event) => {

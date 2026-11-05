@@ -6,7 +6,7 @@
 // ljud. Minskad rörelse (prefers-reduced-motion eller paused) i live: bara stillbilden.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BackgroundLoop as Loop } from '../lib/coordinates/types.mjs';
-import { mediaUrl, useBarrier } from './barrier';
+import { mediaUrl, MEDIA_LOAD_MS, useBarrier } from './barrier';
 import { coverRect, loopFrameAt, loopSeekSeconds } from './loop.mjs';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -27,7 +27,7 @@ type Props = { loop: Loop; frame: { width: number; height: number }; mode: 'live
 
 export function BackgroundLoop({ loop, frame, mode, timeMs, paused = false }: Props) {
   const reduced = useReducedMotion();
-  const url = mediaUrl(loop.path);
+  const url = mediaUrl(loop.path, loop.sha256);
   if (mode === 'live' && (paused || reduced)) return null;
   return <foreignObject width={frame.width} height={frame.height} pointerEvents="none" data-layer="background-loop" data-loop-mode={mode}
     data-loop-frame={mode === 'fixed' ? loopFrameAt(loop, timeMs) : undefined}>
@@ -53,8 +53,8 @@ function LoopFixed({ loop, url, width, height, timeMs }: { loop: Loop; url: stri
     const v = video.current!, c = canvas.current!;
     const job = (async () => {
       silence(v); v.pause();
-      if (v.dataset.src !== url) { v.dataset.src = url; v.src = url; v.load(); }
-      if (v.readyState < 2) await waitFor(v, 'loadeddata');
+      if (v.dataset.src !== url || v.error) { v.dataset.src = url; v.src = url; v.load(); }
+      if (v.readyState < 2) await waitFor(v, 'loadeddata', MEDIA_LOAD_MS);
       const target = loopSeekSeconds(frame, loop.fps, v.duration);
       if (Math.abs(v.currentTime - target) > 1e-4) { const seeked = waitFor(v, 'seeked'); v.currentTime = target; await seeked; }
       if (typeof v.requestVideoFrameCallback === 'function') {

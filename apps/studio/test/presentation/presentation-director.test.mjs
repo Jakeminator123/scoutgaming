@@ -68,9 +68,18 @@ test('real engine fallback, rules and shadow have honest ownership; source refer
     return Response.json({ choices: [{ message: { content: JSON.stringify({ requestId: opportunity.requestId, catalogRevision: opportunity.catalogRevision, variantId: 'astrid.speak.goodluck.standard' }) } }] });
   } }) });
   const body = { project, dealerId: 'astrid', eventId: 'speak.goodluck', context: {}, sourceRef: { kind: 'example', requestId: 'private-correlation' } };
-  for (const [mode, owner] of [['off', 'baseline'], ['rules', 'rules'], ['random', 'random'], ['shadow', 'baseline'], ['active', 'openclaw']]) {
+  for (const [mode, owner] of [['off', 'baseline'], ['rules', 'rules'], ['random', 'random'], ['shadow', 'baseline'], ['active', 'baseline']]) {
     const result = await decide({ ...body, mode, requestId: `decision-${mode}` });
     assert.equal(result.decision.director.owner, owner); assert.equal(result.decision.simulated, true);
+  }
+  assert.equal(calls, 0, 'no alternative beyond the standard: no candidates, so OpenClaw is never asked');
+  // One OpenClaw-enabled alternative whose triggers match makes shadow and active ask.
+  const line = project.lines.find(row => row.dealerId === 'astrid' && row.eventId === 'speak.goodluck');
+  line.variants.push({ ...structuredClone(line.variants[0]), id: 'astrid.speak.goodluck.openclaw', label: 'OpenClaw', priority: 10,
+    selection: { rules: false, model: true, random: false } });
+  for (const [mode, owner] of [['shadow', 'baseline'], ['active', 'openclaw']]) {
+    const result = await decide({ ...body, mode, requestId: `candidate-${mode}` });
+    assert.equal(result.decision.director.owner, owner);
   }
   assert.equal(calls, 2);
 });

@@ -6,7 +6,6 @@ import {labUrl} from '../lib/lab-url.mjs';
 import {studioNavigationContextFromQuery,studioNavigationHref,type StudioNavigationContext} from '../lib/studio-navigation.mjs';
 import {REPLY_CATEGORIES} from '../../../packages/presentation/contracts/speech-reply-library.mjs';
 import type {SpeechReplyItem as ReplyItem} from '../../../packages/presentation/server/speech-reply-library.mjs';
-import {PageTemplate} from './page-template.mjs';
 import {DealerClipPreview} from './dealer-video-surface';
 import {activeStudioDealers,requestJson} from './studio-types';
 import styles from './control-replies-page.module.css';
@@ -147,8 +146,11 @@ export function ControlRepliesPage({dealers:registeredDealers,initialDealerId,in
       }catch{if(!controller.signal.aborted)setError('Sparandet kunde inte bekräftas. Ditt val är kvar. Hämta senaste versionen innan du försöker spara igen.');}
     }finally{if(request===writeSerial.current){writeLock.current=false;setWritingId('');}}
   }
-  return <PageTemplate eyebrow="// STUDIO" title="Svarsbibliotek" intro="Här visas sparade svar för vald dealer, med exakt text, ljud och läppsynkvideo. Kategorier hjälper dig att ordna biblioteket.">
-    <main className="sg-page-body">
+  // A section of the dealer page (Admin › Dealers › Röst och persona, in the card Svarsbibliotek): the page template and
+  // its one primary belong to the dealer page, so the library has no header, <main> or primary button of its own.
+  return <section aria-label="Svarsbibliotek" className="grid gap-3">
+    <p className="m-0 text-[13px] text-sg-muted">Sparade svar för vald dealer, med exakt text, ljud och läppsynkvideo. Kategorier hjälper dig att ordna biblioteket.</p>
+    <div>
       <div className={styles.controls}><label>Dealer<select aria-label="Dealer i svarsbiblioteket" data-field="dealer" value={dealerId} disabled={Boolean(writingId)} onChange={event=>choose(event.target.value,category)}>{(!inDealerNav||!dealerId)&&<option value="">Välj dealer</option>}{dealers.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
         <label>Kategori<select aria-label="Filtrera svarskategori" data-field="category" value={category} disabled={Boolean(writingId)} onChange={event=>choose(dealerId,event.target.value)}><option value="">Alla kategorier</option>{categories.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <button type="button" className="sg-btn sg-btn-secondary" data-action="refresh" disabled={loading||dirty||Boolean(writingId)||!dealerId} onClick={()=>setReload(value=>value+1)}>Uppdatera</button>
@@ -161,17 +163,17 @@ export function ControlRepliesPage({dealers:registeredDealers,initialDealerId,in
       <div className={styles.list}>{visibleItems.map(item=>{
         const chosen=drafts[item.id]??item.categories,pending=Boolean(writingId),edited=Boolean(drafts[item.id]);
         return <article key={dealerId+':'+item.id} className={styles.reply} aria-label={'Svar '+item.id}>
-          <div className={styles.heading}><h2>{dealer?.label} · {item.language||'Språk saknas'}</h2><span className={styles.review} data-review={item.reviewStatus}>{reviewLabels[item.reviewStatus]??'Okänd granskningsstatus'}</span></div>
+          <div className={styles.heading}><h3>{dealer?.label} · {item.language||'Språk saknas'}</h3><span className={styles.review} data-review={item.reviewStatus}>{reviewLabels[item.reviewStatus]??'Okänd granskningsstatus'}</span></div>
           <p className={styles.exactText}>{item.exactText}</p>
           <dl className={styles.metadata}><div><dt>Skapat</dt><dd><time dateTime={item.createdAt}>{dateLabel(item.createdAt)}</time></dd></div><div><dt>Profilrevision</dt><dd><code>{item.profileRevision||'Saknas'}</code></dd></div></dl>
-          <div className={styles.media}><section><h3>Ljud</h3>{item.media.audio.available&&!mediaErrors[item.id+':audio']?<audio key={item.id+':'+item.media.audio.sha256} controls preload="none" src={mediaPath(item.id,dealerId,'audio')} aria-label={'Ljud för svar '+item.id} onError={()=>setMediaErrors(current=>({...current,[item.id+':audio']:true}))}/>:<p>Ljudet är inte tillgängligt.</p>}</section><section><h3>Läppsynkvideo</h3>{item.media.video.available&&!mediaErrors[item.id+':video']?<DealerClipPreview key={item.id+':'+item.media.video.sha256} url={mediaPath(item.id,dealerId,'video')} label={'Läppsynk för svar '+item.id} onError={()=>setMediaErrors(current=>({...current,[item.id+':video']:true}))}/>:<p>Videon är inte tillgänglig.</p>}</section></div>
+          <div className={styles.media}><section><h4>Ljud</h4>{item.media.audio.available&&!mediaErrors[item.id+':audio']?<audio key={item.id+':'+item.media.audio.sha256} controls preload="none" src={mediaPath(item.id,dealerId,'audio')} aria-label={'Ljud för svar '+item.id} onError={()=>setMediaErrors(current=>({...current,[item.id+':audio']:true}))}/>:<p>Ljudet är inte tillgängligt.</p>}</section><section><h4>Läppsynkvideo</h4>{item.media.video.available&&!mediaErrors[item.id+':video']?<DealerClipPreview key={item.id+':'+item.media.video.sha256} url={mediaPath(item.id,dealerId,'video')} label={'Läppsynk för svar '+item.id} onError={()=>setMediaErrors(current=>({...current,[item.id+':video']:true}))}/>:<p>Videon är inte tillgänglig.</p>}</section></div>
           <fieldset className={styles.categories} disabled={pending}><legend>Kategorier</legend><div>{categories.map(([id,label])=><label key={id}><input type="checkbox" data-category={id} checked={chosen.includes(id)} onChange={()=>toggle(item,id)}/>{label}</label>)}</div></fieldset>
           {edited||conflicts[item.id]?<p className={styles.saved} data-saved-categories={item.categories.join(' ')}>Senast sparat: {item.categories.length?item.categories.map(labelFor).join(', '):'Ingen kategori'}.</p>:null}
           {conflicts[item.id]?<p role="status">Hämta senaste versionen innan du sparar. Dina kategorival är kvar.</p>:null}
-          <div className={styles.actions}><button type="button" className="sg-btn sg-btn-primary" data-action="save" disabled={!edited||pending||conflicts[item.id]} onClick={()=>void saveCategories(item)}>{writingId===item.id?'Arbetar…':'Spara kategorier'}</button><button type="button" className="sg-btn sg-btn-secondary" data-action="undo" disabled={!edited||pending} onClick={()=>{setDrafts(current=>{const next={...current};delete next[item.id];return next;});setNotice('Kategorivalen är ångrade.');}}>Ångra kategorival</button>{conflicts[item.id]?<button type="button" className="sg-btn sg-btn-secondary" data-action="latest" disabled={pending} onClick={()=>void latest(item)}>Hämta senaste versionen</button>:null}</div>
+          <div className={styles.actions}><button type="button" className="sg-btn sg-btn-secondary" data-action="save" disabled={!edited||pending||conflicts[item.id]} onClick={()=>void saveCategories(item)}>{writingId===item.id?'Arbetar…':'Spara kategorier'}</button><button type="button" className="sg-btn sg-btn-secondary" data-action="undo" disabled={!edited||pending} onClick={()=>{setDrafts(current=>{const next={...current};delete next[item.id];return next;});setNotice('Kategorivalen är ångrade.');}}>Ångra kategorival</button>{conflicts[item.id]?<button type="button" className="sg-btn sg-btn-secondary" data-action="latest" disabled={pending} onClick={()=>void latest(item)}>Hämta senaste versionen</button>:null}</div>
         </article>;
       })}</div>
       {nextCursor?<button type="button" className="sg-btn sg-btn-secondary" data-action="more" disabled={loading||Boolean(writingId)} onClick={()=>void more()}>{loading?'Läser fler…':'Visa fler svar'}</button>:null}
-    </main>
-  </PageTemplate>;
+    </div>
+  </section>;
 }

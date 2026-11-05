@@ -1,4 +1,4 @@
-import { createDealerPersonaContext, dealerPersonaRevision } from '../../packages/director/engine.mjs';
+import { createDealerPersonaContext, dealerPersonaRevision, tableDealerPersona } from '../../packages/director/engine.mjs';
 import { readPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { createSharedRoomAccess } from './shared-room-access.mjs';
 import { createSharedRoomPresentationAccess } from './shared-room-presentation-access.mjs';
@@ -59,6 +59,8 @@ export function createSharedRoomService({
   const planReader = typeof access.readPlanPresentationContextLocked === 'function'
     && typeof repository?.sharedTransaction === 'function';
   const runtime = createRuntime({ pool, walletMode, clock, random, intervalMs, onError,
+    // The plan budget's line lengths: the filmed-step reader's memory of the config's package, never SQL.
+    speechDurations: ({ roomId, configVersion }) => filmedSteps.speechDurations?.(roomId, configVersion) ?? null,
     ...(planReader ? {
       withTickTransaction: work => repository.sharedTransaction(work, { serialize: true }),
       prepareDealerPlaybackChoice: async (_tx, value) => {
@@ -227,6 +229,8 @@ export function createSharedRoomService({
     if (typeof runtime.withLockedRead !== 'function' || typeof receiver.currentLocked !== 'function') throw unavailable();
     presentationAccess ??= createPresentationAccess({ access, repository,
       ...(privateMedia?{privateMedia}:{}),
+      // The receiver's accepted public presentation (no lock, as the channel reads it) for a granted select.
+      ...(typeof receiver.current==='function'?{readCommittedPresentation:roomId=>receiver.current(roomId)}:{}),
       withLockedRead: (...values) => runtime.withLockedRead(...values),
       readPresentationLocked: (...values) => receiver.currentLocked(...values) });
     const signal = args.request?.signal && args.signal ? AbortSignal.any([args.request.signal,args.signal]) : args.request?.signal ?? args.signal;
@@ -280,9 +284,11 @@ export function createSharedRoomService({
       const dealer=presentation?.registeredDealers?.find(row=>row.id===dealerId);
       if (dealer?.personaProfile && (dealer.personaRevision!==dealerPersonaRevision(dealer.label,dealer.personaProfile)
         || context.config?.configVersion!==snapshot.configVersion)) throw unavailable();
-      const persona=createDealerPersonaContext(dealer,[scope?.environment,scope?.workspaceId,binding.operatorId,roomId,
+      // An unchanged automatic persona speaks the table's language (spelbordets språk). A played
+      // reply's condition stays bound to the published persona revision, as the room transaction checks it.
+      const persona=createDealerPersonaContext(tableDealerPersona(dealer,context?.config?.language),[scope?.environment,scope?.workspaceId,binding.operatorId,roomId,
         presentationContext?.packageRevision,context?.config?.configVersion,dealerId]);
-      return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona}:{}) });
+      return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona,playbackPersonaRevision:dealer.personaRevision}:{}) });
     }, combined);
   }
   // The speech adapter captures this callback from authenticated room chat.

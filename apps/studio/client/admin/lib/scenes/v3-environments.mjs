@@ -1,5 +1,6 @@
 import {studioVersionCompatibility} from '../../../../lib/dealers/dealer-studio-versions.mjs';
 import {desktopSceneStill,stillRectPercent} from '../../../../../../packages/presentation/runtime/scene-still.mjs';
+import {studioCheckLabels,studioVersionStatus} from '../dealers/dealer-studio-status.mjs';
 
 // Miljö (V3) in Admin: each dealer's Dealer Studio versions, read from GET /api/forge/<dealer>/studio.
 // The pages list them before the older free-placed environments (project.lanes, V2); the helpers here are
@@ -7,11 +8,9 @@ import {desktopSceneStill,stillRectPercent} from '../../../../../../packages/pre
 
 export const V3_PARTS = Object.freeze(['source','background','table','chair']);
 export const V3_PART_LABELS = Object.freeze({source:'Dealer',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'});
-export const V3_STATUS = Object.freeze({
-  passed:{label:'Uppmätt',tone:'ok'},
-  failed:{label:'Avvikelse',tone:'danger'},
-  unverified:{label:'Ej verifierad',tone:'warn'},
-});
+// The words of the V3 check and of a version's status live in one place (dealers/dealer-studio-status.mjs), shared
+// with the dealer's Miljö tab.
+export const V3_STATUS = studioCheckLabels;
 const rank = {failed:2,unverified:1,passed:0};
 
 /** The dealer's Miljö tab, optionally with one version selected. */
@@ -41,7 +40,7 @@ export function v3Environments(states) {
 
 // The same words as the dealer's Miljö tab: a saved version is a candidate. Neither the version nor its check report carries
 // an approval or a spelbord that uses it (docs/TERMINOLOGI.md, Miljö), so no version card says "Används av".
-export const V3_CANDIDATE = Object.freeze({label:'Kandidat', detail:'Den är inte godkänd och används inte i något spelbord.'});
+export const V3_CANDIDATE = studioVersionStatus;
 
 /**
  * A version title without the content hash a saved title can end with ("Kevin V3 · stabil vila · b511e4f6"): the card
