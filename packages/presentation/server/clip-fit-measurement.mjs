@@ -1,18 +1,20 @@
 // Server-side klippassning: decode a clip and its dealer's base loop with ffmpeg (on PATH in the engine image)
 // and measure the clip's placement with the browser-safe maths in contracts/clip-fit-measure.mjs. Frames are
 // read at quarter resolution for cut detection (streamed, never held whole) and at full resolution only for
-// the few frames that are measured. The result is a saved fit plus the plain facts behind it; persistence is
-// the caller's (Admin's classify write with CAS). Nothing here approves a picture.
+// the few frames that are measured: each measurement point's still frames (stillWindow), measured as they
+// arrive and reduced to one median fit with the dead zone (fitFromMeasures). The result is a saved fit plus the
+// plain facts behind it; persistence is the caller's (Admin's classify write with CAS). Nothing here approves a picture.
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measureFrame, frameDiff, detectCuts, segmentsOf, leadOf, scaleBetween, transformFor, clipFitFromSegments, IDENTITY_FIT } from '../contracts/clip-fit-measure.mjs';
+import { measureFrame, frameDiff, detectCuts, segmentsOf, leadOf, stillWindow, fitFromMeasures, clipFitFromSegments, FIT_MEASURE_WINDOW, IDENTITY_FIT } from '../contracts/clip-fit-measure.mjs';
 import { clipFitEligible } from '../contracts/clip-fit-status.mjs';
 
 // totalMs bounds one whole measurement (clip, base loop and every sibling read) so a request never outlives its caller.
+// maxMeasuredFrames bounds the measurement points of one clip; each point reads at most FIT_MEASURE_WINDOW frames.
 export const CLIP_FIT_MEASURE_LIMITS = Object.freeze({ maxFrames: 28_800, maxMeasuredFrames: 16, timeoutMs: 180_000, totalMs: 150_000, probeTimeoutMs: 20_000, maxStderr: 16 * 1024 });
 const fail = (code, statusCode = 422) => { throw Object.assign(Error(code), { code, statusCode }); };
 const cancelled = () => Object.assign(Error('clip_fit_cancelled'), { code: 'clip_fit_cancelled', statusCode: 408 });
@@ -110,17 +112,20 @@ async function lowFramesAt(path, plane, indices, { ffmpeg, signal }) {
   if (result.size !== wanted.length) fail('clip_fit_decode_truncated');
   return result;
 }
-/** The selected full-resolution frames in one decoding pass (ffmpeg select, frames passed through unchanged). */
-async function fullFrames(path, plane, indices, { ffmpeg, signal }) {
-  const wanted = [...new Set(indices)].sort((a, b) => a - b).slice(0, CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames);
+/** The body measures of the selected full-resolution frames in one decoding pass (ffmpeg select, frames passed
+ * through unchanged). Each frame is measured as it arrives and never held. */
+async function measuredFrames(path, plane, indices, { ffmpeg, signal }) {
+  const wanted = [...new Set(indices)].sort((a, b) => a - b).slice(0, CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames * FIT_MEASURE_WINDOW);
   const result = new Map();
   if (!wanted.length) return result;
   const frameBytes = plane.width * plane.height * 3;
   await decode(ffmpeg, ['-loglevel', 'error', '-i', path, '-vf', `select=${wanted.map(index => `eq(n\\,${index})`).join('+')}`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-    { frameBytes, signal, maxFrames: wanted.length, onFrame(frame, position) { result.set(wanted[position], Buffer.from(frame)); } });
+    { frameBytes, signal, maxFrames: wanted.length, onFrame(frame, position) { result.set(wanted[position], measureFrame(frame, plane.width, plane.height)); } });
   if (result.size !== wanted.length) fail('clip_fit_decode_truncated');
   return result;
 }
+/** How a point was read, for its segment's source: the frames behind the median and a fit dropped as noise. */
+const pointNote = (window, point) => `${point.frames > 1 ? ` · median av ${point.frames} rutor ${Math.min(...window)}–${Math.max(...window)}` : ''}${point.settled ? ' · inom mätbruset, som basloopen' : ''}`;
 
 /** The pose at each end of a clip for measurement: rest and silent gestures start and end in VILA; actions declare theirs. */
 export function measurementPoses(metadata) {
@@ -132,8 +137,8 @@ const SAME_FRAME = 1.2;
 /**
  * A REDO segment has no frame of its own to measure (the dealer sits at the shoe). The block's frame comes from a
  * sibling clip that ends in VILA (pos1-v, pos1-iv, redo_till_vila…): the sibling's last segment is measured at its
- * VILA end, and lends that fit to every REDO segment of this clip that starts or ends on the same frame as that
- * segment (the factory shares REDO keyframes between takes). `sibling.path` may be a string or an async function
+ * VILA end (the median over its still frames, with the dead zone), and lends that fit to every REDO segment of
+ * this clip that starts or ends on the same frame as that segment (the factory shares REDO keyframes between takes). `sibling.path` may be a string or an async function
  * that produces the file on demand; siblings are read until every REDO segment has a donor.
  */
 async function borrowFromSiblings(clipPath, segments, low, plane, reference, siblings, { ffmpeg, ffprobe, signal, log }) {
@@ -154,12 +159,11 @@ async function borrowFromSiblings(clipPath, segments, low, plane, reference, sib
       const edges = await lowFramesAt(path, plane, [from, to], { ffmpeg, signal });
       const matching = segments.filter(row => !donors.has(row) && [edges.get(from), edges.get(to)].some(edge => same(edge, boundaries.get(row.from)) || same(edge, boundaries.get(row.to))));
       if (!matching.length) continue;
-      const pixels = (await fullFrames(path, plane, [to], { ffmpeg, signal })).get(to), measured = measureFrame(pixels, plane.width, plane.height);
-      if (!measured.ok || !(measured.headWidth > 0)) continue;
-      const { scale, ratios } = scaleBetween(reference, measured);
-      if (!Number.isFinite(scale)) continue;
+      const window = stillWindow(pass.diffs, to, [from, to]), measures = await measuredFrames(path, plane, window, { ffmpeg, signal });
+      const point = fitFromMeasures(reference, window.map(index => measures.get(index)));
+      if (!point) continue;
       const label = sibling.label ?? sibling.metadata.label;
-      for (const row of matching) donors.set(row, { fit: transformFor(reference, measured, scale), ratios, source: `REDO: ärvs från ${label} ruta ${to}`, sibling: { label, frame: to } });
+      for (const row of matching) donors.set(row, { fit: point.fit, ...(point.settled ? { noise: point.measured } : {}), ratios: point.ratios, source: `REDO: ärvs från ${label} ruta ${to}${pointNote(window, point)}`, sibling: { label, frame: to } });
       log(`REDO: ärver från ${label} ruta ${to}`);
     } catch (error) { if (error?.code === 'clip_fit_cancelled' || error?.code === 'clip_fit_timeout' || signal?.aborted) throw error; }
   }
@@ -181,8 +185,7 @@ export async function measureClipFitFiles({ clipPath, referencePath, clip, frame
   const plane = { width: clipInfo.width, height: clipInfo.height, fps: timing.fps };
   const isReference = clip.isReference === true;
   // The base loop's first frame is the reference every measure is read against.
-  const referenceFrames = await fullFrames(referencePath, plane, [0], { ffmpeg, signal });
-  const reference = measureFrame(referenceFrames.get(0), plane.width, plane.height);
+  const reference = (await measuredFrames(referencePath, plane, [0], { ffmpeg, signal })).get(0);
   if (!reference.ok) fail('clip_fit_reference_unmeasurable');
   const low = await lowPass(clipPath, plane, { ffmpeg, signal, expectedFrames: timing.frameCount });
   if (low.frames !== timing.frameCount) fail('clip_fit_frame_mismatch');
@@ -201,21 +204,24 @@ export async function measureClipFitFiles({ clipPath, referencePath, clip, frame
   const wanted = [...new Set([...measureAt.filter(index => index !== null), ...(afterLead >= 0 && measureAt[afterLead] === null ? [lead] : [])])];
   const capped = wanted.length > CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames;
   if (capped) warnings.push(`fler än ${CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames} mätrutor: bara de första mäts, övriga segment ärver inom klippet`);
-  const frames = asBase ? new Map() : await fullFrames(clipPath, plane, wanted.slice(0, CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames), { ffmpeg, signal });
+  // Each measured point is read on the still frames next to it in its own segment, measured in one decoding pass.
+  const windows = new Map(asBase ? [] : wanted.slice(0, CLIP_FIT_MEASURE_LIMITS.maxMeasuredFrames)
+    .map(at => [at, stillWindow(low.diffs, at, segments.find(([from, to]) => at >= from && at <= to))]));
+  const measures = asBase ? new Map() : await measuredFrames(clipPath, plane, [...windows.values()].flat(), { ffmpeg, signal });
   if (!asBase && metadata.kind === 'action' && (!poses.start || !poses.end)) warnings.push('poskedjan är inte angiven: bara klippets rutor i VILA kan mätas');
-  const measureAtFrame = (at, pixels, note = '') => {
-    const measured = measureFrame(pixels, plane.width, plane.height);
-    if (!measured.ok || !(measured.headWidth > 0)) { warnings.push(`ruta ${at}: dealern hittades inte i bild`); return { fit: null, source: `VILA ruta ${at} omätbar` }; }
-    const { scale, ratios } = scaleBetween(reference, measured);
-    if (!Number.isFinite(scale)) { warnings.push(`ruta ${at}: kroppsmåtten gav ingen skala`); return { fit: null, source: `VILA ruta ${at} omätbar` }; }
-    return { fit: transformFor(reference, measured, scale), ratios, source: `VILA ruta ${at}${note}`, measured: { rail: measured.rail, crown: measured.crown, headWidth: measured.headWidth, headHeight: measured.headHeight, neckX: measured.neckX, neckY: measured.neckY, cut: measured.cut } };
+  const measurePoint = (at, note = '') => {
+    const window = windows.get(at), frames = window.map(index => measures.get(index)), point = fitFromMeasures(reference, frames);
+    const shown = frames.find(m => m?.ok && m.headWidth > 0);
+    if (!point) { warnings.push(shown ? `ruta ${at}: kroppsmåtten gav ingen skala` : `ruta ${at}: dealern hittades inte i bild`); return { fit: null, source: `VILA ruta ${at} omätbar` }; }
+    return { fit: point.fit, ...(point.settled ? { noise: point.measured } : {}), ratios: point.ratios, source: `VILA ruta ${at}${note}${pointNote(window, point)}`,
+      measured: { rail: shown.rail, crown: shown.crown, headWidth: shown.headWidth, headHeight: shown.headHeight, neckX: shown.neckX, neckY: shown.neckY, cut: shown.cut } };
   };
   const rows = segments.map(([from, to], j) => {
-    const at = measureAt[j], pixels = at === null ? null : frames.get(at);
+    const at = measureAt[j];
     if (asBase) return { from, to, fit: null, source: isReference ? 'referens' : metadata.kind === 'speech' ? 'tyst gest på basloopen: som basloopen' : 'samma ruta som basloopen: som basloopen' };
-    if (at !== null && !pixels) return { from, to, fit: null, source: 'omätt: över mätrutegränsen' };
-    if (!pixels) return { from, to, fit: null, source: 'REDO' };
-    return { from, to, ...measureAtFrame(at, pixels) };
+    if (at !== null && !windows.has(at)) return { from, to, fit: null, source: 'omätt: över mätrutegränsen' };
+    if (at === null) return { from, to, fit: null, source: 'REDO' };
+    return { from, to, ...measurePoint(at) };
   });
   // REDO segments (no VILA frame of their own, outside a skipped keyframe lead) take the block's frame from a sibling.
   const redo = rows.filter(row => !asBase && !row.fit && row.source === 'REDO' && !(lead > 0 && row.from < lead));
@@ -225,12 +231,13 @@ export async function measureClipFitFiles({ clipPath, referencePath, clip, frame
     for (const row of redo) {
       const donor = donors.get(row);
       if (!donor) continue;
-      row.fit = { ...donor.fit }; row.ratios = donor.ratios; row.source = donor.source; row.inherited = true; borrowed.push({ from: row.from, to: row.to, ...donor.sibling });
+      row.fit = { ...donor.fit }; row.ratios = donor.ratios; row.source = donor.source; row.inherited = true; if (donor.noise) row.noise = donor.noise;
+      borrowed.push({ from: row.from, to: row.to, ...donor.sibling });
     }
   }
   // Without a donor, the segment right after the keyframe is measured on its own first frame (the pose continues there).
   const fallback = afterLead >= 0 ? rows[afterLead] : null;
-  if (fallback && !fallback.fit && fallback.source === 'REDO' && frames.has(lead)) Object.assign(fallback, measureAtFrame(lead, frames.get(lead), ' (blockets första ruta efter nyckelrutan)'));
+  if (fallback && !fallback.fit && fallback.source === 'REDO' && windows.has(lead)) Object.assign(fallback, measurePoint(lead, ' (blockets första ruta efter nyckelrutan)'));
   if (redo.some(row => !row.fit && row.source === 'REDO')) warnings.push('REDO-rutor utan syskonklipp som delar deras ruta i VILA; de ärver inom klippet eller lämnas oförändrade');
   const built = clipFitFromSegments({ plane, frames: low.frames, lead, cuts, segments: rows, frame, asBase });
   log(`${metadata.label ?? clipPath}: ${low.frames} rutor, klippningar ${cuts.join(',') || '–'}, lead ${lead}${asBase ? ', som basloopen' : ''}`);
