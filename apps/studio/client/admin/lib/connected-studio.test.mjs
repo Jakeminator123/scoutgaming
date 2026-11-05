@@ -114,7 +114,7 @@ test('N1 denial and revision conflicts keep the caller draft unchanged; mixed sn
     await assert.rejects(client.save(draft),error=>error.statusCode===status);assert.deepEqual(draft,f.project);
   }
   const client=createStudioClient({fetchImpl:async url=>Response.json(url.endsWith('/catalog')?{source:'registered',administration:{revisions:{project:'changed'}}}:url.endsWith('/project')?{project:f.project}:f.inventory)});
-  await assert.rejects(client.load(),/samma revision/);
+  await assert.rejects(client.load(),/samma sparade version/);
 });
 
 const slotIds=[id1,id2,'33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555'];
