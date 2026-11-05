@@ -31,6 +31,8 @@ export interface PresentationRoomPreflight {
   ready: boolean; reason: null | 'studio_presentation_runtime_update_required' | 'presentation_lane_incompatible' | 'presentation_package_conflict' | 'presentation_package_too_large' | 'presentation_room_environment_required';
   environment?: { kind: 'baked' | 'image' | 'video' | 'variable'; fixed: boolean; label: string } | null;
   conflictCode?: PresentationRoomConflictCode | null;
+  /** Storlek och gräns när reason är presentation_package_too_large och servern skickar dem. */
+  details?: { size: number; limit: number; measure: 'compressed' | 'uncompressed' | 'branding' };
   capabilities: PresentationRoomCapability | null;
   rooms: readonly { id: string; name: string; playUrl: string }[];
 }

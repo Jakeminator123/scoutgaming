@@ -1,6 +1,7 @@
 import { labUrl } from '../lab-url.mjs';
 import { workspaceSurfacePath } from '../../../../packages/navigation/workspace-surfaces.mjs';
 import { validatePresentationCapabilities } from '../../../../packages/presentation/capability-contract.mjs';
+import { PRESENTATION_PACKAGE_TOO_LARGE, presentationPackageSize, presentationPackageSizeText } from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 const ENDPOINT = '/api/admin/presentation-room';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value);
@@ -75,8 +76,10 @@ function preflight(value, context, game) {
     try{standardAppearance=validateStandardAppearance(value.standardAppearance);}catch{invalid();}
     if(standardAppearance.presentationLaneId!==value.presentationLaneId||game!=='blackjack')invalid();
   }
+  // 413 i förhandsvisningen: den publicerade versionens storlek och gräns (presentation-package-size.mjs).
+  const details = value.reason === 'presentation_package_too_large' ? presentationPackageSize(value.details) : null;
   return Object.freeze({ ok: true, operator: Object.freeze({ id: value.operator.id, slug: value.operator.slug, name: value.operator.name }),
-    ...(standardAppearance?{standardAppearance:Object.freeze(standardAppearance)}:{}),
+    ...(standardAppearance?{standardAppearance:Object.freeze(standardAppearance)}:{}), ...(details ? { details: Object.freeze(details) } : {}),
     presentationLaneId: value.presentationLaneId, projectRevision: value.projectRevision, administrationRevision: value.administrationRevision,
     packageRevision: value.packageRevision, ready: value.ready, reason: value.reason, conflictCode, capabilities,
     environment: environment && Object.freeze({ ...environment }), rooms: Object.freeze(rooms) });
@@ -121,7 +124,9 @@ export function createPresentationRoomClient({ fetchImpl = fetch } = {}) {
       let body = null; try { body = await response.json(); } catch {}
       const code = typeof body?.code === 'string' && /^[a-z0-9_]{1,80}$/.test(body.code) ? body.code : null;
       const materialReason = typeof body?.materialReason === 'string' && /^native_material_[a-z0-9_]{1,80}$/.test(body.materialReason) ? body.materialReason : null;
-      throw new PresentationRoomError(statusMessage(response.status), { status: response.status, uncertain: writing && response.status >= 500, code, materialReason });
+      const message = response.status === 413 && code === PRESENTATION_PACKAGE_TOO_LARGE
+        ? presentationPackageSizeText(body?.details) + ' Inget spelbord skapades.' : statusMessage(response.status);
+      throw new PresentationRoomError(message, { status: response.status, uncertain: writing && response.status >= 500, code, materialReason });
     }
     try { return await response.json(); } catch { throw new PresentationRoomError('Svaret kunde inte verifieras.', { uncertain: writing }); }
   }
@@ -149,7 +154,7 @@ function readinessMessage(prepared, context) {
   if (prepared.reason === 'presentation_lane_incompatible') return 'Presentationen saknar en spelbar miljö. Kontrollera vald grundloop, dealer och lager i Miljö och spara.';
   if (prepared.reason === 'presentation_package_conflict' && prepared.conflictCode) return conflictMessages[prepared.conflictCode];
   if (prepared.reason === 'presentation_package_conflict') return 'Den publicerade versionen kan inte uppdateras eftersom uppgifter har ändrats eller ett befintligt spelbord påverkas. Läs in bolagets aktuella version och kontrollera miljöerna.';
-  if (prepared.reason === 'presentation_package_too_large') return 'Den publicerade versionen blir för stor. Minska miljöns innehåll eller bolagets urval och försök igen.';
+  if (prepared.reason === 'presentation_package_too_large') return presentationPackageSizeText(prepared.details) + ' Minska miljöns innehåll eller bolagets urval och försök igen.';
   return prepared.ready ? null : 'Spelbordet kan inte skapas ännu.';
 }
   const empty = Object.freeze({ key: null, name: '', game: 'blackjack', status: 'idle', preflight: null, receipt: null, message: null });

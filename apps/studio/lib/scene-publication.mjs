@@ -3,6 +3,7 @@ import {retainBlackjackTableGeometry,validateCompositionSettings} from '../../..
 import {sceneLayoutPublication} from '../../../packages/presentation/contracts/scene-layout-publication.mjs';
 import {appearanceReceipt} from '../components/partner-appearance-state.mjs';
 import {AI_TABLE_MISFIT_CODE,aiTableMisfits,aiTableMisfitMessage} from './ai-image-contract.mjs';
+import {presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // A server refusal of an AI table graphic, as the same text the client check gives.
 export function aiTableMisfitError(payload,assets){
@@ -44,7 +45,7 @@ export async function publishSavedScene({project,compositionId,initial,operatorS
   const response=await fetchImpl('/studio/api/admin/operator-package',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json',accept:'application/json'},
     body:JSON.stringify({action:'publish-scene-layout',operatorId:initial.operatorId,compositionId,expectedPackageRevision:initial.packageRevision,expectedProjectRevision:project.revision})});
   const receipt=await response.json().catch(()=>null);
-  if(response.status===413)throw Error('Publiceringspaketet är för stort. Inget publicerades; den sparade miljön finns kvar.');
+  if(response.status===413)throw Error(presentationPackageSizeText(receipt?.details)+' Inget publicerades; den sparade miljön finns kvar.');
   const refused=aiTableMisfitError(receipt,expected.assets);
   if(refused)throw refused;
   if(!response.ok)throw Error(response.status===409?'Miljön eller publiceringen har ändrats. Läs in senaste version innan du försöker igen.':'Scenpubliceringen gick inte igenom. Läs in senaste version.');

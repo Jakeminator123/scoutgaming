@@ -53,7 +53,10 @@ test('no-op and every unconfirmed publication stop without a false receipt',asyn
       if(failure==='readback-media')saved.presentation.playback.media=[];
       if(failure==='readback-draft')saved.draft=null;
       return response(saved);
-    }}),failure==='oversize'?/för stort/:/senaste version/);
+    }}),failure==='oversize'?/Den publicerade versionen blir för stor\. Inget publicerades/:/senaste version/);
     assert.equal(calls,failure.startsWith('readback')?2:1,failure);
   }
+  // 413 med serverns storlek och gräns (presentation-package-size.mjs).
+  await assert.rejects(publishSavedScene({...f,fetchImpl:async()=>response({error:'studio_presentation_package_too_large',code:'studio_presentation_package_too_large',
+    details:{size:30812,limit:30720,measure:'compressed'}},413)}),/för stor: 30\u00a0812 av högst 30\u00a0720 tecken\. Inget publicerades/);
 });
