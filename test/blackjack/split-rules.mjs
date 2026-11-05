@@ -1,5 +1,5 @@
 // split-rules.mjs — deterministic rule tests for SPLITTING in
-// web/public/blackjack.mjs, plus a seeded randomized invariant sweep.
+// the native round (games/blackjack/native/shoe-game.mjs), plus a seeded randomized invariant sweep.
 //
 // Usage: node test/blackjack/split-rules.mjs [seed] [sweepRounds]
 //
@@ -29,18 +29,26 @@ function sfc32(a, b, c, d) {
     return t >>> 0;
   };
 }
-const engineU32 = sfc32(SEED ^ 0x9e3779b9, SEED ^ 0x243f6a88, SEED ^ 0xb7e15162, SEED ^ 0xdeadbeef);
-for (let i = 0; i < 16; i++) engineU32();
-Object.defineProperty(globalThis, 'crypto', {
-  configurable: true,
-  value: { getRandomValues(buf) { for (let i = 0; i < buf.length; i++) buf[i] = engineU32(); return buf; } },
-});
 const drvU32 = sfc32(SEED ^ 0xa5a5a5a5, SEED ^ 0x0f0f0f0f, SEED ^ 0x5a5a5a5a, SEED ^ 0x33333333);
 for (let i = 0; i < 16; i++) drvU32();
 const rand = () => drvU32() / 4294967296;
 const randi = (n) => Math.floor(rand() * n);
 
-const { Round, handValue } = await import('../../services/game/public/blackjack.mjs');
+const { NativeRound: Round } = await import('../../services/game/games/blackjack/native/shoe-game.mjs');
+const { handValue, RANKS, SUITS } = await import('../../services/game/games/blackjack/round.mjs');
+const { roundCardReserve } = await import('../../packages/shared/blackjack-shoe-rules.mjs');
+const { createRng } = await import('../../packages/game-rng/index.mjs');
+
+// The sweep deals from an eight-deck shoe shuffled by game-rng in seeded mode (tests
+// only), replaced like the server's shoe when it holds less than one round's reserve.
+const engine = createRng({ mode: 'seeded', seed: `split-rules:${SEED}`, allowDeterministic: true });
+const deck = [];
+for (let d = 0; d < 8; d++) for (const s of SUITS) for (const r of RANKS) deck.push({ r, s });
+let sweepShoe = [];
+const shoeFor = (boxes) => {
+  if (sweepShoe.length < roundCardReserve(boxes)) sweepShoe = engine.shuffle(deck).map((c) => ({ ...c }));
+  return sweepShoe;
+};
 
 // ------------------------------------------------------------------ harness ---
 let pass = 0, fail = 0;
@@ -70,7 +78,7 @@ const TEN = (c) => ['10', 'J', 'Q', 'K'].includes(c.r);
 
 // Build a round whose shoe hands out exactly `order`, then filler.
 function stacked(entries, order, filler = '5♣') {
-  const r = new Round(entries);
+  const r = new Round(entries, []);
   const pad = Array.from({ length: 80 }, () => C(filler));
   r.shoe = [...pad, ...order.map(C).reverse()];
   return r;
@@ -320,7 +328,7 @@ function fatal(msg, ctx) {
 
 for (let n = 0; n < SWEEP_ROUNDS; n++) {
   const entries = randomEntries();
-  const r = new Round(entries);
+  const r = new Round(entries, shoeFor(entries.length));
   r.deal();
 
   let mainDebit = r.live().reduce((a, h) => a + h.stake, 0);

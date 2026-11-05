@@ -27,7 +27,7 @@ import { depositAmount } from './storage/deposit-amount.mjs';
 import { createPostgresNativeTableCommand } from './games/blackjack/native/postgres-native-table.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
-import { command as shoeCommand, newGame } from './games/blackjack/native/shoe-game.mjs';
+import { command as shoeCommand, newGame, gameView } from './games/blackjack/native/shoe-game.mjs';
 import { createPlayerHistoryHandler } from './player/player-history.mjs';
 import { openClawChat } from './chat/openclaw-chat.mjs';
 import { completeChatWithSpeech, selectChatSpeechStream, STILL_IMAGE_SPEECH_PAUSED } from './speech/generated/generated-speech-chat.mjs';
@@ -437,7 +437,7 @@ function chatSpeechPolicy() {
 async function authoritativeChatStatus(playerId, session, request, { allowCurrentRound = false } = {}) {
   const saved = (await db.prepare('SELECT state FROM blackjack_tables WHERE player_id=?').get(playerId));
   const game = saved ? JSON.parse(saved.state) : newGame();
-  const view = shoeCommand(game, { op: 'state' }, 0).view;
+  const view = gameView(game); // a read never shuffles a shoe it would not save
   if (request.roundRevision !== String(view.version) && !(allowCurrentRound && request.roundRevision === undefined)) {
     const error = new Error('stale_round_revision'); error.statusCode = 409; throw error;
   }

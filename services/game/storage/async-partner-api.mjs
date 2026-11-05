@@ -4,6 +4,7 @@
 // PostgreSQL preserves internal demo wallets; external wallet commands fail explicitly until recovery is verified.
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { presentationEvents } from '../presentation/partner-presentation.mjs';
+import { gameView } from '../games/blackjack/native/shoe-game.mjs';
 
 import { normalizeDisplayName } from '../../../packages/studio-access/display-name.mjs';
 import { activeKeyOperator, keyOperator } from '../access/partner-operator.mjs';
@@ -123,7 +124,8 @@ export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, l
   }
   const need = (k, scope) => k.scopes.includes(scope) ? null : { error: `scope ${scope} required`, status: 403 };
 
-  function gameViewOf(savedRow) { try { const g = JSON.parse(savedRow.state); const { view } = shoeCommand(g, { op: 'state' }, 0); return view.round; } catch { return null; } }
+  // A read never shuffles: a shoe drawn here would be discarded unsaved.
+  function gameViewOf(savedRow) { try { return gameView(JSON.parse(savedRow.state)).round; } catch { return null; } }
   async function playerFor(k, partnerPlayer, currency) {
     return db.transaction(async () => {
       // Authentication may precede the serialized game transaction. A queued
@@ -205,12 +207,14 @@ export function installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, l
             for(const bet of req.bets){if(!Number.isInteger(bet?.box)||bet.box<0||bet.box>6)throw Error('bet.box must be 0-6');full[bet.box]={main:Number(bet.main)||0,pp:Number(bet.pp)||0,tp:Number(bet.tp)||0};}req.bets=full;
           }
           const previousView={round:saved?gameViewOf(saved):null};
-          const {delta,view}=shoeCommand(g,req,p.balance);
+          const {delta,view,log=[]}=shoeCommand(g,req,p.balance);
           const presentation=cmd.op==='state'?[]:presentationEvents(previousView,view,cmd.op,{action:cmd.action});
           const balance=Math.round((p.balance+delta)*100)/100;
           await db.prepare('INSERT INTO blackjack_tables VALUES (?,?) ON CONFLICT(player_id) DO UPDATE SET state=excluded.state').run(p.id,JSON.stringify(g));
           await db.prepare('UPDATE players SET balance=? WHERE id=?').run(balance,p.id);
           if(delta)await logTx(p.id,cmd.op,delta,p.currency,'partner:'+k.name);
+          // The native outcome log (shoe-game.mjs OUTCOME_LOG), in the same transaction as the money.
+          for(const row of log)await logTx(p.id,row.type,0,p.currency,JSON.stringify(row.meta));
           const response={...view,balance,requestId:requestId??null,presentation};
           if(cmd.op!=='state'){
             await db.prepare('INSERT INTO partner_rounds (key_id,player_id,partner_player,table_version,shoe_id,op,request_id,stake,delta,currency,view,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(k.id,p.id,playerId,g.version,g.shoe?.id??null,cmd.op,requestId,cmd.op==='start'?-delta:null,delta,p.currency,JSON.stringify(view.round),new Date().toISOString());

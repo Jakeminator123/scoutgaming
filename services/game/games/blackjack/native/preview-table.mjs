@@ -2,7 +2,8 @@ import { command as shoeCommand, newGame, gameView } from './shoe-game.mjs';
 import { presentationEvents } from '../../../presentation/partner-presentation.mjs';
 
 // SQL-free table for the Admin rehearsal (Provspel): the wallet, shoe, receipt and
-// ledger steps of postgres-native-table.mjs, held in memory per preview session.
+// ledger steps of postgres-native-table.mjs (outcome log included), held in memory per
+// preview session.
 // test/presentation/preview/preview-table.mjs runs one script through both and requires equal results.
 // A command works on a private copy that replaces the committed state only when it
 // returns, so a refused command changes nothing. It is synchronous: one JavaScript
@@ -34,11 +35,12 @@ export function createPreviewTable({ players = [], tables = {} } = {}) {
     const previousVersion = g.version;
     // A separate public snapshot cannot acquire the draws this command makes.
     const previousView = gameView(saved ? JSON.parse(saved) : newGame());
-    const { delta, view } = shoeCommand(g, req, balanceBefore);
+    const { delta, view, log } = shoeCommand(g, req, balanceBefore);
     const balance = Math.round((balanceBefore + delta) * 100) / 100;
     tx.tables.set(id, JSON.stringify(g));
     player.balance = balance;
     if (delta) tx.transactions.push({ playerId: id, type: req.op, amount: delta, currency: player.currency, note: 'server blackjack' });
+    for (const row of log) tx.transactions.push({ playerId: id, type: row.type, amount: 0, currency: player.currency, note: JSON.stringify(row.meta) });
     let presentation = [];
     if (req.op !== 'state') {
       if (g.version > previousVersion) {

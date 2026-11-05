@@ -1,18 +1,29 @@
 // Reproducible random port for blackjack core tests only (SHA-256 counter stream).
 // Never import this from production code: it is predictable by design.
+// rng() is a game-rng generator in replay mode over the same stream, so the regression
+// vectors (seed, nonce, commitments) keep their exact words, ids and order.
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { Round, RANKS, SUITS } from '../../../services/game/games/blackjack/round.mjs';
+import { streamRng } from '../game-random.mjs';
 
 export function deterministicRandom(seed) {
   let counter = 0, pool = Buffer.alloc(0);
+  const fill = bytes => {
+    if (pool.length >= bytes) return;
+    const blocks = [pool];
+    for (let have = pool.length; have < bytes; have += 32) blocks.push(createHash('sha256').update(`${seed}:${counter++}`).digest());
+    pool = Buffer.concat(blocks);
+  };
   const take = n => {
-    while (pool.length < n) pool = Buffer.concat([pool, createHash('sha256').update(`${seed}:${counter++}`).digest()]);
+    fill(n);
     const out = Buffer.from(pool.subarray(0, n));
     pool = pool.subarray(n);
     return out;
   };
+  const peek = words => { fill(4 * words); return Array.from({ length: words }, (_, i) => pool.readUInt32BE(4 * i)); };
   return {
+    rng: streamRng(peek, words => { take(4 * words); }),
     uint32: () => take(4).readUInt32BE(0),
     nonce: () => take(32).toString('hex'),
     uuid: () => {
@@ -68,7 +79,9 @@ export function capacityShoeFixture() {
   assert.deepEqual(permuted, target);
   return { order, actions, random() {
     let index = 0, id = 0;
-    return { uint32: () => samples[index++ % samples.length], nonce: () => '01'.repeat(32),
+    const peek = words => Array.from({ length: words }, (_, k) => samples[(index + k) % samples.length]);
+    return { rng: streamRng(peek, words => { index += words; }),
+      uint32: () => samples[index++ % samples.length], nonce: () => '01'.repeat(32),
       uuid: () => `00000000-0000-4000-8000-${(++id).toString(16).padStart(12, '0')}` };
   } };
 }

@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { createSpinResult, describePocket } from './index.mjs';
+import { secureRandom } from '../secure-random.mjs';
 import { BET_BY_ID, LIMITS } from './rules.mjs';
 
 const fail = code => { throw Object.assign(Error(code), { statusCode: 400 }); };
@@ -31,7 +31,8 @@ export function roomView(state, room = ROOM) {
 }
 // Called only inside the wallet transaction. A failed commit exposes no outcome.
 // Version checks prevent stale/replayed commands from generating another result.
-export function roomCommand(state, request, balance, { draw = createSpinResult, currency = 'USD', room = ROOM, availableBalance = balance } = {}) {
+// `random` is the game-rng port (secure in production); no caller can supply an outcome.
+export function roomCommand(state, request, balance, { random = secureRandom(), currency = 'USD', room = ROOM, availableBalance = balance } = {}) {
   if (state.schemaVersion !== 1 || !Number.isSafeInteger(state.version) || state.version < 0 || !Array.isArray(state.rounds)) fail('invalid_saved_room');
   if (exact(request,['op']) && request.op === 'state') return { view:roomView(state,room), changed:false };
   if (!exact(request,['op','requestId','version','bets',...(Object.hasOwn(request ?? {},'currency')?['currency']:[])]) || request.op !== 'spin'
@@ -50,9 +51,10 @@ export function roomCommand(state, request, balance, { draw = createSpinResult, 
   if (request.currency !== undefined && request.currency !== currency) fail('currency_changed');
   const wagered = bets.reduce((sum,bet)=>sum+cents(bet.amount),0);
   if (cents(availableBalance) < wagered) fail('insufficient_balance');
-  const event = draw({ operatorId:room.operatorId, roomId:room.id, roundId:randomUUID() });
+  const roundId = random.uuid();
+  const event = createSpinResult({ operatorId:room.operatorId, roomId:room.id, roundId }, { random });
   const pocket = describePocket(event?.outcome?.number);
-  if (pocket.color !== event.outcome.color) fail('invalid_outcome');
+  if (pocket.color !== event.outcome.color || event.roundId !== roundId || event.rng?.outcome?.pocket !== pocket.number) fail('invalid_outcome');
   const settled = bets.map(bet => {
     const definition = BET_BY_ID[bet.id];
     const returned = definition.numbers.includes(pocket.number) ? cents(bet.amount)*(definition.payout+1) : 0;

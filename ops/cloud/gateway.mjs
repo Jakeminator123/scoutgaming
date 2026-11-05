@@ -52,7 +52,7 @@ export function proxyHeaders(headers, host) {
 // The public Host and Origin reach the child; rewriting them to loopback would
 // defeat application checks.
 export function createCloudGateway(config, { sessionCheck = checkLabSession,
-  webPort = WEB_PORT, vercelIngress = config.vercelIngress, renderGitCommit,
+  webPort = WEB_PORT, vercelIngress = config.vercelIngress, renderGitCommit, coreSha,
   renderInstanceId, onGatewayDiagnostic,
   onMovingBankRejection = value => console.warn(JSON.stringify({event:'moving_bank_rejected',...value})) } = {}) {
   if (!vercelIngress || vercelIngress.publicOrigin !== config.gameOrigin) {
@@ -62,8 +62,11 @@ export function createCloudGateway(config, { sessionCheck = checkLabSession,
   // Snapshot only Render's parent-process deployment metadata, never request data.
   const commitSha = typeof renderGitCommit === 'string' && renderGitCommit.length === 40 && /^[a-fA-F0-9]{40}$/.test(renderGitCommit)
     ? renderGitCommit.toLowerCase() : null;
+  // coreSha: the game core's file set hashed once at start (tools/core-boundary.mjs);
+  // null when it could not be computed, never a value from a request.
+  const core = typeof coreSha === 'string' && /^[a-f0-9]{64}$/.test(coreSha) ? coreSha : null;
   const versionBody = JSON.stringify(commitSha
-    ? { schemaVersion: 1, provider: 'render', commitSha }
+    ? { schemaVersion: 1, provider: 'render', commitSha, coreSha: core }
     : { error: 'render_version_unavailable' });
   const instanceId = typeof renderInstanceId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(renderInstanceId)
     ? renderInstanceId : null;

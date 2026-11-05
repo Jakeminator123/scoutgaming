@@ -4,7 +4,13 @@ import { validateStudioScope, validateRevision, canonicalStudioJson } from '../.
 import { createPlayerAdministration } from '../../../packages/storage/server/player-administration.mjs';
 import { PLAYER_OPERATOR_COLUMN, playerOperator } from '../../../packages/storage/server/player-operator.mjs';
 import { isGameLane, gameLaneConfiguration, validateGameLanes } from '../../../packages/presentation/contracts/game-lanes.mjs';
+import { isTransactionsReadQuery } from './studio-admin-contract.mjs';
 
+// Nativebordets utfallslogg (services/game/games/blackjack/native/shoe-game.mjs OUTCOME_LOG):
+// rader med belopp 0 i transactions, blackjack_shoe med skons ord (~5 KB). De är inga
+// pengarörelser och får varken tränga undan journalens 100 senaste eller räknas i summor.
+export const OUTCOME_LOG_TYPES = Object.freeze(['blackjack_round', 'blackjack_shoe']);
+const OUTCOME_LOG_SQL = `(${OUTCOME_LOG_TYPES.map(type => `'${type}'`).join(',')})`;
 const fail = (statusCode = 400) => { throw Object.assign(new Error('studio_admin_request_rejected'), { statusCode }); };
 // Game migration 012 adds croupier_auth.api_keys.operator_id; the same probe as apikeys/create.
 const KEY_OPERATOR_COLUMN = "SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('croupier_auth.api_keys') AND attname='operator_id' AND NOT attisdropped) AS present";
@@ -97,7 +103,7 @@ export function createStudioAdminData({ db, boDb, repository, scope, gamePolicy,
   register('GET', 'overview', async () => {
     const [saved, total, tx] = await Promise.all([
       config(), db.prepare('SELECT COUNT(*) n FROM players').get(),
-      db.prepare("SELECT CASE WHEN type='sync' THEN meta ELSE type END AS type,COUNT(*) n,SUM(amount) sum FROM transactions WHERE at>=? GROUP BY 1").all(now().slice(0,10)),
+      db.prepare(`SELECT CASE WHEN type='sync' THEN meta ELSE type END AS type,COUNT(*) n,SUM(amount) sum FROM transactions WHERE at>=? AND type NOT IN ${OUTCOME_LOG_SQL} GROUP BY 1`).all(now().slice(0,10)),
     ]);
     return { tiers: saved.value.tiers, rooms: saved.value.rooms, revision: saved.revision, players: total.n, tx };
   });
@@ -114,7 +120,15 @@ export function createStudioAdminData({ db, boDb, repository, scope, gamePolicy,
       administration: true, storage: 'postgres',
     };
   });
-  register('GET', 'transactions', async () => ({ tx: await db.prepare('SELECT player_id,type,amount,currency,meta,at FROM transactions ORDER BY id DESC LIMIT 100').all() }));
+  // The journal is the latest 100 money rows. ?filter=utfallslogg reads the latest 100
+  // outcome-log rows instead (isTransactionsReadQuery); any other query never reaches here.
+  register('GET', 'transactions', async context => {
+    const url = context.request ? new URL(context.request.url) : null;
+    if (url?.search && !isTransactionsReadQuery('GET', new URL(`/studio/api/admin/transactions${url.search}`, url))) fail();
+    const outcomeLog = url?.searchParams.get('filter') === 'utfallslogg';
+    return { tx: await db.prepare(`SELECT player_id,type,amount,currency,meta,at FROM transactions WHERE type ${outcomeLog ? 'IN' : 'NOT IN'} ${OUTCOME_LOG_SQL} ORDER BY id DESC LIMIT 100`).all(),
+      ...(outcomeLog ? { filter: 'utfallslogg' } : {}) };
+  });
   register('GET', 'users', async () => ({ users: await boDb.prepare('SELECT username,email,role,created_at,(hash IS NOT NULL)::integer AS active FROM users ORDER BY id').all() }));
   // Nyckel→bolag (docs/games/partner-api.md#company-binding): each key names its company, and Admin chooses
   // among this scope's companies when it creates one. Before game migration 012 the column is

@@ -11,6 +11,7 @@
 | [chat/](chat/) | Dealerchatt via OpenClaw, svarsström, registrerad chattkontext och Director-inställningar |
 | [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen, samt den delade taljournalen (`postgres-speech-journal.mjs`) och `dealer-speech-*`. Genererat tal ligger i `speech/generated/` och rörligt tal och driftväljaren i `speech/moving/`. En av tre `ws`-konsumenter i motorn; `shared-room/shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `speech/moving/moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad |
 | [presentation/](presentation/) | Presentations-API, kapabiliteter, urval, filmad giv, partnerpresentation, komposition, nativeobservationer och den läsande genereringsytan |
+| `games/secure-random.mjs`, `games/core-boundary.json` | Spelens slumpport (all spelavgörande slump via `packages/game-rng`, se [RNG](../../docs/games/RNG.md)) och kärnans gräns och `coreSha` (`tools/core-boundary.mjs`) |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
