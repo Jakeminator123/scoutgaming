@@ -16,7 +16,8 @@ name: Croupier GitHub checks
 #                                          gateway container
 #     full (everything else)               every leg; Regression (browser) is required when the
 #                                          PR changes services/game/public/**,
-#                                          apps/studio/client/** or apps/studio/components/**;
+#                                          apps/studio/client/**, apps/studio/components/** or
+#                                          Studio's package.json/package-lock.json;
 #                                          otherwise it runs but does not
 #                                          block (advisory); gateway container only when its
 #                                          inputs changed (services/openclaw/lab/deploy/**, lab
@@ -326,7 +327,8 @@ jobs:
   # Real-browser acceptance (Chrome). The classifier output browser decides whether
   # the gate requires it: required on nightly, manual and preview runs and on ready
   # full-scope PRs that change browser client code (services/game/public/**,
-  # apps/studio/client/**, apps/studio/components/**); advisory on other ready full-scope PRs (it runs and
+  # apps/studio/client/**, apps/studio/components/**, Studio's package.json and lockfile);
+  # advisory on other ready full-scope PRs (it runs and
   # reports in a separate job outside CI.needs).
   browser-regression:
     name: Regression (browser)

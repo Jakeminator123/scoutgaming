@@ -20,11 +20,16 @@ export async function removeRetiredClientTree(client = root) {
   return true;
 }
 
-export async function prepareDesignPreview() {
-  await removeRetiredClientTree();
-  const missing = BUILD_TOOLS.filter(specifier => {
+/** Build tools the client build imports that do not resolve from Studio's package. */
+export function missingDesignPreviewTools() {
+  return BUILD_TOOLS.filter(specifier => {
     try { import.meta.resolve(specifier); return false; } catch { return true; }
   }).map(specifier => specifier.replace(/\/package\.json$/, ''));
+}
+
+export async function prepareDesignPreview() {
+  await removeRetiredClientTree();
+  const missing = missingDesignPreviewTools();
   if (missing.length) {
     throw new Error(`Design preview build tools are missing from apps/studio/node_modules: ${missing.join(', ')}. `
       + 'Run npm ci in apps/studio with devDependencies (NODE_ENV=production during install skips them).');

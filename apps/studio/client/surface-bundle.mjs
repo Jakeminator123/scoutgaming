@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const root = dirname(fileURLToPath(import.meta.url));
 // One React for client and shared Studio components: the client is part of Studio's npm package.
 const studioRequire = createRequire(resolve(root, '../package.json'));
-const packageRoot = name => dirname(studioRequire.resolve(`${name}/package.json`));
+/** Directory of a package installed in Studio's tree (apps/studio/node_modules). */
+export const packageRoot = name => dirname(studioRequire.resolve(`${name}/package.json`));
 
 /** esbuild options for one surface's app.js (admin, lobby, public-lobby), shared by build.mjs and the
  * public-lobby bundle test, so the test checks the bundle the build actually ships. */

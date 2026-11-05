@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { removeRetiredClientTree } from '../../tools/prepare-design-preview.mjs';
@@ -23,5 +23,22 @@ test('a leftover client dependency tree is removed so Studio packages resolve; a
     assert.ok(existsSync(join(client, 'build.mjs')), 'client sources stay');
   } finally {
     await rm(client, { recursive: true, force: true });
+  }
+});
+
+test('a leftover client tree that links to another checkout loses only the link, never the shared target', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'retired-client-link-'));
+  const shared = join(base, 'shared-node_modules'), client = join(base, 'client');
+  try {
+    await mkdir(join(shared, 'esbuild'), { recursive: true });
+    await writeFile(join(shared, 'esbuild', 'package.json'), '{}');
+    await mkdir(client);
+    // A junction on Windows (no privilege needed); an ordinary directory symlink elsewhere.
+    await symlink(shared, join(client, 'node_modules'), 'junction');
+    assert.equal(await removeRetiredClientTree(client), true);
+    assert.equal(existsSync(join(client, 'node_modules')), false, 'the link is gone');
+    assert.ok(existsSync(join(shared, 'esbuild', 'package.json')), 'the shared tree is untouched');
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });
