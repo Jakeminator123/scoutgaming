@@ -13,9 +13,9 @@ import {readDealerArchiveImpact} from './dealer-archive-impact.mjs';
 import {lifecycleProject,changeDealerLifecycle} from './dealer-lifecycle.mjs';
 import {dealerRetirementPlan,dealerReplacementNeed,retireDealer} from './dealer-retirement.mjs';
 import {withoutDealerTrash} from '../studio-media-deletion.mjs';
+import {deletionKeeps} from '../deletion-contract.mjs';
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
-const KEEPS=Object.freeze(['journal','ledger','publicationHistory']);
 const dealerId=value=>typeof value==='string'&&(/^[a-z0-9-]{1,40}$/).test(value);
 const requirement=error=>{
  // A changed revision or an unavailable store is not a consequence the dialog can show.
@@ -51,13 +51,15 @@ async function activePlan({repository,inventory,dealerId,expectedRevision,replac
    requires.push(...impact.blockers.map(code=>({code,items:[]})));
   }
  }else{
-  const need=await guarded(()=>dealerReplacementNeed({repository,inventory,dealerId,expectedRevision}),requires)??{rooms:[],replacements:[]};
-  replacements=includeReplacements?need.replacements:[];
+  const need=await guarded(()=>dealerReplacementNeed({repository,inventory,dealerId,expectedRevision,includeReplacements}),requires)??{rooms:[],replacements:[]};
+  replacements=need.replacements;
   if(need.rooms.length)requires.push({code:'studio_dealer_replacement_required',items:need.rooms.map(({id,name})=>({id,name})),
    ...(need.replacementsUnavailable?{replacementsUnavailable:need.replacementsUnavailable}:{})});
-  const archive=await readDealerArchiveImpact({repository,dealerId,expectedRevision});
-  impact={...archive.impact,rooms:need.rooms.length?need.rooms:archive.impact.rooms,restoreRooms:[]};
-  try{next=lifecycleProject(project.value,{dealerId,archived:true,records:archive.records});}catch(error){requires.push(requirement(error));}
+  const archive=await guarded(()=>readDealerArchiveImpact({repository,dealerId,expectedRevision}),requires);
+  if(archive){
+   impact={...archive.impact,rooms:need.rooms.length?need.rooms:archive.impact.rooms,restoreRooms:[]};
+   try{next=lifecycleProject(project.value,{dealerId,archived:true,records:archive.records});}catch(error){requires.push(requirement(error));}
+  }
  }
  // The second step must be possible before the first one commits: another environment can still need this dealer.
  if(next){
@@ -75,7 +77,7 @@ function publicCheck(value,plan){
   affects:{rooms:impact.rooms??[],operators:impact.operators??[],versions:[],restoreRooms:impact.restoreRooms??[],
    compositions:(impact.compositions??[]).map(({id,label})=>({id,name:compositionLabel(label)})),clips:impact.mediaCount??0},
   removes:{dealer:true,clips:impact.mediaCount??0,compositions:plan.removedCompositions},
-  keeps:[...KEEPS],cleanupPending:(impact.mediaCount??0)>0,token:impact.token};
+  keeps:deletionKeeps(),cleanupPending:(impact.mediaCount??0)>0,token:impact.token};
 }
 
 export async function checkDealerDeletion({repository,videoRegistry,mediaDeletion,body}){
@@ -88,7 +90,7 @@ export async function checkDealerDeletion({repository,videoRegistry,mediaDeletio
   const entry=project.value.dealerTrash?.find(row=>row.dealer.id===value.dealerId);
   const result=await mediaDeletion.checkDealer({dealerId:value.dealerId,expectedRevision:value.expectedRevision});
   return {...result,kind:'dealer',id:value.dealerId,name:entry?.dealer.label??value.dealerId,requires:result.allowed?[]:[{code:result.reason,items:[]}],
-   affects:{rooms:[],operators:[],versions:[],restoreRooms:[],compositions:[],clips:result.count},removes:{dealer:true,clips:result.count,compositions:[]},keeps:[...KEEPS]};
+   affects:{rooms:[],operators:[],versions:[],restoreRooms:[],compositions:[],clips:result.count},removes:{dealer:true,clips:result.count,compositions:[]},keeps:deletionKeeps()};
  }
  return publicCheck(value,await activePlan({repository,inventory:await videoRegistry(),...value}));
 }

@@ -4,6 +4,8 @@ import {readMediaBlobIndex} from './media-blob-index.mjs';
 import {readRuntimeCatalog} from '../../../packages/studio-registry/server/runtime-catalog.mjs';
 import {isCloudMediaConfigured,purgeManagedMedia} from './cloud-media-store.mjs';
 import {PRESENTATION_RETIREMENT_MUTATION} from './presentation-runtime-readiness.mjs';
+import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
+import {deletionKeeps} from './deletion-contract.mjs';
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const denied=reason=>({allowed:false,reason});
 const contains=(value,id,path)=>value===id||typeof value==='string'&&value.includes(path)||value&&typeof value==='object'&&Object.values(value).some(item=>contains(item,id,path));
@@ -63,12 +65,11 @@ async function eligibility(repository,row,{indexVerified=false,now=Date.now,igno
 // grant only postpones its bytes (pending now, the drain purges later), every other owner keeps today's rule.
 const archivedView=row=>row.classification.archived===true?row:{...row,classification:{...row.classification,archived:true}};
 const BYTES_ONLY=new Set(['studio_media_upload_grant_active']);
-const KEEPS=Object.freeze(['journal','ledger','publicationHistory']);
 // Where the clip is bound today, for the dialog: environments, lines, families and published versions.
 async function clipUses(repository,row){
  const saved=await repository.readDocument('project'),project=saved?.value??{};
  const holds=value=>contains(value,row.id,row.pathname);
- const compositions=(project.lanes??[]).filter(holds).map(lane=>({id:lane.id,name:lane.label}));
+ const compositions=(project.lanes??[]).filter(holds).map(lane=>({id:lane.id,name:compositionLabel(lane.label)}));
  const lines=(project.lines??[]).filter(holds).map(line=>({id:line.id,name:line.id}));
  const families=(project.mediaPolicy??[]).filter(holds).map(family=>({id:family.familyId,name:family.familyId}));
  const versions=[],operators=[];
@@ -98,7 +99,7 @@ export async function checkPermanentMediaDeletion(repository,body,options={}){
   if(row.revision!==body.expectedRevision||row.sha256!==body.sha256)fail('studio_conflict');
   const plan=await clipPlan(repository,row,options);
   return {...plan,kind:'clip',id:row.id,name:row.classification.label??row.id,state:row.deletion?.state??(row.classification.archived?'archived':'active'),
-   affects:await clipUses(repository,row),keeps:[...KEEPS]};
+   affects:await clipUses(repository,row),keeps:deletionKeeps()};
  },{readOnly:true});
 }
 export function createStudioMediaDeletion({repository,mutationTransaction,env=process.env,options={},now=Date.now,

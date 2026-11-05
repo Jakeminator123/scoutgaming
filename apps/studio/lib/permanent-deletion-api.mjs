@@ -35,6 +35,7 @@ import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from './operator-audit-context.mjs';
 import {isStudioRole} from './studio-access-policy.mjs';
+import {DELETION_KEEPS} from './deletion-contract.mjs';
 
 const {validateStudioGameAdministration}=createSavedGamePolicy({documentContract:savedGameDocumentContract});
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
@@ -43,8 +44,6 @@ const KINDS=['operator','room','composition'];
 // Fasta kravkoder; klienten översätter dem och listar `items` (id och namn) under texten.
 export const RESOURCE_DELETE_REQUIREMENTS=Object.freeze(['room_standard_appearance','operator_standard_appearance',
  'composition_used_by_rooms','composition_used_by_archived_rooms','composition_assigned','composition_project_reference']);
-// Det som aldrig raderas, i varje svar så att dialogen kan säga det.
-export const DELETION_KEEPS=Object.freeze(['journal','ledger','publicationHistory']);
 const rows=result=>Array.isArray(result)?result:Array.isArray(result?.rows)?result.rows:fail('studio_storage_unavailable',503);
 
 function bodyOf(body,withConfirmation){
@@ -61,9 +60,9 @@ function bodyOf(body,withConfirmation){
 // Generated playback entries have no purpose once their last room is gone; explicit configurations stay.
 // The company's game-settings drafts for these rooms go with them.
 function withoutRooms(administration,ids,operatorId){
- const next=structuredClone(administration),config=gameLaneConfiguration(next);
- const adapters=new Set(next.rooms.filter(room=>ids.has(room.id)).map(room=>room.gameLaneId));
- next.rooms=next.rooms.filter(room=>!ids.has(room.id));
+ const next=structuredClone(administration),config=gameLaneConfiguration(next),owned=room=>room.operatorId===operatorId&&ids.has(room.id);
+ const adapters=new Set(next.rooms.filter(owned).map(room=>room.gameLaneId));
+ next.rooms=next.rooms.filter(room=>!owned(room));
  if(adapters.size){
   next.gameLanes=config.gameLanes.filter(lane=>!adapters.has(lane.id)||!lane.id.startsWith('room-lane-')||next.rooms.some(room=>room.gameLaneId===lane.id));
   next.gameLane=next.gameLanes.some(lane=>lane.id===config.gameLane)?config.gameLane:next.gameLanes[0]?.id??null;
@@ -122,6 +121,8 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
   const entry=company.lifecycle.rooms.find(row=>row.room.id===body.id);
   const live=state.administration.value.rooms.find(room=>isPresentationRoom(room)&&room.id===body.id&&room.operatorId===body.operatorId);
   if(!entry&&!live)fail('studio_room_not_found',404);
+  // The removal publishes the company's next version; check and delete refuse alike without one.
+  if(!company.pack)fail('studio_operator_package_missing');
   const room=live??entry.room,requires=[],standard=state.project.value.standardAppearance;
   // The standard appearance is read from exactly this room's published settings.
   if(standard?.operatorId===body.operatorId&&standard.roomId===body.id)requires.push({code:'room_standard_appearance',items:[]});

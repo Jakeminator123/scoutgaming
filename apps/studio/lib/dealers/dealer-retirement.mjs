@@ -281,7 +281,7 @@ export async function dealerRetirementPlan({repository,inventory,includeReplacem
 // Ta bort (Q7) without a replacement: the tables whose published version shows this dealer (they need a
 // replacement, as for Avveckla) and which other dealers would fit. The tables are read from the packages
 // alone; the candidates need the full retirement read, whose refusal only leaves the list empty.
-export async function dealerReplacementNeed({repository,inventory,dealerId,expectedRevision}){
+export async function dealerReplacementNeed({repository,inventory,dealerId,expectedRevision,includeReplacements=true}){
  validateRevision(expectedRevision);
  const rooms=await repository.transaction(()=>repository.withTransactionClient(async client=>{
   const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)}),found=[];
@@ -292,7 +292,7 @@ export async function dealerReplacementNeed({repository,inventory,dealerId,expec
   }
   return found;
  }));
- if(!rooms.length)return {rooms,replacements:[]};
+ if(!rooms.length||!includeReplacements)return {rooms,replacements:[]};
  let replacements=[],replacementsUnavailable=null;
  try{
   replacements=await repository.transaction(async()=>{

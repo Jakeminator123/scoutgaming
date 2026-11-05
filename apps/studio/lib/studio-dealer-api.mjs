@@ -5,6 +5,7 @@ import {readStudioDocumentJson} from './studio-document-api.mjs';
 import {changeDealerLifecycle,checkDealerArchive} from './dealers/dealer-lifecycle.mjs';
 import {checkDealerRetirement,retireDealer} from './dealers/dealer-retirement.mjs';
 import {checkDealerDeletion,deleteDealer} from './dealers/dealer-deletion.mjs';
+import {deletionKeeps} from './deletion-contract.mjs';
 import {changeDealerPersona} from './dealers/dealer-persona.mjs';
 import {changeDealerVoice} from './dealers/dealer-voice.mjs';
 import {readDealerFilmedProfile,changeDealerFilmedProfile} from './dealers/dealer-filmed-profile.mjs';
@@ -60,7 +61,7 @@ export function createStudioDealerApi({repository,mutationTransaction,videoRegis
    if(!mediaDeletion)fail('studio_media_delete_coverage_incomplete',503);
    if(action===`${prefix}/dealers/delete-check`)return Response.json(await checkDealerDeletion({repository,videoRegistry,mediaDeletion,body}),{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
    const project=await deleteDealer({repository,videoRegistry,mediaDeletion,mutationTransaction,stillAuthorized,body});
-   return Response.json({project,inventory:await videoRegistry(),deleted:{kind:'dealer',id:body.dealerId},keeps:['journal','ledger','publicationHistory']},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   return Response.json({project,inventory:await videoRegistry(),deleted:{kind:'dealer',id:body.dealerId},keeps:deletionKeeps()},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }
   const project=await changeDealerLifecycle({repository,mutationTransaction,stillAuthorized,body});
   return Response.json({project,inventory:await videoRegistry()},{headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});

@@ -11,6 +11,7 @@ import {readOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../package
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {isPresentationRoom} from '../../../packages/presentation/contracts/presentation-room.mjs';
+import {deletionKeeps} from './deletion-contract.mjs';
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const contains=(value,asset)=>value===asset.id||typeof value==='string'&&value.includes(asset.pathname)
@@ -35,11 +36,12 @@ async function materialConsequence(repository,project,asset){
   const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)});
   const operators=[],rooms=[],versions=[];
   for(const operator of [...await store.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
-   const pack=await store.getCurrentPackage(operator.id);
-   if(!pack||isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding)))continue;
+   const pack=await store.getCurrentPackage(operator.id);if(!pack)continue;
+   // A removed company's last version is publication history: it is shown, and it keeps the bytes.
+   const deleted=isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding));
    const lanes=new Set((readPackagePresentation(pack)?.lanes??[]).filter(lane=>laneMaterialIds(lane).includes(asset.id)).map(lane=>lane.id));
    if(!lanes.size)continue;
-   operators.push({id:operator.id,name:operator.name});versions.push({operatorId:operator.id,packageRevision:pack.revision});
+   operators.push({id:operator.id,name:operator.name,...(deleted?{deleted:true}:{})});versions.push({operatorId:operator.id,packageRevision:pack.revision});
    for(const room of administration.rooms??[])if(isPresentationRoom(room)&&room.operatorId===operator.id&&lanes.has(room.presentationLaneId))
     rooms.push({id:room.id,name:room.name,operatorId:operator.id,state:room.state,published:pack.tables.includes(room.id)});
   }
@@ -61,9 +63,10 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
   const asset=validateLayerAsset(live??trash?.asset??deletion?.asset??fail('studio_material_missing',404));
   if(['pathname','sha256','size'].some(key=>asset[key]!==body[key]))fail('studio_conflict');
   // The resume path below only compares the tombstone; it reads in a read-only snapshot.
-  const affects=consequence?await materialConsequence(repository,saved.value,asset):null;
+  // A pending or deleted entry is already gone from every choice: the drain never pays for the scan.
+  const affects=consequence&&!deletion?await materialConsequence(repository,saved.value,asset):null;
   const result={allowed:true,requires:[],blockers:[],physicalBlockers:[],cleanupPending:false,id:asset.id,kind:'material',name:asset.label,asset,
-   state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision,affects,keeps:['journal','ledger','publicationHistory']};
+   state:deletion?.state??(trash?'archived':'active'),expectedRevision:saved.revision,affects,keeps:deletionKeeps()};
   // The confirmation authorizes retirement of this exact current choice and the consequence it was shown:
   // a new use published after the check is a conflict. Physical owners are rechecked separately and can
   // only postpone byte cleanup.
