@@ -247,6 +247,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     }
     if(!hud)return;
     hud.style.removeProperty('top');hud.style.removeProperty('bottom');
+    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
     const edge=rect(scene),floor=rect(hud);if(!edge||!floor)return;
     const cards=totals.map(shown).filter(Boolean);
     const bottom=Math.max(edge.top+80,...seatRects.filter(Boolean).map(r=>r.bottom),...cards.map(r=>r.bottom));
@@ -262,7 +263,16 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       return;
     }
     const top=bottom+16;
-    if(top+floor.height<=edge.bottom-8){hud.style.top=`${top-edge.top}px`;hud.style.bottom='auto';}
+    if(top+floor.height<=edge.bottom-8){hud.style.top=`${top-edge.top}px`;hud.style.bottom='auto';return;}
+    // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
+    // box 4's betting spot under Alla egna). The controls then stay at the bottom and step aside to both sides of the
+    // seat row (styles.css .shared-hud-beside), so none covers a betting spot, place marker, card or total.
+    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.place)]),...cards,
+      ...[...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown)].filter(Boolean);
+    const covers=row.some(r=>Math.min(r.right,floor.right)-Math.max(r.left,floor.left)>1&&Math.min(r.bottom,floor.bottom)-Math.max(r.top,floor.top)>1);
+    if(!covers)return;
+    const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
+    hud.style.setProperty?.('--shared-seat-span',`${Math.ceil(2*reach+24)}px`);hud.classList?.add?.('shared-hud-beside');
   }
 
   const resized=()=>{syncMenu();view?.requestAnimationFrame?.(onScreen);};
