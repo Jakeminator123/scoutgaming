@@ -559,7 +559,7 @@ export function createDealerForgeService({ repository, scope, env = process.env,
       // A live submit/commit lease must finish (or expire) first; cancelling it would hide a paid task.
       if (['submitting', 'committing'].includes(job.status)) fail('Jobbet skickas eller registreras just nu; vänta på svar innan du avbryter.', 409, 'forge_job_busy');
       if (job.taskId && ['queued', 'running'].includes(job.status)) { try { await runway().cancelTask(job.taskId); } catch { /* Local cancel still records intent; Runway may have finished. */ } }
-      return publicJob(await store.updateJob(jobId, { expectedStatus: job.status, status: 'cancelled', error: 'Avbrutet av operatör.' }));
+      return publicJob(await store.updateJob(jobId, { expectedStatus: job.status, status: 'cancelled', error: 'Avbrutet av användaren.' }));
     },
 
     async resolveUnknown(dealerId, jobId, { taskId }, { actor }) {

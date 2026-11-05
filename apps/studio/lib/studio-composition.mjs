@@ -14,11 +14,11 @@ export function compositionPreviewLayers(show,compositing,hasDealer=true) {
 export function registerCompositionLayer(base,draft,remote,{id,role,laneId,select=true}) {
   validateProject(remote);
   const asset=remote.layerAssets?.find(row=>row.id===id&&row.role===role);
-  if(!asset)throw new Error('Lagerfilens registrering kunde inte verifieras.');
+  if(!asset)throw new Error('Materialets registrering kunde inte verifieras.');
   const result=rebaseProjectDraft(base,draft,remote);
   const project=result.project;
   const existing=project.layerAssets?.find(row=>row.id===id);
-  if(existing&&JSON.stringify(existing)!==JSON.stringify(asset))throw new Error('Lagerfilens registrering krockar med utkastet.');
+  if(existing&&JSON.stringify(existing)!==JSON.stringify(asset))throw new Error('Materialets registrering krockar med utkastet.');
   if(!existing)project.layerAssets=[...(project.layerAssets??[]),structuredClone(asset)];
   const lanes=project.lanes??[];
   const lane=lanes.find(row=>row.id===laneId);

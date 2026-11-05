@@ -317,7 +317,7 @@ export function finishDealerImportRows(rows, input, catalog) {
         ...(audio ? { mediaType: 'audio' } : { compositing: scene ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING } }) }, { forWrite: true });
       if (named && advice.assumed) warnings.push('Ingen poskedja sparas: filnamnet saknar -i, -v eller -iv. Välj kedjan i raden om du vet var händerna är när klippet börjar och slutar.');
       if (slot.kind === 'speech') warnings.push('Kontrollera exakt manus, ljud, läppsynk och cue-data. Replik-ID eller filnamn bevisar inte att talet stämmer.');
-      if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bord inbakade i filen. Ingen friläggning; klippet ritas över hela scenen. Kontrollera att miljön i klippet stämmer med spelbordets.');
+      if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bordsgrafik inbakade i filen. Ingen friläggning; klippet ritas över hela spelbilden. Kontrollera att miljön i klippet stämmer med spelbordets.');
       else if (!audio) warnings.push('Kontrollera grön bakgrund och mobilformat. Frilagda alfaklipp kan förhandsvisas men är spärrade för import tills assistentens kontroll och granskning är färdig. Ingen beskärning eller formatkonvertering utförs.');
       // Rest, deal, shoe and silent gesture clips get their klippassning measured right after the upload.
       if (!audio && !scene && slot.kind !== 'speech') warnings.push(DEALER_IMPORT_FIT_NOTE);
