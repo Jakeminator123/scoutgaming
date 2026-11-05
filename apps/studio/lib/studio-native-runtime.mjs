@@ -188,7 +188,9 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     const store = storeFactory({ pool });
     await store.db.assertInstalled({ source: await readFile(resolve(schemaRoot(), 'neon-game/product-schema.sql'), 'utf8') });
     await schemaCheck(pool);
-    const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl });
+    // A package over 30 720 characters is measured against the engine and the storage before SQL.
+    const presentationStorage = async () => (await createOperatorStore({ sql: pool, scope: config.scope })).assertExtendedPresentationReady();
+    const repository = wrapNativePresentationRepository(repositoryFactory({ pool, scope: config.scope }), { env, fetchImpl, presentationStorage });
     const mutationTransaction = createNativePresentationMutationTransaction({repository,boDb:store.boDb,pool,scope:config.scope});
     const repositoryRoot = resolve(schemaRoot(), '..');
     const media = createStudioMediaRuntime({ repository, scope: config.scope, env, repositoryRoot });

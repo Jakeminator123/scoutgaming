@@ -6,13 +6,13 @@ import {createSeedProject,defaultPresentationLane} from '../../../packages/prese
 import {buildPresentationPackage,validatePresentationPackage} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {compactBackgroundExperience,validateBackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {resolveBackgroundAnimationProfile} from '../../../packages/presentation/contracts/background-animation-profile.mjs';
-import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize,presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {fullBackgroundExperienceFixture} from '../../fixtures/background-experience-full.mjs';
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {encodePresentationPackage,decodePresentationPackage,withPackagePresentation,readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {filmedPresentationFixture} from '../../fixtures/filmed-presentation.mjs';
 import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
-import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
+import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, LARGE_BRANDING_LIMIT, isExtendedPresentationEnvelope, validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const small=()=>{const project=createSeedProject();project.lanes=[defaultPresentationLane('astrid')];return buildPresentationPackage(project,[project.lanes[0].id],[]);};
 const invalid=error=>error.statusCode===503;
@@ -91,13 +91,15 @@ test('extended v2 is explicit, lossless and bounded; legacy limits never grow',(
   assert.deepEqual(decodePresentationPackage(envelope),presentation);
   assert.deepEqual(encodePresentationPackage(small(),{allowExtended:true}),encodePresentationPackage(small()));
   for(const patch of [{format:'croupier-lanes-v1'},{encoding:'gzip-base64url'},{sha256:'0'.repeat(64)},
-    {data:'A'.repeat(EXTENDED_PRESENTATION_DATA_LIMIT+1)},
+    {data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)},
     {data:Buffer.concat([Buffer.from(envelope.data,'base64url'),Buffer.from('trailing')]).toString('base64url')}])
     assert.throws(()=>decodePresentationPackage({...envelope,...patch}),invalid);
   const branding=withPackagePresentation({name:'Synthetic'},presentation,{allowExtended:true});
   assert.deepEqual(validatePresentationBranding(branding),branding);
   assert.throws(()=>withPackagePresentation({name:'x'.repeat(8000)},presentation,{allowExtended:true}),error=>error.statusCode===413);
-  assert.throws(()=>validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(EXTENDED_PRESENTATION_DATA_LIMIT)},name:'x'.repeat(2500)}));
+  // The reader bound is the engine's packageLimit; past it the envelope is not extended and 8000 bytes apply.
+  assert.deepEqual(validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT)},name:'x'.repeat(2500)}).name,'x'.repeat(2500));
+  assert.throws(()=>validatePresentationBranding({...branding,_scoutPresentation:{...envelope,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)},name:'x'.repeat(2500)}));
   assert.throws(()=>validatePresentationBranding({name:'x'.repeat(8000)}));
 });
 
@@ -198,7 +200,10 @@ test('a publication that does not fit names its code, current size and limit',()
   presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
     row.classification.notes=Array.from({length:16},(_,part)=>digest(`size-limit:${index}:${part}`)).join(' ');
   });
-  assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
+  // The writer's limit is explicit: 30 720 (020 storage, engine without packageLimit) refuses
+  // what the engine's 122 880 accepts (presentation-runtime-readiness.mjs chooses which applies).
+  assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true,limit:EXTENDED_PRESENTATION_DATA_LIMIT}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
+  assert.ok(encodePresentationPackage(presentation,{allowExtended:true}).data.length>EXTENDED_PRESENTATION_DATA_LIMIT);
   assert.throws(()=>encodePresentationPackage(presentation),tooLarge('compressed',7400));
   // Uncompressed: three registered dealers and one environment pass 256 KiB of JSON.
   assert.throws(()=>encodePresentationPackage(syntheticPackage({dealers:3,experiences:1}),{allowExtended:true}),tooLarge('uncompressed',256*1024));
@@ -228,4 +233,38 @@ test('package size per area and the engine read time at the uncompressed limit',
   const times=Array.from({length:5},()=>{const start=performance.now();assert.equal(readPackagePresentation(pack).lanes.length,1);return performance.now()-start;}).sort((a,b)=>a-b);
   t.diagnostic(`läsning (readPackagePresentation) av ${bytes} byte JSON, ${pack.branding._scoutPresentation.data.length} tecken: median ${times[2].toFixed(1)} ms`);
   assert.ok(times[2]<1000);
+});
+
+// The engine (readPackagePresentation/decodePresentationPackage) reads envelopes over the old
+// 30 720 characters up to its advertised packageLimit and refuses longer ones; old packages read as before.
+test('the reader accepts envelopes up to packageLimit 122880 and refuses longer ones; old envelopes are unchanged',()=>{
+  const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
+  presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>digest(`reader-limit:${index}:${part}`)).join(' ');
+  });
+  const bytes=Buffer.from(canonicalStudioJson(presentation)),sha256=digest(bytes);
+  // The writer's own envelope just over 30 720 characters, and a valid weaker Brotli stream of
+  // the same bytes near 100 000 characters (the decoder accepts any exact stream of them).
+  const written=encodePresentationPackage(presentation,{allowExtended:true});
+  const weak=brotliCompressSync(bytes,{params:{[constants.BROTLI_PARAM_QUALITY]:0,[constants.BROTLI_PARAM_LGWIN]:10}}).toString('base64url');
+  assert.ok(written.data.length>EXTENDED_PRESENTATION_DATA_LIMIT&&weak.length>90000&&weak.length<=PRESENTATION_PACKAGE_LIMIT);
+  for(const envelope of [written,{format:EXTENDED_PRESENTATION_FORMAT,encoding:'br-base64url',sha256,data:weak}]){
+    assert.equal(isExtendedPresentationEnvelope(envelope),true);
+    assert.deepEqual(decodePresentationPackage(envelope),presentation);
+    const pack={lanes:presentation.lanes.map(lane=>lane.id),branding:{name:'Syntetisk',_scoutPresentation:envelope}};
+    assert.deepEqual(readPackagePresentation(pack),presentation);assert.deepEqual(validatePresentationBranding(pack.branding),pack.branding);
+  }
+  // Exactly at the bound the envelope is extended; one character more is not, and the decoder refuses it.
+  const at={...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT)},over={...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+4)};
+  assert.equal(isExtendedPresentationEnvelope(at),true);assert.equal(isExtendedPresentationEnvelope({...written,data:'A'.repeat(PRESENTATION_PACKAGE_LIMIT+1)}),false);
+  assert.throws(()=>decodePresentationPackage(over),invalid);
+  // The whole branding is read up to 131 072 bytes with at most 8 000 of the company's own.
+  assert.throws(()=>validatePresentationBranding({_scoutPresentation:at,name:'x'.repeat(8000)}));
+  assert.equal(LARGE_BRANDING_LIMIT,131072);
+  // Old envelopes keep their exact bytes and read unchanged.
+  const old=encodePresentationPackage(filmedPresentationFixture());
+  assert.deepEqual(encodePresentationPackage(filmedPresentationFixture(),{allowExtended:true}),old);
+  assert.deepEqual(decodePresentationPackage(old),filmedPresentationFixture());
+  // The writer's limit is a bounded integer: never above the reader bound or below the Brotli bound.
+  for(const limit of [PRESENTATION_PACKAGE_LIMIT+1,7399,'30720',30720.5])assert.throws(()=>encodePresentationPackage(small(),{allowExtended:true,limit}),error=>error.statusCode===422);
 });

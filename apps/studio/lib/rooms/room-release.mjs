@@ -23,7 +23,8 @@ import {normalizeProject} from '../../../../packages/presentation/contracts/stud
 import {isPresentationRoom,isRoomOperatorId,roomGame} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../../../packages/presentation/contracts/game-lane-id.mjs';
 import {captureFrozenPresentation,selectedRegisteredIdleDefaults,assertCapturedPresentationMedia,assertPublishedRoomBindings} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
-import {readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {PRESENTATION_PACKAGE_KEY,readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {EXTENDED_PRESENTATION_DATA_LIMIT,isExtendedPresentationEnvelope} from '../../../../packages/presentation/server/presentation-storage.mjs';
 import {listPackageRooms,packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -436,6 +437,14 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const draftBlocker = error => { const row = blockerOf(error, 'package'); return row.reason === DRAFT_INVALID ? {...row, area:'roomChoices'} : row; };
     try { built = await buildCandidate({...state, operatorId, rows:await materialRows(pool, operatorId)}); }
     catch (error) { blockers.push(draftBlocker(error)); }
+    // Över 30 720 tecken räknas förhandsvisningen mot samma gräns som publiceringen: motorns
+    // annonserade packageLimit och lagringens (presentation-runtime-readiness.mjs). Under det
+    // frågas motorn inte här, som förut.
+    const envelope = built?.candidate.branding[PRESENTATION_PACKAGE_KEY];
+    if (canExtend() && isExtendedPresentationEnvelope(envelope) && envelope.data.length > EXTENDED_PRESENTATION_DATA_LIMIT) {
+      try { await repository.withMutationContext(async () => null, [{kind:'presentation-package', value:built.presentation}]); }
+      catch (error) { blockers.push(draftBlocker(error)); }
+    }
     if (built && state.includeDraft) {
       try { review = await reviewDraft({state, built, actor:context.actor}); }
       catch (error) { blockers.push(draftBlocker(error)); }

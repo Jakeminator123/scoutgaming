@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, EXTENDED_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
-import { PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
+import { EXTENDED_PRESENTATION_FORMAT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
+import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { validatePresentationPackage } from '../contracts/presentation-layers.mjs';
@@ -9,7 +9,10 @@ import { resolveRoomBranding } from '../../operators/contracts/branding.mjs';
 
 // A reserved, server-authored part of the existing immutable operator package.
 // Legacy encodings retain their exact bounds. The explicit extended envelope
-// requires optional storage version 020 and runtime capability 29 before writing.
+// requires optional storage version 020 and runtime capability 29 before writing;
+// over 30 720 characters also storage 026 and an engine that advertises packageLimit
+// (capability 49). Readers accept up to PRESENTATION_PACKAGE_LIMIT; the writers' gates are
+// presentation-runtime-readiness.mjs (engine) and assertExtendedPresentationStorage (storage).
 export const PRESENTATION_PACKAGE_KEY = '_scoutPresentation';
 // Admins tilldelning till bolaget (apps/studio/lib/partner-assignment.mjs):
 // följer med paketet men aldrig i den publika brandingen.
@@ -21,7 +24,9 @@ const tooLarge = (size, limit, measure) => {
   throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
 };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-export function encodePresentationPackage(value, {allowExtended=false} = {}) {
+// `limit` bounds the extended envelope (default and at most PRESENTATION_PACKAGE_LIMIT).
+export function encodePresentationPackage(value, {allowExtended=false, limit=PRESENTATION_PACKAGE_LIMIT} = {}) {
+  if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT) fail();
   const checked = validatePresentationPackage(value);
   const bytes = Buffer.from(canonicalStudioJson(checked));
   if (bytes.length > OUTPUT_LIMIT) tooLarge(bytes.length, OUTPUT_LIMIT, 'uncompressed');
@@ -36,8 +41,8 @@ export function encodePresentationPackage(value, {allowExtended=false} = {}) {
     if (data.length > BROTLI_LIMIT) data = brotliCompressSync(bytes, { params: {
       [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT } }).toString('base64url');
     if (data.length > BROTLI_LIMIT) {
-      if (allowExtended !== true || data.length > EXTENDED_PRESENTATION_DATA_LIMIT)
-        tooLarge(data.length, allowExtended === true ? EXTENDED_PRESENTATION_DATA_LIMIT : BROTLI_LIMIT, 'compressed');
+      if (allowExtended !== true || data.length > limit)
+        tooLarge(data.length, allowExtended === true ? limit : BROTLI_LIMIT, 'compressed');
       format = EXTENDED_PRESENTATION_FORMAT;
     }
   }
@@ -48,7 +53,7 @@ export function decodePresentationPackage(value) {
     || Object.keys(value).sort().join(',') !== 'data,encoding,format,sha256'
     || !['croupier-lanes-v1',EXTENDED_PRESENTATION_FORMAT].includes(value.format) || !['gzip-base64url','br-base64url'].includes(value.encoding)
     || value.format === EXTENDED_PRESENTATION_FORMAT && value.encoding !== 'br-base64url'
-    || typeof value.data !== 'string' || !value.data.length || value.data.length > (value.format === EXTENDED_PRESENTATION_FORMAT ? EXTENDED_PRESENTATION_DATA_LIMIT : value.encoding === 'br-base64url' ? BROTLI_LIMIT : GZIP_LIMIT)
+    || typeof value.data !== 'string' || !value.data.length || value.data.length > (value.format === EXTENDED_PRESENTATION_FORMAT ? PRESENTATION_PACKAGE_LIMIT : value.encoding === 'br-base64url' ? BROTLI_LIMIT : GZIP_LIMIT)
     || !/^[A-Za-z0-9_-]+$/.test(value.data) || !/^[a-f0-9]{64}$/.test(value.sha256)) fail(503);
   try {
     const zipped = Buffer.from(value.data, 'base64url');
@@ -90,12 +95,13 @@ export function withPackagePresentation(branding, presentation, options) {
   return next;
 }
 // The whole branding (the company's choices and the envelope) and its ordinary part have
-// the storage bounds of presentation-storage.mjs. Other refusals keep the earlier 413.
+// the reader bounds of presentation-storage.mjs; the storage's own bound (32 768 without 026)
+// is checked on the write connection. Other refusals keep the earlier 413.
 function brandingTooLarge(next) {
   const bytes = value => { try { return Buffer.byteLength(canonicalStudioJson(value)); } catch { return 0; } };
   const ordinary = { ...next }; delete ordinary[PRESENTATION_PACKAGE_KEY];
   const total = bytes(next), own = bytes(ordinary);
-  const limit = next[PRESENTATION_PACKAGE_KEY].format === EXTENDED_PRESENTATION_FORMAT ? EXTENDED_BRANDING_LIMIT : LEGACY_BRANDING_LIMIT;
+  const limit = next[PRESENTATION_PACKAGE_KEY].format === EXTENDED_PRESENTATION_FORMAT ? LARGE_BRANDING_LIMIT : LEGACY_BRANDING_LIMIT;
   if (total > limit) tooLarge(total, limit, 'branding');
   if (own > LEGACY_BRANDING_LIMIT) tooLarge(own, LEGACY_BRANDING_LIMIT, 'branding');
   fail(413);

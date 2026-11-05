@@ -711,7 +711,8 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       const roomPublication=roomWriter?await roomWriter.prepareRoomGamePublication({query:txQuery,decodePackage:packageRow,current,
         next:{operatorId,revision:(current?.revision??0)+1,lanes:JSON.parse(lanes),games:JSON.parse(games),tables:JSON.parse(tables),rooms:JSON.parse(rooms),branding:nextBranding},replacement,retiringDealer}):null;
       if(roomPublication)branding=canonicalBranding(roomPublication.branding);
-      if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
+      // The storage proof also refuses a branding over its own bound (020: 32 768, 026: 131 072) with 413.
+      if (isExtendedPresentationEnvelope(JSON.parse(branding)[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery, JSON.parse(branding));
       await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
         {branding:JSON.parse(branding),presentation:readPackagePresentation({lanes:JSON.parse(lanes),branding:JSON.parse(branding)}),
           lifecycle:readOperatorLifecycle(JSON.parse(branding)),rooms:JSON.parse(rooms),configs:roomPublication?.configs??[]},
@@ -921,7 +922,7 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         after:{draftRevision:revision,basePackageRevision:base,sourcePackageRevision:source,publishedPackageRevision,brandingSha256:brandingSha256(branding)}});
     }
     if(changes.length>10000)fail('studio_invalid_data',422);
-    if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery);
+    if (isExtendedPresentationEnvelope(branding[PRESENTATION_STORAGE_KEY])) await assertExtendedPresentationStorage(txQuery, branding);
     await assertPresentationAvailable((text,values)=>txQuery(text,values.slice(2)),scope,
       {branding,presentation:branding[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_STORAGE_KEY]):null,lifecycle:readOperatorLifecycle(branding)},
       {retainedPresentation:retainedPresentation??(before?.branding?.[PRESENTATION_STORAGE_KEY]?decodePresentationPackage(before.branding[PRESENTATION_STORAGE_KEY]):null),retainedBranding:retainedBranding??before?.branding??{}});

@@ -413,7 +413,7 @@ function frozenRoulette(start=false) {
     if(start)dealer.rouletteStart={clip:rouletteMedia('wheel-start',4),tableDesignId:'roulette-anna-v1',durationMs:2000,wheelImpulseMs:500,ballReleaseMs:1000};
   });
 }
-function fixture({ config = env, fetcher = async () => Response.json(capability), storedMedia = [] } = {}) {
+function fixture({ config = env, fetcher = async () => Response.json(capability), storedMedia = [], presentationStorage = null } = {}) {
   const writes = [], fetches = [];
   const media=new Map(storedMedia.map(row=>[row.id,structuredClone(row)]));
   const repository = {
@@ -430,7 +430,7 @@ function fixture({ config = env, fetcher = async () => Response.json(capability)
   };
   const wrapped = wrapNativePresentationRepository(repository, { env: config, fetchImpl: async (...args) => {
     fetches.push(args); return fetcher(...args);
-  } });
+  }, presentationStorage });
   return { repository, wrapped, writes, fetches };
 }
 const writesForNewFeatures = [
@@ -1492,6 +1492,62 @@ test('frozen timing and an extended envelope independently require v29',async()=
     assert.equal(begun,version===29?1:0);assert.equal(f.fetches.length,1);
     assert.equal(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'29');
   }
+});
+
+// v49: a synthetic package just over 30 720 characters (incompressible notes on the action takes).
+function largePackage(){
+  const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
+  presentation.playback.media.filter(row=>row.classification.kind==='action').forEach((row,index)=>{
+    row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`package-limit:${index}:${part}`).digest('hex')).join(' ');
+  });
+  return presentation;
+}
+const tooLarge=(size,limit)=>error=>error instanceof StudioStorageError&&error.code==='studio_presentation_package_too_large'&&error.statusCode===413
+  &&error.details.size===size&&error.details.limit===limit&&error.details.measure==='compressed';
+test('an envelope over 30720 characters requires v49 and counts against min(advertised packageLimit, storage) before SQL',async()=>{
+  const value=largePackage(),size=encodePresentationPackage(value,{allowExtended:true}).data.length,descriptor={kind:'presentation-package',value};
+  assert.ok(size>30720&&size<122880);
+  const attempt=async(fetcher,storage)=>{
+    const reads=[],f=fixture({fetcher,presentationStorage:storage&&(async()=>{reads.push(1);return storage;})});let begun=0;
+    f.repository.transaction=async work=>{begun++;return work(f.repository);};
+    const result=f.wrapped.transaction(repo=>repo.saveDocument('presentation-package',{value}),{presentationMutation:descriptor});
+    return {f,result,begun:()=>begun,reads};
+  };
+  const v49=async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'49');return Response.json(presentationCapabilitiesForVersion(49));};
+  // The engine advertises 122 880 and the storage has 026: the write proceeds.
+  const ok=await attempt(v49,{brandingLimit:131072,packageLimit:122880});
+  await ok.result;assert.equal(ok.begun(),1);assert.equal(ok.f.writes.length,1);assert.equal(ok.f.fetches.length,1);assert.equal(ok.reads.length,1);
+  // No announcement: an engine without v49 answers 406 and 30 720 applies, as before. Nothing starts.
+  const old=await attempt(async()=>new Response(null,{status:406}),{brandingLimit:131072,packageLimit:122880});
+  await assert.rejects(old.result,tooLarge(size,30720));assert.equal(old.begun(),0);assert.equal(old.f.writes.length,0);
+  // The engine advertises 122 880 but the storage has only 020: the lower limit is the one named.
+  const stored=await attempt(v49,{brandingLimit:32768,packageLimit:30720});
+  await assert.rejects(stored.result,tooLarge(size,30720));assert.equal(stored.begun(),0);
+  // Without a storage reader (the partner adapters) the engine's limit applies; the store checks storage in SQL.
+  const engineOnly=await attempt(v49,null);await engineOnly.result;assert.equal(engineOnly.begun(),1);
+  // A wrong representation, another status or an unreachable engine stays the runtime-update code.
+  for(const fetcher of [async()=>Response.json(presentationCapabilitiesForVersion(48)),async()=>new Response(null,{status:503}),
+    async()=>Response.json({...presentationCapabilitiesForVersion(49),packageLimit:'122880'}),async()=>{throw new Error('network');}]){
+    const failed=await attempt(fetcher,{brandingLimit:131072,packageLimit:122880});
+    await assert.rejects(failed.result,blocked);assert.equal(failed.begun(),0);assert.equal(failed.reads.length,0);
+  }
+  // Under 30 720 characters nothing asks for v49 or reads the storage.
+  const small=filmedPresentationFixture(),smallReads=[];
+  const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version']))),
+    presentationStorage:async()=>{smallReads.push(1);return {brandingLimit:131072,packageLimit:122880};}});
+  await f.wrapped.transaction(repo=>repo.saveDocument('presentation-package',{value:small}),{presentationMutation:{kind:'presentation-package',value:small},fixture:true});
+  assert.notEqual(f.fetches[0][1].headers['X-Presentation-Capability-Version'],'49');assert.equal(smallReads.length,0);
+});
+
+test('a verified context carries its package limit: it covers that size and never grants a larger package inside SQL',async()=>{
+  const value=largePackage(),small=filmedPresentationFixture();
+  const f=fixture({fetcher:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers['X-Presentation-Capability-Version'])))});
+  await f.wrapped.withMutationContext(async()=>{await f.wrapped.saveDocument('presentation-package',{value});},{kind:'presentation-package',value});
+  assert.equal(f.fetches.length,1);assert.equal(f.writes.length,1);
+  await f.wrapped.withMutationContext(async()=>{
+    await assert.rejects(()=>f.wrapped.saveDocument('presentation-package',{value}),blocked);
+  },{kind:'presentation-package',value:small});
+  assert.equal(f.fetches.length,2);assert.equal(f.writes.length,1);
 });
 
 test('a complete native filmed bank passes v29 but cannot grant a measurement-write permission',async()=>{
