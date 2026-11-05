@@ -106,6 +106,13 @@ export async function dealerActorPlane(bytes,{framing=DEFAULT_DEALER_FRAMING,com
   return {data:raw,info:{width:plane.width,height:plane.height,channels:4}};
 }
 
+// One dealerSplit band of the actor plane (scene-still `rows`): rows whose centre lies outside [from, to) turn transparent.
+function band({data,info},[from,to]) {
+  const out=Buffer.from(data),stride=info.width*info.channels;
+  for (let row=0;row<info.height;row++) { const v=(row+.5)/info.height;if (v<from||v>=to) out.fill(0,row*stride,(row+1)*stride); }
+  return {data:out,info};
+}
+
 /** Background, table graphics and the keyed dealer on a 1920 x 1080 computer screen, as WebP.
  * `background` and `table` are {bytes} of an image or null; `dealer` is an actor plane or null. */
 export async function renderSceneStill({composition,background,table,dealer},{sharp}) {
@@ -120,7 +127,7 @@ export async function renderSceneStill({composition,background,table,dealer},{sh
   const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer)});
   const sources={background:background?.bytes,table:table?.bytes,dealer};
   const layers=[];
-  for (const layer of still.layers) { const part=await placed(sharp,sources[layer.role],layer.rect,still); if (part) layers.push(part); }
+  for (const layer of still.layers) { const part=await placed(sharp,layer.rows?band(dealer,layer.rows):sources[layer.role],layer.rect,still); if (part) layers.push(part); }
   const bytes=await sharp({create:{width:still.width,height:still.height,channels:4,background:STAGE}})
     .composite(layers).flatten({background:STAGE}).webp({quality:90,effort:4}).toBuffer();
   return {bytes,width:still.width,height:still.height,contentType:'image/webp'};

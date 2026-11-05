@@ -1,6 +1,15 @@
-import {sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {sceneForComposition,dealerLayering} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {drawDealerFrame,dealerFrameRect} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {sourceFitFrame} from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
+
+// The dealer's layering for one clip. A calibrated hand region (roulette's foregroundPolygons, `matte`)
+// wins and splits along it; without one the scene keeps its composition's own layering, so a saved
+// dealerSplit still splits at the contact row instead of falling back to the whole dealer.
+export function foregroundLayering(scene,settings,matte=null){
+  delete scene.handmatte;
+  if(matte)return Object.assign(scene,{handmatte:matte,layerMode:'split',tableFront:false});
+  return Object.assign(scene,dealerLayering(settings),{tableFront:settings?.tableFront??false});
+}
 
 // One published, silent idle scene renderer for the lobby and game rooms.
 // Call close when replacing the scene to release media, GPU resources and listeners.
@@ -170,7 +179,7 @@ export function mountPublishedScene(stage, {dealer=null, background=null, table=
     function prepareForegroundMask(source) {
       const profile=source.profile;
       foregroundMatte=null;assets.delete('dealer-foreground');
-      if(scene){delete scene.handmatte;scene.layerMode='full';scene.tableFront=settings?.tableFront??false;}
+      if(scene)foregroundLayering(scene,settings);
       if (!profile?.foregroundPolygons?.length) return;
       if (!profile.framing) throw Error('Foreground mask requires explicit framing');
       const mask=document.createElement('canvas');mask.width=480;mask.height=270;
@@ -188,7 +197,7 @@ export function mountPublishedScene(stage, {dealer=null, background=null, table=
       }
       foregroundMatte={mask,context,region};
       assets.set('dealer-foreground',{el:mask,width:mask.width,height:mask.height,kind:'image'});
-      scene.handmatte='dealer-foreground';scene.layerMode='split';scene.tableFront=false;
+      foregroundLayering(scene,settings,'dealer-foreground');
     }
 
     function finishAction(ok) {
