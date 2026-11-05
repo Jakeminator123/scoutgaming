@@ -5,7 +5,7 @@ import {Chip} from '../ui/hub';
 import {Dialog} from '../ui/dialog';
 import type {Tone} from '../ui/kit';
 import type {Workspace} from '../../lib/connected-studio.mjs';
-import {dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,
+import {dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerVersionDraft,type DealerReleaseFailure,type DealerReleasePlan,
   type DealerReleasePlanRoom,type DealerReleaseResult,type DealerReleaseStep} from '../../lib/dealer-release.mjs';
 import {roomReleaseAreas,roomReleaseBlocker} from '../../lib/room-release.mjs';
 import {runBlockerAction} from '../../lib/blocker-view.mjs';
@@ -16,6 +16,8 @@ import {runBlockerAction} from '../../lib/blocker-view.mjs';
 // publish (R3); the clip map's Spara utkast is then the page's primary.
 type Phase='preparing'|'failed'|'review'|'publishing'|'done';
 type Props={dealerId:string;dealerName:string;workspace:Workspace|null;control:DealerDraftControl|null;
+  /** The Miljö tab's changed version: saved too when valid, otherwise the dialog says why. */
+  version?:DealerVersionDraft|null;
   /** Lägg till klipp › Importera mapp is running (entry.tsx). */
   importBusy?:boolean;
   /** Primary on Klipp, Röst och persona, Inställningar and Används av; secondary on Miljö (its own Spara ny version). */
@@ -29,7 +31,7 @@ const resultChip:Record<DealerReleaseResult['state'],[string,Tone]>={publishing:
   own:['Egna ändringar kvar','warn'],pending:['Inte publicerat','warn'],failed:['Inget publicerades','danger'],changed:['Ändrat','warn'],stopped:['Stoppat','']};
 const unknownOutcome=(result?:DealerReleaseResult)=>result?.state==='failed'&&dealerReleaseUnknownOutcome(result.failure);
 
-export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=false,primary=true,onChanged}:Props) {
+export function DealerRelease({dealerId,dealerName,workspace,control,version=null,importBusy=false,primary=true,onChanged}:Props) {
   const [open,setOpen]=useState(false),[phase,setPhase]=useState<Phase>('preparing');
   const [steps,setSteps]=useState<Partial<Record<DealerReleaseStep['step'],DealerReleaseStep>>>({});
   const [plan,setPlan]=useState<DealerReleasePlan|null>(null),[stopped,setStopped]=useState('');
@@ -59,15 +61,15 @@ export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=
     try{
       // The map's own reason (another save, a conflict, a logout) is read again on every start, also from the dialog.
       if(own.blockedBy){setFailure({ok:false,scope:'all',status:0,error:own.blockedBy,failure:null});setPhase('failed');return;}
-      const result=await prepareDealerRelease({control:tracked,rooms:eligible,signal:controller.signal,onStep:step=>setSteps(current=>({...current,[step.step]:step}))});
+      const result=await prepareDealerRelease({control:tracked,version,rooms:eligible,signal:controller.signal,onStep:step=>setSteps(current=>({...current,[step.step]:step}))});
       if(controller.signal.aborted){
         // Closed while saving: what was saved is read again now that the map's work is over.
         const saved=result.saved;
-        if(saved?.ok&&(saved.saved||saved.lobby.state==='created'))onChanged?.();
+        if(saved?.ok&&(saved.saved||saved.lobby.state==='created')||result.versionSaved)onChanged?.();
         return;
       }
       if(!result.ok){setFailure(result);setPhase('failed');return;}
-      if(result.saved.saved||result.saved.lobby.state==='created')touched.current=true;
+      if(result.saved.saved||result.saved.lobby.state==='created'||result.versionSaved)touched.current=true;
       setPlan(result.plan);setStopped(result.stopped??'');setPhase('review');
     }finally{lock.current=false;}
   }
@@ -103,6 +105,7 @@ export function DealerRelease({dealerId,dealerName,workspace,control,importBusy=
     ...(steps.save?[{key:'save',state:steps.save.state,text:steps.save.text??''}]:[{key:'save',state:'running' as const,text:'Sparar utkastet…'}]),
     // The lobby row is shown only when the dealer's base loop needs new lobby media (R3).
     ...(steps.lobby?[{key:'lobby',state:steps.lobby.state,text:steps.lobby.text??''}]:[]),
+    ...(steps.version?[{key:'version',state:steps.version.state,text:steps.version.text??''}]:[]),
     ...(readStep?[{key:'read',state:readStep.state,text:readStep.state==='done'?`${readStep.total} spelbord jämförda med den publicerade versionen.`
       :readStep.state==='failed'?readStep.text??'Jämförelsen stoppades.':`Jämför ${readStep.done??0} av ${readStep.total??eligible.length} spelbord med den publicerade versionen…`}]:[]),
   ];

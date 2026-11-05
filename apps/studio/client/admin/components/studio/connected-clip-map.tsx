@@ -403,9 +403,9 @@ function WorkspaceMap({route,active=true,onDirtyChange,onRevisionChange,onWorksp
   const controlDealer=dealer?.id??dealerRoute?.dealerId??'';
   useEffect(()=>{
     if(!onDraftControl)return;
-    onDraftControl(controlDealer?{dealerId:controlDealer,dirty,revision:base?.revision??'',blockedBy,
+    onDraftControl(controlDealer?{dealerId:controlDealer,dirty,unsaved:dirty||configDirty||Boolean(pending)||intakePending>0,revision:base?.revision??'',blockedBy,
       saveForPublish:input=>draftCalls.current.saveForPublish(input),hold,compareRevision:()=>draftCalls.current.compareRevision()}:null);
-  },[onDraftControl,controlDealer,dirty,base?.revision,blockedBy,hold]);
+  },[onDraftControl,controlDealer,dirty,configDirty,pending,intakePending,base?.revision,blockedBy,hold]);
   useEffect(()=>()=>{heldRef.current=false;onDraftControl?.(null);},[onDraftControl]);
   useEffect(()=>()=>intakeDrop.current?.abort(),[active,dealer?.id,game,operator?.id,room?.id,compositionId]);
   function changeContext(action:()=>void) {

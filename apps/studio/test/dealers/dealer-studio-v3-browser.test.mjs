@@ -15,7 +15,7 @@ const studio=dirname(dirname(dirname(fileURLToPath(import.meta.url)))),client=re
 let bundle;
 async function source(){return bundle??=build({stdin:{resolveDir:studio,loader:'tsx',contents:`
   import React from 'react';import{createRoot}from'react-dom/client';import{DealerStudioV3}from'./client/admin/components/studio/dealer-studio-v3';
-  createRoot(document.getElementById('root')).render(<DealerStudioV3 dealerId="paow" workspace={null} onChanged={()=>{}}/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',
+  createRoot(document.getElementById('root')).render(<DealerStudioV3 dealerId="paow" workspace={null} onChanged={()=>{}} onDirtyChange={dirty=>{window.__versionDirty=dirty;}}/>);`},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
   alias:{react:resolve(studio,'node_modules/react'),'react-dom':resolve(studio,'node_modules/react-dom')},plugins:[{name:'isolated-v3',setup(builder){
     builder.onResolve({filter:/\/ai-background-dialog$/},()=>({path:'ai',namespace:'fixture'}));
@@ -23,7 +23,8 @@ async function source(){return bundle??=build({stdin:{resolveDir:studio,loader:'
     builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='ai'?'export const AiBackgroundDialog=()=>null;':
       'export async function uploadNativeVideo(file,classification){const r=await fetch("/__video",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({classification,size:file.size})});if(!r.ok)throw Error("Uppladdningen misslyckades");return r.json();}'}));
   }}]}).then(result=>result.outputFiles[0].text);}
-async function withPage(width,run,setup=()=>{}){
+// A new version is an explicit choice (Nytt underlag); `compose:false` opens the tab as a person does, without one.
+async function withPage(width,run,setup=()=>{},{compose=true}={}){
   const {chromium}=await import(pathToFileURL(browserModule).href),browser=await chromium.launch({headless:true,...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL?{channel:process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL}:{})});
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();page.setDefaultTimeout(12000);
   const f=fixture({images:{...fakeImages(),inspectStudioImage}}),errors=[],responses=[];let uploads=0,failNextSave=false;
@@ -53,12 +54,35 @@ async function withPage(width,run,setup=()=>{}){
     }
     return route.fulfill({status:404,body:'isolated'});
   });
-  try{await page.goto(origin+'/admin/dealers/paow?flik=studio');await page.getByRole('textbox',{name:'Namn',exact:true}).waitFor();
-    await page.waitForFunction(()=>!document.querySelector('fieldset').disabled);
+  try{await page.goto(origin+'/admin/dealers/paow?flik=studio');
+    const startNew=page.getByRole('button',{name:'Nytt underlag',exact:true});await startNew.waitFor();
+    if(compose){await page.waitForFunction(()=>!document.querySelector('[data-action="new-version"]').disabled);await startNew.click();
+      await page.getByRole('textbox',{name:'Namn',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('fieldset').disabled);}
     await run({page,f,uploads:()=>uploads,failNextSave:()=>{failNextSave=true;}});assert.deepEqual(errors,[]);
   }catch(error){throw new Error('Visible fixture status: '+(await page.locator('[role="alert"]').allTextContents()).join(' | ')+'; API: '+JSON.stringify(responses)+'; Browser errors: '+errors.join(' | '),{cause:error});
   }finally{await context.close();await browser.close();}
 }
+
+// Jakobs fynd på fliken Miljö (2026-11-05): opening the tab creates no draft, says nothing about unsaved work and
+// does not hold the page; the empty form appears only after Nytt underlag, and an untouched form is no draft either.
+test('opening Miljö creates no version draft: no form, no warning, leaving is free; Nytt underlag opens a clean form',{skip},()=>withPage(1440,async({page})=>{
+  await page.locator('[data-empty="no-version"]').waitFor();
+  assert.equal(await page.getByRole('textbox',{name:'Namn',exact:true}).count(),0,'no empty form on open');
+  assert.equal(await page.locator('[role="alert"]').count(),0,'no unsaved warning');
+  const dirty=()=>page.evaluate(()=>window.__versionDirty===true);
+  // The page's in-app navigation asks before it leaves (entry.tsx); true means nothing held it.
+  const leave=()=>page.evaluate(()=>window.dispatchEvent(new CustomEvent('scout:navigate',{cancelable:true,detail:{href:'/admin/dealers/paow?flik=tal'}})));
+  assert.equal(await dirty(),false,'nothing is unsaved on open');assert.equal(await leave(),true,'leaving is free');
+  await page.getByRole('button',{name:'Nytt underlag',exact:true}).click();
+  const name=page.getByRole('textbox',{name:'Namn',exact:true});await name.waitFor();
+  const placeholder=await name.getAttribute('placeholder');assert.match(placeholder,/^Till exempel Paow · lugn vila$/i,'the example uses the dealer name');
+  assert.equal(await dirty(),false,'an untouched form is no draft');assert.equal(await leave(),true);
+  await name.fill('Ändrad');await page.waitForFunction(()=>window.__versionDirty===true);
+  assert.equal(await leave(),false,'a changed form holds the page');
+  await page.getByRole('alert').getByText('Spara versionen eller kasta utkastet innan du lämnar sidan.',{exact:false}).waitFor();
+  await name.fill('');await page.waitForFunction(()=>window.__versionDirty===false);
+  assert.equal(await leave(),true,'back to the blank form is no draft');
+},()=>{},{compose:false}));
 
 for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisions and keeps an unsaved copy through navigation`,{skip},()=>withPage(width,async({page,f})=>{
   await page.getByRole('textbox',{name:'Namn',exact:true}).fill('Kevin · underlag');

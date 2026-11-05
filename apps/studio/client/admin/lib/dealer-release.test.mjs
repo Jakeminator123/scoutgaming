@@ -245,3 +245,33 @@ test('a receipt that cannot be confirmed is an unknown outcome; a stopped read l
   const legacy={...catalog,administration:{...catalog.administration,rooms:[{...room('old','north'),game:undefined}]}};
   assert.deepEqual(dealerReleaseRooms(legacy,dealer).eligible.map(row=>row.roomId),['old']);
 });
+
+// Jakobs fynd på fliken Miljö (2026-11-05): ett utkast i klippkartan och en ändrad miljöversion är två olika utkast.
+// Sidhuvudet säger vilket som är osparat, och Spara och publicera sparar båda eller säger exakt varför versionen inte sparas.
+test('one unsaved indicator names what is unsaved and where',()=>{
+  assert.equal(dealerRelease.dealerUnsavedLabel({}),'');
+  assert.equal(dealerRelease.dealerUnsavedLabel({clipMap:true}),'Osparat: klippkartan');
+  assert.equal(dealerRelease.dealerUnsavedLabel({version:true}),'Osparat: ny miljöversion');
+  assert.equal(dealerRelease.dealerUnsavedLabel({clipMap:true,version:true}),'Osparat: klippkartan och ny miljöversion');
+});
+
+test('Spara och publicera saves a changed, valid version after the draft and before the comparison; an invalid one is named, not saved',async()=>{
+  const order=[];
+  const s=server(call=>{order.push(call.method+' '+call.path.replace(/^\/studio/,''));return undefined;});
+  const map=control(s.fetchImpl,{lobby:false}),steps=[];
+  const version={dirty:true,valid:true,reason:'',save:async()=>{order.push('POST /api/forge/nora/studio');return {ok:true,sequence:3};}};
+  const result=await prepareDealerRelease({control:map.value,version,rooms:eligible(),fetchImpl:s.fetchImpl,onStep:step=>steps.push(step)});
+  assert.equal(result.ok,true);assert.equal(result.versionSaved,true);
+  assert.deepEqual(order.slice(0,3),['PUT /api/project','POST /api/forge/nora/studio','GET /api/admin/room-release']);
+  assert.match(steps.find(step=>step.step==='version'&&step.state==='done').text,/Miljöversion 3 är sparad som kandidat\. Den publiceras inte\./);
+  let saves=0;
+  const invalid={dirty:true,valid:false,reason:'namn saknas',save:async()=>{saves++;return {ok:true,sequence:4};}},warned=[];
+  const again=await prepareDealerRelease({control:control(server().fetchImpl,{dirty:false,lobby:false}).value,version:invalid,rooms:eligible(),fetchImpl:server().fetchImpl,onStep:step=>warned.push(step)});
+  assert.equal(again.ok,true,'the draft is still published');assert.equal(saves,0,'an invalid version is never sent');
+  assert.equal(warned.find(step=>step.step==='version').text,'Miljöversionen sparas inte: namn saknas. Ändringen finns kvar under fliken Miljö.');
+  const clean=[];await prepareDealerRelease({control:control(server().fetchImpl,{dirty:false,lobby:false}).value,version:{...invalid,dirty:false},rooms:eligible(),fetchImpl:server().fetchImpl,onStep:step=>clean.push(step.step)});
+  assert.equal(clean.includes('version'),false,'an unchanged version form says nothing');
+  const failing={dirty:true,valid:true,reason:'',save:async()=>({ok:false,error:'Samtidig ändring.'})},failed=[];
+  const third=await prepareDealerRelease({control:control(server().fetchImpl,{dirty:false,lobby:false}).value,version:failing,rooms:eligible(),fetchImpl:server().fetchImpl,onStep:step=>failed.push(step)});
+  assert.equal(third.ok,true);assert.match(failed.find(step=>step.step==='version'&&step.state==='warning').text,/kunde inte sparas: Samtidig ändring\./);
+});

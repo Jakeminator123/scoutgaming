@@ -13,7 +13,7 @@ import { DemoBuilder } from './components/studio/demo-builder';
 import { DealerDirectory } from './components/studio/dealer-directory';
 import { DealerHub } from './components/studio/dealer-hub';
 import { DealerStudioV3 } from './components/studio/dealer-studio-v3';
-import type { DealerDraftControl } from './lib/dealer-release.mjs';
+import type { DealerDraftControl, DealerVersionDraft } from './lib/dealer-release.mjs';
 import { ScenesPage } from './components/studio/scenes-page';
 import { MaterialPage } from './components/studio/material-page';
 import { CompaniesPage } from './components/studio/companies-page';
@@ -53,6 +53,7 @@ function App() {
   const materialChanged=useCallback(()=>setStudioRefresh(value=>value+1),[]);
   // The clip map's draft for the dealer page's Spara och publicera (dealer-release.tsx).
   const [draftControl,setDraftControl]=useState<DealerDraftControl|null>(null);
+  const [versionDraft,setVersionDraft]=useState<DealerVersionDraft|null>(null);
   // The clip map is one instance under the dealer nav. Miljöer och material has its own environment editor.
   const dealerTab=route.page==='dealer'?adminTabId('dealer',query.get('flik')):'';
   const mapRoute=route.page==='dealer'?{kind:'dealer' as const,dealerId:route.id,base:'/admin/dealers/'+encodeURIComponent(route.id)}:null;
@@ -83,8 +84,8 @@ function App() {
       </select><button type="button" onClick={openCommandPalette} aria-label="Sök i Admin" className={cn(buttonVariants({size:'sm'}),'shrink-0')}><Search className="size-4" aria-hidden="true"/>Sök</button></div>
       {show('home')&&<AdminHome workspace={workspace.current}/>}
       {visited.includes('dealers')&&<div hidden={!show('dealers')}><DealerDirectory active={show('dealers')} blocked={studioDirty||importBusy} refreshKey={studioRefresh} onChanged={materialChanged}/></div>}
-      {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged} draft={draftControl} importBusy={importBusy}/>}
-      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged} initialVersion={query.get('version')??''}/>}
+      {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged} draft={draftControl} importBusy={importBusy} versionDraft={versionDraft}/>}
+      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged} initialVersion={query.get('version')??''} onVersionControl={setVersionDraft}/>}
       {/* <main> is a viewport-high flex column: the map keeps its full height (shrink-0) so the tab's own
           content below starts after it instead of being painted under it. */}
       <div className="flex shrink-0 flex-col border-t border-sg-border [&[hidden]]:hidden" hidden={!mapShown}>

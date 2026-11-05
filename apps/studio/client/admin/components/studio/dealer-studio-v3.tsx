@@ -47,12 +47,18 @@ function Media({url,type,label,style}:{url:string;type:string;label:string;style
   return type.startsWith('video/')?<video src={url} aria-label={label} muted loop playsInline controls preload="metadata" className="size-full" style={style}/>:<img src={url} alt={label} className="size-full" style={style}/>;
 }
 
-type Props={dealerId:string;workspace:Workspace|null;onChanged:()=>void;intake?:boolean;initialTitle?:string;initialVersion?:string;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onSaved?:(version:DealerStudioVersion)=>void};
+/** What the dealer page needs of an unsaved version: the header's unsaved chip and Spara och publicera, which saves it. */
+export type VersionDraftControl={dirty:boolean;valid:boolean;reason:string;save:()=>Promise<{ok:true;sequence:number}|{ok:false;error:string}>};
+type Props={onVersionControl?:(control:VersionDraftControl|null)=>void;dealerId:string;workspace:Workspace|null;onChanged:()=>void;intake?:boolean;initialTitle?:string;initialVersion?:string;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onSaved?:(version:DealerStudioVersion)=>void};
 // `initialVersion` (?version=<id>, from a card under Miljöer) opens with that saved version selected.
-export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initialTitle='',initialVersion='',onDirtyChange,onBusyChange,onSaved}:Props) {
+// Opening the tab shows the latest saved version (or says there is none); a new version is an explicit choice, Nytt
+// underlag. Unsaved means changed from the blank form, never "the form is open" (Jakob 2026-11-05).
+export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initialTitle='',initialVersion='',onDirtyChange,onBusyChange,onSaved,onVersionControl}:Props) {
   const base='/api/forge/'+encodeURIComponent(dealerId)+'/studio';
-  const [data,setData]=useState<State|null>(null),[draft,setDraft]=useState<Draft>(()=>({...blank(),title:initialTitle})),[dirty,setDirty]=useState(false);
+  const [data,setData]=useState<State|null>(null),[draft,setDraft]=useState<Draft>(()=>({...blank(),title:initialTitle})),[composing,setComposing]=useState(intake);
   const [file,setFile]=useState<File|null>(null),[localUrl,setLocalUrl]=useState(''),[selected,setSelected]=useState(initialVersion);
+  const dirty=Boolean(file)||draft.title.trim()!==initialTitle.trim()||Boolean(draft.description.trim())||Boolean(draft.sourceVersionId||draft.backgroundId||draft.tableId||draft.chairId)
+    ||Object.keys(draft.manifests??{}).length>0||draft.framing.fit!=='contain'||draft.framing.zoom!==1||draft.framing.x!==0||draft.framing.y!==0;
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState<number|null>(null);
   const [materialBusy,setMaterialBusy]=useState(false);
   const running=useRef<AbortController|null>(null),input=useRef<HTMLInputElement>(null),uploaded=useRef<{file:File;id:string}|null>(null);
@@ -69,7 +75,11 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
   useEffect(()=>busy||materialBusy?holdNavigationDuringUpload(window,setError):undefined,[busy,materialBusy]);
   const locked=busy||materialBusy;
   useEffect(()=>{onBusyChange?.(locked);},[locked,onBusyChange]);
-  function draftChanged(value:boolean){setDirty(value);onDirtyChange?.(value);}
+  useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
+  useEffect(()=>()=>onDirtyChange?.(false),[onDirtyChange]);
+  // A change opens the form; saving or discarding closes it and shows the latest saved version again.
+  function draftChanged(value:boolean){setComposing(value||intake);}
+  function startNew(){if(locked||running.current||dirty)return;clear();setComposing(true);}
   function change(patch:Partial<Draft>){if(locked||running.current)return;setDraft(value=>({...value,...patch,requestId:crypto.randomUUID()}));draftChanged(true);setSelected('');setNotice('');}
   function choose(next?:File){
     if(!next||locked||running.current)return;
@@ -80,8 +90,8 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
     setFile(next);uploaded.current=null;setError('');change({title:draft.title||next.name.replace(/\.[^.]+$/,''),sourceVersionId:undefined,sourceMediaId:undefined,manifests});
   }
   function clear(){if(locked||running.current)return;setDraft({...blank(),title:initialTitle});setFile(null);uploaded.current=null;draftChanged(false);setSelected('');setError('');if(input.current)input.current.value='';}
-  async function save(){
-    if(!data||running.current||locked)return;
+  async function save():Promise<{ok:true;sequence:number}|{ok:false;error:string}>{
+    if(!data||running.current||locked)return {ok:false,error:'En sparning eller uppladdning pågår redan.'};
     const controller=new AbortController();running.current=controller;setBusy(true);setError('');setNotice('');
     try {
       let body:Draft&{expectedRevision:number|null}={...draft,expectedRevision:data.revision};
@@ -102,12 +112,21 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       setSelected(result.version.id);draftChanged(false);setFile(null);uploaded.current=null;setDraft({...blank(),title:initialTitle});
       setNotice(intake?'Underlaget är sparat. Inga nya klipp har genererats. Fortsätt till dealerns klipp när du är redo.':`Version ${result.version.sequence} sparad som kandidat. Se kontrollen i steg 4.`);
       onSaved?.(result.version);onChanged();
-    }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}
+      return {ok:true,sequence:result.version.sequence};
+    }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);return {ok:false,error:(cause as Error).message};}
     finally{running.current=null;setBusy(false);setProgress(null);}
   }
+  // Spara och publicera (dealer-release.tsx) saves a changed, valid version too, and says exactly why it does not.
+  const hasContent=Boolean(file||draft.sourceVersionId||draft.description.trim()||materialRoles.some(role=>draft[(role+'Id') as 'backgroundId'|'tableId'|'chairId']));
+  const invalid=!data?'miljöversionerna är inte inlästa':locked?'en uppladdning pågår':!draft.title.trim()?'namn saknas':!hasContent?'underlag saknas: välj en fil, skriv en beskrivning eller välj material':'';
+  const saveRef=useRef(save);saveRef.current=save;
+  useEffect(()=>{if(!intake)onVersionControl?.({dirty,valid:!invalid,reason:invalid,save:()=>saveRef.current()});},[dirty,invalid,intake,onVersionControl]);
+  useEffect(()=>()=>onVersionControl?.(null),[onVersionControl]);
   // The environments that allow the dealer: the placement editor opens the first; none yet means Miljöer's list.
   const templates=workspace?dealerTemplates(workspace.project,dealerId):[];
-  const version=data?.versions.find(v=>v.id===selected),source=version?.source??data?.versions.find(v=>v.id===draft.sourceVersionId)?.source;
+  const latest=data?.versions.reduce<DealerStudioVersion|undefined>((last,row)=>!last||row.sequence>last.sequence?row:last,undefined);
+  const shownId=selected||(!composing&&!dirty?latest?.id??'':'');
+  const version=data?.versions.find(v=>v.id===shownId),source=version?.source??data?.versions.find(v=>v.id===draft.sourceVersionId)?.source;
   const framing=version?.framing??draft.framing;
   const sourceUrl=localUrl||(source?.kind==='image'?labUrl(base+'/'+(version?.id??draft.sourceVersionId)+'/image'):source?.kind==='video'?labUrl('/api/videos/'+source.id):'');
   const background=version?.background??data?.materials.find(row=>row.id===draft.backgroundId);
@@ -143,14 +162,14 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
     {!intake&&<div className="grid gap-3"><div className="flex flex-wrap items-start justify-between gap-3"><div className="grid min-w-0 max-w-3xl gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h2 className="m-0 text-[16px] font-semibold">Dealerns miljöversioner</h2><Chip tone="accent">Standard V3</Chip></div>
       <p className="m-0 text-[13px] text-sg-muted">En miljöversion (V3) är dealerns underlag med bakgrund, bordsgrafik och stol, kontrollerade mot V3. Varje sparning blir en ny version med eget nummer, och en sparad version ändras aldrig. En ny version är en kandidat: den är inte godkänd och används inte i något spelbord.</p></div>
-      <button type="button" className={buttonVariants()} disabled={locked||dirty} onClick={clear}><Plus aria-hidden="true"/>Nytt underlag</button></div>
+      <button type="button" className={buttonVariants()} data-action="new-version" disabled={locked||dirty} onClick={startNew}><Plus aria-hidden="true"/>Nytt underlag</button></div>
       <ol aria-label="Steg för en miljöversion" className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-4">{steps.map(([title,text],index)=><li key={title} className="rounded-[10px] border border-sg-border bg-sg-surface px-3 py-2"><strong className="block text-sm">{index+1} · {title}</strong><span className="text-xs text-sg-muted">{text}</span></li>)}</ol></div>}
     {error&&<div role="alert"><Note tone="warn">{error} <button type="button" className={textAction} disabled={locked} onClick={()=>void load().then(()=>setError('Senaste versionerna är inlästa. Ditt utkast finns kvar.')).catch(e=>setError(e.message))}>Läs in senaste</button></Note></div>}
     {notice&&<p role="status" className="m-0 text-sm text-sg-ok">{notice}</p>}
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.4fr)]">
       <Card title={!intake?(version?'1 · Sparat underlag':'1 · Underlag'):version?'Sparat underlag':'Foto, tyst video eller beskrivning'} aside={version&&<Chip>{studioVersionStatus.label}</Chip>}>
-        {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><p className="m-0 text-xs text-sg-muted">Sparad version {version.sequence} kan inte ändras. Utgå från den för att göra en ny version.</p><button type="button" className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
-          {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>}
+        {version?<div className="grid gap-4"><h3 className="m-0">{version.title}</h3><p className="m-0 whitespace-pre-wrap text-sm text-sg-muted">{version.description||'Ingen beskrivning.'}</p><p className="m-0 text-xs text-sg-muted">Sparad version {version.sequence} kan inte ändras. Utgå från den eller välj Nytt underlag för att göra en ny version.</p><button type="button" className={buttonVariants({variant:'primary'})} disabled={locked||dirty} onClick={()=>copyVersion(version)}>Utgå från denna version</button></div>:!intake&&!composing&&!dirty?<p className="m-0 text-sm text-sg-muted" data-empty="no-version">{data?'Dealern har ingen sparad miljöversion. Välj Nytt underlag för att börja med ett foto, en tyst video eller en beskrivning.':'Läser miljöversionerna…'}</p>:<fieldset disabled={locked||!data} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+          {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder={`Till exempel ${data?.dealer.label??'dealern'} · lugn vila`} onChange={e=>change({title:e.target.value})}/></label>}
           <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Ansikte, hår, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
           <p className="m-0 text-xs text-sg-muted">Skriv en beskrivning, välj en fil eller kombinera båda.</p>
           <div tabIndex={0} role="group" aria-label="Klistra in eller släpp underlag" className={cn('rounded-[10px] border border-dashed border-sg-border bg-sg-bg p-5 text-center',focusRing)}
@@ -171,7 +190,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
           <p className="m-0 text-xs text-sg-muted">Ingen generering beställs när du sparar. Videon ska sakna ljudspår. Originalet bevaras. En version ger inget tal och publicerar inget spelbord.</p>
         </fieldset>}
       </Card>
-      <div className="grid gap-5"><Card title={intake?'Förhandsvisning':'2 · Förhandsvisning'} aside={<Chip>{version?`Version ${version.sequence}`:'Utkast'}</Chip>}>
+      <div className="grid gap-5"><Card title={intake?'Förhandsvisning':'2 · Förhandsvisning'} aside={<Chip>{version?`Version ${version.sequence}`:composing||dirty?'Utkast':'Ingen version'}</Chip>}>
         <p className="m-0 mb-2 text-sm font-medium">Underlag – utan chroma-nyckel</p>
         <div className="relative aspect-video overflow-hidden rounded-[10px] bg-sg-ink" role="group" aria-label="Förhandsvisning av underlaget utan chroma-nyckel">
           {background&&<Media url={materialUrl('background',background)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
@@ -201,7 +220,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
       </TableBody></Table></>}
     </Card>}
     {!intake&&<Card title="Sparade miljöversioner" aside={<span className="text-xs text-sg-muted">{data?.versions.length??0} sparade</span>}>
-      {!data?<p className="text-sm text-sg-muted">Läser miljöversionerna…</p>:!data.versions.length?<p className="text-sm text-sg-muted">Din första version visas här när du sparar.</p>:<><p className="mb-3 mt-0 text-xs text-sg-muted">Välj en version för att se den i stegen ovan. Alla versioner är kandidater.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[...data.versions].reverse().map(row=>{const summary=checksOf(row).summary;return <button type="button" key={row.id} aria-pressed={selected===row.id} disabled={locked||dirty} onClick={()=>{setSelected(row.id);setNotice('');}} className={cn('rounded-[10px] border p-4 text-left transition-colors hover:bg-sg-hover disabled:opacity-50',focusRing,selected===row.id?'border-sg-mark bg-sg-hover':'border-sg-border bg-sg-surface')}>
+      {!data?<p className="text-sm text-sg-muted">Läser miljöversionerna…</p>:!data.versions.length?<p className="text-sm text-sg-muted">Din första version visas här när du sparar.</p>:<><p className="mb-3 mt-0 text-xs text-sg-muted">Välj en version för att se den i stegen ovan. Alla versioner är kandidater.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[...data.versions].reverse().map(row=>{const summary=checksOf(row).summary;return <button type="button" key={row.id} aria-pressed={shownId===row.id} disabled={locked||dirty} onClick={()=>{setSelected(row.id);setNotice('');}} className={cn('rounded-[10px] border p-4 text-left transition-colors hover:bg-sg-hover disabled:opacity-50',focusRing,shownId===row.id?'border-sg-mark bg-sg-hover':'border-sg-border bg-sg-surface')}>
         <div className="mb-2 flex items-center justify-between gap-2"><Chip>Version {row.sequence}</Chip><span className="text-xs text-sg-muted">{new Date(row.createdAt).toLocaleDateString('sv-SE')}</span></div><strong className="text-sm">{row.title}</strong><p className="mb-0 mt-1 line-clamp-2 text-xs text-sg-muted">{row.description||({image:'Foto',video:'Videoreferens'}[row.source?.kind??'image'])}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2"><Chip>{studioVersionStatus.label}</Chip><Chip tone={summary.tone} dot>Kontroll: {summary.label}</Chip></div>
       </button>;})}</div></>}

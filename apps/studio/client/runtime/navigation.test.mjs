@@ -446,7 +446,7 @@ test('Spara och publicera saves the draft with one PUT, waits for the lobby medi
   try{
     assert.equal(control.dealerId,'nora');assert.equal(control.dirty,false);
     await pane.editDraft();
-    assert.equal(control.dirty,true);assert.equal(control.blockedBy,'','an ordinary draft can be saved and published');
+    assert.equal(control.dirty,true);assert.equal(control.unsaved,true,'the header names the clip map as unsaved');assert.equal(control.blockedBy,'','an ordinary draft can be saved and published');
     const steps=[];
     const result=await control.saveForPublish({onStep:step=>steps.push(step.step+':'+step.state)});
     assert.deepEqual(steps,['save:running','save:done','lobby:running','lobby:done']);
@@ -455,7 +455,7 @@ test('Spara och publicera saves the draft with one PUT, waits for the lobby medi
     assert.deepEqual(lobbyCalls,[{revision:'fixture.scene.saved',source:'idle-base'}],'the lobby media are made from the project the PUT returned');
     await pane.settle();
     assert.equal(lobbyCalls.length,1,'the automatic lobby attempt does not start a second one');
-    assert.equal(control.dirty,false);
+    assert.equal(control.dirty,false);assert.equal(control.unsaved,false);
     const again=await control.saveForPublish({});
     assert.equal(again.ok,true);assert.equal(again.saved,false);assert.equal(pane.saves(),1,'a saved draft sends no PUT');
     control.hold(true);await pane.settle();

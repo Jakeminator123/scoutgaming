@@ -114,6 +114,9 @@ dealers** och kan bara tas bort.
 
 ### Spara och publicera
 
+Sidhuvudet har en enda osparat-indikator för dealern: **Osparat: klippkartan**,
+**Osparat: ny miljöversion** eller båda.
+
 **Spara och publicera** överst på dealerns sida är sidans huvudknapp när ett
 öppet, publicerat blackjackbord använder dealern; under fliken Miljö är den
 sekundär. Knappen sparar utkastet om det har osparade ändringar (ingen
@@ -146,7 +149,9 @@ utkast** i klippkartan är huvudknappen.
 Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
-den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
+den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Fliken visar
+den senast sparade versionen, eller att dealern inte har någon; den skapar inget
+utkast. **Nytt underlag** öppnar ett tomt formulär. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -155,6 +160,10 @@ bildfrekvens; en fil vars ljudspår inte kan verifieras stoppas.
 Ingen version kopplas automatiskt till ett spel.
 
 **Spara ny version** fryser beskrivning, underlag, bildutsnitt och valda material.
+Formuläret räknas som osparat först när något ändrats; då visar sidhuvudet
+**Osparat: ny miljöversion** och sidan går inte att lämna förrän du sparar eller
+kastar utkastet. **Spara och publicera** sparar också en ändrad, giltig version
+(som kandidat; den publiceras inte) och säger annars i rutan varför den inte sparas.
 **Utgå från denna version** skapar ett nytt utkast; föregående version behålls.
 En samtidig ändring stoppar sparningen. **Läs in senaste** uppdaterar revisionen
 och versionslistan utan att kasta ditt utkast. Ett redan överfört videounderlag

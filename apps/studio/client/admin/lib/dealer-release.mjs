@@ -38,6 +38,17 @@ export function dealerReleaseRooms(catalog, dealerId) {
   return {eligible, skipped};
 }
 
+/**
+ * Dealerns enda osparat-indikator (sidhuvudets chip): vad som är osparat och var. Klippkartans projektutkast och
+ * en ändrad miljöversion under fliken Miljö är två olika utkast; chipet säger vilket.
+ */
+export function dealerUnsavedLabel({clipMap = false, version = false} = {}) {
+  if (clipMap && version) return 'Osparat: klippkartan och ny miljöversion';
+  if (clipMap) return 'Osparat: klippkartan';
+  if (version) return 'Osparat: ny miljöversion';
+  return '';
+}
+
 /** Okänt utfall vid publicering: inget svar, 5xx eller ett kvitto som inte kunde bekräftas. */
 export const dealerReleaseUnknownOutcome = failure => { const status = failure?.status ?? 0; return status === 0 || status >= 500 || (status >= 200 && status < 300); };
 
@@ -104,12 +115,26 @@ const failed = (scope, failure, text) => ({ok:false, scope, status:failure?.stat
  * och läs varje spelbords förhandsvisning. `control.saveForPublish` är klippkartans sparning; `read` är
  * readRoomRelease med injicerad fetch. onStep får {step:'save'|'lobby'|'read', state, text, done, total}.
  */
-export async function prepareDealerRelease({control, rooms, read = readRoomRelease, fetchImpl, onStep = () => {}, signal} = {}) {
+export async function prepareDealerRelease({control, version = null, rooms, read = readRoomRelease, fetchImpl, onStep = () => {}, signal} = {}) {
   if (!control || typeof control.saveForPublish !== 'function') return failed('all', null, 'Klippkartan är inte inläst. Läs in sidan igen.');
   const saved = await control.saveForPublish({signal, onStep});
   // Avbrutet efter sparningen: utkastet (och lobbymedia) kan vara sparade; anroparen läser om registret.
   if (signal?.aborted) return {...failed('all', null, 'Avbrutet.'), saved};
   if (!saved?.ok) return {...failed('all', saved, saved?.error ?? 'Utkastet kunde inte sparas.'), step:'save'};
+  // En ändrad miljöversion under fliken Miljö sparas också (POST /api/forge/<dealer>/studio). Den är en kandidat och
+  // publiceras inte; är den inte giltig säger rutan exakt varför, och publiceringen av utkastet fortsätter.
+  let versionSaved = false;
+  if (version?.dirty) {
+    if (!version.valid) onStep({step:'version', state:'warning', text:'Miljöversionen sparas inte: ' + version.reason + '. Ändringen finns kvar under fliken Miljö.'});
+    else {
+      onStep({step:'version', state:'running', text:'Sparar miljöversionen…'});
+      const result = await version.save();
+      versionSaved = result.ok;
+      onStep(result.ok ? {step:'version', state:'done', text:'Miljöversion ' + result.sequence + ' är sparad som kandidat. Den publiceras inte.'}
+        : {step:'version', state:'warning', text:'Miljöversionen kunde inte sparas: ' + result.error + ' Ändringen finns kvar under fliken Miljö.'});
+    }
+    if (signal?.aborted) return {...failed('all', null, 'Avbrutet.'), saved, versionSaved};
+  }
   // Från det sparade utkastet tills rutan stängs tar kartan inga ändringar: det som jämförs är det som publiceras.
   control.hold?.(true);
   const reads = [];
@@ -129,11 +154,11 @@ export async function prepareDealerRelease({control, rooms, read = readRoomRelea
       // Inget publiceras efter ett sådant stopp: planen har inget mål förrän någon läst in igen.
       const plan = planDealerRelease(reads);
       for (const operator of plan.operators) operator.targetRoomId = null;
-      return {ok:true, saved, plan:{...plan, ready:0, publishable:0}, stopped:result.error};
+      return {ok:true, saved, versionSaved, plan:{...plan, ready:0, publishable:0}, stopped:result.error};
     }
   }
   onStep({step:'read', state:'done', done:total, total});
-  return {ok:true, saved, plan:planDealerRelease(reads)};
+  return {ok:true, saved, versionSaved, plan:planDealerRelease(reads)};
 }
 
 const runPlans = new WeakSet();
