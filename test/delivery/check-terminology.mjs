@@ -108,9 +108,9 @@ test('visible UI text is strings and JSX text, not identifiers, paths or technic
     "const Single = 'Rum';", // 8
   ].join('\n');
   const texts = [...visibleTexts(source)];
-  assert.deepEqual(texts.map(item => [item.line, item.text]), [[3, 'Välj rum'], [7, 'Öppna ett rum'], [8, 'Rum']]);
+  assert.deepEqual(texts.map(item => [item.line, item.text]), [[3, 'Välj rum'], [5, 'Rum …'], [7, 'Öppna ett rum'], [7, 'nu'], [8, 'Rum']]);
   const found = findOldWords(texts.map(item => item.text).join('\n'), parseGlossary(glossary), { file: 'x.tsx', kind: 'ui' });
-  assert.deepEqual(found.map(item => item.matched), ['rum', 'rum', 'Rum']);
+  assert.deepEqual(found.map(item => item.matched), ['rum', 'Rum', 'rum', 'Rum']);
   assert.equal(findOldWords('operator-store och croupier_room', parseGlossary(glossary), { file: 'x.tsx', kind: 'ui' }).length, 0, 'code tokens are masked in UI text');
 });
 
@@ -130,12 +130,72 @@ test('JSX text is read only inside elements: code after a closing tag, generics,
   ].join('\n');
   const texts = [...visibleTexts(source)];
   assert.deepEqual(texts.map(item => [item.line, item.text]), [
-    [5, 'finns inte i rummet.'], [6, 'Öppna ett rum'], [6, 'Inget rum'], [7, 'Text efter en tagg'], [7, 'i rummet'],
+    [5, 'Bolaget'], [5, 'finns inte i rummet.'], [6, 'Öppna ett rum'], [6, 'Inget rum'], [7, 'Text efter en tagg'], [7, 'i rummet'],
     [7, 'och efter'], [7, 'rum kvar.'], [8, 'Ligg still i scenen'], [11, 'Ett rum.'], [11, 'Bordet i rummet.'],
   ]);
   // A script without JSX reads only its strings: a comparison or an arrow is never a tag.
   const script = "const ok = a.length > 1 && room ? 'Välj rum' : lane;\nconst f = x => x > 2 ? operator : rum;\n";
   assert.deepEqual([...visibleTexts(script, { jsx: false })].map(item => item.text), ['Välj rum']);
+});
+
+test('template literals are read with each placeholder masked, and the strings inside a placeholder are read on their own', () => {
+  const source = [
+    'const a = `Sparad återställning släpps för: ${rooms.map(name).join("; ")}. Rummen öppnas inte.`;', // 1
+    'const b = `${count} rum kvar`;', //               2: the placeholder keeps the phrase a phrase
+    'const c = `/admin/rooms/${id}?flik=utseende`;', // 3: a path
+    'const d = `${prefix}-${id}`, e = `${a}.${b}`;', // 4: ids
+    'const f = `Spelbordet ${open ? `är i ${`rummet`}` : \'Pausat i rummet\'}', // 5: nested templates and strings
+    '  kvar`;', //                                      6
+    "const g = 'Ett rum';", //                          7: the scan resumes after the template
+    'const h = `Inget lane ${`a ${`b`}`}', //          8: an unterminated template ends the file
+  ].join('\n');
+  assert.deepEqual([...visibleTexts(source, { jsx: false })].map(item => [item.line, item.text]), [
+    [1, 'Sparad återställning släpps för: …. Rummen öppnas inte.'], [2, '… rum kvar'],
+    [5, 'Spelbordet … kvar'], [5, 'är i …'], [5, 'Pausat i rummet'], [7, 'Ett rum'], [8, 'Inget lane …'], [8, 'a …'],
+  ]);
+  const found = findOldWords('Sparad återställning släpps för: …. Rummen öppnas inte.\n… rum kvar', parseGlossary(glossary), { file: 'x.mjs', kind: 'ui' });
+  assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'Rummen'], [2, 'rum']]);
+});
+
+test('class lists are code: className, class, cn/cva arguments and utility lists in constants never read border as bord', () => {
+  const words = parseGlossary(`## Material\n\n| Ord i UI | Gamla ord som inte längre används |\n| --- | --- |\n| Bordsgrafik | bord (för bilden) |\n`);
+  const source = [
+    'const tone = cva(\'rounded border px-3\', {variants: {on: {true: "border-sg-mark border"}}});', // 1
+    'return <div className="rounded-xl border border-sg-border p-4">', //                                2
+    '  <p className={cn(\'border\', open && `border ${wide ? \'border x\' : \'\'}`)}>Ett bord med kant</p>', // 3
+    '  <span className={`border ${x}`} title="Bordets bild">Byt bord</span>', //                           4
+    '  <svg class="border bg" aria-label="Bord och border"/>', //                                         5
+    '</div>;', //                                                                                          6
+    "const label = 'Byt bordet', css = 'rounded border bg-x', tpl = `border px-2 ${x}`;", //               7: class lists in constants
+    "const short = 'border och bord';", //                                                                   8: words, not utilities
+  ].join('\n');
+  const texts = [...visibleTexts(source)];
+  const found = findOldWords(texts.map(item => item.text).join('\n'), words, { file: 'x.tsx', kind: 'ui', includeAmbiguous: true });
+  assert.deepEqual(found.map(item => item.matched), ['bord', 'Bordets', 'bord', 'Bord', 'border', 'bordet', 'border', 'bord'],
+    'class lists are blank; the same word in other strings is still found');
+  assert.deepEqual(texts.filter(item => /border/.test(item.text)).map(item => [item.line, item.text]), [[5, 'Bord och border'], [8, 'border och bord']]);
+  // Offsets and lines are kept, so the scan after a masked class list reports the right line.
+  assert.deepEqual(texts.map(item => item.line), [3, 4, 4, 5, 7, 8]);
+});
+
+test('a lone word between tags is text, and a qualifier (i UI) checks a word in UI text only', () => {
+  const words = parseGlossary(`## Spelbord\n\n| Ord i UI | Gamla ord som inte längre används |\n| --- | --- |\n| Spelbord | rum, room |\n| Sparad version | revision (i UI) |\n| Öppet | live (för öppet) |\n`);
+  assert.deepEqual(words.words.map(entry => [entry.word, entry.ambiguous, entry.uiOnly]), [['rum', false, false], ['room', false, false], ['revision', false, true], ['live', true, false]]);
+  const texts = [...visibleTexts('return <dl><dt>Rummen</dt><dd>{n}</dd><dd>revision</dd><dd>x</dd><dd>2</dd><dd>Live:</dd></dl>;')];
+  assert.deepEqual(texts.map(item => item.text), ['Rummen', 'revision', 'Live:']);
+  assert.deepEqual(findOldWords(texts.map(item => item.text).join('\n'), words, { file: 'x.tsx', kind: 'ui' }).map(item => item.matched), ['Rummen', 'revision']);
+  assert.deepEqual(findOldWords('Varje sparning höjer revisionen.', words, { file: 'docs/a.md', kind: 'document' }), [], 'documents explain the code name');
+  const result = checkTerminology({ files: ['apps/studio/x.tsx'], read: () => "const t = 'Läs in senaste revisionen';", glossaryPath: 'docs/TERMINOLOGI.md',
+    glossarySource: `## Spelbord\n\n| Ord i UI | Gamla ord som inte längre används |\n| --- | --- |\n| Sparad version | revision (i UI) |\n` });
+  assert.deepEqual([result.warnings.map(item => item.matched), result.glossary.uiOnly, result.glossary.ambiguous], [['revisionen'], ['revision'], []]);
+});
+
+test('an old word that differs from a retained code name only in case is checked in its own case', () => {
+  const words = parseGlossary(`${glossary}\n## 9. Varumärke\n\n| Ord i UI | Gamla ord som inte längre används |\n| --- | --- |\n| Scoutgaming | Croupier, croupier, Staging |\n`);
+  assert.deepEqual(words.words.filter(entry => ['Croupier', 'croupier', 'Staging'].includes(entry.word)).map(entry => [entry.word, entry.caseSensitive]), [['Croupier', true]],
+    'the code name croupier and the plain name staging stay retained in any case');
+  const found = findOldWords('Croupier Studio och croupier-v3, croupier och CROUPIER', words, { file: 'x.tsx', kind: 'ui' });
+  assert.deepEqual(found.map(item => item.matched), ['Croupier']);
 });
 
 test('scope: reviewed documents and Studio UI files, never the glossary, incidents, tests or dependencies', () => {

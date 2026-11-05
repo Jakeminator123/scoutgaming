@@ -12,6 +12,8 @@ export const GLOSSARY_CANDIDATES = Object.freeze(['docs/TERMINOLOGI.md', 'apps/s
 const OLD_WORDS_HEADER = /^gam(?:la|malt) ord/i;
 const UI_WORD_HEADER = /^ord i ui|^(?:nytt|rätt) ord/i;
 const RETAINED_HEADER = /^namn i kod eller drift/i;
+// "revision (i UI)" is old in UI text only; documents explain the code name and are not checked for it.
+const UI_ONLY_NOTE = /^(?:i\s+)?ui$/i;
 // Definite, plural and genitive forms of a listed word count as the same word
 // (rum, rummet, rummen, rooms, paketets). Endings that build other words (rumor) are left out.
 const INFLECTIONS = '(?:en|et|er|ar|n|t|s|na|ens|ets|ers|ars|erna|arna|ernas|arnas)?';
@@ -51,6 +53,10 @@ function listedWords(cell) {
 export function parseGlossary(source) {
   const words = [];
   const retained = new Set();
+  // Plain names are retained in any case; code names keep their case: `croupier` retains the
+  // code name, not the product name Croupier.
+  const retainedPlain = new Set();
+  const retainedCode = new Set();
   let hasColumn = false;
   for (const table of tables(source)) {
     const oldIndex = table.header.findIndex(cell => OLD_WORDS_HEADER.test(cell));
@@ -67,30 +73,34 @@ export function parseGlossary(source) {
     }
     if (table.header.some(cell => RETAINED_HEADER.test(cell))) {
       for (const row of table.rows) {
-        for (const span of (row.cells[0] ?? '').matchAll(/`([^`]+)`/g)) retained.add(span[1].toLowerCase());
+        for (const span of (row.cells[0] ?? '').matchAll(/`([^`]+)`/g)) { retained.add(span[1].toLowerCase()); retainedCode.add(span[1]); }
         for (const plain of (row.cells[0] ?? '').replace(/`[^`]*`/g, ' ').split(/[,;]/)) {
           const word = plain.replace(/\([^)]*\)/g, '').trim();
-          if (word && !/\s/.test(word)) retained.add(word.toLowerCase());
+          if (word && !/\s/.test(word)) { retained.add(word.toLowerCase()); retainedPlain.add(word.toLowerCase()); }
         }
       }
     }
   }
-  // A word the glossary qualifies, "bord (för bilden)", is old only in that sense;
-  // the lint cannot read the sense, so such words are checked only on request.
-  const active = words.filter(entry => !retained.has(entry.word.toLowerCase()));
+  const active = words.filter(entry => !retainedPlain.has(entry.word.toLowerCase()) && !retainedCode.has(entry.word));
+  // An old word that differs from a retained code name only in case is checked in its own case only.
+  const caseOnly = entry => [...retainedCode].some(code => code.toLowerCase() === entry.word.toLowerCase());
   for (const entry of active) {
-    entry.ambiguous = Boolean(entry.note);
-    entry.pattern = wordPattern(entry.word);
+    // A word the glossary qualifies, "bord (för bilden)", is old only in that sense;
+    // the lint cannot read the sense, so such words are checked only on request.
+    entry.uiOnly = UI_ONLY_NOTE.test(entry.note);
+    entry.ambiguous = Boolean(entry.note) && !entry.uiOnly;
+    entry.caseSensitive = caseOnly(entry);
+    entry.pattern = wordPattern(entry.word, { caseSensitive: entry.caseSensitive });
   }
   return { words: active, retained: [...retained].sort(), suppressed: words.length - active.length, hasColumn };
 }
 
-export function wordPattern(word) {
+export function wordPattern(word, { caseSensitive = false } = {}) {
   const trimmed = word.trim();
   const literal = trimmed.split(/\s+/).map(escapeRegExp).join('\\s+');
   // rum → rummet: a final consonant doubles before a Swedish ending.
   const doubled = /[bdfgklmnprstv]$/i.test(trimmed) ? `${escapeRegExp(trimmed.at(-1))}?` : '';
-  return new RegExp(`${BOUNDARY_BEFORE}(${literal}${doubled}${INFLECTIONS})${BOUNDARY_AFTER}`, 'giu');
+  return new RegExp(`${BOUNDARY_BEFORE}(${literal}${doubled}${INFLECTIONS})${BOUNDARY_AFTER}`, caseSensitive ? 'gu' : 'giu');
 }
 
 // Columns of leading whitespace, with tab stops every four columns as in CommonMark.
@@ -148,12 +158,105 @@ export function proseOf(source) {
     .replace(/https?:\/\/[^\s)>]+/g, blank);
 }
 
-// Text a person can read in a TSX/TS/JS file: string literals (without
-// placeholders) and JSX text. Identifiers, paths, selectors and class names are
-// code; a lone word is text only when it starts with a capital letter.
+// Text a person can read in a TSX/TS/JS file: string literals, template literals
+// (each placeholder masked, the text around it read) and JSX text. Identifiers,
+// paths, selectors and class names are code; a lone word in a string is text only
+// when it starts with a capital letter, a lone word between tags always is.
 const CODE_LIKE = value => !/\s/.test(value) && (/^[^\p{Lu}]/u.test(value) || /[^\p{L}]/u.test(value));
 const CODE_TOKEN = /\S*[\p{L}\d][_./][\p{L}\d]\S*|\b[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+\b/gu;
-const SCRIPT_TOKEN = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`/;
+// A template literal starts at its backtick; literalEnd finds its end past nested placeholders.
+const SCRIPT_TOKEN = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`/;
+// A placeholder stands for a value, so "${n} rum" is still a phrase and not a lone word.
+const PLACEHOLDER = '…';
+const LONE_WORD = /^\p{L}[\p{L}-]*\p{L}[.,:;!?…]?$/u;
+// A class list kept in a constant ('rounded border px-3'): lower-case ASCII tokens, at least one of them a utility.
+const CLASS_TOKEN = /^[a-z0-9!:\-[\]#%()./_,=&>*@]+$/;
+const CLASS_LIKE = value => /[-:[]/.test(value) && value.split(' ').every(token => token === PLACEHOLDER || CLASS_TOKEN.test(token));
+
+// One past the quote that closes the string or template starting at `index`. A plain
+// string also ends at its line end; a template skips the code in its placeholders.
+function literalEnd(source, index) {
+  const quote = source[index];
+  for (let i = index + 1; i < source.length;) {
+    const char = source[i];
+    if (char === '\\') i += 2;
+    else if (char === quote) return i + 1;
+    else if (quote !== '`' && (char === '\n' || char === '\r')) return i;
+    else if (quote === '`' && char === '$' && source[i + 1] === '{') i = balancedEnd(source, i + 1);
+    else i++;
+  }
+  return source.length;
+}
+
+// One past the bracket that closes the one at `index`; strings, templates and comments inside are skipped.
+function balancedEnd(source, index) {
+  const open = source[index], close = { '{': '}', '(': ')', '[': ']' }[open];
+  let depth = 0;
+  for (let i = index; i < source.length;) {
+    const char = source[i];
+    if (char === '"' || char === "'" || char === '`') { i = literalEnd(source, i); continue; }
+    if (char === '/' && (source[i + 1] === '/' || source[i + 1] === '*')) {
+      const end = source[i + 1] === '/' ? source.indexOf('\n', i) : source.indexOf('*/', i + 2) + 1;
+      i = end <= 0 ? source.length : end + 1;
+      continue;
+    }
+    if (char === open) depth++;
+    else if (char === close && --depth === 0) return i + 1;
+    i++;
+  }
+  return source.length;
+}
+
+// The template's text with every ${…} replaced by one placeholder, and the code
+// ranges of the placeholders, whose own strings are read separately.
+function templateParts(source, index, end) {
+  let text = '';
+  const code = [];
+  const last = source[end - 1] === '`' && end - 1 > index ? end - 1 : end;
+  for (let i = index + 1; i < last;) {
+    if (source[i] === '\\') { text += source.slice(i, i + 2); i += 2; }
+    else if (source[i] === '$' && source[i + 1] === '{') {
+      const close = balancedEnd(source, i + 1);
+      text += PLACEHOLDER;
+      code.push([i + 2, Math.min(close - 1, last)]);
+      i = close;
+    } else text += source[i++];
+  }
+  return { text, code };
+}
+
+// Class lists are code: the strings in className=/class= values and in cn(), cva(),
+// clsx() and twMerge() arguments are blanked, keeping offsets and line breaks, so
+// that `border` never reads as the word bord.
+const CLASS_LIST = /\bclass(?:Name)?\s*[=:]\s*(?=["'`{])|\b(?:cn|cva|clsx|twMerge)\s*(?=\()/g;
+function blankLiterals(span) {
+  let out = '';
+  for (let i = 0; i < span.length;) {
+    const char = span[i];
+    if (char === '"' || char === "'" || char === '`') {
+      const end = literalEnd(span, i), closed = end - 1 > i && span[end - 1] === char;
+      out += char + blank(span.slice(i + 1, closed ? end - 1 : end)) + (closed ? char : '');
+      i = end;
+    } else if (char === '/' && (span[i + 1] === '/' || span[i + 1] === '*')) {
+      const end = span[i + 1] === '/' ? span.indexOf('\n', i) : span.indexOf('*/', i + 2) + 2;
+      const stop = end <= 1 ? span.length : end;
+      out += span.slice(i, stop);
+      i = stop;
+    } else { out += char; i++; }
+  }
+  return out;
+}
+function maskClassLists(source) {
+  let out = '', last = 0;
+  for (const match of source.matchAll(CLASS_LIST)) {
+    const start = match.index + match[0].length;
+    if (match.index < last) continue;
+    const end = source[start] === '{' || source[start] === '(' ? balancedEnd(source, start) : literalEnd(source, start);
+    out += source.slice(last, start) + blankLiterals(source.slice(start, end));
+    last = end;
+  }
+  return out + source.slice(last);
+}
 // In a JSX file also tag starts (<name, </name, <>, </>), tag ends (>, />) and braces.
 const JSX_TOKEN = new RegExp(`${SCRIPT_TOKEN.source}|<\\/?[\\p{L}_$][\\p{L}\\p{N}_$.:-]*(?=[\\s/>])|<\\/?(?=>)|\\/?>|[{}]`, 'u');
 const JSX_TEXT = /[^<>{}]*(?=[<{])/y;
@@ -170,7 +273,8 @@ function opensElement(source, index) {
 // JSX text is read only in the children of an open element: between its tags and
 // after its braced expressions. Code inside an expression ({…}) or an attribute is
 // script again, and elements inside it (action={<Link>…</Link>}) open their own children.
-export function* visibleTexts(source, { jsx = true } = {}) {
+export function* visibleTexts(input, { jsx = true } = {}) {
+  const source = maskClassLists(input);
   // Tokens arrive in source order, so the line is counted forward from the last token.
   let cursor = 0, line = 1;
   const lineOf = index => {
@@ -188,13 +292,13 @@ export function* visibleTexts(source, { jsx = true } = {}) {
     if (!run) return null;
     tokens.lastIndex = from + run[0].length;
     const value = run[0].replace(/\s+/g, ' ').trim();
-    // A lone word between tags is mostly a label next to code; sentences are text.
-    return value && /\s/.test(value) && /\p{L}{2}/u.test(value) ? { line: lineOf(from + run[0].search(/\S/)), text: value } : null;
+    // Between tags both a sentence and a lone word (<dt>Rummen</dt>) are text.
+    return value && /\p{L}{2}/u.test(value) && (/\s/.test(value) || LONE_WORD.test(value)) ? { line: lineOf(from + run[0].search(/\S/)), text: value } : null;
   };
   for (let token; (token = tokens.exec(source));) {
     const { 0: text, index } = token;
     const top = frames.at(-1);
-    let item = null;
+    let item = null, placeholders = [];
     if (text === '{') {
       if (typeof top === 'number') frames[frames.length - 1]++;
       else if (top) frames.push(1);
@@ -212,11 +316,22 @@ export function* visibleTexts(source, { jsx = true } = {}) {
       const closing = text[1] === '/';
       if (top === 'open' || top === 'close' || (top !== 'element' && !closing && !opensElement(source, index))) continue;
       frames.push(closing ? 'close' : 'open');
-    } else if (text[0] !== '/' && !(text[0] === '`' && text.includes('${'))) {
-      const value = text.slice(1, -1).replace(/\s+/g, ' ').trim();
-      if (value && !CODE_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index), text: value };
+    } else if (text[0] !== '/') {
+      let raw = text.slice(1, -1);
+      if (text === '`') {
+        const end = literalEnd(source, index);
+        ({ text: raw, code: placeholders } = templateParts(source, index, end));
+        tokens.lastIndex = end;
+      }
+      const value = raw.replace(/\s+/g, ' ').trim();
+      if (value && !CODE_LIKE(value) && !CLASS_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index), text: value };
     }
     if (item) yield item;
+    // A placeholder is code, but the strings in it (`${open ? 'Öppet' : 'Pausat'}`) are text of their own.
+    for (const [from, to] of placeholders) {
+      const offset = lineOf(from) - 1;
+      for (const nested of visibleTexts(source.slice(from, to), { jsx })) yield { line: offset + nested.line, text: nested.text };
+    }
   }
 }
 
@@ -229,8 +344,8 @@ export function findOldWords(text, glossary, { file, kind, lineOffset = 0, inclu
   // Code tokens inside UI text are masked once per line, before any word is tried.
   const lines = text.split('\n').map(line => kind === 'ui' ? line.replace(CODE_TOKEN, match => ' '.repeat(match.length)) : line);
   for (const entry of glossary.words) {
-    if (entry.ambiguous && !includeAmbiguous) continue;
-    const pattern = entry.pattern ?? wordPattern(entry.word);
+    if ((entry.ambiguous && !includeAmbiguous) || (entry.uiOnly && kind !== 'ui')) continue;
+    const pattern = entry.pattern ?? wordPattern(entry.word, entry);
     lines.forEach((candidate, index) => {
       for (const match of candidate.matchAll(pattern)) {
         found.push({ file, line: lineOffset + index + 1, kind, word: entry.word, matched: match[1], replacement: entry.replacement, concept: entry.concept, note: entry.note });
@@ -279,7 +394,8 @@ export function checkTerminology({ files, read, glossaryPath, glossarySource, sc
     if (warning.word) counts.byWord[warning.word] = (counts.byWord[warning.word] ?? 0) + 1;
   }
   const ambiguous = glossary?.words.filter(entry => entry.ambiguous).map(entry => `${entry.word} (${entry.note})`) ?? [];
-  return { schemaVersion: 1, glossary: { path: glossaryPath, words: glossary?.words.length ?? 0, ambiguous, includeAmbiguous, retained: glossary?.retained.length ?? 0,
+  const uiOnly = glossary?.words.filter(entry => entry.uiOnly).map(entry => entry.word) ?? [];
+  return { schemaVersion: 1, glossary: { path: glossaryPath, words: glossary?.words.length ?? 0, ambiguous, uiOnly, includeAmbiguous, retained: glossary?.retained.length ?? 0,
     suppressed: glossary?.suppressed ?? 0, hasColumn: glossary?.hasColumn ?? false }, scanned, warnings, counts };
 }
 
@@ -318,7 +434,8 @@ export function main(args = process.argv.slice(2)) {
         : `${warning.file}:${warning.line}: "${warning.matched}" är ett gammalt ord för ${warning.replacement || warning.concept}${warning.note ? ` (${warning.note})` : ''} [${warning.kind}]`);
     }
     const skipped = result.glossary.ambiguous.length && !options.includeAmbiguous ? ` ${result.glossary.ambiguous.length} ord med förbehåll kontrolleras bara med --include-ambiguous: ${result.glossary.ambiguous.join(', ')}.` : '';
-    console.log(`Ordlista: ${result.glossary.path ?? 'saknas'} (${result.glossary.words} gamla ord, ${result.glossary.retained} bevarade driftnamn).${skipped} `
+    const uiOnly = result.glossary.uiOnly.length ? ` ${result.glossary.uiOnly.length} ord kontrolleras bara i UI: ${result.glossary.uiOnly.join(', ')}.` : '';
+    console.log(`Ordlista: ${result.glossary.path ?? 'saknas'} (${result.glossary.words} gamla ord, ${result.glossary.retained} bevarade driftnamn).${skipped}${uiOnly} `
       + `Granskade ${result.scanned.documents} dokument och ${result.scanned.ui} UI-filer: ${result.counts.document} varningar i dokument, ${result.counts.ui} i UI.`);
   }
   return options.strict && result.warnings.length ? 1 : 0;
