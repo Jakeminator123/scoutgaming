@@ -47,7 +47,7 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
     if(delta[event.key]){event.preventDefault();move(...delta[event.key]);}
   }
   const overlay=rect&&visible&&clipped?<div className={styles.overlay}>
-    <div className={styles.selection} role="group" aria-label={`Flytta ${names[role].toLowerCase()} i scenen`} aria-disabled={locked} tabIndex={locked?-1:0}
+    <div className={styles.selection} role="group" aria-label={`Flytta ${names[role].toLowerCase()} i spelbilden`} aria-disabled={locked} tabIndex={locked?-1:0}
       style={{left:`${clipped.x*100}%`,top:`${clipped.y*100}%`,width:`${(clipped.right-clipped.x)*100}%`,height:`${(clipped.bottom-clipped.y)*100}%`}}
       onKeyDown={keyboard}
       onPointerDown={event=>{

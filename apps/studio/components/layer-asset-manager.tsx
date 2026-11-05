@@ -72,7 +72,7 @@ export function LayerAssetManager({project,role,disabled,onSaved,onBusyChange,ex
    callbacks.current.onSaved?.(saved.project);setPlan(null);setNotice(replacing?'Materialet är ersatt. Originalet kan arkiveras eller raderas separat.':archived?'Filen ligger i papperskorgen. Spelborden fortsätter med reservmaterial eller utan lagret.':'Filen är återställd i biblioteket. Välj den på nytt där den ska användas.');
   }catch(error){
    const unknown=apply||error instanceof Error&&error.message==='invalid_receipt';
-   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardutseendet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
+   if(ticket===epoch.current){setPlan(null);setUncertain(unknown);setError(unknown?'Åtgärden kunde inte bekräftas. Läs in aktuella uppgifter innan du fortsätter.':'Valet kunde inte förberedas. Standardmaterialvalet måste vara aktuellt och ersättaren passa alla berörda spelbord utan att ändra andra spel. Bordsgrafik måste redan vara tillåten och ha egen kalibrering där den behövs.');}
   }finally{lock.current=false;if(ticket===epoch.current)setBusy(false);callbacks.current.onBusyChange?.(false);}
  }
  async function refresh(){

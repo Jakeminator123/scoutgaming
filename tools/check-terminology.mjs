@@ -153,28 +153,70 @@ export function proseOf(source) {
 // code; a lone word is text only when it starts with a capital letter.
 const CODE_LIKE = value => !/\s/.test(value) && (/^[^\p{Lu}]/u.test(value) || /[^\p{L}]/u.test(value));
 const CODE_TOKEN = /\S*[\p{L}\d][_./][\p{L}\d]\S*|\b[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+\b/gu;
-export function* visibleTexts(source) {
+const SCRIPT_TOKEN = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`/;
+// In a JSX file also tag starts (<name, </name, <>, </>), tag ends (>, />) and braces.
+const JSX_TOKEN = new RegExp(`${SCRIPT_TOKEN.source}|<\\/?[\\p{L}_$][\\p{L}\\p{N}_$.:-]*(?=[\\s/>])|<\\/?(?=>)|\\/?>|[{}]`, 'u');
+const JSX_TEXT = /[^<>{}]*(?=[<{])/y;
+
+// A '<' outside JSX children starts an element only where an expression can start
+// (after ( [ { , = : ? & | > or return). After a name or a bracket it is a
+// comparison or type arguments: a<b, useState<Tab>(…), new Set<string>().
+function opensElement(source, index) {
+  let i = index - 1;
+  while (i >= 0 && /\s/.test(source[i])) i--;
+  return i < 0 || '([{,=:?&|>'.includes(source[i]) || (/return$/.test(source.slice(Math.max(0, i - 5), i + 1)) && !/[\p{L}\p{N}_$]/u.test(source[i - 6] ?? ''));
+}
+
+// JSX text is read only in the children of an open element: between its tags and
+// after its braced expressions. Code inside an expression ({…}) or an attribute is
+// script again, and elements inside it (action={<Link>…</Link>}) open their own children.
+export function* visibleTexts(source, { jsx = true } = {}) {
   // Tokens arrive in source order, so the line is counted forward from the last token.
   let cursor = 0, line = 1;
   const lineOf = index => {
     for (; cursor < index; cursor++) if (source.charCodeAt(cursor) === 10) line++;
     return line;
   };
-  const tokens = source.matchAll(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`|(?<![=-])>([^<>{}`]*[\p{L}][^<>{}`]*)(?=[<{])/gu);
-  for (const token of tokens) {
+  const tokens = new RegExp(jsx ? JSX_TOKEN.source : SCRIPT_TOKEN.source, 'gu');
+  // Innermost last: 'element' (its children), 'open' or 'close' (inside a tag) and
+  // the brace depth of an expression (a number).
+  const frames = [];
+  // Children up to the element's next tag or expression; the scan resumes there.
+  const children = from => {
+    JSX_TEXT.lastIndex = from;
+    const run = frames.at(-1) === 'element' && JSX_TEXT.exec(source);
+    if (!run) return null;
+    tokens.lastIndex = from + run[0].length;
+    const value = run[0].replace(/\s+/g, ' ').trim();
+    // A lone word between tags is mostly a label next to code; sentences are text.
+    return value && /\s/.test(value) && /\p{L}{2}/u.test(value) ? { line: lineOf(from + run[0].search(/\S/)), text: value } : null;
+  };
+  for (let token; (token = tokens.exec(source));) {
     const { 0: text, index } = token;
-    if (text[0] === '/') continue;
-    if (text[0] === '>') {
-      const value = token[1].replace(/\s+/g, ' ').trim();
-      // JSX text after a tag, up to the next tag or expression. Text that follows an
-      // expression ({count} kvar) is not collected: a closing brace is mostly code.
-      // Comparisons and generics never contain sentence spacing with letters on both sides.
-      if (value && /\s/.test(value) && /\p{L}{2}/u.test(value)) yield { line: lineOf(index + 1), text: value };
-      continue;
+    const top = frames.at(-1);
+    let item = null;
+    if (text === '{') {
+      if (typeof top === 'number') frames[frames.length - 1]++;
+      else if (top) frames.push(1);
+    } else if (text === '}') {
+      if (typeof top !== 'number' || --frames[frames.length - 1]) continue;
+      frames.pop();
+      item = children(index + 1);
+    } else if (text.at(-1) === '>' && text[0] !== '<') {
+      if (top !== 'open' && top !== 'close') continue;
+      frames.pop();
+      if (top === 'close') { if (frames.at(-1) === 'element') frames.pop(); }
+      else if (text !== '/>') frames.push('element');
+      item = children(index + text.length);
+    } else if (text[0] === '<') {
+      const closing = text[1] === '/';
+      if (top === 'open' || top === 'close' || (top !== 'element' && !closing && !opensElement(source, index))) continue;
+      frames.push(closing ? 'close' : 'open');
+    } else if (text[0] !== '/' && !(text[0] === '`' && text.includes('${'))) {
+      const value = text.slice(1, -1).replace(/\s+/g, ' ').trim();
+      if (value && !CODE_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index), text: value };
     }
-    if (text[0] === '`' && text.includes('${')) continue;
-    const value = text.slice(1, -1).replace(/\s+/g, ' ').trim();
-    if (value && !CODE_LIKE(value) && !TECHNICAL_TEXT.test(value)) yield { line: lineOf(index), text: value };
+    if (item) yield item;
   }
 }
 
@@ -203,7 +245,7 @@ export function isDocumentTarget(path, glossaryPath) {
 }
 
 export function isUiTarget(path) {
-  return /^apps\/studio\/.+\.(?:tsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
+  return /^apps\/studio\/.+\.(?:tsx|jsx|ts|mjs|js)$/.test(path) && !/\.(?:test|spec|d)\.[^.]+$/.test(path)
     && !/^apps\/studio\/(?:test|docs|public|preview-build|design-preview-build)\//.test(path)
     && !path.split('/').some(part => part === 'node_modules' || part === 'test' || part === 'tests');
 }
@@ -225,7 +267,8 @@ export function checkTerminology({ files, read, glossaryPath, glossarySource, sc
       if (document) { scanned.documents++; warnings.push(...findOldWords(proseOf(source), glossary, { file, kind: 'document', ...options })); }
       if (ui) {
         scanned.ui++;
-        for (const text of visibleTexts(source)) warnings.push(...findOldWords(text.text, glossary, { file, kind: 'ui', lineOffset: text.line - 1, ...options }));
+        // JSX exists only in .tsx and .jsx; in other scripts a '>' is a comparison or an arrow.
+        for (const text of visibleTexts(source, { jsx: /\.[jt]sx$/.test(file) })) warnings.push(...findOldWords(text.text, glossary, { file, kind: 'ui', lineOffset: text.line - 1, ...options }));
       }
     }
   }
