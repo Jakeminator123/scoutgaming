@@ -6,7 +6,7 @@ Europeisk roulette med enkel nolla, spelbar vid publicerade spelbord via `/play/
 
 ## Regler
 
-- 37 lika sannolika fack (0–36), oberoende serverdrag med `crypto.randomInt(0, 37)` i [index.mjs](../../../services/game/games/roulette/index.mjs). Generatorn tar bolags-, rums- och rund-ID, aldrig seed eller önskat nummer.
+- 37 lika sannolika fack (0–36), oberoende serverdrag med [game-rng](../RNG.md) (`rouletteSpin`, `secure`-läge) i [index.mjs](../../../services/game/games/roulette/index.mjs). Generatorn tar bolags-, rums- och rund-ID, aldrig seed eller önskat nummer, och varje utfall bär sitt kvitto.
 - Nollan är grön och ingår inte i röd/svart, jämn/udda eller låg/hög.
 - [Satsningskatalogen](../../../services/game/games/roulette/rules.mjs): straight, split, street/trio, corner, six-line, dozen, column och outside, med nettovinst 35:1, 17:1, 11:1, 8:1, 5:1, 2:1 respektive 1:1. Ingen La Partage eller En Prison.
 - Gränser: 1–2 000 per fält och 10 000 per runda. Personliga rundor; inget gemensamt tidsstyrt hjul.

@@ -1,4 +1,4 @@
-import { secureRandom } from '../secure-random.mjs';
+import { secureRandom } from '../../secure-random.mjs';
 import { createTableCoordinator } from './coordinator.mjs';
 import { createPostgresTableStore } from './postgres-store.mjs';
 import { assertSharedPostgresOwner } from '../../../../../packages/storage/server/postgres-transaction-context.mjs';

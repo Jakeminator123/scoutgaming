@@ -160,7 +160,7 @@ Registerposten är `render-game`. `ops/cloud/config.mjs` validerar processmiljö
 
 | Namn | Krav | Syfte |
 | --- | --- | --- |
-| `NODE_ENV` | krävs, `production` (imagen sätter) | Produktionsläge |
+| `NODE_ENV` | krävs, `production` (imagen sätter) | Produktionsläge; spelens slumpport nekar då generatorer i `seeded`- och `replay`-läge ([RNG](../games/RNG.md#spelvägarna)) |
 | `CROUPIER_CLOUD_LAUNCH` | krävs, `pilot` | Tillåter `start.mjs --start` |
 | `CROUPIER_STREAM_LANE` | valfri; standard `lissabon-stream-lane` | Anslutnings-ID som starten ger spelprocessen (`DEFAULT_STREAM_LANE` i `ops/cloud/config.mjs`). Standardvärdet slår på spelarkameran, spelresultat i chatten och aktiv presentation som standard; `off` stänger av dem (kameran nekas då). Tomt räknas som osatt; annat värde stoppar starten. Ingen motor har posten (borttagen 30 oktober, [kvittot](#att-ta-bort-i-panelen)), så standardvärdet gäller |
 | `CROUPIER_STUDIO_NEON_POLICY`, `CROUPIER_MEDIA_STORAGE` | läses inte; fasta i koden | Neon och privat Blob är fasta ([Fasta värden](#fasta-värden)); panelposterna togs bort 30 oktober ([kvittot](#att-ta-bort-i-panelen)) |

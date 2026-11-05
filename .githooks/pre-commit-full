@@ -145,6 +145,8 @@ run_node_tests gameplay native-observation test/presentation/runtime/native-obse
 run_node_tests gameplay roulette test/roulette/roulette.mjs test/roulette/roulette-room.mjs test/roulette/roulette-room-http.mjs test/roulette/roulette-wheel.mjs test/roulette/roulette-start-contract.mjs test/roulette/roulette-publication.mjs test/roulette/roulette-postgres.mjs
 # Slumppaketet packages/game-rng och labbverktyget tools/rng-sample.mjs (docs/games/RNG.md).
 run_node_tests gameplay game-rng test/games/rng/game-rng.mjs test/games/rng/rng-sample.mjs
+# Spelkärnans importgräns och coreSha (tools/core-boundary.mjs) samt slumpen i motorn via game-rng: kvitton, återspelning, seed bara i prov.
+run_node_tests gameplay core-boundary test/games/core-boundary.mjs test/games/rng-integration.mjs
 run_node_tests gameplay shared-blackjack test/blackjack/blackjack-core.mjs test/blackjack/blackjack-table.mjs test/blackjack/shared-table-command-authority.mjs test/blackjack/shared-table-runtime.mjs test/blackjack/shared-postgres-transaction.mjs test/blackjack/shared-table-client-snapshot.mjs test/blackjack/blackjack-presentation.mjs test/blackjack/table-player-actions.mjs test/blackjack/table-limit-profiles.mjs test/blackjack/table-state-recovery.mjs test/rooms/shared-room-overlap.mjs test/blackjack/shared-table-full.mjs test/blackjack/shared-table-settled.mjs test/rooms/shared-room-waiting.mjs
 run_node_tests gameplay fuzz-blackjack test/blackjack/fuzz-blackjack.mjs test/blackjack/blackjack-sidebets.mjs
 run_node_tests gameplay generation-media test/media/generation-media.mjs test/delivery/qa-process-guard.mjs

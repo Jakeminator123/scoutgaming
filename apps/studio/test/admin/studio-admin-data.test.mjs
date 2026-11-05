@@ -216,3 +216,22 @@ test('tier and new lane assignments reject removed identities and accept a saved
  f.state.project={dealers:[]};await assert.rejects(f.call('POST','tier',{tier:'classic',dealer:'dragan',expectedRevision:'studio-new'}));
  assert.equal(f.state.writes.length,1);
 });
+
+test('the economy journal reads money rows only; filter=utfallslogg alone reads the outcome log', async () => {
+  const { isTransactionsReadQuery, isPresentationRoomReadQuery } = await import('../../lib/studio-admin-contract.mjs');
+  const url = query => new URL(`https://x.invalid/studio/api/admin/transactions${query}`);
+  assert.equal(isTransactionsReadQuery('GET', url('?filter=utfallslogg')), true);
+  assert.equal(isPresentationRoomReadQuery('GET', url('?filter=utfallslogg')), true, 'every request gate admits it');
+  for (const query of ['?filter=allt', '?filter=utfallslogg&filter=utfallslogg', '?filter=utfallslogg&x=1', '?logg=utfall', '']) {
+    assert.equal(isTransactionsReadQuery('GET', url(query)), false, query);
+  }
+  assert.equal(isTransactionsReadQuery('POST', url('?filter=utfallslogg')), false);
+  const f = fixture(), read = query => f.data.handlers.get('GET /studio/api/admin/transactions')({ ...f.context(), request: new Request(url(query)) });
+  await read(''); await read('?filter=utfallslogg');
+  const sql = f.state.reads.filter(text => text.includes('FROM transactions'));
+  assert.match(sql[0], /WHERE type NOT IN \('blackjack_round','blackjack_shoe'\) ORDER BY id DESC LIMIT 100$/);
+  assert.match(sql[1], /WHERE type IN \('blackjack_round','blackjack_shoe'\) ORDER BY id DESC LIMIT 100$/);
+  await assert.rejects(read('?filter=allt'), error => error.statusCode === 400);
+  await f.call('GET', 'overview');
+  assert.match(f.state.reads.at(-1), /AND type NOT IN \('blackjack_round','blackjack_shoe'\) GROUP BY 1$/);
+});

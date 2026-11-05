@@ -64,7 +64,16 @@ test('preview table matches the production command for a scripted table, replay 
   assert.deepEqual(await play({op:'act',action:'stand',version:view.version,requestId:'no-round'}),{error:'No active round'});
   await play({op:'state'});
   assert.deepEqual([...seen].sort(),['collect','double','hit','split','stand','start','state']);
-  assert.deepEqual(tables.preview.committed().ledger.map(row=>[row[1],row[2]]),[['start',-5],['collect',10],['start',-5],['act',-5],['collect',20]]);
+  assert.deepEqual(tables.preview.committed().ledger.map(row=>[row[1],row[2]]),
+    [['start',-5],['blackjack_round',0],['collect',10],['start',-5],['act',-5],['blackjack_round',0],['collect',20]]);
+  // The outcome log names each settled round, its shoe and receipt, and every card by position.
+  const logged=tables.preview.committed().ledger.filter(row=>row[1]==='blackjack_round').map(row=>JSON.parse(row[4]));
+  assert.deepEqual(logged.map(row=>[row.roundId,row.draws.map(draw=>`${draw.position}:${draw.r}${draw.s}`).join(' ')]),[
+    ['fixed-shoe:2','2:10♠ 3:9♥ 4:6♣ 5:8♦ 6:3♠'],['fixed-shoe:7','7:6♥ 8:5♣ 9:5♦ 10:10♣ 11:9♥ 12:7♠']]);
+  assert.deepEqual(logged.map(row=>[row.hands.map(hand=>[hand.box,hand.cards,hand.stake,hand.result]),row.dealer]),
+    [[[[0,[2,4,6],5,10]],[3,5]],[[[0,[7,9,11],10,20]],[8,10,12]]]);
+  assert.ok(logged.every(row=>row.log==='native-blackjack-log/1'&&row.shoeId==='fixed-shoe'&&row.rng.op==='shuffle'
+    &&row.rng.mode==='secure'&&/^[a-f0-9]{64}$/.test(row.rng.receipt)&&!('samples' in row)&&!('samples' in row.rng)),'an open shoe keeps its words private');
 });
 
 test('a command that fails after drawing leaves both tables exactly as committed',async()=>{
