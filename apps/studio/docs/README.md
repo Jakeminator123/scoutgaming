@@ -253,8 +253,11 @@ Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
 intervall** (ungefär var N:e sekund med variation, minsta paus och tak per
 minut), **Vid spelhändelse** eller via **OpenClaw**. Händelseregler körs när
-miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** och utkastet är sparat
-och publicerat. De
+miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** eller
+**Aktiv** (OpenClaw, förvalet för nya miljöer) och utkastet är sparat och
+publicerat. I **Aktiv** körs en matchande händelseregel först, och OpenClaw
+väljer bara bland klipp på **OpenClaw**; utan sådana klipp spelas standard
+direkt utan AI-anrop. **Ibland · intervall** går av sig själv i alla lägen. De
 väntar på kort, tal och basfilmens klippgräns; de skapar aldrig tal eller
 ändrar spelresultat. Kontrollera att ett beteendeklipp är tyst och återgår
 till vila. Ett klipp på **OpenClaw** får fältet **Vad klippet visar** (högst
@@ -352,7 +355,11 @@ bland godkända reaktionsklipp. **Ändra personlighet** öppnar språk, ton och
 personlighet, stil vid klippval och svarslängd (högst en eller två meningar,
 40–220 tecken). **Regler för bordet** står under formuläret och gäller alltid;
 de kan inte ändras här. **Spara personlighet** sparar i projektutkastet med
-revisionskontroll. Publicera spelbordet för att använda den.
+revisionskontroll. Publicera spelbordet för att använda den. En dealer utan
+sparad eller inbyggd personlighet visar **Automatisk persona · redigera för att
+anpassa**: neutral och vänlig ton, dealerns namn som rollnamn, högst två
+meningar och 130 tecken och spelbordets språk (**Spelbordets språk**; utan
+spelbord engelska). En sparad personlighet gäller före den automatiska.
 
 Under talpanelen finns:
 
@@ -483,7 +490,11 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Avancerat: namn, ny miljö och automatik** har miljöns namn, formuläret
   **Ny miljö** och **Automatik / OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
   Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
-  **Aktiv**. Ett publicerat spelbord följer det här valet.
+  **Aktiv**. Ett publicerat spelbord följer det här valet. En ny miljö står på
+  **Aktiv** (OpenClaw) i Vänta, Deal, Visa och Tal och på **Av** i
+  Bildgranskning; en befintlig miljö ändras bara här. **Aktiv** gör allt
+  **Regler** gör: ett klipp eller alternativ med bara regelval spelas när dess
+  villkor matchar, och OpenClaw väljer bland dem som är markerade OpenClaw.
 
 #### Kort och marker
 

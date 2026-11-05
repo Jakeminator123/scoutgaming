@@ -368,7 +368,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   const choices = source('packages/presentation/contracts/native-room-filmed-choices.mjs');
   assert.ok(choices.includes(`const keys=[${filmed.variants.choiceKeys.map(key => `'${key}'`).join(',')}];`), 'committed filmed choice keys');
   const variant = source('services/game/filmed-deal-variant.mjs');
-  assert.ok(variant.includes(`if (mode !== 'rules'`), 'a filmed variant is chosen only in rules mode');
+  assert.ok(variant.includes(`if (!['rules', 'active'].includes(mode)`), 'a filmed variant is chosen only in rules mode and OpenClaw, its superset');
   for (const row of clipNamingGuide()) {
     const [eventId, situation] = row.slotId.split('/');
     if (eventId === 'pose') continue;

@@ -1,4 +1,4 @@
-import { createDealerPersonaContext, dealerPersonaRevision } from '../../packages/director/engine.mjs';
+import { createDealerPersonaContext, dealerPersonaRevision, tableDealerPersona } from '../../packages/director/engine.mjs';
 import { readPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { createSharedRoomAccess } from './shared-room-access.mjs';
 import { createSharedRoomPresentationAccess } from './shared-room-presentation-access.mjs';
@@ -280,9 +280,11 @@ export function createSharedRoomService({
       const dealer=presentation?.registeredDealers?.find(row=>row.id===dealerId);
       if (dealer?.personaProfile && (dealer.personaRevision!==dealerPersonaRevision(dealer.label,dealer.personaProfile)
         || context.config?.configVersion!==snapshot.configVersion)) throw unavailable();
-      const persona=createDealerPersonaContext(dealer,[scope?.environment,scope?.workspaceId,binding.operatorId,roomId,
+      // An unchanged automatic persona speaks the table's language (spelbordets språk). A played
+      // reply's condition stays bound to the published persona revision, as the room transaction checks it.
+      const persona=createDealerPersonaContext(tableDealerPersona(dealer,context?.config?.language),[scope?.environment,scope?.workspaceId,binding.operatorId,roomId,
         presentationContext?.packageRevision,context?.config?.configVersion,dealerId]);
-      return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona}:{}) });
+      return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona,playbackPersonaRevision:dealer.personaRevision}:{}) });
     }, combined);
   }
   // The speech adapter captures this callback from authenticated room chat.

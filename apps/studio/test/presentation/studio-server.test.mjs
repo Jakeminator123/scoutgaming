@@ -63,7 +63,10 @@ test('a different recorded sentence cannot be an eligible alternative for receiv
   const capture = [];
   const result = await server.simulateStudio(body({ project, eventId: 'speak.other', sourceEvent: { type: 'speak', line: 'lose' } }), { settings: directSettings(), videoRegistry: videos, fetchImpl: gateway(value => ({ requestId: value.requestId, catalogRevision: value.catalogRevision, variantId: variant.id }), capture) });
   assert.ok(result.eligible.every(item => item.id !== variant.id));
-  assert.equal(result.decision.reason, 'ineligible_variant');
+  // The other sentence's take is not eligible, so only the standard remains: no candidates, no model request.
+  assert.equal(capture.length, 0);
+  assert.equal(result.provider, 'only_standard_no_model');
+  assert.equal(result.decision.reason, 'no_advice');
   assert.equal(result.decision.sourceEvent.line, 'lose');
 });
 
@@ -149,9 +152,37 @@ test('unknown, cross-dealer, stale-revision, wrong-request and expanded advice c
     assert.equal(result.variant.id, baselineId, JSON.stringify(patch));
     assert.equal(result.decision.reason, expectedReason, JSON.stringify(patch));
   }
-  const ineligible = await server.simulateStudio(body({ context: {} }), { settings: directSettings(), fetchImpl: gateway() });
-  assert.equal(ineligible.variant.id, baselineId);
-  assert.equal(ineligible.decision.reason, 'ineligible_variant');
+  // Without matching triggers only the standard is eligible: no candidates, so no model request at all.
+  for (const mode of ['active', 'shadow']) {
+    const none = await server.simulateStudio(body({ mode, context: {} }), { settings: directSettings(), fetchImpl: noFetch });
+    assert.equal(none.variant.id, baselineId);
+    assert.equal(none.decision.reason, 'no_advice');
+    assert.equal(none.provider, 'only_standard_no_model');
+    assert.match(none.trace.find(step => step.stage === 'advice').detail, /^Inga kandidater/);
+  }
+});
+
+test('OpenClaw (active) is a superset of rules: a matching rule-only alternative plays first without a model request', async () => {
+  const project = createSeedProject();
+  const line = project.lines.find(row => row.dealerId === 'astrid' && row.eventId === 'speak.goodluck');
+  for (const variant of line.variants) if (variant.id !== baselineId) variant.selection = { rules: false, model: true, random: false };
+  line.variants.find(variant => variant.id === contextualId).selection = { rules: true, model: false, random: false };
+  const openclawId = 'astrid.speak.goodluck.openclaw';
+  line.variants.push({ ...structuredClone(line.variants[0]), id: openclawId, label: 'OpenClaw', priority: 10, triggerIds: [], selection: { rules: false, model: true, random: false } });
+  const ruled = await server.simulateStudio(body({ project }), { settings: directSettings(), fetchImpl: noFetch });
+  assert.equal(ruled.variant.id, contextualId);
+  assert.equal(ruled.provider, 'deterministic_rules');
+  assert.equal(ruled.decision.reason, 'deterministic_rules');
+  assert.equal(ruled.decision.mode, 'active');
+  assert.ok(ruled.trace.some(step => step.stage === 'rules'));
+  // A rule that does not match leaves the choice to OpenClaw, among the alternatives marked OpenClaw only.
+  const captures = [];
+  const asked = await server.simulateStudio(body({ project, context: {} }), { settings: directSettings(),
+    fetchImpl: gateway(value => ({ requestId: value.requestId, catalogRevision: value.catalogRevision, variantId: openclawId }), captures) });
+  assert.equal(captures.length, 1);
+  assert.deepEqual(JSON.parse(captures[0].payload.messages[1].content).candidates.map(row => row.variantId).sort(), [baselineId, openclawId].sort());
+  assert.equal(asked.variant.id, openclawId);
+  assert.equal(asked.decision.reason, 'accepted');
 });
 
 test('full draft fingerprint changes for video bindings, line labels and unused trigger edits', () => {
