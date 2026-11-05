@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 5 november 2026.
+Aktuellt restarbete, uppdaterat kvällen 5 november 2026.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -14,34 +14,115 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - Jakobs beslut 2026-11-04: **allt arbete sker i produktionen på `main` med en nystart av
   produktdata**; preprod och dev är uppskjutna. Ordningen står i
   [REN-PRODUKTION](plans/REN-PRODUKTION.md) och gäller före [MILJOER](plans/MILJOER.md).
-- `main` efter #937–#944: fas 0–2 i planen är klara. Sedan omkopplingen 2026-11-05 kör produktionen
-  tom och ren på databasen `scoutgaming_main` och lagret `scoutgaming-main-media`
-  ([identiteter](../START-HERE.md#identiteter)); Render `croupier-v3` kör `main`-head, läs
-  `/__cloud/version` före nästa deploy. Gamla `croupier_game` och `croupier-media-private` ligger kvar
-  orörda till fas 5; snapshot, spegling och kvitton finns i `<återställningsmappen>/2026-11-04/ren-produktion/`.
-  **Fas 3 (uppladdning från noll) är nästa.**
+- Ren produktion: fas 0–3 är klara. Produktionen kör på databasen `scoutgaming_main` och lagret
+  `scoutgaming-main-media` ([identiteter](../START-HERE.md#identiteter)), och media är importerat.
+  Fas 4 (UI/UX och ord) pågår. Fas 5 är inte påbörjad: gamla `croupier_game` och
+  `croupier-media-private` ligger kvar orörda; snapshot, spegling och kvitton finns i
+  `<återställningsmappen>/2026-11-04/ren-produktion/`.
+- Motorn på Render `croupier-v3` kör `eeb518156` (#995) sedan deployen 15:27Z; deployen före den var
+  `34e0968a6` (#973) 12:42Z. **Deploy av senaste `main` väntar**: #984 (motorn) och #985 mergades
+  efter den. Orkestratorsessionen deployar `main` efter kvällens merges; läs `/__cloud/version` mot
+  `origin/main` före nästa deploy.
+- Arbetsfördelningen (Jakobs ord 2026-11-05) står i [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md):
+  Jakob spelbackend och drift, Emil klipplogik, Kevin gränssnitt och allt annat.
 - `.env.local` på stationära har `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING`, `NEON_API_KEY` och
   rollernas adresser till `scoutgaming_main` (namnen i
   [registret](operations/ENVIRONMENT-VARIABLES.md#övriga-poster-i-registret)).
 - `merge-pr.mjs` kräver gh 2.100 eller nyare (`gh api --allow-escape-sequences`). Stationära har
   2.103.3 sedan 2026-11-05; kontrollera `gh --version` på bärbara.
-- Branchen `preview` står på `439e8d64a` och är parkerad; previews data (Kevin V3, mannen i blått,
-  bakgrunder) laddas upp igen i produktionen (fas 3).
-- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval; efter #942 (dokumenten) återstår 386 gamla
-  ord, 241 i dokument och 145 i UI. [Designguiden](design/README.md) är UI-reglernas
-  enda hem; reglerna är standard att utgå från, R3, R5 och R10 gäller alltid. [UI/UX-planen](plans/UI-UX.md)
-  bär bara PR 3, 4a, 4c och 8 samt Q7 och Q8.
+- Branchen `preview` står på `439e8d64a` och är parkerad.
+- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval. Efter ordtvätten (#942, #954, #957, #977)
+  och ordlistans driftnamn (#978) ger `node tools/check-terminology.mjs` 288 varningar i dokument och
+  63 i UI. [Designguiden](design/README.md) är UI-reglernas enda hem; reglerna är standard att utgå
+  från, R3, R5 och R10 gäller alltid. Av [UI/UX-planen](plans/UI-UX.md) återstår PR 4c och Jakobs öppna beslut.
 - Kretslopp: `node tools/check-all.mjs` ger rapporten; `node tools/check-environments.mjs` är den
   läsande miljökontrollen (Vercel-, Blob- och ledger-delarna hoppas över utan lokala nycklar;
   `.env.local` har Vercel-token under namnet `VERCEL_TOKEN_SCOUTGAMING`). Atlas har vyerna
   Kretslopp och Miljöer ([Atlas-guiden](../tools/system-map/README.md#kretslopp)).
   `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat.
 
+## Mergat 5 november
+
+Natten, Ren produktion fas 0–2 och följder: #935 (START-HERE: ny dator), #936 (planen Ren produktion),
+#937 (alla Blob-lager i miljökontrollen och Atlas), #938 (fas 0 och 1 i dokumenten), #939 (rollfiler
+för `scoutgaming_main`), #940 (spegling av Blob-lagret), #941 (uppföljningar, `CROUPIER_CLOUD_LAYOUT`
+läses inte), #942 (ordtvätt i dokumenten), #943 (webbens ljusa läge), #944 (blob-mirror efter
+granskningen), #945 (småfix), #946 (repot följer omkopplingen), #948 (Nexts agentfiler av), #949
+(webbens prov utan Studio) och #950 (sår registrets grunddokument i en ny databas).
+
+| PR | Vad |
+| --- | --- |
+| #947 | PR 8 server: Ta bort i ett steg enligt Q7 |
+| #953 | OpenClaw i Admin: svarslängd, regler för bordet och klippkartan för Adminroboten |
+| #954 | PR 3 och ordtvätt: Miljöer och Material visar V3 först |
+| #955 | Prov: public-lobby-hänget och tysta sökvägslås (PR 1) |
+| #956 | Lobbymedia: den lagrade posten inspekteras med provider |
+| #957 | Ordtvätt lager 2b: serverns texter, partnerportalen och G5-editorn |
+| #959 | PR 4a: Skapa med AI för stol och Skapa bakgrundsloop i Admin |
+| #960 | Spelvy: bottenkontrollerna täcker inte längre insatsrutorna |
+| #961 | Lobbyns bilder via Blob-katalogen, publika spelbordsbilder, inga teaserkort |
+| #952 | B: Admin- och lobbyklienten blir en del av Studios npm-paket |
+| #973 | Samling: #958 (PR 8 klient), #962 (spelarregistrering med timbudget per nät), #963 (spelvyn läser om spelbordets konfiguration efter 502/503/504), #966 (klipp och lager läses utan spelbordets lås inom sessionens läsrätt), #967 (dealerns miljöversioner: stegen och status Kandidat), #968 (Miljöer-sidan), #969 (spelbordets utsnitt behåller dealerns lobbymedia, 503 vid `publish-room`) och #970 (tillvalstemat Skapa) |
+| #965 | Rotprovens källås blir beteende och runtimekopian härleds (PR 2 i provstädningen) |
+| #976 | Samling 2: #972 (V3-korten i Miljöer), #974 (klippassningens dödzon mot mätbruset) och #975 (`dealerSplit`, kapabilitet v48) |
+| #977 | Ordtvätt i Admin och en ordkontroll som ser UI-texten |
+| #978 | Ordlistan: driftnamn efter Ren produktion, miljöversion och underlag, Ta bort |
+| #971 | Videostudion på `/skapa`: studio, Runway-recept, export, Admin-session och Blob (VIDEO) |
+| #980 | Admin nivå 1: en sidmall och en kortmall |
+| #979 | Next 16.4.1 till 16.4.5 i Studio och webben |
+| #982 | Lobbymedia skapas automatiskt ur grundloopen |
+| #986 | Planen [MOTORKARNA](plans/MOTORKARNA.md): liten, certifierbar motorkärna |
+| #987 | Runway-generering på webben i `/skapa`, med journalen i lagret |
+| #991 | Slumppaketet `packages/game-rng`; inte inkopplat i motorn än |
+| #992 | Klippkarta och namngivning à jour; standardvilan andas bara |
+| #995 | CI: Studios prov i två parallella ben (`studio-a`, `studio-b`) |
+| #984 | Spelvy: planbudget efter innehåll, `select` inom läsrätten, öppna platser under placebets |
+| #985 | Admin nivå 2, PR B: dealerns Spara och publicera i ett steg, V3:s statusord på ett ställe |
+
+## Öppna PR:er
+
+Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status före merge.
+
+| PR | Vad | Väntar på |
+| --- | --- | --- |
+| #964 | G: lösa moduler i `services/game`-roten till 13 funktionsmappar | Mergas efter #981 och #984 (mergad), som ändrar filer den flyttar; därefter `origin/main` in och ny CI |
+| #981 | OpenClaw som förval, inget AI-anrop utan kandidater, automatisk persona | Grön CI och merge före #964 |
+| #997 | Klippassning: skalans dödzon 2 % till 2,5 % | Grön CI och merge |
+| #983 | Admin nivå 2, PR C: spelbord, bolag och material | Grön CI och merge |
+| #988 | Videostudion: Orbit i Jakobs bod, entré och utgång, Vera vid olivbordet, `bord-3d-v2` | Grön CI och merge; robotens entré och utgång syns vid dealerplanets kant, nya klipp är inte genererade |
+| #989 | Panorering av bakgrunden (kapabilitet v49) | Merge och deploy av motorn; Admin skriver `experience.pan` först när motorn annonserar v49 |
+| #990 | Videostudion: export till MP4 i webbläsaren | Ny CI med två studioben |
+| #993 | Videostudion: nordisk miljö, och Vera i den (`nordisk-vera`) | Grön CI och merge |
+| #994 | Videostudion: media strömmas direkt ur Blob | Grön CI och merge |
+| #996 | Dealerbyte i `/skapa` | Ny CI med två studioben |
+| #951 | Radera `services/astrid-gpu-worker` | Efter G (#964); ändrar `.github/workflows` och kräver `--allow-workflow-change`; jobbet `moving-worker / build` var rött |
+| #830 | Utkast (Codex): avslut av reservationer som aldrig skickats | Utkast; produktionsresolver och migrering saknas, ingen merge |
+
+## Astrid (Jakobs beslut 2026-11-05)
+
+- Astrid är inte längre basdealer. Kamera, mikrofon och transkribering tas bort helt.
+- Faktaminne och helfilstal blir individuella per dealer som har persona; övriga dealers får de
+  generiska. Stillbildstal är pausat.
+- Render-variablerna `CROUPIER_ASTRID_CAMERA` och `CROUPIER_ASTRID_TRANSLATION_KEY` tas bort av Jakob
+  efter deploy av borttagningen. Materialet är arkiverat lokalt hos Jakob.
+- Borttagnings-PR:en görs efter G (#964) och #951.
+
+## Leveranser i produktion 5 november
+
+Underlaget ligger i Jakobs lokala leveransmapp.
+
+- Vera: loungen och olivbordet, med T2 som förval.
+- Orbit (roboten): Palma-boden med 12 zoner, T2, entré och utgång.
+- Det nordiska materialpaketet är klart att applicera.
+- jakob-3 väntar på foto.
+
 ## Väntar på Jakob
 
-- Fas 3 ([REN-PRODUKTION](plans/REN-PRODUKTION.md#fas-3-uppladdning-från-noll)): om Jakob laddar upp själv i Admin eller låter en agent göra det med recepten.
-- Palma-vattenloopen nekas med 413 vid 30 KB-gränsen för utökad presentationsdata (`EXTENDED_PRESENTATION_DATA_LIMIT`, `packages/presentation/server/presentation-package.mjs:34`); vägen behöver avgöras innan Palma-vyn laddas upp i fas 3.
-- Lobbymedias livscykel: gamla lobbybilder arkiveras i dag direkt vid omskapning, så publicerade spelbord visar namnet till nästa publicering. Alternativet är att de ligger kvar tills de nya publicerats. Avgörs före lobbymedia i fas 3.
+- Neon-integrationen i Vercel (16 `CROUPIER_NEON_*`) kopplas bort: Storage → `croupier-production` →
+  Connected Projects ([MILJOER](plans/MILJOER.md) steg 8.5). Blob-delen är gjord.
+- Astrids Render-variabler efter deploy, se ovan.
+- Lobbymedias livscykel: gamla lobbybilder arkiveras i dag direkt vid omskapning, så publicerade
+  spelbord visar namnet till nästa publicering. Alternativet är att de ligger kvar tills de nya publicerats.
 - Ja per resurs i fas 5, tidigast en vecka efter omkopplingen.
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
 - Kling-loopprovet (0,45 USD) körs av Jakob själv; `CROUPIER_AI_MOTION_MODEL` krävs när bakgrundsloopen slås på.
@@ -53,13 +134,14 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 | Område | Kvar och nästa underlag |
 | --- | --- |
-| Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 0–2 klara 2026-11-05. Nästa är fas 3 (uppladdning från noll och videon till John), sedan fas 4 (UI/UX och ord) och fas 5 (säkerhet och avveckling). Bootstrap-variablerna `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` tas bort ur `croupier-v3` efter första inloggningen. Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
-| Dealerflöde | Efter fas 3: lobbymedia (v47, #932) för Kevin V3 och mannen i blått med skriptet `dealerflode-lobby.mjs` (återställningsmappen `2026-11-04/dealerflode-1104`, sökvägen `WT` i skripten pekar på en borttagen worktree och ska vara huvudcheckouten), provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`), bord/stol-V3 med loungen/Palma. Spelborden publiceras nya i fas 3, så ompubliceringen efter klippmätningen (#928) faller bort. |
-| UI/UX | PR 8 (raderingsmodell efter Q7), 3 (Miljö/Material V3 först, V2 under "Äldre", en editoringång), 4a (Admin-knappar mot #931:s API), 4c (egen biljettnyckel, server och env); se [planen](plans/UI-UX.md#4-pr-ordning). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
-| Ord | Tvätt i tre lager enligt planens steg 4.3: dokumenten är gjorda (#942); kvar är Admin-UI (PR 3 och följande) och kodens identifierare, bara när modulen ändå rörs. |
-| Mappstruktur | Studios interna assistentkluster finns i `apps/studio/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. Fortsatt funktionsgranskning av Admins `lib`, `components`, `services/game` och `tools` återstår; följ verkliga konsumenter. |
+| Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 0–3 klara, fas 4 (UI/UX och ord) pågår, fas 5 (säkerhet och avveckling) är inte påbörjad. Bootstrap-variablerna `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` tas bort ur `croupier-v3` efter första inloggningen. Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
+| Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): fas 0 (#964 och #951 först, sedan död kod, importgräns och lat laddning), därefter RNG-paketets integrering. Nio öppna beslut för Jakob. |
+| Dealerflöde | Lobbymedia skapas automatiskt ur grundloopen (#982). Kvar: provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`) och bord och stol i V3. Ompubliceringen efter klippmätningen (#928) faller bort, eftersom spelborden publicerades nya i fas 3. |
+| UI/UX | PR 3 (#954), 4a (#959) och 8 (#947, #958) är mergade, liksom Admin nivå 1 (#980). Kvar: 4c (egen biljettnyckel, server och env; se [planen](plans/UI-UX.md#4-pr-ordning)) och Admin nivå 2 PR C (#983); PR B är mergad (#985). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
+| Ord | Dokumenten (#942), serverns texter (#957) och Admin-UI (#954, #977) är tvättade; kvar är kodens identifierare, bara när modulen ändå rörs. |
+| Mappstruktur | Studios interna assistentkluster finns i `apps/studio/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. `services/game`-roten flyttas till funktionsmappar i #964. Fortsatt funktionsgranskning av Admins `lib`, `components` och `tools` återstår; följ verkliga konsumenter. |
 | Kod, release och lås | Ny radering följer granskad plan/revision → låst pending-tombstone → exakt Blob-objekt → återvaliderad deleted-markering. Referensgrinden får inte kringgås. Se [Atlas](../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
-| Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar är förslag. |
+| Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar följer [MOTORKARNA](plans/MOTORKARNA.md). |
 | Tal och Jakob-2 | **Pausat enligt Jakob.** Ingen GPU-, bank- eller talaktivering ingår. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md); konton och endpointägarskap verifieras före byte. |
 | Bolagsbindning | Game-012/014 och samtliga skap-/startvägar är ännu inte fullt kravhöjda. [Körplanen](plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans) bär ordning och beslut; [Partner-API](games/partner-api.md#company-binding) bär kontraktet. Extern partnerwallet saknar real-money-acceptans. |
 | Data och media | Den granskade raderingen stoppades kontrollerat den 2 november: 53 objekt raderade och kvitterade, 446 väntar med beständiga spärrar. **Återkör aldrig initialapply**, och kör inte de väntande raderingarna. Nystarten ersätter fortsättningen: gamla `croupier_game` och `croupier-media-private` rörs inte förrän planens fas 5. Den okända Dragan-reservationen och dess 50 referenser bevaras. Se [lagringsguiden](storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt). |
@@ -70,14 +152,39 @@ En daterad uppgift här är inte aktuell molnacceptans.
 | Säkerhet och repo | GitGuardian-incident 39534753 avfärdades som falsk träff 2026-11-04. Noll öppna incidenter bevisar inte historisk täckning (skanningen stod som `too_large`); läs färsk status före push/merge. [Historikmätning](incidents/2026-10-31-repository-history.md) och [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) är separat beslutsunderlag. |
 | Lounge/prototyper | `local-test/bordmall` och `local-test/lounge` finns som worktrees på Jakobs bärbara (`dev/worktrees/scoutgaming/`); loungen har ocommittade ändringar i studiofiler, sparade som diff i räddningen 2026-11-04. Jakob avgör om de och `fable-organisation-1031` ska behållas; merga inte en gammal prototypbranch som hel produkt. |
 
-## Uppföljningar (låga)
+## Uppföljningar
 
-- Motorkärnan: [MOTORKARNA](plans/MOTORKARNA.md) (2026-11-05) föreslår liten, certifierbar kärna i `croupier-v3`, radering av död kod efter #964 och utflytt av tal, Admin-jobb och spelvy; nio öppna beslut för Jakob.
-
+- Registreringsbudgetens kapplöpning: skapade konton räknas först efter skrivningen, så samtidiga anrop
+  från ett nät kan nå anropstaket 60 i stället för 20 konton per timme, och e-postvägen
+  `/api/auth/register` saknar budget (`services/game/storage/async-player-auth.mjs`, #962).
+- Legacy `e.message` läcker i felsvar: `services/game/presentation-api.mjs:370` svarar med `error.message`.
+- Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
+  spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
+  `services/game/shared-room-service.mjs`).
+- Spelbordets publicering: 413 ska få felkoden `studio_presentation_package_too_large`
+  (`apps/studio/lib/rooms/room-release.mjs`, `presentation-room-api.mjs`). 30 KB-gränsen
+  `EXTENDED_PRESENTATION_DATA_LIMIT` (`packages/presentation/server/presentation-package.mjs:34`)
+  gäller fortfarande och stoppade tidigare Palmas vattenloop.
+- Användarguidens punkt "Dealers i den gemensamma miljön" (`apps/studio/docs/README.md`, rad 462 när #968
+  skrevs) byter namn till "Dealers som spelborden får välja".
+- Render-rotens omdirigering: `croupier-v3.onrender.com/` svarar 307 till www.scoutgaming.tech/game,
+  som leder vidare till `/lobby` (läst 2026-11-05); texten om roten ska säga det
+  (`gameEntryRedirect` i `packages/navigation/game-entry.mjs`).
+- Snabbläge och `services/studio-worker`: Postgres-kön `studio_jobs`, Blob-journalen
+  `croupier/jobs/<id>/`, `POST/GET /studio/api/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
+  miljövariabelregistret när koden läser den). Byggs av VIDEO-sessionen.
+- Bolag som automatiskt tar emot nytt material från `/skapa`: inte byggt.
+- RNG-paketet kopplas in i blackjack, sko och roulette efter #964 ([RNG](games/RNG.md)); klientslumpen
+  `randInt` i `services/game/public/blackjack.mjs:10-15` tas bort.
+- Fas 0 i [MOTORKARNA](plans/MOTORKARNA.md#det-som-raderas-nu): död kod raderas i en egen PR efter #964.
+- CI: studiosviten låg redan på 530–583 s av 600 s på en normal maskin, och CI-maskinerna varierar
+  1,5–2 gånger i fart (samma oförändrade prov tar 19 s på en snabb och 39 s på en långsam körning).
+  Det gav kvällens röda "Regression (studio)" med `timed-out 602.0s, fail 0, cancelled 57`; #982
+  (lobbymediats timers) och Next 16.4.5 orsakade det inte. #995 (två ben) är åtgärden. Förslag: en
+  `nproc`/`lscpu`-rad i benens loggar för att se variationen, och varje ben under cirka 400 s.
 - #913, när kedjan slås på: isolation mot preview räknar mains hotfix-commits som dev-historik; `push-github-work` skapar kedjebranch via SHA, vilket pre-push vägrar.
 - v45: gest utan språk under Övriga filer, kvittot tagning→gest på två rader, förladdning av alla gester, intaget kontrollerar inte talfack. `native_material_source_fit_mismatch` är död kod.
 - #941 lämnade: kontraktstexten i `packages/presentation/contracts/engine-signals.json` (`rehearsal.rule`, `select.speakRule`) har kvar mönstret `^[a-z]{2,40}$`.
-- CI-flake: `test/operators/public-lobby.mjs` hänger ibland cirka 760 s i browser-legget; testets timeout utlöses inte.
 - Lobbymedia: biblioteket kan nå taket 128, materialborttagningen räknar inte `dealers[].lobby`, skapningen låser klippkartan i upp till cirka 110 s, och Admin-rutten kontrollerar inte måtten.
 - `CROUPIER_CLOUD_LAYOUT` ska tas bort i Render-panelen (`croupier-v3`, enligt registret även `scoutgaming-preview-engine`) nu när #941 är deployad; därefter tas posten under `panelRemovals` och raden i panelborttagningstabellen bort. `CROUPIER_VERCEL_FRONTEND_ORIGIN` har levande läsare och kräver eget beslut (#941).
 - `tools/blob-mirror.mjs` efter #944:s granskning: kvittot byggs bara av körningens klara rader (misslyckade eller nykolliderande objekt kan tappas), ingen override för `receipt_would_shrink` vid ändrat lager, kapplöpning mellan käll- och skrivfel i `download`, "upp till fyra gånger" betyder fyra försök totalt, dubblerad omförsökslogik, Render-omdirigering försöks om i cirka 14 s och `mkdir` per objekt.
@@ -86,7 +193,7 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Aktiva gränser
 
-- VIDEO är ett helt separat uppdrag och får inte mergas. Tal och GPU är fortsatt pausade.
+- VIDEO är ett eget uppdrag: videostudion på `/skapa` mergades i #971, och dess öppna PR:er står ovan. Tal och GPU är fortsatt pausade.
 - [F11-kvittot](plans/organisation/F11-DRIFTKVITTO.md) verifierar överlapp och återanslutning på `e8d0b935`. Kompatibla releaser har ingen generell F11-spärr; flaggbyte och publicering följer egna tomt-bord-villkor. Det är inte generell last-, real-money- eller AV-acceptans.
 - Native-, partner- och Provspelsadaptrar har aktiva konsumenter. `game-013` är separat schemaefterregistrering, inte bevis på saknade pengaposter. Se [spelbackendens gräns](../services/game/README.md#vad-som-får-ändras).
 - Sakguider finns i [dokumentindexet](README.md), testgrupper i [testguiden](../test/README.md) och kod-/provrelationer i [Atlas-guiden](../tools/system-map/README.md). Aktuell körordning finns i [körplanen](plans/organisation/KORPLAN-v2.md).
