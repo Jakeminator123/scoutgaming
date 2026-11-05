@@ -1,9 +1,9 @@
 // /katalog: dealers och miljöpaket ur koordinatfilerna (Catalog.dc.html). Bara det som finns visas:
 // inga filter, ingen inloggning och inga köpknappar (R3). Priser är [PRIS] tills de är bestämda.
 import type { Metadata } from 'next';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { listAll, studioRoot } from '../../lib/coordinates/store.mjs';
+import { listAll } from '../../lib/coordinates/store.mjs';
+import { skapaUrl } from '../../lib/base-path.mjs';
+import { runsOnVercel } from '../../lib/platform.mjs';
 import { readMediaIndex } from '../../lib/coordinates/media.mjs';
 import type { BackgroundDoc, ChairDoc, DealerDoc, MediaIndex, TableDoc } from '../../lib/coordinates/types.mjs';
 import { slotById, slotForFilename } from '../../lib/clipmap/slots.mjs';
@@ -16,8 +16,7 @@ export const metadata: Metadata = { title: 'Katalog · Dealer Studio' };
 export const dynamic = 'force-dynamic';
 
 const LANGUAGE = { sv: 'svenska', en: 'engelska', es: 'spanska', no: 'norska', da: 'danska', fi: 'finska', de: 'tyska', fr: 'franska', ko: 'koreanska', pt: 'portugisiska' } as const;
-function route(path: string) { try { return existsSync(join(studioRoot(), 'app', path, 'page.tsx')); } catch { return false; } }
-const mediaUrl = (path: string) => `/api/media/${path.split('/').map(encodeURIComponent).join('/')}`;
+const mediaUrl = (path: string) => skapaUrl(`/api/media/${path.split('/').map(encodeURIComponent).join('/')}`);
 
 function dealerFacts(dealer: DealerDoc) {
   const clips = dealer.clips;
@@ -67,16 +66,17 @@ export default async function CatalogPage() {
     chair: find(docsOf(lists, 'chair'), scene.chair), dealer: find(dealers, scene.dealer),
   });
   const broken = (['dealer', 'scene'] as const).reduce((sum, kind) => sum + lists[kind].filter(item => !item.doc).length, 0);
-  const canExport = route('export');
+  // Export och lobbybilder finns bara i den lokala studion (R3); på webben visas inga sådana länkar.
+  const web = runsOnVercel(), canExport = !web;
   return <div className={styles.page}>
     <header className={styles.header}>
       <div className={styles.headerInner}>
-        <a className={styles.logo} href="/">Dealer Studio</a>
+        <a className={styles.logo} href={skapaUrl('/')}>Dealer Studio</a>
         <nav aria-label="Katalogen" className={styles.nav}>
           <a href="#dealers">Dealers</a><a href="#paket">Miljöpaket</a><a href="#sa-fungerar-det">Så fungerar det</a>
         </nav>
         <span className={styles.grow} />
-        <a className={styles.secondary} href="/scen">Öppna studion</a>
+        <a className={styles.secondary} href={skapaUrl('/scen')}>Öppna studion</a>
       </div>
     </header>
 
@@ -87,7 +87,7 @@ export default async function CatalogPage() {
           <p>Live-dealers med klipp, tal och bord, byggda i studion. Välj en dealer och en miljö och spela in bordet som video.</p>
           <div className={styles.heroActions}>
             <a className={styles.primary} href="#dealers">Se dealers</a>
-            <a className={styles.secondary} href="/scen">Bygg ett eget paket</a>
+            <a className={styles.secondary} href={skapaUrl('/scen')}>Bygg ett eget paket</a>
           </div>
         </div>
       </section>
@@ -98,7 +98,7 @@ export default async function CatalogPage() {
             const name = dealer.label ?? dealer.id, facts = dealerFacts(dealer), scene = scenes.find(s => s.dealer === dealer.id);
             return <li key={dealer.id} className={styles.card}>
               <div className={styles.portraitBox}>
-                <LobbyImage dealerId={dealer.id} name={name} />
+                <LobbyImage dealerId={dealer.id} name={name} available={!web} />
                 <span className={styles.v3}>V3</span>
               </div>
               <div className={styles.cardBody}>
@@ -106,7 +106,7 @@ export default async function CatalogPage() {
                 <p className={styles.meta}>{facts.meta}</p>
                 <ul className={styles.tags} aria-label="Innehåll">{facts.tags.map(tag => <li key={tag}>{tag}</li>)}</ul>
                 <p className={styles.small}><code>coordinates/dealers/{dealer.id}.json</code></p>
-                {scene ? <a className={styles.secondary} href={`/scen?scene=${encodeURIComponent(scene.id)}`}>Öppna i studion</a>
+                {scene ? <a className={styles.secondary} href={skapaUrl(`/scen?scene=${encodeURIComponent(scene.id)}`)}>Öppna i studion</a>
                   : <p className={styles.small}>Ingen scen använder dealern än.</p>}
               </div>
             </li>;
@@ -129,8 +129,8 @@ export default async function CatalogPage() {
                 <div className={styles.cardHead}><h3>{scene.label ?? scene.id}</h3><span className={styles.price}>[PRIS]</span></div>
                 <ul className={styles.items}>{packageItems(scene, p).map(item => <li key={item}>{item}</li>)}</ul>
                 <div className={styles.packageActions}>
-                  <a className={styles.secondary} href={`/scen?scene=${encodeURIComponent(scene.id)}`}>Öppna i studion</a>
-                  {canExport && <a className={styles.secondary} href={`/export?scene=${encodeURIComponent(scene.id)}`}>Exportera video</a>}
+                  <a className={styles.secondary} href={skapaUrl(`/scen?scene=${encodeURIComponent(scene.id)}`)}>Öppna i studion</a>
+                  {canExport && <a className={styles.secondary} href={skapaUrl(`/export?scene=${encodeURIComponent(scene.id)}`)}>Exportera video</a>}
                 </div>
               </li>;
             })}
@@ -144,7 +144,7 @@ export default async function CatalogPage() {
         <ol className={styles.steps}>
           <li><span className={styles.stepNo}>1</span><span className={styles.stepTitle}>Välj dealer</span><span>Se klippen, varianterna och poskedjan i studions tidslinje.</span></li>
           <li><span className={styles.stepNo}>2</span><span className={styles.stepTitle}>Välj miljö</span><span>Bakgrund, bord och stol. Kortplatserna följer med bordet.</span></li>
-          <li><span className={styles.stepNo}>3</span><span className={styles.stepTitle}>Spela in</span><span>Studion spelar in scenen till video i workspace/exports. Publicering sker i Admin, inte här.</span></li>
+          <li><span className={styles.stepNo}>3</span><span className={styles.stepTitle}>Spela in</span><span>{web ? 'Den lokala studion spelar in scenen till video; på webben sparas koordinaterna. Publicering sker i Admin, inte här.' : 'Studion spelar in scenen till video i workspace/exports. Publicering sker i Admin, inte här.'}</span></li>
         </ol>
         <p className={styles.small}>Priser och villkor: [VILLKOR]</p>
       </section>

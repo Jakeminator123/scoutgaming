@@ -1,10 +1,10 @@
 # Videostudio
 
-En fristående lokal sida där man skapar egna dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video på en 2,5D- eller 3D-bakgrund med interaktiva element. Studion följer produktens kontrakt men skriver aldrig till produkten (Neon, Blob, Admin).
+En fristående sida där man skapar egna dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video på en 2,5D- eller 3D-bakgrund med interaktiva element. Studion följer produktens kontrakt men skriver aldrig till produktens register (Neon) eller Admin.
 
 - **Uppdrag:** VIDEO, branch `jakob/claude-video-studio-1105`, worktree `.worktrees/video-studio-1105`. Separat uppdrag enligt [NEXT-AGENT](../../docs/NEXT-AGENT.md#aktiva-gränser); det mergas inte till `main` utan Jakobs ord.
 - **Nyckel:** bara `RUNWAY_API_KEY`. `RUNWAY_API_KEY_DESKTOP` används inte.
-- **Adress:** `http://127.0.0.1:64690/` (endast lokalt).
+- **Adress:** lokalt `http://127.0.0.1:64690/skapa` (roten leder dit), på webben `https://www.scoutgaming.tech/skapa` för inloggade administratörer (avsnitt 9). Studion har den fasta basePath `/skapa` (`lib/base-path.mjs`); varje `fetch`, `<a href>` och `<img src>` går via `skapaUrl()`.
 
 ## 1. Hur ett klipp blir till i Scoutgaming
 
@@ -58,8 +58,9 @@ Inte med: laptopdiffen `interactive-lounge-1030` (bygger på det äldre V2-spår
 ```
 apps/video-studio/
 ├── README.md                 den här filen
-├── Starta.cmd                dubbelklick: Node 24, npm ci, mediaimport, dev-server, öppnar /scen
-├── package.json              Next 16.4.1, React 19.3.0, three, @react-three/fiber (repots versionsmatris)
+├── Starta.cmd                dubbelklick: Node 24, npm ci, mediaimport, dev-server, öppnar /skapa/scen
+├── package.json              Next 16.4.1, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny i Studios versioner
+├── proxy.ts                  skyddet för varje sida och route (lib/request-guard.mjs)
 ├── app/                      sidorna och serverns routes
 │   ├── page.tsx              Ingång till studion
 │   ├── scen/                 Studion: bibliotek, scen med lager, inspektör, tidslinje, dockad generering
@@ -67,7 +68,7 @@ apps/video-studio/
 │   ├── katalog/              Dealers och miljöpaket som en köpare ser dem
 │   ├── export/               Spela in scenen till video
 │   └── api/
-│       ├── media/            läser filer ur workspace/media (bara lokalt)
+│       ├── media/            läser ur lagret (lokalt workspace/media, på webben Blob); uploads/ på webben
 │       ├── coordinates/      läser och sparar koordinatfiler
 │       ├── runway/           plan, skicka, status, hämta
 │       └── export/           tar emot inspelningen och kodar MP4 med ffmpeg
@@ -75,7 +76,10 @@ apps/video-studio/
 ├── lib/
 │   ├── runway/               recept, payloadbyggare, jobbjournal (server)
 │   ├── v3/                   V3-manifest för det studion skapar
-│   ├── coordinates/          läsning och validering av koordinatfilerna
+│   ├── coordinates/          läsning, validering och sparning av koordinatfilerna (store.mjs)
+│   ├── storage/              lagret: lokalt repots filer, på webben privat Blob under croupier/skapa/
+│   ├── auth/                 Admin-sessionen på webben (bo_jwt eller lab_session mot Neon)
+│   ├── media/                uppladdning (server och webbläsare) och mätning i webbläsaren
 │   └── clipmap/              fack, klippnamn och sekvenser
 ├── coordinates/              KOORDINATFILER, i Git (bara JSON)
 │   ├── backgrounds/<id>.json
@@ -84,7 +88,8 @@ apps/video-studio/
 │   ├── dealers/<id>.json
 │   └── scenes/<id>.json
 ├── scripts/
-│   └── import-media.mjs      kopierar valda källfiler till workspace/media
+│   ├── import-media.mjs      kopierar valda källfiler till workspace/media
+│   └── push-media.mjs        lägger upp workspace/media och indexet i lagret på webben (avsnitt 9)
 └── workspace/                MEDIA OCH KÖRNINGAR, aldrig i Git (.gitignore)
     ├── media/
     │   ├── index.json        filnamn → sha256, storlek, mått, källa
@@ -281,7 +286,7 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 ## 7. Skapa en video
 
 1. `npm ci` i `apps/video-studio`, och sedan `npm run media:import`, som hämtar de källfiler som `studio.local.json` pekar på.
-2. `npm run dev` och öppna `http://127.0.0.1:64690/`.
+2. `npm run dev` och öppna `http://127.0.0.1:64690/skapa`.
 3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
 4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i `workspace/runway/…` och kan väljas i scenen.
 5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
@@ -289,7 +294,23 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 
 ## 8. Gränser
 
-- Ingen skrivning till Neon, Blob, Admin, Vercel eller Render. Studion lämnar filer och V3-manifest som kan laddas upp i Admin.
+- Ingen skrivning till Neon, Admin, Vercel eller Render. Lokalt skriver studion bara i appmappen; på webben bara i Blob under `croupier/skapa/` (avsnitt 9). Studion lämnar filer och V3-manifest som kan laddas upp i Admin.
 - Inga spelregler, inga kort från motorn och inga pengar. Kortplatserna visas bara som markeringar.
 - OpenClaw-valen är lokala och märkta *EJ INKOPPLAT*.
 - Ingen visuell acceptans: en grön kontroll betyder att filen följer formatet, inte att bilden är bra.
+
+## 9. På webben: www.scoutgaming.tech/skapa
+
+Samma app körs som Vercel-tjänsten `skapa` i projektet `scoutgaming` (`vercel.json`: tjänsten och omskrivningen `/skapa/:path*`). Läget följer bara `VERCEL`, som Vercel sätter; ingen egen variabel väljer läge, lagring eller skydd.
+
+| | Lokalt (utan `VERCEL`) | På webben (`VERCEL` satt) |
+| --- | --- | --- |
+| Skydd | Bara 127.0.0.1: lokal värd, klientadress och ursprung (som tidigare) | `proxy.ts`: Admin-session (`bo_jwt` eller `lab_session`, rollen admin) för varje sida och route; 401 med en sida som länkar till `/admin/login?returnTo=/admin`, 503 utan konfiguration. Routerna kräver dessutom `Origin` = `CROUPIER_PUBLIC_ORIGIN`, `sec-fetch-site: same-origin` och JSON; skrivningar kontrollerar sessionen igen |
+| Koordinatfiler | `coordinates/` i repot, läses och skrivs som förut | Repots filer är skrivskyddade standardvärden; sparade filer ligger i Blob `croupier/skapa/coordinates/<typ>/<id>.json`. Listningen är unionen där lagret vinner per id. Sparning kräver filens etag (`If-Match`); har filen ändrats blir det 409 |
+| Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet, hämtar filen, kontrollerar storlek och sha256, cachar den i `/tmp` och serverar Range |
+| Uppladdning | Finns inte; `npm run media:import` | Inspektören visar filer som saknas i lagret med *Ladda upp filen*: webbläsaren mäter filen (sha256, mått, rutor med mediabunny), kräver koordinatfilens sha256 och laddar upp direkt till Blob med en klienttoken (exakt nyckel, typ och storlek, 15 minuter). Servern läser tillbaka filen, kontrollerar sha256 och de första byten och skriver indexet med `measuredBy: client` |
+| Runway och export | Som tidigare | Svarar 503 (`runway_unavailable`, `export_server_unavailable`); knapparna och länkarna visas inte. Journalen i Blob kommer i PR 2, export i webbläsaren i PR 3 |
+
+Allt under `croupier/skapa/` är verktygsutkast, inte produktens register: Studio och spelmotorn godtar bara `croupier/media/` och kan varken läsa, publicera eller radera studions objekt ([lagringsguiden](../../docs/storage/BLOB-NEON.md#sökvägar-i-blob)). Variablerna står i [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#skapa).
+
+**Lägga upp media från datorn.** `node scripts/push-media.mjs` läser `workspace/media/index.json`, kontrollerar sha256 för varje fil, mäter video och bilder med ffprobe ur `studio.local.json` och visar planen (torrkörning). Med `BLOB_READ_WRITE_TOKEN` för rätt lager i miljön (aldrig i en fil i repot) laddar den upp filerna som oföränderliga objekt och skriver indexet med `measuredBy: ffprobe`; `--dry-run` visar bara planen även med nyckel. Skriptet skriver ut lagrets id ur nyckeln, aldrig nyckeln.

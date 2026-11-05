@@ -78,7 +78,8 @@ export type InteractiveState = {
   chairSwings: number[];
 };
 export type CoordinateDoc = BackgroundDoc | TableDoc | ChairDoc | DealerDoc | SceneDoc;
-export type ListedCoordinate<T = CoordinateDoc> = { id: string; doc: T | null; error: string | null };
+/** etag: filens version för If-Match; source: repots standardfil eller lagret (Blob på Vercel). */
+export type ListedCoordinate<T = CoordinateDoc> = { id: string; doc: T | null; error: string | null; etag?: string | null; source?: 'repo' | 'store' };
 export type CoordinateLists = {
   background: ListedCoordinate<BackgroundDoc>[]; table: ListedCoordinate<TableDoc>[]; chair: ListedCoordinate<ChairDoc>[];
   dealer: ListedCoordinate<DealerDoc>[]; scene: ListedCoordinate<SceneDoc>[];
@@ -87,5 +88,7 @@ export type MediaIndexEntry = {
   sha256: string | null; expectedSha256: string; bytes: number | null; width?: number | null; height?: number | null;
   durationSec?: number | null; frames?: number | null; fps?: number | null;
   source: string | null; status: 'ok' | 'missing' | 'sha-mismatch' | 'source-missing'; coordinates: string[]; error?: string;
+  /** Bara i lagret på Vercel: objektets nyckel, typ, ljud och vem som mätte (ffprobe lokalt, annars webbläsaren). */
+  key?: string; contentType?: string; hasAudio?: boolean | null; measuredBy?: 'ffprobe' | 'client'; uploadedAt?: string;
 };
 export type MediaIndex = { schemaVersion: 1; generatedAt: string; files: Record<string, MediaIndexEntry> };

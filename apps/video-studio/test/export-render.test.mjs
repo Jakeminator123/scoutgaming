@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportTools, exportVideo, launchBrowser } from '../lib/export/render.mjs';
 import { portFree, startStudioServer } from '../lib/export/server.mjs';
+import { skapaUrl } from '../lib/base-path.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -32,7 +33,7 @@ test('1 s i halv upplösning blir H.264 yuv420p 960×540, 24 fps, 24 rutor, med 
     if (!baseUrl) {
       let port = 64693;
       while (!(await portFree(port)) && port < 64720) port++;
-      server = await startStudioServer({ root, port, logDir: out, waitPath: '/scen?export=1&scene=palma-man-boden' });
+      server = await startStudioServer({ root, port, logDir: out, waitPath: skapaUrl('/scen?export=1&scene=palma-man-boden') });
       baseUrl = server.url;
     }
     const phases = new Set();

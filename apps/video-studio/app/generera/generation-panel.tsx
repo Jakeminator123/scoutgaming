@@ -7,6 +7,7 @@
 // dealerklipp läggs i dealerfilen under sitt fack med variant och poser (POST /generera/anvand).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clipFileName, dealerKeyframes, keyframeReferences, publicRecipes, variantPoses, type PublicRecipe, type RecipeEstimate } from '../../lib/runway/recipes.mjs';
+import { skapaUrl } from '../../lib/base-path.mjs';
 import styles from './generation-panel.module.css';
 
 export type GenerationPanelProps = {
@@ -63,8 +64,8 @@ const credits = new Intl.NumberFormat('sv-SE');
 const usd = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
 
-// Agent A:s route GET /api/media/<sökväg i workspace/media> (bara lokalt).
-const mediaUrl = (path: string) => `/api/media/${path.split('/').map(encodeURIComponent).join('/')}`;
+// GET /skapa/api/media/<sökväg i workspace/media> (lib/coordinates/routes.mjs).
+const mediaUrl = (path: string) => skapaUrl(`/api/media/${path.split('/').map(encodeURIComponent).join('/')}`);
 
 const slotForTarget = (target?: string) => (target === 'dealer' ? 'deal.dealer/dealer-up'
   : target && /^[1-7]$/.test(target) ? `deal.player.${DEAL_SLOTS[Number(target) - 1]}` : undefined);
@@ -152,20 +153,20 @@ export function GenerationPanel(props: GenerationPanelProps) {
   }, [preset]);
 
   const loadJobs = useCallback(async () => {
-    const data = await api<{ jobs: JobView[] }>('/api/runway/jobs');
+    const data = await api<{ jobs: JobView[] }>(skapaUrl('/api/runway/jobs'));
     setJobs(data.jobs);
   }, []);
 
   useEffect(() => {
-    api<Status>('/api/runway/status').then(setStatus).catch(error => setNotice({ tone: 'error', text: error.message }));
-    api<{ references: Reference[]; coordinates: { tables: string[]; dealers: string[] } }>('/api/runway/references')
+    api<Status>(skapaUrl('/api/runway/status')).then(setStatus).catch(error => setNotice({ tone: 'error', text: error.message }));
+    api<{ references: Reference[]; coordinates: { tables: string[]; dealers: string[] } }>(skapaUrl('/api/runway/references'))
       .then(data => { setReferences(data.references); setCoordinates(data.coordinates); })
       .catch(error => setNotice({ tone: 'error', text: error.message }));
     loadJobs().catch(error => setNotice({ tone: 'error', text: error.message }));
   }, [loadJobs]);
 
   const openJob = useCallback(async (jobId: string, poll = true) => {
-    const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}${poll ? '' : '?poll=0'}`);
+    const job = await api<JobView>(skapaUrl(`/api/runway/jobs/${encodeURIComponent(jobId)}${poll ? '' : '?poll=0'}`));
     setSelected(job);
     setJobs(list => list.map(row => (row.jobId === job.jobId ? { ...row, ...job, requestText: undefined } : row)));
     changed.current?.(job);
@@ -240,7 +241,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
       if (durations.length) body.duration = Number(form.duration);
       if (seedAllowed && form.seed.trim()) body.seed = Number(form.seed);
       if (recipe.slots) body.slot = form.slot;
-      const result = await api<Planned>('/api/runway/plan', { method: 'POST', body });
+      const result = await api<Planned>(skapaUrl('/api/runway/plan'), { method: 'POST', body });
       setPlanned(result);
       await loadJobs();
     } catch (error) {
@@ -253,7 +254,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
     const { jobId, requestSha256 } = confirming;
     setBusy('submit');
     try {
-      const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}/submit`, { method: 'POST', body: { confirm: true, requestSha256 } });
+      const job = await api<JobView>(skapaUrl(`/api/runway/jobs/${encodeURIComponent(jobId)}/submit`), { method: 'POST', body: { confirm: true, requestSha256 } });
       setConfirming(null);
       setPlanned(current => (current?.jobId === jobId ? null : current));
       setSelected(job);
@@ -271,7 +272,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
   async function link(jobId: string) {
     setBusy('link');
     try {
-      const job = await api<JobView>(`/api/runway/jobs/${encodeURIComponent(jobId)}/link-task`, { method: 'POST', body: { taskId: linkTask.trim() } });
+      const job = await api<JobView>(skapaUrl(`/api/runway/jobs/${encodeURIComponent(jobId)}/link-task`), { method: 'POST', body: { taskId: linkTask.trim() } });
       setLinkTask(''); setSelected(job); await loadJobs();
     } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }
   }
@@ -280,13 +281,13 @@ export function GenerationPanel(props: GenerationPanelProps) {
     setBusy('use');
     try {
       if (isClipJob(job)) {
-        const used = await api<UsedDraft>('/generera/anvand', { method: 'POST', body: { jobId: job.jobId } });
+        const used = await api<UsedDraft>(skapaUrl('/generera/anvand'), { method: 'POST', body: { jobId: job.jobId } });
         const chain = [used.variant ? (used.variant === 'base' ? 'bas' : `-${used.variant}`) : null, used.poses ? `${used.poses.start}→${used.poses.end}` : null].filter(Boolean).join(', ');
         setNotice({ tone: 'info', text: `${used.added === false ? 'Klippet fanns redan' : 'Klippet lades'} i ${used.file} under ${used.slot}${chain ? ` (${chain})` : ''} · workspace/media/${used.path} · ${used.frames} rutor.` });
         onUse?.(used);
         return;
       }
-      const draft = await api<UsedDraft>(`/api/runway/jobs/${encodeURIComponent(job.jobId)}/use`, { method: 'POST', body: {} });
+      const draft = await api<UsedDraft>(skapaUrl(`/api/runway/jobs/${encodeURIComponent(job.jobId)}/use`), { method: 'POST', body: {} });
       setNotice({ tone: 'info', text: `Utkast skapat: ${draft.file}` });
       onUse?.(draft);
     } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }

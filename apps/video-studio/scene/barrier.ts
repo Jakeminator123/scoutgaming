@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext } from 'react';
+import { skapaUrl } from '../lib/base-path.mjs';
 
 /** Väntar in alla lager innan en bildruta räknas som ritad (exportens setTime). */
 export type FrameBarrier = { track: (label: string, promise: Promise<unknown>) => void; settle: () => Promise<void>; errors: string[] };
@@ -19,8 +20,8 @@ export function createBarrier(): FrameBarrier {
 export const BarrierContext = createContext<FrameBarrier | null>(null);
 export const useBarrier = () => useContext(BarrierContext);
 
-/** /api/media/<path>, en kodad del i taget. */
-export const mediaUrl = (path: string) => `/api/media/${path.split('/').map(encodeURIComponent).join('/')}`;
+/** /skapa/api/media/<path>, en kodad del i taget (fetch och <img> prefixas inte av Next). */
+export const mediaUrl = (path: string) => skapaUrl(`/api/media/${path.split('/').map(encodeURIComponent).join('/')}`);
 
 const images = new Map<string, Promise<void>>();
 /** Laddar och avkodar en bild en gång; SVG-elementet ritar sedan ur cachen. */

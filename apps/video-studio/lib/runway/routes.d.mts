@@ -1,4 +1,6 @@
 export function assertLocalRequest(request: Request, options?: { write?: boolean }): void;
+export const RUNWAY_WEB_MESSAGE: string;
+export function guardRunway(request: Request, options?: { write?: boolean; paid?: boolean }): Promise<void>;
 export function errorResponse(error: unknown): Response;
 export function json(data: unknown, status?: number): Response;
 export function handleStatus(request: Request): Promise<Response>;

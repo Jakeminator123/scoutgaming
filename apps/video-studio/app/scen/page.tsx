@@ -4,17 +4,19 @@ import { listAll } from '../../lib/coordinates/store.mjs';
 import { readMediaIndex } from '../../lib/coordinates/media.mjs';
 import { isValidId } from '../../lib/coordinates/validate.mjs';
 import type { SceneDoc } from '../../lib/coordinates/types.mjs';
+import { skapaUrl } from '../../lib/base-path.mjs';
+import { runsOnVercel } from '../../lib/platform.mjs';
 import { StudioWorkspace } from '../../scene/StudioWorkspace';
 import { ExportView } from '../../scene/ExportView';
 import { docsOf, find } from '../../scene/model';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { studioRoot } from '../../lib/coordinates/store.mjs';
 import { runwayStatus } from '../../lib/env.mjs';
 
-// Länkar visas bara till sidor som finns (R3). Runway-status anger bara om nyckeln finns, aldrig värdet.
-function route(path: string) { try { return existsSync(join(studioRoot(), 'app', path, 'page.tsx')) ? `/${path}` : null; } catch { return null; } }
-function runway() { try { return { configured: runwayStatus().configured }; } catch { return null; } }
+// Länkar visas bara till sidor som fungerar här (R3): på webben finns ännu varken Runway-generering
+// eller serverexport. Runway-status anger bara om nyckeln finns, aldrig värdet.
+function route(path: 'katalog' | 'generera' | 'export', web: boolean) {
+  return web && path !== 'katalog' ? null : skapaUrl(`/${path}`);
+}
+function runway(web: boolean) { if (web) return null; try { return { configured: runwayStatus().configured }; } catch { return null; } }
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +35,7 @@ export default async function ScenePage({ searchParams }: { searchParams: Promis
     const viewParam = one(params.view), view = viewParam === 'mobile' || viewParam === 'desktop' ? viewParam : undefined;
     return <ExportView scene={scene} parts={parts} index={index} view={view} />;
   }
-  return <StudioWorkspace lists={lists} index={index} initialScene={sceneId} runway={runway()}
-    links={{ catalog: route('katalog'), generate: route('generera'), export: route('export') }} />;
+  const web = runsOnVercel();
+  return <StudioWorkspace lists={lists} index={index} initialScene={sceneId} runway={runway(web)} web={web}
+    links={{ catalog: route('katalog', web), generate: route('generera', web), export: route('export', web) }} />;
 }

@@ -1,0 +1,13 @@
+import type { SkapaStorage } from '../storage/index.mjs';
+import type { AdminSession } from '../auth/admin-session.mjs';
+import type { MediaIndexEntry } from '../coordinates/types.mjs';
+type Options = { root?: string; storage?: SkapaStorage; env?: Record<string, string | undefined>; session?: AdminSession; now?: () => number };
+export const UPLOAD_TTL_MS: number;
+export type UploadTarget = { path: string; sha256: string; size: number; contentType: string; ext: string; key: string };
+export function uploadTarget(body: unknown, allowed?: string[]): UploadTarget;
+export function assertMediaContent(contentType: string, head: Uint8Array, text: string | null): void;
+export function clientMeasurement(measured: unknown): { width: number | null; height: number | null; fps: number | null; frames: number | null; durationSec: number | null; hasAudio: boolean | null };
+export function prepareUpload(body: unknown, options?: Options): Promise<{ key: string; exists: boolean; clientToken: string | null; validUntil: number | null }>;
+export function commitUpload(body: unknown, options?: Options): Promise<{ path: string; entry: MediaIndexEntry }>;
+export function handleUploadPrepare(request: Request, options?: Options): Promise<Response>;
+export function handleUploadCommit(request: Request, options?: Options): Promise<Response>;

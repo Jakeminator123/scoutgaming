@@ -1,20 +1,29 @@
 // Begäranshantering för app/api/export/**. Route-filerna är tunna omslag, så att logiken prövas med
-// vanliga Request-objekt. Allt svarar bara lokalt (lib/coordinates/local-request.mjs); POST kräver
-// dessutom JSON. Server only.
-import { isLocalRequest } from '../coordinates/local-request.mjs';
-import { studioRoot } from '../coordinates/store.mjs';
+// vanliga Request-objekt. Lokalt svarar allt bara på 127.0.0.1 (lib/request-guard.mjs); POST kräver
+// dessutom JSON. På webben (/skapa) finns ingen serverexport: headless Chromium och ffmpeg kör bara
+// på datorn, så varje route svarar 503 export_server_unavailable efter skyddet (export i webbläsaren
+// kommer i PR 3). Server only.
+import { assertLocalFeature, assertStudioRequest, guardErrorResponse } from '../request-guard.mjs';
+import { studioRoot } from '../platform.mjs';
 import { serveExportFile } from './files.mjs';
 import { currentExportJob, getExportJob, listExports, listLobbyMedia, startExportJob, validateExportRequest } from './jobs.mjs';
 
 const HEADERS = Object.freeze({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
 const MAX_BODY = 16 * 1024;
+export const EXPORT_WEB_MESSAGE = 'Export till MP4 finns bara i den lokala studion än så länge.';
 const json = (data, status = 200) => Response.json(data, { status, headers: HEADERS });
-const local = request => (isLocalRequest(request) ? null : json({ error: 'Bara lokalt (127.0.0.1).', code: 'local_only' }, 403));
 
 function errorResponse(error) {
+  const guarded = guardErrorResponse(error);
+  if (guarded) return guarded;
   const status = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
   if (status === 500 && !error?.code) return json({ error: 'Ett lokalt serverfel uppstod.', code: 'server_error' }, 500);
   return json({ error: String(error.message).slice(0, 600), code: error.code ?? 'error' }, status);
+}
+
+async function guard(request, { write = false } = {}) {
+  await assertStudioRequest(request, { write });
+  assertLocalFeature('export_server_unavailable', EXPORT_WEB_MESSAGE);
 }
 
 /** Studions egen port ur Host-huvudet (redan kontrollerat som lokalt). */
@@ -31,32 +40,29 @@ async function readBody(request) {
 }
 
 /** GET /api/export: pågående jobb, tidigare exporter och lobbymedia. */
-export async function handleExportList(request, { root = studioRoot() } = {}) {
-  const refused = local(request); if (refused) return refused;
-  try { return json({ job: currentExportJob(), exports: await listExports(root), lobbyMedia: await listLobbyMedia(root) }); }
+export async function handleExportList(request, { root } = {}) {
+  try { await guard(request); root ??= studioRoot(); return json({ job: currentExportJob(), exports: await listExports(root), lobbyMedia: await listLobbyMedia(root) }); }
   catch (error) { return errorResponse(error); }
 }
 
 /** POST /api/export {scene, view, from?, to?, half?, lobbyMedia?, environmentStill?}: startar ett jobb. */
-export async function handleStartExport(request, { root = studioRoot(), start = startExportJob } = {}) {
-  const refused = local(request); if (refused) return refused;
+export async function handleStartExport(request, { root, start = startExportJob } = {}) {
   try {
+    await guard(request, { write: true });
     const exportRequest = validateExportRequest(await readBody(request));
     const port = studioPort(request);
-    return json({ job: await start({ root, request: exportRequest, port }) }, 202);
+    return json({ job: await start({ root: root ?? studioRoot(), request: exportRequest, port }) }, 202);
   } catch (error) { return errorResponse(error); }
 }
 
 /** GET /api/export/<jobb>: förloppet i rutor. */
-export async function handleExportJob(request, id, { root = studioRoot() } = {}) {
-  const refused = local(request); if (refused) return refused;
-  try { return json({ job: await getExportJob(root, id) }); }
+export async function handleExportJob(request, id, { root } = {}) {
+  try { await guard(request); return json({ job: await getExportJob(root ?? studioRoot(), id) }); }
   catch (error) { return errorResponse(error); }
 }
 
 /** GET/HEAD /api/export/files/<sökväg>: en fil ur workspace/exports, med Range. */
-export async function handleExportFile(request, segments, { root = studioRoot(), head = false } = {}) {
-  const refused = local(request); if (refused) return refused;
-  try { return await serveExportFile(root, segments, request, { head }); }
+export async function handleExportFile(request, segments, { root, head = false } = {}) {
+  try { await guard(request); return await serveExportFile(root ?? studioRoot(), segments, request, { head }); }
   catch (error) { return errorResponse(error); }
 }

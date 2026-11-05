@@ -4,11 +4,12 @@ setlocal EnableExtensions
 rem Videostudion med ett dubbelklick (förebild: Palma Lounges scripts/start-local.mjs).
 rem 1. Kräver Node 24.x.  2. npm ci om node_modules saknas.  3. npm run media:import om
 rem workspace\media\index.json saknas.  4. Nekar om porten 64690 redan används, utan att röra
-rem den processen.  5. npm run dev på 127.0.0.1:64690 och öppnar /scen när sidan svarar.
+rem den processen.  5. npm run dev på 127.0.0.1:64690 och öppnar /skapa/scen när sidan svarar
+rem (studion ligger under basePath /skapa, som på www.scoutgaming.tech/skapa).
 rem Ctrl+C stoppar studion. Inget skickas till Runway eller något annat betalt API.
 cd /d "%~dp0"
 set "PORT=64690"
-set "URL=http://127.0.0.1:%PORT%/scen"
+set "URL=http://127.0.0.1:%PORT%/skapa/scen"
 
 where node >nul 2>nul
 if errorlevel 1 (
@@ -41,7 +42,7 @@ if not exist "workspace\media\index.json" (
   if errorlevel 1 echo Importen rapporterade filer som saknas; studion startar ändå och visar vad som saknas.
 )
 
-rem Öppnar webbläsaren när /scen svarar (första sidan kompileras i dev, det kan ta en stund).
+rem Öppnar webbläsaren när /skapa/scen svarar (första sidan kompileras i dev, det kan ta en stund).
 start "" /b node -e "(async()=>{for(let i=0;i<360;i++){try{const r=await fetch('%URL%');if(r.status<500){require('child_process').spawn('explorer.exe',['%URL%'],{detached:true,stdio:'ignore'}).unref();return}}catch{}await new Promise(r=>setTimeout(r,500))}})()"
 
 echo Videostudion: %URL%   (Ctrl+C stoppar)

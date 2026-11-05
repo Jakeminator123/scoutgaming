@@ -3,6 +3,7 @@
 // Allt går via /api/export (ett jobb åt gången) och /api/export/files/<sökväg>.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ExportJob, ExportSummary, ExportView, LobbyMediaSummary } from '../../lib/export/jobs.mjs';
+import { skapaUrl } from '../../lib/base-path.mjs';
 import styles from './export.module.css';
 
 export type SceneOption = {
@@ -12,7 +13,7 @@ export type SceneOption = {
 type Props = { scenes: SceneOption[]; initialScene: string | null; initialExports: ExportSummary[]; initialLobbyMedia: LobbyMediaSummary[]; initialJob: ExportJob | null };
 
 const PHASES: Record<string, string> = { start: 'Startar', browser: 'Öppnar exportläget', render: 'Renderar rutor', encode: 'Kodar MP4', 'lobby-media': 'Härleder lobbymedia', done: 'Klar' };
-const fileUrl = (path: string) => `/api/export/files/${path.split('/').map(encodeURIComponent).join('/')}`;
+const fileUrl = (path: string) => skapaUrl(`/api/export/files/${path.split('/').map(encodeURIComponent).join('/')}`);
 const seconds = (ms: number | null | undefined) => (ms === null || ms === undefined ? '–' : `${(ms / 1000).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} s`);
 const megabytes = (bytes: number) => `${(bytes / 1048576).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB`;
 const minutes = (ms: number | null) => (ms === null ? '' : ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s kvar` : `${Math.round(ms / 60000)} min kvar`);
@@ -38,7 +39,7 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
   const running = job?.status === 'running';
 
   const refresh = useCallback(async () => {
-    const data = await readJson<{ exports: ExportSummary[]; lobbyMedia: LobbyMediaSummary[] }>(await fetch('/api/export', { cache: 'no-store' }));
+    const data = await readJson<{ exports: ExportSummary[]; lobbyMedia: LobbyMediaSummary[] }>(await fetch(skapaUrl('/api/export'), { cache: 'no-store' }));
     setExports(data.exports); setLobby(data.lobbyMedia);
     return data.exports;
   }, []);
@@ -49,7 +50,7 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
     let alive = true;
     const timer = setInterval(async () => {
       try {
-        const data = await readJson<{ job: ExportJob }>(await fetch(`/api/export/${job.id}`, { cache: 'no-store' }));
+        const data = await readJson<{ job: ExportJob }>(await fetch(skapaUrl(`/api/export/${job.id}`), { cache: 'no-store' }));
         if (!alive) return;
         setJob(data.job);
         if (data.job.status !== 'running') {
@@ -78,7 +79,7 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
       if (from.trim()) body.from = from.trim();
       if (to.trim()) body.to = to.trim();
       if (envStill) body.environmentStill = Number(envAt.replace(',', '.'));
-      const data = await readJson<{ job: ExportJob }>(await fetch('/api/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+      const data = await readJson<{ job: ExportJob }>(await fetch(skapaUrl('/api/export'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
       setJob(data.job);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setBusy(false); }
@@ -91,11 +92,11 @@ export function ExportPanel({ scenes, initialScene, initialExports, initialLobby
 
   return <div className="vs-studio">
     <header className="vs-topbar">
-      <a className="vs-logo" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
+      <a className="vs-logo" href={skapaUrl('/')}><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
       <span className={styles.title}>Exportera video</span>
       <span className="vs-grow" />
       <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal</span>
-      <a className="vs-btn" href={scene ? `/scen?scene=${encodeURIComponent(scene.id)}` : '/scen'}>Till studion</a>
+      <a className="vs-btn" href={skapaUrl(scene ? `/scen?scene=${encodeURIComponent(scene.id)}` : '/scen')}>Till studion</a>
     </header>
     <main className={styles.main}>
       <section className={`vs-box ${styles.form}`} aria-labelledby="export-new">

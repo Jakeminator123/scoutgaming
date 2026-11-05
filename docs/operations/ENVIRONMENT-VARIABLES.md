@@ -21,7 +21,7 @@ Krav i tabellerna: **krävs** (starten stoppar utan), **villkorlig** (krävs nä
 
 | Plats | Tjänster | Läsa | Skriva |
 | --- | --- | --- | --- |
-| Vercel, projekt `scoutgaming`, Production | web, studio, speech | `vercel env ls` (namn och scope); Sensitive-värden går inte att läsa tillbaka | Jakob eller CLI; gäller från nästa deploy |
+| Vercel, projekt `scoutgaming`, Production | web, studio, speech, skapa | `vercel env ls` (namn och scope); Sensitive-värden går inte att läsa tillbaka | Jakob eller CLI; gäller från nästa deploy |
 | Render, tjänstens Environment | `croupier-v3`, Director, Gateway, `scoutgaming-preview-engine` | Render REST-API med `RENDER_API_KEY` från gitignorerad `.env.local`; Render MCP läser inte värden | Render MCP `update_environment_variables` sammanfogar nycklar och startar en deploy direkt; kontrollera `/__cloud/health` efteråt |
 | Render Blueprint `services/openclaw/lab/render.yaml` | Director, Gateway | I repot | Via PR; icke-hemliga standardvärden, hemligheter med `sync: false` |
 | GitHub repository secret | CI (`.github/workflows/croupier.yml`) | Inte möjligt | Jakob |
@@ -32,7 +32,7 @@ Inga miljögrupper eller secret files används. Render-konfiguration kopieras al
 
 ## Vercel `scoutgaming`: web, studio och speech
 
-Ett projekt med tre tjänster (`vercel.json`). Registret delar upp dem som `vercel-frontend-production` (web och speech), `vercel-lab-ui` (studio) och `vercel-entry` (spelarbygget). Produktens värden sätts i Production. Den separata testmiljön är projektet `scoutgaming-preview`, som också använder sitt Production-scope; `scoutgaming`s Preview-scope är inte den miljön. AI-bildnamnen får finnas i flera scope enligt Jakobs beslut. Aktuell namnförteckning är `environment-variables.json`; antal panelposter är inte ett kontrakt.
+Ett projekt med fyra tjänster (`vercel.json`). Registret delar upp dem som `vercel-frontend-production` (web och speech), `vercel-lab-ui` (studio), `vercel-skapa` (videostudion, [nedan](#skapa)) och `vercel-entry` (spelarbygget). Produktens värden sätts i Production. Den separata testmiljön är projektet `scoutgaming-preview`, som också använder sitt Production-scope; `scoutgaming`s Preview-scope är inte den miljön. AI-bildnamnen får finnas i flera scope enligt Jakobs beslut. Aktuell namnförteckning är `environment-variables.json`; antal panelposter är inte ett kontrakt.
 
 | Namn | Krav | Tjänst | Syfte |
 | --- | --- | --- | --- |
@@ -94,6 +94,23 @@ Posterna är valfria referensvärden utan runtime-läsare; de byter ingen dealer
 Läskontroll 2026-10-30: `ELEVENLABS_API_KEY` på Render `croupier-v3` listar Jakob och ABYDM men saknar Paows röst (`voice_not_found`). Kontoprofilen avvisar samma nyckel med `missing_permissions`. Jakob vidarebefordrade därefter Kevins besked: detta är Impactwin-kontot, där Jakob och Adebayor/ABYDM ligger; Paow och Dragan ligger kvar i Kevins vanliga ElevenLabs-konto. Kontotillhörigheten kommer från Kevins besked, inte en lyckad profilfråga. Runtime använder i dag en gemensam ElevenLabs-nyckel; ett byte till Kevins konto ger därför inte åtkomst till Impactwins röster. Inget nyckelbyte eller stöd för flera konton ingår i denna ändring.
 
 **Senaste beslut, Jakob 2026-10-30:** samla alla fyra röster hos Kevin. Jakob och ABYDM är API-verifierat Instant Voice Clones (`category=cloned`); deras ljudunderlag är hämtat privat inför återskapande på Kevins konto. Kopiorna får nya ID:n. Kevins kontonyckel saknas ännu; inga kopior eller aktiva nyckel-/profilbyten har gjorts. Verifiera alla fyra röster på målkontot före byte och bevara Impactwins original tills ersättningen är kontrollerad.
+
+## Skapa
+
+Videostudion (`apps/video-studio`) är tjänsten `skapa` i projektet `scoutgaming` (`vercel.json`: omskrivningen `/skapa/:path*`, fast basePath `/skapa`). Samma `vercel.json` gäller projektet `scoutgaming-preview`, så preview får tjänsten från branchen `preview`. Registerposten är `vercel-skapa`. Tjänsten lägger inte till någon panelpost: den läser värden som projektet redan har för web och studio. Inget värde ändrades i panelen för detta.
+
+| Namn | Krav | Syfte |
+| --- | --- | --- |
+| `VERCEL` | värdhanterad | Enda väljaren av läge. Satt: Admin-session krävs och lagringen är privat Blob. Osatt: den lokala studion på 127.0.0.1, som tidigare. Ingen egen variabel väljer läge, lagring eller skydd (`lib/platform.mjs`) |
+| `CROUPIER_PUBLIC_ORIGIN` | villkorlig | Exakt https-origin som routerna kräver i `Origin`; ogiltig eller saknad ger 503 (`lib/auth/admin-session.mjs`) |
+| `CROUPIER_GAME_DATABASE_URL` | villkorlig, Sensitive | Neon med TLS på `.neon.tech`, för att kontrollera Admin-sessionen (`bo_jwt` eller `lab_session`, rollen admin) med `packages/studio-access/studio-native-auth.mjs`. Poolen har högst två anslutningar och skapas vid första kontrollen |
+| `CROUPIER_STUDIO_ENVIRONMENT_ID`, `CROUPIER_STUDIO_WORKSPACE_ID` | villkorlig | Studios serverägda scope, samma värden som studio |
+| `BLOB_READ_WRITE_TOKEN` | villkorlig, Sensitive | Projektets privata Blob. Studion läser och skriver bara under `croupier/skapa/` (verktygsutkast, [lagringsguiden](../storage/BLOB-NEON.md#videostudions-utkast-under-croupierskapa)); utan token svarar lagret 503 |
+| `RUNWAY_API_KEY` | villkorlig, bara lokalt i dag | Läses av den lokala studion (`lib/env.mjs`, `apps/studio/lib/runway-client.mjs`). På Vercel svarar Runways routes 503 `runway_unavailable` innan nyckeln läses; Runway på webben kommer i en senare leverans |
+| `VIDEO_STUDIO_ROOT` | valfri, bara lokalt | Appmappen när den inte hittas från arbetskatalogen; sätts aldrig på Vercel |
+| `NODE_ENV`, `CI` | värdhanterad | Vercel sätter dem; `CI` styr bara antalet byggarbetare lokalt (`next.config.mjs`) |
+
+Det lokala skriptet `apps/video-studio/scripts/push-media.mjs` (registerposten `local-skapa-push-media`) läser `BLOB_READ_WRITE_TOKEN` bara ur processens miljö när Jakob lägger upp `workspace/media`; utan den gör det en torrkörning. Nyckeln skrivs aldrig ut, bara lagrets id.
 
 ## Fasta värden
 

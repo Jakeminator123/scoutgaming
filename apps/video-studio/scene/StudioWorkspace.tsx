@@ -22,6 +22,7 @@ import { activeDealerFit, calibrationPairs, fitDealerToTable, placementDeviation
 import { dockContext } from './dock-context.mjs';
 import { dealerFrameAt, docsOf, find, sceneSchedule, sceneTimeline, type PartIds, type StudioSceneDoc } from './model';
 import type { UsedDraft } from '../app/generera/generation-panel';
+import { skapaUrl } from '../lib/base-path.mjs';
 
 type EditableKind = 'table' | 'chair' | 'dealer';
 const LIVE_HORIZON_MS = 6 * 60 * 60 * 1000;
@@ -32,6 +33,11 @@ const VIEW = { desktop: 'dator', mobile: 'mobil' } as const;
 function pickDefault<T extends { id: string }>(docs: T[], preferred: string): string | null {
   return (docs.find(doc => doc.id === preferred) ?? docs[0])?.id ?? null;
 }
+function etagsFrom(lists: CoordinateLists) {
+  const map: Record<string, string> = {};
+  for (const kind of Object.keys(KINDS) as Kind[]) for (const item of lists[kind]) if (item.etag) map[keyOf(kind, item.id)] = item.etag;
+  return map;
+}
 function baseFrom(lists: CoordinateLists) {
   const map: Record<string, CoordinateDoc> = {};
   for (const kind of Object.keys(KINDS) as Kind[]) for (const item of lists[kind]) if (item.doc) map[keyOf(kind, item.id)] = item.doc;
@@ -39,7 +45,8 @@ function baseFrom(lists: CoordinateLists) {
 }
 
 export type StudioLinks = { catalog: string | null; generate: string | null; export: string | null };
-export function StudioWorkspace({ lists, index, initialScene, dock, links, runway }: { lists: CoordinateLists; index: MediaIndex | null; initialScene: string | null; dock?: ReactNode; links: StudioLinks; runway: { configured: boolean } | null }) {
+/** web: studion på www.scoutgaming.tech/skapa (lagret är privat Blob, saknade filer kan laddas upp). */
+export function StudioWorkspace({ lists, index, initialScene, dock, links, runway, web = false }: { lists: CoordinateLists; index: MediaIndex | null; initialScene: string | null; dock?: ReactNode; links: StudioLinks; runway: { configured: boolean } | null; web?: boolean }) {
   const router = useRouter();
   // Grunddokument (senast sparade) och utkast med osparade ändringar.
   const [base, setBase] = useState(() => baseFrom(lists));
@@ -47,6 +54,9 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const seenLists = useRef(lists);
   useEffect(() => { if (seenLists.current !== lists) { seenLists.current = lists; setBase(value => ({ ...value, ...baseFrom(lists) })); } }, [lists]);
   const [drafts, setDrafts] = useState<Record<string, CoordinateDoc>>({});
+  // Filernas versioner (etag) för If-Match: ur listorna, och efter varje sparning eller läsning.
+  const [etags, setEtags] = useState(() => etagsFrom(lists));
+  useEffect(() => { setEtags(value => ({ ...value, ...etagsFrom(lists) })); }, [lists]);
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const docs = useMemo(() => ({
     background: docsOf(lists, 'background'), table: docsOf(lists, 'table'), chair: docsOf(lists, 'chair'), dealer: docsOf(lists, 'dealer'), scene: docsOf(lists, 'scene'),
@@ -160,10 +170,12 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const idFor = (kind: EditableKind) => ids[kind];
   const saveState = (kind: EditableKind): SaveState => { const id = idFor(kind); return id ? saves[keyOf(kind, id)] ?? { ...idle, dirty: Boolean(drafts[keyOf(kind, id)]) } : idle; };
   const putDoc = async (kind: Kind, id: string, doc: CoordinateDoc) => {
-    const response = await fetch(`/api/coordinates/${KINDS[kind]}/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(doc) });
+    const etag = etags[keyOf(kind, id)];
+    const response = await fetch(skapaUrl(`/api/coordinates/${KINDS[kind]}/${encodeURIComponent(id)}`), { method: 'PUT', headers: { 'content-type': 'application/json', ...(etag ? { 'if-match': etag } : {}) }, body: JSON.stringify(doc) });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
     setBase(value => ({ ...value, [keyOf(kind, id)]: body.doc }));
+    if (typeof body.etag === 'string') setEtags(value => ({ ...value, [keyOf(kind, id)]: body.etag }));
     return body.doc as CoordinateDoc;
   };
   const save = async (kind: EditableKind) => {
@@ -246,10 +258,11 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     const kind = (Object.keys(KINDS) as Kind[]).find(name => KINDS[name] === folder);
     if (!kind || kind === 'scene') { router.refresh(); return; }
     try {
-      const response = await fetch(`/api/coordinates/${folder}/${encodeURIComponent(draft.id)}`, { cache: 'no-store' });
+      const response = await fetch(skapaUrl(`/api/coordinates/${folder}/${encodeURIComponent(draft.id)}`), { cache: 'no-store' });
       const body = await response.json().catch(() => ({}));
       if (response.ok && body.doc) {
         setBase(value => ({ ...value, [keyOf(kind, draft.id)]: body.doc }));
+        if (typeof body.etag === 'string') setEtags(value => ({ ...value, [keyOf(kind, draft.id)]: body.etag }));
         // Ett osparat dealerutkast får de nya klippen, så att Spara inte tar bort klippet igen.
         if (kind === 'dealer') setDrafts(value => { const key = keyOf(kind, draft.id); return value[key] ? { ...value, [key]: { ...(value[key] as DealerDoc), clips: (body.doc as DealerDoc).clips } } : value; });
       }
@@ -273,7 +286,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
 
   return <div className="vs-studio">
     <header className="vs-topbar">
-      <a className="vs-logo" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
+      <a className="vs-logo" href={skapaUrl('/')}><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
       <label className="vs-scene-picker"><span className="vs-muted">Scen</span>
         <select value={sceneId ?? ''} onChange={event => pickScene(event.target.value || null)} aria-label="Scen">
           <option value="">Fria delar</option>
@@ -287,7 +300,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 7h18M3 7v10M21 7v10M7 7v4M11 7v6M15 7v4M19 7v6" /></svg>Visa mått
       </button>
       <span className="vs-grow" />
-      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal · 127.0.0.1:64690</span>
+      <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />{web ? 'Webben · sparas i lagret' : 'Lokal · 127.0.0.1:64690'}</span>
       {runway && <span className="vs-pill">Runway: {runway.configured ? 'nyckel finns' : 'nyckel saknas'}</span>}
       {links.catalog && <a className="vs-btn" href={links.catalog}>Katalog</a>}
       {links.generate && <button ref={generateButton} type="button" className="vs-btn vs-btn-outline" aria-expanded={dockOpen} aria-controls="vs-generate-dock" onClick={() => (dockOpen ? closeDock() : setDockOpen(true))}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></svg>Generera</button>}
@@ -329,7 +342,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
         onTable={edit<TableDoc>('table')} onChair={edit<ChairDoc>('chair')} onDealer={edit<DealerDoc>('dealer')}
         save={{ table: saveState('table'), chair: saveState('chair'), dealer: saveState('dealer') }} onSave={kind => void save(kind)} onRevert={revert}
         interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat}
-        calibration={dealer && table ? calibration : null} />
+        calibration={dealer && table ? calibration : null} web={web} onUploaded={() => router.refresh()} />
       {dockOpen && <GenerateDock context={context} bgMode={bgMode} onBgMode={setBgMode} dealerMethod={dealerMethod} onDealerMethod={setDealerMethod}
         onClose={closeDock} onUse={draft => void onUsed(draft)} standalone={links.generate} />}
     </div>

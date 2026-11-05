@@ -8,6 +8,7 @@ import type { SceneGeometry } from '../StudioScene';
 import type { DealerComposition, Deviation } from '../geometry.mjs';
 import { mediaStatus } from '../model';
 import { NumberField, decimal } from './fields';
+import { MissingMedia } from './MissingMedia';
 
 export type SaveState = { dirty: boolean; saving: boolean; message: string | null; error: boolean };
 /** Kalibreringen dealer ↔ bord för vyn: avvikelsen nu, en aktiv passning och knappen Passa. */
@@ -24,6 +25,8 @@ type Props = {
   interactive: InteractiveState; onInteract: (action: InteractAction) => void; onNeon: () => void;
   seat: number | null; onSeat: (seat: number | null) => void;
   calibration?: CalibrationView | null;
+  /** På webben: lagret är privat Blob, och saknade filer kan laddas upp (MissingMedia). */
+  web?: boolean; onUploaded?: () => void;
 };
 const VIEW = { desktop: 'dator', mobile: 'mobil' } as const;
 const TITLE = { background: 'bakgrund', table: 'bord', chair: 'stol', dealer: 'dealer' } as const;
@@ -47,6 +50,7 @@ function Manifest({ media, index, placement }: { media: MediaRef & { width?: num
     <div className="vs-chips">
       <span className="vs-chip" data-tone={status === 'ok' ? 'ok' : 'warn'}>{status === 'ok' ? 'sha256 stämmer' : status === 'sha-mismatch' ? 'sha256 skiljer sig' : 'filen är inte importerad'}</span>
       {size !== null && <span className="vs-chip" data-tone={size ? 'ok' : 'warn'}>{size ? 'mått stämmer' : 'mått skiljer sig'}</span>}
+      {entry?.measuredBy === 'client' && <span className="vs-chip">klientmätt, inte mätt med ffprobe</span>}
       <span className="vs-chip" data-tone={placement.ok ? 'ok' : 'warn'}>{placement.text}</span>
     </div>
   </div>;
@@ -75,7 +79,10 @@ export function Inspector(props: Props) {
     {selection === 'table' && (table ? <TableInspector {...props} table={table} /> : <Empty selection={selection} text="Inget bord valt." />)}
     {selection === 'chair' && (chair ? <ChairInspector {...props} chair={chair} /> : <Empty selection={selection} text="Ingen stol vald." />)}
     {selection === 'dealer' && (dealer ? <DealerInspector {...props} dealer={dealer} /> : <Empty selection={selection} text="Ingen dealer vald." />)}
-    {props.index === null && <p className="vs-note" data-error="">workspace/media/index.json saknas. Kör npm run media:import.</p>}
+    {props.web && props.onUploaded && <MissingMedia doc={{ background, table, chair, dealer }[selection] ?? null} index={props.index} onUploaded={props.onUploaded} />}
+    {props.index === null && (props.web
+      ? <p className="vs-note" data-error="">Medieindexet saknas i lagret. Media läggs upp från datorn med scripts/push-media.mjs; enstaka filer kan laddas upp ovan.</p>
+      : <p className="vs-note" data-error="">workspace/media/index.json saknas. Kör npm run media:import.</p>)}
   </aside>;
 }
 const Empty = ({ selection, text }: { selection: Selection; text: string }) => <><Head selection={selection} title="–" meta="" /><p className="vs-empty">{text}</p></>;

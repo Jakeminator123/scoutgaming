@@ -162,6 +162,9 @@ span.vs-layer-eye { cursor: default; }
 .vs-chip[data-tone="ok"] { background: var(--vs-ok-bg); color: var(--vs-ok); }
 .vs-savebar { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
 .vs-path { font-size: 11px; overflow-wrap: anywhere; }
+.vs-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vs-missing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.vs-missing-row .vs-path { flex: 1 1 100%; }
 .vs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .vs-table th, .vs-table td { padding: 3px; text-align: left; border-bottom: 1px solid var(--vs-line-soft); font-weight: 500; }
 .vs-table td .vs-field input { width: 100%; min-height: 30px; }

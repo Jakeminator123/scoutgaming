@@ -10,6 +10,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildTimeline } from '../clipmap/timeline.mjs';
+import { skapaUrl } from '../base-path.mjs';
 import { coordinatePath, loadCoordinate } from '../coordinates/store.mjs';
 import { mediaBase, readMediaIndex, resolveExistingMediaPath } from '../coordinates/media.mjs';
 import { mediaEntries } from '../coordinates/validate.mjs';
@@ -105,10 +106,11 @@ export async function openExportPage(browser, { baseUrl, sceneId, view, width, h
   page.on('request', request => {
     try {
       const url = new URL(request.url());
-      if (url.pathname.startsWith('/api/media/')) requested.add(url.pathname.slice('/api/media/'.length).split('/').map(decodeURIComponent).join('/'));
+      const media = skapaUrl('/api/media/');
+      if (url.pathname.startsWith(media)) requested.add(url.pathname.slice(media.length).split('/').map(decodeURIComponent).join('/'));
     } catch {}
   });
-  const url = `${baseUrl}/scen?export=1&scene=${encodeURIComponent(sceneId)}${view ? `&view=${view}` : ''}`;
+  const url = `${baseUrl}${skapaUrl(`/scen?export=1&scene=${encodeURIComponent(sceneId)}${view ? `&view=${view}` : ''}`)}`;
   await page.goto(url, { waitUntil: 'load', timeout: timeoutMs });
   const handle = await page.waitForFunction(() => window.__videoStudio ? true : document.querySelector('[data-export-error]')?.textContent || false, null, { timeout: timeoutMs, polling: 100 });
   const value = await handle.jsonValue();

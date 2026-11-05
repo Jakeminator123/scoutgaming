@@ -19,6 +19,8 @@ import { FILES, RESUBMITTABLE, STATUS_LABELS, TERMINAL, collectRefs, effectiveSt
 import { StudioRunwayError, assertInside, ensureDir, fail, jobDir, jsonText, mediaPath, newJobId, readJson, workspaceLayout, writeAtomic } from './paths.mjs';
 import { COORDINATE_ID, DEALER_PLANE, RECIPES, buildPlan, derivationsFor, normalizePlanInput, recipeById } from './recipes.mjs';
 import { listCoordinateIds, listReferences } from './references.mjs';
+import { readCoordinateRaw } from '../coordinates/store.mjs';
+import { kindFromSegment } from '../coordinates/validate.mjs';
 import { submitTask } from './submit.mjs';
 import { drawGuide, fitImage, maskImage, readTools } from './tools.mjs';
 
@@ -130,13 +132,16 @@ export function createRunwayStudio({
   const clientFor = key => createRunwayClient({ env: { RUNWAY_API_KEY: key }, fetchImpl, timeoutMs });
   const stamp = () => now().toISOString();
 
+  // Samma lager som scenen (lib/coordinates/store.mjs): lokalt repots fil, på webben lagret först.
   async function readCoordinate(dir, id) {
     if (!COORDINATE_ID.test(id)) fail('Ogiltigt id för koordinatfil.', 400, 'plan_coordinate_id');
-    const file = join(layout.coordinates, dir, `${id}.json`);
-    assertInside(layout.coordinates, file);
-    const json = await readJson(file);
-    if (!json) fail(`Koordinatfilen finns inte: coordinates/${dir}/${id}.json`, 404, 'plan_coordinate_missing');
-    return dir === 'dealers' ? sanitizeDealer(json, id) : sanitizeTable(json, id);
+    const missing = () => fail(`Koordinatfilen finns inte: coordinates/${dir}/${id}.json`, 404, 'plan_coordinate_missing');
+    let entry;
+    try { entry = await readCoordinateRaw(kindFromSegment(dir), id, { root: layout.root }); }
+    catch (error) { if (Number.isInteger(error?.statusCode) && error.statusCode < 500) missing(); throw error; }
+    if (!entry) missing();
+    if (entry.invalid) fail(`Koordinatfilen är inte giltig JSON: coordinates/${dir}/${id}.json`, 422, 'plan_coordinate_invalid');
+    return dir === 'dealers' ? sanitizeDealer(entry.value, id) : sanitizeTable(entry.value, id);
   }
 
   async function resolveReference(path, rule, probe) {

@@ -1,11 +1,15 @@
 // /export: spela in en scen till MP4 (headless Chromium + ffmpeg), följ förloppet och se tidigare
-// exporter och lobbymedia. Tar emot ?scene=<id> (knappen Exportera video i studion).
+// exporter och lobbymedia. Tar emot ?scene=<id> (knappen Exportera video i studion). På webben finns
+// ingen serverexport (R3): sidan säger det i stället för att visa en knapp som inte fungerar.
 import type { Metadata } from 'next';
 import { listAll, studioRoot } from '../../lib/coordinates/store.mjs';
 import { readMediaIndex } from '../../lib/coordinates/media.mjs';
 import { isValidId } from '../../lib/coordinates/validate.mjs';
 import { buildTimeline } from '../../lib/clipmap/timeline.mjs';
 import { currentExportJob, listExports, listLobbyMedia } from '../../lib/export/jobs.mjs';
+import { EXPORT_WEB_MESSAGE } from '../../lib/export/routes.mjs';
+import { skapaUrl } from '../../lib/base-path.mjs';
+import { runsOnVercel } from '../../lib/platform.mjs';
 import { ExportPanel, type SceneOption } from './export-panel';
 
 export const metadata: Metadata = { title: 'Export · Dealer Studio' };
@@ -16,6 +20,13 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 export default async function ExportPage({ searchParams }: { searchParams: Promise<Search> }) {
   const params = await searchParams;
+  if (runsOnVercel()) {
+    return <main className="vs-overview-body">
+      <h1>Exportera video</h1>
+      <p>{EXPORT_WEB_MESSAGE} Den kräver Chromium och ffmpeg på datorn: starta studion lokalt med Starta.cmd och exportera där. Export direkt i webbläsaren kommer i en senare version.</p>
+      <p><a className="vs-btn" href={skapaUrl('/scen')}>Till studion</a></p>
+    </main>;
+  }
   const root = studioRoot();
   const [lists, index, exports, lobbyMedia] = await Promise.all([listAll(), readMediaIndex(), listExports(root), listLobbyMedia(root)]);
   const dealers = new Map(lists.dealer.flatMap(item => (item.doc ? [[item.id, item.doc] as const] : [])));

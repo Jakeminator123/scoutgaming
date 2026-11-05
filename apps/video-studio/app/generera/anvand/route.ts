@@ -1,8 +1,9 @@
 // POST /generera/anvand {jobId}: "Använd" för ett hämtat dealerklipp. Lägger klippet i
 // coordinates/dealers/<id>.json under jobbets fack, med variant och poser (lib/clipmap/use-clip.mjs).
 // Bakgrund, bord, stol och loop går som förut via POST /api/runway/jobs/<id>/use.
-// Samma skydd som Runway-routerna: bara 127.0.0.1, bara från studion, bara JSON.
-import { assertLocalRequest, errorResponse, json } from '../../../lib/runway/routes.mjs';
+// Samma skydd som Runway-routerna: lokalt bara 127.0.0.1, bara från studion, bara JSON; på webben
+// 503 runway_unavailable efter sessions- och ursprungskontrollen (journalen flyttar till Blob i PR 2).
+import { errorResponse, guardRunway, json } from '../../../lib/runway/routes.mjs';
 import { StudioRunwayError } from '../../../lib/runway/errors.mjs';
 import { useDealerClip } from '../../../lib/clipmap/use-clip.mjs';
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    assertLocalRequest(request, { write: true });
+    await guardRunway(request, { write: true });
     const text = await request.text();
     if (text.length > 4096) throw new StudioRunwayError('Begäran är för stor.', 413, 'body_too_large');
     let body: { jobId?: unknown };

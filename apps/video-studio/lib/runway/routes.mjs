@@ -1,45 +1,21 @@
 // Request handling for app/api/runway/**. Server only. The route files are thin
 // wrappers so that this logic is tested with plain Request objects.
 //
-// Every route answers only when both the Host header and the client address are
-// 127.0.0.1 or localhost. Next sets x-forwarded-for from the socket address
-// (base-server.js: `x-forwarded-for ??= socket.remoteAddress`); because `??=` keeps a
-// header a client sent itself, the real guarantee is that the server listens on
-// 127.0.0.1 only (`next dev/start --hostname 127.0.0.1`). Writes also refuse other
-// origins (a page elsewhere in the same browser), and paid submits need the exact
-// requestSha256 of request.json.
+// Locally every route answers only when both the Host header and the client address are
+// 127.0.0.1 or localhost (assertLocalRequest in lib/request-guard.mjs). Writes also refuse other
+// origins (a page elsewhere in the same browser), and paid submits need the exact requestSha256
+// of request.json. On Vercel (/skapa) the journal and the paid calls do not exist yet: after the
+// Admin session and origin checks every route answers 503 runway_unavailable (PR 2 moves the
+// journal to Blob).
 import { RunwayError } from '../../../studio/lib/runway-client.mjs';
+import { assertLocalFeature, assertLocalRequest, assertStudioRequest, guardErrorResponse } from '../request-guard.mjs';
 import { StudioRunwayError } from './errors.mjs';
 import { defaultStudio } from './jobs.mjs';
 
-const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1', 'localhost']);
+export { assertLocalRequest };
 const HEADERS = Object.freeze({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
 const MAX_BODY = 256 * 1024;
-
-const refuse = (message = 'Endast lokalt (127.0.0.1).') => { throw new StudioRunwayError(message, 403, 'local_only'); };
-
-export function assertLocalRequest(request, { write = false } = {}) {
-  const host = request.headers.get('host');
-  let hostname;
-  try { hostname = new URL(`http://${host}`).hostname; } catch { refuse(); }
-  if (!host || !LOCAL_HOSTS.has(hostname)) refuse();
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (!forwarded || !forwarded.split(',').map(part => part.trim()).every(address => LOCAL_ADDRESSES.has(address))) refuse();
-  let url;
-  try { url = new URL(request.url); } catch { refuse(); }
-  if (!LOCAL_HOSTS.has(url.hostname) && url.hostname !== '[::1]') refuse();
-  if (request.headers.get('sec-fetch-site') === 'cross-site') refuse('Begäran måste komma från studion.');
-  const origin = request.headers.get('origin');
-  if (origin !== null) {
-    let from;
-    try { from = new URL(origin); } catch { refuse('Begäran måste komma från studion.'); }
-    if (from.host !== host || from.protocol !== 'http:') refuse('Begäran måste komma från studion.');
-  }
-  if (write && request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    throw new StudioRunwayError('JSON krävs.', 415, 'json_required');
-  }
-}
+export const RUNWAY_WEB_MESSAGE = 'Generering med Runway finns bara i den lokala studion än så länge.';
 
 async function readJsonBody(request) {
   if (Number(request.headers.get('content-length')) > MAX_BODY) throw new StudioRunwayError('Begäran är för stor.', 413, 'body_too_large');
@@ -52,6 +28,8 @@ async function readJsonBody(request) {
 export const json = (data, status = 200) => Response.json(data, { status, headers: HEADERS });
 
 export function errorResponse(error) {
+  const guarded = guardErrorResponse(error);
+  if (guarded) return guarded;
   if (error instanceof StudioRunwayError || error instanceof RunwayError) {
     const status = Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
     return json({ error: error.message, code: error.code ?? 'error' }, status);
@@ -60,8 +38,14 @@ export function errorResponse(error) {
   return json({ error: 'Ett lokalt serverfel uppstod.', code: 'server_error' }, 500);
 }
 
-const handle = async (request, { write = false } = {}, fn) => {
-  try { assertLocalRequest(request, { write }); return await fn(); }
+/** Lokalt Runways egen regel; på webben sessionen och ursprunget, sedan 503 tills journalen finns i Blob. */
+export async function guardRunway(request, { write = false, paid = false } = {}) {
+  await assertStudioRequest(request, { write, paid, local: 'runway' });
+  assertLocalFeature('runway_unavailable', RUNWAY_WEB_MESSAGE);
+}
+
+const handle = async (request, { write = false, paid = false } = {}, fn) => {
+  try { await guardRunway(request, { write, paid }); return await fn(); }
   catch (error) { return errorResponse(error); }
 };
 
@@ -73,6 +57,6 @@ export const handleJob = (request, id, studio = defaultStudio()) => handle(reque
   const poll = new URL(request.url).searchParams.get('poll') !== '0';
   return json(await studio.get(id, { poll }));
 });
-export const handleSubmit = (request, id, studio = defaultStudio()) => handle(request, { write: true }, async () => json(await studio.submit(id, await readJsonBody(request))));
+export const handleSubmit = (request, id, studio = defaultStudio()) => handle(request, { write: true, paid: true }, async () => json(await studio.submit(id, await readJsonBody(request))));
 export const handleLinkTask = (request, id, studio = defaultStudio()) => handle(request, { write: true }, async () => json(await studio.linkTask(id, await readJsonBody(request))));
 export const handleUse = (request, id, studio = defaultStudio()) => handle(request, { write: true }, async () => json(await studio.use(id, await readJsonBody(request)), 201));

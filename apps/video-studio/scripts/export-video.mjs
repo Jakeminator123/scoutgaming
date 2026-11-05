@@ -12,6 +12,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSceneBundle, environmentStill, exportTools, exportVideo, gitState } from '../lib/export/render.mjs';
+import { skapaUrl } from '../lib/base-path.mjs';
 import { writeLobbyMedia } from '../lib/export/lobby.mjs';
 import { startStudioServer } from '../lib/export/server.mjs';
 import { VIEWS } from '../lib/export/plan.mjs';
@@ -63,7 +64,7 @@ async function main() {
     let baseUrl = `http://127.0.0.1:${port}`;
     if (needsBrowser && args.start) {
       say(`Startar en egen studio på ${baseUrl} …`);
-      server = await startStudioServer({ root, port, mode: args['start-mode'] ?? 'auto', logDir: join(root, 'workspace', 'exports', 'logs'), waitPath: `/scen?export=1&scene=${encodeURIComponent(args.scene)}` });
+      server = await startStudioServer({ root, port, mode: args['start-mode'] ?? 'auto', logDir: join(root, 'workspace', 'exports', 'logs'), waitPath: skapaUrl(`/scen?export=1&scene=${encodeURIComponent(args.scene)}`) });
       baseUrl = server.url;
       say(`Studion kör (${server.mode}, PID ${server.pid}).`);
       emit({ type: 'server', pid: server.pid, mode: server.mode, url: server.url });
