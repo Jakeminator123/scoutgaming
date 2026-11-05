@@ -1,5 +1,6 @@
 // Typer för koordinatfilerna (README §4). Bara typer; ingen körbar kod.
 import type { DealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
+import type { BackgroundPan } from '../../../../packages/presentation/contracts/background-pan.mjs';
 
 export type Kind = 'background' | 'table' | 'chair' | 'dealer' | 'scene';
 export type Layout = 'desktop' | 'mobile';
@@ -28,6 +29,8 @@ export type BackgroundDoc = {
   look?: { guests?: 'figure' | 'shadow'; clock?: 'dial' | 'reflection' };
   model?: string; roomModel?: RoomModel; assets?: Record<string, MediaRef>;
   loop?: BackgroundLoop | null;
+  /** Panorering i spelets form (experience.pan): på/av, räckvidd per vy, återcentrering och zoom. */
+  pan?: BackgroundPan;
 };
 export type TablePoint = { x: number; y: number };
 export type TablePlacement = { width: number; x: number; y: number };
