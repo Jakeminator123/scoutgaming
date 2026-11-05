@@ -219,7 +219,7 @@ test('Moving image verification follows worker and its workflow changes, includi
 
 test('local and CI prose selection share reviewed guides and prose folders while other Markdown and JSON stay strict', async () => {
   const { verificationMode, focusedTests } = await import('../../tools/precommit-checks.mjs');
-  for (const path of ['apps/web/README.md', 'apps/studio/AGENTS.md', 'apps/studio/docs/new-guide.md',
+  for (const path of ['apps/web/README.md', 'apps/studio/README.md', 'apps/studio/docs/new-guide.md',
     'ops/cloud/CONTAINER-CONTEXT.md',
     'START-HERE.md', 'inbox/README.md', 'ops/cloud/README.md', 'ops/cloud/RENDER-V3.md',
     'docs/2026-10-27-j08-staging-acceptance.md']) {

@@ -60,6 +60,11 @@ och `npm ci` i `apps/studio`. Den SQLite-baserade offlinefixturen (`--offline`,
 är pensionerade och avvisas. Isolerade prov körs i staging eller i CI:s
 isolerade Postgres.
 
+Next.js 16 skiljer sig från äldre Next-versioner; läs guiden i
+`node_modules/next/dist/docs/` före ändringar i routing, serverkomponenter,
+Next-API:er eller `next.config.mjs`. Där är `agentRules: false` satt, så
+`next dev` skriver ingen egen `AGENTS.md` i appen.
+
 Admin-UI:t kan provas lokalt mot den isolerade fixturen:
 
 ```powershell
