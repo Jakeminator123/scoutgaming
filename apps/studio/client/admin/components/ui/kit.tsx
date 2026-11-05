@@ -1,4 +1,4 @@
-import {type ComponentProps,type ReactElement,type ReactNode} from 'react';
+import {type ComponentProps,type ElementType,type ReactElement,type ReactNode} from 'react';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {Slot} from '@radix-ui/react-slot';
 import {cva,type VariantProps} from 'class-variance-authority';
@@ -25,7 +25,9 @@ export const buttonVariants=cva(
       destructive:'border-transparent bg-sg-danger text-sg-surface hover:opacity-90',
       link:'h-auto border-0 bg-transparent p-0 text-sg-accent-text underline-offset-4 hover:underline',
     },
-    size:{sm:'h-8 px-3 text-[12.5px]',md:'h-9 px-3.5 text-[13px]',lg:'h-10 px-4 text-sm',icon:'size-9 p-0','icon-sm':'size-8 p-0'},
+    // md and icon are 40 px (docs/design/README.md, R2). sm and icon-sm are for dense rows on a mouse and
+    // grow to 40 px on a touch screen.
+    size:{sm:'h-8 px-3 text-[12.5px] pointer-coarse:h-10',md:'h-10 px-4 text-[13px]',lg:'h-11 px-5 text-sm',icon:'size-10 p-0','icon-sm':'size-8 p-0 pointer-coarse:size-10'},
   },defaultVariants:{variant:'secondary',size:'md'}});
 export type ButtonVariant=NonNullable<VariantProps<typeof buttonVariants>['variant']>;
 /** `asChild` styles the single child (a Link) as the button instead of rendering a <button>. */
@@ -49,8 +51,9 @@ export const toneClasses:Record<Tone,string>={
   accent:'border-transparent bg-sg-accent-bg text-sg-text',
   ink:'border-transparent bg-sg-ink text-sg-side-text',
 };
-export const badgeVariants=cva('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 align-middle text-xs font-medium leading-5',{variants:{tone:toneClasses},defaultVariants:{tone:''}});
-/** A status chip: dot and word. `dot` is hollow for `off`. */
+export const badgeVariants=cva('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 align-middle text-xs font-medium leading-5',{variants:{tone:toneClasses},defaultVariants:{tone:''}});
+/** A status chip: dot and word. `dot` is hollow for `off`. It never shrinks, so a row wraps instead of
+ *  cutting the word; place it beside a title, never inside a heading. */
 export function Badge({tone='',dot,children,title,className}:{tone?:Tone;dot?:boolean;children:ReactNode;title?:string;className?:string}) {
   return <span className={cn(badgeVariants({tone}),className)} title={title}>{dot&&<span className={cn('size-1.5 shrink-0 rounded-full',tone==='off'?'border border-current':'bg-current')} aria-hidden="true"/>}{children}</span>;
 }
@@ -62,13 +65,49 @@ export const chipVariants=cva('inline-flex h-10 items-center gap-1.5 rounded-ful
   false:'border-sg-border bg-transparent text-sg-muted hover:border-sg-strong hover:text-sg-text',
 }},defaultVariants:{selected:false}});
 
-// Cards: radius 10px, a 1px border and no heavy shadow. `flush` puts the title on its own row above
-// edge-to-edge content (a table); the shadcn parts below compose a card by hand.
+// The card template (docs/design/SKAPA-TILL-ADMIN.md, regel 5): radius 10px, a 1px line, the surface token
+// and no heavy shadow, for Card, Stat, EmptyState and AssetCard alike. `flush` puts the title on its own row
+// above edge-to-edge content (a table); `inset` is a card inside a card (the second panel level) with a
+// lower heading (`titleAs`). The shadcn parts below compose a card by hand.
 export const cardClass='min-w-0 rounded-[10px] border border-sg-border bg-sg-surface p-5';
-export function Card({title,aside,children,className='',id,as:Tag='section',flush=false}:{title?:ReactNode;aside?:ReactNode;children:ReactNode;className?:string;id?:string;as?:'section'|'article'|'div'|'li';flush?:boolean}) {
-  return <Tag className={cn(cardClass,flush&&'overflow-hidden p-0',className)} id={id}>
-    {title&&<div className={cn('mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1',flush&&'mb-0 border-b border-sg-line-2 px-5 py-3.5')}><h2 className="m-0 text-[14px] font-semibold tracking-[-0.005em] text-sg-text">{title}</h2>{aside&&<div className="text-[12.5px] text-sg-muted">{aside}</div>}</div>}
+const insetCardClass='border-sg-line-2 bg-sg-surface-2 p-4';
+export function Card({title,aside,children,className='',id,as:Tag='section',flush=false,inset=false,titleAs:Title='h2'}:{title?:ReactNode;aside?:ReactNode;children:ReactNode;className?:string;id?:string;as?:'section'|'article'|'div'|'li';flush?:boolean;inset?:boolean;titleAs?:'h2'|'h3'}) {
+  return <Tag className={cn(cardClass,inset&&insetCardClass,flush&&'overflow-hidden p-0',className)} id={id}>
+    {title&&<div className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-1',inset?'mb-2.5':'mb-4',flush&&'mb-0 border-b border-sg-line-2 px-5 py-3.5')}><Title className="m-0 min-w-0 text-[14px] font-semibold tracking-[-0.005em] text-sg-text [overflow-wrap:anywhere]">{title}</Title>{aside&&<div className="text-[12.5px] text-sg-muted">{aside}</div>}</div>}
     {children}
+  </Tag>;
+}
+
+/** Where a library object comes from: measured material with a manifest (V3) or the older library (V2). */
+export type AssetStandard='v3'|'v2';
+export const assetStandardLabel:Record<AssetStandard,string>={v3:'V3',v2:'Äldre (V2)'};
+/** The library card for Dealers, Material and Miljöer (SKAPA-TILL-ADMIN, mönster 1 och regel 2): thumbnail,
+ *  title, a meta row in mono (id, size, sha: data, not words), the standard badge, a status chip, "används av"
+ *  and the action menu, on the card template above. With `href` the title is a link that covers the whole card
+ *  (`linkAs` is Admin's Link), and `menu` stays clickable above it. `thumbnail` is a cover on top, or a portrait
+ *  beside the title with `thumbnailSide`. `children` are extra rows (coverage, a note) above `usedBy`, which is
+ *  one sentence ("Används av …" or why nothing uses it yet). Titles wrap; nothing is cut. */
+export function AssetCard({title,href,linkAs:LinkTag='a',titleAs:Title='h3',thumbnail,thumbnailSide=false,meta,standard,status,usedBy,menu,children,as:Tag='article',className}:{
+  title:ReactNode;href?:string;linkAs?:ElementType;titleAs?:'h2'|'h3'|'h4';thumbnail?:ReactNode;thumbnailSide?:boolean;meta?:ReactNode;
+  standard?:AssetStandard;status?:ReactNode;usedBy?:ReactNode;menu?:ReactNode;children?:ReactNode;as?:'article'|'li'|'div';className?:string}) {
+  return <Tag className={cn('group/asset relative grid min-w-0 content-start overflow-hidden rounded-[10px] border border-sg-border bg-sg-surface text-sg-text transition-colors duration-150 motion-reduce:transition-none',href&&'hover:border-sg-faint',className)}>
+    {thumbnail&&!thumbnailSide&&<div className="min-w-0 border-b border-sg-line-2 bg-sg-surface-2">{thumbnail}</div>}
+    <div className="grid min-w-0 gap-3 p-4">
+      <div className="flex items-start gap-3">
+        {thumbnail&&thumbnailSide&&<div className="shrink-0">{thumbnail}</div>}
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <Title className="m-0 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{href
+            // The link's ::after covers the card; its inset ring is the card's keyboard focus (--sg-mark, R10).
+            ?<LinkTag href={href} className="text-inherit no-underline after:absolute after:inset-0 after:rounded-[10px] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-sg-mark group-hover/asset:underline">{title}</LinkTag>
+            :title}</Title>
+          {meta&&<div className="font-mono text-[11.5px] leading-4 text-sg-muted [overflow-wrap:anywhere]">{meta}</div>}
+        </div>
+        {menu&&<div className="relative z-10 -mr-1.5 -mt-1.5 shrink-0">{menu}</div>}
+      </div>
+      {(standard||status)&&<div className="flex flex-wrap items-center gap-1.5">{standard&&<Badge tone={standard==='v3'?'':'off'}>{assetStandardLabel[standard]}</Badge>}{status}</div>}
+      {children}
+      {usedBy!=null&&usedBy!==false&&<p className="m-0 border-t border-sg-line-2 pt-3 text-[12.5px] text-sg-muted [overflow-wrap:anywhere]">{usedBy}</p>}
+    </div>
   </Tag>;
 }
 export function CardHeader({className,...props}:ComponentProps<'div'>) { return <div className={cn('grid gap-1 border-b border-sg-line-2 px-5 py-3.5',className)} {...props}/>; }
@@ -97,7 +136,9 @@ export function Kbd({children}:{children:ReactNode}) {
   return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-sg-border bg-sg-surface-2 px-1 font-sans text-[11px] font-semibold text-sg-muted">{children}</kbd>;
 }
 
-/** Empty state: dashed frame, one sentence and at most one action. `badge` says why (e.g. not connected). */
+/** Honest empty state (R3): `title` says what is missing, `text` what makes it come (a step the user can
+ *  take, or the event that fills it), and at most one action that works now. No "kommer senare". Dashed
+ *  frame on the card radius; `badge` says why (e.g. not connected). */
 export function EmptyState({title,text,action,icon,badge,className}:{title:ReactNode;text?:ReactNode;action?:ReactNode;icon?:ReactNode;badge?:ReactNode;className?:string}) {
   return <div role="status" className={cn('grid justify-items-center rounded-[10px] border border-dashed border-sg-strong px-6 py-9 text-center',className)}>
     <span aria-hidden="true" className="mb-3 grid size-10 place-items-center rounded-full bg-sg-surface-2 text-sg-faint [&_svg]:size-[18px]">{icon??<Inbox/>}</span>

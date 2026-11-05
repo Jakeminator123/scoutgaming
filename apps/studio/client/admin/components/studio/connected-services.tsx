@@ -7,6 +7,7 @@ import { NativeAdministration } from '../../../../components/native-administrati
 import { StudioAdministration, sharedStudioAdminRead, type SharedStudioAdminRead } from '../../../../components/studio-administration';
 import adminStyles from '../../../../components/studio-administration.module.css';
 import { ConnectedEconomy } from './connected-economy';
+import { Button } from '../ui/kit';
 
 /** An accounts panel shows, and reads, only players (nivå 3) or only staff users (nivå 1). */
 export type AccountsSection='players'|'users';
@@ -52,13 +53,14 @@ export function Administration({group,section,sharedRead}:{group:string;section?
     })();
     return()=>controller.abort();
   },[refresh]);
+  // Embedded: the Admin page above owns the heading, the tabs and the note; the reader is a section under it.
   const content=group==='operations'
-    ?<div className={adminStyles.embedded}><StudioAdministration key={group} apiBase="/studio/api/admin" session={readAdminSession} availableActions={actions??undefined} gameOrigin={gameOrigin} initialGroup={group} readIdentity="response-headers-v1" companyTeamLabel="Bolag och spelbord" showGroupNavigation={false}/></div>
+    ?<div className={adminStyles.embedded}><StudioAdministration key={group} embedded apiBase="/studio/api/admin" session={readAdminSession} availableActions={actions??undefined} gameOrigin={gameOrigin} initialGroup={group} readIdentity="response-headers-v1" companyTeamLabel="Bolag och spelbord" showGroupNavigation={false}/></div>
     :<NativeAdministration key={group+(section??'')} embedded apiBase="/studio/api/admin" availableActions={actions??[]} gameOrigin={gameOrigin} initialGroup={group} sections={section?[section]:undefined} sharedRead={sharedRead}/>;
-  return <section className="admin-system-page admin-accounts-page">{error?<div role="alert"><p>{error}</p><button className="studio-button" onClick={()=>setRefresh(value=>value+1)}>Försök igen</button></div>:actions===null?<p role="status">Läser session och anslutna funktioner…</p>:content}</section>;
+  return <section className="admin-system-page">{error?<div role="alert" className="grid justify-items-start gap-3"><p className="m-0">{error}</p><Button onClick={()=>setRefresh(value=>value+1)}>Försök igen</Button></div>:actions===null?<p role="status" className="m-0 text-sg-muted">Läser session och anslutna funktioner…</p>:content}</section>;
 }
 
-// One journal read serves both the economy overview and the payment journal under System › Spelarkonton.
+// One journal read serves both the economy overview and the payment journal under Konton, fliken Spelarkonton.
 export function EconomyPanel({active}:{active:boolean}) {
   const [journal]=useState(()=>sharedStudioAdminRead(['transactions']));
   return <div className="grid gap-4 mt-5"><ConnectedEconomy journal={journal} active={active}/><Administration group="finance" sharedRead={journal}/></div>;

@@ -286,6 +286,24 @@ test('administration notices label team compatibility without changing its edito
   }
 });
 
+// Under an Admin page (System, Konton) the view is a section: the page template owns the heading, the tabs and
+// the note (docs/design/README.md, R6), and the reload is the only, secondary, action (R1).
+test('embedded under an Admin page the view has no page heading, no own notice and a secondary reload only', async () => {
+  for (const group of ['operations', 'accounts', 'partners', 'finance']) {
+    const h = harness(), f = nativeReadFixture(), props = { ...f.props, initialGroup: group, embedded: true, showGroupNavigation: false, companyTeamLabel: 'Bolag och spelbord' };
+    h.render(props); h.effects(); await flush(); const tree = h.render(props), html = renderToStaticMarkup(tree);
+    assert.ok(nodes(tree, node => node.type === h.StudioAdministrationView).length, group);
+    assert.doesNotMatch(html, /<h1|sg-eyebrow|sg-page-head|sg-btn-primary/, group);
+    assert.equal(control(tree, 'reload').length, 1, group); assert.match(control(tree, 'reload')[0].props.className, /sg-btn-secondary/);
+    assert.equal(nodes(tree, node => node.type === 'a' && node.props.href === '/admin/companies').length, 0, 'the page note says where company access lives');
+    assert.match(html, /owner@example\.test/, 'who is signed in stays visible');
+    h.unmount();
+  }
+  const h = harness(), f = nativeReadFixture(), props = { ...f.props, initialGroup: 'partners' };
+  h.render(props); h.effects(); await flush();
+  assert.match(renderToStaticMarkup(h.render(props)), /<h1>/, 'standalone keeps its own page heading'); h.unmount();
+});
+
 test('embedded navigation leaves group changes to the enclosing Admin while standalone tabs remain available', async () => {
   for (const showGroupNavigation of [undefined, true, false]) {
     const h = harness(), data = resources();

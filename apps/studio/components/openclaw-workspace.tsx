@@ -35,8 +35,8 @@ function sameModel(left: Model, right: Model) {
 }
 function failure(status?: number, code?: unknown): Failure {
   let message = 'AI-agenterna kunde inte nås. Försök hämta inställningarna igen.';
-  if (status === 401) message = 'Din session har löpt ut. Logga in i Studio igen.';
-  else if (status === 403) message = 'Ditt Studio-konto saknar behörighet att ändra AI-agenterna.';
+  if (status === 401) message = 'Din session har löpt ut. Logga in i Admin igen.';
+  else if (status === 403) message = 'Ditt Admin-konto saknar behörighet att ändra AI-agenterna.';
   else if (status === 409) message = 'Inställningarna har ändrats av någon annan. Ditt utkast finns kvar. Hämta aktuella val innan du sparar igen.';
   else if (code === 'openclaw_dashboard_unavailable') message = 'Direktöppningen är inte tillgänglig ännu. Den behöver den uppdaterade Director- och agenttjänsten.';
   else if (code === 'openclaw_admin_not_configured' || code === 'openclaw_admin_device_not_configured') message = 'Administrationen av AI-agenterna är inte konfigurerad ännu.';
@@ -221,13 +221,12 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
     setNotice('');
   }
   const Shell = embedded ? 'section' : 'main';
-  return <Shell id="main-content" className={styles.shell}>
-    <PageTemplate
-      eyebrow="System"
-      title="Systeminställningar"
-      intro="Välj modell och spara en agent i taget. Du använder din Studio-inloggning."
-    />
-    <div className={styles.headerActions}><button className="sg-btn sg-btn-primary" type="button" data-action="reload" disabled={!!busy} onClick={() => void load()}>Hämta aktuella val</button></div>
+  const intro = 'Välj modell och spara en agent i taget. Du använder din Admin-inloggning.';
+  // Embedded, this is a section under System's page template (R6): no second heading and no own primary;
+  // reading the current choices again is a secondary action (R1).
+  return <Shell id="main-content" className={styles.shell} aria-label={embedded ? 'AI-agenternas modeller' : undefined}>
+    {embedded ? <div className={styles.lead}>{intro}</div> : <PageTemplate eyebrow="System" title="Systeminställningar" intro={intro} />}
+    <div className={styles.headerActions}><button className="sg-btn sg-btn-secondary" type="button" data-action="reload" disabled={!!busy} onClick={() => void load()}>Hämta aktuella val</button></div>
     <div className={styles.feedback} aria-live="polite">
       {busy === 'load' && <p role="status">Hämtar AI-agenternas inställningar…</p>}
       {busy === 'dashboard' && <p role="status">Öppnar AI-agenternas egen dashboard…</p>}
@@ -247,7 +246,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
         return <article key={agent.id} className={styles.agent} aria-labelledby={`agent-${agent.id}`}>
           <div className={styles.identity}><h3 className={styles.modelName} id={`agent-${agent.id}`}>{agent.id}</h3><p>{({
               'croupier-director':'Presentationsråd vid spelhändelser när rådgivning är aktiverad.',
-              'croupier-chat':'Äldre frågechatt om sparat Studio-projekt.',
+              'croupier-chat':'Äldre frågechatt om det sparade projektet.',
               'croupier-operator':'Administrationsagent i AI-agenternas egen dashboard; separat från Adminroboten.',
               'croupier-speech':'Produktens taltext; modell kan väljas separat per anrop.',
             } as Record<string,string>)[agent.id] ?? 'Registrerad agentroll.'}</p><p>Aktuell: <code>{agent.model.primary}</code></p>
@@ -280,7 +279,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
       <div><h2 id="openclaw-advanced">Fler inställningar</h2><p>Agentchatt, sessioner och avancerade inställningar finns i AI-agenternas egen dashboard.</p></div>
       {url ? <button type="button" className={styles.secondary} data-action="open-dashboard" disabled={!!busy || dirty} onClick={() => void openDashboard()}>Öppna AI-agenternas egen dashboard ↗</button>
         : <p role="alert">Dashboardadressen är ogiltig.</p>}
-      <p className={styles.advancedNote}>Din nivå 1-inloggning öppnar dashboarden utan lösenord eller terminalkommando. Dashboarden skapar en egen webbläsarsession som finns kvar när du loggar ut från sajten. Ändra dealerns klipp och regler i <a href={navigation?.studio??labUrl('/admin/clips')}>Studio</a>.</p>
+      <p className={styles.advancedNote}>Din nivå 1-inloggning öppnar dashboarden utan lösenord eller terminalkommando. Dashboarden skapar en egen webbläsarsession som finns kvar när du loggar ut från sajten. Ändra dealerns klipp och regler under <a href={navigation?.studio??labUrl('/admin/clips')}>Dealers</a>.</p>
     </section>
     {changedAgents.length > 0 && <div className="sg-unsaved" role="status">
       <p>Osparade modellval: {changedAgents.length}. Spara varje agent på dess rad.</p>
