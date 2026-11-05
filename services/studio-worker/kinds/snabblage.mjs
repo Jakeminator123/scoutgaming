@@ -16,7 +16,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBankReader } from '../lib/bank.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STEP_SCRIPT = join(HERE, '..', 'pipelines', 'snabblage', 'step.mjs');
@@ -82,8 +81,10 @@ export function createSnabblageKind({ roots = defaultRoots(), checks = defaultCh
       const missing = required.filter(name => name !== 'bank' && !checks[name]?.(env));
       if (missing.length) throw failure('snabblage_requirements_missing', `saknas: ${missing.map(name => REQUIREMENT_TEXT[name]).join(', ')}`);
       if (required.includes('bank')) {
-        const reader = bank ?? createBankReader({ env, client: () => import('@vercel/blob') });
-        const hydrated = await reader.hydrate('paow', roots.bank);
+        // Läsaren byggs med lagrets token (createWorkerKinds i kinds/index.mjs), aldrig ur stegets
+        // miljö: den bär bara RUNWAY_API_KEY och ska aldrig få Blob-token.
+        if (typeof bank?.hydrate !== 'function') throw failure('studio_bank_storage_unavailable', 'filmbankens läsare saknas i workern');
+        const hydrated = await bank.hydrate('paow', roots.bank);
         await journal.note(`Filmbanken paow: ${hydrated.files.length} filer, ${hydrated.fetched} hämtade ur Blob.`);
       }
     });
@@ -91,15 +92,22 @@ export function createSnabblageKind({ roots = defaultRoots(), checks = defaultCh
     const lines = [], logs = [];
     const result = await journal.step(steg, LABELS[steg], () => new Promise((resolveRun, reject) => {
       const child = spawn(process.execPath, [script], { cwd: workDir, env: childEnv(env, send && PAID.has(steg)), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-      let buffer = '', stderr = '', outcome = null, chain = Promise.resolve(), killer = null;
-      const abort = () => { child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), killAfterMs); killer.unref?.(); };
+      let buffer = '', stderr = '', outcome = null, chain = Promise.resolve(), killer = null, journalError = null;
+      const abort = () => { if (killer) return; child.kill('SIGTERM'); killer = setTimeout(() => child.kill('SIGKILL'), killAfterMs); killer.unref?.(); };
       if (signal.aborted) abort(); else signal.addEventListener('abort', abort, { once: true });
+      // Journalens PLAN och BETALT skrivs i ordning. Ett skrivfel fångas här (aldrig ett ohanterat
+      // avslag), stoppar steget innan fler betalda anrop görs och avslutar försöket som lagringsfel.
+      const record = write => {
+        chain = chain.then(() => (journalError ? undefined : write())).catch(error => {
+          journalError ??= error; abort();
+        });
+      };
       const handle = line => {
         let message; try { message = JSON.parse(line); } catch { logs.push(line); return; }
         lines.push(message.type);
         const rad = message.rad ?? {};
-        if (message.type === 'plan') chain = chain.then(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
-        else if (message.type === 'betalt') chain = chain.then(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, note: [rad.utfall, rad.jobb].filter(Boolean).join(' ') }));
+        if (message.type === 'plan') record(() => journal.plan({ step: rad.steg, model: rad.modell, credits: rad.planerat, note: [rad.jobb, rad.endpoint].filter(Boolean).join(' ') }));
+        else if (message.type === 'betalt') record(() => journal.paid({ step: rad.steg, model: rad.modell, credits: rad.faktiskt, taskId: rad.taskId, note: [rad.utfall, rad.jobb].filter(Boolean).join(' ') }));
         else if (message.type === 'rad' || message.type === 'log') logs.push(String(message.text ?? ''));
         else if (message.type === 'result' || message.type === 'error') outcome = message;
       };
@@ -112,8 +120,9 @@ export function createSnabblageKind({ roots = defaultRoots(), checks = defaultCh
         clearTimeout(killer); signal.removeEventListener('abort', abort);
         if (buffer.trim()) handle(buffer.trim());
         if (stderr) logs.push(...stderr.split('\n').slice(-40));
-        try { await chain; } catch (error) { reject(error); return; }
-        if (signal.aborted) reject(failure('studio_job_aborted', 'steget avbröts'));
+        await chain;
+        if (journalError) reject(failure('studio_job_storage_failed', 'journalen kunde inte skrivas; steget stoppades (se bibliotekets jobbmappar för vad som skickades)'));
+        else if (signal.aborted) reject(failure('studio_job_aborted', 'steget avbröts'));
         else if (outcome?.type === 'result' && exit === 0) resolveRun(outcome);
         else if (outcome?.type === 'error') reject(failure('snabblage_step_failed', outcome.message));
         else reject(failure('snabblage_step_crashed', `processen slutade med ${exit}`));

@@ -38,6 +38,14 @@ export function readWorkerConfig(env = process.env) {
   });
 }
 
+/**
+ * Poolens inställningar. Bara klientsidans gränser: Neons pooler (PgBouncer) nekar okända startparametrar
+ * som statement_timeout, så servertidsgränsen sätts med SET LOCAL i varje transaktion (lib/queue.mjs).
+ */
+export function workerPoolOptions(config) {
+  return Object.freeze({ connectionString: config.connectionString, max: 3, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, query_timeout: 20_000 });
+}
+
 /** Ett id per process: värd, pid och slump, i formatet som worker_id-kolumnen godtar. */
 export function workerId({ host = hostname(), pid = process.pid, random = randomBytes(3).toString('hex') } = {}) {
   const safeHost = String(host).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'worker';

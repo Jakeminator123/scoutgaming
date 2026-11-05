@@ -9,6 +9,7 @@ import { STUDIO_WORKER_ID, isStudioJobId, studioJobErrorText, validateStudioJobP
 const SCOPE_ENV = /^[a-z][a-z0-9_-]{0,62}$/, SCOPE_WORKSPACE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/;
 const FROM_CANCEL = `SELECT 1 FROM croupier_studio.studio_job_cancellations c
   WHERE c.environment_id=j.environment_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id`;
+export const STATEMENT_TIMEOUT = '15000ms', LOCK_TIMEOUT = '5000ms';
 // Väntan före nästa försök efter ett fel: 30 s, 60 s, 120 s … högst 15 minuter.
 export const retryDelaySeconds = attempts => Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
 
@@ -21,7 +22,25 @@ export function createStudioJobQueue({ pool, scope, workerId } = {}) {
   if (typeof pool?.query !== 'function' || !SCOPE_ENV.test(scope?.environment ?? '') || !SCOPE_WORKSPACE.test(scope?.workspaceId ?? '')
     || typeof workerId !== 'string' || !STUDIO_WORKER_ID.test(workerId)) throw new TypeError('studio_worker_queue_configuration');
   const base = [scope.environment, scope.workspaceId, workerId];
-  const query = (sql, values = []) => pool.query(sql, [...base, ...values]);
+  // Neons pooler (PgBouncer, transaktionsläge) godtar inte statement_timeout som startparameter, och en
+  // SET på sessionen kan följa med serveranslutningen till nästa klient. Varje sats körs därför i en egen
+  // transaktion med SET LOCAL. En enskild klient (utan connect) ägs av anroparen och körs som den är.
+  const query = async (sql, values = []) => {
+    if (typeof pool.connect !== 'function') return pool.query(sql, [...base, ...values]);
+    const client = await pool.connect();
+    let begun = false;
+    try {
+      await client.query('BEGIN'); begun = true;
+      await client.query(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
+      await client.query(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`);
+      const result = await client.query(sql, [...base, ...values]);
+      await client.query('COMMIT'); begun = false;
+      return result;
+    } catch (error) {
+      if (begun) await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally { client.release(); }
+  };
   const fence = current => {
     if (!isStudioJobId(current?.id) || !Number.isSafeInteger(current?.attempt)) throw new TypeError('studio_worker_job_invalid');
     return [current.id, current.attempt];
@@ -72,6 +91,18 @@ export function createStudioJobQueue({ pool, scope, workerId } = {}) {
         FROM next WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=next.id
         RETURNING j.id::text AS id, j.kind, j.payload, j.attempts, j.max_attempts, j.lease_seconds, j.created_by`, [kinds]);
       return job(rows[0]) ?? null;
+    },
+    /**
+     * Lämnar tillbaka ett nyss hämtat jobb som aldrig startade (workern stängs under hämtningen):
+     * status queued igen och försöket räknas av, så nästa worker tar det direkt. Svarar sant när jobbet
+     * fortfarande var vårt.
+     */
+    async release(current) {
+      const { rowCount } = await query(`/* studio-worker:release */ UPDATE croupier_studio.studio_jobs j
+        SET status='queued', attempts=j.attempts-1, heartbeat_at=NULL
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'`,
+      fence(current));
+      return rowCount === 1;
     },
     /** Livstecken och stegen. {lost} när jobbet inte längre är vårt; {cancelRequested} när Admin bett om avbrott. */
     async heartbeat(current, progress) {

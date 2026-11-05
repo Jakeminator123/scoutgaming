@@ -105,6 +105,19 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
     assert.deepEqual((await a.maintain()).stale, [{ id: stale, status: 'cancelled' }]);
   });
 
+  await check('studio jobs: a job claimed while the worker stops is handed back with its attempt uncounted', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' }), b = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-b' });
+    const id = await seed(pool, scope, { maxAttempts: 1 });
+    const job = await a.claim(['echo']);
+    assert.equal(await b.release(job), false, 'only the claiming worker can hand it back');
+    assert.equal(await a.release(job), true);
+    assert.deepEqual(await row(pool, scope, id), { status: 'queued', attempts: 0, worker_id: 'qa-worker-a', last_error: null, finished: false, delayed: false });
+    assert.equal(await a.release(job), false, 'a second release finds nothing running');
+    const again = await b.claim(['echo']);
+    assert.deepEqual([again.id, again.attempt], [id, 1], 'the next worker gets the single attempt');
+  });
+
   if (concurrent) await check('studio jobs: FOR UPDATE SKIP LOCKED gives two concurrent workers two different jobs without waiting', async () => {
     const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
     const first = await seed(pool, scope, { createdAt: '2026-11-05T10:00:00Z' }), second = await seed(pool, scope, { createdAt: '2026-11-05T10:01:00Z' });

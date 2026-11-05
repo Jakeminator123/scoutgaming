@@ -1,42 +1,54 @@
 #!/usr/bin/env node
 // Studio-workern (Render): kör Studio-jobb ur kön i croupier_studio.studio_jobs (migrering 025). Guide:
-// services/studio-worker/README.md. Startordning: miljön → databasen
-// som workerns egen roll → lager, kö och slinga → HTTP (hälsa). SIGTERM: avsluta pågående försök inom
-// grace-tiden, köa om det annars, stäng HTTP och databasen.
+// services/studio-worker/README.md. Startordning: miljön → databasen som workerns egen roll → lager, kö,
+// jobbtyper och slinga → HTTP (hälsa). SIGTERM: avsluta pågående försök inom grace-tiden, köa om det
+// annars, stäng HTTP och databasen. Ett ohanterat fel loggas med kod och stänger ner på samma sätt.
 import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';
-import { assertWorkerRole, readWorkerConfig, workerId } from './lib/config.mjs';
+import { assertWorkerRole, readWorkerConfig, workerId, workerPoolOptions } from './lib/config.mjs';
 import { startWorkerServer } from './lib/http.mjs';
 import { createWorkerLog } from './lib/log.mjs';
 import { createStudioJobQueue } from './lib/queue.mjs';
 import { createStudioWorker } from './lib/runner.mjs';
-import { WORKER_KINDS } from './kinds/index.mjs';
+import { createWorkerKinds } from './kinds/index.mjs';
 
 const log = createWorkerLog();
+const safeCode = (error, fallback) => typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : fallback;
+let shutdown = null;
+// Sista skyddet: ett fel som ingen fångade fäller aldrig processen tyst. Det loggas med kod och workern
+// stänger ner kontrollerat (pågående försök avbryts och köas om enligt typen); Render startar om tjänsten.
+for (const event of ['unhandledRejection', 'uncaughtException']) {
+  process.on(event, error => {
+    log('worker_crashed', { code: safeCode(error, event === 'unhandledRejection' ? 'studio_worker_unhandled_rejection' : 'studio_worker_uncaught_exception') });
+    if (shutdown) shutdown('crash', 1); else process.exit(1);
+  });
+}
 
 async function main() {
   const config = readWorkerConfig(process.env);
   const { Pool } = (await import('pg')).default;
-  const pool = new Pool({ connectionString: config.connectionString, max: 3, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000,
-    statement_timeout: 15_000, query_timeout: 20_000, application_name: 'studio-worker' });
+  const pool = new Pool(workerPoolOptions(config));
   // Ett tappat anslutningsfel får inte fälla processen; slingan backar och försöker igen.
-  pool.on('error', error => log('database_client_error', { code: typeof error?.code === 'string' ? error.code : 'pg_error' }));
+  pool.on('error', error => log('database_client_error', { code: safeCode(error, 'pg_error') }));
   const role = await assertWorkerRole(pool);
-  const id = workerId();
-  const blob = createStudioJobBlob({ env: config.blobEnv, client: () => import('@vercel/blob') });
-  const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: id });
-  const worker = createStudioWorker({ queue, blob, kinds: WORKER_KINDS, env: config.kindEnv, log });
+  const client = () => import('@vercel/blob');
+  const blob = createStudioJobBlob({ env: config.blobEnv, client });
+  const queue = createStudioJobQueue({ pool, scope: config.scope, workerId: workerId() });
+  // Filmbankens läsare får lagrets token; jobbtypernas egen miljö (kindEnv) bär bara RUNWAY_API_KEY.
+  const kinds = createWorkerKinds({ blobEnv: config.blobEnv, client });
+  const worker = createStudioWorker({ queue, blob, kinds, env: config.kindEnv, log });
   const server = await startWorkerServer({ port: config.port, worker, token: config.token, version: config.version });
-  log('worker_started', { state: 'starting', kinds: Object.keys(WORKER_KINDS).join(','), database: role.database });
+  log('worker_started', { state: 'starting', kinds: Object.keys(kinds).join(','), database: role.database });
   const running = worker.start();
   let closing = false;
-  const shutdown = async signal => {
+  shutdown = async (reason, exitCode = 0) => {
     if (closing) return; closing = true;
-    log('worker_stopping', { state: signal });
-    await worker.stop();
+    log('worker_stopping', { state: reason });
+    const forced = setTimeout(() => process.exit(exitCode || 1), 28_000); forced.unref();
+    await worker.stop().catch(error => log('worker_stop_failed', { code: safeCode(error, 'studio_worker_stop_failed') }));
     await new Promise(resolve => server.close(() => resolve()));
     await pool.end().catch(() => {});
     log('worker_stopped', { state: 'stopped' });
-    process.exit(0);
+    process.exit(exitCode);
   };
   process.on('SIGTERM', () => { shutdown('SIGTERM'); });
   process.on('SIGINT', () => { shutdown('SIGINT'); });
@@ -44,6 +56,6 @@ async function main() {
 }
 
 main().catch(error => {
-  log('worker_failed', { code: typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_worker_start_failed' });
+  log('worker_failed', { code: safeCode(error, 'studio_worker_start_failed') });
   process.exit(1);
 });

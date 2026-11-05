@@ -42,7 +42,8 @@ Approllen ändrar aldrig status: en avbrytning är en rad i `studio_job_cancella
 - **Avbrutet försök.** Ett körande jobb utan livstecken i `lease_seconds` köas igen när försök finns kvar (med väntan 30 s, 60 s, 120 s … högst 15 min) och blir annars `failed`; en begärd avbrytning vinner. Samma väntan gäller ett fel som får ett nytt försök: lagringsfel, tidsgränsen och nedstängning.
 - **Typernas gränser** står i kontraktet: `echo` har tre försök, lease 300 s och tidsgräns 120 s; `snabblage` är betalt och har **ett** försök, lease 900 s och tidsgräns 4 h. Ett betalt jobb startas aldrig om av sig självt; journalens PLAN och BETALT visar vad som redan har betalats innan någon köar steget igen.
 - **Slingan.** Utan jobb glesas hämtningen ut från 5 s till 60 s; efter databas- eller lagringsfel väntar den upp till 5 min. Saknas 025 väntar den 60 s åt gången. `POST /wake` väcker den direkt.
-- **SIGTERM.** Pågående försök får 20 s att bli klart, avbryts annars och köas om när typen tillåter det. Render väntar 30 s före SIGKILL.
+- **SIGTERM.** Pågående försök får 20 s att bli klart, avbryts annars och köas om när typen tillåter det. Ett jobb som hämtas medan workern stängs startar aldrig: det lämnas tillbaka till kön med försöket avräknat. Render väntar 30 s före SIGKILL. Ett ohanterat fel loggas med kod (`worker_crashed`) och stänger ner på samma sätt.
+- **Databasen.** Neons pooler (PgBouncer) godtar inga startparametrar som `statement_timeout`, så poolen skickar inga; varje sats i kön körs i en egen transaktion med `SET LOCAL statement_timeout` och `lock_timeout`.
 
 ## Journal och filer i Blob
 
@@ -68,7 +69,7 @@ croupier/bank/paow/manifest.json                               valfri
 croupier/bank/paow/paow_andas.mp4                              Kevins PAOW andas (912 188 byte, sha256 f5aa88aa…2795581)
 ```
 
-Workern läser banken när ett jobb behöver den ([`lib/bank.mjs`](lib/bank.mjs)): varje fil i `BANK.json` kontrolleras mot storlek och sha256, skrivs atomiskt till `/var/data/snabblage/bank/paow/` och hämtas inte igen när den redan stämmer. Workern skriver aldrig i banken.
+Workern läser banken när ett jobb behöver den ([`lib/bank.mjs`](lib/bank.mjs)), med lagrets token från workerns egen konfiguration (`createWorkerKinds` i `kinds/index.mjs`), aldrig ur stegets miljö: varje fil i `BANK.json` kontrolleras mot storlek och sha256, skrivs atomiskt till `/var/data/snabblage/bank/paow/` och hämtas inte igen när den redan stämmer. Workern skriver aldrig i banken.
 
 **Uppladdningen är ett engångssteg för hand** (inte gjort, ingen agent kör det utan Jakobs ja): ladda upp filerna ur Dealer Factorys `bank/paow-v1/` (de ≈ 47 MB som snabblägets README listar, inte `originals/` eller `storyboards/`) och `paow_andas.mp4` till exakt nycklarna ovan i `scoutgaming-main-media`, privat och utan slumpad ändelse, och sist `BANK.json` med varje fils sökväg, storlek och sha256. Kontrollera sha256 mot källan före uppladdningen.
 

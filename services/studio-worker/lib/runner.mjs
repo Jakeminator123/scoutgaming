@@ -104,6 +104,14 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
         status.state = 'polling'; status.lastErrorCode = null; backoff = pollMs;
         const job = stopping ? null : await queue.claim(names);
         if (!job) { status.state = 'idle'; await pause(idle); idle = Math.min(idleMaxMs, idle * 2); continue; }
+        // stop() kom medan hämtningen pågick: jobbet har inte startat, så det lämnas tillbaka till kön
+        // (försöket räknas av) i stället för att köras utan grace-tid. Misslyckas det tar livstecknets
+        // lease över.
+        if (stopping) {
+          const released = await queue.release(job).catch(() => false);
+          log(released ? 'job_released' : 'job_release_failed', { jobId: job.id, kind: job.kind });
+          continue;
+        }
         idle = pollMs; status.state = 'running';
         await runJob(job);
       } catch (error) {
@@ -123,11 +131,13 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
     async stop() {
       if (stopping) return loop;
       stopping = true; status.state = 'stopping'; nap?.abort();
-      if (active) {
-        const current = active, done = loop ?? Promise.resolve();
-        const graced = await Promise.race([done.then(() => true), wait(graceMs).then(() => false)]);
-        if (!graced) current.controller.abort('studio_worker_shutdown');
-      }
+      // Grace-tiden gäller slingan som helhet: ett jobb som startade under en pågående hämtning eller
+      // städning omfattas också. Efter tiden avbryts det jobb som då kör.
+      const done = loop ?? Promise.resolve();
+      const timer = new AbortController();
+      const graced = await Promise.race([done.then(() => true), wait(graceMs, undefined, { signal: timer.signal }).then(() => false, () => true)]);
+      timer.abort();
+      if (!graced) active?.controller.abort('studio_worker_shutdown');
       await loop;
     },
   });
