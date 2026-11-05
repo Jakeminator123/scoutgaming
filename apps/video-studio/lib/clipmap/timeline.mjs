@@ -5,12 +5,21 @@
 //   clipAt(timeline, ms)         → { item, frame, mediaTimeSec, … } | null
 //
 // Regler:
-// - scene.sequence har steg { slot, clip?, holdMs?, loops? }. `clip` är ett index bland dealerns klipp
-//   i facket eller klippets `path`. Utan `clip` väljs det första klipp vars poskedja passar grannarna.
+// - scene.sequence har steg { slot, clip?, variant?, behaviour?, holdMs?, loops? }. `clip` är ett index
+//   bland dealerns klipp i facket eller klippets `path`, och gäller före allt annat.
+// - Fackvarianter (klippkartans `role`): varje klipp är 'standard' (förval) eller 'variant'. Utan `clip`
+//   väljs ett standardklipp vars poskedja passar grannarna. `variant: <index|path>` väljer en variant
+//   (index bland fackets varianter i dealerfilens ordning, eller sökväg); `behaviour: true` väljer en
+//   variant deterministiskt (poskedjan först, sedan fröet = stegets index).
 // - Ett fack utan klipp ger en varning och hoppas över.
 // - Allt räknas i hela bildrutor med 24 fps. Millisekunder är rutor · 1000 / 24 (inga avrundade ms).
 // - holdMs fylls med idle.ready/: på ett vilofack loopar vilan exakt så länge (sista varvet kapas),
-//   på ett annat fack spelas klippet först och sedan vilan i holdMs.
+//   på ett annat fack spelas klippet först och sedan vilan i holdMs. Är vilans klipp en variant spelas
+//   den en gång först och resten fylls med standardvilan.
+// - Med scenens `idle: { variants: true }` blandas vilans varianter in i holdMs-utfyllnaden: ett
+//   standardvarv (VARIANT_LEAD_LOOPS) och sedan en hel variant, så länge båda ryms; resten är
+//   standardvilan. Varianten väljs med fröet = stegets index (seededIndex), aldrig samma variant två
+//   gånger i rad. En variant kapas aldrig i utfyllnaden. Samma scen ger alltid samma tidslinje.
 // - Varning när poskedjan bryts (VILA/REDO). Helscen (transition.scene/*) har ingen poskedja och får
 //   fullScene: true; den ritas opak över allt (README §5).
 // - Övergångsblandningen (TRANSITION_BLEND_FRAMES rutor) är bara metadata (`blendIn`): den flyttar
@@ -25,6 +34,36 @@ export const IDLE_SLOT = 'idle.ready/';
 export const TRANSITION_BLEND_FRAMES = 3;
 const DEFAULT_SEQUENCE = Object.freeze([Object.freeze({ slot: IDLE_SLOT })]);
 const EPSILON = 1e-6;
+/** Klippets roll i facket (klippkartans `role`): standard är förval, variant är ett beteende/en Variation. */
+export const CLIP_ROLES = Object.freeze(['standard', 'variant']);
+/** Standardvarv före varje inblandad variant i holdMs-vilan (scenens idle.variants). */
+export const VARIANT_LEAD_LOOPS = 1;
+
+/** Klippets roll: 'variant' bara när filen säger det, annars 'standard'. */
+export const clipRole = clip => clip?.role === 'variant' ? 'variant' : 'standard';
+const isVariant = row => clipRole(row.clip) === 'variant';
+
+/** Deterministiskt tal i [0, 1) ur frö och salt (heltalshash; ingen Math.random, ingen klocka). */
+export function seededUnit(seed, salt = 0) {
+  let h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((salt | 0) + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+/** Index i [0, count) ur frö och salt; -1 när count är 0. */
+export const seededIndex = (seed, salt, count) => count > 0 ? Math.floor(seededUnit(seed, salt) * count) : -1;
+
+/**
+ * Vilans ordning live (scenen utan fast klocka): standardklippen, och med varianter i facket en variant
+ * efter var `standardLoops`:e standardvarv, i dealerfilens ordning. Utan roller blir det alla
+ * vilans klipp i tur och ordning, som förut.
+ */
+export function idleRotation(clips, { standardLoops = 3 } = {}) {
+  const idle = (clips ?? []).filter(clip => clip?.slot === IDLE_SLOT);
+  const standard = idle.filter(clip => clipRole(clip) === 'standard'), variants = idle.filter(clip => clipRole(clip) === 'variant');
+  if (!standard.length || !variants.length) return idle;
+  const loops = Math.max(1, Math.floor(standardLoops));
+  return variants.flatMap(variant => [...Array.from({ length: loops }, (_, i) => standard[i % standard.length]), variant]);
+}
 
 /** Rutor → millisekunder på tidslinjens rutnät. */
 export const frameToMs = (frame, fps = TIMELINE_FPS) => frame * 1000 / fps;
@@ -49,31 +88,67 @@ function slotClips(dealer, slot) {
   return (dealer.clips ?? []).map((clip, index) => ({ clip, index })).filter(row => row.clip?.slot === slot);
 }
 
+const hasValue = value => value !== undefined && value !== null;
+const byRef = (rows, ref) => typeof ref === 'string' ? rows.find(row => row.clip.path === ref)
+  : Number.isInteger(ref) && ref >= 0 ? rows[ref] : undefined;
+
+/** Kandidaterna för ett steg: `clip`, annars `variant`/`behaviour` bland varianterna, annars standardklippen. */
+function candidates(rows, entry) {
+  if (hasValue(entry.clip)) { const row = byRef(rows, entry.clip); if (row) return [row]; }
+  const variants = rows.filter(isVariant);
+  if (hasValue(entry.variant)) { const row = byRef(variants, entry.variant); if (row) return [row]; if (variants.length) return variants; }
+  if (entry.behaviour === true && variants.length) return variants;
+  const standard = rows.filter(row => !isVariant(row));
+  return standard.length ? standard : rows;
+}
+
 // Poser som nästa steg kan börja i: det angivna klippets start, annars alla kandidaters starter.
 function nextStarts(dealer, entry) {
   if (!entry || slotById(entry.slot)?.fullScene) return null;
   const rows = slotClips(dealer, entry.slot);
-  const chosen = typeof entry.clip === 'string' ? rows.filter(row => row.clip.path === entry.clip)
-    : Number.isInteger(entry.clip) ? rows.slice(entry.clip, entry.clip + 1) : rows;
-  const starts = new Set(chosen.map(row => clipPoses(row.clip)?.start).filter(Boolean));
+  if (hasValue(entry.clip) && !byRef(rows, entry.clip)) return null;
+  const starts = new Set(candidates(rows, entry).map(row => clipPoses(row.clip)?.start).filter(Boolean));
   return starts.size ? starts : null;
 }
 
-function pick(rows, entry, index, prevEnd, after, warnings) {
-  if (entry.clip !== undefined && entry.clip !== null) {
-    const row = typeof entry.clip === 'string' ? rows.find(candidate => candidate.clip.path === entry.clip)
-      : Number.isInteger(entry.clip) ? rows[entry.clip] : undefined;
+const poseScore = (row, prevEnd, after) => {
+  const poses = clipPoses(row.clip);
+  return (prevEnd && poses?.start === prevEnd ? 2 : 0) + (after && poses && after.has(poses.end) ? 1 : 0) + (row.clip.confirmed === false ? 0 : 0.5);
+};
+function best(rows, prevEnd, after) {
+  let top = rows[0], topScore = -Infinity;
+  for (const row of rows) { const score = poseScore(row, prevEnd, after); if (score > topScore) { top = row; topScore = score; } }
+  return top;
+}
+/** En variant med fröet: bland dem som håller poskedjan bäst, aldrig samma som `avoid` när det finns fler. */
+function seededVariant(rows, seed, salt, prevEnd, after, avoid) {
+  const top = Math.max(...rows.map(row => poseScore(row, prevEnd, after)));
+  const fitting = rows.filter(row => poseScore(row, prevEnd, after) === top);
+  let index = seededIndex(seed, salt, fitting.length);
+  if (fitting.length > 1 && fitting[index].clip.path === avoid) index = (index + 1) % fitting.length;
+  return fitting[index];
+}
+
+function pick(rows, entry, index, prevEnd, after, warnings, avoid = null) {
+  if (hasValue(entry.clip)) {
+    const row = byRef(rows, entry.clip);
     if (row) return row;
     warn(warnings, 'clip-missing', index, entry.slot, `Steg ${index + 1}: klippet ${JSON.stringify(entry.clip)} finns inte i facket ${entry.slot}; ett annat klipp valdes.`);
   }
-  let best = rows[0], bestScore = -Infinity;
-  for (const row of rows) {
-    const poses = clipPoses(row.clip);
-    const score = (prevEnd && poses?.start === prevEnd ? 2 : 0) + (after && poses && after.has(poses.end) ? 1 : 0)
-      + (row.clip.confirmed === false ? 0 : 0.5);
-    if (score > bestScore) { best = row; bestScore = score; }
+  const variants = rows.filter(isVariant), standard = rows.filter(row => !isVariant(row));
+  if (hasValue(entry.variant)) {
+    const row = byRef(variants, entry.variant);
+    if (row) return row;
+    if (variants.length) {
+      warn(warnings, 'variant-missing', index, entry.slot, `Steg ${index + 1}: varianten ${JSON.stringify(entry.variant)} finns inte i facket ${entry.slot}; en annan variant valdes.`);
+      return seededVariant(variants, index, 0, prevEnd, after, avoid);
+    }
   }
-  return best;
+  if (hasValue(entry.variant) || entry.behaviour === true) {
+    if (variants.length) return seededVariant(variants, index, 0, prevEnd, after, avoid);
+    warn(warnings, 'variant-none', index, entry.slot, `Steg ${index + 1}: facket ${entry.slot} har ingen variant; standardklippet valdes.`);
+  }
+  return best(standard.length ? standard : rows, prevEnd, after);
 }
 
 function sourceFitOf(clip, index, warnings) {
@@ -86,7 +161,7 @@ function sourceFitOf(clip, index, warnings) {
 
 /**
  * Bygger tidslinjen för en scen och en dealer.
- * @param {object} scene  scenfilen (README §4); bara `sequence` läses
+ * @param {object} scene  scenfilen (README §4); `sequence`, `idle` och `export.fps` läses
  * @param {object} dealer dealerfilen (README §4)
  * @param {{framesFor?: (path: string) => number | null | undefined}} [options] rutor när klippet saknar `frames`
  */
@@ -103,14 +178,15 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
     warn(warnings, 'export-fps', null, null, `Exporten anger ${scene.export.fps} fps; tidslinjen räknar 24 fps.`);
   }
   const sequence = Array.isArray(scene?.sequence) && scene.sequence.length ? scene.sequence : DEFAULT_SEQUENCE;
-  let frame = 0;
+  const mixVariants = scene?.idle?.variants === true;
+  let frame = 0, lastVariant = null;
 
   const push = (row, step, { loops = 1, totalFrames = null, hold = false } = {}) => {
     const { clip, index: clipIndex } = row, slot = slotById(clip.slot);
     const length = clipFrames(clip, framesFor);
     if (!length.frames) {
       warn(warnings, 'frames-unknown', step, clip.slot, `Steg ${step + 1}: antal rutor saknas för ${clip.path}; steget hoppas över.`);
-      return;
+      return false;
     }
     if (length.converted) warn(warnings, 'clip-fps', step, clip.slot, `Steg ${step + 1}: ${clip.path} har ${clip.fps} fps och räknas om till ${length.frames} rutor i 24 fps.`);
     const itemFrames = totalFrames ?? length.frames * loops;
@@ -136,12 +212,40 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
       hasAudio: clip.hasAudio ?? null, mode: clipMode(clip), poses: poses && { ...poses },
       /** Varianten (base, i, v, iv) som poskedjan ger i facket; null för fack utan varianter. */
       variant: slot?.variants?.length ? slotVariant(clip.slot, poses) : null,
+      /** Klippets roll i facket (klippkartans role): standard eller variant (beteende). */
+      role: clipRole(clip),
       /** Poskedjan bryts mot föregående klipp: det slutade i `from`, det här börjar i `to`. */
       chainBreak,
       confirmed: clip.confirmed ?? null,
       blendIn: blend ? { frames: blend, fromIndex: previous.index, mode: 'crossfade' } : null,
     });
     frame += itemFrames;
+    if (clipRole(clip) === 'variant') lastVariant = clip.path;
+    return true;
+  };
+
+  // holdMs-vilan: `total` rutor ur idle.ready/. Standardklippet (`standardRow`, annars valt efter
+  // poskedjan) loopas; med scenens idle.variants blandas hela varianter in efter ett standardvarv.
+  const fillHold = (step, total, standardRow = null) => {
+    const idle = slotClips(dealer, IDLE_SLOT);
+    const next = nextStarts(dealer, sequence[step + 1]);
+    const base = standardRow ?? pick(idle, {}, step, items.at(-1)?.poses?.end ?? null, next, warnings);
+    const baseFrames = clipFrames(base.clip, framesFor).frames;
+    let left = total, salt = 1;
+    const variants = mixVariants && baseFrames ? idle.filter(row => isVariant(row) && row !== base && clipFrames(row.clip, framesFor).frames
+      && clipPoses(row.clip)?.start === 'VILA' && clipPoses(row.clip)?.end === 'VILA') : [];
+    const lead = baseFrames * VARIANT_LEAD_LOOPS;
+    while (variants.length) {
+      const fitting = variants.filter(row => lead + clipFrames(row.clip, framesFor).frames <= left);
+      if (!fitting.length) break;
+      let index = seededIndex(step, salt++, fitting.length);
+      if (fitting.length > 1 && fitting[index].clip.path === lastVariant) index = (index + 1) % fitting.length;
+      const row = fitting[index], rowFrames = clipFrames(row.clip, framesFor).frames;
+      push(base, step, { totalFrames: lead, hold: true });
+      push(row, step, { totalFrames: rowFrames, hold: true });
+      left -= lead + rowFrames;
+    }
+    if (left > 0) push(base, step, { totalFrames: left, hold: true });
   };
 
   sequence.forEach((entry, step) => {
@@ -160,18 +264,23 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
     }
     const isIdle = slotId === IDLE_SLOT;
     const following = holdMs && !isIdle ? new Set(['VILA']) : nextStarts(dealer, sequence[step + 1]);
-    const row = pick(rows, entry, step, items.at(-1)?.poses?.end ?? null, following, warnings);
+    const row = pick(rows, entry, step, items.at(-1)?.poses?.end ?? null, following, warnings, lastVariant);
     if (isIdle && holdMs) {
       if (entry.loops !== undefined) warn(warnings, 'loops-ignored', step, slotId, `Steg ${step + 1}: holdMs styr vilans längd; loops används inte.`);
-      push(row, step, { totalFrames: holdFrames(holdMs, fps), hold: true });
+      const total = holdFrames(holdMs, fps);
+      if (!isVariant(row)) { fillHold(step, total, row); return; }
+      // En vald variant spelas en gång, och resten av holdMs fylls med standardvilan.
+      const length = clipFrames(row.clip, framesFor).frames;
+      if (length && length > total) warn(warnings, 'variant-cut', step, slotId, `Steg ${step + 1}: holdMs är kortare än varianten ${row.clip.path}; den kapas och slutar inte i sin pose.`);
+      if (!push(row, step, { totalFrames: length ? Math.min(length, total) : null, hold: true }) || length >= total) return;
+      fillHold(step, total - length);
       return;
     }
     push(row, step, { loops });
     if (holdMs) {
       const idle = slotClips(dealer, IDLE_SLOT);
       if (!idle.length) { warn(warnings, 'hold-without-idle', step, slotId, `Steg ${step + 1}: holdMs kräver ett klipp i ${IDLE_SLOT}; vilan hoppas över.`); return; }
-      push(pick(idle, {}, step, items.at(-1)?.poses?.end ?? null, nextStarts(dealer, sequence[step + 1]), warnings), step,
-        { totalFrames: holdFrames(holdMs, fps), hold: true });
+      fillHold(step, holdFrames(holdMs, fps));
     }
   });
   return { durationMs: frameToMs(frame, fps), durationFrames: frame, fps, blendFrames: TRANSITION_BLEND_FRAMES, items, warnings };

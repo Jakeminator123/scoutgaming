@@ -15,6 +15,8 @@ export const SOURCE_PATTERN = /^([a-z][a-z0-9-]{0,31}):(.+)$/;
 /** Klippkartans fack, eventId/situation (README §1), t.ex. idle.ready/ eller deal.player.left/box0-1. */
 export const SLOT_PATTERN = /^[a-z][a-z0-9-]*(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9._-]*)?$/;
 const MEDIA_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._@+-]*$/;
+/** Klippets roll i facket (klippkartans role); utan fält är klippet standard. */
+export const CLIP_ROLES = Object.freeze(['standard', 'variant']);
 
 const fail = message => { throw Object.assign(new Error(message), { statusCode: 422 }); };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -162,6 +164,8 @@ export function validateDealer(doc) {
     if (!plain(clip) || typeof clip.slot !== 'string' || !SLOT_PATTERN.test(clip.slot)) fail(`${name}: ogiltigt fack`);
     validateMedia(clip, name);
     if (clip.frames !== undefined && clip.frames !== null && (!Number.isSafeInteger(clip.frames) || clip.frames <= 0)) fail(`${name}: frames`);
+    if (clip.role !== undefined && clip.role !== null && !CLIP_ROLES.includes(clip.role)) fail(`${name}: role ska vara standard eller variant`);
+    if (clip.behaviour !== undefined && typeof clip.behaviour !== 'boolean') fail(`${name}: behaviour ska vara sant eller falskt`);
     if (clip.sourceFit !== undefined && clip.sourceFit !== null) {
       try { validateDealerSourceFit(clip.sourceFit); } catch { fail(`${name}: ogiltig klippassning`); }
     }
@@ -188,10 +192,16 @@ export function validateScene(doc, { exists } = {}) {
   }
   if (doc.sequence !== undefined) {
     if (!Array.isArray(doc.sequence)) fail('sequence ska vara en lista');
+    const clipRef = value => (Number.isSafeInteger(value) && value >= 0) || (typeof value === 'string' && isSafeMediaPath(value));
     doc.sequence.forEach((step, index) => {
       if (!plain(step) || !SLOT_PATTERN.test(step.slot ?? '')) fail(`sequence[${index}]: fack krävs`);
       if (step.holdMs !== undefined && (!Number.isSafeInteger(step.holdMs) || step.holdMs < 0 || step.holdMs > 600000)) fail(`sequence[${index}]: holdMs`);
+      if (step.variant !== undefined && step.variant !== null && !clipRef(step.variant)) fail(`sequence[${index}]: variant ska vara ett index (≥ 0) eller klippets sökväg`);
+      if (step.behaviour !== undefined && typeof step.behaviour !== 'boolean') fail(`sequence[${index}]: behaviour ska vara sant eller falskt`);
     });
+  }
+  if (doc.idle !== undefined && doc.idle !== null) {
+    if (!plain(doc.idle) || (doc.idle.variants !== undefined && typeof doc.idle.variants !== 'boolean')) fail('idle: variants ska vara sant eller falskt');
   }
   if (doc.export !== undefined) {
     const out = doc.export;

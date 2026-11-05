@@ -19,11 +19,13 @@ const fail = (message, code) => { throw Object.assign(new Error(message), { code
 
 /**
  * Grundloopen: dealerns klipp i facket idle.ready/ (produktens `idle.ready`, baslinjen utan utlösare).
- * Ett bekräftat klipp går före ett obekräftat; annars det första i filen, som studions vila.
+ * Ett standardklipp går före en fackvariant (role: variant, t.ex. ett vilobeteende), och ett bekräftat
+ * klipp före ett obekräftat; annars det första i filen, som studions vila.
  */
 export function baseLoopOf(dealer) {
-  const idle = (dealer?.clips ?? []).filter(clip => clip?.slot === 'idle.ready/' && typeof clip.path === 'string');
-  if (!idle.length) fail(`Dealern ${dealer?.id ?? '?'} har inget klipp i idle.ready/ att härleda lobbymedia ur.`, 'lobby_media_no_base');
+  const all = (dealer?.clips ?? []).filter(clip => clip?.slot === 'idle.ready/' && typeof clip.path === 'string');
+  if (!all.length) fail(`Dealern ${dealer?.id ?? '?'} har inget klipp i idle.ready/ att härleda lobbymedia ur.`, 'lobby_media_no_base');
+  const standard = all.filter(clip => clip.role !== 'variant'), idle = standard.length ? standard : all;
   return idle.find(clip => clip.confirmed !== false) ?? idle[0];
 }
 

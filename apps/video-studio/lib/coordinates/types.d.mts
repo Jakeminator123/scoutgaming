@@ -51,7 +51,13 @@ export type ChairDoc = {
   media: MediaRef & { width: number; height: number }; model?: MediaRef | null;
   layouts: Record<Layout, ChairLayout>; transform: number[] | null; calibrationId: string | null;
 };
-export type DealerClip = { slot: string; path: string; sha256: string; frames?: number | null; sourceFit?: DealerSourceFit | null; fullScene?: boolean; [key: string]: unknown };
+/** Klippets roll i facket (klippkartans role): standard (förval) eller variant, t.ex. ett vilobeteende. */
+export type ClipRole = 'standard' | 'variant';
+export type DealerClip = {
+  slot: string; path: string; sha256: string; frames?: number | null; sourceFit?: DealerSourceFit | null; fullScene?: boolean;
+  /** Utan fält är klippet standard. Sekvensen väljer en variant med `variant` eller `behaviour: true`. */
+  role?: ClipRole | null; behaviour?: boolean; [key: string]: unknown;
+};
 export type DealerDoc = {
   schemaVersion: 1; kind: 'dealer'; id: string; label?: string;
   plane: { width: number; height: number; fps: number };
@@ -67,7 +73,9 @@ export type SceneDoc = {
   background: string; table: string; chair?: string | null; dealer?: string | null;
   view?: Layout; tableFront?: boolean;
   events?: { auto: boolean; pace: 'calm' | 'normal' | 'demo'; ids: string[] };
-  sequence?: { slot: string; holdMs?: number; [key: string]: unknown }[];
+  sequence?: { slot: string; clip?: number | string; variant?: number | string; behaviour?: boolean; holdMs?: number; loops?: number; [key: string]: unknown }[];
+  /** Vilan i holdMs: med variants: true blandas fackets varianter in deterministiskt (fröet = stegets index). */
+  idle?: { variants?: boolean } | null;
   export?: { width: number; height: number; fps: number; durationMs?: number };
   interactive?: Partial<InteractiveState>;
 };

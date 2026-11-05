@@ -26,6 +26,9 @@ test('grundloopen är dealerns idle.ready/-klipp, och nyckeln är dealerfilens s
   assert.equal(baseLoopOf(palma).path, 'dealers/palma-man/clips/palma-man_idle.mp4');
   const two = { id: 'x', clips: [{ slot: 'idle.ready/', path: 'a.mp4', confirmed: false }, { slot: 'deal.dealer/dealer-up', path: 'b.mp4' }, { slot: 'idle.ready/', path: 'c.mp4', confirmed: true }] };
   assert.equal(baseLoopOf(two).path, 'c.mp4', 'ett bekräftat klipp går före');
+  const roles = { id: 'x', clips: [{ slot: 'idle.ready/', path: 'v.mp4', role: 'variant', confirmed: true }, { slot: 'idle.ready/', path: 's.mp4', role: 'standard', confirmed: false }] };
+  assert.equal(baseLoopOf(roles).path, 's.mp4', 'standardklippet går före en fackvariant (vilobeteende)');
+  assert.equal(baseLoopOf({ id: 'x', clips: [roles.clips[0]] }).path, 'v.mp4', 'bara varianter: den första');
   assert.throws(() => baseLoopOf({ id: 'x', clips: [{ slot: 'deal.dealer/dealer-up', path: 'b.mp4' }] }), error => error.code === 'lobby_media_no_base');
   assert.deepEqual(lobbyCompositing(palma), { mode: 'green-screen', threshold: 0.23, softness: 0.15, despill: 0 });
   assert.deepEqual(lobbyCompositing({ chroma: { threshold: 0.3, softness: 0.2, despill: 0.4 } }), { mode: 'green-screen', threshold: 0.3, softness: 0.2, despill: 0.4 });

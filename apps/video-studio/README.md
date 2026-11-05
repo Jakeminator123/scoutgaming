@@ -222,6 +222,8 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
 
 `positions` och `card` följer den filmade profilen (`packages/presentation/contracts/filmed-profiles/`). `sourceFit` följer `dealer-source-fit.mjs`.
 
+**Fackvarianter.** Ett klipp kan ha `role: "standard"` eller `role: "variant"` (klippkartans ord; utan fält är klippet standard). Ett fack med flera klipp spelar standardklippet; varianterna är till exempel vila-beteenden (`behaviour: true`, idle-policyns `variants[]`). Dealern `robot` har grundloopen som standard och fyra vila-varianter i `idle.ready/`.
+
 ### `scenes/<id>.json`
 
 ```json
@@ -242,6 +244,8 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
   "dealerFit": { "scale": 1, "x": 0, "y": 0 }
 }
 ```
+
+Ett steg i `sequence` väljer klipp så här (`lib/clipmap/timeline.mjs`): `clip` (index i facket eller sökväg) går före allt; `variant` (index bland fackets varianter eller sökväg) väljer en variant; `behaviour: true` väljer en variant med fröet = stegets index; annars väljs standardklippet som håller poskedjan. Med `"idle": { "variants": true }` blandas vilans varianter in i `holdMs`-vilan: ett standardvarv, sedan en hel variant (fröet = stegets index, aldrig samma två gånger i rad) så länge båda ryms, och resten standard. Samma scen ger alltid samma tidslinje. Live loopar standardvilan med en variant efter var tredje varv.
 
 `dealerFit` är Admins kompositionsfält `dealer {scale, x, y}`, framräknat av knappen *Passa dealern till bordet* (minsta kvadrat mellan dealerns `positions` och bordets `seats[].card`). Det gäller bara för just det bordet och den dealern. En skala långt från 1 betyder att bordets kortplatser ligger i fel båge mot de filmade positionerna; då ska bordets ankare rättas, inte dealern.
 

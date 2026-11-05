@@ -3,6 +3,7 @@
 // Live loopar dealern i idle.ready/; Fast tid visar exakt bildruta, med samma klocka som exporten.
 // Varje block visar variantens suffix (bas, -i, -v, -iv) och poskedjan VILA/REDO. Ett klick väljer
 // blocket som genereringens fack. Där kedjan bryts får blocket en markering med text, inte bara färg.
+// En fackvariant (klippkartans role: variant, t.ex. ett vilobeteende) får chippet "variant".
 import type { Timeline as TimelineData, TimelineItem } from '../timeline.mjs';
 import type { ScheduledEvent } from '../clock.mjs';
 import { eventById } from '../events.mjs';
@@ -19,6 +20,9 @@ const tone = (slot: string) => slot.startsWith('idle.') ? 'vila' : slot.startsWi
 const pose = (item: TimelineItem) => item.poses ? `${item.poses.start}→${item.poses.end}` : item.fullScene ? 'helscen' : item.slot;
 /** Variantens suffix som i klippnamnet: bas har inget suffix. Fack utan varianter visar inget. */
 export const variantText = (item: Pick<TimelineItem, 'variant'>) => item.variant === null ? null : item.variant === 'base' ? 'bas' : `-${item.variant}`;
+/** Fackvariant (klippkartans role): bara varianter märks; standard är förval och visas inte. */
+export const roleText = (item: Pick<TimelineItem, 'role'>) => item.role === 'variant' ? 'variant' : null;
+const fileName = (path: string) => path.split('/').at(-1) ?? path;
 const breakText = (item: TimelineItem) => item.chainBreak ? `Poskedjan bryts: föregående klipp slutar i ${item.chainBreak.from}, ${item.label} börjar i ${item.chainBreak.to}` : '';
 
 export function TimelinePanel({ timeline, schedule, labels, mode, onMode, timeMs, onTime, playing, onPlaying, hasDealer, selected = null, onSelect }: Props) {
@@ -49,12 +53,12 @@ export function TimelinePanel({ timeline, schedule, labels, mode, onMode, timeMs
       <div className="vs-track-row">
         <span className="vs-track-label">Dealer</span>
         <ol className="vs-track" aria-label="Klipp i sekvensen">
-          {timeline.items.map((item, i) => { const suffix = variantText(item); return <li key={i} className="vs-block" data-tone={tone(item.slot)} data-active={mode === 'fixed' && timeMs >= item.startMs && timeMs < item.endMs || undefined}
-            data-selected={selected === i || undefined} data-break={item.chainBreak ? '' : undefined} style={{ left: at(item.startMs), width: at(item.endMs - item.startMs) }}>
-            <button type="button" aria-pressed={selected === i} title={`${item.slot}${suffix ? ` · ${suffix}` : ''} · ${pose(item)} · ${item.path}${item.chainBreak ? `\n${breakText(item)}` : ''}`}
-              aria-label={`${item.label}${suffix ? `, variant ${suffix}` : ''}, ${pose(item)}${item.chainBreak ? `. ${breakText(item)}` : ''}. Välj som fack för generering`}
+          {timeline.items.map((item, i) => { const suffix = variantText(item), role = roleText(item); return <li key={i} className="vs-block" data-tone={tone(item.slot)} data-active={mode === 'fixed' && timeMs >= item.startMs && timeMs < item.endMs || undefined}
+            data-selected={selected === i || undefined} data-break={item.chainBreak ? '' : undefined} data-role={item.role} style={{ left: at(item.startMs), width: at(item.endMs - item.startMs) }}>
+            <button type="button" aria-pressed={selected === i} title={`${item.slot}${suffix ? ` · ${suffix}` : ''}${role ? ` · ${role} ${fileName(item.path)}` : ''} · ${pose(item)} · ${item.path}${item.chainBreak ? `\n${breakText(item)}` : ''}`}
+              aria-label={`${item.label}${suffix ? `, variant ${suffix}` : ''}${role ? `, fackvariant ${fileName(item.path)}` : ''}, ${pose(item)}${item.chainBreak ? `. ${breakText(item)}` : ''}. Välj som fack för generering`}
               onClick={() => { onSelect?.(i); onMode('fixed'); onPlaying(false); onTime(item.startMs); }}>
-              <span className="vs-block-label">{item.label || item.slot}{suffix && <span className="vs-block-variant vs-mono">{suffix}</span>}</span>
+              <span className="vs-block-label">{item.label || item.slot}{suffix && <span className="vs-block-variant vs-mono">{suffix}</span>}{role && <span className="vs-block-role">{role}</span>}</span>
               <span className="vs-block-pose vs-mono">{pose(item)}{item.loops > 1 ? ` · ${item.loops}×` : ''}{item.sourceFit ? ' · passning' : ''}</span>
             </button>
             {item.chainBreak && <span className="vs-block-break" aria-hidden="true" title={breakText(item)}>!</span>}
@@ -74,6 +78,7 @@ export function TimelinePanel({ timeline, schedule, labels, mode, onMode, timeMs
     <input className="vs-scrub" type="range" min={0} max={total} step={frameMs} value={Math.min(mode === 'fixed' ? timeMs : 0, total)} aria-label="Spelhuvud"
       aria-valuetext={formatTime(timeMs)} onChange={event => { onMode('fixed'); onTime(Number(event.target.value)); }} />
     {chosen && <p className="vs-note vs-timeline-chosen" role="status">Valt fack för generering: <strong>{chosen.label}</strong> <span className="vs-mono">{chosen.slot}{variantText(chosen) ? ` · ${variantText(chosen)}` : ''} · {pose(chosen)}</span>
+      {roleText(chosen) && <> <span className="vs-chip" data-tone="variant">variant</span> <span className="vs-mono">{fileName(chosen.path)}</span></>}
       {onSelect && <button type="button" className="vs-btn vs-btn-small" onClick={() => onSelect(null)}>Avmarkera</button>}</p>}
     {timeline.warnings.length > 0 && <ul className="vs-warnings">{timeline.warnings.map((warning, i) => <li key={i} className="vs-note" data-error="" data-code={warning.code}>{warning.code === 'pose-chain' && <strong>Poskedjan bryts. </strong>}{warning.message}</li>)}</ul>}
   </section>;

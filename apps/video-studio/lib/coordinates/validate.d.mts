@@ -1,5 +1,6 @@
-import type { Kind, CoordinateDoc, BackgroundDoc, BackgroundLoop, TableDoc, ChairDoc, DealerDoc, SceneDoc, MediaRef } from './types.mjs';
+import type { Kind, CoordinateDoc, BackgroundDoc, BackgroundLoop, TableDoc, ChairDoc, DealerDoc, SceneDoc, MediaRef, ClipRole } from './types.mjs';
 export const KINDS: Readonly<Record<Kind, string>>;
+export const CLIP_ROLES: readonly ClipRole[];
 export const KIND_NAMES: readonly Kind[];
 export const ID_PATTERN: RegExp;
 export const SHA256_PATTERN: RegExp;

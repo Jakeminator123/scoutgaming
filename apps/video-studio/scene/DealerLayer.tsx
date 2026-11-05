@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DealerClip, DealerDoc } from '../lib/coordinates/types.mjs';
 import type { DealerPlacement } from './geometry.mjs';
 import { dealerDrawRect, sourceFitFrame } from './geometry.mjs';
-import { blendWeight, TRANSITION_BLEND_FRAMES } from './timeline.mjs';
+import { blendWeight, idleRotation, TRANSITION_BLEND_FRAMES } from './timeline.mjs';
 import { useBarrier, mediaUrl } from './barrier';
 
 const vertex = `attribute vec2 point; uniform vec4 place; varying vec2 uv;
@@ -166,7 +166,8 @@ export function DealerLayer({ dealer, placement, mode, fixed, sceneDims, paused 
   }, [fixedKey, mode]);
 
   // Live: facket idle.ready/ i tur och ordning, med övertoning vid varje klippbyte (ett ensamt klipp loopar utan).
-  const idle = dealer.clips.filter(clip => clip.slot === 'idle.ready/');
+  // Med fackvarianter (role: variant) loopar standardvilan och en variant spelas efter var tredje varv (idleRotation).
+  const idle = idleRotation(dealer.clips);
   const idleKey = idle.map(clip => clip.path).join('|');
   const live = useRef<{ index: number; cur: number; prev: { video: HTMLVideoElement; clip: DealerClip; frame: number } | null }>({ index: 0, cur: 0, prev: null });
   useEffect(() => {

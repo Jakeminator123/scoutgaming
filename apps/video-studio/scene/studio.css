@@ -206,6 +206,11 @@ button.vs-new { width: 100%; background: transparent; font: inherit; font-size: 
 
 /* Tidslinjen: variant, poskedja, valt block och brott i kedjan (text och form, inte bara färg). */
 .vs-block-variant { margin-left: 6px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--vs-brass-line); color: var(--vs-brass); font-size: 10px; font-weight: 500; }
+/* Fackvariant (klippkartans role: variant): ett chip i blocket, inte bara en färg. */
+.vs-block-role { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--vs-info); color: var(--vs-bg); font-size: 10px; font-weight: 700; }
+.vs-block[data-role="variant"] button { border-style: dashed; }
+.vs-chip[data-tone="variant"] { background: var(--vs-info); color: var(--vs-bg); font-weight: 700; }
+.vs-role-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 12px; }
 .vs-block[data-selected] button { box-shadow: inset 0 0 0 2px var(--vs-text); }
 .vs-block[data-break] button { border-left: 3px solid var(--vs-danger); }
 .vs-block-break { position: absolute; top: -7px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--vs-danger); color: #2a0d0a; font: 700 11px/16px var(--vs-font-text); text-align: center; pointer-events: none; }

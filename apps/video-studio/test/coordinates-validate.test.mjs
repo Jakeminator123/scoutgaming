@@ -120,3 +120,25 @@ test('dealer och scen följer README:s scheman (agent C:s filer kan komma senare
   assert.throws(() => validateScene({ ...scene, events: { ...scene.events, ids: ['x'] } }), /okänd händelse/);
   assert.throws(() => validateScene({ ...scene, background: '../x' }), /background/);
 });
+
+test('fackvarianter: role standard eller variant per klipp; scenens variant, behaviour och idle.variants', () => {
+  const base = { schemaVersion: 1, kind: 'dealer', id: 'robot', plane: { width: 1080, height: 1920, fps: 24 },
+    chroma: { color: '#00FF00', threshold: .23, softness: .15 }, body: { crownY: 156, handY: 841, waistY: 741, cropHeight: 916 }, card: { width: 78, height: 106 },
+    clips: [{ slot: 'idle.ready/', path: 'dealers/robot/clips/robot_idle.mp4', sha256: SHA, frames: 39, role: 'standard' },
+      { slot: 'idle.ready/', path: 'dealers/robot/clips/robot_vila_blick_01.mp4', sha256: SHA, frames: 121, role: 'variant', behaviour: true },
+      { slot: 'idle.ready/', path: 'dealers/robot/clips/utan-roll.mp4', sha256: SHA, frames: 39 }] };
+  assert.doesNotThrow(() => validateDealer(base), 'utan role är klippet standard');
+  assert.doesNotThrow(() => validateDealer({ ...base, clips: [{ ...base.clips[0], role: null }] }));
+  assert.throws(() => validateDealer({ ...base, clips: [{ ...base.clips[1], role: 'beteende' }] }), /role ska vara standard eller variant/);
+  assert.throws(() => validateDealer({ ...base, clips: [{ ...base.clips[1], behaviour: 'ja' }] }), /behaviour/);
+  const scene = { schemaVersion: 1, kind: 'scene', id: 'robot-orbit', background: 'rw-bg-loop-41c63f73ee-v1', table: 'bord-hog-kant-v1', dealer: 'robot',
+    idle: { variants: true },
+    sequence: [{ slot: 'idle.ready/', holdMs: 5000 }, { slot: 'idle.ready/', variant: 2 }, { slot: 'idle.ready/', variant: 'dealers/robot/clips/robot_vila_blick_01.mp4', holdMs: 6000 }, { slot: 'idle.ready/', behaviour: true }] };
+  assert.doesNotThrow(() => validateScene(scene));
+  assert.doesNotThrow(() => validateScene({ ...scene, idle: {} }));
+  assert.throws(() => validateScene({ ...scene, idle: { variants: 'ja' } }), /idle/);
+  assert.throws(() => validateScene({ ...scene, idle: [] }), /idle/);
+  assert.throws(() => validateScene({ ...scene, sequence: [{ slot: 'idle.ready/', variant: -1 }] }), /variant/);
+  assert.throws(() => validateScene({ ...scene, sequence: [{ slot: 'idle.ready/', variant: '../x.mp4' }] }), /variant/);
+  assert.throws(() => validateScene({ ...scene, sequence: [{ slot: 'idle.ready/', behaviour: 1 }] }), /behaviour/);
+});

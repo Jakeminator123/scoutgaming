@@ -19,7 +19,7 @@ const HEX = /^[0-9a-f]{64}$/;
 const media = entry => entry && typeof entry.path === 'string' && HEX.test(entry.sha256 ?? '');
 
 test('dealer- och scenfilerna finns och är giltig JSON med schemaVersion, kind och id = filnamn', () => {
-  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'paow.json', 'vera.json']);
+  assert.deepEqual(dealers.map(row => row.name), ['jakob-2.json', 'kevin-v3.json', 'mannen-i-blatt.json', 'palma-man.json', 'paow.json', 'robot.json', 'vera.json']);
   assert.ok(scenes.length >= 3);
   for (const { name, doc } of [...dealers, ...scenes]) {
     assert.equal(doc.schemaVersion, 1, name);
@@ -114,6 +114,28 @@ test('palma-man: 38 klipp och 10 talklipp, alla belagda; kevin-v3 och mannen i b
   for (const id of ['jakob-2', 'paow']) assert.deepEqual(byId[id].clips.map(clip => clip.slot), ['idle.ready/']);
 });
 
+test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i tio talfack; robot-orbit spelar varianterna', () => {
+  const robot = dealers.find(row => row.doc.id === 'robot').doc;
+  const variants = robot.clips.filter(clip => clip.role === 'variant');
+  const gestures = robot.clips.filter(clip => clip.silentGesture);
+  assert.equal(robot.clips.length, 52);
+  assert.equal(robot.clips.filter(clip => clip.source.startsWith('nydealer:robot/admin_export/klipp/')).length, 38);
+  assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_andning_02.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4']);
+  assert.ok(variants.every(clip => clip.slot === 'idle.ready/' && clip.behaviour === true && clip.source.startsWith('nydealer:robot/vila/')));
+  assert.ok(robot.clips.filter(clip => clip.role !== 'variant').every(clip => clip.role === 'standard'), 'alla övriga klipp är standard');
+  assert.equal(gestures.length, 10);
+  assert.equal(new Set(gestures.map(clip => clip.slot)).size, 10);
+  assert.ok(gestures.every(clip => slotById(clip.slot).speech && !clip.hasAudio && clip.path === 'dealers/robot/clips/robot_gest_mun_01.mp4'));
+  assert.ok(robot.clips.every(clip => clip.confirmed));
+  const needed = SLOTS.filter(slot => !slot.fullScene && (!slot.speech || slot.requiredSpeech)).map(slot => slot.id);
+  assert.deepEqual(needed.filter(slot => !robot.clips.some(clip => clip.slot === slot)), []);
+  const orbit = scenes.find(row => row.doc.id === 'robot-orbit').doc;
+  assert.deepEqual(orbit.idle, { variants: true });
+  const timeline = buildTimeline(orbit, robot);
+  assert.deepEqual(timeline.items.filter(item => item.role === 'variant').map(item => item.path.split('/').at(-1)), ['robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4']);
+  assert.ok(timeline.items.filter(item => item.role === 'variant').every(item => item.itemFrames === item.frames), 'varianterna spelas hela');
+});
+
 test('dealerfilerna godkänns av studions validering (lib/coordinates/validate.mjs)', () => {
   for (const { name, doc } of dealers) assert.doesNotThrow(() => validateDealer(doc), name);
 });
@@ -129,6 +151,7 @@ test('scenerna: README:s fält, befintliga id, 30–60 s och inga varningar i ti
     assert.ok(dealer, `${name}: dealern ${doc.dealer}`);
     for (const step of doc.sequence) {
       if (typeof step.clip === 'string') assert.ok(dealer.clips.some(clip => clip.slot === step.slot && clip.path === step.clip), `${name}: ${step.clip}`);
+      if (typeof step.variant === 'string') assert.ok(dealer.clips.some(clip => clip.slot === step.slot && clip.path === step.variant && clip.role === 'variant'), `${name}: variant ${step.variant}`);
     }
     const timeline = buildTimeline(doc, dealer);
     assert.deepEqual(timeline.warnings, [], name);

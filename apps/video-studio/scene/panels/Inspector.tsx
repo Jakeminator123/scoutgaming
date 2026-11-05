@@ -1,7 +1,9 @@
 'use client';
 // Inspektören: egenskaper och koordinater för valt lager, per vy (dator eller mobil). Ändringar syns
 // direkt i scenen; Spara koordinater skriver filen med PUT /api/coordinates/<typ>/<id>.
-import type { BackgroundDoc, ChairDoc, DealerDoc, InteractiveState, Layout, MediaIndex, MediaRef, TableDoc, TablePoint } from '../../lib/coordinates/types.mjs';
+import type { BackgroundDoc, ChairDoc, DealerClip, DealerDoc, InteractiveState, Layout, MediaIndex, MediaRef, TableDoc, TablePoint } from '../../lib/coordinates/types.mjs';
+import { slotLabel } from '../../lib/clipmap/slots.mjs';
+import { clipRole } from '../timeline.mjs';
 import type { InteractAction } from '../PhotoBackground';
 import type { Selection } from '../EditHandles';
 import type { SceneGeometry } from '../StudioScene';
@@ -196,6 +198,25 @@ function Calibration({ calibration, layout, table }: { calibration: CalibrationV
   </div>;
 }
 
+/** Fack med varianter (klippkartans role): standardklippet som sekvensen väljer och varianterna, med chip. */
+function SlotRoles({ dealer }: { dealer: DealerDoc }) {
+  const slots = new Map<string, DealerClip[]>();
+  for (const clip of dealer.clips) slots.set(clip.slot, [...slots.get(clip.slot) ?? [], clip]);
+  const rows = [...slots].filter(([, clips]) => clips.some(clip => clipRole(clip) === 'variant'));
+  if (!rows.length) return null;
+  const name = (path: string) => path.split('/').at(-1) ?? path;
+  return <div className="vs-section" aria-labelledby="vs-roles-title">
+    <div className="vs-section-head"><span className="vs-section-title" id="vs-roles-title">Fackvarianter</span><span className="vs-muted">{rows.length} fack</span></div>
+    {rows.map(([slot, clips]) => <div key={slot}>
+      <p className="vs-note"><strong>{slotLabel(slot)}</strong> <span className="vs-mono">{slot}</span></p>
+      <ul className="vs-role-list">{clips.map(clip => { const role = clipRole(clip); return <li key={clip.path}>
+        <span className="vs-chip" data-tone={role === 'variant' ? 'variant' : 'ok'}>{role}</span> <span className="vs-mono">{name(clip.path)}</span>
+      </li>; })}</ul>
+    </div>)}
+    <p className="vs-note">Sekvensen väljer standardklippet. Ett steg med variant (index eller sökväg) eller behaviour: true väljer en variant, och scenens idle.variants blandar in varianterna i holdMs-vilan.</p>
+  </div>;
+}
+
 function DealerInspector({ dealer, onDealer, save, onSave, onRevert, geometry, index, selection, calibration, layout, table }: Props & { dealer: DealerDoc }) {
   const positions = Object.entries(dealer.positions ?? {});
   const set = (name: string, key: 'cx' | 'cy') => (value: number) => onDealer({ ...dealer, positions: { ...dealer.positions, [name]: { ...dealer.positions![name], [key]: value } } });
@@ -205,8 +226,9 @@ function DealerInspector({ dealer, onDealer, save, onSave, onRevert, geometry, i
     <div className="vs-section">
       <p className="vs-note vs-mono">huvud {dealer.body.crownY} · händer {dealer.body.handY} · midja {dealer.body.waistY} · beskärning {dealer.body.cropHeight}</p>
       {p && <p className="vs-note vs-mono">skala {decimal(p.s, 4)} ({RULE[p.rule]}) · x {Math.round(p.x)} · y {Math.round(p.y)} px</p>}
-      <p className="vs-note">{dealer.clips.length} klipp, {dealer.clips.filter(clip => clip.sourceFit).length} med klippassning.</p>
+      <p className="vs-note">{dealer.clips.length} klipp, {dealer.clips.filter(clip => clip.sourceFit).length} med klippassning, {dealer.clips.filter(clip => clipRole(clip) === 'variant').length} fackvarianter.</p>
     </div>
+    <SlotRoles dealer={dealer} />
     {calibration && <Calibration calibration={calibration} layout={layout} table={table} />}
     <div className="vs-section">
       <div className="vs-section-head"><span className="vs-section-title">Kortpositioner i dealerplanet</span><span className="vs-muted">{positions.length}</span></div>
