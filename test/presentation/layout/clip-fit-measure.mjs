@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { measureFrame, detectCuts, segmentsOf, leadOf, scaleBetween, transformFor, composeFits, invertFit, dealerFitFrame, clipFitFromSegments, fitMagnitude, IDENTITY_FIT, SOURCE_W, SOURCE_H,
-  stillWindow, medianFit, fitShiftAtNeck, withinFitNoise, fitFromMeasures, roundFit, fitFromTriple, fitTriple, FIT_DEAD_ZONE, FIT_MEASURE_WINDOW, FIT_STILL_DIFF } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
+  stillWindow, medianFit, fitShift, withinFitNoise, fitFromMeasures, roundFit, fitFromTriple, fitTriple, FIT_DEAD_ZONE, FIT_MEASURE_WINDOW, FIT_STILL_DIFF } from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { clipFitEligible, clipFitDeviation, describeClipFit, clipsNeedingFit, CLIP_FIT_DEVIATION } from '../../../packages/presentation/contracts/clip-fit-status.mjs';
 import { validateDealerSourceFit } from '../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import { syntheticDealer, emptyGreen } from '../../fixtures/synthetic-dealer.mjs';
@@ -111,7 +111,7 @@ test('status: only blackjack rest, action and silent gesture clips are fitted; m
 
 // Measurement noise: a point is the median over the still frames next to it, and a fit inside the dead zone is identity.
 const asFit = triple => fitFromTriple(triple);
-const veraRef = bodyMeasures(VERA.reference), kevinRef = bodyMeasures(KEVIN.reference), mannenRef = bodyMeasures(MANNEN.reference);
+const veraRef = bodyMeasures(VERA.reference), kevinRef = { ...bodyMeasures(KEVIN.reference), cut: KEVIN.referenceCut }, mannenRef = bodyMeasures(MANNEN.reference);
 
 test('the noise thresholds are named: 2 % scale, 6 px at the neck, five still frames per point', () => {
   assert.deepEqual(FIT_DEAD_ZONE, { scale: 0.02, shiftPx: 6 }); assert.equal(Object.isFrozen(FIT_DEAD_ZONE), true);
@@ -141,10 +141,14 @@ test('median of a point: one deviating frame moves nothing (Vera posdealer-v and
   const { frames } = VERA.posdealerTail, window = [46, 45, 44].map(index => bodyMeasures(frames[index - 39]));
   const last = fitFromMeasures(veraRef, window.slice(0, 1));
   assert.deepEqual(fitTriple(last.measured), [1.0183, -9.8, -13.6], 'one frame reproduces the receipt');
-  assert.equal(last.settled, false); assert.ok(Math.abs(fitShiftAtNeck(last.measured, veraRef) - 6.7) < 0.05);
+  assert.equal(last.settled, false); assert.ok(Math.abs(fitShift(last.measured, veraRef) - 6.7) < 0.05);
   const point = fitFromMeasures(veraRef, window);
   assert.deepEqual(fitTriple(point.measured), [1.0091, -4.9, -6.7]); assert.equal(point.frames, 3);
   assert.equal(point.settled, true); assert.deepEqual(point.fit, IDENTITY_FIT);
+  // A segment inheriting a fit dropped as noise reports that noise too.
+  const noise = { s: 1.004, tx: 2, ty: -3 }, inherited = clipFitFromSegments({ plane, frames: 60, cuts: [30],
+    segments: [{ from: 0, to: 29, fit: IDENTITY_FIT, noise, source: 'VILA ruta 0' }, { from: 30, to: 59, fit: null, source: 'REDO' }] });
+  assert.deepEqual(inherited.sourceFit.fits, [[1, 0, 0], [1, 0, 0]]); assert.deepEqual(inherited.segments.map(row => row.noise), [noise, noise]);
   // Frames without a dealer are left out; a point without any is unmeasured.
   assert.deepEqual(fitFromMeasures(veraRef, [{ ok: false }, ...window]).measured, point.measured);
   assert.equal(fitFromMeasures(veraRef, [{ ok: false }, null]), null);
@@ -153,7 +157,7 @@ test('median of a point: one deviating frame moves nothing (Vera posdealer-v and
 test('dead zone on its thresholds: just inside is identity, exactly on a threshold the fit is kept', () => {
   const ref = { neckX: 534.5, neckY: 380 };
   const scaled = s => ({ s, tx: -(s - 1) * ref.neckX, ty: -(s - 1) * ref.neckY }); // scaled about the neck: no shift there
-  assert.ok(fitShiftAtNeck(scaled(1.0199), ref) < 1e-9);
+  assert.ok(fitShift(scaled(1.0199), ref) < 1e-9);
   assert.equal(withinFitNoise(scaled(1.0199), ref), true); assert.equal(withinFitNoise(scaled(0.9801), ref), true);
   assert.equal(withinFitNoise(scaled(1.02), ref), false); assert.equal(withinFitNoise(scaled(0.98), ref), false);
   assert.equal(withinFitNoise({ s: 1, tx: 5.9, ty: 0 }, ref), true); assert.equal(withinFitNoise({ s: 1, tx: 0, ty: -5.9 }, ref), true);
@@ -162,7 +166,16 @@ test('dead zone on its thresholds: just inside is identity, exactly on a thresho
   // A scale error about the rail shows at the neck: 1.5 % with the rail fixed at 740 moves the neck 5.4 px; 1.7 % moves it 6.1 px.
   assert.equal(withinFitNoise({ s: 1.015, tx: -0.015 * 534.5, ty: -0.015 * 740 }, ref), true);
   assert.equal(withinFitNoise({ s: 1.017, tx: -0.017 * 534.5, ty: -0.017 * 740 }, ref), false);
+  // Where the table cuts the body counts too: 1 % larger with the table 6 px higher keeps the neck within 2 px but moves the rail 6.06 px.
+  const railed = { neckX: 523.5, neckY: 356, rail: 756 }, table = clipRail => ({ s: 1.01, tx: -0.01 * 523.5, ty: 756 - 1.01 * clipRail });
+  assert.ok(Math.abs(fitShift(table(750), { ...railed, rail: null }) - 2.06) < 0.01);
+  assert.equal(withinFitNoise(table(750), railed), false); assert.equal(withinFitNoise(table(751), railed), true, '5 px at the rail');
+  assert.equal(withinFitNoise(table(750), { ...railed, rail: null, cut: 756 }), false, 'without a rail the torso\'s cut is the row');
   assert.deepEqual(fitFromMeasures(veraRef, [veraRef]).fit, IDENTITY_FIT, 'the reference itself');
+  // One point never mixes the rail anchor with the neck fallback: frames that lost the rail are left out.
+  const lost = { ...bodyMeasures(VERA.points[0].frames[0]), rail: null, crownToRail: null, neckY: 400 };
+  assert.deepEqual(fitFromMeasures(veraRef, [lost, veraRef, lost]).measured, IDENTITY_FIT); assert.equal(fitFromMeasures(veraRef, [lost, veraRef, lost]).frames, 1);
+  assert.equal(fitFromMeasures(veraRef, [lost]).frames, 1, 'with no railed frame the neck anchor is used');
   assert.equal(withinFitNoise({ s: 1.019, tx: 0, ty: 0 }, ref, { scale: 0.01, shiftPx: 100 }), false, 'a zone can be passed');
 });
 
@@ -175,7 +188,7 @@ test('Vera: every clip measured on its still frames is inside the dead zone and 
     assert.equal(measured.frames, point.window.length);
     // The still medians stay within 0.91 % and 5 px; the silent gesture, measured on one frame only, at 1.44 % and 5.2 px.
     const [scaleLimit, shiftLimit] = point.window.length > 1 ? [0.0091, 5] : [0.0144, 5.2];
-    assert.ok(Math.abs(measured.measured.s - 1) <= scaleLimit + 1e-9 && fitShiftAtNeck(measured.measured, veraRef) <= shiftLimit, `${point.clip}: ${JSON.stringify(measured.measured)}`);
+    assert.ok(Math.abs(measured.measured.s - 1) <= scaleLimit + 1e-9 && fitShift(measured.measured, veraRef) <= shiftLimit, `${point.clip}: ${JSON.stringify(measured.measured)}`);
     assert.equal(measured.settled, true, point.clip); assert.deepEqual(measured.fit, IDENTITY_FIT);
     const built = clipFitFromSegments({ plane, frames: 60, segments: [{ from: 0, to: 59, fit: measured.fit, noise: measured.measured, source: 'VILA' }] });
     assert.deepEqual(built.sourceFit.fits, [[1, 0, 0]]); assert.deepEqual(built.segments[0].noise, measured.measured, 'the dropped median is reported, not saved');
@@ -197,7 +210,7 @@ test('Mannen i blått: his real reframing is above the dead zone, so every measu
     const point = fitFromMeasures(mannenRef, [bodyMeasures(segment.measures)]);
     assert.deepEqual(fitTriple(point.measured), segment.receipt, `${segment.clip}: the reconstructed base loop reproduces the receipt`);
     assert.equal(point.settled, false, segment.clip); assert.deepEqual(point.fit, point.measured);
-    assert.ok(fitShiftAtNeck(point.fit, mannenRef) > 9, `${segment.clip}: ${fitShiftAtNeck(point.fit, mannenRef).toFixed(1)} px`);
+    assert.ok(fitShift(point.fit, mannenRef) > 9, `${segment.clip}: ${fitShift(point.fit, mannenRef).toFixed(1)} px`);
     const saved = fitTriple(roundFit(composeFits(frame, point.fit)));
     assert.ok(Math.abs(saved[0] - segment.saved[0]) <= 0.01 * segment.saved[0] && Math.abs(saved[1] - segment.saved[1]) <= 0.15 && Math.abs(saved[2] - segment.saved[2]) <= 0.15, `${segment.clip}: ${saved} vs ${segment.saved}`);
   }
@@ -216,13 +229,16 @@ test('Kevin V3: what the threshold gives (his base loop has no rail, so the anch
     if (point.settled) { settled.push(`${segment.clip} ${segment.from}`); assert.deepEqual(saved, KEVIN.frame, 'a fit inside the noise is saved as the base loop\'s own frame'); }
     else { kept.push(segment.clip); assert.ok(saved.every((value, i) => Math.abs(value - segment.saved[i]) <= (i ? 0.15 : 1e-4)), `${segment.clip}: ${saved} vs ${segment.saved}`); }
   }
-  // Inside: pos2-v (1.0 %, 4.2 px; pos2 borrows it), pos7-i/-iv's first 13 frames in the keyframe's frame (1.1 %, 3.5 px)
-  // and the one-frame keyframe leads, which are never presented. Everything else is 2–5 % larger and keeps its fit.
-  assert.deepEqual(settled.sort(), ['pos1-i · 1ef20f4e 0', 'pos1-iv · 464ccffe 0', 'pos2-v · 8c71d393 0', 'pos7-i · 648efe7d 0', 'pos7-iv · dc2ccc4b 0', 'vila_till_redo · 94b15660 0']);
-  assert.equal(kept.length, 27);
+  // Inside: pos7-i/-iv's first 13 frames in the keyframe's frame (1.1 %, 3.5 px at the neck, 1.1 px at the torso's cut)
+  // and the one-frame keyframe leads, which are never presented. pos2-v (1.0 %) keeps its fit: 4.2 px at the neck but
+  // 7.9 px where the table cuts the body. Everything else is 2–5 % larger and keeps its fit.
+  assert.deepEqual(settled.sort(), ['pos1-i · 1ef20f4e 0', 'pos1-iv · 464ccffe 0', 'pos7-i · 648efe7d 0', 'pos7-iv · dc2ccc4b 0', 'vila_till_redo · 94b15660 0']);
+  assert.equal(kept.length, 28);
+  const pos2v = KEVIN.segments.find(row => row.clip.startsWith('pos2-v ')), table = fitFromMeasures(kevinRef, [bodyMeasures(pos2v.measures)]);
+  assert.equal(table.settled, false); assert.ok(Math.abs(fitShift(table.fit, { ...kevinRef, cut: null }) - 4.2) < 0.05 && Math.abs(fitShift(table.fit, kevinRef) - 7.9) < 0.05);
   // pos5-i/-iv's first 21 frames (the keyframe's frame) stay just outside: the neck sits 6.3 px lower, above the 6 px.
   const pos5 = KEVIN.segments.find(row => row.clip.startsWith('pos5-i ') && row.from === 0);
   const point = fitFromMeasures(kevinRef, [bodyMeasures(pos5.measures)]);
-  assert.equal(point.settled, false); assert.ok(Math.abs(fitShiftAtNeck(point.fit, kevinRef) - 6.3) < 0.05);
+  assert.equal(point.settled, false); assert.ok(Math.abs(fitShift(point.fit, kevinRef) - 6.3) < 0.05);
   assert.ok(Math.abs(point.fit.s - 1) < 0.001, 'the scale alone would be noise');
 });

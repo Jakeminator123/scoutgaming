@@ -47,7 +47,8 @@ export const VERA = Object.freeze({ reference: [740,154,197.8,222,533.5,376], fr
   // posdealer-v's last eight frames: quarter-resolution differences to the previous frame and the body measures.
   posdealerTail: { from: 39, diffs: [1.22,1.74,2.97,3.95,2.57,2.84,1.1,0.55], frames: [[740,158,192.6,221,517.5,379],[740,158,191,220,519.5,378],[740,158,191.4,223,522.5,381],[740,158,192.6,223,527.5,381],[740,156,192.6,223,530.5,379],[740,156,191,220,533.5,376],[740,156,193.8,220,533.5,376],[740,156,193,218,533.5,374]] },
 });
-export const KEVIN = Object.freeze({ frame: [0.9696,15.2,9.5], reference: [null,150,191.2,230,534.5,380],
+// Kevin's base loop has no rail; its torso's cut is estimated from his segments filmed in the base loop's own frame (765–767).
+export const KEVIN = Object.freeze({ frame: [0.9696,15.2,9.5], reference: [null,150,191.2,230,534.5,380], referenceCut: 766,
   segments: [
     {"clip":"flip · b95b4a1e","from":0,"to":55,"presented":true,"measures":[740,144,183,228,526.5,372],"receipt":[1.0268,-6.1,-2],"saved":[0.9956,9.3,7.6]},
     {"clip":"pos7-v · 3d4815a1","from":0,"to":58,"presented":true,"measures":[739,148,179,224,532.5,372],"receipt":[1.0475,-23.3,-9.7],"saved":[1.0157,-7.4,0.1]},

@@ -124,8 +124,9 @@ async function measuredFrames(path, plane, indices, { ffmpeg, signal }) {
   if (result.size !== wanted.length) fail('clip_fit_decode_truncated');
   return result;
 }
-/** How a point was read, for its segment's source: the frames behind the median and a fit dropped as noise. */
-const pointNote = (window, point) => `${point.frames > 1 ? ` · median av ${point.frames} rutor ${Math.min(...window)}–${Math.max(...window)}` : ''}${point.settled ? ' · inom mätbruset, som basloopen' : ''}`;
+/** How a point was read, for its segment's source: the frames behind the median (and how many of the still frames
+ * were measurable) and a fit dropped as noise. */
+const pointNote = (window, point) => `${window.length > 1 ? ` · median av ${point.frames < window.length ? `${point.frames} av ` : ''}${window.length} rutor ${Math.min(...window)}–${Math.max(...window)}` : ''}${point.settled ? ' · inom mätbruset, som basloopen' : ''}`;
 
 /** The pose at each end of a clip for measurement: rest and silent gestures start and end in VILA; actions declare theirs. */
 export function measurementPoses(metadata) {
@@ -211,10 +212,8 @@ export async function measureClipFitFiles({ clipPath, referencePath, clip, frame
   if (!asBase && metadata.kind === 'action' && (!poses.start || !poses.end)) warnings.push('poskedjan är inte angiven: bara klippets rutor i VILA kan mätas');
   const measurePoint = (at, note = '') => {
     const window = windows.get(at), frames = window.map(index => measures.get(index)), point = fitFromMeasures(reference, frames);
-    const shown = frames.find(m => m?.ok && m.headWidth > 0);
-    if (!point) { warnings.push(shown ? `ruta ${at}: kroppsmåtten gav ingen skala` : `ruta ${at}: dealern hittades inte i bild`); return { fit: null, source: `VILA ruta ${at} omätbar` }; }
-    return { fit: point.fit, ...(point.settled ? { noise: point.measured } : {}), ratios: point.ratios, source: `VILA ruta ${at}${note}${pointNote(window, point)}`,
-      measured: { rail: shown.rail, crown: shown.crown, headWidth: shown.headWidth, headHeight: shown.headHeight, neckX: shown.neckX, neckY: shown.neckY, cut: shown.cut } };
+    if (!point) { warnings.push(frames.some(m => m?.ok && m.headWidth > 0) ? `ruta ${at}: kroppsmåtten gav ingen skala` : `ruta ${at}: dealern hittades inte i bild`); return { fit: null, source: `VILA ruta ${at} omätbar` }; }
+    return { fit: point.fit, ...(point.settled ? { noise: point.measured } : {}), ratios: point.ratios, source: `VILA ruta ${at}${note}${pointNote(window, point)}`, measured: point.body };
   };
   const rows = segments.map(([from, to], j) => {
     const at = measureAt[j];
