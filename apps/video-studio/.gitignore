@@ -1,0 +1,8 @@
+# Media, Runway-körningar och exporter stannar lokalt (repot är publikt).
+/workspace/
+# Lokala sökvägar till källmappar utanför repot.
+/studio.local.json
+/node_modules/
+/.next/
+/next-env.d.ts
+/*.tsbuildinfo

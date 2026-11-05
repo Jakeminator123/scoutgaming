@@ -57,6 +57,8 @@ function harness({search='',pathname='/admin/system',data=session(),status=200}=
     async settle(){for(let round=0;round<3&&queue.length;round++){const pending=queue;queue=[];for(const run of pending)run();await new Promise(setImmediate);}}};
 }
 const panelOf=(tree,type)=>node(tree,item=>item.type===type);
+// The page template holds the tab row in its `tabs` slot (R6), above the panels in `children`.
+const tabRow=(page,hub)=>descendants(page.props.tabs).find(row=>row.type===hub.Tabs);
 
 test('Taldrift mounts native controls on the freshly read actor, bound to the shown dealer',async()=>{
   const h=harness();
@@ -156,14 +158,15 @@ test('Konton tabs keep visited panels mounted, read only their own accounts and 
   await render({active:false,tab:'spelare'});
   assert.equal(descendants(tree).find(row=>row.type===h.connected.EconomyPanel).props.active,false,'leaving Konton ends the journal visit');
   assert.equal(wrappers().length,2);
-  const tabs=descendants(tree).find(row=>row.type===h.hub.Tabs);
+  assert.equal(descendants(tree).some(row=>row.type===h.hub.Tabs),false,'the tab row is not inside the content');
+  const tabs=tabRow(tree,h.hub);
   assert.deepEqual(tabs.props.items.map(tab=>tab.id),adminNavigation.adminAccountTabs.map(tab=>tab.id));
   for(const link of descendants(h.render(h.hub.Tabs,tabs.props)).filter(row=>row.type==='a'))assert.equal(new URL(link.props.href,'https://test.invalid').pathname,'/admin/accounts');
 });
 
 test('system navigation retains explicit ambiguous scope on every tab link',()=>{
   const h=harness({search:'?flik=integration&dealer=elin&operator=north&operator=other&room=one&room=two&panel=intake'});
-  const page=h.render(h.system.SystemPage,{active:true,tab:'integration'}),tabs=descendants(page).find(row=>row.type===h.hub.Tabs);
+  const page=h.render(h.system.SystemPage,{active:true,tab:'integration'}),tabs=tabRow(page,h.hub);
   assert.equal(tabs.props.active,'integration');
   // Intern lobby is no tab but a link in System's page header (Enkel väg 8).
   assert.equal(page.props.actions.props.href,'/admin/lobby');assert.equal(page.props.actions.props.children,'Intern lobby');
@@ -202,7 +205,7 @@ test('the exported context link never repeats the selector a nav address names',
 // The hub tab row copies only the shared Studio context (components/ui/hub.tsx Tabs), never a credential.
 test('system tab links exclude credentials from the address',()=>{
   const h=harness({search:'?flik=drift&token=secret'});
-  const tabs=descendants(h.render(h.system.SystemPage,{active:true,tab:'drift'})).find(row=>row.type===h.hub.Tabs);
+  const tabs=tabRow(h.render(h.system.SystemPage,{active:true,tab:'drift'}),h.hub);
   for(const link of descendants(h.render(h.hub.Tabs,tabs.props)).filter(row=>row.type==='a'))
     assert.equal(new URL(link.props.href,'https://test.invalid').searchParams.has('token'),false,link.props.href);
 });

@@ -5,7 +5,8 @@
 // read as the readiness role, environment variable names per service against
 // docs/environment-variables.json (names an image's Dockerfile sets with ENV count as present), the
 // Blob store connected to the right project, every path of media/blob-index.json in the
-// environment's store, what the store holds per role under croupier/media/, and domain → project →
+// environment's store, what the store holds per role under croupier/media/ (and the video studio's drafts
+// under croupier/skapa/ as their own entry), and domain → project →
 // branch. Once per run, every store of the Vercel team (blob and integration rows) is listed with size,
 // object count and connected projects and compared with the manifest: a blob store no environment owns
 // is a warning; other rows are listed only. The expected identities come from tools/environments.json.
@@ -60,6 +61,11 @@ const BLOB_PAGES = 100;
 // its own name after these, and an object outside the prefix is outside the contract. The test checks that
 // the contract accepts a path in every role listed here.
 export const MEDIA_PREFIX = 'croupier/media/';
+// The video studio (apps/video-studio, /skapa) keeps its tool drafts under its own prefix
+// (docs/storage/BLOB-NEON.md#sökvägar-i-blob): media by sha256, the media index, saved coordinate files
+// and the Runway journal. They are not product media (validatePrivateMedia refuses them), so they are
+// counted as their own entry, never as outside the contract and never under a media role.
+export const SKAPA_PREFIX = 'croupier/skapa/';
 export const MEDIA_ROLES = ['dealers', 'backgrounds', 'tables', 'illustrations', 'background-audio', 'portraits', 'site', 'game'];
 export const STAGED_ROLES = ['game', 'site'];
 const OUTSIDE_EXAMPLES = 3;
@@ -274,17 +280,20 @@ export function mediaRole(pathname) {
 // Role and dealer buckets are keyed by folder names from the listing, so they live in prototype-less
 // objects: a folder called __proto__ or constructor becomes an own key, never Object.prototype.
 const buckets = () => Object.create(null);
-export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), dealers: buckets(), outside: { objects: 0, bytes: 0, examples: [] } });
+export const emptyTally = () => ({ objects: 0, bytes: 0, roles: buckets(), dealers: buckets(), skapa: { objects: 0, bytes: 0 }, outside: { objects: 0, bytes: 0, examples: [] } });
 const bump = (bucket, size) => { bucket.objects += 1; bucket.bytes += size; return bucket; };
 
 // Counts one page of a listing into the tally: objects and bytes in all, per role under croupier/media/,
-// per dealer folder under dealers/, and outside the contract with at most three plain example paths. Only
-// pathname and size are read; the rows' URLs are never kept.
+// per dealer folder under dealers/, the video studio's drafts under croupier/skapa/, and outside the
+// contract with at most three plain example paths. Only pathname and size are read; the rows' URLs are
+// never kept.
 export function tallyBlobObjects(blobs, tally = emptyTally()) {
+  tally.skapa ??= { objects: 0, bytes: 0 };
   for (const blob of blobs) {
     const pathname = typeof blob?.pathname === 'string' ? blob.pathname : '';
     const size = wholeNumber(blob?.size) ?? 0;
     bump(tally, size);
+    if (pathname.startsWith(SKAPA_PREFIX)) { bump(tally.skapa, size); continue; }
     if (!pathname.startsWith(MEDIA_PREFIX)) {
       bump(tally.outside, size);
       if (tally.outside.examples.length < OUTSIDE_EXAMPLES && repositoryPath(pathname)) tally.outside.examples.push(pathname);
@@ -540,7 +549,8 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
   }
 
   // 4b. What the store holds: every object is listed page by page with the same token (pathname and size
-  // only; no URL is kept) and counted per role under croupier/media/, per dealer and outside the contract.
+  // only; no URL is kept) and counted per role under croupier/media/, per dealer, the video studio's
+  // drafts under croupier/skapa/ and outside the contract.
   // A token of another store is skipped here; blob-paths already warns about it.
   if (!blobToken) skip('blob-contents', `${absent(tokenName)}; innehållet i ${environment.blob.store} räknas inte`);
   else if (!ownToken) skip('blob-contents', `${tokenName} hör inte till ${environment.blob.store}; innehållet räknas inte`);
@@ -562,8 +572,9 @@ export async function checkEnvironment(environment, { registry, team, deps, blob
     else if (repeated) warn('blob-contents', `${environment.blob.store}: listningen upprepade en cursor efter ${tally.objects} objekt; innehållet räknas inte`);
     else if (cursor) warn('blob-contents', `${environment.blob.store}: fler än ${BLOB_PAGES * BLOB_PAGE} objekt; räkningen avbröts och rapporteras inte`);
     else {
-      observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: orderedRoles(tally.roles), dealers: tally.dealers, outside: tally.outside };
-      const summary = `${environment.blob.store}: ${tally.objects} objekt, ${formatBytes(tally.bytes)}; ${describeRoles(tally)}`;
+      observed.blob = { ...observed.blob, objects: tally.objects, bytes: tally.bytes, roles: orderedRoles(tally.roles), dealers: tally.dealers, skapa: tally.skapa, outside: tally.outside };
+      const drafts = tally.skapa.objects ? `; videostudions utkast under ${SKAPA_PREFIX}: ${tally.skapa.objects} objekt (${formatBytes(tally.skapa.bytes)})` : '';
+      const summary = `${environment.blob.store}: ${tally.objects} objekt, ${formatBytes(tally.bytes)}; ${describeRoles(tally)}${drafts}`;
       if (tally.outside.objects) warn('blob-contents', `${summary}; ${tally.outside.objects} objekt (${formatBytes(tally.outside.bytes)}) utanför ${MEDIA_PREFIX}${tally.outside.examples.length ? `, t.ex. ${tally.outside.examples.join(', ')}` : ''}`);
       else ok('blob-contents', `${summary}; inget utanför ${MEDIA_PREFIX}`);
     }

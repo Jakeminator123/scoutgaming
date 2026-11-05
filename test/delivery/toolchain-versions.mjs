@@ -8,7 +8,8 @@ import {spawnSync} from 'node:child_process';
 // är källan: dess Volta-pin väljer Node lokalt (övriga paket ärver den med volta.extends) och i
 // CI (node-version-file), Docker-imagerna pinnar samma patchversion och Vercel kör samma major
 // via engines. Admin-/lobbyklienten i apps/studio/client hör till Studios npm-paket och har
-// inget eget manifest; webben kör samma Next/React/TypeScript/Tailwind som Studio.
+// inget eget manifest; webben kör samma Next/React/TypeScript/Tailwind som Studio och
+// videostudion samma Next/React/TypeScript och lagringsklienter.
 const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 const manifest = path => JSON.parse(read(path));
@@ -22,8 +23,8 @@ const files = (...patterns) => {
 };
 // Paket med namn; services/game/public/card-presentation/package.json anger bara modultyp.
 const packages = () => files('package.json', '*/package.json').filter(path => manifest(path).name);
-const STUDIO = 'apps/studio/package.json', WEB = 'apps/web/package.json';
-const studio = manifest(STUDIO), web = manifest(WEB);
+const STUDIO = 'apps/studio/package.json', WEB = 'apps/web/package.json', VIDEO = 'apps/video-studio/package.json';
+const studio = manifest(STUDIO), web = manifest(WEB), video = manifest(VIDEO);
 const NODE = studio.volta?.node;
 
 function assertSame(source, sourcePath, target, targetPath, names) {
@@ -44,6 +45,13 @@ test('webben kör samma Next, React, TypeScript, esbuild och Tailwind som Studio
   assertSame(studio, STUDIO, web, WEB,
     ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'esbuild', 'typescript',
       'tailwindcss', '@tailwindcss/postcss', 'postcss', 'tw-animate-css']);
+});
+
+test('videostudion kör samma Next, React, TypeScript, Blob, Neon och mediabunny som Studio', () => {
+  // /skapa delar Admins session och lagret i Blob/Neon med Studio.
+  assertSame(studio, STUDIO, video, VIDEO,
+    ['next', 'react', 'react-dom', '@types/react', '@types/react-dom', '@types/node', 'typescript',
+      '@vercel/blob', '@neondatabase/serverless', 'mediabunny']);
 });
 
 test('Studio äger den enda Node-pinnen; övriga paket ärver den och anger samma Vercel-major', () => {

@@ -139,7 +139,7 @@ test('Material filters Bakgrund, Bordsgrafik and Stol over the existing librarie
 
 test('an environment opens in its own view with Lager och placering, Lobbybild and Används av',()=>{
   const {html,panels}=page({search:'composition=studion',workspace:fixture()});
-  assert.match(html,/<h1[^>]*>Studion <span/,"the title is the environment, with its draft state beside it");
+  assert.match(html,/<h1[^>]*>Studion<\/h1><div[^>]*data-page-status=""[^>]*><span/,"the title is the environment, with its draft state beside it, outside the heading");
   assert.match(html,/>Äldre miljöer</,'the editor names itself an older environment');
   assert.doesNotMatch(html,/data-v3-reference/,'no measured version without one in the address');
   assert.ok(hrefs(html).includes('/admin/scenes'),'one step back to all environments');

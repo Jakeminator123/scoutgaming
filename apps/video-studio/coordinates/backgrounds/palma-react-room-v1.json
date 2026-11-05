@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "palma-react-room-v1",
+  "label": "Min bod · React / 3D",
+  "renderer": "three",
+  "frame": {
+    "width": 1672,
+    "height": 941
+  },
+  "model": "palma-room-model-v1",
+  "roomModel": {
+    "schemaVersion": 1,
+    "units": "metres",
+    "dimensions": {
+      "width": 3,
+      "depth": 3,
+      "eaves": 2.1,
+      "ridge": 2.7,
+      "estimated": true
+    },
+    "camera": {
+      "position": [
+        0,
+        1.65,
+        2.8
+      ],
+      "target": [
+        0,
+        0.9,
+        -1.35
+      ],
+      "fov": 59
+    },
+    "performance": {
+      "dprWithDealer": 0.65,
+      "dprWithoutDealer": 0.85,
+      "ambientFps": 15,
+      "chairFps": 24,
+      "shadowMapSize": 512
+    },
+    "objects": {
+      "chair": [
+        -0.93,
+        0,
+        -0.15
+      ],
+      "armchair": [
+        -0.3,
+        0,
+        -0.98
+      ],
+      "sofa": [
+        1.07,
+        0,
+        -0.38
+      ],
+      "lamp": [
+        -0.97,
+        1.64,
+        -1.16
+      ],
+      "projector": [
+        -0.48,
+        1.94,
+        0.28
+      ],
+      "mirror": [
+        0.72,
+        1.7,
+        -0.93
+      ],
+      "recordPlayer": [
+        -1.15,
+        0,
+        0.57
+      ],
+      "screen": [
+        0.35,
+        1.52,
+        -1.35
+      ]
+    }
+  },
+  "assets": {
+    "sofa": {
+      "source": "palma:source/apps/studio/components/lounge-assets/sofa_02.json",
+      "path": "backgrounds/palma-react-room-v1/sofa_02.gltf.json",
+      "sha256": "b2f6a10821aef446cd84739c6d748fd4b0c4866ce8042be3fa6b3e70f7086667"
+    },
+    "armchair": {
+      "source": "palma:source/apps/studio/components/lounge-assets/lounge-chair.json",
+      "path": "backgrounds/palma-react-room-v1/lounge-chair.gltf.json",
+      "sha256": "ff0009ac1603a143837cad80f4b2d33e5f6caed759673728a70e0454ad0194cb"
+    },
+    "woodColor": {
+      "source": "palma:source/apps/studio/components/lounge-assets/wood-color.webp",
+      "path": "backgrounds/palma-react-room-v1/wood-color.webp",
+      "sha256": "6e4a574293e12ebdf05eb361fba3910d40abb6f0f0c6b5eafc59fc30e4187ea5"
+    },
+    "woodNormal": {
+      "source": "palma:source/apps/studio/components/lounge-assets/wood-normal.webp",
+      "path": "backgrounds/palma-react-room-v1/wood-normal.webp",
+      "sha256": "0e9481df640fef073fe14956da2fcadc9167f328364bfae6ca5ea1090f841e2b"
+    },
+    "woodRoughness": {
+      "source": "palma:source/apps/studio/components/lounge-assets/wood-roughness.webp",
+      "path": "backgrounds/palma-react-room-v1/wood-roughness.webp",
+      "sha256": "e503476a729fbdfef1ac350a65bc032864cb2b4c17f1c81c564a577dfff5aab7"
+    }
+  },
+  "events": [
+    "guest-arrives",
+    "guest-leaves",
+    "hat-at-the-door",
+    "coat-passes",
+    "guest-looks-in",
+    "server-with-tray",
+    "porter-with-case",
+    "host-greets",
+    "musician-passes",
+    "distant-guest",
+    "two-friends",
+    "reader-passes",
+    "lamp-softens",
+    "lamp-rests",
+    "window-warmth",
+    "moonlight",
+    "left-curtain",
+    "right-curtain",
+    "welcome-sign",
+    "evening-sign",
+    "jukebox-glow",
+    "record-turns",
+    "clock-hand",
+    "palm-sways",
+    "dust-in-light"
+  ],
+  "eventLabels": {
+    "guest-arrives": "En gäst anländer · skugga",
+    "guest-leaves": "En gäst går hem · skugga",
+    "hat-at-the-door": "En hatt i siluett",
+    "coat-passes": "En lång rock passerar · skugga",
+    "guest-looks-in": "En skugga vid gardinen",
+    "server-with-tray": "Servitören bär en bricka · skugga",
+    "porter-with-case": "Portiern bär en väska · skugga",
+    "host-greets": "Värden hälsar välkommen · skugga",
+    "musician-passes": "Musikern går förbi · skugga",
+    "distant-guest": "En gäst längre bort · skugga",
+    "two-friends": "Två vänner passerar · skugga",
+    "reader-passes": "En gäst med en bok · skugga",
+    "window-warmth": "Ett varmt ljus över tyget",
+    "moonlight": "Violett sken över golvet",
+    "welcome-sign": "Neonljuset får mer glöd",
+    "evening-sign": "Kvällsljus i boden",
+    "jukebox-glow": "Sken vid skivspelaren",
+    "clock-hand": "En reflex glider över spegeln",
+    "palm-sways": "Dekorationen vid lampan rör sig"
+  },
+  "origin": "Palma Lounge 08, palma-room-model.json och palma-react-room.tsx (3 × 3 m, uppskattade mått)"
+}

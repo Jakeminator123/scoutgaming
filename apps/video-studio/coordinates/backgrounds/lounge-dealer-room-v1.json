@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "lounge-dealer-room-v1",
+  "label": "Den klassiska loungen",
+  "renderer": "image",
+  "media": {
+    "source": "palma:source/apps/studio/components/lounge-assets/lounge-dealer-room.webp",
+    "path": "backgrounds/lounge-dealer-room-v1.webp",
+    "sha256": "1657ff1a24f88d6196c23414e63bb8ca29b0e135fac0e891169229641016438b"
+  },
+  "frame": {
+    "width": 1672,
+    "height": 941
+  },
+  "anchors": {
+    "lamp": [
+      1435,
+      330
+    ],
+    "lampPool": [
+      1426,
+      542
+    ],
+    "music": [
+      1552,
+      411
+    ],
+    "record": [
+      1555,
+      381
+    ],
+    "mirror": [
+      1078,
+      232
+    ],
+    "dust": [
+      1200,
+      280
+    ],
+    "lampHit": [
+      1385,
+      246,
+      102,
+      310
+    ],
+    "musicHit": [
+      1470,
+      280,
+      182,
+      321
+    ],
+    "curtainLeft": [
+      930,
+      0,
+      86,
+      532
+    ],
+    "curtainRight": [
+      1404,
+      0,
+      112,
+      560
+    ],
+    "leaves": [
+      1567,
+      528,
+      105,
+      361
+    ],
+    "guestQuad": [
+      [
+        36,
+        91
+      ],
+      [
+        249,
+        116
+      ],
+      [
+        249,
+        550
+      ],
+      [
+        36,
+        594
+      ]
+    ],
+    "guestOrigin": [
+      0,
+      0
+    ],
+    "guestScale": 1
+  },
+  "look": {
+    "guests": "figure",
+    "clock": "dial"
+  },
+  "events": [
+    "guest-arrives",
+    "guest-leaves",
+    "hat-at-the-door",
+    "coat-passes",
+    "guest-looks-in",
+    "server-with-tray",
+    "porter-with-case",
+    "host-greets",
+    "musician-passes",
+    "distant-guest",
+    "two-friends",
+    "reader-passes",
+    "lamp-softens",
+    "lamp-rests",
+    "window-warmth",
+    "moonlight",
+    "left-curtain",
+    "right-curtain",
+    "welcome-sign",
+    "evening-sign",
+    "jukebox-glow",
+    "record-turns",
+    "clock-hand",
+    "palm-sways",
+    "dust-in-light"
+  ],
+  "eventLabels": {
+    "welcome-sign": "Ett varmt välkomstljus",
+    "jukebox-glow": "Jukeboxens bärnstenssken",
+    "palm-sways": "Växtens blad vajar"
+  },
+  "origin": "Palma Lounge 08, room-layouts.json \"classic\""
+}

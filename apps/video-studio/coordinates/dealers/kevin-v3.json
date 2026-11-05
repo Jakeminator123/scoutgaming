@@ -1,0 +1,1119 @@
+{
+  "schemaVersion": 1,
+  "kind": "dealer",
+  "id": "kevin-v3",
+  "label": "Kevin V3 · preview",
+  "origin": {
+    "source": "preview:objects/croupier/media/dealers/kevin-v3",
+    "mirror": "scoutgaming-preview-blob, spegling 2026-11-05 (receipt.jsonl)",
+    "notes": [
+      "52 objekt: 50 mp4, VILA-bilden (studio-v3) och en stolsbild (studio-material, inte en dealerbild; ej med här).",
+      "Fack, standardval och sourceFit ligger i previews databas croupier_staging (media_records.classification), som inte frågas. sourceFit är därför null.",
+      "37 av klippen är gjorda med Dealer Factorys recept: ruteantalen är exakt fabrikens (pos1-iv 81, pos2-iv 78 … posdealer-v 47). Fabrikens idle (39 rutor) saknas; viloklippet är ett eget 172-rutorsklipp."
+    ],
+    "duplicates": [
+      "croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/0dcf868f-52bf-4a7f-9f4e-e90d751aa775/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/4507a4ef-15e1-4092-9b80-1dcaceb6fac2/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/e24e1535-f33f-48b8-a991-2c3497005e21/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/f72b23bc-73ec-4e8b-926e-ac8e5ca90969/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/a16bef48-0044-4273-83ae-fc4d1c15d598/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/87148c98-39c0-48fa-9f34-f0514b3e9c48/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/1bcab83d-37c4-41dc-84e9-deaac1321d19/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/db6ff78c-b01a-4962-9dc0-79b32d568435/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "croupier/media/dealers/kevin-v3/review/uploads/167ed40c-d5f2-491c-b2b9-ccb886aea476/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4"
+    ]
+  },
+  "slotEvidence": {
+    "method": "Inget av preview-objektens sha256 finns i repots importkällor (dealer-import-kevin-source*.json, filmade profiler) eller i fabrikens manifest; objekten heter <uuid>/<sha256>.mp4. Facket belades därför ur bilden: (1) ruteantalet mot fabrikens plan (bank/paow-v1), (2) fabrikens klipp delar rutor: -i = -iv ruta 0–59, grund = -iv ruta 21–59, -v = -iv ruta 21–slut, till/från skon = pos1-iv ruta 0–20/60–80, hole = hole-i ruta 21–59; det mättes som medelavvikelse < 1 av 255 per pixel (135×240 RGB), mot 2–6 för fel par, (3) var ett nytt kort syns i dealerplanet (PAOW-profilens platser), (4) första och sista rutan granskade för helscen, vila, gest, plats 3, plats 4, dolt kort och vändning. Samma metod gav exakt fabrikens kända fack för palma-man (kontroll).",
+    "confirmed": "true = belagt med (1)–(4); false = troligt men facket står bara i databasen."
+  },
+  "plane": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "chroma": {
+    "color": "#00FF00",
+    "threshold": 0.23,
+    "softness": 0.15,
+    "despill": 0,
+    "propCut": {
+      "x": 0.745,
+      "y": 0.425
+    },
+    "from": "palma:source/apps/studio/components/lounge-dealers.ts (key)",
+    "propCutEstimated": true
+  },
+  "body": {
+    "crownY": 138,
+    "handY": 877,
+    "waistY": 777,
+    "cropHeight": 952,
+    "estimated": true,
+    "method": "crownY och handY: översta och nedersta icke-gröna rad (x < 756, y < 1400) i första rutan av kevin-v3_pos1-iv (samma mätning ger 164/933 för palma-man mot Palmas uppmätta 165/915). waistY = handY − 100 och cropHeight = handY + 75 som i lounge-dealers.ts; propCut som palma-man."
+  },
+  "card": {
+    "width": 78,
+    "height": 106
+  },
+  "positions": {
+    "1": {
+      "cx": 110,
+      "cy": 1025
+    },
+    "2": {
+      "cx": 253,
+      "cy": 1075
+    },
+    "3": {
+      "cx": 396,
+      "cy": 1105
+    },
+    "4": {
+      "cx": 540,
+      "cy": 1115
+    },
+    "5": {
+      "cx": 684,
+      "cy": 1105
+    },
+    "6": {
+      "cx": 827,
+      "cy": 1075
+    },
+    "7": {
+      "cx": 970,
+      "cy": 1025
+    },
+    "dealer": {
+      "cx": 540,
+      "cy": 895
+    }
+  },
+  "filmedProfile": {
+    "id": "kevin-paow-c7138759",
+    "inherited": true,
+    "file": "packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs",
+    "note": "Ärvd PAOW-geometri (registry.mjs, filmedProfileOrPaow). Dealerns egen landningsmätning finns bara i databasen."
+  },
+  "lounge": {
+    "desktop": {
+      "x": 0,
+      "y": 0.183,
+      "scale": 1.22
+    },
+    "mobile": {
+      "x": 0,
+      "y": 0.277,
+      "scale": 1.16
+    },
+    "estimated": true,
+    "from": "som palma-man (samma fabriksutsnitt)"
+  },
+  "reference": {
+    "path": "dealers/kevin-v3/reference/vila.png",
+    "source": "preview:objects/croupier/media/dealers/kevin-v3/source/studio-v3/f5cd0343-013e-488d-9c81-f66f66393150/ec3db2908ac1659f1752c4001a9af663ba601f765ef9512c10eee4a01288c5e8.png",
+    "sha256": "ec3db2908ac1659f1752c4001a9af663ba601f765ef9512c10eee4a01288c5e8",
+    "width": 1080,
+    "height": 1920
+  },
+  "clips": [
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/kevin-v3/clips/kevin-v3_idle.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/c12744ad-3853-4fd4-a192-459f41a42045/9e40b568be28fa630e57824ca357c46d93ae9346ea783c2c651929aad3cbc2cd.mp4",
+      "sha256": "9e40b568be28fa630e57824ca357c46d93ae9346ea783c2c651929aad3cbc2cd",
+      "frames": 172,
+      "fps": 24,
+      "durationMs": 7167,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Enda stumma 1080×1920-klippet utan kort och utan gemensamma rutor med givklippen; VILA i första och sista rutan (granskat). Uppladdat 2026-11-03 19:01 tillsammans med VILA-bilden. Annan bordsgrafik än givklippen. Facket står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "path": "dealers/kevin-v3/clips/kevin-v3_vila_till_redo.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/5530bf21-0777-4fd2-bbdb-4e6d40428cb6/94b15660a0535d318a3e5dacbfcde3838693b58d2d83e5f6dedde0b07bc6482c.mp4",
+      "sha256": "94b15660a0535d318a3e5dacbfcde3838693b58d2d83e5f6dedde0b07bc6482c",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "21 rutor, samma bildrutor som kevin-v3_pos1-iv ruta 0–20 (medelavvikelse 0,2 av 255) = till skon (fabriken: pos1-iv ruta 0–20).",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "path": "dealers/kevin-v3/clips/kevin-v3_redo_till_vila.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8a4676cc-612b-4116-8214-2969e896156b/eabb072e0c95c821c88f55b272be980234b791793742d048c5c8ec87d66b2213.mp4",
+      "sha256": "eabb072e0c95c821c88f55b272be980234b791793742d048c5c8ec87d66b2213",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "21 rutor, samma bildrutor som kevin-v3_pos1-iv ruta 60–80 (medelavvikelse 0,29 av 255) = från skon (fabriken: pos1-iv ruta 60–80).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos1.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/4d86ca57-88c6-4c29-8384-f386f30e5c8a/5903e43d0d7bfb33b2ecdda84b996beca47db2af49371dd5b879c3d78acf401a.mp4",
+      "sha256": "5903e43d0d7bfb33b2ecdda84b996beca47db2af49371dd5b879c3d78acf401a",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos1-iv ruta 21–59 (medelavvikelse 0,27 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos1-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/ec41845e-9db2-469f-8606-2d033d078a5e/1ef20f4e6a0d997e61f8d0af769d042790098fb051037829b19a82e7578b3c9e.mp4",
+      "sha256": "1ef20f4e6a0d997e61f8d0af769d042790098fb051037829b19a82e7578b3c9e",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos1-iv ruta 0–59 (medelavvikelse 0,15 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos1-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/da92f8ba-a8d9-4b5c-b96d-2cdc566b3d03/307918548fa5e13c5a6b07de7e7f4c55acb36ecee460f833b117e47778dbb1ea.mp4",
+      "sha256": "307918548fa5e13c5a6b07de7e7f4c55acb36ecee460f833b117e47778dbb1ea",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos1-iv ruta 21–80 (medelavvikelse 0,27 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos1-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/66470c48-14ff-454d-88df-e8393eace0b8/464ccffe6fff7776e0e499a64ab4acc146d09c2933b5541f1dd26d2355d9d439.mp4",
+      "sha256": "464ccffe6fff7776e0e499a64ab4acc146d09c2933b5541f1dd26d2355d9d439",
+      "frames": 81,
+      "fps": 24,
+      "durationMs": 3375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "81 rutor = plats 1 i fabrikens plan (-iv); nytt kort på plats 1 i ruta 49 (vitt i kortrutan 0,99).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos2.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/b85006a8-6f9a-4fb5-bc87-8212ad9c8139/53f75b1abaab1c7af44755d5888f709d2700636ea94cf61f50d7e81d1598b3d9.mp4",
+      "sha256": "53f75b1abaab1c7af44755d5888f709d2700636ea94cf61f50d7e81d1598b3d9",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos2-iv ruta 21–59 (medelavvikelse 0,25 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos2-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/feb7bde3-ab8e-47bf-bf3d-db7d9c0aa75a/cade78b3e191424f5dc13493641acf1e36fff411a78f7a68d9ced3803fa66566.mp4",
+      "sha256": "cade78b3e191424f5dc13493641acf1e36fff411a78f7a68d9ced3803fa66566",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos2-iv ruta 0–59 (medelavvikelse 0,16 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos2-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/fb70072d-d5df-4aff-bf7f-5c7cd7f51cd9/8c71d3933e84a6bb4f272140675e4f8d8f917132a6146af0400917a8c05f8304.mp4",
+      "sha256": "8c71d3933e84a6bb4f272140675e4f8d8f917132a6146af0400917a8c05f8304",
+      "frames": 57,
+      "fps": 24,
+      "durationMs": 2375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "57 rutor, samma bildrutor som kevin-v3_pos2-iv ruta 21–77 (medelavvikelse 0,25 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos2-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/e8b494d7-dd60-4b46-b6cc-f0e4fe581729/7a05e0647c42ce9ed0097482dd309084cd1964649eab9f90433afc2157e2fdf6.mp4",
+      "sha256": "7a05e0647c42ce9ed0097482dd309084cd1964649eab9f90433afc2157e2fdf6",
+      "frames": 78,
+      "fps": 24,
+      "durationMs": 3250,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "78 rutor = plats 2 i fabrikens plan (-iv); nytt kort på plats 2 i ruta 49 (vitt i kortrutan 0,99).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos3.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/0fab1054-86c6-4518-abd3-43a9dc343e2e/ff5a3998b70e8b5b011dc4d73c42f10e0c22a5de803e15877c21d520ca5232af.mp4",
+      "sha256": "ff5a3998b70e8b5b011dc4d73c42f10e0c22a5de803e15877c21d520ca5232af",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos3-iv ruta 21–59 (medelavvikelse 0,31 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos3-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/de5642b4-5f16-4c1c-b1cc-7613212b15d5/7a2c52a53d5bc2545d57a7c6db81d962d1a24c3713a40221c18f9eddb256f05a.mp4",
+      "sha256": "7a2c52a53d5bc2545d57a7c6db81d962d1a24c3713a40221c18f9eddb256f05a",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos3-iv ruta 0–59 (medelavvikelse 0,16 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos3-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/348754d7-8e42-4827-9ce9-aabcc1291741/67576673ddc26885f6d9f54cc84e5cff827da307f2be4d092e3279673afcbebd.mp4",
+      "sha256": "67576673ddc26885f6d9f54cc84e5cff827da307f2be4d092e3279673afcbebd",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "59 rutor, samma bildrutor som kevin-v3_pos3-iv ruta 21–79 (medelavvikelse 0,29 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos3-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/b8a79160-6fc4-4e37-8fe5-5fc578f4b78f/75bf5fa943267ccb4a9e40b3cac98b7aa205dcc1ef6849fdd9fdea84db9fd3c5.mp4",
+      "sha256": "75bf5fa943267ccb4a9e40b3cac98b7aa205dcc1ef6849fdd9fdea84db9fd3c5",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "80 rutor = plats 3 i fabrikens plan (-iv) (plats 3 eller plats 7); kortet (röd baksida) granskat visuellt på plats 3; plats 7 är redan belagd av den andra 80-rutorstagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos4.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/0089914b-113d-4572-ac87-8076f146f6c7/f905919660816d5daeb3ea251537d1828e42b24a8c0a0a4b21bc7534f2fc06cc.mp4",
+      "sha256": "f905919660816d5daeb3ea251537d1828e42b24a8c0a0a4b21bc7534f2fc06cc",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos4-iv ruta 21–59 (medelavvikelse 0,28 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos4-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/3d96bb65-d69c-4fa9-81ef-792f64d443cc/a88cca4aa1eaf7bb24a719584f91aa54c8f6eb71d51a011a2ecdac7166a0ba7e.mp4",
+      "sha256": "a88cca4aa1eaf7bb24a719584f91aa54c8f6eb71d51a011a2ecdac7166a0ba7e",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos4-iv ruta 0–59 (medelavvikelse 0,17 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos4-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/e1a42664-0cb9-4d7e-b822-a97450264891/ff79c0a0cd6356daede1d7be04a3e31017d3430b655331ab097daf57fbab98f7.mp4",
+      "sha256": "ff79c0a0cd6356daede1d7be04a3e31017d3430b655331ab097daf57fbab98f7",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "56 rutor, samma bildrutor som kevin-v3_pos4-iv ruta 21–76 (medelavvikelse 0,27 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos4-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/7f9c6f84-88fb-4cbc-8eb5-d3623c7e2dd4/873ea74eb34a8645882c2fafff003316fbdcb3a8e1b1854d21283498af8e6c70.mp4",
+      "sha256": "873ea74eb34a8645882c2fafff003316fbdcb3a8e1b1854d21283498af8e6c70",
+      "frames": 77,
+      "fps": 24,
+      "durationMs": 3208,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "77 rutor = plats 4 i fabrikens plan (-iv); nytt kort på plats 4 i ruta 45 (vitt i kortrutan 0,45).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos5.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/0e1e920c-8c0b-4671-8231-df18f00f17c4/fd3a86460ed6a769b6e486ccde823d436061f15aba0102e37691c10c0684510e.mp4",
+      "sha256": "fd3a86460ed6a769b6e486ccde823d436061f15aba0102e37691c10c0684510e",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos5-iv ruta 21–59 (medelavvikelse 0,26 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos5-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/84df1f92-d2ac-4a9e-88c6-3eedec1eb4bd/3f59f7b21431bb89a05718a3477befc2ccec49bdce3eef5c949cb8c7212ffb94.mp4",
+      "sha256": "3f59f7b21431bb89a05718a3477befc2ccec49bdce3eef5c949cb8c7212ffb94",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos5-iv ruta 0–59 (medelavvikelse 0,16 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos5-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/99a0e2d0-490a-4bb3-916a-d8c80d5c10bd/9dea7cd878378345fba2221ad08efb70b01238055dc4238bba4724c73b1ae8c9.mp4",
+      "sha256": "9dea7cd878378345fba2221ad08efb70b01238055dc4238bba4724c73b1ae8c9",
+      "frames": 51,
+      "fps": 24,
+      "durationMs": 2125,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "51 rutor, samma bildrutor som kevin-v3_pos5-iv ruta 21–71 (medelavvikelse 0,26 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos5-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/bf4e65c5-2951-4289-9b02-6ea955d7e241/3571e49be5396fcf9f5867ae59094181ca76d456fe9738e969e07918b29db030.mp4",
+      "sha256": "3571e49be5396fcf9f5867ae59094181ca76d456fe9738e969e07918b29db030",
+      "frames": 72,
+      "fps": 24,
+      "durationMs": 3000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "72 rutor = plats 5 i fabrikens plan (-iv); nytt kort på plats 5 i ruta 45 (vitt i kortrutan 1,00).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos6.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/71fb2d8c-b5c2-4ca5-976d-9b498cb4f444/8c531f13fff274a52f59051abf31eb6517bece45cf75d8d1eefc89abdf7b06e8.mp4",
+      "sha256": "8c531f13fff274a52f59051abf31eb6517bece45cf75d8d1eefc89abdf7b06e8",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos6-iv ruta 21–59 (medelavvikelse 0,26 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos6-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/2c1e8d29-8f36-46ed-aeb2-186f001e584f/17c82822f687cb0ce44e334a5f9cfa210090a094f9f34fe7f5c9a0e5465255fb.mp4",
+      "sha256": "17c82822f687cb0ce44e334a5f9cfa210090a094f9f34fe7f5c9a0e5465255fb",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos6-iv ruta 0–59 (medelavvikelse 0,15 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos6-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/5abab57d-14d8-46b9-a0ba-45cb710bca6a/25c11f69605308ccb940055da7828e284559433d9c3ebd31f85d243a61157305.mp4",
+      "sha256": "25c11f69605308ccb940055da7828e284559433d9c3ebd31f85d243a61157305",
+      "frames": 52,
+      "fps": 24,
+      "durationMs": 2167,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "52 rutor, samma bildrutor som kevin-v3_pos6-iv ruta 21–72 (medelavvikelse 0,26 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos6-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/e9781c13-0c25-4b4b-9ed1-743569567437/9f704dae40f273fa7d9802081882099ba6f455dbc4f8fd05160e9f31376e797d.mp4",
+      "sha256": "9f704dae40f273fa7d9802081882099ba6f455dbc4f8fd05160e9f31376e797d",
+      "frames": 73,
+      "fps": 24,
+      "durationMs": 3042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "73 rutor = plats 6 i fabrikens plan (-iv); nytt kort på plats 6 i ruta 46 (vitt i kortrutan 1,00).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos7.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/731c501a-022a-4028-aa34-5b798d0f20fb/f8ff3f30837955dfe6fdf50454ae8a36415457b7fc5a37452a21289ed30af1cb.mp4",
+      "sha256": "f8ff3f30837955dfe6fdf50454ae8a36415457b7fc5a37452a21289ed30af1cb",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_pos7-iv ruta 21–59 (medelavvikelse 0,25 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos7-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/a5b0c061-7244-44e7-bc7d-d580e1e1388f/648efe7ddffd44fcd5a6849a73af048410f9d8b87aa5b25ec4e9d66593ac0d99.mp4",
+      "sha256": "648efe7ddffd44fcd5a6849a73af048410f9d8b87aa5b25ec4e9d66593ac0d99",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_pos7-iv ruta 0–59 (medelavvikelse 0,16 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos7-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/2ab50715-a46c-4dea-a0a0-d5d899170529/3d4815a1ce87b062bf35af110c04756defc5dc8412df083aebea3d92b56024b2.mp4",
+      "sha256": "3d4815a1ce87b062bf35af110c04756defc5dc8412df083aebea3d92b56024b2",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "59 rutor, samma bildrutor som kevin-v3_pos7-iv ruta 21–79 (medelavvikelse 0,25 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/kevin-v3/clips/kevin-v3_pos7-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/a8b363cb-d911-431b-811b-3f6272b5dff0/dc2ccc4b40ae39ff833d83dcbb4a99690e1a75b41d717a1a9a7451ab31911eeb.mp4",
+      "sha256": "dc2ccc4b40ae39ff833d83dcbb4a99690e1a75b41d717a1a9a7451ab31911eeb",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "80 rutor = plats 7 i fabrikens plan (-iv) (plats 7 eller plats 3); nytt kort på plats 7 i ruta 45 (vitt i kortrutan 1,00).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/kevin-v3/clips/kevin-v3_posdealer.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/5d71b772-67eb-4efe-99f2-103200a36c5a/910ce53f299e561ae256d87c9d3b35199fe4863e04d53d15a7e76f781312ff8c.mp4",
+      "sha256": "910ce53f299e561ae256d87c9d3b35199fe4863e04d53d15a7e76f781312ff8c",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_posdealer-iv ruta 21–59 (medelavvikelse 0,26 av 255) = grundtagningen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/kevin-v3/clips/kevin-v3_posdealer-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/6dc5b107-7288-4650-95df-f64afca5142e/41919356da3b1049a38d880f2110cc5879c1ce0ecfaf94c08398177d30ba48c2.mp4",
+      "sha256": "41919356da3b1049a38d880f2110cc5879c1ce0ecfaf94c08398177d30ba48c2",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor, samma bildrutor som kevin-v3_posdealer-iv ruta 0–59 (medelavvikelse 0,16 av 255) = -i.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/kevin-v3/clips/kevin-v3_posdealer-v.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/68900086-886c-49fd-9ad4-c4958e2983dc/c6cada099f6f9f1cf067de09b13586123d54de1514d1e7b041b3873ee0c30bf3.mp4",
+      "sha256": "c6cada099f6f9f1cf067de09b13586123d54de1514d1e7b041b3873ee0c30bf3",
+      "frames": 47,
+      "fps": 24,
+      "durationMs": 1958,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "47 rutor, samma bildrutor som kevin-v3_posdealer-iv ruta 21–67 (medelavvikelse 0,26 av 255) = -v.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/kevin-v3/clips/kevin-v3_posdealer-iv.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/d554e1f3-dddf-4f5f-baeb-26b0319a9cca/d5cac521a3b8d15d48547985aa6b6fcdc8321621d4c9e7f4ebcb52e2a38c00cd.mp4",
+      "sha256": "d5cac521a3b8d15d48547985aa6b6fcdc8321621d4c9e7f4ebcb52e2a38c00cd",
+      "frames": 68,
+      "fps": 24,
+      "durationMs": 2833,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "68 rutor = dealerns kort i fabrikens plan (-iv); nytt kort på dealerns plats i ruta 45 (vitt i kortrutan 0,93).",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/kevin-v3/clips/kevin-v3_hole.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/d7a39a62-0f88-4c34-a59a-106a36eff883/81047aa61e0f7b7b9c5a130f0ba094975501f68bc24022c827622ffc6637bdb2.mp4",
+      "sha256": "81047aa61e0f7b7b9c5a130f0ba094975501f68bc24022c827622ffc6637bdb2",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "39 rutor, samma bildrutor som kevin-v3_hole-i ruta 21–59 (medelavvikelse 0,3 av 255) = dolt kort.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/kevin-v3/clips/kevin-v3_hole-i.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/3b1cd59f-4677-457e-abed-c198238c407f/dc0e36909f1323bb2d15f148a86de9cdef219314cee3ad945fd420be93ab2cbb.mp4",
+      "sha256": "dc0e36909f1323bb2d15f148a86de9cdef219314cee3ad945fd420be93ab2cbb",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "60 rutor utanför givgrupperna; hole (39 rutor) är samma bildrutor ruta 21–59 = dolt kort -i (fabriken: block_05).",
+      "sourceFit": null
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "path": "dealers/kevin-v3/clips/kevin-v3_flip.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/1bc52c9a-f496-4b58-911f-7895319df32a/b95b4a1ed43599dc9a05e692334c02087bb3222699b2e69fa4f7ef52285b1f5b.mp4",
+      "sha256": "b95b4a1ed43599dc9a05e692334c02087bb3222699b2e69fa4f7ef52285b1f5b",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "56 rutor utanför givgrupperna = vändningen (fabriken: flip 56 rutor); kortet på dealerns plats blir vitt och ligger kvar.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.goodluck/goodluck",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.insurance/insurance",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.double/double",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/placebets",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerblackjack",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/blackjack",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerbust",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/win",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/push",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/lose",
+      "path": "dealers/kevin-v3/clips/kevin-v3_gest.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/8ad97467-1e16-4060-8042-f8278b1e926c/c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067.mp4",
+      "sha256": "c01fb5b826165fb7166865d5f612dadedb0bee8bc4e7d8058c19aa3fd1bf0067",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": false,
+      "evidence": "Tyst gest (192 rutor, inget ljud, VILA in och ut). 10 byte-identiska uppladdningar 2026-11-03 22:58, lika många som talfacken delat bord kräver (NATIVE_ROOM_SPEECH_SLOTS); vilken uppladdning som ligger i vilket fack står bara i databasen.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.scene/enter",
+      "path": "dealers/kevin-v3/clips/kevin-v3-enter-palma.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/ff2b298d-7a4c-402f-a455-c686d06a9c59/13b50bc39a0eaeafd004becde75e5dbe45861186bf1dab424511725a1238f4be.mp4",
+      "sha256": "13b50bc39a0eaeafd004becde75e5dbe45861186bf1dab424511725a1238f4be",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Helscen 1920×1080, 192 rutor. Första rutan tomt bord framför Palmas katedral, sista rutan dealern på plats (granskat) = dealern kommer in.",
+      "sourceFit": null,
+      "fullScene": true
+    },
+    {
+      "slot": "transition.scene/exit",
+      "path": "dealers/kevin-v3/clips/kevin-v3-exit-palma.mp4",
+      "source": "preview:objects/croupier/media/dealers/kevin-v3/review/uploads/b06940d8-e882-4d36-891e-a15b73ed8eab/a0b7f1d41a41d99d0b67f77e0b06b223647e6af2ef3b7d1f4461776fbd94ef1f.mp4",
+      "sha256": "a0b7f1d41a41d99d0b67f77e0b06b223647e6af2ef3b7d1f4461776fbd94ef1f",
+      "frames": 192,
+      "fps": 24,
+      "durationMs": 8000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Helscen 1920×1080, 192 rutor. Första rutan dealern på plats, sista rutan tomt bord (granskat) = dealern går ut.",
+      "sourceFit": null,
+      "fullScene": true
+    }
+  ]
+}
