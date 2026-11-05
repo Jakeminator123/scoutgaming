@@ -30,7 +30,8 @@ export default async function ScenePage({ searchParams }: { searchParams: Promis
       background: find(docsOf(lists, 'background'), scene.background), table: find(docsOf(lists, 'table'), scene.table),
       chair: find(docsOf(lists, 'chair'), scene.chair), dealer: find(docsOf(lists, 'dealer'), scene.dealer),
     };
-    return <ExportView scene={scene} parts={parts} index={index} />;
+    const viewParam = one(params.view), view = viewParam === 'mobile' || viewParam === 'desktop' ? viewParam : undefined;
+    return <ExportView scene={scene} parts={parts} index={index} view={view} />;
   }
   return <StudioWorkspace lists={lists} index={index} initialScene={sceneId} runway={runway()}
     links={{ catalog: route('katalog'), generate: route('generera'), export: route('export') }} />;

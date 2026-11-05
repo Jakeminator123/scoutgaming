@@ -25,12 +25,13 @@ export default async function Overview() {
       <a className="vs-logo" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
       <span className="vs-grow" />
       <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal · 127.0.0.1:64690</span>
+      <a className="vs-btn" href="/katalog">Katalog</a>
       <a className="vs-btn vs-btn-brass" href="/scen">Öppna studion</a>
     </header>
     <main className="vs-overview-body">
     <h1>Översikt</h1>
     <p>Bakgrund, stol, bord och dealer sätts ihop i studion och spelas in som video. Koordinaterna ligger i <code>apps/video-studio/coordinates/</code>, media i <code>workspace/media/</code>.</p>
-    {!index && <p className="vs-note" data-error="">workspace/media/index.json saknas. Kör <code>npm run media:import</code> i apps/video-studio.</p>}
+    {!index && <p className="vs-note" data-error="">workspace/media/index.json saknas. Kör <code>npm run media:import</code> i apps/video-studio, eller dubbelklicka på <code>Starta.cmd</code> som gör det åt dig.</p>}
     {index && <p className="vs-note">Medieindex skrivet {new Date(index.generatedAt).toLocaleString('sv-SE')} · {Object.keys(index.files).length} filer.</p>}
     {SECTIONS.map(section => <section key={section.kind}>
       <h2>{section.title} ({lists[section.kind].length})</h2>

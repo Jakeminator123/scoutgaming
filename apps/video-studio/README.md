@@ -27,7 +27,8 @@ Studion gör samma steg som produkten, i samma format, men lokalt.
 | `idle.ready/` | VILA→VILA | `<dealer>_idle_*` |
 | `transition.shoe/to-shoe`, `/from-shoe` | VILA→REDO, REDO→VILA | `_vila_till_redo`, `_redo_till_vila` |
 | `deal.player.left/box0-1`, `.centre/box2-4`, `.right/box5-6` | REDO→REDO, varianter `i`/`v`/`iv` | `_pos1` … `_pos7`, `_pos1-iv` |
-| `deal.dealer/dealer-up`, `/dealer-hole` | REDO→REDO | `_posdealer`, `_hole`, `_hole-i` |
+| `deal.dealer/dealer-up` | REDO→REDO | `_posdealer` |
+| `deal.dealer/dealer-hole` | REDO→VILA (dolt kort slutar i VILA) | `_hole`, `_hole-i` |
 | `reveal.dealer/dealer-hole` | VILA→VILA | `_flip` |
 | `speak.<replik>`, `speak.other/<replik>` | VILA→VILA, tal eller tyst gest | `_<replik>_<språk>_<nr>` |
 | `transition.scene/enter`, `/exit` | helscen 1920×1080, opak | `<dealer>-enter[-<miljö>]` |
@@ -57,11 +58,13 @@ Inte med: laptopdiffen `interactive-lounge-1030` (bygger på det äldre V2-spår
 ```
 apps/video-studio/
 ├── README.md                 den här filen
+├── Starta.cmd                dubbelklick: Node 24, npm ci, mediaimport, dev-server, öppnar /scen
 ├── package.json              Next 16.4.1, React 19.3.0, three, @react-three/fiber (repots versionsmatris)
 ├── app/                      sidorna och serverns routes
-│   ├── page.tsx              Översikt: scener och senaste jobb
-│   ├── scen/                 Komposition: bakgrund, stol, bord, dealer, händelser, mått
-│   ├── generera/             Runway: välj recept, se exakt payload, skicka
+│   ├── page.tsx              Ingång till studion
+│   ├── scen/                 Studion: bibliotek, scen med lager, inspektör, tidslinje, dockad generering
+│   ├── generera/             Genereringspanelen fristående; `anvand/` lägger ett dealerklipp i rätt fack
+│   ├── katalog/              Dealers och miljöpaket som en köpare ser dem
 │   ├── export/               Spela in scenen till video
 │   └── api/
 │       ├── media/            läser filer ur workspace/media (bara lokalt)
@@ -93,7 +96,11 @@ apps/video-studio/
     │   ├── task.json         senaste status från Runway
     │   ├── output.<ext>      resultatet
     │   └── manifest.v3.json  V3-manifestet för resultatet
-    └── exports/<ÅÅÅÅ-MM-DD>/<scen>-<tid>.{webm,mp4,json}
+    └── exports/
+        ├── <ÅÅÅÅ-MM-DD>/<scen>-<tid>.mp4 + .json   videon och dess manifest (koordinater, media, sha256)
+        ├── lobbymedia/<dealer>/                     lobbybild.jpg 720², lobbyloop.mp4 540² (v47)
+        ├── environment/<scen>/                      miljöns lobbybild (inget kontrakt än)
+        └── jobs/, logs/                             exportjobb och loggar
 ```
 
 Regeln: **JSON med koordinater ligger i Git, bytes gör det aldrig.** Repot är publikt; bilder, klipp och foton av verkliga personer eller rum stannar i `workspace/`. Varje koordinatfil pekar på sin bild med en sökväg relativ till `workspace/media/` och med filens sha256, så att en ändrad bild syns direkt.
@@ -226,9 +233,12 @@ Palma Lounges bordsdeskriptor, som redan har samma fält som spelets `blackjackT
     { "slot": "reveal.dealer/dealer-hole" },
     { "slot": "idle.ready/", "holdMs": 2000 }
   ],
-  "export": { "width": 1920, "height": 1080, "fps": 24 }
+  "export": { "width": 1920, "height": 1080, "fps": 24 },
+  "dealerFit": { "scale": 1, "x": 0, "y": 0 }
 }
 ```
+
+`dealerFit` är Admins kompositionsfält `dealer {scale, x, y}`, framräknat av knappen *Passa dealern till bordet* (minsta kvadrat mellan dealerns `positions` och bordets `seats[].card`). Det gäller bara för just det bordet och den dealern. En skala långt från 1 betyder att bordets kortplatser ligger i fel båge mot de filmade positionerna; då ska bordets ankare rättas, inte dealern.
 
 ## 5. Lagerordning
 
@@ -275,7 +285,7 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
 4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i `workspace/runway/…` och kan väljas i scenen.
 5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
-6. **Export:** spela in. Studion spelar sekvensen bildruta för bildruta, sparar WebM och kodar MP4 (H.264, yuv420p, 24 fps) med ffmpeg i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes.
+6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format.
 
 ## 8. Gränser
 

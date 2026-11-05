@@ -9,13 +9,14 @@ import type { MediaIndex, SceneDoc } from '../lib/coordinates/types.mjs';
 import { interactiveState } from './clock.mjs';
 import { StudioScene } from './StudioScene';
 import { BarrierContext, createBarrier, nextPaint } from './barrier';
-import { dealerFrameAt, sceneSchedule, sceneTimeline, type Parts } from './model';
+import { dealerFrameAt, sceneSchedule, sceneTimeline, type Parts, type StudioSceneDoc } from './model';
+import { activeDealerFit } from './geometry.mjs';
 
 declare global {
   interface Window { __videoStudio?: { setTime: (ms: number) => Promise<void>; durationMs: number; fps: number; width: number; height: number; ready: Promise<void>; errors: string[]; sceneId: string } }
 }
 
-export function ExportView({ scene, parts, index }: { scene: SceneDoc; parts: Parts; index: MediaIndex | null }) {
+export function ExportView({ scene, parts, index, view }: { scene: SceneDoc; parts: Parts; index: MediaIndex | null; view?: 'desktop' | 'mobile' }) {
   const timeline = useMemo(() => sceneTimeline(scene, parts.dealer, index), [scene, parts.dealer, index]);
   const durationMs = timeline.durationMs;
   const schedule = useMemo(() => sceneSchedule(scene, durationMs), [scene, durationMs]);
@@ -23,8 +24,11 @@ export function ExportView({ scene, parts, index }: { scene: SceneDoc; parts: Pa
   const barrier = useMemo(createBarrier, []);
   const [timeMs, setTimeMs] = useState(0);
   const queue = useRef(Promise.resolve());
-  const layout = scene.view ?? 'desktop';
-  const width = scene.export?.width ?? (layout === 'mobile' ? 1080 : 1920), height = scene.export?.height ?? (layout === 'mobile' ? 1920 : 1080);
+  // `view` i adressen vinner över scenens vy; då gäller vyns egna mått, inte scenens `export`.
+  const layout = view ?? scene.view ?? 'desktop';
+  const overridden = view !== undefined && view !== (scene.view ?? 'desktop');
+  const width = (!overridden && scene.export?.width) || (layout === 'mobile' ? 1080 : 1920);
+  const height = (!overridden && scene.export?.height) || (layout === 'mobile' ? 1920 : 1080);
 
   useEffect(() => {
     const settle = async () => { await barrier.settle(); await nextPaint(); await barrier.settle(); };
@@ -45,10 +49,12 @@ export function ExportView({ scene, parts, index }: { scene: SceneDoc; parts: Pa
   }, [barrier, durationMs, scene, timeline.fps, width, height]);
 
   const dealerFixed = parts.dealer ? dealerFrameAt(timeline, timeMs) : null;
-  return <div className="vs-export" style={{ width, height }} data-export-mode="" data-scene={scene.id}>
+  // Scenens passning dealer ↔ bord (dealerFit), bara när den gäller scenens bord och dealer.
+  const dealerFit = activeDealerFit((scene as StudioSceneDoc).dealerFit, layout, scene.table, scene.dealer ?? null);
+  return <div className="vs-export" style={{ width, height }} data-export-mode="" data-scene={scene.id} data-dealer-fit={dealerFit ? '' : undefined}>
     <BarrierContext.Provider value={barrier}>
       <StudioScene {...parts} layout={layout} tableFront={scene.tableFront ?? false} mode="fixed" timeMs={timeMs} schedule={schedule}
-        interactive={interactive} dealerFixed={dealerFixed} exportMode />
+        interactive={interactive} dealerFixed={dealerFixed} dealerFit={dealerFit} exportMode />
     </BarrierContext.Provider>
   </div>;
 }

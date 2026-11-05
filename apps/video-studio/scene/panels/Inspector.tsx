@@ -5,10 +5,16 @@ import type { BackgroundDoc, ChairDoc, DealerDoc, InteractiveState, Layout, Medi
 import type { InteractAction } from '../PhotoBackground';
 import type { Selection } from '../EditHandles';
 import type { SceneGeometry } from '../StudioScene';
+import type { DealerComposition, Deviation } from '../geometry.mjs';
 import { mediaStatus } from '../model';
 import { NumberField, decimal } from './fields';
 
 export type SaveState = { dirty: boolean; saving: boolean; message: string | null; error: boolean };
+/** Kalibreringen dealer ↔ bord för vyn: avvikelsen nu, en aktiv passning och knappen Passa. */
+export type CalibrationView = {
+  deviation: Deviation; active: DealerComposition | null; canFit: boolean; reason: string | null;
+  busy: boolean; message: string | null; error: boolean; sceneFile: string | null; onFit: () => void; onClear: () => void;
+};
 type Kind = 'table' | 'chair' | 'dealer';
 type Props = {
   selection: Selection; layout: Layout; geometry: SceneGeometry; index: MediaIndex | null;
@@ -17,9 +23,13 @@ type Props = {
   save: Record<Kind, SaveState>; onSave: (kind: Kind) => void; onRevert: (kind: Kind) => void;
   interactive: InteractiveState; onInteract: (action: InteractAction) => void; onNeon: () => void;
   seat: number | null; onSeat: (seat: number | null) => void;
+  calibration?: CalibrationView | null;
 };
 const VIEW = { desktop: 'dator', mobile: 'mobil' } as const;
 const TITLE = { background: 'bakgrund', table: 'bord', chair: 'stol', dealer: 'dealer' } as const;
+const RULE = { filmTemplate: 'bordsmall', palma: 'Palma-kalibrering', card: 'kortbredd', fit: 'passning mot bordet' } as const;
+const px = (n: number) => `${n.toFixed(1).replace('.', ',')} px`;
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1).replace('.', ',')}`;
 
 function Head({ selection, title, meta }: { selection: Selection; title: string; meta: string }) {
   return <div className="vs-inspector-head">
@@ -94,7 +104,7 @@ function BackgroundInspector({ background, index, interactive, onInteract, onNeo
   </>;
 }
 
-function TableInspector({ table, layout, geometry, onTable, save, onSave, onRevert, index, seat, onSeat, selection }: Props & { table: TableDoc }) {
+function TableInspector({ table, layout, geometry, onTable, save, onSave, onRevert, index, seat, onSeat, selection, calibration }: Props & { table: TableDoc }) {
   const l = table.layouts[layout];
   const setLayout = (patch: Partial<typeof l>) => onTable({ ...table, layouts: { ...table.layouts, [layout]: { ...l, ...patch } } });
   const setAnchors = (patch: Partial<typeof l.anchors>) => setLayout({ anchors: { ...l.anchors, ...patch } });
@@ -128,7 +138,8 @@ function TableInspector({ table, layout, geometry, onTable, save, onSave, onReve
         <PointFields label={`Plats ${chosen + 1} · insats`} point={l.anchors.seats[chosen].bet} onChange={p => setSeat(chosen, 'bet', p)} />
       </div>}
       <PointFields label="Dealerns kort" point={l.anchors.dealer} onChange={dealer => setAnchors({ dealer })} />
-      <p className="vs-note">Dra i scenen eller skriv värden. Andel av hela bordsgrafiken (0–1).</p>
+      <p className="vs-note">Dra i scenen eller skriv värden. Andel av hela bordsgrafiken (0–1). Vald plats blir givfacket när du genererar ett dealerklipp.</p>
+      {calibration?.deviation.max != null && <p className="vs-note">Dealerns kortpositioner avviker upp till {px(calibration.deviation.max)} från platserna ({calibration.deviation.worst?.label}). Se Dealer · Kalibrering.</p>}
     </div>
     <Manifest media={table.media} index={index} placement={calibrated} />
     <SaveBar kind="table" state={save.table} onSave={onSave} onRevert={onRevert} file={`coordinates/tables/${table.id}.json`} />
@@ -153,7 +164,32 @@ function ChairInspector({ chair, layout, onChair, save, onSave, onRevert, index,
   </>;
 }
 
-function DealerInspector({ dealer, onDealer, save, onSave, onRevert, geometry, index, selection }: Props & { dealer: DealerDoc }) {
+function Calibration({ calibration, layout, table }: { calibration: CalibrationView; layout: Layout; table: TableDoc | null }) {
+  const { deviation, active } = calibration;
+  return <div className="vs-section" aria-labelledby="vs-calibration-title">
+    <div className="vs-section-head"><span className="vs-section-title" id="vs-calibration-title">Kalibrering mot bordet</span><span className="vs-muted">{table?.id ?? 'inget bord'} · {VIEW[layout]}</span></div>
+    {deviation.rows.length ? <>
+      <table className="vs-table vs-deviation">
+        <caption className="vs-sr">Avvikelse mellan dealerns kortposition och bordets kortplats, i scenpixlar</caption>
+        <thead><tr><th scope="col">Plats</th><th scope="col">Position</th><th scope="col">dx</th><th scope="col">dy</th><th scope="col">Avvikelse</th></tr></thead>
+        <tbody>{deviation.rows.map(row => <tr key={row.name} data-worst={deviation.worst?.name === row.name || undefined}>
+          <th scope="row">{row.label}</th><td className="vs-mono">{row.name}</td><td className="vs-mono">{signed(row.dx)}</td><td className="vs-mono">{signed(row.dy)}</td><td className="vs-mono">{px(row.distance)}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="vs-note vs-mono">RMS {px(deviation.rms!)} · störst {px(deviation.max!)} ({deviation.worst?.label})</p>
+    </> : <p className="vs-empty">{table ? 'Dealerfilen har inga positions för bordets platser.' : 'Välj ett bord för att se avvikelsen.'}</p>}
+    {active && <p className="vs-note" role="status"><span className="vs-chip" data-tone="ok">Passning används</span> scale {decimal(active.scale, 4)} · x {decimal(active.x, 4)} · y {decimal(active.y, 4)}</p>}
+    <div className="vs-actions">
+      <button type="button" className="vs-btn vs-btn-outline" disabled={!calibration.canFit || calibration.busy} onClick={calibration.onFit}>{calibration.busy ? 'Passar…' : 'Passa dealern till bordet'}</button>
+      {active && <button type="button" className="vs-btn" disabled={calibration.busy} onClick={calibration.onClear}>Ta bort passningen</button>}
+    </div>
+    {calibration.reason && <p className="vs-note">{calibration.reason}</p>}
+    {!calibration.reason && <p className="vs-note">Minsta kvadrat för skala och förskjutning. Sparas som dealerFit ({VIEW[layout]}) i {calibration.sceneFile}, som Admins dealer {'{scale, x, y}'}; scenen och exporten använder den.</p>}
+    {calibration.message && <p className="vs-note" role="status" data-error={calibration.error || undefined}>{calibration.message}</p>}
+  </div>;
+}
+
+function DealerInspector({ dealer, onDealer, save, onSave, onRevert, geometry, index, selection, calibration, layout, table }: Props & { dealer: DealerDoc }) {
   const positions = Object.entries(dealer.positions ?? {});
   const set = (name: string, key: 'cx' | 'cy') => (value: number) => onDealer({ ...dealer, positions: { ...dealer.positions, [name]: { ...dealer.positions![name], [key]: value } } });
   const p = geometry.dealer;
@@ -161,9 +197,10 @@ function DealerInspector({ dealer, onDealer, save, onSave, onRevert, geometry, i
     <Head selection={selection} title={dealer.label ?? dealer.id} meta={`${dealer.id} · ${dealer.plane.width}×${dealer.plane.height} · ${dealer.plane.fps} fps`} />
     <div className="vs-section">
       <p className="vs-note vs-mono">huvud {dealer.body.crownY} · händer {dealer.body.handY} · midja {dealer.body.waistY} · beskärning {dealer.body.cropHeight}</p>
-      {p && <p className="vs-note vs-mono">skala {decimal(p.s, 4)} ({({ filmTemplate: 'bordsmall', palma: 'Palma-kalibrering', card: 'kortbredd' } as const)[p.rule]}) · x {Math.round(p.x)} · y {Math.round(p.y)} px</p>}
+      {p && <p className="vs-note vs-mono">skala {decimal(p.s, 4)} ({RULE[p.rule]}) · x {Math.round(p.x)} · y {Math.round(p.y)} px</p>}
       <p className="vs-note">{dealer.clips.length} klipp, {dealer.clips.filter(clip => clip.sourceFit).length} med klippassning.</p>
     </div>
+    {calibration && <Calibration calibration={calibration} layout={layout} table={table} />}
     <div className="vs-section">
       <div className="vs-section-head"><span className="vs-section-title">Kortpositioner i dealerplanet</span><span className="vs-muted">{positions.length}</span></div>
       {positions.length ? <table className="vs-table">

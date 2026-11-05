@@ -4,12 +4,12 @@
 // 7 förgrund (ingen än). Med tableFront: true ritas dealern före bordet och remsan behövs inte.
 // Entré och utgång är helscen och döljer lager 1–4. Allt läses ur koordinatfilerna.
 import { lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react';
-import type { BackgroundDoc, ChairDoc, DealerClip, DealerDoc, InteractiveState, Layout, TableDoc } from '../lib/coordinates/types.mjs';
+import type { BackgroundDoc, ChairDoc, DealerDoc, InteractiveState, Layout, TableDoc } from '../lib/coordinates/types.mjs';
 import type { ScheduledEvent } from './clock.mjs';
 import { clockAngle, eventAt } from './clock.mjs';
-import { backgroundLayout, chairRect, dealerPlacement, getTableGeometry, planeToScene, sceneDims, tableStripRect, type DealerPlacement, type TableGeometry } from './geometry.mjs';
+import { backgroundLayout, calibrationPairs, chairRect, dealerPlacement, getTableGeometry, planeToScene, sceneDims, tableStripRect, type DealerComposition, type DealerPlacement, type TableGeometry } from './geometry.mjs';
 import { PhotoBackground, type InteractAction } from './PhotoBackground';
-import { DealerLayer } from './DealerLayer';
+import { DealerLayer, type DealerFixed } from './DealerLayer';
 import { EditHandles, type Selection, type SceneEdits } from './EditHandles';
 import { mediaUrl, preloadImage, useBarrier } from './barrier';
 import type { RoomFrame } from './Room3D';
@@ -27,17 +27,20 @@ export type StudioSceneProps = {
   background: BackgroundDoc | null; table: TableDoc | null; chair: ChairDoc | null; dealer: DealerDoc | null;
   layout: Layout; tableFront?: boolean; mode: 'live' | 'fixed'; timeMs: number;
   schedule: ScheduledEvent[]; interactive: InteractiveState; onInteract?: (action: InteractAction) => void;
-  dealerFixed?: { clip: DealerClip; frame: number; fullScene: boolean } | null;
+  dealerFixed?: DealerFixed | null;
+  /** Scenens dealerFit för vyn (Admins dealer {scale, x, y}), när den gäller just bordet och dealern. */
+  dealerFit?: DealerComposition | null;
   measure?: boolean; hidden?: ReadonlySet<LayerName>; paused?: boolean; exportMode?: boolean;
   selection?: Selection | null; edits?: SceneEdits; selectedSeat?: number | null;
 };
 export type SceneGeometry = { dims: [number, number]; table: TableGeometry | null; dealer: DealerPlacement | null; chair: [number, number, number, number] | null };
 
-export function computeGeometry(table: TableDoc | null, chair: ChairDoc | null, dealer: DealerDoc | null, layout: Layout): SceneGeometry {
+export function computeGeometry(table: TableDoc | null, chair: ChairDoc | null, dealer: DealerDoc | null, layout: Layout, fit: DealerComposition | null = null): SceneGeometry {
   const dims = sceneDims(layout);
   const tableGeometry = table ? getTableGeometry(table, layout) : null;
-  return { dims, table: tableGeometry, dealer: dealer && table && tableGeometry ? dealerPlacement(dealer, table, tableGeometry, layout) : null, chair: chair ? chairRect(chair, layout) : null };
+  return { dims, table: tableGeometry, dealer: dealer && table && tableGeometry ? dealerPlacement(dealer, table, tableGeometry, layout, fit) : null, chair: chair ? chairRect(chair, layout) : null };
 }
+const RULE_LABEL = { filmTemplate: 'bordsmall', palma: 'Palma-kalibrering', card: 'kortbredd', fit: 'passning mot bordet' } as const;
 
 function ImageLayer({ url, rect, label, clipPath }: { url: string; rect: number[]; label: string; clipPath?: string }) {
   const barrier = useBarrier();
@@ -68,9 +71,9 @@ function Room3DLayer({ background, frame, onInteract, withDealer, exportMode }: 
 }
 
 export function StudioScene(props: StudioSceneProps) {
-  const { background, table, chair, dealer, layout, tableFront = false, mode, timeMs, schedule, interactive, onInteract, dealerFixed, measure = false, hidden, paused, exportMode = false, selection, edits, selectedSeat = null } = props;
+  const { background, table, chair, dealer, layout, tableFront = false, mode, timeMs, schedule, interactive, onInteract, dealerFixed, dealerFit = null, measure = false, hidden, paused, exportMode = false, selection, edits, selectedSeat = null } = props;
   const id = useId().replaceAll(':', '');
-  const geometry = computeGeometry(table, chair, dealer, layout);
+  const geometry = computeGeometry(table, chair, dealer, layout, dealerFit);
   const [W, H] = geometry.dims;
   const event = eventAt(schedule, timeMs);
   const show = (layer: LayerName) => !hidden?.has(layer);
@@ -129,10 +132,13 @@ function CardMarkers({ geometry, selected }: { geometry: TableGeometry; selected
   </g>;
 }
 
-/** Visa mått: kontaktlinje, dealerplan (huvud, händer, midja), dealerns kortpositioner och stolens punkt. */
+/** Visa mått: kontaktlinje, dealerplan (huvud, händer, midja), dealerns kortpositioner och stolens punkt.
+ *  En streckad linje går från varje rosa position till bordets kortplats den ska landa på (avvikelsen). */
 function SceneGuides({ geometry, dealer, chair }: { geometry: SceneGeometry; dealer: DealerDoc | null; chair: ChairDoc | null }) {
   const p = geometry.dealer, t = geometry.table;
+  const pairs = p && dealer ? calibrationPairs(dealer, t) : [];
   return <g pointerEvents="none" data-guides="scene" className="vs-guides">
+    {p && pairs.map(pair => { const q = planeToScene(p, pair.plane.cx, pair.plane.cy); return <path key={`d-${pair.name}`} d={`M${q.x} ${q.y}L${pair.target.x} ${pair.target.y}`} className="vs-guide-deviation" />; })}
     {t && <rect x={t.rect[0]} y={t.rect[1]} width={t.rect[2]} height={t.rect[3]} className="vs-guide-outline" />}
     {t && <g><path d={`M${t.rect[0]} ${t.contactY}H${t.rect[0] + t.rect[2]}`} className="vs-guide-contact" /><text x={t.rect[0] + 8} y={t.contactY - 6} className="vs-guide-text">Kontaktlinje · {Math.round(t.contactY)} px</text></g>}
     {p && dealer && <g>
@@ -140,7 +146,7 @@ function SceneGuides({ geometry, dealer, chair }: { geometry: SceneGeometry; dea
       {(['crownY', 'handY', 'waistY'] as const).map(key => <g key={key}><path d={`M${p.x} ${p.y + dealer.body[key] * p.s}H${p.x + p.width}`} className="vs-guide-line" /><text x={p.x + 6} y={p.y + dealer.body[key] * p.s - 5} className="vs-guide-text">{({ crownY: 'Huvud', handY: 'Händer', waistY: 'Midja' } as const)[key]} · {dealer.body[key]} px i källan</text></g>)}
       <path d={`M${p.x + p.width / 2} ${p.y}V${p.y + dealer.body.cropHeight * p.s}`} className="vs-guide-line" />
       {Object.entries(dealer.positions ?? {}).map(([name, pos]) => { const q = planeToScene(p, pos.cx, pos.cy); return <g key={name}><circle cx={q.x} cy={q.y} r={5} className="vs-mark-position" /><text x={q.x + 7} y={q.y + 4} className="vs-guide-text">{name}</text></g>; })}
-      <text x={p.x + 6} y={p.y + 18} className="vs-guide-text">Skala {p.s.toFixed(4)} ({({ filmTemplate: 'bordsmall', palma: 'Palma-kalibrering', card: 'kortbredd' } as const)[p.rule]})</text>
+      <text x={p.x + 6} y={p.y + 18} className="vs-guide-text">Skala {p.s.toFixed(4)} ({RULE_LABEL[p.rule]})</text>
     </g>}
     {chair && geometry.chair && <g>
       <rect x={geometry.chair[0]} y={geometry.chair[1]} width={geometry.chair[2]} height={geometry.chair[3]} className="vs-guide-outline" />

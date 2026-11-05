@@ -1,38 +1,51 @@
 'use client';
 // Studion: en arbetsyta. Vänster bibliotek (Bakgrund, Bord, Stol, Dealer), mitten scenen med lager,
 // höger inspektör (egenskaper och koordinater för valt lager), nederst tidslinjen.
-// Panelerna är fristående komponenter i scene/panels, så att fler kan dockas in (t.ex. Generera).
+// Generera dockas in till höger (scene/panels/GenerateDock), förifylld ur valt lager, valt block i
+// tidslinjen och vald plats. Efter Använd laddas biblioteket om och det nya materialet väljs.
+// Kalibreringen dealer ↔ bord sparas som dealerFit i scenfilen och används av scenen och exporten.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BackgroundDoc, ChairDoc, CoordinateDoc, CoordinateLists, DealerDoc, InteractiveState, Kind, Layout, MediaIndex, SceneDoc, TableDoc } from '../lib/coordinates/types.mjs';
+import { useRouter } from 'next/navigation';
+import type { BackgroundDoc, ChairDoc, CoordinateDoc, CoordinateLists, DealerDoc, InteractiveState, Kind, Layout, MediaIndex, TableDoc } from '../lib/coordinates/types.mjs';
 import { KINDS } from '../lib/coordinates/validate.mjs';
 import { buildEventSchedule, chairMoving, eventAt, hashSeed, interactiveState, withManualEvent, type ScheduledEvent } from './clock.mjs';
 import { StudioScene, LAYERS, computeGeometry, type LayerName } from './StudioScene';
 import type { Selection } from './EditHandles';
 import type { InteractAction } from './PhotoBackground';
 import { Library, type LibraryTab } from './panels/Library';
-import { Inspector, type SaveState } from './panels/Inspector';
+import { Inspector, type CalibrationView, type SaveState } from './panels/Inspector';
 import { TimelinePanel, formatTime } from './panels/Timeline';
 import { EventsPanel, type EventSettings } from './panels/EventsPanel';
+import { GenerateDock } from './panels/GenerateDock';
 import { eventById } from './events.mjs';
-import { dealerFrameAt, docsOf, find, sceneSchedule, sceneTimeline, type PartIds } from './model';
+import { activeDealerFit, calibrationPairs, fitDealerToTable, placementDeviations, round, type DealerFit } from './geometry.mjs';
+import { dockContext } from './dock-context.mjs';
+import { dealerFrameAt, docsOf, find, sceneSchedule, sceneTimeline, type PartIds, type StudioSceneDoc } from './model';
+import type { UsedDraft } from '../app/generera/generation-panel';
 
 type EditableKind = 'table' | 'chair' | 'dealer';
 const LIVE_HORIZON_MS = 6 * 60 * 60 * 1000;
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 const idle: SaveState = { dirty: false, saving: false, message: null, error: false };
+const VIEW = { desktop: 'dator', mobile: 'mobil' } as const;
 
 function pickDefault<T extends { id: string }>(docs: T[], preferred: string): string | null {
   return (docs.find(doc => doc.id === preferred) ?? docs[0])?.id ?? null;
 }
+function baseFrom(lists: CoordinateLists) {
+  const map: Record<string, CoordinateDoc> = {};
+  for (const kind of Object.keys(KINDS) as Kind[]) for (const item of lists[kind]) if (item.doc) map[keyOf(kind, item.id)] = item.doc;
+  return map;
+}
 
 export type StudioLinks = { catalog: string | null; generate: string | null; export: string | null };
 export function StudioWorkspace({ lists, index, initialScene, dock, links, runway }: { lists: CoordinateLists; index: MediaIndex | null; initialScene: string | null; dock?: ReactNode; links: StudioLinks; runway: { configured: boolean } | null }) {
+  const router = useRouter();
   // Grunddokument (senast sparade) och utkast med osparade ändringar.
-  const [base, setBase] = useState(() => {
-    const map: Record<string, CoordinateDoc> = {};
-    for (const kind of Object.keys(KINDS) as Kind[]) for (const item of lists[kind]) if (item.doc) map[keyOf(kind, item.id)] = item.doc;
-    return map;
-  });
+  const [base, setBase] = useState(() => baseFrom(lists));
+  // Efter router.refresh() (Använd) kommer nya listor från servern: de blir grunden, utkasten står kvar.
+  const seenLists = useRef(lists);
+  useEffect(() => { if (seenLists.current !== lists) { seenLists.current = lists; setBase(value => ({ ...value, ...baseFrom(lists) })); } }, [lists]);
   const [drafts, setDrafts] = useState<Record<string, CoordinateDoc>>({});
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
   const docs = useMemo(() => ({
@@ -42,7 +55,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
 
   const firstScene = find(docs.scene, initialScene) ?? find(docs.scene, 'palma-man-boden') ?? docs.scene[0] ?? null;
   const [sceneId, setSceneId] = useState<string | null>(() => firstScene?.id ?? null);
-  const scene = find(docs.scene, sceneId) as SceneDoc | null;
+  const scene = current<StudioSceneDoc>('scene', sceneId);
   const [ids, setIds] = useState<PartIds>(() => {
     const s = firstScene;
     return s ? { background: s.background, table: s.table, chair: s.chair ?? null, dealer: s.dealer ?? null }
@@ -57,6 +70,13 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   const [seat, setSeat] = useState<number | null>(null);
   const [events, setEvents] = useState<EventSettings>(() => scene?.events ? { ...scene.events, ids: scene.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
   const [interactive, setInteractive] = useState<InteractiveState>(() => interactiveState(scene?.interactive));
+  // Genereringen: dockad panel, valt block i tidslinjen och recept för bakgrund och dealer.
+  const [dockOpen, setDockOpen] = useState(false);
+  const [block, setBlock] = useState<number | null>(null);
+  const [bgMode, setBgMode] = useState<'image' | 'loop'>('image');
+  const [dealerMethod, setDealerMethod] = useState<'v2v' | 'i2v'>('v2v');
+  const [focusClip, setFocusClip] = useState<{ slot: string; path: string } | null>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
 
   const background = current<BackgroundDoc>('background', ids.background);
   const table = current<TableDoc>('table', ids.table), chair = current<ChairDoc>('chair', ids.chair), dealer = current<DealerDoc>('dealer', ids.dealer);
@@ -98,6 +118,16 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [mode, playing, timeline.durationMs]);
+  // Ett valt block som inte längre finns (annan dealer eller scen) släpps.
+  useEffect(() => { if (block !== null && block >= timeline.items.length) setBlock(null); }, [block, timeline.items.length]);
+  // Efter Använd för ett dealerklipp: välj blocket med klippet, annars ett block i samma fack.
+  useEffect(() => {
+    if (!focusClip) return;
+    const hit = timeline.items.findIndex(item => item.path === focusClip.path);
+    const slot = hit >= 0 ? hit : timeline.items.findIndex(item => item.slot === focusClip.slot);
+    if (slot >= 0) setBlock(slot);
+    if (dealer?.clips.some(clip => clip.path === focusClip.path)) setFocusClip(null);
+  }, [focusClip, timeline.items, dealer]);
 
   const onInteract = useCallback((action: InteractAction) => {
     const at = mode === 'live' ? liveNow() : fixedMs;
@@ -113,7 +143,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   };
 
   const pickScene = (id: string | null) => {
-    setSceneId(id);
+    setSceneId(id); setBlock(null);
     const s = find(docs.scene, id);
     if (!s) return;
     setIds({ background: s.background, table: s.table, chair: s.chair ?? null, dealer: s.dealer ?? null });
@@ -121,7 +151,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     setEvents(s.events ? { ...s.events, ids: s.events.ids ?? [] } : { auto: false, pace: 'calm', ids: [] });
     setInteractive(interactiveState(s.interactive)); setFixedMs(0); setManual([]);
   };
-  const pick = (kind: Exclude<LibraryTab, 'scene'>, id: string | null) => { setIds(value => ({ ...value, [kind]: id })); setSelection(kind); };
+  const pick = (kind: Exclude<LibraryTab, 'scene'>, id: string | null) => { setIds(value => ({ ...value, [kind]: id })); setSelection(kind); if (kind === 'dealer') setBlock(null); };
 
   const edit = <T extends CoordinateDoc>(kind: EditableKind) => (doc: T) => {
     setDrafts(value => ({ ...value, [keyOf(kind, doc.id)]: doc }));
@@ -129,15 +159,19 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
   };
   const idFor = (kind: EditableKind) => ids[kind];
   const saveState = (kind: EditableKind): SaveState => { const id = idFor(kind); return id ? saves[keyOf(kind, id)] ?? { ...idle, dirty: Boolean(drafts[keyOf(kind, id)]) } : idle; };
+  const putDoc = async (kind: Kind, id: string, doc: CoordinateDoc) => {
+    const response = await fetch(`/api/coordinates/${KINDS[kind]}/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(doc) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+    setBase(value => ({ ...value, [keyOf(kind, id)]: body.doc }));
+    return body.doc as CoordinateDoc;
+  };
   const save = async (kind: EditableKind) => {
     const id = idFor(kind); if (!id) return;
     const key = keyOf(kind, id), doc = drafts[key]; if (!doc) return;
     setSaves(value => ({ ...value, [key]: { dirty: true, saving: true, message: null, error: false } }));
     try {
-      const response = await fetch(`/api/coordinates/${KINDS[kind]}/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(doc) });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
-      setBase(value => ({ ...value, [key]: body.doc }));
+      await putDoc(kind, id, doc);
       setDrafts(value => { const next = { ...value }; delete next[key]; return next; });
       setSaves(value => ({ ...value, [key]: { dirty: false, saving: false, message: `Sparat ${new Date().toLocaleTimeString('sv-SE')} · coordinates/${KINDS[kind]}/${id}.json`, error: false } }));
     } catch (error) {
@@ -151,13 +185,86 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
     setSaves(value => ({ ...value, [key]: idle }));
   };
 
-  const geometry = useMemo(() => { try { return computeGeometry(table, chair, dealer, layout); } catch { return computeGeometry(null, null, null, layout); } }, [table, chair, dealer, layout]);
+  // Kalibrering dealer ↔ bord: scenens dealerFit gäller bara scenens bord och dealer.
+  const activeFit = activeDealerFit(scene?.dealerFit, layout, ids.table, ids.dealer);
+  const fitKey = activeFit ? `${activeFit.scale}|${activeFit.x}|${activeFit.y}` : '';
+  const geometry = useMemo(() => { try { return computeGeometry(table, chair, dealer, layout, activeFit); } catch { return computeGeometry(null, null, null, layout); } },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [table, chair, dealer, layout, fitKey]);
+  const pairs = useMemo(() => calibrationPairs(dealer, geometry.table), [dealer, geometry.table]);
+  const deviation = useMemo(() => placementDeviations(geometry.dealer, pairs), [geometry.dealer, pairs]);
+  const [fitState, setFitState] = useState<{ busy: boolean; message: string | null; error: boolean }>({ busy: false, message: null, error: false });
+  const fitReason = !scene ? 'Välj en scen: passningen sparas i scenfilen.'
+    : scene.table !== ids.table || (scene.dealer ?? null) !== ids.dealer ? `Passningen gäller scenens bord och dealer (${scene.table} · ${scene.dealer ?? 'ingen'}). Välj dem för att passa.`
+      : (ids.dealer && drafts[keyOf('dealer', ids.dealer)]) || (ids.table && drafts[keyOf('table', ids.table)]) ? 'Spara eller ångra ändringarna i dealern och bordet först, så att passningen bygger på de sparade filerna.'
+        : pairs.length < 2 ? 'Minst två kortplatser med dealerposition krävs.' : null;
+  const fitDealer = async (clear: boolean) => {
+    if (!scene || !dealer || !geometry.table || !ids.table || !ids.dealer) return;
+    setFitState({ busy: true, message: null, error: false });
+    const before = deviation.rms;
+    try {
+      const sceneBase = base[keyOf('scene', scene.id)] as StudioSceneDoc;
+      const previous = sceneBase.dealerFit?.table === ids.table && sceneBase.dealerFit?.dealer === ids.dealer ? sceneBase.dealerFit : null;
+      let next: StudioSceneDoc, message: string;
+      if (clear) {
+        const fit: Partial<DealerFit> = { ...(previous ?? {}) };
+        delete fit[layout];
+        if (fit.residualPx) { const residual = { ...fit.residualPx }; delete residual[layout]; fit.residualPx = residual; }
+        const rest = { ...sceneBase }; delete rest.dealerFit;
+        next = fit.desktop || fit.mobile ? { ...sceneBase, dealerFit: fit as DealerFit } : rest;
+        message = `Passningen för ${VIEW[layout]} är borttagen ur coordinates/scenes/${scene.id}.json.`;
+      } else {
+        const result = fitDealerToTable(dealer, geometry.table, layout);
+        const fit: DealerFit = {
+          ...(previous ?? {}), table: ids.table, dealer: ids.dealer, [layout]: result.composition,
+          residualPx: { ...(previous?.residualPx ?? {}), [layout]: { rms: round(result.deviation.rms ?? 0, 2), max: round(result.deviation.max ?? 0, 2), points: result.pairs.length } },
+          method: 'Minsta kvadrat, skala och förskjutning: dealerns positions mot bordets kortplatser (dator 1–7, mobil 3–5) och dealerns kort.',
+          fittedAt: new Date().toISOString(),
+        };
+        next = { ...sceneBase, dealerFit: fit };
+        message = `Sparat i coordinates/scenes/${scene.id}.json · RMS ${before?.toFixed(1)} → ${result.deviation.rms?.toFixed(1)} px, störst ${result.deviation.max?.toFixed(1)} px.`;
+      }
+      await putDoc('scene', scene.id, next);
+      setFitState({ busy: false, message, error: false });
+    } catch (error) {
+      setFitState({ busy: false, message: `Kunde inte passa: ${error instanceof Error ? error.message : String(error)}`, error: true });
+    }
+  };
+  const calibration: CalibrationView = {
+    deviation, active: activeFit, canFit: !fitReason, reason: fitReason, busy: fitState.busy, message: fitState.message, error: fitState.error,
+    sceneFile: scene ? `coordinates/scenes/${scene.id}.json` : null, onFit: () => void fitDealer(false), onClear: () => void fitDealer(true),
+  };
+
+  // Genereringens förval ur sammanhanget.
+  const blockItem = block !== null ? timeline.items[block] ?? null : null;
+  const context = useMemo(() => dockContext({ selection, layout, background, table, chair, dealer, block: blockItem, seat, bgMode, dealerMethod }),
+    [selection, layout, background, table, chair, dealer, blockItem, seat, bgMode, dealerMethod]);
+  const closeDock = () => { setDockOpen(false); requestAnimationFrame(() => generateButton.current?.focus()); };
+  const openDockFor = (kind: Selection) => { setSelection(kind); setDockOpen(true); };
+  const onUsed = async (draft: UsedDraft) => {
+    const folder = draft.file.split('/')[1];
+    const kind = (Object.keys(KINDS) as Kind[]).find(name => KINDS[name] === folder);
+    if (!kind || kind === 'scene') { router.refresh(); return; }
+    try {
+      const response = await fetch(`/api/coordinates/${folder}/${encodeURIComponent(draft.id)}`, { cache: 'no-store' });
+      const body = await response.json().catch(() => ({}));
+      if (response.ok && body.doc) {
+        setBase(value => ({ ...value, [keyOf(kind, draft.id)]: body.doc }));
+        // Ett osparat dealerutkast får de nya klippen, så att Spara inte tar bort klippet igen.
+        if (kind === 'dealer') setDrafts(value => { const key = keyOf(kind, draft.id); return value[key] ? { ...value, [key]: { ...(value[key] as DealerDoc), clips: (body.doc as DealerDoc).clips } } : value; });
+      }
+    } catch { /* biblioteket laddas om nedan ändå */ }
+    router.refresh();
+    setIds(value => ({ ...value, [kind]: draft.id })); setTab(kind as LibraryTab); setSelection(kind as Selection);
+    if (kind === 'dealer' && draft.slot && draft.path) setFocusClip({ slot: draft.slot, path: draft.path });
+  };
+
   const dealerFixed = mode === 'fixed' && dealer ? dealerFrameAt(timeline, fixedMs) : null;
   const currentEvent = eventAt(schedule, timeMs);
   const toggleLayer = (layer: LayerName) => setHidden(value => { const next = new Set(value); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });
   const layerSelection: Record<LayerName, Selection> = { background: 'background', chair: 'chair', table: 'table', cards: 'table', dealer: 'dealer', strip: 'table' };
   const layerMeta: Record<LayerName, string> = {
-    strip: dealer ? `midja ${dealer.body.waistY} px` : 'ingen dealer', dealer: dealer ? `${dealer.id} · ${mode === 'live' ? 'vila' : dealerFixed?.clip.slot ?? '–'}` : 'ingen',
+    strip: dealer ? `midja ${dealer.body.waistY} px` : 'ingen dealer', dealer: dealer ? `${dealer.id} · ${mode === 'live' ? 'vila' : dealerFixed?.clip.slot ?? '–'}${activeFit ? ' · passad' : ''}` : 'ingen',
     table: table?.id ?? 'inget', cards: '', chair: chair?.id ?? 'ingen', background: background?.id ?? 'ingen',
   };
   const [W, H] = geometry.dims;
@@ -166,7 +273,7 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
 
   return <div className="vs-studio">
     <header className="vs-topbar">
-      <div className="vs-logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></div>
+      <a className="vs-logo" href="/"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="14" cy="14" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" /><circle cx="14" cy="14" r="2.5" fill="currentColor" /></svg><span>Dealer Studio</span></a>
       <label className="vs-scene-picker"><span className="vs-muted">Scen</span>
         <select value={sceneId ?? ''} onChange={event => pickScene(event.target.value || null)} aria-label="Scen">
           <option value="">Fria delar</option>
@@ -183,19 +290,20 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
       <span className="vs-status-local"><span className="vs-dot" aria-hidden="true" />Lokal · 127.0.0.1:64690</span>
       {runway && <span className="vs-pill">Runway: {runway.configured ? 'nyckel finns' : 'nyckel saknas'}</span>}
       {links.catalog && <a className="vs-btn" href={links.catalog}>Katalog</a>}
-      {links.generate && <a className="vs-btn vs-btn-outline" href={links.generate}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></svg>Generera</a>}
+      {links.generate && <button ref={generateButton} type="button" className="vs-btn vs-btn-outline" aria-expanded={dockOpen} aria-controls="vs-generate-dock" onClick={() => (dockOpen ? closeDock() : setDockOpen(true))}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" /></svg>Generera</button>}
       {exportHref && <a className="vs-btn vs-btn-brass" href={exportHref}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Exportera video</a>}
     </header>
-    <div className="vs-body">
-      <Library lists={lists} index={index} ids={ids} sceneId={sceneId} onPick={pick} onScene={id => pickScene(id)} tab={tab} onTab={setTab} newHref={links.generate} />
+    <div className="vs-body" data-dock={dockOpen || undefined}>
+      <Library lists={lists} index={index} ids={ids} sceneId={sceneId} onPick={pick} onScene={id => pickScene(id)} tab={tab} onTab={setTab} newHref={links.generate}
+        onNew={links.generate ? kind => openDockFor(kind) : undefined} />
       <main className="vs-main">
         <div className="vs-stage-head">
           <span className="vs-muted">Scen {W} × {H} · {timeline.fps} fps · {layout === 'mobile' ? `mobil · ${table?.layouts.mobile.anchors.seats.length ?? 3} platser` : tableFront ? 'bordet framför dealern' : 'dealern framför bordet'}</span>
-          <span className="vs-muted vs-mono">{mode === 'live' ? 'live' : `ruta ${frame} · ${formatTime(timeMs)}`}</span>
+          <span className="vs-muted vs-mono">{mode === 'live' ? 'live' : `ruta ${frame} · ${formatTime(timeMs)}`}{dealerFixed?.blend ? ` · övertoning ${Math.round(dealerFixed.blend.weight * 100)} %` : ''}</span>
         </div>
         <div className="vs-stage" data-layout={layout}>
           {background || table ? <StudioScene background={background} table={table} chair={chair} dealer={dealer} layout={layout} tableFront={tableFront} mode={mode}
-            timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} measure={measure}
+            timeMs={timeMs} schedule={schedule} interactive={interactive} onInteract={onInteract} dealerFixed={dealerFixed} dealerFit={activeFit} measure={measure}
             hidden={hidden} paused={reduced} selection={selection} selectedSeat={selection === 'table' ? seat : null}
             edits={{ onTable: edit<TableDoc>('table'), onChair: edit<ChairDoc>('chair'), onDealer: edit<DealerDoc>('dealer'), onSeat: setSeat }} />
             : <p className="vs-empty">Ingen bakgrund eller bordsgrafik finns i coordinates/.</p>}
@@ -212,14 +320,18 @@ export function StudioWorkspace({ lists, index, initialScene, dock, links, runwa
           <label className="vs-check"><input type="checkbox" checked={tableFront} onChange={event => setTableFront(event.target.checked)} /> Bordet framför dealern</label>
         </div>
         <TimelinePanel timeline={timeline} schedule={schedule} labels={background?.eventLabels} mode={mode} onMode={value => { setMode(value); if (value === 'live') { setPlaying(false); setLiveMs(liveNow()); } }}
-          timeMs={timeMs} onTime={ms => { setFixedMs(ms); }} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)} />
+          timeMs={timeMs} onTime={ms => { setFixedMs(ms); }} playing={playing} onPlaying={setPlaying} hasDealer={Boolean(dealer)}
+          selected={block} onSelect={index => { setBlock(index); if (index !== null) setSelection('dealer'); }} />
         <EventsPanel background={background} settings={events} onSettings={setEvents} onPlay={playEvent} current={currentEvent?.id ?? null} />
         {dock}
       </main>
       <Inspector selection={selection} layout={layout} geometry={geometry} index={index} background={background} table={table} chair={chair} dealer={dealer}
         onTable={edit<TableDoc>('table')} onChair={edit<ChairDoc>('chair')} onDealer={edit<DealerDoc>('dealer')}
         save={{ table: saveState('table'), chair: saveState('chair'), dealer: saveState('dealer') }} onSave={kind => void save(kind)} onRevert={revert}
-        interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat} />
+        interactive={interactive} onInteract={onInteract} onNeon={() => setInteractive(state => ({ ...state, neon: (state.neon + 1) % 3 }))} seat={seat} onSeat={setSeat}
+        calibration={dealer && table ? calibration : null} />
+      {dockOpen && <GenerateDock context={context} bgMode={bgMode} onBgMode={setBgMode} dealerMethod={dealerMethod} onDealerMethod={setDealerMethod}
+        onClose={closeDock} onUse={draft => void onUsed(draft)} standalone={links.generate} />}
     </div>
   </div>;
 }

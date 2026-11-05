@@ -1,3 +1,3 @@
 // Scenens tidslinje kommer från agent C:s lib/clipmap/timeline.mjs (klippkartans sekvens).
 // Studion och exporten läser bara härifrån, så att källan kan bytas på ett ställe.
-export { buildTimeline, clipAt, clipAtFrame, frameToMs, msToFrame } from '../lib/clipmap/timeline.mjs';
+export { buildTimeline, clipAt, clipAtFrame, frameToMs, msToFrame, blendWeight, frameAt, frameAtMs, TRANSITION_BLEND_FRAMES } from '../lib/clipmap/timeline.mjs';

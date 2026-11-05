@@ -1,10 +1,12 @@
 'use client';
 
 // Generering med Runway som en fristående panel. /generera renderar bara den; studion
-// (/scen) dockar in den med förval: recept, referenser, vald plats/fack, bord och dealer.
+// (/scen) dockar in den med förval: recept, referenser, vald plats/fack, bord, dealer och variant.
 // Planera visar exakt payload och uppskattning; Skicka kräver en bekräftelse med kostnad.
+// Använd: bakgrund, bord, stol och loop blir koordinatutkast (/api/runway/jobs/<id>/use); ett
+// dealerklipp läggs i dealerfilen under sitt fack med variant och poser (POST /generera/anvand).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { publicRecipes, type PublicRecipe, type RecipeEstimate } from '../../lib/runway/recipes.mjs';
+import { clipFileName, dealerKeyframes, keyframeReferences, publicRecipes, variantPoses, type PublicRecipe, type RecipeEstimate } from '../../lib/runway/recipes.mjs';
 import styles from './generation-panel.module.css';
 
 export type GenerationPanelProps = {
@@ -21,14 +23,21 @@ export type GenerationPanelProps = {
   /** Dealerfil (coordinates/dealers/<id>.json) för kortmål. */
   dealerId?: string;
   view?: 'desktop' | 'mobile';
+  /** Dealerklippets variant: base, i, v eller iv (klippkartans poskedja). */
+  variant?: string;
+  /** Dealerns posbilder (VILA = reference, REDO = redoReference). Med dem väljer panelen nyckelbilderna
+   *  igen när fack eller variant ändras i panelen. */
+  poseImages?: { VILA: string | null; REDO: string | null };
   /** Dockad i studion: utan sidhuvud. */
   compact?: boolean;
-  /** Ett koordinatutkast skapades med Använd. */
-  onUse?: (draft: { id: string; file: string }) => void;
+  /** Ett koordinatutkast skapades, eller ett klipp lades i dealerfilen, med Använd. */
+  onUse?: (draft: UsedDraft) => void;
   /** Ett jobb ändrade status. */
   onJobChange?: (job: JobView) => void;
 };
 
+/** Svaret från Använd: koordinatfilen, och för ett dealerklipp även fack, sökväg och variant. */
+export type UsedDraft = { id: string; file: string; kind?: 'dealer'; slot?: string; path?: string; variant?: string | null; poses?: { start: string; end: string }; frames?: number; added?: boolean };
 type Reference = { path: string; origin: string; contentType: string | null; bytes: number };
 type Status = { configured: boolean; source: string | null; tools: { ffmpeg: boolean; ffprobe: boolean } };
 type Derived = { kind: string; as: string; path: string; note: string };
@@ -45,6 +54,9 @@ type Planned = { jobId: string; requestSha256: string; requestText: string; esti
 
 const RECIPES = publicRecipes();
 const ACTIVE = new Set(['submitted', 'pending', 'throttled', 'running', 'succeeded']);
+/** Ett hämtat dealerklipp med fack (inte ett helt block) kan läggas i dealerfilen. */
+const isClipJob = (job: JobView) => Boolean(RECIPES.find(row => row.id === job.recipe?.id)?.output.dealerClip);
+const canUseClip = (job: JobView) => isClipJob(job) && job.status === 'done' && Boolean(job.result) && Boolean(job.slot) && job.slot?.id !== 'block';
 const DEAL_SLOTS = ['left/box0', 'left/box1', 'centre/box2', 'centre/box3', 'centre/box4', 'right/box5', 'right/box6'];
 const V3_LABELS: Record<string, string> = { passed: 'V3: godkänd', unverified: 'V3: ej verifierad', failed: 'V3: avviker' };
 const credits = new Intl.NumberFormat('sv-SE');
@@ -74,8 +86,10 @@ function estimateText(estimate: RecipeEstimate) {
 
 type Form = { model: string; ratio: string; duration: string; seed: string; slot: string; fields: Record<string, string>; refs: Record<string, string[]> };
 
+/** Referensfack som modellen tar (t.ex. sista bildrutan bara för wan3). */
+const refAllowed = (rule: PublicRecipe['references'][number], model: string) => !rule.models || rule.models.includes(model);
+
 function initialForm(recipe: PublicRecipe, props: GenerationPanelProps): Form {
-  const model = recipe.defaultModel ?? '';
   const fields: Record<string, string> = {};
   for (const field of recipe.fields) fields[field.id] = field.default ?? '';
   if (props.tableId && 'table' in fields) fields.table = props.tableId;
@@ -83,9 +97,28 @@ function initialForm(recipe: PublicRecipe, props: GenerationPanelProps): Form {
   if (props.view && 'view' in fields) fields.view = props.view;
   const wanted = props.slot ?? slotForTarget(props.target);
   const slot = recipe.slots?.some(row => row.id === wanted) ? wanted! : recipe.defaultSlot ?? '';
+  if (props.variant && 'variant' in fields && recipe.fields.find(field => field.id === 'variant')?.options?.some(option => option.value === props.variant)) {
+    fields.variant = slot && slot !== 'block' && variantPoses(slot, props.variant) ? props.variant : 'base';
+  }
+  // Ett fack som kräver första och sista bildruta (giv, vändning, skon) får den modell som tar en sista bildruta.
+  const lastRule = recipe.references.find(rule => rule.models?.length);
+  const needsLast = recipe.slots?.find(row => row.id === slot)?.lastFrame;
+  const model = needsLast && lastRule?.models?.some(m => recipe.models.includes(m)) ? lastRule.models.find(m => recipe.models.includes(m))! : recipe.defaultModel ?? '';
   const refs: Record<string, string[]> = {};
-  for (const rule of recipe.references) refs[rule.id] = (props.references?.[rule.id] ?? []).slice(0, rule.max);
+  for (const rule of recipe.references) refs[rule.id] = refAllowed(rule, model) ? (props.references?.[rule.id] ?? []).slice(0, rule.max) : [];
   return { model, ratio: recipe.ratios[model]?.[0] ?? '', duration: String(recipe.durations?.[model]?.[0] ?? ''), seed: '', slot, fields, refs };
+}
+
+/** Dealerklippets namn efter Använd, som klippkartan (clip-naming.mjs): t.ex. palma-man_pos3-iv.mp4. */
+function ClipName({ form }: { form: Form }) {
+  const dealer = form.fields.dealer, variant = form.fields.variant || 'base';
+  if (!form.slot || form.slot === 'block') return <p className={styles.hint}>Ett helt block får inget klippnamn; Använd kräver ett fack.</p>;
+  const poses = variantPoses(form.slot, variant);
+  if (!poses) return <p className={styles.hint}>Facket har inte varianten {variant}.</p>;
+  const name = dealer ? clipFileName(dealer, form.slot, variant) : null;
+  return <p className={styles.hint}>Poskedja {poses.start} → {poses.end}. {name
+    ? <>Använd lägger klippet som <code>dealers/{dealer}/clips/{name}.mp4</code> i coordinates/dealers/{dealer}.json.</>
+    : 'Välj dealerfil för att kunna använda klippet.'}</p>;
 }
 
 export function GenerationPanel(props: GenerationPanelProps) {
@@ -109,7 +142,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
   changed.current = onJobChange;
 
   // Förval från studion: byt recept och fält när valt lager, plats eller fack ändras.
-  const preset = JSON.stringify([props.recipeId, props.slot, props.target, props.tableId, props.dealerId, props.view, props.references]);
+  const preset = JSON.stringify([props.recipeId, props.slot, props.target, props.tableId, props.dealerId, props.view, props.variant, props.references, props.poseImages]);
   useEffect(() => {
     const next = RECIPES.find(row => row.id === props.recipeId) ?? RECIPES.find(row => row.id === recipeId) ?? RECIPES[0];
     setRecipeId(next.id);
@@ -164,9 +197,30 @@ export function GenerationPanel(props: GenerationPanelProps) {
     setPlanned(null);
     setNotice(null);
   };
+  // Byte av modell: referenser som modellen inte tar töms; tar den dem igen kommer studions förval tillbaka.
   const chooseModel = (model: string) => setForm(current => ({ ...current, model, ratio: recipe.ratios[model]?.[0] ?? '', duration: String(recipe.durations?.[model]?.[0] ?? ''),
-    seed: recipe.seed[model] ? current.seed : '' }));
-  const setField = (id: string, value: string) => setForm(current => ({ ...current, fields: { ...current.fields, [id]: value } }));
+    seed: recipe.seed[model] ? current.seed : '',
+    refs: Object.fromEntries(recipe.references.map(rule => [rule.id, !refAllowed(rule, model) ? []
+      : current.refs[rule.id]?.length ? current.refs[rule.id] : recipe.id === props.recipeId ? (props.references?.[rule.id] ?? []).slice(0, rule.max) : []])) }));
+  // Nyckelbilder efter poskedjan när fack eller variant byts i panelen (bara med studions posbilder).
+  const poseImages = props.poseImages;
+  const withPoseRefs = (next: Form): Form => {
+    if (!poseImages || !recipe.output.dealerClip) return next;
+    const keyframes = dealerKeyframes({ reference: { path: poseImages.VILA ?? undefined }, redoReference: { path: poseImages.REDO ?? undefined } }, next.slot, next.fields.variant || 'base');
+    const picked = keyframeReferences(recipe.id, keyframes);
+    const refs = { ...next.refs };
+    for (const rule of recipe.references) if (rule.id in picked) refs[rule.id] = refAllowed(rule, next.model) ? picked[rule.id] : [];
+    return { ...next, refs };
+  };
+  const setField = (id: string, value: string) => setForm(current => {
+    const next = { ...current, fields: { ...current.fields, [id]: value } };
+    return id === 'variant' ? withPoseRefs(next) : next;
+  });
+  const setSlot = (slot: string) => setForm(current => {
+    const variant = current.fields.variant;
+    const fields = variant && variant !== 'base' && !(slot !== 'block' && variantPoses(slot, variant)) ? { ...current.fields, variant: 'base' } : current.fields;
+    return withPoseRefs({ ...current, slot, fields });
+  });
   const setRef = (id: string, index: number, value: string) => setForm(current => {
     const list = [...(current.refs[id] ?? [])];
     if (value) list[index] = value; else list.splice(index, 1);
@@ -222,10 +276,17 @@ export function GenerationPanel(props: GenerationPanelProps) {
     } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }
   }
 
-  async function useResult(jobId: string) {
+  async function useResult(job: JobView) {
     setBusy('use');
     try {
-      const draft = await api<{ id: string; file: string }>(`/api/runway/jobs/${encodeURIComponent(jobId)}/use`, { method: 'POST', body: {} });
+      if (isClipJob(job)) {
+        const used = await api<UsedDraft>('/generera/anvand', { method: 'POST', body: { jobId: job.jobId } });
+        const chain = [used.variant ? (used.variant === 'base' ? 'bas' : `-${used.variant}`) : null, used.poses ? `${used.poses.start}→${used.poses.end}` : null].filter(Boolean).join(', ');
+        setNotice({ tone: 'info', text: `${used.added === false ? 'Klippet fanns redan' : 'Klippet lades'} i ${used.file} under ${used.slot}${chain ? ` (${chain})` : ''} · workspace/media/${used.path} · ${used.frames} rutor.` });
+        onUse?.(used);
+        return;
+      }
+      const draft = await api<UsedDraft>(`/api/runway/jobs/${encodeURIComponent(job.jobId)}/use`, { method: 'POST', body: {} });
       setNotice({ tone: 'info', text: `Utkast skapat: ${draft.file}` });
       onUse?.(draft);
     } catch (error) { setNotice({ tone: 'error', text: (error as Error).message }); } finally { setBusy(null); }
@@ -238,7 +299,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
   const optionsFor = (types: string[]) => references.filter(row => row.contentType && types.includes(row.contentType));
 
   return (
-    <section className={`${styles.panel} ${compact ? styles.compact : ''}`} aria-labelledby="generera-titel">
+    <section className={`${styles.panel} ${compact ? styles.compact : ''}`} aria-labelledby={compact ? undefined : 'generera-titel'} aria-label={compact ? 'Runway-recept' : undefined}>
       {!compact && (
         <header className={styles.header}>
           <p className={styles.eyebrow}>Runway</p>
@@ -249,7 +310,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
           <p className={styles.intro}>Välj recept och referenser. Planera visar exakt vad som skickas. Inget skickas utan din bekräftelse.</p>
         </header>
       )}
-      {compact && <h2 id="generera-titel" className={styles.compactTitle}>Generera med Runway</h2>}
+      {compact && status && <p className={styles.small}>{status.configured ? `Runway-nyckel: finns (${status.source})` : 'Runway-nyckel: saknas'}</p>}
 
       {keyMissing && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">RUNWAY_API_KEY saknas. Lägg den i apps/video-studio/.env.local eller i huvudcheckoutens .env.local. Planering fungerar ändå.</p>}
       {status && (!status.tools.ffmpeg || !status.tools.ffprobe) && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">ffmpeg eller ffprobe saknas i studio.local.json. Mätning, kortmål och maskning fungerar inte utan dem.</p>}
@@ -303,7 +364,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
           {recipe.slots && (
             <label className={styles.field}>
               <span>Fack</span>
-              <select value={form.slot} onChange={event => setForm(current => ({ ...current, slot: event.target.value }))}>
+              <select value={form.slot} onChange={event => setSlot(event.target.value)}>
                 {recipe.slots.map(slot => <option key={slot.id} value={slot.id}>{slot.label} · {slot.id}</option>)}
               </select>
             </label>
@@ -334,6 +395,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
             {recipe.references.map(rule => {
               const options = optionsFor(rule.types);
               const chosen = form.refs[rule.id] ?? [];
+              if (!refAllowed(rule, form.model)) return <p key={rule.id} className={styles.small}>{rule.label}: tas bara av {rule.models?.join(', ')}.</p>;
               return Array.from({ length: Math.max(1, Math.min(rule.max, chosen.length + (chosen.length < rule.max ? 1 : 0))) }, (_, index) => (
                 <label key={`${rule.id}-${index}`} className={styles.field}>
                   <span>{rule.label}{rule.min ? '' : ' (valfri)'}</span>
@@ -347,6 +409,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
             })}
           </fieldset>
 
+          {recipe.output.dealerClip && <ClipName form={form} />}
           {recipe.cardTargets && <p className={styles.hint}>Kortmål: {recipe.id === 'table-image' ? 'bordsfilens seats[].card ritas som ramar i layoutbilden.' : 'med wan3 ritas kortet in på platsen i sista bildrutan (dealerfilens positions).'}</p>}
           {recipe.notes.map(note => <p key={note} className={styles.hint}>{note}</p>)}
           {recipe.unverified.map(note => <p key={note} className={styles.hint}><strong>Ej belagt:</strong> {note}</p>)}
@@ -412,7 +475,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
               )}
               <div className={styles.actions}>
                 {selected.canSubmit && <button type="button" className={styles.secondary} disabled={busy !== null || keyMissing} onClick={() => askSubmit(selected)}>Skicka till Runway…</button>}
-                {selected.canUse && <button type="button" className={styles.secondary} disabled={busy !== null} onClick={() => useResult(selected.jobId)}>Använd</button>}
+                {(selected.canUse || canUseClip(selected)) && <button type="button" className={styles.secondary} disabled={busy !== null} onClick={() => useResult(selected)}>Använd</button>}
                 {ACTIVE.has(selected.status) && <button type="button" className={styles.ghost} disabled={busy !== null} onClick={() => openJob(selected.jobId).catch(error => setNotice({ tone: 'error', text: error.message }))}>Uppdatera</button>}
               </div>
               {selected.canLink && (

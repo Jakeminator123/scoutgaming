@@ -14,8 +14,9 @@
 // - Varning när poskedjan bryts (VILA/REDO). Helscen (transition.scene/*) har ingen poskedja och får
 //   fullScene: true; den ritas opak över allt (README §5).
 // - Övergångsblandningen (TRANSITION_BLEND_FRAMES rutor) är bara metadata (`blendIn`): den flyttar
-//   inga rutor och ändrar ingen längd. Helscen klipps hårt, utan blandning.
-import { CLIPMAP_FPS, slotById, isKnownSlot, clipPoses, clipMode } from './slots.mjs';
+//   inga rutor och ändrar ingen längd. Helscen klipps hårt, utan blandning. frameAt() säger vad som
+//   ritas: under blendIn tonas det nya klippet in över föregående klipps sista ruta (blendWeight).
+import { CLIPMAP_FPS, slotById, isKnownSlot, clipPoses, clipMode, slotVariant } from './slots.mjs';
 import { validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 
 export const TIMELINE_FPS = CLIPMAP_FPS;
@@ -115,7 +116,8 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
     const itemFrames = totalFrames ?? length.frames * loops;
     const poses = slot?.fullScene ? null : clipPoses(clip);
     const previous = items.at(-1);
-    if (previous && poses && previous.poses && previous.poses.end !== poses.start) {
+    const chainBreak = previous && poses && previous.poses && previous.poses.end !== poses.start ? { from: previous.poses.end, to: poses.start } : null;
+    if (chainBreak) {
       warn(warnings, 'pose-chain', step, clip.slot,
         `Steg ${step + 1}: poskedjan bryts, ${previous.label} slutar i ${previous.poses.end} men ${slot?.label ?? clip.slot} börjar i ${poses.start}.`);
     }
@@ -132,6 +134,10 @@ export function buildTimeline(scene, dealer, { framesFor } = {}) {
       frames: length.frames, itemFrames, loops: Math.ceil(itemFrames / length.frames), hold,
       sourceFit: sourceFitOf(clip, step, warnings), fullScene: Boolean(slot?.fullScene),
       hasAudio: clip.hasAudio ?? null, mode: clipMode(clip), poses: poses && { ...poses },
+      /** Varianten (base, i, v, iv) som poskedjan ger i facket; null för fack utan varianter. */
+      variant: slot?.variants?.length ? slotVariant(clip.slot, poses) : null,
+      /** Poskedjan bryts mot föregående klipp: det slutade i `from`, det här börjar i `to`. */
+      chainBreak,
       confirmed: clip.confirmed ?? null,
       blendIn: blend ? { frames: blend, fromIndex: previous.index, mode: 'crossfade' } : null,
     });
@@ -197,4 +203,34 @@ export function clipAtFrame(timeline, frame) {
 export function clipAt(timeline, ms) {
   if (!Number.isFinite(ms) || ms < 0) return null;
   return clipAtFrame(timeline, msToFrame(ms, timeline?.fps ?? TIMELINE_FPS));
+}
+
+/**
+ * Det nya klippets vikt i övertoningens ruta `itemFrame` (0-baserad) av `blendFrames`:
+ * (k + 1) / (blendFrames + 1), alltså 1/4, 2/4, 3/4 för tre rutor och 1 från ruta 3. Föregående
+ * klipps sista ruta får 1 − vikten. Utan blandning, eller efter den, är vikten 1.
+ */
+export function blendWeight(itemFrame, blendFrames) {
+  if (!Number.isSafeInteger(blendFrames) || blendFrames <= 0 || !Number.isSafeInteger(itemFrame) || itemFrame < 0 || itemFrame >= blendFrames) return 1;
+  return (itemFrame + 1) / (blendFrames + 1);
+}
+
+/**
+ * Det som ritas vid tidslinjens ruta: som clipAtFrame, plus `blend` under det nya klippets
+ * blendIn-rutor: { from, fromFrame, weight }. `from` är föregående klipp, `fromFrame` dess sista
+ * ruta i mediefilen (den hålls still), `weight` det nya klippets vikt (blendWeight). Samma ruta ger
+ * alltid samma svar, så fast klocka och export ritar exakt samma bild. Helscen har ingen blendIn.
+ */
+export function frameAt(timeline, frame) {
+  const hit = clipAtFrame(timeline, frame);
+  if (!hit) return null;
+  const blendIn = hit.item.blendIn, from = blendIn ? timeline.items[blendIn.fromIndex] : null;
+  if (!blendIn || !from || hit.itemFrame >= blendIn.frames) return { ...hit, blend: null };
+  return { ...hit, blend: { from, fromFrame: (from.itemFrames - 1) % from.frames, weight: blendWeight(hit.itemFrame, blendIn.frames) } };
+}
+
+/** frameAt vid tiden `ms`. */
+export function frameAtMs(timeline, ms) {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return frameAt(timeline, msToFrame(ms, timeline?.fps ?? TIMELINE_FPS));
 }

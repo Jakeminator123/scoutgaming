@@ -51,10 +51,12 @@ function cards(lists: CoordinateLists, tab: LibraryTab, index: MediaIndex | null
   });
 }
 
-export function Library({ lists, index, ids, sceneId, onPick, onScene, tab, onTab, newHref }: {
+export function Library({ lists, index, ids, sceneId, onPick, onScene, tab, onTab, newHref, onNew }: {
   lists: CoordinateLists; index: MediaIndex | null; ids: PartIds; sceneId: string | null;
   onPick: (kind: Exclude<LibraryTab, 'scene'>, id: string | null) => void; onScene: (id: string) => void;
   tab: LibraryTab; onTab: (tab: LibraryTab) => void; newHref?: string | null;
+  /** Öppnar genereringen dockad för fliken (i stället för länken till /generera). */
+  onNew?: (kind: Exclude<LibraryTab, 'scene'>) => void;
 }) {
   const list = cards(lists, tab, index), optional = tab === 'chair' || tab === 'dealer';
   const selected = (id: string) => (tab === 'scene' ? sceneId === id : ids[tab] === id);
@@ -78,7 +80,9 @@ export function Library({ lists, index, ids, sceneId, onPick, onScene, tab, onTa
         </span>
       </button>)}
       {!list.length && <p className="vs-empty">{info.empty}</p>}
-      {newHref && tab !== 'scene' && <a className="vs-new" href={newHref}>+ {({ background: 'Ny bakgrund', table: 'Nytt bord', chair: 'Ny stol', dealer: 'Ny dealer' } as const)[tab]}</a>}
+      {tab !== 'scene' && (onNew
+        ? <button type="button" className="vs-new" onClick={() => onNew(tab)}>+ {({ background: 'Ny bakgrund', table: 'Nytt bord', chair: 'Ny stol', dealer: 'Nytt dealerklipp' } as const)[tab]}</button>
+        : newHref && <a className="vs-new" href={newHref}>+ {({ background: 'Ny bakgrund', table: 'Nytt bord', chair: 'Ny stol', dealer: 'Ny dealer' } as const)[tab]}</a>)}
     </div>
   </aside>;
 }

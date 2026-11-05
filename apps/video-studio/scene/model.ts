@@ -1,7 +1,13 @@
 // Delad logik för studion och exportvyn: tidslinje, händelseschema och bildruta vid en tid.
 import type { BackgroundDoc, ChairDoc, CoordinateLists, DealerDoc, MediaIndex, SceneDoc, TableDoc } from '../lib/coordinates/types.mjs';
 import { buildEventSchedule, hashSeed, type ScheduledEvent } from './clock.mjs';
-import { buildTimeline, clipAt, type Timeline } from './timeline.mjs';
+import { buildTimeline, frameAtMs, type Timeline, type TimelineItem } from './timeline.mjs';
+import type { DealerFit } from './geometry.mjs';
+
+/** Scenfilen med studions egna tillägg (dealerFit), som validate.mjs släpper igenom som extrafält. */
+export type StudioSceneDoc = SceneDoc & { dealerFit?: DealerFit | null };
+/** Dealerns bild vid en tid i fast klocka: klippet och rutan, och under övertoningen även föregående klipps sista ruta. */
+export type DealerFrame = { clip: TimelineItem; frame: number; fullScene: boolean; blend: { clip: TimelineItem; frame: number; weight: number } | null };
 
 export type Parts = { background: BackgroundDoc | null; table: TableDoc | null; chair: ChairDoc | null; dealer: DealerDoc | null };
 export type PartIds = { background: string | null; table: string | null; chair: string | null; dealer: string | null };
@@ -29,9 +35,10 @@ export function sceneSchedule(scene: Partial<SceneDoc> | null, durationMs: numbe
   return buildEventSchedule({ ids: events.ids, pace: events.pace, seed: hashSeed(scene?.id ?? 'studio'), durationMs });
 }
 
-export function dealerFrameAt(timeline: Timeline, ms: number) {
-  const hit = clipAt(timeline, ms);
-  return hit ? { clip: hit.item, frame: hit.frame, fullScene: hit.item.fullScene } : null;
+export function dealerFrameAt(timeline: Timeline, ms: number): DealerFrame | null {
+  const hit = frameAtMs(timeline, ms);
+  if (!hit) return null;
+  return { clip: hit.item, frame: hit.frame, fullScene: hit.item.fullScene, blend: hit.blend ? { clip: hit.blend.from, frame: hit.blend.fromFrame, weight: hit.blend.weight } : null };
 }
 
 export type MediaStatus = 'ok' | 'missing' | 'sha-mismatch' | 'source-missing' | 'unknown';

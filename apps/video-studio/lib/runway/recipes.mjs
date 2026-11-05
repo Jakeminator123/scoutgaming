@@ -11,7 +11,14 @@
 // saved by Dealer Factory (docs/runway_openapi_2024-11-06.json, fetched 2026-10-29).
 // Anything not backed by that spec, the product code or a measured trial is listed
 // in the recipe's `unverified`.
+//
+// Dealer clips carry a `variant` (base, i, v, iv). Start and end poses come from the clip map
+// (lib/clipmap/slots.mjs, which follows clip-naming.mjs posesFor): deals and the open dealer card
+// REDO → REDO, the hole card REDO → VILA, the flip VILA → VILA; i starts in VILA, v ends in VILA,
+// iv does both. dealerKeyframes() picks the keyframes by pose (VILA = the dealer's `reference`,
+// REDO = `redoReference`) and clipFileName() names the result like the clip map (`<dealer>_pos3-iv`).
 import { fail } from './errors.mjs';
+import { slotById, slotPoses } from '../clipmap/slots.mjs';
 
 export const USD_PER_CREDIT = 0.01;
 const IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/webp']);
@@ -66,18 +73,82 @@ function gen4ImageEstimate(model, ratio) {
 
 // --- Clip map slots ------------------------------------------------------------
 // README §1 (blackjack, eventId/situation). Targets and action frames follow
-// dealer-forge-catalog.mjs (DEAL_TARGETS, DEAL_FRAMES); start/end poses follow README.
+// dealer-forge-catalog.mjs (DEAL_TARGETS, DEAL_FRAMES). Start/end poses and the allowed variants
+// are read from the clip map (slots.mjs), never written here, so the hole card is REDO → VILA.
+// `lastFrame`: image to video needs a first and a last frame (wan3) for this slot.
+export const CLIP_VARIANTS = Object.freeze(['base', 'i', 'v', 'iv']);
+const clipSlot = row => {
+  const map = slotById(row.id), poses = slotPoses(row.id);
+  if (!map || !poses) throw new Error(`Facket ${row.id} saknas i klippkartan`);
+  return Object.freeze({ ...row, start: poses.start, end: poses.end, variants: Object.freeze([...map.variants]), lastFrame: row.motion !== 'idle' });
+};
 export const CLIP_SLOTS = Object.freeze([
-  { id: 'idle.ready/', label: 'Vila', start: 'VILA', end: 'VILA', motion: 'idle' },
-  { id: 'transition.shoe/to-shoe', label: 'Till skon · VILA → REDO', start: 'VILA', end: 'REDO', motion: 'to-shoe', frames: 22 },
-  { id: 'transition.shoe/from-shoe', label: 'Från skon · REDO → VILA', start: 'REDO', end: 'VILA', motion: 'from-shoe', frames: 22 },
+  { id: 'idle.ready/', label: 'Vila', motion: 'idle' },
+  { id: 'transition.shoe/to-shoe', label: 'Till skon · VILA → REDO', motion: 'to-shoe', frames: 22 },
+  { id: 'transition.shoe/from-shoe', label: 'Från skon · REDO → VILA', motion: 'from-shoe', frames: 22 },
   ...['left/box0', 'left/box1', 'centre/box2', 'centre/box3', 'centre/box4', 'right/box5', 'right/box6'].map((tail, index) => (
-    { id: `deal.player.${tail}`, label: `Giv · plats ${index + 1}`, start: 'REDO', end: 'REDO', motion: 'deal', target: String(index + 1), frames: index === 2 ? 27 : 26 })),
-  { id: 'deal.dealer/dealer-up', label: 'Giv · dealerns öppna kort', start: 'REDO', end: 'REDO', motion: 'deal', target: 'dealer', frames: 28 },
-  { id: 'deal.dealer/dealer-hole', label: 'Giv · dealerns dolda kort', start: 'REDO', end: 'REDO', motion: 'deal', target: 'dealer', faceDown: true, frames: 28 },
-  { id: 'reveal.dealer/dealer-hole', label: 'Vänd dolt kort', start: 'VILA', end: 'VILA', motion: 'reveal', target: 'dealer', frames: 28 },
-].map(Object.freeze));
-const BLOCK_SLOT = Object.freeze({ id: 'block', label: 'Helt block (delas upp i fack efteråt)', motion: 'block' });
+    { id: `deal.player.${tail}`, label: `Giv · plats ${index + 1}`, motion: 'deal', target: String(index + 1), frames: index === 2 ? 27 : 26 })),
+  { id: 'deal.dealer/dealer-up', label: 'Giv · dealerns öppna kort', motion: 'deal', target: 'dealer', frames: 28 },
+  { id: 'deal.dealer/dealer-hole', label: 'Giv · dealerns dolda kort', motion: 'deal', target: 'dealer', faceDown: true, frames: 28 },
+  { id: 'reveal.dealer/dealer-hole', label: 'Vänd dolt kort', motion: 'reveal', target: 'dealer', frames: 28 },
+].map(clipSlot));
+const BLOCK_SLOT = Object.freeze({ id: 'block', label: 'Helt block (delas upp i fack efteråt)', motion: 'block', variants: Object.freeze([]), lastFrame: false });
+
+/** The slot's pose chain for a variant (clip map); null for an unknown slot or a variant the slot lacks. */
+export function variantPoses(slotId, variant = 'base') {
+  if (!CLIP_VARIANTS.includes(variant)) return null;
+  const slot = slotById(slotId);
+  if (!slot?.poses) return null;
+  if (variant !== 'base' && !slot.variants.includes(variant)) return null;
+  return slotPoses(slotId, variant);
+}
+
+/**
+ * Keyframes by pose: VILA = the dealer's `reference`, REDO = `redoReference` (paths in
+ * workspace/media). `first` is the start pose, `last` the end pose; `missing` lists the poses whose
+ * image the dealer file lacks, so the studio can say so instead of sending the wrong pose. A whole
+ * block (or an unknown slot) starts and ends in VILA, as Dealer Factory's aleph2 keyframe does.
+ */
+export function dealerKeyframes(dealer, slotId, variant = 'base') {
+  const poses = variantPoses(slotId, variant) ?? { start: 'VILA', end: 'VILA' };
+  const field = { VILA: 'reference', REDO: 'redoReference' };
+  const image = pose => {
+    const path = dealer?.[field[pose]]?.path;
+    return typeof path === 'string' && path ? path : null;
+  };
+  const first = image(poses.start), last = image(poses.end);
+  return { poses, first, last, field, missing: [...new Set([poses.start, poses.end])].filter(pose => !image(pose)) };
+}
+
+/** The references a dealer-clip recipe takes from dealerKeyframes(): aleph2 a keyframe at 0 s, image to video first and last. */
+export function keyframeReferences(recipeId, keyframes) {
+  const one = path => (path ? [path] : []);
+  if (recipeId === 'dealer-clip-v2v') return { keyframe: one(keyframes.first) };
+  if (recipeId === 'dealer-clip-i2v') return { first: one(keyframes.first), last: one(keyframes.last) };
+  return {};
+}
+
+/**
+ * The clip map's filename for a dealer clip, without extension (clip-naming.mjs clipNamingGuide):
+ * <dealer>_idle, _vila_till_redo, _redo_till_vila, _pos1 … _pos7[-i|-v|-iv], _posdealer[-…],
+ * _hole[-i], _flip. A take above 1 adds _<take>. Null for slots without a clip name here (block,
+ * speech, whole scene) or a variant the slot lacks.
+ */
+const DEALER_ID = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/; // validate.mjs ID_PATTERN: no _ or . in a dealer id
+export function clipFileName(dealerId, slotId, variant = 'base', take = 1) {
+  if (typeof dealerId !== 'string' || !DEALER_ID.test(dealerId) || !variantPoses(slotId, variant)) return null;
+  const slot = slotById(slotId), suffix = variant === 'base' ? '' : `-${variant}`;
+  let stem;
+  if (slot.kind === 'idle') stem = 'idle';
+  else if (slotId === 'transition.shoe/to-shoe') stem = 'vila_till_redo';
+  else if (slotId === 'transition.shoe/from-shoe') stem = 'redo_till_vila';
+  else if (slot.kind === 'reveal') stem = 'flip';
+  else if (slotId === 'deal.dealer/dealer-hole') stem = `hole${suffix}`;
+  else if (slotId === 'deal.dealer/dealer-up') stem = `posdealer${suffix}`;
+  else if (Number.isInteger(slot.seat)) stem = `pos${slot.seat}${suffix}`;
+  else return null;
+  return `${dealerId}_${stem}${Number.isSafeInteger(take) && take > 1 ? `_${take}` : ''}`;
+}
 
 // Dealer Factory speech.py SWEDISH_LINES (verbatim from the repo's studio-speech.mjs) and speech_slot().
 export const SPEECH_LINES = Object.freeze({
@@ -153,7 +224,10 @@ function dealerV2vPrompt({ fields }) {
 }
 
 // Image to video: slotPrompt() in dealer-forge-catalog.mjs (common(), positionText(),
-// motions and REACTION_MOTION), with "she/her" written as "the dealer/their".
+// motions and REACTION_MOTION), with "she/her" written as "the dealer/their". Deal and reveal
+// follow the slot's pose chain and variant: the base deal (REDO → REDO) keeps Forge's text word
+// for word; a VILA start or end replaces only the opening or closing clause. Forge wrote the hole
+// card and the flip in READY; the clip map has them REDO → VILA and VILA → VILA.
 const REACTION_MOTION = Object.freeze({
   'turn.player': 'The dealer looks toward the active player, gives a small inviting nod and an open-palm gesture that asks for a decision, then returns to the resting pose.',
   'settle.blackjack': 'A warm congratulating smile and a small approving nod; hands stay at rest on the green. Return to the neutral resting pose.',
@@ -166,8 +240,11 @@ const commonDealer = subject => `Same person as the reference (${subject}): iden
   + 'Uniform flat bright chroma green (#00FF00) everywhere outside the person and the necessary card props. '
   + 'No visible table surface, rim, table legs, room, shadows on green, text, zoom or camera motion. ';
 const positionText = (point, card) => `Target center on the canonical 1080x1920 canvas: x=${point.cx}, y=${point.cy} (${(point.cx / 1080).toFixed(4)} across, ${(point.cy / 1920).toFixed(4)} down). Card footprint: ${card.width}x${card.height} pixels. `;
+const OPENING = Object.freeze({ REDO: 'In READY pose', VILA: 'Start in the VILA resting pose with both palms at rest, move the left hand to the card shoe' });
+const CLOSING = Object.freeze({ REDO: 'return hands to READY', VILA: 'return both palms to the VILA resting positions' });
 function dealerI2vPrompt({ fields, slot, coordinates }) {
   const positions = coordinates.dealer?.positions ?? DEFAULT_POSITIONS, card = coordinates.dealer?.card ?? DEFAULT_CARD;
+  const poses = variantPoses(slot.id, fields.variant || 'base') ?? { start: slot.start, end: slot.end };
   let motion;
   if (fields.reaction) motion = REACTION_MOTION[fields.reaction];
   else if (slot.motion === 'idle') {
@@ -180,12 +257,13 @@ function dealerI2vPrompt({ fields, slot, coordinates }) {
     motion = 'Perform the READY-to-VILA transition. Move the left hand away from the shoe and return both palms to the VILA resting positions. Move no cards. '
       + `Smooth natural hand paths over about ${slot.frames} frames at 24 fps; hold still before and after. End exactly in the supplied VILA pose.`;
   } else if (slot.motion === 'reveal') {
-    motion = 'In READY pose, reach to the face-down card lying in the dealer area, flip it face up in place with the right hand, then return hands to READY. '
+    const opening = poses.start === 'VILA' ? 'From the VILA resting pose' : OPENING.REDO;
+    motion = `${opening}, reach to the face-down card lying in the dealer area, flip it face up in place with the right hand, then ${CLOSING[poses.end]}. `
       + positionText(positions.dealer, card) + `Preserve a clean, deliberate flip over about ${slot.frames} frames at 24 fps. Hold still before and after. The card shows a blank white face.`;
   } else {
     const where = slot.target === 'dealer' ? (slot.faceDown ? 'the dealer area, face down (blank dark back up)' : 'the dealer area, face up') : `player position ${slot.target} (numbered from screen left), face up`;
     const technique = ['7', 'dealer'].includes(slot.target) ? 'Use a one-handed delivery with the right hand. ' : 'Left hand draws from the shoe, right hand delivers. ';
-    motion = `In READY pose, deal exactly one blank white card to ${where}, then return hands to READY. ` + positionText(positions[slot.target], card) + technique
+    motion = `${OPENING[poses.start]}, deal exactly one blank white card to ${where}, then ${CLOSING[poses.end]}. ` + positionText(positions[slot.target], card) + technique
       + `Clean arm, finger and card trajectories, a visible contact point and about ${slot.frames} frames of action at 24 fps. Hold still before and after. One card only, no printed suit or rank. Leave the card at its final location.`;
   }
   const smile = fields.expression === 'smile' ? ' A small warm closed-mouth smile appears during the movement and returns to the original neutral expression before the end. No laughter, speech or changed hand motion.' : '';
@@ -219,6 +297,17 @@ const promptOverride = max => ({ id: 'prompt', label: 'Egen prompt (ersätter ma
 const keyColorField = { id: 'keyColor', label: 'Bakgrundsfärg att maska bort', kind: 'select', options: [{ value: '#FF00FF', label: 'Magenta #FF00FF' }, { value: '#00FF00', label: 'Grön #00FF00' }], default: '#FF00FF' };
 const subjectField = { id: 'subject', label: 'Dealern i text', kind: 'text', max: 240, default: 'the dealer' };
 const imageRef = (id, label, min, max, tag) => ({ id, label, tag, types: IMAGE_TYPES, min, max });
+// Labels follow clip-naming.mjs CLIP_POSE_VARIANTS; the hole card's base already ends in VILA.
+const variantField = { id: 'variant', label: 'Variant (poskedja)', kind: 'select', default: 'base', options: [
+  { value: 'base', label: 'Bas, utan suffix (fackets egen kedja)' }, { value: 'i', label: 'i · börjar i VILA' },
+  { value: 'v', label: 'v · slutar i VILA' }, { value: 'iv', label: 'iv · börjar och slutar i VILA' }] };
+const dealerField = { id: 'dealer', label: 'Dealerfil (kortmål, klippnamn och Använd)', kind: 'coordinate', dir: 'dealers', default: '' };
+function checkVariant(slot, fields) {
+  const variant = fields.variant || 'base';
+  if (variant === 'base') return;
+  if (!slot.variants?.length) fail(`${slot.label} har inga varianter; välj Bas.`, 422, 'recipe_variant_slot');
+  if (!slot.variants.includes(variant)) fail(`${slot.label} har varianterna ${slot.variants.join(', ')}; inte ${variant}.`, 422, 'recipe_variant_slot');
+}
 
 function gen4ImageBody({ model, ratio, seed, prompt, refs }, order) {
   const referenceImages = order.flatMap(([slot, tag]) => (refs[slot] ?? []).map(uri => ({ uri, tag })));
@@ -329,14 +418,15 @@ const RECIPE_LIST = [
     endpoint: '/v1/video_to_video', models: ['aleph2'], defaultModel: 'aleph2',
     ratios: { aleph2: [] }, seed: { aleph2: true }, promptMax: { aleph2: 1000 },
     slots: [BLOCK_SLOT, ...CLIP_SLOTS], defaultSlot: 'block',
-    fields: [{ id: 'extra', label: 'Tillägg till prompten', kind: 'textarea', max: 400, default: '' }],
+    fields: [variantField, dealerField, { id: 'extra', label: 'Tillägg till prompten', kind: 'textarea', max: 400, default: '' }],
     references: [
       { id: 'video', label: 'Block ur PAOW-banken (MP4, högst 30 s)', types: VIDEO_TYPES, min: 1, max: 1, probe: true },
-      imageRef('keyframe', 'Dealerreferens (VILA)', 1, 1, null),
+      imageRef('keyframe', 'Nyckelbild vid 0 s (startposen: VILA = reference, REDO = redoReference)', 1, 1, null),
     ],
-    output: { v3Kind: 'dealer-video', media: 'video', requireSilent: true },
+    output: { v3Kind: 'dealer-video', media: 'video', requireSilent: true, dealerClip: true },
     prompt: dealerV2vPrompt,
-    check: ({ facts }) => {
+    check: ({ facts, slot, fields }) => {
+      checkVariant(slot, fields);
       const seconds = facts.video?.[0]?.seconds;
       if (!Number.isFinite(seconds)) fail('Videons längd kunde inte mätas (ffprobe).', 422, 'recipe_video_unmeasured');
       if (seconds > 30) fail('aleph2 tar högst 30 s video.', 422, 'recipe_video_too_long');
@@ -347,8 +437,9 @@ const RECIPE_LIST = [
       return estimate(model, Math.ceil(seconds * 28), `28 credits/s × ${Math.round(seconds * 1000) / 1000} s, uppåt till hela credits`);
     },
     limits: { parallel: 3 },
-    notes: ['Högst 3 aleph2-jobb samtidigt (Runway-nivån enligt Dealer Factory).', 'Ruteexakt uppdelning i fack görs efteråt, som i Dealer Factory.'],
-    unverified: [],
+    notes: ['Högst 3 aleph2-jobb samtidigt (Runway-nivån enligt Dealer Factory).', 'Ruteexakt uppdelning i fack görs efteråt, som i Dealer Factory.',
+      'Ett helt block kan inte läggas i ett fack med Använd; välj facket och varianten när blocket redan är uppdelat.'],
+    unverified: ['Att bankens block har samma poskedja som varianten kontrolleras inte; nyckelbilden väljs bara efter startposen.'],
   },
   {
     id: 'dealer-clip-i2v', version: 1, label: 'Dealerklipp · bild till video', summary: 'gen4_turbo för vila och reaktioner; wan3 med kortmålsbild för giv.',
@@ -360,13 +451,14 @@ const RECIPE_LIST = [
       subjectField,
       { id: 'reaction', label: 'Reaktion i stället för vila', kind: 'select', options: [{ value: '', label: 'Ingen' }, ...Object.keys(REACTION_MOTION).map(value => ({ value, label: value }))], default: '' },
       { id: 'expression', label: 'Uttryck', kind: 'select', options: [{ value: 'neutral', label: 'Neutralt' }, { value: 'smile', label: 'Litet leende' }], default: 'neutral' },
-      { id: 'dealer', label: 'Dealerfil (kortmål ur positions)', kind: 'coordinate', dir: 'dealers', default: '' },
+      variantField, dealerField,
       promptOverride(1000),
     ],
-    references: [imageRef('first', 'Första bildruta (pose)', 1, 1, null), imageRef('last', 'Sista bildruta (pose, bara wan3)', 0, 1, null)],
-    output: { v3Kind: 'dealer-video', media: 'video', requireSilent: true },
+    references: [imageRef('first', 'Första bildruta (startposen)', 1, 1, null), { ...imageRef('last', 'Sista bildruta (slutposen, bara wan3)', 0, 1, null), models: ['wan3'] }],
+    output: { v3Kind: 'dealer-video', media: 'video', requireSilent: true, dealerClip: true },
     prompt: dealerI2vPrompt,
     check: ({ model, slot, refs, fields }) => {
+      checkVariant(slot, fields);
       const needsTarget = ['deal', 'reveal'].includes(slot.motion);
       if (model === 'gen4_turbo' && (needsTarget || ['to-shoe', 'from-shoe'].includes(slot.motion))) fail('Giv och övergångar kräver wan3 (första och sista bildruta, kortmål).', 422, 'recipe_model_slot');
       if (model === 'gen4_turbo' && refs.last?.length) fail('gen4_turbo tar bara en första bildruta.', 422, 'recipe_last_frame');
@@ -392,7 +484,8 @@ const RECIPE_LIST = [
     estimate: ({ model, ratio, duration }) => model === 'gen4_turbo'
       ? estimate(model, 5 * duration, `5 credits/s × ${duration} s`)
       : estimate(model, (ratio === 'auto_1080p' ? 20 : 10) * duration, `${ratio === 'auto_1080p' ? 20 : 10} credits/s × ${duration} s`),
-    notes: ['gen4_turbo träffar inte kortmål; givklipp går med wan3 och kortmålsbild, som i Forge.', 'gen4_turbo ger 720×1280, inte dealerplanets 1080×1920.'],
+    notes: ['gen4_turbo träffar inte kortmål; givklipp går med wan3 och kortmålsbild, som i Forge.', 'gen4_turbo ger 720×1280, inte dealerplanets 1080×1920.',
+      'Studion väljer första och sista bildrutan efter poskedjan: VILA = dealerns reference, REDO = redoReference.'],
     unverified: ['wan3 med kortmålsbild är Forges metod; träffsäkerheten är inte uppmätt här (Dealer Factory underkände bild till video för kortmål).'],
   },
   {
@@ -456,7 +549,7 @@ export function publicRecipes() {
   return RECIPE_LIST.map(recipe => ({
     id: recipe.id, version: recipe.version, label: recipe.label, summary: recipe.summary, recommended: Boolean(recipe.recommended),
     endpoint: recipe.endpoint, models: recipe.models, defaultModel: recipe.defaultModel, ratios: recipe.ratios, durations: recipe.durations ?? null,
-    seed: recipe.seed, promptMax: recipe.promptMax, slots: recipe.slots ?? null, defaultSlot: recipe.defaultSlot ?? null,
+    seed: recipe.seed, promptMax: recipe.promptMax, slots: recipe.slots ? recipe.slots.map(slot => ({ ...slot })) : null, defaultSlot: recipe.defaultSlot ?? null,
     fields: recipe.fields, references: recipe.references, output: recipe.output, notes: recipe.notes, unverified: recipe.unverified,
     cardTargets: Boolean(recipe.derive), prices: Object.fromEntries(recipe.models.map(model => [model, { checked: PRICES[model].checked, source: PRICES[model].source }])),
   }));

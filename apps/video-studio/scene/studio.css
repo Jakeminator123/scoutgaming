@@ -198,6 +198,58 @@ span.vs-layer-eye { cursor: default; }
 .vs-handle-body { fill: rgba(209, 174, 106, .04); stroke: var(--vs-brass); stroke-width: 2; stroke-dasharray: 10 6; cursor: move; touch-action: none; }
 .vs-handle:active, .vs-handle-body:active { cursor: grabbing; }
 
+/* Biblioteket: + Ny … öppnar genereringen dockad. */
+button.vs-new { width: 100%; background: transparent; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* Tidslinjen: variant, poskedja, valt block och brott i kedjan (text och form, inte bara färg). */
+.vs-block-variant { margin-left: 6px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--vs-brass-line); color: var(--vs-brass); font-size: 10px; font-weight: 500; }
+.vs-block[data-selected] button { box-shadow: inset 0 0 0 2px var(--vs-text); }
+.vs-block[data-break] button { border-left: 3px solid var(--vs-danger); }
+.vs-block-break { position: absolute; top: -7px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--vs-danger); color: #2a0d0a; font: 700 11px/16px var(--vs-font-text); text-align: center; pointer-events: none; }
+.vs-chain-warning { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--vs-danger); color: var(--vs-danger); font-size: 12px; font-weight: 600; }
+.vs-chain-warning span { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: var(--vs-danger); color: #2a0d0a; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.vs-timeline-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--vs-text); }
+
+/* Kalibrering dealer ↔ bord. */
+.vs-guide-deviation { stroke: var(--vs-mark-position); stroke-width: 2; stroke-dasharray: 4 4; fill: none; }
+.vs-deviation td, .vs-deviation th { white-space: nowrap; }
+.vs-deviation tr[data-worst] th, .vs-deviation tr[data-worst] td { color: var(--vs-warn); font-weight: 700; }
+
+/* Genereringen dockad (Generate.dc.html): egen kolumn på breda skärmar, annars ett ark över inspektören.
+   Panelens --sg-* (lime/ink) mappas här till studions tokens, så att den följer studion. */
+:root { --vs-dock: 540px; }
+.vs-dock {
+  --sg-bg: var(--vs-panel); --sg-surface: var(--vs-panel-2); --sg-surface-2: var(--vs-panel-3); --sg-border: var(--vs-line); --sg-strong: #3B554C;
+  --sg-field: var(--vs-panel-2); --sg-field-line: var(--vs-line); --sg-text: var(--vs-text); --sg-muted: var(--vs-muted); --sg-chip-text: var(--vs-text);
+  --sg-lime: var(--vs-brass); --sg-lime-hover: var(--vs-brass-hover); --sg-on-accent: var(--vs-on-brass); --sg-mark: var(--vs-focus);
+  --sg-accent-line: var(--vs-brass); --sg-accent-bg: var(--vs-selected); --sg-ok: var(--vs-ok); --sg-ok-bg: var(--vs-ok-bg);
+  --sg-warning: var(--vs-warn); --sg-warn-text: var(--vs-warn); --sg-warn-bg: var(--vs-warn-bg); --sg-info-bg: var(--vs-panel-2); --sg-info-text: var(--vs-text);
+  --sg-danger-bg: #3A2626; --sg-danger-text: var(--vs-danger); --sg-danger-line: #5A3A3A; --sg-disabled-bg: var(--vs-panel-3); --sg-disabled-text: var(--vs-faint);
+  --sg-font-body: var(--vs-font-text); --sg-font-mono: var(--vs-font-mono);
+  display: flex; flex-direction: column; gap: 12px; padding: 16px; min-width: 0; background: var(--vs-panel); border-left: 1px solid var(--vs-line); color: var(--vs-text);
+  position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; box-sizing: border-box;
+}
+.vs-dock :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
+.vs-body[data-dock] { grid-template-columns: var(--vs-left) minmax(0, 1fr) var(--vs-right) var(--vs-dock); }
+@media (max-width: 1799px) {
+  .vs-body[data-dock] { grid-template-columns: var(--vs-left) minmax(0, 1fr) var(--vs-right); }
+  .vs-dock { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--vs-dock), 100vw); max-height: none; z-index: 30; box-shadow: -18px 0 40px rgba(0, 0, 0, .45); }
+}
+@media (max-width: 1180px) { .vs-body[data-dock] { grid-template-columns: minmax(0, 1fr); } }
+.vs-dock-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.vs-dock-heading { display: flex; flex-direction: column; gap: 2px; }
+.vs-dock-heading h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.vs-dock-close { flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: transparent; color: var(--vs-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.vs-dock-close:hover { border-color: var(--vs-brass-line); }
+.vs-dock-context { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; border: 1px solid var(--vs-line); background: var(--vs-panel-2); }
+.vs-dock-title { font-size: 16px; font-weight: 700; }
+.vs-dock-context .vs-segmented { align-self: flex-start; }
+.vs-dock-keyframes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.vs-dock-keyframes li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--vs-line-soft); background: var(--vs-panel); }
+.vs-dock-keyframes li .vs-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vs-muted); }
+.vs-dock-keyframes li[data-missing] { border-color: var(--vs-danger); }
+.vs-dock-keyframes li[data-missing] .vs-mono { color: var(--vs-danger); }
+
 /* Exportläge: bara scenen, inget UI-krom. */
 .vs-export { position: fixed; inset: 0 auto auto 0; overflow: hidden; background: #000; }
 html:has([data-export-mode]) body { margin: 0; overflow: hidden; background: #000; }
