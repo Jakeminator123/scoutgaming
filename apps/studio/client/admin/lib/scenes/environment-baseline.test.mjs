@@ -18,7 +18,7 @@ import {compositionUses} from '../connected-studio.mjs';
 // The saved baseline of Lager och placering on the Miljöer path (ported from the clip map's old layers panel):
 // the real draft hook (environment-workspace.tsx: save, 409, compare → rebaseProjectDraft → setBase), the real
 // environment editor, the real StudioCompositionPanel (savedValue from savedProject) and the real placement editor
-// (Återställ sparade kort/marker). The server is a stub; leaves with their own reads are stubbed.
+// (Återställ sparade landningar/insatser). The server is a stub; leaves with their own reads are stubbed.
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
 const h=React.createElement;
 
@@ -132,7 +132,7 @@ test('Miljöer: reset uses the compared server baseline while preserving the reb
     await m.click('Desktop');
     assert.deepEqual(m.editor().savedValue,sceneGeometry(remote),'savedValue comes from the compared baseline, not the first load');
     assert.deepEqual(m.editor().value,draft);
-    await m.click('Återställ sparade kort');
+    await m.click('Återställ sparade landningar');
     const actual=sceneGeometry(m.ws().data.project);
     assert.deepEqual(geometryGroup(actual.desktop,'cards'),geometryGroup(sceneGeometry(remote).desktop,'cards'),'reset returns the compared baseline');
     assert.deepEqual(geometryGroup(actual.desktop,'bets'),geometryGroup(draft.desktop,'bets'),'the other group keeps the draft');
@@ -145,7 +145,7 @@ for(const layout of ['mobile','desktop'])for(const group of ['cards','bets'])tes
     const saved=sceneGeometry(m.ws().base);
     await m.click('Redigera gemensam miljö');await m.click(layout==='mobile'?'Mobil':'Desktop');
     const draftC=movedGeometry(saved,.2);await m.edit(draftC);
-    const reset=group==='cards'?'Återställ sparade kort':'Återställ sparade marker',otherGroup=group==='cards'?'bets':'cards',otherLayout=layout==='mobile'?'desktop':'mobile';
+    const reset=group==='cards'?'Återställ sparade landningar':'Återställ sparade insatser',otherGroup=group==='cards'?'bets':'cards',otherLayout=layout==='mobile'?'desktop':'mobile';
     await m.click(reset);let actual=sceneGeometry(m.ws().data.project);
     assert.deepEqual(geometryGroup(actual[layout],group),geometryGroup(saved[layout],group),'reset returns the saved baseline');
     assert.deepEqual(geometryGroup(actual[layout],otherGroup),geometryGroup(draftC[layout],otherGroup),'the other group keeps the draft');

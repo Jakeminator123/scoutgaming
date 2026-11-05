@@ -53,7 +53,8 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
   const tableSizeKnown=Boolean(tableAsset&&Number.isFinite(tableAsset.width)&&tableAsset.width>0&&Number.isFinite(tableAsset.height)&&tableAsset.height>0);
   const preview=(overlay?:ReactNode)=><CompositionPlacementEditor key={lane.id+(tableAsset?.id??'')+previewDealer+(previewBackground??'')}
     settings={settings} savedSettings={savedLane?savedLane.composition??defaultCompositionSettings():undefined}
-    layout={layout} disabled={locked} available={{dealer:Boolean(localDealerReference||video),background:Boolean(previewBackground),table:Boolean(tableAsset)}}
+    layout={layout} disabled={locked} lockedReason={blocked?'blocked':uploadBusy?'busy':undefined} available={{dealer:Boolean(localDealerReference||video),background:Boolean(previewBackground),table:Boolean(tableAsset)}}
+    missingAllowed={{background:!lane.layers.background.allowed.length,dealer:!lane.layers.dealer.allowed.length,table:!lane.layers.table.allowed.length}}
     tableAsset={tableAsset??undefined} backgroundAsset={assets.find(asset=>asset.id===previewBackground)}
     cardEditing={editingCards&&game==='blackjack'&&tableSizeKnown} onCardEditingChange={game==='blackjack'&&tableSizeKnown?setEditingCards:undefined}
     onChange={composition=>change({...lane,composition,renderer:'layered'})}>
@@ -129,7 +130,7 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
       onChange={value=>{const next=structuredClone(lane);if(value)next.backgroundExperience=value;else delete next.backgroundExperience;if(!change(next))throw Error('Händelserna kunde inte läggas in. Kontrollera miljöutkastet och försök igen.');if(value)selectPreview('background',value.backgroundId);}}/>
     <LayerAssetManager project={project} role="background-audio" disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('trash-background-audio',value)}/>
     </details>
-    <details><summary>Avancerat: namn och automatik</summary>
+    <details><summary>{inEnvironment&&metadata?'Avancerat: namn, ny miljö och automatik':'Avancerat: automatik'}</summary>
     {inEnvironment&&metadata}
     <p><strong>Automatik / OpenClaw</strong>: hur spelmotorn väljer dealerklipp i varje fas. Av betyder att grundklippet alltid används.</p>
     <fieldset disabled={locked} className="grid grid-cols-2 gap-3">{(['idle','deal','reveal','speak','probe'] as const).map(phase=><label key={phase} className="studio-field">{({idle:'Vänta',deal:'Deal',reveal:'Visa',speak:'Tal',probe:'Bildgranskning'})[phase]}<select value={lane.openclaw[phase]} onChange={event=>change({...lane,openclaw:{...lane.openclaw,[phase]:event.target.value}})}>{[['off','Av'],['rules','Regler'],['random','Slump'],['shadow','Skuggläge'],['active','Aktiv']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>)}</fieldset>

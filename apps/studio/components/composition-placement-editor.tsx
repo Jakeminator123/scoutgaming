@@ -9,8 +9,9 @@ const roles:CompositionRole[]=['background','dealer','table'];
 const names={background:'Bakgrund',dealer:'Dealer',table:'Bord'};
 type Drag={pointer:number;x:number;y:number;width:number;height:number;settings:CompositionSettings;role:CompositionRole};
 
-export function CompositionPlacementEditor({settings,savedSettings,layout,disabled,available,tableAsset,backgroundAsset,cardEditing=false,onCardEditingChange,onChange,children}:{
-  settings:CompositionSettings;savedSettings?:CompositionSettings;layout:CompositionLayout;disabled:boolean;
+// lockedReason says why disabled is set (undefined: not in edit mode); missingAllowed marks layers without allowed material.
+export function CompositionPlacementEditor({settings,savedSettings,layout,disabled,lockedReason,available,missingAllowed,tableAsset,backgroundAsset,cardEditing=false,onCardEditingChange,onChange,children}:{
+  settings:CompositionSettings;savedSettings?:CompositionSettings;layout:CompositionLayout;disabled:boolean;lockedReason?:'blocked'|'busy';missingAllowed?:Partial<Record<CompositionRole,boolean>>;
   available:Record<CompositionRole,boolean>;tableAsset?:CompositionAssetSize;backgroundAsset?:CompositionAssetSize;
   cardEditing?:boolean;onCardEditingChange?:(value:boolean)=>void;onChange:(value:CompositionSettings)=>void;
   children:ReactElement<{overlay?:ReactNode}>;
@@ -27,6 +28,13 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
   const rect=unavailable?null:compositionLayerRect(settings,layout,role,asset);
   const clipped=rect?{x:Math.max(0,rect.x),y:Math.max(0,rect.y),right:Math.min(1,rect.x+rect.width),bottom:Math.min(1,rect.y+rect.height)}:null;
   const visible=clipped&&clipped.right>clipped.x&&clipped.bottom>clipped.y;
+  const outsideX=Boolean(rect&&(rect.x>=1||rect.x+rect.width<=0)),outsideY=Boolean(rect&&(rect.y>=1||rect.y+rect.height<=0)),vertical=role==='table'?'Överkant':'Lodrätt';
+  const hint=disabled?lockedReason==='busy'?'Vänta tills uppladdningen eller publiceringen är klar. Sedan kan du flytta lagren.':lockedReason==='blocked'?'Miljön är låst medan något annat sparas eller har ett osparat utkast. Lagren går att flytta när det är klart.':'Tryck Redigera gemensam miljö ovanför för att flytta lagren.'
+    :unavailable?missingAllowed?.[role]?'Det här lagret har inget tillåtet material. Lägg till det under Tillåtna dealers och material längre ned.':'Det här lagret har inget material. Välj ett under Förhandsvisa och placera.'
+    :visible?'Välj lager ovanför bilden och dra det. Piltangenterna flyttar lite, med Shift mer.'
+    :outsideY&&!outsideX?`Lagret ligger utanför bilden lodrätt. Ändra ${vertical} under Exakta värden nedan.`
+    :outsideY?`Lagret ligger utanför bilden. Tryck Centrera vågrätt och ändra ${vertical} under Exakta värden nedan.`
+    :'Lagret ligger utanför bilden. Tryck Centrera vågrätt eller ändra Vågrätt under Exakta värden nedan.';
   useEffect(()=>{drag.current=null;},[disabled,layout,role,cardEditing]);
 
   function update(operation:()=>CompositionSettings){
@@ -74,7 +82,7 @@ export function CompositionPlacementEditor({settings,savedSettings,layout,disabl
     {cloneElement(children,{overlay:cardEditing?children.props.overlay:overlay})}
     {!cardEditing&&<>
       {available.table&&!tableSizeKnown&&<p role="status" className={styles.hint}>Bordets bildstorlek saknas. Välj en annan bordsbild för att placera bordet.</p>}
-      <p className={styles.hint}>{disabled?'Tryck Redigera gemensam miljö ovanför för att flytta lagren.':unavailable?'Det här lagret har inget material. Välj ett under Förhandsvisa och placera.':visible?'Välj lager ovanför bilden och dra det. Piltangenterna flyttar lite, med Shift mer.':'Lagret ligger utanför bilden. Tryck Centrera vågrätt eller ändra Exakta värden nedan.'}</p>
+      <p className={styles.hint}>{hint}</p>
       <fieldset className={styles.controls} disabled={locked}>
         <legend>{names[role]} <span>{dirty?'· ändrad, inte sparad':savedSettings?'· oförändrad':'· ny, inte sparad'}</span></legend>
         <div className={styles.size}><label><span className={styles.sizeCaption}>{role==='table'?'Bredd':'Storlek'} <output>{Math.round(size*1000)/10} %</output></span>

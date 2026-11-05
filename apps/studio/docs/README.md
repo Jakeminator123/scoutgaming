@@ -472,6 +472,10 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Flytta och skala alla lager tillsammans** flyttar dealer, bakgrund och bordsgrafik med
   bibehållet avstånd. **Storlek och placering** justerar ett lager i taget;
   bordsbredden är 10–400 procent av scenbredden.
+- Raden under spelbilden säger vad som hindrar: redigeringen är inte påslagen,
+  en uppladdning eller sparning pågår, lagret saknar tillåtet material (lägg
+  till det under **Tillåtna dealers och material**) eller lagret ligger utanför
+  bilden (då nämns fältet under **Exakta värden** som ska ändras).
 - **Spelknappar och chatt** anger önskad placering; spelet flyttar kontroller
   som annars skulle täcka kort eller menyer.
 - **Tillåtna dealers och material** (fällt under spelbilden): dealers som
@@ -479,8 +483,8 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   bakgrunder och bordsgrafik.
 - **Uppspelning och händelser** (fällt under spelbilden): klipp på bakgrund
   och bordsgrafik, bakgrundens händelser och bakgrundsljud.
-- **Avancerat: namn och automatik** har miljöns namn och **Automatik /
-  OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
+- **Avancerat: namn, ny miljö och automatik** har miljöns namn, formuläret
+  **Ny miljö** och **Automatik / OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
   Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
   **Aktiv**. Ett publicerat spelbord följer det här valet.
 
@@ -493,10 +497,13 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   och ritas ovanpå bordsgrafiken i spelvyn.
 - **Autoskala efter dealern** låter kortens landning, storlek och marker följa
   filmen. Utan den används de sparade kortpunkterna.
-- **Korten följer** och **Markerna följer** väljer **Bordet**, **Dealern**
-  eller **Ligg still i scenen**. Bytet bevarar placeringen.
-- Dra en punkt i förhandsvisningen eller välj **Flytta punkt**. **Återställ sparade
-  kort/marker** gäller bara vald grupp i aktuellt format. Desktop har sju
+- Grupperna **Landning** och **Insats**: **Landningarna följer** och
+  **Insatserna följer** väljer **Bordsgrafiken**, **Dealern** eller **Ligg
+  still i spelbilden**. Bytet bevarar placeringen. **Insatserna följer
+  landningarna** lägger markerna under korten.
+- Dra en punkt i förhandsvisningen eller välj **Flytta punkt** (till exempel
+  **Plats 3 · landning** eller **Plats 3 · insats**). **Återställ sparade
+  landningar/insatser** gäller bara vald grupp i aktuellt format. Desktop har sju
   platser och en dealerplats; mobil visar tre platser åt gången.
 - **Kortvisning** väljer **På bordet** eller **Upplyfta**.
 - **Hämta kort och marker från** kopierar båda formatens placering från en
