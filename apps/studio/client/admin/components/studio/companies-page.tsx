@@ -1,12 +1,11 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowRight,ExternalLink,Plus,Presentation,RotateCcw} from 'lucide-react';
+import {ArrowRight,ExternalLink,Plus,Presentation} from 'lucide-react';
 import Link, {navigate,useSearchParams} from '../../../runtime/navigation';
 import {HubPage,Crumbs,Tabs,Chip,Card,Row,Empty,KV,Note,PreviewFlyout,ActionMenu,AsideLink} from '../ui/hub';
-import {Button,buttonVariants,chipVariants,cn,EmptyState,Footnote,formatDate,formatNumber,Loading,plural,TechnicalDetails} from '../ui/kit';
-import {Dialog,DialogSteps,Sheet} from '../ui/dialog';
+import {Button,buttonVariants,chipVariants,cn,Footnote,formatNumber,Loading,plural,TechnicalDetails} from '../ui/kit';
+import {Dialog,DialogSteps} from '../ui/dialog';
 import {fieldClass} from '../ui/form';
 import {DataTable,type Column} from '../ui/data-table';
-import {insetTableClass} from '../ui/table';
 import {companyListGroups} from '../../lib/studio-resource-lifecycle.mjs';
 import {adminCompanyListTabs,adminCompanyTabs,adminRoomTabs,adminTabId} from '../../lib/admin-navigation';
 import {createStudioClient,shareWorkspace,type Catalog,type Workspace} from '../../lib/connected-studio.mjs';
@@ -23,18 +22,18 @@ import {ScenePreview} from './scene-preview';
 import {RoomPicture} from './room-picture';
 import {RoomSettingsWarning,RoomStateChip} from './room-settings-warning';
 import {DealerAvatar,DealerFaces} from './dealer-identity-portrait';
-import {ControlResourceLifecycle} from '../../../../components/control-resource-lifecycle';
 import {PartnerJournal} from '../../../../components/partner-journal-loader.mjs';
-import {TrashPermanentDelete} from './permanent-delete';
+import {DeleteButton,DeleteDialog} from './delete-dialog';
+import {deletionNotice,type DeletionCheck,type DeletionReceipt} from '../../lib/deletion.mjs';
 
 type Props={page:'companies'|'company'|'room';id:string;active:boolean;disabled:boolean;onChanged:()=>void};
 type Operator=Catalog['administration']['operators'][number];type Room=Catalog['administration']['rooms'][number];
 // Status chips in the direction's tones: live (öppet, aktivt, publicerat), warn (pausat, avstängt) and the
-// neutral pair for a draft or the trash (hollow dot), never the error tone for an ordinary state.
+// neutral pair for a draft or an old archive (hollow dot), never the error tone for an ordinary state.
 // An open room without published game settings reads "förbereds" (room-settings-warning.tsx).
 const stateChip=(room:Room)=><RoomStateChip room={room}/>;
 const publishedChip=(room:Room)=>room.published?<Chip tone="live">publicerat</Chip>:<Chip tone="draft">inte publicerat</Chip>;
-const operatorChip=(operator:Operator)=><Chip tone={operator.archivedAt?'off':operator.status==='active'?'live':'warn'} dot>{operator.archivedAt?'i papperskorgen':operator.status==='active'?'aktivt':'avstängt'}</Chip>;
+const operatorChip=(operator:Operator)=><Chip tone={operator.archivedAt?'off':operator.status==='active'?'live':'warn'} dot>{operator.archivedAt?'arkiverat':operator.status==='active'?'aktivt':'avstängt'}</Chip>;
 const companyHref=(operator:Pick<Operator,'id'>,flik='spelbord')=>`/admin/companies/${encodeURIComponent(operator.id)}?flik=${flik}`;
 const roomHref=(room:Room,flik='utseende')=>`/admin/rooms/${encodeURIComponent(room.id)}?flik=${flik}`;
 const games:Record<string,string>={blackjack:'Blackjack',roulette:'Roulette'};
@@ -42,7 +41,6 @@ const gameLabel=(game:string|undefined)=>games[game??'']??'Spel';
 const version=(operator:Operator)=>operator.packageRevision===null?'ingen publicering':`version ${operator.packageRevision}`;
 const linkClass='font-semibold text-sg-text no-underline hover:underline';
 const pill=(on:boolean)=>chipVariants({selected:on});
-const trashBase='/admin/companies?tab=papperskorg';
 
 // Bolag och spelbord: the company list and all rooms (two tabs), one nav per company and the room editor.
 // Reads the registered catalog once per visit; the editors read their own contracts as before.
@@ -51,6 +49,8 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
   const [catalog,setCatalog]=useState<Catalog|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
   const [roomStatus,setRoomStatus]=useState<AppearanceRoomStatus|null>(null);
   const [teamIdentity,setTeamIdentity]=useState<{requestedId:string;operator:CompanyIdentity}|null>(null),[createBusy,setCreateBusy]=useState(false);
+  // Ta bort (Q7) on the room page; the notice survives the move to the company's list.
+  const [removingRoom,setRemovingRoom]=useState(false),[removed,setRemoved]=useState('');
   const teamTab=page==='company'&&adminTabId('company',query.get('flik'))==='team';
   const createCompany=page==='companies'&&adminTabId('companies',query.get('tab'))==='bolag'&&query.get('view')==='create';
   useEffect(()=>{
@@ -72,10 +72,10 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
   const operators=catalog?.administration.operators??[],compositions=catalog?.administration.compositions??[];
   // The saved project revision that "Provspela sparad miljö" starts against (room preview and Nytt spelbord).
   const revision=catalog?.administration.revisions?.project;
-  // Archived rooms stay with their company until restored through the rooms lifecycle; companies in the
-  // trash (archivedAt) are listed only under Papperskorg, beside the archived rooms.
+  // Ta bort is one step (Q7). Companies and rooms archived before it are listed beside the others, marked
+  // arkiverat, and can only be removed.
   const groups=companyListGroups(operators,catalog?.administration.rooms??[]);
-  const rooms=groups.rooms,archived=groups.trashRooms,liveOperators=groups.companies,archivedOperators=groups.trashCompanies;
+  const rooms=groups.rooms,archived=groups.archivedRooms;
   const operatorName=(operatorId:string)=>operators.find(row=>row.id===operatorId)?.name??'Okänt bolag';
   const laneLabel=(laneId:string)=>compositions.find(row=>row.id===laneId)?.name??'Okänd miljö';
   const status=error?<p role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">{error} <button type="button" className={buttonVariants({size:'sm'})} onClick={()=>setRefresh(value=>value+1)}>Försök igen</button></p>:!catalog?<div className="mb-4 rounded-xl border border-sg-border bg-sg-surface p-5 shadow-sg"><Loading label="Läser katalogen…" rows={4}/></div>:null;
@@ -88,31 +88,31 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
     {id:'published',header:'Publicerat',sort:room=>room.published?1:0,cell:publishedChip},
     {id:'open',header:<span className="sr-only">Åtgärder</span>,align:'right',cell:room=><Link className={buttonVariants({size:'sm'})} href={roomHref(room)}>Öppna</Link>},
   ];
+  const deleted=(name:string)=>(receipt:DeletionReceipt,check:DeletionCheck)=>{setRemoved(deletionNotice(name,receipt,check));changed();};
+  const notice=removed?<p role="status" className="mb-4 rounded-lg bg-sg-accent-bg px-3.5 py-2.5 text-[13px] text-sg-text">{removed}</p>:null;
+  // Rooms archived before Ta bort: no editor, only Ta bort with the server's check.
+  const archivedRooms=(list:Room[],withOperator:boolean)=>list.length>0&&<Card title="Arkiverade spelbord" aside="Arkiverades före Ta bort och kan bara tas bort" className="mt-4">
+    <ul className="m-0 grid list-none p-0" aria-label="Arkiverade spelbord">{list.map(room=><li key={room.id} className="flex flex-wrap items-center gap-3 border-t border-sg-line-2 py-3 first:border-t-0 first:pt-0">
+      <div className="min-w-0 flex-1"><div className="font-semibold">{room.name}</div><div className="text-[12.5px] text-sg-muted">{[gameLabel(room.game),laneLabel(room.compositionId),...(withOperator?[operatorName(room.operatorId)]:[])].join(' · ')}</div></div>
+      <DeleteButton kind="room" name={room.name} target={{id:room.id,operatorId:room.operatorId}} disabled={disabled} onDeleted={deleted(room.name)}/>
+    </li>)}</ul>
+  </Card>;
 
   if(page==='companies'){
     const tab=adminTabId('companies',query.get('tab')),filter=query.get('operator')??'',create=query.get('view')==='create';
     const list=filter?rooms.filter(room=>room.operatorId===filter):rooms;
     const createOperator=operators.find(row=>row.id===filter&&row.status==='active'&&!row.archivedAt)??operators.find(row=>row.status==='active'&&!row.archivedAt);
     const filters=(base:string,choices:Operator[],className='mb-4')=><div className={cn('flex flex-wrap gap-2',className)} role="group" aria-label="Filtrera på bolag"><Link href={base} className={pill(!filter)} aria-current={!filter?'true':undefined}>Alla bolag</Link>{choices.map(operator=><Link key={operator.id} href={base+'&operator='+encodeURIComponent(operator.id)} className={pill(filter===operator.id)} aria-current={filter===operator.id?'true':undefined}>{operator.name}</Link>)}</div>;
-    // Papperskorg: no status chip (the tab says it), the archive date and count on one quiet line, Återställ
-    // as a ghost action. A room is restored in the side panel (restore=<company>) through the rooms lifecycle.
-    const trashOwners=operators.filter(row=>archived.some(room=>room.operatorId===row.id));
-    const trashList=filter?archived.filter(room=>room.operatorId===filter):archived;
-    const archivedRooms=(operatorId:string)=>archived.filter(room=>room.operatorId===operatorId).length;
-    const trashHref=(extra='')=>trashBase+(filter?'&operator='+encodeURIComponent(filter):'')+extra;
-    const restoring=tab==='papperskorg'?operators.find(row=>row.id===query.get('restore')):undefined;
-    const ghost=buttonVariants({variant:'ghost',size:'sm'});
     return <HubPage eyebrow="Bolag" title="Bolag och spelbord" intro="Varje bolag har ett eget nav: spelbord, team, versioner och inställningar. Alla bolags spelbord finns på en flik."
       actions={tab==='bolag'?<Link className={buttonVariants({variant:'primary'})} href="/admin/companies?tab=bolag&view=create"><Plus aria-hidden="true"/>Nytt bolag</Link>:tab==='spelbord'?<Link className={buttonVariants({variant:'primary'})} href={'/admin/companies?tab=spelbord&view=create'+(filter?'&operator='+encodeURIComponent(filter):'')}><Plus aria-hidden="true"/>Nytt spelbord</Link>:undefined}
-      tabs={<Tabs items={adminCompanyListTabs} active={tab} param="tab" counts={catalog?groups.counts:{}}/>}
-      note={tab==='papperskorg'?'Arkiverat ligger kvar tills det återställs. Ett bolag återställs under bolagets Inställningar; ett spelbord kommer tillbaka pausat och öppnas under Tillgänglighet.':undefined}>
-      {!createCompany&&status}
+      tabs={<Tabs items={adminCompanyListTabs} active={tab} param="tab" counts={catalog?groups.counts:{}}/>}>
+      {!createCompany&&status}{notice}
       {tab==='bolag'&&<>
         <Dialog open={create} busy={createBusy} title="Nytt bolag" description="Skapa bolaget och bjud sedan in dess första administratör." onClose={()=>navigate('/admin/companies?tab=bolag')}
           footer={<Button disabled={createBusy} onClick={()=>navigate('/admin/companies?tab=bolag')}>Stäng</Button>}>
           {create&&<CompanyCreate disabled={disabled} onBusyChange={setCreateBusy} onCreated={created=>{changed();navigate(companyHref(created,'team'));}}/>}
         </Dialog>
-        {catalog&&<Card><DataTable label="Bolag" rows={liveOperators} rowKey={row=>row.id} filter={{placeholder:'Sök bolag',text:row=>row.name}} initialSort={{id:'name',dir:'asc'}} empty={archivedOperators.length?'Inga aktiva bolag. Arkiverade bolag finns under Papperskorg.':'Inga bolag i registret.'} columns={[
+        {catalog&&<Card><DataTable label="Bolag" rows={operators} rowKey={row=>row.id} filter={{placeholder:'Sök bolag',text:row=>row.name}} initialSort={{id:'name',dir:'asc'}} empty="Inga bolag i registret." columns={[
           {id:'name',header:'Bolag',sort:row=>row.name,cell:operator=><Link className={linkClass} href={companyHref(operator)}>{operator.name}</Link>},
           {id:'status',header:'Status',sort:row=>row.status==='active'?0:1,cell:operatorChip},
           {id:'package',header:'Tilldelning',sort:row=>row.packageRevision??-1,cell:version},
@@ -126,25 +126,8 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
         <CreateRoomDialog open={create&&Boolean(createOperator)} operators={operators.filter(row=>row.status==='active'&&!row.archivedAt)} initialOperator={createOperator?.id??''} disabled={disabled} onChanged={changed}
           onClose={()=>navigate('/admin/companies?tab=spelbord'+(filter?'&operator='+encodeURIComponent(filter):''))}/>
         {catalog&&<Card><DataTable label="Spelbord" rows={list} rowKey={row=>row.id} columns={roomColumns(true)} filter={{placeholder:'Sök spelbord, bolag eller dealer',text:room=>[room.name,operatorName(room.operatorId),...room.dealers.map(dealer=>dealer.name),laneLabel(room.compositionId)].join(' ')}} empty={`Inga spelbord${filter?' hos bolaget':''}.`}/></Card>}
+        {catalog&&archivedRooms(filter?archived.filter(room=>room.operatorId===filter):archived,true)}
       </>}
-      {tab==='papperskorg'&&catalog&&<div className="grid gap-4" data-trash="">
-        {!archivedOperators.length&&!archived.length&&<EmptyState title="Papperskorgen är tom" text="Arkiverade bolag och spelbord hamnar här och kan återställas." action={<Link className={buttonVariants({size:'sm'})} href="/admin/companies?tab=spelbord">Till alla spelbord</Link>}/>}
-        {archivedOperators.length>0&&<Card flush title="Arkiverade bolag" aside={plural(archivedOperators.length,'bolag','bolag')}><DataTable label="Arkiverade bolag" className={insetTableClass} rows={archivedOperators} rowKey={row=>row.id} initialSort={{id:'name',dir:'asc'}} columns={[
-          {id:'name',header:'Bolag',sort:row=>row.name,cell:operator=><><Link className={linkClass} href={companyHref(operator,'installningar')}>{operator.name}</Link>
-            <div className="text-[12.5px] text-sg-muted">{[operator.archivedAt?'Arkiverat '+formatDate(operator.archivedAt):'',plural(archivedRooms(operator.id),'spelbord','spelbord')].filter(Boolean).join(' · ')}</div></>},
-          {id:'restore',header:<span className="sr-only">Åtgärder</span>,align:'right',cell:operator=><Link className={ghost} href={companyHref(operator,'installningar')} aria-label={'Återställ '+operator.name}><RotateCcw aria-hidden="true"/>Återställ</Link>},
-        ]}/></Card>}
-        {archived.length>0&&<Card flush title="Arkiverade spelbord" aside={trashOwners.length>1||filter?filters(trashBase,trashOwners,''):plural(archived.length,'spelbord','spelbord')}>{trashList.length?<DataTable label="Arkiverade spelbord" className={insetTableClass} rows={trashList} rowKey={row=>row.id} initialSort={{id:'name',dir:'asc'}} columns={[
-          {id:'name',header:'Spelbord',sort:room=>room.name,cell:room=><><span className="font-semibold">{room.name}</span><div className="text-[12.5px] text-sg-muted">{gameLabel(room.game)} · {laneLabel(room.compositionId)}</div></>},
-          {id:'operator',header:'Bolag',sort:room=>operatorName(room.operatorId),cell:room=><Link className="text-sg-text no-underline hover:underline" href={companyHref({id:room.operatorId},'spelbord')}>{operatorName(room.operatorId)}</Link>},
-          {id:'restore',header:<span className="sr-only">Åtgärder</span>,align:'right',cell:room=><Link className={ghost} href={trashHref('&restore='+encodeURIComponent(room.operatorId))} aria-label={'Återställ '+room.name}><RotateCcw aria-hidden="true"/>Återställ</Link>},
-        ]}/>:<EmptyState className="m-5" title="Bolaget har inga arkiverade spelbord" action={<Link className={buttonVariants({size:'sm'})} href={trashBase}>Visa alla bolag</Link>}/>}</Card>}
-        {archivedOperators.length>0&&!archived.length&&<EmptyState title="Inga arkiverade spelbord" text="Ett arkiverat spelbord hamnar här och kommer tillbaka pausat när det återställs." action={<Link className={buttonVariants({size:'sm'})} href="/admin/companies?tab=spelbord">Till alla spelbord</Link>}/>}
-        <Sheet open={Boolean(restoring)} title={'Återställ hos '+(restoring?.name??'bolaget')} description="Spelbordet kommer tillbaka pausat." onClose={()=>navigate(trashHref())}>
-          {restoring&&<RoomTrash key={restoring.id} operatorId={restoring.id} disabled={disabled} onChanged={changed}/>}
-        </Sheet>
-        <TrashPermanentDelete disabled={disabled} onChanged={changed}/>
-      </div>}
     </HubPage>;
   }
 
@@ -161,7 +144,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
       intro={teamTab?'Team, roller och inbjudningar.':operator?`${operator.packageRevision===null?'Ingen publicerad tilldelning':`Tilldelning version ${operator.packageRevision}`} · ${plural(own.length,'spelbord','spelbord')}`:catalog?<span data-not-found="company">{`Bolaget ${id} finns inte i registret.`}</span>:'Läser katalogen…'}
       actions={company&&<><Link className={buttonVariants()} href="/admin/demo"><Presentation aria-hidden="true"/>Skapa demo</Link><a className={buttonVariants()} href={'/partner/'+encodeURIComponent(company.slug)}>Öppna Partnerportalen<ExternalLink aria-hidden="true"/></a></>}>
       <Tabs items={adminCompanyTabs} active={tab} counts={operator?{spelbord:own.length}:{}}/>
-      {!teamTab&&status}
+      {!teamTab&&status}{!teamTab&&notice}
       <div hidden={!teamTab}>
         <Footnote className="mb-3 mt-0">Administratören utses bara av Admin; den sista administratören kan inte stängas av.</Footnote>
         <CompanyTeam operatorId={id} active={active&&teamTab} disabled={disabled} onIdentity={(requestedId,value)=>setTeamIdentity({requestedId,operator:value})}/>
@@ -173,7 +156,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
           <Footnote>Materialval, dealer, spelinställningar och publicering ändras på varje spelbord. Öppna spelbordet i listan.</Footnote>
         </Card>}
         {tab==='spelbord'&&<Card title="Startadresser" aside="Per spelbord" className="mt-4">{own.filter(room=>room.playUrl).length?<KV items={own.filter(room=>room.playUrl).map(room=>[room.name,<code key={room.id} className="break-all rounded bg-sg-surface-2 px-1.5 py-0.5 font-mono text-xs">{room.playUrl}</code>] as [string,ReactNode])}/>:<p className="m-0 text-[12.5px] text-sg-muted">Inget spelbart spelbord ännu.</p>}</Card>}
-        {tab==='spelbord'&&<Card title="Papperskorg" aside={`${plural(archived.filter(room=>room.operatorId===operator.id).length,'arkiverat spelbord','arkiverade spelbord')} · återställs pausade`} className="mt-4"><RoomTrash operatorId={operator.id} disabled={disabled} onChanged={changed}/></Card>}
+        {tab==='spelbord'&&archivedRooms(archived.filter(room=>room.operatorId===operator.id),false)}
         {tab==='versioner'&&<div className="grid gap-4">
           <Footnote className="mb-0 mt-0">Varje publicering av tilldelningen blir en ny version. Spelbordens egna publiceringar (materialval, spelinställningar, tal och klipp) finns under respektive spelbord › Historik.</Footnote>
           {catalog&&<Card title="Tilldelning" aside={version(operator)}><RegisteredStudio mode="package" operatorId={operator.id} catalog={catalog} onCatalogRefresh={()=>setRefresh(value=>value+1)} assignment={operator.assignment} assignmentRevision={operator.packageRevision} disabled={disabled||Boolean(error)} onChanged={onChanged}/></Card>}
@@ -181,7 +164,10 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
         </div>}
         {tab==='installningar'&&<div className="grid gap-4 md:grid-cols-2">
           <Card title="Bolag"><KV items={[['Namn',operator.name],['Status',operatorChip(operator)],['Tilldelning',version(operator)]]}/><Footnote>Namnet ändras inte från Admin i dag.</Footnote></Card>
-          <Card title="Livscykel" aside="Stäng av, papperskorg, återställ"><ControlResourceLifecycle operatorId={operator.id} kind="operator" available disabled={disabled} onChanged={changed}/></Card>
+          <Card title="Ta bort bolaget" aside={<DeleteButton kind="operator" name={operator.name} target={{id:operator.id}} disabled={disabled}
+            onDeleted={(receipt,check)=>{deleted(operator.name)(receipt,check);navigate('/admin/companies?tab=bolag');}}/>}>
+            <p className="m-0 text-[13px] text-sg-muted">Ta bort stänger bolaget och publicerar en sista version utan spelbord. Versionerna, journalen, spelarna och nycklarna finns kvar som historik; ett borttaget bolag kan inte återställas.</p>
+          </Card>
           <Card title="Standard för nya spel" aside="Ett publicerat blackjackbord blir gemensam standard" className="md:col-span-2">
             {(standardCandidates.length>1||standardCandidates.length>0&&!standardGame)&&<label className="mb-2 grid gap-2 text-sm font-semibold">Spelbord<select className={fieldClass} value={standardGame?.id??''} onChange={event=>navigate(companyHref(operator,'installningar')+'&spel='+encodeURIComponent(event.target.value))}>
               <option value="">Välj spelbord</option>{standardCandidates.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
@@ -214,7 +200,10 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
         {id:'game',label:'Spelinställningar',onSelect:()=>navigate(roomHref(room,'spel'))},
         {id:'history',label:'Historik',onSelect:()=>navigate(roomHref(room,'historik'))},
         {id:'company',label:'Till bolaget',onSelect:()=>navigate(companyHref({id:room.operatorId},'spelbord'))},
+        {id:'delete',label:'Ta bort',tone:'danger',disabled:disabled?'Vänta tills den pågående ändringen är klar':undefined,onSelect:()=>setRemovingRoom(true)},
       ]}/>
+      <DeleteDialog open={removingRoom} kind="room" name={room.name} target={{id:room.id,operatorId:room.operatorId}} disabled={disabled}
+        onClose={()=>setRemovingRoom(false)} onDeleted={(receipt,check)=>{setRemovingRoom(false);deleted(room.name)(receipt,check);navigate(companyHref({id:room.operatorId},'spelbord'));}}/>
     </>}>
     {status}
     {room&&operator&&<>
@@ -224,7 +213,7 @@ export function CompaniesPage({page,id,active,disabled,onChanged}:Props) {
       {tab!=='spel'&&<RoomSettingsWarning room={room}/>}
       {tab==='dealer'&&<Card title="Dealer" aside={plural(room.dealers.length,'dealer','dealers')+' i spelbordets miljö'}>
         <Note>Dealern väljs under Materialval tillsammans med bakgrund och bordsgrafik, i bolagets utkast. Vilka dealers som kan väljas styrs av miljön.</Note>
-        <div className="mt-3 grid">{room.dealers.map(dealer=><Row key={dealer.id} chip={<DealerAvatar dealer={{id:dealer.id,label:dealer.name}} size={44} motion={false}/>} title={<span className="inline-flex flex-wrap items-center gap-2">{dealer.name}<Chip tone={room.dealerSource==='published'?'ok':''}>{room.dealerSource==='published'?'publicerad':'sparad'}</Chip></span>} text="Klipp, tal och landningar finns på dealerns sida" href={`/admin/dealers/${encodeURIComponent(dealer.id)}?flik=klipp`}/>)}{!room.dealers.length&&<p className="m-0 text-[12.5px] text-sg-muted">Miljön tillåter ingen dealer ännu.</p>}</div>
+        <div className="mt-3 grid">{room.dealers.map(dealer=><Row key={dealer.id} chip={<DealerAvatar dealer={{id:dealer.id,label:dealer.name}} size={44}/>} title={<span className="inline-flex flex-wrap items-center gap-2">{dealer.name}<Chip tone={room.dealerSource==='published'?'ok':''}>{room.dealerSource==='published'?'publicerad':'sparad'}</Chip></span>} text="Klipp, tal och landningar finns på dealerns sida" href={`/admin/dealers/${encodeURIComponent(dealer.id)}?flik=klipp`}/>)}{!room.dealers.length&&<p className="m-0 text-[12.5px] text-sg-muted">Miljön tillåter ingen dealer ännu.</p>}</div>
       </Card>}
       {tab==='tillganglighet'&&<Note>Pausa gäller direkt. Ett pausat spelbord syns inte i lobbyn och pågående rundor spelas klart.</Note>}
       {tab==='bolagets-val'&&<OperatorAdjustable laneId={room.compositionId} operator={operator} active={active&&tab==='bolagets-val'}/>}
@@ -337,15 +326,6 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
       {result?.ok&&<p role="status" className="m-0 text-[13px]"><strong className="font-semibold">{result.room.name} är öppet och publicerat.</strong> Spelare kan sätta sig nu.</p>}
     </div>}
   </Dialog>;
-}
-
-// The company's archived rooms with Återställ through the existing rooms lifecycle action. The lifecycle
-// reader reports every read; only a new administration revision (a restore) refreshes the catalog, so
-// mounting the trash never loops into another catalog read.
-function RoomTrash({operatorId,disabled,onChanged}:{operatorId:string;disabled:boolean;onChanged:()=>void}) {
-  const revision=useRef<string|null>(null);
-  return <ControlResourceLifecycle operatorId={operatorId} kind="rooms" archiveOnly available disabled={disabled}
-    onChanged={snapshot=>{if(revision.current!==null&&revision.current!==snapshot.administrationRevision)onChanged();revision.current=snapshot.administrationRevision;}}/>;
 }
 
 // Read view of what the scene template lets the company change on its rooms.

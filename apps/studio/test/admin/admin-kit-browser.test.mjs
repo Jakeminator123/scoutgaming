@@ -21,13 +21,13 @@ function App(){
     <ActionMenu name="Nora" actions={[{id:'open',label:'Öppna dealern',onSelect:()=>window.__selected.push('open')},{id:'locked',label:'Godkänn',disabled:'Sparas inte ännu',onSelect:()=>window.__selected.push('locked')},{id:'archive',label:'Arkivera',tone:'danger',onSelect:()=>window.__selected.push('archive')}]}/>
     <Button id="open-dialog" onClick={()=>setOpen(true)}>Ny dealer</Button><Button id="open-confirm" onClick={()=>setConfirm(true)}>Arkivera</Button>
     <Dialog open={open} title="Ny dealer" onClose={()=>{window.__closed++;setOpen(false);}} footer={<Button onClick={()=>setOpen(false)}>Avbryt</Button>}><label>Namn<input id="name"/></label></Dialog>
-    <ConfirmDialog open={confirm} title="Arkivera Nora?" confirmLabel="Flytta till papperskorgen" onConfirm={()=>{}} onCancel={()=>setConfirm(false)}/>
+    <ConfirmDialog open={confirm} title="Ta bort Nora?" confirmLabel="Bekräfta" onConfirm={()=>{}} onCancel={()=>setConfirm(false)}/>
     <input aria-label="Utkast" defaultValue="Sparat"/><CommandPalette/>
   </div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);`,resolveDir:admin,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
-  alias:{react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url))}}).then(result=>result.outputFiles[0].text);
+  alias:{react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))}}).then(result=>result.outputFiles[0].text);
 async function withPage(run){
   await fixtureSource();
   const {chromium}=await import(pathToFileURL(browserModule).href);
@@ -75,7 +75,7 @@ test('a dialog is modal: it opens on its first field, keeps focus inside, closes
   await page.locator('#name').focus();
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>window.__closed),1);await page.waitForFunction(()=>document.activeElement?.id==='open-dialog');
-  await page.locator('#open-confirm').click();const confirm=page.getByRole('dialog',{name:'Arkivera Nora?'});await confirm.waitFor();
+  await page.locator('#open-confirm').click();const confirm=page.getByRole('dialog',{name:'Ta bort Nora?'});await confirm.waitFor();
   assert.equal((await focused(page)).text,'Avbryt','a destructive confirmation starts on the safe choice');
   await page.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
 }));

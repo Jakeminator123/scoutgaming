@@ -6,7 +6,7 @@ const revision=value=>typeof value==='string'&&/^[1-9][0-9]{0,15}$/.test(value)&
 
 /** Only explicit shared-room paths enter the active-window port. The existing
  * generic frozen-context routes retain their original history policy. */
-export async function sharedRoomPresentationRead({request,playerId,signal},withActiveRoomPresentation) {
+export async function sharedRoomPresentationRead({request,playerId,signal},withActiveRoomPresentation,withRoomMedia=null) {
   const url=new URL(request.url,'http://local'),path=url.pathname;
   if(!['shared-room/','room-idle/','room-video/','room-layers/'].some(part=>path.startsWith(prefix+part)))return null;
   if(/^\/api\/presentation\/shared-room\/[a-z0-9_-]{1,128}\/idle-advice$/.test(path))return null;
@@ -35,11 +35,15 @@ export async function sharedRoomPresentationRead({request,playerId,signal},withA
   if((match=/^\/api\/presentation\/room-(idle|video)\/([a-z][a-z0-9-]{0,62})\/([a-z0-9_-]{1,128})\/([1-9][0-9]{0,15})\/([a-z][a-z0-9_-]*)(?:\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}))?$/.exec(path))) {
     if(!revision(match[4])||match[1]==='idle'&&match[6]||match[1]==='video'&&!match[6])fail();
     const roomId=match[3],presentationContext={operatorSlug:match[2],roomId,packageRevision:Number(match[4]),dealerId:match[5]};
+    // A clip (named media id) may come from the session's read grant (shared-room-presentation-access.mjs withRoomMedia).
+    if(match[1]==='video'&&typeof withRoomMedia==='function')
+      return withRoomMedia({request,playerId,roomId,presentationContext,signal,kind:'video',mediaId:match[6]});
     return withActiveRoomPresentation({request,playerId,roomId,presentationContext,signal},(_capture,{frozenDealerContext})=>frozenDealerContext.response());
   }
   if((match=/^\/api\/presentation\/room-layers\/([a-z][a-z0-9-]{0,62})\/([a-z0-9_-]{1,128})\/([1-9][0-9]{0,15})\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(path))) {
     if(!revision(match[3]))fail();
     const roomId=match[2],presentationContext={operatorSlug:match[1],roomId,packageRevision:Number(match[3])};
+    if(typeof withRoomMedia==='function')return withRoomMedia({request,playerId,roomId,presentationContext,signal,kind:'layer',mediaId:match[4]});
     return withActiveRoomPresentation({request,playerId,roomId,presentationContext,signal},(_capture,{frozenDealerContext})=>frozenDealerContext.layerResponse());
   }
   fail('shared_room_presentation_not_found',404);
@@ -71,5 +75,9 @@ export function createSharedRoomPresentationBridge({service,origin,engineOrigin}
     if(typeof current?.[method]!=='function')fail('shared_room_presentation_unavailable',503);
     return current[method](authenticated(args,mode),work);
   };
-  return Object.freeze({withSharedCommittedReceipt:invoke('withSharedCommittedReceipt','receipt'),withActiveRoomPresentation:invoke('withActiveRoomPresentation','active')});
+  // A service without the grant port answers the same clip or layer through the full active read.
+  const withRoomMedia=args=>typeof service()?.withRoomMedia==='function'?invoke('withRoomMedia','active')(args)
+    :invoke('withActiveRoomPresentation','active')(args,(_capture,{frozenDealerContext})=>
+      args.kind==='video'?frozenDealerContext.response():frozenDealerContext.layerResponse());
+  return Object.freeze({withSharedCommittedReceipt:invoke('withSharedCommittedReceipt','receipt'),withActiveRoomPresentation:invoke('withActiveRoomPresentation','active'),withRoomMedia});
 }

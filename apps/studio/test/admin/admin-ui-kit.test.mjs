@@ -44,7 +44,7 @@ test('Card, PageHeader and EmptyState expose their headings, content and actions
   const head=html(kit.PageHeader,{eyebrow:'Bolag',title:'Bolag och spelbord',intro:'Ingress',actions:h('button',null,'Nytt bolag'),tabs:h('nav',null,'flikar'),note:'Rad'});
   assert.match(head,/<h1\b[^>]*>Bolag och spelbord<\/h1>/);
   for(const text of ['Bolag','Ingress','Nytt bolag','flikar','Rad'])assert.ok(head.includes(text));
-  const empty=html(kit.EmptyState,{title:'Papperskorgen är tom',text:'En mening.',action:h('a',{href:'/x'},'Till alla spelbord')});
+  const empty=html(kit.EmptyState,{title:'Inga arkiverade spelbord',text:'En mening.',action:h('a',{href:'/x'},'Till alla spelbord')});
   assert.match(empty,/role="status"/);
   assert.match(empty,/<a\b[^>]*href="\/x"[^>]*>Till alla spelbord<\/a>/);
 });
@@ -82,9 +82,9 @@ test('Closed Tooltip keeps its trigger; Sheet exposes its accessible title and c
   const tooltip=html(kit.Tooltip,{content:'Låst av Scoutgaming'},h('button',{type:'button'},'Dealer'));
   assert.match(tooltip,/<button\b[^>]*type="button"[^>]*>Dealer<\/button>/);
   assert.doesNotMatch(tooltip,/Låst av Scoutgaming/);
-  const sheet=html(kit.Sheet,{open:true,title:'Återställ hos Alfa',description:'Kommer tillbaka pausat.',onClose(){}},'Innehåll');
+  const sheet=html(kit.Sheet,{open:true,title:'Spelbord hos Alfa',description:'Bolagets spelbord.',onClose(){}},'Innehåll');
   const titleId=attribute(sheet,'aria-labelledby');
-  assert.ok(titleId);assert.match(sheet,new RegExp(`<h2 id="${titleId}"[^>]*>Återställ hos Alfa`));
+  assert.ok(titleId);assert.match(sheet,new RegExp(`<h2 id="${titleId}"[^>]*>Spelbord hos Alfa`));
   assert.match(sheet,/aria-label="Stäng panelen"/);
   assert.doesNotMatch(html(kit.Sheet,{open:false,title:'x',onClose(){}},'Innehåll'),/Innehåll|Stäng panelen/);
 });

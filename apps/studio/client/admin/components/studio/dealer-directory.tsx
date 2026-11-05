@@ -1,138 +1,69 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
-import type { DealerArchiveImpact } from '../../../../lib/dealers/dealer-archive-impact.mjs';
 import { createStudioClient, type Workspace } from '../../lib/connected-studio.mjs';
-import { createLifecycleClient, lifecycleMessage, type DeletionPlan } from '../../lib/studio-lifecycle.mjs';
-import { dealerArchivePlan, dealerDeletePlan, dealerRestorePlan } from '../../lib/lifecycle-actions.mjs';
+import { deletionNotice, type DeletionCheck, type DeletionReceipt } from '../../lib/deletion.mjs';
 import { dealerCoverage, dealerStill, dealerTemplates, dealerUses } from '../../lib/dealers/dealer-coverage.mjs';
 import Link, { navigate, useSearchParams } from '../../../runtime/navigation';
-import { ConfirmAcknowledgement, ConfirmDialog } from '../ui/dialog';
 import { DealerAvatar } from './dealer-identity-portrait';
-import { DealerRetirementDialog, type DealerRetirementReview } from './dealer-retirement-dialog';
+import { DeleteDialog } from './delete-dialog';
 import { HubPage, Card, Chip, ActionMenu, Empty } from '../ui/hub';
 import { Button, plural } from '../ui/kit';
 import { DealerCreateDialog } from './dealer-create-dialog';
 import {requestJson} from '../../../../components/studio-types';
 
-const client = createStudioClient(), lifecycle = createLifecycleClient();
+const client = createStudioClient();
 const dealerHref=(id:string,flik='klipp',extra:Record<string,string>={})=>'/admin/dealers/'+encodeURIComponent(id)+'?'+new URLSearchParams({flik,...extra});
-// One confirmation per action. The server check runs inside the open dialog and
-// is bound to one dialog request as well as its project revision and target.
-type Review = { request:number; id:string; name:string; revision:string; kind:'archive'|'restore'|'delete'; checking:boolean; impact?:DealerArchiveImpact; eligibility?:DeletionPlan; acknowledged:boolean; error:string };
+// Ta bort (Jakobs beslut Q7): one dialog per dealer with the server's check, bound to the project revision the
+// list was read at. A dealer archived before Ta bort (the old trash, `active: false`) can only be removed.
+type Removal = { id:string; name:string; revision:string; active:boolean };
 
 export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{active:boolean;blocked?:boolean;refreshKey?:number;onChanged:()=>void}) {
   const [workspace,setWorkspace] = useState<Workspace|null>(null);
   const [loading,setLoading] = useState(true), [busy,setBusy] = useState(false);
   const [error,setError] = useState(''), [notice,setNotice] = useState('');
-  const [creating,setCreating] = useState(false), [review,setReview] = useState<Review|null>(null);
-  const [retirement,setRetirement] = useState<DealerRetirementReview|null>(null);
+  const [creating,setCreating] = useState(false), [removal,setRemoval] = useState<Removal|null>(null);
   const [refresh,setRefresh] = useState(0);
-  const reviewSequence = useRef(0);
-  const retirementSequence = useRef(0);
-  const lock = useRef(false), current = useRef(workspace), createButton = useRef<HTMLButtonElement>(null);
-  current.current = workspace;
+  const lock = useRef(false), createButton = useRef<HTMLButtonElement>(null);
   const query = useSearchParams();
   const disabled = blocked || busy || loading || !workspace;
   const createRequested=query.get('view')==='create';
   useEffect(()=>{if(active&&createRequested)setCreating(true);},[active,createRequested]);
   useEffect(() => {
     if(!active)return;
-    const abort = new AbortController(); setLoading(true); setReview(null); setRetirement(null); ++retirementSequence.current; setError('');
+    const abort = new AbortController(); setLoading(true); setError('');
+    // A new read is a new revision: an open check would only be refused as stale.
+    if(!lock.current)setRemoval(null);
     void client.load(abort.signal).then(value=>{if(!abort.signal.aborted)setWorkspace(value);})
       .catch(cause=>{if(!abort.signal.aborted){setWorkspace(null);setError(cause.message);}})
       .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
     return ()=>abort.abort();
   },[active,refresh,refreshKey]);
   useEffect(()=>{
-    if(!active||busy||blocked||review||retirement||!workspace?.inventory?.videos.some(row=>row.deletion?.state==='pending'))return;
+    if(!active||busy||blocked||removal||!workspace?.inventory?.videos.some(row=>row.deletion?.state==='pending'))return;
     let running=false;
     const controller=new AbortController(),timer=window.setInterval(()=>{if(document.hidden||running)return;running=true;
       void requestJson('/api/videos/rescan',{method:'POST',body:'{}',signal:controller.signal}).then(()=>{if(!controller.signal.aborted)setRefresh(value=>value+1);}).catch(()=>{}).finally(()=>{running=false;});
     },60_000);
     return()=>{window.clearInterval(timer);controller.abort();};
-  },[active,busy,blocked,review,retirement,workspace]);
+  },[active,busy,blocked,removal,workspace]);
   useEffect(()=>{
     const leave=(event:Event)=>{if(lock.current){event.preventDefault();if(event.type==='beforeunload')(event as BeforeUnloadEvent).returnValue='';}};
     window.addEventListener('scout:navigate',leave); window.addEventListener('beforeunload',leave);
     return ()=>{window.removeEventListener('scout:navigate',leave);window.removeEventListener('beforeunload',leave);};
   },[]);
 
-  function patchReview(request:number,patch:Partial<Review>) {
-    setReview(value=>value&&value.request===request&&value.checking?{...value,checking:false,...patch}:value);
+  function openRemoval(id:string,name:string,activeDealer:boolean) {
+    if(disabled||lock.current||!workspace)return;
+    setError('');setNotice('');setRemoval({id,name,revision:workspace.project.revision,active:activeDealer});
   }
-  async function openReview(dealerId:string,label:string,kind:Review['kind']) {
-    if(disabled || lock.current || !workspace)return;
-    const revision=workspace.project.revision, request=++reviewSequence.current;
-    setError('');setNotice('');
-    setReview({request,id:dealerId,name:label,revision,kind,checking:kind!=='restore',acknowledged:false,error:''});
-    if(kind==='restore')return;
-    try {
-      if(kind==='archive')patchReview(request,{impact:await lifecycle.checkDealerArchive(workspace.project,dealerId)});
-      else patchReview(request,{eligibility:await lifecycle.checkDealerDeletion(workspace.project,dealerId)});
-    } catch(cause){patchReview(request,{error:lifecycleMessage(cause)});}
-  }
-  async function applyReview() {
-    if(disabled||lock.current||!workspace||!review||review.checking||review.error||review.revision!==workspace.project.revision)return;
-    const target=review;
-    if(target.kind==='archive'&&!target.impact)return;
-    if(target.kind==='delete'&&(!target.eligibility?.allowed||deletePlan?.requiresAcknowledgement&&!target.acknowledged))return;
-    lock.current=true;setBusy(true);setError('');setNotice('');
-    let confirmed=false;
-    const unchanged=()=>current.current?.project.revision===target.revision;
-    try {
-      if(target.kind==='delete')await lifecycle.deleteDealer(workspace.project,target.id,unchanged);
-      else await lifecycle.dealerLifecycle(workspace.project,target.id,target.kind==='archive',target.impact,unchanged);
-      confirmed=true;
-    } catch(cause){setError(lifecycleMessage(cause));}
-    // Reconcile success and uncertain responses through the same registered read.
-    try {
-      const fresh=await client.load();setWorkspace(fresh);
-      const active=fresh.project.dealers.some(row=>row.id===target.id), trashed=Boolean(fresh.project.dealerTrash?.some(row=>row.dealer.id===target.id));
-      confirmed=target.kind==='archive'?trashed&&!active:target.kind==='restore'?active&&!trashed:!active&&!trashed;
-    } catch {setWorkspace(null);setError('Registret kunde inte läsas om. Åtgärden upprepas inte automatiskt; läs om för att se resultatet.');confirmed=false;}
-    lock.current=false;setBusy(false);setReview(null);onChanged();
-    if(confirmed){setError('');setNotice(target.kind==='archive'?`${target.name} har flyttats till papperskorgen.`:target.kind==='restore'?`${target.name} är återställd som utkast. Spelbord öppnas inte automatiskt.`:`${target.name} är borttagen. Egna filer städas automatiskt.`);}
-  }
-  async function checkRetirement(dealerId:string,label:string,replacementDealerId:string|null=null) {
-    if(disabled||lock.current||!workspace||!active)return;
-    const request=++retirementSequence.current, revision=workspace.project.revision;
-    setError('');setNotice('');setReview(null);
-    setRetirement({request,id:dealerId,name:label,revision,replacementDealerId,checking:true,discardRestore:false,error:''});
-    try {
-      const impact=await lifecycle.checkDealerRetirement(workspace.project,dealerId,replacementDealerId);
-      setRetirement(value=>value?.request===request?{...value,checking:false,impact}:value);
-    } catch(cause){setRetirement(value=>value?.request===request?{...value,checking:false,error:lifecycleMessage(cause)}:value);}
-  }
-  async function applyRetirement() {
-    if(disabled||lock.current||!active||!workspace||!retirement||retirement.checking||retirement.error||retirement.request!==retirementSequence.current||retirement.revision!==workspace.project.revision)return;
-    const target=retirement, impact=target.impact;
-    if(!impact||impact.blockers.length||impact.replacementRequired&&!impact.replacements.some(row=>row.id===target.replacementDealerId&&row.compatible)||impact.restoreRooms.length&&!target.discardRestore)return;
-    lock.current=true;setBusy(true);setError('');setNotice('');
-    let confirmed=false, accepted=false;
-    try {
-      await lifecycle.retireDealer(workspace.project,target.id,target.replacementDealerId,impact,target.discardRestore,()=>current.current?.project.revision===target.revision&&retirementSequence.current===target.request);
-      accepted=true;
-    } catch(cause){setError(lifecycleMessage(cause));}
-    // Read back once after both success and an uncertain response. Never repeat the write.
-    try {
-      const fresh=await client.load();setWorkspace(fresh);
-      // An old trash entry is not a retirement receipt. Without the validated
-      // apply response, keep the outcome uncertain even if the dealer is absent.
-      confirmed=accepted&&fresh.project.revision!==target.revision&&!fresh.project.dealers.some(row=>row.id===target.id)&&Boolean(fresh.project.dealerTrash?.some(row=>row.dealer.id===target.id));
-      if(!confirmed)setError(value=>value||'Avvecklingen kunde inte bekräftas. Registret har lästs om; granska läget innan du fortsätter.');
-    } catch {setWorkspace(null);setError('Registret kunde inte läsas om. Avvecklingen upprepas inte automatiskt; läs om för att se resultatet.');}
-    lock.current=false;setBusy(false);++retirementSequence.current;setRetirement(null);onChanged();
-    if(confirmed){setError('');setNotice(`${target.name} är avvecklad och finns i papperskorgen. Mediefilerna bevaras tills du väljer separat permanent radering.`);}
+  // The receipt proves the removal; the list is read back once through the same registered read.
+  async function removed(target:Removal,receipt:DeletionReceipt,check:DeletionCheck) {
+    setRemoval(null);setNotice(deletionNotice(target.name,receipt,check));onChanged();
+    try{setWorkspace(await client.load());}
+    catch{setWorkspace(null);setError('Registret kunde inte läsas om. Läs om för att se läget.');}
   }
   const dealers=workspace?.project.dealers??[], trash=workspace?.project.dealerTrash??[];
   const pendingCleanup=workspace?.inventory.videos.filter(row=>row.deletion?.state==='pending').length??0;
-  const trashEntry=review?trash.find(row=>row.dealer.id===review.id):undefined;
-  const mediaCount=review?(workspace?.inventory.videos.filter(video=>(video.classification?.dealerId??(video as {dealer?:string}).dealer)===review.id&&(video as {deletion?:{state?:string}}).deletion?.state!=='deleted').length??0):0;
-  const deletePlan=review?.kind==='delete'?dealerDeletePlan({label:review.name,mediaCount,eligibility:review.eligibility,pending:Boolean(trashEntry?.deletion)}):null;
-  const plan=review?review.kind==='archive'?dealerArchivePlan({label:review.name,impact:review.impact}):review.kind==='restore'?dealerRestorePlan({label:review.name,compositions:trashEntry?.compositions??[]}):deletePlan!:null;
-  const stale=Boolean(review&&workspace&&review.revision!==workspace.project.revision);
-  const reviewError=stale?'Registret har ändrats sedan dialogen öppnades. Stäng och försök igen.':review?.error||plan?.error||'';
-  const confirmLabel=review&&!review.checking&&!reviewError?plan?.confirmLabel:undefined;
   const warn='mb-4 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn';
   return <HubPage title="Dealers" intro="Dealern bär allt innehåll: klipp, tal och landningar. En dealer vars klipp och tal räcker för spel kan tilldelas bolag."
     actions={<><Button ref={createButton} variant="primary" data-action="create" disabled={disabled} onClick={()=>{if(disabled)return;setError('');setCreating(true);}}><Plus aria-hidden="true"/>Skapa dealer</Button><Button size="icon" aria-label="Uppdatera dealers" title="Uppdatera" disabled={busy||loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true"/></Button></>}>
@@ -153,8 +84,7 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
           <span className="relative z-10"><ActionMenu small name={dealer.label} actions={[
             {id:'open',label:'Öppna dealern',onSelect:()=>navigate(dealerHref(dealer.id))},
             {id:'intake',label:'Lägg till klipp',onSelect:()=>navigate(dealerHref(dealer.id,'klipp',{panel:'intake'}))},
-            {id:'retire',label:'Avveckla',tone:'danger',disabled:disabled?'Vänta tills registret är läst':undefined,onSelect:()=>void checkRetirement(dealer.id,dealer.label)},
-            {id:'archive',label:'Arkivera',tone:'danger',disabled:disabled?'Vänta tills registret är läst':undefined,onSelect:()=>void openReview(dealer.id,dealer.label,'archive')},
+            {id:'delete',label:'Ta bort',tone:'danger',disabled:disabled?'Vänta tills registret är läst':undefined,onSelect:()=>openRemoval(dealer.id,dealer.label,true)},
           ]}/></span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -167,26 +97,17 @@ export function DealerDirectory({active,blocked=false,refreshKey=0,onChanged}:{a
         <div className="border-t border-sg-line-2 pt-3 text-[12.5px] text-sg-muted">{uses.operators.length?`Används av ${uses.operators.map(row=>row.name).join(', ')} · ${plural(uses.rooms.length,'spelbord','spelbord')}`:'Inte tilldelad något bolag'}</div>
       </li>;
     })}</ul>
-    {workspace&&<Card title={<span className="inline-flex items-center gap-2">Papperskorg<span className="rounded-full bg-sg-hover px-1.5 text-[11px] font-semibold tabular-nums text-sg-muted">{trash.length}</span></span>} className="mt-8" aside="Återställ, eller radera permanent efter serverns kontroll">
-      {!trash.length?<p className="m-0 text-[12.5px] text-sg-muted">Papperskorgen är tom.</p>:<ul className="m-0 grid list-none p-0">{trash.map(row=><li className="flex flex-wrap items-center gap-3 border-t border-sg-line-2 py-3 first:border-t-0 first:pt-0" key={row.dealer.id}><div className="min-w-0 flex-1"><div className="font-semibold">{row.dealer.label}</div>{row.deletion&&<div className="text-[13px] text-sg-muted">radering påbörjad</div>}</div>
-        <div className="flex flex-wrap gap-2"><Button size="sm" data-action="restore" disabled={disabled||Boolean(row.deletion)} aria-haspopup="dialog" onClick={()=>void openReview(row.dealer.id,row.dealer.label,'restore')}>Återställ</Button>
-        <Button size="sm" variant="danger" data-action="retire" disabled={disabled||Boolean(row.deletion)} aria-haspopup="dialog" onClick={()=>void checkRetirement(row.dealer.id,row.dealer.label)}>Avveckla</Button>
-        <Button size="sm" variant="danger" data-action="delete" disabled={disabled} aria-haspopup="dialog" onClick={()=>void openReview(row.dealer.id,row.dealer.label,'delete')}>{row.deletion?'Slutför radering':'Radera permanent'}</Button></div>
-      </li>)}</ul>}
+    {workspace&&trash.length>0&&<Card title="Arkiverade dealers" className="mt-8" aside="Arkiverades före Ta bort och kan bara tas bort">
+      <ul className="m-0 grid list-none p-0" aria-label="Arkiverade dealers">{trash.map(row=><li className="flex flex-wrap items-center gap-3 border-t border-sg-line-2 py-3 first:border-t-0 first:pt-0" key={row.dealer.id}><div className="min-w-0 flex-1"><div className="font-semibold">{row.dealer.label}</div>{row.deletion&&<div className="text-[13px] text-sg-muted">Borttagningen påbörjades men blev inte klar</div>}</div>
+        <Button size="sm" variant="danger" data-action="delete" disabled={disabled} aria-haspopup="dialog" onClick={()=>openRemoval(row.dealer.id,row.dealer.label,false)}>{row.deletion?'Slutför borttagningen':'Ta bort'}</Button>
+      </li>)}</ul>
     </Card>}
     <DealerCreateDialog open={creating} workspace={workspace} blocked={blocked||loading}
       onClose={()=>{setCreating(false);setError('');if(active&&!disabled)createButton.current?.focus();}}
       onWorkspaceChange={setWorkspace} onChanged={onChanged} onBusyChange={setBusy}/>
-    <ConfirmDialog open={review!==null} title={plan?.title??'Granska åtgärden'} description={plan?.summary} consequences={plan?.items??[]}
-      checking={review?.checking??false} checkingLabel={review?.kind==='delete'?'Kontrollerar lagring och beroenden…':'Kontrollerar klipp, spelbord, bolag och miljöer…'}
-      error={reviewError} busy={busy&&review!==null&&!review.checking} busyLabel={plan?.busyLabel}
-      confirmLabel={confirmLabel} confirmDisabled={disabled&&!busy||Boolean(deletePlan?.requiresAcknowledgement&&!review?.acknowledged)}
-      cancelLabel={stale||review?.error?'Stäng':plan?.cancelLabel} onConfirm={()=>void applyReview()} onCancel={()=>{if(!busy||review?.checking)setReview(null);}}>
-      {deletePlan?.requiresAcknowledgement&&review&&!reviewError&&<ConfirmAcknowledgement checked={review.acknowledged} label={deletePlan.acknowledgement} disabled={busy} onChange={checked=>setReview(value=>value?{...value,acknowledged:checked}:value)}/>}
-    </ConfirmDialog>
-    <DealerRetirementDialog review={retirement} busy={busy&&retirement!==null} disabled={disabled} stale={Boolean(retirement&&workspace&&retirement.revision!==workspace.project.revision)}
-      onReplacement={id=>{if(retirement&&!retirement.checking)void checkRetirement(retirement.id,retirement.name,id);}}
-      onDiscardRestore={checked=>setRetirement(value=>value&&!busy&&!value.checking?{...value,discardRestore:checked}:value)}
-      onConfirm={()=>void applyRetirement()} onCancel={()=>{if(!busy){++retirementSequence.current;setRetirement(null);}}}/>
+    <DeleteDialog open={removal!==null} kind="dealer" name={removal?.name??''} disabled={blocked}
+      target={{dealerId:removal?.id??'',expectedRevision:removal?.revision??'',active:removal?.active??true}}
+      onBusyChange={value=>{lock.current=value;setBusy(value);}} onClose={()=>setRemoval(null)}
+      onDeleted={(receipt,check)=>{if(removal)void removed(removal,receipt,check);}}/>
   </HubPage>;
 }

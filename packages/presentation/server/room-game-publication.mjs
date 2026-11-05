@@ -66,7 +66,9 @@ export function selectedRoomPresentation(pack,room,presentation=readPackagePrese
     const ids=new Set((selected.playback?.media??[]).filter(row=>row.classification.dealerId===dealerId).map(row=>row.id));
     lane.idle.variants=lane.idle.variants.filter(id=>ids.has(id));
   }
-  return withoutPresentationLanes(selected,selected.lanes.filter(row=>row.id!==lane.id).map(row=>row.id));
+  // A projection the package contract refuses is this room's unavailable material (422), never a storage outage (503).
+  try{return withoutPresentationLanes(selected,selected.lanes.filter(row=>row.id!==lane.id).map(row=>row.id));}
+  catch(error){if(error?.statusCode===422)fail();throw error;}
 }
 // Keep the same per-room resolution as launch. Other rooms' overrides and the
 // server-owned config map cannot make an unchanged room rotate its head.

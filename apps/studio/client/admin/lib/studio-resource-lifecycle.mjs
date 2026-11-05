@@ -12,10 +12,9 @@ export function operatorLifecycleGroups(operators){
     suspended:operators.filter(row=>row.status==='suspended'&&!row.archivedAt)};
 }
 
-// Bolag och spelbord: companies in the trash (archivedAt) and archived rooms are listed only under
-// Papperskorg, and that tab's count is both together. Active and suspended companies stay under Bolag.
+// Bolag och spelbord (Ta bort, Q7): no trash. Every company is listed under Bolag (one archived before Ta bort is
+// marked arkiverat); rooms archived before it are listed apart, below the open and paused ones, with only Ta bort.
 export function companyListGroups(operators,rooms){
-  const companies=operators.filter(row=>!row.archivedAt),trashCompanies=operators.filter(row=>Boolean(row.archivedAt));
-  const live=rooms.filter(row=>row.state!=='archived'),trashRooms=rooms.filter(row=>row.state==='archived');
-  return {companies,trashCompanies,rooms:live,trashRooms,counts:{bolag:companies.length,spelbord:live.length,papperskorg:trashCompanies.length+trashRooms.length}};
+  const live=rooms.filter(row=>row.state!=='archived'),archivedRooms=rooms.filter(row=>row.state==='archived');
+  return {companies:operators,rooms:live,archivedRooms,counts:{bolag:operators.length,spelbord:live.length}};
 }
