@@ -13,15 +13,17 @@ import {assertNativeStudioRequest,nativeStudioAdminConfiguration} from '../../li
 // environment as it would be prefilled; nothing is written (Admin applies it to its own draft).
 const T2_ID='11111111-1111-4111-8111-111111111111',OLIVE_ID='22222222-2222-4222-8222-222222222222';
 const MATERIAL_ID='44444444-4444-4444-8444-444444444444';
-function setup({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(OLIVE_MANIFEST,OLIVE_ID,'Olivbordet')],lane=()=>{},owner='robot',manifest=T2_V2_MANIFEST}={}) {
+function setup({assets=[tableAssetFor(T2_V2_MANIFEST,T2_ID,'Bord 3D v2'),tableAssetFor(OLIVE_MANIFEST,OLIVE_ID,'Olivbordet')],lane=()=>{},owner='robot',manifest=T2_V2_MANIFEST,extra=[]}={}) {
   let value=addDealer(addDealer(addDealer(addDealer(createSeedProject(),'paow','Paow'),'dragan','Dragan'),'robot','Orbit'),'jakob-3','Jakob 3');
   const row=defaultPresentationLane('jakob-3');row.id='jakob-3-standard';row.label='Jakob 3 standard';lane(row);
   value=validateProject({...value,layerAssets:assets,lanes:[row]});
   const f=fixture({project:value});
   // The measured table graphic was uploaded under another dealer of the same bank (Orbit's Dealer Studio).
-  if(manifest)f.store.profiles.set(owner,{dealerId:owner,revision:1,profile:{studioMaterials:[{kind:'studio-material',id:MATERIAL_ID,role:'table',label:'bord-3d-v2',
-    pathname:`croupier/media/dealers/${owner}/source/studio-material/${MATERIAL_ID}/${manifest.sha256}.${manifest.contentType==='image/webp'?'webp':'png'}`,sha256:manifest.sha256,size:manifest.size,
-    contentType:manifest.contentType,width:manifest.width,height:manifest.height,createdAt:1,requestHash:'c'.repeat(64),manifest}]}});
+  const material=(row,index)=>{const id=MATERIAL_ID.slice(0,-1)+index;return {kind:'studio-material',id,role:'table',label:row.assetVersion,
+    pathname:`croupier/media/dealers/${owner}/source/studio-material/${id}/${row.sha256}.${row.contentType==='image/webp'?'webp':'png'}`,sha256:row.sha256,size:row.size,
+    contentType:row.contentType,width:row.width,height:row.height,createdAt:1,requestHash:'c'.repeat(64),manifest:row};};
+  const rows=[...(manifest?[manifest]:[]),...extra];
+  if(rows.length)f.store.profiles.set(owner,{dealerId:owner,revision:1,profile:{studioMaterials:rows.map(material)}});
   return f;
 }
 const unchanged=(f,before)=>{assert.equal(f.projectSaves.length,0);assert.deepEqual(f.documents.get('project'),before);};
@@ -35,7 +37,7 @@ test('a new environment for a dealer of the PAOW bank is prefilled from the stan
   assert.deepEqual(read.prefill.composition.blackjackTables.map(row=>row.tableId),[T2_ID]);
   assert.deepEqual(read.prefill.layers.table,{enabled:true,default:T2_ID,allowed:[T2_ID]},'the standard table graphic is chosen');
   assert.equal(Object.hasOwn(read.prefill.composition,'dealerSplit'),false);assert.deepEqual(read.dealerSplit,{y:.381,applied:false});
-  assert.equal(read.inUse,false);assert.ok(read.reset);
+  assert.equal(read.inUse,false);assert.ok(read.reset);assert.deepEqual(read.bankStandard,read.standard);
   unchanged(f,before);
 });
 test('an environment with its own placement is left alone; Återställ till standarden is still offered',async()=>{
@@ -87,4 +89,14 @@ test('the read is a GET on path segments that both native request guards admit; 
   assert.throws(()=>assertNativeStudioRequest(new Request(base+'?composition=jakob-3-standard'),config));
   assert.equal((await api.handle(new Request(base,{method:'POST',headers:{origin:'https://public.example.invalid','sec-fetch-site':'same-origin'}}))).status>=400,true,'no write route');
   assert.equal(calls.length,3);
+});
+
+test('with the olive table in view the prefill still takes the bank\'s standard table graphic',async()=>{
+  const f=setup({extra:[OLIVE_MANIFEST]}),before=structuredClone(f.documents.get('project'));
+  const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:OLIVE_ID});
+  assert.equal(read.standard.table.alternative,true);assert.equal(read.bankStandard.tableId,T2_ID);
+  assert.deepEqual(read.prefill.layers.table,{enabled:true,default:T2_ID,allowed:[T2_ID]});
+  assert.deepEqual(read.prefill.composition.desktop.table,{width:1,x:0,y:0});
+  assert.deepEqual(read.reset.composition.desktop.table,{width:1.27,x:0,y:.18},'Återställ till standarden sets the table in view');
+  unchanged(f,before);
 });
