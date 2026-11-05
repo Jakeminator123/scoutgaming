@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "kind": "chair",
+  "id": "rw-chair-a16566803d-v1",
+  "media": {
+    "path": "generated/chair/a16566803d9ffc677793e534d3e39fb467347448bb88c9a406ff565557394cbe.png",
+    "sha256": "a16566803d9ffc677793e534d3e39fb467347448bb88c9a406ff565557394cbe",
+    "width": 1088,
+    "height": 1456
+  },
+  "layouts": {
+    "desktop": {
+      "x": 0.5,
+      "y": 0.9227,
+      "width": 0.3117
+    },
+    "mobile": {
+      "x": 0.5,
+      "y": 0.47,
+      "width": 0.42
+    }
+  },
+  "transform": null,
+  "calibrationId": null
+}

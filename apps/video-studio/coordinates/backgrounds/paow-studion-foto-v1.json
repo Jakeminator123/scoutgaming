@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "paow-studion-foto-v1",
+  "label": "PAOW · studion (foto)",
+  "renderer": "image",
+  "media": {
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/bakgrunder/studion-foto.webp",
+    "path": "backgrounds/paow-studion-foto-v1.webp",
+    "sha256": "3754c81db223fb451cb10d293483d7b9ac25c1acfc120b023128769c8c7f96cc"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": [],
+  "origin": "PAOW bord-och-bakgrunder 2026-10-28, bakgrunder/studion-foto.webp"
+}

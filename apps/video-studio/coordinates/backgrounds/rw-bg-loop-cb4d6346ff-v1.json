@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "rw-bg-loop-cb4d6346ff-v1",
+  "label": "Vera lounge variant 2 + loop (kling3.0_standard, 5 s)",
+  "renderer": "image",
+  "media": {
+    "path": "generated/background/fd6811229679f755a9709d8e64f735dd5486180ac6533ff4e08fe5a117389ec3.png",
+    "sha256": "fd6811229679f755a9709d8e64f735dd5486180ac6533ff4e08fe5a117389ec3"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": [],
+  "loop": {
+    "path": "generated/background/cb4d6346ff6b2f1524bdcd9c0358d08c436c4836278e632437f3ca148bced4fe.mp4",
+    "sha256": "cb4d6346ff6b2f1524bdcd9c0358d08c436c4836278e632437f3ca148bced4fe",
+    "width": 1280,
+    "height": 720,
+    "fps": 24,
+    "frames": 121,
+    "durationMs": 5041.667,
+    "hasAudio": false
+  }
+}

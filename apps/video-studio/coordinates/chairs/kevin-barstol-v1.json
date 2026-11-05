@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "kind": "chair",
+  "id": "kevin-barstol-v1",
+  "label": "Barstol · olivgrönt läder (Kevin V3)",
+  "media": {
+    "source": "preview:objects/croupier/media/dealers/kevin-v3/source/studio-material/5e647fd9-d8b2-4bcd-81a4-210afbde2a79/6d2e17b0c531d5e45535cf3fd204fc37bda453f8df8a20be19696b6f283ee2dc.webp",
+    "path": "chairs/kevin-barstol-v1.webp",
+    "sha256": "6d2e17b0c531d5e45535cf3fd204fc37bda453f8df8a20be19696b6f283ee2dc",
+    "width": 1024,
+    "height": 1536
+  },
+  "layouts": {
+    "desktop": {
+      "x": 0.5,
+      "y": 0.6,
+      "width": 0.16
+    },
+    "mobile": {
+      "x": 0.5,
+      "y": 0.62,
+      "width": 0.4
+    }
+  },
+  "transform": null,
+  "calibrationId": null,
+  "origin": "Preview-lagrets spegling (receipt.jsonl): croupier/media/dealers/kevin-v3/source/studio-material, stolsbild med alfa"
+}
