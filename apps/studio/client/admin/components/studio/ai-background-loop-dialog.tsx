@@ -121,7 +121,7 @@ export function AiBackgroundLoopView({open, background, zone, replaces = false, 
       {phase === 'form' ? <>
         {availability === 'checking' && !statusError ? <p role="status" className="m-0 text-sg-muted">Kontrollerar bakgrundsloopen…</p> : null}
         {statusError ? <p role="alert" className="m-0 text-sg-danger">{statusError}</p> : null}
-        {availability === 'off' ? state('Bakgrundsloopen är avstängd i den här miljön', <>Servern svarar att funktionen är av. Den slås på med <code className={mono}>CROUPIER_AI_MOTION_ENABLED=1</code> och en vald modell i <code className={mono}>CROUPIER_AI_MOTION_MODEL</code>.</>) : null}
+        {availability === 'off' ? state('Bakgrundsloopen är avstängd på den här servern', <>Servern svarar att funktionen är av. Den slås på med <code className={mono}>CROUPIER_AI_MOTION_ENABLED=1</code> och en vald modell i <code className={mono}>CROUPIER_AI_MOTION_MODEL</code>.</>) : null}
         {availability === 'missing_model' ? state('Ingen modell är vald', <>Servern svarar <code className={mono}>missing_model</code>. Loopen beställs först när <code className={mono}>CROUPIER_AI_MOTION_MODEL</code> är satt (Kling 3.0, Veo 3.1, gen4.5 eller gen4_turbo). Modellen väljs av den som driftar Scoutgaming.</>) : null}
         {availability === 'missing_key' ? state('Inte anslutet', <>Servern svarar <code className={mono}>missing_key</code>: Runway-nyckeln saknas, så ingen loop kan beställas här. Importera ett eget klipp fungerar som vanligt.</>) : null}
         {availability === 'invalid_setting' ? state('Inställningen är ogiltig', <>Servern svarar <code className={mono}>invalid_setting</code>: modellen eller dagsgränsen är felaktigt satt. Kontakta den som driftar Scoutgaming.</>) : null}

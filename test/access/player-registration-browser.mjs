@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
-import { playerPageAsset } from '../../services/game/player-page-assets.mjs';
+import { playerPageAsset } from '../../services/game/player/player-page-assets.mjs';
 import { decorateGameEntryHtml } from '../../services/game/public/game-entry-contract.mjs';
 import { presentationPublicSource } from '../../packages/presentation/public-modules.mjs';
 import { approvedGameQuery, playerLoginDestination } from '../../packages/navigation/game-entry.mjs';

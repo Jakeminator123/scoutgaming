@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, addDealer, addVariant } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { selectPendingFilmedVariant } from '../../../services/game/filmed-deal-variant.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { nativeRoomFilmedVariantsFixture } from '../../fixtures/native-room-filmed-variants.mjs';
 
 function fixture() {

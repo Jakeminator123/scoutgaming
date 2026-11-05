@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDealer, createEmptyProject, defaultPresentationLane, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { createRegisteredIdlePolicy, registeredIdleInventory, registeredIdlePolicy } from '../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { selectRegisteredIdleRule } from '../../../services/game/presentation-selection.mjs';
+import { selectRegisteredIdleRule } from '../../../services/game/presentation/presentation-selection.mjs';
 import { createLiveIdleController } from '../../../packages/presentation/runtime/live-idle.mjs';
 import { captureFrozenPresentation } from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
@@ -171,8 +171,8 @@ import { createIdleAdviceService, idleGameEvent } from '../../../packages/presen
 import { normalizeInput, prepareDecision, finalizeDecision, SOURCE_TYPES } from '../../../packages/director/engine.mjs';
 import { buildRuntimeCatalog } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { isDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import { selectSharedRoomPresentation } from '../../../services/game/shared-room-presentation-selection.mjs';
-import { createSharedRoomChatReactions } from '../../../services/game/shared-room-chat-reactions.mjs';
+import { selectSharedRoomPresentation } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { createSharedRoomChatReactions } from '../../../services/game/shared-room/shared-room-chat-reactions.mjs';
 import { createHash } from 'node:crypto';
 
 const settle = (hands, dealerTotal = 19) => ({ type: 'settle', dealerTotal, dealerBlackjack: false, hands });

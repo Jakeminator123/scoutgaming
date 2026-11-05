@@ -78,7 +78,7 @@ const seededCrypto = new Proxy({
 });
 Object.defineProperty(globalThis, 'crypto', { configurable: true, writable: true, value: seededCrypto });
 
-const { command, newGame, gameView, shoeView } = await import('../../services/game/shoe-game.mjs');
+const { command, newGame, gameView, shoeView } = await import('../../services/game/games/blackjack/native/shoe-game.mjs');
 
 const BANK = 1_000_000_000_000;
 const TEN = new Set(['10', 'J', 'Q', 'K']);
@@ -830,7 +830,7 @@ function exerciseRejects() {
   const id = () => rid('bad');
   // Rejects start from an existing shoe. On a brand-new game, command()
   // shuffles before request validation and then throws; the table transaction
-  // rolls that object back (services/game/postgres-native-table.mjs).
+  // rolls that object back (services/game/games/blackjack/native/postgres-native-table.mjs).
   const samples = [
     [{ op: 'start', version: version(), requestId: id(), bets: seats([{ box: 0, main: 5 }, { box: 1, main: -5 }]) }, /Invalid stake/],
     [{ op: 'start', version: version(), requestId: id(), bets: seats([{ box: 0, main: 2001 }]) }, /Invalid stake/],

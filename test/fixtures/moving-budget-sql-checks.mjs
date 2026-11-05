@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
-import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS } from '../../services/game/postgres-speech-journal.mjs';
-import { movingTrialBudget } from '../../services/game/moving-speech-budget.mjs';
+import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS } from '../../services/game/speech/postgres-speech-journal.mjs';
+import { movingTrialBudget } from '../../services/game/speech/moving/moving-speech-budget.mjs';
 const DRAGAN_BUDGET = movingTrialBudget('dragan');
 import { movingCapacityFixture } from './moving-capacity.mjs';
 import { loadStudioMigrations,planStudioMigrations,applyStudioMigrations,isStudioMigrationPlanReady } from '../../ops/neon-studio/migrations.mjs';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withSharedRoomEntry } from '../../services/game/shared-room-entry.mjs';
+import { withSharedRoomEntry } from '../../services/game/shared-room/shared-room-entry.mjs';
 const page='<html lang="sv" data-game-room-id="room-a" data-game-dealer="dealer-a"><body><script type="module" src="app.mjs"></script><script src="/studio/assistant-widget.js" defer></script></body></html>';
 
 test('shared room entry selects one shared application and preserves saved room/media context',()=>{

@@ -1,6 +1,7 @@
 // GET/HEAD /api/media/<sökväg>: ur lagret med sökvägsskydd, Range och rätt Content-Type. Lokalt
 // workspace/media; på webben slås sökvägen upp i medieindexet och intervallet strömmas direkt ur
 // privat Blob med storleken kontrollerad mot indexet, utan hash eller /tmp-cache (lib/storage/blob.mjs).
+// En loggrad per svar (status, ms, sha-prefix, Range) i Vercels funktionsloggar (lib/coordinates/routes.mjs).
 import { handleMedia } from '../../../../lib/coordinates/routes.mjs';
 
 export const runtime = 'nodejs';

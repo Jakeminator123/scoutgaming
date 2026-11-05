@@ -4,9 +4,11 @@ import {labUrl} from '../../../../lib/lab-url.mjs';
 import {validateMediaStandardV3,type MediaStandardV3} from '../../../../../../packages/presentation/contracts/media-standard-v3.mjs';
 import type {StudioMaterialRole,StudioMaterialVersion} from '../../../../lib/dealers/studio-material-versions.mjs';
 import {Dialog} from '../ui/dialog';
-import {buttonVariants} from '../ui/kit';
+import {buttonVariants,textLinkClass} from '../ui/kit';
+import {fieldClass} from '../ui/form';
 
-const field='w-full rounded-lg border border-sg-border bg-sg-bg px-3 py-2 text-sm';
+// Fields and labels from the kit (form.tsx), like the other Admin dialogs.
+const labelClass='grid gap-1.5 text-[13px] font-semibold',fileClass='text-[13px] font-normal text-sg-muted file:mr-3 file:h-9 file:cursor-pointer file:rounded-lg file:border file:border-sg-border file:bg-sg-surface file:px-3 file:text-sg-text';
 const roles:Record<StudioMaterialRole,string>={background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
 // `initialRole`: the kind the dialog opens with (Material's filter: Bakgrund, Bordsgrafik or Stol).
 export function StudioMaterialIntake({dealerId,revision,disabled,initialRole='background',onSaved,onBusyChange,onRefresh}:{dealerId:string;revision:number|null;disabled:boolean;
@@ -38,17 +40,17 @@ export function StudioMaterialIntake({dealerId,revision,disabled,initialRole='ba
     }catch(cause){if(!controller.signal.aborted&&mounted.current)setError((cause as Error).message);}
     finally{request.current=null;if(mounted.current)setBusy(false);}
   }
-  return <><button className={buttonVariants()} disabled={disabled} onClick={()=>{setRole(initialRole);setOpen(true);}}><Upload aria-hidden="true"/>Lägg till material</button>
+  return <><button type="button" className={buttonVariants()} disabled={disabled} onClick={()=>{setRole(initialRole);setOpen(true);}}><Upload aria-hidden="true"/>Lägg till material</button>
     <Dialog open={open} title="Ny materialversion" description="Spara bakgrund, bordsgrafik eller stol som en egen version. Originalet och transparensen behålls. Materialet väljs i ditt utkast."
-      busy={busy} ariaBusy={busy} onClose={close} footer={<button className={buttonVariants({variant:'primary'})} disabled={busy||!file||!label.trim()} onClick={()=>void save()}>{busy?'Sparar…':'Spara materialversion'}</button>}>
+      busy={busy} ariaBusy={busy} onClose={close} footer={<button type="button" className={buttonVariants({variant:'primary'})} disabled={busy||!file||!label.trim()} onClick={()=>void save()}>{busy?'Sparar…':'Spara materialversion'}</button>}>
       <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">
-        <label>Typ<select aria-label="Materialtyp" className={field} value={role} onChange={e=>{setRole(e.target.value as StudioMaterialRole);setManifest(null);changed();}}>{Object.entries(roles).map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>
-        <label>Namn<input aria-label="Materialnamn" className={field} value={label} maxLength={120} onChange={e=>{setLabel(e.target.value);changed();}}/></label>
-        <label>Bild<input type="file" aria-label="Materialbild" accept="image/png,image/jpeg,image/webp" onChange={e=>{const next=e.target.files?.[0];if(!next)return;
+        <label className={labelClass}>Typ<select aria-label="Materialtyp" className={fieldClass} value={role} onChange={e=>{setRole(e.target.value as StudioMaterialRole);setManifest(null);changed();}}>{Object.entries(roles).map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>
+        <label className={labelClass}>Namn<input aria-label="Materialnamn" className={fieldClass} value={label} maxLength={120} onChange={e=>{setLabel(e.target.value);changed();}}/></label>
+        <label className={labelClass}>Bild<input type="file" className={fileClass} aria-label="Materialbild" accept="image/png,image/jpeg,image/webp" onChange={e=>{const next=e.target.files?.[0];if(!next)return;
           if(next.size>3.9*1024*1024||next.size<16||!['image/png','image/jpeg','image/webp'].includes(next.type)){setFile(null);setManifest(null);changed();setError('Välj PNG, JPEG eller WebP under 3,9 MB.');return;}setFile(next);setManifest(null);setLabel(value=>value||next.name.replace(/\.[^.]+$/,''));changed();}}/></label>
-        <label>V3-metadata, om det finns<input type="file" aria-label="Materialets V3-manifest" accept="application/json,.json" onChange={e=>void readManifest(e.target.files?.[0])}/></label>
-        {manifest&&<p className="m-0 break-all text-xs text-sg-muted">Materialversion {manifest.assetVersion} · {roles[role]} <button className="underline" onClick={()=>{setManifest(null);changed();}}>Ta bort metadata</button></p>}
-        {error&&<p role="alert" className="m-0 text-sm text-sg-danger">{error} <button className="underline" onClick={()=>void onRefresh().then(()=>setError('Senaste versionen är inläst. Din bild finns kvar.')).catch(cause=>setError(cause.message))}>Uppdatera versioner</button></p>}
+        <label className={labelClass}>V3-metadata, om det finns<input type="file" className={fileClass} aria-label="Materialets V3-manifest" accept="application/json,.json" onChange={e=>void readManifest(e.target.files?.[0])}/></label>
+        {manifest&&<p className="m-0 break-all text-xs text-sg-muted">Materialversion {manifest.assetVersion} · {roles[role]} <button type="button" className={textLinkClass+' border-0 bg-transparent p-0'} onClick={()=>{setManifest(null);changed();}}>Ta bort metadata</button></p>}
+        {error&&<p role="alert" className="m-0 text-sm text-sg-danger">{error} <button type="button" className={textLinkClass+' border-0 bg-transparent p-0'} onClick={()=>void onRefresh().then(()=>setError('Senaste versionen är inläst. Din bild finns kvar.')).catch(cause=>setError(cause.message))}>Uppdatera versioner</button></p>}
       </fieldset>
     </Dialog></>;
 }

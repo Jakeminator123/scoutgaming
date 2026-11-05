@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {createGameUpgradeDispatcher} from '../../services/game/game-upgrade-dispatcher.mjs';
+import {createGameUpgradeDispatcher} from '../../services/game/http/game-upgrade-dispatcher.mjs';
 const settled=()=>new Promise(resolve=>setImmediate(resolve));
 function setup() {
   const server=new EventEmitter(),router=createGameUpgradeDispatcher(server),hits=[];

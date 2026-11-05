@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyMovingCapacity} from '../../../services/game/moving-speech-capacity.mjs';
+import {verifyMovingCapacity} from '../../../services/game/speech/moving/moving-speech-capacity.mjs';
 import {movingCapacityFixture} from '../../fixtures/moving-capacity.mjs';
 
 const now=100000, options={endpointId:'endpointfixture',now};

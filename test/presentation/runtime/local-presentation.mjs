@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { once, EventEmitter, getEventListeners } from 'node:events';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
-import { createPresentationApi as buildPresentationApi, presentationInput } from '../../../services/game/presentation-api.mjs';
+import { createPresentationApi as buildPresentationApi, presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
 import { addDealer, addVariant, createSeedProject as historicalProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { playLocalFilm } from '../../../services/game/public/local-film-player.mjs';
 import { createPresentationStartup } from '../../../services/game/public/presentation-startup.mjs';
@@ -16,7 +16,7 @@ import { createSharedRoomPresentationPorts } from '../../../services/game/public
 import { DRAGAN_KEVIN_PROFILE as dragan } from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import { loadVideoRegistry as readVideoRegistry } from '../../../apps/studio/test/fixtures/local-video-registry.mjs';
 import { videoIdFromSha256 } from '../../../packages/studio-registry/server/video-manifest.mjs';
-import { selectPresentation } from '../../../services/game/presentation-selection.mjs';
+import { selectPresentation } from '../../../services/game/presentation/presentation-selection.mjs';
 import { createProjectStore } from '../../../apps/studio/lib/project-store.mjs';
 import { nativeReceipts } from '../../fixtures/native-receipts.mjs';
 import { bindIdlePolicy, writeSyntheticPresentationBank } from '../../fixtures/presentation-bank.mjs';
@@ -1606,7 +1606,7 @@ test('frozen event selection uses only the published own-dealer snapshot and com
 });
 
 test('published selection modes come from the composition lane and fail closed without one', async () => {
-  const { publishedSelectionMode } = await import('../../../services/game/shared-room-presentation-selection.mjs');
+  const { publishedSelectionMode } = await import('../../../services/game/shared-room/shared-room-presentation-selection.mjs');
   const lane = { openclaw: { idle: 'rules', deal: 'random', reveal: 'off', speak: 'active', probe: 'off' } };
   assert.equal(publishedSelectionMode(lane, { type: 'deal' }, 'active'), 'random');
   assert.equal(publishedSelectionMode(lane, { type: 'speak' }, 'off'), 'active');

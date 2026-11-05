@@ -23,8 +23,8 @@ import {resolveNativeRoomGameMaterial} from '../../../../../packages/presentatio
 import {replaceLaneMaterial,replacePresentationMaterial} from '../../../lib/material-replacement.mjs';
 import {canonicalStudioJson} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
-import {createSharedRoomAccess} from '../../../../../services/game/shared-room-access.mjs';
-import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room-presentation-context.mjs';
+import {createSharedRoomAccess} from '../../../../../services/game/shared-room/shared-room-access.mjs';
+import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room/shared-room-presentation-context.mjs';
 
 const scope={environment:'material-trash-test',workspaceId:'isolated'},origin='https://trash.example.invalid';
 const actor={user:'fixture-admin',role:'admin',scope},now=()=>1791753600000;

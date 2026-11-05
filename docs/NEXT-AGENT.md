@@ -162,10 +162,10 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Registreringsbudgetens kapplöpning: skapade konton räknas först efter skrivningen, så samtidiga anrop
   från ett nät kan nå anropstaket 60 i stället för 20 konton per timme, och e-postvägen
   `/api/auth/register` saknar budget (`services/game/storage/async-player-auth.mjs`, #962).
-- Legacy `e.message` läcker i felsvar: `services/game/presentation-api.mjs:370` svarar med `error.message`.
+- Legacy `e.message` läcker i felsvar: `services/game/presentation/presentation-api.mjs:370` svarar med `error.message`.
 - Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
   spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
-  `services/game/shared-room-service.mjs`).
+  `services/game/shared-room/shared-room-service.mjs`).
 - Spelbordets publicering: 413 ska få felkoden `studio_presentation_package_too_large`
   (`apps/studio/lib/rooms/room-release.mjs`, `presentation-room-api.mjs`). 30 KB-gränsen
   `EXTENDED_PRESENTATION_DATA_LIMIT` (`packages/presentation/server/presentation-package.mjs:34`)

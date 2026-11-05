@@ -8,7 +8,7 @@ import { nativeRoomSpeechDurations } from '../../../packages/presentation/server
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { planFilmedTimeline } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { recordedSpeechIdentity } from '../../../packages/presentation/contracts/recorded-speech.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';
 import { canonicalStudioJson, validateStudioMedia } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { addDealer, createEmptyProject } from '../../../packages/presentation/contracts/studio-model.mjs';

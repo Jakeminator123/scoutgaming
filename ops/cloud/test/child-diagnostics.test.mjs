@@ -54,7 +54,7 @@ test('room socket diagnostics share the existing stream flood cap and never prop
 test('the actual room upgrade console.info record crosses a real child stdout and production forwarder', {timeout:5000}, async t => {
   const emitted=[],startedAt=Date.now();let received;
   const observed=new Promise(resolve=>{received=resolve;});
-  const moduleUrl=new URL('../../../services/game/shared-room-upgrade.mjs',import.meta.url).href;
+  const moduleUrl=new URL('../../../services/game/shared-room/shared-room-upgrade.mjs',import.meta.url).href;
   const script=`
     import {EventEmitter} from 'node:events';
     import {createSharedRoomUpgrade} from ${JSON.stringify(moduleUrl)};

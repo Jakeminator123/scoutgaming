@@ -5,7 +5,7 @@ import { idleRotationSource } from '../../../lib/idle-rotation-sources.mjs';
 import { kindForEvent } from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import { clipSlots,bindClip } from './connected-studio.mjs';
 import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from './studio-policy.mjs';
-import {selectRegisteredIdleRule} from '../../../../../services/game/presentation-selection.mjs';
+import {selectRegisteredIdleRule} from '../../../../../services/game/presentation/presentation-selection.mjs';
 import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from './studio-policy.mjs';
 import {lifecycleProject} from '../../../lib/dealers/dealer-lifecycle.mjs';
 

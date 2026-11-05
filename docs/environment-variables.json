@@ -31,13 +31,13 @@
         "services/game/storage/studio-runtime.mjs",
         "packages/presentation/server/studio-policy-runtime.mjs",
         "packages/presentation/server/saved-game-policy.mjs",
-        "services/game/studio-game-commands.mjs",
-        "services/game/dealer-speech-runtime.mjs",
+        "services/game/studio/studio-game-commands.mjs",
+        "services/game/speech/dealer-speech-runtime.mjs",
         "packages/studio-registry/server/media-runtime.mjs",
         "services/game/storage/video-registry.mjs",
         "services/game/storage/studio-media-runtime.mjs",
-        "services/game/blob-media.mjs",
-        "services/game/media-blob-index.mjs"
+        "services/game/storage/blob-media.mjs",
+        "services/game/storage/media-blob-index.mjs"
       ],
       "required": [
         "NODE_ENV",

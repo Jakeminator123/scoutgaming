@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture} from '../../fixtures/standard-appearance.mjs';
 import {createFrozenDealerPresentationContext,createFrozenDealerContextReader} from '../../../../../packages/presentation/server/frozen-dealer-presentation.mjs';
-import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room-presentation-context.mjs';
+import {createActiveRoomPresentationContext} from '../../../../../services/game/shared-room/shared-room-presentation-context.mjs';
 import {readPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
 import {packageRoomAuthority} from '../../../../../packages/presentation/server/package-rooms.mjs';
 import {assertPublishedRoomGameConfig} from '../../../../../packages/presentation/server/room-game-publication.mjs';
