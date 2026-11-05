@@ -1,0 +1,225 @@
+// Studio-jobb: kontraktet som Studio-API:t (apps/studio/lib/studio-jobs-api.mjs) och workern
+// (services/studio-worker) delar. Kön är tabellerna croupier_studio.studio_jobs och
+// studio_job_cancellations (migrering 025); journal och artefakter ligger i privat Blob under
+// croupier/jobs/<id>/. Inget I/O och inga importer här, så att workerns image bara kopierar filen.
+//
+// Blob-nycklarna under croupier/jobs/ är arbetsmaterial, aldrig produktens material:
+// validatePrivateMedia (private-media-contract.mjs) godtar bara croupier/media/ och de äldre
+// videos/zones-vägarna, så Studio och spelmotorn kan varken publicera, spela upp eller radera dem
+// som media. Ett jobb som ska bli material laddas upp i Admin som allt annat.
+
+export class StudioJobError extends Error {
+  constructor(code, statusCode = 400, detail = null) {
+    super(code);
+    this.name = 'StudioJobError';
+    this.code = code;
+    this.statusCode = statusCode;
+    if (detail !== null) this.detail = String(detail).slice(0, 300);
+  }
+}
+const invalid = detail => { throw new StudioJobError('studio_job_invalid', 400, detail); };
+
+export const STUDIO_JOB_STATUSES = Object.freeze(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
+export const STUDIO_JOB_TERMINAL = Object.freeze(['succeeded', 'failed', 'cancelled']);
+export const STUDIO_JOB_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export const STUDIO_JOB_KIND = /^[a-z][a-z0-9-]{0,39}$/;
+export const STUDIO_WORKER_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+/** Största tillåtna payload och progress som kanonisk JSON (samma gräns som CHECK i 025). */
+export const STUDIO_JOB_PAYLOAD_LIMIT = 16384;
+export const STUDIO_JOB_PROGRESS_LIMIT = 16384;
+export const STUDIO_JOB_ERROR_LIMIT = 2000;
+/** Hur många jobb listan i Studio-API:t visar, nyast först. */
+export const STUDIO_JOB_LIST_LIMIT = 50;
+
+export const isStudioJobId = value => typeof value === 'string' && STUDIO_JOB_ID.test(value);
+export const isStudioJobTerminal = status => STUDIO_JOB_TERMINAL.includes(status);
+
+// Sorterade nycklar och ingen odefinierad eller icke-ändlig data: samma bytes i API, kö och journal.
+export function canonicalJobJson(value) {
+  const walk = item => {
+    if (item === null || typeof item === 'string' || typeof item === 'boolean') return item;
+    if (typeof item === 'number') { if (!Number.isFinite(item)) invalid('Ogiltigt tal.'); return item; }
+    if (Array.isArray(item)) return item.map(walk);
+    if (typeof item === 'object' && Object.getPrototypeOf(item) === Object.prototype) {
+      return Object.fromEntries(Object.keys(item).sort().map(key => {
+        if (item[key] === undefined) invalid('Odefinierat värde.');
+        return [key, walk(item[key])];
+      }));
+    }
+    return invalid('Ogiltig JSON.');
+  };
+  return JSON.stringify(walk(value));
+}
+
+const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && Object.getPrototypeOf(value) === Object.prototype;
+const exactKeys = (value, required, optional = []) => plainObject(value)
+  && required.every(key => Object.hasOwn(value, key))
+  && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+const text = (value, max) => typeof value === 'string' && value.trim() === value && value.length >= 1 && value.length <= max
+  && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
+const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+
+// Jobbtyperna. maxAttempts räknar varje start (en krasch är ett försök); leaseSeconds är hur länge
+// ett körande jobb får vara utan livstecken innan det räknas som avbrutet; timeoutSeconds är hur
+// länge workern låter ett försök köra innan den avbryter det. Ett betalt jobb ska ha
+// maxAttempts 1: workern startar då aldrig om det av sig själv, och journalens PLAN/BETALT visar
+// vad som redan har betalats innan någon köar det igen.
+//
+// Adapterpunkt: en ny jobbtyp är en rad här (validering av payload, försök och lease) och en modul i
+// services/studio-worker/kinds/ som registreras i kinds/index.mjs; se workerns README.
+export const STUDIO_JOB_KINDS = Object.freeze({
+  // Gratis rökprov för kedjan API → kö → worker → Blob: inga anrop utanför Neon och Blob.
+  echo: Object.freeze({
+    label: 'Eko (prov)',
+    maxAttempts: 3,
+    leaseSeconds: 300,
+    timeoutSeconds: 120,
+    paid: false,
+    validate(payload) {
+      if (!exactKeys(payload, ['message'], ['steps', 'delayMs'])) invalid('Eko tar message och valfria steps och delayMs.');
+      if (!text(payload.message, 500)) invalid('message ska vara 1–500 tecken.');
+      if (payload.steps !== undefined && !integer(payload.steps, 1, 5)) invalid('steps ska vara 1–5.');
+      if (payload.delayMs !== undefined && !integer(payload.delayMs, 0, 10_000)) invalid('delayMs ska vara 0–10000.');
+      return { message: payload.message, steps: payload.steps ?? 1, delayMs: payload.delayMs ?? 0 };
+    },
+  }),
+  // Snabbläget: en beskrivning blir ett dealer-rum-paket, ett steg per jobb (services/studio-worker/
+  // pipelines/snabblage). steg 'plan' tar beskrivningarna och skriver planen (gratis); övriga steg kräver
+  // en aktuell plan. Betalda steg skickar bara med send: true; utan planeras jobben (request.json).
+  // Betalt: aldrig automatisk omstart, och ett avbrutet försök räknas som betalt tills journalen visar annat.
+  snabblage: Object.freeze({
+    label: 'Snabbläge',
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 4 * 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['namn', 'steg'], ['send', 'indata', 'val', 'tvinga'])) invalid('Snabbläget tar namn, steg och valfria send, indata, val och tvinga.');
+      if (typeof payload.namn !== 'string' || !/^[a-z][a-z0-9-]{1,38}$/.test(payload.namn)) invalid('namn ska vara gemener, siffror och bindestreck (2–39 tecken).');
+      if (!SNABBLAGE_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABBLAGE_STEPS.join(', ')}.`);
+      if (payload.send !== undefined && typeof payload.send !== 'boolean') invalid('send ska vara sant eller falskt.');
+      if ((payload.steg === 'plan') !== (payload.indata !== undefined)) invalid('indata hör till steget plan, och bara dit.');
+      const result = { namn: payload.namn, steg: payload.steg, send: payload.send === true, val: {}, tvinga: [] };
+      if (payload.indata !== undefined) result.indata = snabblageIndata(payload.indata);
+      if (payload.val !== undefined) {
+        if (!plainObject(payload.val) || Object.keys(payload.val).length > 20
+          || Object.entries(payload.val).some(([key, value]) => !/^[a-z0-9][a-z0-9-]{0,39}$/.test(key) || typeof value !== 'string' || !/^[a-z0-9][a-z0-9-]{0,19}$/.test(value))) invalid('val ska vara {steg eller zon: kandidat}.');
+        result.val = { ...payload.val };
+      }
+      if (payload.tvinga !== undefined) {
+        if (!Array.isArray(payload.tvinga) || new Set(payload.tvinga).size !== payload.tvinga.length
+          || payload.tvinga.some(value => !SNABBLAGE_FORCE.includes(value))) invalid(`tvinga godtar bara ${SNABBLAGE_FORCE.join(', ')}.`);
+        result.tvinga = [...payload.tvinga];
+      }
+      return result;
+    },
+  }),
+});
+
+/** Snabblägets steg i ordning (biblioteket: pipelines/snabblage/lib/planera.mjs STEG, utom publicera). */
+export const SNABBLAGE_STEPS = Object.freeze(['plan', 'status', 'portratt', 'bakgrund', 'bord', 'stol', 'dealer', 'placering', 'scen', 'entre', 'loopar', 'lobbymedia', 'paket']);
+const SNABBLAGE_FORCE = Object.freeze(['nyckelprov', 'block', 'df-omstart']);
+const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'entre', 'loop', 'beteende']);
+// Beskrivningarna på svenska (och valfri engelsk prompt). Foto och färdiga filer (CLI:ts --foto,
+// --bakgrund-fil, --stol-fil, --bord-fil) tas inte emot här ännu: de kräver uppladdning till jobbets mapp.
+function snabblageIndata(indata) {
+  const texts = ['rum', 'bord', 'stol', 'dealer'], optionalTexts = ['rumEn', 'dealerEn', 'stolEn'], labels = ['etikett', 'rumsnamn'];
+  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
+  const result = {};
+  for (const key of texts) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
+  for (const key of optionalTexts) if (indata[key] !== undefined) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
+  for (const key of labels) if (indata[key] !== undefined) { if (!text(indata[key], 80)) invalid(`indata.${key} ska vara 1–80 tecken.`); result[key] = indata[key]; }
+  if (indata.adminId !== undefined) { if (typeof indata.adminId !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(indata.adminId) || indata.adminId.length > 40) invalid('indata.adminId är ett dealer-id.'); result.adminId = indata.adminId; }
+  if (indata.kandidater !== undefined) {
+    if (!plainObject(indata.kandidater) || Object.entries(indata.kandidater).some(([key, value]) => !SNABBLAGE_CANDIDATES.includes(key) || !integer(value, 1, 4))) invalid('indata.kandidater ska vara 1–4 per steg.');
+    result.kandidater = { ...indata.kandidater };
+  }
+  if (indata.zonerMax !== undefined) { if (!integer(indata.zonerMax, 1, 8)) invalid('indata.zonerMax ska vara 1–8.'); result.zonerMax = indata.zonerMax; }
+  return result;
+}
+
+export function studioJobKind(kind) {
+  return typeof kind === 'string' && STUDIO_JOB_KIND.test(kind) && Object.hasOwn(STUDIO_JOB_KINDS, kind) ? STUDIO_JOB_KINDS[kind] : null;
+}
+
+/** Begäran {kind, payload} från Admin, validerad och normaliserad, eller StudioJobError (400). */
+export function validateStudioJobRequest(body) {
+  if (!exactKeys(body, ['kind', 'payload'])) invalid('Begäran ska vara {kind, payload}.');
+  const definition = studioJobKind(body.kind);
+  if (!definition) throw new StudioJobError('studio_job_kind_unknown', 400);
+  if (!plainObject(body.payload)) invalid('payload ska vara ett objekt.');
+  const payload = definition.validate(body.payload);
+  const json = canonicalJobJson(payload);
+  if (Buffer.byteLength(json, 'utf8') > STUDIO_JOB_PAYLOAD_LIMIT) throw new StudioJobError('studio_job_payload_too_large', 413);
+  return Object.freeze({ kind: body.kind, payload: JSON.parse(json), maxAttempts: definition.maxAttempts, leaseSeconds: definition.leaseSeconds });
+}
+
+// --- Blob ----------------------------------------------------------------------------------------
+export const STUDIO_JOB_PREFIX = 'croupier/jobs/';
+export const STUDIO_JOB_JOURNAL = 'journal.json';
+export const STUDIO_JOB_PACKAGE = 'PAKET.md';
+export const STUDIO_JOB_JOURNAL_SCHEMA = 'studio-job-journal/1';
+const ARTIFACT = /^artifacts\/[a-z0-9][a-z0-9._-]{0,99}$/;
+export const STUDIO_JOB_FILE_TYPES = Object.freeze({
+  json: 'application/json', md: 'text/markdown; charset=utf-8', txt: 'text/plain; charset=utf-8',
+  png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm',
+  wav: 'audio/wav', mp3: 'audio/mpeg', zip: 'application/zip',
+});
+const extension = name => /\.([a-z0-9]+)$/.exec(name)?.[1] ?? '';
+
+/** Ett filnamn i jobbets mapp: journal.json, PAKET.md eller artifacts/<namn>.<känd typ>. */
+export function isStudioJobFileName(name) {
+  if (typeof name !== 'string') return false;
+  if (name === STUDIO_JOB_JOURNAL || name === STUDIO_JOB_PACKAGE) return true;
+  return ARTIFACT.test(name) && !name.includes('..') && Object.hasOwn(STUDIO_JOB_FILE_TYPES, extension(name));
+}
+export function studioJobFileType(name) {
+  if (!isStudioJobFileName(name)) throw new StudioJobError('studio_job_file_invalid', 404);
+  return STUDIO_JOB_FILE_TYPES[extension(name)];
+}
+export function studioJobBlobKey(jobId, name) {
+  if (!isStudioJobId(jobId) || !isStudioJobFileName(name)) throw new StudioJobError('studio_job_file_invalid', 404);
+  return `${STUDIO_JOB_PREFIX}${jobId}/${name}`;
+}
+/** {jobId, name} för en nyckel under croupier/jobs/, annars null. */
+export function parseStudioJobBlobKey(key) {
+  if (typeof key !== 'string' || !key.startsWith(STUDIO_JOB_PREFIX)) return null;
+  const rest = key.slice(STUDIO_JOB_PREFIX.length), slash = rest.indexOf('/');
+  const jobId = rest.slice(0, slash), name = rest.slice(slash + 1);
+  return slash === 36 && isStudioJobId(jobId) && isStudioJobFileName(name) ? Object.freeze({ jobId, name }) : null;
+}
+const PRIVATE_HOST = /^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/;
+/** Lagrets privata adress för exakt den nyckeln (det journal_url får innehålla), annars null. */
+export function studioJobPrivateUrl(url, key) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  return parsed.protocol === 'https:' && PRIVATE_HOST.test(parsed.hostname) && !parsed.username && !parsed.password
+    && !parsed.port && !parsed.search && !parsed.hash && parsed.pathname === `/${key}` && parseStudioJobBlobKey(key) ? parsed.href : null;
+}
+
+// --- Progress (kolumnen progress, skriven av workern) ---------------------------------------------
+const STEP_STATUSES = Object.freeze(['pending', 'running', 'done', 'failed', 'skipped']);
+/** Stegen som Admin ser utan att läsa journalen: högst 40 steg med id, etikett och status. */
+export function validateStudioJobProgress(progress) {
+  if (!exactKeys(progress, ['steps'], ['note'])) invalid('progress ska vara {steps, note?}.');
+  if (!Array.isArray(progress.steps) || progress.steps.length > 40) invalid('Högst 40 steg.');
+  const ids = new Set();
+  const steps = progress.steps.map(step => {
+    if (!exactKeys(step, ['id', 'label', 'status']) || !/^[a-z0-9][a-z0-9.-]{0,59}$/.test(step.id ?? '') || ids.has(step.id)
+      || !text(step.label, 120) || !STEP_STATUSES.includes(step.status)) invalid('Ogiltigt steg.');
+    ids.add(step.id);
+    return { id: step.id, label: step.label, status: step.status };
+  });
+  if (progress.note !== undefined && !text(progress.note, 300)) invalid('Ogiltig notering.');
+  const value = progress.note === undefined ? { steps } : { steps, note: progress.note };
+  if (Buffer.byteLength(canonicalJobJson(value), 'utf8') > STUDIO_JOB_PROGRESS_LIMIT) invalid('progress är för stor.');
+  return value;
+}
+
+/** Felet som sparas i last_error: en fast kod, eventuellt med kort text, aldrig en stack eller hemlighet. */
+export function studioJobErrorText(code, detail) {
+  const safeCode = typeof code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(code) ? code : 'studio_job_failed';
+  const line = typeof detail === 'string' ? detail.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 400) : '';
+  return (line ? `${safeCode}: ${line}` : safeCode).slice(0, STUDIO_JOB_ERROR_LIMIT);
+}

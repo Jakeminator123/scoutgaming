@@ -1,0 +1,155 @@
+// Studio-jobbens kö mot verklig PostgreSQL-semantik (migrering 025, services/studio-worker/lib/queue.mjs).
+// test/storage/studio-job-queue.mjs kör de sekventiella kontrollerna på PGlite; tools/studio-isolated-qa.mjs
+// kör samma funktion med concurrent: true på CI:s isolerade PostgreSQL, där två anslutningar visar att
+// FOR UPDATE SKIP LOCKED låter två workers hämta olika jobb utan att vänta på varandra (PGlite har en
+// session och kan inte visa det). `pool` måste kunna skriva i croupier_studio (fixturens ägarroll).
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createStudioJobQueue } from '../../services/studio-worker/lib/queue.mjs';
+
+const suffix = () => randomBytes(6).toString('hex');
+
+async function seed(pool, scope, { kind = 'echo', maxAttempts = 3, leaseSeconds = 30, createdAt = null } = {}) {
+  const id = randomUUID();
+  await pool.query(`INSERT INTO croupier_studio.studio_jobs (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by,created_at,available_at)
+    VALUES ($1,$2,$3::uuid,$4,'{"message":"qa"}'::jsonb,'queued',0,$5,$6,'qa',COALESCE($7::timestamptz,now()),COALESCE($7::timestamptz,now()))`,
+  [scope.environment, scope.workspaceId, id, kind, maxAttempts, leaseSeconds, createdAt]);
+  return id;
+}
+const row = async (pool, scope, id) => (await pool.query(`SELECT status,attempts,worker_id,last_error,finished_at IS NOT NULL AS finished,
+  available_at > now() AS delayed FROM croupier_studio.studio_jobs WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid`,
+[scope.environment, scope.workspaceId, id])).rows[0];
+const age = (pool, scope, id, seconds) => pool.query(`UPDATE croupier_studio.studio_jobs SET heartbeat_at=now() - make_interval(secs => $4)
+  WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid`, [scope.environment, scope.workspaceId, id, seconds]);
+
+export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = {}) {
+  assert.equal(typeof pool?.query, 'function');
+  const tables = (await pool.query(`SELECT to_regclass('croupier_studio.studio_jobs') IS NOT NULL AND to_regclass('croupier_studio.studio_job_cancellations') IS NOT NULL AS ready`)).rows[0];
+  assert.equal(tables.ready, true, 'migration 025 is installed');
+  const checks = [];
+  const check = async (name, work) => { await work(); checks.push(name); };
+
+  await check('studio jobs: the oldest available job of a known kind is claimed once, with attempts and the worker recorded', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' });
+    const first = await seed(pool, scope, { createdAt: '2026-11-05T10:00:00Z' }), second = await seed(pool, scope, { createdAt: '2026-11-05T10:01:00Z' });
+    const unknown = await seed(pool, scope, { kind: 'snabblage', createdAt: '2026-11-05T09:00:00Z' });
+    const claimed = await a.claim(['echo']);
+    assert.equal(claimed.id, first); assert.equal(claimed.attempt, 1); assert.deepEqual(claimed.payload, { message: 'qa' });
+    assert.deepEqual(await row(pool, scope, first), { status: 'running', attempts: 1, worker_id: 'qa-worker-a', last_error: null, finished: false, delayed: false });
+    assert.equal((await a.claim(['echo'])).id, second);
+    assert.equal(await a.claim(['echo']), null, 'nothing else of a known kind is queued');
+    assert.equal((await row(pool, scope, unknown)).status, 'queued', 'a kind this worker does not run stays queued');
+  });
+
+  await check('studio jobs: heartbeat, finish and a fence against a worker whose job was taken over', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' }), b = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-b' });
+    const id = await seed(pool, scope, { maxAttempts: 2 });
+    const job = await a.claim(['echo']);
+    assert.deepEqual(await a.heartbeat(job, { steps: [{ id: 'steg-1', label: 'Steg 1', status: 'running' }] }), { lost: false, cancelRequested: false });
+    // No heartbeat for longer than the lease: the job is queued again with a delay, and B takes attempt 2.
+    await age(pool, scope, id, 31);
+    assert.deepEqual((await b.maintain()).stale, [{ id, status: 'queued' }]);
+    assert.deepEqual(await row(pool, scope, id), { status: 'queued', attempts: 1, worker_id: 'qa-worker-a', last_error: 'studio_job_stale: inget livstecken från workern', finished: false, delayed: true });
+    await pool.query('UPDATE croupier_studio.studio_jobs SET available_at=now() WHERE environment_id=$1 AND workspace_id=$2 AND id=$3::uuid', [scope.environment, scope.workspaceId, id]);
+    const retry = await b.claim(['echo']);
+    assert.equal(retry.attempt, 2);
+    // A's late writes find nothing to change.
+    assert.deepEqual(await a.heartbeat(job), { lost: true, cancelRequested: false });
+    assert.equal(await a.finish(job, { status: 'succeeded' }), null);
+    assert.equal(await b.finish(retry, { status: 'succeeded' }), 'succeeded');
+    assert.deepEqual(await row(pool, scope, id), { status: 'succeeded', attempts: 2, worker_id: 'qa-worker-b', last_error: null, finished: true, delayed: false });
+  });
+
+  await check('studio jobs: failures retry while attempts remain, and a stale last attempt fails', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' });
+    const retryable = await seed(pool, scope, { maxAttempts: 2 });
+    const job = await a.claim(['echo']);
+    assert.equal(await a.finish(job, { status: 'failed', code: 'studio_job_storage_failed', retry: true }), 'queued');
+    assert.deepEqual(await row(pool, scope, retryable), { status: 'queued', attempts: 1, worker_id: 'qa-worker-a', last_error: 'studio_job_storage_failed', finished: false, delayed: true });
+    assert.equal(await a.claim(['echo']), null, 'the retry waits for available_at');
+    const single = await seed(pool, scope, { maxAttempts: 1 });
+    const paid = await a.claim(['echo']);
+    assert.equal(paid.id, single);
+    await age(pool, scope, single, 31);
+    assert.deepEqual((await a.maintain()).stale, [{ id: single, status: 'failed' }]);
+    assert.equal((await row(pool, scope, single)).finished, true);
+    const once = await seed(pool, scope, { maxAttempts: 1 });
+    const last = await a.claim(['echo']);
+    assert.equal(last.id, once);
+    assert.equal(await a.finish(last, { status: 'failed', code: 'studio_job_timeout', retry: true }), 'failed', 'no attempts left: failed, not queued');
+  });
+
+  await check('studio jobs: a cancel request stops a queued job before it starts and is reported to the running worker', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' });
+    const queued = await seed(pool, scope);
+    const cancel = id => pool.query(`INSERT INTO croupier_studio.studio_job_cancellations (environment_id,workspace_id,job_id,requested_by) VALUES ($1,$2,$3::uuid,'qa')`,
+      [scope.environment, scope.workspaceId, id]);
+    await cancel(queued);
+    assert.equal(await a.claim(['echo']), null, 'a cancelled job is never claimed');
+    assert.deepEqual((await a.maintain()).cancelled, [queued]);
+    assert.equal((await row(pool, scope, queued)).status, 'cancelled');
+    const running = await seed(pool, scope);
+    const job = await a.claim(['echo']);
+    await cancel(running);
+    assert.deepEqual(await a.heartbeat(job), { lost: false, cancelRequested: true });
+    assert.equal(await a.finish(job, { status: 'cancelled', code: 'studio_job_cancelled' }), 'cancelled');
+    // A stale running job with a cancel request ends cancelled, not queued again.
+    const stale = await seed(pool, scope);
+    const abandoned = await a.claim(['echo']);
+    assert.equal(abandoned.id, stale);
+    await cancel(stale); await age(pool, scope, stale, 31);
+    assert.deepEqual((await a.maintain()).stale, [{ id: stale, status: 'cancelled' }]);
+  });
+
+  await check('studio jobs: a job claimed while the worker stops is handed back with its attempt uncounted', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const a = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-a' }), b = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-b' });
+    const id = await seed(pool, scope, { maxAttempts: 1 });
+    const job = await a.claim(['echo']);
+    assert.equal(await b.release(job), false, 'only the claiming worker can hand it back');
+    assert.equal(await a.release(job), true);
+    assert.deepEqual(await row(pool, scope, id), { status: 'queued', attempts: 0, worker_id: 'qa-worker-a', last_error: null, finished: false, delayed: false });
+    assert.equal(await a.release(job), false, 'a second release finds nothing running');
+    const again = await b.claim(['echo']);
+    assert.deepEqual([again.id, again.attempt], [id, 1], 'the next worker gets the single attempt');
+  });
+
+  await check('studio jobs: a queue on a caller-owned connected client runs inside the caller\'s transaction', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const id = await seed(pool, scope);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const a = createStudioJobQueue({ client, scope, workerId: 'qa-worker-a' });
+      assert.equal((await a.claim(['echo'])).id, id);
+      await client.query('ROLLBACK');
+    } finally { client.release(); }
+    assert.equal((await row(pool, scope, id)).status, 'queued', 'the caller\'s rollback undid the claim');
+  });
+
+  if (concurrent) await check('studio jobs: FOR UPDATE SKIP LOCKED gives two concurrent workers two different jobs without waiting', async () => {
+    const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
+    const first = await seed(pool, scope, { createdAt: '2026-11-05T10:00:00Z' }), second = await seed(pool, scope, { createdAt: '2026-11-05T10:01:00Z' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // A's claim holds the row lock of the oldest job until COMMIT.
+      const a = createStudioJobQueue({ client, scope, workerId: 'qa-worker-a' });
+      assert.equal((await a.claim(['echo'])).id, first);
+      const b = createStudioJobQueue({ pool, scope, workerId: 'qa-worker-b' });
+      const started = Date.now(), claimed = await b.claim(['echo']);
+      assert.equal(claimed.id, second, 'B skips the locked row instead of waiting for it');
+      assert.ok(Date.now() - started < 5000, 'B did not wait for A');
+      assert.equal(await b.claim(['echo']), null, 'the locked row is skipped, not handed out twice');
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
+    assert.equal((await row(pool, scope, first)).worker_id, 'qa-worker-a');
+    assert.equal((await row(pool, scope, second)).worker_id, 'qa-worker-b');
+  });
+  return { checks };
+}

@@ -1,0 +1,14 @@
+# Studio-workern: byggkontexten är repots rot men bara dessa filer skickas. Håll listan lika med
+# Dockerfilens COPY-rader; aldrig .env, nycklar, media eller lokala data.
+**
+!services/studio-worker/package.json
+!services/studio-worker/package-lock.json
+!services/studio-worker/main.mjs
+!services/studio-worker/lib/*.mjs
+!services/studio-worker/kinds/*.mjs
+!services/studio-worker/pipelines/snabblage/step.mjs
+!services/studio-worker/pipelines/snabblage/lib/*.mjs
+!services/studio-worker/pipelines/snabblage/lib/py/*.py
+!services/studio-worker/pipelines/snabblage/mallar/*.json
+!packages/studio-registry/server/studio-jobs-contract.mjs
+!packages/studio-registry/server/studio-job-blob.mjs
