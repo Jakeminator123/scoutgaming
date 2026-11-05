@@ -11,6 +11,19 @@ import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mj
 const body={kind:'composition',id:'target-lane',useStandard:true};
 const apply=(f,check)=>f.request('resource-delete',{...body,token:check.token,confirmName:check.name});
 
+// Company packages over 30 720 characters (Nytt spelbord with v50 and the fixture's Studio 026) are
+// rewritable at their own size: the scene retirement's check and replacement never answer 413.
+test('scene retirement of a published package over 30720 characters checks and applies without 413',async t=>{
+ const f=await fixture(t,'background',{large:true,runtimeVersion:50});await f.choose();
+ const before=await f.store.getCurrentPackage('target');
+ assert.ok(before.branding._scoutPresentation.data.length>30720,'the fixture package is over the legacy limit');
+ const checked=await f.request('resource-delete-check',body);assert.equal(checked.status,200,JSON.stringify(checked.body));
+ const result=await apply(f,checked.body);assert.equal(result.status,200,JSON.stringify(result.body));
+ const current=await f.store.getCurrentPackage('target');
+ assert.ok(current.revision>before.revision);assert.ok(current.branding._scoutPresentation.data.length>30720);
+ assert.equal(readPackagePresentation(current).lanes.some(lane=>lane.id===body.id),false);
+});
+
 test('scene retirement switches only its consumers and preserves immutable configs, pins and media',async t=>{
  const f=await fixture(t,'background',{differentDealer:true});const reference=await f.choose(),before=await f.snapshot();
  const checked=await f.request('resource-delete-check',body);assert.equal(checked.status,200,JSON.stringify(checked.body));

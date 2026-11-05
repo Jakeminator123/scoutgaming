@@ -10,7 +10,7 @@ import { isRoomMaterialChange, publicEditableBranding, resolveRoomBranding, PART
 import {StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 import { partnerPresentationDealerChoices } from './partner-presentation-choices.mjs';
 import { adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
-import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
+import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation, presentationRewriteLimits } from '../../../packages/presentation/server/presentation-package.mjs';
 import { assertAiTableChoiceFits } from './ai-table-publication-guard.mjs';
 import { partnerAllow } from './partner-assignment.mjs';
 import { mergeOperatorMaterialsForPublication, operatorMaterialFingerprint, presentationFits, publicationRooms } from './operator-material-publication.mjs';
@@ -270,7 +270,8 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
     const merged=mergeOperatorMaterialsForPublication({presentation,rows,rooms:publicationRooms(document?.value,pack.operatorId,pack),
       fits:presentationFits({branding:plain,base:presentation,allowExtended})});
     if(!merged.changed)return plain;
-    return brandingFor({...pack,branding:{...pack.branding,[PRESENTATION_PACKAGE_KEY]:encodePresentationPackage(merged.presentation,{allowExtended})}});
+    // The published package is rewritable at its own size (presentationRewriteLimits).
+    return brandingFor({...pack,branding:{...pack.branding,[PRESENTATION_PACKAGE_KEY]:encodePresentationPackage(merged.presentation,{allowExtended,limit:presentationRewriteLimits(pack.branding).packageLimit})}});
   }
   async function checkPublication(context,pack) {
     // Native callers already negotiated this exact operator before SQL. Check

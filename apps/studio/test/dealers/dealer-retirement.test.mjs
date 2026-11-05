@@ -6,7 +6,8 @@ import {nativeRoomMaterialChoicesFixture} from '../../../../test/fixtures/native
 import {defaultPresentationLane,addDealer,ensureSeedEvent} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
-import {withPackagePresentation,readPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {withPackagePresentation,readPackagePresentation,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS} from '../../../../packages/presentation/server/presentation-package.mjs';
+import {createHash} from 'node:crypto';
 import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../packages/operators/server/operator-lifecycle.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {captureFrozenPresentation} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
@@ -21,19 +22,25 @@ const scope={environment:'dealer-retirement-test',workspaceId:'isolated'};
 const adapter=id=>({schemaVersion:1,id:'room-lane-'+id,label:id,renderer:'portrait-video',dealer:id,mediaCollection:id+'-presentation'});
 const room=id=>({schemaVersion:2,id:id+'-table',name:id+' table',operatorId:'north',presentationLaneId:id+'-scene',gameLaneId:'room-lane-'+id,state:'live'});
 const lane=id=>({...defaultPresentationLane(id),id:id+'-scene'});
-async function fixture({active=false,restore=false,draft=false,standard=null,unprofiled=false,sharedStandard=false}={}){
- const pool=combinedPool(scope,{extendedPresentationReady:true}),repository=createStudioRepository({pool,scope});
+// large: the published package is over 30 720 characters (incompressible notes on its own takes),
+// written under the large limits with Studio 026 in the storage proof.
+async function fixture({active=false,restore=false,draft=false,standard=null,unprofiled=false,sharedStandard=false,large=false}={}){
+ const pool=combinedPool(scope,{extendedPresentationReady:large?'large':true}),repository=createStudioRepository({pool,scope});
  const cloud=active?nativeRoomMaterialChoicesFixture({allSpeechSlots:true}):cloudPresentationFixture({lanes:[lane('dragan'),lane('paow')]});
  if(active){cloud.presentation.lanes=[lane('dragan'),lane('paow')];cloud.project.lanes=structuredClone(cloud.presentation.lanes);}
  if(sharedStandard){const shared=lane('paow');shared.dealers.push('dragan');shared.layers.dealer.allowed.push('dragan');cloud.project.lanes=[shared];cloud.presentation.lanes=[structuredClone(shared)];}
  if(unprofiled)cloud.project=addDealer(cloud.project,'celia','Celia');
  const rows=cloud.records??cloud.mediaRows.map(({revision,...record})=>record);
+ if(large)rows.filter(row=>row.classification.kind==='action'&&row.classification.dealerId==='paow').forEach((row,index)=>{
+  row.classification.notes=Array.from({length:16},(_,part)=>createHash('sha256').update(`retire-large:${index}:${part}`).digest('hex')).join(' ');
+ });
  const inventory={videos:rows.map(record=>({id:record.id,dealer:record.classification.dealerId,sha256:record.sha256,bytes:record.size,available:true,integrity:'verified',kind:record.classification.kind,playback:'once',classification:structuredClone(record.classification)})),families:[],summary:{readable:true,snapshotReadable:true}};
  if(active)cloud.presentation=structuredClone(captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:cloud.project.revision,value:cloud.project},administrationDocument:{kind:'administration',revision:'admin-fixture-1',value:{rooms:[]}},mediaRows:rows.map(record=>({...record,revision:'media-fixture-1'}))},selectedLaneIds:cloud.project.lanes.map(row=>row.id),inventory,requiredIdleDealerIds:['dragan','paow']}).presentation);
  let project=await repository.initializeDocument('project',{value:cloud.project,actor:'fixture'});
  await repository.initializeDocument('administration',{value:{rooms:[],gameLanes:[adapter('dragan'),adapter('paow')],gameLane:'room-lane-paow'},actor:'fixture'});
  for(const record of rows)pool.setMedia(record,'media-fixture-1');
- const stored=work=>withNativeFilmedPlanningReadiness(true,()=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,transaction:fn=>repository.withTransactionClient(fn)})))));
+ const storedAs=work=>withNativeFilmedPlanningReadiness(true,()=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,transaction:fn=>repository.withTransactionClient(fn)})))));
+ const stored=large?work=>runWithPresentationPackageLimits({limits:LARGE_WRITE_LIMITS,overflowed:false},()=>storedAs(work)):storedAs;
  const pack=()=>stored(store=>store.getCurrentPackage('north'));
  await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:cloud.presentation.lanes.map(row=>row.id),games:['blackjack'],tables:sharedStandard?['paow-table']:active?['dragan-table','paow-table']:restore?['dragan-table']:[],rooms:sharedStandard?[room('paow')]:active?[room('dragan'),room('paow')]:restore?[room('dragan')]:[],branding:withPackagePresentation({},cloud.presentation,{allowExtended:true})}));
  if(active)for(const id of sharedStandard?['paow']:['dragan','paow'])await stored(async store=>{
@@ -109,6 +116,17 @@ test('explicit replacement updates only selected room, preserves neighbour confi
  for(const key of ['language','limitPreset','limits','chips','refill','betMs','actionMs'])assert.deepEqual(changed[key],old[key],key);
  assert.deepEqual(after.roomConfigs.slice(0,before.roomConfigs.length),before.roomConfigs);
  assert.equal(after.roomConfigs.length,before.roomConfigs.length+1);
+});
+
+// A company package over 30 720 characters (written with v50 and Studio 026) is rewritable at its own
+// size: the check and the retirement re-encode it without a limit context and never answer 413.
+test('retirement of a dealer in a published package over 30720 characters checks and applies without 413',async()=>{
+ const f=await fixture({active:true,large:true}),original=await f.pack();
+ assert.ok(original.branding._scoutPresentation.data.length>30720,'the fixture package is over the legacy limit');
+ const plan=await f.read({replacementDealerId:'paow'});assert.deepEqual(plan.impact.blockers,[]);
+ const result=await f.apply(plan.impact,{replacementDealerId:'paow'}),next=await f.pack();
+ assert.ok(!result.project.dealers.some(row=>row.id==='dragan'));assert.equal(next.revision>original.revision,true);
+ assert.ok(next.branding._scoutPresentation.data.length>30720);assert.ok(readPackagePresentation(next));
 });
 
 test('actual old dealer game pin does not block retirement or rewrite its frozen configuration',async()=>{
