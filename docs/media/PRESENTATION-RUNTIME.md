@@ -416,7 +416,13 @@ vilo-, handlings-, sko- och tyst gestklipp mot dealerns basloop: hårda klippnin
 (rutskillnad ≥ 6 och ≥ 4× den lokala medianen), överhoppad nyckelruta i början
 (`lead`, högst 4 rutor i ett klipp som börjar i VILA), skala (medianen av
 krona→list, huvudbredd och huvudhöjd) och ankare (listen vertikalt, halsens mitt
-horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade. Ett
+horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade.
+Kroppsmåtten är hela pixlar (1 px av en cirka 222 px hög huvudhöjd är 0,45 %
+skala), så en mätpunkt är medianen av s, tx och ty över upp till fem rutor i
+samma stilla pose (`stillWindow`, `fitFromMeasures`), och en passning under 2 %
+skala och 6 px förflyttning vid både halsen och bordskanten sparas som identitet
+mot basloopen (`FIT_DEAD_ZONE`, `fitShift`): en enda ruta gav Veras stilla klipp
+upp till 1,8 % skala och flyttade huvudet 9 px vid skarven. Ett
 REDO-segment har ingen egen ruta att mäta och lånar blockets ram av det
 syskonklipp (same fack först) som slutar i VILA och delar REDO-rutan vid sin
 segmentgräns (`borrowFromSiblings`); en överhoppad nyckelruta lånar aldrig ut
