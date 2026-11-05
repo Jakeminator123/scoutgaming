@@ -6,7 +6,9 @@ import {nativeRoomMaterialFixture,measuredFixtureRecord} from '../../../../test/
 import {filmedPresentationFixture} from '../../../../test/fixtures/filmed-presentation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wrapNativePresentationRepository, NATIVE_FILMED_PLANNING_MUTATION, DEALER_RETIREMENT_MUTATION, ROOM_SCOPED_PUBLICATION_MUTATION, nativeFilmedPlanningMutations, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED as CODE } from '../../lib/presentation-runtime-readiness.mjs';
+import {mergeOperatorMaterialsForPublication,presentationFits} from '../../lib/operator-material-publication.mjs';
+import {withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
+import { prepareWithinPackageLimit, wrapNativePresentationRepository, NATIVE_FILMED_PLANNING_MUTATION, DEALER_RETIREMENT_MUTATION, ROOM_SCOPED_PUBLICATION_MUTATION, nativeFilmedPlanningMutations, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED as CODE } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction, nativeStudioErrorResponse } from '../../lib/studio-native-runtime.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {createStudioRepository} from '../../../../packages/studio-registry/server/document-repository.mjs';
@@ -1535,7 +1537,7 @@ function largePackage(){
 const tooLarge=(size,limit)=>error=>error instanceof StudioStorageError&&error.code==='studio_presentation_package_too_large'&&error.statusCode===413
   &&error.details.size===size&&error.details.limit===limit&&error.details.measure==='compressed';
 test('an envelope over 30720 characters requires v50 and counts against min(advertised packageLimit, storage) before SQL',async()=>{
-  const value=largePackage(),size=encodePresentationPackage(value,{allowExtended:true}).data.length,descriptor={kind:'presentation-package',value};
+  const value=largePackage(),size=encodePresentationPackage(value,{allowExtended:true,limit:122880}).data.length,descriptor={kind:'presentation-package',value};
   assert.ok(size>30720&&size<122880);
   const attempt=async(fetcher,storage)=>{
     const reads=[],f=fixture({fetcher,presentationStorage:storage&&(async()=>{reads.push(1);return storage;})});let begun=0;
@@ -1578,6 +1580,63 @@ test('a verified context carries its package limit: it covers that size and neve
     await assert.rejects(()=>f.wrapped.saveDocument('presentation-package',{value}),blocked);
   },{kind:'presentation-package',value:small});
   assert.equal(f.fetches.length,2);assert.equal(f.writes.length,1);
+});
+
+test('a preparation reads the limit that applies only when 30720 was hit: 406 or any failure is 30720, v50 the lower of engine and storage',async()=>{
+  const v50=async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'50');return Response.json(presentationCapabilitiesForVersion(50));};
+  const limitWith=(fetcher,storage)=>fixture({fetcher,presentationStorage:storage===undefined?null:async()=>{if(storage instanceof Error)throw storage;return storage;}}).wrapped.presentationPackageLimit();
+  assert.equal(await limitWith(async()=>new Response(null,{status:406}),{brandingLimit:131072,packageLimit:122880}),30720);
+  assert.equal(await limitWith(v50,{brandingLimit:131072,packageLimit:122880}),122880);
+  assert.equal(await limitWith(v50,{brandingLimit:32768,packageLimit:30720}),30720);
+  assert.equal(await limitWith(v50),122880);
+  for(const fetcher of [async()=>{throw new Error('network');},async()=>Response.json(presentationCapabilitiesForVersion(49)),
+    async()=>Response.json({...presentationCapabilitiesForVersion(50),packageLimit:'122880'})])assert.equal(await limitWith(fetcher,{brandingLimit:131072,packageLimit:122880}),30720);
+  assert.equal(await limitWith(v50,new Error('storage')),30720);
+  // A preparation that never hits 30 720 asks nothing.
+  let asked=0;const repo={presentationPackageLimit:async()=>{asked++;return 122880;}};
+  assert.equal(await prepareWithinPackageLimit(repo,async()=>encodePresentationPackage(filmedPresentationFixture(),{allowExtended:true}).format),'croupier-lanes-v1');
+  assert.equal(asked,0);
+});
+
+// The mid-state: Admin is deployed, the engine is not (406 on v50). Company material that would take the
+// package from just under to just over 30 720 characters is dropped with its warning, as before, and the
+// publication goes through; it is never a 413. With v50 and Studio 026 the same material is kept.
+test('without v50 company material over 30720 is dropped with a warning and the publication passes; with v50 it is kept',async()=>{
+  const hex=value=>createHash('sha256').update(value).digest('hex');
+  const base=digests=>{
+    const {presentation}=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true}),lane=presentation.lanes[0];
+    lane.layers.background={enabled:true,mode:'image',default:null,allowed:[]};lane.operatorAdjustable=['background','table','branding'];
+    lane.composition??=defaultCompositionSettings();
+    const actions=presentation.playback.media.filter(row=>row.classification.kind==='action');
+    for(let n=0;n<digests;n++){const row=actions[n%actions.length];row.classification.notes=(row.classification.notes?row.classification.notes+' ':'')+hex(`mid-state:${n}`);}
+    return presentation;
+  };
+  const size=value=>encodePresentationPackage(value,{allowExtended:true,limit:122880}).data.length;
+  let low=0,high=560;
+  while(low<high){const mid=Math.ceil((low+high)/2);if(size(base(mid))<=30720-40)low=mid;else high=mid-1;}
+  const presentation=base(low),id='0d0d0d0d-0000-4000-8000-00000000b001',sha256=hex('material-bytes');
+  const row={materialId:id,revision:2,state:'approved',source:'upload',role:'background',occurredAtMs:1,tableBinding:null,
+    asset:{schemaVersion:1,id,role:'background',label:'Bolagets bakgrund '+hex('label').slice(0,40),sha256,size:4096,contentType:'image/png',width:1920,height:1080,
+      pathname:`croupier/media/backgrounds/${id}/${sha256}.png`}};
+  const rooms=[{id:'room-a',name:'Rum A',state:'live',presentationLaneId:presentation.lanes[0].id,game:'blackjack'}];
+  const merge=()=>mergeOperatorMaterialsForPublication({presentation,rows:[row],rooms,fits:presentationFits({branding:{},base:presentation,allowExtended:true})});
+  assert.ok(size(presentation)<=30720);
+  // An engine that knows up to `known` answers 406 above it, like a release without v50.
+  const engineUpTo=known=>async(_url,{headers})=>{const version=Number(headers['X-Presentation-Capability-Version']);
+    return version>known?new Response(null,{status:406}):Response.json(presentationCapabilitiesForVersion(version));};
+  for(const [engine,kept] of [[engineUpTo(49),false],[engineUpTo(50),true]]){
+    const f=fixture({fetcher:engine,presentationStorage:async()=>({brandingLimit:131072,packageLimit:122880})});
+    const merged=await prepareWithinPackageLimit(f.wrapped,merge);
+    assert.equal(merged.changed,kept);
+    assert.deepEqual(merged.warnings.map(warning=>[warning.materialId,warning.code]),kept?[]:[[id,'operator_material_package_full']]);
+    if(kept)assert.ok(size(merged.presentation)>30720&&size(merged.presentation)<31000);
+    // The publication: readiness before SQL, then the writer encodes under the negotiated limit.
+    let written=null;f.repository.transaction=async work=>work(f.repository);
+    await f.wrapped.transaction(async()=>{written=withPackagePresentation({name:'Bolaget'},merged.presentation,{allowExtended:true});},
+      {presentationMutation:{kind:'presentation-package',value:merged.presentation}});
+    assert.equal(written._scoutPresentation.data.length,size(merged.presentation));
+    assert.equal(written._scoutPresentation.data.length>30720,kept);
+  }
 });
 
 test('a complete native filmed bank passes v29 but cannot grant a measurement-write permission',async()=>{

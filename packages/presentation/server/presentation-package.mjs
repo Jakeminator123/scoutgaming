@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { EXTENDED_PRESENTATION_FORMAT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { EXTENDED_PRESENTATION_FORMAT, EXTENDED_PRESENTATION_DATA_LIMIT, LARGE_BRANDING_LIMIT, LEGACY_BRANDING_LIMIT, validatePresentationBranding } from './presentation-storage.mjs';
 import { PRESENTATION_PACKAGE_LIMIT, PRESENTATION_PACKAGE_TOO_LARGE } from '../contracts/presentation-package-size.mjs';
 import { OPERATOR_LIFECYCLE_KEY } from '../../operators/contracts/operator-lifecycle-key.mjs';
 import { gzipSync, gunzipSync, brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
@@ -24,8 +25,22 @@ const tooLarge = (size, limit, measure) => {
   throw Object.assign(new StudioStorageError(PRESENTATION_PACKAGE_TOO_LARGE, 413), { details: { size, limit, measure } });
 };
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-// `limit` bounds the extended envelope (default and at most PRESENTATION_PACKAGE_LIMIT).
-export function encodePresentationPackage(value, {allowExtended=false, limit=PRESENTATION_PACKAGE_LIMIT} = {}) {
+// The extended envelope's write limit is 30 720 characters unless the caller runs in a limit
+// context: Admin's readiness sets the limit it negotiated (min of the engine's packageLimit and
+// the storage's) for a verified transaction, and a preparation that hit 30 720 runs once more
+// under the limit readiness resolved (presentation-runtime-readiness.mjs). No caller gets the
+// larger limit by default. State: {limit, overflowed}; an encode that hits a limit below the
+// reader bound marks overflowed, so the preparation knows a larger limit could change it.
+const packageLimitContext = new AsyncLocalStorage();
+export function presentationPackageWriteLimit() {
+  const limit = packageLimitContext.getStore()?.limit;
+  return Number.isSafeInteger(limit) && limit >= EXTENDED_PRESENTATION_DATA_LIMIT && limit <= PRESENTATION_PACKAGE_LIMIT ? limit : EXTENDED_PRESENTATION_DATA_LIMIT;
+}
+export function runWithPresentationPackageLimit(state, work) {
+  return packageLimitContext.run(state, work);
+}
+// `limit` bounds the extended envelope: the context's limit by default, at most PRESENTATION_PACKAGE_LIMIT.
+export function encodePresentationPackage(value, {allowExtended=false, limit=presentationPackageWriteLimit()} = {}) {
   if (!Number.isSafeInteger(limit) || limit < BROTLI_LIMIT || limit > PRESENTATION_PACKAGE_LIMIT) fail();
   const checked = validatePresentationPackage(value);
   const bytes = Buffer.from(canonicalStudioJson(checked));
@@ -41,8 +56,11 @@ export function encodePresentationPackage(value, {allowExtended=false, limit=PRE
     if (data.length > BROTLI_LIMIT) data = brotliCompressSync(bytes, { params: {
       [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT } }).toString('base64url');
     if (data.length > BROTLI_LIMIT) {
-      if (allowExtended !== true || data.length > limit)
+      if (allowExtended !== true || data.length > limit) {
+        const state = packageLimitContext.getStore();
+        if (allowExtended === true && limit < PRESENTATION_PACKAGE_LIMIT && state && typeof state === 'object') state.overflowed = true;
         tooLarge(data.length, allowExtended === true ? limit : BROTLI_LIMIT, 'compressed');
+      }
       format = EXTENDED_PRESENTATION_FORMAT;
     }
   }

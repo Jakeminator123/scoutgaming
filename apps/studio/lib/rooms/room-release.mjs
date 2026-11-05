@@ -23,8 +23,7 @@ import {normalizeProject} from '../../../../packages/presentation/contracts/stud
 import {isPresentationRoom,isRoomOperatorId,roomGame} from '../../../../packages/presentation/contracts/presentation-room.mjs';
 import {isGameLaneId} from '../../../../packages/presentation/contracts/game-lane-id.mjs';
 import {captureFrozenPresentation,selectedRegisteredIdleDefaults,assertCapturedPresentationMedia,assertPublishedRoomBindings} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
-import {PRESENTATION_PACKAGE_KEY,readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
-import {EXTENDED_PRESENTATION_DATA_LIMIT,isExtendedPresentationEnvelope} from '../../../../packages/presentation/server/presentation-storage.mjs';
+import {readPackagePresentation,resolvePackageRoomDealer,withPackagePresentation,publicPackageBranding} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {listPackageRooms,packageRoomsFor,resolvePackageRoom} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {isNativeRoomMaterial,nativeRoomMaterialVersion} from '../../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
@@ -32,7 +31,7 @@ import {validateRoomGameConfig,validateRoomGameDrafts,validateRoomGameMaterial} 
 import {speechSlotClipAdmitted} from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {resolveRoomBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
-import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
+import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
 import {cleanBrandingDraft,createPartnerBrandingApi} from '../partner-branding-api.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from '../partner-workspace-access.mjs';
@@ -438,14 +437,6 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const draftBlocker = error => { const row = blockerOf(error, 'package'); return row.reason === DRAFT_INVALID ? {...row, area:'roomChoices'} : row; };
     try { built = await buildCandidate({...state, operatorId, rows:await materialRows(pool, operatorId)}); }
     catch (error) { blockers.push(draftBlocker(error)); }
-    // Över 30 720 tecken räknas förhandsvisningen mot samma gräns som publiceringen: motorns
-    // annonserade packageLimit och lagringens (presentation-runtime-readiness.mjs). Under det
-    // frågas motorn inte här, som förut.
-    const envelope = built?.candidate.branding[PRESENTATION_PACKAGE_KEY];
-    if (canExtend() && isExtendedPresentationEnvelope(envelope) && envelope.data.length > EXTENDED_PRESENTATION_DATA_LIMIT) {
-      try { await repository.withMutationContext(async () => null, [{kind:'presentation-package', value:built.presentation}]); }
-      catch (error) { blockers.push(draftBlocker(error)); }
-    }
     if (built && state.includeDraft) {
       try { review = await reviewDraft({state, built, actor:context.actor}); }
       catch (error) { blockers.push(draftBlocker(error)); }
@@ -598,7 +589,7 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     trusted(context);
     const adopt = context.body?.action === AI_ADOPT_ACTION;
     const body = adopt ? adoptRoomMaterialIntent(context.body) : roomReleaseIntent(context.body);
-    const prepared = context.prepared === undefined ? await (adopt ? prepareAdopt(context) : prepare(context)) : context.prepared;
+    const prepared = context.prepared === undefined ? await prepareBounded(context) : context.prepared;
     if (!preparedValues.has(prepared) || prepared.action !== body.action || prepared.intent !== canonicalStudioJson(body)) invalid();
     const allowExtended = canExtend();
     if (!allowExtended && presentationPackageRequiresV29(prepared.presentation)) refuse(PRESENTATION_RUNTIME_UPDATE_REQUIRED, 503);
@@ -694,5 +685,8 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
       ...(prepared.projectWrite ? [{kind:'project', value:prepared.projectWrite}] : [])]});
   }
 
-  return Object.freeze({read, prepare:context => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context), publish});
+  // Förhandsvisningen och förberedelsen räknar mot den gräns som gäller: 30 720 tills något inte ryms,
+  // då gränsen läses från readiness (motorns packageLimit och lagringens) och de körs om en gång.
+  const prepareBounded = context => prepareWithinPackageLimit(repository, () => context.body?.action === AI_ADOPT_ACTION ? prepareAdopt(context) : prepare(context));
+  return Object.freeze({read:context => prepareWithinPackageLimit(repository, () => read(context)), prepare:prepareBounded, publish});
 }

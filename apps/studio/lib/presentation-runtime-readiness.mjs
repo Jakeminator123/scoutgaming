@@ -5,9 +5,9 @@ import { PRESENTATION_CAPABILITY_VERSION_HEADER, validatePresentationCapabilitie
 import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import {extendedDealerMediaFeatures} from '../../../packages/presentation/contracts/dealer-media-features.mjs';
 import {maxVariantsForEvent} from '../../../packages/presentation/contracts/studio-model.mjs';
-import {encodePresentationPackage} from '../../../packages/presentation/server/presentation-package.mjs';
+import {encodePresentationPackage,runWithPresentationPackageLimit} from '../../../packages/presentation/server/presentation-package.mjs';
 import {EXTENDED_PRESENTATION_DATA_LIMIT,EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
-import {PRESENTATION_PACKAGE_TOO_LARGE} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
+import {PRESENTATION_PACKAGE_LIMIT,PRESENTATION_PACKAGE_TOO_LARGE} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {normalizeMediaTiming} from '../../../packages/presentation/contracts/media-timing.mjs';
 import {withNativeFilmedPlanningReadiness} from '../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {playbackUsesJitter} from '../../../packages/presentation/contracts/background-playback-policy.mjs';
@@ -36,7 +36,7 @@ const hasMediaTiming=records=>records.some(row=>object(row)&&Object.hasOwn(row,'
 // 413 from ready() names the limit that actually applies, never only the reader bound.
 function packageFeatures(value) {
   let envelope = null, packageSize = null;
-  try { envelope = encodePresentationPackage(value,{allowExtended:true}); }
+  try { envelope = encodePresentationPackage(value,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}); }
   catch (error) {
     if (error?.code !== PRESENTATION_PACKAGE_TOO_LARGE || error.details?.measure !== 'compressed') throw error;
     packageSize = error.details.size;
@@ -50,7 +50,7 @@ export function presentationPackageRequiresV29(value) {
   // Select the required version; validation still runs on the complete candidate
   // at preflight. Measured banks need no extra compression pass just to select v29.
   return hasMediaTiming(packageRecords(value))
-    || encodePresentationPackage(value,{allowExtended:true}).format===EXTENDED_PRESENTATION_FORMAT;
+    || encodePresentationPackage(value,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}).format===EXTENDED_PRESENTATION_FORMAT;
 }
 export function presentationPackageRequiresV30(value) {
   // Version selection only; preflight validates the complete frozen candidate.
@@ -308,6 +308,23 @@ async function boundedCapabilities(response, expectedVersion) {
     return validatePresentationCapabilities(JSON.parse(Buffer.concat(chunks).toString('utf8')), { expectedVersion });
   } finally { reader.releaseLock(); }
 }
+/**
+ * A preparation (read-only) runs first under 30 720 characters, with no engine request. Only when
+ * something hit that limit (the envelope, or company material that did not fit) is the limit that
+ * applies read from readiness (repository.presentationPackageLimit) and the preparation run once
+ * more under it. Without readiness, or when that limit is not larger, the first result stands:
+ * material is dropped with its warning and an oversized envelope keeps its 413 naming 30 720.
+ */
+export async function prepareWithinPackageLimit(repository, prepare) {
+  const first = {limit: EXTENDED_PRESENTATION_DATA_LIMIT, overflowed: false};
+  let value, error, failed = false;
+  try { value = await runWithPresentationPackageLimit(first, prepare); } catch (caught) { error = caught; failed = true; }
+  const settle = () => { if (failed) throw error; return value; };
+  if (!first.overflowed || typeof repository?.presentationPackageLimit !== 'function') return settle();
+  const limit = await repository.presentationPackageLimit();
+  if (!Number.isSafeInteger(limit) || limit <= EXTENDED_PRESENTATION_DATA_LIMIT) return settle();
+  return runWithPresentationPackageLimit({limit, overflowed: false}, prepare);
+}
 /** Native-only gate: all HTTP preflight finishes before either SQL transaction. */
 // presentationStorage: optional async () => {packageLimit} from the Studio storage proof
 // (assertExtendedPresentationStorage), read before SQL so a 413 names the lower of the two limits.
@@ -413,6 +430,27 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     if (features.packageSize > limit) tooLarge(features.packageSize, limit);
     return limit;
   }
+  // The write limit for a preparation: the negotiated one inside a verified context, otherwise
+  // the engine's v50 packageLimit (406 or any failure: 30 720) and the storage's, the lower.
+  async function presentationPackageLimit() {
+    const active = mutationContext.getStore();
+    if (active) return Number.isSafeInteger(active.packageLimit) ? active.packageLimit : EXTENDED_PRESENTATION_DATA_LIMIT;
+    if (!origin || typeof fetchImpl !== 'function') return EXTENDED_PRESENTATION_DATA_LIMIT;
+    const endpoint = origin + CAPABILITY_PATH;
+    let response, engine;
+    try {
+      response = await fetchImpl(endpoint, { method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
+        headers: { Accept: 'application/json', [PRESENTATION_CAPABILITY_VERSION_HEADER]: '50' }, signal: AbortSignal.timeout(3000) });
+      if (response.url && response.url !== endpoint || response.status === 406) throw new Error('no announcement');
+      engine = (await boundedCapabilities(response, 50)).packageLimit;
+    } catch {
+      try { await response?.body?.cancel(); } catch { /* Nothing to read. */ }
+      return EXTENDED_PRESENTATION_DATA_LIMIT;
+    }
+    let storage = null;
+    try { storage = typeof presentationStorage === 'function' ? await presentationStorage() : null; } catch { return EXTENDED_PRESENTATION_DATA_LIMIT; }
+    return Math.min(engine, Number.isSafeInteger(storage?.packageLimit) ? storage.packageLimit : engine);
+  }
   let wrapped;
   async function withMutationContext(work, descriptor) {
     // Derive immutable scalar feature permissions before the first await.
@@ -423,14 +461,17 @@ export function wrapNativePresentationRepository(repository, { env = process.env
     }
     const packageLimit = await ready(features);
     const context={verified:features.required,features,measurementOpen:true,packageLimit};
-    return withNativeFilmedPlanningReadiness(features.nativeFilmedPlanning,()=>mutationContext.run(context,async()=>{
+    // Writers in this context encode against the negotiated limit, otherwise 30 720.
+    const limit={limit:packageLimit??EXTENDED_PRESENTATION_DATA_LIMIT,overflowed:false};
+    return runWithPresentationPackageLimit(limit,()=>withNativeFilmedPlanningReadiness(features.nativeFilmedPlanning,()=>mutationContext.run(context,async()=>{
       try { return await work(wrapped); }
       finally { context.measurementOpen=false; }
-    }),{filmedVariants:features.filmedVariantPlanning});
+    }),{filmedVariants:features.filmedVariantPlanning}));
   }
   wrapped = Object.freeze({
     ...repository,
     withMutationContext,
+    presentationPackageLimit,
     async saveDocument(kind, options = {}) {
       const features = documentFeatures(kind, options.value);
       const {layerMeasurementAuthority,...serializable}=options;

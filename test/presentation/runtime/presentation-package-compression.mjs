@@ -209,7 +209,9 @@ test('a publication that does not fit names its code, current size and limit',()
   // The writer's limit is explicit: 30 720 (020 storage, engine without packageLimit) refuses
   // what the engine's 122 880 accepts (presentation-runtime-readiness.mjs chooses which applies).
   assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true,limit:EXTENDED_PRESENTATION_DATA_LIMIT}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
-  assert.ok(encodePresentationPackage(presentation,{allowExtended:true}).data.length>EXTENDED_PRESENTATION_DATA_LIMIT);
+  assert.ok(encodePresentationPackage(presentation,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT}).data.length>EXTENDED_PRESENTATION_DATA_LIMIT);
+  // Without an explicit limit or a limit context nobody gets more than 30 720.
+  assert.throws(()=>encodePresentationPackage(presentation,{allowExtended:true}),tooLarge('compressed',EXTENDED_PRESENTATION_DATA_LIMIT));
   assert.throws(()=>encodePresentationPackage(presentation),tooLarge('compressed',7400));
   // Uncompressed: three registered dealers and one environment pass 256 KiB of JSON.
   assert.throws(()=>encodePresentationPackage(syntheticPackage({dealers:3,experiences:1}),{allowExtended:true}),tooLarge('uncompressed',256*1024));
@@ -251,7 +253,7 @@ test('the reader accepts envelopes up to packageLimit 122880 and refuses longer 
   const bytes=Buffer.from(canonicalStudioJson(presentation)),sha256=digest(bytes);
   // The writer's own envelope just over 30 720 characters, and a valid weaker Brotli stream of
   // the same bytes near 100 000 characters (the decoder accepts any exact stream of them).
-  const written=encodePresentationPackage(presentation,{allowExtended:true});
+  const written=encodePresentationPackage(presentation,{allowExtended:true,limit:PRESENTATION_PACKAGE_LIMIT});
   const weak=brotliCompressSync(bytes,{params:{[constants.BROTLI_PARAM_QUALITY]:0,[constants.BROTLI_PARAM_LGWIN]:10}}).toString('base64url');
   assert.ok(written.data.length>EXTENDED_PRESENTATION_DATA_LIMIT&&weak.length>90000&&weak.length<=PRESENTATION_PACKAGE_LIMIT);
   for(const envelope of [written,{format:EXTENDED_PRESENTATION_FORMAT,encoding:'br-base64url',sha256,data:weak}]){
