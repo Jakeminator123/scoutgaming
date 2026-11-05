@@ -304,14 +304,24 @@ test('lobby browser preserves choices, authenticated launch contract, account na
       else {unexpected.push(request.method + ' ' + path); response.writeHead(404); response.end(); return;}
       response.writeHead(200, {'content-type': type}); response.end(body);
     });
-    t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+    // One bounded cleanup, browser first. node:test runs after hooks before it reports even a timed-out
+    // test, and server.close() alone waits for every socket Chrome still holds: an unused preconnect
+    // socket is never idle, so a server-first hook waited forever and the browser hook never ran.
+    // A launch still pending at a timeout is awaited here, so that Chrome is closed as well.
+    let launch;
+    t.after(async () => {
+      try { await (await launch?.catch(() => null))?.close(); } finally {
+        server.closeAllConnections();
+        if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      }
+    }, {timeout: 15_000});
     await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
     const origin = 'http://127.0.0.1:' + server.address().port;
     const {chromium} = await import(pathToFileURL(browserModule).href);
     const channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
-    const browser = await chromium.launch({headless: true, ...(channel ? {channel} : {}),
+    launch = chromium.launch({headless: true, ...(channel ? {channel} : {}),
       args: ['--disable-background-networking', '--disable-component-update', '--disable-domain-reliability']});
-    t.after(() => browser.close());
+    const browser = await launch;
     const context = await browser.newContext({serviceWorkers: 'block'});
     context.setDefaultTimeout(5_000);
     await context.route('**/*', route => {

@@ -84,16 +84,25 @@ export function tableSnapshot({ version = 1, own = [], active = own.length > 0, 
     me: { id: actorId, seats: [...own], memberGen: active ? 1 : 0, active, available: 1000, currency, pausedUntil: 0, insuranceDue: false, lastSettlement } };
 }
 
+// The production game page as the browser fixtures serve it: no external links, no Studio widget and
+// /fixture.mjs in place of the real app. Each literal must be in the page; a silent miss would keep the
+// widget or the real app in a test that still passes.
+export function sharedRoomFixtureHtml(originalHtml, pageSelection) {
+  let html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, pageSelection, { offline: true }), { enabled: true, selection: pageSelection })
+    .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '');
+  for (const [from, to] of [['<script src="/studio/assistant-widget.js" defer></script>', ''], ['src="/shared-room-app.mjs"', 'src="/fixture.mjs"']]) {
+    if (!html.includes(from)) throw Error(`shared-room fixture page: the game page no longer contains ${from}`);
+    html = html.replace(from, to);
+  }
+  return html;
+}
+
 // Serves one built page per call; close() stops the server, the browser and removes the temporary build.
 export async function openLayoutFixture(browserModule, { channel } = {}) {
+  const html = sharedRoomFixtureHtml(await readFile(new URL('../../../services/game/public/index.html', import.meta.url), 'utf8'), selection);
   const output = await mkdtemp(join(tmpdir(), 'croupier-shared-layout-'));
   const outputRoot = resolve(output);
   await build({ origin: 'http://127.0.0.1:1', local: true, frontendPreview: true, output: pathToFileURL(output + sep) });
-  const originalHtml = await readFile(new URL('../../../services/game/public/index.html', import.meta.url), 'utf8');
-  const html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, selection, { offline: true }), { enabled: true, selection })
-    .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '')
-    .replace('<script src="/studio/assistant-widget.js" defer></script>', '')
-    .replace('src="/shared-room-app.mjs"', 'src="/fixture.mjs"');
   const unexpected = [];
   const server = createServer(async (req, res) => {
     try {
