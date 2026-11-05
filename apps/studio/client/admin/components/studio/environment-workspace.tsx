@@ -58,7 +58,7 @@ export function useEnvironmentWorkspace({active,refreshKey,onChanged}:{active:bo
     if(!data||!base)return;
     await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);
       setData({...remote,project:validateProject(result.project)});setBase(structuredClone(remote.project));setConflicts(result.conflicts);setStale(false);
-      setNotice('Senaste revisionen är jämförd; dina ändringar är kvar.');});
+      setNotice('Den senast sparade versionen är jämförd; dina ändringar är kvar.');});
   }
   function registered(remote:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',laneId:string,options:{select?:boolean}={}){
     try{
