@@ -10,18 +10,42 @@ export const NATIVE_ROOM_SPEECH_SLOTS = Object.freeze(['blackjack','dealerblackj
 const outcomes = new Set(['blackjack','dealerblackjack','dealerbust','lose','push','win']);
 const fail = () => { throw Object.assign(Error('native_room_sequence_unsupported'), {code:'native_room_sequence_unsupported',statusCode:422}); };
 
+// Network allowance per clip a speech plan plays (each spoken line, filmed take and
+// shoe transition): a line plays whole from its first frame, so its select, file
+// and start latency are not absorbed by the table clock as a late take's are.
+export const NATIVE_ROOM_CLIP_MARGIN_MS = 400;
+const measuredLine = value => Number.isSafeInteger(value) && value > 0 && value <= 60000;
+function spokenLengths(steps, speechMs) {
+  if (!speechMs || typeof speechMs !== 'object') return null;
+  const lengths = steps.filter(event => event.type === 'speak')
+    .map(event => typeof event.line === 'string' && Object.hasOwn(speechMs, event.line) ? speechMs[event.line] : null);
+  return lengths.every(measuredLine) ? lengths : null;
+}
+
 // After the sequence guard, a speech-free v2 plan can use the same exact chain
 // as the browser. Keep every frame, selected shoe transition, opening lead and
-// gap at natural speed. The frozen worst-case budget remains the fallback for
-// speech (whose selected duration is not in this material) and older material.
-export function nativeRoomSequenceDurationMs(material, steps, filmedChoices) {
+// gap at natural speed.
+// A v2 plan with speech is timed by what it plays when every spoken line has a
+// measured length (speechMs: {line: ms}, nativeRoomSpeechDurations read from the
+// config's own frozen package): that exact chain, each line once and
+// clipMarginMs per clip. Production 5 Nov 2026 (Vera, Orbit): the frozen reserve
+// leadMs + draws*cardMs counts two longest lines and placebets per plan and both
+// shoe clips per card, so a deal plan held 34.6 s for about 13 s of film. The
+// reserve stays the fallback for speech without measured lengths and older material.
+export function nativeRoomSequenceDurationMs(material, steps, filmedChoices, { speechMs = null, clipMarginMs = NATIVE_ROOM_CLIP_MARGIN_MS } = {}) {
   if (!isNativeRoomMaterial(material)) return null;
-  const speech=steps.some(event=>event.type==='speak');
-  if(speech&&!filmedChoices?.length)return null;
+  if (!Number.isSafeInteger(clipMarginMs) || clipMarginMs < 0 || clipMarginMs > 5000) throw new TypeError('Invalid clip margin');
+  const speech=steps.some(event=>event.type==='speak'),spoken=speech?spokenLengths(steps,speechMs):null;
+  if(speech&&!spoken&&!filmedChoices?.length)return null;
   const planning = nativeRoomFilmedPlanning(material);
   if (!planning) return null;
   const timeline = planFilmedTimeline({ ...planning, events: steps, filmedChoices });
   if (!timeline.complete) fail();
+  if(spoken) {
+    const clips=spoken.length+timeline.steps.reduce((sum,step)=>sum+1+(step.beforeMs>0?1:0)+(step.afterMs>0?1:0),0);
+    // A plan without film (a line only) has no opening lead to keep.
+    return Math.ceil((timeline.steps.length?timeline.realEndMs:0)+spoken.reduce((sum,ms)=>sum+ms,0)+clips*clipMarginMs);
+  }
   if(speech) {
     const baseline=planFilmedTimeline({...planning,events:steps,filmedChoices:[]});
     if(!baseline.complete)fail();
