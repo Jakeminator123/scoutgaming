@@ -164,17 +164,52 @@ export function proseOf(source) {
 // when it starts with a capital letter, a lone word between tags always is.
 const CODE_LIKE = value => !/\s/.test(value) && (/^[^\p{Lu}]/u.test(value) || /[^\p{L}]/u.test(value));
 const CODE_TOKEN = /\S*[\p{L}\d][_./][\p{L}\d]\S*|\b[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+\b/gu;
-// A template literal starts at its backtick; literalEnd finds its end past nested placeholders.
+// A template literal starts at its backtick and a regular expression at its slash;
+// literalEnd and regexEnd find their ends.
 const SCRIPT_TOKEN = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`/;
 // A placeholder stands for a value, so "${n} rum" is still a phrase and not a lone word.
 const PLACEHOLDER = '…';
 const LONE_WORD = /^\p{L}[\p{L}-]*\p{L}[.,:;!?…]?$/u;
-// A class list kept in a constant ('rounded border px-3'): lower-case ASCII tokens, at least one of them a utility.
+// A class list kept in a constant ('rounded-lg border px-3'): lower-case ASCII tokens, at
+// least half of them utilities (px-3, hover:bg-x, w-[13px]); "rum: 3 kvar" is a phrase.
 const CLASS_TOKEN = /^[a-z0-9!:\-[\]#%()./_,=&>*@]+$/;
-const CLASS_LIKE = value => /[-:[]/.test(value) && value.split(' ').every(token => token === PLACEHOLDER || CLASS_TOKEN.test(token));
+const UTILITY = /[a-z0-9\]][-:][a-z0-9[]|\[/;
+const CLASS_LIKE = value => {
+  const tokens = value.split(/\s+/).filter(token => token !== PLACEHOLDER);
+  const utilities = tokens.filter(token => UTILITY.test(token)).length;
+  return utilities > 0 && utilities * 2 >= tokens.length && tokens.every(token => CLASS_TOKEN.test(token));
+};
+
+// A '/' starts a regular expression where an expression can start; after a name, a
+// number or a closing bracket it divides.
+function startsRegex(source, index) {
+  let i = index - 1;
+  while (i >= 0 && /\s/.test(source[i])) i--;
+  return i < 0 || '(,=:[!&|?{};+-*%<>~^'.includes(source[i])
+    || (/(?:^|[^\p{L}\p{N}_$])(?:return|typeof|case|in|of|void|yield|await|delete|throw|new|else|do)$/u.test(source.slice(Math.max(0, i - 10), i + 1)));
+}
+
+// One past the regular expression starting at `index` (with its flags), or -1 when it does not close on its line.
+function regexEnd(source, index) {
+  let inClass = false;
+  for (let i = index + 1; i < source.length; i++) {
+    const char = source[i];
+    if (char === '\\') i++;
+    else if (char === '\n' || char === '\r') return -1;
+    else if (inClass) inClass = char !== ']';
+    else if (char === '[') inClass = true;
+    else if (char === '/') {
+      let end = i + 1;
+      while (/[a-z]/i.test(source[end] ?? '')) end++;
+      return end;
+    }
+  }
+  return -1;
+}
 
 // One past the quote that closes the string or template starting at `index`. A plain
 // string also ends at its line end; a template skips the code in its placeholders.
+// An unclosed template ends at the end of the source.
 function literalEnd(source, index) {
   const quote = source[index];
   for (let i = index + 1; i < source.length;) {
@@ -187,8 +222,10 @@ function literalEnd(source, index) {
   }
   return source.length;
 }
+const closedTemplate = (source, index, end) => end - 1 > index && source[end - 1] === '`';
 
-// One past the bracket that closes the one at `index`; strings, templates and comments inside are skipped.
+// One past the bracket that closes the one at `index`; strings, templates, regular
+// expressions and comments inside are skipped.
 function balancedEnd(source, index) {
   const open = source[index], close = { '{': '}', '(': ')', '[': ']' }[open];
   let depth = 0;
@@ -200,6 +237,10 @@ function balancedEnd(source, index) {
       i = end <= 0 ? source.length : end + 1;
       continue;
     }
+    if (char === '/' && startsRegex(source, i)) {
+      const end = regexEnd(source, i);
+      if (end > 0) { i = end; continue; }
+    }
     if (char === open) depth++;
     else if (char === close && --depth === 0) return i + 1;
     i++;
@@ -207,28 +248,29 @@ function balancedEnd(source, index) {
   return source.length;
 }
 
-// The template's text with every ${…} replaced by one placeholder, and the code
-// ranges of the placeholders, whose own strings are read separately.
+// The template's text with every ${…} replaced by one placeholder (and the line breaks
+// inside it, so that later lines keep their numbers), and the code ranges of the
+// placeholders, whose own strings are read separately.
 function templateParts(source, index, end) {
   let text = '';
   const code = [];
-  const last = source[end - 1] === '`' && end - 1 > index ? end - 1 : end;
+  const last = end - 1;
   for (let i = index + 1; i < last;) {
     if (source[i] === '\\') { text += source.slice(i, i + 2); i += 2; }
     else if (source[i] === '$' && source[i + 1] === '{') {
-      const close = balancedEnd(source, i + 1);
-      text += PLACEHOLDER;
-      code.push([i + 2, Math.min(close - 1, last)]);
+      const close = Math.min(balancedEnd(source, i + 1), last);
+      text += PLACEHOLDER + '\n'.repeat(source.slice(i, close).split('\n').length - 1);
+      code.push([i + 2, close - 1]);
       i = close;
     } else text += source[i++];
   }
   return { text, code };
 }
 
-// Class lists are code: the strings in className=/class= values and in cn(), cva(),
-// clsx() and twMerge() arguments are blanked, keeping offsets and line breaks, so
-// that `border` never reads as the word bord.
-const CLASS_LIST = /\bclass(?:Name)?\s*[=:]\s*(?=["'`{])|\b(?:cn|cva|clsx|twMerge)\s*(?=\()/g;
+// Class lists are code: the strings in className=/className:/class= values and in
+// cn(), cva(), clsx() and twMerge() arguments are blanked, keeping offsets and line
+// breaks, so that `border` never reads as the word bord.
+const CLASS_LIST = /\bclassName\s*[=:]\s*(?=["'`{])|\bclass\s*=\s*(?=["'`{])|\b(?:cn|cva|clsx|twMerge)\s*(?=\()/g;
 function blankLiterals(span) {
   let out = '';
   for (let i = 0; i < span.length;) {
@@ -258,7 +300,9 @@ function maskClassLists(source) {
   return out + source.slice(last);
 }
 // In a JSX file also tag starts (<name, </name, <>, </>), tag ends (>, />) and braces.
-const JSX_TOKEN = new RegExp(`${SCRIPT_TOKEN.source}|<\\/?[\\p{L}_$][\\p{L}\\p{N}_$.:-]*(?=[\\s/>])|<\\/?(?=>)|\\/?>|[{}]`, 'u');
+// A lone '/' comes last, after '/>', and is a regular expression or a division.
+const JSX_TOKEN = new RegExp(`${SCRIPT_TOKEN.source}|<\\/?[\\p{L}_$][\\p{L}\\p{N}_$.:-]*(?=[\\s/>])|<\\/?(?=>)|\\/?>|[{}]|\\/`, 'u');
+const SCRIPT_TOKENS = new RegExp(`${SCRIPT_TOKEN.source}|\\/`, 'u');
 const JSX_TEXT = /[^<>{}]*(?=[<{])/y;
 
 // A '<' outside JSX children starts an element only where an expression can start
@@ -281,7 +325,7 @@ export function* visibleTexts(input, { jsx = true } = {}) {
     for (; cursor < index; cursor++) if (source.charCodeAt(cursor) === 10) line++;
     return line;
   };
-  const tokens = new RegExp(jsx ? JSX_TOKEN.source : SCRIPT_TOKEN.source, 'gu');
+  const tokens = new RegExp(jsx ? JSX_TOKEN.source : SCRIPT_TOKENS.source, 'gu');
   // Innermost last: 'element' (its children), 'open' or 'close' (inside a tag) and
   // the brace depth of an expression (a number).
   const frames = [];
@@ -316,15 +360,24 @@ export function* visibleTexts(input, { jsx = true } = {}) {
       const closing = text[1] === '/';
       if (top === 'open' || top === 'close' || (top !== 'element' && !closing && !opensElement(source, index))) continue;
       frames.push(closing ? 'close' : 'open');
+    } else if (text === '/') {
+      // A regular expression is skipped whole, so a quote or backtick in it starts no string.
+      const end = startsRegex(source, index) ? regexEnd(source, index) : -1;
+      if (end > 0) tokens.lastIndex = end;
     } else if (text[0] !== '/') {
       let raw = text.slice(1, -1);
       if (text === '`') {
         const end = literalEnd(source, index);
+        // An unclosed backtick starts no template; the scan goes on after it.
+        if (!closedTemplate(source, index, end)) continue;
         ({ text: raw, code: placeholders } = templateParts(source, index, end));
         tokens.lastIndex = end;
       }
-      const value = raw.replace(/\s+/g, ' ').trim();
-      if (value && !CODE_LIKE(value) && !CLASS_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index), text: value };
+      // Line breaks stay, so a word in a multi-line template is reported on its own line.
+      const lines = raw.split('\n').map(part => part.replace(/\s+/g, ' ').trim());
+      const first = lines.findIndex(Boolean);
+      const value = first < 0 ? '' : lines.slice(first).join('\n').trimEnd();
+      if (value && !CODE_LIKE(value) && !CLASS_LIKE(value) && !TECHNICAL_TEXT.test(value)) item = { line: lineOf(index) + first, text: value };
     }
     if (item) yield item;
     // A placeholder is code, but the strings in it (`${open ? 'Öppet' : 'Pausat'}`) are text of their own.

@@ -147,14 +147,31 @@ test('template literals are read with each placeholder masked, and the strings i
     'const f = `Spelbordet ${open ? `är i ${`rummet`}` : \'Pausat i rummet\'}', // 5: nested templates and strings
     '  kvar`;', //                                      6
     "const g = 'Ett rum';", //                          7: the scan resumes after the template
-    'const h = `Inget lane ${`a ${`b`}`}', //          8: an unterminated template ends the file
+    'const p = `Första raden ${', //                    8: a multi-line template keeps its line breaks
+    '  a', //                                           9
+    '} med ett rum`;', //                               10
+    'const h = `Inget lane ${`a ${`b`}`}', //          11: an unclosed backtick starts no template
   ].join('\n');
-  assert.deepEqual([...visibleTexts(source, { jsx: false })].map(item => [item.line, item.text]), [
+  const texts = [...visibleTexts(source, { jsx: false })];
+  assert.deepEqual(texts.map(item => [item.line, item.text]), [
     [1, 'Sparad återställning släpps för: …. Rummen öppnas inte.'], [2, '… rum kvar'],
-    [5, 'Spelbordet … kvar'], [5, 'är i …'], [5, 'Pausat i rummet'], [7, 'Ett rum'], [8, 'Inget lane …'], [8, 'a …'],
+    [5, 'Spelbordet …\nkvar'], [5, 'är i …'], [5, 'Pausat i rummet'], [7, 'Ett rum'], [8, 'Första raden …\n\nmed ett rum'], [11, 'a …'],
   ]);
-  const found = findOldWords('Sparad återställning släpps för: …. Rummen öppnas inte.\n… rum kvar', parseGlossary(glossary), { file: 'x.mjs', kind: 'ui' });
-  assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'Rummen'], [2, 'rum']]);
+  const found = texts.flatMap(item => findOldWords(item.text, parseGlossary(glossary), { file: 'x.mjs', kind: 'ui', lineOffset: item.line - 1 }));
+  assert.deepEqual(found.map(item => [item.line, item.matched]), [[1, 'Rummen'], [2, 'rum'], [5, 'rummet'], [7, 'rum'], [10, 'rum']],
+    'a word in a multi-line template is reported on its own line');
+});
+
+test('a regular expression is skipped whole and a division is not one', () => {
+  const source = [
+    "const a = `x ${s.replace(/'/g, '')} y`;", //       1: a quote in a regular expression in a placeholder
+    "const b = 'Ett rum';", //                           2
+    'const r = /[`]/, q = a / b / c;', //               3: a backtick in a class, then divisions
+    "const c = `tail`, d = 'Två rum';", //              4
+    "if (/^'/.test(x)) return 'Tre rum';", //           5
+  ].join('\n');
+  assert.deepEqual([...visibleTexts(source, { jsx: false })].map(item => [item.line, item.text]), [[1, 'x … y'], [2, 'Ett rum'], [4, 'Två rum'], [5, 'Tre rum']]);
+  assert.deepEqual([...visibleTexts("return <p title={/'/.test(a) ? 'Byt rum' : ''}>Ett rum</p>;")].map(item => item.text), ['Byt rum', 'Ett rum']);
 });
 
 test('class lists are code: className, class, cn/cva arguments and utility lists in constants never read border as bord', () => {
@@ -166,16 +183,16 @@ test('class lists are code: className, class, cn/cva arguments and utility lists
     '  <span className={`border ${x}`} title="Bordets bild">Byt bord</span>', //                           4
     '  <svg class="border bg" aria-label="Bord och border"/>', //                                         5
     '</div>;', //                                                                                          6
-    "const label = 'Byt bordet', css = 'rounded border bg-x', tpl = `border px-2 ${x}`;", //               7: class lists in constants
-    "const short = 'border och bord';", //                                                                   8: words, not utilities
+    "const label = 'Byt bordet', css = 'rounded-lg border bg-x', tpl = `border px-2 ${x}`;", //            7: class lists in constants
+    "const short = 'border och bord', phrase = 'bord: 3 kvar', o = { class: 'Bord ett' };", //              8: words, not utilities
   ].join('\n');
   const texts = [...visibleTexts(source)];
   const found = findOldWords(texts.map(item => item.text).join('\n'), words, { file: 'x.tsx', kind: 'ui', includeAmbiguous: true });
-  assert.deepEqual(found.map(item => item.matched), ['bord', 'Bordets', 'bord', 'Bord', 'border', 'bordet', 'border', 'bord'],
+  assert.deepEqual(found.map(item => item.matched), ['bord', 'Bordets', 'bord', 'Bord', 'border', 'bordet', 'border', 'bord', 'bord', 'Bord'],
     'class lists are blank; the same word in other strings is still found');
   assert.deepEqual(texts.filter(item => /border/.test(item.text)).map(item => [item.line, item.text]), [[5, 'Bord och border'], [8, 'border och bord']]);
   // Offsets and lines are kept, so the scan after a masked class list reports the right line.
-  assert.deepEqual(texts.map(item => item.line), [3, 4, 4, 5, 7, 8]);
+  assert.deepEqual(texts.map(item => item.line), [3, 4, 4, 5, 7, 8, 8, 8]);
 });
 
 test('a lone word between tags is text, and a qualifier (i UI) checks a word in UI text only', () => {
