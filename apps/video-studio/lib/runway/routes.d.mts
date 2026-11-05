@@ -1,0 +1,13 @@
+export function assertLocalRequest(request: Request, options?: { write?: boolean }): void;
+export const RUNWAY_WEB_MESSAGE: string;
+export function guardRunway(request: Request, options?: { write?: boolean; paid?: boolean }): Promise<void>;
+export function errorResponse(error: unknown): Response;
+export function json(data: unknown, status?: number): Response;
+export function handleStatus(request: Request): Promise<Response>;
+export function handleReferences(request: Request): Promise<Response>;
+export function handlePlan(request: Request): Promise<Response>;
+export function handleJobs(request: Request): Promise<Response>;
+export function handleJob(request: Request, id: string): Promise<Response>;
+export function handleSubmit(request: Request, id: string): Promise<Response>;
+export function handleLinkTask(request: Request, id: string): Promise<Response>;
+export function handleUse(request: Request, id: string): Promise<Response>;

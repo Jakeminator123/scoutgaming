@@ -1,0 +1,17 @@
+import type { InteractiveState } from '../lib/coordinates/types.mjs';
+export type ScheduledEvent = { id: string; kind: string; startMs: number; durationMs: number; seed: number; manual?: boolean };
+export type SceneEvent = { id: string; kind: string; progress: number; seed: number };
+export function seededRandom(seed: number): () => number;
+export function hashSeed(text: string): number;
+export function buildEventSchedule(options?: { ids?: string[]; pace?: 'calm' | 'normal' | 'demo'; seed?: number; durationMs?: number; firstAtMs?: number }): ScheduledEvent[];
+export function withManualEvent(schedule: ScheduledEvent[], id: string, startMs: number, seed: number): ScheduledEvent[];
+export function eventAt(schedule: ScheduledEvent[], ms: number): SceneEvent | null;
+export function clockAngle(schedule: ScheduledEvent[], ms: number): number;
+export function chairSwayDegrees(swings: number[], ms: number): number;
+export function chairSpinAngle(swings: number[], ms: number): number;
+export function chairMoving(swings: number[], ms: number): boolean;
+export function projectorPhase(ms: number): number;
+export function recordAngle(ms: number, musicOn: boolean): number;
+export const DEFAULT_INTERACTIVE: Readonly<InteractiveState>;
+export function interactiveState(value: unknown): InteractiveState;
+export function sceneIsMoving(schedule: ScheduledEvent[], interactive: InteractiveState, ms: number): boolean;

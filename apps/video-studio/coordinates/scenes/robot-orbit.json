@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "robot-orbit",
+  "label": "Robot vid Orbit · futuristisk lounge",
+  "background": "rw-bg-loop-41c63f73ee-v1",
+  "table": "bord-hog-kant-v1",
+  "chair": "rw-chair-a16566803d-v1",
+  "dealer": "robot",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "idle": {
+    "variants": true
+  },
+  "sequence": [
+    {
+      "slot": "idle.ready/",
+      "holdMs": 5000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/robot/clips/robot_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/robot/clips/robot_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/robot/clips/robot_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "variant": "dealers/robot/clips/robot_vila_kliar-huvud_01.mp4",
+      "holdMs": 6500
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/robot/clips/robot_gest_mun_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "holdMs": 8000
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  },
+  "dealerFit": {
+    "table": "bord-hog-kant-v1",
+    "dealer": "robot",
+    "desktop": {
+      "scale": 1,
+      "x": 0,
+      "y": 0.000002
+    },
+    "mobile": {
+      "scale": 1.000002,
+      "x": 0,
+      "y": 0.000002
+    },
+    "residualPx": {
+      "desktop": {
+        "rms": 0,
+        "max": 0,
+        "points": 8
+      },
+      "mobile": {
+        "rms": 0,
+        "max": 0,
+        "points": 4
+      }
+    },
+    "method": "Minsta kvadrat, skala och förskjutning: dealerns positions mot bordets kortplatser (dator 1–7, mobil 3–5) och dealerns kort (scene/geometry.mjs fitDealerToTable). Utan passning är RMS 35,1 px på dator och 62,4 px i mobil: bordets kontaktrad är den höga kantens överkant (filmens y 675,6) medan robotens midja är y 741, så regeln om gemensam kontaktpunkt lyfter dealern 35 px. Passningen ger exakt PAOW-mallens placering (samma som veras i vera-lounge).",
+    "fittedAt": "2026-11-05T13:30:00.000Z"
+  }
+}

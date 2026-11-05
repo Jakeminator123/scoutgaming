@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "paow-loungen-foto-v1",
+  "label": "PAOW · loungen (foto)",
+  "renderer": "image",
+  "media": {
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/bakgrunder/loungen-foto.webp",
+    "path": "backgrounds/paow-loungen-foto-v1.webp",
+    "sha256": "7be804980dbda4009b8bdea5dcee81f224b51ccce75dfac732fd7b34fee3126d"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": [],
+  "origin": "PAOW bord-och-bakgrunder 2026-10-28, bakgrunder/loungen-foto.webp"
+}

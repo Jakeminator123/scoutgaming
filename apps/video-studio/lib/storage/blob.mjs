@@ -1,0 +1,313 @@
+// Lagret på Vercel: privat Blob under croupier/skapa/ (keys.mjs). @vercel/blob används direkt, eftersom
+// produktens mediakontrakt (validatePrivateMedia) bara godtar croupier/media/; därmed kan Studio aldrig
+// läsa, publicera eller radera studions utkast, och studion aldrig produktens objekt. Server only.
+//
+// - JSON (koordinater, medieindex) läses förbi CDN-cachen och skrivs med etag: create (allowOverwrite:
+//   false) eller ifMatch. En krock blir 409.
+// - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false). Servern hämtar hela filen,
+//   kontrollerar storlek och sha256 mot indexet och cachar den i /tmp innan den serverar ett intervall.
+// - Uppladdning går direkt webbläsare → Blob med en klienttoken för exakt nyckel, typ och storlek.
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, open, readFile, readdir, rename, unlink, utimes } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileResponse } from '../coordinates/media.mjs';
+import { sha256File } from '../v3/measure.mjs';
+import { MEDIA_INDEX_KEY, MEDIA_TYPES, SKAPA_PREFIX, isJsonKey, maxMediaBytes, mediaExtension, mediaKey, parseKey } from './keys.mjs';
+
+const PRIVATE_HOST = /^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const MAX_JSON = 8 * 1024 * 1024;
+const MAX_COORDINATE = 2_000_000;
+const CACHE_LIMIT = 384 * 1024 * 1024;
+// En fil som serverats så nyligen (mtime sätts vid varje träff) kan läsas av ett pågående svar.
+const IN_USE_MS = 60_000;
+const LIST_PAGES = 20;
+
+const error = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
+const unavailable = () => error('Studions lager är inte konfigurerat här (BLOB_READ_WRITE_TOKEN saknas).', 503, 'skapa_storage_unavailable');
+const failed = (message = 'Lagret svarade inte som väntat.') => error(message, 503, 'skapa_storage_failed');
+const conflict = () => error('Filen har ändrats av någon annan sedan du läste den. Ladda om sidan och gör ändringen igen.', 409, 'storage_conflict');
+const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
+const fingerprint = info => `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
+const notFound = (text = 'Finns inte') => new Response(text, { status: 404, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+
+/** Lagrets id ur en läs- och skrivtoken (vercel_blob_rw_<id>_<hemlighet>); aldrig hemligheten. */
+export function blobTokenStore(token) {
+  const match = /^vercel_blob_rw_([A-Za-z0-9]+)_\S+$/.exec(String(token ?? ''));
+  return match ? match[1] : null;
+}
+
+async function readStreamText(stream, max) {
+  const reader = stream.getReader(), chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) throw error('Filen i lagret är för stor.', 413, 'storage_too_large');
+      chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+    }
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock?.(); }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export function createBlobStorage({
+  env = process.env, client: loadClient = () => import('@vercel/blob'), uploadClient = () => import('@vercel/blob/client'),
+  cacheDir = join(tmpdir(), 'croupier-skapa-media'), cacheLimit = CACHE_LIMIT, now = Date.now, indexMaxAgeMs = 10_000,
+} = {}) {
+  const token = () => { const value = env.BLOB_READ_WRITE_TOKEN?.trim(); if (!value) throw unavailable(); return value; };
+  let sdk = null;
+  const blob = async () => (sdk ??= await loadClient());
+  const isError = (client, name, cause) => typeof client?.[name] === 'function' && cause instanceof client[name];
+
+  function assertPrivate(result, key) {
+    let url;
+    try { url = new URL(result?.url); } catch { throw failed(); }
+    if (url.protocol !== 'https:' || !PRIVATE_HOST.test(url.hostname) || url.username || url.password || url.port || url.search || url.hash
+      || url.pathname !== `/${key}` || (result.pathname !== undefined && result.pathname !== key)) throw failed('Lagret svarade inte med det privata objektet.');
+  }
+
+  async function head(key) {
+    const client = await blob(), secret = token();
+    try {
+      const result = await client.head(key, { token: secret, abortSignal: AbortSignal.timeout(15_000) });
+      return result?.pathname === key ? { size: result.size, contentType: result.contentType, etag: result.etag } : null;
+    } catch (cause) {
+      if (isError(client, 'BlobNotFoundError', cause)) return null;
+      throw failed();
+    }
+  }
+
+  async function readJson(key) {
+    if (!isJsonKey(key)) throw error('Ogiltig nyckel', 400, 'storage_key_invalid');
+    const client = await blob();
+    let result;
+    try { result = await client.get(key, { access: 'private', token: token(), useCache: false, abortSignal: AbortSignal.timeout(15_000) }); }
+    catch (cause) { if (isError(client, 'BlobNotFoundError', cause)) return null; if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Lagret kunde inte läsas.'); }
+    if (!result) return null;
+    if (result.statusCode !== 200 || !result.stream) throw failed('Lagret kunde inte läsas.');
+    assertPrivate(result.blob, key);
+    const text = await readStreamText(result.stream, MAX_JSON);
+    let value, invalid = false;
+    try { value = JSON.parse(text); } catch { invalid = true; }
+    return { value, etag: result.blob.etag, invalid };
+  }
+
+  /** create: allowOverwrite false. ifMatch: bara över exakt den versionen. Utan villkor skrivs inget (428). */
+  async function writeJson(key, value, { ifMatch, create } = {}) {
+    const parsed = parseKey(key);
+    if (!isJsonKey(key)) throw error('Ogiltig nyckel', 400, 'storage_key_invalid');
+    const text = `${JSON.stringify(value, null, 2)}\n`;
+    if (Buffer.byteLength(text) > (parsed.type === 'coordinate' ? MAX_COORDINATE : MAX_JSON)) throw error('Filen är för stor', 413, 'storage_too_large');
+    if (!create && !(typeof ifMatch === 'string' && ifMatch)) throw error('Ladda om sidan: sparningen saknar version (If-Match).', 428, 'storage_precondition_required');
+    const client = await blob();
+    const options = { access: 'private', token: token(), addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
+      abortSignal: AbortSignal.timeout(15_000), ...(create ? { allowOverwrite: false } : { ifMatch }) };
+    let result;
+    try { result = await client.put(key, text, options); }
+    catch (cause) {
+      if (isError(client, 'BlobPreconditionFailedError', cause)) throw conflict();
+      if (cause?.code === 'skapa_storage_unavailable') throw cause;
+      if (create && await head(key).catch(() => null)) throw conflict();
+      throw failed('Lagret kunde inte skrivas.');
+    }
+    assertPrivate(result, key);
+    return { etag: result.etag };
+  }
+
+  async function list(prefix) {
+    if (typeof prefix !== 'string' || !prefix.startsWith(SKAPA_PREFIX) || !prefix.endsWith('/')) throw error('Ogiltigt prefix', 400, 'storage_key_invalid');
+    const client = await blob(), out = [];
+    let cursor;
+    for (let page = 0; page < LIST_PAGES; page += 1) {
+      let result;
+      try { result = await client.list({ prefix, cursor, limit: 1000, token: token(), abortSignal: AbortSignal.timeout(15_000) }); }
+      catch (cause) { if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Lagret kunde inte listas.'); }
+      for (const row of result?.blobs ?? []) {
+        if (typeof row?.pathname === 'string' && row.pathname.startsWith(prefix) && parseKey(row.pathname)) out.push({ key: row.pathname, size: row.size ?? null, etag: row.etag ?? null });
+      }
+      if (!result?.hasMore || typeof result.cursor !== 'string' || !result.cursor) return out;
+      cursor = result.cursor;
+    }
+    throw failed('För många objekt i lagret för en listning.');
+  }
+
+  function mediaRecord({ key, sha256, size, contentType }) {
+    const parsed = parseKey(key);
+    if (parsed?.type !== 'media' || parsed.sha256 !== sha256 || MEDIA_TYPES[parsed.ext] !== contentType
+      || !Number.isSafeInteger(size) || size < 1 || size > maxMediaBytes(contentType)) throw error('Ogiltig mediepost.', 422, 'media_record_invalid');
+    return { key, sha256, size, contentType, ext: parsed.ext };
+  }
+
+  /** Oföränderliga bytes (scripts/push-media.mjs). Finns nyckeln redan med samma storlek räknas det som klart. */
+  async function putImmutable(key, body, { sha256, size, contentType } = {}) {
+    const record = mediaRecord({ key, sha256, size, contentType });
+    if (!(body instanceof Uint8Array) || body.byteLength !== size || sha256Of(body) !== sha256) throw error('Filens hash eller storlek stämmer inte.', 409, 'media_hash_mismatch');
+    const client = await blob();
+    try {
+      const result = await client.put(key, body, { access: 'private', token: token(), addRandomSuffix: false, allowOverwrite: false,
+        contentType: record.contentType, cacheControlMaxAge: 60, multipart: size > 64 * 1024 * 1024, abortSignal: AbortSignal.timeout(600_000) });
+      assertPrivate(result, key);
+      return { created: true };
+    } catch (cause) {
+      if (cause?.code === 'skapa_storage_unavailable') throw cause;
+      const existing = await head(key);
+      if (existing && existing.size === size) return { created: false };
+      throw failed('Mediefilen kunde inte laddas upp.');
+    }
+  }
+
+  // --- Verifierad cache i /tmp --------------------------------------------------------------
+  const verified = new Map(), pending = new Map();
+  // Tar bort de äldst använda filerna tills `incoming` ryms. En pågående hämtning (.part, även en annan
+  // begärans) och en fil som serverats inom IN_USE_MS tas aldrig bort, men räknas mot gränsen.
+  async function evict(incoming) {
+    let files = [];
+    try { files = await readdir(cacheDir); } catch { return; }
+    const rows = [];
+    let busy = 0;
+    for (const name of files) {
+      const file = join(cacheDir, name);
+      try {
+        const info = await lstat(file);
+        if (!info.isFile()) continue;
+        if (pending.has(file) || name.endsWith('.part') || now() - info.mtimeMs < IN_USE_MS) busy += info.size;
+        else rows.push({ file, size: info.size, used: info.mtimeMs });
+      } catch {}
+    }
+    let total = busy + rows.reduce((sum, row) => sum + row.size, 0);
+    for (const row of rows.sort((a, b) => a.used - b.used)) {
+      if (total + incoming <= cacheLimit) break;
+      await unlink(row.file).catch(() => {}); verified.delete(row.file); total -= row.size;
+    }
+  }
+
+  async function download(record, file) {
+    await evict(record.size);
+    const client = await blob();
+    let result;
+    try { result = await client.get(record.key, { access: 'private', token: token(), useCache: false, abortSignal: AbortSignal.timeout(120_000) }); }
+    catch (cause) { if (isError(client, 'BlobNotFoundError', cause)) throw error('Mediefilen saknas i lagret.', 404, 'media_missing'); if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Mediefilen kunde inte hämtas.'); }
+    if (!result) throw error('Mediefilen saknas i lagret.', 404, 'media_missing');
+    if (result.statusCode !== 200 || !result.stream) throw failed('Mediefilen kunde inte hämtas.');
+    assertPrivate(result.blob, record.key);
+    const temporary = `${file}.${randomUUID()}.part`;
+    const handle = await open(temporary, 'wx');
+    const reader = result.stream.getReader(), hash = createHash('sha256');
+    let size = 0, closed = false;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > record.size) throw error('Mediefilens storlek stämmer inte med indexet.', 409, 'media_size_mismatch');
+        hash.update(value);
+        let offset = 0;
+        while (offset < value.byteLength) { const { bytesWritten } = await handle.write(value, offset, value.byteLength - offset); offset += bytesWritten; }
+      }
+      if (size !== record.size || hash.digest('hex') !== record.sha256) throw error('Mediefilens hash stämmer inte med indexet.', 409, 'media_hash_mismatch');
+      await handle.close(); closed = true;
+      await rename(temporary, file);
+      verified.set(file, fingerprint(await lstat(file)));
+      return file;
+    } finally {
+      await reader.cancel().catch(() => {});
+      if (!closed) await handle.close().catch(() => {});
+      await unlink(temporary).catch(() => {});
+    }
+  }
+
+  /** Den verifierade filen i cachen: hämtad, storlek och sha256 kontrollerade, aldrig en annan fil. */
+  async function cachedFile(input) {
+    const record = mediaRecord(input);
+    await mkdir(cacheDir, { recursive: true });
+    const file = join(cacheDir, `${record.sha256}.${record.ext}`);
+    try {
+      const info = await lstat(file);
+      if (info.isFile() && !info.isSymbolicLink() && info.size === record.size) {
+        if (verified.get(file) !== fingerprint(info)) {
+          if ((await sha256File(file)) !== record.sha256) throw error('stale', 409, 'stale');
+          verified.set(file, fingerprint(await lstat(file)));
+        }
+        const at = new Date(now());
+        await utimes(file, at, at).catch(() => {});
+        verified.set(file, fingerprint(await lstat(file)));
+        return file;
+      }
+      throw error('stale', 409, 'stale');
+    } catch (cause) {
+      if (cause?.code !== 'ENOENT' && cause?.code !== 'stale') throw cause;
+      if (cause?.code === 'stale') { verified.delete(file); await unlink(file).catch(() => {}); }
+    }
+    if (pending.has(file)) return pending.get(file);
+    const job = download(record, file).finally(() => pending.delete(file));
+    pending.set(file, job);
+    return job;
+  }
+
+  let indexCache = null;
+  async function mediaIndex() {
+    if (indexCache && now() - indexCache.at < indexMaxAgeMs) return indexCache.value;
+    const entry = await readJson(MEDIA_INDEX_KEY);
+    const value = entry && !entry.invalid ? entry.value : null;
+    indexCache = { value, at: now() };
+    return value;
+  }
+
+  /** GET/HEAD av en logisk mediesökväg: indexet ger sha256 och storlek, cachen ger verifierade bytes. */
+  async function serveMedia(request, path, { head: headOnly = false } = {}) {
+    const ext = mediaExtension(path);
+    if (!ext) return notFound();
+    let index;
+    try { index = await mediaIndex(); } catch { return new Response('Medieindexet kunde inte läsas', { status: 503, headers: { 'cache-control': 'no-store' } }); }
+    const entry = index?.files && Object.hasOwn(index.files, path) ? index.files[path] : null;
+    if (!entry || entry.status !== 'ok' || !SHA256.test(entry.sha256 ?? '') || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1) return notFound();
+    const key = mediaKey(entry.sha256, ext);
+    if (entry.key !== undefined && entry.key !== key) return notFound();
+    const record = { key, sha256: entry.sha256, size: entry.bytes, contentType: MEDIA_TYPES[ext] };
+    let file;
+    try { file = await cachedFile(record); }
+    catch (cause) {
+      const status = [404, 409].includes(cause?.statusCode) ? cause.statusCode : 503;
+      return new Response(status === 404 ? 'Mediefilen saknas i lagret' : 'Mediefilen kunde inte läsas', { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    }
+    return fileResponse(request, { file, size: record.size, contentType: record.contentType, etag: `"sha256-${record.sha256}"`, head: headOnly });
+  }
+
+  /** Klienttoken för en uppladdning: exakt nyckel, en typ, exakt storlek, ingen överskrivning, kort giltighet. */
+  async function uploadGrant({ key, sha256, size, contentType, validUntil }) {
+    mediaRecord({ key, sha256, size, contentType });
+    if (!Number.isSafeInteger(validUntil) || validUntil <= now() || validUntil > now() + 15 * 60 * 1000) throw error('Ogiltig giltighetstid.', 400, 'upload_validity');
+    const { generateClientTokenFromReadWriteToken } = await uploadClient();
+    let clientToken;
+    try {
+      clientToken = await generateClientTokenFromReadWriteToken({ token: token(), pathname: key, allowedContentTypes: [contentType], maximumSizeInBytes: size,
+        validUntil, addRandomSuffix: false, allowOverwrite: false, cacheControlMaxAge: 60 });
+    } catch (cause) { if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Uppladdningen kunde inte förberedas.'); }
+    if (typeof clientToken !== 'string' || !clientToken) throw failed('Uppladdningen kunde inte förberedas.');
+    return { clientToken };
+  }
+
+  /** Läser tillbaka en uppladdad fil: hela filen hashas (cachen), de första byten och JSON-texten returneras. */
+  async function inspectMedia(input) {
+    const record = mediaRecord(input);
+    const file = await cachedFile(record);
+    const handle = await open(file, 'r');
+    let head;
+    try {
+      head = Buffer.alloc(Math.min(64, record.size));
+      await handle.read(head, 0, head.length, 0);
+    } finally { await handle.close(); }
+    const json = record.contentType === 'application/json' || record.contentType === 'model/gltf+json';
+    return { head, text: json ? await readFile(file, 'utf8') : null };
+  }
+
+  return Object.freeze({
+    mode: 'blob', sharesDefaults: false,
+    readJson, writeJson, list, putImmutable, serveMedia, uploadGrant, inspectMedia,
+    headMedia: key => (parseKey(key)?.type === 'media' ? head(key) : Promise.reject(error('Ogiltig nyckel', 400, 'storage_key_invalid'))),
+    invalidateIndex() { indexCache = null; },
+  });
+}

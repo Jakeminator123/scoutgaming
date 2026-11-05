@@ -4,7 +4,7 @@ import type {StandardAppearance} from '../../../../../../packages/presentation/c
 
 type Preview={reference:StandardAppearance;expectedRevision:string;previewToken:string;summary:{company:string;game:string;dealer:string};current:StandardAppearance|null;writeReady:boolean};
 const endpoint='/studio/api/admin/standard-appearance';
-const errorText=(code:string)=>code==='studio_presentation_runtime_update_required'?'Väntar på spelmotorns uppdatering. Kontrollera igen när uppdateringen är klar.':code==='studio_conflict'?'Underlaget ändrades. Kontrollera standarden igen.':'Det här spelet kan inte användas som standard. Publicera ett aktuellt Jakob- eller Paow-utseende med godkänt material och standardval.';
+const errorText=(code:string)=>code==='studio_presentation_runtime_update_required'?'Väntar på spelmotorns uppdatering. Kontrollera igen när uppdateringen är klar.':code==='studio_conflict'?'Underlaget ändrades. Kontrollera standarden igen.':'Det här spelet kan inte användas som standard. Publicera ett aktuellt materialval med dealern Jakob eller Paow, godkänt material och standardval.';
 export function StandardAppearanceChoice({operatorId,roomId,disabled,onChanged}:{operatorId:string;roomId:string;disabled:boolean;onChanged:()=>void}) {
   const [preview,setPreview]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const pending=useRef(false);

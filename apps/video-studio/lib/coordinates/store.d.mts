@@ -1,0 +1,15 @@
+import type { Kind, CoordinateDoc, ListedCoordinate, CoordinateLists } from './types.mjs';
+import type { SkapaStorage } from '../storage/index.mjs';
+type Options = { root?: string; storage?: SkapaStorage };
+export type CoordinateEntry = { doc: CoordinateDoc; etag: string; source: 'repo' | 'store' };
+export function studioRoot(): string;
+export function sameEtag(a: unknown, b: unknown): boolean;
+export function coordinatePath(kind: Kind, id: string, options?: { root?: string }): string;
+export function readCoordinateRaw(kind: Kind, id: string, options?: Options): Promise<{ value: unknown; invalid: boolean; etag: string; source: 'repo' | 'store' } | null>;
+export function readCoordinateEntry(kind: Kind, id: string, options?: Options): Promise<CoordinateEntry>;
+export function listCoordinates(kind: Kind, options?: Options): Promise<ListedCoordinate[]>;
+export function loadCoordinate(kind: Kind, id: string, options?: Options): Promise<CoordinateDoc>;
+export function coordinateExists(kind: Kind, id: string, options?: { root?: string }): boolean;
+export function saveCoordinateEntry(kind: Kind, id: string, doc: unknown, options?: Options & { ifMatch?: string | null }): Promise<{ doc: CoordinateDoc; etag: string }>;
+export function saveCoordinate(kind: Kind, id: string, doc: unknown, options?: Options & { ifMatch?: string | null }): Promise<CoordinateDoc>;
+export function listAll(options?: Options): Promise<CoordinateLists>;

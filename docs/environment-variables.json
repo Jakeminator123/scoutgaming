@@ -675,6 +675,41 @@
         ]
       }
     },
+    "vercel-skapa": {
+      "project": "scoutgaming (Vercel service skapa)",
+      "gitBranch": "main",
+      "rootDirectory": "apps/video-studio",
+      "sources": [
+        "apps/video-studio/proxy.ts",
+        "apps/video-studio/next.config.mjs",
+        "apps/video-studio/lib/platform.mjs",
+        "apps/video-studio/lib/auth/admin-session.mjs",
+        "apps/video-studio/lib/request-guard.mjs",
+        "apps/video-studio/lib/storage/index.mjs",
+        "apps/video-studio/lib/storage/blob.mjs",
+        "apps/video-studio/lib/env.mjs",
+        "apps/video-studio/lib/coordinates/store.mjs",
+        "apps/studio/lib/runway-client.mjs"
+      ],
+      "note": "The video studio at www.scoutgaming.tech/skapa: the fourth service of the scoutgaming project (vercel.json, rewrite /skapa/:path*), deployed with main and with the preview project from the preview branch. It adds no panel entry: it reads values the project already holds for web and studio. VERCEL alone selects the web mode (Admin session, private Blob); without VERCEL the app is the local studio on 127.0.0.1 as before. The Admin session reuses CROUPIER_GAME_DATABASE_URL and the Studio scope (bo_jwt or lab_session, role admin); missing or invalid values give 503. BLOB_READ_WRITE_TOKEN is the project's own store; the studio writes only under croupier/skapa/ (tool drafts, never the product register), which validatePrivateMedia refuses, so Studio cannot read, publish or delete those objects. RUNWAY_API_KEY is read only by the local studio in PR 1: on Vercel the Runway routes answer 503 runway_unavailable before any key is read. VIDEO_STUDIO_ROOT is a local override of the app folder and is never set on Vercel.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "BLOB_READ_WRITE_TOKEN",
+        "CROUPIER_PUBLIC_ORIGIN",
+        "CROUPIER_GAME_DATABASE_URL",
+        "CROUPIER_STUDIO_ENVIRONMENT_ID",
+        "CROUPIER_STUDIO_WORKSPACE_ID",
+        "RUNWAY_API_KEY",
+        "VIDEO_STUDIO_ROOT"
+      ],
+      "managed": [
+        "VERCEL",
+        "NODE_ENV",
+        "CI"
+      ],
+      "blocked": []
+    },
     "github-actions-tooling": {
       "sources": [
         "tools/check-migration-readiness.mjs"
@@ -857,6 +892,19 @@
         "ELEVENLABS_API_KEY",
         "GEMINI_API_KEY"
       ]
+    },
+    "local-skapa-push-media": {
+      "sources": [
+        "apps/video-studio/scripts/push-media.mjs"
+      ],
+      "note": "Uploads Jakob's workspace/media to the video studio's store under croupier/skapa/media/ and writes croupier/skapa/media/index.json, run from his terminal, never in CI. BLOB_READ_WRITE_TOKEN is read only from the process environment (never from a repository file); without it the script is a dry run that prints the plan. The value is used for the requests only; the script prints the store id from the token, never the token.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "BLOB_READ_WRITE_TOKEN"
+      ],
+      "managed": [],
+      "blocked": []
     }
   }
 }

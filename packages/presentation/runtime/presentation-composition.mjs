@@ -114,7 +114,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
       {dealer:current?.dealer.enabled??true,background:Boolean(layersVisible&&current?.background.enabled&&mounts.has('background')),
         table:Boolean(layersVisible&&current?.table.enabled&&mounts.has('table'))},key??{});
     if(presented&&fullScene){
-      scene.show.background=false;scene.show.table=false;scene.show.dealer=true;
+      // One pass: a dealerSplit seam would cut a line through the baked scene.
+      scene.show.background=false;scene.show.table=false;scene.show.dealer=true;scene.layerMode='full';
       const plane={scale:1,x:0,y:0};scene.stage={mobile:plane,desktop:{...plane}};
     }
     return scene;
