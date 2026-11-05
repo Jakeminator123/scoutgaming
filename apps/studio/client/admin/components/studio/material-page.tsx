@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import Link from '../../../runtime/navigation';
-import {Chip,HubPage,Note} from '../ui/hub';
+import {Chip,HubPage,Note,Section} from '../ui/hub';
 import {chipVariants} from '../ui/kit';
 import {adminMaterialFilterId,adminMaterialFilters,materialHref} from '../../lib/admin-navigation';
 import {ENVIRONMENT_DRAFT_MESSAGE,environmentCounts,readEnvironmentDraft,subscribeEnvironmentDraft} from '../../lib/environment-workspace.mjs';
@@ -28,17 +28,17 @@ export function MaterialPage({filter,game,visible,blocked,onChanged,refreshKey}:
   const role=materialFilter==='bakgrund'?'background':materialFilter==='stol'?'chair':'table';
   const count=(id:string)=>counts&&Object.hasOwn(counts,id)?counts[id as 'bakgrund'|'bordsgrafik']:null;
   const library=(role:'background'|'table')=><RegisteredMaterialLibrary key={role} role={role} base={base} visible={visible} disabled={locked} onChanged={onChanged} refreshKey={String(refreshKey)}/>;
-  return <HubPage title="Material" intro="Alla bakgrunder, all bordsgrafik och alla stolar på ett ställe: uppmätt material per dealer först, äldre material nedan. Ladda upp, skapa med AI eller ersätt här; en miljö väljer sedan vad den tillåter, och spelborden får ändringen när de publiceras."
-    note={environmentDirty?ENVIRONMENT_DRAFT_MESSAGE:blocked?'Klippkartan har ett osparat utkast eller en pågående import. Spara eller avsluta där innan du ändrar materialet.':undefined}>
-    <nav aria-label="Filtrera material" className="mb-4 flex flex-wrap gap-2">{adminMaterialFilters.map(row=><Link key={row.id} href={materialHref(row.id,extra)} aria-current={row.id===materialFilter?'page':undefined}
-      className={chipVariants({selected:row.id===materialFilter})}>{row.label}{count(row.id)!==null&&<span className="font-mono tabular-nums text-sg-muted">{count(row.id)}</span>}</Link>)}</nav>
+  // The kind filter is the page's tab row (R6): chips in the header's tab slot, the lock note last.
+  const filters=<nav aria-label="Filtrera material" className="flex flex-wrap gap-2">{adminMaterialFilters.map(row=><Link key={row.id} href={materialHref(row.id,extra)} aria-current={row.id===materialFilter?'page':undefined}
+    className={chipVariants({selected:row.id===materialFilter})}>{row.label}{count(row.id)!==null&&<span className="font-mono tabular-nums text-sg-muted">{count(row.id)}</span>}</Link>)}</nav>;
+  return <HubPage eyebrow="Innehåll" title="Material" intro="Alla bakgrunder, all bordsgrafik och alla stolar på ett ställe: uppmätt material per dealer först, äldre material nedan. Ladda upp, skapa med AI eller ersätt här; en miljö väljer sedan vad den tillåter, och spelborden får ändringen när de publiceras."
+    tabs={filters} note={environmentDirty?ENVIRONMENT_DRAFT_MESSAGE:blocked?'Klippkartan har ett osparat utkast eller en pågående import. Spara eller avsluta där innan du ändrar materialet.':undefined}>
     {game==='roulette'&&<Note className="mb-4">Visar material som passar roulette. Blackjackbordens grafik följer dealerns landningar och visas utan spelvalet.</Note>}
     <div className="grid gap-8">
       <V3MaterialSection key={role} role={role} dealers={dealers} active={visible} disabled={locked} refreshKey={refreshKey} onChanged={onChanged}/>
-      {role!=='chair'&&<section className="grid gap-3" aria-labelledby="older-material-title">
-        <div className="grid gap-1"><h2 id="older-material-title" className="m-0 flex items-center gap-2 text-[16px] font-semibold">Äldre material <Chip tone="off">Äldre (V2)</Chip></h2>
-          <p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">Utan manifest och utan mätning per dealer. Äldre miljöer och spelbordens materialval väljer härifrån.</p></div>
+      {role!=='chair'&&<Section id="older-material-title" title="Äldre material" chip={<Chip tone="off">Äldre (V2)</Chip>}
+        text="Utan manifest och utan mätning per dealer. Äldre miljöer och spelbordens materialval väljer härifrån.">
         {library(role)}
-      </section>}</div>
+      </Section>}</div>
   </HubPage>;
 }

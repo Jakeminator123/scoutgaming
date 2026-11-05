@@ -6,7 +6,7 @@ import { once, EventEmitter, getEventListeners } from 'node:events';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { createPresentationApi as buildPresentationApi, presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
-import { addDealer, createSeedProject as historicalProject } from '../../../packages/presentation/contracts/studio-model.mjs';
+import { addDealer, addVariant, createSeedProject as historicalProject } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { playLocalFilm } from '../../../services/game/public/local-film-player.mjs';
 import { createPresentationStartup } from '../../../services/game/public/presentation-startup.mjs';
 import {MAX_RECORDED_SPEECH_SECONDS} from '../../../packages/presentation/contracts/recorded-speech.mjs';
@@ -160,6 +160,12 @@ const directorProject = () => {
   for (const line of project.lines) for (const variant of line.variants) variant.videoGenerationId = null;
   return project;
 };
+// One OpenClaw-enabled alternative for the committed deal, so the Director has a candidate to be asked about.
+const directorCandidateProject = () => {
+  const project = addVariant(directorProject(), 'astrid', 'deal.player.centre', 'OpenClaw-kandidat');
+  project.lines.find(line => line.dealerId === 'astrid' && line.eventId === 'deal.player.centre').variants.at(-1).selection.model = true;
+  return project;
+};
 test('Nora with empty positional clips can test every committed destination without borrowing Astrid video', async () => {
   const project = addDealer(createSeedProject(), 'nora', 'Nora'), inventory = await loadVideoRegistry();
   const events = Array.from({ length: 7 }, (_, box) => ({ ...source, box, shoeDraw: box + 1, clip: { action: box < 2 ? 'deal-left' : box < 5 ? 'deal-centre' : 'deal-right' } }));
@@ -203,7 +209,7 @@ test('an explicitly unavailable Nora positional baseline is skipped; available d
 });
 
 test('owned Director factory is per authenticated request and receives saved policy and committed card projection', async () => {
-  let saved = directorProject(),calls = 0;const transports = [],contexts = [];
+  let saved = directorCandidateProject(),calls = 0;const transports = [],contexts = [];
   const db = { prepare: () => ({ get: async () => ({ version:2,payload:JSON.stringify([source]) }) }) };
   const handler = createPresentationApi({ db,env:{CROUPIER_PRESENTATION_DIRECTOR_URL:'https://own-qa.invalid',CROUPIER_PRESENTATION_DIRECTOR_TOKEN:'fixture-token'},
     store:{load:async()=>structuredClone(saved)},registryLoader:async()=>({families:[],videos:[]}),
@@ -229,7 +235,7 @@ test('owned Director factory is per authenticated request and receives saved pol
 });
 test('revoked owners and changed saved policy can deny request-local Director before dispatch', async () => {
   for(const race of ['owner','policy']){
-    let saved=directorProject(),owner='initial',dispatches=0;
+    let saved=directorCandidateProject(),owner='initial',dispatches=0;
     const handler=createPresentationApi({db:{prepare:()=>({get:async()=>({version:2,payload:JSON.stringify([source])})})},
       env:{CROUPIER_PRESENTATION_DIRECTOR_URL:'https://own-qa.invalid',CROUPIER_PRESENTATION_DIRECTOR_TOKEN:'fixture-token'},
       store:{load:async()=>structuredClone(saved)},registryLoader:async()=>({families:[],videos:[]}),
@@ -1704,6 +1710,24 @@ test('own OpenClaw idle advice forwards the exact package context and plays only
   assert.equal(f.jobs[1].take.media.src,videos[1].src);assert.equal(f.jobs[1].options.muted,true);
 });
 
+test('chat in OpenClaw mode sends no idle advice request when no idle clip is marked OpenClaw',async t=>{
+  const base='00000000-0000-4000-8000-000000000085',alt='00000000-0000-4000-8000-000000000086',familyId='linnea/idle.ready/ready';
+  const idlePolicy={schemaVersion:1,familyId,base:[{videoId:base,weight:100,durationMs:1000}],
+    variants:[{videoId:alt,durationMs:1000,use:'rules',automatic:null}]};
+  const videos=[base,alt].map((id,i)=>({id,dealer:'linnea',familyId,role:i?'variant':'standard',available:true,fileName:id+'.mp4',sha256:(i?'d':'c').repeat(64),src:'/frozen/'+id}));
+  const customInventory={videos,families:[{id:familyId,dealerId:'linnea',playbackType:'idle-pool',standardIds:[base],variantIds:[alt]}]};
+  const f=await controllerFixture(t,{dealerId:'linnea',ownIdle:videos[0],idlePolicy,customInventory,defaultMode:'off',
+    openclaw:{idle:'active',deal:'off',reveal:'off',speak:'off',probe:'off'},
+    entry:{operator:'north',roomId:'room-linnea',packageRevision:7}});
+  const original=globalThis.fetch;let advice=0;
+  globalThis.fetch=async(url,options)=>url==='/api/presentation/idle-advice'?(advice++,Response.json({videoId:null})):original(url,options);
+  f.controller.start();await new Promise(resolve=>setImmediate(resolve));
+  await f.controller.observeChat('Hej Linnea');
+  assert.equal(advice,0,'no candidates: nothing to ask and nothing to wait for');
+  globalThis.fetch=original;f.jobs[0].resolve();
+});
+
+
 test('published own idle policy stops and offers reload after the package changes',async t=>{
   const id='00000000-0000-4000-8000-000000000093',familyId='linnea/idle.ready/ready';
   const idlePolicy={schemaVersion:1,familyId,base:[{videoId:id,weight:100,durationMs:1000}],variants:[]};
@@ -1989,6 +2013,38 @@ for(const [mode,shared] of [['active',true],['shadow',true],['off',true],['activ
   if(asks&&mode==='shadow')assert.deepEqual([recorded[0].result.videoId,recorded[0].result.wouldChooseId],[null,alt]);
   f.controller.close();globalThis.fetch=original;
 });
+
+// OpenClaw (active) is a superset of Regler: a matching saved event rule plays first, OpenClaw's reaction only
+// when no rule matched (and only on a shared table). Each clip's own choice decides which may play.
+for(const [shared,ruled] of [[false,true],[false,false],[true,true],[true,false]])test(`OpenClaw on ${shared?'a shared':'a single-player'} table plays ${ruled?'the matching event rule':shared?"OpenClaw's reaction":'the base'}`,async t=>{
+  const base='00000000-0000-4000-8000-000000000097',rule='00000000-0000-4000-8000-000000000098',claw='00000000-0000-4000-8000-000000000099',familyId='linnea/idle.ready/ready';
+  const policy={schemaVersion:1,familyId,base:[{videoId:base,weight:100,durationMs:1000}],variants:[{videoId:rule,durationMs:1000,use:'rules',automatic:null},
+    {videoId:claw,durationMs:1000,use:'openclaw',automatic:null,description:'jublar kort'}]};
+  const videos=[base,rule,claw].map((id,i)=>({id,dealer:'linnea',available:true,role:i?'variant':'standard',familyId,fileName:id+'.mp4',sha256:'c'.repeat(64),src:'/frozen/'+id}));
+  const inventory={videos,families:[{id:familyId,dealerId:'linnea',eventId:'idle.ready',situation:'ready',playbackType:'idle-pool',standardIds:[base],variantIds:[rule,claw]}]};
+  const f=await controllerFixture(t,{dealerId:'linnea',ownIdle:videos[0],idlePolicy:policy,customInventory:inventory,missingPosition:true,...(shared?{idleConfigRead:false}:{})});
+  const original=globalThis.fetch,asked=[];
+  globalThis.fetch=async(url,options)=>{
+    const response=await original(url,options);if(url!=='/api/presentation/select')return response;
+    const result=await response.json(),body=JSON.parse(options.body);asked.push(body);
+    const bound={requestId:result.decision.requestId,mode:body.mode,version:body.version,presentationContext:null,expiresAt:new Date(Date.now()+30000).toISOString()};
+    return Response.json({...result,idleRule:ruled?{...bound,videoId:rule}:null,
+      ...(shared?{idleAdvice:{...bound,event:'win-big',videoId:claw,wouldChooseId:claw,provider:'responded'}}:{})});
+  };
+  const control=f.elements.find(row=>row.className==='local-presentation-mode');control.value='active';control.onchange();
+  f.controller.state({action:true});
+  await f.controller.observeEvents([{type:'settle',dealerTotal:22,dealerBlackjack:false,hands:[{box:3,stake:10,returned:20,outcome:'win'}]}]);
+  f.controller.state({action:true,command:'collect'});f.setVersion(3);
+  await f.controller.observeEvents([{type:'speak',line:'placebets'},{type:'idle'}],{command:'collect',previousVersion:2});
+  f.controller.state({action:false});await new Promise(resolve=>setImmediate(resolve));
+  const current=f.jobs.at(-1);assert.equal(current.take.media.src,videos[0].src);
+  current.options.onReceipt({state:'start'});current.options.onReceipt({state:'presented'});current.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(asked.length,1,'the saved rule clip makes OpenClaw ask for the committed event');assert.equal(asked[0].mode,'active');
+  assert.equal(f.jobs.at(-1).take.media.src,'/frozen/'+(ruled?rule:shared?claw:base));
+  f.controller.close();globalThis.fetch=original;
+});
+
 
 for(const late of ['response','json'])test('aborted rule observation cannot offer stale idle after '+late,async t=>{
   const base='00000000-0000-4000-8000-000000000097',alt='00000000-0000-4000-8000-000000000098',familyId='linnea/idle.ready/ready';

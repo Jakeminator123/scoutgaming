@@ -260,9 +260,9 @@ test('initial render uses existing Studio login, native advanced link and makes 
   assert.doesNotMatch(html, /<iframe|type="password"|type="hidden"|data-runtime-state|<select/);
 });
 
-test('clip policy remains in Studio and the advanced dashboard offers no Gateway controls', () => {
+test('clip policy remains with the dealers and the advanced dashboard offers no Gateway controls', () => {
   const html = render();
-  assert.ok(html.includes(`href="${labUrls.labUrl('/admin/clips')}"`));
+  assert.ok(html.includes(`href="${labUrls.labUrl('/admin/dealers')}"`), 'the link names Dealers and goes there, not through a retired address');
   const actions = [...html.matchAll(/<button\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1]);
   assert.deepEqual(actions.sort(), ['open-dashboard', 'reload'], 'no restart, stop or other Gateway control');
 });
@@ -273,6 +273,16 @@ test('embedded settings share the Admin landmark', () => {
   const embedded = render({ embedded: true, navigation: { models: '/admin/ai/models', chat: '/admin/ai/openclaw', studio: '/admin/clips' } });
   assert.doesNotMatch(embedded, /<main\b/);
   assert.match(embedded, /<section\b[^>]*id="main-content"/);
+});
+
+// Under System › AI-agenter the panel is a section of the page template: no second heading, no own primary
+// (docs/design/README.md, R1 and R6), and Admin is the name in the text, never Studio.
+test('embedded settings render no page heading and no primary; reading again is secondary', () => {
+  const embedded = render({ embedded: true });
+  assert.doesNotMatch(embedded, /<h1|sg-eyebrow|sg-page-head|sg-btn-primary/);
+  assert.match(embedded, /<button class="sg-btn sg-btn-secondary"[^>]*data-action="reload"/);
+  assert.match(render(), /<h1>Systeminställningar<\/h1>/, 'the standalone page keeps its own heading');
+  assert.doesNotMatch(embedded.replace(/<[^>]+>/g, ' '), /\bStudio\b/);
 });
 
 test('invalid explicit dashboard is not replaced with the default or reflected', () => {

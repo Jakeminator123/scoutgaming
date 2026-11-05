@@ -51,7 +51,7 @@ const byRoom = ([a], [b]) => a < b ? -1 : a > b ? 1 : 0;
 export function createPostgresTableRuntime({
   pool, walletMode, clock = { now: Date.now }, random = secureRandom(), sink,
   intervalMs = 250, onError = error => process.emitWarning(error),
-  lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, withTickTransaction, onTickCommitted, onRoomObserved,
+  lockTimeoutMs, statementTimeoutMs, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations, withTickTransaction, onTickCommitted, onRoomObserved,
   roomBackoffMaxMs = 30000, roomBlockAfter = 3, contentionReportMs = 10000,
 } = {}, {
   createStore = createPostgresTableStore, createCoordinator = createTableCoordinator,
@@ -73,7 +73,7 @@ export function createPostgresTableRuntime({
     return at;
   } };
   const store = createStore({ pool, walletMode, lockTimeoutMs, statementTimeoutMs });
-  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice });
+  const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations });
   let state = 'stopped', timer = null, starting = null, stopping = null, inFlight = null, background = null;
   let lastSuccessAt = null, lastErrorAt = null, failed = false;
   // roomId -> { failures, since, lastErrorAt, retryAt }; no error details are kept.

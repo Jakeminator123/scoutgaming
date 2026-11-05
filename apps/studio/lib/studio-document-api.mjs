@@ -42,7 +42,9 @@ function documentSession(session, scope) {
 // These are Studio policy endpoints, not BO reader/staff administration access.
 // Exact saved documents only; request drafts never become game policy implicitly.
 // movingSpeechDealers: the dealers with a moving bank in this environment (movingDriftDealerIds); none when absent.
-export function createStudioDocumentApi({ repository, authorize, config, validateProjectBindings, gamePolicy, mutationTransaction, movingSpeechDealers = () => [] } = {}) {
+// lobbyMediaAuto (lobbyMediaAutoScheduler, dealer-lobby-media-api.mjs): a dealer that gets its base loop in a save and
+// has no lobbymedia gets them after the response; absent, a save does nothing more.
+export function createStudioDocumentApi({ repository, authorize, config, validateProjectBindings, gamePolicy, mutationTransaction, movingSpeechDealers = () => [], lobbyMediaAuto } = {}) {
   if (typeof authorize !== 'function' || !config) fail('studio_invalid_configuration');
   const scope = validateStudioScope(config.scope);
   if (!['/api/admin', '/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
@@ -75,17 +77,23 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
       const banks = movingSpeechDealers();
       if (!movingSpeechBanksAllowed(body.project, null, banks) && !movingSpeechBanksAllowed(body.project, await store.load(), banks))
         fail('studio_speech_bank_missing', 422);
+      // The saved project is read first only when the draft has a dealer with a base loop and no lobbymedia, so the
+      // save can tell a dealer that gets its base loop now from one that already had it.
+      const before = lobbyMediaAuto?.candidates(body.project).length ? await store.load().catch(() => null) : null;
       const saved = await mutationTransaction(async () => {
         const current = await authorize(request);
         if (documentSession(current,scope) !== actor || current.role !== role) fail('studio_request_rejected',403);
         return store.save(body.project,body.expectedRevision);
       }, {presentationMutation:{kind:'project',value:body.project}});
+      if (before) { try { lobbyMediaAuto.schedule({ request, dealerIds: lobbyMediaAuto.changes(before, saved) }); } catch { /* The save stands. */ } }
       return json({project:saved});
     } catch (error) { return nativeStudioErrorResponse(error); }
   } });
 }
 
-export async function handleNativeStudioDocument(request) {
-  try { return await createStudioDocumentApi(await studioNativeRuntime()).handle(request); }
-  catch (error) { return nativeStudioErrorResponse(error); }
+export async function handleNativeStudioDocument(request, { lobbyMediaAuto } = {}) {
+  try {
+    const runtime = await studioNativeRuntime();
+    return await createStudioDocumentApi(lobbyMediaAuto ? { ...runtime, lobbyMediaAuto } : runtime).handle(request);
+  } catch (error) { return nativeStudioErrorResponse(error); }
 }

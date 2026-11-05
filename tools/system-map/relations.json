@@ -638,6 +638,13 @@
           "row": 0
         },
         {
+          "id": "skapa",
+          "label": "Videostudion /skapa",
+          "place": "Vercel · apps/video-studio",
+          "col": 0,
+          "row": 1
+        },
+        {
           "id": "web",
           "label": "Spelstart",
           "place": "Vercel · apps/web",
@@ -788,6 +795,48 @@
             {
               "path": "packages/studio-registry/server/blob-reader.mjs",
               "match": "const result = await client.put(pathname, body, { access: 'private', token, addRandomSuffix: false, allowOverwrite: false,"
+            }
+          ]
+        },
+        {
+          "id": "skapa-neon",
+          "source": "skapa",
+          "target": "neon",
+          "kind": "SQL",
+          "label": "Kontrollerar Admin-sessionen",
+          "explanation": "På webben skapar videostudion en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Studios delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "match": "return new Pool({ connectionString, max: 2, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
+            },
+            {
+              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "match": "return authFactory({ boDb: storeFactory({ pool }).boDb, scope: config.scope });"
+            }
+          ]
+        },
+        {
+          "id": "skapa-blob",
+          "source": "skapa",
+          "target": "blob",
+          "kind": "Media",
+          "label": "Utkast under croupier/skapa/",
+          "explanation": "Videostudion läser och skriver bara sitt eget prefix i det privata lagret: koordinatfiler med etag, ett medieindex och oföränderliga mediebytes. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "try { result = await client.get(key, { access: 'private', token: token(), useCache: false, abortSignal: AbortSignal.timeout(15_000) }); }"
+            },
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "try { result = await client.put(key, text, options); }"
+            },
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "const result = await client.put(key, body, { access: 'private', token: token(), addRandomSuffix: false, allowOverwrite: false,"
             }
           ]
         },
@@ -1120,7 +1169,7 @@
             },
             {
               "path": "services/game/games/blackjack/table/postgres-runtime.mjs",
-              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice });"
+              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations });"
             }
           ]
         },

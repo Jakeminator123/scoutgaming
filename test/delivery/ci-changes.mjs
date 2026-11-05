@@ -297,6 +297,10 @@ test('regression setup stays with its owning suite in full, narrow and unknown s
     assert.deepEqual(legs.map(({ leg }) => leg), SCOPE_LEGS[scope] ?? SCOPE_LEGS.full, scope);
     const suites = legs.flatMap(({ suites }) => suites.split(' '));
     assert.equal(new Set(suites).size, suites.length, `${scope}: no repeated suite`);
+    // studio runs both halves, so a scope selects either studio or its halves, each on its own leg.
+    const studio = legs.filter(leg => leg.suites.split(' ').some(suite => /^studio(?:-|$)/.test(suite)));
+    assert.deepEqual(studio.map(({ suites }) => suites.split(' ').filter(suite => suite.startsWith('studio'))),
+      scope === 'openclaw-deploy' || scope === 'admin-styles' ? [['studio']] : legs.length ? [['studio-a'], ['studio-b']] : [], scope);
     for (const leg of legs) for (const [flag, suite] of Object.entries(owners)) {
       assert.equal(leg[flag] === true, leg.suites.split(' ').includes(suite), `${scope}/${leg.leg}: ${flag} belongs to ${suite}`);
     }
@@ -313,7 +317,9 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   // check-orphan-tests audits executable registration. Suite ownership may use
   // explicit files or globs, and retired tests need no permanent name here.
   // The hook's own suite list is the registry; CI may neither drop nor repeat a suite.
-  const hookSuites = fullHook.match(/^  all\|([a-z|]+)\) ;;$/m)?.[1].split('|');
+  // studio is the hook's local name for both Studio halves (studio-a, studio-b), which full CI runs as
+  // their own legs; test/delivery/regression-group.mjs proves that studio selects exactly those two.
+  const hookSuites = fullHook.match(/^  all\|([a-z|-]+)\) ;;$/m)?.[1].split('|').filter(suite => suite !== 'studio');
   assert.ok(hookSuites?.includes('engine') && hookSuites.includes('container'));
   const dealer = yaml.split('\n  dealer-regression:\n')[1]?.split('\n  browser-regression:\n')[0];
   assert.ok(dealer, 'the regression job must exist');
@@ -495,7 +501,7 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
   // One package manager: every tree is an npm lockfile installed with npm ci.
   assert.doesNotMatch(action, /pnpm|yarn/);
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
-  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/web',
+  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/video-studio', 'apps/web',
     'services/astrid-gpu-worker/gateway', 'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
   assert.match(key, /runner\.os.*runner\.arch.*steps\.node\.outputs\.abi.*hashFiles\(/, 'OS, architecture and Node ABI are part of the key');

@@ -17,16 +17,17 @@ import { presentationForRow } from '../../services/game/games/blackjack/presenta
 import { nativeRoomFilmedPlanning } from '../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { reconnectPresentation } from '../../packages/presentation/contracts/shared-room-replay.mjs';
+import { NATIVE_ROOM_SPEECH_SLOTS, nativeRoomSequenceDurationMs } from '../../packages/presentation/contracts/native-room-game-budget.mjs';
 
-function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 }, random = deterministicRandom('k03-table') } = {}) {
+function setup({ hooks, funds = { kevin: 1000, john: 1000, ana: 1000 }, random = deterministicRandom('k03-table'), speechDurations } = {}) {
   const store = createMemoryTableStore({ hooks });
   let time = 100000, n = 0;
   const clock = { now: () => time };
-  let table = createTableCoordinator({ store, clock, random });
+  let table = createTableCoordinator({ store, clock, random, speechDurations });
   for (const [p, amount] of Object.entries(funds)) store.test.fund(p, amount);
   const t = {
     store, get table() { return table; }, get time() { return time; }, set time(v) { time = v; },
-    restart() { table = createTableCoordinator({ store, clock, random }); },
+    restart() { table = createTableCoordinator({ store, clock, random, speechDurations }); },
     snap: (who = 'kevin', room = 'party') => table.snapshot(room, who),
     send: (who, op, extra = {}, room = 'party', commandId = `c${++n}`) => table.command({ actorId: who }, { roomId: room, op, commandId, ...extra }),
     async join(who, seats, room = 'party') {
@@ -143,6 +144,51 @@ test('native material drives real start, double, insurance and next-window prese
     assert.equal(t.store.test.balance('kevin'), 1000 + t.store.test.ledger().reduce((sum,row) => sum + row.amountCents / 100, 0));
     assert.equal((await t.store.audit.verifyChain()).ok, true);
   }
+});
+
+// Production 5 Nov 2026: the plan budget follows what each speech plan plays once the room's measured line lengths
+// are known (speechDurations, the filmed-step reader's memory of the config's package). Cards, money and the decision
+// window (actionMs) do not change; without the port, an answer or every spoken line the reserve stays.
+test('native speech plans commit their measured film and lines, never the frozen reserve, and keep cards, money and actionMs', async () => {
+  const f = withNativeFilmTransitions(nativeRoomMaterialFixture({ dealerId: 'vera-v1', copyOf: 'paow', silentGestureSlots: [...NATIVE_ROOM_SPEECH_SLOTS], gestureFrames: 121 }),
+    { frames: { toShoe: 21, fromShoe: 21 } });
+  const material = resolveNativeRoomGameMaterial(f.input, { version: 2 });
+  const cfg = { material, language: material.language, leadMs: material.leadMs, cardMs: material.cardMs };
+  const speechMs = Object.fromEntries(NATIVE_ROOM_SPEECH_SLOTS.map(line => [line, 5042]));
+  const play = async speechDurations => {
+    const t = setup({ speechDurations }); t.store.test.publish('native-measured', cfg);
+    await t.join('kevin', [0]); await t.bet('kevin', 0, 25);
+    t.setShoe('party', ['10', '7', '10', '10']);
+    await t.ready('kevin'); const opening = await t.snap();
+    await t.act('kevin', 'stand'); const turn = await t.snap();
+    await t.finish();
+    const plans = t.store.test.outbox().filter(row => row.payload.presentation.kind === 'plan').map(row => presentationForRow(row));
+    return { t, opening, turn, plans };
+  };
+  const calls = [], measured = await play(async value => { calls.push(value); return speechMs; });
+  const reserve = await play(undefined);
+  assert.deepEqual(measured.plans.map(plan => plan.events.map(event => event.type + (event.line ? ':' + event.line : '')).join()),
+    ['speak:goodluck,deal,deal,deal,deal,turn', 'reveal,settle,speak:win']);
+  assert.deepEqual(calls.map(({ roomId, configVersion }) => ({ roomId, configVersion })), [{ roomId: 'party', configVersion: 'native-measured' }, { roomId: 'party', configVersion: 'native-measured' }]);
+  assert.equal(calls[0].config.material.revision, material.revision);
+  for (const [index, plan] of measured.plans.entries()) {
+    const expected = nativeRoomSequenceDurationMs(material, plan.events, undefined, { speechMs });
+    assert.equal(plan.endAt - plan.startAt, expected);
+    const draws = plan.events.filter(event => event.type === 'deal').length;
+    assert.equal(reserve.plans[index].endAt - reserve.plans[index].startAt, cfg.leadMs + draws * cfg.cardMs, 'without the port: the reserve');
+  }
+  assert.deepEqual(measured.plans.map(plan => plan.endAt - plan.startAt), [15597, 9756]);
+  assert.deepEqual(reserve.plans.map(plan => plan.endAt - plan.startAt), [34610, 20790]);
+  assert.equal(measured.opening.plan.turnAt, measured.opening.plan.endAt);
+  assert.equal(measured.opening.actionDeadline, measured.opening.plan.endAt + 15000, 'the decision window is unchanged');
+  const money = h => h.t.store.test.ledger().map(({ playerId, kind, amountCents }) => ({ playerId, kind, amountCents }));
+  assert.deepEqual(measured.turn.round.dealer, reserve.turn.round.dealer); assert.deepEqual(money(measured), money(reserve), 'the same cards and money, only the tick time differs');
+  // A port that fails or knows no length keeps the reserve.
+  for (const port of [async () => { throw Error('cache miss'); }, () => null, () => ({ win: 5042 })]) {
+    const fallback = await play(port);
+    assert.equal(fallback.plans[0].endAt - fallback.plans[0].startAt, 34610);
+  }
+  assert.throws(() => createTableCoordinator({ store: createMemoryTableStore(), clock: { now: () => 0 }, random: deterministicRandom('x'), speechDurations: 'yes' }), TypeError);
 });
 
 test('native Hit and Split commit the full selected film chain without unused speech/reveal reserves', async () => {

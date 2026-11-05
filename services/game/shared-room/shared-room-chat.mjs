@@ -79,7 +79,8 @@ async function selectSpeech(ports, context, sessionRevision, {request, service} 
     if (await dealerSpeech?.requested?.(context.dealerId) !== true) return { reason: 'generated_speech_profile_not_enabled' };
     if (movingSpeech?.supports?.(context.dealerId) && context.presentationContext?.dealerId === context.dealerId) {
       const playback = context.persona && typeof service?.acknowledgeDealerPlayback === 'function' ? {
-        playbackScope: {operatorId:context.binding.operatorId,configVersion:context.snapshot.configVersion,personaRevision:context.persona.revision},
+        // The published persona revision; an automatic persona's table language is bound by configVersion.
+        playbackScope: {operatorId:context.binding.operatorId,configVersion:context.snapshot.configVersion,personaRevision:context.playbackPersonaRevision??context.persona.revision},
         // The room broadcast outlives the asker's completed HTTP response. Keep
         // only its cookie for fresh authentication, never its spent abort signal.
         onPlayed: evidence => service.acknowledgeDealerPlayback({request:Object.freeze({headers:new Headers(request.headers)}),

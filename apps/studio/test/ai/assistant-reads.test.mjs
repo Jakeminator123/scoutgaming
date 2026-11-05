@@ -130,7 +130,7 @@ test('dealer reads carry the saved Personlighet or the standard proposal',async(
   const saved=dealerPersonaProfileView({id:'paow'}).profile;h.state.project.dealers.find(row=>row.id==='paow').personaProfile={...saved,persona:'Lugn och varm.',replyStyle:{maxSentences:1,maxCharacters:120}};
   const page=await readAssistantData(h.runtime,req(),{source:'dealers',query:'',offset:0});
   assert.deepEqual(page.items.find(row=>row.id==='paow').persona,{source:'saved',language:saved.language,persona:'Lugn och varm.',presentationStyle:'',replyStyle:{maxSentences:1,maxCharacters:120}});
-  assert.equal(page.items.find(row=>row.id==='nora').persona.source,'default');
+  assert.equal(page.items.find(row=>row.id==='nora').persona.source,'automatic','a dealer without a saved or registered persona reads as the automatic one');
 });
 test('the OpenClaw mode may read only the clip map and dealers',()=>{
   for(const source of ['dealers','clips'])assert.equal(assistantReadAllowed('openclaw',{source,query:'',offset:0}),true);

@@ -7,10 +7,11 @@ import { applyFilmedChoices } from '../../../packages/presentation/contracts/nat
 import { planFilmedDealSequence, orderFilmedPresentationEvents } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 
 // Reuse the existing local rule evaluator. No provider call, random choice or
-// conversation-history read is allowed inside the game transaction. Other
-// published selection modes keep their standard and leave the condition pending.
+// conversation-history read is allowed inside the game transaction. Rules and
+// OpenClaw (active, a superset of rules) apply it; other published selection
+// modes keep their standard and leave the condition pending.
 export function selectPendingFilmedVariant({ material, events, project, inventory, context, evidence, mode = 'off' } = {}) {
-  if (mode !== 'rules' || !Array.isArray(events) || !Array.isArray(inventory?.videos) || !evidence?.eventId) return null;
+  if (!['rules', 'active'].includes(mode) || !Array.isArray(events) || !Array.isArray(inventory?.videos) || !evidence?.eventId) return null;
   try {
     const planning = nativeRoomFilmedPlanning(material);
     if (!planning?.variants?.length) return null;

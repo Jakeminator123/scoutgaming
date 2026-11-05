@@ -94,7 +94,8 @@ test('dealer library includes Dragan without a table and opens his own clip inta
 test('every registered dealer gets the same ordinary card without a name-bound legacy note',async()=>{
   const h=harness([{id:'astrid',label:'Astrid'}]);await h.settle();
   const astrid=h.card('astrid'),dragan=h.card('dragan');
-  assert.equal(text(astrid).replaceAll('Astrid','X'),text(dragan).replaceAll('Dragan','X'),'no dealer gets text of its own');
+  // The card shows the dealer's name and its id (the mono meta row); nothing else is the dealer's own.
+  assert.equal(text(astrid).replaceAll('Astrid','X').replaceAll('astrid','x'),text(dragan).replaceAll('Dragan','X').replaceAll('dragan','x'),'no dealer gets text of its own');
   for(const [dealer,node] of [['astrid',astrid],['dragan',dragan]]){
     assert.equal(nodes(node,child=>child.type==='a')[0].props.href,`/admin/dealers/${dealer}?flik=klipp`);
     assert.ok(nodes(node,child=>child.type==='button'&&child.props['data-action']==='delete').length,'every registered dealer can be removed');
@@ -220,4 +221,28 @@ test('dealer hub binds Taldrift to the shown dealer',()=>{
   assert.deepEqual(panels('missing'),[],'an unknown dealer never borrows another dealer’s controls');
   project.dealerTrash=[{dealer:{id:'archived',label:'Archived'}}];
   assert.deepEqual(panels('archived'),[],'an archived dealer cannot operate speech');
+});
+
+// Jakobs fynd på fliken Miljö (2026-11-05): one unsaved indicator in the dealer's header, beside the status chip.
+test('the dealer header shows one unsaved chip that says what is unsaved and where',()=>{
+  const module={exports:{}};
+  const HubPage=({title,chip,actions,tabs,children})=>React.createElement('header',null,React.createElement('h1',null,title),chip,actions,tabs,children);
+  runInNewContext(tsx('dealer-hub'),{module,exports:module.exports,URLSearchParams,require:name=>{
+    if(name==='react')return {...React,useState:initial=>[initial,()=>{}],useEffect:()=>{}};
+    if(name.includes('runtime/navigation'))return {__esModule:true,default:'a',navigate:()=>{},useSearchParams:()=>new URLSearchParams()};
+    if(name.endsWith('lib/admin-navigation'))return navigation;
+    if(name.endsWith('lib/dealers/dealer-coverage.mjs'))return dealerCoverage;
+    if(name==='../ui/hub')return {...hub,HubPage,Crumbs:()=>null,Tabs:()=>null,Steps:()=>null};
+    if(name==='../ui/kit')return {cn:(...parts)=>parts.join(' '),buttonVariants:()=>'',plural:(count,one,many)=>count+' '+(count===1?one:many),Footnote:()=>null,TechnicalDetails:()=>null,textLinkClass:''};
+    if(name.startsWith('./'))return new Proxy({},{get:()=>()=>null});
+    return require(name);
+  }});
+  const project=addDealer(createEmptyProject(),'north','North');
+  const workspace={project,inventory:{videos:[]},catalog:{source:'registered',administration:{operators:[],rooms:[]}}};
+  const chip=props=>{const found=nodes(module.exports.DealerHub({part:'head',tab:'miljo',dealerId:'north',workspace,saved:project,...props}),node=>node.props?.['data-unsaved']!==undefined);return found.length?text(found[0]):'';};
+  assert.equal(chip({}),'','nothing unsaved, no chip');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:true},versionDraft:null}),'Osparat: klippkartan');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:false},versionDraft:{dirty:true}}),'Osparat: ny miljöversion');
+  assert.equal(chip({draft:{dealerId:'north',unsaved:true},versionDraft:{dirty:true}}),'Osparat: klippkartan och ny miljöversion');
+  assert.equal(chip({draft:{dealerId:'south',unsaved:true}}),'','another dealer’s draft is not this dealer’s');
 });

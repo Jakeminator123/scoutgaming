@@ -2015,3 +2015,37 @@ test('another package, dealer, company, malformed identity or unbounded TTL is n
   }
   assert.equal(validChatReaction(reactionFixtureValue()), true);
 });
+
+// Production 5 Nov 2026 (Vera and Orbit): the table loaded after about 11 s but the seats became clickable only at 21 s,
+// when the betting window's placebets (select 4.9 s, then a 5 s silent gesture) had ended. The controller held every
+// control while any presentation played (`presenting`). A window shows no cards, so its line now plays beside open
+// seats, chips and Redo; a plan still holds them until its film is over.
+test('the betting window line plays beside open seats, chips and Redo; a plan still holds them', async t => {
+  const placebets = { kind: 'window', ver: 1, events: [{ type: 'speak', line: 'placebets' }, { type: 'idle' }] };
+  const playing = deferred();
+  const h = harness(t, { presentation: { restoreSnapshot() {}, present: () => playing.promise, close() {} } });
+  await h.restore(snapshot(1));
+  const can = () => h.renders.at(-1).can;
+  assert.equal(can().join, true);
+  const window = h.controller.present(placebets, { signal: new AbortController().signal });
+  assert.equal(can().join, true, 'a seat can be taken while placebets plays');
+  assert.equal(h.renders.at(-1).busy, false, 'chips and buttons are not busy');
+  await h.controller.dispatch('join', { seat: 3 });
+  assert.deepEqual(h.calls.at(-1), { op: 'join', memberGen: 0, seats: [3], seatGens: { 3: 0 } });
+  playing.resolve(); await window;
+  const seatedPlaying = deferred();
+  const seatedTable = harness(t, { presentation: { restoreSnapshot() {}, present: () => seatedPlaying.promise, close() {} } });
+  await seatedTable.restore(seated(2, { bets: [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))] }));
+  const seatedWindow = seatedTable.controller.present(placebets, { signal: new AbortController().signal });
+  const open = seatedTable.renders.at(-1).can;
+  assert.deepEqual([open.bet, open.ready, open.leave, open.clear], [true, true, true, true], 'bet, Redo, leave and clear stay open');
+  seatedPlaying.resolve(); await seatedWindow;
+  const planPlaying = deferred();
+  const plan = harness(t, { presentation: { restoreSnapshot() {}, present: () => planPlaying.promise, close() {} } });
+  await plan.restore(snapshot(1));
+  const presenting = plan.controller.present({ kind: 'plan', ver: 1, events: [] }, { signal: new AbortController().signal });
+  assert.equal(plan.renders.at(-1).can.join, false, 'a plan holds the controls as before');
+  assert.equal(plan.renders.at(-1).busy, true);
+  planPlaying.resolve(); await presenting;
+  assert.equal(plan.renders.at(-1).can.join, true, 'and opens them when it is over');
+});

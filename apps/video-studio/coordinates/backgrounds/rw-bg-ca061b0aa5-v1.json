@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "rw-bg-ca061b0aa5-v1",
+  "label": "Vera lounge v1 (Runway gen4_image, seed 4747)",
+  "renderer": "image",
+  "media": {
+    "path": "generated/background/ca061b0aa5e7cc57b3abca56cce803ebaf5fe591c2bad41ce01c90b12f3a5410.png",
+    "sha256": "ca061b0aa5e7cc57b3abca56cce803ebaf5fe591c2bad41ce01c90b12f3a5410"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": []
+}

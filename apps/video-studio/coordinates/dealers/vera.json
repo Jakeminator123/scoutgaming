@@ -1,0 +1,1074 @@
+{
+  "schemaVersion": 1,
+  "kind": "dealer",
+  "id": "vera",
+  "label": "Vera · Dealer Factory",
+  "origin": {
+    "source": "nydealer:vera",
+    "tool": "Dealer Factory v1.7.0 (aleph2 video-till-video på PAOW-banken paow-v1)",
+    "adminDealerId": "vera",
+    "notes": [
+      "38 klipp ur admin_export/klipp och ett tyst gestklipp (gest/vera_gest_mun_01.mp4) i de tio talfacken; fack, varianter, poser och sha256 ur klippkarta.json.",
+      "Golvet under y 1450 i block_01 och block_02 är lagat i efterhand, och vera_pos4-v.mp4 är omkodad utan B-rutor (vera/README.md, Efterarbete). Klippkartan och filerna har samma sha256.",
+      "Inget tal: talfacken har bara den tysta gesten (silentGesture, inget ljudspår). factory.visuallyVerified är false."
+    ]
+  },
+  "plane": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "chroma": {
+    "color": "#00FF00",
+    "threshold": 0.23,
+    "softness": 0.15,
+    "despill": 0,
+    "propCut": {
+      "x": 0.745,
+      "y": 0.425
+    },
+    "from": "standardnyckeln (vera/README.md: torson 97,1 % opak, bakgrunden 100 % bortnycklad på VILA-rutan)",
+    "propCutEstimated": true
+  },
+  "body": {
+    "crownY": 152,
+    "handY": 839,
+    "waistY": 739,
+    "cropHeight": 914,
+    "estimated": true,
+    "method": "crownY och handY: översta och nedersta icke-gröna rad (x < 756, y < 1400) i VILA-rutan generated/pose/vera_vila.png med studions nyckel (DealerLayer solid() > 0,5); samma värden i första rutan av vera_idle och vera_pos1-iv. Samma mätning ger 164/931 för palma-man och 140/877 för kevin-v3 (pos1-iv ruta 0). waistY = handY − 100 och cropHeight = handY + 75 som i lounge-dealers.ts; propCut som palma-man."
+  },
+  "card": {
+    "width": 78,
+    "height": 106
+  },
+  "positions": {
+    "1": {
+      "cx": 110,
+      "cy": 1025
+    },
+    "2": {
+      "cx": 253,
+      "cy": 1075
+    },
+    "3": {
+      "cx": 396,
+      "cy": 1105
+    },
+    "4": {
+      "cx": 540,
+      "cy": 1115
+    },
+    "5": {
+      "cx": 684,
+      "cy": 1105
+    },
+    "6": {
+      "cx": 827,
+      "cy": 1075
+    },
+    "7": {
+      "cx": 970,
+      "cy": 1025
+    },
+    "dealer": {
+      "cx": 540,
+      "cy": 895
+    }
+  },
+  "filmedProfile": {
+    "id": "factory-vera-c9f09d1f",
+    "derivedFrom": "kevin-paow-c7138759",
+    "timingEvidence": "kevin-runtime-land-override",
+    "takes": 35,
+    "file": "nydealer:vera/filmed_profile.json",
+    "fileSha256": "215a8b748219022199466f162c48749f12b9edb535d84db32bfa931a02515e95",
+    "note": "PAOW:s geometri och rutnummer med fabrikens sha256 (factory.visuallyVerified false). Inte importerad i Admin härifrån."
+  },
+  "reference": {
+    "path": "dealers/vera/reference/vila.png",
+    "source": "nydealer:vera/generated/pose/vera_vila.png",
+    "sha256": "c239e8923057276d884e03065a488221a65ffab50fe77c436d543c9cf8ffad46",
+    "width": 1080,
+    "height": 1920
+  },
+  "redoReference": {
+    "path": "dealers/vera/reference/redo.png",
+    "source": "nydealer:vera/generated/pose/vera_redo.png",
+    "sha256": "b792e556d65f8f3497f416c6b66a8f6cd9c3d92532b77276329d0616ca4fc292",
+    "width": 1080,
+    "height": 1920
+  },
+  "clips": [
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/vera/clips/vera_idle.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_idle.mp4",
+      "sha256": "b893af8e00baf44ea6be32cc4c7a22f87a9b4f4d6584965c54c9809fbfbc71e3",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack idle.ready/, variant –, VILA → VILA), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "path": "dealers/vera/clips/vera_vila_till_redo.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_vila_till_redo.mp4",
+      "sha256": "9cf7ac32c7b18384ca0701f4defbb2e65d04f864a54c7fdb02311d43dcc59d2f",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack transition.shoe/to-shoe, variant –, VILA → REDO), samma sha256; ffprobe 21 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "path": "dealers/vera/clips/vera_redo_till_vila.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_redo_till_vila.mp4",
+      "sha256": "65dd138adeeba243b2f0e52c9e6207d211d43cce995ae9225da1c996a885834a",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack transition.shoe/from-shoe, variant –, REDO → VILA), samma sha256; ffprobe 21 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/vera/clips/vera_pos1.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos1.mp4",
+      "sha256": "7430614c349c063eea7dc5fa0f35e93f638c3105d1db4e5181ae8cc67197da34",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant base, REDO → REDO landning ruta 28 (spår 1)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/vera/clips/vera_pos1-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos1-i.mp4",
+      "sha256": "68a043f97aaacc49b1daef5cf3fd35b99e1ffabb480b6ee85ee4df769f3817d8",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant i, VILA → REDO landning ruta 49 (spår 1)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/vera/clips/vera_pos1-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos1-v.mp4",
+      "sha256": "30f33b7cf9fe0181ac2c36463ffb2cb4b03298798477660dadd209e4dae4791f",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant v, REDO → VILA landning ruta 28 (spår 1)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/vera/clips/vera_pos1-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos1-iv.mp4",
+      "sha256": "01c8b9401b40a895ee4fb844b03906def774d4004f987e02979cdab27d897f9d",
+      "frames": 81,
+      "fps": 24,
+      "durationMs": 3375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant iv, VILA → VILA landning ruta 49 (spår 1)), samma sha256; ffprobe 81 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/vera/clips/vera_pos2.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos2.mp4",
+      "sha256": "32b0fff9142079603eb6579d76b1c294068efb9b70c0a67679f21e1406bd893c",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant base, REDO → REDO landning ruta 33 (spår 2)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/vera/clips/vera_pos2-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos2-i.mp4",
+      "sha256": "1e5dbac238f9fa7818379f9d1174cbbe9b1d6ecd6032ea9570718c9abb90841e",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant i, VILA → REDO landning ruta 54 (spår 2)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/vera/clips/vera_pos2-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos2-v.mp4",
+      "sha256": "e6ba1fc233ec561c08d66bc78256f6146deb9a57ed1165d3881b19e41431a2c6",
+      "frames": 57,
+      "fps": 24,
+      "durationMs": 2375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant v, REDO → VILA landning ruta 33 (spår 2)), samma sha256; ffprobe 57 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/vera/clips/vera_pos2-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos2-iv.mp4",
+      "sha256": "e4d034a41fda956327b863c970478f417c388d82fe7c9b6b4b0682a68f572d1f",
+      "frames": 78,
+      "fps": 24,
+      "durationMs": 3250,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant iv, VILA → VILA landning ruta 54 (spår 2)), samma sha256; ffprobe 78 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/vera/clips/vera_pos3.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos3.mp4",
+      "sha256": "27f66849d728fc917bc1065cac23b1d1ebc7f9cda0aea8cc723802b9a7839243",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant base, REDO → REDO landning ruta 27 (spår 3)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/vera/clips/vera_pos3-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos3-i.mp4",
+      "sha256": "bc8bbad4c3ec7d1eec5186c436c6d1271db62ab6434c12fcd0929839800e3358",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant i, VILA → REDO landning ruta 48 (spår 3)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/vera/clips/vera_pos3-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos3-v.mp4",
+      "sha256": "d163c986da4ae308f9ae7e033f29a7612918da5b4720caefbd5f6c7ebbc2bc03",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant v, REDO → VILA landning ruta 27 (spår 3)), samma sha256; ffprobe 59 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/vera/clips/vera_pos3-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos3-iv.mp4",
+      "sha256": "d9dd547225da82f0bbe9a83fa6318afbd9b6123a34f2e69bd95c94856715f9d8",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant iv, VILA → VILA landning ruta 48 (spår 3)), samma sha256; ffprobe 80 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/vera/clips/vera_pos4.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos4.mp4",
+      "sha256": "baf152e3fa56533fc162f9f5e3e2ecd37357e229d321fa2681069a1232875d00",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant base, REDO → REDO landning ruta 27 (spår 4)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/vera/clips/vera_pos4-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos4-i.mp4",
+      "sha256": "16034d5bc3243493e0a07c2b51783f24120a6d78de4d949d612d5ebb2df5530c",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant i, VILA → REDO landning ruta 48 (spår 4)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/vera/clips/vera_pos4-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos4-v.mp4",
+      "sha256": "c72eceb27f51b57cb25e04c75758dd4bcf3c076f50ce18d3972e6920a3093266",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant v, REDO → VILA landning ruta 27 (spår 4)), samma sha256; ffprobe 56 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/vera/clips/vera_pos4-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos4-iv.mp4",
+      "sha256": "ea4d932d1497f895478a0093551320e5c7d98e166af38b1925ddb54f69c5d4e1",
+      "frames": 77,
+      "fps": 24,
+      "durationMs": 3208,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant iv, VILA → VILA landning ruta 48 (spår 4)), samma sha256; ffprobe 77 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/vera/clips/vera_pos5.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos5.mp4",
+      "sha256": "15cccd4e52e70d8d2d44b50199fe41ec12b918606c80ca206874a4c3a387dde3",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant base, REDO → REDO landning ruta 26 (spår 5)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/vera/clips/vera_pos5-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos5-i.mp4",
+      "sha256": "c2f9492729244060e1ac2d96ee7fdffe2c460eaad278be04fe6fa3ca3b7daf22",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant i, VILA → REDO landning ruta 47 (spår 5)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/vera/clips/vera_pos5-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos5-v.mp4",
+      "sha256": "37b7847dc07fcd225061c60215263eb8e535613edcd7edd5d8a5d2ae07a73364",
+      "frames": 51,
+      "fps": 24,
+      "durationMs": 2125,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant v, REDO → VILA landning ruta 26 (spår 5)), samma sha256; ffprobe 51 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/vera/clips/vera_pos5-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos5-iv.mp4",
+      "sha256": "2de8c53aa4bef281d0a636b7ff9232e0c9de5f11a6ccb23ead91c679965c994a",
+      "frames": 72,
+      "fps": 24,
+      "durationMs": 3000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant iv, VILA → VILA landning ruta 47 (spår 5)), samma sha256; ffprobe 72 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/vera/clips/vera_pos6.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos6.mp4",
+      "sha256": "3f0e5c3baae8b6d5ba52e14d0e30ca96088494eb3c5c5447b23730e64b50f58d",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant base, REDO → REDO landning ruta 27 (spår 6)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/vera/clips/vera_pos6-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos6-i.mp4",
+      "sha256": "c9ed246b1cc8e62e1228a0927c0d32f3562f16081de9a3a73335f1bd250186ed",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant i, VILA → REDO landning ruta 48 (spår 6)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/vera/clips/vera_pos6-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos6-v.mp4",
+      "sha256": "f2d772d8dfa81aed08e7082ea25c1362366c5d5708f881ed6637367dd618bad7",
+      "frames": 52,
+      "fps": 24,
+      "durationMs": 2167,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant v, REDO → VILA landning ruta 27 (spår 6)), samma sha256; ffprobe 52 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/vera/clips/vera_pos6-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos6-iv.mp4",
+      "sha256": "618e3cb7c5909bb7e3a2d81c75c18aea9fda9ed7789377945fae12b9e95fb1ab",
+      "frames": 73,
+      "fps": 24,
+      "durationMs": 3042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant iv, VILA → VILA landning ruta 48 (spår 6)), samma sha256; ffprobe 73 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/vera/clips/vera_pos7.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos7.mp4",
+      "sha256": "a931b17ee2c9df51e23f511ee50cfb018512e4f60ecd5606e526e814f0e49f5d",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant base, REDO → REDO landning ruta 28 (spår 7)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/vera/clips/vera_pos7-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos7-i.mp4",
+      "sha256": "74d9347289c0051ffa7ad03a9ccc03b2722e3629f41bb14b032e8bb8b79e1212",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant i, VILA → REDO landning ruta 49 (spår 7)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/vera/clips/vera_pos7-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos7-v.mp4",
+      "sha256": "e3202942db26e1b56ee55ec2d3d4c5a38b4fa9404f5f60db79de4f4a915dfac8",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant v, REDO → VILA landning ruta 28 (spår 7)), samma sha256; ffprobe 59 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/vera/clips/vera_pos7-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_pos7-iv.mp4",
+      "sha256": "104161a08d040c0ed58455f143a1204c980b84c45dce84dcc70a0bd5e1d51b58",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant iv, VILA → VILA landning ruta 49 (spår 7)), samma sha256; ffprobe 80 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/vera/clips/vera_posdealer.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_posdealer.mp4",
+      "sha256": "7929f9ca11b6e1ccd2116864ac400d0be9155278af65c5ea06fd2b135d7111a6",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant base, REDO → REDO landning ruta 37 (spår dealer)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/vera/clips/vera_posdealer-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_posdealer-i.mp4",
+      "sha256": "d4a0f04fa3973690274762199455b831ec37e470a042a93b2073531e42e553df",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant i, VILA → REDO landning ruta 58 (spår dealer)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/vera/clips/vera_posdealer-v.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_posdealer-v.mp4",
+      "sha256": "7a015bdec3ee2b2469d791d66aca5890e8980d713e4eb8c21c82c7dd3737e589",
+      "frames": 47,
+      "fps": 24,
+      "durationMs": 1958,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant v, REDO → VILA landning ruta 37 (spår dealer)), samma sha256; ffprobe 47 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/vera/clips/vera_posdealer-iv.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_posdealer-iv.mp4",
+      "sha256": "c6a32a726ba60ffe5a609622ce39d2aac6884a29ad8be7d8b2c0018fa96f1fcd",
+      "frames": 68,
+      "fps": 24,
+      "durationMs": 2833,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant iv, VILA → VILA landning ruta 58 (spår dealer)), samma sha256; ffprobe 68 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/vera/clips/vera_hole.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_hole.mp4",
+      "sha256": "6bbc436f57e10530d07f662ae161e9d2ae33ccb877299fd71ceea971cdbc0472",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-hole, variant base, REDO → VILA landning ruta 29 (spår hole)), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/vera/clips/vera_hole-i.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_hole-i.mp4",
+      "sha256": "06b4a8fa662805f47c1ea1a5edeb24ff06cd7d40b85e675f451a9351bb04c4bf",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-hole, variant i, VILA → VILA landning ruta 50 (spår hole)), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "path": "dealers/vera/clips/vera_flip.mp4",
+      "source": "nydealer:vera/admin_export/klipp/vera_flip.mp4",
+      "sha256": "6d8ce4893808a86c5d831605b56d85192631bee523b21581a4f45e6505e842dc",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack reveal.dealer/dealer-hole, variant base, VILA → VILA landning ruta 31 (spår flip)), samma sha256; ffprobe 56 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.goodluck/goodluck",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.insurance/insurance",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.double/double",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/placebets",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerblackjack",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/blackjack",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerbust",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/win",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/push",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/lose",
+      "path": "dealers/vera/clips/vera_gest_mun_01.mp4",
+      "source": "nydealer:vera/gest/vera_gest_mun_01.mp4",
+      "sha256": "0f53d71f0bd2ac42654f61d9b2e7392a8ce796215ff202057e7d61c77c2ef599",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot vera_vila.png 1,6 (ruta 0) och 2,3 (ruta 120) av 255 vid 135×240, mot REDO 11,5 och 11,9.",
+      "sourceFit": null
+    }
+  ]
+}

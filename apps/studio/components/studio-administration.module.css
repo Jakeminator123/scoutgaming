@@ -8,6 +8,8 @@
 .header p, .section p { margin: 6px 0; }
 .header p { color: var(--muted); font-size: 12px; }
 .headerActions { grid-column: 2; grid-row: 1; align-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+/* Embedded under an Admin page: who is signed in, on the reload button's row; no page heading of its own. */
+:is(.administration) > .lead { grid-column: 1; grid-row: 1; align-self: center; margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .areaLabel { align-self:center; font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-right:12px; }
 .groups { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 :is(.administration) button:not(:global(.sg-btn)) { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-soft); color: var(--text); min-height: 40px; padding: 9px 14px; cursor: pointer; font: inherit; }

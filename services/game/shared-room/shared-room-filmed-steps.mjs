@@ -1,6 +1,6 @@
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { planFilmedDealSequence, orderFilmedPresentationEvents } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
-import { nativeRoomSpeechClips } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
+import { nativeRoomSpeechClips, nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
 import { applyFilmedChoices } from '../../../packages/presentation/contracts/native-room-filmed-choices.mjs';
 
 // K04 F5c: a committed plan's filmed step choices travel with the plan itself.
@@ -83,6 +83,10 @@ export function withSpeechTakes(presentation, clips) {
 // rather than per socket and update.
 // readConfig(roomId, configVersion) returns the stored config. readPackage(operatorId, revision),
 // optional, returns the immutable package that config is bound to (for its speech clips).
+// The same package read gives the lines' measured lengths (nativeRoomSpeechDurations). The
+// reader's speechDurations(roomId, configVersion) answers them from memory only, for the table
+// coordinator's plan budget inside its transaction: no SQL and no read starts there. Every betting
+// window speaks placebets, so its delivery has read the package before a round can start.
 export function createFilmedStepReader({ readConfig, readPackage = null, maxEntries = 64 } = {}) {
   if (typeof readConfig !== 'function' || readPackage !== null && typeof readPackage !== 'function'
     || !Number.isSafeInteger(maxEntries) || maxEntries < 1) throw new TypeError('Explicit config reader required');
@@ -99,17 +103,21 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
   async function speechClips(roomId, config) {
     if (!readPackage) return null;
     const key = `${roomId}\0${config.configVersion}`;
-    if (speech.has(key)) return speech.get(key);
+    if (speech.has(key)) return speech.get(key).clips;
     // Every socket reads the room's presentation: the sockets that meet a new config at once share one
     // package read. A failed read (undefined) is not cached, nor is the presentation it leaves without
     // clips: the next read asks again, and select remains meanwhile.
     if (!reading.has(key)) reading.set(key, (async () => {
-      try { return remember(speech, key, nativeRoomSpeechClips({ package: await readPackage(config.operatorId, config.packageRevision), config })); }
-      catch { return undefined; } finally { reading.delete(key); }
+      try {
+        const pack = await readPackage(config.operatorId, config.packageRevision);
+        return remember(speech, key, { clips: nativeRoomSpeechClips({ package: pack, config }),
+          durations: nativeRoomSpeechDurations({ package: pack, config }) }).clips;
+      } catch { return undefined; } finally { reading.delete(key); }
     })());
     return reading.get(key);
   }
-  return async function enrich(roomId, presentation) {
+  const speechDurations = (roomId, configVersion) => speech.get(`${roomId}\0${configVersion}`)?.durations ?? null;
+  return Object.assign(async function enrich(roomId, presentation) {
     if (!presentation || !['plan', 'window'].includes(presentation.kind) || presentation.status !== 'ready' || typeof presentation.configVersion !== 'string') return presentation;
     const key = JSON.stringify([roomId, presentation.ver, presentation.talkId, presentation.configVersion]);
     const cached = plans.get(key);
@@ -124,5 +132,5 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
     const clips = presentation.events.some(event => event?.type === 'speak') ? await speechClips(roomId, config) : null;
     const value = withSpeechTakes(withFilmedSteps(presentation, config.material), clips);
     return clips === undefined ? value : remember(plans, key, { source: presentation, value }).value;
-  };
+  }, { speechDurations });
 }

@@ -148,7 +148,7 @@
         "max": 16,
         "eventIds": ["deal.player.left", "deal.player.centre", "deal.player.right"],
         "shape": "film.variants: [{id, profile}] med egen measured-profil om exakt en tagning, kopplad till variantens videoGenerationId",
-        "selection": "bara när lane.openclaw.deal är rules; selectPendingFilmedVariant inne i speltransaktionen förbrukar ett väntande dealerPlaybackCondition; committas som presentation.filmedChoices",
+        "selection": "bara när lane.openclaw.deal är rules eller active (OpenClaw är en överuppsättning av Regler); selectPendingFilmedVariant inne i speltransaktionen förbrukar ett väntande dealerPlaybackCondition; committas som presentation.filmedChoices",
         "choiceKeys": ["eventIndex", "type", "shoeDraw", "box", "variantId", "profileId", "takeKey", "id", "sha256"]
       },
       "sources": ["packages/presentation/contracts/filmed-profile.mjs", "packages/presentation/contracts/filmed-profiles/studio-profile.mjs", "packages/presentation/runtime/filmed-deal-sequence.mjs", "services/game/presentation/filmed-deal-selection.mjs", "services/game/presentation/filmed-deal-variant.mjs", "packages/presentation/contracts/native-room-filmed-choices.mjs"]

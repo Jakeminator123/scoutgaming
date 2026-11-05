@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "kevin-v3-3d-rummet",
+  "label": "Kevin V3 i 3D-rummet",
+  "background": "palma-react-room-v1",
+  "table": "navy-blackjack-v1",
+  "chair": "lounge-chair-v1",
+  "dealer": "kevin-v3",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": true,
+    "pace": "normal",
+    "ids": [
+      "window-warmth",
+      "record-turns",
+      "guest-looks-in",
+      "clock-hand"
+    ]
+  },
+  "sequence": [
+    {
+      "slot": "transition.scene/enter",
+      "clip": "dealers/kevin-v3/clips/kevin-v3-enter-palma.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_idle.mp4",
+      "holdMs": 3000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_idle.mp4",
+      "holdMs": 2000
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_gest.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/kevin-v3/clips/kevin-v3_idle.mp4",
+      "holdMs": 3000
+    },
+    {
+      "slot": "transition.scene/exit",
+      "clip": "dealers/kevin-v3/clips/kevin-v3-exit-palma.mp4"
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  }
+}

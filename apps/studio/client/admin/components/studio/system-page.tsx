@@ -1,23 +1,30 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
+import Link from '../../../runtime/navigation';
 import {HubPage,Tabs,Card,Chip,KV} from '../ui/hub';
-import {buttonVariants,Footnote} from '../ui/kit';
+import {buttonVariants,textLinkClass} from '../ui/kit';
 import {adminSystemTabs} from '../../lib/admin-navigation';
 import {Administration,AgentModelsPanel} from './connected-services';
 import {ResourceConnections} from './resource-connections';
 
-// System: drift, AI-agenter, integration (keys are global until step F) and beroenden. Spelarkonton and
-// Scoutgamings personal live under Konton. The internal lobby is a link in the page header.
+// System: drift, AI-agenter, integration and beroenden. Spelarkonton and Scoutgamings personal live under
+// Konton. The internal lobby is a secondary link in the page header; the tab row and a quiet note per tab sit
+// in the page template, and each tab's tools are sections under it (no second heading, no own primary).
 // Visited tabs stay mounted so the native forms keep their drafts.
 export function SystemPage({active,tab}:{active:boolean;tab:string}) {
   const [visited,setVisited]=useState<string[]>([tab]);
   useEffect(()=>{if(active)setVisited(current=>current.includes(tab)?current:[...current,tab]);},[active,tab]);
-  const panel=(id:string,content:React.ReactNode)=>visited.includes(id)?<div key={id} hidden={tab!==id}>{content}</div>:null;
-  return <HubPage wide title="System" intro="Drift, AI-agenter, integration och beroenden."
-    actions={<a className={buttonVariants()} href="/admin/lobby" title="Alla bolags spelbord, även pausade. Bakom inloggning.">Intern lobby</a>}>
-    <Tabs items={adminSystemTabs} active={tab}/>
+  const panel=(id:string,content:ReactNode)=>visited.includes(id)?<div key={id} className="admin-tab-panel" hidden={tab!==id}>{content}</div>:null;
+  const notes:Record<string,ReactNode>={
+    drift:'Spelstatus, kortlekar och spelintegritet för alla bolags spelbord.',
+    agenter:'OpenAI-nyckelns läge och vilken modell varje AI-agent använder.',
+    integration:<>API-nycklar och testsession. Varje nyckel hör till ett bolag; du väljer bolaget när du skapar nyckeln. Personers åtkomst hanteras under <Link href="/admin/companies" className={textLinkClass}>Bolag och spelbord</Link>, på bolagets flik Team.</>,
+  };
+  return <HubPage wide eyebrow="Scoutgaming" title="System" intro="Drift, AI-agenter, integration och beroenden."
+    actions={<a className={buttonVariants()} href="/admin/lobby" title="Alla bolags spelbord, även pausade. Bakom inloggning.">Intern lobby</a>}
+    tabs={<Tabs items={adminSystemTabs} active={tab}/>} note={notes[tab]}>
     {panel('drift',<Administration group="operations"/>)}
     {panel('agenter',<div className="grid gap-4"><OpenAiCard active={active&&tab==='agenter'}/><AgentModelsPanel/></div>)}
-    {panel('integration',<><Footnote className="mb-4 mt-0">API-nycklar och testsession. Varje nyckel hör till ett bolag; du väljer bolaget när du skapar nyckeln.</Footnote><Administration group="partners"/></>)}
+    {panel('integration',<Administration group="partners"/>)}
     {panel('beroenden',<ResourceConnections embedded/>)}
   </HubPage>;
 }
