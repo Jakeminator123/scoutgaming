@@ -375,12 +375,22 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     } catch { return null; }
   })();
   const glid = (U) => (kastJson[U?.kast]?.kontrakt?.durationMs ?? 3750) - 350;
-  const utropVid = (U) => (utropTal ? [glid(U) + utropTal[0], glid(U) + utropTal[1]] : null);
+  // a late throw (Emil 5 Nov: a bet in the last seconds): she says it while she throws, in the throw clip itself (one variant
+  // per throw clip, utrop.sen: take -> id, mockups/26_…/gor-utrop-sen.mjs); its span is from the throw's start, no glide
+  const utropSen = (() => {
+    const m = new Map();
+    for (const [take, id] of Object.entries(utropCfg?.sen ?? {})) {
+      try { const sp = talSpann(JSON.parse(readFileSync(path.join(publicDir, utropCfg.mapp, `${id}.json`), "utf8"))); if (sp) m.set(take, sp); } catch {}
+    }
+    return m;
+  })();
+  const senSpann = (U) => (U?.sen ? utropSen.get(String(kastFil[U.kast] ?? "").replace(/\.mp4$/, "")) ?? null : null);
+  const utropVid = (U) => senSpann(U) ?? (utropTal ? [glid(U) + utropTal[0], glid(U) + utropTal[1]] : null);
   const lugnaKlipp = d.idle.klipp.filter((f) => /_(vantar|lugn)_/.test(f));
   // the chain after the throw as the page plays it: the throw clip glides into the clip of "No more bets" (js/spel.mjs
   // vila.nastaBlir), so a talk over it has the mouth for that clip's frames; calm clips after it
   function medUtrop(kedja, U, till, seed) {
-    if (!utropKlipp) return kedja;
+    if (!utropKlipp || senSpann(U)) return kedja;                    // a late throw: it is said in the throw clip
     const i = kedja.findIndex((k) => /^kast_/.test(k.fil));
     if (i < 0) return kedja;
     const at = kedja[i].startAt + glid(U);
@@ -604,7 +614,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
         const forst = v.kedja[i], fore = v.kedja.slice(0, i);
         const ny = laggKedja({ idle: v.idle === "lugn" ? idle.filter((f) => /_(vantar|lugn)_/.test(f)) : idle, forst: { fil: forst.fil, startAt: forst.startAt },
           till: v.talk.endAt + 1500, kast: U.spelas ? kastFor({ kastAt: r.kastAt, kast: r.kast }, true) : null, seed: v.talk.id + "#" + U.spelas });
-        v.kedja = [...fore, ...medUtrop(ny, { kast: r.kast }, v.talk.endAt + 1500, `${v.talk.id}#${U.spelas}`)];
+        v.kedja = [...fore, ...medUtrop(ny, { kast: r.kast, sen: U.sen }, v.talk.endAt + 1500, `${v.talk.id}#${U.spelas}`)];
         const fran = Math.max(0, Math.floor(((Math.min(r.kastAt, forst.startAt) - v.talk.kartaStart) * FPS) / 1000) - 6);
         log(`roulette läppsynk: rundan ${U.spelas ? "spelas" : "spelas inte"}, svaret ${v.talk.id.slice(0, 8)} får ny karta från ruta ${fran}`);
         rorlig.speak(AVATAR, key, v.talk, karta(v.talk, v.kedja), { fran }).catch(() => {});
@@ -652,6 +662,6 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const w = rorlig.wav(id);
       return w ? { data: w, type: "audio/wav" } : null;
     },
-    _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid, _medUtrop: medUtrop, _utropVid: utropVid,   // (prov)
+    _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid, _medUtrop: medUtrop, _utropVid: utropVid, _senSpann: senSpann,   // (prov)
   };
 }

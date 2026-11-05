@@ -20,6 +20,30 @@ const LANGS = { sv: 'Swedish', en: 'English', es: 'Spanish', fr: 'French', de: '
 const ROULETTE_BLOCK = /\b(is due|are due|due to (come|hit)|on its way|bound to (come|hit)|will (come|hit|land) (up |in )?(next|soon)|next (number|spin) (is|will)|(bet|put (it|your chips)?) on \d|feeling lucky|lucky number for you|my tip|let'?s see (if|where|what|how)|good luck|fingers crossed|good (energy|vibes)|bring (you|me) (the |some )?luck|(the|this|your) next spin|next round|on a (\w+ ){0,2}roll|(winning|lucky|hot) streak|streak)\b/i;
 const OFFER = /\b(if you want it|what'?s your next (number|bet|pick)|your next (number|bet|pick)|great (hit|win)|big win|huge win)\b/i;
 const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu;
+
+// Emil 5 Nov: the round's line came after her call of the number ("32, red.") and began with it again ("32 red, and ...").
+// The prompt says not to; this makes sure: a call at the start is taken off, and a sentence that still names the number is
+// dropped. A count is not the number ("3 times in a row", "2 rounds ago"), and "one"/"two" as words are left alone ("that
+// one", "you two"). → the line without the number, or null when nothing worth saying is left
+const TAL = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+  'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'twenty-one', 'twenty-two', 'twenty-three',
+  'twenty-four', 'twenty-five', 'twenty-six', 'twenty-seven', 'twenty-eight', 'twenty-nine', 'thirty', 'thirty-one', 'thirty-two',
+  'thirty-three', 'thirty-four', 'thirty-five', 'thirty-six'];
+export function utanNummer(s, n) {
+  if (!s || !Number.isInteger(n) || n < 0 || n > 36) return s;
+  const inteAntal = String.raw`(?!\s*(?:times?|rounds?|spins?|in a row|of them|minutes?|seconds?))`;
+  const tal = n === 1 || n === 2 ? String.raw`\b${n}\b${inteAntal}` : String.raw`(?:\b${n}\b|\b${TAL[n].replace('-', '[- ]?')}\b)${inteAntal}`;
+  const re = new RegExp(tal, 'i');
+  if (!re.test(s)) return s;
+  let t = s.replace(new RegExp(String.raw`^\s*(?:and\s+)?(?:it'?s\s+|that'?s\s+|there'?s\s+)?(?:number\s+)?${tal}\s*,?\s*(?:red|black|green)?\s*[!.,:;—–-]*\s*`, 'i'), '');
+  // "17 again, it came 2 rounds ago." without the number is no sentence: dropped whole; "and ..." after the call: "..."
+  if (t !== s && /^again\b/i.test(t)) t = t.replace(/^[^.!?]*[.!?]*\s*/, '');
+  t = t.replace(/^(?:and|so)\s+/i, '');
+  if (re.test(t)) t = (t.match(/[^.!?]+[.!?]*/g) ?? [t]).filter((d) => !re.test(d)).join(' ');
+  t = t.replace(/\s{2,}/g, ' ').trim();
+  if (t.replace(/[^\p{L}]/gu, '').length < 8) return null;
+  return t[0].toUpperCase() + t.slice(1);
+}
 // The two cases that never go to the model. Narrower than the blackjack's localResponse, which in a chatty roulette room
 // caught "fika breaks", "break my heart" and "lost this round" (simulation 1 Nov): only real distress and real personal data.
 const DISTRESS = /\b(lost everything|lost all my|last (of my )?money|rent money|can'?t stop|cannot stop|unable to stop|addict(ed|ion)?|in debt|my debts?|borrow(ed|ing)? (money|to play)|take a loan|loan to (play|gamble)|win (it|my money) (all )?back|chasing (my )?loss|suicid|kill myself|end it all|(i'?m|i am|im) 1[0-7]\b|underage|förlorat allt|kan inte sluta|spelberoende|skulder|låna pengar|vinna tillbaka)/i;
@@ -192,10 +216,12 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
          kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}` : 'Welcome them warmly to the table.',
          'One or two short sentences, at most 18 words, spoken out loud. Never about money or bets.'].join('\n')
       : kind === 'resultat'
-      ? [`THE ROUND WAS JUST SETTLED: ${facts.nummer} ${facts.farg}.`,
+      // Emil 5 Nov: she has already called the number out loud ("32, red.") over the full picture of the wheel a moment
+      // before this line; the line must never say it again ("32 red, and ..." was said twice)
+      ? [`THE ROUND WAS JUST SETTLED: ${facts.nummer} ${facts.farg}. You ALREADY called the number out loud a moment ago ("${facts.nummer}, ${facts.farg}."), so do NOT say the number again, not as a call and not in the sentence: go straight to your comment.`,
          facts.vinnare?.length ? `Winners at the table: ${facts.vinnare.slice(0, 4).join(', ')}${facts.antalVinnare > 4 ? ` and ${facts.antalVinnare - 4} more` : ''}. Congratulate them warmly by name (never amounts).`
-           : 'Nobody at the table won this one. Say the number with warmth, a little sympathy or a light touch, never pity.',
-         facts.monster ? `What stands out on the wheel: ${facts.monster}. You may comment on it with a smile, as something that happened, never as a sign of what comes next.` : '',
+           : 'Nobody at the table won this one. A warm, light comment on how it went, a little sympathy or a light touch, never pity.',
+         facts.monster ? `What stands out on the wheel: ${facts.monster}. You may comment on it with a smile, as something that happened, never as a sign of what comes next (call the number "it" or "that one", never by name).` : '',
          'One or two short sentences, at most 22 words, spoken out loud. No question this time.'].filter(Boolean).join('\n')
       : [`THE TABLE IS QUIET: ${spelare.length ? `players at the table: ${spelare.join(', ')}` : 'players at the table, names unknown'}. Nobody is chatting.`,
          facts.sista?.length ? `Last numbers (newest first): ${facts.sista.join(', ')}.` : '',
@@ -209,7 +235,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
       `RECENT CHAT AND YOUR OWN LINES AT THIS TABLE (never repeat yourself, vary the wording, never ask what was already asked or answered):\n${t.history.slice(-12).map((h) => `${h.who}: ${h.text}`).join('\n') || '(nothing yet)'}`].join('\n\n');
     for (const retry of [false, true]) {
       const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },
-        contents: [{ role: 'user', parts: [{ text: prompt + (retry ? '\n\nSay it differently: no betting talk at all, warm and light.' : '') }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt + (retry ? `\n\nSay it differently: no betting talk at all, warm and light.${kind === 'resultat' ? ' Never say the number.' : ''}` : '') }] }],
         generationConfig: { temperature, maxOutputTokens: 200, responseMimeType: 'application/json', responseSchema: PRAT,
           ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
       for (const m of [model, fallbackModel].filter(Boolean)) {
@@ -220,7 +246,8 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
           const j = await r.json();
           if (!r.ok) continue;
           const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
-          const s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
+          let s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
+          if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
           if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
             return { text: s, kind, ms: Date.now() - t0, usage: j.usageMetadata ?? null };

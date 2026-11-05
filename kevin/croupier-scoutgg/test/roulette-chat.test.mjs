@@ -80,3 +80,28 @@ test('forget me removes what the dealer remembers', async () => {
   assert.deepEqual(chat.player(guest).heard, []);
   chat.close();
 });
+
+// Emil 5 Nov: she calls the number ("32, red.") just before the round's line; the line must not say it again
+test('the round line never says the number again: a call at the start goes, a count stays', async () => {
+  const { utanNummer } = await import('../server/roulette-chat.mjs');
+  assert.equal(utanNummer('32 red, and congratulations Emil, well played!', 32), 'Congratulations Emil, well played!');
+  assert.equal(utanNummer('Thirty-two, red. Lovely one for Emil tonight.', 32), 'Lovely one for Emil tonight.');
+  assert.equal(utanNummer("And it's 32 red — nice going, Rickard!", 32), 'Nice going, Rickard!');
+  assert.equal(utanNummer('17 again, it also came 2 rounds ago. The wheel has a favourite!', 17), 'The wheel has a favourite!');
+  assert.equal(utanNummer('Zero! The house smiles, but only a little.', 0), 'The house smiles, but only a little.');
+  assert.equal(utanNummer('Red three times in a row now, how about that.', 3), 'Red three times in a row now, how about that.');
+  assert.equal(utanNummer('Congratulations Emil, that one treated you well!', 1), 'Congratulations Emil, that one treated you well!');
+  assert.equal(utanNummer('32 red.', 32), null);
+});
+
+test('the round line: the prompt says the number was already called, and a reply that repeats it is cleaned', async () => {
+  let prompt = '';
+  const fetchImpl = async (_u, o) => { prompt = JSON.parse(o.body).contents[0].parts[0].text;
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ say: '32 red! Congratulations Emil.' }) }] } }] }) }; };
+  const chat = createRouletteChat({ personasDir: PERSONAS, memoryFile: path.join(mkdtempSync(path.join(tmpdir(), 'rchat-')), 'mem.sqlite'), apiKey: 'x', fetchImpl });
+  const r = await chat.prat({ kind: 'resultat', facts: { nummer: 32, farg: 'red', vinnare: ['Emil'], antalVinnare: 1, monster: null } });
+  assert.match(prompt, /ALREADY called the number/);
+  assert.doesNotMatch(prompt, /Say the number/);
+  assert.equal(r.text, 'Congratulations Emil.');
+  chat.close();
+});

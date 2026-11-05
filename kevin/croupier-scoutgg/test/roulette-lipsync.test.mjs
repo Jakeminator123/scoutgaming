@@ -189,3 +189,29 @@ test('"No more bets": only the short variant, and only where its mouth moves is 
   for (let j = 1; j < m.length; j++) assert.equal(m[j].startAt, m[j - 1].endAt, 'gapless');
   assert.ok(m.at(-1).endAt >= K + 12_000 && m.slice(i + 2).every((k) => lugn(k.fil)));
 });
+
+test('a late bet: "No more bets" is said while she throws, in the throw clip, its words over before the ball leaves her hand (Emil 5 Nov)', async () => {
+  const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+  const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8')), d = katalog.dealers.astrid2, u = d.utrop;
+  const { talSpann } = await import('../public/roulette/js/utrop.mjs');
+  const kast = d.kast.map((x) => JSON.parse(readFileSync(path.join(PUBLIC, x), 'utf8')));
+  // one variant per throw clip, on that clip, the words ending just before the release
+  for (const k of kast) {
+    const take = k.klipp.replace(/\.mp4$/, ''), meta = JSON.parse(readFileSync(path.join(PUBLIC, u.mapp, `${u.sen[take]}.json`), 'utf8'));
+    assert.equal(meta.klipp, take);
+    const ord = (meta.ljudFore + meta.dur - 0.1) * 1000;
+    assert.ok(ord <= k.kontrakt.ballReleaseMs && ord > k.kontrakt.ballReleaseMs - 200, `${take}: words end ${ord} ms, release ${k.kontrakt.ballReleaseMs}`);
+    const sp = talSpann(meta); assert.ok(sp[0] < 500 && sp[1] < k.kontrakt.ballReleaseMs + 400, `${take}: mouth ${sp}`);
+  }
+  const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0), log: () => {}, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
+  const K = 1_000_000, S = K - 1000, U = { nr: 1, kastAt: K, stangerAt: S, beslutAt: S - 6500, spelas: true, sen: true, kast: 1 };
+  // the span kept free is in the throw itself (no glide into the calm clip), ~1-2 s after the close
+  const sp = lip._utropVid(U);
+  assert.ok(sp[0] < 500 && sp[1] < 2600, `late span ${sp}`);
+  assert.ok(lip._utropVid({ ...U, sen: false })[0] > 4000, 'an ordinary round keeps the calm clip after the throw');
+  // a chain over a late throw keeps the throw clip to its end: no clip of "No more bets" after it
+  const kedja = laggKedja({ idle: d.idle.klipp.filter(lugn), forst: { fil: 'idle_lugn_f141_s33001_gron.mp4', startAt: K - 2000 }, till: K + 12_000, kast: { at: K, fil: kast[1].klipp }, seed: 'x' });
+  const m = lip._medUtrop(kedja, U, K + 12_000, 'x');
+  assert.deepEqual(m, kedja);
+  assert.ok(!m.some((k) => k.fil === u.klipp && k.startAt === K + 3400));
+});
