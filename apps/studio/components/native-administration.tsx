@@ -18,6 +18,6 @@ export function NativeAdministration({ apiBase, availableActions, gameOrigin, in
   const Wrapper = embedded ? 'div' : 'main';
   return <Wrapper className={embedded ? styles.embedded : styles.shell}>
     <StudioAdministration apiBase={apiBase} session={session} availableActions={availableActions} gameOrigin={gameOrigin} initialGroup={initialGroup} readIdentity="response-headers-v1"
-      sections={sections} sharedRead={sharedRead} companyTeamLabel={embedded ? 'Bolag & team' : undefined} embedded={embedded}
+      sections={sections} sharedRead={sharedRead} embedded={embedded}
       renderOperations={actor=><MovingDriftControls client={driftClient} expectedActor={actor}/>} showGroupNavigation={!embedded} /></Wrapper>;
 }

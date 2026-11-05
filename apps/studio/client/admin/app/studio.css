@@ -578,7 +578,7 @@
 @media(max-width:600px){.studio-portal-bar>.studio-mobile-logout{display:flex;flex-direction:column;align-items:flex-end}}
 /* Konton and System: the page template owns heading, tabs and note; each tab's native tools are sections
    under it, flush with the page instead of a second framed page. */
-.preview-admin .admin-tab-panel .admin-system-page{padding:0;max-width:none}
+.preview-admin .admin-tab-panel .admin-system-page{padding:0}
 
 /* Resource tabs share the clip workspace, without squeezing whole editors beside the map. */
 .studio-map-stage.is-resource-editor>.studio-canvas{display:none}

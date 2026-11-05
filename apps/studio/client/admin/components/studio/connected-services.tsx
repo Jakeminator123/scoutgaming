@@ -55,7 +55,7 @@ export function Administration({group,section,sharedRead}:{group:string;section?
   },[refresh]);
   // Embedded: the Admin page above owns the heading, the tabs and the note; the reader is a section under it.
   const content=group==='operations'
-    ?<div className={adminStyles.embedded}><StudioAdministration key={group} embedded apiBase="/studio/api/admin" session={readAdminSession} availableActions={actions??undefined} gameOrigin={gameOrigin} initialGroup={group} readIdentity="response-headers-v1" companyTeamLabel="Bolag och spelbord" showGroupNavigation={false}/></div>
+    ?<div className={adminStyles.embedded}><StudioAdministration key={group} embedded apiBase="/studio/api/admin" session={readAdminSession} availableActions={actions??undefined} gameOrigin={gameOrigin} initialGroup={group} readIdentity="response-headers-v1" showGroupNavigation={false}/></div>
     :<NativeAdministration key={group+(section??'')} embedded apiBase="/studio/api/admin" availableActions={actions??[]} gameOrigin={gameOrigin} initialGroup={group} sections={section?[section]:undefined} sharedRead={sharedRead}/>;
   return <section className="admin-system-page">{error?<div role="alert" className="grid justify-items-start gap-3"><p className="m-0">{error}</p><Button onClick={()=>setRefresh(value=>value+1)}>Försök igen</Button></div>:actions===null?<p role="status" className="m-0 text-sg-muted">Läser session och anslutna funktioner…</p>:content}</section>;
 }

@@ -101,7 +101,7 @@ function App() {
       {visited.includes('system')&&<div hidden={!show('system')}><SystemPage active={show('system')} tab={adminTabId('system',query.get('flik'))}/></div>}
       {show('guide')&&<AdminHelp/>}
       {show('demo')&&<DemoBuilder/>}
-      {show('unknown')&&<HubPage eyebrow="Okänd adress" title={<span id="admin-missing-title">Sidan finns inte</span>} intro="Adressen hör inte till någon av Admins sidor.">
+      {show('unknown')&&<HubPage eyebrow="Okänd adress" title="Sidan finns inte" intro="Adressen hör inte till någon av Admins sidor.">
         <EmptyState icon={<SearchX/>} title={<>Ingen sida på <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{path}</code></>}
           text={'Länken kan vara gammal eller felstavad. Välj en sida i menyn, sök med Ctrl K eller gå till översikten.'}
           action={<Link className={buttonVariants()} href="/admin">Till översikten</Link>}/>

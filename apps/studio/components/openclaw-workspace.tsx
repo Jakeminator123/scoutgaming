@@ -279,7 +279,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
       <div><h2 id="openclaw-advanced">Fler inställningar</h2><p>Agentchatt, sessioner och avancerade inställningar finns i AI-agenternas egen dashboard.</p></div>
       {url ? <button type="button" className={styles.secondary} data-action="open-dashboard" disabled={!!busy || dirty} onClick={() => void openDashboard()}>Öppna AI-agenternas egen dashboard ↗</button>
         : <p role="alert">Dashboardadressen är ogiltig.</p>}
-      <p className={styles.advancedNote}>Din nivå 1-inloggning öppnar dashboarden utan lösenord eller terminalkommando. Dashboarden skapar en egen webbläsarsession som finns kvar när du loggar ut från sajten. Ändra dealerns klipp och regler under <a href={navigation?.studio??labUrl('/admin/clips')}>Dealers</a>.</p>
+      <p className={styles.advancedNote}>Din nivå 1-inloggning öppnar dashboarden utan lösenord eller terminalkommando. Dashboarden skapar en egen webbläsarsession som finns kvar när du loggar ut från sajten. Ändra dealerns klipp och regler under <a href={navigation?.studio??labUrl('/admin/dealers')}>Dealers</a>.</p>
     </section>
     {changedAgents.length > 0 && <div className="sg-unsaved" role="status">
       <p>Osparade modellval: {changedAgents.length}. Spara varje agent på dess rad.</p>

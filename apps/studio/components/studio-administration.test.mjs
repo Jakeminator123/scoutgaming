@@ -144,8 +144,11 @@ test('native administration preserves its standalone shell, embeds without a sec
   for (const view of views.slice(0, 2)) {
     assert.equal(view.companyTeamLabel, undefined);
     assert.equal(view.showGroupNavigation, true);
+    assert.equal(view.embedded, false);
   }
-  assert.equal(views[2].companyTeamLabel, 'Bolag & team');
+  // Embedded, the Admin page's template owns heading and notes, so no team label travels with the view.
+  assert.equal(views[2].companyTeamLabel, undefined);
+  assert.equal(views[2].embedded, true);
   assert.equal(views[2].showGroupNavigation, false);
   assert.equal(typeof views[2].renderOperations, 'function');
   assert.match(renderToStaticMarkup(views[2].renderOperations({ username: 'fixture-admin', role: 'admin' })), /data-moving-drift/);
@@ -295,7 +298,8 @@ test('embedded under an Admin page the view has no page heading, no own notice a
     assert.ok(nodes(tree, node => node.type === h.StudioAdministrationView).length, group);
     assert.doesNotMatch(html, /<h1|sg-eyebrow|sg-page-head|sg-btn-primary/, group);
     assert.equal(control(tree, 'reload').length, 1, group); assert.match(control(tree, 'reload')[0].props.className, /sg-btn-secondary/);
-    assert.equal(nodes(tree, node => node.type === 'a' && node.props.href === '/admin/companies').length, 0, 'the page note says where company access lives');
+    assert.equal(nodes(tree, node => node.type === 'a' && /\/admin\/companies$/.test(String(node.props.href))).length, 0, 'no notice of its own links to the companies: the Admin page note does');
+    assert.doesNotMatch(html, /Tekniska integrationer använder|Här hanterar du interna konton/, group);
     assert.match(html, /owner@example\.test/, 'who is signed in stays visible');
     h.unmount();
   }

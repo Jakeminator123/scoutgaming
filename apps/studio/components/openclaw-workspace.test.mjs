@@ -260,9 +260,9 @@ test('initial render uses existing Studio login, native advanced link and makes 
   assert.doesNotMatch(html, /<iframe|type="password"|type="hidden"|data-runtime-state|<select/);
 });
 
-test('clip policy remains in Studio and the advanced dashboard offers no Gateway controls', () => {
+test('clip policy remains with the dealers and the advanced dashboard offers no Gateway controls', () => {
   const html = render();
-  assert.ok(html.includes(`href="${labUrls.labUrl('/admin/clips')}"`));
+  assert.ok(html.includes(`href="${labUrls.labUrl('/admin/dealers')}"`), 'the link names Dealers and goes there, not through a retired address');
   const actions = [...html.matchAll(/<button\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1]);
   assert.deepEqual(actions.sort(), ['open-dashboard', 'reload'], 'no restart, stop or other Gateway control');
 });

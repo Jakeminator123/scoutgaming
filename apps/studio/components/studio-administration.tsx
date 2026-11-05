@@ -32,7 +32,7 @@ export type StudioAdministrationProps = {
   initialGroup?: string;
   /** Connected operations UI bound to the freshly read actor. */
   renderOperations?: (actor: StudioAdminActor) => ReactNode;
-  /** Explain a legacy team editor when this view is embedded in the new Admin. */
+  /** The company-team link's words in the standalone notices (embedded views show no notice of their own). */
   companyTeamLabel?: string;
   /** Admin owns pathname navigation; standalone shells keep their local group tabs. */
   showGroupNavigation?: boolean;
@@ -718,8 +718,8 @@ export function StudioAdministration(props: StudioAdministrationProps) {
   const area = activeGroup?.area ?? 'Drift';
   const areaGroups = ACTIVE_GROUPS.filter(item => item.area === area);
   const pageTitle = activeGroup?.label ?? 'Administration';
-  // A view limited to some sections, or embedded in an Admin page, sits under that page's own heading.
-  const ownHeading = !props.sections && !props.embedded;
+  // A view limited to some sections sits under its page's own heading; an embedded view renders no template at all.
+  const ownHeading = !props.sections;
   useEffect(() => {
     publishShellStatus(<span className={dirty ? 'sg-pill sg-pill-ej-sparad' : 'sg-pill sg-pill-sparad'}>{dirty ? 'Ej sparad' : 'Sparad'}</span>);
     return () => publishShellStatus(null);
