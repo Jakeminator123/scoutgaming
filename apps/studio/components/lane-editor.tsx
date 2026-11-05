@@ -11,7 +11,6 @@ import styles from './lane-editor.module.css';
 import { compositionLabel } from '../../../packages/navigation/control-flow.mjs';
 import { activeStudioDealers } from './studio-types';
 
-export const LANE_ID_HELP = 'Unikt id: små bokstäver, siffror och bindestreck.';
 
 type Edit = (edit: (current: StudioProject) => StudioProject) => void;
 
@@ -38,14 +37,6 @@ export function newCompositionId(project: StudioProject, label: string, newKey: 
     if (!project.lanes?.some(lane => lane.id === id)) return id;
   }
   throw new Error('Ett unikt ID kunde inte skapas. Försök igen.');
-}
-
-export function addDefaultLane(project: StudioProject, dealerId: string) {
-  return commitLanes(project, [...(project.lanes ?? []), defaultPresentationLane(dealerId)]);
-}
-
-export function removeLane(project: StudioProject, id: string) {
-  return commitLanes(project, (project.lanes ?? []).filter(lane => lane.id !== id));
 }
 
 export function replaceLane(project: StudioProject, id: string, lane: StudioLane) {

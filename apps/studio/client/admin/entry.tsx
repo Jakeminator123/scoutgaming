@@ -7,7 +7,7 @@ import { AdminLogout } from './components/studio/admin-logout';
 import Link, { navigate, previewHref, usePathname, useSearchParams } from '../runtime/navigation';
 import {adminPathname,parseAdminPath} from '../runtime/admin-routing.mjs';
 import { ConnectedClipMap, type ClipMapWorkspace } from './components/studio/connected-clip-map';
-import Clips from './app/control/(studio)/clips/page';
+import { ClipWorkspace } from './components/studio/clip-workspace';
 import { AdminHome } from './components/studio/admin-home';
 import { DemoBuilder } from './components/studio/demo-builder';
 import { DealerDirectory } from './components/studio/dealer-directory';
@@ -89,9 +89,9 @@ function App() {
       {/* <main> is a viewport-high flex column: the map keeps its full height (shrink-0) so the tab's own
           content below starts after it instead of being painted under it. */}
       <div className="flex shrink-0 flex-col border-t border-sg-border [&[hidden]]:hidden" hidden={!mapShown}>
-        {mapVisited&&lastMapRoute&&<Clips active={mapShown} dealerId={lastMapRoute.kind==='dealer'?lastMapRoute.dealerId:''} base={lastMapRoute.base} onImportBusyChange={setImportBusy} registrationBlocked={studioDirty} onRegistered={materialChanged}>
+        {mapVisited&&lastMapRoute&&<ClipWorkspace active={mapShown} dealerId={lastMapRoute.kind==='dealer'?lastMapRoute.dealerId:''} base={lastMapRoute.base} onImportBusyChange={setImportBusy} registrationBlocked={studioDirty} onRegistered={materialChanged}>
           <ConnectedClipMap route={lastMapRoute} active={mapActive} onDirtyChange={setStudioDirty} onRevisionChange={setStudioRevision} onWorkspaceChange={workspaceChanged} refreshKey={studioRefresh} onDraftControl={setDraftControl}/>
-        </Clips>}
+        </ClipWorkspace>}
       </div>
       {show('dealer')&&<DealerHub part="tail" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
       {visited.includes('scenes')&&<div hidden={!show('scenes')}><ScenesPage compositionId={route.page==='scenes'?query.get('composition')??'':''} game={route.page==='scenes'?query.get('game'):null}

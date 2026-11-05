@@ -124,7 +124,7 @@
       $('#review-title').textContent=result.review.question;
       $('.expires').textContent='Gäller till '+new Date(result.review.expiresAt).toLocaleTimeString('sv-SE')+'. Ändrade beroenden kräver ny granskning.';
       // The preview is server-generated, never model HTML.
-      const labels={rooms:'Berörda rum',operators:'Berörda bolag',compositions:'Berörda sammansättningar',before:'Före',after:'Efter',notice:'Konsekvens',mediaCount:'Antal filer',count:'Antal filer',speechEnabled:'Tal aktiverat',operatorId:'Bolag',label:'Namn',role:'Materialtyp',archived:'I papperskorgen',dealerId:'Dealer',id:'Resurs',allowed:'Radering tillåten'};
+      const labels={rooms:'Berörda spelbord',operators:'Berörda bolag',compositions:'Berörda miljöer',before:'Före',after:'Efter',notice:'Konsekvens',mediaCount:'Antal filer',count:'Antal filer',speechEnabled:'Tal aktiverat',operatorId:'Bolag',label:'Namn',role:'Materialtyp',archived:'I papperskorgen',dealerId:'Dealer',id:'Resurs',allowed:'Radering tillåten'};
       const describe=value=>Array.isArray(value)?value.map(describe).join(', ')||'Inga':value&&typeof value==='object'?value.name??value.label??value.id??Object.entries(value).map(([key,item])=>(key==='primary'?'Modell':key==='fallbacks'?'Reservmodeller':key)+': '+describe(item)).join('; '):typeof value==='boolean'?(value?'Ja':'Nej'):String(value);
       $('.impact').textContent=Object.entries(result.review.impact).map(([key,value])=>(labels[key]??key)+': '+describe(value)).join('\n\n');
       $('.confirm-label').textContent='Skriv exakt: '+result.review.confirmation;

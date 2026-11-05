@@ -5,7 +5,7 @@ import { openClawDashboardUrl } from '../lib/openclaw-dashboard.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
 import { labUrl } from '../lib/lab-url.mjs';
 import type { OpenClawAdminModel, OpenClawAdminSnapshot, OpenClawAdminReceipt } from '../lib/openclaw-admin.mjs';
-import { PageTemplate, publishShellStatus } from './page-template.mjs';
+import { PageTemplate } from './page-template.mjs';
 import styles from './openclaw-workspace.module.css';
 
 type Model = OpenClawAdminModel;
@@ -152,11 +152,6 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false }: { 
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty,busy]);
-  useEffect(() => {
-    if (!data) { publishShellStatus(null); return; }
-    publishShellStatus(<span className={dirty ? 'sg-pill sg-pill-ej-sparad' : 'sg-pill sg-pill-sparad'}>{dirty ? 'Ej sparad' : 'Sparad'}</span>);
-    return () => publishShellStatus(null);
-  }, [dirty, data]);
 
   async function save(agent: Agent) {
     const primary = drafts[agent.id];

@@ -61,7 +61,7 @@ test('one stop request keeps unknown actual status and rejects immediate double 
 });
 test('polling preserves an edited revision and requires an explicit rebase after a conflict',async()=>{
   const api=transport(running()),h=await mount(api);radio(h.render(),'off').props.onChange();api.state.revision=5;h.tick(10000,{poll:true});await h.settle();
-  const tree=h.render();assert.match(text(tree),/Dina fält har behållit sin tidigare revision/);assert.equal(radio(tree,'off').props.checked,true);assert.equal(button(tree,'Använd läge').props.disabled,true);
+  const tree=h.render();assert.match(text(tree),/Dina fält har behållit sitt tidigare sparade läge/);assert.equal(radio(tree,'off').props.checked,true);assert.equal(button(tree,'Använd läge').props.disabled,true);
   form(tree).props.onSubmit({preventDefault(){}});await h.settle();assert.equal(api.calls.filter(call=>call.method==='POST').length,0);
   button(h.render(),'Läs in sparat val').props.onClick();radio(h.render(),'off').props.onChange();form(h.render()).props.onSubmit({preventDefault(){}});await h.settle();
   assert.equal(api.calls.filter(call=>call.method==='POST').length,1);assert.equal(api.calls.at(-1).body.expectedRevision,5);h.unmount();

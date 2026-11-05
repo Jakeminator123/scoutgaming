@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PageTemplate, UnsavedBar } from '../../components/page-template.mjs';
+import { PageTemplate } from '../../components/page-template.mjs';
 
 test('page template renders eyebrow, title and intro without empty slots', () => {
   const html = renderToStaticMarkup(React.createElement(PageTemplate, {
@@ -34,18 +34,4 @@ test('page template renders primary, status and tabs when provided', () => {
   assert.match(html, /Sparad/);
   assert.match(html, /class="sg-tabs"/);
   assert.match(html, /Idle/);
-});
-
-test('unsaved bar shows the change count and both actions', () => {
-  let saved = 0, undone = 0;
-  const html = renderToStaticMarkup(React.createElement(UnsavedBar, {
-    count: 3,
-    onSave() { saved += 1; },
-    onUndo() { undone += 1; },
-  }));
-  assert.match(html, /3 ändringar/);
-  assert.match(html, /Spara alla/);
-  assert.match(html, /Ångra/);
-  assert.equal(saved, 0);
-  assert.equal(undone, 0);
 });

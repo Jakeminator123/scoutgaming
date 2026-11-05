@@ -34,11 +34,11 @@ export function createResourceDeletionClient({workspaceClient=createStudioClient
 export function buildResourceDeletionTree(workspace,lifecycle=null){
   const {catalog,project,inventory}=workspace;
   if(!project||catalog?.source!=='registered'||catalog.administration?.revisions?.project!==project.revision
-    ||!Array.isArray(inventory?.videos))throw Error('Registren ändrades under läsningen. Uppdatera för att läsa samma revision.');
+    ||!Array.isArray(inventory?.videos))throw Error('Registren ändrades under läsningen. Uppdatera för att läsa samma sparade läge.');
   const administration=catalog.administration;
   if(lifecycle){
     if(!validLifecycle(lifecycle)||lifecycle.administrationRevision!==administration.revisions.administration)
-      throw Error('Spelbordsregistret ändrades under läsningen. Uppdatera för att läsa samma revision.');
+      throw Error('Spelbordsregistret ändrades under läsningen. Uppdatera för att läsa samma sparade läge.');
     const published=new Map(administration.operators.map(row=>[row.id,row]));
     if(published.size!==lifecycle.operators.length||lifecycle.operators.some(row=>{
       const current=published.get(row.id);
@@ -99,7 +99,7 @@ export function buildResourceDeletionTree(workspace,lifecycle=null){
   for(const row of sourceRooms){
     const stored=lifecycleRooms.get(row.id),compositionId=row.compositionId??row.presentationLaneId??null;
     if(stored&&(stored.operatorId!==row.operatorId||stored.presentationLaneId!==compositionId))
-      throw Error('Ett spelbord ändrades under läsningen. Uppdatera för att läsa samma revision.');
+      throw Error('Ett spelbord ändrades under läsningen. Uppdatera för att läsa samma sparade läge.');
     const room={...node(row.id,row.name,Boolean(stored?.archivedAt||row.archivedAt||row.state==='archived')),
       // presentation-room-contract.mjs defines schema-v2 rooms without game as Blackjack.
       operatorId:row.operatorId,game:row.game??(row.schemaVersion===2||stored?.schemaVersion===2?'blackjack':null),compositionId,published:row.published===true,playable:row.playable===true,state:row.state||stored?.state||'',publication:null,
