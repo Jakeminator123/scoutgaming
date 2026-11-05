@@ -30,12 +30,16 @@ export class RandomPortError extends Error {
 
 // Runs exactly one game-rng operation on a fresh generator and returns the outcome with
 // its journal entry (receipt, chain and every drawn word). One generator per draw keeps
-// each journal complete from genesis (sequence 1), also when a transaction rolls back.
+// each journal complete from genesis (sequence 1). The chain therefore covers one draw,
+// not a table's sequence: a draw in a rolled-back transaction leaves no entry anywhere.
+// The engine image runs with NODE_ENV=production (ops/cloud/Dockerfile.game), where a
+// seeded or replay generator is refused even if one were wired in; tests never set it.
 export function journaledDraw(random, operation) {
   if (typeof random?.rng !== 'function') throw new RandomPortError('A game-rng random port is required');
   const entries = [];
   const rng = random.rng({ recordSamples: true, journal: entry => { entries.push(entry); } });
   if (!rng || !MODES.has(rng.mode)) throw new RandomPortError('The random port did not return a game-rng generator');
+  if (rng.mode !== 'secure' && process.env.NODE_ENV === 'production') throw new RandomPortError('Deterministic game-rng modes are refused in production');
   let result;
   try { result = operation(rng); }
   catch (error) {

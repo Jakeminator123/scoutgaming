@@ -1,7 +1,8 @@
 // Native/partner table and Admin's rehearsal (Provspel): the server owns shoe, wallet
 // delta and outcome. Hands follow the same rules as V3 (round.mjs). Every shuffle is one
 // journaled packages/game-rng draw from the random port (../../secure-random.mjs in
-// production); its receipt and recorded words stay with the shoe for replay.
+// production); its receipt and recorded words stay with the shoe for replay, and the
+// outcome log below makes them durable per round and per shoe.
 import { Round as RuleRound, RANKS, SUITS } from '../round.mjs';
 import { replayShuffle } from '../shoe-proof.mjs';
 import { journaledDraw, rngReceipt, secureRandom } from '../../secure-random.mjs';
@@ -14,6 +15,31 @@ export class NativeRound extends RuleRound {
     super.settleSideBets();
     for (const hand of this.live()) delete hand.sideResults;
   }
+}
+
+// The outcome log (docs/games/RNG.md#spelvägarna). command() returns these rows and every
+// caller writes them to the ledger (transactions, amount 0, meta = JSON) in the same
+// database transaction as the money and the table state:
+// - blackjack_round when a round settles: its id, its shoe, that shoe's game-rng receipt,
+//   every card it drew with its position in the shoe, and the hands and dealer cards;
+// - blackjack_shoe when a shoe is replaced: the receipt and the recorded words. They stay
+//   private while the shoe is open and become durable once nobody can draw from it again.
+// replayShuffle(samples)[position - 1] is the card at that position, so a lab can replay
+// every settled round from the ledger alone. A round's id is `<shoe id>:<first position>`:
+// unique, since each shoe id is a fresh UUID, and readable from any view of the round.
+export const OUTCOME_LOG = Object.freeze({ round: 'blackjack_round', shoe: 'blackjack_shoe', schema: 'native-blackjack-log/1' });
+const shoeClosed = s => ({ type: OUTCOME_LOG.shoe, meta: { log: OUTCOME_LOG.schema, game: 'blackjack', shoeId: s.id,
+  dealt: s.dealt, rng: s.rng ?? null, samples: s.samples ?? null } });
+function roundSettled(g, r) {
+  const cards = new Map();
+  for (const card of [...r.hands.flatMap(hand => hand.cards), ...r.dealer, ...(r.holeCard ? [r.holeCard] : [])]) cards.set(card.shoeDraw, card);
+  const draws = [...cards.values()].sort((a, b) => a.shoeDraw - b.shoeDraw).map(card => ({ position: card.shoeDraw, r: card.r, s: card.s }));
+  const positions = list => list.map(card => card.shoeDraw);
+  return { type: OUTCOME_LOG.round, meta: { log: OUTCOME_LOG.schema, game: 'blackjack', roundId: `${g.shoe.id}:${draws[0].position}`,
+    shoeId: g.shoe.id, rng: g.shoe.rng ?? null, draws,
+    hands: r.hands.map(hand => ({ box: hand.box, cards: positions(hand.cards), stake: hand.stake, insured: hand.insured,
+      result: hand.result, sideReturn: hand.sideReturn })),
+    dealer: positions(r.dealer) } };
 }
 
 export function newGame() { return { version: 0, shoe: null, round: null, paid: false, last: null }; }
@@ -56,16 +82,18 @@ export function gameView(g) {
   return { version: g.version, shoe: shoeView(g), round };
 }
 // `random` is the game-rng port; tests inject a seeded one, production uses the secure port.
+// `log` holds the outcome-log rows this command produced (see OUTCOME_LOG).
 export function command(g, req, balance, { random = secureRandom() } = {}) {
   if (!g.shoe) shuffle(g, random);
-  if (req.op === 'state') return { delta: 0, view: gameView(g) };
+  if (req.op === 'state') return { delta: 0, view: gameView(g), log: [] };
   if (typeof req.requestId !== 'string' || req.requestId.length > 100) throw new Error('Request ID required');
   if (g.last?.id === req.requestId) {
     if (g.last.input !== JSON.stringify(req)) throw new Error('Request ID reused with different input');
-    return { delta: 0, view: g.last.view };
+    return { delta: 0, view: g.last.view, log: [] };
   }
   if (req.version !== g.version) throw new Error('Table changed; reload to resume');
   let delta = 0, shuffled = false;
+  const log = [];
   if (req.op === 'start') {
     if (g.round && !g.paid) throw new Error('Finish the current round first');
     const b = req.bets;
@@ -77,9 +105,12 @@ export function command(g, req, balance, { random = secureRandom() } = {}) {
     }
     delta = -b.reduce((n,x) => n+x.main+x.pp+x.tp, 0);
     if (balance + delta < 0) throw new Error('Insufficient balance');
-    if (g.shoe.cutReached || g.shoe.cards.length < roundCardReserve(b.filter(bet => bet.main > 0).length)) { shuffle(g, random); shuffled = true; }
+    if (g.shoe.cutReached || g.shoe.cards.length < roundCardReserve(b.filter(bet => bet.main > 0).length)) {
+      log.push(shoeClosed(g.shoe)); shuffle(g, random); shuffled = true;
+    }
     const r = new NativeRound(b, []); g.round = r; g.paid = false;
     const live = restoreRound(g); live.deal(); g.round = live;
+    if (live.phase === 'settled') log.push(roundSettled(g, live));
   } else {
     if (!g.round || g.paid) throw new Error('No active round');
     const r = restoreRound(g);
@@ -88,11 +119,13 @@ export function command(g, req, balance, { random = secureRandom() } = {}) {
       if (['double','split'].includes(req.action)) delta = -r.live()[r.active].stake;
       if (balance + delta < 0) throw new Error('Insufficient balance');
       r.act(req.action);
+      if (r.phase === 'settled') log.push(roundSettled(g, r));
     } else if (req.op === 'insurance') {
       if (r.phase !== 'insurance' || typeof req.take !== 'boolean') throw new Error('Insurance is not available');
       if (req.take) delta = -r.live().reduce((n,h)=>n+h.stake/2,0);
       if (balance + delta < 0) throw new Error('Insufficient balance');
       r.resolveInsurance(r.live().map(()=>req.take));
+      if (r.phase === 'settled') log.push(roundSettled(g, r));
     } else if (req.op === 'collect') {
       if (r.phase !== 'settled') throw new Error('Round is not settled');
       delta = r.live().reduce((n,h)=>n+h.result+h.sideReturn,0); g.paid = true;
@@ -104,5 +137,5 @@ export function command(g, req, balance, { random = secureRandom() } = {}) {
   g.version++;
   const view = { ...gameView(g), shuffled };
   g.last = { id: req.requestId, input: JSON.stringify(req), view };
-  return { delta, view };
+  return { delta, view, log };
 }

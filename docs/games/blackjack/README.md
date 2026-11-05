@@ -22,7 +22,7 @@ Beviset räknar ess som ett: varje slutlig spelarhand kan förbruka högst 30 po
 
 Nya V3-skor får bevisversion 2 som binder policyidentiteten i öppningscommitment. `SHOE_RULES` och version 1:s hashmaterial behåller exakt tidigare JSON-form och ordning. En redan öppen v1-sko får avslutas enligt reservpolicyn med sitt ursprungliga commitment; policyn är då redovisad vid avslut, inte retroaktivt bunden vid öppning. Gamla avslutade v1-bevis fortsätter verifieras oförändrade.
 
-Avslutsorsaken är `cut-card` när cut nåtts, annars `round-reserve` med `{policy, boxes, minimum}`. Verifieraren kontrollerar tröskeln, avslutsorsaken, full kortredovisning, RNG-transkript, ordning och kommandonas drag. Reservavslut före cut är inte ett påstående att cut nåtts. Native sparar policyidentiteten, game-rng-kvittot och de dragna orden på nya skor men har inte V3:s commit/reveal-kontrakt. Befintliga pågående rundor byter aldrig sko eller återbetalas av denna policy.
+Avslutsorsaken är `cut-card` när cut nåtts, annars `round-reserve` med `{policy, boxes, minimum}`. Verifieraren kontrollerar tröskeln, avslutsorsaken, full kortredovisning, RNG-transkript, ordning och kommandonas drag. Reservavslut före cut är inte ett påstående att cut nåtts. Native sparar policyidentiteten, game-rng-kvittot och de dragna orden på nya skor men har inte V3:s commit/reveal-kontrakt. Varje avgjord nativerunda och varje ersatt sko skrivs i stället i ledgern som utfallslogg ([RNG](../RNG.md#spelvägarna)). Befintliga pågående rundor byter aldrig sko eller återbetalas av denna policy.
 
 För v2 och alla reservavslut krävs dessutom separat betrodd avslutskontext. Koordinatorn binder de exakta bevisbytenas hash, orsak, policy, boxantal och nästa sko/runda till `shoe.closed` i samma transaktion som de faktiska insatsreservationerna förbrukas. Admin verifierar hela auditkedjan och kopplar avslutet till rätt trigger, nästa `shoe.opened`, `engine.start` och `round.started`; deras insatser, ägare och ledgerreferenser måste stämma. Antalet boxar hämtas från den finansierade starten. Att byta både 7/219 till 6/202 i ett bevis med 107 kort kvar får därför inte verifieras bara för att båda trösklarna är matematiskt möjliga. Saknad avslutsbinding ger `incomplete`, motstridiga uppgifter `failed`. Historiska v1-cut-bevis behåller sitt äldre verifieringskontrakt och sina exakta bytes. En fristående reserv-/v2-proof utan den separata kontexten är inte fullständigt verifierad.
 
@@ -39,7 +39,7 @@ Regressionsfixturen `regression.json` behåller historiska v1-bytehashar. `reser
 | Klientens visning: bara `handValue`, ingen slump | [public/blackjack.mjs](../../../services/game/public/blackjack.mjs) |
 | Spelens slumpport: game-rng i `secure`-läge, kvitton per dragning | [games/secure-random.mjs](../../../services/game/games/secure-random.mjs) |
 | Nativesko, nativeformens runda (`NativeRound`), versionskontroll och senaste kommandokvitto | [shoe-game.mjs](../../../services/game/games/blackjack/native/shoe-game.mjs) |
-| Native: PostgreSQL-transaktion för sko, saldo och presentationskvitto | [postgres-native-table.mjs](../../../services/game/games/blackjack/native/postgres-native-table.mjs) |
+| Native: PostgreSQL-transaktion för sko, saldo, utfallslogg och presentationskvitto | [postgres-native-table.mjs](../../../services/game/games/blackjack/native/postgres-native-table.mjs) |
 | Admins isolerade provspel, utan produktens saldo | [preview-table.mjs](../../../services/game/games/blackjack/native/preview-table.mjs) |
 | Val av exakt en spelklient | [shared-room-entry.mjs](../../../services/game/shared-room/shared-room-entry.mjs) |
 | Spelhändelser till presentation | [partner-presentation.mjs](../../../services/game/presentation/partner-presentation.mjs) |
@@ -56,7 +56,7 @@ Spelingången är `/play/blackjack` (eller `/game?game=blackjack`) med bolag, sp
 
 Ett aktivt medlemskap kan finnas kvar utan insatsplats efter att någon tagit över en obetad ruta. Klientens `players` innehåller aktiva platsägare och den egna aktiva spelaren, högst åtta poster för sju ägare plus platslös själv. Egna `ready`, `leaving` och `online` följer med även utan plats. Serverns fullständiga medlemslista och frånvarohantering påverkas inte av denna projektion.
 
-**Kvarvarande nativeadapter:** `POST /api/table` har `state`, `start`, `act`, `insurance` och `collect`. Skrivkommandon kräver aktuell `version` och `requestId`. Exakt återförsök av senaste kommando ger det sparade svaret; samma `requestId` med annan indata avvisas. Det är ingen obegränsad historisk idempotens. Sko, saldo och bokföring skrivs atomärt, och presentationshändelser kan inte skapa nya drag efter commit.
+**Kvarvarande nativeadapter:** `POST /api/table` har `state`, `start`, `act`, `insurance` och `collect`. Skrivkommandon kräver aktuell `version` och `requestId`. Exakt återförsök av senaste kommando ger det sparade svaret; samma `requestId` med annan indata avvisas. Det är ingen obegränsad historisk idempotens. Sko, saldo, bokföring och utfallslogg skrivs atomärt, och presentationshändelser kan inte skapa nya drag efter commit.
 
 `withSharedRoomEntry` väljer exakt en klient utifrån serverns flagga och sparade spelbord. Att båda adaptrarna finns betyder inte att två motorer samtidigt avgör samma delade runda.
 

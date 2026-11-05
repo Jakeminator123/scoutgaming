@@ -136,7 +136,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 | Område | Kvar och nästa underlag |
 | --- | --- |
 | Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 0–3 klara, fas 4 (UI/UX och ord) pågår, fas 5 (säkerhet och avveckling) är inte påbörjad. Bootstrap-variablerna `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` tas bort ur `croupier-v3` efter första inloggningen. Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
-| Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): #964 mergad; importgränsen i CI, all spelslump via `packages/game-rng` med kvitton per dragning och `coreSha` i `/__cloud/version` är gjorda ([Fasstatus](plans/MOTORKARNA.md#fasstatus), [RNG](games/RNG.md)). Kvar i fas 0: #951, död kod och lat laddning. Nio öppna beslut för Jakob. |
+| Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): #964 mergad; importgränsen i CI, all spelslump via `packages/game-rng` med kvitton per dragning, utfallslogg per runda och `coreSha` i `/__cloud/version` är gjorda ([Fasstatus](plans/MOTORKARNA.md#fasstatus), [RNG](games/RNG.md)). Kvar i fas 0: #951, död kod och lat laddning. Nio öppna beslut för Jakob. |
 | Dealerflöde | Lobbymedia skapas automatiskt ur grundloopen (#982). Kvar: provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`) och bord och stol i V3. Ompubliceringen efter klippmätningen (#928) faller bort, eftersom spelborden publicerades nya i fas 3. |
 | UI/UX | PR 3 (#954), 4a (#959) och 8 (#947, #958) är mergade, liksom Admin nivå 1 (#980). Kvar: 4c (egen biljettnyckel, server och env; se [planen](plans/UI-UX.md#4-pr-ordning)) och Admin nivå 2 PR C (#983); PR B är mergad (#985). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
 | Ord | Dokumenten (#942), serverns texter (#957) och Admin-UI (#954, #977) är tvättade; kvar är kodens identifierare, bara när modulen ändå rörs. |
@@ -180,8 +180,8 @@ Underlaget ligger i Jakobs lokala leveransmapp.
   `croupier/jobs/<id>/`, `POST/GET /studio/api/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
   miljövariabelregistret när koden läser den). Byggs av VIDEO-sessionen.
 - Bolag som automatiskt tar emot nytt material från `/skapa`: inte byggt.
-- Motorkärnan efter RNG-integreringen: presentationsporten och vetot (MOTORKARNA steg 5–6), nativebordets
-  logg per runda efter Jakobs beslut 1 och CI-krav på kärnversion när `coreSha` ändras ([Fasstatus](plans/MOTORKARNA.md#fasstatus)).
+- Motorkärnan efter RNG-integreringen: presentationsporten och vetot (MOTORKARNA steg 5–6), hashkedjad spellogg för
+  nativebordet och rouletten efter Jakobs beslut 1 och CI-krav på kärnversion när `coreSha` ändras ([Fasstatus](plans/MOTORKARNA.md#fasstatus)).
 - Fas 0 i [MOTORKARNA](plans/MOTORKARNA.md#det-som-raderas-nu): död kod raderas i en egen PR efter #964.
 - CI: studiosviten låg redan på 530–583 s av 600 s på en normal maskin, och CI-maskinerna varierar
   1,5–2 gånger i fart (samma oförändrade prov tar 19 s på en snabb och 39 s på en långsam körning).

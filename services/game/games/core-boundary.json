@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "about": "Spelkärnans gräns och coreSha. tools/core-boundary.mjs kontrollerar att kärnfilerna bara importerar varandra, filerna i shared och builtins, och att spelslumpen bara kommer från packages/game-rng genom rngPort. Undantagen är kända avvikelser som ska bort (docs/plans/MOTORKARNA.md, Fas 1); listan får bara krympa.",
+  "about": "Spelkärnans gräns och coreSha. tools/core-boundary.mjs kontrollerar att kärnfilerna bara importerar varandra, filerna i shared och builtins, att spelslumpen bara kommer från packages/game-rng genom rngPort och att produktkoden runt kärnan (product) inte kopplar in prov eller egna generatorer. Undantagen är kända avvikelser som ska bort (docs/plans/MOTORKARNA.md, Fas 1); listan får bara krympa, och deras mål ingår i coreSha så länge de finns.",
   "core": ["services/game/games/**/*.mjs"],
   "outside": [
     "services/game/games/blackjack/presentation/**",
@@ -13,8 +13,11 @@
     "packages/storage/server/postgres-transaction-context.mjs"
   ],
   "builtins": ["node:async_hooks", "node:crypto"],
-  "cryptoImports": ["createHash", "randomBytes", "randomUUID"],
+  "cryptoImports": ["createHash"],
+  "rngPortCryptoImports": ["randomBytes", "randomUUID"],
   "rngPort": "services/game/games/secure-random.mjs",
+  "product": ["services/game/**/*.mjs", "services/game/**/*.js", "ops/cloud/**/*.mjs"],
+  "productOutside": ["services/game/public/vendor/**", "ops/cloud/test/**"],
   "exceptions": [
     {
       "file": "services/game/games/blackjack/native/postgres-native-table.mjs",

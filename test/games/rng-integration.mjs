@@ -9,7 +9,7 @@ import { secureRandom } from '../../services/game/games/secure-random.mjs';
 import { newGame, step } from '../../services/game/games/blackjack/core.mjs';
 import { RANKS, SUITS } from '../../services/game/games/blackjack/round.mjs';
 import { digest, replayShuffle, verifyShoe } from '../../services/game/games/blackjack/shoe-proof.mjs';
-import { command as nativeCommand, newGame as newNativeGame } from '../../services/game/games/blackjack/native/shoe-game.mjs';
+import { OUTCOME_LOG, command as nativeCommand, newGame as newNativeGame } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { createSpinResult } from '../../services/game/games/roulette/index.mjs';
 import { newRoom, roomCommand } from '../../services/game/games/roulette/room.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
@@ -174,4 +174,71 @@ test('a roulette round keeps its outcome receipt with the round id', () => {
   assert.equal(event.rng.outcome.pocket, event.outcome.number);
   assert.equal(verifyJournal([event.rng]).verified, true);
   assert.equal(verifyJournal([{ ...event.rng, outcome: { index: 0, pocket: (event.outcome.number + 1) % 37 } }]).verified, false);
+});
+
+test('the native table logs every settled round and every closed shoe so a lab can replay them from the ledger', () => {
+  const random = seededRandom('native-outcome-log'), g = newNativeGame(), ledger = [];
+  let balance = 1000;
+  const send = req => {
+    const out = nativeCommand(g, { ...req, version: g.version, requestId: `r${g.version}` }, balance, { random });
+    balance += out.delta; ledger.push(...out.log);
+    return out.view;
+  };
+  nativeCommand(g, { op: 'state' }, balance, { random });
+  // Two rounds in the first shoe, a third after the cut card, then rounds in a new shoe.
+  const play = () => {
+    let view = send({ op: 'start', bets: ONE_BOX });
+    if (view.round.phase === 'insurance') view = send({ op: 'insurance', take: false });
+    while (view.round.phase === 'decisions') view = send({ op: 'act', action: view.round.legalActions.includes('hit') && view.round.hands[view.round.active].cards.length < 3 ? 'hit' : 'stand' });
+    send({ op: 'collect' });
+  };
+  play(); play();
+  const first = { ...g.shoe };
+  // Skip ahead past the cut card with a consistent tail (draws pop from the end): one more round, then a reshuffle.
+  g.shoe.cards = g.shoe.cards.slice(0, 95); g.shoe.dealt = 416 - 95;
+  for (let i = 0; i < 6 && ledger.every(row => row.type !== OUTCOME_LOG.shoe); i++) play();
+  play();
+  const shoes = ledger.filter(row => row.type === OUTCOME_LOG.shoe).map(row => row.meta);
+  const rounds = ledger.filter(row => row.type === OUTCOME_LOG.round).map(row => row.meta);
+  assert.deepEqual(shoes.map(shoe => shoe.shoeId), [first.id], 'the replaced shoe is logged once, with its words');
+  assert.ok(rounds.length >= 4 && rounds.some(round => round.shoeId === g.shoe.id), 'rounds in both shoes are logged');
+  // The lab's replay: the closed shoe's words from the ledger, the open shoe's from the table state.
+  const words = new Map([...shoes.map(shoe => [shoe.shoeId, shoe]), [g.shoe.id, { rng: g.shoe.rng, samples: g.shoe.samples }]]);
+  for (const [shoeId, { rng, samples }] of words) {
+    const order = replayShuffle(samples).map(({ r, s }) => ({ r, s })); // order[position - 1]
+    assert.equal(verifyJournal([{ ...rng, outcome: [...order].reverse() }]).verified, true, `receipt of ${shoeId}`);
+    const own = rounds.filter(round => round.shoeId === shoeId);
+    assert.ok(own.length > 0);
+    for (const round of own) {
+      assert.deepEqual(round.rng, rng, 'every round names its shoe receipt');
+      assert.equal(round.roundId, `${shoeId}:${round.draws[0].position}`);
+      assert.ok(!('samples' in round) && !('samples' in round.rng), 'a round row never carries the words');
+      round.draws.forEach((draw, i) => {
+        assert.equal(draw.position, round.draws[0].position + i, 'a round draws contiguous positions');
+        assert.deepEqual({ r: draw.r, s: draw.s }, order[draw.position - 1], `${round.roundId} position ${draw.position}`);
+      });
+      const positions = new Set(round.draws.map(draw => draw.position));
+      assert.ok([...round.hands.flatMap(hand => hand.cards), ...round.dealer].every(position => positions.has(position)));
+    }
+  }
+  // Rounds follow each other in the shoe without gaps after the burn (position 1).
+  const firstShoe = rounds.filter(round => round.shoeId === first.id);
+  assert.equal(firstShoe[0].draws[0].position, 2);
+  assert.equal(firstShoe[1].draws[0].position, firstShoe[0].draws.at(-1).position + 1);
+  assert.equal(firstShoe.at(-1).draws[0].position, 416 - 95 + 1);
+  assert.equal(shoes[0].dealt, firstShoe.at(-1).draws.at(-1).position, 'the closed shoe counts every logged draw');
+  // A state read or an idempotent replay of the last request logs nothing.
+  assert.deepEqual(nativeCommand(g, { op: 'state' }, balance, { random }).log, []);
+  assert.deepEqual(nativeCommand(g, JSON.parse(g.last.input), balance, { random }).log, []);
+});
+
+test('production refuses deterministic generators even when one is wired in', t => {
+  const previous = process.env.NODE_ENV;
+  t.after(() => { if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous; });
+  process.env.NODE_ENV = 'production';
+  assert.throws(() => nativeCommand(newNativeGame(), { op: 'state' }, 0, { random: seededRandom('wired') }), /refused in production/);
+  assert.throws(() => createSpinResult({ operatorId: 'lab', roomId: 'r', roundId: 'round-1' }, { random: seededRandom('wired') }), /refused in production/);
+  const g = newNativeGame();
+  nativeCommand(g, { op: 'state' }, 0);
+  assert.equal(g.shoe.rng.mode, 'secure', 'the secure port still deals');
 });

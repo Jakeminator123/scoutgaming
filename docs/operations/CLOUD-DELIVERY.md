@@ -37,7 +37,7 @@ curl -s https://croupier-v3.onrender.com/__cloud/version   # {schemaVersion:1, p
 ```
 
 - Jämför `commitSha` med `main` och med det Vercels domän servar. Grön CI eller "live" i Render är inget kvitto på att rätt kod kör. `node tools/check-environments.mjs --env-file .env.local` gör jämförelsen för varje miljö i `tools/environments.json` och skriver avvikelser som varningar; vad den kontrollerar, CI-jobben och stegen för `kretslopp-moln` står i [Miljökontroll](#miljökontroll). `RENDER_API_KEY` läggs aldrig i GitHub, så Render-delen körs bara lokalt med `.env.local`.
-- `coreSha` är spelkärnans hash, räknad vid start över kärnfilerna i imagen. Samma commit ger samma värde som `node tools/core-boundary.mjs --sha` i en arbetskopia av den commiten; den ändras bara när en kärnfil ändras ([versionslås](../games/RNG.md#versionslås)). `null` betyder att hashen inte kunde räknas.
+- `coreSha` är spelkärnans hash, räknad vid start över kärnfilerna i imagen. Samma commit ger samma värde som `node tools/core-boundary.mjs --sha` i en arbetskopia av den commiten; den ändras bara när en kärnfil, en delad fil eller ett av kärnans undantagna importmål ändras ([versionslås](../games/RNG.md#versionslås)). `null` betyder att hashen inte kunde räknas.
 - Kör det ändrade flödet: Admin → spara → publicera → lobby → `/game?game=blackjack` → spelad hand → omladdning. Riktig acceptans görs i preview med syntetiska konton och Jakobs speglade inloggningar, när orkestratorn bedömer att det behövs.
 - Efter varje env-ändring på Render: läs `/__cloud/health` igen, eftersom Render MCP startar en deploy direkt.
 - Kvitton skrivs sanerade som `docs/<datum>-<aktivitet>-…-ACCEPTANCE.json` med versions-, deploy- och databasidentiteter.

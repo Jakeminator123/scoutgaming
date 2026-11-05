@@ -23,6 +23,10 @@ test('empty and filtered-empty journals remain empty, and unknown types stay in 
   const parsed=readEconomyJournal({tx:[row(4,{type:'future-type',at:'2020-01-01T00:00:00Z'})]});
   assert.deepEqual(summarizeEconomyJournal(parsed).types,[{label:'Okänd händelse · future-type',count:1}]);
   assert.equal(journalType('constructor'),'Okänd händelse · constructor');
+  // The native table's outcome log is named, counted and never a money movement.
+  const logged=summarizeEconomyJournal(readEconomyJournal({tx:[row(-5),row(0,{type:'blackjack_round'}),row(0,{type:'blackjack_shoe'})]}));
+  assert.deepEqual(logged.types.map(item=>item.label).sort(),['Insats · Blackjack','Sko stängd · Blackjack','Utfallslogg · Blackjack']);
+  assert.equal(logged.debit,5);assert.equal(logged.daily[0].count,1);
   assert.deepEqual(summarizeEconomyJournal(parsed).daily,[]);
   assert.equal(summarizeEconomyJournal(parsed,{days:7,now:Date.parse('2026-10-13T12:00:00Z')}).count,0);
 });

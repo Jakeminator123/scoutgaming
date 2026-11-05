@@ -5,6 +5,10 @@ import { fakeNativeTablePool } from '../fixtures/native-table-fake-pool.mjs';
 import { newGame, command as nativeCommand } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 
 const bets = [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))];
+// Ledger rows [player, type, amount, currency, meta, at]: money rows, and the outcome log
+// (amount 0) that a dealt natural or a reshuffle adds in the same transaction.
+const money = rows => rows.filter(row => row[4] === 'server blackjack');
+const outcomeLog = (rows, type) => rows.filter(row => row[1] === type).map(row => { assert.equal(row[2], 0); return JSON.parse(row[4]); });
 
 const fixture = ({ failOn = '' } = {}) => fakeNativeTablePool({ failOn,
   state: { players: { p1: { id: 'p1', name: 'Fixture', currency: 'USD', balance: '1000.00' } } } });
@@ -18,14 +22,14 @@ test('Postgres command commits wallet, shoe, ledger and presentation together; r
   assert.equal(first.balance, 995);
   assert.equal(first.version, 1);
   assert.ok(first.presentation.length > 0);
-  assert.equal(store.state.transactions.length, 1);
-  assert.equal(store.state.transactions[0][2], -5);
+  assert.deepEqual(money(store.state.transactions).map(row => row[2]), [-5]);
+  const ledger = store.state.transactions.length;
   assert.equal(store.state.players.p1.balance, '995');
   assert.equal(JSON.parse(store.state.tables.p1).version, 1);
   assert.equal(published.length, 1);
   const replay = await command(request);
   assert.deepEqual(replay, first);
-  assert.equal(store.state.transactions.length, 1);
+  assert.equal(store.state.transactions.length, ledger, 'a replay writes neither money nor outcome log');
   assert.equal(published.length, 1);
   assert.equal(store.releases, 2);
   assert.ok(store.queries.indexOf('SELECT id, name, currency, balance, status FROM players WHERE id=$1 FOR UPDATE') < store.queries.indexOf('UPDATE players SET balance=$1 WHERE id=$2'));
@@ -48,9 +52,11 @@ test('a stale request rolls back and cannot charge twice', async () => {
   const { pool, store } = fixture();
   const command = createPostgresNativeTableCommand({ pool });
   await command({ id: 'p1', op: 'start', version: 0, requestId: 'round-1', bets });
+  const ledger = store.state.transactions.length;
   await assert.rejects(command({ id: 'p1', op: 'start', version: 0, requestId: 'round-2', bets }), /Table changed/);
   assert.equal(store.state.players.p1.balance, '995');
-  assert.equal(store.state.transactions.length, 1);
+  assert.equal(store.state.transactions.length, ledger);
+  assert.deepEqual(money(store.state.transactions).map(row => row[2]), [-5]);
   assert.equal(JSON.parse(store.state.tables.p1).version, 1);
 });
 
@@ -84,8 +90,17 @@ test('whole-chip natural and insurance keep half-chip accounting and idempotent 
     }
     const collect = { id: 'p1', op: 'collect', version: out.version, requestId: 'whole-collect' };
     const settled = await command(collect);
-    const deltas = f.store.state.transactions.map(row => row[2]);
+    const deltas = money(f.store.state.transactions).map(row => row[2]);
     assert.deepEqual(deltas, insurance ? [-5, -2.5, 7.5] : [-5, 12.5]);
+    // The round settled at the deal (natural) or at insurance (dealer blackjack): one log row,
+    // written by that command, with the four cards at positions 2-5 after the burn.
+    const [round] = outcomeLog(f.store.state.transactions, 'blackjack_round');
+    assert.equal(outcomeLog(f.store.state.transactions, 'blackjack_round').length, 1);
+    assert.equal(f.store.state.transactions.findIndex(row => row[1] === 'blackjack_round'), insurance ? 2 : 1);
+    assert.deepEqual(round.draws.map(draw => [draw.position, draw.r]), ranks.map((r, i) => [i + 2, r]));
+    assert.equal(round.roundId, `${state.shoe.id}:2`); assert.equal(round.shoeId, state.shoe.id);
+    assert.deepEqual(round.rng, state.shoe.rng, 'the round carries its shoe\'s game-rng receipt');
+    assert.deepEqual(round.hands.map(hand => hand.result), [insurance ? 7.5 : 12.5]);
     assert.equal(settled.balance, insurance ? 1000 : 1007.5);
     assert.equal(1000 + deltas.reduce((sum, delta) => sum + delta, 0), settled.balance);
     const committed = structuredClone(f.store.state);
@@ -111,6 +126,13 @@ test('native reserve boundary survives SQL rollback, retry and idempotent receip
     assert.equal(result.balance, 965); assert.equal(result.shuffled, remaining < 219);
     assert.equal(JSON.parse(committed.tables.p1).shoe.id === oldId, remaining === 219);
     assert.deepEqual(await apply(request), result); assert.deepEqual(f.store.state, committed);
-    assert.equal(publications.length, 1); assert.equal(f.store.state.transactions.length, 1);
+    assert.equal(publications.length, 1); assert.deepEqual(money(f.store.state.transactions).map(row => row[2]), [-35]);
+    // A reshuffle logs the replaced shoe with its receipt and words, now that nobody draws from it.
+    const closed = outcomeLog(f.store.state.transactions, 'blackjack_shoe');
+    assert.deepEqual(closed.map(shoe => [shoe.shoeId, shoe.dealt]), remaining < 219 ? [[oldId, 416 - remaining]] : []);
+    for (const shoe of closed) { assert.deepEqual(shoe.rng, state.shoe.rng); assert.deepEqual(shoe.samples, state.shoe.samples); }
+    // A dealt dealer blackjack settles at once; its log names the new shoe from its first draw.
+    const newShoe = JSON.parse(committed.tables.p1).shoe;
+    for (const round of outcomeLog(f.store.state.transactions, 'blackjack_round')) assert.equal(round.roundId, `${newShoe.id}:${newShoe.id === oldId ? 416 - remaining + 1 : 2}`);
   }
 });
