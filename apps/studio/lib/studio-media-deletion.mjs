@@ -31,15 +31,7 @@ export function withoutDealerTrash(value,dealerId){
 async function eligibility(repository,row,{indexVerified=false,now=Date.now,ignoreTrashDealer=null}={}){
  if(row.deletion?.state==='deleted')return denied('studio_media_already_deleted');
  if(row.classification.archived!==true)return denied('studio_media_archive_required');
- {
-  const registered=typeof repository.mediaRegisteredAt==='function'?await repository.mediaRegisteredAt(row.id):null;
-  const at=Date.parse(registered??row.deletion?.requestedAt??row.updatedAt);if(!Number.isFinite(at))return denied('studio_media_delete_coverage_incomplete');
-  // Upload tokens are path-bound, non-overwriting, valid for 15 minutes and
-  // issued before registration. Old rows without registration audit use the latest change conservatively.
-  const remaining=at+15*60*1000-now();
-  if(remaining>0)return {...denied('studio_media_upload_grant_active'),retryAfterMs:remaining};
- }
- if(typeof repository.inspectMediaDeletion!=='function')return denied('studio_media_delete_coverage_incomplete');
+ if(typeof repository.inspectMediaDeletion!=='function'||typeof repository.mediaRegisteredAt!=='function')return denied('studio_media_delete_coverage_incomplete');
  const dependencies=await repository.inspectMediaDeletion(row);
  if(!Array.isArray(dependencies?.documents)||!Array.isArray(dependencies.packages)||!Array.isArray(dependencies.aliases)
    ||!Array.isArray(dependencies.references)||dependencies.coverage?.complete!==true)return denied('studio_media_delete_coverage_incomplete');
@@ -59,7 +51,18 @@ async function eligibility(repository,row,{indexVerified=false,now=Date.now,igno
  catch(error){if(error.code==='studio_media_published')return denied(error.code);throw error;}
  // Only current references are owners. Historical drafts may remain readable,
  // but later activation must pass the current registry/binding/tombstone checks.
- return indexVerified?{allowed:true}:denied('studio_media_delete_coverage_incomplete');
+ if(!indexVerified)return denied('studio_media_delete_coverage_incomplete');
+ // The upload grant is judged last, after every owner above: it only postpones the bytes and never
+ // stands in for a reference. Upload tokens are path-bound, non-overwriting, valid for 15 minutes and
+ // issued before registration, so the window counts from the registration audit, never from a later
+ // change. A row without that audit predates the log; its grant expired long ago, so it has no window.
+ const registered=await repository.mediaRegisteredAt(row.id);
+ if(registered!==null&&registered!==undefined){
+  const at=Date.parse(registered);if(!Number.isFinite(at))return denied('studio_media_delete_coverage_incomplete');
+  const remaining=at+15*60*1000-now();
+  if(remaining>0)return {...denied('studio_media_upload_grant_active'),retryAfterMs:remaining};
+ }
+ return {allowed:true};
 }
 // Ta bort a clip (Q7): one step. An active clip is judged as if it were already archived; the 15-minute upload
 // grant only postpones its bytes (pending now, the drain purges later), every other owner keeps today's rule.

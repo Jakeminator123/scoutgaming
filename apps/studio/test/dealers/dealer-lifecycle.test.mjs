@@ -733,3 +733,59 @@ test('Ta bort: an active clip is archived and fenced in one step and its bytes g
  await assert.rejects(gs.remove(deletionInput(grow),{stillAuthorized:async()=> 'Admin'}),{code:'studio_media_in_use'});
  assert.equal(calls,1);assert.deepEqual(g.pool.snapshot(),before);
 });
+
+// Merge review of #947: the 15-minute upload grant postpones only the bytes. Inside it every owner refuses with
+// the same code as outside it, and a refused Ta bort neither archives, fences nor lets the drain purge anything.
+test('Ta bort: inside the upload grant a clip bound in the project lines is refused exactly as outside it',async()=>{
+ const f=await fixture({bind:true}),row=await f.repository.getMedia(id),at=Date.parse(await f.repository.mediaRegisteredAt(id));let calls=0;
+ const late=deletionFixture(f,{now:()=>at+900000,del:async()=>calls++}),early=deletionFixture(f,{now:()=>at+1,del:async()=>calls++});
+ assert.deepEqual(verdict(await late.check(deletionInput(row))),{allowed:false,reason:'studio_media_in_use'});
+ const check=await early.check(deletionInput(row));
+ assert.deepEqual(verdict(check),{allowed:false,reason:'studio_media_in_use'});assert.deepEqual(check.requires,[{code:'studio_media_in_use',items:[]}]);
+ assert.equal(check.cleanupPending,false);assert.ok(check.affects.lines.length>=1);
+ const before=f.pool.snapshot();
+ await assert.rejects(early.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'}),{code:'studio_media_in_use'});
+ assert.deepEqual(f.pool.snapshot(),before);
+ await late.drain({stillAuthorized:async()=> 'Admin'});
+ assert.equal(calls,0);assert.equal((await f.repository.getMedia(id)).deletion,undefined);
+});
+test('Ta bort: inside the upload grant aliases, other documents, journals, catalogs and packages keep their refusal',async()=>{
+ const codes={'own-package':'studio_media_published','other-package':'studio_media_published',alias:'studio_media_owned_elsewhere',
+  'other-document':'studio_media_in_use',journal:'studio_media_in_use',catalog:'studio_media_in_use'};
+ for(const [guard,code] of Object.entries(codes)){
+  const f=await retainedFixture(),original=f.records[0],row=await f.repository.getMedia(original.id);let calls=0;
+  assert.notEqual(row.classification.archived,true,guard);
+  const other=createStudioRepository({pool:f.pool,scope:{...scope,workspaceId:'other'}});
+  if(guard==='alias')await other.registerMedia(original,{actor:'other-import'});
+  if(guard==='other-document')await other.initializeDocument('administration',{value:{genLandings:{file:row.id}},actor:'other'});
+  if(guard==='own-package')f.pool.packages=[{environment_id:scope.environment,workspace_id:scope.workspaceId,operator_id:'own',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
+  if(guard==='other-package')f.pool.packages=[{environment_id:'other',workspace_id:'elsewhere',operator_id:'foreign',package_revision:1,games:'[]',tables:'[]',rooms:'[]',published_at_ms:1,lanes:'[]',branding:JSON.stringify({logo:row.pathname})}];
+  if(guard==='journal')f.pool.journalOwners=[{source:'forge-profile',environment_id:'other',workspace_id:'elsewhere',value:{referenceMediaId:row.id}}];
+  if(guard==='catalog')f.pool.seedRuntimeCatalog(other.scope,runtimeCatalogJsonFixture({media:row.id}));
+  const at=Date.parse(await f.repository.mediaRegisteredAt(row.id));
+  const late=deletionFixture(f,{now:()=>at+900000,del:async()=>calls++}),early=deletionFixture(f,{now:()=>at+1,del:async()=>calls++});
+  assert.deepEqual(verdict(await late.check(deletionInput(row))),{allowed:false,reason:code},guard);
+  const check=await early.check(deletionInput(row));
+  assert.deepEqual(verdict(check),{allowed:false,reason:code},guard);assert.deepEqual(check.requires,[{code,items:[]}],guard);
+  assert.equal(check.cleanupPending,false,guard);assert.deepEqual(check.physicalBlockers,[],guard);
+  const before=f.pool.snapshot();
+  await assert.rejects(early.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'}),{code},guard);
+  assert.deepEqual(f.pool.snapshot(),before,guard);
+  await late.drain({stillAuthorized:async()=> 'Admin'});await late.drain({stillAuthorized:async()=> 'Admin'});
+  assert.equal(calls,0,guard);assert.equal((await f.repository.getMedia(row.id)).deletion,undefined,guard);
+ }
+});
+test('the upload grant counts from registration; a renamed row without registration audit is outside it',async()=>{
+ const f=await fixture(),registered=Date.parse(await f.repository.mediaRegisteredAt(oldId));let row=await f.repository.getMedia(oldId),calls=0;
+ row=await f.repository.classifyMedia(oldId,{...deletionInput(row),metadata:{...row.classification,label:'Omdöpt'},actor:'Admin'});
+ const renamed=Date.parse(row.updatedAt);assert.ok(renamed>registered);
+ // With audit: the rename does not reopen the window.
+ assert.deepEqual(verdict(await deletionFixture(f,{now:()=>registered+900000}).check(deletionInput(row))),{allowed:true});
+ // Without audit (rows older than the registration log): their grants expired long ago, so no window at all.
+ const legacy=createStudioMediaDeletion({repository:{...f.repository,mediaRegisteredAt:async()=>null},mutationTransaction:f.context.mutationTransaction,
+  now:()=>renamed+1,readIndex:()=>new Map(),env:{BLOB_READ_WRITE_TOKEN:'fake-fixture-token'},options:{blobClient:{del:async()=>calls++}}});
+ const check=await legacy.check(deletionInput(row));
+ assert.deepEqual(verdict(check),{allowed:true});assert.equal(check.cleanupPending,false);
+ const removed=await legacy.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'});
+ assert.equal(removed.deletion.state,'deleted');assert.equal(calls,1);
+});

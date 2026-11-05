@@ -207,7 +207,11 @@ export function createPermanentDeletionApi({repository,scope,now=Date.now}={}){
  async function plan(body,operators,client){
   if(body.useStandard){
    const value=await sceneStandardRetirementPlan({repository,id:body.id});
-   return {...value,requires:value.blockers??[],affects:{operators:[],rooms:value.replacement.rooms.map(room=>({...room,state:'live',published:true})),versions:[],
+   // The plan refuses unless every affected room is in its active company's current package, so each one is
+   // published; its state is the saved one, not assumed live.
+   const saved=value.administrationDocument.value.rooms;
+   const roomState=room=>saved.find(row=>row.id===room.id&&row.operatorId===room.operatorId)?.state??null;
+   return {...value,requires:value.blockers??[],affects:{operators:[],rooms:value.replacement.rooms.map(room=>({...room,state:roomState(room),published:true})),versions:[],
     compositions:[{id:body.id,name:value.name}]}};
   }
   if(body.kind!=='composition')await lockOperator(client,body.kind==='operator'?body.id:body.operatorId);

@@ -176,7 +176,7 @@ Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `
 
 Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
 
-- Revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`). Ett aktivt klipp arkiveras och får `pending` i samma transaktion; en öppen uppladdningsgrant skjuter bara upp dess bytes.
+- Revisions- och hashkontroll, objektlås och sekvensen `pending → radera Blob → deleted` med förnyad behörighetskontroll (`apps/studio/lib/studio-media-deletion.mjs`). Ett aktivt klipp arkiveras och får `pending` i samma transaktion; en öppen uppladdningsgrant (15 minuter från registreringen, ingen för rader utan registreringslogg) skjuter bara upp dess bytes, och varje ägarprov nedan stoppar borttagningen med sin egen kod även inom fönstret.
 - `inspectMediaDeletion` (`packages/studio-registry/server/repository.mjs`) läser dokument, paket, alias, Forge-profiler och icke-avslutade Forge-jobb, sparade talrepliker och talpaketens metadata, och kontrollerar Neons runtimeindex. Saknade tabeller, fler sidor eller okända svar stoppar raderingen.
 - Aktiva referenser, publicerade paket och andra ägares poster håller kvar bytes. För ett enskilt klipp stoppar de också borttagningen, eftersom spelbordet annars tappar sin uppspelning; aktiva uppladdningar skjuter bara upp städningen.
 - En aktiv GPU-session, giltig tallease eller oavslutad helfilsbegäran i miljön stoppar radering konservativt, eftersom äldre talsessioner saknar exakta indatareferenser.

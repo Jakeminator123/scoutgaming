@@ -57,8 +57,8 @@ Server-PR:en är levererad. Klient-PR:en byter papperskorgarna (F11) mot Ta bort
 | --- | --- |
 | [AGENTS.md](../../AGENTS.md#data-media-och-avveckling): raden om radering | gjord: ingen papperskorg; ledger, journal och publiceringshistorik raderas aldrig; bytes via referensgrinden |
 | [BLOB-NEON › Radering](../storage/BLOB-NEON.md#radering) | gjord: Ta bort per typ, `requires`/`affects`/`keeps`, bolagets aktuella version låser inte |
-| [ENVIRONMENT-RESTORATION › Blob och media](../operations/ENVIRONMENT-RESTORATION.md#blob-och-media): "Original raderas inte som bieffekt av import eller papperskorg" | kvar åt `docs/operations`-ägaren: Ta bort raderar bytes via referensgrinden när inget refererar dem |
-| [DATABASE-ROLES](../operations/DATABASE-ROLES.md): `DELETE` på bolagstabellerna "bara vid permanent radering av ett bolag" | kvar åt `docs/operations`-ägaren: rättigheten är borttagen ur grant-filerna |
+| [ENVIRONMENT-RESTORATION › Blob och media](../operations/ENVIRONMENT-RESTORATION.md#blob-och-media): "Original raderas inte som bieffekt av import eller papperskorg" | gjord: Ta bort raderar bytes via referensgrinden när inget refererar dem |
+| [DATABASE-ROLES](../operations/DATABASE-ROLES.md): `DELETE` på bolagstabellerna "bara vid permanent radering av ett bolag" | gjord: matrisen saknar `DELETE` på bolagstabellerna; bolaget stängs med `deletedAt` |
 
 Ordet Papperskorg försvinner ur produkttexterna med klient-PR:en (`git grep -n -i papperskorg -- docs apps/studio/docs`); interna namn som `dealerTrash`, `layerAssetTrash` och `material-trash*` byts inte.
 
