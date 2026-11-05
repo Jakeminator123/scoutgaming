@@ -1,4 +1,4 @@
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light' | 'skapa';
 export const themeModeStorageKey: 'sg-theme';
 export const themeModes: readonly ThemeMode[];
 export const defaultThemeMode: 'dark';

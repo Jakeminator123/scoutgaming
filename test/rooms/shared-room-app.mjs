@@ -837,6 +837,43 @@ test(`registered local presentation reuses exact media and card ports without Ab
   await assert.rejects(mountSharedRoomPresentation({document,window,selection:{...selection,registeredDealers:[]},onReady(){},onError(){}}),/binding_missing/);
 });
 
+// Production 5 Nov 2026 10:17Z: one 503 on the room's config while the engine measured clips left the dealer unshown until a reload.
+test('the room configuration is read again after a dropped request or a 502/503/504, never after 409 or another answer',async()=>{
+  const {document,nodes}=documentFixture(),window=new EventTarget();window.matchMedia=()=>({matches:true});
+  nodes.set('table2d',new Element());nodes.get('scene').getBoundingClientRect=nodes.get('table2d').getBoundingClientRect=()=>({left:0,top:0,width:1080,height:1920});
+  let answers=[],urls=[];
+  window.fetch=(url,init)=>{urls.push([url,init.method??'GET']);const next=answers.shift();return typeof next==='function'?next():Promise.resolve(next);};
+  const selection={presentation:'local',dealer:'astrid',localDealer:'astrid',operator:'north',roomId,packageRevision:1,registeredDealers:[{id:'astrid',label:'Astrid'}]};
+  const cards=Object.fromEntries(['restore','sync','clear','show','reveal','setProjection','close'].map(key=>[key,()=>{}]));
+  let options;
+  const port=await mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},createComposition:()=>null,configRetryDelaysMs:[0,0],
+    loadAdapters:async()=>[{PerformancePlayer:class{dispose(){}}},{createLocalPresentation:async value=>{options=value;return{state(){},start(){},close(){}};}},{createLocalCardOverlay:()=>cards}]});
+  const config='/api/presentation/shared-room/room-a/config';
+  const dropped=()=>Promise.reject(new TypeError('Failed to fetch'));
+  answers=[new Response(null,{status:503}),dropped,Response.json({inventory:{}})];
+  const recovered=await options.transport.request('/api/presentation/config',{cache:'no-store'});
+  assert.equal(recovered.status,200);assert.deepEqual(urls,[[config,'GET'],[config,'GET'],[config,'GET']]);
+  for(const status of [502,503,504]){
+    urls=[];answers=[new Response(null,{status}),new Response(null,{status}),new Response(null,{status}),Response.json({})];
+    assert.equal((await options.transport.request('/api/presentation/config')).status,status,'two more attempts, then the answer stands');
+    assert.equal(urls.length,3);
+  }
+  for(const status of [409,404,500]){
+    urls=[];answers=[Response.json({error:'shared_room_presentation_stale'},{status}),Response.json({})];
+    assert.equal((await options.transport.request('/api/presentation/config')).status,status);assert.equal(urls.length,1);
+  }
+  urls=[];answers=[()=>Promise.reject(new SyntaxError('not a network failure')),Response.json({})];
+  await assert.rejects(options.transport.request('/api/presentation/config'),SyntaxError);assert.equal(urls.length,1);
+  urls=[];answers=[new Response(null,{status:503}),Response.json({})];
+  assert.equal((await options.transport.request('/api/presentation/idle-advice',{method:'POST',body:'{}'})).status,503,'only the configuration read is repeated');
+  assert.equal(urls.length,1);
+  const owner=new AbortController();owner.abort(new DOMException('left','AbortError'));urls=[];answers=[new Response(null,{status:503}),Response.json({})];
+  await assert.rejects(options.transport.request('/api/presentation/config',{signal:owner.signal}),/left/);
+  assert.equal(urls.length,1,'an owner that has left gets no further attempt');
+  port.close();
+  await assert.rejects(mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},configRetryDelaysMs:[0,0,0,0,0]}),/invalid_options/);
+});
+
 for(const cancellation of ['deadline','owner'])
 test(`fallback media ${cancellation} still aborts JSON after fetch has returned headers`,async t=>{
   withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
