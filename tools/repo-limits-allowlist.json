@@ -1,7 +1,1 @@
-[
-  {
-    "path": "services/astrid-gpu-worker/assets/astrid_spel2x/talk_base.png.xz",
-    "maxBytes": 1473524,
-    "reason": "Befintlig avatar-PNG förlustfritt packad: 1628428 → 1473524 byte. Dockerbygget återställer och hashverifierar originalet; ersätter det tidigare större undantaget."
-  }
-]
+[]

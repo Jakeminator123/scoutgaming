@@ -33,7 +33,7 @@ what Render (and the GPU hosts) run, `packages/` is code both sides import.
 | `apps/speech/` | Speech/WebSocket ingress (one Node entrypoint) | Vercel service `speech` |
 | [`services/game/`](services/game/README.md) | Authoritative game engine; `public/` is the game client source the web build copies | Render `croupier-v3`, built by `ops/cloud/Dockerfile.game` |
 | [`services/openclaw/`](services/openclaw/README.md) | Director service and OpenClaw Gateway image (speech chain, paused) | Render `croupier-lab-director`, `croupier-lab-openclaw` |
-| `services/astrid-gpu-worker/`, `services/moving-gpu-worker/`, `services/moving-gpu-prep/` | GPU workers and bank preparation for generated speech (paused); the engine imports nothing from them (its speech transport is `services/game/speech/`) | `.github/workflows/*gpu*.yml`, RunPod |
+| `services/moving-gpu-worker/`, `services/moving-gpu-prep/` | GPU worker and bank preparation for moving generated speech (paused); the engine imports nothing from them (its speech transport is `services/game/speech/`) | `.github/workflows/*gpu*.yml`, RunPod |
 | [`packages/`](packages/presentation/README.md) | Shared code: presentation, storage, studio-registry, studio-access, operators, navigation, director, player-catalog, shared, ui, server-transport | Relative imports from `apps/*` and `services/*`; `server-transport` is also a `file:` dependency |
 | `ops/neon-game/`, `ops/neon-studio/` | Numbered SQL migrations and their Node runners for the Neon schemas | `tools/check-migration-readiness.mjs`, Jakob's `--apply` |
 | [`ops/cloud/`](ops/cloud/README.md) | Render container: Dockerfile, entrypoint, ingress and their tests | Render build, `product-container-check.yml` |

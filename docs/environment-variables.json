@@ -254,22 +254,6 @@
       ],
       "blocked": []
     },
-    "render-gpu-relay": {
-      "sources": [
-        "services/astrid-gpu-worker/gateway/server.mjs"
-      ],
-      "required": [
-        "WORKER_SECRET",
-        "TICKET_SECRET",
-        "ALLOWED_ORIGINS"
-      ],
-      "firstBoot": [],
-      "conditional": [],
-      "managed": [
-        "PORT"
-      ],
-      "blocked": []
-    },
     "render-openclaw-director": {
       "speechRoutingNotes": "fixed restores a single pass; adaptive requires an application-owned JSON instruction in provider input items as well as system instructions",
       "sources": [
@@ -369,9 +353,7 @@
       "required": [],
       "firstBoot": [],
       "conditional": [
-        "AVATAR_ID",
         "NVIDIA_DRIVER_CAPABILITIES",
-        "NVENC",
         "MOVING_CALLBACK_ORIGIN",
         "MOVING_BANK_STORE"
       ],
