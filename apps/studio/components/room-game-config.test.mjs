@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import {ROOM_LIMIT_PRESETS} from '../../../packages/presentation/contracts/room-game-config.mjs';
 const require=createRequire(import.meta.url),{transformSync}=require('next/dist/build/swc');
 // The form renders in Admin with Admin's kit, so React, the kit and its packages all come from client/.
-const client=createRequire(new URL('../client/package.json',import.meta.url)),React=client('react'),{renderToStaticMarkup}=client('react-dom/server');
+const client=createRequire(new URL('../package.json',import.meta.url)),React=client('react'),{renderToStaticMarkup}=client('react-dom/server');
 function load(url,controller,hooks=React){
  const module={exports:{}},local=createRequire(url);
  vm.runInNewContext(transformSync(readFileSync(url,'utf8'),{filename:fileURLToPath(url),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,

@@ -1,13 +1,13 @@
 # Admin- och lobbyklienten
 
 `apps/studio/client` innehåller UI-källan för Admin (`/admin`) och den publika
-lobbyn (`/lobby`). Klienten har ett eget låst React-/TypeScript-bygge; Studio
-äger rutter, inloggning och server-API:er.
+lobbyn (`/lobby`). Klienten hör till Studios npm-paket (`apps/studio/package.json`
+och dess låsfil) men har ett eget esbuild-bygge; Studio äger rutter, inloggning
+och server-API:er.
 
-React, react-dom, deras `@types`, esbuild och TypeScript har exakt samma
-versioner här som i `apps/studio/package.json`, eftersom de delade
-komponenterna i `apps/studio/components` byggs av båda; Tailwind och postcss är
-samma som i `apps/web`. Uppgradera dem i alla berörda paket i samma PR;
+Klientens beroenden och byggverktyg (React, esbuild, TypeScript, Tailwind,
+postcss) står i `apps/studio/package.json`; Tailwind och postcss är samma som i
+`apps/web`. Uppgradera dem i alla berörda paket i samma PR;
 `test/delivery/toolchain-versions.mjs` kontrollerar det mot
 [versionsmatrisen](../../../START-HERE.md#köra-och-testa). Aktuella versioner läses ur paketmanifesten, inte ur äldre införandeplaner.
 
@@ -18,8 +18,8 @@ samma som i `apps/web`. Uppgradera dem i alla berörda paket i samma PR;
 | `runtime/` | Navigations- och bildadaptrar, gemensam CSS och den publika lobbykatalogen |
 | `build.mjs` | Typkontrollerar admin och lobby och bygger tre browserpaket till `apps/studio/design-preview-build/` |
 
-`apps/studio/tools/prepare-design-preview.mjs` installerar paketets låsta
-npm-beroenden vid behov och bygger klienten i Studios `dev` och `build`.
+`apps/studio/tools/prepare-design-preview.mjs` bygger klienten i Studios `dev`
+och `build` med verktygen från Studios `npm ci`; den installerar ingenting.
 `app/admin/[[...path]]/route.ts` skyddar Admin med personalbehörighet;
 `app/lobby/[[...path]]/route.ts` serverar det publika lobbybygget utan
 Admin-paketet. Den publika lobbyn läser bara publicerad katalogdata via
@@ -79,7 +79,7 @@ ersätter inte den kontrollen.
 
 ## Bygga
 
-Från reporoten med Node 24:
+Från reporoten med Node 24, efter `npm ci` i `apps/studio`:
 
 ```sh
 node apps/studio/tools/prepare-design-preview.mjs
@@ -98,10 +98,10 @@ npm --prefix apps/studio run dev:client
 Bevakningen bygger om när klientens källfiler eller återanvända komponenter
 och kontrakt ändras, kör högst ett bygge åt gången och visar byggfel i
 terminalen. Ladda om Adminfliken när bygget lyckats; osparade utkast laddas
-inte om automatiskt. Ändras paketmanifest eller låsfil: stoppa bevakningen,
-kör förberedelsekommandot ovan och starta igen. Scenförhandsvisningens
+inte om automatiskt. Ändras Studios paketmanifest eller låsfil: stoppa
+bevakningen, kör `npm ci` i `apps/studio` och starta igen. Scenförhandsvisningens
 `/preview/`-resurser byggs med `npm --prefix apps/studio run prepare:preview`.
 
-`node_modules/`, `.cache/` och `apps/studio/design-preview-build/` är lokala
+`.cache/` och `apps/studio/design-preview-build/` är lokala
 byggresultat och checkas inte in. Nytt UI-arbete hör hemma i `/admin` och
 `/lobby`; `/control` är bara en redirect.

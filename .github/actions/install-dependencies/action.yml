@@ -25,19 +25,16 @@ runs:
         lookup-only: ${{ inputs.warm == 'true' }}
         path: |
           apps/studio/node_modules
-          apps/studio/client/node_modules
           services/game/node_modules
           services/astrid-gpu-worker/gateway/node_modules
           apps/speech/node_modules
           apps/web/node_modules
-        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/studio/package-lock.json', 'apps/studio/package.json', 'apps/studio/client/package-lock.json', 'apps/studio/client/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'services/astrid-gpu-worker/gateway/package-lock.json', 'services/astrid-gpu-worker/gateway/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/speech/.npmrc', 'apps/web/package-lock.json', 'apps/web/package.json', 'apps/web/.npmrc', 'packages/server-transport/**') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-locked-trees-v1-abi${{ steps.node.outputs.abi }}-${{ hashFiles('apps/studio/package-lock.json', 'apps/studio/package.json', 'services/game/package-lock.json', 'services/game/package.json', 'services/astrid-gpu-worker/gateway/package-lock.json', 'services/astrid-gpu-worker/gateway/package.json', 'apps/speech/package-lock.json', 'apps/speech/package.json', 'apps/speech/.npmrc', 'apps/web/package-lock.json', 'apps/web/package.json', 'apps/web/.npmrc', 'packages/server-transport/**') }}
     - name: Install every locked package tree
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         npm --prefix apps/studio ci
-        # Bundled Admin and lobby component tests resolve the client's own packages.
-        npm --prefix apps/studio/client ci --include=dev --ignore-scripts --no-audit --no-fund
         npm --prefix services/game ci --ignore-scripts
         npm --prefix services/astrid-gpu-worker/gateway ci --ignore-scripts
         # The speech service's own locked transport.
@@ -52,7 +49,6 @@ runs:
       with:
         path: |
           apps/studio/node_modules
-          apps/studio/client/node_modules
           services/game/node_modules
           services/astrid-gpu-worker/gateway/node_modules
           apps/speech/node_modules

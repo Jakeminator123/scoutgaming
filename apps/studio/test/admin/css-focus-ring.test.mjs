@@ -44,7 +44,7 @@ function contrast(color, background) {
 }
 
 test('selected Admin and partner menu entries retain keyboard focus contrast in both themes and forced colours', { skip: !browserModule }, async () => {
-  const require = createRequire(new URL('../../client/package.json', import.meta.url));
+  const require = createRequire(new URL('../../package.json', import.meta.url));
   const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
   const globals = new URL('../../client/admin/app/globals.css', import.meta.url);
   const css = (await postcss([tailwind({ base: fileURLToPath(new URL('../../client/admin/', import.meta.url)) })])
