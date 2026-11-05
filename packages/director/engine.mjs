@@ -1,9 +1,16 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { canonicalDealerPersona } from '../presentation/contracts/dealer-chat-persona.mjs';
+import { canonicalDealerPersona, tableDealerPersonaProfile } from '../presentation/contracts/dealer-chat-persona.mjs';
 import { CHAT_CLIP_PATHS, normalizeChatPhraseMatches, isChatClipPath, validChatClipPredicate } from '../presentation/contracts/chat-clip-conditions.mjs';
 
 export function dealerPersonaRevision(displayName, profile) {
   return createHash('sha256').update(canonicalDealerPersona(displayName, profile)).digest('hex');
+}
+// The room's dealer row whose unchanged automatic persona speaks the table's
+// language. Other rows, including saved and registered personas, are returned as they are.
+export function tableDealerPersona(dealer, language) {
+  if (!Object.hasOwn(dealer ?? {}, 'personaProfile')) return dealer;
+  const profile = tableDealerPersonaProfile(dealer.personaProfile, language);
+  return profile === dealer.personaProfile ? dealer : { ...dealer, personaProfile: profile };
 }
 export function createDealerPersonaContext(dealer, scope) {
   if (!Object.hasOwn(dealer ?? {}, 'personaProfile')) return null; // Old packages keep the legacy prompt.
