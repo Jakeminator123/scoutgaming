@@ -70,6 +70,7 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
+| **Spara och publicera** | Dealerns sida, överst | Sparar dealerns utkast och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
@@ -111,12 +112,46 @@ dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfa
 ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
 dealers** och kan bara tas bort.
 
+### Spara och publicera
+
+Sidhuvudet har en enda osparat-indikator för dealern: **Osparat: klippkartan**,
+**Osparat: ny miljöversion** eller båda.
+
+**Spara och publicera** överst på dealerns sida är sidans huvudknapp när ett
+öppet, publicerat blackjackbord använder dealern; under fliken Miljö är den
+sekundär. Knappen sparar utkastet om det har osparade ändringar (ingen
+fråga), skapar lobbybilden om grundloopen kräver det (upp till cirka två
+minuter) och jämför sedan varje spelbord med den publicerade versionen.
+Rutan visar per bolag *publicerad version 12 → 13* och per spelbord vad som
+ändras, hinder med sin knapp (till exempel **Mät omätta klipp**) och
+etiketten **Redo**, **Hinder**, **Inget att publicera** eller **Egna
+ändringar**. Ett spelbord med egna ändrade spelinställningar eller
+materialval publiceras från spelbordet; rutan länkar dit. Pausade bord,
+roulettebord och bord utanför bolagets publicerade version listas under
+**Publiceras inte här**.
+
+**Publicera N spelbord** publicerar ett bolag i taget: det första redo
+spelbordet bygger bolagets nya version och de andra öppna spelborden hos
+bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
+jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
+Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning av
+miljöerna och ett svar som inte kom fram stoppar resten: läs in igen innan
+du försöker på nytt. **Avbryt** efter sparningen lämnar utkastet sparat och
+inget publicerat. Knappen väntar medan ett formulär under Röst och persona
+är öppet, ett videoval eller listan **Lägg till klipp** inte är sparad, en
+annan åtgärd pågår eller samtidiga ändringar väntar på ditt val, och säger
+varför. Miljöversionerna under fliken Miljö är kandidater och publiceras
+inte här. Utan något sådant spelbord visas knappen inte, och **Spara
+utkast** i klippkartan är huvudknappen.
+
 ### Miljö: dealerns versioner
 
 Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
-den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
+den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Fliken visar
+den senast sparade versionen, eller att dealern inte har någon; den skapar inget
+utkast. **Nytt underlag** öppnar ett tomt formulär. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -125,6 +160,10 @@ bildfrekvens; en fil vars ljudspår inte kan verifieras stoppas.
 Ingen version kopplas automatiskt till ett spel.
 
 **Spara ny version** fryser beskrivning, underlag, bildutsnitt och valda material.
+Formuläret räknas som osparat först när något ändrats; då visar sidhuvudet
+**Osparat: ny miljöversion** och sidan går inte att lämna förrän du sparar eller
+kastar utkastet. **Spara och publicera** sparar också en ändrad, giltig version
+(som kandidat; den publiceras inte) och säger annars i rutan varför den inte sparas.
 **Utgå från denna version** skapar ett nytt utkast; föregående version behålls.
 En samtidig ändring stoppar sparningen. **Läs in senaste** uppdaterar revisionen
 och versionslistan utan att kasta ditt utkast. Ett redan överfört videounderlag
@@ -175,7 +214,9 @@ Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter in
 Fliken **Klipp** visar **Spel** (Blackjack eller Roulette), **Miljö** och länken
 **Lager och placering** (miljöns editor under Miljöer). **Spelbord och publicering** låter dig välja bolag
 och spelbord för sammanhang; kartan visar ändå alltid projektutkastet, och ett
-valt spelbord gör inte en ändring rumsspecifik.
+valt spelbord gör inte en ändring rumsspecifik. **Spara utkast** sparar utan
+att publicera; [Spara och publicera](#spara-och-publicera) överst på sidan
+sparar och publicerar i ett steg.
 
 Kartan kan zoomas, panoreras och ordnas; **Visa alla kort** och **Återställ
 placering** ändrar inga kopplingar. **Förhandsvisa och redigera** öppnar
@@ -240,7 +281,11 @@ Intaget läser filnamnet och mappens namn. **Så namnger du filerna** visar
 mönster och exempel. Mönstret är
 `<dealer>_<fack>[_<poskedja>][_<språk>_<nr>]`, med `_` eller `-` som avdelare:
 
-- Vila: `dragan_idle_andning.mp4`. Övergångar: `dragan_vila_till_redo.mp4`
+- Vila: `dragan_idle.mp4` är standardvilan. Den andas bara och händerna ligger
+  stilla. Beteendeklipp heter `dragan_vila_<beteende>_<nr>`, till exempel
+  `dragan_vila_blick_01.mp4` eller `dragan_vila_ror-handerna_01.mp4`. Intaget
+  föreslår dem som **Variant**, aldrig som **Standard**, och varnar. Det gäller
+  också klipp i mappen `idle-v2/`. Övergångar: `dragan_vila_till_redo.mp4`
   (**Till skon**) och `dragan_redo_till_vila.mp4` (**Från skon**).
 - Utdelning: `pos1`–`pos7` är plats 1–7, `posdealer` dealerns öppna kort,
   `hole` dolt kort, `flip` vändning. Suffixet anger var händerna börjar och
@@ -251,11 +296,21 @@ mönster och exempel. Mönstret är
   aldrig använder (för `hole` och `flip` är de kopior av filen utan suffix
   respektive `-i`). Ladda inte upp dem.
 - Repliker: `<replik>_<språk>_<nr>`, till exempel `dragan_goodluck_sv_1.mp4`.
-- Reaktioner kräver prefix: `dragan_settle_win.mp4`, `dragan_turn.mp4`.
+- Dealer kommer in / går ut: `dragan-enter-palma.mp4` och `dragan-exit-palma.mp4`
+  (helscen 1920 × 1080). Dealer Factorys `dragan_scen_enter_01.mp4` tolkas likadant.
+  Bind bara helscensversionen, aldrig dealerplanets gröna källklipp.
+- Tysta reaktioner, till exempel `dragan_settle_win.mp4` och `dragan_turn.mp4`,
+  föreslås till **Vila** som beteendeklipp. Tur och resultat styr när klipp spelas
+  men är inga egna fack.
 
 Namnet föreslår; du granskar innehåll och fack innan du sparar.
 
 #### Vila och körregel
+
+Basloopen är standardvilan. Den andas bara: bröstet rör sig och händerna ligger
+stilla. Ett klipp som rör händerna, kliar sig, blinkar eller blickar är ett
+beteendeklipp och blir aldrig basloop. Basloopen är också källan till lobbymedia
+och ramen för passningen, så byts den ska klippen mätas om.
 
 Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
@@ -292,8 +347,9 @@ sekvensen kan kopplas.
    resultat, och då spelas det en gång innan sekvensen fortsätter. Valen och
    beskrivningarna behålls när urvalet ändras. Spelmotorn behöver
    runtimekapabilitet v32 innan en sådan sekvens kan sparas.
-4. Spara utkastet och välj **Publicera** i spelbordet. För PAOW är stegen
-   **Koppla 21 viloklipp** → spara → **Publicera** (eller **Tillgänglighet** ›
+4. Välj **Spara och publicera** överst på dealerns sida, eller spara utkastet
+   och välj **Publicera** i spelbordet. För PAOW är stegen
+   **Koppla 21 viloklipp** → **Spara och publicera** (eller **Tillgänglighet** ›
    **Felsökning** › **Publicera PAOWs viloklipp**) i spelbordet (produktionsutkastet har
    ingen sekvens än, så **Uppdatera till urvalet** visas inte). **Återgå till enbart basklippet** tar bort
    sekvensen; originalen behålls.
@@ -305,7 +361,7 @@ sekvensen kan kopplas.
 **Lägg till som variant** för att behålla standardklippet. **Koppla för delat
 bord** i givklippets panel kopplar de filmer som behövs med dealerns valda
 skoklipp; **Koppla hela givbanken** behåller sitt tidigare urval. Ingen knapp
-godkänner film eller tal. Spara utkastet och publicera separat.
+godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett steg.
 
 #### Provspela
 

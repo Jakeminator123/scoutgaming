@@ -524,8 +524,8 @@ Git-event/objekt → storleksgrind
 exakt PR-head + testad bas + aktuell main → mergegrind
 ```
 
-[CI-klassificeraren](../ci-changes.mjs) väljer fyra befintliga ben i full scope.
-Studio kör sin svit ensam; Admin och contracts kör på databasbenet.
+[CI-klassificeraren](../ci-changes.mjs) väljer fem ben i full scope.
+Studios prov körs ensamma i två parallella halvor (`studio-a`, `studio-b`); Admin och contracts kör på databasbenet.
 CSS och OpenClaw-deploy behåller två ben och samma sviter som tidigare:
 Studio/Admin/contracts samt access/presentation. Provfiler och upptäckt kommer
 fortsatt från [svitregistret](../../.githooks/pre-commit-full); bygg-, PostgreSQL-,

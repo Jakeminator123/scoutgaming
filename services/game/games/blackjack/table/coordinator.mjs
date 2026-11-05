@@ -51,8 +51,9 @@ const insuranceReservation = (r, p) => `${r.roomId}:${r.roundId}:${p}:insurance`
 // Ticks whose wallet refusal (reservation or consume) is recorded as `blocked` (O01 2.5).
 const BLOCKABLE = new Set(['window.close', 'insurance.timeout']);
 
-export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice }) {
+export function createTableCoordinator({ store, clock, random, absentMs = 120000, onlineMs = 15000, maxLockAttempts = 4, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations }) {
   if (!store?.runLocked || typeof clock?.now !== 'function' || !random) throw new TypeError('store, clock and random are required');
+  if (speechDurations !== undefined && typeof speechDurations !== 'function') throw new TypeError('Speech durations must be a function');
   if (authorizeCommand !== undefined && typeof authorizeCommand !== 'function') throw new TypeError('Command authority must be a function');
   if (authorizeDealerPlayback !== undefined && typeof authorizeDealerPlayback !== 'function') throw new TypeError('Playback authority must be a function');
   if (prepareDealerPlaybackChoice !== undefined && typeof prepareDealerPlaybackChoice !== 'function') throw new TypeError('Playback choice must be a function');
@@ -151,20 +152,29 @@ export function createTableCoordinator({ store, clock, random, absentMs = 120000
     return steps;
   }
 
+  // A native plan that speaks is timed by its lines' measured lengths (nativeRoomSequenceDurationMs). The port answers
+  // from the config's frozen package as already read outside this transaction, never with SQL here; without an
+  // answer the plan keeps the frozen reserve leadMs + draws * cardMs.
+  async function speechLengths(r, cfg, steps) {
+    if (!speechDurations || !steps?.some(event => event.type === 'speak')) return null;
+    try { return (await speechDurations({ roomId: r.roomId, configVersion: r.configVersion, config: cfg })) ?? null; } catch { return null; }
+  }
+
   // Presentation plan (:201-217) without media: a server rule from the frozen config gives the
   // timing, the plan is stored in room state and written to the outbox in this transaction with
   // a stored version. Delivery happens only after COMMIT (deliverOutbox).
   async function present(tx, r, cfg, { out, engineSeq, draws, before }, action = null) {
     const presentation = publicPresentation('plan', r, { op: out.events.at(-1).type.slice('engine.'.length), action, before });
     const steps = assertNativePresentation(cfg, presentation, draws);
-    let durationMs = steps ? nativeRoomSequenceDurationMs(cfg.material, steps) : null;
+    const speechMs = await speechLengths(r, cfg, steps);
+    let durationMs = steps ? nativeRoomSequenceDurationMs(cfg.material, steps, undefined, { speechMs }) : null;
     if (cfg.material?.film?.schemaVersion === 3 && steps?.some(event => event.type === 'deal' && event.to === 'box')
       && r.presentationPlayback?.pending && prepareDealerPlaybackChoice) {
       const proposal = await prepareDealerPlaybackChoice(tx, { roomId: r.roomId, configVersion: r.configVersion,
         config: structuredClone(cfg), presentationPlayback: structuredClone(r.presentationPlayback), events: structuredClone(steps) });
       if (proposal?.choices?.length === 1) {
         let chosenDuration = null;
-        try { chosenDuration = nativeRoomSequenceDurationMs(cfg.material, steps, proposal.choices); } catch { /* optional invalid variant */ }
+        try { chosenDuration = nativeRoomSequenceDurationMs(cfg.material, steps, proposal.choices, { speechMs }); } catch { /* optional invalid variant */ }
         if (Number.isSafeInteger(chosenDuration) && chosenDuration >= 0
           && consumeDealerPlaybackCondition(r, proposal.evidence, { now: now() })) {
           presentation.filmedChoices = structuredClone(proposal.choices);
