@@ -20,7 +20,7 @@ function fixture({audio=false,lobby=null,lifecycle=true}={}) {
   if(lobby){project.layerAssets=lobby.assets;project.dealers[0].lobby=lobby.binding;}
   validateProject(project);
   const record={id:sourceId,sha256:sourceSha,size:4096,contentType:'video/mp4',revision:'media-1',classification:{dealerId:'kevin-v3',eventId:'idle.ready',kind:'idle',role:'standard',situation:'',label:'Grundloop',notes:'',playback:'once',compositing:{mode:'green-screen',threshold:.23,softness:.15,despill:0}}};
-  const docs={project:{kind:'project',revision:'project-1',value:project}},events=[],puts=[],deletes=[],gates=[];let revisions=1,ids=0;
+  const docs={project:{kind:'project',revision:'project-1',value:project}},events=[],puts=[],deletes=[],gates=[],inspected=[];let revisions=1,ids=0;
   const save=(kind,value,expectedRevision)=>{assert.equal(expectedRevision,docs.project.revision);docs.project={kind:'project',revision:'project-'+(++revisions),value:validateProject(structuredClone(value))};events.push(kind);return structuredClone(docs.project);};
   const repository={
     async readDocument(kind){return structuredClone(docs[kind]??null);},
@@ -34,13 +34,14 @@ function fixture({audio=false,lobby=null,lifecycle=true}={}) {
     async put(pathname,bytes,options){assert.equal(sha(bytes),options.sha256);puts.push(pathname);events.push('put');return validatePrivateMedia({provider:'vercel-blob',pathname,sha256:options.sha256,size:options.size,contentType:options.contentType});},
     async delete(storage){deletes.push(storage.pathname);},
   };
-  const inspectMedia=async(draft,options)=>{events.push('inspect');assert.equal(options.env.BLOB_READ_WRITE_TOKEN,env.BLOB_READ_WRITE_TOKEN);
+  // Like withVerifiedPrivateMediaFile, inspection accepts only a complete private-media record (provider included).
+  const inspectMedia=async(draft,options)=>{validatePrivateMedia(draft);inspected.push(structuredClone(draft));events.push('inspect');assert.equal(options.env.BLOB_READ_WRITE_TOKEN,env.BLOB_READ_WRITE_TOKEN);
     return draft.contentType.startsWith('video/')?{contentType:draft.contentType,width:540,height:540,video:{fps:24,frames:96,durationMs:4000,hasAudio:audio}}:{contentType:draft.contentType,width:720,height:720};};
   const api=(role='admin')=>createDealerLobbyMediaApi({authorize:async()=>({user:'Personal',role,scope}),config,repository,mutationTransaction:work=>work(),env,privateMedia,inspectMedia,
     newId:()=>`80000000-0000-4000-8000-${String(++ids+100).padStart(12,'0')}`,now:()=>'2026-11-04T12:00:00.000Z'});
   const body=(extra={})=>({dealerId:'kevin-v3',expectedRevision:docs.project.revision,source:{id:sourceId,sha256:sourceSha},still:part(stillBytes,'image/jpeg'),loop:part(loopBytes,'video/mp4'),...extra});
   const post=(value,headers={},method='POST')=>new Request(url,{method,headers:{'content-type':'application/json',origin,'sec-fetch-site':'same-origin',...headers},...(method==='POST'?{body:JSON.stringify(value)}:{})});
-  return {api,body,post,docs,events,puts,deletes,gates,record};
+  return {api,body,post,docs,events,puts,deletes,gates,inspected,record};
 }
 
 test('the route verifies the derived files, stores them as portrait materials after the v47 gate and binds the dealer with CAS',async()=>{
@@ -65,6 +66,20 @@ test('the route verifies the derived files, stores them as portrait materials af
   assert.deepEqual(f.docs.project.value.layerAssets.map(row=>row.id),[next.still.id,next.loop.id]);
   assert.deepEqual(f.docs.project.value.layerAssetTrash.map(row=>[row.asset.id,row.archivedAt]),[[result.still.id,'2026-11-04T12:00:00.000Z'],[result.loop.id,'2026-11-04T12:00:00.000Z']]);
   assert.equal(f.events.at(-1),'saveDealerLifecycle');
+});
+
+test('inspection reads the stored private-media record itself, so a still and a loop are both bound on the dealer',async()=>{
+  // Before the fix the route inspected {pathname,sha256,size,contentType} without provider: the real reader refused it
+  // (422 without a code, shown as studio_native_unavailable) and no lobbymedia could be saved.
+  const f=fixture();
+  const response=await f.api().handle(f.post(f.body()));
+  const result=await response.json();
+  assert.equal(response.status,200,JSON.stringify(result));
+  assert.deepEqual(f.inspected.map(row=>[row.provider,row.pathname]),f.puts.map(pathname=>['vercel-blob',pathname]));
+  const lobby=f.docs.project.value.dealers[0].lobby,assets=f.docs.project.value.layerAssets;
+  assert.deepEqual(lobby,{still:result.still.id,loop:result.loop.id,source:{id:sourceId,sha256:sourceSha}});
+  assert.deepEqual(assets.map(row=>[row.id,row.contentType]),[[lobby.still,'image/jpeg'],[lobby.loop,'video/mp4']]);
+  assert.deepEqual(f.deletes,[]);
 });
 
 test('without a loop the still alone is bound; without the lifecycle save the earlier pair stays in the library',async()=>{
