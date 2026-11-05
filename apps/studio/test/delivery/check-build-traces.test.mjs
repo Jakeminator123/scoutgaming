@@ -72,7 +72,7 @@ test('layer and video routes trace the bounded media worker and its runtime depe
   const required=['lib/layer-media-inspection-worker.mjs','lib/mp4-media-timing.mjs',
     'node_modules/mediabunny/package.json','node_modules/mediabunny/dist/modules/src/index.js',
     'node_modules/sharp/package.json'];
-  for(const prefix of ['', '/app'])for(const route of ['/api/layer-assets/**','/api/videos/**']){
+  for(const prefix of ['', '/app'])for(const route of ['/api/layer-assets/**','/api/videos/**','/api/dealers/**','/api/project']){
     const patterns=config.outputFileTracingIncludes[prefix+route];
     assert.ok(Array.isArray(patterns));
     for(const file of required){

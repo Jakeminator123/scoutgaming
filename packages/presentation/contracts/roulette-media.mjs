@@ -7,6 +7,8 @@ export const ROULETTE_MEDIA_EVENTS = Object.freeze([
   {id:'roulette.wheel-start',label:'Roulette · hjulstart',sourceType:'transition',situations:['wheel-start']},
 ]);
 export const rouletteMediaEvent = id => ROULETTE_MEDIA_EVENTS.find(event=>event.id===id);
+// Poses only roulette uses (VILA is shared with blackjack's hand chain).
+const ROULETTE_ONLY_POSES = Object.freeze(['WHEEL','unverified']);
 // The project's events plus the deferred seed slots it does not carry yet (transition.scene), then roulette intake.
 export function dealerMediaEvents(project) {
   const events=catalogEvents(project);
@@ -20,8 +22,12 @@ export function validateRouletteMedia(input) {
   const event=rouletteMediaEvent(input.eventId);
   if(!event) {
     // Blackjack action clips may declare a VILA/REDO hand pose chain; that is
-    // validated by video-intake. Roulette's game/action vocabulary stays here.
-    if(['game','action'].some(key=>input[key]!==undefined)||[input.startPose,input.endPose].some(pose=>pose!==undefined&&!['VILA','REDO'].includes(pose)))throw Error('Roulettens poser och handlingar får inte användas i blackjackfack.');
+    // validated by video-intake (validateClipPoses), which also refuses any pose
+    // on Dealer kommer in / går ut (v46). Only roulette's own vocabulary is
+    // refused here as roulette's: game/action and the WHEEL/unverified poses.
+    // Another unknown pose (an exporter's "TOM" on an entrance clip) is no
+    // roulette pose and gets video-intake's own message.
+    if(['game','action'].some(key=>input[key]!==undefined)||[input.startPose,input.endPose].some(pose=>ROULETTE_ONLY_POSES.includes(pose)))throw Error('Roulettens poser och handlingar får inte användas i blackjackfack.');
     return;
   }
   const expected=rouletteMediaDefaults(input.eventId,input.situation);

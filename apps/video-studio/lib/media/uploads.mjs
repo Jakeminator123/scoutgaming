@@ -8,7 +8,8 @@
 //   POST /api/media/uploads/commit  {path, sha256, size, contentType, measured}
 //     → servern läser tillbaka hela filen, kontrollerar storlek, sha256 och de första byten, och
 //       skriver posten i medieindexet (etag). Mätningen kommer från webbläsaren (measuredBy: client)
-//       tills ffprobe har mätt filen; en post som ffprobe redan mätt behåller sin mätning.
+//       tills servern har mätt filen; en post som ffprobe, sharp eller mediabunny (Runway-resultat på
+//       webben) redan mätt behåller sin mätning.
 //
 // Lokalt finns inget av detta: media importeras med npm run media:import (503 upload_web_only). Server only.
 import { assertStudioRequest, guardErrorResponse } from '../request-guard.mjs';
@@ -23,6 +24,8 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const HEADERS = Object.freeze({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
 const json = (data, status = 200) => Response.json(data, { status, headers: HEADERS });
 const fail = (message, statusCode, code) => { throw Object.assign(new Error(message), { statusCode, code }); };
+// Mätningar som servern själv gjort på exakt de byten; en klientmätning ersätter dem aldrig.
+const SERVER_MEASURED = new Set(['ffprobe', 'sharp', 'mediabunny']);
 const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key));
 
 /** Kontrollerar {path, sha256, size, contentType} och ger mediepostens nyckel. */
@@ -97,7 +100,7 @@ export async function commitUpload(body, options = {}) {
     if (previous && previous.status === 'ok' && previous.sha256 && previous.sha256 !== target.sha256) {
       fail('Sökvägen pekar redan på en annan fil i lagret. Ladda upp exakt den fil som koordinatfilen anger.', 409, 'upload_path_taken');
     }
-    const keep = previous?.sha256 === target.sha256 && previous.measuredBy === 'ffprobe';
+    const keep = previous?.sha256 === target.sha256 && SERVER_MEASURED.has(previous.measuredBy);
     entry = {
       ...(keep ? previous : {}),
       sha256: target.sha256, expectedSha256: target.sha256, bytes: target.size,

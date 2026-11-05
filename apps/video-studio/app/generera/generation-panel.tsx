@@ -5,6 +5,8 @@
 // Planera visar exakt payload och uppskattning; Skicka kräver en bekräftelse med kostnad.
 // Använd: bakgrund, bord, stol och loop blir koordinatutkast (/api/runway/jobs/<id>/use); ett
 // dealerklipp läggs i dealerfilen under sitt fack med variant och poser (POST /generera/anvand).
+// På webben (web) ligger journalen och resultaten i studions lager, och panelen visar dagens förbrukning
+// (och taket när SKAPA_RUNWAY_DAILY_CREDITS är satt).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clipFileName, dealerKeyframes, keyframeReferences, publicRecipes, variantPoses, type PublicRecipe, type RecipeEstimate } from '../../lib/runway/recipes.mjs';
 import { skapaUrl } from '../../lib/base-path.mjs';
@@ -31,6 +33,8 @@ export type GenerationPanelProps = {
   poseImages?: { VILA: string | null; REDO: string | null };
   /** Dockad i studion: utan sidhuvud. */
   compact?: boolean;
+  /** På webben: journal och media i lagret, nyckeln i tjänstens miljö, dagens förbrukning visas. */
+  web?: boolean;
   /** Ett koordinatutkast skapades, eller ett klipp lades i dealerfilen, med Använd. */
   onUse?: (draft: UsedDraft) => void;
   /** Ett jobb ändrade status. */
@@ -40,7 +44,8 @@ export type GenerationPanelProps = {
 /** Svaret från Använd: koordinatfilen, och för ett dealerklipp även fack, sökväg och variant. */
 export type UsedDraft = { id: string; file: string; kind?: 'dealer'; slot?: string; path?: string; variant?: string | null; poses?: { start: string; end: string }; frames?: number; added?: boolean };
 type Reference = { path: string; origin: string; contentType: string | null; bytes: number };
-type Status = { configured: boolean; source: string | null; tools: { ffmpeg: boolean; ffprobe: boolean } };
+type Budget = { date: string; limit: number | null; limitSource: 'unset' | 'env' | 'invalid'; used: number; remaining: number | null };
+type Status = { mode?: 'local' | 'web'; configured: boolean; source: string | null; tools: { ffmpeg: boolean; ffprobe: boolean } | null; budget?: Budget | null };
 type Derived = { kind: string; as: string; path: string; note: string };
 export type JobView = {
   jobId: string; journal: string; recipe: { id: string; version: number } | null; recipeLabel: string; model: string | null;
@@ -84,6 +89,15 @@ async function api<T>(path: string, init?: { method?: string; body?: unknown }):
 function estimateText(estimate: RecipeEstimate) {
   return `≈ ${credits.format(estimate.credits)} credits (${usd.format(estimate.usd)}) · ${estimate.label}`;
 }
+
+/** Dagens förbrukning på webben: alltid antalet, taket bara när det är satt (UTC-dygn). */
+function budgetText(budget: Budget) {
+  if (budget.limitSource === 'invalid') return `I dag: ${credits.format(budget.used)} credits · taket är felaktigt satt, inget skickas`;
+  return `I dag: ${credits.format(budget.used)}${budget.limit !== null ? ` av ${credits.format(budget.limit)}` : ''} credits`;
+}
+/** Skulle jobbet passera dagens tak? Servern avgör ändå (429). */
+const overBudget = (budget: Budget | null | undefined, estimate: RecipeEstimate | null) =>
+  Boolean(budget && (budget.limitSource === 'invalid' || (budget.limit !== null && estimate && budget.used + estimate.credits > budget.limit)));
 
 type Form = { model: string; ratio: string; duration: string; seed: string; slot: string; fields: Record<string, string>; refs: Record<string, string[]> };
 
@@ -139,6 +153,10 @@ export function GenerationPanel(props: GenerationPanelProps) {
   const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
   const [linkTask, setLinkTask] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  // Läget följer sidan (servern vet det); statusens mode gäller när panelen används utan prop.
+  const web = props.web ?? status?.mode === 'web';
+  /** Var en fil ligger: lokalt under workspace/media, på webben som logisk sökväg i lagret. */
+  const mediaLabel = (path: string) => (web ? `lagret: ${path}` : `workspace/media/${path}`);
   const changed = useRef(onJobChange);
   changed.current = onJobChange;
 
@@ -157,13 +175,15 @@ export function GenerationPanel(props: GenerationPanelProps) {
     setJobs(data.jobs);
   }, []);
 
+  const loadStatus = useCallback(() => api<Status>(skapaUrl('/api/runway/status')).then(setStatus), []);
+
   useEffect(() => {
-    api<Status>(skapaUrl('/api/runway/status')).then(setStatus).catch(error => setNotice({ tone: 'error', text: error.message }));
+    loadStatus().catch(error => setNotice({ tone: 'error', text: error.message }));
     api<{ references: Reference[]; coordinates: { tables: string[]; dealers: string[] } }>(skapaUrl('/api/runway/references'))
       .then(data => { setReferences(data.references); setCoordinates(data.coordinates); })
       .catch(error => setNotice({ tone: 'error', text: error.message }));
     loadJobs().catch(error => setNotice({ tone: 'error', text: error.message }));
-  }, [loadJobs]);
+  }, [loadJobs, loadStatus]);
 
   const openJob = useCallback(async (jobId: string, poll = true) => {
     const job = await api<JobView>(skapaUrl(`/api/runway/jobs/${encodeURIComponent(jobId)}${poll ? '' : '?poll=0'}`));
@@ -266,7 +286,10 @@ export function GenerationPanel(props: GenerationPanelProps) {
     } catch (error) {
       setConfirming(null);
       setNotice({ tone: 'error', text: (error as Error).message });
-    } finally { setBusy(null); }
+    } finally {
+      setBusy(null);
+      if (web) loadStatus().catch(() => {});
+    }
   }
 
   async function link(jobId: string) {
@@ -283,7 +306,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
       if (isClipJob(job)) {
         const used = await api<UsedDraft>(skapaUrl('/generera/anvand'), { method: 'POST', body: { jobId: job.jobId } });
         const chain = [used.variant ? (used.variant === 'base' ? 'bas' : `-${used.variant}`) : null, used.poses ? `${used.poses.start}→${used.poses.end}` : null].filter(Boolean).join(', ');
-        setNotice({ tone: 'info', text: `${used.added === false ? 'Klippet fanns redan' : 'Klippet lades'} i ${used.file} under ${used.slot}${chain ? ` (${chain})` : ''} · workspace/media/${used.path} · ${used.frames} rutor.` });
+        setNotice({ tone: 'info', text: `${used.added === false ? 'Klippet fanns redan' : 'Klippet lades'} i ${used.file} under ${used.slot}${chain ? ` (${chain})` : ''} · ${mediaLabel(used.path ?? '')} · ${used.frames} rutor.` });
         onUse?.(used);
         return;
       }
@@ -297,6 +320,8 @@ export function GenerationPanel(props: GenerationPanelProps) {
     setConfirming({ jobId: job.jobId, requestSha256: job.requestSha256, estimate: job.estimate, label: job.recipeLabel ?? recipe.label });
 
   const keyMissing = status !== null && !status.configured;
+  const budget = status?.budget ?? null;
+  const confirmOver = confirming ? overBudget(budget, confirming.estimate) : false;
   const optionsFor = (types: string[]) => references.filter(row => row.contentType && types.includes(row.contentType));
 
   return (
@@ -307,14 +332,17 @@ export function GenerationPanel(props: GenerationPanelProps) {
           <div className={styles.titleRow}>
             <h1 id="generera-titel" className={styles.title}>Generera</h1>
             {status && <span className={`${styles.chip} ${status.configured ? styles.ok : styles.warn}`}>{status.configured ? `Nyckel: finns (${status.source})` : 'Nyckel: saknas'}</span>}
+            {web && budget && <span className={`${styles.chip} ${budget.limitSource === 'invalid' ? styles.warn : ''}`}>{budgetText(budget)}</span>}
           </div>
           <p className={styles.intro}>Välj recept och referenser. Planera visar exakt vad som skickas. Inget skickas utan din bekräftelse.</p>
         </header>
       )}
-      {compact && status && <p className={styles.small}>{status.configured ? `Runway-nyckel: finns (${status.source})` : 'Runway-nyckel: saknas'}</p>}
+      {compact && status && <p className={styles.small}>{status.configured ? `Runway-nyckel: finns (${status.source})` : 'Runway-nyckel: saknas'}{web && budget ? ` · ${budgetText(budget)}` : ''}</p>}
 
-      {keyMissing && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">RUNWAY_API_KEY saknas. Lägg den i apps/video-studio/.env.local eller i huvudcheckoutens .env.local. Planering fungerar ändå.</p>}
-      {status && (!status.tools.ffmpeg || !status.tools.ffprobe) && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">ffmpeg eller ffprobe saknas i studio.local.json. Mätning, kortmål och maskning fungerar inte utan dem.</p>}
+      {keyMissing && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">{web
+        ? 'RUNWAY_API_KEY saknas i tjänstens miljö (Vercel, tjänsten skapa). Planering fungerar ändå; inget kan skickas.'
+        : 'RUNWAY_API_KEY saknas. Lägg den i apps/video-studio/.env.local eller i huvudcheckoutens .env.local. Planering fungerar ändå.'}</p>}
+      {status?.tools && (!status.tools.ffmpeg || !status.tools.ffprobe) && <p className={`${styles.notice} ${styles.warnNotice}`} role="status">ffmpeg eller ffprobe saknas i studio.local.json. Mätning, kortmål och maskning fungerar inte utan dem.</p>}
       {notice && <p className={`${styles.notice} ${notice.tone === 'error' ? styles.errorNotice : ''}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
 
       <div className={styles.grid}>
@@ -401,7 +429,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
                 <label key={`${rule.id}-${index}`} className={styles.field}>
                   <span>{rule.label}{rule.min ? '' : ' (valfri)'}</span>
                   <select value={chosen[index] ?? ''} onChange={event => setRef(rule.id, index, event.target.value)}>
-                    <option value="">{options.length ? 'Ingen' : 'Inga filer av rätt typ i workspace/media'}</option>
+                    <option value="">{options.length ? 'Ingen' : web ? 'Inga filer av rätt typ i lagret' : 'Inga filer av rätt typ i workspace/media'}</option>
                     {chosen[index] && !options.some(row => row.path === chosen[index]) && <option value={chosen[index]}>{chosen[index]}</option>}
                     {options.map(row => <option key={row.path} value={row.path}>{row.path}</option>)}
                   </select>
@@ -430,7 +458,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
                 <figure key={row.path} className={styles.figure}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img className={styles.preview} src={mediaUrl(row.path)} alt={`Kortmålsbild: ${row.note}`} />
-                  <figcaption className={styles.small}>Kortmålsbild ({row.note}): workspace/media/{row.path}</figcaption>
+                  <figcaption className={styles.small}>Kortmålsbild ({row.note}): {mediaLabel(row.path)}</figcaption>
                 </figure>
               ))}
               <pre className={styles.code} tabIndex={0} aria-label="Exakt request.json">{planned.requestText}</pre>
@@ -441,7 +469,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
           ) : <p className={styles.empty}>Inget planerat. Fyll i receptet och tryck Planera; inget skickas då.</p>}
 
           <h3 className={styles.sectionTitle}>Jobb</h3>
-          {jobs.length === 0 ? <p className={styles.empty}>Inga jobb i workspace/runway ännu.</p> : (
+          {jobs.length === 0 ? <p className={styles.empty}>{web ? 'Inga jobb i journalen ännu.' : 'Inga jobb i workspace/runway ännu.'}</p> : (
             <ul className={styles.jobs}>
               {jobs.slice(0, 40).map(job => (
                 <li key={job.jobId}>
@@ -463,7 +491,7 @@ export function GenerationPanel(props: GenerationPanelProps) {
               {selected.submit?.error && <p className={styles.small}>Svar: {selected.submit.error.message}</p>}
               {selected.task?.failure && <p className={styles.small}>Runway: {selected.task.failure}</p>}
               {selected.pollError && <p className={styles.small}>Senaste kontroll: {selected.pollError}</p>}
-              {selected.derived.map(row => <p key={row.path} className={styles.small}>Kortmålsbild: workspace/media/{row.path}</p>)}
+              {selected.derived.map(row => <p key={row.path} className={styles.small}>Kortmålsbild: {mediaLabel(row.path)}</p>)}
               {selected.result && (
                 <>
                   {selected.result.contentType.startsWith('video/')
@@ -505,10 +533,11 @@ export function GenerationPanel(props: GenerationPanelProps) {
             <h3 id="skicka-titel" className={styles.sectionTitle}>Skicka till Runway?</h3>
             <p>{confirming.label}. Det här är ett betalt anrop.</p>
             {confirming.estimate && <p className={styles.estimate}>{estimateText(confirming.estimate)}</p>}
+            {web && budget && <p className={styles.small}>{budgetText(budget)} (UTC-dygn).{confirmOver ? ' Jobbet ryms inte i dagens tak och skickas inte.' : ''}</p>}
             <p className={styles.small}>Anropet görs aldrig om automatiskt. Vid timeout eller serverfel blir jobbet osäkert, och du kopplar task-ID för hand.</p>
             <div className={styles.actions}>
               <button type="button" className={styles.ghost} onClick={() => setConfirming(null)} disabled={busy === 'submit'}>Avbryt</button>
-              <button type="submit" className={styles.primary} disabled={busy === 'submit'}>
+              <button type="submit" className={styles.primary} disabled={busy === 'submit' || confirmOver}>
                 {busy === 'submit' ? 'Skickar…' : `Skicka${confirming.estimate ? ` · ${credits.format(confirming.estimate.credits)} credits` : ''}`}
               </button>
             </div>
