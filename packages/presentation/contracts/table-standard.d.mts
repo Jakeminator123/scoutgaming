@@ -7,7 +7,7 @@ export type TableStandardStatus='table-missing'|'placement-missing'|'ready';
 export type TableStandard={filmBank:string;filmBankLabel:string;table:{sha256:string;label:string;alternative:boolean};status:TableStandardStatus;
   tableId?:string;placement?:TablePlacementV3;detail?:string};
 export type ReadyTableStandard=TableStandard&{status:'ready';tableId:string;placement:TablePlacementV3};
-export type TableStandardReason='lane-missing'|'invalid'|'dealer-not-allowed'|'no-standard'|'table-missing'|'placement-missing'|'other-table'|'proposal'|'own-placement';
+export type TableStandardReason='lane-missing'|'invalid'|'dealer-not-allowed'|'no-standard'|'table-missing'|'placement-missing'|'other-table'|'alternative'|'has-default'|'proposal'|'own-placement';
 export function tableStandardFor(options:{dealerId:string;project:Pick<StudioProject,'dealers'|'layerAssets'>;manifests?:unknown[];tableId?:string|null}):TableStandard|null;
 export function applyTableStandard(composition:CompositionSettings|null|undefined,standard:{tableId:string;placement:TablePlacementV3},options?:{dealerSplit?:boolean}):CompositionSettings;
 export function usesTableStandard(composition:CompositionSettings|null|undefined,standard:TableStandard|null|undefined):boolean;

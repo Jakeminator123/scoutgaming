@@ -155,6 +155,10 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 | Säkerhet och repo | GitGuardian-incident 39534753 avfärdades som falsk träff 2026-11-04. Noll öppna incidenter bevisar inte historisk täckning (skanningen stod som `too_large`); läs färsk status före push/merge. [Historikmätning](incidents/2026-10-31-repository-history.md) och [övergångsplan](incidents/2026-10-31-clean-repository-plan.md) är separat beslutsunderlag. |
 | Lounge/prototyper | `local-test/bordmall` och `local-test/lounge` finns som worktrees på Jakobs bärbara (`dev/worktrees/scoutgaming/`); loungen har ocommittade ändringar i studiofiler, sparade som diff i räddningen 2026-11-04. Jakob avgör om de och `fable-organisation-1031` ska behållas; merga inte en gammal prototypbranch som hel produkt. |
 
+## Studio-workern
+
+- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. Kvar för drift, i ordning och med Jakobs ja: 025 och rollfilerna enligt [rollguiden](operations/DATABASE-ROLES.md#studio-workerns-roll), Render-tjänsten `scoutgaming-studio-worker` (huvudagenten via API, Starter räcker för kö och plan), sedan ett eko-jobb som rökprov. Snabbläget kör bara `plan` och `status` i dagens image; README:ns kravtabell är resten (Dealer Factory, Python-moduler, videostudions lib, material och banken i Blob, disk). `/skapa/snabb` och en jobblista i Admin är egna PR:er.
+
 ## Uppföljningar
 
 - Registreringsbudgetens kapplöpning: skapade konton räknas först efter skrivningen, så samtidiga anrop

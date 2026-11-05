@@ -136,6 +136,24 @@ croupier/skapa/runway/<ÅÅÅÅ-MM-DD>/usage.json          dagens Runway-förbru
 - `tools/check-environments.mjs` räknar prefixet som en egen post bredvid rollerna, inte som utanför kontraktet. `tools/blob-mirror.mjs` speglar det som allt annat i lagret.
 - Studions nycklar och skrivregler står i `apps/video-studio/lib/storage/keys.mjs` och [videostudions README](../../apps/video-studio/README.md#9-på-webben-wwwscoutgamingtechskapa).
 
+### Studio-jobben under `croupier/jobs/` och filmbanken under `croupier/bank/`
+
+Studio-workern (`services/studio-worker`, [guide](../../services/studio-worker/README.md)) skriver varje jobbs filer i en egen mapp och läser filmbanken ur ett eget prefix:
+
+```text
+croupier/jobs/<jobb-id>/journal.json          steg, PLAN och BETALT, artefakternas storlek och sha256
+croupier/jobs/<jobb-id>/PAKET.md              läsbar sammanfattning när försöket är slut
+croupier/jobs/<jobb-id>/artifacts/<fil>       jobbets utdata (till exempel plan.md för snabbläget)
+croupier/bank/<bank>/BANK.json                filmbankens förteckning: sökväg, storlek, sha256
+croupier/bank/<bank>/<fil>                    bankens filer, till exempel croupier/bank/paow/ för Dealer Factory
+```
+
+- Nycklarna valideras av `packages/studio-registry/server/studio-jobs-contract.mjs` och `services/studio-worker/lib/bank.mjs`. Neon (`croupier_studio.studio_jobs`, Studio 025) bär jobbets status; Blob bär bara filerna.
+- Inget här är produktens material: `validatePrivateMedia` godtar bara `croupier/media/`, så Studio och spelmotorn varken publicerar, spelar upp eller raderar objekten, och papperskorgen når dem aldrig. Det som ska användas laddas upp i Admin.
+- Admin läser jobbens filer bara genom `/studio/api/jobs/<id>/files/<namn>` bakom Admin-sessionen; lagrets privata adress (`journal_url`) lämnar aldrig servern.
+- Banken ligger utanför `croupier/jobs/`, så en jobbmapp alltid är ett jobb och en framtida gallring av gamla jobb aldrig når banken. Uppladdningen av banken är ett engångssteg för hand.
+- `tools/check-environments.mjs` räknar ännu inte prefixen som egna poster; deras objekt visas som utanför `croupier/media/` tills räkningen får dem.
+
 ## Identitet och hash
 
 - Likadan SHA-256 betyder likadana bytes, inte samma ägare, språk, kalibrering eller publiceringsidentitet. Slå inte ihop olika ägares poster.

@@ -106,7 +106,7 @@ export async function registeredDesignCatalog({ store, policy, now = Date.now })
       playUrl: playable?.playUrl ?? null,
       ...(publication&&!publication.materialsCompatible?{materialWarning:'catalog_game_material_mismatch'}:{}),
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
-      // head (services/game/shared-room-access.mjs room_config_missing); Admin warns until they are published.
+      // head (services/game/shared-room/shared-room-access.mjs room_config_missing); Admin warns until they are published.
       ...(published&&roomGame(row)==='blackjack'&&roomSettingsMissing(pack,row.id,heads.get(row.operatorId)??null)?{settingsMissing:true}:{}) };
   });
   const result = { schemaVersion: 1, source: 'registered', readAt: new Date(now()).toISOString(),

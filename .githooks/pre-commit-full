@@ -35,12 +35,13 @@ run_check studio-a frontend-typecheck 180 node apps/web/node_modules/typescript/
 # Studio's own tests in two halves by apps/studio/test subfolder, balanced by measured time per folder
 # (heaviest: media and operators in a; rooms, dealers and ai in b). Together they are exactly "apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs";
 # test/delivery/regression-group.mjs fails when a test folder is missing from both or listed twice.
-run_node_tests studio-a studio-tests-a "apps/studio/test/delivery/**/*.test.mjs" "apps/studio/test/media/**/*.test.mjs" "apps/studio/test/navigation/**/*.test.mjs" "apps/studio/test/operators/**/*.test.mjs" "apps/studio/test/presentation/**/*.test.mjs" "apps/studio/test/storage/**/*.test.mjs"
+run_node_tests studio-a studio-tests-a "apps/studio/test/delivery/**/*.test.mjs" "apps/studio/test/jobs/**/*.test.mjs" "apps/studio/test/media/**/*.test.mjs" "apps/studio/test/navigation/**/*.test.mjs" "apps/studio/test/operators/**/*.test.mjs" "apps/studio/test/presentation/**/*.test.mjs" "apps/studio/test/storage/**/*.test.mjs"
 run_node_tests studio-b studio-tests-b "apps/studio/test/access/**/*.test.mjs" "apps/studio/test/admin/**/*.test.mjs" "apps/studio/test/ai/**/*.test.mjs" "apps/studio/test/composition/**/*.test.mjs" "apps/studio/test/dealers/**/*.test.mjs" "apps/studio/test/rooms/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"
 run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
 run_node_tests admin clip-guide apps/studio/client/admin/lib/clip-guide.test.mjs
 run_node_tests admin dealer-filmed-profile-import apps/studio/client/admin/lib/dealers/dealer-filmed-profile.test.mjs
+run_node_tests admin studio-jobs-client apps/studio/client/admin/lib/jobs.test.mjs
 run_node_tests admin dealer-persona-profile apps/studio/client/admin/lib/dealers/dealer-persona-profile.test.mjs
 run_node_tests admin saved-scene-preview apps/studio/client/admin/lib/scenes/saved-scene-preview.test.mjs apps/studio/client/admin/lib/scenes/scene-preview-media.test.mjs apps/studio/client/admin/lib/scenes/scene-preview.test.mjs apps/studio/client/admin/lib/ai-proposal-preview.test.mjs
 run_node_tests admin moving-drift-ui apps/studio/client/admin/lib/moving-drift-ui.test.mjs
@@ -87,6 +88,8 @@ run_node_tests database speech-journal-runtime test/speech/generated/speech-jour
 run_node_tests database pglite-pool test/storage/pglite-pool.mjs test/storage/db-snapshot.mjs test/storage/api-key-operator-migration.mjs test/storage/player-operator-migration.mjs test/operators/operator-materials-postgres.mjs test/operators/republish-rooms.mjs
 run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
 run_node_tests database database-roles test/storage/database-roles.mjs
+# Studio-jobbens kö och workerns roll (migrering 025, ops/neon-studio/roles/02-worker-role.sql och 03-worker-grants.sql).
+run_node_tests database studio-jobs test/storage/studio-job-queue.mjs
 run_node_tests database seed-studio-registry test/delivery/seed-studio-registry.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs
@@ -110,6 +113,8 @@ run_node_tests access speech-reply-library test/speech/chat/speech-reply-library
 # Complete package sets, once per full run (including CI).
 run_node_tests access openclaw services/openclaw/lab/test/*.test.mjs services/openclaw/lab/deploy/*.test.mjs
 run_node_tests access ops-cloud ops/cloud/test/*.test.mjs
+# Studio-workern (services/studio-worker): slinga, journal, snabblägets adapter, image och Render-underlag.
+run_node_tests access studio-worker services/studio-worker/test/*.test.mjs
 run_node_tests access postgres-persistence test/storage/postgres-persistence.mjs test/storage/postgres-native-table.mjs
 run_node_tests access platform-ui apps/web/test/platform-ui.mjs apps/web/test/platform-websocket.mjs test/speech/moving/platform-moving-speech.mjs test/speech/generated/platform-native-websocket.mjs test/rooms/platform-room-socket.mjs test/rooms/platform-room-routing.mjs apps/web/test/player-area.mjs apps/web/test/player-lobby.mjs apps/web/test/landing-motion.mjs
 run_node_tests access media-layout test/media/media-layout.mjs
