@@ -97,7 +97,7 @@ export function demoCompanies(administration){
 function roomReason(room){
   if((room.game??'blackjack')!=='blackjack')return 'Demolänken startar bara blackjack.';
   if(room.state!=='live')return 'Spelbordet är pausat. Öppna det under Bolag och spelbord först.';
-  if(!room.published)return 'Spelbordet ingår inte i bolagets publicerade paket.';
+  if(!room.published)return 'Spelbordet ingår inte i bolagets publicerade version.';
   if(room.materialWarning)return 'Spelbordets material stämmer inte med spelinställningarna.';
   if(room.playable!==true)return 'Spelbordet går inte att spela just nu: publicerat material saknas.';
   return '';
@@ -109,7 +109,7 @@ export function demoRooms(administration,operatorId){
       dealers:(room.dealers??[]).map(row=>({id:row.id,name:row.name})),selectable:reason==='',reason};
   });
 }
-// Valbara dealers = dealers i spelbordets publicerade paket. Övriga finns i Admin men
+// Valbara dealers = dealers i spelbordets publicerade version. Övriga finns i Admin men
 // måste tilldelas bolaget och publiceras först.
 export function demoDealers(administration,room){
   const selectable=(room?.dealers??[]).map(row=>({id:row.id,name:row.name}));

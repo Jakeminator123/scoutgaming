@@ -66,7 +66,7 @@ test('missing media is said, and Provspela still receives the saved revision',()
 
   const nothing=saved();nothing.inventory.videos=[];nothing.project.layerAssets=[];
   const emptyHtml=render(nothing);
-  assert.match(emptyHtml,/data-empty="Scenen har inget att visa"/);assert.doesNotMatch(emptyHtml,/data-composition/);
+  assert.match(emptyHtml,/data-empty="Spelbilden har inget att visa"/);assert.doesNotMatch(emptyHtml,/data-composition/);
   handsRevision(emptyHtml,nothing.lane.id,'nothing to draw');
 
   const gone=saved(),goneHtml=render(gone,{laneId:'gone'});

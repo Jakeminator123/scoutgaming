@@ -49,7 +49,7 @@ run_node_tests admin admin-routing apps/studio/client/runtime/admin-routing.test
 run_node_tests admin workspace-tools apps/studio/client/admin/lib/workspace-tools.test.mjs apps/studio/client/admin/lib/resource-deletion.test.mjs apps/studio/client/admin/lib/studio-resource-lifecycle.test.mjs apps/studio/client/admin/lib/service-navigation.test.mjs
 run_node_tests admin dealer-directory apps/studio/client/admin/lib/dealers/dealer-directory.test.mjs apps/studio/client/admin/lib/dealers/dealer-chat-import.test.mjs apps/studio/client/admin/lib/lifecycle-actions.test.mjs apps/studio/client/admin/lib/confirm-dialog.test.mjs
 run_node_tests admin room-release apps/studio/client/admin/lib/room-release.test.mjs apps/studio/client/admin/lib/room-settings-warning.test.mjs apps/studio/client/admin/lib/media-timing.test.mjs apps/studio/client/admin/lib/clip-fit.test.mjs apps/studio/client/admin/lib/lobby-media.test.mjs apps/studio/client/admin/lib/room-quick-create.test.mjs apps/studio/client/admin/lib/blocker-view.test.mjs
-run_node_tests admin environment apps/studio/client/admin/lib/scenes/scene-cover.test.mjs apps/studio/client/admin/lib/scenes/scene-export.test.mjs apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/environment-baseline.test.mjs
+run_node_tests admin environment apps/studio/client/admin/lib/scenes/scene-cover.test.mjs apps/studio/client/admin/lib/scenes/scene-export.test.mjs apps/studio/client/admin/lib/scenes/scenes-page.test.mjs apps/studio/client/admin/lib/scenes/environment-baseline.test.mjs apps/studio/client/admin/lib/scenes/v3-environments.test.mjs
 # The prerequisite changes job owns these tests in CI; local all still runs them.
 run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs
@@ -83,6 +83,7 @@ run_node_tests database speech-journal-runtime test/speech/generated/speech-jour
 run_node_tests database pglite-pool test/storage/pglite-pool.mjs test/storage/db-snapshot.mjs test/storage/api-key-operator-migration.mjs test/storage/player-operator-migration.mjs test/operators/operator-materials-postgres.mjs test/operators/republish-rooms.mjs
 run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
 run_node_tests database database-roles test/storage/database-roles.mjs
+run_node_tests database seed-studio-registry test/delivery/seed-studio-registry.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs
 run_node_tests presentation engine-signals test/presentation/runtime/engine-signals.mjs

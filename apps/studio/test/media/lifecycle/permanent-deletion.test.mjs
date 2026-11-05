@@ -1,4 +1,4 @@
-// Radera permanent (bolag, spelbord, scenmallar) på riktig PostgreSQL-SQL (PGlite, en session):
+// Ta bort (bolag, spelbord, miljöer; Jakobs beslut Q7) på riktig PostgreSQL-SQL (PGlite, en session):
 // produktens Studio-repository, operatörsbutik och Admin-API:t med den nativa grinden.
 // Bolagen north och south har publicerade paket och spelbord (partner-postgres-fixturen).
 // Syntetiska data; ingen produktionsdatabas.
@@ -16,6 +16,7 @@ import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../p
 import {createStudioRepository} from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import {changeDealerLifecycle,checkDealerArchive} from '../../../lib/dealers/dealer-lifecycle.mjs';
 import {createStudioMediaDeletion} from '../../../lib/studio-media-deletion.mjs';
+import {checkDealerDeletion,deleteDealer} from '../../../lib/dealers/dealer-deletion.mjs';
 import {runtimeCatalogJsonFixture} from '../../../../../test/fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogJson,runtimeCatalogRevision,validateRuntimeMediaCatalog} from '../../../../../packages/studio-registry/server/runtime-catalog.mjs';
 
@@ -45,7 +46,7 @@ async function fixture(t,role='admin'){
  }
  const count=async(table,operatorId)=>Number((await f.rows(`SELECT count(*)::integer AS n FROM croupier_studio.${table} WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3`,
   [f.scope.environment,f.scope.workspaceId,operatorId]))[0].n);
- return {...f,send,lifecycle,pack,archiveOperator,archiveRoom,remove,count};
+ return {...f,send,lifecycle,pack,archiveOperator,archiveRoom,remove,count,administrationRevision};
 }
 
 test('six retained originals archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
@@ -121,245 +122,189 @@ test('six retained originals archive, restore and resume permanent purge through
  assert.deepEqual(await f.raw.listLifecyclePackages(),packages);
 });
 
-test('an empty company in the trash is deleted with its own rows; an active one and a wrong name are refused',async t=>{
+// Ta bort (Q7): ett steg, ingen papperskorg, ingen spärr. Journal, paket och spelmotorns rader blir kvar.
+const KEEPS=['journal','ledger','publicationHistory'];
+async function company(f,operatorId='empty',name='Tomt bolag'){
+ await f.direct.createOperator({actor:'fixture',operatorId,slug:operatorId,name});
+ for(const role of STANDARD_OPERATOR_ROLES)await f.direct.upsertRole({actor:'fixture',operatorId,roleId:role.id,label:role.label,permissions:[...role.permissions],delegable:role.delegable});
+}
+const tables=['operators','operator_roles','operator_memberships','operator_packages','operator_audit_events','operator_branding_drafts'];
+async function counts(f,operatorId){const value={};for(const table of tables)value[table]=await f.count(table,operatorId);return value;}
+const journal=(f,operatorId,revision)=>f.rows(`SELECT action,changes FROM croupier_studio.operator_audit_events WHERE environment_id=$1 AND operator_id=$2 AND after_revision=$3`,[f.scope.environment,operatorId,revision]);
+
+test('an active company is removed in one step: suspended, gone from every list, its journal and rows kept; a wrong name is refused',async t=>{
  const f=await fixture(t);
- await f.direct.createOperator({actor:'fixture',operatorId:'empty',slug:'empty',name:'Tomt bolag'});
- for(const role of STANDARD_OPERATOR_ROLES)await f.direct.upsertRole({actor:'fixture',operatorId:'empty',roleId:role.id,label:role.label,permissions:[...role.permissions],delegable:role.delegable});
- const active=await f.send('resource-delete-check',{kind:'operator',id:'empty'});
- assert.equal(active.body.allowed,false);assert.deepEqual(active.body.blockers.map(row=>row.code),['operator_active']);
- await f.archiveOperator('empty');
- const wrong=await f.remove({kind:'operator',id:'empty'},'Fel namn');
- assert.equal(wrong.check.allowed,true,JSON.stringify(wrong.check));assert.equal(wrong.result.status,409);assert.equal(wrong.result.body.code,'studio_delete_name_mismatch');
- assert.equal(await f.count('operators','empty'),1);
- const {result}=await f.remove({kind:'operator',id:'empty'});
- assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.deleted.name,'Tomt bolag');
- for(const table of ['operators','operator_roles','operator_memberships','operator_packages','operator_audit_events','operator_branding_drafts'])assert.equal(await f.count(table,'empty'),0,table);
+ await company(f);
+ const check=await f.send('resource-delete-check',{kind:'operator',id:'empty'});
+ assert.equal(check.status,200,JSON.stringify(check.body));
+ assert.equal(check.body.allowed,true);assert.deepEqual(check.body.requires,[]);assert.deepEqual(check.body.blockers,[]);
+ assert.deepEqual(check.body.keeps,KEEPS);assert.deepEqual(check.body.affects.operators,[{id:'empty',name:'Tomt bolag'}]);
+ const before=await counts(f,'empty');
+ const wrong=await f.send('resource-delete',{kind:'operator',id:'empty',confirmName:'Fel namn',token:check.body.token});
+ assert.equal(wrong.status,409);assert.equal(wrong.body.code,'studio_delete_name_mismatch');
+ assert.deepEqual(await counts(f,'empty'),before);
+ // The confirmation is the server's token; the typed name is optional.
+ const result=await f.send('resource-delete',{kind:'operator',id:'empty',token:check.body.token});
+ assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.deleted.name,'Tomt bolag');assert.deepEqual(result.body.keeps,KEEPS);
+ const after=await counts(f,'empty');
+ for(const table of ['operators','operator_roles','operator_memberships','operator_branding_drafts'])assert.equal(after[table],before[table],table);
+ assert.equal(after.operator_packages,before.operator_packages+1);assert.ok(after.operator_audit_events>before.operator_audit_events);
+ const [row]=await f.rows(`SELECT status FROM croupier_studio.operators WHERE operator_id='empty'`);assert.equal(row.status,'suspended');
+ const pack=await f.pack('empty'),lifecycle=readOperatorLifecycle(pack.branding);
+ assert.equal(typeof lifecycle.operator.deletedAt,'string');assert.deepEqual(pack.tables,[]);
+ const [event]=await journal(f,'empty',pack.revision);
+ assert.equal(event.action,'package.publish');assert.deepEqual(JSON.parse(event.changes).after.lifecycle,{resourceType:'operator',resourceId:'empty',archived:true,deleted:true});
+ // Gone: not listed, no second check, no restore, and the id is never reused.
  assert.equal((await f.lifecycle()).operators.some(row=>row.id==='empty'),false);
+ assert.equal((await f.send('resource-delete-check',{kind:'operator',id:'empty'})).status,404);
+ const restore=await f.send('operator-lifecycle',{operatorId:'empty',archived:false,expectedPackageRevision:pack.revision,expectedAdministrationRevision:await f.administrationRevision()});
+ assert.equal(restore.status,404);
+ await assert.rejects(f.direct.createOperator({actor:'fixture',operatorId:'empty',slug:'empty-again',name:'Igen'}));
+ // No later write can drop the marker or reactivate the company.
+ const unmarked=withOperatorLifecycle(pack.branding,{...lifecycle,operator:{archivedAt:lifecycle.operator.archivedAt}});
+ await assert.rejects(f.direct.publishPackage({actor:'fixture',operatorId:'empty',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:[],branding:unmarked,
+  lifecycle:{resourceType:'operator',resourceId:'empty',archived:true}}),{code:'studio_conflict'});
+ await assert.rejects(f.direct.changeOperatorStatus({actor:'fixture',operatorId:'empty',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:[],
+  branding:withOperatorLifecycle(pack.branding,{...lifecycle,operator:null}),status:'active',expectedStatus:'suspended',lifecycle:{resourceType:'operator',resourceId:'empty',archived:false}}));
+ assert.equal((await f.rows(`SELECT status FROM croupier_studio.operators WHERE operator_id='empty'`))[0].status,'suspended');
  // The other companies are untouched.
  assert.ok(await f.count('operator_packages','north')>0);assert.ok(await f.count('operator_audit_events','south')>0);
 });
 
-test('a suspended company without an archive marker is neither in the trash nor permanently deletable',async t=>{
- const f=await fixture(t),target={kind:'operator',id:'suspended'};
- await f.direct.createOperator({actor:'fixture',operatorId:target.id,slug:target.id,name:'Avstängt bolag',status:'suspended'});
- assert.equal((await f.lifecycle()).operators.find(row=>row.id===target.id).archivedAt,null);
- const before=await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='suspended'`);
- const {check,result}=await f.remove(target);
- assert.equal(check.allowed,false);assert.deepEqual(check.blockers,[{code:'operator_not_in_trash',items:[]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- assert.deepEqual(await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='suspended'`),before);
+test('a published company with live tables is removed in one step; its tables leave the lobby, the other company keeps playing',async t=>{
+ const f=await fixture(t),north=[f.id('north-a'),f.id('north-b')];
+ const history=await f.rows(`SELECT operator_id,package_revision,tables FROM croupier_studio.operator_packages ORDER BY 1,2`);
+ const journalBefore=await f.rows(`SELECT event_id FROM croupier_studio.operator_audit_events ORDER BY event_id`);
+ const check=(await f.send('resource-delete-check',{kind:'operator',id:'north'})).body;
+ assert.equal(check.allowed,true,JSON.stringify(check));
+ assert.deepEqual(check.affects.rooms.map(row=>row.id).sort(),north.sort());assert.ok(check.affects.rooms.every(row=>row.published&&row.state==='live'));
+ assert.ok(check.affects.publishedVersions>=1);assert.deepEqual(check.removes,{company:true,rooms:2,trashRooms:0});
+ const result=await f.send('resource-delete',{kind:'operator',id:'north',token:check.token});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ const administration=(await f.repository.readDocument('administration')).value;
+ assert.equal(administration.rooms.some(row=>north.includes(row.id)),false);assert.ok(administration.rooms.some(row=>row.id===f.id('south')));
+ // Publication history and the journal only grow; every earlier version is still there unchanged.
+ const now=await f.rows(`SELECT operator_id,package_revision,tables FROM croupier_studio.operator_packages ORDER BY 1,2`);
+ assert.equal(now.length,history.length+1);assert.deepEqual(now.filter(row=>row.operator_id==='south'),history.filter(row=>row.operator_id==='south'));
+ for(const row of history)assert.ok(now.some(item=>item.operator_id===row.operator_id&&item.package_revision===row.package_revision&&canonical(item.tables)===canonical(row.tables)));
+ const journalNow=await f.rows(`SELECT event_id FROM croupier_studio.operator_audit_events ORDER BY event_id`);
+ assert.ok(journalBefore.every(row=>journalNow.some(item=>item.event_id===row.event_id)));
+ assert.equal((await f.lifecycle()).operators.some(row=>row.id==='north'),false);
+ assert.deepEqual((await f.pack('south')).tables,[f.id('south')]);
 });
+const canonical=value=>JSON.stringify(typeof value==='string'?JSON.parse(value):value);
 
-test('removing the archive marker after a check invalidates deletion even when the company stays suspended',async t=>{
- const f=await fixture(t),target={kind:'operator',id:'empty'};
- await emptyCompanyInTrash(f);await f.archiveOperator(target.id);
- const check=(await f.send('resource-delete-check',target)).body;assert.equal(check.allowed,true);
- const pack=await f.pack(target.id),lifecycle=readOperatorLifecycle(pack.branding);lifecycle.operator=null;
- await f.direct.publishPackage({actor:'fixture',operatorId:target.id,expectedRevision:pack.revision,
-  lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:withOperatorLifecycle(pack.branding,lifecycle),
-  lifecycle:{resourceType:'operator',resourceId:target.id,archived:false}});
- const before=await f.count('operator_packages',target.id);
- const stale=await f.send('resource-delete',{...target,confirmName:check.name,token:check.token});
- assert.equal(stale.status,409);assert.equal(stale.body.code,'studio_conflict');
- const fresh=await f.remove(target);assert.equal(fresh.check.allowed,false);
- assert.deepEqual(fresh.check.blockers,[{code:'operator_not_in_trash',items:[]}]);
- assert.equal(fresh.result.status,409);assert.equal(fresh.result.body.code,'studio_resource_delete_blocked');
- assert.equal(await f.count('operators',target.id),1);assert.equal(await f.count('operator_packages',target.id),before);
- assert.equal((await f.lifecycle()).operators.find(row=>row.id===target.id).status,'suspended');
-});
-
-test('a company with a published package is refused with the published versions and its archived rooms listed',async t=>{
+test('players, keys and game history are shown as what stays, never block, and are never touched',async t=>{
  const f=await fixture(t);
- await f.archiveOperator('north');
- const before=await f.rows('SELECT operator_id,package_revision FROM croupier_studio.operator_packages ORDER BY 1,2');
- const {check,result}=await f.remove({kind:'operator',id:'north'});
- assert.equal(check.allowed,false);
- const codes=check.blockers.map(row=>row.code);assert.ok(codes.includes('operator_published'));assert.ok(codes.includes('operator_rooms_in_trash'));
- assert.ok(check.blockers.find(row=>row.code==='operator_published').items.length>0);
- assert.deepEqual(check.blockers.find(row=>row.code==='operator_rooms_in_trash').items.map(row=>row.id).sort(),[f.id('north-a'),f.id('north-b')]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- assert.deepEqual(await f.rows('SELECT operator_id,package_revision FROM croupier_studio.operator_packages ORDER BY 1,2'),before);
- assert.equal(await f.count('operators','north'),1);
-});
-
-// Ett tomt bolag i papperskorgen med standardroller; varje prov nedan lägger till precis ett hinder.
-async function emptyCompanyInTrash(f,operatorId='empty'){
- await f.direct.createOperator({actor:'fixture',operatorId,slug:operatorId,name:'Tomt bolag'});
- for(const role of STANDARD_OPERATOR_ROLES)await f.direct.upsertRole({actor:'fixture',operatorId,roleId:role.id,label:role.label,permissions:[...role.permissions],delegable:role.delegable});
-}
-
-test('a published package alone refuses the deletion, without any room in the trash',async t=>{
- const f=await fixture(t);
- await emptyCompanyInTrash(f,'solo');
- const pack=await f.pack('solo');
- await f.direct.publishPackage({actor:'fixture',operatorId:'solo',expectedRevision:pack?.revision??null,lanes:[f.lane.id],games:pack?.games??[],tables:[],branding:pack?.branding??{}});
- await f.archiveOperator('solo');
- const before=await f.count('operator_packages','solo');
- const {check,result}=await f.remove({kind:'operator',id:'solo'});
- assert.deepEqual(check.blockers.map(row=>row.code),['operator_published'],JSON.stringify(check));
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- assert.equal(await f.count('operators','solo'),1);assert.equal(await f.count('operator_packages','solo'),before);
-});
-
-test('direct player company links block after game-014; an unlinked player alone does not block before 014',async t=>{
- const f=await fixture(t);
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- // Before game-014: the engine's players table (product schema) has no operator_id.
- await f.pool.query(`INSERT INTO croupier_game.players (id,name,created_at) VALUES ('p-1','Spelare ett','fixture')`);
- const before=(await f.send('resource-delete-check',{kind:'operator',id:'empty'})).body;
- assert.equal(before.allowed,true,JSON.stringify(before));
- // After game-014: one of this company's players and one of another's.
- await f.pool.query(`ALTER TABLE croupier_game.players ADD COLUMN operator_id text;UPDATE croupier_game.players SET operator_id='empty';
-  INSERT INTO croupier_game.players (id,name,created_at,operator_id) VALUES ('p-2','Annans spelare','fixture','north')`);
- const {check,result}=await f.remove({kind:'operator',id:'empty'});
- assert.deepEqual(check.blockers,[{code:'operator_players',items:[{id:'p-1',name:'Spelare ett'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- assert.equal(await f.count('operators','empty'),1);
- // The players move elsewhere: nothing points at the company and it is deleted.
- await f.pool.query(`UPDATE croupier_game.players SET operator_id='north'`);
- const after=await f.remove({kind:'operator',id:'empty'});
- assert.equal(after.check.allowed,true,JSON.stringify(after.check));assert.equal(after.result.status,200,JSON.stringify(after.result.body));
- assert.equal(await f.count('operators','empty'),0);
-});
-
-test('global roulette history blocks check and apply before game-014, including a reference added after the check',async t=>{
- const f=await fixture(t),target={kind:'operator',id:'empty'};
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- await emptyCompanyInTrash(f,'unrelated');await f.archiveOperator('unrelated');
- await f.pool.query(`INSERT INTO croupier_game.players(id,name,created_at) VALUES ('p-roulette','Roulettspelare','fixture')`);
- const allowed=await f.send('resource-delete-check',target);
- assert.equal(allowed.status,200);assert.equal(allowed.body.allowed,true);
- // No API key or players.operator_id; roulette's global identity is the only link.
- await f.pool.query(`INSERT INTO croupier_game.roulette_tables(player_id,operator_id,room_id,state)
-  VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}'),('p-roulette','empty','second-room','{"receipt":"second"}'),
-   ('p-roulette','north','other-room','{"receipt":"other"}')`);
- const history=await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY operator_id,room_id');
- const company=await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='empty'`);
- const late=await f.send('resource-delete',{...target,confirmName:allowed.body.name,token:allowed.body.token});
- assert.equal(late.status,409);assert.equal(late.body.code,'studio_resource_delete_blocked');
- const {check,result}=await f.remove(target);
- assert.equal(check.allowed,false);
- assert.deepEqual(check.blockers,[{code:'operator_players',items:[{id:'p-roulette',name:'Roulettspelare'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- // A different company is still deletable; no roulette state is removed as a side effect.
- const other=await f.remove({kind:'operator',id:'unrelated'});
- assert.equal(other.check.allowed,true);assert.equal(other.result.status,200);
- assert.deepEqual(await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY operator_id,room_id'),history);
- assert.deepEqual(await f.rows(`SELECT * FROM croupier_studio.operators WHERE operator_id='empty'`),company);
-});
-
-test('missing old roulette schema is compatible, but missing reference columns fail closed',async t=>{
- const f=await fixture(t),target={kind:'operator',id:'empty'};
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- await f.pool.query('ALTER TABLE croupier_game.roulette_tables RENAME COLUMN operator_id TO unknown_operator');
- const malformed=await f.remove(target);
- assert.deepEqual(malformed.check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'}]}]);
- assert.equal(malformed.result.status,409);assert.equal(malformed.result.body.code,'studio_resource_delete_blocked');
- assert.equal(await f.count('operators','empty'),1);
- await f.pool.query('DROP TABLE croupier_game.roulette_tables');
- const absent=await f.remove(target);
- assert.equal(absent.check.allowed,true);assert.equal(absent.result.status,200);
-});
-
-test('unreadable roulette history refuses check and apply and preserves the company and game state',async t=>{
- const f=await fixture(t),target={kind:'operator',id:'empty'};
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- await f.pool.query(`INSERT INTO croupier_game.players(id,name,created_at) VALUES ('p-roulette','Roulettspelare','fixture');
-  INSERT INTO croupier_game.roulette_tables VALUES ('p-roulette','empty','retained-room','{"receipt":"preserve"}');
-  CREATE ROLE studio_no_roulette NOLOGIN;GRANT USAGE ON SCHEMA croupier_studio,croupier_auth,croupier_game TO studio_no_roulette;
-  GRANT SELECT ON ALL TABLES IN SCHEMA croupier_game,croupier_auth TO studio_no_roulette;
-  GRANT ALL ON ALL TABLES IN SCHEMA croupier_studio TO studio_no_roulette;GRANT ALL ON ALL SEQUENCES IN SCHEMA croupier_studio TO studio_no_roulette;
-  REVOKE ALL ON croupier_game.roulette_tables FROM studio_no_roulette`);
- const history=await f.rows('SELECT * FROM croupier_game.roulette_tables');
- await f.pool.query('SET ROLE studio_no_roulette');t.after(()=>f.pool.query('RESET ROLE').catch(()=>{}));
- const {check,result}=await f.remove(target);
- assert.equal(check.allowed,false);
- assert.deepEqual(check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_game.roulette_tables',name:'Roulettens spelhistorik'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- await f.pool.query('RESET ROLE');
- assert.equal(await f.count('operators','empty'),1);
- assert.deepEqual(await f.rows('SELECT * FROM croupier_game.roulette_tables'),history);
-});
-
-test('a partner player reached through the company key blocks even when the player row has no company (written after game-014)',async t=>{
- const f=await fixture(t);
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
+ await company(f);
  await f.pool.query(`ALTER TABLE croupier_game.players ADD COLUMN operator_id text;ALTER TABLE croupier_auth.api_keys ADD COLUMN operator_id text;
   INSERT INTO croupier_auth.api_keys (id,name,key,secret,scopes,created_at,operator_id) VALUES ('k-empty','Partnernyckel','pk-empty','s','play','fixture','empty');
   INSERT INTO croupier_game.players (id,name,created_at,operator_id) VALUES ('p-1','Spelare ett','fixture','empty'),('p-3','Ny partnerspelare','fixture',NULL);
-  INSERT INTO croupier_game.partner_players VALUES ('k-empty','ext-1','p-1'),('k-empty','ext-3','p-3')`);
- const {check,result}=await f.remove({kind:'operator',id:'empty'});
- assert.deepEqual(check.blockers,[{code:'operator_api_keys',items:[{id:'k-empty',name:'Partnernyckel'}]},
-  {code:'operator_players',items:[{id:'p-1',name:'Spelare ett'},{id:'p-3',name:'Ny partnerspelare'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- assert.equal(await f.count('operators','empty'),1);
+  INSERT INTO croupier_game.partner_players VALUES ('k-empty','ext-1','p-1'),('k-empty','ext-3','p-3');
+  INSERT INTO croupier_game.roulette_tables(player_id,operator_id,room_id,state) VALUES ('p-1','empty','retained-room','{"receipt":"preserve"}')`);
+ const game=async()=>({players:await f.rows('SELECT * FROM croupier_game.players ORDER BY id'),keys:await f.rows('SELECT * FROM croupier_auth.api_keys ORDER BY id'),
+  partners:await f.rows('SELECT * FROM croupier_game.partner_players ORDER BY 1,2'),roulette:await f.rows('SELECT * FROM croupier_game.roulette_tables ORDER BY 1,2,3')});
+ const before=await game();
+ const check=(await f.send('resource-delete-check',{kind:'operator',id:'empty'})).body;
+ assert.equal(check.allowed,true,JSON.stringify(check));
+ assert.equal(check.affects.players,2);assert.deepEqual(check.affects.apiKeys,[{id:'k-empty',name:'Partnernyckel'}]);assert.equal(check.affects.coverage,'complete');
+ const result=await f.send('resource-delete',{kind:'operator',id:'empty',token:check.token});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.deepEqual(await game(),before);
 });
 
-test('an own FK table that exists but cannot be read is a named blocker, not an FK error at deletion',async t=>{
+test('an unreadable game table makes the consequence incomplete, not the removal impossible',async t=>{
  const f=await fixture(t);
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- // The fixture has studio-021: the policy table has an FK to the company.
- await f.pool.query(`INSERT INTO croupier_studio.operator_material_policies (environment_id,workspace_id,operator_id,revision,daily_ai_limit,blocked,actor_id,access_class,updated_at_ms)
-  VALUES ('${f.scope.environment}','${f.scope.workspaceId}','empty',1,5,false,'fixture','system',0);
-  CREATE ROLE studio_policy NOLOGIN;GRANT USAGE ON SCHEMA croupier_studio, croupier_auth, croupier_game TO studio_policy;
-  GRANT SELECT ON ALL TABLES IN SCHEMA croupier_game, croupier_auth TO studio_policy;
-  GRANT ALL ON ALL TABLES IN SCHEMA croupier_studio TO studio_policy;GRANT ALL ON ALL SEQUENCES IN SCHEMA croupier_studio TO studio_policy;
-  REVOKE ALL ON croupier_studio.operator_material_policies FROM studio_policy`);
- await f.pool.query('SET ROLE studio_policy');t.after(()=>f.pool.query('RESET ROLE').catch(()=>{}));
- const {check,result}=await f.remove({kind:'operator',id:'empty'});
- assert.deepEqual(check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_studio.operator_material_policies',name:'Bolagets materialpolicyer'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
- await f.pool.query('RESET ROLE');
- assert.equal(await f.count('operators','empty'),1);
-});
-
-test('a key table that exists but cannot be read refuses the deletion instead of counting as absent',async t=>{
- const f=await fixture(t);
- await emptyCompanyInTrash(f);await f.archiveOperator('empty');
- // The engine's key table exists (product schema); this role may read Studio and the players, not the keys.
+ await company(f);
  await f.pool.query(`CREATE ROLE studio_limited NOLOGIN;GRANT USAGE ON SCHEMA croupier_studio, croupier_auth, croupier_game TO studio_limited;
   GRANT SELECT ON croupier_game.players,croupier_game.roulette_tables TO studio_limited;
   GRANT ALL ON ALL TABLES IN SCHEMA croupier_studio TO studio_limited;GRANT ALL ON ALL SEQUENCES IN SCHEMA croupier_studio TO studio_limited`);
  await f.pool.query('SET ROLE studio_limited');t.after(()=>f.pool.query('RESET ROLE').catch(()=>{}));
- const {check,result}=await f.remove({kind:'operator',id:'empty'});
- assert.deepEqual(check.blockers,[{code:'operator_check_unreadable',items:[{id:'croupier_auth.api_keys',name:'API-nycklar'}]}]);
- assert.equal(result.status,409);assert.equal(result.body.code,'studio_resource_delete_blocked');
+ const check=(await f.send('resource-delete-check',{kind:'operator',id:'empty'})).body;
+ assert.equal(check.allowed,true,JSON.stringify(check));assert.equal(check.affects.coverage,'incomplete');
+ // The removal itself writes no row outside croupier_studio.
+ const result=await f.send('resource-delete',{kind:'operator',id:'empty',token:check.token});
+ assert.equal(result.status,200,JSON.stringify(result.body));
  await f.pool.query('RESET ROLE');
- assert.equal(await f.count('operators','empty'),1);
- // Readable and empty: the same company is allowed.
- assert.equal((await f.send('resource-delete-check',{kind:'operator',id:'empty'})).body.allowed,true);
+ assert.equal((await f.rows(`SELECT status FROM croupier_studio.operators WHERE operator_id='empty'`))[0].status,'suspended');
 });
 
-test('a room in the trash is deleted, leaves every list and is journalled; a live room is refused',async t=>{
- const f=await fixture(t),roomId=f.id('north-a');
- const live=await f.send('resource-delete-check',{kind:'room',id:roomId,operatorId:'north'});
- assert.deepEqual(live.body.blockers.map(row=>row.code),['room_not_in_trash']);
- await f.archiveRoom('north',roomId);
- const archivedRevision=(await f.pack('north')).revision;
- assert.ok((await f.lifecycle()).rooms.some(row=>row.id===roomId&&row.archivedAt));
- const {check,result}=await f.remove({kind:'room',id:roomId,operatorId:'north'});
- assert.equal(check.allowed,true,JSON.stringify(check));assert.equal(result.status,200,JSON.stringify(result.body));
- assert.equal(result.body.packageRevision,archivedRevision+1);
- const listed=await f.lifecycle();
- assert.equal(listed.rooms.some(row=>row.id===roomId),false);assert.equal(listed.operators.find(row=>row.id==='north').archivedRoomCount,0);
+test('a company in the old trash, and one suspended without a marker, are both removable; a check token goes stale on any company change',async t=>{
+ const f=await fixture(t);
+ await company(f);await f.archiveOperator('empty');
+ await company(f,'paused','Pausat bolag');
+ await f.direct.changeOperatorStatus({actor:'fixture',operatorId:'paused',expectedRevision:null,lanes:[],games:[],tables:[],
+  branding:withOperatorLifecycle({},{schemaVersion:1,operator:{archivedAt:new Date().toISOString()},rooms:[]}),status:'suspended',expectedStatus:'active',
+  lifecycle:{resourceType:'operator',resourceId:'paused',archived:true}});
+ const check=(await f.send('resource-delete-check',{kind:'operator',id:'empty'})).body;
+ assert.equal(check.allowed,true,JSON.stringify(check));
+ // Any company's new version after the check invalidates its token.
  const pack=await f.pack('north');
- assert.equal(readOperatorLifecycle(pack.branding).rooms.length,0);assert.equal(pack.tables.includes(roomId),false);
+ await f.direct.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,rooms:pack.rooms,branding:pack.branding});
+ const stale=await f.send('resource-delete',{kind:'operator',id:'empty',token:check.token});
+ assert.equal(stale.status,409);assert.equal(stale.body.code,'studio_conflict');
+ assert.equal(readOperatorLifecycle((await f.pack('empty')).branding).operator.deletedAt,undefined);
+ for(const id of ['empty','paused']){
+  const {check:fresh,result}=await f.remove({kind:'operator',id});
+  assert.equal(fresh.allowed,true);assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(typeof readOperatorLifecycle((await f.pack(id)).branding).operator.deletedAt,'string');
+ }
+});
+
+test('a company and a table that the standard appearance reads require another standard first',async t=>{
+ const f=await fixture(t),pack=await f.pack('north'),saved=await f.raw.readDocument('project');
+ await f.raw.saveStandardAppearance({operatorId:'north',roomId:f.id('north-a'),packageRevision:pack.revision,configVersion:'room-config-00000000-0000-4000-8000-000000000001',
+  presentationLaneId:f.lane.id},{expectedRevision:saved.revision,actor:'fixture'});
+ const room=await f.remove({kind:'room',id:f.id('north-a'),operatorId:'north'});
+ assert.equal(room.check.allowed,false);assert.deepEqual(room.check.requires,[{code:'room_standard_appearance',items:[]}]);
+ assert.equal(room.result.status,409);assert.equal(room.result.body.code,'studio_resource_delete_blocked');
+ const operator=await f.remove({kind:'operator',id:'north'});
+ assert.deepEqual(operator.check.requires,[{code:'operator_standard_appearance',items:[]}]);assert.equal(operator.result.status,409);
+ // The neighbour table is not the standard's source and goes in one step.
+ const other=await f.remove({kind:'room',id:f.id('north-b'),operatorId:'north'});
+ assert.equal(other.result.status,200,JSON.stringify(other.result.body));
+ assert.equal((await f.pack('north')).tables.includes(f.id('north-a')),true);
+});
+
+test('a live table is removed in one step, leaves every list and the journal names it; its history stays',async t=>{
+ const f=await fixture(t),roomId=f.id('north-a'),before=(await f.pack('north')).revision;
+ const check=(await f.send('resource-delete-check',{kind:'room',id:roomId,operatorId:'north'})).body;
+ assert.equal(check.allowed,true,JSON.stringify(check));assert.deepEqual(check.requires,[]);
+ assert.deepEqual(check.affects.rooms,[{id:roomId,name:roomId,operatorId:'north',state:'live',published:true}]);
+ assert.deepEqual(check.affects.versions,[{operatorId:'north',packageRevision:before}]);
+ assert.deepEqual(check.removes,{room:true,trashEntry:false,gameSettingsDrafts:0});
+ const result=await f.send('resource-delete',{kind:'room',id:roomId,operatorId:'north',token:check.token});
+ assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.packageRevision,before+1);
+ const pack=await f.pack('north');
+ assert.equal(pack.tables.includes(roomId),false);assert.equal(readOperatorLifecycle(pack.branding).rooms.length,0,'no trash entry');
  assert.equal((await f.repository.readDocument('administration')).value.rooms.some(row=>row.id===roomId),false);
- // The package history keeps the archived version; the journal names the deletion.
- assert.equal(readOperatorLifecycle((await f.direct.getPackage('north',archivedRevision)).branding).rooms[0].room.id,roomId);
- const [event]=await f.rows(`SELECT action,changes FROM croupier_studio.operator_audit_events WHERE environment_id=$1 AND operator_id='north' AND after_revision=$2`,[f.scope.environment,pack.revision]);
+ const listed=await f.lifecycle();assert.equal(listed.rooms.some(row=>row.id===roomId),false);
+ const [event]=await journal(f,'north',pack.revision);
  assert.equal(event.action,'package.publish');assert.deepEqual(JSON.parse(event.changes).after.lifecycle,{resourceType:'room',resourceId:roomId,archived:true,deleted:true});
- // The other room and company keep playing.
+ assert.ok((await f.direct.getPackage('north',before)).tables.includes(roomId),'the earlier version still names the table');
  assert.ok((await f.repository.readDocument('administration')).value.rooms.some(row=>row.id===f.id('north-b')));
  assert.equal((await f.send('resource-delete-check',{kind:'room',id:roomId,operatorId:'north'})).status,404);
+ // Bolagsisolering: the same table id under another company is not found.
+ assert.equal((await f.send('resource-delete-check',{kind:'room',id:f.id('north-b'),operatorId:'south'})).status,404);
 });
 
-test('a scene template used by a room is refused; an unused one is deleted and journalled in the document history',async t=>{
+test('a table in the old trash is removed the same way',async t=>{
+ const f=await fixture(t),roomId=f.id('north-a');
+ await f.archiveRoom('north',roomId);
+ const archivedRevision=(await f.pack('north')).revision;
+ const {check,result}=await f.remove({kind:'room',id:roomId,operatorId:'north'});
+ assert.equal(check.allowed,true,JSON.stringify(check));assert.equal(check.removes.trashEntry,true);assert.equal(check.affects.rooms[0].state,'archived');
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(readOperatorLifecycle((await f.pack('north')).branding).rooms.length,0);
+ assert.equal(readOperatorLifecycle((await f.direct.getPackage('north',archivedRevision)).branding).rooms[0].room.id,roomId);
+});
+
+test('an environment shown by tables requires today\'s replacement; an unused one is removed and journalled in the document history',async t=>{
  const f=await fixture(t);
  const used=await f.remove({kind:'composition',id:f.lane.id});
  assert.equal(used.check.allowed,false);
- const codes=used.check.blockers.map(row=>row.code);assert.ok(codes.includes('composition_used_by_rooms'));assert.ok(codes.includes('composition_assigned'));
- assert.equal(used.check.blockers.find(row=>row.code==='composition_used_by_rooms').items.length,3);
+ const codes=used.check.requires.map(row=>row.code);assert.ok(codes.includes('composition_used_by_rooms'));assert.ok(codes.includes('composition_assigned'));
+ assert.equal(used.check.requires.find(row=>row.code==='composition_used_by_rooms').items.length,3);assert.equal(used.check.affects.rooms.length,3);
  assert.equal(used.result.status,409);assert.equal(used.result.body.code,'studio_resource_delete_blocked');
  const saved=await f.repository.readDocument('project'),spare={...structuredClone(f.lane),id:'spare-template',label:'Reservmall'};
  await f.raw.saveDocument('project',{value:{...saved.value,lanes:[...saved.value.lanes,spare]},expectedRevision:saved.revision,actor:'fixture'});
@@ -375,12 +320,42 @@ test('a scene template used by a room is refused; an unused one is deleted and j
 
 test('a stale check token and a non-admin are refused without writes',async t=>{
  const f=await fixture(t);
- await f.archiveRoom('north',f.id('north-a'));
  const check=(await f.send('resource-delete-check',{kind:'room',id:f.id('north-a'),operatorId:'north'})).body;
  await f.archiveRoom('north',f.id('north-b'));
- const stale=await f.send('resource-delete',{kind:'room',id:f.id('north-a'),operatorId:'north',confirmName:check.name,token:check.token});
+ const before=await f.pack('north');
+ const stale=await f.send('resource-delete',{kind:'room',id:f.id('north-a'),operatorId:'north',token:check.token});
  assert.equal(stale.status,409);assert.equal(stale.body.code,'studio_conflict');
- assert.equal(readOperatorLifecycle((await f.pack('north')).branding).rooms.length,2);
+ assert.equal((await f.pack('north')).revision,before.revision);
  const viewer=await fixture(t,'viewer');
  assert.equal((await viewer.send('resource-delete-check',{kind:'composition',id:viewer.lane.id})).status,403);
+ assert.equal((await viewer.send('resource-delete',{kind:'operator',id:'north',token:'0'.repeat(64)})).status,403);
+ assert.equal((await viewer.direct.getOperatorById('north')).status,'active');
+});
+
+test('Ta bort of a dealer: tables whose published version shows it need a replacement; a dealer no table shows goes in one step and no version changes',async t=>{
+ const f=await fixture(t),paths=[];
+ const mediaDeletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,readIndex:()=>new Map(),
+  env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'},options:{blobClient:{del:async pathname=>{paths.push(pathname);}}}});
+ const videoRegistry=async()=>({videos:await f.raw.listMedia()}),stillAuthorized=async()=> 'delete-admin';
+ const services={repository:f.repository,videoRegistry,mediaDeletion,mutationTransaction:f.config.presentationTransaction,stillAuthorized};
+ const project=await f.raw.readDocument('project'),tables=[f.id('north-a'),f.id('north-b'),f.id('south')].sort();
+ const shown=await checkDealerDeletion({...services,body:{dealerId:'dragan',expectedRevision:project.revision}});
+ assert.equal(shown.allowed,false);
+ assert.deepEqual(shown.requires.find(row=>row.code==='studio_dealer_replacement_required')?.items.map(row=>row.id).sort(),tables,JSON.stringify(shown.requires));
+ assert.deepEqual(shown.affects.rooms.map(row=>row.id).sort(),tables);
+ assert.ok(Array.isArray(shown.replacements));
+ await assert.rejects(deleteDealer({...services,body:{dealerId:'dragan',expectedRevision:project.revision,impactToken:shown.token}}),{code:'studio_dealer_replacement_required'});
+ const versions=async()=>f.rows('SELECT operator_id,package_revision,lanes,tables,branding FROM croupier_studio.operator_packages ORDER BY 1,2');
+ const journal=async()=>f.rows('SELECT event_id FROM croupier_studio.operator_audit_events ORDER BY event_id');
+ const before={versions:await versions(),journal:await journal()};
+ assert.equal((await f.raw.readDocument('project')).revision,project.revision,'a refused deletion writes nothing');
+ const check=await checkDealerDeletion({...services,body:{dealerId:'paow',expectedRevision:project.revision}});
+ assert.equal(check.allowed,true,JSON.stringify(check.requires));assert.deepEqual(check.keeps,['journal','ledger','publicationHistory']);
+ const after=await deleteDealer({...services,body:{dealerId:'paow',expectedRevision:project.revision,impactToken:check.token}});
+ assert.equal(after.dealers.some(row=>row.id==='paow'),false);assert.equal((after.dealerTrash??[]).some(row=>row.dealer.id==='paow'),false);
+ assert.ok(after.dealers.some(row=>row.id==='dragan'));
+ for(const row of (await f.raw.listMedia()).filter(row=>row.classification.dealerId==='paow'))assert.equal(row.deletion?.state,'pending',row.id);
+ assert.equal(paths.length,0,'bytes wait for the drain and its reference gate');
+ assert.deepEqual(await versions(),before.versions,'publication history unchanged');assert.deepEqual(await journal(),before.journal,'journal unchanged');
+ assert.deepEqual((await f.repository.readDocument('administration')).value.rooms.map(row=>row.id).sort(),tables,'tables keep playing');
 });

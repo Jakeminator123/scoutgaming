@@ -1,4 +1,4 @@
-// The browser half of "Exportera miljöbild". The server renders the saved environment with sharp; this
+// The browser half of "Exportera lobbybild". The server renders the saved environment with sharp; this
 // side only grabs one frame of the dealer's idle clip, because the server has no video decoder. The frame
 // is sent as it is filmed (the server applies the clip's framing and keying), WebP when the browser can
 // encode it, else PNG, and made smaller until it fits the request limit.
@@ -8,17 +8,17 @@ const FRAME_LIMIT=3_000_000,FRAME_TIMEOUT_MS=20_000;
 const MESSAGES=Object.freeze({
   scene_export_stale:'Miljön har sparats om sedan du öppnade den. Läs in den igen och exportera.',
   scene_export_lane_missing:'Miljön finns inte längre i det sparade projektet.',
-  scene_export_dealer_invalid:'Dealerns viloklipp kan inte användas i miljöbilden.',
+  scene_export_dealer_invalid:'Dealerns viloklipp kan inte användas i lobbybilden.',
   scene_export_empty:'Miljön har ingen bakgrund, bordsgrafik eller dealer att visa.',
   scene_export_invalid_request:'Bilden kunde inte skickas. Försök igen.',
-  scene_export_unavailable:'Miljöbilden kunde inte skapas just nu. Försök igen.',
-  studio_presentation_runtime_update_required:'Spelservern behöver uppdateras innan miljöbilder kan sparas. Utkastet är kvar.',
+  scene_export_unavailable:'Lobbybilden kunde inte skapas just nu. Försök igen.',
+  studio_presentation_runtime_update_required:'Spelservern behöver uppdateras innan lobbybilder kan sparas. Utkastet är kvar.',
   studio_request_rejected:'Du saknar behörighet att spara material.',
   studio_login_required:'Din session har gått ut. Logga in igen.',
 });
 /** A short Swedish message for a fixed server code; unknown codes get a general one. */
 export function sceneExportMessage(code) {
-  return Object.hasOwn(MESSAGES,code??'')?MESSAGES[code]:'Miljöbilden kunde inte sparas. Försök igen.';
+  return Object.hasOwn(MESSAGES,code??'')?MESSAGES[code]:'Lobbybilden kunde inte sparas. Försök igen.';
 }
 
 /** The exact request body: the saved environment, its revision and, when there is one, the dealer's frame. */

@@ -31,7 +31,7 @@ const conflictSteps = Object.freeze({
   administration:'Spelbordets uppgifter har ändrats sedan förhandsvisningen.',
   room_config_head:'Spelinställningarna har publicerats från ett annat håll.',
   media:'Ett klipp har ändrats medan publiceringen förbereddes.',
-  materials:'Bolagets eget material har ändrats sedan förhandsvisningen.',
+  materials:'Bolagsmaterialet har ändrats sedan förhandsvisningen.',
   room_choices:'Utkastet för materialval har ändrats sedan förhandsvisningen.',
 });
 const RELOAD = ' Läs in igen.';

@@ -22,21 +22,21 @@ const env = {CROUPIER_PUBLIC_ORIGIN: 'https://preview.example.test',
 const config = platformConfiguration(env);
 const webMediaUrls = ['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4'];
 
-test('both real Next ingress functions forward only the original roulette validator',async()=>{
+// The web build installs only apps/web, so this file loads only web's own proxy; Studio's
+// proxy is covered by apps/studio/test/access/studio-proxy-ingress.test.mjs.
+test('the real web Next ingress function forwards only the original roulette validator',async()=>{
   const require=createRequire(new URL('../package.json',import.meta.url));
   const {transformSync}=require('esbuild');
   const before=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));Object.assign(process.env,env);
   try{
-    for(const [file,entry] of [['../proxy.ts','proxy'],['../../studio/proxy.ts','proxy']]){
-      const url=new URL(file,import.meta.url),module={exports:{}};
-      const compiled=transformSync(await readFile(url,'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
-      new Function('require','module','exports',compiled)(createRequire(url),module,module.exports);
-      for(const method of ['GET','HEAD'])for(const validator of [null,'"hash"','W/"hash"','"old", "hash"','*']){
-        const response=await module.exports[entry](new Request(config.publicOrigin+'/roulette/assets/roulette-bord.png',{method,headers:{[ROULETTE_CONDITIONAL_HEADER]:'forged',range:'bytes=9999-',...(validator===null?{}:{'if-none-match':validator})}}));
-        assert.equal(response.headers.get('x-middleware-request-'+ROULETTE_CONDITIONAL_HEADER),validator,file);
-        assert.equal(response.headers.get('x-middleware-request-range'),'bytes=9999-',file);
-        assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'),'0');
-      }
+    const file='../proxy.ts',url=new URL(file,import.meta.url),module={exports:{}};
+    const compiled=transformSync(await readFile(url,'utf8'),{loader:'ts',format:'cjs',target:'es2022'}).code;
+    new Function('require','module','exports',compiled)(createRequire(url),module,module.exports);
+    for(const method of ['GET','HEAD'])for(const validator of [null,'"hash"','W/"hash"','"old", "hash"','*']){
+      const response=await module.exports.proxy(new Request(config.publicOrigin+'/roulette/assets/roulette-bord.png',{method,headers:{[ROULETTE_CONDITIONAL_HEADER]:'forged',range:'bytes=9999-',...(validator===null?{}:{'if-none-match':validator})}}));
+      assert.equal(response.headers.get('x-middleware-request-'+ROULETTE_CONDITIONAL_HEADER),validator,file);
+      assert.equal(response.headers.get('x-middleware-request-range'),'bytes=9999-',file);
+      assert.equal(response.headers.get('x-vercel-enable-rewrite-caching'),'0');
     }
   }finally{for(const [key,value]of Object.entries(before))if(value===undefined)delete process.env[key];else process.env[key]=value;}
 });
@@ -236,104 +236,6 @@ test('unified Studio configuration needs no second UI origin and retains distinc
   assert.equal(platformRoute(new URL('/administration/api',unified.publicOrigin),unified).kind,'frontend');
   assert.throws(() => platformConfiguration({...unifiedEnv, CROUPIER_BACKEND_ORIGIN:unified.publicOrigin}));
   assert.equal(unified.nativeStudio, true); assert.equal(unified.canonicalGame, true);
-});
-
-test('actual unified Studio proxy preserves auth transport and rejects encoded document aliases', async () => {
-  const require = createRequire(new URL('../package.json', import.meta.url));
-  const {transformSync}=require('esbuild');
-  const {NextRequest} = require('next/server');
-  const proxyUrl = new URL('../../studio/proxy.ts', import.meta.url);
-  const requireProxySource = createRequire(proxyUrl);
-  // The frontend service owns Next; Studio dependencies are installed separately.
-  const requireProxy = specifier => specifier === 'next/server'
-    ? require(specifier) : requireProxySource(specifier);
-  const source = await readFile(proxyUrl, 'utf8');
-  const compiled = transformSync(source,{loader:'ts',format:'cjs',target:'es2022'}).code;
-  const module = {exports:{}};
-  new Function('require', 'module', 'exports', compiled)(requireProxy, module, module.exports);
-  const unifiedEnv = {...env};
-  const previous = Object.fromEntries(Object.keys(unifiedEnv).map(key => [key, process.env[key]]));
-  Object.assign(process.env, unifiedEnv);
-  try {
-    const headers = {cookie:'bo_session=isolated-fixture', 'x-croupier-vercel-secret':'spoof',
-      'x-croupier-lab-authorized':'spoof', forwarded:'host=foreign.example'};
-    for (const path of ['/studio/api/project', '/studio/api/partner-preview', '/studio/admin', '/studio/admin/login']) {
-      const response = module.exports.proxy(new NextRequest(config.publicOrigin + path, {headers,nextConfig:{basePath:'/studio'}}));
-      assert.equal(response.headers.get('x-middleware-rewrite'), null, path);
-      assert.equal(response.headers.get('x-middleware-request-cookie'), headers.cookie);
-      assert.equal(response.headers.get('x-middleware-request-x-croupier-vercel-secret'), null);
-      assert.equal(response.headers.get('x-middleware-request-x-croupier-lab-authorized'), null);
-      assert.equal(response.headers.get('x-middleware-request-forwarded'), null);
-      assert.equal(response.headers.get('cdn-cache-control'), 'no-store');
-    }
-    for (const prefix of ['', '/studio']) for (const old of ['/login','/control/login']) {
-      const response = module.exports.proxy(new NextRequest(config.publicOrigin+prefix+old+'?returnTo='+encodeURIComponent('/admin?room=room-7'),{nextConfig:{basePath:'/studio'}}));
-      assert.equal(response.status,307);
-      assert.equal(response.headers.get('location'),config.publicOrigin+'/admin/login?returnTo='+encodeURIComponent('/admin?room=room-7'));
-      assert.equal(response.headers.get('referrer-policy'),'no-referrer');
-      assert.equal(response.headers.get('cache-control'),'no-store');
-    }
-    const resetToken='fixture_restore_'.repeat(3);
-    for (const prefix of ['', '/studio']) for (const old of ['/set-password','/control/set-password']) {
-      for(const query of ['t='+resetToken,'token='+resetToken]) {
-        const response=module.exports.proxy(new NextRequest(config.publicOrigin+prefix+old+'?'+query+'&foreign=discard',{nextConfig:{basePath:'/studio'}}));
-        assert.equal(response.headers.get('location'),config.publicOrigin+'/admin/set-password?t='+resetToken);
-        assert.equal(response.headers.get('referrer-policy'),'no-referrer');
-      }
-      for(const query of ['t=short','t='+resetToken+'&t='+resetToken,'t='+resetToken+'&token='+resetToken]) {
-        const response=module.exports.proxy(new NextRequest(config.publicOrigin+prefix+old+'?'+query,{nextConfig:{basePath:'/studio'}}));
-        assert.equal(response.headers.get('location'),config.publicOrigin+'/admin/set-password');
-      }
-    }
-    for (const old of ['/control/login','/studio/login','/control/set-password','/studio/set-password']) {
-      const response=module.exports.proxy(new NextRequest(config.publicOrigin+old,{method:'POST',body:'password=discard'}));
-      assert.equal(response.status,400);assert.equal(response.headers.get('location'),null);
-    }
-    const navigation = {...headers, 'sec-fetch-site':'cross-site', 'sec-fetch-mode':'navigate', 'sec-fetch-dest':'document'};
-    const document = module.exports.proxy(new NextRequest(config.publicOrigin + '/admin?dealer=paow', {headers:navigation}));
-    assert.equal(document.headers.get('x-middleware-rewrite'), config.publicOrigin + '/studio/admin?dealer=paow');
-    // Known document metadata is normalized before a fetch hop can replace navigate with cors.
-    assert.equal(document.headers.get('x-middleware-request-sec-fetch-site'), null);
-    assert.equal(document.headers.get('x-middleware-request-cookie'), headers.cookie);
-    const foreign = module.exports.proxy(new NextRequest(config.publicOrigin + '/admin', {headers:{...navigation,origin:'https://foreign.example'}}));
-    assert.equal(foreign.headers.get('x-middleware-request-origin'), 'https://foreign.example');
-    for (const [path, init] of [
-      ['/studio/api/project', {headers:navigation}],
-      ['/admin/_data/catalog', {headers:navigation}],
-      ['/admin', {headers:{...navigation,'sec-fetch-dest':'iframe'}}],
-      ['/admin', {headers:{...navigation,'next-action':'fixture'}}],
-      ['/admin', {method:'POST',headers:navigation,body:'mutation'}],
-      ['/control/replies', {method:'POST',headers:navigation,body:'mutation'}],
-      ['/control/replies', {headers:{...navigation,'next-action':'fixture'}}],
-    ]) {
-      const response = module.exports.proxy(new NextRequest(config.publicOrigin + path, init));
-      if (path.startsWith('/control/')) assert.equal(response.status,400,path);
-      else assert.equal(response.headers.get('x-middleware-request-sec-fetch-site'), 'cross-site', path);
-    }
-    const transport = module.exports.proxy(new NextRequest(config.publicOrigin + '/studio/api/inputs', {headers}));
-    assert.equal(transport.headers.get('x-middleware-rewrite'), config.backendOrigin + '/studio/api/inputs');
-    assert.equal(transport.headers.get('x-middleware-request-x-croupier-vercel-secret'), config.secret);
-    const workspace = module.exports.proxy(new NextRequest(config.publicOrigin + '/partner/demo-north/team?_rsc=fixture', {headers}));
-    assert.equal(workspace.headers.get('x-middleware-rewrite'), config.publicOrigin + '/studio/partner/demo-north/team?_rsc=fixture');
-    for (const path of ['/studio/api/%61dmin/users', '/partner/demo-north/%74eam']) {
-      assert.equal(module.exports.proxy(new NextRequest(config.publicOrigin + path)).status, 400, path);
-    }
-    for (const path of ['/api/internal', '/partner/api/admin']) {
-      assert.equal(module.exports.proxy(new NextRequest(config.publicOrigin + path)).status, 404, path);
-    }
-    for (const prefix of ['', '/studio']) for (const old of ['/login','/control/login','/set-password','/control/set-password']) {
-      const query=old.endsWith('set-password')?'t='+resetToken:'returnTo='+encodeURIComponent('/admin/publication?room=room-7');
-      const response=module.exports.proxy(new NextRequest('https://standalone.fixture.invalid'+prefix+old+'?'+query,{headers:{host:'standalone.fixture.invalid'},nextConfig:{basePath:'/studio'}}));
-      const mode=old.endsWith('set-password')?'set-password':'login';
-      // The legacy returnTo is kept but canonicalised: the retired publication page with one room is that room's nav.
-      const expected=old.endsWith('set-password')?query:'returnTo='+encodeURIComponent('/admin/rooms/room-7');
-      assert.equal(response.headers.get('location'),config.publicOrigin+'/admin/'+mode+'?'+expected);
-      assert.equal(response.headers.get('referrer-policy'),'no-referrer');
-    }
-    assert.equal(module.exports.proxy(new NextRequest(config.publicOrigin + '/studio/activity')).headers.get('x-middleware-request-cookie'), null);
-  } finally {
-    for (const [key,value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
-  }
 });
 
 test('generated workspace chunks allow encoded bracket folders without widening encoded route access', () => {

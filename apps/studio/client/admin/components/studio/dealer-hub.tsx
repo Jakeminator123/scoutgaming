@@ -116,7 +116,7 @@ function ApprovalCard({coverage,templates}:{coverage:Coverage;templates:{id:stri
 function DealerPreview({dealerId,templates,saved,workspace}:{dealerId:string;templates:{id:string;label:string}[];saved:StudioProject|null;workspace:Workspace|null}) {
   const [open,setOpen]=useState(false),[laneId,setLaneId]=useState('');
   const lane=templates.find(row=>row.id===laneId)??templates[0];
-  return <PreviewFlyout title="Förhandsvisning · sparad scen" open={open} onOpenChange={setOpen}>
+  return <PreviewFlyout title="Förhandsvisning · sparad miljö" open={open} onOpenChange={setOpen}>
     {templates.length>1&&<label className="mb-3 grid gap-1.5 text-[13px] font-semibold">Miljö<select value={lane?.id??''} onChange={event=>setLaneId(event.target.value)} className="h-9 rounded-lg border border-sg-border bg-sg-surface px-2.5 font-normal text-sg-text">{templates.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
     {!templates.length&&<Empty chip={null} title="Ingen miljö tillåter dealern" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
     {lane&&<ScenePreview active={open} laneId={lane.id} dealerId={dealerId} game="blackjack" revision={saved?.revision} saved={workspace?{project:saved??workspace.project,inventory:workspace.inventory}:null}/>}
@@ -134,8 +134,8 @@ function DealerGeometry({dealerId,templates,saved,workspace,onSaved}:{dealerId:s
         <Footnote className="mb-3 mt-0">Profilen kopplar varje givklipp till kortets bana, landning och handens poser. Bordsgrafiken ritas efter dealern, inte tvärtom.</Footnote>
         <DealerFilmedProfilePanel key={dealerId} dealerId={dealerId} workspace={workspace} saved={saved} onSaved={onSaved}/>
       </Card>
-      <Card title="Så ser det ut i scenen" aside="Dator">
-        {templates.length?<><button type="button" className={buttonVariants()} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>{open?'Stäng förhandsvisningen':'Provspela sparad scen'}</button>{open&&<div className="mt-3"><SavedScenePreview active presentationLaneId={templates[0].id} revision={saved?.revision} dealerId={dealerId} game="blackjack"/></div>}</>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
+      <Card title="Så ser det ut i spelbilden" aside="Dator">
+        {templates.length?<><button type="button" className={buttonVariants()} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>{open?'Stäng förhandsvisningen':'Provspela sparad miljö'}</button>{open&&<div className="mt-3"><SavedScenePreview active presentationLaneId={templates[0].id} revision={saved?.revision} dealerId={dealerId} game="blackjack"/></div>}</>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
         <Footnote>Lagrens storlek och läge ändras i miljöns <Link href={templates[0]?environmentHref(templates[0].id,{dealer:dealerId})+'#lager':environmentHref()} className={textLinkClass}>Lager och placering</Link>.</Footnote>
       </Card>
     </div>

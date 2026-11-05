@@ -134,7 +134,7 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
                 :<span className="text-sg-muted">oförändrat</span>}</dd>
             </div>)}
           </dl>
-          {(preview.materialWarnings?.length??0)>0&&<p role="note" className="m-0 rounded-lg bg-sg-warn-bg px-3 py-2 text-[13px] text-sg-warn">Bolagets eget material har varningar som följer med publiceringen.</p>}
+          {(preview.materialWarnings?.length??0)>0&&<p role="note" className="m-0 rounded-lg bg-sg-warn-bg px-3 py-2 text-[13px] text-sg-warn">Bolagsmaterialet har varningar som följer med publiceringen.</p>}
         </div>}
       {notice&&<p role="status" data-release-notice="" className="mb-0 mt-3 rounded-lg bg-sg-surface-2 px-3 py-2 text-[13.5px] text-sg-muted">{notice}</p>}
       {publishError&&<p role="alert" className="mb-0 mt-3 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">{publishError}</p>}
