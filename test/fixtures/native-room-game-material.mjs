@@ -146,20 +146,21 @@ export function nativeRoomMaterialChoicesFixture({language='sv',speechSchemaVers
 }
 
 /** Add explicitly selected, measured synthetic shoe clips; optionally retain
- * only the native producer's reachable exact takes. Never a real-media proof. */
-export function withNativeFilmTransitions(f,{toShoe=true,fromShoe=true,reduce=true}={}) {
+ * only the native producer's reachable exact takes. Never a real-media proof.
+ * frames: each clip's length at 24 fps (21 frames is 875 ms, as Vera's and Orbit's receipts). */
+export function withNativeFilmTransitions(f,{toShoe=true,fromShoe=true,reduce=true,frames={}}={}) {
   const dealerId=f.profile.dealerId??f.input.package?.dealerId??f.presentation.registeredDealers[0].id;
   const line=f.presentation.playback.lines.find(row=>row.dealerId===dealerId&&row.eventId==='transition.shoe');
   const transitions={toShoe:null,fromShoe:null};
-  for(const [direction,situation,frames,startPose,endPose,n] of [
-    ['toShoe','to-shoe',48,'VILA','REDO',1],['fromShoe','from-shoe',24,'REDO','VILA',2]]) {
+  for(const [direction,situation,length,startPose,endPose,n] of [
+    ['toShoe','to-shoe',frames.toShoe??48,'VILA','REDO',1],['fromShoe','from-shoe',frames.fromShoe??24,'REDO','VILA',2]]) {
     if(!(direction==='toShoe'?toShoe:fromShoe))continue;
     const row=structuredClone(f.records.find(item=>item.classification.kind==='action'));
     row.id=`40000000-0000-4000-8000-00000000000${n}`;
     row.sha256=hash('synthetic native transition '+dealerId+situation);
     row.pathname=`croupier/media/dealers/${dealerId}/review/uploads/${row.id}/${row.sha256}.mp4`;
     Object.assign(row.classification,{eventId:'transition.shoe',situation,startPose,endPose});
-    measuredFixtureRecord(row,{frames}); f.records.push(row);
+    measuredFixtureRecord(row,{frames:length}); f.records.push(row);
     line.variants.push({...structuredClone(line.variants[0]),id:`${dealerId}.transition.shoe.slot.${situation}`,videoGenerationId:row.id});
     transitions[direction]=row;
   }

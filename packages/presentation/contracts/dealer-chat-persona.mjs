@@ -1,7 +1,9 @@
 // Public chat personas for OpenClaw text replies. Text only: never credentials,
 // cards, wallet or player data. A persona changes tone and reply language; the
 // speech adapter's game, privacy and output-schema rules always come first.
-// Unregistered dealers keep the generic adapter prompt and the library default.
+// A dealer outside this registry and without a saved persona gets the automatic
+// persona below once its package carries a persona; without one (old packages,
+// single-player tables) it keeps the generic adapter prompt and the library default.
 export const DEALER_CHAT_LANGUAGES = Object.freeze(['sv', 'en']);
 export const DEFAULT_DEALER_CHAT_LANGUAGE = 'en';
 
@@ -80,15 +82,55 @@ export function normalizeDealerPersonaProfile(value) {
     replyStyle: { maxSentences: value.replyStyle.maxSentences, maxCharacters: value.replyStyle.maxCharacters },
     presentationStyle: profileText(value.presentationStyle, DEALER_PERSONA_LIMITS.presentationStyle) };
 }
+// Automatisk persona: every dealer without a saved persona and outside the
+// registry above. Neutral and friendly, at the middle of the reply-length
+// bounds; the role name is the dealer's display name from the dealer registry
+// and the language the table's (tableDealerPersonaProfile). Admin and the
+// published package keep it in DEFAULT_DEALER_CHAT_LANGUAGE.
+export const AUTOMATIC_DEALER_PERSONA = 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.';
+const middle = ({ min, max }) => Math.round((min + max) / 2);
+export const AUTOMATIC_REPLY_STYLE = Object.freeze({ maxSentences: middle(DEALER_REPLY_STYLE_LIMITS.maxSentences),
+  maxCharacters: middle(DEALER_REPLY_STYLE_LIMITS.maxCharacters) });
+export function automaticDealerPersonaProfile(language = DEFAULT_DEALER_CHAT_LANGUAGE) {
+  return { version: 1, language: DEALER_CHAT_LANGUAGES.includes(language) ? language : DEFAULT_DEALER_CHAT_LANGUAGE,
+    persona: AUTOMATIC_DEALER_PERSONA, replyStyle: { ...AUTOMATIC_REPLY_STYLE }, presentationStyle: '' };
+}
+// The automatic persona in any language: its fixed text, reply length and empty style.
+export function isAutomaticDealerPersonaProfile(profile) {
+  return profile?.version === 1 && DEALER_CHAT_LANGUAGES.includes(profile.language) && profile.persona === AUTOMATIC_DEALER_PERSONA
+    && profile.presentationStyle === '' && profile.replyStyle?.maxSentences === AUTOMATIC_REPLY_STYLE.maxSentences
+    && profile.replyStyle?.maxCharacters === AUTOMATIC_REPLY_STYLE.maxCharacters;
+}
+// Spelbordets språk: an unchanged automatic persona (default language) speaks the
+// table's language. Saved and registered personas keep their own language.
+export function tableDealerPersonaProfile(profile, language) {
+  return isAutomaticDealerPersonaProfile(profile) && profile.language === DEFAULT_DEALER_CHAT_LANGUAGE
+    && DEALER_CHAT_LANGUAGES.includes(language) && language !== profile.language
+    ? { ...profile, language, replyStyle: { ...profile.replyStyle } } : profile;
+}
+// The automatic persona's text is application-owned, so like a registered
+// persona it follows the shared rules in the system prompt. The display name is
+// registry data: only a plain name of at most two words is used, otherwise "dealern".
+export function automaticDealerChatSystemText(persona) {
+  const profile = persona?.profile;
+  if (!isAutomaticDealerPersonaProfile(profile)) return '';
+  const name = typeof persona.displayName === 'string' ? persona.displayName.trim() : '';
+  const displayName = name.length <= 30 && /^[\p{L}\p{M}][\p{L}\p{M}\p{N}'’-]*(?: [\p{L}\p{M}\p{N}'’-]+)?$/u.test(name) ? name : 'dealern';
+  return '\n' + [AUTOMATIC_DEALER_PERSONA, LANGUAGE_RULES[profile.language], boundary({ displayName, replyStyle: profile.replyStyle })].join('\n');
+}
+// source: 'saved' (edited in Admin), 'default' (a registered persona above) or
+// 'automatic' (the automatic persona; the table decides its language).
 export function dealerPersonaProfileView(dealer) {
   const saved = Object.hasOwn(dealer, 'personaProfile');
+  if (saved) return { source: 'saved', profile: normalizeDealerPersonaProfile(dealer.personaProfile) };
   const standard = dealerChatPersona(dealer.id);
-  const profile = saved ? normalizeDealerPersonaProfile(dealer.personaProfile) : normalizeDealerPersonaProfile({
-    version: 1, language: standard?.language ?? DEFAULT_DEALER_CHAT_LANGUAGE,
-    persona: standard?.persona ?? 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.',
+  if (!standard) return { source: 'automatic', profile: normalizeDealerPersonaProfile(automaticDealerPersonaProfile()) };
+  const profile = normalizeDealerPersonaProfile({
+    version: 1, language: standard.language,
+    persona: standard.persona ?? 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.',
     replyStyle: { ...REPLY_STYLE }, presentationStyle: '',
   });
-  return { source: saved ? 'saved' : 'default', profile };
+  return { source: 'default', profile };
 }
 export function canonicalDealerPersona(displayName, profile) {
   return JSON.stringify({ displayName: profileText(displayName, 120, true), profile: normalizeDealerPersonaProfile(profile) });

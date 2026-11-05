@@ -70,6 +70,7 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
+| **Spara och publicera** | Dealerns sida, överst | Sparar dealerns utkast och publicerar alla öppna, publicerade blackjackbord som använder dealern, en ny version per bolag ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
@@ -111,12 +112,46 @@ dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfa
 ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
 dealers** och kan bara tas bort.
 
+### Spara och publicera
+
+Sidhuvudet har en enda osparat-indikator för dealern: **Osparat: klippkartan**,
+**Osparat: ny miljöversion** eller båda.
+
+**Spara och publicera** överst på dealerns sida är sidans huvudknapp när ett
+öppet, publicerat blackjackbord använder dealern; under fliken Miljö är den
+sekundär. Knappen sparar utkastet om det har osparade ändringar (ingen
+fråga), skapar lobbybilden om grundloopen kräver det (upp till cirka två
+minuter) och jämför sedan varje spelbord med den publicerade versionen.
+Rutan visar per bolag *publicerad version 12 → 13* och per spelbord vad som
+ändras, hinder med sin knapp (till exempel **Mät omätta klipp**) och
+etiketten **Redo**, **Hinder**, **Inget att publicera** eller **Egna
+ändringar**. Ett spelbord med egna ändrade spelinställningar eller
+materialval publiceras från spelbordet; rutan länkar dit. Pausade bord,
+roulettebord och bord utanför bolagets publicerade version listas under
+**Publiceras inte här**.
+
+**Publicera N spelbord** publicerar ett bolag i taget: det första redo
+spelbordet bygger bolagets nya version och de andra öppna spelborden hos
+bolaget binds om och visar *Publicerat i version 13*. Före nästa bolag läses
+jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
+Ett fel stoppar bara sitt bolag. Utloggning, en samtidig sparning av
+miljöerna och ett svar som inte kom fram stoppar resten: läs in igen innan
+du försöker på nytt. **Avbryt** efter sparningen lämnar utkastet sparat och
+inget publicerat. Knappen väntar medan ett formulär under Röst och persona
+är öppet, ett videoval eller listan **Lägg till klipp** inte är sparad, en
+annan åtgärd pågår eller samtidiga ändringar väntar på ditt val, och säger
+varför. Miljöversionerna under fliken Miljö är kandidater och publiceras
+inte här. Utan något sådant spelbord visas knappen inte, och **Spara
+utkast** i klippkartan är huvudknappen.
+
 ### Miljö: dealerns versioner
 
 Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
-den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
+den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Fliken visar
+den senast sparade versionen, eller att dealern inte har någon; den skapar inget
+utkast. **Nytt underlag** öppnar ett tomt formulär. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -125,6 +160,10 @@ bildfrekvens; en fil vars ljudspår inte kan verifieras stoppas.
 Ingen version kopplas automatiskt till ett spel.
 
 **Spara ny version** fryser beskrivning, underlag, bildutsnitt och valda material.
+Formuläret räknas som osparat först när något ändrats; då visar sidhuvudet
+**Osparat: ny miljöversion** och sidan går inte att lämna förrän du sparar eller
+kastar utkastet. **Spara och publicera** sparar också en ändrad, giltig version
+(som kandidat; den publiceras inte) och säger annars i rutan varför den inte sparas.
 **Utgå från denna version** skapar ett nytt utkast; föregående version behålls.
 En samtidig ändring stoppar sparningen. **Läs in senaste** uppdaterar revisionen
 och versionslistan utan att kasta ditt utkast. Ett redan överfört videounderlag
@@ -169,7 +208,9 @@ Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter in
 Fliken **Klipp** visar **Spel** (Blackjack eller Roulette), **Miljö** och länken
 **Lager och placering** (miljöns editor under Miljöer). **Spelbord och publicering** låter dig välja bolag
 och spelbord för sammanhang; kartan visar ändå alltid projektutkastet, och ett
-valt spelbord gör inte en ändring rumsspecifik.
+valt spelbord gör inte en ändring rumsspecifik. **Spara utkast** sparar utan
+att publicera; [Spara och publicera](#spara-och-publicera) överst på sidan
+sparar och publicerar i ett steg.
 
 Kartan kan zoomas, panoreras och ordnas; **Visa alla kort** och **Återställ
 placering** ändrar inga kopplingar. **Förhandsvisa och redigera** öppnar
@@ -269,8 +310,11 @@ Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
 intervall** (ungefär var N:e sekund med variation, minsta paus och tak per
 minut), **Vid spelhändelse** eller via **OpenClaw**. Händelseregler körs när
-miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** och utkastet är sparat
-och publicerat. De
+miljöns **Automatik / OpenClaw** (under **Avancerat**) står på **Regler** eller
+**Aktiv** (OpenClaw, förvalet för nya miljöer) och utkastet är sparat och
+publicerat. I **Aktiv** körs en matchande händelseregel först, och OpenClaw
+väljer bara bland klipp på **OpenClaw**; utan sådana klipp spelas standard
+direkt utan AI-anrop. **Ibland · intervall** går av sig själv i alla lägen. De
 väntar på kort, tal och basfilmens klippgräns; de skapar aldrig tal eller
 ändrar spelresultat. Kontrollera att ett beteendeklipp är tyst och återgår
 till vila. Ett klipp på **OpenClaw** får fältet **Vad klippet visar** (högst
@@ -300,8 +344,9 @@ sekvensen kan kopplas.
    resultat, och då spelas det en gång innan sekvensen fortsätter. Valen och
    beskrivningarna behålls när urvalet ändras. Spelmotorn behöver
    runtimekapabilitet v32 innan en sådan sekvens kan sparas.
-4. Spara utkastet och välj **Publicera** i spelbordet. För PAOW är stegen
-   **Koppla 21 viloklipp** → spara → **Publicera** (eller **Tillgänglighet** ›
+4. Välj **Spara och publicera** överst på dealerns sida, eller spara utkastet
+   och välj **Publicera** i spelbordet. För PAOW är stegen
+   **Koppla 21 viloklipp** → **Spara och publicera** (eller **Tillgänglighet** ›
    **Felsökning** › **Publicera PAOWs viloklipp**) i spelbordet (produktionsutkastet har
    ingen sekvens än, så **Uppdatera till urvalet** visas inte). **Återgå till enbart basklippet** tar bort
    sekvensen; originalen behålls.
@@ -313,7 +358,7 @@ sekvensen kan kopplas.
 **Lägg till som variant** för att behålla standardklippet. **Koppla för delat
 bord** i givklippets panel kopplar de filmer som behövs med dealerns valda
 skoklipp; **Koppla hela givbanken** behåller sitt tidigare urval. Ingen knapp
-godkänner film eller tal. Spara utkastet och publicera separat.
+godkänner film eller tal. **Spara och publicera** sparar och publicerar i ett steg.
 
 #### Provspela
 
@@ -368,7 +413,11 @@ bland godkända reaktionsklipp. **Ändra personlighet** öppnar språk, ton och
 personlighet, stil vid klippval och svarslängd (högst en eller två meningar,
 40–220 tecken). **Regler för bordet** står under formuläret och gäller alltid;
 de kan inte ändras här. **Spara personlighet** sparar i projektutkastet med
-revisionskontroll. Publicera spelbordet för att använda den.
+revisionskontroll. Publicera spelbordet för att använda den. En dealer utan
+sparad eller inbyggd personlighet visar **Automatisk persona · redigera för att
+anpassa**: neutral och vänlig ton, dealerns namn som rollnamn, högst två
+meningar och 130 tecken och spelbordets språk (**Spelbordets språk**; utan
+spelbord engelska). En sparad personlighet gäller före den automatiska.
 
 Under talpanelen finns:
 
@@ -505,7 +554,11 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 - **Avancerat: namn, ny miljö och automatik** har miljöns namn, formuläret
   **Ny miljö** och **Automatik / OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
   Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
-  **Aktiv**. Ett publicerat spelbord följer det här valet.
+  **Aktiv**. Ett publicerat spelbord följer det här valet. En ny miljö står på
+  **Aktiv** (OpenClaw) i Vänta, Deal, Visa och Tal och på **Av** i
+  Bildgranskning; en befintlig miljö ändras bara här. **Aktiv** gör allt
+  **Regler** gör: ett klipp eller alternativ med bara regelval spelas när dess
+  villkor matchar, och OpenClaw väljer bland dem som är markerade OpenClaw.
 
 #### Kort och marker
 

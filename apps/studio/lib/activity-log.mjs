@@ -45,7 +45,8 @@ export function decisionAttribution(mode, reason, provider) {
   if (mode === 'off') return 'Labbets standardval';
   if (reason === 'local_deal_frequency') return 'Valda utdelningsfrekvenser';
   if (mode === 'shadow' && provider === 'local_deal_frequency') return 'Standardklipp · frekvensprov i skuggläge';
-  if (mode === 'rules') return 'Lokal regelmotor';
+  if (mode === 'rules' || reason === 'deterministic_rules') return 'Lokal regelmotor';
+  if (provider === 'only_standard_no_model') return 'Standardklipp · inga kandidater';
   if (mode === 'random') return 'Lokal presentationsslump';
   if (reason === 'accepted') return 'OpenClaws förslag + serverns kontroll';
   if (mode === 'shadow') return 'Serverns standardval · modellråd i skuggläge';

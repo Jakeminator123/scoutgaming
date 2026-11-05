@@ -10,7 +10,7 @@ import { selectSharedRoomPresentation } from '../../services/game/shared-room-pr
 import { createEmptyProject, addDealer } from '../../packages/presentation/contracts/studio-model.mjs';
 import { nativeRoomMaterialFixture, withNativeFilmTransitions } from '../fixtures/native-room-game-material.mjs';
 import { resolveNativeRoomGameMaterial } from '../../packages/presentation/server/native-room-game-material.mjs';
-import { nativeRoomSpeechClips } from '../../packages/presentation/server/native-room-speech-clips.mjs';
+import { nativeRoomSpeechClips, nativeRoomSpeechDurations } from '../../packages/presentation/server/native-room-speech-clips.mjs';
 import { readPackagePresentation } from '../../packages/presentation/server/presentation-package.mjs';
 import { frozenPlaybackProject } from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import { canonicalStudioJson } from '../../packages/studio-registry/server/document-contract.mjs';
@@ -254,6 +254,31 @@ test('the reader reads a config\'s package once for its speech clips; a failed r
   assert.equal((await silent(room.config.roomId, plan([deal(0, 1, '5')], { roomId: room.config.roomId }))).events[0].speechTake, undefined);
   const legacy = createFilmedStepReader({ readConfig: async (roomId, version) => ({ ...room.config, roomId, configVersion: version }) });
   assert.equal((await legacy(room.config.roomId, window)).events[0].speechTake, undefined, 'without the package port the window is unchanged');
+});
+
+// Plan budget (production 5 Nov 2026): the same package read keeps the lines' measured lengths. The table coordinator
+// asks for them inside its transaction, so the answer comes from memory only and asking never starts a read.
+test('the reader keeps the lines\' measured lengths from the same package read and answers them from memory only', async () => {
+  const room = speechRoom();
+  let packageReads = 0, failing = true;
+  const enrich = createFilmedStepReader({ readConfig: async (roomId, version) => ({ ...room.config, roomId, configVersion: version }),
+    readPackage: async () => { packageReads++; if (failing) throw Error('unavailable'); return room.pack; } });
+  const window = speechWindow({ roomId: room.config.roomId });
+  assert.equal(enrich.speechDurations(room.config.roomId, window.configVersion), null, 'nothing before the package is read');
+  assert.equal(packageReads, 0, 'asking never reads');
+  await enrich(room.config.roomId, window);
+  assert.equal(enrich.speechDurations(room.config.roomId, window.configVersion), null, 'a failed read keeps nothing');
+  failing = false;
+  await enrich(room.config.roomId, window);
+  const lengths = enrich.speechDurations(room.config.roomId, window.configVersion);
+  assert.deepEqual(lengths, nativeRoomSpeechDurations({ package: room.pack, config: { ...room.config, configVersion: window.configVersion } }));
+  assert.deepEqual(Object.keys(lengths).sort(), [...NATIVE_ROOM_SPEECH_SLOTS].sort());
+  assert.equal(packageReads, 2, 'the clips\' own read; no second read for the lengths');
+  assert.equal(enrich.speechDurations(room.config.roomId, 'config-other'), null, 'another config version');
+  assert.equal(enrich.speechDurations('room-other', window.configVersion), null, 'another room');
+  const legacy = createFilmedStepReader({ readConfig: async (roomId, version) => ({ ...room.config, roomId, configVersion: version }) });
+  await legacy(room.config.roomId, window);
+  assert.equal(legacy.speechDurations(room.config.roomId, window.configVersion), null, 'without the package port there are none');
 });
 
 test('sockets that read a new config at the same time share one package read; a shared failed read is retried later', async () => {

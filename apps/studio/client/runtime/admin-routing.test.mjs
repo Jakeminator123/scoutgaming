@@ -41,6 +41,16 @@ test('only the clip map inherits room and template context; the dealer sits in t
   assert.equal(withAdminContext('https://outside.invalid/admin/dealers/bea',context),'https://outside.invalid/admin/dealers/bea');
 });
 
+// Jakob 2026-11-05: Mannen i blått opened with Kevin V3's environment and table. With the current page known, the
+// context follows only the same dealer's tabs; another dealer, or a page that is not a dealer, passes none.
+test('the clip map context stays with its dealer: another dealer gets none',()=>{
+  const context='?operator=north&table=room-one&composition=scene-a&game=blackjack';
+  assert.equal(withAdminContext('/admin/dealers/bea?flik=tal',context,'/admin/dealers/bea'),'/admin/dealers/bea?flik=tal&operator=north&table=room-one&composition=scene-a&game=blackjack','the same dealer keeps its context between tabs');
+  assert.equal(withAdminContext('/admin/dealers/mannen?flik=klipp',context,'/admin/dealers/kevin'),'/admin/dealers/mannen?flik=klipp','another dealer opens on its own context');
+  assert.equal(withAdminContext('/admin/dealers/bea?flik=klipp',context,'/admin/dealers'),'/admin/dealers/bea?flik=klipp','the dealer list passes no context');
+  assert.equal(withAdminContext('/admin/dealers/bea?flik=klipp&table=room-two',context,'/admin/dealers/kevin'),'/admin/dealers/bea?flik=klipp&table=room-two','an explicit context in the link is kept');
+});
+
 test('explicit scene links win while a new room does not inherit the old template',()=>{
   const context='?operator=a&table=room-a&composition=scene-a&dealer=astrid&game=blackjack';
   const target=href=>new URL(withAdminContext(href,context),'https://admin.fixture.invalid').searchParams;
