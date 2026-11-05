@@ -68,8 +68,10 @@ for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisio
   await page.getByRole('alert').getByText(/Spara versionen eller kasta/).waitFor();
   assert.equal(new URL(page.url()).pathname,'/admin/dealers/paow');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
-  await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Tekniska kontroller',exact:true}).waitFor();
   assert.equal(await page.getByText('Ej verifierad',{exact:true}).count(),4);
+  // The saved version is selected in the list, which says so without relying on colour.
+  assert.equal(await page.getByRole('button',{name:/Version 1.*Kevin/,pressed:true}).count(),1);
   await page.getByRole('button',{name:'Utgå från denna version',exact:true}).click();
   await page.getByRole('textbox',{name:'Beskrivning',exact:true}).fill('Andra versionens beskrivning.');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
@@ -96,7 +98,7 @@ test('pasted image survives a failed commit, refresh and retry, with exact bytes
   await page.getByRole('button',{name:'Läs in senaste',exact:true}).click();
   await page.getByText(/Senaste versionerna är inlästa/).waitFor();
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
-  await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Tekniska kontroller',exact:true}).waitFor();
   const version=f.store.profiles.get('paow').profile.studioVersions[0];
   assert.equal(version.source.sha256,sha(bytes));assert.deepEqual(f.blobs.get(version.source.pathname),bytes);
   assert.equal(version.source.width,64);assert.equal(version.source.height,96);
@@ -108,7 +110,7 @@ test('a video commit failure retains the uploaded media ID and does not upload a
   await page.getByRole('alert').getByText(/Samtidig ändring/).waitFor();
   assert.equal(uploads(),1);
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
-  await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Tekniska kontroller',exact:true}).waitFor();
   assert.equal(uploads(),1);assert.equal(f.media.size,1);assert.equal(f.projectSaves.length,0);
   assert.equal(f.store.profiles.get('paow').profile.studioVersions[0].source.kind,'video');
 }));
@@ -164,7 +166,7 @@ test('table and chair uploads remain versioned after a conflict and freeze their
   }
   await page.getByRole('textbox',{name:'Namn',exact:true}).fill('Mitt möbelpar');
   await page.getByRole('button',{name:'Spara ny version',exact:true}).click();
-  await page.getByRole('heading',{name:'Versioner och kompatibilitet',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Tekniska kontroller',exact:true}).waitFor();
   const profile=f.store.profiles.get('paow').profile,version=profile.studioVersions[0];
   assert.equal(profile.studioMaterials.length,2);assert.equal(f.blobs.size,2);
   assert.equal(version.manifests.table.binding.tableId,version.manifests.chair.binding.tableId);
