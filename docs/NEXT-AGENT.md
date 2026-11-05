@@ -155,7 +155,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Studio-workern
 
-- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. Kvar för drift, i ordning och med Jakobs ja: 025 och rollfilerna enligt [rollguiden](operations/DATABASE-ROLES.md#studio-workerns-roll), Render-tjänsten `scoutgaming-studio-worker` (huvudagenten via API, Starter räcker för kö och plan), sedan ett eko-jobb som rökprov. Snabbläget kör bara `plan` och `status` i dagens image; README:ns kravtabell är resten (Dealer Factory, Python-moduler, videostudions lib, material och banken i Blob, disk). `/skapa/snabb` och en jobblista i Admin är egna PR:er.
+- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. I drift sedan 2026-11-06: Studio 025, rollen `scoutgaming_main_worker` och Render-tjänsten `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Starter, autodeploy från `main` via `buildFilter`); eko-jobbet gick igenom. Filmbanken är inte uppladdad. Snabbläget kör bara `plan` och `status` i dagens image; README:ns kravtabell är resten (Dealer Factory, Python-moduler, videostudions lib, material och banken i Blob, disk). `/skapa/snabb` och en jobblista i Admin är egna PR:er.
 
 ## Uppföljningar
 

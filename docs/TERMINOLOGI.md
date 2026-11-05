@@ -194,7 +194,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
 | `apps/studio`, basePath `/studio` | Admin, lobby och partnerportal i samma produkt |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |
-| `services/studio-worker`, Render `scoutgaming-studio-worker` (inte skapad än), roll `scoutgaming_main_worker` | Tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |
+| `services/studio-worker`, Render `scoutgaming-studio-worker`, roll `scoutgaming_main_worker` | Tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |
 | `/control`, `/lab` | Redirect till Admin |
 | `bo_*`, `bo_jwt` | Rester av den gamla backoffice-inloggningen; `/bo` är borta |
 | staging, `k06-k07` | Preview. K06 och K07 var arbetspaketen som skapade miljön. |
