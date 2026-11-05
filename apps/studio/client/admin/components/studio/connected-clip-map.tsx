@@ -55,8 +55,8 @@ export type { Workspace as ClipMapWorkspace } from '../../lib/connected-studio.m
 // Dealer kommer in / går ut plays whole-scene and has no rule to edit.
 const ruleEditable=(slot:ClipSlot)=>!slot.intakeOnly&&!slot.planned&&slot.game!=='roulette'&&slot.sourceType!=='speak'&&!isSceneTransitionEvent(slot.eventId);
 const nodeTypes = { registeredClip: ConnectedClipCard };
-// The kit's controls at 40 px (docs/design/README.md, R2). PR A makes the kit's md 40 px; `h-10 px-4` is then the default.
-const control = (variant:'primary'|'secondary'|'ghost'='secondary',extra?:string)=>cn(buttonVariants({variant}),'h-10 px-4',extra);
+// The kit's buttons (40 px, docs/design/README.md R2); the clip map has no button style of its own.
+const control = (variant:'primary'|'secondary'|'ghost'='secondary',extra?:string)=>cn(buttonVariants({variant}),extra);
 const field = 'h-10 min-w-0 rounded-lg border border-sg-border bg-sg-surface px-3 text-[13px] text-sg-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sg-mark';
 type Outcome<T>={ok:true;value:T}|{ok:false;error:string;status:number;code?:string};
 // The first read's notice is not shown: an ordinary page load is no news.

@@ -35,7 +35,7 @@ const field='min-h-10 w-full rounded-lg border border-sg-border bg-sg-bg px-3 py
 // A text action inside a sentence (Läs in senaste, Ta bort fil): the kit's link button, still a real <button>.
 const textAction=cn(buttonVariants({variant:'link'}),'text-[13px]');
 const accept='image/png,image/jpeg,image/webp,video/mp4';
-const partLabels={source:'Underlag (dealerversion)',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
+const partLabels={source:'Underlag',background:'Bakgrund',table:'Bordsgrafik',chair:'Stol'};
 // The four steps of one environment version, in the order the cards below follow.
 const steps=[['Underlag','Foto, tyst video eller beskrivning av dealern.'],['Förhandsvisning','Underlaget med valda material, utan chroma-nyckel.'],
   ['Miljö och material','Bakgrund, bordsgrafik och stol.'],['Kontroll','Filerna mot sina V3-manifest. Ett godkännande för spel ges inte här.']] as const;
@@ -139,7 +139,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
   }
   // Under the dealer page template (dealer-hub.tsx) the versions are a section: an <h2> with its chip beside it and the
   // page gutters, no page header of its own.
-  return <section className={intake?'grid min-w-0 gap-4':'grid w-full min-w-0 gap-5 px-8 pb-5 max-md:px-4'} aria-label={intake?'Dealerunderlag':'Dealerns miljöversioner'}>
+  return <section className={intake?'grid min-w-0 gap-4':'grid w-full min-w-0 gap-5 px-8 pb-5 max-md:px-4'} aria-label={intake?'Underlag':'Dealerns miljöversioner'}>
     {!intake&&<div className="grid gap-3"><div className="flex flex-wrap items-start justify-between gap-3"><div className="grid min-w-0 max-w-3xl gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h2 className="m-0 text-[16px] font-semibold">Dealerns miljöversioner</h2><Chip tone="accent">Standard V3</Chip></div>
       <p className="m-0 text-[13px] text-sg-muted">En miljöversion (V3) är dealerns underlag med bakgrund, bordsgrafik och stol, kontrollerade mot V3. Varje sparning blir en ny version med eget nummer, och en sparad version ändras aldrig. En ny version är en kandidat: den är inte godkänd och används inte i något spelbord.</p></div>
@@ -153,7 +153,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
           {!intake&&<label className="grid gap-1.5 text-sm">Namn<input className={field} value={draft.title} maxLength={120} placeholder="Till exempel Kevin · lugn vila" onChange={e=>change({title:e.target.value})}/></label>}
           <label className="grid gap-1.5 text-sm">Beskrivning<textarea autoFocus={intake} className={field} rows={4} value={draft.description} maxLength={2000} placeholder="Ansikte, hår, kläder och uttryck. Beskriv vad som ska bevaras." onChange={e=>change({description:e.target.value})}/></label>
           <p className="m-0 text-xs text-sg-muted">Skriv en beskrivning, välj en fil eller kombinera båda.</p>
-          <div tabIndex={0} role="group" aria-label="Klistra in eller släpp dealerunderlag" className={cn('rounded-[10px] border border-dashed border-sg-border bg-sg-bg p-5 text-center',focusRing)}
+          <div tabIndex={0} role="group" aria-label="Klistra in eller släpp underlag" className={cn('rounded-[10px] border border-dashed border-sg-border bg-sg-bg p-5 text-center',focusRing)}
             onPaste={e=>{const item=[...e.clipboardData.files][0];if(item){e.preventDefault();choose(item);}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files[0]);}}>
             <ImagePlus className="mx-auto mb-2 size-7 text-sg-muted" aria-hidden="true"/><p className="m-0 text-sm">Släpp ett foto eller en tyst video här</p><p className="mb-3 mt-1 text-xs text-sg-muted">Du kan också klistra in med Ctrl + V.</p>
             <input ref={input} type="file" accept={accept} aria-label="Välj dealerfoto eller video" className="sr-only" onChange={e=>choose(e.target.files?.[0])}/><button type="button" className={buttonVariants()} onClick={()=>input.current?.click()}><Upload aria-hidden="true"/>Välj fil</button>
@@ -175,7 +175,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
         <p className="m-0 mb-2 text-sm font-medium">Underlag – utan chroma-nyckel</p>
         <div className="relative aspect-video overflow-hidden rounded-[10px] bg-sg-ink" role="group" aria-label="Förhandsvisning av underlaget utan chroma-nyckel">
           {background&&<Media url={materialUrl('background',background)} type={background.contentType} label={background.label} style={{position:'absolute',objectFit:'cover'}}/>}
-          {plane('chair',chair)}{sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Dealerunderlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:!table&&!chair?<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-sg-side-text"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>:null}{plane('table',table)}
+          {plane('chair',chair)}{sourceUrl?<div className="absolute inset-y-0 left-[30%] w-[40%] overflow-hidden"><Media url={sourceUrl} type={sourceType} label={version?.title??draft.title??'Underlag'} style={{objectFit:framing.fit,transform:`translate(${framing.x*100}%,${framing.y*100}%) scale(${framing.zoom})`}}/></div>:!table&&!chair?<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-sg-side-text"><ImagePlus className="size-10" aria-hidden="true"/>{draft.description?'Din beskrivning är klar att sparas som underlag.':'Ditt foto eller din video visas här.'}</div>:null}{plane('table',table)}
         </div><p className="mb-0 mt-3 text-xs text-sg-muted">Underlaget visas som filen är, ovanpå valda material: en grön bakgrund i filen tas inte bort här. Bildutsnittet ändrar inte originalet eller dealerns kalibrering i spel.</p>
       </Card>
       {!intake&&<Card title="3 · Miljö och material" aside={<Layers className="size-4 text-sg-muted" aria-hidden="true"/>}>

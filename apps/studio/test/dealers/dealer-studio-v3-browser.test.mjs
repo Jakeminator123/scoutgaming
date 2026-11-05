@@ -86,7 +86,7 @@ for(const width of [1440,390])test(`Studio at ${width}px saves immutable revisio
 
 test('pasted image survives a failed commit, refresh and retry, with exact bytes in the retained version',{skip},()=>withPage(1440,async({page,f,failNextSave})=>{
   const sharp=(await import('sharp')).default,bytes=await sharp({create:{width:64,height:96,channels:4,background:'#446688'}}).png().toBuffer();
-  await page.getByRole('group',{name:'Klistra in eller släpp dealerunderlag'}).evaluate((target,encoded)=>{
+  await page.getByRole('group',{name:'Klistra in eller släpp underlag'}).evaluate((target,encoded)=>{
     const raw=atob(encoded),data=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
     const transfer=new DataTransfer();transfer.items.add(new File([data],'reference.png',{type:'image/png'}));
     target.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));
