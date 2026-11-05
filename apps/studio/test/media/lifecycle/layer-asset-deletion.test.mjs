@@ -154,6 +154,28 @@ test('frozen own packages and restore drafts do not block logical or physical la
  assert.deepEqual(await f.direct.getCurrentPackage('north'),before);
 });
 
+test('Ta bort shows the active material environments, companies and published tables, and a new publication after the check is a conflict',async t=>{
+ const f=await fixture(t,{active:true,published:true});
+ const check=await f.service.check(await f.body());
+ assert.equal(check.allowed,true);assert.deepEqual(check.requires,[]);assert.equal(check.kind,'material');assert.equal(check.state,'active');
+ assert.deepEqual(check.keeps,['journal','ledger','publicationHistory']);assert.equal(check.affects.coverage,'complete');
+ assert.deepEqual(check.affects.operators,[{id:'north',name:'north'}]);
+ const pack=await f.direct.getCurrentPackage('north');
+ assert.deepEqual(check.affects.versions,[{operatorId:'north',packageRevision:pack.revision}]);
+ assert.deepEqual(check.affects.rooms.map(row=>row.id).sort(),[f.id('north-a'),f.id('north-b')].sort());
+ assert.ok(check.affects.rooms.every(row=>row.operatorId==='north'&&row.published));
+ // Bolagsisolering: south's version does not show the material and is not listed.
+ assert.equal(check.affects.rooms.some(row=>row.operatorId==='south'),false);
+ await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,rooms:pack.rooms,branding:pack.branding});
+ await assert.rejects(f.service.remove({...await f.body(),planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
+ assert.equal(f.purges.length,0);assert.ok((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id));
+ // A fresh check removes it in one step; the published versions stay unchanged.
+ const current=await f.direct.getCurrentPackage('north');
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),current);
+ assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id),false);
+});
+
 test('foreign owners defer physical cleanup while logical deletion succeeds, then rescan drains automatically',async t=>{
  const f=await fixture(t,{published:true,target:asset(undefined,{contentType:'video/mp4'})});
  const foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-live',workspaceId:'other'}});

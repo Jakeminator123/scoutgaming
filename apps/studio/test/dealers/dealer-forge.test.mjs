@@ -57,7 +57,9 @@ test('Forge captures exact input hash, pathname, revision and dealer before acqu
 
 test('a retained Forge reference blocks purge through ambiguous submission but terminal input history releases it',async()=>{
  const f=await referenceFixture();await f.store.insertJob(f.job);await f.archive();
- const inspect=async()=>{const row=await f.repository.getMedia(f.row.id);return checkPermanentMediaDeletion(f.repository,{id:row.id,sha256:row.sha256,expectedRevision:row.revision},{indexVerified:true});};
+ // The decision only; the consequence fields of the Ta bort check are asserted in dealer-lifecycle.test.mjs.
+ const inspect=async()=>{const row=await f.repository.getMedia(f.row.id),{allowed,reason}=await checkPermanentMediaDeletion(f.repository,{id:row.id,sha256:row.sha256,expectedRevision:row.revision},{indexVerified:true});
+  return {allowed,...(reason?{reason}:{})};};
  assert.deepEqual(await inspect(),{allowed:false,reason:'studio_media_in_use'});
  await f.store.updateJob(f.job.jobId,{expectedStatus:'prepared',status:'submit_unknown'});
  assert.deepEqual(await inspect(),{allowed:false,reason:'studio_media_in_use'});

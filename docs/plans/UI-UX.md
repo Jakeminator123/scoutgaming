@@ -16,7 +16,7 @@ Läst på `main` 2b1d100ec. F3–F9 och F19 rättas i #921 (PR 2, öppen). Lämn
 | --- | --- | --- | --- |
 | F1 | Två ställen bygger en scen: Dealer Studios V3-versioner och Miljöer › Lager och placering (V2-lane). | `dealer-studio-v3.tsx`, `environment-editor.tsx` | PR 3 |
 | F2 | Två materialbibliotek och två uppladdningsvägar: `layerAssets` (V2, `/api/layer-assets/upload`) och `studioMaterials` (V3 med manifest, `StudioMaterialIntake`, bara i Dealer Studio). | `registered-material-library.tsx`, `studio-material-intake.tsx` | PR 3; serverflytten är Kevin-agentens (Q5) |
-| F11 | Papperskorg på fyra sätt: dealers (lista), material (filtret Arkiverat), bolag och spelbord (fliken Papperskorg), miljöer (bara permanent radering). | `dealer-directory.tsx`, `scenes-page.tsx`, `companies-page.tsx` | PR 8 (3.3) |
+| F11 | Papperskorg på fyra sätt: dealers (lista), material (filtret Arkiverat), bolag och spelbord (fliken Papperskorg), miljöer (bara permanent radering). | `dealer-directory.tsx`, `scenes-page.tsx`, `companies-page.tsx` | PR 8 (3.3), klient-PR:en |
 | F20 | "kommer senare" står kvar i Admin. | `admin-home.tsx`, `companies-page.tsx`, `dealer-hub.tsx`, `admin-help.tsx`, `connected-economy.tsx`, `demo-builder.tsx` | PR 3 |
 
 ## 3. Målbild för det ogjorda
@@ -43,33 +43,24 @@ Servern för stol och bakgrundsloop ligger i #931 (PR 4b, öppen): stolen med V3
 
 Betalda prov följer Q8. Forge-prislistan i `apps/studio/lib/dealers/` är Kevin-agentens; underlaget står i #931:s PR-text.
 
-### 3.3 Raderingsmodell (PR 8; väntar på Q7)
+### 3.3 Raderingsmodell (PR 8, enligt Q7)
 
-**Vad dagens kod gör med material** (bakgrund, bordsgrafik, lobbybild, bakgrundsljud; `apps/studio/lib/layer-asset-deletion.mjs`, [BLOB-NEON › Radering](../storage/BLOB-NEON.md#radering)):
+Ett mönster för dealer, material, miljö, bolag, spelbord och klipp: **Ta bort** i objektets åtgärdsmeny → en dialog med serverns `delete-check` (vilka spelbord, bolag, versioner, miljöer och klipp som påverkas, och vad som aldrig raderas) → **Bekräfta** → `delete` med kontrollens token → objektet är borta. Ingen papperskorg, inget Ångra-fönster, ingen spärr. Kontrakt och endpoints står i [BLOB-NEON › Radering](../storage/BLOB-NEON.md#radering).
 
-- Referenser spärrar inte borttagningen av valet, inte ens för aktivt material: egna kopplingar frikopplas i samma transaktion och en tombstone (`layerAssetDeletions`, `pending`) hindrar återimport.
-- Bytes i Blob väntar så länge något av detta finns: en uppladdningsgrant (15 minuter), ett annat scopes dokument, utkast eller paket, ett mediaalias eller bolagsmaterial, eller en aktiv referens från Forge-profiler och oavslutade Forge-jobb, talrepliker, talpaket, rörligt tal eller runtimekataloger. Ofullständig täckning skjuter också upp.
-- **Inte skyddat:** bolagets egna frysta paket, utkast och rumspins. Koden hoppar uttryckligen över dem ("historiska bildval", rad 57–65), och uppspelningen filtrerar bort det raderade valet. En bakgrund som bolagets publicerade version bär kan alltså tas bort i dag, och dess bytes raderas när ingen av spärrarna ovan finns.
+- Ledger, journal och publiceringshistorik raderas aldrig; ID:n återanvänds aldrig. Ett borttaget bolag stängs och försvinner ur Admin men dess rader blir kvar.
+- Bytes i Blob raderas bara via referensgrinden (`pending` → exakt objekt → `deleted`) när inget annat refererar dem.
+- Kontrollens `requires` stoppar bara där servern annars skulle peka på något som inte finns: spelbord vars publicerade version visar en dealer eller miljö behöver dagens ersättare, standardutseendet behöver sitt spelbord, och ett klipp som är bundet eller publicerat behåller dagens regel. Q7:s förval att pausa sådana spelbord i stället är inte infört; servern kräver ersättaren som i dag.
 
-Dealermedia (`apps/studio/lib/studio-media-deletion.mjs`) är strängare: publicerade paket spärrar, utom bolagets egna paket när en hel dealer raderas ur papperskorgen.
+Server-PR:en är levererad. Klient-PR:en byter papperskorgarna (F11) mot Ta bort och dialogen och tar bort Papperskorg-flikarna och Arkiverat-filtret; därefter tas serverns papperskorgs- och återställningsvägar bort. Dessa regler ändras i samma leverans som servern:
 
-**Modellen om Jakob säger ja till Q7.** Ett mönster för dealer, material, miljö, bolag, spelbord och klipp: **Ta bort** i objektets åtgärdsmeny → serverns `delete-check` visar konsekvensen (spelbord, bolag, versioner) → `delete` → toast med **Ångra** i 24 h och listan "Nyligen borttaget" på objektets hubbsida.
+| Dokument och passage | Ändring |
+| --- | --- |
+| [AGENTS.md](../../AGENTS.md#data-media-och-avveckling): raden om radering | gjord: ingen papperskorg; ledger, journal och publiceringshistorik raderas aldrig; bytes via referensgrinden |
+| [BLOB-NEON › Radering](../storage/BLOB-NEON.md#radering) | gjord: Ta bort per typ, `requires`/`affects`/`keeps`, bolagets aktuella version låser inte |
+| [ENVIRONMENT-RESTORATION › Blob och media](../operations/ENVIRONMENT-RESTORATION.md#blob-och-media): "Original raderas inte som bieffekt av import eller papperskorg" | gjord: Ta bort raderar bytes via referensgrinden när inget refererar dem |
+| [DATABASE-ROLES](../operations/DATABASE-ROLES.md): `DELETE` på bolagstabellerna "bara vid permanent radering av ett bolag" | gjord: matrisen saknar `DELETE` på bolagstabellerna; bolaget stängs med `deletedAt` |
 
-- Spärrarna ovan behålls. Spärr B läggs till: pågående runda eller reservation och spelare med saldo stoppar borttagningen. Med Q7 (b) spärrar också material i bolagets aktuella publicerade version.
-- Ledger, journal och publiceringshistorik raderas aldrig; ID:n återanvänds aldrig. Inom fönstret ändras bara registerstatus, aldrig bytes.
-- Efter fönstret går orefererat material automatiskt till kedjan `pending → radera Blob → deleted` med samma förnyade kontroller. Dealerklipp, tal och original raderas bara som uttryckligt eget val.
-- Ångra återöppnar inga spelbord och aktiverar inget tal: ett ångrat spelbord kommer tillbaka pausat, en ångrad dealer som utkast. Dealerns **Avveckla** förblir ett eget flöde.
-
-PR 8 levereras som server-PR (spärrarna, fönstret, den automatiska raderingen; med Kevin-agenten) och därefter klient-PR, och ändrar dessa regler i samma leverans som servern:
-
-| Dokument och passage | I dag | Ändras av |
-| --- | --- | --- |
-| [AGENTS.md](../../AGENTS.md#data-media-och-avveckling): "Ordinarie papperskorg/livscykel får inte radera historik eller källmedia som bieffekt" | ingen livscykel raderar källmedia som bieffekt | (a): orefererat material raderas när fönstret löpt ut |
-| [BLOB-NEON › Radering](../storage/BLOB-NEON.md#radering): inledningen ("Permanent radering är det sista steget för exakt valda, registrerade medier") och "Materialpapperskorgen erbjuder **Radera permanent**" | permanent radering bara för exakt valda medier | (a): även orefererat material efter fönstret |
-| BLOB-NEON › Radering: "Egna frysta presentationspaket, utkast och rumspins är historiska bildval och låser inte produktvalet eller filen" | egna versioner låser inte | (b): aktuell publicerad version låser; äldre som i dag |
-| [ENVIRONMENT-RESTORATION › Blob och media](../operations/ENVIRONMENT-RESTORATION.md#blob-och-media): "Original raderas inte som bieffekt av import eller papperskorg" | permanent radering sist, efter att originalbytes bevarats | (a): material efter fönstret undantas uttryckligen eller bevaras först |
-
-AGENTS.md:s punkt "Bevara godkända media, exakta identiteter och publiceringshistorik" hindrar inte i dag att bytes för material i egna publicerade versioner raderas; (b) ändrar det bara för aktuell version. Ordet Papperskorg ersätts av Ångra och Nyligen borttaget i användarguiden, BLOB-NEON, ordlistan, designguidens R9 och `docs/media/PRESENTATION-RUNTIME.md` (`git grep -n -i papperskorg -- docs apps/studio/docs`); interna namn som `dealerTrash`, `layerAssetTrash` och `material-trash*` byts inte.
+Ordet Papperskorg försvinner ur produkttexterna med klient-PR:en (`git grep -n -i papperskorg -- docs apps/studio/docs`); interna namn som `dealerTrash`, `layerAssetTrash` och `material-trash*` byts inte.
 
 ## 4. PR-ordning
 
@@ -85,7 +76,7 @@ AGENTS.md:s punkt "Bevara godkända media, exakta identiteter och publiceringshi
 | 6a | Spelets överlägg, lobbyns dealerkort, startsidan | underagent B | #930, mergad |
 | 6b | En lämnande spelares hand står direkt (G6) | underagent B | #924, mergad |
 | 7 | Tokens, ljust läge, `check-ui-rules.mjs`, designguiden | underagent C | #927, mergad |
-| 8 | Raderingsmodellen (3.3): server-PR, sedan klient-PR | UI/UX + Kevin-agenten | inte påbörjad; väntar på Q7 |
+| 8 | Raderingsmodellen (3.3): server-PR, sedan klient-PR | UI/UX + Kevin-agenten | server-PR öppen (`jakob/claude-pr8-radering-server-1105`); klient-PR inte påbörjad |
 
 Varje PR: egen worktree `.worktrees/<namn>` på `jakob/claude-<namn>`, klient och server i skilda PR:er, hookar, riktade prov + Admin-klientens prov, `/code-review medium` utan fork, PR mot `main` som klar, ingen merge av uppdraget självt, inga moln- eller produktionsändringar. Skärmbilder åt Jakob läggs i `C:/Users/jakob/dev/scoutgaming-recovery/2026-11-03/ui-ux-1103/`.
 

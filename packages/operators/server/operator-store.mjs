@@ -14,7 +14,7 @@ import { validatePresentationBranding, isExtendedPresentationEnvelope, PRESENTAT
 import { publicEditableBranding } from '../contracts/branding.mjs';
 import { PACKAGE_ROOMS_MAX_TEXT, checkPackageRooms, validatePackageRooms } from '../../presentation/contracts/package-rooms.mjs';
 import { readPackagePresentation,decodePresentationPackage } from '../../presentation/server/presentation-package.mjs';
-import { OPERATOR_LIFECYCLE_KEY, readOperatorLifecycle } from './operator-lifecycle.mjs';
+import { OPERATOR_LIFECYCLE_KEY, readOperatorLifecycle, isDeletedOperatorLifecycle } from './operator-lifecycle.mjs';
 // Samma nyckel som PARTNER_ASSIGNMENT_KEY (packages/presentation/server/presentation-package.mjs).
 const ASSIGNMENT_KEY = 'assignment';
 import { OPERATOR_AUDIT_ACTIONS, PARTNER_REQUEST_ACTIONS, PARTNER_TABLE_ACTIONS, PARTNER_JOURNAL_STORAGE_VERSION } from './operator-audit-actions.mjs';
@@ -681,11 +681,11 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         brandingDraft = rows[0]?.branding_draft === true;
         if (expectedRevision !== undefined && (current?.revision ?? null) !== expectedRevision) fail('studio_conflict', 409);
         const lifecycle = optionalOwn(input, 'lifecycle');
-        // `deleted: true` marks a permanent room deletion from the trash (permanent-deletion-api.mjs):
-        // the journal's package.publish entry then records which archived room left the package.
+        // `deleted: true` marks Ta bort of a room or a company (permanent-deletion-api.mjs): the journal's
+        // package.publish entry then records which room or company left. Nothing here deletes a row.
         if (lifecycle !== undefined && (!plain(lifecycle) || !['archived,resourceId,resourceType','archived,deleted,resourceId,resourceType'].includes(Object.keys(lifecycle).sort().join(','))
           || !['operator','room'].includes(lifecycle.resourceType) || typeof lifecycle.archived !== 'boolean'
-          || Object.hasOwn(lifecycle,'deleted') && (lifecycle.deleted !== true || lifecycle.resourceType !== 'room' || lifecycle.archived !== true))) fail('studio_invalid_data',422);
+          || Object.hasOwn(lifecycle,'deleted') && (lifecycle.deleted !== true || lifecycle.archived !== true))) fail('studio_invalid_data',422);
         if (lifecycle !== undefined) idText(lifecycle.resourceId);
         const nextBranding = JSON.parse(branding);
         // Ordinary publication, including restoration of design drafts, may not
@@ -696,6 +696,12 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
         }
         const archived = readOperatorLifecycle(nextBranding);
         if (archived.rooms.some(entry => JSON.parse(tables).includes(entry.room.id) || entry.room.operatorId !== operatorId)) fail('studio_conflict',409);
+        // A removed company stays removed: no later publication, status change or restore drops the marker,
+        // and only the company's own Ta bort can set it.
+        const before = readOperatorLifecycle(current?.branding);
+        if (isDeletedOperatorLifecycle(before) && canonicalStudioJson(before.operator) !== canonicalStudioJson(archived.operator)) fail('studio_conflict',409);
+        if (isDeletedOperatorLifecycle(archived) && !isDeletedOperatorLifecycle(before)
+          && !(lifecycle?.resourceType === 'operator' && lifecycle.resourceId === operatorId && lifecycle.deleted === true)) fail('studio_invalid_data',422);
         branding = canonicalBranding(nextBranding);
       }
       const nextBranding=JSON.parse(branding);
