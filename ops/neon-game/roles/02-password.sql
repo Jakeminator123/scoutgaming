@@ -5,7 +5,8 @@
 -- SQL-redigerare): produktionens pg_stat_statements sparar satstexten, och den syns för roller
 -- med pg_read_all_stats. Sätt lösenordet så att bara SCRAM-hashen når servern:
 --
--- 1. psql, inloggad som neondb_owner i miljöns databas (croupier_game eller croupier_staging):
+-- 1. psql, inloggad som neondb_owner i miljöns databas (croupier_game, scoutgaming_main eller
+--    croupier_staging):
 --      \password croupier_game_app
 --    psql frågar efter lösenordet två gånger, hashar det lokalt och skickar
 --    ALTER ROLE ... PASSWORD 'SCRAM-SHA-256$...'. Upprepa för varje roll som behöver lösenord.
