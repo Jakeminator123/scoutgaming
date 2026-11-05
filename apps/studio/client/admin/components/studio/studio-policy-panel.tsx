@@ -105,7 +105,7 @@ export function StudioPolicyPanel(props:StudioPolicyPanelProps) {
     onChange={change=>edit(()=>applyStudioChatClipCondition(project,inventory,dealerId,slot,id,change))}/>;
 
   return <section aria-label={`Policy för ${slot.title}`} className="studio-policy-panel">
-    <header><h2>Körregler · {caption}</h2><p>Ändrar denna situation i projektutkastet. Spelbordet får ändringen först när utkastet sparas och spelbordet publiceras. OpenClaw väljer bara bland klipp markerade OpenClaw, och bara när miljöns vila står på OpenClaw.</p></header>
+    <header><h2>Körregler · {caption}</h2><p>Ändrar denna situation i projektutkastet. Spelborden får ändringen när utkastet sparas och publiceras med Spara och publicera överst på dealerns sida. OpenClaw väljer bara bland klipp markerade OpenClaw, och bara när miljöns vila står på OpenClaw.</p></header>
     {scopeError?<p role="alert" className="studio-policy-error">{scopeError}</p>:scope&&<fieldset disabled={locked} className="studio-policy-body" aria-busy={busy}>
       {scope.kind==='idle'?<>
         {rotationSource&&rotationCandidate&&<section className="studio-policy-section" aria-label="Vilosekvens">

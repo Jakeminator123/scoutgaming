@@ -42,8 +42,8 @@ export function idleRotation<T extends { slot: string; role?: unknown }>(clips: 
 export function frameToMs(frame: number, fps?: number): number;
 export function msToFrame(ms: number, fps?: number): number;
 export function buildTimeline(
-  scene: { sequence?: SequenceStep[]; idle?: { variants?: boolean } | null; export?: { fps?: number } } | null | undefined,
-  dealer: { plane?: { fps?: number }; clips: Array<{ slot: string; path: string; sha256: string; frames?: number | null; fps?: number; [key: string]: unknown }> } | null | undefined,
+  scene: { dealer?: string | null; sequence?: SequenceStep[]; idle?: { variants?: boolean } | null; export?: { fps?: number } } | null | undefined,
+  dealer: { id?: string; plane?: { fps?: number }; clips: Array<{ slot: string; path: string; sha256: string; frames?: number | null; fps?: number; [key: string]: unknown }> } | null | undefined,
   options?: { framesFor?: (path: string) => number | null | undefined },
 ): Timeline;
 export function clipAtFrame(timeline: Timeline, frame: number): ClipAtResult | null;

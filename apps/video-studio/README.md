@@ -71,12 +71,12 @@ apps/video-studio/
 │   ├── scen/                 Studion: bibliotek, scen med lager, inspektör, tidslinje, dockad generering
 │   ├── generera/             Genereringspanelen fristående; `anvand/` lägger ett dealerklipp i rätt fack
 │   ├── katalog/              Dealers och miljöpaket som en köpare ser dem
-│   ├── export/               Spela in scenen till video
+│   ├── export/               Spela in scenen till video: lokalt med Chromium och ffmpeg, i webbläsaren med flikfångst
 │   └── api/
 │       ├── media/            läser ur lagret (lokalt workspace/media, på webben Blob); uploads/ på webben
 │       ├── coordinates/      läser och sparar koordinatfiler
 │       ├── runway/           plan, skicka, status, hämta
-│       └── export/           tar emot inspelningen och kodar MP4 med ffmpeg
+│       └── export/           lokala exportjobb (Chromium och ffmpeg); 503 på webben
 ├── scene/                    2,5D- och 3D-scenen (från Palma Lounge) och lagren
 ├── lib/
 │   ├── runway/               recept, payloadbyggare, jobbjournal (server); space-local/space-web: var journal, media och verktyg finns
@@ -301,7 +301,24 @@ I produkten görs AI-bakgrund, AI-bord och AI-stol med OpenAI (`apps/studio/lib/
 3. **Scen:** välj bakgrund (foto eller 3D), bord, stol och dealer. Kontrollera dator- och mobilvy med *Visa mått*. Flytta ankare och spara; filen i `coordinates/` uppdateras.
 4. **Generera** saknade delar: välj recept, se payloaden, skicka. Resultatet hamnar i journalen (lokalt `workspace/runway/…`, på webben i lagret) och kan väljas i scenen. *Använd* gör bakgrund, bord, stol och loop till ett nytt koordinatutkast och lägger ett dealerklipp i dealerfilen under sitt fack; på webben sparas dealerfilen via lagret med sin etag, som sparningen i scenen.
 5. **Sekvens:** välj fack i klippkartans ordning (vila → giv → vändning → tal eller gest → vila).
-6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format.
+6. **Export:** spela in på sidan `/export` eller med `npm run export:video -- --scene <id> [--view mobile] --start`. En headless Chromium spelar sekvensen bildruta för bildruta med fast klocka och strömmar rutorna till ffmpeg, som kodar MP4 (H.264, yuv420p, 24 fps, tal som ljudspår på rätt tid) i `workspace/exports/`, med en JSON som listar exakt vilka filer och koordinater som användes. Samma körning kan göra lobbymedia (`--lobby-media`) i produktens v47-format. På webben, och lokalt på `/export?browser=1`, exporterar sidan i stället i webbläsaren (nedan).
+
+### Export i webbläsaren
+
+På www.scoutgaming.tech/skapa finns varken Chromium eller ffmpeg på servern, så sidan `/export` exporterar i användarens Chrome eller Edge på datorn. Den kräver delning av fliken, Region Capture, `MediaStreamTrackProcessor` och H.264 i WebCodecs; saknas något visar sidan vad som saknas och ingen knapp (Safari och Firefox får texten). Ingen MediaRecorder och ingen webm.
+
+**Designnot (beslut).** Exporten får inte ha en andra renderare. Lokalt skärmdumpar Chromium exportlägets DOM; i webbläsaren finns ingen väg från DOM till canvas. Att rita lagren till en duk själv skulle kopiera kompositionen (SVG-effekterna i fotot, beskärningar, kontaktskuggan, dealerns WebGL-nyckel och 3D-rummet) och avvika vid varje ändring, så den vägen är förkastad. Webbläsaren fångar i stället sin egen bild av scenen:
+
+1. Klicket på *Exportera i webbläsaren* ber om att dela fliken (`getDisplayMedia` med `preferCurrentTab`). Chrome frågar en gång; användaren väljer **Dela**.
+2. Samma `ExportView` som den lokala exporten använder visas över sidan, förminskad med sin viewBox så att den ryms i fönstret, och fångsten beskärs till den med `CropTarget.fromElement` och `track.cropTo`. Ryms scenen ritas den 1:1 (en bildpunkt per scenpixel, på jämna bildpunkter); annars så stor som får plats med exakt samma proportioner, och videon skalas upp med en varning. 3D-rummets duk räknar upp sin pixeltäthet med samma faktor, så att den ritar som lokalt.
+3. Klockan stegas ruta för ruta (24 fps) med `window.__videoStudio.setTime`, som väntar ut barriären och två rAF. Ingen realtid: under scenen ligger en remsa med rutans nummer (Gray-kod i svarta och vita block, aldrig med i videon), och bara en bild från `MediaStreamTrackProcessor` som bär exakt den rutans märke kodas. Äldre, omärkta och halvritade bilder stängs. Fångsten skickar bara bilder när något ändras; uteblir en bild ritas märket om och en ny läsare kopplas på, som ger en färsk bild.
+4. Bilden ritas i utdatans duk och kodas med WebCodecs (H.264, 4:2:0, cirka 0,25 bit per bildpunkt och ruta, nyckelruta varannan sekund) med tidsstämpeln ruta/24 s. Talet hämtas, avkodas och läggs i sitt läge i Web Audio (48 kHz stereo, samma lägen som `adelay`/`atrim` lokalt, ingen normalisering) och kodas som AAC. mediabunny skriver MP4 med moov först. Kan webbläsaren inte koda AAC blir videon tyst, och sidan säger det.
+
+Planen, ljudets lägen, tidsstämplarna och manifestet räknas med samma kod som lokalt (`lib/export/plan-shared.mjs`); webbläsarens delar ligger i `lib/export/web.mjs` (rent, provat i node med fejkade bilder) och `lib/export/web-capture.ts`.
+
+**Resultatet** spelas på sidan och laddas ner som MP4 och manifest (JSON, samma schema som lokalt med `capture` och `encoder` i stället för ffmpeg). På webben sparar *Spara i lagret* båda med samma uppladdning som inspektören (klienttoken, sha256, `measuredBy: client`) under de logiska sökvägarna `exports/<scen>/<ÅÅÅÅMMDD-HHMMSS>.mp4` och `.json` (`-mobil` som lokalt), högst 200 MB per video. Lokalt finns ingen uppladdning, bara nedladdning.
+
+**Att tänka på:** låt fliken ligga i förgrunden och fönstret vara under exporten (ändras storleken avbryts den). Mobilvyn (1080×1920) ryms sällan 1:1 på en skärm och blir då mjukare. Det tar ungefär 0,3 s per ruta. Lobbymedia (v47) och miljöns lobbybild görs än så länge bara lokalt: produktens härledning (`deriveLobbyMediaFiles`) kör ffmpeg, och en webbläsarversion av nyckeln och utsnittet vore en andra implementation. Nästa steg är att köra samma härledning på en server med ffmpeg eller flytta den till en webbläsarsäker modul i `packages/presentation`.
 
 ## 8. Gränser
 
@@ -318,10 +335,10 @@ Samma app körs som Vercel-tjänsten `skapa` i projektet `scoutgaming` (`vercel.
 | --- | --- | --- |
 | Skydd | Bara 127.0.0.1: lokal värd, klientadress och ursprung (som tidigare) | `proxy.ts`: Admin-session (`bo_jwt` eller `lab_session`, rollen admin) för varje sida och route; 401 med en sida som länkar till `/admin/login?returnTo=/admin`, 503 utan konfiguration. Routerna kräver dessutom `Origin` = `CROUPIER_PUBLIC_ORIGIN`, `sec-fetch-site: same-origin` och JSON; skrivningar kontrollerar sessionen igen |
 | Koordinatfiler | `coordinates/` i repot, läses och skrivs som förut | Repots filer är skrivskyddade standardvärden; sparade filer ligger i Blob `croupier/skapa/coordinates/<typ>/<id>.json`. Listningen är unionen där lagret vinner per id. Sparning kräver filens etag (`If-Match`); har filen ändrats blir det 409 |
-| Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet, hämtar filen, kontrollerar storlek och sha256, cachar den i `/tmp` och serverar Range |
+| Media | `workspace/media/` | Blob `croupier/skapa/media/<sha256>.<ext>` och indexet `croupier/skapa/media/index.json`. `/skapa/api/media/<sökväg>` slår upp sökvägen i indexet och strömmar intervallet direkt ur Blob (Range vidarebefordras, `maxDuration` 300 s); storleken kontrolleras mot indexet innan första byten. sha256 kontrolleras när filen kommer in (push-media, uppladdningens commit, Runway), inte per begäran. ETag `"sha256-<sha>"` och `If-None-Match` ger 304 utan Blob; med `?v=<sha256>` som stämmer med indexet (dealerklipp, bakgrundsloop) cachar webbläsaren svaret ett år (`immutable`), annars revalideras det (`no-cache`), eftersom push-media kan ge en sökväg nya byte. Dealern laddar nästa vilklipp i förväg och väntar upp till 30 s på första rutan med *Laddar klipp …* |
 | Uppladdning | Finns inte; `npm run media:import` | Inspektören visar filer som saknas i lagret med *Ladda upp filen*: webbläsaren mäter filen (sha256, mått, rutor med mediabunny), kräver koordinatfilens sha256 och laddar upp direkt till Blob med en klienttoken (exakt nyckel, typ och storlek, 15 minuter). Servern läser tillbaka filen, kontrollerar sha256 och de första byten och skriver indexet med `measuredBy: client` |
 | Runway | Som tidigare (journal i `workspace/runway/`, ffmpeg/ffprobe) | Samma flöde och regler: journalen i lagret under `croupier/skapa/runway/<datum>/<jobb>/`, referenser och resultat i medielagret, mätning med sharp och mediabunny, nyckeln bara ur tjänstens miljö. Polling styrs av panelen (en pollning per anrop); routerna som hämtar och mäter har `maxDuration` 120 s, submit 300 s. Dagens förbrukning journalförs i `croupier/skapa/runway/<datum>/usage.json` (UTC-dygn, en post per jobb) och visas i panelen. Ett dagligt tak finns bara när `SKAPA_RUNWAY_DAILY_CREDITS` är satt: då svarar ett submit som skulle passera det 429 `runway_daily_budget`. Taket är av som förval; att sätta det är Jakobs beslut |
-| Export | Som tidigare | Svarar 503 (`export_server_unavailable`); länken visas inte. Export i webbläsaren kommer i en egen leverans |
+| Export | Som tidigare; dessutom i webbläsaren på `/export?browser=1` (bara nedladdning) | Serverexporten svarar 503 (`export_server_unavailable`). Sidan `/export` exporterar i webbläsaren och sparar i lagret under `exports/<scen>/` (avsnitt 7) |
 
 Allt under `croupier/skapa/` är verktygsutkast, inte produktens register: Studio och spelmotorn godtar bara `croupier/media/` och kan varken läsa, publicera eller radera studions objekt ([lagringsguiden](../../docs/storage/BLOB-NEON.md#sökvägar-i-blob)). Variablerna står i [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md#skapa).
 

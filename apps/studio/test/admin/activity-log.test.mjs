@@ -32,6 +32,10 @@ test('shadow and fallback never attribute selected playback to the model', () =>
   assert.match(decisionAttribution('shadow', 'shadow_only', 'responded'), /standardval/);
   assert.match(decisionAttribution('active', 'no_advice', 'openclaw_timeout'), /reservval/);
   assert.equal(decisionAttribution('random', 'local_random'), 'Lokal presentationsslump');
+  // OpenClaw (active) runs a matching rule first; with no candidate the log says so.
+  assert.equal(decisionAttribution('active', 'deterministic_rules', 'deterministic_rules'), 'Lokal regelmotor');
+  assert.equal(decisionAttribution('active', 'no_advice', 'only_standard_no_model'), 'Standardklipp · inga kandidater');
+  assert.equal(decisionAttribution('shadow', 'no_advice', 'only_standard_no_model'), 'Standardklipp · inga kandidater');
 });
 
 test('seat display preserves protocol index and does not invent player identity or variant', () => {

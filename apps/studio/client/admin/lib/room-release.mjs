@@ -62,8 +62,11 @@ export function roomReleaseErrorMessage({status = 0, code: errorCode, step, reas
   if (status === 401) return 'Logga in igen för att fortsätta.';
   if (status === 403) return 'Du saknar behörighet att publicera spelbordet.';
   if (status === 409) return 'Uppgifterna har ändrats.' + NOTHING + RELOAD;
+  // Bolagets version (presentationen komprimerad) är större än gränsen för en publicerad version.
+  if (status === 413) return 'Bolagets publicerade version blir för stor med ändringarna. Ta bort miljöer eller material ur bolagets tilldelning.' + NOTHING;
   if (status === 0 || status >= 500) return phase === 'read' ? 'Jämförelsen med den publicerade versionen kunde inte läsas.' + RELOAD
     : 'Servern kunde inte bekräfta publiceringen.' + UNCERTAIN;
+  if (phase === 'read') return 'Jämförelsen med den publicerade versionen kunde inte göras.' + RELOAD;
   return 'Publiceringen gick inte igenom.' + NOTHING;
 }
 
