@@ -16,6 +16,9 @@
   },
   "sequence": [
     {
+      "slot": "transition.scene/enter"
+    },
+    {
       "slot": "idle.ready/",
       "clip": "dealers/vera/clips/vera_idle.mp4",
       "holdMs": 5000
@@ -77,6 +80,9 @@
       "slot": "idle.ready/",
       "clip": "dealers/vera/clips/vera_idle.mp4",
       "holdMs": 4500
+    },
+    {
+      "slot": "transition.scene/exit"
     }
   ],
   "export": {

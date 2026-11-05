@@ -119,12 +119,15 @@ test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i
   const variants = robot.clips.filter(clip => clip.role === 'variant');
   const gestures = robot.clips.filter(clip => clip.silentGesture);
   assert.equal(robot.clips.length, 54);
-  assert.equal(robot.clips.filter(clip => clip.source.startsWith('nydealer:robot/admin_export/klipp/')).length, 38);
+  // 38 klipp ur Dealer Factory; robot_idle (rör händerna) ligger nu som varianten robot_vila_ror-handerna_01 i vila/.
+  assert.equal(robot.clips.filter(clip => clip.source.startsWith('nydealer:robot/admin_export/klipp/')).length, 37);
+  // Standardvilan andas bara (Jakobs regel 2026-11-05, ny-dealer/vila-matning.md).
+  assert.deepEqual(robot.clips.filter(clip => clip.slot === 'idle.ready/' && clip.role === 'standard').map(clip => clip.path.split('/').at(-1)), ['robot_vila_andning_02.mp4']);
   // Helscens-entré/utgång (v46): opaka 1920x1080-klipp komponerade i studion ur dealerplansklippen.
   const scene = robot.clips.filter(clip => clip.slot.startsWith('transition.scene/'));
   assert.deepEqual(scene.map(clip => clip.slot), ['transition.scene/enter', 'transition.scene/exit']);
   assert.ok(scene.every(clip => clip.fullScene === true && clip.width === 1920 && clip.height === 1080 && clip.frames === 120 && !clip.hasAudio && clip.sourceFit === null));
-  assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_andning_02.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4']);
+  assert.deepEqual(variants.map(clip => clip.path.split('/').at(-1)), ['robot_vila_ror-handerna_01.mp4', 'robot_vila_blick_01.mp4', 'robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4']);
   assert.ok(variants.every(clip => clip.slot === 'idle.ready/' && clip.behaviour === true && clip.source.startsWith('nydealer:robot/vila/')));
   assert.ok(robot.clips.filter(clip => clip.role !== 'variant').every(clip => clip.role === 'standard'), 'alla övriga klipp är standard');
   assert.equal(gestures.length, 10);
@@ -136,7 +139,7 @@ test('robot: 38 klipp, fyra vila-varianter (role variant) och den tysta gesten i
   const orbit = scenes.find(row => row.doc.id === 'robot-orbit').doc;
   assert.deepEqual(orbit.idle, { variants: true });
   const timeline = buildTimeline(orbit, robot);
-  assert.deepEqual(timeline.items.filter(item => item.role === 'variant').map(item => item.path.split('/').at(-1)), ['robot_vila_kliar-huvud_01.mp4', 'robot_vila_blick_01.mp4']);
+  assert.deepEqual(timeline.items.filter(item => item.role === 'variant').map(item => item.path.split('/').at(-1)), ['robot_vila_kliar-huvud_01.mp4', 'robot_vila_ror-handerna_01.mp4']);
   assert.deepEqual([timeline.items[0].slot, timeline.items.at(-1).slot], ['transition.scene/enter', 'transition.scene/exit']);
   assert.ok(timeline.items.filter(item => item.role === 'variant').every(item => item.itemFrames === item.frames), 'varianterna spelas hela');
 });
