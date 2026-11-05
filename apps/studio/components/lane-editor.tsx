@@ -51,14 +51,14 @@ export function removeLane(project: StudioProject, id: string) {
 export function replaceLane(project: StudioProject, id: string, lane: StudioLane) {
   const lanes = structuredClone(project.lanes ?? []);
   const index = lanes.findIndex(item => item.id === id);
-  if (index < 0) throw new Error(`lanes: lanen ${id} finns inte`);
+  if (index < 0) throw new Error(`lanes: miljön ${id} finns inte`);
   lanes[index] = structuredClone(lane);
   return commitLanes(project, lanes);
 }
 
 function layerText(lane: StudioLane) {
   const mark = (enabled: boolean) => enabled ? 'på' : 'av';
-  return `Bakgrund ${mark(lane.layers.background.enabled)}, bord ${mark(lane.layers.table.enabled)}, dealer ${mark(lane.layers.dealer.enabled)}`;
+  return `Bakgrund ${mark(lane.layers.background.enabled)}, bordsgrafik ${mark(lane.layers.table.enabled)}, dealer ${mark(lane.layers.dealer.enabled)}`;
 }
 
 function LaneSummary({ lane }: { lane: StudioLane }) {

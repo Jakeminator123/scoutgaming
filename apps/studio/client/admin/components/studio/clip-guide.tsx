@@ -14,9 +14,9 @@ export function ClipGuide({slot}:{slot:ClipSlot}) {
   const moving=guide.variations.library!=='none'&&guide.poses.status!=='not-applicable';
   const action=guide.steps.length===3?guide.steps[1]:null;
   const sequence=[
-    {label:'Start',title:start?poseNames[start]:'Okänd pose',detail:start?'Angiven i fackets mall.':'Startpose saknas i fackets mall.'},
+    {label:'Start',title:start?poseNames[start]:'Okänd pose',detail:start?'Angiven för facket.':'Startpose saknas för facket.'},
     {label:'Handling',title:action?.title??(guide.known?guide.title:'Okänd handling'),detail:action?.detail??guide.summary},
-    {label:'Slut',title:end?poseNames[end]:'Okänd pose',detail:end?'Angiven i fackets mall.':'Slutpose saknas i fackets mall.'},
+    {label:'Slut',title:end?poseNames[end]:'Okänd pose',detail:end?'Angiven för facket.':'Slutpose saknas för facket.'},
   ];
   return <details className="studio-clip-guide">
     <summary title={guide.summary}>Klippguide · {guide.title}</summary>
@@ -27,7 +27,7 @@ export function ClipGuide({slot}:{slot:ClipSlot}) {
       </ol>:<p>{guide.poses.status==='not-applicable'?'Ingen dealerpose hör till detta material.':'Referensbild · ingen rörelsesekvens.'}</p>}
       <p>{guide.poses.note}</p>
       {guide.poses.versions.length>0&&<section className="studio-clip-guide-section" aria-label="Poseversioner"><h3>Poseversioner</h3><ul className="studio-clip-guide-versions">
-        {guide.poses.versions.map((version,index)=><li key={version.label+'-'+index}><strong>{version.label}</strong><span>{poseNames[version.start]} → {poseNames[version.end]}</span><small>{version.requirement==='required'?'Krävs för denna mall':'Vid behov i sekvensen'}</small></li>)}
+        {guide.poses.versions.map((version,index)=><li key={version.label+'-'+index}><strong>{version.label}</strong><span>{poseNames[version.start]} → {poseNames[version.end]}</span><small>{version.requirement==='required'?'Krävs för detta fack':'Vid behov i sekvensen'}</small></li>)}
       </ul></section>}
       <section className="studio-clip-guide-section"><h3>{guide.variations.library==='multiple-takes'?'Valfria tagningar':'Materialval'}</h3><p>{guide.variations.note}</p></section>
       <section className="studio-clip-guide-section"><h3>{guide.trigger.title}</h3><p>{guide.trigger.detail}</p>{guide.speech&&<p>{guide.speech.note}</p>}</section>

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { SOURCE_TYPES, CONDITION_OPERATORS, CONDITION_PATHS, normalizeInput, validateCatalog, prepareDecision, finalizeDecision } from '../../../../packages/director/engine.mjs';
 import {createDealerPersonaContext} from '../../../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+// The real Croupier producer. A static import: if the file moves, this suite fails to load
+// instead of silently skipping the adapter test below.
+import { presentationEvents } from '../../../game/partner-presentation.mjs';
 
 test('Director carries a verified persona as bounded data without expanding eligible choices',()=>{
   const persona=createDealerPersonaContext({label:'Paow',personaProfile:dealerPersonaProfileView({id:'paow'}).profile},['frozen-context']);
@@ -16,9 +19,6 @@ test('Director carries a verified persona as bounded data without expanding elig
 
 const catalog = JSON.parse(readFileSync(new URL('../config/catalog.json', import.meta.url), 'utf8'));
 const scenarios = JSON.parse(readFileSync(new URL('../fixtures/scenarios.json', import.meta.url), 'utf8'));
-const producerUrl = new URL('../../../game/partner-presentation.mjs', import.meta.url);
-const producerAvailable = existsSync(producerUrl);
-const presentationEvents = producerAvailable ? (await import(producerUrl.href)).presentationEvents : null;
 const copy = value => structuredClone(value);
 const example = id => copy(catalog.events.find(n => n.id === id).exampleEvent);
 const input = (id, context = {}, mode = 'active') => normalizeInput({ requestId: 'test.request', event: example(id), context, mode });
@@ -50,9 +50,7 @@ test('synthetic fixtures normalize and map without pretending context is engine 
   }
 });
 
-test('actual presentationEvents start, insurance, double, settle and collect output passes the adapter', {
-  skip: producerAvailable ? false : 'Croupier producer ../../../../services/game/partner-presentation.mjs is absent; standalone lab still runs all engine assertions.'
-}, () => {
+test('actual presentationEvents start, insurance, double, settle and collect output passes the adapter', () => {
   const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
   const opening = { round: { phase: 'decisions', holeDraw: 8, active: 0, legalActions: ['hit', 'stand', 'double'], dealer: [card('6', '♠', 4)], hands: [
     { box: 0, stake: 5, cards: [card('8', '♣', 1), card('9', '♥', 5)] },

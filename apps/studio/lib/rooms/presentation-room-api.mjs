@@ -106,7 +106,7 @@ function roomEnvironment(project, id) {
     && background.allowed.length === 1 && background.allowed[0] === background.default && Boolean(asset)
     && (lane.backgroundPlayback?.rules ?? []).every(rule => rule.assetId === background.default);
   return fixed ? { kind: background.mode, fixed: true, label: asset.label }
-    : { kind: 'variable', fixed: false, label: 'Välj en fast bakgrund för rummet' };
+    : { kind: 'variable', fixed: false, label: 'Välj en fast bakgrund för spelbordet' };
 }
 function requireRoomEnvironment(project, id) {
   if (!roomEnvironment(project, id).fixed) fail(422, 'studio_presentation_room_environment_required');
