@@ -508,7 +508,7 @@ test('focused selection runs the delivery tests that read the policy, the shared
 });
 
 test('focused selection includes the chat visibility test for chat control changes', () => {
-  assert.ok(focusedTests([change('services/game/public/dealer-chat-controls.mjs')]).includes('test/speech/capture/dealer-chat-visibility.mjs'));
+  assert.ok(focusedTests([change('services/game/public/dealer-chat-controls.mjs')]).includes('test/speech/chat/dealer-chat-visibility.mjs'));
 });
 
 // Components whose tests live in client/admin/lib or apps/studio/test: no file stem

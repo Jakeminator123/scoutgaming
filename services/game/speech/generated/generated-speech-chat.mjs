@@ -2,10 +2,11 @@
 // before publishing. A disconnected/model-stale request must never start GPU work.
 // readStatus(stage) gets 'start' (before the model), 'answer' (before the text is published)
 // or 'speech' (before and during paid speech work); a caller may read more cheaply per stage.
-// Stillbildstal (streamed still-image speech and the full-file job) is paused (Jakob 2026-11-05).
-// The code stays because dealers with their own speech profile use the same path; flip this
-// flag in a reviewed PR to resume it. While paused, the engine starts neither still-image
-// service: a still dealer answers text-only with a reason code, and moving speech is unaffected.
+// Stillbildstal (streamed still-image speech) is paused (Jakob 2026-11-05). The code stays
+// because dealers with their own speech profile use the same stream; flip this flag in a
+// reviewed PR to resume it. While paused, the engine starts no still-image service: a still
+// dealer answers text-only with a reason code, and moving speech is unaffected. The full-file
+// job only ever served Astrid's built-in avatar and is removed.
 export const STILL_IMAGE_SPEECH_PAUSED = true;
 
 // One solo chat reply's speech path. Without the optional still-image provider a registered
@@ -17,7 +18,7 @@ export function selectChatSpeechStream({ registeredSpeech, selected, acceptsSpee
   return { streamService: registeredSpeech && acceptsSpeechStream === true ? stream : null, textOnlyReason: null };
 }
 
-export async function completeChatWithSpeech({ request, status, owner, playerId, readOwner, readStatus, signal, decide, service, streamService, textOnlyReason = null, onProgress = () => {}, onDecision = () => {}, onTiming = () => {} }) {
+export async function completeChatWithSpeech({ request, status, owner, playerId, readOwner, readStatus, signal, decide, streamService, textOnlyReason = null, onProgress = () => {}, onDecision = () => {}, onTiming = () => {} }) {
   const fresh = async (stage = 'speech') => {
     if (signal?.aborted) throw Object.assign(new Error('chat_cancelled'), { statusCode: 499 });
     if (!owner || await readOwner() !== owner) throw Object.assign(new Error('stale_chat_session'), { statusCode: 401 });
@@ -42,11 +43,6 @@ export async function completeChatWithSpeech({ request, status, owner, playerId,
     const speechStream = await streamService.prepare({ requestId: request.requestId, text: decision.exactText, dealerId: status.dealerId, owner, playerId, signal, beforeCostly: () => fresh(), onTiming });
     try { await fresh(); } catch (error) { streamService.cancelOwner?.(owner); throw error; }
     decision = { ...decision, visualMode: 'generated-lipsync-stream-preview', speechStream };
-  } else if (service && decision.kind === 'generatedText') {
-    // The caller passes a full-file service only for a dealer with a chat persona.
-    const speechPackage = await service.generate({ requestId: request.requestId, text: decision.exactText, dealerId: status.dealerId, owner, signal, onProgress, beforeCostly: () => fresh() });
-    await fresh();
-    decision = { ...decision, visualMode: 'generated-lipsync-preview', speechPackage };
   } else if (textOnlyReason && decision.kind === 'generatedText') decision = { ...decision, speech: 'text-only', reason: textOnlyReason };
   onProgress('ready');
   return decision;

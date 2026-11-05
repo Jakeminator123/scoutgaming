@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameInterface} from '../../../services/game/public/game-interface.mjs';
-import {placeActions,placeDealControl,placeChat} from '../../../services/game/public/action-placement.mjs';
+import {placeActions,placeDealControl} from '../../../services/game/public/action-placement.mjs';
 import {createPresentationStartup} from '../../../services/game/public/presentation-startup.mjs';
 const box=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height});
 const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
@@ -249,11 +249,9 @@ test('the actual deal control warns only for an enabled button and recovers afte
   assert.equal(measurements,2,'reenabling measures the current layout again');
 });
 
-test('open chat fits above phone cards and leaves a clear action row at 320 and 390px',()=>{
+test('actions leave a clear row beside an open chat above phone cards at 320 and 390px',()=>{
  for(const width of [320,390]){
-  const cards=box(width/2-55,250,110,80),hud=box(0,410,width,158),header=box(8,8,width-16,48);
-  const chat=placeChat({width:width-16,height:255,viewport:{width,top:0,bottom:568},obstacles:[cards,hud,header]});
-  assert.ok(chat);const rect=box(chat.x,chat.y,chat.width,chat.height);
+  const cards=box(width/2-55,250,110,80),hud=box(0,410,width,158),header=box(8,8,width-16,48),rect=box(8,64,width-16,178);
   for(const obstacle of [cards,hud,header])assert.ok(!overlaps(rect,obstacle));
   const action=placeActions({width:198,height:50,viewport:{width,top:0,bottom:568},anchor:{x:width/2,bottom:330},obstacles:[cards,hud,header,rect],margin:4});
   assert.ok(action);assert.ok(!overlaps(box(action.x,action.y,198,50),rect));
@@ -263,9 +261,4 @@ test('Admin action preference is honored in clear space and relocated around a n
  const input={width:190,height:50,viewport:{width:1280,top:0,bottom:720},anchor:{x:600,bottom:400},preferred:{x:800,y:100}};
  const first=placeActions(input);assert.equal(first.x,800);assert.equal(first.y,100);
  const chat=box(780,80,300,300),moved=placeActions({...input,obstacles:[chat]});assert.ok(moved);assert.ok(!overlaps(box(moved.x,moved.y,190,50),chat));
-});
-test('chat Admin anchors move the panel in an empty viewport without changing its bounded size',()=>{
- const input={width:300,height:250,viewport:{width:1280,top:0,bottom:720}};
- const a=placeChat({...input,position:{x:0,y:0}}),b=placeChat({...input,position:{x:1,y:1}});
- assert.ok(b.x>a.x&&b.y>a.y);assert.equal(a.width,b.width);assert.equal(a.height,b.height);
 });

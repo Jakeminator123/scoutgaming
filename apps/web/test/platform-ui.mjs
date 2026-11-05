@@ -889,15 +889,14 @@ test('anonymous room preview proxy has exact descriptor/media paths without a ge
   for(const path of [base+'/',base+'/draft',base+'/media',media+'/',media+'/private',media.replace('/7/','/0/'),media.replace('/dealer/','/speech/'),media.replace('/north/','/%6eorth/'),media.replace('/room-north/','/../')])assert.equal(backendPlatformPath(path),false,path);
 });
 
-test('retired dealer camera and transcription paths have no backend ingress while chat context headers still pass',()=>{
-  for(const path of ['/api/dealer/observation','/api/dealer/transcription','/api/astrid/observation','/api/astrid/transcription','/api/probe','/api/probe/presence','/api/probe/forget']) {
+test('retired camera, transcription, Probe and full-file speech paths have no backend ingress; chat memory keeps its session',()=>{
+  for(const path of ['/api/dealer/observation','/api/dealer/transcription','/api/astrid/observation','/api/astrid/transcription','/api/probe','/api/probe/presence','/api/probe/forget',
+    `/api/generated-speech/${'a'.repeat(32)}/audio`,`/studio/api/generated-speech/${'a'.repeat(32)}/video`]) {
     assert.equal(backendPlatformPath(path),false,path);
     assert.notEqual(platformRoute(new URL(config.publicOrigin+path+'?dealer=vera-v1'),config).kind,'backend',path);
   }
   for(const path of ['/api/chat/memory','/api/chat/memory/forget'])assert.equal(backendPlatformPath(path),true,path);
-  const context=JSON.stringify({operatorSlug:'north',roomId:'paow-room',packageRevision:7,dealerId:'paow'});
-  const headers=platformBackendHeaders({'x-dealer-presentation-context':context,cookie:'fixture-player-session',origin:config.publicOrigin,'x-croupier-lab-authorized':'spoof'},config);
-  assert.equal(headers.get('x-dealer-presentation-context'),context);
+  const headers=platformBackendHeaders({cookie:'fixture-player-session',origin:config.publicOrigin,'x-croupier-lab-authorized':'spoof'},config);
   assert.equal(headers.get('cookie'),'fixture-player-session');assert.equal(headers.get('origin'),config.publicOrigin);
   assert.equal(headers.get('x-croupier-lab-authorized'),null);assert.equal(headers.get('x-croupier-vercel-secret'),config.secret);
 });

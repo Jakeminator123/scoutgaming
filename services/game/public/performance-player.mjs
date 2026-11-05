@@ -262,7 +262,7 @@ export class PerformancePlayer {
             sampleCard=dealingCardSample(take,sampleCard);
             if(sample.frame>=landingFrame){if(!landed)onLand();sampleCard=null;}
             visual.paint(sampleCard,reach);
-            if(!painted){painted=true;this.held?.dispose();this.held=null;layer.style.visibility='';this.host.classList.add('performance-playing');this.onState(`Dealing ${take.action==='deal-dealer'?'to Astrid':'to player'}${faceDown?' · face down':''}`);}
+            if(!painted){painted=true;this.held?.dispose();this.held=null;layer.style.visibility='';this.host.classList.add('performance-playing');this.onState(`Dealing ${take.action==='deal-dealer'?'to dealer':'to player'}${faceDown?' · face down':''}`);}
             landed ||= sample.frame>=landingFrame;
             cue(sample.frame,{visible:!document.hidden});
             if(atRest){video.pause();clean();resolve();return;}

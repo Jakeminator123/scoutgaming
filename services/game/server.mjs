@@ -30,7 +30,6 @@ import { Readable } from 'node:stream';
 import { command as shoeCommand, newGame } from './games/blackjack/native/shoe-game.mjs';
 import { createPlayerHistoryHandler } from './player/player-history.mjs';
 import { openClawChat } from './chat/openclaw-chat.mjs';
-import { getGeneratedSpeechService, configureGeneratedSpeechJournal } from './speech/generated/generated-speech-runtime.mjs';
 import { completeChatWithSpeech, selectChatSpeechStream, STILL_IMAGE_SPEECH_PAUSED } from './speech/generated/generated-speech-chat.mjs';
 import { dealerChatPersona } from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { createChatResponseStream } from './chat/chat-response-stream.mjs';
@@ -133,9 +132,6 @@ const authorizeChatDealer = createRegisteredChatContext({
 });
 const speechJournal = studioPolicyRuntime ? await (await import('./speech/postgres-speech-journal.mjs')).createSpeechJournal({
   pool: storage.pool, environmentId: studioPolicyRuntime.scope.environment }) : null;
-if (speechJournal) configureGeneratedSpeechJournal(speechJournal, {
-  artifacts: (await import('./speech/generated/speech-blob-artifacts.mjs')).createSpeechBlobArtifacts(),
-});
 const { handlePlayerSurface } = await import('./player/player-surface.mjs');
 const { createPublicOperatorDirectory } = await import('./operators/public-operators.mjs');
 const publicOperatorStore = studioPolicyRuntime ? await (await import('../../packages/operators/server/operator-store.mjs')).createOperatorStore({
@@ -174,9 +170,8 @@ let speechStreamService = null;
 let speechStartupDisabled = process.env.CROUPIER_SPEECH_STARTUP_DISABLED === '1';
 const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : process.env.CROUPIER_GENERATED_SPEECH === '1' ? 'configured' : 'disabled',
   ...(speechStartupDisabled ? {reason:'configuration_invalid'} : {})};
-// Still-image speech (streamed and full-file) is paused (Jakob 2026-11-05); see generated-speech-chat.mjs.
-const availableGeneratedSpeech = () => speechStartupDisabled || STILL_IMAGE_SPEECH_PAUSED ? null : getGeneratedSpeechService();
-// Streamed still-image speech is optional: none of its three provider values means it is off.
+// Streamed still-image speech is paused (Jakob 2026-11-05; see generated-speech-chat.mjs)
+// and optional: none of its three provider values means it is off.
 let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
   && !['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'].some(name => process.env[name]);
 let movingSpeechService = null;
@@ -430,9 +425,9 @@ const MIME = {
 // Product chat has one active decision owner: OpenClaw. It receives only this
 // freshly projected public state and a closed speech/media allowlist.
 const CHAT_REVISION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-// Faktaminne och helfilstal: a dealer with a registered chat persona gets its own
-// fact memory (per player and dealer) and the full-file speech path; every other
-// dealer gets the generic chat. No dealer id is special-cased.
+// Faktaminne: a dealer with a registered chat persona gets its own fact memory
+// (per player and dealer); every other dealer gets the generic chat. No dealer id
+// is special-cased.
 const personaChat = dealerId => dealerChatPersona(dealerId) !== null;
 
 function chatSpeechPolicy() {
@@ -720,6 +715,12 @@ const server = createServer(async (req, res) => {
     const result = operatorAppearanceApi ? await operatorAppearanceApi(new Request(new URL(req.url,gameOrigin),{method:req.method})) : new Response(JSON.stringify({error:'operator_appearance_unavailable'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
     res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());return;
   }
+  // Retired with the player camera, microphone, Probe panel and full-file speech
+  // (Jakob 2026-11-05): an explicit 410 for every method, never the static 404.
+  if (/^\/api\/(?:(?:astrid|dealer)\/(?:observation|transcription)|probe|generated-speech)(?:\/|$)/.test(pathname)) {
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : '{"error":"route_retired"}'); return;
+  }
   if (pathname.startsWith('/api/presentation/') && !pathname.startsWith('/api/presentation/layers/') || presentationPublicSource(pathname)) {
     try {
       presentationApi ??= (await import('./presentation/presentation-api.mjs')).createPresentationApi({ db, frozenDealerContext, qaPublicOrigin:sharedRoomQa?.publicOrigin,
@@ -761,17 +762,6 @@ const server = createServer(async (req, res) => {
       req.on('data', chunk => { body += chunk; if (body.length > 2000) req.destroy(); });
       req.on('end', async () => { try { (await handle(JSON.parse(body || '{}'))); } catch { respond(400, { error: 'invalid_request' }); } });
     } else respond(405, { error: 'method_not_allowed' });
-    return;
-  }
-  if (pathname.startsWith('/api/generated-speech/')) {
-    try {
-      const match = /^\/api\/generated-speech\/([a-f0-9-]{32,64})\/(audio|video)$/.exec(pathname);
-      const service = availableGeneratedSpeech();
-      if (!match || !service || !['GET', 'HEAD'].includes(req.method)) { res.writeHead(404); res.end(); return; }
-      const media = await service.media({ id: match[1], kind: match[2], owner: (await chatSessionOwner(req, authenticated)) });
-      res.writeHead(200, { 'Content-Type': media.contentType, 'Content-Length': media.bytes.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-      res.end(req.method === 'HEAD' ? undefined : media.bytes);
-    } catch (error) { res.writeHead(error.statusCode || 404); res.end(); }
     return;
   }
   // Retired local writer: placement is owned by the published Admin layout.
@@ -872,7 +862,6 @@ const server = createServer(async (req, res) => {
               ...options, signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
             })) });
           },
-          service: personaChat(dealerId)?availableGeneratedSpeech():null,
           streamService: speechRoute.streamService, textOnlyReason: speechRoute.textOnlyReason,
         });
         // completeChatWithSpeech rechecks ownership/round after all async work.

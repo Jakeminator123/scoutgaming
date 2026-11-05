@@ -38,7 +38,7 @@ Kassan med testkort och dealerväljaren finns bara i den individuella klienten, 
 
 [Placeringsproven](../../../test/presentation/layout/action-placement.mjs),
 [sittplatsproven](../../../test/presentation/layout/game-overlay-layout.mjs) och
-[chattproven](../../../test/speech/capture/dealer-chat-visibility.mjs) importerar samma moduler
+[chattproven](../../../test/speech/chat/dealer-chat-visibility.mjs) importerar samma moduler
 som klienten. De mäter mobilernas hinder, återupptagna ytterhänder, start/stängning
 och chattens synlighet med DOM-fixturer. Det är kodprov, inte ny visuell driftacceptans.
 Modulerna levereras från den publika mappen; webbens importföljande byggsteg

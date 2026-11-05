@@ -212,9 +212,9 @@ test('cloud bootstrap and paid speech credentials are opt-in and Web-only', () =
   assert.equal(specs.web.env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD, env.CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD);
   assert.equal(specs.web.env.CROUPIER_GENERATED_SPEECH, '1');
   assert.equal(specs.web.env.CROUPIER_CLOUD_GENERATED_SPEECH, '1');
-  assert.equal(specs.web.env.CARTESIA_API_KEY, env.CARTESIA_API_KEY);
-  assert.equal(specs.web.env.RUNPOD_API_KEY, env.RUNPOD_API_KEY);
-  assert.equal(specs.web.env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID, env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID);
+  // Without streaming no speech path reads paid credentials or the removed full-file reserve.
+  for (const key of ['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID',
+    'CROUPIER_SPEECH_FULLFILE_RESERVE_USD', 'CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD']) assert.equal(specs.web.env[key], undefined, key);
   assert.equal(specs.web.env.OPENCLAW_TIMEOUT_MS, '12000');
   assert.equal(specs.web.env.AMBIENT_SECRET, undefined);
   assert.equal(specs.web.env.CROUPIER_GENERATED_SPEECH_STREAMING, '');
@@ -224,8 +224,6 @@ test('cloud bootstrap and paid speech credentials are opt-in and Web-only', () =
     { CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER: 'CloudAdmin' },
     { CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD: 'short' },
     { CROUPIER_GENERATED_SPEECH: '0' },
-    { CARTESIA_API_KEY: '' },
-    { CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: '' },
   ]) assert.throws(() => validateCloudConfig({ ...env, ...change }));
   const inactive = childSpecifications(validateCloudConfig(fixture()), fixture());
   assert.equal(inactive.web.env.CROUPIER_GENERATED_SPEECH, '');
@@ -269,24 +267,14 @@ test('streaming secrets and switch reach Web only after explicit paid speech opt
   }
 });
 
-test('Neon fullfile budget must be explicit and reaches only the Web fullfile child', () => {
-  const env={...fixture(),CROUPIER_GENERATED_SPEECH:'1',CROUPIER_CLOUD_GENERATED_SPEECH:'1',
-    CARTESIA_API_KEY:'fixture-cartesia',RUNPOD_API_KEY:'fixture-runpod',CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID:'fixture-endpoint',
-    CROUPIER_SPEECH_FULLFILE_RESERVE_USD:'0.50',CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:'1'};
+test('generated speech without streaming needs the product speech relay but no removed full-file budget', () => {
+  const env={...fixture(),CROUPIER_GENERATED_SPEECH:'1',CROUPIER_CLOUD_GENERATED_SPEECH:'1'};
   const config=validateCloudConfig(env),specs=childSpecifications(config,env);
-  assert.deepEqual(config.fullfileBudget,{reserveUsd:'0.50',dailyBudgetUsd:'1'});
+  assert.equal(config.fullfileBudget,undefined); assert.equal(config.speechProvider,null);
   assert.throws(() => validateCloudConfig({ ...env, OPENCLAW_PRODUCT_SPEECH_URL: '', OPENCLAW_PRODUCT_SPEECH_TOKEN: '' }),
     /OPENCLAW_PRODUCT_SPEECH_URL/);
-  assert.equal(specs.web.env.CROUPIER_SPEECH_FULLFILE_RESERVE_USD,'0.50');
-  assert.equal(specs.web.env.CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD,'1');
-  for(const value of [undefined,'','0','-1','10.01','1e-2','0.0000001',' 0.5'])
-    assert.throws(()=>validateCloudConfig({...env,CROUPIER_SPEECH_FULLFILE_RESERVE_USD:value}),/CROUPIER_SPEECH_FULLFILE_RESERVE_USD/);
-  assert.equal(validateCloudConfig({...env,CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:'20'}).fullfileBudget.dailyBudgetUsd,'20');
-  for(const value of [undefined,'','0','0.49','20.000001','Infinity','1.0000001'])
-    assert.throws(()=>validateCloudConfig({...env,CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:value}),/CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD/);
-  assert.throws(()=>validateCloudConfig({...env,CROUPIER_SPEECH_FULLFILE_RESERVE_USD:''}),/CROUPIER_SPEECH_FULLFILE_RESERVE_USD/);
-  const off={...env,CROUPIER_GENERATED_SPEECH:'0',CROUPIER_CLOUD_GENERATED_SPEECH:'0'};
-  assert.equal(childSpecifications(validateCloudConfig(off),off).web.env.CROUPIER_SPEECH_FULLFILE_RESERVE_USD,undefined);
+  assert.equal(specs.web.env.CROUPIER_SPEECH_FULLFILE_RESERVE_USD,undefined);
+  assert.equal(specs.web.env.CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD,undefined);
 });
 
 test('read-only bootstrap preflight requires credentials until CRAIG has an account', async () => {

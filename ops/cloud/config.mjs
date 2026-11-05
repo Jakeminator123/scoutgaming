@@ -101,20 +101,17 @@ export function validateCloudConfig(env) {
   if (streaming && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(sessionReserveUsd)
     || Number(sessionReserveUsd) <= 0 || Number(sessionReserveUsd) > 10)) speechFail('CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD');
   const dailyBudgetUsd = env.CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD || '';
-  const fullfileBudgetRequired = generatedSpeech && !streaming;
-  const fullfileReserveUsd = env.CROUPIER_SPEECH_FULLFILE_RESERVE_USD || '';
-  if (fullfileBudgetRequired && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(fullfileReserveUsd)
-    || Number(fullfileReserveUsd) <= 0 || Number(fullfileReserveUsd) > 10)) speechFail('CROUPIER_SPEECH_FULLFILE_RESERVE_USD');
-  if ((streaming || fullfileBudgetRequired) && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(dailyBudgetUsd)
+  // The full-file job and its reserve are removed (Jakob 2026-11-05); only streams spend the daily budget.
+  if (streaming && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(dailyBudgetUsd)
     || Number(dailyBudgetUsd) <= 0 || Number(dailyBudgetUsd) > 20
-    || (streaming && Number(sessionReserveUsd) > Number(dailyBudgetUsd))
-    || (fullfileBudgetRequired && Number(fullfileReserveUsd) > Number(dailyBudgetUsd)))) speechFail('CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD');
+    || Number(sessionReserveUsd) > Number(dailyBudgetUsd))) speechFail('CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD');
   const cartesiaKey = env.CARTESIA_API_KEY || '';
   const runpodKey = env.RUNPOD_API_KEY || '';
   const runpodEndpointId = env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID || '';
   // Still-image speech (the paused speech chain's still worker) is optional as a group: all three or none.
-  // Without it, moving speech still runs and registered still dealers answer text-only.
-  const stillSpeech = generatedSpeech && (!streaming || Boolean(cartesiaKey || runpodKey || runpodEndpointId));
+  // Without it, moving speech still runs and registered still dealers answer text-only. Only the
+  // stream reads it; without streaming no speech path does, so nothing is required or forwarded.
+  const stillSpeech = streaming && Boolean(cartesiaKey || runpodKey || runpodEndpointId);
   if (stillSpeech && (![cartesiaKey, runpodKey].every(value => value.length > 0 && value.length <= 2048 && !/\s/.test(value))
     || !/^[A-Za-z0-9_-]{1,100}$/.test(runpodEndpointId))) speechFail('CARTESIA_API_KEY/RUNPOD_API_KEY/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID');
   // Neon is the one registry and private Blob the one media store; no variable selects them
@@ -215,7 +212,6 @@ export function validateCloudConfig(env) {
     playerAccounts: env.CROUPIER_PLAYER_ACCOUNTS === '1',
     sharedTableEnabled: sharedTableFlag === '1',
     streamSecrets: streaming ? { workerSecret, ticketSecret, sessionReserveUsd, dailyBudgetUsd } : null,
-    fullfileBudget: fullfileBudgetRequired ? { reserveUsd:fullfileReserveUsd, dailyBudgetUsd } : null,
     bootstrapAdmin: bootstrapUser ? { user: bootstrapUser, password: bootstrapPassword } : null,
     speechProvider: stillSpeech ? { cartesiaKey, runpodKey, runpodEndpointId } : null });
 }
@@ -285,10 +281,6 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_SPEECH_STREAM_TICKET_SECRET: config.streamSecrets.ticketSecret,
           CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: config.streamSecrets.sessionReserveUsd,
           CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: config.streamSecrets.dailyBudgetUsd,
-        } : {}),
-        ...(config.fullfileBudget ? {
-          CROUPIER_SPEECH_FULLFILE_RESERVE_USD:config.fullfileBudget.reserveUsd,
-          CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD:config.fullfileBudget.dailyBudgetUsd,
         } : {}),
         ...(config.speechProvider ? {
           CARTESIA_API_KEY: config.speechProvider.cartesiaKey,

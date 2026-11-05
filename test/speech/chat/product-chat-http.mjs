@@ -468,13 +468,15 @@ for (const lissabon of [false, true]) test(`product /chat sends only the server-
   });
   assert.equal(poisonRequests, 0, 'parent relay, Gateway and provider settings never reach the child fixture');
 
-  await t.test('removed camera, transcription and Probe routes start no model and keep chat memory origin-bound', async () => {
+  await t.test('removed camera, transcription, Probe and full-file speech routes answer 410, start no model and keep chat memory origin-bound', async () => {
     const a=await guest(), before=captured.length;
     for(const [method,path] of [['GET','/api/probe'],['POST','/api/probe/presence'],['POST','/api/probe/decide'],['POST','/api/probe/forget'],
-      ['GET','/api/dealer/observation?dealer=paow'],['POST','/api/dealer/transcription'],['GET','/api/astrid/observation'],['POST','/api/astrid/transcription']]) {
+      ['GET','/api/dealer/observation?dealer=paow'],['POST','/api/dealer/transcription'],['GET','/api/astrid/observation'],['POST','/api/astrid/transcription'],
+      ['GET',`/api/generated-speech/${'a'.repeat(32)}/audio`]]) {
       const response=await fetch(origin+path,{method,headers:{'Content-Type':'application/json',Cookie:a.client.cookie()},...(method==='POST'?{body:'{}'}:{})});
-      await response.text();
-      assert.ok(response.status>=400,`${method} ${path} -> ${response.status}`);
+      assert.equal(response.status,410,`${method} ${path}`);
+      assert.equal(response.headers.get('content-type'),'application/json',`${method} ${path}`);
+      assert.deepEqual(await response.json(),{error:'route_retired'},`${method} ${path}`);
     }
     const observation={version:1,turnId:'retired',consentTurnId:'retired',profileRevision:'0'.repeat(64),images:[]};
     assert.equal((await a.client.post('/chat',{...chat(a.state),observation},410)).error,'observation_retired');

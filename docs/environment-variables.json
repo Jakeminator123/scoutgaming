@@ -27,7 +27,6 @@
         "ops/cloud/start.mjs",
         "ops/cloud/container-entry.mjs",
         "ops/cloud/vercel-ingress.mjs",
-        "packages/presentation/server/generated-speech-runtime.mjs",
         "services/game/storage/studio-runtime.mjs",
         "packages/presentation/server/studio-policy-runtime.mjs",
         "packages/presentation/server/saved-game-policy.mjs",
@@ -52,7 +51,7 @@
         "CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD"
       ],
       "speechStartupNote": "CROUPIER_SPEECH_STARTUP_DISABLED är intern status från supervisor till spelbarn (0/1), aldrig en panelinställning. Fel i valfritt tal nekar allt genererat tal; status visas i /__cloud/shared-room-health utan providerdata. Databas, schema och allmän spelkonfiguration fortsätter vara obligatoriska.",
-      "stillSpeechProviderNote": "CARTESIA_API_KEY, RUNPOD_API_KEY, CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: villkorlig, alla tre eller ingen. Med strömmat tal och ingen av dem är stillbildsvägen (den pausade talkedjans T1-worker) av; rörligt tal går ändå och dealers med stillbildsprofil svarar med text (generated_speech_still_not_configured). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars generated_speech_voice_not_configured). Delvis satt nekar allt genererat tal men tillåter spelstart efter separat spelvalidering. Helfilstal utan streaming kräver alla tre (ops/cloud/config.mjs).",
+      "stillSpeechProviderNote": "CARTESIA_API_KEY, RUNPOD_API_KEY, CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: villkorlig, alla tre eller ingen. Med strömmat tal och ingen av dem är stillbildsvägen (den pausade talkedjans T1-worker) av; rörligt tal går ändå och dealers med stillbildsprofil svarar med text (generated_speech_still_not_configured). Rörligt tal utan trion fungerar bara med ElevenLabs-röst; en Cartesia-röst kräver trion (annars generated_speech_voice_not_configured). Delvis satt nekar allt genererat tal men tillåter spelstart efter separat spelvalidering. Utan streaming läser ingen talväg trion, så den krävs inte och vidarebefordras inte; helfilstalet och CROUPIER_SPEECH_FULLFILE_RESERVE_USD är borttagna (Jakob 2026-11-05, ops/cloud/config.mjs).",
       "conditional": [
         "OPENCLAW_PRODUCT_SPEECH_URL",
         "OPENCLAW_PRODUCT_SPEECH_TOKEN",
@@ -68,7 +67,6 @@
         "CROUPIER_SPEECH_STREAM_WORKER_SECRET",
         "CROUPIER_SPEECH_STREAM_TICKET_SECRET",
         "CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD",
-        "CROUPIER_SPEECH_FULLFILE_RESERVE_USD",
         "CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD",
         "CARTESIA_API_KEY",
         "RUNPOD_API_KEY",
@@ -432,7 +430,6 @@
         "packages/studio-registry/server/media-runtime.mjs",
         "apps/studio/lib/studio-media-runtime.mjs",
         "apps/studio/lib/studio-render-persistence.mjs",
-        "packages/presentation/server/generated-speech-runtime.mjs",
         "apps/studio/lib/studio-native-request.mjs",
         "apps/studio/lib/http-guard.mjs",
         "apps/studio/lib/partner-reference.mjs",
@@ -544,6 +541,7 @@
         "note": "Explicit owner-requested reference values only; no runtime reader, profile update, provider credential copy or automatic activation. The separate scoutgaming-preview project is outside this request. Paow and Dragan already have entries in packages/presentation/contracts/dealer-voice-catalog.json. The current Render croupier-v3 ElevenLabs key lists Jakob and ABYDM but returns voice_not_found for Paow and missing_permissions for the account profile. Jakob relayed Kevin's confirmation on 2026-10-30: the tested account is Impactwin (Jakob and Adebayor/ABYDM); Paow and Dragan remain in Kevin's regular ElevenLabs account. Account attribution is human-reported, not verified through the profile API. Runtime still uses one ElevenLabs key; no key replacement or multi-account implementation is included."
       },
       "storedProviderCredentialNote": "Studio no longer reads CARTESIA_API_KEY after retirement of its fullfile speech builder. The previously inventoried credential remains listed until a separate provider-settings review; this code cleanup does not change live values. Provider jobs remain on Render; no alias or automatic worker activation.",
+      "generatedSpeechReaderNote": "Studio no longer reads CROUPIER_GENERATED_SPEECH, CROUPIER_CLOUD_GENERATED_SPEECH, CROUPIER_GENERATED_SPEECH_STREAMING, HOST, CROUPIER_CLOUD_RUNTIME or PUBLIC_URL: the shared packages/presentation/server/generated-speech-runtime.mjs was removed with the full-file speech job (Jakob 2026-11-05). None is set on Vercel; the names stay listed like CARTESIA_API_KEY until the same review.",
       "panelRemovals": {
         "audit": "2026-10-29: Vercel names read 16:10; Render names from the 2026-10-28 REST read. Order: code stops reading, merge, deploy, then Jakob removes the panel entry. The previous Vercel list (speech flags, DEMO_GUEST_ACCESS, CROUPIER_LAB_REMOTE_UI, CROUPIER_MEDIA_BLOB_INDEX, CROUPIER_DATABASE, CROUPIER_STREAM_LANE, CROUPIER_LAB_UI_ORIGIN) is done: none is in the panel.",
         "afterDeployOfThisChange": [

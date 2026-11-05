@@ -102,8 +102,9 @@ Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status
 ## Astrid (Jakobs beslut 2026-11-05)
 
 - Astrid är inte längre basdealer. Kamera, mikrofon och transkribering tas bort helt.
-- Faktaminne och helfilstal blir individuella per dealer som har persona; övriga dealers får de
-  generiska. Stillbildstal är pausat.
+- Faktaminne blir individuellt per dealer som har persona (i dag personaregistret: Paow, Dragan och
+  Jakob; sparade Admin-personor räknas inte); övriga dealers får det generiska. Helfilstalet är
+  borttaget (det tjänade bara Astrid) och det strömmade stillbildstalet är pausat.
 - Render-variablerna `CROUPIER_ASTRID_CAMERA` och `CROUPIER_ASTRID_TRANSLATION_KEY` tas bort av Jakob
   efter deploy av borttagningen. Materialet är arkiverat lokalt hos Jakob.
 - Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) väntar på CI och merge; #951 tar GPU-workern.
