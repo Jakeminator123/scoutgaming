@@ -31,11 +31,12 @@ function Media({url,type,label,style}:{url:string;type:string;label:string;style
   return type.startsWith('video/')?<video src={url} aria-label={label} muted loop playsInline controls preload="metadata" className="size-full" style={style}/>:<img src={url} alt={label} className="size-full" style={style}/>;
 }
 
-type Props={dealerId:string;workspace:Workspace|null;onChanged:()=>void;intake?:boolean;initialTitle?:string;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onSaved?:(version:DealerStudioVersion)=>void};
-export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initialTitle='',onDirtyChange,onBusyChange,onSaved}:Props) {
+type Props={dealerId:string;workspace:Workspace|null;onChanged:()=>void;intake?:boolean;initialTitle?:string;initialVersion?:string;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;onSaved?:(version:DealerStudioVersion)=>void};
+// `initialVersion` (?version=<id>, from a card under Miljöer) opens with that saved version selected.
+export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initialTitle='',initialVersion='',onDirtyChange,onBusyChange,onSaved}:Props) {
   const base='/api/forge/'+encodeURIComponent(dealerId)+'/studio';
   const [data,setData]=useState<State|null>(null),[draft,setDraft]=useState<Draft>(()=>({...blank(),title:initialTitle})),[dirty,setDirty]=useState(false);
-  const [file,setFile]=useState<File|null>(null),[localUrl,setLocalUrl]=useState(''),[selected,setSelected]=useState('');
+  const [file,setFile]=useState<File|null>(null),[localUrl,setLocalUrl]=useState(''),[selected,setSelected]=useState(initialVersion);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[progress,setProgress]=useState<number|null>(null);
   const [materialBusy,setMaterialBusy]=useState(false);
   const running=useRef<AbortController|null>(null),input=useRef<HTMLInputElement>(null),uploaded=useRef<{file:File;id:string}|null>(null);
@@ -161,7 +162,7 @@ export function DealerStudioV3({dealerId,workspace,onChanged,intake=false,initia
         {([['table',table],['chair',chair]] as const).map(([role,item])=>item&&<div key={role} className="mt-3 flex items-center gap-3 rounded-lg border border-sg-border p-2"><div className="h-16 w-28 shrink-0 overflow-hidden rounded bg-sg-bg"><Media url={materialUrl(role,item)} type={item.contentType} label={item.label} style={{objectFit:'contain'}}/></div><p className="m-0 text-xs text-sg-muted">{item.label}<br/>{(version?.manifests??draft.manifests)?.[role]?.binding.transform?'Visas enligt materialets sparade placering. Fysisk passning är inte godkänd.':'Placering saknas. Materialet visas här tills det har en scenbindning.'}</p></div>)}
         {data&&<div className="mt-4"><StudioMaterialIntake dealerId={dealerId} revision={data.revision} disabled={locked||Boolean(version)} onSaved={materialSaved} onBusyChange={setMaterialBusy} onRefresh={async()=>{await load();}}/></div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><AiBackgroundDialog disabled={locked} project={workspace?.project??null} inventory={workspace?.inventory??null} onBusyChange={setMaterialBusy} onRegistered={()=>{onChanged();void load().catch(e=>setError(e.message));}}/>
-          {templates[0]?<Link className={buttonVariants()} href={environmentHref(templates[0].id,{dealer:dealerId})+'#lager'}>Öppna i Lager och placering{templates.length>1?` · ${templates[0].label}`:''}</Link>
+          {templates[0]?<Link className={buttonVariants()} href={environmentHref(templates[0].id,{dealer:dealerId,...(version?{version:version.id}:{})})+'#lager'}>Öppna i Lager och placering{templates.length>1?` · ${templates[0].label}`:''}</Link>
             :<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}</div>
       </Card>}</div>
     </div>

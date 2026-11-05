@@ -119,7 +119,7 @@ dealeridentitet; gamla klippkopplingar och tal återaktiveras inte.
 Fliken **Miljö** samlar dealerns uppmätta versioner (dealerunderlag, bakgrund,
 bordsgrafik och stol enligt standard V3), **Landningar** och de miljöer som
 tillåter dealern. Gamla adresser med `flik=studio` och `flik=landningar` öppnar
-den. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
+den, och `version=<id>` (korten under **Miljöer**) öppnar den med versionen vald. Du börjar med ett foto, en tyst video, en beskrivning eller en kombination.
 Välj en fil, dra den till underlagsrutan eller klistra in en bild där. Bilder
 bevaras utan omritning eller beskärning; bildutsnittet är separat. Videon tas in
 som en alternativ vilokandidat. Servern läser originalfilen och kräver att den
@@ -149,7 +149,13 @@ Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
 en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
 studion. Spelplacering och det spelbara biblioteket hanteras fortfarande i
-**Miljöer**. Sparning av en dealerversion beställer inga betalda
+de äldre miljöerna under **Miljöer**. **Öppna i Lager och placering** öppnar
+den första äldre miljön som tillåter dealern; med en vald version visar
+editorn versionens delar överst, med V3-kontrollen per del (**Uppmätt**,
+**Avvikelse** eller **Ej verifierad**) och var den äldre miljön avviker:
+annan fil, inget val eller stol, som äldre miljöer saknar. Placeringen i en
+äldre miljö sätts för hand och räknas alltid som avsteg från versionens
+uppmätta bindning. Sparning av en dealerversion beställer inga betalda
 AI-jobb. Versionerna ligger i den befintliga
 Forge-journalen; en miljö som saknar den visar ett lagringsfel och tillåter inte sparning.
 
@@ -385,12 +391,21 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
 
 ## Miljöer
 
-En miljö placerar bakgrund, dealer och bordsgrafik för dator och mobil och
-säger vilka dealers och vilket material den tillåter. Flera spelbord kan dela
-samma miljö. Filerna laddas upp under **Material** (egen sida sedan 4 november
-2026); miljön väljer vad den tillåter.
+En miljö är en uppmätt uppsättning för en dealer: dealerversion, bakgrund,
+bordsgrafik och stol (standard V3). Sidan visar först **Uppmätta miljöer**, ett
+kort per sparad version med dealer, versionsnummer och V3-kontrollens sämsta
+del (**Uppmätt**, **Avvikelse** eller **Ej verifierad**); kortet öppnar
+dealerns flik **Miljö** med versionen vald. **Ny miljö** frågar efter dealer och
+öppnar dealerns Miljö, där **Nytt underlag** börjar versionen.
 
-Sidan är listan över miljöer. En miljö öppnas i en egen
+Under **Äldre miljöer** ligger de fritt placerade miljöerna (V2). En äldre
+miljö placerar bakgrund, dealer och bordsgrafik för hand för dator och mobil
+och säger vilka dealers och vilket material den tillåter. Spelborden binds
+till äldre miljöer tills de flyttats till uppmätta, och flera spelbord kan dela
+samma miljö. Filerna laddas upp under **Material**; miljön väljer vad den
+tillåter.
+
+En äldre miljö öppnas i en egen
 vy med tre delar: **Lager och placering**, **Lobbybild** och **Används av**,
 sist **Radera miljön**. Lager och placering är den enda editorn för miljön;
 klippkartans gamla lagerpanel är borttagen och länkar hit.
@@ -402,10 +417,10 @@ publicera den sparade placeringen för det bolaget; använder spelbordet en anna
 miljö länkar rutan dit. Medan en fil laddas upp i miljön går det inte att lämna
 sidan. Miljöerna läses bara på sidan **Miljöer**.
 
-### Miljöer
+### Äldre miljöer
 
-Korten visar varje miljö med dealers och spelbord som använder den. Välj ett
-kort för att öppna miljön. **Ny miljö** frågar efter namn och dealer och
+Korten visar varje äldre miljö med dealers och spelbord som använder den. Välj ett
+kort för att öppna miljön. **Ny äldre miljö** frågar efter namn och dealer och
 skapar miljön i utkastet; det tekniska id:t skapas automatiskt. Kortet visar
 lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
 
@@ -503,7 +518,18 @@ utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 
 Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
 de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Arkiverat** visar biblioteket
-per lager respektive det arkiverade materialet. **Ladda upp** tar PNG, JPEG, WebP, MP4 eller
+per lager respektive det arkiverade materialet.
+
+**Uppmätt material** kommer först: filer från dealernas V3-intag, med
+**Uppmätt (V3)**, dealern, måtten och hur många versioner som använder filen.
+Välj **Dealer** och **Lägg till material** för att spara en ny fil som
+uppmätt för den dealern; servern mäter den och binder den till dealerns
+versioner. Utan dealer laddas filen upp under **Äldre material**
+(**Äldre (V2)**: utan manifest och utan mätning per dealer), som äldre
+miljöer och spelbordens materialval väljer från. Arkiverat gäller bara det
+äldre materialet.
+
+I **Äldre material** tar **Ladda upp** PNG, JPEG, WebP, MP4 eller
 WebM, högst 128 MB. **Skapa med AI** tar fram förslag efter din beskrivning;
 välj ett och **Använd**. Bakgrunden ritas alltid från dealerkameran med golvet
 synligt; rumsbilder blir lobbybilder. Valt förslag visas i miljön för dator och mobil;

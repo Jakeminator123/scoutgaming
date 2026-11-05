@@ -80,7 +80,7 @@ function App() {
       {show('home')&&<AdminHome workspace={workspace.current}/>}
       {visited.includes('dealers')&&<div hidden={!show('dealers')}><DealerDirectory active={show('dealers')} blocked={studioDirty||importBusy} refreshKey={studioRefresh} onChanged={materialChanged}/></div>}
       {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
-      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged}/>}
+      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged} initialVersion={query.get('version')??''}/>}
       {/* <main> is a viewport-high flex column: the map keeps its full height (shrink-0) so the tab's own
           content below starts after it instead of being painted under it. */}
       <div className="flex shrink-0 flex-col border-t border-sg-border [&[hidden]]:hidden" hidden={!mapShown}>
@@ -91,6 +91,7 @@ function App() {
       {show('dealer')&&<DealerHub part="tail" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
       {visited.includes('scenes')&&<div hidden={!show('scenes')}><ScenesPage compositionId={route.page==='scenes'?query.get('composition')??'':''} game={route.page==='scenes'?query.get('game'):null}
         operator={route.page==='scenes'?query.get('operator'):null} table={route.page==='scenes'?query.get('table'):null}
+        dealer={route.page==='scenes'?query.get('dealer'):null} version={route.page==='scenes'?query.get('version'):null}
         visible={show('scenes')} blocked={studioDirty||importBusy} onChanged={materialChanged} refreshKey={studioRefresh+':'+studioRevision}/></div>}
       {visited.includes('material')&&<div hidden={!show('material')}><MaterialPage filter={route.page==='material'?query.get('filter'):null} game={route.page==='material'?query.get('game'):null}
         visible={show('material')} blocked={studioDirty||importBusy} onChanged={materialChanged} refreshKey={studioRefresh+':'+studioRevision}/></div>}
