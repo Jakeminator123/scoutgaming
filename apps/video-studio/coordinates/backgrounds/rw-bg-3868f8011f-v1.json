@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "rw-bg-3868f8011f-v1",
+  "label": "Vera lounge v2, tomt golv (layout, gen4_image_turbo seed 3322)",
+  "renderer": "image",
+  "media": {
+    "path": "generated/background/3868f8011fce91d420bcf9afde9f72ef6e4a86310a9ad688c1eb714fcf6f4857.png",
+    "sha256": "3868f8011fce91d420bcf9afde9f72ef6e4a86310a9ad688c1eb714fcf6f4857"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": []
+}

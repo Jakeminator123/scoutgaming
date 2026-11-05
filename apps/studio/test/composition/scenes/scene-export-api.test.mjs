@@ -13,7 +13,7 @@ import {createSeedProject,defaultPresentationLane,validateProject} from '../../.
 import {defaultCompositionSettings} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {buildPresentationPackage,layerAssetPath,validateLayerAsset,validatePresentationPackage} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../../lib/material-trash.mjs';
-import {createSceneExportApi,illustrationLabel,validateSceneExportRequest} from '../../../lib/scene-export-api.mjs';
+import {createSceneExportApi,illustrationLabel,validateSceneExportRequest,renderSceneStill} from '../../../lib/scene-export-api.mjs';
 import {createStudioDocumentApi} from '../../../lib/studio-document-api.mjs';
 import {desktopSceneStill} from '../../../../../packages/presentation/runtime/scene-still.mjs';
 import {validatePrivateMedia} from '../../../../../packages/studio-registry/server/private-media-contract.mjs';
@@ -219,6 +219,24 @@ test('an older game server, a stale editor and foreign or broken input store not
   assert.throws(()=>validateSceneExportRequest({laneId:'Studion',expectedRevision:current.revision}));
 });
 
+test('a dealerSplit still puts her body behind the table edge and her hands in front, like the game',async()=>{
+  const background={bytes:await solid(1920,1080,{r:220,g:30,b:30,alpha:1})},table={bytes:await solid(400,200,{r:20,g:40,b:230,alpha:1})};
+  // An opaque white actor plane: wherever the dealer is drawn over the table, the pixel is white.
+  const dealer={data:Buffer.alloc(1920*1080*4,255),info:{width:1920,height:1080,channels:4}};
+  const sizes={background:{width:1920,height:1080},table:{width:400,height:200},dealer:true};
+  const layers=desktopSceneStill({composition:defaultCompositionSettings(),...sizes}).layers;
+  const [tx,ty,tw,th]=layers.find(row=>row.role==='table').rect,[,dy,,dh]=layers.find(row=>row.role==='dealer').rect;
+  // The contact row through the middle of the table graphic, as a fraction of the actor plane.
+  const y=(ty+th/2-dy)/dh,x=Math.round(tx+tw/2),above=Math.round(ty+th/4),below=Math.round(ty+th*3/4);
+  assert.ok(y>0&&y<1);
+  const split=await renderSceneStill({composition:{...defaultCompositionSettings(),dealerSplit:{y}},background,table,dealer},{sharp});
+  const body=await pixel(split.bytes,x,above),hands=await pixel(split.bytes,x,below);
+  assert.ok(body[2]>180&&body[0]<80,'the table edge covers her body above the contact row: '+body);
+  assert.ok(hands.every(value=>value>220),'her hands below it stay in front: '+hands);
+  // Without the field the whole dealer stays in front of the table, as before.
+  const whole=await renderSceneStill({composition:defaultCompositionSettings(),background,table,dealer},{sharp});
+  for(const row of [above,below])assert.ok((await pixel(whole.bytes,x,row)).every(value=>value>220),'the dealer stays in front at row '+row);
+});
 test('labels stay within the material limit and count only this environment',()=>{
   const project={layerAssets:[{role:'illustration',label:'Studion · miljöbild v4'},{role:'illustration',label:'Studion 2 · miljöbild v9'},{role:'background',label:'Studion · miljöbild v7'}]};
   // Pictures saved as " · miljöbild v<n>" keep their labels and count toward the next Lobbybild number.

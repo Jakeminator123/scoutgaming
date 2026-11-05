@@ -106,6 +106,14 @@ export async function dealerActorPlane(bytes,{framing=DEFAULT_DEALER_FRAMING,com
   return {data:raw,info:{width:plane.width,height:plane.height,channels:4}};
 }
 
+// One dealerSplit band (scene-still `rows`) of the dealer already placed at `rect`: output rows whose centre lies
+// outside [from, to) of the placed plane turn transparent. Cut after resizing, so the seam stays one hard row.
+function band(part,[,y,,h],[from,to]) {
+  const out=Buffer.from(part.input),stride=part.raw.width*part.raw.channels,height=Math.max(1,Math.round(h)),top=Math.round(y);
+  for (let row=0;row<part.raw.height;row++) { const v=(part.top-top+row+.5)/height;if (v<from||v>=to) out.fill(0,row*stride,(row+1)*stride); }
+  return {...part,input:out};
+}
+
 /** Background, table graphics and the keyed dealer on a 1920 x 1080 computer screen, as WebP.
  * `background` and `table` are {bytes} of an image or null; `dealer` is an actor plane or null. */
 export async function renderSceneStill({composition,background,table,dealer},{sharp}) {
@@ -119,8 +127,13 @@ export async function renderSceneStill({composition,background,table,dealer},{sh
   if (!backgroundSize&&!tableSize&&!dealer) exportFail('scene_export_empty');
   const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer)});
   const sources={background:background?.bytes,table:table?.bytes,dealer};
-  const layers=[];
-  for (const layer of still.layers) { const part=await placed(sharp,sources[layer.role],layer.rect,still); if (part) layers.push(part); }
+  const layers=[];let dealerPart;
+  for (const layer of still.layers) {
+    // A split dealer is placed once; each of its layers is one band of that placement.
+    const part=layer.rows?(dealerPart??=await placed(sharp,dealer,layer.rect,still))&&band(dealerPart,layer.rect,layer.rows)
+      :await placed(sharp,sources[layer.role],layer.rect,still);
+    if (part) layers.push(part);
+  }
   const bytes=await sharp({create:{width:still.width,height:still.height,channels:4,background:STAGE}})
     .composite(layers).flatten({background:STAGE}).webp({quality:90,effort:4}).toBuffer();
   return {bytes,width:still.width,height:still.height,contentType:'image/webp'};

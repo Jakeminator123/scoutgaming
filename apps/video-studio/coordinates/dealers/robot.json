@@ -1,0 +1,1211 @@
+{
+  "schemaVersion": 1,
+  "kind": "dealer",
+  "id": "robot",
+  "label": "Robot · Dealer Factory",
+  "origin": {
+    "source": "nydealer:robot",
+    "tool": "Dealer Factory v1.7.0 (aleph2 video-till-video på PAOW-banken); vila-beteenden och gest med gen4_turbo image_to_video ur VILA-bilden",
+    "adminDealerId": "robot",
+    "notes": [
+      "38 klipp ur admin_export/klipp, fyra vila-beteenden ur vila/ (role variant, behaviour true) och ett tyst gestklipp (gest/robot_gest_mun_01.mp4) i de tio talfacken; fack, varianter, poser, roller och sha256 ur klippkarta.json.",
+      "Magfixen (despill i kroppen, robot/README.md, Efterarbete) är gjord på alla klipp; robot_pos3-iv och robot_pos4-iv är omkodade utan B-rutor. Klippkartan och filerna har samma sha256.",
+      "Inget tal: talfacken har bara den tysta gesten (silentGesture, inget ljudspår). factory.visuallyVerified är false."
+    ]
+  },
+  "plane": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "chroma": {
+    "color": "#00FF00",
+    "threshold": 0.23,
+    "softness": 0.15,
+    "despill": 0,
+    "propCut": {
+      "x": 0.745,
+      "y": 0.425
+    },
+    "from": "standardnyckeln (robot/README.md: referensbildens kropp 98,9 % opak och bakgrunden 100 % bortnycklad med 0,23/0,15)",
+    "propCutEstimated": true,
+    "propCutNote": "propCut som vera och palma-man. Skons icke-gröna pixlar i VILA slutar på y 815 (x 756–891, med armen), alltså ovanför propCut (y 816): skons mörka kortfack syns kvar."
+  },
+  "body": {
+    "crownY": 156,
+    "handY": 841,
+    "waistY": 741,
+    "cropHeight": 916,
+    "estimated": true,
+    "method": "crownY och handY: översta och nedersta icke-gröna rad (x < 756, y < 1400, minst 3 px per rad) i VILA-bilden generated/pose/robot_vila.png med studions nyckel (DealerLayer solid() > 0,5); samma värden i första rutan av robot_idle (156/841) och robot_pos1-iv (156/841). waistY = handY − 100 och cropHeight = handY + 75 som för vera (152/839) och i lounge-dealers.ts."
+  },
+  "card": {
+    "width": 78,
+    "height": 106
+  },
+  "positions": {
+    "1": {
+      "cx": 110,
+      "cy": 1025
+    },
+    "2": {
+      "cx": 253,
+      "cy": 1075
+    },
+    "3": {
+      "cx": 396,
+      "cy": 1105
+    },
+    "4": {
+      "cx": 540,
+      "cy": 1115
+    },
+    "5": {
+      "cx": 684,
+      "cy": 1105
+    },
+    "6": {
+      "cx": 827,
+      "cy": 1075
+    },
+    "7": {
+      "cx": 970,
+      "cy": 1025
+    },
+    "dealer": {
+      "cx": 540,
+      "cy": 895
+    }
+  },
+  "filmedProfile": {
+    "id": "factory-robot-08cb74be",
+    "derivedFrom": "kevin-paow-c7138759",
+    "timingEvidence": "kevin-runtime-land-override",
+    "takes": 35,
+    "file": "nydealer:robot/filmed_profile.json",
+    "fileSha256": "9a82e27406f19bb36c4bb56cd8c6b43d942d61e04290b84d2d2a5072451725bb",
+    "note": "PAOW:s geometri och rutnummer med fabrikens sha256 (factory.visuallyVerified false). Inte importerad i Admin härifrån."
+  },
+  "reference": {
+    "path": "dealers/robot/reference/vila.png",
+    "source": "nydealer:robot/generated/pose/robot_vila.png",
+    "sha256": "30530d29cc3f1ca20f892fc4a49cab7f173688892ca219666cec0c6ab4d9b822",
+    "width": 1080,
+    "height": 1920
+  },
+  "redoReference": {
+    "path": "dealers/robot/reference/redo.png",
+    "source": "nydealer:robot/generated/pose/robot_redo.png",
+    "sha256": "72c79c4b8e1691806dc0a948004ea7c0ec4628c0ca741626bffc5c446e72cbd1",
+    "width": 1080,
+    "height": 1920
+  },
+  "clips": [
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/robot/clips/robot_idle.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_idle.mp4",
+      "sha256": "dd4340d9670cea8150bee1668670840339acaa246a5acdf2f233d4b3067cd656",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack idle.ready/, variant –, VILA → VILA, role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/robot/clips/robot_vila_andning_02.mp4",
+      "source": "nydealer:robot/vila/robot_vila_andning_02.mp4",
+      "sha256": "c2319b7c441a2589e6d0706a168eaadf9fb1ac294204565443d7239a5e0ee92c",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "variant",
+      "behaviour": true,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Vilabeteende ur klippkarta.json clips[] (role variant, behaviour true, VILA → VILA; idle-policyns variants[]), samma sha256 och V3-manifest (dealer-clip-i2v-c2319b7c441a); ffprobe 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,7 (ruta 0) och 2,5 (ruta 120) av 255 vid 135×240, mot REDO 8,5 och 9,2.",
+      "sourceFit": null
+    },
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/robot/clips/robot_vila_blick_01.mp4",
+      "source": "nydealer:robot/vila/robot_vila_blick_01.mp4",
+      "sha256": "e954a0a8c3fb849cd4cf4311f1dafbb4c37e6a98f224c5b25c83df4db4f3efff",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "variant",
+      "behaviour": true,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Vilabeteende ur klippkarta.json clips[] (role variant, behaviour true, VILA → VILA; idle-policyns variants[]), samma sha256 och V3-manifest (dealer-clip-i2v-e954a0a8c3fb); ffprobe 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 2,4 (ruta 0) och 2,4 (ruta 120) av 255 vid 135×240, mot REDO 9,1 och 9,1.",
+      "sourceFit": null
+    },
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/robot/clips/robot_vila_kliar-huvud_01.mp4",
+      "source": "nydealer:robot/vila/robot_vila_kliar-huvud_01.mp4",
+      "sha256": "8a2cdeb2275ecbee91151ae4e8af7b00a94eb1faf3b5129e5677258146b502a9",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "variant",
+      "behaviour": true,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Vilabeteende ur klippkarta.json clips[] (role variant, behaviour true, VILA → VILA; idle-policyns variants[]), samma sha256 och V3-manifest (dealer-clip-i2v-8a2cdeb2275e); ffprobe 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,5 (ruta 0) och 3 (ruta 120) av 255 vid 135×240, mot REDO 8,3 och 9,3.",
+      "sourceFit": null
+    },
+    {
+      "slot": "idle.ready/",
+      "path": "dealers/robot/clips/robot_vila_ogon-lyser_01.mp4",
+      "source": "nydealer:robot/vila/robot_vila_ogon-lyser_01.mp4",
+      "sha256": "a7998d18586fd1a810e1640bacdbbb64b030bf7a2f41d70b4d5256b6c300f3d0",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "variant",
+      "behaviour": true,
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Vilabeteende ur klippkarta.json clips[] (role variant, behaviour true, VILA → VILA; idle-policyns variants[]), samma sha256 och V3-manifest (dealer-clip-i2v-a7998d18586f); ffprobe 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,7 (ruta 0) och 2,8 (ruta 120) av 255 vid 135×240, mot REDO 8,5 och 9,4.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "path": "dealers/robot/clips/robot_vila_till_redo.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_vila_till_redo.mp4",
+      "sha256": "c2885085876005340d9d694ea92fcd0e724a1a126c8ecfb76a0a92c4554c0bcc",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack transition.shoe/to-shoe, variant –, VILA → REDO, role standard), samma sha256; ffprobe 21 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "path": "dealers/robot/clips/robot_redo_till_vila.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_redo_till_vila.mp4",
+      "sha256": "4c9af34f9ec33f2266e43ed368a8103d0350389a04a4020ea4da7d114553ca9d",
+      "frames": 21,
+      "fps": 24,
+      "durationMs": 875,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack transition.shoe/from-shoe, variant –, REDO → VILA, role standard), samma sha256; ffprobe 21 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/robot/clips/robot_pos1.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1.mp4",
+      "sha256": "34ab2b925b3cffbbc8f750045692d93e96370f0321ea8bcd1a2a2d89753ceb23",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant base, REDO → REDO landning ruta 28 (spår 1), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/robot/clips/robot_pos1-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1-i.mp4",
+      "sha256": "2f6e5cbe094211de6998c37c2e2b7e84910652d73701f99545c010fede7719f3",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant i, VILA → REDO landning ruta 49 (spår 1), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/robot/clips/robot_pos1-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1-v.mp4",
+      "sha256": "8b69a7eb5005fa923c32d87329096b631346ff58221d4b62944b2c627685e265",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant v, REDO → VILA landning ruta 28 (spår 1), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box0",
+      "path": "dealers/robot/clips/robot_pos1-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos1-iv.mp4",
+      "sha256": "ea4f20f8f15b42ed2ab9825a91853af509bb013cd743ce4573bb8677d9dcae6a",
+      "frames": 81,
+      "fps": 24,
+      "durationMs": 3375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box0, variant iv, VILA → VILA landning ruta 49 (spår 1), role standard), samma sha256; ffprobe 81 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/robot/clips/robot_pos2.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2.mp4",
+      "sha256": "f90071ef17a1f9ff6f52bfcc3a365c7da1897dbc08568c50da8391270247f8b2",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant base, REDO → REDO landning ruta 33 (spår 2), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/robot/clips/robot_pos2-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2-i.mp4",
+      "sha256": "27aff55174ff73f7768ffa39eefb2ca7bde2f2594dcdd7f879134ec43dfb2b1b",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant i, VILA → REDO landning ruta 54 (spår 2), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/robot/clips/robot_pos2-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2-v.mp4",
+      "sha256": "e2fea8164f8c7165935c289108fa0173b16319b919bbb1b834738efc09ec5401",
+      "frames": 57,
+      "fps": 24,
+      "durationMs": 2375,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant v, REDO → VILA landning ruta 33 (spår 2), role standard), samma sha256; ffprobe 57 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "path": "dealers/robot/clips/robot_pos2-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos2-iv.mp4",
+      "sha256": "8344d059b41759077980f066800127a9da17c6f4d07c7c26aa38ee6e9b98fd8f",
+      "frames": 78,
+      "fps": 24,
+      "durationMs": 3250,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.left/box1, variant iv, VILA → VILA landning ruta 54 (spår 2), role standard), samma sha256; ffprobe 78 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/robot/clips/robot_pos3.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos3.mp4",
+      "sha256": "87a67106e9b3464b69aa58115bfe081cd00f54b48dfa0ff6d4f39158b4170941",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant base, REDO → REDO landning ruta 27 (spår 3), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/robot/clips/robot_pos3-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos3-i.mp4",
+      "sha256": "618f56d8bb2d71752e887b60e3a4670ce37b5647639e13a7aa3588bf0570a060",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant i, VILA → REDO landning ruta 48 (spår 3), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/robot/clips/robot_pos3-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos3-v.mp4",
+      "sha256": "9ce147ae4b52e07c9b09c111d8632f1d4a930a67ea325a51ae088103645cd87b",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant v, REDO → VILA landning ruta 27 (spår 3), role standard), samma sha256; ffprobe 59 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box2",
+      "path": "dealers/robot/clips/robot_pos3-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos3-iv.mp4",
+      "sha256": "d10b83e8269cbeef1119705e5b8b8eff61e39cae213c5773c0232f5cf6fcc2fa",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box2, variant iv, VILA → VILA landning ruta 48 (spår 3), role standard), samma sha256; ffprobe 80 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/robot/clips/robot_pos4.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos4.mp4",
+      "sha256": "6a5e7dd1b4bf61b10773d333e33f5372663ecbfa7153136e1ac1e2f188076474",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant base, REDO → REDO landning ruta 27 (spår 4), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/robot/clips/robot_pos4-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos4-i.mp4",
+      "sha256": "776a6d51a56475577dd455f6cca7696e8b35a90ba912a58bc40453e428ff022a",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant i, VILA → REDO landning ruta 48 (spår 4), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/robot/clips/robot_pos4-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos4-v.mp4",
+      "sha256": "8f3b6a02290a96bb57f66c39a7c649cd028e6b67f9b8618157cdc9440d2fd108",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant v, REDO → VILA landning ruta 27 (spår 4), role standard), samma sha256; ffprobe 56 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "path": "dealers/robot/clips/robot_pos4-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos4-iv.mp4",
+      "sha256": "2e2a6c96612879683bba08e2684a9c0a37be227a32949a9d9bc185efde624f65",
+      "frames": 77,
+      "fps": 24,
+      "durationMs": 3208,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box3, variant iv, VILA → VILA landning ruta 48 (spår 4), role standard), samma sha256; ffprobe 77 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/robot/clips/robot_pos5.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5.mp4",
+      "sha256": "be3bd95353e289758268b7c12c9aadcfd781999c64ed98011b1480689c6c2708",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant base, REDO → REDO landning ruta 26 (spår 5), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/robot/clips/robot_pos5-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5-i.mp4",
+      "sha256": "a2bb87d116265edd11d70568a44e6b9df897610f3c83b1b19340ca25273ef05b",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant i, VILA → REDO landning ruta 47 (spår 5), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/robot/clips/robot_pos5-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5-v.mp4",
+      "sha256": "1f49dad2602300aa05b88d3f2060f449543e5f1ef999b57da910ad0b2cc24a9d",
+      "frames": 51,
+      "fps": 24,
+      "durationMs": 2125,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant v, REDO → VILA landning ruta 26 (spår 5), role standard), samma sha256; ffprobe 51 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.centre/box4",
+      "path": "dealers/robot/clips/robot_pos5-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos5-iv.mp4",
+      "sha256": "b033b1de5fc66baaa379151d15dda14f5c0344006c0cdafc3ddf1441cfb8a03e",
+      "frames": 72,
+      "fps": 24,
+      "durationMs": 3000,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.centre/box4, variant iv, VILA → VILA landning ruta 47 (spår 5), role standard), samma sha256; ffprobe 72 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/robot/clips/robot_pos6.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6.mp4",
+      "sha256": "db5673dbc45560a5ec160c3addfcdb0a4ceb5735ec58cd65f14793801c63bbf2",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant base, REDO → REDO landning ruta 27 (spår 6), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/robot/clips/robot_pos6-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-i.mp4",
+      "sha256": "2cbf13b43b4afe021bed8b78de919f3699e6a64e236b44deed4f826bce38da4a",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant i, VILA → REDO landning ruta 48 (spår 6), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/robot/clips/robot_pos6-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-v.mp4",
+      "sha256": "36573d381ec1b274ee84dca8abaceb9217a01326e171e6f3d1d514af7a924ba3",
+      "frames": 52,
+      "fps": 24,
+      "durationMs": 2167,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant v, REDO → VILA landning ruta 27 (spår 6), role standard), samma sha256; ffprobe 52 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "path": "dealers/robot/clips/robot_pos6-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos6-iv.mp4",
+      "sha256": "f5180d7a8801d463883d25b0380d3da10ca897f6ab42996bb90d4d9a91e17002",
+      "frames": 73,
+      "fps": 24,
+      "durationMs": 3042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box5, variant iv, VILA → VILA landning ruta 48 (spår 6), role standard), samma sha256; ffprobe 73 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/robot/clips/robot_pos7.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos7.mp4",
+      "sha256": "97c6695dee4857b1cce785405a553e1575bbd4ea4acd0ef04b82467f7632b8b6",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant base, REDO → REDO landning ruta 28 (spår 7), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/robot/clips/robot_pos7-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos7-i.mp4",
+      "sha256": "566e7197765c57a59d5f2ccae8baf4be20b766e33fd8320218a8d7fbb9283ac7",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant i, VILA → REDO landning ruta 49 (spår 7), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/robot/clips/robot_pos7-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos7-v.mp4",
+      "sha256": "cae5a9c6e8f768eea5e82d0ba487a87c480697b29a105ef44958e7ee5c306147",
+      "frames": 59,
+      "fps": 24,
+      "durationMs": 2458,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant v, REDO → VILA landning ruta 28 (spår 7), role standard), samma sha256; ffprobe 59 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.player.right/box6",
+      "path": "dealers/robot/clips/robot_pos7-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_pos7-iv.mp4",
+      "sha256": "f2ceef519ecc0457100dd9c33d075c3b74df0d6eccbe03a9f95ea896343334ce",
+      "frames": 80,
+      "fps": 24,
+      "durationMs": 3333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.player.right/box6, variant iv, VILA → VILA landning ruta 49 (spår 7), role standard), samma sha256; ffprobe 80 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/robot/clips/robot_posdealer.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_posdealer.mp4",
+      "sha256": "96b0f10fe06fec4262640f1519ee4d6bfa55566eab5014ec814eef077b5b1620",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant base, REDO → REDO landning ruta 37 (spår dealer), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/robot/clips/robot_posdealer-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_posdealer-i.mp4",
+      "sha256": "0b5a303fd6fca027065984c08dfa80288e17588d8b925c5c38e60ff43ff33a89",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "REDO"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant i, VILA → REDO landning ruta 58 (spår dealer), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/robot/clips/robot_posdealer-v.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_posdealer-v.mp4",
+      "sha256": "a1a194cd0a0531266f3b983eaf30f7f49a9582e037da300e54b5855c7f641e1e",
+      "frames": 47,
+      "fps": 24,
+      "durationMs": 1958,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "v",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant v, REDO → VILA landning ruta 37 (spår dealer), role standard), samma sha256; ffprobe 47 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "path": "dealers/robot/clips/robot_posdealer-iv.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_posdealer-iv.mp4",
+      "sha256": "7fd1c5d20975629011482b45603051b56511148fb20b93c7befee2b86343229f",
+      "frames": 68,
+      "fps": 24,
+      "durationMs": 2833,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "iv",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-up, variant iv, VILA → VILA landning ruta 58 (spår dealer), role standard), samma sha256; ffprobe 68 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/robot/clips/robot_hole.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_hole.mp4",
+      "sha256": "9aa64be185c88ab256518b273703adf20a6d0d83161347e60107175befccc70a",
+      "frames": 39,
+      "fps": 24,
+      "durationMs": 1625,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "base",
+      "role": "standard",
+      "poses": {
+        "start": "REDO",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-hole, variant base, REDO → VILA landning ruta 29 (spår hole), role standard), samma sha256; ffprobe 39 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "path": "dealers/robot/clips/robot_hole-i.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_hole-i.mp4",
+      "sha256": "ff20b13e6ba8e37d976ae42af8cd9b0847ffab72530ef5b836570e49a19facfc",
+      "frames": 60,
+      "fps": 24,
+      "durationMs": 2500,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": "i",
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack deal.dealer/dealer-hole, variant i, VILA → VILA landning ruta 50 (spår hole), role standard), samma sha256; ffprobe 60 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "path": "dealers/robot/clips/robot_flip.mp4",
+      "source": "nydealer:robot/admin_export/klipp/robot_flip.mp4",
+      "sha256": "4d73bcd045be3353acc349cb19df062c6723bae383c7c9c4beff80f0fefa1951",
+      "frames": 56,
+      "fps": 24,
+      "durationMs": 2333,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "evidence": "Dealer Factory: klippkarta.json clips[] (fack reveal.dealer/dealer-hole, variant base, VILA → VILA landning ruta 31 (spår flip), role standard), samma sha256; ffprobe 56 rutor.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.goodluck/goodluck",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.insurance/insurance",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.double/double",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/placebets",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerblackjack",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/blackjack",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/dealerbust",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/win",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/push",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    },
+    {
+      "slot": "speak.other/lose",
+      "path": "dealers/robot/clips/robot_gest_mun_01.mp4",
+      "source": "nydealer:robot/gest/robot_gest_mun_01.mp4",
+      "sha256": "ecfa9ce87c7bfccac70fad69d946722da90a409f4586606398ce5f23cbef2ff8",
+      "frames": 121,
+      "fps": 24,
+      "durationMs": 5042,
+      "hasAudio": false,
+      "width": 1080,
+      "height": 1920,
+      "variant": null,
+      "role": "standard",
+      "poses": {
+        "start": "VILA",
+        "end": "VILA"
+      },
+      "confirmed": true,
+      "silentGesture": true,
+      "evidence": "Tyst gest ur klippkarta.json speechSlots[] (kind speech, silentGesture true, role standard, utan recordedSpeech); samma fil i alla tio talfacken. 121 rutor, inget ljudspår. VILA in och ut: medelavvikelse mot robot_vila.png 1,9 (ruta 0) och 1,9 (ruta 120) av 255 vid 135×240, mot REDO 8,6 och 8,6.",
+      "sourceFit": null
+    }
+  ]
+}

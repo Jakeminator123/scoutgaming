@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "palma-booth-v1",
+  "label": "Palma · tidigare fotovariant",
+  "renderer": "image",
+  "media": {
+    "source": "palma:source/apps/studio/components/lounge-assets/palma-booth-room.webp",
+    "path": "backgrounds/palma-booth-v1.webp",
+    "sha256": "d12f930e4c947a0a64bc7694369172a0f681946c4d3d9c9c4a2948e8b6e143f9"
+  },
+  "frame": {
+    "width": 1672,
+    "height": 941
+  },
+  "anchors": {
+    "lamp": [
+      726,
+      217
+    ],
+    "lampPool": [
+      716,
+      410
+    ],
+    "music": [
+      512,
+      371
+    ],
+    "record": [
+      510,
+      365
+    ],
+    "mirror": [
+      1024,
+      198
+    ],
+    "dust": [
+      630,
+      280
+    ],
+    "lampHit": [
+      675,
+      132,
+      102,
+      165
+    ],
+    "musicHit": [
+      435,
+      306,
+      182,
+      200
+    ],
+    "curtainLeft": [
+      505,
+      115,
+      212,
+      208
+    ],
+    "curtainRight": [
+      1280,
+      126,
+      276,
+      192
+    ],
+    "leaves": [
+      735,
+      216,
+      58,
+      58
+    ],
+    "guestQuad": [
+      [
+        610,
+        131
+      ],
+      [
+        988,
+        131
+      ],
+      [
+        988,
+        355
+      ],
+      [
+        610,
+        355
+      ]
+    ],
+    "guestOrigin": [
+      660,
+      15
+    ],
+    "guestScale": 0.65
+  },
+  "look": {
+    "guests": "shadow",
+    "clock": "reflection"
+  },
+  "events": [
+    "guest-arrives",
+    "guest-leaves",
+    "hat-at-the-door",
+    "coat-passes",
+    "guest-looks-in",
+    "server-with-tray",
+    "porter-with-case",
+    "host-greets",
+    "musician-passes",
+    "distant-guest",
+    "two-friends",
+    "reader-passes",
+    "lamp-softens",
+    "lamp-rests",
+    "window-warmth",
+    "moonlight",
+    "left-curtain",
+    "right-curtain",
+    "welcome-sign",
+    "evening-sign",
+    "jukebox-glow",
+    "record-turns",
+    "clock-hand",
+    "palm-sways",
+    "dust-in-light"
+  ],
+  "eventLabels": {
+    "guest-arrives": "En gäst anländer · skugga",
+    "guest-leaves": "En gäst går hem · skugga",
+    "hat-at-the-door": "En hatt i siluett",
+    "coat-passes": "En lång rock passerar · skugga",
+    "guest-looks-in": "En skugga vid gardinen",
+    "server-with-tray": "Servitören bär en bricka · skugga",
+    "porter-with-case": "Portiern bär en väska · skugga",
+    "host-greets": "Värden hälsar välkommen · skugga",
+    "musician-passes": "Musikern går förbi · skugga",
+    "distant-guest": "En gäst längre bort · skugga",
+    "two-friends": "Två vänner passerar · skugga",
+    "reader-passes": "En gäst med en bok · skugga",
+    "window-warmth": "Ett varmt ljus över tyget",
+    "moonlight": "Violett sken över golvet",
+    "welcome-sign": "Neonljuset får mer glöd",
+    "evening-sign": "Kvällsljus i boden",
+    "jukebox-glow": "Sken vid skivspelaren",
+    "clock-hand": "En reflex glider över spegeln",
+    "palm-sways": "Dekorationen vid lampan rör sig"
+  },
+  "origin": "Palma Lounge 08, room-layouts.json \"palma\""
+}

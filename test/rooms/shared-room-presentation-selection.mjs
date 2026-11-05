@@ -10,6 +10,7 @@ import {dealerPersonaProfileView} from '../../packages/presentation/contracts/de
 import {createActiveRoomPresentationContext} from '../../services/game/shared-room-presentation-context.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {cloneStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
+import {ENGINE_SIGNALS} from '../../packages/presentation/contracts/engine-signals.mjs';
 
 test('selection rejects legacy or wrong-scope persona receipts and never accepts a caller-supplied profile',async()=>{
   const f=fixture(),project=addVariant(f.frozen.project,'linnea','idle.ready','Lugn nickning');
@@ -86,4 +87,12 @@ test('changed frozen persona after model work rejects the result before publicat
   await assert.rejects(selectSharedRoomPresentation({...f,select:async()=>{
     f.frozen.project.dealers[0].personaProfile.persona='Changed during model request.';return {videoGenerationId:null};
   }}),{code:'shared_room_presentation_unavailable'});
+});
+test('a speech take is chosen only for a capture in one of the contract room languages',async()=>{
+  for(const language of [...ENGINE_SIGNALS.clipChoices['speech-slot-standard'].languages,'de','']){
+    const f=fixture();f.capture.language=f.capture.material.language=language;let selections=0;
+    const run=selectSharedRoomPresentation({...f,select:async()=>{selections++;return {videoGenerationId:null};}});
+    if(ENGINE_SIGNALS.clipChoices['speech-slot-standard'].languages.includes(language)){await run;assert.equal(selections,1,language);}
+    else{await assert.rejects(run,{code:'shared_room_presentation_unavailable'},language);assert.equal(selections,0,language);}
+  }
 });

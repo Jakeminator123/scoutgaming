@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "rw-bg-7161f83b4f-v1",
+  "label": "Runway · Bakgrund · 2026-11-05",
+  "renderer": "image",
+  "media": {
+    "path": "generated/background/7161f83b4ff80c8d0b3b90e59037020fc6df435ffc7d6692a1965618bb8399d4.png",
+    "sha256": "7161f83b4ff80c8d0b3b90e59037020fc6df435ffc7d6692a1965618bb8399d4"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": []
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "paow-ljus-studio-v1",
+  "label": "PAOW · ljus studio",
+  "renderer": "image",
+  "media": {
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/bakgrunder/ljus-studio.webp",
+    "path": "backgrounds/paow-ljus-studio-v1.webp",
+    "sha256": "f18e3dcf87ccbd7579af8ca0719a40657d6f50d2f8d91ac675ae37bd90f4b441"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": [],
+  "origin": "PAOW bord-och-bakgrunder 2026-10-28, bakgrunder/ljus-studio.webp"
+}

@@ -54,8 +54,25 @@ export const USAGE = [
   '       node tools/blob-mirror.mjs --save-token-from-render <srv-id> --env-file <file> --token-env <NAME> --expect-store store_<id> [--render-variable <NAME>] [--replace]',
 ].join('\n');
 
+// Every code the tool reports: refusals stop with exit 2, deviations give exit 1. The storage guide
+// (docs/storage/BLOB-NEON.md) names each one; add a new code here and there in the same change.
+// MirrorError refuses a code outside REFUSAL_CODES (the run stops either way); the tests check every
+// deviation they reach against DEVIATION_CODES, so a finished mirror never fails on its summary.
+export const REFUSAL_CODES = Object.freeze(['invalid_arguments', 'env_file_unreadable', 'token_missing', 'token_invalid', 'token_other_store',
+  'target_inside_checkout', 'target_unreadable', 'target_not_empty', 'target_other_store', 'disk_space', 'receipt_would_shrink',
+  'blob_unauthorized', 'listing_http_failed', 'listing_too_many_pages', 'listing_cursor_repeated', 'listing_incomplete',
+  'listing_duplicate_pathname', 'listing_unreadable', 'receipt_write_failed', 'receipt_unreadable', 'mirror_unreadable',
+  'env_file_not_ignored', 'token_env_exists', 'token_env_replace_unsafe', 'render_key_missing', 'render_key_invalid',
+  'render_transport_failed', 'render_unauthorized', 'render_http_failed', 'render_response_unreadable', 'render_variable_missing',
+  'render_variable_unreadable', 'unexpected_error']);
+export const DEVIATION_CODES = Object.freeze(['unsafe_pathname', 'pathname_case_collision', 'pathname_conflict', 'folder_marker_with_bytes',
+  'unexpected_host', 'download_size_mismatch', 'download_failed', 'object_vanished', 'write_failed', 'store_changed', 'untracked_file',
+  'changed', 'missing', 'receipt_changed', 'receipt_count']);
 export class MirrorError extends Error {
-  constructor(code, detail = {}) { super(code); this.code = code; this.detail = detail; }
+  constructor(code, detail = {}) {
+    if (!REFUSAL_CODES.includes(code)) throw new TypeError(`blob-mirror: unlisted refusal code ${code}`);
+    super(code); this.code = code; this.detail = detail;
+  }
 }
 const fail = (code, detail) => { throw new MirrorError(code, detail); };
 export const sha256 = data => createHash('sha256').update(data).digest('hex');

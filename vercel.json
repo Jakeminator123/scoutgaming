@@ -28,6 +28,12 @@
         "api/platform-moving-speech-stream.mjs": { "maxDuration": 300 }
       }
     },
+    "skapa": {
+      "root": "apps/video-studio",
+      "framework": "nextjs",
+      "installCommand": "npm ci --ignore-scripts",
+      "buildCommand": "npm run build"
+    },
     "studio": {
       "root": "apps/studio",
       "framework": "nextjs",
@@ -58,6 +64,7 @@
     { "source": "/partner/:path*", "destination": { "service": "studio" } },
     { "source": "/admin/:path*", "destination": { "service": "studio" } },
     { "source": "/lobby/:path*", "destination": { "service": "studio" } },
+    { "source": "/skapa/:path*", "destination": { "service": "skapa" } },
     { "source": "/", "destination": { "service": "web", "path": "/" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ]
