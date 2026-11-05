@@ -21,7 +21,7 @@ function App(){const [id,setId]=useState('alpha'),[standalone,setStandalone]=use
   return standalone?<RegisteredStudio mode="package" operatorId={id}/>:<CompaniesPage page="company" id={id} active disabled={disabled} onChanged={()=>window.__changes++}/>;
 }createRoot(document.getElementById('root')).render(<App/>);`,resolveDir:studio,loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',loader:{'.css':'empty','.module.css':'empty'},
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
-  alias:{react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url))},
+  alias:{react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))},
   plugins:[{name:'unrelated-company-editors',setup(builder){
     builder.onLoad({filter:/\.module\.css$/},()=>({contents:'export default {}',loader:'js'}));
     builder.onResolve({filter:/\/control-resource-lifecycle$/},args=>args.importer.endsWith('companies-page.tsx')?{path:args.path,namespace:'unused'}:null);

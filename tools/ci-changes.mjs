@@ -145,16 +145,18 @@ export function movingWorkerRequired(changes) {
     || path === '.github/workflows/moving-gpu-build.yml');
 }
 
-// Browser client code: the game's static client, Studio/Admin SPA and shared Studio components.
+// Browser client code: the game's static client, Studio/Admin SPA and shared Studio components,
+// plus Studio's manifest and lockfile, which hold the Admin/lobby client's dependencies.
 // A ready full-scope or Admin stylesheet PR that changes any of these requires Chrome;
 // any other ready full-scope PR keeps it advisory. Deletions count (--no-renames), and
 // uncertain input stays strict.
 export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
+export const BROWSER_CLIENT_FILES = Object.freeze(['apps/studio/package.json', 'apps/studio/package-lock.json']);
 
 export function browserAcceptanceRequired(changes) {
   return !changes.length || changes.some(({path}) =>
     !path || path.includes('\\') || path.split('/').some(part => ['', '.', '..'].includes(part))
-    || BROWSER_CLIENT_PREFIXES.some(prefix => path.startsWith(prefix)));
+    || BROWSER_CLIENT_PREFIXES.some(prefix => path.startsWith(prefix)) || BROWSER_CLIENT_FILES.includes(path));
 }
 
 export function gatewayContainerRequired(changes) {

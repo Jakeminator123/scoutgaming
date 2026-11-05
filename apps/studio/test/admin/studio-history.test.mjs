@@ -99,7 +99,7 @@ async function adminFixtureSource(){
     function App(){const path=usePathname(),search=useSearchParams();const dealer=path.match(/^\\/admin\\/dealers\\/([^/]+)$/)?.[1];return <><output data-testid="path">{path}</output><output data-testid="query">{search.toString()}</output><Tabs items={adminDealerTabs} active={search.get('flik')??'tal'}/><WorkspaceTool section="replies" overrides={dealer?{dealer}:{}}/></>;}
     createRoot(document.getElementById('root')).render(<App/>);`,resolveDir:lab,loader:'tsx'},
     bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
-    alias:{react:fileURLToPath(new URL('../../client/node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../client/node_modules/react-dom',import.meta.url)),'next/navigation':fileURLToPath(new URL('../../client/runtime/navigation.tsx',import.meta.url))},plugins:[{name:'admin-replies-boundaries',setup(builder){
+    alias:{react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url)),'next/navigation':fileURLToPath(new URL('../../client/runtime/navigation.tsx',import.meta.url))},plugins:[{name:'admin-replies-boundaries',setup(builder){
       builder.onResolve({filter:/\.module\.css$/},args=>({path:args.path,namespace:'fixture-css'}));
       builder.onLoad({filter:/.*/,namespace:'fixture-css'},()=>({contents:'export default {}'}));
       builder.onResolve({filter:/^\./},args=>{

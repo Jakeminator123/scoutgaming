@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { OptionalImage } from "@/components/optional-image";
 import { useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import type { HeroPhase } from "@/hooks/use-hero-sequence";
@@ -31,7 +31,7 @@ export function HeroKeystone({ phase, scale, videoRef, onPlaying, onEnded, onErr
 
   return (
     <div className="absolute inset-0" style={{ transform: `scale(${scale})` }}>
-      <Image
+      <OptionalImage
         src="/admin/_assets/lobby/images/lobby/hero-table.png"
         alt="Dealerns händer lägger två kort på ett mörkt blackjackbord"
         fill
@@ -41,7 +41,7 @@ export function HeroKeystone({ phase, scale, videoRef, onPlaying, onEnded, onErr
       />
 
       {endMounted && (
-        <Image
+        <OptionalImage
           src="/admin/_assets/lobby/images/lobby/hero-end.png"
           alt="Ett ess och en limegrön marker ligger på det tomma bordet framför dealern"
           fill
