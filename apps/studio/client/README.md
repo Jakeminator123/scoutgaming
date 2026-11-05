@@ -45,8 +45,9 @@ använder samma [temastart](../../../packages/ui/theme-mode.mjs): sparat `sg-the
 läge. Partnerportalens CSS, lobbyns `lobby/app/globals.css` och webbens
 `apps/web/app/globals.css` mappar sina befintliga namn (shadcn-namnen och `--scout-*`)
 till samma `--sg-*`-tokens; de två `globals.css` har inga andra egna färgvärden än
-varumärkesfärger utan token. Komponenter med hårdkodade färger (webbens Om oss och
-spelarsidor) följer inte läget förrän de läser tokens. I ljust läge är lime bara
+varumärkesfärger utan token. Webbens startsida och spelarsidor (`/play/profil`,
+`/play/historik`) följer läget; Om oss och spelet `/game` har hårdkodade färger och
+följer inte läget förrän de läser tokens. I ljust läge är lime bara
 knappfyllning; lime som text, kant och fokus blir `--sg-mark`, och kort med foto eller
 video behåller ljus text (`--sg-media-text`). Reglerna som ytorna mäts mot, och
 kontrollen `tools/check-ui-rules.mjs`, står i [designguiden](../../../docs/design/README.md).

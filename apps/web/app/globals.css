@@ -59,7 +59,8 @@
 /* Mörka ytor förblir mörka i båda lägena, med ljus text, lägets ljusa accent och mörka
    formulärkontroller: foto, video och mörk toning (bg-ink, from-ink), kortet som har toningen som
    eget lager, kortet vars helutfallande bildlager (absolute inset-0) bär toningen, startsidans
-   filtkort (.scout-dark-surface, landing/casino-card.tsx) och Om oss, som ännu har egna mörka
+   filtkort och fantasykortens plan (.scout-dark-surface, landing/casino-card.tsx och PitchCard i
+   landing/deco.tsx) och Om oss, som ännu har egna mörka
    färger i stället för tokens (.scout-about, about.css). Om oss följer ljust läge först när den
    läser tokens. */
 :root.light :is([class*="bg-ink"], [class*="from-ink"], :has(> [class*="from-ink"]), :has(> .absolute.inset-0 > [class*="from-ink"]), .scout-dark-surface, .scout-about) {
