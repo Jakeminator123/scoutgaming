@@ -79,6 +79,14 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
   assert.equal(roomReleaseErrorMessage({status:409,code:'studio_conflict',step:'media'}),'Ett klipp har ändrats medan publiceringen förbereddes. Inget publicerades. Läs in igen.');
 });
 
+// A company version over the package limit (presentation-package.mjs) answers 413, also when only the comparison is
+// read; a refused comparison never says "Publiceringen gick inte igenom".
+test('413 names the company version as too large, and a refused comparison is no failed publication',()=>{
+  for(const phase of ['read','publish'])assert.match(roomReleaseErrorMessage({status:413,phase}),/^Bolagets publicerade version blir för stor med ändringarna..*Inget publicerades.$/);
+  assert.equal(roomReleaseErrorMessage({status:400,phase:'read'}),'Jämförelsen med den publicerade versionen kunde inte göras. Läs in igen.');
+  assert.equal(roomReleaseErrorMessage({status:400}),'Publiceringen gick inte igenom. Inget publicerades.');
+});
+
 test('nothing to publish disables the button; ready:false keeps Publicera nu inactive and sends nothing',async()=>{
   assert.deepEqual(roomReleaseButton({status:'ready',preview:preview({changed:false,ready:false,changes:[]})}),
     {disabled:true,label:'Inget att publicera',hint:'Sparat läge är detsamma som den publicerade versionen'});

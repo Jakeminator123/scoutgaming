@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +42,8 @@ function fakeBlob({ host = 'abc123.private.blob.vercel-storage.com', pageSize = 
       calls.push(['get', key, options]);
       const object = objects.get(key);
       if (!object) return null;
-      return { statusCode: 200, stream: new Blob([object.bytes]).stream(), headers: new Headers(), blob: { url: url(key), pathname: key, contentType: object.contentType, size: object.bytes.length, etag: `"${object.etag}"` } };
+      // Som ett lager som inte honorerar Range: alltid hela objektet (test/media-stream.test.mjs prövar Range).
+      return { statusCode: 200, stream: new Blob([object.bytes]).stream(), headers: new Headers({ 'content-length': String(object.bytes.length) }), blob: { url: url(key), pathname: key, contentType: object.contentType, size: object.bytes.length, etag: `"${object.etag}"` } };
     },
     async put(key, body, options) {
       calls.push(['put', key, options]);
@@ -122,7 +123,7 @@ test('Blob-JSON: läses förbi CDN-cachen, skapas bara om den saknas och skrivs 
   await assert.rejects(missing.readJson(key), error => error.statusCode === 503 && error.code === 'skapa_storage_unavailable');
 });
 
-test('Blob-cachen: tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som serveras', async t => {
+test('Blob-cachen (readMedia, inspectMedia): tar bort den äldst använda filen, aldrig en pågående hämtning eller en fil som läses', async t => {
   const blob = fakeBlob(), cacheDir = temporary(t, 'skapa-cache-');
   const storage = createBlobStorage({ env: { BLOB_READ_WRITE_TOKEN: TOKEN }, client: async () => blob.client, cacheDir, cacheLimit: 100, indexMaxAgeMs: 0 });
   const long = new Date(Date.now() - 10 * 60_000);
@@ -132,14 +133,17 @@ test('Blob-cachen: tar bort den äldst använda filen, aldrig en pågående häm
   const served = put(`${'d'.repeat(64)}.png`); // serverad nyss (mtime nu)
   const bytes = Buffer.concat([PNG, Buffer.from('0123456789')]), hash = sha(bytes), key = mediaKey(hash, 'png');
   await storage.putImmutable(key, bytes, { sha256: hash, size: bytes.length, contentType: 'image/png' });
-  await writeMediaIndexEntries({ 'tables/ny.png': { sha256: hash, expectedSha256: hash, bytes: bytes.length, status: 'ok', source: null, coordinates: [], key } }, { storage });
-  const response = await serveMedia(new Request('https://x/'), 'tables/ny.png', { storage });
-  assert.equal(response.status, 200);
-  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.deepEqual(await storage.readMedia({ key, sha256: hash, size: bytes.length, contentType: 'image/png' }), bytes);
   assert.deepEqual([existsSync(old), existsSync(part), existsSync(served)], [false, true, true]);
+  // Medievägen (/api/media) använder inte cachen: den strömmar direkt ur Blob.
+  await writeMediaIndexEntries({ 'tables/ny.png': { sha256: hash, expectedSha256: hash, bytes: bytes.length, status: 'ok', source: null, coordinates: [], key } }, { storage });
+  const before = readdirSync(cacheDir).sort();
+  const response = await serveMedia(new Request('https://x/'), 'tables/ny.png', { storage });
+  assert.deepEqual([response.status, Buffer.from(await response.arrayBuffer())], [200, bytes]);
+  assert.deepEqual(readdirSync(cacheDir).sort(), before);
 });
 
-test('Blob-media: oföränderliga, verifierade mot indexet, cachade och serverade med Range', async t => {
+test('Blob-media: oföränderliga, storleken mot indexet, strömmade med Range', async t => {
   const blob = fakeBlob(), storage = blobStorage(t, blob);
   const bytes = Buffer.concat([PNG, Buffer.from('0123456789')]), hash = sha(bytes), key = mediaKey(hash, 'png');
   assert.deepEqual(await storage.putImmutable(key, bytes, { sha256: hash, size: bytes.length, contentType: 'image/png' }), { created: true });
@@ -156,11 +160,12 @@ test('Blob-media: oföränderliga, verifierade mot indexet, cachade och serverad
   assert.deepEqual([part.status, part.headers.get('content-range'), await part.text()], [206, `bytes 64-67/${bytes.length}`, '0123']);
   const cached = await serveMedia(new Request('https://x/', { headers: { 'if-none-match': `"sha256-${hash}"` } }), 'tables/prov.png', { storage });
   assert.equal(cached.status, 304);
-  assert.equal(blob.calls.filter(call => call[0] === 'get' && call[1] === key).length, 1, 'filen hämtades en gång och cachades');
+  assert.equal(blob.calls.filter(call => call[0] === 'get' && call[1] === key).length, 2, 'en hämtning per svar med byte; 304 utan Blob');
   assert.equal((await serveMedia(new Request('https://x/'), '../x.png', { storage })).status, 404);
-  // Ändrade bytes i lagret (samma nyckel) serveras aldrig: storleken eller hashen stämmer inte med indexet.
+  // Byte i lagret med en annan storlek än indexet serveras aldrig. sha256 kontrolleras när filen kommer in
+  // (putImmutable ovan, uppladdningens commit), inte per begäran: nyckeln är innehållsadresserad.
   const other = Buffer.concat([PNG, Buffer.from('ABCDEFGHIJ')]), otherHash = sha(other), otherKey = mediaKey(otherHash, 'png');
-  blob.objects.set(otherKey, { bytes: Buffer.concat([PNG, Buffer.from('xxxxxxxxxx')]), contentType: 'image/png', etag: '"x"' });
+  blob.objects.set(otherKey, { bytes: Buffer.concat([PNG, Buffer.from('xxxxxxxxxxxx')]), contentType: 'image/png', etag: '"x"' });
   await writeMediaIndexEntries({ 'tables/other.png': { sha256: otherHash, expectedSha256: otherHash, bytes: other.length, status: 'ok', source: null, coordinates: [] } }, { storage });
   const tampered = await serveMedia(new Request('https://x/'), 'tables/other.png', { storage });
   assert.equal(tampered.status, 409);

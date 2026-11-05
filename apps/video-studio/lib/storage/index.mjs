@@ -7,7 +7,7 @@
 //   writeJson(key, value, {ifMatch} | {create}) → {etag}        krock 409; Blob utan villkor 428
 //   list(prefix) → [{key, size, etag}]
 //   putImmutable(key, bytes, {sha256, size, contentType}) → {created}
-//   serveMedia(request, path, {head}) → Response                 Range, ETag, sha256 kontrollerad
+//   serveMedia(request, path, {head}) → Response                 Range, ETag; Blob: strömmad, storlek mot indexet
 //   uploadGrant({key, sha256, size, contentType, validUntil}) → {clientToken}
 //   inspectMedia({key, sha256, size, contentType}) → {head, text}
 //   readMedia({key, sha256, size, contentType}) → Buffer         hela filen, kontrollerad (bara Blob)
