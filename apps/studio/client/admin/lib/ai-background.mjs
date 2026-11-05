@@ -6,7 +6,7 @@ import {uploadCompositionLayer} from '../../../lib/studio-composition.mjs';
 import {layerUploadResponseError} from '../../../../../packages/presentation/contracts/layer-upload-errors.mjs';
 import {registeredFilmedProfile} from '../../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {AI_IMAGE_ERROR_CODES,AI_IMAGE_MAX_PROPOSALS,AI_IMAGE_PROMPT_LENGTH,AI_IMAGE_REFERENCE_FILE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_BYTES,AI_IMAGE_REFERENCE_MAX_EDGE,
-  AI_IMAGE_REFERENCE_TYPES,aiImageLabel} from '../../../lib/ai-image-contract.mjs';
+  AI_IMAGE_REFERENCE_TYPES,AI_IMAGE_REQUEST_ROLES,aiImageLabel} from '../../../lib/ai-image-contract.mjs';
 // The fit guard lives in the shared contract so publication runs the same check.
 export {AI_TABLE_MISFIT,aiTableFitsTemplate,aiTableMisfits,aiTableMisfitMessage} from '../../../lib/ai-image-contract.mjs';
 import {aiTableMisfits} from '../../../lib/ai-image-contract.mjs';
@@ -36,15 +36,33 @@ export function aiImageErrorMessage(error) {
   if (error?.name==='AbortError') return 'Avbrutet. Inga förslag skapades.';
   return error instanceof AiImageRequestError?error.message:GENERIC;
 }
-async function readCode(response) {
+/** The route's fixed code from an error answer, or null; nothing else of the body is read. */
+export async function readAiErrorCode(response) {
   try { const body=await response.json(); return typeof body?.code==='string'?body.code:null; } catch { return null; }
+}
+const readCode=readAiErrorCode;
+/** A server price for the AI dialogs ("0,45 USD"). */
+export const formatUsd=value=>value.toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2})+' USD';
+const MODEL_NAME=/^[a-z0-9][a-z0-9.-]{0,63}$/;
+// What each role orders ("modell · pris" before an order): the server's model, renderer and estimate per image.
+// A role the server leaves out, or sends malformed, has no offer; the key is never part of the answer.
+function imageModels(value) {
+  if (!value||typeof value!=='object') return null;
+  const rows=AI_IMAGE_REQUEST_ROLES.flatMap(role=>{
+    const row=value[role];
+    if (!MODEL_NAME.test(row?.model??'')||!MODEL_NAME.test(row?.renderer??'')) return [];
+    const estimateUsd=typeof row.estimateUsd==='number'&&Number.isFinite(row.estimateUsd)&&row.estimateUsd>=0?row.estimateUsd:null;
+    return [[role,{model:row.model,renderer:row.renderer,reasoning:typeof row.reasoning==='string'&&/^[a-z]{1,16}$/.test(row.reasoning)?row.reasoning:null,estimateUsd}]];
+  });
+  return rows.length?Object.fromEntries(rows):null;
 }
 export async function readAiImageStatus({fetchImpl=fetch,signal}={}) {
   const response=await fetchImpl(labUrl(AI_IMAGE_ENDPOINT),{method:'GET',credentials:'same-origin',signal});
   if (!response.ok) throw new AiImageRequestError(await readCode(response));
   const body=await response.json();
   const problem=['missing_key','invalid_setting'].includes(body?.problem)?body.problem:null;
-  return {enabled:body?.enabled===true,configured:body?.configured===true,problem,dailyLimit:Number(body?.dailyLimit)||0,remaining:Number(body?.remaining)||0};
+  const models=body?.configured===true?imageModels(body.models):null;
+  return {enabled:body?.enabled===true,configured:body?.configured===true,problem,dailyLimit:Number(body?.dailyLimit)||0,remaining:Number(body?.remaining)||0,...(models?{models}:{})};
 }
 const validFit=fit=>/^[a-z0-9-]{1,40}$/.test(fit?.dealerId??'')&&/^[a-f0-9]{8}$/.test(fit?.placement??'');
 export async function requestAiProposals({role,prompt,preset,count,dealerId,sceneTemplate,reference},{fetchImpl=fetch,signal}={}) {
