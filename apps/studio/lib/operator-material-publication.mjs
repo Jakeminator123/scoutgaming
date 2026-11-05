@@ -14,6 +14,7 @@ import {defaultCompositionSettings} from '../../../packages/presentation/contrac
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {mergeOperatorMaterials} from '../../../packages/presentation/server/operator-material-merge.mjs';
 import {encodePresentationPackage, withPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
+import {PRESENTATION_PACKAGE_LIMIT} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -63,9 +64,11 @@ export function operatorMaterialFingerprint(rows) {
 
 // Material never pushes a package into the extended envelope (020, runtime v29):
 // it is allowed only when the publication's own presentation already needs it.
+// The base is only measured; a candidate must fit the write limit that applies
+// (30 720 unless prepareWithinPackageLimit runs under a larger one).
 export function presentationFits({branding = {}, base, allowExtended = false}) {
   let extended = false;
-  try { extended = allowExtended === true && encodePresentationPackage(base, {allowExtended: true}).format === EXTENDED_PRESENTATION_FORMAT; }
+  try { extended = allowExtended === true && encodePresentationPackage(base, {allowExtended: true, limit: PRESENTATION_PACKAGE_LIMIT}).format === EXTENDED_PRESENTATION_FORMAT; }
   catch { /* An oversized base fails exactly as it does without material. */ }
   return candidate => {
     try { withPackagePresentation(branding, candidate, {allowExtended: extended}); return true; } catch { return false; }

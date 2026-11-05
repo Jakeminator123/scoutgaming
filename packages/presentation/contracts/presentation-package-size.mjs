@@ -4,6 +4,11 @@ export const PRESENTATION_PACKAGE_TOO_LARGE = 'studio_presentation_package_too_l
 // compressed: den komprimerade presentationen i tecken; uncompressed: uppackad JSON i byte;
 // branding: hela den publicerade versionens branding (bolagets val och presentationen) i byte.
 export const PRESENTATION_PACKAGE_MEASURES = Object.freeze(['compressed', 'uncompressed', 'branding']);
+// Det utökade kuvertets gräns i tecken. 30 720 gäller en motor utan annonserad gräns och
+// Studio-lagringen med bara migrering 020. 122 880 läser motorn i dag och annonserar som
+// packageLimit (kapabilitet v50); Admin skriver så stort först med Studio-migrering 026.
+export const LEGACY_PRESENTATION_PACKAGE_LIMIT = 30 * 1024;
+export const PRESENTATION_PACKAGE_LIMIT = 120 * 1024;
 
 const count = value => Number.isSafeInteger(value) && value > 0;
 

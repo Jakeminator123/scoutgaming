@@ -6,7 +6,7 @@ import { BASE_DEALER_IDS } from '../../../packages/presentation/contracts/dealer
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { canonicalStudioJson, validateStudioScope, validateRevision, StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import {captureFrozenPresentation, selectedRegisteredIdleDefaults, assertCapturedPresentationMedia, assertPublishedRoomBindings} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
-import {presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from './presentation-runtime-readiness.mjs';
+import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from './presentation-runtime-readiness.mjs';
 import { withPackagePresentation, readPackagePresentation, publicPackageBranding, encodePresentationPackage, PRESENTATION_PACKAGE_KEY } from '../../../packages/presentation/server/presentation-package.mjs';
 import {resolvePackageRoom,listPackageRooms} from '../../../packages/presentation/server/package-rooms.mjs';
 import {roomGame,isRoomOperatorId} from '../../../packages/presentation/contracts/presentation-room.mjs';
@@ -223,7 +223,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
       ...candidate,mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:candidate.presentation}]});
     preparedValues.add(value);return value;
   }
-  async function prepare(context) {
+  async function prepareUnbounded(context) {
     if(context.body?.action===ASSIGNMENT_ACTION)return prepareAssignment(context);
     if([ROOM_RELEASE_ACTION,AI_ADOPT_ACTION].includes(context.body?.action))return release.prepare(context);
     if(context.body?.action==='refresh-dealer-idle')return prepareIdleRefresh(context);
@@ -276,6 +276,8 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     preparedValues.add(value);
     return value;
   }
+  // Counts against the limit that applies: 30 720 until something does not fit (presentation-runtime-readiness.mjs).
+  const prepare = context => prepareWithinPackageLimit(repository, () => prepareUnbounded(context));
   preparations.set('POST /studio/api/admin/operator-package', prepare);
   function result(published, presentation) {
     return {ok:true, operatorId:published.operatorId, packageRevision:published.revision, package_revision:published.revision,

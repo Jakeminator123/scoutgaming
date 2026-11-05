@@ -106,7 +106,8 @@ Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status
   Jakob; sparade Admin-personor räknas inte); övriga dealers får det generiska. Helfilstalet är
   borttaget (det tjänade bara Astrid) och det strömmade stillbildstalet är pausat.
 - Render-variablerna `CROUPIER_ASTRID_CAMERA`, `CROUPIER_ASTRID_TRANSLATION_KEY` och
-  `CROUPIER_SPEECH_FULLFILE_RESERVE_USD` tas bort av Jakob efter deploy av borttagningen. Materialet är
+  `CROUPIER_SPEECH_FULLFILE_RESERVE_USD` togs bort ur `croupier-v3` 2026-11-06 (API, efter deploy av #1006);
+  previews motor har kvar `CROUPIER_ASTRID_CAMERA`. Jakob återkallar OpenAI-nyckeln. Materialet är
   arkiverat lokalt hos Jakob.
 - Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) väntar på CI och merge; #951 tar GPU-workern.
 
@@ -157,7 +158,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Studio-workern
 
-- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. Kvar för drift, i ordning och med Jakobs ja: 025 och rollfilerna enligt [rollguiden](operations/DATABASE-ROLES.md#studio-workerns-roll), Render-tjänsten `scoutgaming-studio-worker` (huvudagenten via API, Starter räcker för kö och plan), sedan ett eko-jobb som rökprov. Snabbläget kör bara `plan` och `status` i dagens image; README:ns kravtabell är resten (Dealer Factory, Python-moduler, videostudions lib, material och banken i Blob, disk). `/skapa/snabb` och en jobblista i Admin är egna PR:er.
+- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. I drift sedan 2026-11-06: Studio 025, rollen `scoutgaming_main_worker` och Render-tjänsten `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Starter, autodeploy från `main` via `buildFilter`); eko-jobbet gick igenom. Filmbanken är inte uppladdad. Snabbläget kör bara `plan` och `status` i dagens image; README:ns kravtabell är resten (Dealer Factory, Python-moduler, videostudions lib, material och banken i Blob, disk). `/skapa/snabb` och en jobblista i Admin är egna PR:er.
 
 ## Uppföljningar
 
@@ -168,15 +169,12 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
   spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
   `services/game/shared-room/shared-room-service.mjs`).
-- Spelbordets publicering: 413 ska få felkoden `studio_presentation_package_too_large`
-  (`apps/studio/lib/rooms/room-release.mjs`, `presentation-room-api.mjs`). 30 KB-gränsen
-  `EXTENDED_PRESENTATION_DATA_LIMIT` (`packages/presentation/server/presentation-package.mjs:34`)
-  gäller fortfarande och stoppade tidigare Palmas vattenloop.
-- 30 KB-gränsen `EXTENDED_PRESENTATION_DATA_LIMIT` gäller fortfarande och stoppade tidigare Palmas
-  vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek och gräns, och nya eller
-  redigerade bakgrundsupplevelser fryses kompakt. En högre gräns kräver en ny Studio-migrering (CHECK 32 768 byte
-  på `branding`) och en ny kapabilitetsversion
-  ([runtimeguiden](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
+- Presentationspaketets gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
+  026 höjer CHECK på `branding` till 131 072): efter merge och Render-deploy applicerar Jakob 026 med
+  `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720, som
+  tidigare stoppade Palmas vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek
+  och gräns, och nya eller redigerade bakgrundsupplevelser fryses kompakt
+  ([utrullningen](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
 - Användarguidens punkt "Dealers i den gemensamma miljön" (`apps/studio/docs/README.md`, rad 462 när #968
   skrevs) byter namn till "Dealers som spelborden får välja".
 - Render-rotens omdirigering: `croupier-v3.onrender.com/` svarar 307 till www.scoutgaming.tech/game,

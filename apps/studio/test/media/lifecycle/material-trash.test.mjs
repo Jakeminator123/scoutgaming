@@ -10,7 +10,8 @@ import {createResourceLifecycleApi} from '../../../lib/resource-lifecycle-api.mj
 import {createStudioAdminApi} from '../../../lib/studio-admin-api.mjs';
 import {createStudioRepository} from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../../../../packages/operators/server/operator-store.mjs';
-import {withPackagePresentation,readPackagePresentation,encodePresentationPackage} from '../../../../../packages/presentation/server/presentation-package.mjs';
+import {withPackagePresentation,readPackagePresentation,encodePresentationPackage,runWithPresentationPackageLimits,LARGE_WRITE_LIMITS} from '../../../../../packages/presentation/server/presentation-package.mjs';
+import {createHash} from 'node:crypto';
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../../../packages/presentation/server/presentation-storage.mjs';
 import {nativeRoomMaterialFixture} from '../../../../../test/fixtures/native-room-game-material.mjs';
 import {layerAssetPath} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
@@ -39,8 +40,10 @@ function withRetainedAnchors(input){
  for(const layout of ['mobile','desktop'])geometry[layout].anchors={cards:{target:'scene',rect:{x:.1,y:.2,width:.4,height:.5}},bets:{target:'dealer',rect:{x:0,y:0,width:1,height:1}}};
  lane.composition={...defaultCompositionSettings(),blackjackTables:[geometry]};return value;
 }
-async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,authorizedActor=actor,sqlPool,game='blackjack'}={}){
- const pool=sqlPool??combinedPool(scope,{extendedPresentationReady:measuredBank}),repository=createStudioRepository({pool,scope}),target=asset(1),kept=asset(2);
+// large (with measuredBank): the published package is over 30 720 characters, written under the large
+// limits with Studio 026 in the storage proof.
+async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,authorizedActor=actor,sqlPool,game='blackjack',large=false}={}){
+ const pool=sqlPool??combinedPool(scope,{extendedPresentationReady:large?'large':measuredBank}),repository=createStudioRepository({pool,scope}),target=asset(1),kept=asset(2);
  if(sqlPool){const store=await createOperatorStore({sql:pool,scope,now});for(const operatorId of ['north','other'])await store.createOperator({actor:'fixture',operatorId,slug:operatorId,name:operatorId});}
  const dealerId=measuredBank?'dragan':'astrid';
  const lane=defaultPresentationLane(dealerId);lane.layers.background={enabled:true,mode:'image',default:target.id,allowed:[target.id]};
@@ -49,6 +52,11 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
  const cloud=cloudPresentationFixture({lanes:[lane,retained],assets:[target,kept]});
  if(measuredBank){
   const bank=nativeRoomMaterialFixture({capture:false,allSpeechSlots:true});
+  if(large){
+   const notes=index=>Array.from({length:16},(_,part)=>createHash('sha256').update(`trash-large:${index}:${part}`).digest('hex')).join(' ');
+   const padded=new Map(bank.records.filter(row=>row.classification.kind==='action').map((row,index)=>[row.id,notes(index)]));
+   for(const row of [...bank.records,...bank.presentation.playback.media])if(padded.has(row.id))row.classification.notes=padded.get(row.id);
+  }
   cloud.project={...bank.project,lanes:cloud.project.lanes,layerAssets:cloud.project.layerAssets};
   cloud.presentation={...bank.presentation,lanes:cloud.presentation.lanes,assets:cloud.presentation.assets};
   cloud.mediaRows=bank.records;
@@ -64,7 +72,8 @@ async function fixture({nativeVersion,frozenAnchors=false,measuredBank=false,aut
   if(mediaTiming)await repository.saveMediaTiming(record.id,{sha256:record.sha256,expectedRevision:media.revision,mediaTiming,actor:'fixture'});
  }
  await repository.initializeDocument('administration',{value:{tiers:{classic:'vera',high:'astrid',vip:'amira'},rooms:[],gameLanes:[gameLane],gameLane:gameLane.id,tournaments:[],pitboss:{payout10x:true,streak5:true,randomWalkMin:45}},actor:'fixture'});
- const stored=work=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,now,transaction:fn=>repository.withTransactionClient(fn)}))));
+ const storedAs=work=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,now,transaction:fn=>repository.withTransactionClient(fn)}))));
+ const stored=large?work=>runWithPresentationPackageLimits({limits:LARGE_WRITE_LIMITS,overflowed:false},()=>storedAs(work)):storedAs;
  await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:[lane.id,retained.id],games:[game],tables:rooms.map(row=>row.id),rooms,branding:withPackagePresentation({},frozenAnchors?withRetainedAnchors(cloud.presentation):cloud.presentation,{allowExtended:measuredBank})}));
  const gates={version:nativeVersion,fetches:[],transactions:0,beforeMutation:null},nativeRepository=nativeVersion===undefined?repository:wrapNativePresentationRepository(repository,{
   env:{CROUPIER_BACKEND_ORIGIN:'https://render.example.invalid'},fetchImpl:async(_url,{headers})=>{
@@ -170,6 +179,18 @@ test('replacement publishes new native configs with unchanged game settings and 
   for(const key of ['operatorId','roomId','language','limitPreset','betMs','actionMs','limits','chips','refill'])assert.deepEqual(current[key],old[key]);
   assert.deepEqual(current.material.media,old.material.media);assert.notEqual(current.presentationHash,old.presentationHash);
  }
+});
+
+// A company package over 30 720 characters (written with v50 and Studio 026) is rewritable at its own
+// size: replacing a material re-encodes it in the check and the replacement without a 413.
+test('material replacement in a published package over 30720 characters checks and applies without 413',async()=>{
+ const f=await fixture({measuredBank:true,large:true}),original=await f.stored(store=>store.getCurrentPackage('north'));
+ assert.ok(original.branding._scoutPresentation.data.length>30720,'the fixture package is over the legacy limit');
+ const body=await f.replacementBody(),check=await f.post('material-replace-check',body);assert.equal(check.status,200,JSON.stringify(check.body));
+ const result=await f.post('material-replace',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200,JSON.stringify(result.body));
+ const pack=await f.stored(store=>store.getCurrentPackage('north'));
+ assert.ok(pack.revision>original.revision);assert.ok(pack.branding._scoutPresentation.data.length>30720);
+ assert.deepEqual(readPackagePresentation(pack).assets.map(row=>row.id),[f.kept.id]);
 });
 
 test('replacement requires Studio authority and the matching workspace scope',async()=>{
