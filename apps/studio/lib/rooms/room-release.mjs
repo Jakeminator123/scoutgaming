@@ -40,12 +40,14 @@ import {isRoomGameMaterialReason} from './room-game-config-api.mjs';
 import {isRoomReleaseReadQuery} from '../studio-admin-contract.mjs';
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from '../operator-material-publication.mjs';
 import {AI_ADOPT_ACTION,AiAdoptError,adoptLayerAssets,validateAdoptMaterials} from '../ai-material-adoption.mjs';
+import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 export const ROOM_RELEASE_ACTION = 'publish-room';
-// Felkontraktet {error, code, step}: fasta koder och fasta steg, aldrig leverantörstext.
+// Felkontraktet {error, code, step}: fasta koder och fasta steg, aldrig leverantörstext. En för stor
+// publicerad version (413) bär sin storlek och gräns i details (presentation-package-size.mjs).
 export const ROOM_RELEASE_CODES = Object.freeze(['studio_conflict','studio_release_preview_stale','studio_room_choices_draft_pending',
   'studio_room_game_material_unavailable','studio_release_invalid','studio_room_not_found','studio_presentation_runtime_update_required',
-  'studio_room_config_storage_missing','studio_media_registry_unavailable']);
+  'studio_room_config_storage_missing','studio_media_registry_unavailable',PRESENTATION_PACKAGE_TOO_LARGE]);
 export const ROOM_RELEASE_STEPS = Object.freeze(['package','project','administration','room_config_head','media','materials','room_choices']);
 const BODY_KEYS = ['action','operatorId','roomId','gameConfig','expectedPackageRevision','expectedProjectRevision','expectedAdministrationRevision','previewToken'];
 const ADOPT_KEYS = ['action','operatorId','roomId','compositionId','materials','tableWidth','expectedProjectRevision'];
@@ -138,7 +140,8 @@ export function roomReleaseErrorBody(error, status) {
   return {error:error.code, code:error.code,
     ...(error.code === 'studio_conflict' && ROOM_RELEASE_STEPS.includes(error.step) ? {step:error.step} : {}),
     ...(error.code === 'studio_room_game_material_unavailable' && isRoomGameMaterialReason(error.materialReason) ? {materialReason:error.materialReason} : {}),
-    ...(error.code === 'studio_release_invalid' && safeCode(error.reason) ? {reason:error.reason} : {})};
+    ...(error.code === 'studio_release_invalid' && safeCode(error.reason) ? {reason:error.reason} : {}),
+    ...(error.code === PRESENTATION_PACKAGE_TOO_LARGE && presentationPackageSize(error.details) ? {details:presentationPackageSize(error.details)} : {})};
 }
 
 /** Exakt kropp för POST operator-package {action:'publish-room'}; allt annat är 422. */

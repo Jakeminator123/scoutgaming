@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { isPresentationRoomReadQuery } from '../studio-admin-contract.mjs';
 import { normalizeProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { laneMaterialIds, validatePresentationPackage } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
+import { compactBackgroundExperience } from '../../../../packages/presentation/contracts/background-experience.mjs';
+import { presentationPackageSize } from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 import { lobbyMediaAssetIds } from '../../../../packages/presentation/contracts/lobby-media.mjs';
 import { mergeFrozenDealerPlayback } from '../../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 
@@ -118,8 +120,9 @@ function preservePublishedRoomEnvironment(saved, id, captured, frozen = readPack
     && room.presentationLaneId === id && saved.pack?.tables.includes(room.id))) return;
   const previous = frozen?.lanes.find(lane => lane.id === id);
   const next = captured?.lanes.find(lane => lane.id === id);
+  // An experience frozen before compact geometry is the same environment as its compact capture.
   const environment = lane => ({ background: lane.layers.background, playback: lane.backgroundPlayback ?? { schemaVersion: 1, rules: [] },
-    experience:lane.backgroundExperience??null,
+    experience:lane.backgroundExperience?compactBackgroundExperience(lane.backgroundExperience):null,
     ...(lane.layers.background.mode === 'baked' && !lane.layers.background.allowed.length
       ? { dealers: [...new Set([...lane.dealers, ...lane.layers.dealer.allowed])].sort() } : {}) });
   if (!previous || !next || canonicalStudioJson(environment(previous)) !== canonicalStudioJson(environment(next)))
@@ -329,7 +332,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const id = url.searchParams.get('presentationLaneId'), game=url.searchParams.get('game')??'blackjack';
     sourceProject(saved.project, id);
     let environment = roomEnvironment(saved.project, id);
-    let selected = null, merged = null, packageReason = null, conflictCode = null, runtime = null;
+    let selected = null, merged = null, packageReason = null, conflictCode = null, runtime = null, packageSize = null;
     try {
       selected = await capture(snapshotValue, id,game);
       if(selected.standardAppearance)environment=roomEnvironment({lanes:selected.presentation.lanes,layerAssets:selected.presentation.assets},id);
@@ -348,7 +351,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
         // Expose fixed diagnostic categories only, never raw errors or snapshot data.
         if (conflictCodes.has(error.code)) conflictCode = conflictCodes.get(error.code);
       }
-      else if (error?.statusCode === 413) packageReason = 'presentation_package_too_large';
+      else if (error?.statusCode === 413) { packageReason = 'presentation_package_too_large'; packageSize = presentationPackageSize(error.details); }
       else if (error?.statusCode === 422) packageReason = 'presentation_lane_incompatible';
       else throw error;
     }
@@ -356,7 +359,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     catch (error) {
       // Runtime negotiation encodes the candidate too. An oversized draft must
       // block publication without hiding the existing frozen room on this read.
-      if (error?.statusCode === 413) packageReason ??= 'presentation_package_too_large';
+      if (error?.statusCode === 413) { packageReason ??= 'presentation_package_too_large'; packageSize ??= presentationPackageSize(error.details); }
       else if (error?.code !== PRESENTATION_RUNTIME_UPDATE_REQUIRED) throw error;
     }
     const runtimeReady = runtimeAccepts(runtime, merged ?? selected?.presentation,game);
@@ -366,6 +369,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       ...(selected?.standardAppearance?{standardAppearance:selected.standardAppearance}:{}),
       projectRevision: saved.projectRevision, administrationRevision: saved.administrationRevision, packageRevision: saved.pack?.revision ?? null,
       ready: reason === null, reason, conflictCode: reason === 'presentation_package_conflict' ? conflictCode : null, capabilities: runtime,
+      ...(reason === 'presentation_package_too_large' && packageSize ? { details: packageSize } : {}),
       environment: conflictCode === 'presentation_shared_layer_conflict' ? null : environment,
       rooms: saved.administration.rooms.filter(room => room.state === 'live' && room.presentationLaneId === id
         && resolvePackageRoom({ administration:saved.administration, package:saved.pack, operatorId:saved.operator.id, roomId:room.id }))

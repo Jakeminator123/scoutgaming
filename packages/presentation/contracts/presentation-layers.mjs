@@ -2,7 +2,7 @@ import { normalizeDealerPersonaProfile } from './dealer-chat-persona.mjs';
 import {validateFrozenDealerPlayback} from './frozen-dealer-playback.mjs';
 import {validateCompositionSettings} from './composition-settings.mjs';
 import {validateBackgroundPlayback, validateLayerPlayback} from './background-playback-policy.mjs';
-import {validateBackgroundExperience,backgroundExperienceAssetIds} from './background-experience.mjs';
+import {validateBackgroundExperience,backgroundExperienceAssetIds,compactBackgroundExperience} from './background-experience.mjs';
 import {BASE_DEALER_IDS, MAX_DEALERS, isDealerId} from './dealer-identity.mjs';
 import {validateManagedStudioMedia} from '../../studio-registry/server/managed-media-contract.mjs';
 import {validateFrozenRouletteIdle} from './roulette-idle-contract.mjs';
@@ -214,7 +214,9 @@ export function buildPresentationPackage(project, selectedLaneIds, library, opti
   const v2 = Object.hasOwn(options, 'registeredDealers');
   // A registered dealer's lobbymedia travels with the package, like a lane's miljöbild.
   const used = new Set([...lanes.flatMap(laneMaterialIds), ...(v2 ? options.registeredDealers.flatMap(entry => lobbyMediaAssetIds(entry?.lobby)) : [])]);
-  return validatePresentationPackage({ schemaVersion:Object.hasOwn(options, 'playback') ? 3 : v2 ? 2 : 1, projectRevision:project.revision, lanes,
+  // The frozen experience keeps its meaning with compact zone geometry (background-experience.mjs).
+  const frozen = lanes.map(lane => lane.backgroundExperience ? {...lane, backgroundExperience:compactBackgroundExperience(lane.backgroundExperience)} : lane);
+  return validatePresentationPackage({ schemaVersion:Object.hasOwn(options, 'playback') ? 3 : v2 ? 2 : 1, projectRevision:project.revision, lanes:frozen,
     assets:library.filter(asset => used.has(asset.id)), ...(v2 ? {registeredDealers:options.registeredDealers} : {}), ...(Object.hasOwn(options, 'playback') ? {playback:options.playback} : {}) });
 }
 export function presentationLaneFromPackage(pack, id) {
