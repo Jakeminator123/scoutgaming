@@ -1,4 +1,4 @@
-import {readAssistantData,assistantNavigation} from './reads.mjs';
+import {readAssistantData,assistantNavigation,assistantReadAllowed} from './reads.mjs';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {canonicalStudioJson,validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {assistantRequestConfiguration,normalizeNativeStudioRequest} from '../studio-native-request.mjs';
@@ -81,7 +81,7 @@ export function createAssistantApi({config,runtime=studioNativeRuntime,configura
           answer=await ask({configuration,...input,context:observations.length?{...context,requestedData:observations,readsRemaining:3-attempt}:context,signal});
           await refresh();signal.throwIfAborted();
           if(!answer.read)break;
-          if(input.mode!=='admin'||answer.proposal||answer.navigation||attempt===3)fail('assistant_invalid_response',503);
+          if(!assistantReadAllowed(input.mode,answer.read)||answer.proposal||answer.navigation||attempt===3)fail('assistant_invalid_response',503);
           try{observations.push(await readData(native,request,answer.read));}
           catch(error){if([401,403].includes(error?.statusCode))throw error;observations.push({source:answer.read.source,status:'unavailable',complete:false,items:[],notice:'Registret kunde inte läsas. Det bevisar inte att det är tomt.'});}
           await refresh();
