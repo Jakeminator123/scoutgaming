@@ -81,7 +81,7 @@ test('keyboard, slider and reset act on the selected layer only; card mode does 
   h.field('Bord storlek').props.onChange({target:{value:'165'}});close(h.props.settings.mobile.table.width,1.65);
   h.button('Återställ lagret').props.onClick();assert.deepEqual(h.props.settings,saved);
   h.button('Kort och marker').props.onClick();assert.equal(h.previewNode().props.overlay,'cards');assert.equal(h.handle(),undefined);
-  h.button('Scenens lager').props.onClick();assert.ok(h.handle());
+  h.button('Miljöns lager').props.onClick();assert.ok(h.handle());
 });
 
 test('pointer cancel and Escape restore the gesture start; secondary touches, lost capture and locks cannot move a layer',()=>{
@@ -128,4 +128,18 @@ test('missing or invalid table dimensions disable its placement without crashing
     assert.deepEqual(h.props.settings,before);assert.equal(h.edits.length,0);
     assert.throws(()=>placement.compositionLayerRect(before,'mobile','table',dimensions));
   }
+});
+
+test('the hint names why the layers are locked, missing allowed material and the axis outside the picture',()=>{
+  const h=fixture(),hint=()=>text(nodes(h.render(),n=>n.type==='p'&&!n.props.role)[0]);
+  assert.match(hint(),/dra det/);
+  h.props.disabled=true;assert.match(hint(),/Tryck Redigera gemensam miljö/);
+  h.props.lockedReason='busy';assert.match(hint(),/uppladdningen/);assert.doesNotMatch(hint(),/Redigera/);
+  h.props.lockedReason='blocked';assert.match(hint(),/låst/);assert.doesNotMatch(hint(),/Redigera/);
+  h.props.disabled=false;delete h.props.lockedReason;
+  h.select('table');h.props.settings.mobile.table.y=1.5;assert.match(hint(),/Ändra Överkant under Exakta värden/);assert.doesNotMatch(hint(),/Centrera/);
+  h.props.settings.mobile.table.x=2;assert.match(hint(),/Centrera vågrätt och ändra Överkant/);
+  h.props.settings.mobile.table.y=.04;assert.match(hint(),/Centrera vågrätt eller ändra Vågrätt/);
+  h.props.available={dealer:false,table:false,background:false};h.props.missingAllowed={table:true};assert.match(hint(),/Tillåtna dealers och material/);
+  h.props.missingAllowed={};assert.match(hint(),/Förhandsvisa och placera/);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { CAMERA_AUDIO_PREROLL_MAX_MS, createCameraAudioActivity, encodeCameraWav, createAstridAudioRecorder } from '../../../services/game/public/astrid-camera-audio.mjs';
-import { validateCameraWav } from '../../../services/game/astrid-transcription.mjs';
+import { validateCameraWav } from '../../../services/game/chat/astrid-transcription.mjs';
 
 test('local activity rejects quiet room and single clicks but follows a voice-length burst', () => {
   const activity = createCameraAudioActivity();

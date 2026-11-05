@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { build } from '../../apps/web/tools/player-ui-build.mjs';
+import { themeModeBootstrap } from '../../packages/ui/theme-mode.mjs';
 import { ENGINE_QA_SKIP, createEngineDatabase, freePort, installBaseStudioRuntime, startEngine } from '../fixtures/engine-qa.mjs';
 
 const entryModule = new URL('../../services/game/public/blackjack-entry.mjs', import.meta.url);
@@ -37,6 +38,36 @@ async function loginNavigation({ source, origin, search = '', authenticated = fa
       await form.onsubmit({ preventDefault() {} });
     }
     return navigations;
+  } finally {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+}
+
+// The same module's registration form, as the decorated /player-login page runs it.
+async function registerNavigation({ source, origin, search = '', request, username }) {
+  const originals = new Map(['document', 'location', 'fetch'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const element = () => ({ hidden: false, value: '', textContent: '', disabled: false, setAttribute() {}, removeAttribute() {}, focus() {} });
+  const nodes = Object.fromEntries(['form', '#status', '#submit', '#password', '#username', '#login-help', '#legacy-admin', '#register-form',
+    '#register-entry', '#register-username', '#register-password', '#register-confirm', '#register-error', '#register-submit',
+    '#show-register', '#show-login'].map(selector => [selector, element()]));
+  const navigations = [], current = new URL('/player-login' + search, origin);
+  try {
+    globalThis.document = { documentElement: { dataset: { gamePath: '/blackjack' } }, querySelector: selector => nodes[selector] };
+    globalThis.location = { href: current.href, origin, search: current.search,
+      assign: value => navigations.push(new URL(value, current).href), replace: value => navigations.push(new URL(value, current).href) };
+    globalThis.fetch = request;
+    const executable = source.replace(/\bfrom\s*(['"])(\.[^'"]+)\1/g,
+      (_, quote, specifier) => 'from ' + JSON.stringify(new URL(specifier, entryModule).href));
+    await import('data:text/javascript;base64,' + Buffer.from(executable + '\n// ' + randomUUID()).toString('base64'));
+    assert.equal(nodes['#register-entry'].hidden, false, 'the engine with player accounts offers registration');
+    nodes['#show-register'].onclick();
+    nodes['#register-username'].value = username;
+    nodes['#register-password'].value = nodes['#register-confirm'].value = playerPassword;
+    await nodes['#register-form'].onsubmit({ preventDefault() {} });
+    return { navigations, error: nodes['#register-error'].textContent };
   } finally {
     for (const [key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -121,5 +152,24 @@ test('real entry serves login and preserves account/table identity across a serv
     const restoredTable=await(await post('/api/table',{op:'state'})).json();assert.deepEqual(restoredTable,table);
     assert.equal((await post('/api/auth/logout',{})).status,200);
     assert.equal((await post('/api/player',{})).status,401);
+    // Self-registration through the served page: signed in at once, back to the requested table,
+    // with the engine's own demo wallet. The same name again stays on the page.
+    const tableSearch='?table=room-one&returnTo='+encodeURIComponent('https://evil.invalid/steal');
+    const created=await registerNavigation({source:loginScript,origin,search:tableSearch,request,username:' Fixture-Newcomer '});
+    assert.deepEqual(created,{navigations:[origin+'/game?table=room-one'],error:''});
+    const newcomer=await(await post('/api/player',{})).json();
+    assert.equal(newcomer.name,'fixture-newcomer');assert.equal(Number(newcomer.balance),1000);assert.equal(newcomer.currency,'USD');
+    assert.notEqual(newcomer.id,player.id);
+    assert.equal((await post('/api/auth/logout',{})).status,200);
+    const repeated=await registerNavigation({source:loginScript,origin,request,username:'fixture-newcomer'});
+    assert.deepEqual(repeated.navigations,[]);assert.match(repeated.error,/upptaget/);
+    // The page's design tokens and theme script come from packages/ui.
+    const page=await(await fetch(origin+'/player-login')).text();
+    for(const [path,type,body] of [['/sg-tokens.css',/^text\/css/,await readFile(new URL('../../packages/ui/tokens.css',import.meta.url),'utf8')],
+      ['/theme-mode.js',/^text\/javascript/,themeModeBootstrap+'\n']]){
+      assert.match(page,new RegExp(`(?:src|href)="${path.replace('.','\\.')}"`));
+      const asset=await fetch(origin+path);assert.equal(asset.status,200,path);assert.match(asset.headers.get('content-type'),type);
+      assert.equal(await asset.text(),body,path);
+    }
   } finally {await stop();await rm(directory,{recursive:true,force:true});}
 });

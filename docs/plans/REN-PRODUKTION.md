@@ -1,7 +1,8 @@
 # Ren produktion på `main`
 
-Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn; läget 5 november: fas 0–2
-klara, produktionen kör tom och ren på `scoutgaming_main` och `scoutgaming-main-media`, fas 3 är nästa. Gäller före
+Status: plan, 4 november 2026, Jakobs beslut i samtal med orkestratorn; läget kvällen 5 november: fas 0–3
+klara (ny databas `scoutgaming_main`, nytt lager `scoutgaming-main-media`, media importerat), fas 4 pågår
+(leveranser i produktion), fas 5 är inte påbörjad (gamla `croupier_game` orörd). Gäller före
 [miljöplanen](MILJOER.md), som parkeras: ingen preprod och ingen dev nu, inga kunder, allt
 arbete sker i produktionen på `main` med en nystart av produktdata. Jakob bedömer utseende
 och video själv; ingen rad här påstår visuell acceptans. Hemligheter skrivs aldrig i Git, chatt
@@ -74,9 +75,11 @@ stationära; där ligger också speglingen av det gamla lagret.
 | 2.2 Rollfiler (PR) | Utförd 2026-11-05: #939 lade till `scoutgaming_main` → `scoutgaming_main_migrator`, `_app`, `_readonly` i rollfilerna, readinessens rolltabell, proven och [DATABASE-ROLES](../operations/DATABASE-ROLES.md#4-ny-databas-scoutgaming_main). | Mergad (#939); proven gröna | Revert |
 | 2.3 Databas | Utförd 2026-11-05: databasen `scoutgaming_main` i `croupier-production` på samma gren som `croupier_game`, ägd av migratorn; rollerna med 2.2:s filer, lösenord enligt Neons väg ([Lösenord](../operations/DATABASE-ROLES.md#lösenord), punkt 3) och `CONNECT` borttaget från `PUBLIC`. Schema som migratorn: product-v1, game-006…013 (014 valfri, inte körd) och Studio 001–023. | Readiness som läsrollen: `ready: true`, `database: scoutgaming_main`, `role: scoutgaming_main_readonly`; `verify.sql` som förväntat | `DROP DATABASE` och rollerna så länge inget pekar dit |
 | 2.4 Lager och runtimekatalog | Utförd 2026-11-05: lagret `scoutgaming-main-media` `store_2JzgrF9f6fNlHVTZ` (arn1, privat som `croupier-media-private`); registrets två objekt (`cardback.png`, `ambience.mp3`) uppladdade med bevarad `storage.pathname` och hashkontroll; runtimekatalogen importerad med `ops/neon-studio/runtime-media-import-run.mjs` som approllen (läsrollen räcker inte för `plan`: `studio_storage_unavailable`). | Storlek via `head` efter uppladdningen; `runtime_media_catalogs` har en rad för `production`/`croupier`; `blob-paths` i miljökontrollen mot nya lagret | Lagret tas bort så länge det är tomt; katalograden raderas med databasen |
-| 2.5 Omkoppling | Utförd 2026-11-05. **Vercel `scoutgaming`:** `croupier-media-private` frånkopplat, `scoutgaming-main-media` kopplat bara för Production, `CROUPIER_GAME_DATABASE_URL` (Production, Sensitive) = approllens pooler-URL, redeploy. **Render `croupier-v3`:** `CROUPIER_GAME_DATABASE_URL` = approllens pooler-URL och `BLOB_READ_WRITE_TOKEN` = nya lagrets token, deploy av `main`-head; bootstrap-Admin (`CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD`) bara till första inloggningen. **CI:** repository-secreten `CROUPIER_GAME_DATABASE_URL` = läsrollens URL. Produktionen är tom: Johns demo och Jakobs speglade inloggningar finns inte i den nya databasen. Gamla `croupier_game` och `croupier-media-private` ligger kvar orörda till fas 5. Manifestet `tools/environments.json`, [START-HERE](../../START-HERE.md#identiteter) och miljövariabelregistret följer i samma leverans. | Render `/__cloud/version` = `main`-head och `/__cloud/health` ok; Vercels nya deploy READY; Storage-panelen visar `scoutgaming-main-media` kopplat till `scoutgaming` bara för Production; Admin-login via bootstrap visar tom Admin; `node tools/check-environments.mjs --environment main --env-file .env.local` utan avvikelser; readiness-jobbet på nästa PR loggar `database: scoutgaming_main`; Atlas visar lagren | I omvänd ordning: koppla tillbaka det gamla lagret, återställ databasadressen och CI-secreten, redeploy i Vercel och deploy av samma SHA i Render; gammal data är orörd |
+| 2.5 Omkoppling | Utförd 2026-11-05. **Vercel `scoutgaming`:** `croupier-media-private` frånkopplat, `scoutgaming-main-media` kopplat bara för Production, `CROUPIER_GAME_DATABASE_URL` (Production, Sensitive) = approllens pooler-URL, redeploy. **Render `croupier-v3`:** `CROUPIER_GAME_DATABASE_URL` = approllens pooler-URL och `BLOB_READ_WRITE_TOKEN` = nya lagrets token, deploy av `main`-head; bootstrap-Admin (`CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD`) bara till första inloggningen. Motorn stoppade först med `studio_game_policy_missing`: den nya databasen saknade registrets grunddokument `project` och `administration`, som såddes för hand som approllen 2026-11-05; nu gör `tools/seed-studio-registry.mjs` det ([ny databas utan dump](../operations/ENVIRONMENT-RESTORATION.md#ny-databas-utan-dump)). **CI:** repository-secreten `CROUPIER_GAME_DATABASE_URL` = läsrollens URL. Produktionen är tom: Johns demo och Jakobs speglade inloggningar finns inte i den nya databasen. Gamla `croupier_game` och `croupier-media-private` ligger kvar orörda till fas 5. Manifestet `tools/environments.json`, [START-HERE](../../START-HERE.md#identiteter) och miljövariabelregistret följer i samma leverans. | Render `/__cloud/version` = `main`-head och `/__cloud/health` ok; Vercels nya deploy READY; Storage-panelen visar `scoutgaming-main-media` kopplat till `scoutgaming` bara för Production; Admin-login via bootstrap visar tom Admin; `node tools/check-environments.mjs --environment main --env-file .env.local` utan avvikelser; readiness-jobbet på nästa PR loggar `database: scoutgaming_main`; Atlas visar lagren | I omvänd ordning: koppla tillbaka det gamla lagret, återställ databasadressen och CI-secreten, redeploy i Vercel och deploy av samma SHA i Render; gammal data är orörd |
 
 ### Fas 3: uppladdning från noll
+
+Status 2026-11-05: klar.
 
 Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagret.
 
@@ -90,6 +93,8 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 
 ### Fas 4: UI/UX och ord
 
+Status 2026-11-05: pågår.
+
 | Steg | Innehåll |
 | --- | --- |
 | 4.1 | PR 8, radering enligt Jakobs svar på Q7 ([UI/UX-planen](UI-UX.md#5-beslut)): ingen papperskorg, inget Ångra-fönster, ingen spärr. **Ta bort** → dialog med konsekvensen → **Bekräfta** → borta, bytes raderas när inget annat refererar dem. Ledger, journal och publiceringshistorik raderas aldrig. Görs tidigt i fas 4, eftersom uppladdningen i fas 3 annars bygger på dagens papperskorgar. |
@@ -97,6 +102,8 @@ Allt via produkten (Admin eller dess API), aldrig direkt i databasen eller lagre
 | 4.3 | Ordtvätt i tre lager: dokumenten i en mekanisk PR (cirka 500 av de 693 gamla orden ligger i `docs/`, mest `paket`, `rum`, `scen`, `mall`), Admin-UI via PR 3 och följande (regel R7), kodens identifierare (`lane`, `package`, `room`, `operator`) bara när modulen ändå rörs, med [ordlistan](../TERMINOLOGI.md) som karta. Ordlistans avsnitt om driftnamn krymper när de gamla namnen försvinner i fas 2 och 5. |
 
 ### Fas 5: säkerhet och avveckling
+
+Status 2026-11-05: inte påbörjad.
 
 | Steg | Innehåll |
 | --- | --- |

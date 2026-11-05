@@ -8,13 +8,19 @@ import { resolve, join, sep, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from '../../../apps/web/tools/player-ui-build.mjs';
 import { decorateGameEntryHtml } from '../../../services/game/public/game-entry-contract.mjs';
-import { withSharedRoomEntry } from '../../../services/game/shared-room-entry.mjs';
+import { withSharedRoomEntry } from '../../../services/game/shared-room/shared-room-entry.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry } from '../../../packages/presentation/contracts/composition-settings.mjs';
 
 // ?plane=table: published table geometry with automatic landing, card size and chips in both formats, so the
 // cards and the seats stand on the dealer's filmed boxes as on a table drawn after the landing template.
 const tableGeometry = defaultBlackjackTableGeometry('00000000-0000-4000-8000-0000000000aa');
 for (const format of ['mobile', 'desktop']) tableGeometry[format].autoScale = defaultBlackjackAutoScale();
+// ?plane=low: the same table with its desktop boxes low on the felt across the dealer plane's width, where Kevin V3's
+// landings put them in the production play test of 2026-11-05 (box 4's betting spot at [693,773,54,44] at 1440x900).
+// The bottom controls then have no room below the seat row.
+const lowTableGeometry = structuredClone(tableGeometry);
+lowTableGeometry.desktop.autoScale = { landing: false, cardSize: true, chips: true };
+lowTableGeometry.desktop.seats = lowTableGeometry.desktop.seats.map((seat, i) => ({ ...seat, card: { x: .01 + .98 * i / 6, y: .782 + Math.sin(Math.PI * i / 6) * .068 } }));
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -36,10 +42,10 @@ const pageScript = `
   const stage=()=>{const scene=document.getElementById('scene').getBoundingClientRect(),phone=scene.width<scene.height;
     const dims=phone?[1080,1920]:[1920,1080],fit=Math.min(scene.width/dims[0],scene.height/dims[1]),s=Math.min(dims[0]/1080,dims[1]/1920);
     return {layout:phone?'mobile':'desktop',x:(scene.width-dims[0]*fit)/2+(dims[0]-1080*s)/2*fit,y:(scene.height-dims[1]*fit)/2+(dims[1]-1920*s)/2*fit,scale:s*fit};};
-  const tableGeometry=${JSON.stringify(tableGeometry)};
+  const tableGeometry=mode==='low'?${JSON.stringify(lowTableGeometry)}:${JSON.stringify(tableGeometry)};
   let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
-    :mode==='table'?{referencePlane(){const {layout,...dealerPlane}=stage();
+    :mode==='table'||mode==='low'?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
       onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}:null;
   // Rotation coverage uses the real scene selector and reference plane. Only
@@ -84,16 +90,25 @@ export function tableSnapshot({ version = 1, own = [], active = own.length > 0, 
     me: { id: actorId, seats: [...own], memberGen: active ? 1 : 0, active, available: 1000, currency, pausedUntil: 0, insuranceDue: false, lastSettlement } };
 }
 
+// The production game page as the browser fixtures serve it: no external links, no Studio widget and
+// /fixture.mjs in place of the real app. Each literal must be in the page; a silent miss would keep the
+// widget or the real app in a test that still passes.
+export function sharedRoomFixtureHtml(originalHtml, pageSelection) {
+  let html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, pageSelection, { offline: true }), { enabled: true, selection: pageSelection })
+    .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '');
+  for (const [from, to] of [['<script src="/studio/assistant-widget.js" defer></script>', ''], ['src="/shared-room-app.mjs"', 'src="/fixture.mjs"']]) {
+    if (!html.includes(from)) throw Error(`shared-room fixture page: the game page no longer contains ${from}`);
+    html = html.replace(from, to);
+  }
+  return html;
+}
+
 // Serves one built page per call; close() stops the server, the browser and removes the temporary build.
 export async function openLayoutFixture(browserModule, { channel } = {}) {
+  const html = sharedRoomFixtureHtml(await readFile(new URL('../../../services/game/public/index.html', import.meta.url), 'utf8'), selection);
   const output = await mkdtemp(join(tmpdir(), 'croupier-shared-layout-'));
   const outputRoot = resolve(output);
   await build({ origin: 'http://127.0.0.1:1', local: true, frontendPreview: true, output: pathToFileURL(output + sep) });
-  const originalHtml = await readFile(new URL('../../../services/game/public/index.html', import.meta.url), 'utf8');
-  const html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, selection, { offline: true }), { enabled: true, selection })
-    .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '')
-    .replace('<script src="/studio/assistant-widget.js" defer></script>', '')
-    .replace('src="/shared-room-app.mjs"', 'src="/fixture.mjs"');
   const unexpected = [];
   const server = createServer(async (req, res) => {
     try {

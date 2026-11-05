@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMovingDriftObserver} from '../../../services/game/moving-drift-observer.mjs';
-import {createMovingDriftController} from '../../../services/game/moving-drift-controller.mjs';
-import {createMovingSpeechRunPod,summarizeMovingWorkerHealth} from '../../../services/game/moving-speech-runpod.mjs';
+import {createMovingDriftObserver} from '../../../services/game/speech/moving/moving-drift-observer.mjs';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
+import {createMovingSpeechRunPod,summarizeMovingWorkerHealth} from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import {movingCapacityFixture} from '../../fixtures/moving-capacity.mjs';
-import {verifyMovingCapacity} from '../../../services/game/moving-speech-capacity.mjs';
+import {verifyMovingCapacity} from '../../../services/game/speech/moving/moving-speech-capacity.mjs';
 
 const stamp=100000;
 const profile={id:'base',endpointId:'endpointfixture',releaseDigest:'d'.repeat(64),bankHash:'e'.repeat(64)};

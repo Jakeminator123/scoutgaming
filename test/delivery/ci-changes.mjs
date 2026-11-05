@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
   gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS,
-  BROWSER_MODES, BROWSER_CLIENT_PREFIXES, browserAcceptanceRequired } from '../../tools/ci-changes.mjs';
+  BROWSER_MODES, BROWSER_CLIENT_PREFIXES, BROWSER_CLIENT_FILES, browserAcceptanceRequired } from '../../tools/ci-changes.mjs';
 
 const change = (path, extra = {}) => ({ path, before: '100644', after: '100644', status: 'M', ...extra });
 // Nightly/manual/preview selection: the complete product, never a draft; Chrome is required.
@@ -183,10 +183,13 @@ test('only ordinary prose qualifies; runtime, config, mixed changes and file typ
 
 test('Chrome acceptance is required for browser client changes, including deletion and uncertain paths', () => {
   assert.deepEqual(BROWSER_CLIENT_PREFIXES, ['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
+  // Studio's manifest and lockfile hold the Admin/lobby client's dependencies.
+  assert.deepEqual(BROWSER_CLIENT_FILES, ['apps/studio/package.json', 'apps/studio/package-lock.json']);
   for (const path of ['services/game/public/js/table.js', 'services/game/public/index.html', 'services/game/public/css/game.css',
     'apps/studio/client/admin/router.tsx', 'apps/studio/client/package.json', 'apps/studio/client/build.mjs',
     'apps/studio/components/appearance-choices.tsx', 'apps/studio/components/partner-appearance.module.css',
-    'apps/studio/components/partner/views/rooms.jsx', '../unknown', 'a//b', '']) {
+    'apps/studio/components/partner/views/rooms.jsx', 'apps/studio/package.json', 'apps/studio/package-lock.json',
+    '../unknown', 'a//b', '']) {
     for (const extra of [{}, {status:'D',after:'000000'}]) {
       assert.equal(browserAcceptanceRequired([change(path, extra)]), true, path);
       assert.equal(browserAcceptanceRequired([change('services/game/server.mjs'), change(path, extra)]), true, 'mixed with ' + path);
@@ -195,6 +198,7 @@ test('Chrome acceptance is required for browser client changes, including deleti
   // Server, Next pages and other Studio code keep Chrome advisory; so do look-alike prefixes.
   for (const path of ['services/game/server.mjs', 'services/game/publication.mjs', 'services/game/public-api.mjs',
     'apps/studio/components-old/editor.tsx', 'apps/studio/clients/x.mjs', 'apps/studio/lib/store.mjs', 'apps/web/app/page.tsx',
+    'apps/web/package.json', 'apps/studio/package.json.orig',
     'test/presentation/layout/card-view.mjs', '.github/workflows/croupier.yml', 'tools/ci-changes.mjs', 'docs/NEXT-AGENT.md']) {
     assert.equal(browserAcceptanceRequired([change(path)]), false, path);
   }
@@ -292,6 +296,10 @@ test('regression setup stays with its owning suite in full, narrow and unknown s
     assert.deepEqual(legs.map(({ leg }) => leg), SCOPE_LEGS[scope] ?? SCOPE_LEGS.full, scope);
     const suites = legs.flatMap(({ suites }) => suites.split(' '));
     assert.equal(new Set(suites).size, suites.length, `${scope}: no repeated suite`);
+    // studio runs both halves, so a scope selects either studio or its halves, each on its own leg.
+    const studio = legs.filter(leg => leg.suites.split(' ').some(suite => /^studio(?:-|$)/.test(suite)));
+    assert.deepEqual(studio.map(({ suites }) => suites.split(' ').filter(suite => suite.startsWith('studio'))),
+      scope === 'openclaw-deploy' || scope === 'admin-styles' ? [['studio']] : legs.length ? [['studio-a'], ['studio-b']] : [], scope);
     for (const leg of legs) for (const [flag, suite] of Object.entries(owners)) {
       assert.equal(leg[flag] === true, leg.suites.split(' ').includes(suite), `${scope}/${leg.leg}: ${flag} belongs to ${suite}`);
     }
@@ -308,7 +316,9 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   // check-orphan-tests audits executable registration. Suite ownership may use
   // explicit files or globs, and retired tests need no permanent name here.
   // The hook's own suite list is the registry; CI may neither drop nor repeat a suite.
-  const hookSuites = fullHook.match(/^  all\|([a-z|]+)\) ;;$/m)?.[1].split('|');
+  // studio is the hook's local name for both Studio halves (studio-a, studio-b), which full CI runs as
+  // their own legs; test/delivery/regression-group.mjs proves that studio selects exactly those two.
+  const hookSuites = fullHook.match(/^  all\|([a-z|-]+)\) ;;$/m)?.[1].split('|').filter(suite => suite !== 'studio');
   assert.ok(hookSuites?.includes('engine') && hookSuites.includes('container'));
   const dealer = yaml.split('\n  dealer-regression:\n')[1]?.split('\n  browser-regression:\n')[0];
   assert.ok(dealer, 'the regression job must exist');
@@ -490,7 +500,7 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
   // One package manager: every tree is an npm lockfile installed with npm ci.
   assert.doesNotMatch(action, /pnpm|yarn/);
   const installs = [...action.matchAll(/npm --prefix (\S+) ci\b/g)].map(match => ({ dir: match[1], lock: 'package-lock.json' }));
-  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/studio/client', 'apps/web',
+  assert.deepEqual(installs.map(({ dir }) => dir).sort(), ['apps/speech', 'apps/studio', 'apps/video-studio', 'apps/web',
     'services/game']);
   const key = action.match(/\n        key: (.+)\n/)?.[1];
   assert.match(key, /runner\.os.*runner\.arch.*steps\.node\.outputs\.abi.*hashFiles\(/, 'OS, architecture and Node ABI are part of the key');

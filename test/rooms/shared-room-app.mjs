@@ -837,6 +837,43 @@ test(`registered local presentation reuses exact media and card ports without Ab
   await assert.rejects(mountSharedRoomPresentation({document,window,selection:{...selection,registeredDealers:[]},onReady(){},onError(){}}),/binding_missing/);
 });
 
+// Production 5 Nov 2026 10:17Z: one 503 on the room's config while the engine measured clips left the dealer unshown until a reload.
+test('the room configuration is read again after a dropped request or a 502/503/504, never after 409 or another answer',async()=>{
+  const {document,nodes}=documentFixture(),window=new EventTarget();window.matchMedia=()=>({matches:true});
+  nodes.set('table2d',new Element());nodes.get('scene').getBoundingClientRect=nodes.get('table2d').getBoundingClientRect=()=>({left:0,top:0,width:1080,height:1920});
+  let answers=[],urls=[];
+  window.fetch=(url,init)=>{urls.push([url,init.method??'GET']);const next=answers.shift();return typeof next==='function'?next():Promise.resolve(next);};
+  const selection={presentation:'local',dealer:'astrid',localDealer:'astrid',operator:'north',roomId,packageRevision:1,registeredDealers:[{id:'astrid',label:'Astrid'}]};
+  const cards=Object.fromEntries(['restore','sync','clear','show','reveal','setProjection','close'].map(key=>[key,()=>{}]));
+  let options;
+  const port=await mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},createComposition:()=>null,configRetryDelaysMs:[0,0],
+    loadAdapters:async()=>[{PerformancePlayer:class{dispose(){}}},{createLocalPresentation:async value=>{options=value;return{state(){},start(){},close(){}};}},{createLocalCardOverlay:()=>cards}]});
+  const config='/api/presentation/shared-room/room-a/config';
+  const dropped=()=>Promise.reject(new TypeError('Failed to fetch'));
+  answers=[new Response(null,{status:503}),dropped,Response.json({inventory:{}})];
+  const recovered=await options.transport.request('/api/presentation/config',{cache:'no-store'});
+  assert.equal(recovered.status,200);assert.deepEqual(urls,[[config,'GET'],[config,'GET'],[config,'GET']]);
+  for(const status of [502,503,504]){
+    urls=[];answers=[new Response(null,{status}),new Response(null,{status}),new Response(null,{status}),Response.json({})];
+    assert.equal((await options.transport.request('/api/presentation/config')).status,status,'two more attempts, then the answer stands');
+    assert.equal(urls.length,3);
+  }
+  for(const status of [409,404,500]){
+    urls=[];answers=[Response.json({error:'shared_room_presentation_stale'},{status}),Response.json({})];
+    assert.equal((await options.transport.request('/api/presentation/config')).status,status);assert.equal(urls.length,1);
+  }
+  urls=[];answers=[()=>Promise.reject(new SyntaxError('not a network failure')),Response.json({})];
+  await assert.rejects(options.transport.request('/api/presentation/config'),SyntaxError);assert.equal(urls.length,1);
+  urls=[];answers=[new Response(null,{status:503}),Response.json({})];
+  assert.equal((await options.transport.request('/api/presentation/idle-advice',{method:'POST',body:'{}'})).status,503,'only the configuration read is repeated');
+  assert.equal(urls.length,1);
+  const owner=new AbortController();owner.abort(new DOMException('left','AbortError'));urls=[];answers=[new Response(null,{status:503}),Response.json({})];
+  await assert.rejects(options.transport.request('/api/presentation/config',{signal:owner.signal}),/left/);
+  assert.equal(urls.length,1,'an owner that has left gets no further attempt');
+  port.close();
+  await assert.rejects(mountSharedRoomPresentation({document,window,selection,onReady(){},onError(){},configRetryDelaysMs:[0,0,0,0,0]}),/invalid_options/);
+});
+
 for(const cancellation of ['deadline','owner'])
 test(`fallback media ${cancellation} still aborts JSON after fetch has returned headers`,async t=>{
   withoutTimeout(t);t.mock.timers.enable({apis:['setTimeout']});
@@ -1977,4 +2014,38 @@ test('another package, dealer, company, malformed identity or unbounded TTL is n
     const f = reactionPlayerFixture(), value = reactionFixtureValue(); mutate(value); f.busy(false); assert.equal(f.player.receive(value), false); assert.equal(f.offered.length, 0);
   }
   assert.equal(validChatReaction(reactionFixtureValue()), true);
+});
+
+// Production 5 Nov 2026 (Vera and Orbit): the table loaded after about 11 s but the seats became clickable only at 21 s,
+// when the betting window's placebets (select 4.9 s, then a 5 s silent gesture) had ended. The controller held every
+// control while any presentation played (`presenting`). A window shows no cards, so its line now plays beside open
+// seats, chips and Redo; a plan still holds them until its film is over.
+test('the betting window line plays beside open seats, chips and Redo; a plan still holds them', async t => {
+  const placebets = { kind: 'window', ver: 1, events: [{ type: 'speak', line: 'placebets' }, { type: 'idle' }] };
+  const playing = deferred();
+  const h = harness(t, { presentation: { restoreSnapshot() {}, present: () => playing.promise, close() {} } });
+  await h.restore(snapshot(1));
+  const can = () => h.renders.at(-1).can;
+  assert.equal(can().join, true);
+  const window = h.controller.present(placebets, { signal: new AbortController().signal });
+  assert.equal(can().join, true, 'a seat can be taken while placebets plays');
+  assert.equal(h.renders.at(-1).busy, false, 'chips and buttons are not busy');
+  await h.controller.dispatch('join', { seat: 3 });
+  assert.deepEqual(h.calls.at(-1), { op: 'join', memberGen: 0, seats: [3], seatGens: { 3: 0 } });
+  playing.resolve(); await window;
+  const seatedPlaying = deferred();
+  const seatedTable = harness(t, { presentation: { restoreSnapshot() {}, present: () => seatedPlaying.promise, close() {} } });
+  await seatedTable.restore(seated(2, { bets: [{ main: 5, pp: 0, tp: 0 }, ...Array.from({ length: 6 }, () => ({ main: 0, pp: 0, tp: 0 }))] }));
+  const seatedWindow = seatedTable.controller.present(placebets, { signal: new AbortController().signal });
+  const open = seatedTable.renders.at(-1).can;
+  assert.deepEqual([open.bet, open.ready, open.leave, open.clear], [true, true, true, true], 'bet, Redo, leave and clear stay open');
+  seatedPlaying.resolve(); await seatedWindow;
+  const planPlaying = deferred();
+  const plan = harness(t, { presentation: { restoreSnapshot() {}, present: () => planPlaying.promise, close() {} } });
+  await plan.restore(snapshot(1));
+  const presenting = plan.controller.present({ kind: 'plan', ver: 1, events: [] }, { signal: new AbortController().signal });
+  assert.equal(plan.renders.at(-1).can.join, false, 'a plan holds the controls as before');
+  assert.equal(plan.renders.at(-1).busy, true);
+  planPlaying.resolve(); await presenting;
+  assert.equal(plan.renders.at(-1).can.join, true, 'and opens them when it is over');
 });

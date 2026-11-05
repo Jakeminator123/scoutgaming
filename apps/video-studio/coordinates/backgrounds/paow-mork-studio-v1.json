@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "background",
+  "id": "paow-mork-studio-v1",
+  "label": "PAOW · mörk studio",
+  "renderer": "image",
+  "media": {
+    "source": "barbar:media/_SCOUT/bord-och-bakgrunder-paow-2026-10-28/bakgrunder/mork-studio.webp",
+    "path": "backgrounds/paow-mork-studio-v1.webp",
+    "sha256": "002ab39945c3931cd1cf0c271a811399c92702f6eed815bc1578f8a83d159f4f"
+  },
+  "frame": {
+    "width": 1920,
+    "height": 1080
+  },
+  "anchors": {},
+  "events": [],
+  "origin": "PAOW bord-och-bakgrunder 2026-10-28, bakgrunder/mork-studio.webp"
+}

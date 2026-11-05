@@ -91,7 +91,7 @@ const puts = s => s.calls.filter(call => call === 'PUT /studio/api/project').len
 const operator = {id:'north', slug:'north', name:'North'};
 const choice = {standardAppearance:standardReference,game:'blackjack', dealerId:'dragan', laneId:'dragan-delad', language:'sv', limitPreset:'prive', name:'Dragan Blackjack 2'};
 
-test('kedjan återanvänder publicerat standardutseende och klipp utan projektskrivning', async () => {
+test('kedjan återanvänder publicerat standardmaterialval och klipp utan projektskrivning', async () => {
   const w = workspace();
   w.inventory.videos = [{id:'v1', label:'Giv 1', available:true, integrity:'verified', previewUrl:'', revision:'r1', sha256:'a'.repeat(64), contentType:'video/mp4', classification:{dealerId:'dragan', archived:false}}];
   const s = server(w), steps = [];

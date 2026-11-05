@@ -6,6 +6,7 @@ import {runInNewContext} from 'node:vm';
 import * as adminNavigation from '../../../../../../packages/navigation/admin-navigation.mjs';
 import {adminDocumentHref} from '../../../../../../packages/navigation/admin-workspace-routes.mjs';
 import * as environmentWorkspace from '../environment-workspace.mjs';
+import * as v3Environments from './v3-environments.mjs';
 import {compositionUses} from '../connected-studio.mjs';
 import {createSeedProject,defaultPresentationLane,addDealer} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 
@@ -16,30 +17,38 @@ const require=createRequire(import.meta.url),React=require('react'),{renderToSta
 const h=React.createElement;
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
+// Admin's own navigation (lib/admin-navigation.ts) over the navigation package: it leaves out the Arkiverat filter.
+const clientNavigation=compile(new URL('../admin-navigation.ts',import.meta.url),name=>name.endsWith('packages/navigation/admin-navigation.mjs')?adminNavigation:require(name));
 function page({search='',workspace,pathname='/admin/scenes'}){
   const query=new URLSearchParams(search),navigated=[];
   const navigation={__esModule:true,default:({href,children,className,...rest})=>h('a',{href,className,'aria-current':rest['aria-current'],role:rest.role},children),
     navigate:(href)=>navigated.push(href),usePathname:()=>pathname,useSearchParams:()=>query};
   const ui={},uiUrl=name=>new URL('../../components/ui/'+name+'.tsx',import.meta.url);
-  const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('lib/admin-navigation')?adminNavigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
+  const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('lib/admin-navigation')?clientNavigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
   const stub=tag=>props=>h('section',{[tag]:JSON.stringify(Object.fromEntries(Object.entries(props).filter(([,value])=>typeof value!=='function'&&typeof value!=='object'||Array.isArray(value)&&value.every(item=>typeof item==='string'))))});
   const panels=[],hookCalls=[],deletes=[];
   const shared=name=>name==='react'||name.startsWith('react/')?require(name):name.endsWith('runtime/navigation')?navigation:name.startsWith('../ui/')?uiRequire('./'+name.slice(6))
-    :name==='../../lib/admin-navigation'?adminNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses,readSharedWorkspace:()=>workspace.data??null,subscribeSharedWorkspace:()=>()=>{}}
-    :name==='./environment-workspace'?{useEnvironmentWorkspace:args=>{hookCalls.push(args);return workspace;}}:null;
+    :name==='../../lib/admin-navigation'?clientNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses,readSharedWorkspace:()=>workspace.data??null,subscribeSharedWorkspace:()=>()=>{}}
+    :name==='./environment-workspace'?{useEnvironmentWorkspace:args=>{hookCalls.push(args);return workspace;}}
+    :name==='../../lib/scenes/v3-environments.mjs'?v3Environments
+    :name==='./v3-environments'?{V3EnvironmentList:props=>h('section',{'data-v3-environments':props.dealers.map(row=>row.id).join(','),'data-active':String(props.active)}),
+      V3VersionReference:props=>h('section',{'data-v3-reference':props.dealerId+'/'+props.versionId,'data-lane':props.lane.id})}
+    :name==='./v3-materials'?{V3MaterialSection:props=>h('section',{'data-v3-material':props.role,'data-dealers':props.dealers.map(row=>row.id).join(','),'data-disabled':String(props.disabled)})}
+    :name==='../../../../components/studio-types'?{activeStudioDealers:project=>project.dealers}:null;
   const editor=compile(new URL('../../components/studio/environment-editor.tsx',import.meta.url),name=>shared(name)??(name==='./environment-picture'?{EnvironmentPicture:stub('data-picture')}
     :name==='./studio-composition-panel'?{StudioCompositionPanel:props=>{panels.push(props);return h('section',{'data-layers':props.compositionId,'data-game':props.game,'data-in-environment':String(props.inEnvironment),'data-dealer':props.dealerId});}}
-    :name==='./saved-scene-preview'?{SavedScenePreview:stub('data-preview')}:name==='./permanent-delete'?{PermanentDeleteButton:props=>{deletes.push(props);return h('button',{'data-permanent-delete':props.target.id,disabled:props.disabled});}}
+    :name==='./saved-scene-preview'?{SavedScenePreview:stub('data-preview')}:name==='./delete-dialog'?{DeleteButton:props=>{deletes.push(props);return h('button',{'data-delete':props.target.id,disabled:props.disabled});}}
     :name==='./room-settings-warning'?compile(new URL('../../components/studio/room-settings-warning.tsx',import.meta.url),shared):name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
   const scenes=compile(new URL('../../components/studio/scenes-page.tsx',import.meta.url),name=>shared(name)??(name==='./environment-editor'?editor
     :name==='./dealer-identity-portrait'?{DealerFaces:()=>null}
     :name==='./scene-cover'?{SceneCover:props=>h('span',{'data-cover':props.lane.id})}
     :name==='../../../../components/lane-editor'?{addLane:(project,id,label,dealer)=>({...project,lanes:[...project.lanes,{...defaultPresentationLane(dealer),id,label}]}),newCompositionId:()=>'ny-miljo'}
-    :name==='../../../../components/studio-types'?{activeStudioDealers:project=>project.dealers}:name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
+    :name==='lucide-react'?require(name):assert.fail('Unexpected import '+name)));
   const material=compile(new URL('../../components/studio/material-page.tsx',import.meta.url),name=>shared(name)??(name==='./registered-material-library'?{RegisteredMaterialLibrary:stub('data-library')}:assert.fail('Unexpected import '+name)));
   const html=pathname==='/admin/material'
     ?renderToStaticMarkup(h(material.MaterialPage,{filter:query.get('filter'),game:query.get('game'),visible:true,blocked:Boolean(workspace.blocked),onChanged(){},refreshKey:'0'}))
-    :renderToStaticMarkup(h(scenes.ScenesPage,{compositionId:query.get('composition')??'',game:query.get('game'),operator:query.get('operator'),table:query.get('table'),visible:true,blocked:false,onChanged(){},refreshKey:'0'}));
+    :renderToStaticMarkup(h(scenes.ScenesPage,{compositionId:query.get('composition')??'',game:query.get('game'),operator:query.get('operator'),table:query.get('table'),
+      dealer:query.get('dealer'),version:query.get('version'),visible:true,blocked:false,onChanged(){},refreshKey:'0'}));
   return {html,panels,navigated,hookCalls,deletes};
 }
 function fixture({dirty=false}={}){
@@ -68,6 +77,11 @@ test('Miljöer lists cards that open each environment in its editor and links to
   assert.match(html,/3 filer/,'the note counts backgrounds and tables, never a lobbybild');
   assert.match(html,/data-cover="studion"/);assert.match(html,/>2 spelbord</,'archived tables are not uses');assert.match(html,/>Oanvänd</);
   assert.match(html,/>Ny miljö</);
+  // Measured environments (V3, per dealer) come first; the free-placed ones (V2) follow under Äldre miljöer.
+  assert.match(html,/data-v3-environments="astrid,nora"/);
+  assert.ok(html.indexOf('data-v3-environments')<html.indexOf('>Äldre miljöer (V2, fritt placerade)<'),'V3 before Äldre miljöer');
+  assert.ok(html.indexOf('>Äldre miljöer (V2, fritt placerade)<')<html.indexOf('data-cover="studion"'),'the V2 cards sit under Äldre miljöer');
+  assert.match(html,/>Ny äldre miljö</);
   assert.doesNotMatch(html,/Scenmall|ingen papperskorg|Sceneditor|Spelbord och publicering|Bakgrunder<|Papperskorg<|Miljöer och material|Miljöbild|miljöbild/);
   // Retired bookmarks redirect once to the new pages; the new addresses are canonical.
   assert.equal(adminDocumentHref('/admin/scenes?tab=mallar&composition=studion&dealer=nora'),'/admin/scenes?composition=studion&dealer=nora');
@@ -76,23 +90,34 @@ test('Miljöer lists cards that open each environment in its editor and links to
   assert.equal(adminDocumentHref('/admin/scenes?tab=bordsgrafik'),'/admin/material?filter=bordsgrafik');
   assert.equal(adminDocumentHref('/admin/scenes?tab=papperskorg'),'/admin/material?filter=arkiverat');
   assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=bakgrund'),'/admin/material?filter=bakgrund');
+  assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=stol'),'/admin/material?filter=stol');
   assert.equal(adminDocumentHref('/admin/scenes?tab=material&filter=okänt&room=vip'),'/admin/material?filter=bakgrund&room=vip');
   for(const canonical of ['/admin/scenes','/admin/scenes?composition=studion','/admin/material?filter=bordsgrafik&game=roulette'])assert.equal(adminDocumentHref(canonical),canonical,canonical);
 });
 
-test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing libraries, with counts from the shared register',()=>{
-  for(const [filter,roles,trash] of [[null,['background'],false],['bakgrund',['background'],false],['bordsgrafik',['table'],false],['arkiverat',['background','table'],true]]){
+test('Material filters Bakgrund, Bordsgrafik and Stol over the existing libraries, with counts from the shared register and no Arkiverat',()=>{
+  // Ta bort is one step (Q7): an old filter=arkiverat address lands on Bakgrund, and no library is a trash view.
+  for(const [filter,roles,v3] of [[null,['background'],['background']],['bakgrund',['background'],['background']],['bordsgrafik',['table'],['table']],
+    ['stol',[],['chair']],['arkiverat',['background'],['background']]]){
     const {html}=page({pathname:'/admin/material',search:filter?'filter='+filter:'',workspace:fixture()});
     assert.match(html,/<h1[^>]*>Material<\/h1>/);
-    const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Arkiverat)/g)];
-    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',arkiverat:'Arkiverat'}[filter??'bakgrund']);
+    const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Stol|Arkiverat)/g)];
+    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',stol:'Stol',arkiverat:'Bakgrund'}[filter??'bakgrund']);
     const libraries=[...html.matchAll(/data-library="([^"]+)"/g)].map(match=>JSON.parse(match[1].replaceAll('&quot;','"')));
-    assert.deepEqual(libraries.map(row=>row.role),roles);assert.ok(libraries.every(row=>Boolean(row.trashOnly)===trash&&row.base==='/admin/material'));
-    assert.doesNotMatch(html,/ingen papperskorg|Miljöer och material/);
+    assert.deepEqual(libraries.map(row=>row.role),roles);
+    // Measured material (V3) first, the older library under Äldre material; a chair is measured material only.
+    const measured=[...html.matchAll(/data-v3-material="([^"]+)"/g)].map(match=>match[1]);
+    assert.deepEqual(measured,v3);
+    assert.match(html,/data-dealers="astrid,nora"/);
+    if(roles.length){assert.ok(html.indexOf('data-v3-material')<html.indexOf('>Äldre material')&&html.indexOf('>Äldre material')<html.indexOf('data-library'));
+      assert.match(html,/>Äldre \(V2\)</);}
+    if(filter==='stol'){assert.doesNotMatch(html,/>Äldre material/,'a chair has no older library');assert.doesNotMatch(html,/>Stol<span/,'the register counts no chairs, so the chip shows none');}
+    assert.ok(libraries.every(row=>row.trashOnly===undefined&&row.base==='/admin/material'));
+    assert.doesNotMatch(html,/>Arkiverat<|papperskorg|Miljöer och material/i);
   }
-  const {html}=page({pathname:'/admin/material',search:'filter=arkiverat',workspace:fixture()});
+  const {html}=page({pathname:'/admin/material',search:'filter=bakgrund',workspace:fixture()});
   assert.ok(hrefs(html).includes('/admin/material?filter=bordsgrafik'));
-  assert.match(html,/>Arkiverat<span[^>]*>1</);assert.match(html,/>Bakgrund<span[^>]*>2</);
+  assert.match(html,/>Bakgrund<span[^>]*>2</);
   // A roulette game choice follows the filter links and is said out loud; a clip-map draft locks the libraries.
   const roulette=page({pathname:'/admin/material',search:'filter=bakgrund&game=roulette',workspace:fixture()}).html;
   assert.ok(hrefs(roulette).includes('/admin/material?filter=bordsgrafik&game=roulette'));assert.match(roulette,/passar roulette/);
@@ -114,7 +139,9 @@ test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing lib
 
 test('an environment opens in its own view with Lager och placering, Lobbybild and Används av',()=>{
   const {html,panels}=page({search:'composition=studion',workspace:fixture()});
-  assert.match(html,/<h1[^>]*>Studion <span/,"the title is the environment, with its draft state beside it");
+  assert.match(html,/<h1[^>]*>Studion<\/h1><div[^>]*data-page-status=""[^>]*><span/,"the title is the environment, with its draft state beside it, outside the heading");
+  assert.match(html,/>Äldre miljöer</,'the editor names itself an older environment');
+  assert.doesNotMatch(html,/data-v3-reference/,'no measured version without one in the address');
   assert.ok(hrefs(html).includes('/admin/scenes'),'one step back to all environments');
   assert.match(html,/>Lobbybild</);assert.doesNotMatch(html,/Miljöbild/);
   assert.match(html,/data-picture="[^"]*laneId&quot;:&quot;studion/);
@@ -132,18 +159,23 @@ test('an environment opens in its own view with Lager och placering, Lobbybild a
   const roulette=page({search:'composition=lounge&game=roulette',workspace:fixture()});
   assert.equal(roulette.panels[0].game,'roulette');assert.match(roulette.html,/Inget spelbord använder miljön/);
   assert.match(page({search:'composition=borta',workspace:fixture()}).html,/Miljön finns inte i projektet/);
+  // Opened from a measured version (Dealer › Miljö › Öppna i Lager och placering): the version sits above the placement.
+  const measured=page({search:'composition=studion&dealer=nora&version=v1',workspace:fixture()}).html;
+  assert.match(measured,/data-v3-reference="nora\/v1" data-lane="studion"/);
+  assert.ok(measured.indexOf('data-v3-reference')<measured.indexOf('data-layers="studion"'),'the version comes before the placement editor');
+  assert.doesNotMatch(page({search:'composition=studion&version=v1',workspace:fixture()}).html,/data-v3-reference/,'a version needs its dealer');
 });
 
 test('Används av warns about a table without published game settings, and the environment is deleted from its own view',()=>{
   const workspace=fixture();workspace.data.catalog.administration.rooms[0].settingsMissing=true;
   const {html,deletes,navigated}=page({search:'composition=studion',workspace});
-  const used=html.slice(html.indexOf('>Används av<'),html.indexOf('>Radera miljön<'));
+  const used=html.slice(html.indexOf('>Används av<'),html.indexOf('>Ta bort miljön<'));
   assert.match(used,/>Förbereds</);assert.match(used,/data-room-settings-missing/);assert.match(used,/Saknar spelinställningar/);
   assert.ok(hrefs(used).includes('/admin/rooms/kvall?flik=spel'),'the warning links to the table\'s Spelinställningar');
   assert.equal(used.match(/data-room-settings-missing/g).length,1,'only the table without settings warns');
   assert.doesNotMatch(page({search:'composition=studion',workspace:fixture()}).html,/data-room-settings-missing/);
-  // Radera permanent (#632): the server's check decides; the button follows the draft and returns to the list.
-  assert.equal(deletes.length,1);assert.equal(JSON.stringify(deletes[0].target),JSON.stringify({kind:'composition',id:'studion',name:'Studion'}));assert.equal(deletes[0].disabled,false);
+  // Ta bort (Q7): the server's check decides; the button follows the draft and returns to the list.
+  assert.equal(deletes.length,1);assert.equal(deletes[0].kind,'composition');assert.equal(deletes[0].name,'Studion');assert.equal(JSON.stringify(deletes[0].target),JSON.stringify({id:'studion'}));assert.equal(deletes[0].disabled,false);
   deletes[0].onDeleted();assert.deepEqual(navigated,['/admin/scenes']);
   assert.equal(page({search:'composition=studion',workspace:fixture({dirty:true})}).deletes[0].disabled,true,'an unsaved draft is saved or discarded first');
 });

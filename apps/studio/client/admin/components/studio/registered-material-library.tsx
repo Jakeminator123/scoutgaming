@@ -3,12 +3,12 @@ import Link,{navigate,useSearchParams} from '../../../runtime/navigation';
 import type {StudioProject,LayerAsset} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {validateProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import {LayerLibrary} from '../../../../components/layer-library';
-import {LayerAssetManager,type MaterialTrashPlanView} from '../../../../components/layer-asset-manager';
+import {LayerAssetManager,type MaterialAssetActions,type MaterialReplacePlanView} from '../../../../components/layer-asset-manager';
 import {Play} from 'lucide-react';
 import {ActionMenu} from '../ui/hub';
-import {Button,buttonVariants,cn,focusRing,plural} from '../ui/kit';
+import {AssetCard,Badge,Button,buttonVariants,chipVariants,cn,focusRing,plural} from '../ui/kit';
 import {AiBackgroundDialog} from './ai-background-dialog';
-import {ConfirmDialog,Dialog} from '../ui/dialog';
+import {ConfirmDialog,Dialog,Sheet} from '../ui/dialog';
 import {layerAssetReferences} from '../../../../lib/layer-asset-removal.mjs';
 import {materialLabel} from '../../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetFitsGame} from '../../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
@@ -18,8 +18,8 @@ import {requestJson} from '../../../../components/studio-types';
 
 type MaterialReference={id:string;label:string;href:string|null};
 const client=createStudioClient();
-// Mounted per filter under Miljöer och material › Material (Bakgrund, Bordsgrafik); `trashOnly` is the role's part of the Arkiverat filter.
-export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,onChanged,refreshKey,visible=true,trashOnly=false}:{role:'background'|'table';base?:string;disabled:boolean;onChanged:()=>void;refreshKey:string;visible?:boolean;trashOnly?:boolean}){
+// Mounted per filter under Material (Bakgrund, Bordsgrafik). Ta bort and Ersätt run through LayerAssetManager.
+export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,onChanged,refreshKey,visible=true}:{role:'background'|'table';base?:string;disabled:boolean;onChanged:()=>void;refreshKey:string;visible?:boolean}){
   const [project,setProject]=useState<StudioProject|null>(null),[error,setError]=useState('');
   // The video register only feeds the AI dialog's scene preview (the dealer's idle).
   const [inventory,setInventory]=useState<VideoInventory|null>(null);
@@ -68,7 +68,6 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
   const blocked=disabled||busy||loading||Boolean(error);
   function operation(key:string,value:boolean){if(value)active.current.add(key);else active.current.delete(key);busyRef.current=active.current.size>0;setBusy(busyRef.current);}
   function saved(remote:StudioProject){validateProject(remote);setProject(remote);setError('');onChanged();}
-  const noun=role==='background'?'bakgrunder':'bordsgrafik';
   const pendingCleanup=project?.layerAssetDeletions?.filter(row=>row.state==='pending'&&row.asset.role===role).length??0;
   const reference=(row:{id:string;label:string}):MaterialReference=>({...row,href:project?.lanes?.some(lane=>lane.id===row.id)?environmentHref(row.id,{game})+'#lager':null});
   // Upload and AI register through the same layer-asset commit; the returned project must hold the
@@ -76,90 +75,104 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
   function registered(remote:StudioProject,id:string){
     if(!remote.layerAssets?.some(asset=>asset.id===id&&asset.role===role&&layerAssetFitsGame(asset,game))){setError('Registreringen kunde inte bekräftas för valt spel. Läs om innan du fortsätter.');return;}saved(remote);
   }
-  const planDialog=(plan:MaterialTrashPlanView)=>{const impact=plan.impact,rooms=impact.rooms.map(room=>`${room.name} · ${impact.operators.find(operator=>operator.id===room.operatorId)?.name??'okänt bolag'}`);
-    return <ConfirmDialog open title={impact.replacement?`Ersätt ${impact.label}?`:impact.archived?`Flytta ${impact.label} till papperskorgen?`:`Återställ ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
-      description={impact.replacement?`Aktiva val ersätts med ${impact.replacement.label}. Originalet kan tas bort separat. Historiken behålls.`:impact.archived?'Filen tas bort ur valen. Spelborden fortsätter med tillåtet reservmaterial eller utan lagret. Originalfilen ligger i papperskorgen.':'Filen blir valbar igen. Miljöer och spelbord förblir oförändrade.'}
-      consequences={impact.archived||impact.replacement?[`${impact.replacement?'Ersätts i':'Kopplas loss från'} ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
-        rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} fortsätter: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
-        ...(impact.replacement?['Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.']:[]),
-        ...(impact.standardAppearance?[`Standardutseendets ${impact.role==='table'?'bord':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
-        ...(impact.replacement&&impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]:[]}
-      confirmLabel={impact.replacement?'Ersätt':impact.archived?'Flytta till papperskorgen':'Återställ'} confirmDisabled={impact.archiveBlocked} danger={impact.archived} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
+  const planDialog=(plan:MaterialReplacePlanView)=>{const impact=plan.impact,rooms=impact.rooms.map(room=>`${room.name} · ${impact.operators.find(operator=>operator.id===room.operatorId)?.name??'okänt bolag'}`);
+    return <ConfirmDialog open title={`Ersätt ${impact.label}?`} busy={plan.busy} busyLabel="Sparar…"
+      description={`Aktiva val ersätts med ${impact.replacement?.label??'ersättaren'}. Originalet finns kvar och kan tas bort separat. Historiken behålls.`}
+      consequences={[`Ersätts i ${plural(impact.compositions.length,'miljö','miljöer')}${impact.compositions.length?': '+impact.compositions.map(row=>row.label).join(', '):''}`,
+        rooms.length?`${plural(rooms.length,'publicerat spelbord','publicerade spelbord')} får ersättaren: ${rooms.join(', ')}`:'Inga publicerade spelbord påverkas',
+        'Händelsestyrda klipp för den gamla filen tas bort från de nya valen. Arkiverade dealerutkast behålls.',
+        ...(impact.standardAppearance?[`Standardmaterialvalets ${impact.role==='table'?'bordsgrafik':'bakgrund'} används. ${impact.retainedWindows??0} låsta spelfönster behåller originalet.`]:[]),
+        ...(impact.operators.length?[`Publiceringen ändras hos ${impact.operators.map(row=>row.name).join(', ')}`]:[])]}
+      confirmLabel="Ersätt" confirmDisabled={impact.archiveBlocked} danger={false} onConfirm={plan.onConfirm} onCancel={plan.onCancel}>
       {plan.replacementControl}
-      {impact.archived&&!plan.busy&&impact.compositions.length>0&&<div className="grid gap-2"><p className="m-0">Du kan välja en ersättare ovan, eller ta bort materialet direkt.</p>
-        <div className="grid max-h-40 gap-2 overflow-y-auto">{impact.compositions.map(reference).filter(row=>row.href).map(row=><Link key={row.id} href={row.href!} className="font-semibold text-inherit underline">Byt material i {row.label}</Link>)}</div>
-      </div>}
     </ConfirmDialog>;};
-  return <section className="grid gap-5" aria-label={trashOnly?'Papperskorg · '+noun:role==='background'?'Bakgrunder':'Bordsgrafik'} onPlayCapture={event=>{const media=event.target as HTMLMediaElement;if(preview.current!==media)preview.current?.pause();preview.current=media;if(!visible||document.hidden)media.pause();}}>
-    {!trashOnly&&<p className="m-0 max-w-[72ch] text-sg-muted">{role==='background'?'Bakgrunder':'Bordsgrafik'} är delat material: ladda upp här, tillåt i en miljö och välj per spelbord.</p>}
+  return <section className="grid gap-5" aria-label={role==='background'?'Bakgrunder':'Bordsgrafik'} onPlayCapture={event=>{const media=event.target as HTMLMediaElement;if(preview.current!==media)preview.current?.pause();preview.current=media;if(!visible||document.hidden)media.pause();}}>
+    {<p className="m-0 max-w-[72ch] text-sg-muted">{role==='background'?'Bakgrunder':'Bordsgrafik'} är delat material: ladda upp här, tillåt i en miljö och välj per spelbord.</p>}
     {disabled&&<p role="status" className="m-0 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">Spara klippkartans utkast innan du ändrar biblioteket.</p>}
     {pendingCleanup>0&&<p role="status" className="m-0 text-[13px] text-sg-muted">{pendingCleanup} borttagna material väntar på fysisk städning. Den fortsätter automatiskt medan biblioteket är öppet.</p>}
     {error&&<p role="alert" className="m-0 flex flex-wrap items-center gap-3 rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn">{error} <Button size="sm" disabled={busy||loading} onClick={()=>setReload(value=>value+1)}>Läs om biblioteket</Button></p>}
-    {loading&&!project&&<div role="status" aria-label="Läser biblioteket…" className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">{[0,1,2,3].map(index=><div key={index} className="aspect-[4/3] animate-pulse rounded-xl border border-sg-border bg-sg-surface-2"/>)}</div>}
-    {!trashOnly&&role==='table'&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bordets spel">{(['blackjack','roulette'] as const).map(value=><button key={value} type="button" aria-pressed={game===value} disabled={blocked} onClick={()=>select('game',value)}
-      className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[12.5px] font-semibold',game===value?'border-transparent bg-sg-ink text-sg-side-text':'border-sg-border bg-sg-surface text-sg-muted hover:text-sg-text')}>{value==='blackjack'?'Blackjack':'Roulette'}</button>)}</div>}
+    {loading&&!project&&<div role="status" aria-label="Läser biblioteket…" className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">{[0,1,2,3].map(index=><div key={index} className="aspect-[4/3] animate-pulse rounded-[10px] border border-sg-border bg-sg-surface-2"/>)}</div>}
+    {/* The game switch is a 40 px chip pair (R2), like the filters above it. */}
+    {role==='table'&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bordsgrafikens spel">{(['blackjack','roulette'] as const).map(value=><button key={value} type="button" aria-pressed={game===value} disabled={blocked} onClick={()=>select('game',value)}
+      className={cn(chipVariants({selected:game===value}),'cursor-pointer disabled:cursor-not-allowed disabled:opacity-50')}>{value==='blackjack'?'Blackjack':'Roulette'}</button>)}</div>}
     {project&&<div className="grid gap-5">
-      {!trashOnly&&<LayerLibrary role={role} game={game} disabled={blocked} onBusyChange={value=>operation('upload',value)} onRegistered={registered}
-        aside={<div className="grid min-w-[200px] place-content-center justify-items-center gap-1.5 rounded-xl border border-sg-border bg-sg-surface-2 px-5 py-4 text-center">
+      {<LayerLibrary role={role} game={game} disabled={blocked} onBusyChange={value=>operation('upload',value)} onRegistered={registered}
+        aside={<div className="grid min-w-[200px] place-content-center justify-items-center gap-1.5 rounded-[10px] border border-sg-border bg-sg-surface-2 px-5 py-4 text-center">
           <AiBackgroundDialog role={role} game={game} dealers={project.dealers} templates={project.lanes} project={project} inventory={inventory} room={aiRoom}
             saveProject={(next,signal)=>client.save(next,signal)} disabled={blocked} onBusyChange={value=>operation('ai',value)} onRegistered={registered}/>
           <span className="text-xs text-sg-faint">{role==='background'?'Förslag efter din beskrivning':'Ritas efter dealerns landningar'}</span></div>}/>}
-      <div className="material-library" id={trashOnly?'material-trash-'+role:undefined}><LayerAssetManager key={role+game+(trashOnly?':trash':'')} project={project} role={role} disabled={blocked} expanded view={trashOnly?'trash':'library'}
-        filterAsset={trashOnly?undefined:asset=>layerAssetFitsGame(asset,game)} onBusyChange={value=>operation('trash',value)} onSaved={saved} renderPlan={planDialog}
-        renderAsset={(asset,actions)=><MaterialCard asset={asset} references={layerAssetReferences(project,asset.id).map(reference)} {...actions}/>}/></div>
+      <div className="material-library"><LayerAssetManager key={role+game} project={project} role={role} disabled={blocked} expanded
+        filterAsset={asset=>layerAssetFitsGame(asset,game)} onBusyChange={value=>operation('material',value)} onSaved={saved} renderPlan={planDialog}
+        renderAsset={(asset,actions)=><MaterialCard asset={asset} references={layerAssetReferences(project,asset.id).map(reference)}
+          replacements={(project.layerAssets??[]).filter(row=>row.role===role&&row.id!==asset.id&&layerAssetFitsGame(row,game)).map(row=>({id:row.id,label:materialLabel(row)}))}
+          standard={Boolean(project.standardAppearance)} {...actions}/>}/></div>
     </div>}
   </section>;
 }
 
+
+/** "Används av A och B", "Används av A, B och 2 till", or what it means that nothing uses the file. */
+const usedBy=(names:string[],none:string)=>!names.length?none:'Används av '+(names.length<=2?names.join(' och '):names.slice(0,2).join(', ')+` och ${names.length-2} till`);
+const fileSize=(size:number)=>size<1024*1024?Math.max(1,Math.round(size/1024)).toLocaleString('sv-SE')+' kB':(size/1024/1024).toLocaleString('sv-SE',{maximumFractionDigits:1})+' MB';
 const checker={backgroundImage:'repeating-conic-gradient(var(--sg-hover) 0 25%, var(--sg-surface) 0 50%)',backgroundSize:'16px 16px'};
-function MaterialCard({asset,references,disabled,onTrash}:{asset:LayerAsset;references:MaterialReference[];disabled:boolean;onTrash:()=>void}){
+// The kit's library card (AssetCard), as for the measured files (v3-materials.tsx): thumbnail, title, the file's
+// facts in mono, Äldre (V2) with its status, "används av" and the ⋯ menu. Var används and Tekniska detaljer open as
+// side panels; Ersätt stays a dialog with its own action.
+function MaterialCard({asset,references,replacements,standard,disabled,onReplace,onDelete}:{asset:LayerAsset;references:MaterialReference[];replacements:{id:string;label:string}[];standard:boolean}&MaterialAssetActions){
   const video=useRef<HTMLVideoElement>(null);
   const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
   const [attempt,setAttempt]=useState(0),[playing,setPlaying]=useState(false),[playError,setPlayError]=useState('');
-  const [panel,setPanel]=useState<''|'uses'|'details'>('');
+  const [panel,setPanel]=useState<''|'uses'|'details'|'replace'>(''),[choice,setChoice]=useState('');
   const isVideo=asset.contentType.startsWith('video/'),src='/studio/api/layer-assets/'+asset.id;
   const label=materialLabel(asset).replace(/_+/g,' ').replace(/\s+/g,' ').trim();
   const format=asset.contentType.split('/')[1]?.toUpperCase()||'FIL';
+  const uses=usedBy(references.map(row=>row.label),'Inte vald i någon miljö');
   async function play(){
     const element=video.current;if(!element)return;
     setPlayError('');setPlaying(true);element.muted=false;
     try{await element.play();}catch{setPlaying(false);setPlayError('Uppspelningen kunde inte starta. Försök igen.');}
   }
-  return <article className="group grid min-w-0 overflow-hidden rounded-xl border border-sg-border bg-sg-surface shadow-sg transition-shadow hover:shadow-md" aria-label={label}>
-    <div className="relative aspect-video overflow-hidden" style={checker}>
-      {isVideo?<video key={attempt} ref={video} src={src+'#t=0.1'} preload="metadata" playsInline controls={playing}
-        aria-label={'Förhandsvisning: '+label} onLoadedMetadata={()=>setState('ready')} onLoadedData={()=>setState('ready')} onError={()=>setState('error')}
-        onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>
-        :<img key={attempt} src={src} alt={label} loading="lazy" onLoad={()=>setState('ready')} onError={()=>setState('error')}
-          className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>}
-      {state==='loading'&&<span className="absolute inset-0 grid place-items-center text-xs font-semibold text-sg-muted" role="status"><span className="absolute inset-0 animate-pulse bg-sg-surface-2"/><span className="relative">Läser förhandsvisning…</span></span>}
-      {state==='error'&&<div className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-sg-surface-2 p-3 text-center"><p role="alert" className="m-0 text-[12.5px] text-sg-muted">Förhandsvisningen kunde inte läsas.</p>
-        <button type="button" className={buttonVariants({size:'sm'})} onClick={()=>{setState('loading');setPlaying(false);setAttempt(value=>value+1);}}>Försök igen</button></div>}
-      {isVideo&&state==='ready'&&!playing&&<button type="button" aria-label={'Spela '+label+' med ljud'} onClick={()=>void play()} className={cn('absolute bottom-2.5 left-2.5 inline-flex h-8 items-center gap-1.5 rounded-full border-0 bg-[rgba(15,16,18,.72)] px-3 text-xs font-semibold text-white backdrop-blur hover:bg-[rgba(15,16,18,.85)]',focusRing)}><Play className="size-3.5" aria-hidden="true"/>Spela med ljud</button>}
-    </div>
-    <div className="flex items-start gap-2 p-3.5">
-      <div className="min-w-0 flex-1"><h2 title={label} className="m-0 truncate text-[14px] font-semibold text-sg-text">{label}</h2>
-        <p className="m-0 text-[12.5px] text-sg-muted">{references.length?`Används i ${plural(references.length,'miljö','miljöer')}`:'Inte vald i någon miljö'}</p>
-        {playError&&<p role="alert" className="m-0 mt-1 text-[12.5px] text-sg-danger">{playError}</p>}</div>
-      <ActionMenu small name={label} actions={[
+  const thumbnail=<div className="relative aspect-video overflow-hidden" style={checker}>
+    {isVideo?<video key={attempt} ref={video} src={src+'#t=0.1'} preload="metadata" playsInline controls={playing}
+      aria-label={'Förhandsvisning: '+label} onLoadedMetadata={()=>setState('ready')} onLoadedData={()=>setState('ready')} onError={()=>setState('error')}
+      onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>
+      :<img key={attempt} src={src} alt={label} loading="lazy" onLoad={()=>setState('ready')} onError={()=>setState('error')}
+        className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>}
+    {state==='loading'&&<span className="absolute inset-0 grid place-items-center text-xs font-semibold text-sg-muted" role="status"><span className="absolute inset-0 animate-pulse bg-sg-surface-2"/><span className="relative">Läser förhandsvisning…</span></span>}
+    {state==='error'&&<div className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-sg-surface-2 p-3 text-center"><p role="alert" className="m-0 text-[12.5px] text-sg-muted">Förhandsvisningen kunde inte läsas.</p>
+      <button type="button" className={buttonVariants({size:'sm'})} onClick={()=>{setState('loading');setPlaying(false);setAttempt(value=>value+1);}}>Försök igen</button></div>}
+    {/* Text and scrim on video use the media tokens (light in both modes), never a fixed colour. */}
+    {isVideo&&state==='ready'&&!playing&&<button type="button" aria-label={'Spela '+label+' med ljud'} onClick={()=>void play()} className={cn('absolute bottom-2.5 left-2.5 inline-flex h-10 items-center gap-1.5 rounded-full border-0 bg-sg-ink/75 px-3.5 text-xs font-semibold text-[var(--sg-media-text)] backdrop-blur hover:bg-sg-ink/90',focusRing)}><Play className="size-3.5" aria-hidden="true"/>Spela med ljud</button>}
+  </div>;
+  return <div className="grid min-w-0">
+    <AssetCard title={label} thumbnail={thumbnail} meta={`${format} · ${asset.width} × ${asset.height} · ${fileSize(asset.size)}`} standard="v2" status={<Badge tone="off" dot>Ej uppmätt</Badge>} usedBy={uses}
+      menu={<ActionMenu small name={label} actions={[
         {id:'uses',label:'Visa var den används',onSelect:()=>setPanel('uses')},
         {id:'details',label:'Tekniska detaljer',onSelect:()=>setPanel('details')},
-        {id:'trash',label:'Flytta till papperskorgen',tone:'danger',disabled:disabled?'Vänta tills den pågående ändringen är klar':undefined,onSelect:onTrash},
-      ]}/>
-    </div>
-    <Dialog open={panel==='uses'} title={'Var '+label+' används'} onClose={()=>setPanel('')} footer={<Button onClick={()=>setPanel('')}>Stäng</Button>}>
-      {references.length?<div className="grid gap-3"><p className="m-0 text-sg-muted">Välj en ersättare i miljön och ta bort filen från tillåtna material. Spara och publicera berörda spelbord. Papperskorgen kontrollerar sedan vad som fortfarande påverkas.</p>
-        <ul className="m-0 grid list-none gap-2 p-0">{references.map(row=><li key={row.id} className="rounded-lg bg-sg-surface-2 px-3 py-2">{row.href?<Link href={row.href} className="flex flex-wrap items-center justify-between gap-2 font-semibold text-inherit"><span>{row.label}</span><span className="text-xs">Byt material →</span></Link>:<span>{row.label} · Arkiverad miljö</span>}</li>)}</ul></div>
-        :<p className="m-0 text-sg-muted">Filen är inte vald i någon miljö. Publicerade spelbord kontrolleras när du flyttar den till papperskorgen.</p>}
+        {id:'replace',label:'Ersätt …',disabled:disabled?'Vänta tills den pågående ändringen är klar':!replacements.length&&!standard?'Det finns inget annat material att ersätta med':undefined,onSelect:()=>{setChoice('');setPanel('replace');}},
+        {id:'delete',label:'Ta bort',tone:'danger',disabled:disabled?'Vänta tills den pågående ändringen är klar':undefined,onSelect:onDelete},
+      ]}/>}>
+      {playError&&<p role="alert" className="m-0 text-[12.5px] text-sg-danger">{playError}</p>}
+    </AssetCard>
+    <Sheet open={panel==='uses'} title={'Var '+label+' används'} description={uses} onClose={()=>setPanel('')}>
+      {references.length?<div className="grid gap-3 text-[13.5px]"><p className="m-0 text-sg-muted">Välj Ersätt för att flytta alla aktiva val till en annan fil, eller byt material i miljön och publicera berörda spelbord. Ta bort visar först vad som fortfarande påverkas.</p>
+        <ul className="m-0 grid list-none gap-2 p-0">{references.map(row=><li key={row.id} className="rounded-lg bg-sg-surface-2 px-3 py-2">{row.href?<Link href={row.href} className="flex min-h-10 flex-wrap items-center justify-between gap-2 font-semibold text-inherit no-underline hover:underline"><span>{row.label}</span><span className="text-xs text-sg-accent-text">Byt material</span></Link>:<span>{row.label} · Arkiverad miljö</span>}</li>)}</ul></div>
+        :<p className="m-0 text-[13.5px] text-sg-muted">Filen är inte vald i någon miljö. Ta bort visar först om ett publicerat spelbord fortfarande använder den.</p>}
+    </Sheet>
+    <Dialog open={panel==='replace'} title={'Ersätt '+label} description="Alla aktiva val av filen flyttas till ersättaren. Originalet finns kvar." onClose={()=>setPanel('')}
+      footer={<><Button onClick={()=>setPanel('')}>Avbryt</Button><Button disabled={disabled||!choice} onClick={()=>{setPanel('');onReplace(choice);}}>Visa vad som ändras</Button></>}>
+      <label className="grid gap-1.5 text-[13.5px] font-semibold">Ersättare<select className="h-10 rounded-lg border border-sg-border bg-sg-surface px-3 font-normal" value={choice} onChange={event=>setChoice(event.target.value)}>
+        <option value="">Välj material</option>{standard&&<option value="@standard">Standardmaterialvalets {asset.role==='table'?'bordsgrafik':'bakgrund'}</option>}
+        {replacements.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
     </Dialog>
-    <Dialog open={panel==='details'} title="Tekniska detaljer" description={label} onClose={()=>setPanel('')} footer={<Button onClick={()=>setPanel('')}>Stäng</Button>}>
+    <Sheet open={panel==='details'} title="Tekniska detaljer" description={label} onClose={()=>setPanel('')}>
       <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[13px]">
         <dt className="text-sg-muted">Filnamn</dt><dd className="m-0 break-all">{asset.label}</dd>
         <dt className="text-sg-muted">Format</dt><dd className="m-0">{format}</dd>
-        <dt className="text-sg-muted">Storlek</dt><dd className="m-0">{asset.width} × {asset.height} · {(asset.size/1024/1024).toLocaleString('sv-SE',{maximumFractionDigits:1})} MB</dd>
+        <dt className="text-sg-muted">Storlek</dt><dd className="m-0">{asset.width} × {asset.height} · {fileSize(asset.size)}</dd>
         <dt className="text-sg-muted">Material-id</dt><dd className="m-0 break-all font-mono text-xs">{asset.id}</dd>
         <dt className="text-sg-muted">SHA-256</dt><dd className="m-0 break-all font-mono text-xs">{asset.sha256}</dd>
       </dl>
-    </Dialog>
-  </article>;
+    </Sheet>
+  </div>;
 }

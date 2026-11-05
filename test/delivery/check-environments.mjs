@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
-import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, memoized, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
+import { blobIndexPaths, blobTokenStore, buildReport, checkBlobStores, checkEnvironment, describeRoles, dockerfileEnvNames, emptyTally, environmentReport, formatBytes, formatFindings, KEYLESS_NOTE, loadManifest, main, MEDIA_ROLES, mediaRole, memoized, orderedRoles, parseArgs, parseEnvFile, registryNames, RENDER_NOTE, SKAPA_PREFIX, STAGED_ROLES, storeEnvironment, storeSummary, tallyBlobObjects, validateManifest, VERCEL_KEY_ALTERNATIVE } from '../../tools/check-environments.mjs';
 import { mediaBlobPath } from '../../packages/studio-registry/server/private-media-contract.mjs';
 
 // tools/check-environments.mjs reads tools/environments.json and compares it with GitHub, Vercel,
@@ -284,7 +284,7 @@ test('main selects environments, resolves the private file and report against th
   // The Blob row: the store list's size, count and project, the register paths, and the listing's counts per role.
   assert.deepEqual(entry.blob, { store: preview.blob.store, storeId: preview.blob.storeId, size: 1283541464, count: 1130, region: 'arn1', projects: ['scoutgaming-preview'], registryPaths: 2, registryFound: 2,
     objects: 6, bytes: 6430, roles: { 'game/runtime': { objects: 2, bytes: 30 }, dealers: { objects: 3, bytes: 6000 }, backgrounds: { objects: 1, bytes: 400 } },
-    dealers: { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } }, outside: { objects: 0, bytes: 0, examples: [] } });
+    dealers: { 'kevin-v3': { objects: 2, bytes: 3000 }, 'mannen-i-blatt': { objects: 1, bytes: 3000 } }, skapa: { objects: 0, bytes: 0 }, outside: { objects: 0, bytes: 0, examples: [] } });
   assert.equal(byCheck(entry.findings, 'blob-paths').status, 'ok', 'the preview Blob token comes from the env file');
   assert.equal(byCheck(entry.findings, 'blob-contents').status, 'ok');
   // The team's stores, even when one environment is selected; the row keeps identity and counts only.
@@ -503,7 +503,7 @@ test('the store\'s content is listed page by page and counted per role, per deal
   // directly under site/ without a size.
   const tally = tallyBlobObjects([{ pathname: 'croupier/media/game/other/x.png', size: 1 }, { pathname: 'croupier/media/loose.txt', size: 2 }, { pathname: 'croupier/media/dealers/index.json', size: 3 }, { size: 4 }, { pathname: 'croupier/media/site/logo.svg' }]);
   assert.deepEqual({ ...tally, roles: { ...tally.roles }, dealers: { ...tally.dealers } }, { objects: 5, bytes: 10, roles: { 'game/other': { objects: 1, bytes: 1 }, '(rot)': { objects: 1, bytes: 2 }, dealers: { objects: 1, bytes: 3 }, site: { objects: 1, bytes: 0 } },
-    dealers: {}, outside: { objects: 1, bytes: 4, examples: [] } });
+    dealers: {}, skapa: { objects: 0, bytes: 0 }, outside: { objects: 1, bytes: 4, examples: [] } });
   assert.equal(describeRoles(tally), 'dealers 1 objekt (3 byte, 0 dealers), site 1 objekt (0 byte), game/other 1 objekt (1 byte), (rot) 1 objekt (2 byte)');
   assert.equal(describeRoles(emptyTally()), 'inga objekt under croupier/media/');
   // Display order: contract folders in MEDIA_ROLES order (a staged role with its folder, stages by name), then
@@ -528,6 +528,25 @@ test('the store\'s content is listed page by page and counted per role, per deal
   assert.deepEqual(['croupier/media/game/runtime/x', 'croupier/media/game/x', 'croupier/media/site/source/a/b', 'croupier/media/dealers', 'croupier/media/tables/t/x.png'].map(mediaRole), ['game/runtime', 'game', 'site/source', '(rot)', 'tables']);
   // A value that rounds up to 1000 of a unit is shown in the next unit.
   assert.deepEqual([0, 999, 1000, 1283541464, 486652760, 999949, 999960, 999960000, 'x', -1, null].map(formatBytes), ['0 byte', '999 byte', '1,0 kB', '1,3 GB', '486,7 MB', '999,9 kB', '1,0 MB', '1,0 GB', 'okänd storlek', 'okänd storlek', 'okänd storlek']);
+});
+
+test('the video studio\'s drafts under croupier/skapa/ are their own entry, never outside the contract or under a media role', async () => {
+  assert.equal(SKAPA_PREFIX, 'croupier/skapa/');
+  const drafts = [{ pathname: `croupier/skapa/media/${'a'.repeat(64)}.mp4`, size: 700 }, { pathname: 'croupier/skapa/media/index.json', size: 200 }, { pathname: 'croupier/skapa/coordinates/tables/olive-blackjack-v1.json', size: 100 }];
+  const tally = tallyBlobObjects([...drafts, { pathname: 'croupier/media/backgrounds/layer-1/f.webp', size: 400 }, { pathname: 'croupier/skapad/x.png', size: 5 }]);
+  assert.deepEqual(tally.skapa, { objects: 3, bytes: 1000 });
+  assert.deepEqual({ ...tally.roles }, { backgrounds: { objects: 1, bytes: 400 } });
+  // A neighbouring name is not the prefix: croupier/skapad/ stays outside the contract.
+  assert.deepEqual(tally.outside, { objects: 1, bytes: 5, examples: ['croupier/skapad/x.png'] });
+  // With only contract objects and drafts the listing is ok and names the drafts beside the roles.
+  const list = 'https://vercel.com/api/blob?limit=1000';
+  const observed = {};
+  const { deps } = platform(prod, { [list]: { status: 200, body: { blobs: [...BLOB_OBJECTS, ...drafts], cursor: null, hasMore: false } } });
+  const finding = byCheck(await checkEnvironment(prod, { ...context, observed, deps }), 'blob-contents');
+  assert.equal(finding.status, 'ok');
+  assert.equal(finding.detail, `${prod.blob.store}: 9 objekt, 7,4 kB; ${CONTENT_ROLES}; videostudions utkast under croupier/skapa/: 3 objekt (1,0 kB); inget utanför croupier/media/`);
+  assert.deepEqual(observed.blob.skapa, { objects: 3, bytes: 1000 });
+  assert.deepEqual(observed.blob.outside, { objects: 0, bytes: 0, examples: [] });
 });
 
 test('names an image sets with ENV count as present, so NODE_ENV from Dockerfile.game is no missing panel entry', async () => {

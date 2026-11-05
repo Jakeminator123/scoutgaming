@@ -6,6 +6,7 @@ import type { ConnectionStatus } from '../../../../components/studio-types';
 import type { VideoInventory } from '../../../../../../packages/presentation/contracts/media-inventory.mjs';
 import {studioNavigationContextFromQuery} from '../../../../lib/studio-navigation.mjs';
 import {labUrl} from '../../../../lib/lab-url.mjs';
+import {buttonVariants} from '../ui/kit';
 
 type Workspace={project:StudioProject;videos:VideoInventory;status:ConnectionStatus;connectedLane:boolean};
 // Dealer tools mounted under Röst och tal. `overrides` supplies the dealer the nav owns.
@@ -22,8 +23,9 @@ export function WorkspaceTool({section,overrides={}}:{section:'replies'|'dealer-
     }catch(cause){if(!controller.signal.aborted)setError((cause as Error).message);}})();
     return()=>controller.abort();
   },[section,attempt]);
-  if(error)return <section className="admin-system-page" role="alert"><p>{error}</p><button className="studio-button" onClick={()=>setAttempt(value=>value+1)}>Försök igen</button></section>;
-  if(!data)return <p role="status" className="admin-system-page">Läser sparade uppgifter…</p>;
+  // A tool is a section of its dealer tab: the kit's notice and button, no page of its own.
+  if(error)return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-sg-danger-bg px-3.5 py-2.5 text-[13px] text-sg-danger"><p className="m-0 flex-1">{error}</p><button type="button" className={buttonVariants()} onClick={()=>setAttempt(value=>value+1)}>Försök igen</button></div>;
+  if(!data)return <p role="status" className="m-0 text-[13px] text-sg-muted">Läser sparade uppgifter…</p>;
   const q=new URLSearchParams(location.search);for(const [key,value] of Object.entries(overrides))q.set(key,value);
   const get=(key:string)=>q.get(key)||undefined;
   const common={initialProject:data.project,initialVideos:data.videos,initialStatus:data.status,initialDealerId:get('dealer'),

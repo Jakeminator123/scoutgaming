@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "paow-varm-lounge",
+  "label": "PAOW i den varma loungen (bara vila)",
+  "background": "paow-varm-lounge-v1",
+  "table": "paow-gron-filt-v1",
+  "chair": "lounge-chair-v1",
+  "dealer": "paow",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "sequence": [
+    {
+      "slot": "idle.ready/",
+      "clip": "dealers/paow/clips/paow_andas.mp4",
+      "holdMs": 30000
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  }
+}

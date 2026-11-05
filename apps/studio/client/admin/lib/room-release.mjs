@@ -31,7 +31,7 @@ const conflictSteps = Object.freeze({
   administration:'Spelbordets uppgifter har ändrats sedan förhandsvisningen.',
   room_config_head:'Spelinställningarna har publicerats från ett annat håll.',
   media:'Ett klipp har ändrats medan publiceringen förbereddes.',
-  materials:'Bolagets eget material har ändrats sedan förhandsvisningen.',
+  materials:'Bolagsmaterialet har ändrats sedan förhandsvisningen.',
   room_choices:'Utkastet för materialval har ändrats sedan förhandsvisningen.',
 });
 const RELOAD = ' Läs in igen.';
@@ -59,12 +59,15 @@ export function roomReleaseErrorMessage({status = 0, code: errorCode, step, reas
   if (status === 401) return 'Logga in igen för att fortsätta.';
   if (status === 403) return 'Du saknar behörighet att publicera spelbordet.';
   if (status === 409) return 'Uppgifterna har ändrats.' + NOTHING + RELOAD;
-  if (status === 0 || status >= 500) return phase === 'read' ? 'Jämförelsen med live kunde inte läsas.' + RELOAD
+  // Bolagets version (presentationen komprimerad) är större än gränsen för en publicerad version.
+  if (status === 413) return 'Bolagets publicerade version blir för stor med ändringarna. Ta bort miljöer eller material ur bolagets tilldelning.' + NOTHING;
+  if (status === 0 || status >= 500) return phase === 'read' ? 'Jämförelsen med den publicerade versionen kunde inte läsas.' + RELOAD
     : 'Servern kunde inte bekräfta publiceringen.' + UNCERTAIN;
+  if (phase === 'read') return 'Jämförelsen med den publicerade versionen kunde inte göras.' + RELOAD;
   return 'Publiceringen gick inte igenom.' + NOTHING;
 }
 
-/** Ett svar som är besked och inte fel: "Inget skiljer sig från live" (studio_release_unchanged). */
+/** Ett svar som är besked och inte fel: "Inget skiljer sig från den publicerade versionen" (studio_release_unchanged). */
 export const roomReleaseNotice = failure => failure?.code === 'studio_release_invalid' && failure.reason === 'studio_release_unchanged';
 
 // Ett hinder i förhandsvisningen: en mening och en knapp (blocker-view.mjs). `run` är en
@@ -190,11 +193,11 @@ export const roomReleaseChangeCount = preview => {
  * @returns {{disabled:boolean;label:string;hint:string}}
  */
 export function roomReleaseButton({status, preview, blockedBy = ''} = {}) {
-  if (status === 'loading' || status === 'idle') return {disabled:true, label:'Publicera', hint:'Jämför med live…'};
+  if (status === 'loading' || status === 'idle') return {disabled:true, label:'Publicera', hint:'Jämför med den publicerade versionen…'};
   if (status === 'error') return {disabled:false, label:'Publicera', hint:'Jämförelsen kunde inte läsas'};
   if (blockedBy) return {disabled:true, label:'Publicera', hint:blockedBy};
   const blockers = Array.isArray(preview?.blockers) ? preview.blockers.length : 0;
-  if (!preview?.changed && !blockers) return {disabled:true, label:'Inget att publicera', hint:'Sparat läge är detsamma som live'};
+  if (!preview?.changed && !blockers) return {disabled:true, label:'Inget att publicera', hint:'Sparat läge är detsamma som den publicerade versionen'};
   const changes = roomReleaseChangeCount(preview);
   return {disabled:false, label:'Publicera', hint:blockers ? (blockers === 1 ? '1 hinder' : blockers + ' hinder') + ' före publicering'
     : changes === 1 ? '1 ändring ej publicerad' : changes + ' ändringar ej publicerade'};
@@ -234,7 +237,7 @@ export async function readRoomRelease({operatorId, roomId, fetchImpl = fetch, si
       credentials:'same-origin', cache:'no-store', redirect:'error', signal, headers:{accept:'application/json'}});
   } catch (error) {
     if (signal?.aborted) throw error;
-    return {ok:false, status:0, error:'Jämförelsen med live kunde inte läsas. Läs in igen.'};
+    return {ok:false, status:0, error:'Jämförelsen med den publicerade versionen kunde inte läsas. Läs in igen.'};
   }
   if (!response.ok) return failure(response, 'read');
   let value;

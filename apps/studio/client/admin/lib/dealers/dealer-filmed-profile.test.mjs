@@ -28,7 +28,7 @@ test('import keeps the dealer and revision in one authenticated request and neve
   }});
   assert.deepEqual(saved,project);assert.equal(calls,1);
   for(const [status,body,pattern] of [
-    [409,{code:'studio_conflict'},/senaste revisionen/],
+    [409,{code:'studio_conflict'},/senast sparade versionen/],
     [503,{code:'studio_presentation_runtime_update_required'},/Spelmotorn behöver uppdateras/],
     [422,{code:'studio_filmed_profile_mismatch',mismatch:[{key:'1:v',reason:'frames'}]},/1:v: mät/],
     [422,{code:'studio_filmed_profile_sha_missing',missing:[{}]},/Ladda upp rätt filer/],

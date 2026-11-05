@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene",
+  "id": "robot-orbit",
+  "label": "Robot vid Orbit · Jakobs bod, olivbordet och fåtöljen S1",
+  "background": "palma-bod-1080-v1",
+  "table": "olive-blackjack-orbit-v1",
+  "chair": "s1-konjak-v1",
+  "dealer": "robot",
+  "view": "desktop",
+  "tableFront": false,
+  "events": {
+    "auto": false,
+    "pace": "calm",
+    "ids": []
+  },
+  "idle": {
+    "variants": true
+  },
+  "sequence": [
+    {
+      "slot": "transition.scene/enter",
+      "clip": "dealers/robot/clips/robot_scen_enter_full_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "holdMs": 5000
+    },
+    {
+      "slot": "transition.shoe/to-shoe",
+      "clip": "dealers/robot/clips/robot_vila_till_redo.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-up",
+      "clip": "dealers/robot/clips/robot_posdealer.mp4"
+    },
+    {
+      "slot": "deal.player.right/box5",
+      "clip": "dealers/robot/clips/robot_pos6.mp4"
+    },
+    {
+      "slot": "deal.player.centre/box3",
+      "clip": "dealers/robot/clips/robot_pos4.mp4"
+    },
+    {
+      "slot": "deal.player.left/box1",
+      "clip": "dealers/robot/clips/robot_pos2.mp4"
+    },
+    {
+      "slot": "transition.shoe/from-shoe",
+      "clip": "dealers/robot/clips/robot_redo_till_vila.mp4"
+    },
+    {
+      "slot": "deal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_hole-i.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "variant": "dealers/robot/clips/robot_vila_kliar-huvud_01.mp4",
+      "holdMs": 6500
+    },
+    {
+      "slot": "reveal.dealer/dealer-hole",
+      "clip": "dealers/robot/clips/robot_flip.mp4"
+    },
+    {
+      "slot": "speak.other/win",
+      "clip": "dealers/robot/clips/robot_gest_mun_01.mp4"
+    },
+    {
+      "slot": "idle.ready/",
+      "holdMs": 8000
+    },
+    {
+      "slot": "transition.scene/exit",
+      "clip": "dealers/robot/clips/robot_scen_exit_full_01.mp4"
+    }
+  ],
+  "export": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  },
+  "dealerFit": {
+    "table": "olive-blackjack-orbit-v1",
+    "dealer": "robot",
+    "desktop": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "mobile": {
+      "scale": 1,
+      "x": 0,
+      "y": 0
+    },
+    "residualPx": {
+      "desktop": {
+        "rms": 0.001,
+        "max": 0.001,
+        "points": 8
+      },
+      "mobile": {
+        "rms": 0,
+        "max": 0.001,
+        "points": 4
+      }
+    },
+    "method": "Veras placeringsmetod (ny-dealer/vera/placering-v3.json): dealern står i identitet, Admins dealer {scale 1, x 0, y 0} (s = 0,5625 på dator, 1 i mobil), och olivbordet placeras med Admins table {width 1,27, x 0, y 0,18} på dator och {3,35, 0, 0,21} i mobil (olive-blackjack-orbit-v1). Bordets platser är robotens filmade landningar, så RMS är bara avrundningen. Utan dealerFit tar studion kortregeln (cardWidth 0,02 i stället för exakta 0,018) och landningarna hamnar 24 px fel på dator.",
+    "fittedAt": "2026-11-05T15:00:00.000Z"
+  }
+}

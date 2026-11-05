@@ -2,25 +2,41 @@ import {type ReactNode} from 'react';
 import {ChevronRight,Eye,Inbox,PlugZap} from 'lucide-react';
 import Link, {usePathname,useSearchParams} from '../../../runtime/navigation';
 import type {AdminTab} from '../../lib/admin-navigation';
-import {Badge,Card,cn,EmptyState,focusRing,type Tone} from './kit';
+import {AssetCard,Badge,Card,cn,EmptyState,focusRing,type Tone} from './kit';
 import {Sheet} from './dialog';
 import {PageHeader} from './page-header';
 import {tabsCountClass,tabsListClass,tabsTriggerClass} from './tabs';
 export {ActionMenu,type MenuAction} from './menu';
-export {Card,type Tone};
+export {AssetCard,Card,type Tone};
 
 // Page layout for the Admin pages: the page template (page-header.tsx) with eyebrow, title, status, actions,
-// tab row and a quiet note; rows, empty state, key/value list, notes, steps and the preview panel. Built on
-// the kit (kit.tsx); no data of its own.
+// tab row and a quiet note; sections, rows, empty state, key/value list, notes, steps and the preview panel.
+// Built on the kit (kit.tsx); no data of its own.
 // Content sits beside the sidebar with an even gutter and uses the width up to a readable maximum.
 export const pageClass='w-full min-w-0 px-8 pb-16 pt-7 text-[14px] leading-normal max-md:px-4 max-md:pb-12 max-md:pt-5';
-/** `wide` lets an editor below (the clip map) use the full width; `continued` drops the bottom padding before it.
- *  `tabs` and `note` belong to the header (the tab row, then a quiet line about the open tab). */
+/** Every level-1 page: `eyebrow` (Crumbs or the menu section's name), `title` with `chip` beside it, `intro`,
+ *  `actions` (at most one primary, R1), `tabs` (the page's tab row, in the header) and `note` (a quiet line
+ *  about the open tab, last). A panel inside the page is a section under it: no second <h1> and no own primary.
+ *  `wide` lets an editor below (the clip map) use the full width; `continued` drops the bottom padding before it. */
 export function HubPage({eyebrow,title,chip,intro,actions,tabs,note,children,wide=false,continued=false}:{eyebrow?:ReactNode;title:ReactNode;chip?:ReactNode;intro?:ReactNode;actions?:ReactNode;tabs?:ReactNode;note?:ReactNode;children:ReactNode;wide?:boolean;continued?:boolean}) {
   return <div className={cn(pageClass,wide?'max-w-none':'max-w-[1640px]',continued&&'pb-3 max-md:pb-3')}>
     <PageHeader eyebrow={eyebrow} title={title} chip={chip} intro={intro} actions={actions} tabs={tabs} note={note}/>
     {children}
   </div>;
+}
+/** A section of a page (Miljöer's Uppmätta and Äldre miljöer, Material's Äldre material): an <h2> with its chip
+ *  beside it, one quiet sentence under it, an action to the right and the content below. `id` labels the region. */
+export function Section({id,title,chip,text,aside,children,className}:{id:string;title:ReactNode;chip?:ReactNode;text?:ReactNode;aside?:ReactNode;children:ReactNode;className?:string}) {
+  return <section className={cn('grid min-w-0 gap-3',className)} aria-labelledby={id}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h2 id={id} className="m-0 text-[16px] font-semibold">{title}</h2>{chip}</div>
+        {text&&<p className="m-0 max-w-[72ch] text-[12.5px] text-sg-muted">{text}</p>}
+      </div>
+      {aside}
+    </div>
+    {children}
+  </section>;
 }
 export function Crumbs({items}:{items:{label:ReactNode;href?:string}[]}) {
   return <nav aria-label="Brödsmulor" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-sg-muted">{items.map((item,index)=><span key={index} className="inline-flex items-center gap-1.5">{index>0&&<span className="text-sg-faint" aria-hidden="true">/</span>}{item.href?<Link href={item.href} className={cn('rounded text-inherit no-underline hover:text-sg-text hover:underline',focusRing)}>{item.label}</Link>:<span className="text-sg-text">{item.label}</span>}</span>)}</nav>;

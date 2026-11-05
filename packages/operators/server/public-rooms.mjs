@@ -60,6 +60,20 @@ export function roomSettingsMissing(pack, roomId, heads) {
   return !Object.hasOwn(pack?.branding?.roomGameConfigVersions ?? {}, roomId) || heads instanceof Set && !heads.has(roomId);
 }
 
+/** The layer ids this anonymous catalogue itself publishes: each room's miljöbild, lobby portraits and every
+ * dealer's offered table and background. The public allowlist for anonymous layer reads
+ * (`/api/presentation/layers/<bolag>/<id>`); every other material of the package keeps the sign-in gate. */
+export function publicCatalogLayerIds(catalog) {
+  const ids = new Set();
+  for (const room of catalog?.rooms ?? []) {
+    if (typeof room.illustration === 'string') ids.add(room.illustration);
+    for (const portrait of room.portraits ?? []) { ids.add(portrait.still); if (portrait.loop) ids.add(portrait.loop); }
+    for (const dealer of room.dealers ?? []) for (const role of ['table', 'background'])
+      for (const item of dealer[role]?.allowed ?? []) ids.add(item.id);
+  }
+  return ids;
+}
+
 /** Anonymous read-only directory. Its store is the same validated, scoped
  * operator store used by the public name endpoint. No fixture rooms, draft
  * presentation fallback, private media, player state or launch tokens. */
@@ -152,7 +166,7 @@ export function createPublicOperatorRooms({ store = null, policy = null } = {}) 
         return lobby && portraitAsset(lobby.still) ? [{ id, still: lobby.still, loop: portraitAsset(lobby.loop) ? lobby.loop : null }] : [];
       });
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
-      // head (services/game/shared-room-access.mjs room_config_missing): without them the room is being prepared.
+      // head (services/game/shared-room/shared-room-access.mjs room_config_missing): without them the room is being prepared.
       const preparing = game === 'blackjack' && roomSettingsMissing(pack, room.id, heads);
       result.rooms.push({ id: room.id, name: room.name, laneId: room.gameLaneId, ...(game === 'roulette' ? {game} : {}),
         ...(Object.hasOwn(ROOM_LIMIT_PRESETS, limitPreset ?? '') ? { limitPreset } : {}), ...(illustration ? { illustration } : {}), ...(portraits.length ? { portraits } : {}), ...(preparing ? { status: 'preparing' } : {}),

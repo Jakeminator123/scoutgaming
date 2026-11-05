@@ -1,4 +1,4 @@
-import { CHAT_PENDING_LIFETIME_MS } from '../moving-speech-limits.mjs';
+import { CHAT_PENDING_LIFETIME_MS } from '../speech/moving/moving-speech-limits.mjs';
 import {isDealerId, registeredDealerIds} from '../../../packages/presentation/contracts/dealer-identity.mjs';
 // PostgreSQL implementation; explicit schema is installed before service initialization.
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';

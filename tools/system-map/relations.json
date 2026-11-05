@@ -6,7 +6,7 @@
       "id":"scene-standard-retirement", "category":"code", "title":"Byt scen till standard och radera katalogmallen",
       "note":"Logisk katalogradering med nya paket; frysta konfigurationer och mediebytes bevaras. Aktuell åtkomst kan fortfarande återkallas. Dealer- och filradering är separata flöden.",
       "nodes":[
-        {"id":"ui","label":"Granska rum och bekräfta namn","place":"PermanentDeleteButton","col":0,"row":0},
+        {"id":"ui","label":"Granska spelbord och bekräfta","place":"Ta bort-dialogen (DeleteDialog)","col":0,"row":0},
         {"id":"plan","label":"Lås och verifiera standard, mål och pins","place":"sceneStandardRetirementPlan","col":1,"row":0},
         {"id":"write","label":"Atomisk katalog- och paketändring","place":"permanent-deletion-api","col":2,"row":0},
         {"id":"head","label":"Ny konfiguration för berörda rum","place":"prepareRoomGamePublication","col":2,"row":1},
@@ -15,17 +15,17 @@
       ],
       "edges":[
         {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
-          "explanation":"Miljöns raderingsdialog visar berörda rum. Vanlig radering och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
-          "evidence":[{"path":"apps/studio/client/admin/components/studio/permanent-delete.tsx","symbol":"PermanentDeleteButton","match":"async function start(standard=false) {"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.useStandard)return sceneStandardRetirementPlan({repository,id:body.id});"}]},
+          "explanation":"Ta bort-dialogen visar berörda spelbord. Vanlig borttagning och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
+          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
         {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
           "explanation":"Planen låser scope, bolag och rum, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
           "evidence":[{"path":"apps/studio/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/studio/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
         {"id":"write-head","source":"write","target":"head","kind":"SQL","label":"Nya paket och huvuden, bevarad historik","conditional":true,
           "explanation":"Administration, nya paket och katalogradering sker i samma transaktion. Spelkonfigurationens språk, gränser och tider följer tidigare val; gamla paket, konfigurationer och pins skrivs inte om.",
-          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit:operatorAuditContext(context.actor)});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
+          "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
         {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
           "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Det frysta källpaketet levererar scen/adapter; dagens bolag, rum och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
-          "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
+          "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
         {"id":"gate-plan","source":"gate","target":"plan","kind":"HTTP","label":"sceneRetirement: frozen-room-binding-v1","conditional":true,
           "explanation":"Förhandlad runtime v38 krävs innan ett scenbyte tillåts; en äldre läsare får inte ta emot de nya rumsbindningarna.",
           "evidence":[{"path":"apps/studio/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}
@@ -56,7 +56,7 @@
     },
     {
       "id":"material-replacement", "category":"code", "title":"Byt material före separat pensionering",
-      "note":"Explicit ersättare eller verifierad standard väljs i samma plan. Byte lämnar källan kvar; standardläget verifierar gamla pins och avgränsat urval före skrivning. Papperskorgen har en separat referensgrind.",
+      "note":"Explicit ersättare eller verifierad standard väljs i samma plan. Byte lämnar källan kvar; standardläget verifierar gamla pins och avgränsat urval före skrivning. Ta bort har en separat referensgrind.",
       "nodes":[
         {"id":"ui","label":"Kontrollera byte och genomför","place":"layer-asset-manager","col":0,"row":0},
         {"id":"api","label":"Behörighet, readiness och CAS","place":"studio-admin-api / resource-lifecycle-api","col":1,"row":0},
@@ -67,8 +67,8 @@
       ],
       "edges":[
         {"id":"ui-api","source":"ui","target":"api","kind":"HTTP","label":"material-replace-check / material-replace","conditional":true,
-          "explanation":"Materialvyn skiljer byte från papperskorg. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
-          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const action=replacing?'material-replace':'material-trash';"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
+          "explanation":"Materialvyn skiljer Ersätt från Ta bort. Admins mutation gör readiness före SQL; handlern kontrollerar projektrevision, plan och planToken.",
+          "evidence":[{"path":"apps/studio/components/layer-asset-manager.tsx","match":"const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/material-replace'+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});"},{"path":"apps/studio/lib/studio-admin-api.mjs","match":": ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)"}]},
         {"id":"api-plan","source":"api","target":"plan","kind":"Anrop","label":"Färsk konsumentplan","conditional":true,
           "explanation":"Handlern anropar samma konsumentplan med explicit replacementId eller useStandard för kontroll och genomförande.",
           "evidence":[{"path":"apps/studio/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});"}]},
@@ -115,7 +115,7 @@
          "evidence":[{"path":"packages/presentation/server/game-entry-selector.mjs","symbol":"createGameEntrySelector","match":"const frozen = readPackagePresentation(current);"},{"path":"packages/presentation/server/presentation-package.mjs","symbol":"readPackagePresentation","match":"const presentation = decodePresentationPackage(pack.branding[PRESENTATION_PACKAGE_KEY]);"}]},
         {"id":"locked-package","source":"locked-room","target":"package","kind":"Anrop","label":"Läs exakt låst paketrevision","conditional":true,
          "explanation":"Rummets config.packageRevision kan peka på ett äldre paket än bolagets senaste. Läsaren hämtar just den revisionen och kontrollerar rummets versionsbindning. Senaste paketet eller dagens dealerdata får inte ersätta denna observation.",
-         "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});"}]},
+         "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});"}]},
         {"id":"material-snapshot","source":"material","target":"snapshot","kind":"Anrop","label":"Läs material ur det valda paketet","conditional":true,
          "explanation":"Materialupplösaren läser den valda paketpresentationen och dess kontrakt. Det är en statisk konsumentväg, inte ett bevis för aktuellt rum eller godkänd klippsekvens.",
          "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const presentation = readPackagePresentation(pack);"}]},
@@ -124,7 +124,7 @@
          "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const media = records.map(({id,sha256}) => ({id,sha256})).sort((a,b) => a.id.localeCompare(b.id));"}]},
         {"id":"capability-negotiation","source":"capabilities","target":"contract","kind":"Anrop","label":"Header väljer kontraktsversion","conditional":true,
          "explanation":"Konsumentens header förhandlar ett kapabilitetskontrakt. Standardvärdet utan header är inte högsta stödda version. Inget av dessa nummer ger en version per person, klipp eller bakgrund.",
-         "evidence":[{"path":"services/game/presentation-capabilities.mjs","symbol":"presentationCapabilitiesResponse","match":"try { version = negotiatePresentationCapabilityVersion(request.headers.get(PRESENTATION_CAPABILITY_VERSION_HEADER)); }"},{"path":"packages/presentation/capability-contract.mjs","symbol":"negotiatePresentationCapabilityVersion","match":"if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;"}]}
+         "evidence":[{"path":"services/game/presentation/presentation-capabilities.mjs","symbol":"presentationCapabilitiesResponse","match":"try { version = negotiatePresentationCapabilityVersion(request.headers.get(PRESENTATION_CAPABILITY_VERSION_HEADER)); }"},{"path":"packages/presentation/capability-contract.mjs","symbol":"negotiatePresentationCapabilityVersion","match":"if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;"}]}
       ]
     },
     {
@@ -531,7 +531,7 @@
       "title": "Registrerade mediers livscykel",
       "note": "Även de sex befintliga retained-identiteterna följer kedjan. Exakt proveniens består; aktuell behörighet, CAS och referenser avgör åtgärden. Pilen är ett kodsamband, inte bevis för utförd medieradering.",
       "nodes": [
-        {"id":"client","label":"Mediebibliotek","place":"Admin · studio-lifecycle.mjs","col":0,"row":0},
+        {"id":"client","label":"Mediebibliotek","place":"Admin · deletion.mjs","col":0,"row":0},
         {"id":"api","label":"Behörig arkiv-/raderingsbegäran","place":"studio-media-api.mjs","col":1,"row":0},
         {"id":"dealer","label":"Dealerns atomiska arkiv/återställning","place":"dealers/dealer-lifecycle.mjs","col":1,"row":1},
         {"id":"deletion","label":"Referenser → pending → deleted","place":"studio-media-deletion.mjs","col":2,"row":0},
@@ -541,9 +541,9 @@
       ],
       "edges": [
         {
-          "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Arkivera / återställ exakt klipp",
-          "explanation":"Klienten skickar id, hash, föregående klassificering och arkivflagga. Registrerade retainedposter behåller originalets metadata.","conditional":true,
-          "evidence":[{"path":"apps/studio/client/admin/lib/studio-lifecycle.mjs","match":"const result = await json('videos/archive', { id: row.id, sha256: row.sha256, previous: row.classification, archived });"}]
+          "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Ta bort exakt klipp",
+          "explanation":"Admin skickar klippets id, hash och revision till delete-check och samma begäran till delete (Ta bort, Q7). Servern avgör referenserna; arkivflaggan sätts i samma transaktion.","conditional":true,
+          "evidence":[{"path":"apps/studio/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
         },
         {
           "id":"api-classify","source":"api","target":"registry","kind":"Anrop","label":"CAS och arkivflagga",
@@ -558,12 +558,12 @@
         {
           "id":"api-delete","source":"api","target":"deletion","kind":"Anrop","label":"Permanent radering",
           "explanation":"Den autentiserade begäran delegerar endast exakt angiven media; behörigheten kontrolleras igen före metadata- och providerstegen.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
+          "evidence":[{"path":"apps/studio/lib/studio-media-api.mjs","match":"const removed=await mediaDeletion.remove(body,{stillAuthorized:async()=>{await refresh();return actor;}});"}]
         },
         {
           "id":"deletion-pending","source":"deletion","target":"registry","kind":"Anrop","label":"Durable pending före Blob",
           "explanation":"Referenser, andra scopes, jobb, leases och uppladdningsgrant måste vara avklarade innan tombstone och projektrevision sparas.","conditional":true,
-          "evidence":[{"path":"apps/studio/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:row.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
+          "evidence":[{"path":"apps/studio/lib/studio-media-deletion.mjs","match":"const marked=await repository.setMediaDeletion(row.id,{sha256:row.sha256,expectedRevision:current.revision,actor,deletion:{state:'pending',requestedAt:new Date(now()).toISOString()}});"}]
         },
         {
           "id":"registry-catalog","source":"registry","target":"catalog","kind":"SQL","label":"Exakta aktiva katalogreferenser",
@@ -636,6 +636,13 @@
           "place": "Vercel · apps/studio",
           "col": 0,
           "row": 0
+        },
+        {
+          "id": "skapa",
+          "label": "Videostudion /skapa",
+          "place": "Vercel · apps/video-studio",
+          "col": 0,
+          "row": 1
         },
         {
           "id": "web",
@@ -792,6 +799,48 @@
           ]
         },
         {
+          "id": "skapa-neon",
+          "source": "skapa",
+          "target": "neon",
+          "kind": "SQL",
+          "label": "Kontrollerar Admin-sessionen",
+          "explanation": "På webben skapar videostudion en liten pool mot spel-databasen och kontrollerar bo_jwt eller lab_session med Studios delade sessionskontroll. Den läser bara konto, roll och epok; inga register skrivs.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "match": "return new Pool({ connectionString, max: 2, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15_000 });"
+            },
+            {
+              "path": "apps/video-studio/lib/auth/admin-session.mjs",
+              "match": "return authFactory({ boDb: storeFactory({ pool }).boDb, scope: config.scope });"
+            }
+          ]
+        },
+        {
+          "id": "skapa-blob",
+          "source": "skapa",
+          "target": "blob",
+          "kind": "Media",
+          "label": "Utkast under croupier/skapa/",
+          "explanation": "Videostudion läser och skriver bara sitt eget prefix i det privata lagret: koordinatfiler med etag, ett medieindex och oföränderliga mediebytes. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "try { result = await client.get(key, { access: 'private', token: token(), useCache: false, abortSignal: AbortSignal.timeout(15_000) }); }"
+            },
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "try { result = await client.put(key, text, options); }"
+            },
+            {
+              "path": "apps/video-studio/lib/storage/blob.mjs",
+              "match": "const result = await client.put(key, body, { access: 'private', token: token(), addRandomSuffix: false, allowOverwrite: false,"
+            }
+          ]
+        },
+        {
           "id": "engine-blob",
           "source": "engine",
           "target": "blob",
@@ -801,7 +850,7 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
+              "path": "services/game/storage/blob-media.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             },
             {
@@ -820,7 +869,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
+              "path": "services/game/chat/openclaw-chat.mjs",
               "match": "? await relayProductSpeech(envelope, settings, fetchImpl)"
             },
             {
@@ -862,7 +911,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
+              "path": "services/game/chat/openclaw-chat.mjs",
               "match": ": await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined);"
             },
             {
@@ -1120,7 +1169,7 @@
             },
             {
               "path": "services/game/games/blackjack/table/postgres-runtime.mjs",
-              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice });"
+              "match": "const coordinator = createCoordinator({ store, clock: checkedClock, random, authorizeCommand, authorizeDealerPlayback, prepareDealerPlaybackChoice, speechDurations });"
             }
           ]
         },
@@ -1257,7 +1306,7 @@
         {
           "id": "engine",
           "label": "Speladapter",
-          "place": "services/game/blob-media",
+          "place": "services/game/storage/blob-media",
           "col": 2,
           "row": 0
         },
@@ -1306,11 +1355,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
-              "match": "import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';"
+              "path": "services/game/storage/blob-media.mjs",
+              "match": "import {createBlobMediaStore} from '../../../packages/studio-registry/server/blob-reader.mjs';"
             },
             {
-              "path": "services/game/blob-media.mjs",
+              "path": "services/game/storage/blob-media.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             }
           ]
@@ -1501,8 +1550,8 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
-              "match": "import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';"
+              "path": "services/game/storage/blob-media.mjs",
+              "match": "import {createBlobMediaStore} from '../../../packages/studio-registry/server/blob-reader.mjs';"
             }
           ]
         },
@@ -1531,8 +1580,8 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/generated-speech-runtime.mjs",
-              "match": "import { acquireGeneratedSpeechRuntime } from '../../packages/presentation/server/generated-speech-runtime.mjs';"
+              "path": "services/game/speech/generated/generated-speech-runtime.mjs",
+              "match": "import { acquireGeneratedSpeechRuntime } from '../../../../packages/presentation/server/generated-speech-runtime.mjs';"
             }
           ]
         },
@@ -1546,8 +1595,8 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
-              "match": "const { decideProductSpeech, normalizeProductSpeechEnvelope, relayProductSpeech } = await import('../../packages/director/product-speech.mjs');"
+              "path": "services/game/chat/openclaw-chat.mjs",
+              "match": "const { decideProductSpeech, normalizeProductSpeechEnvelope, relayProductSpeech } = await import('../../../packages/director/product-speech.mjs');"
             }
           ]
         }
@@ -1689,10 +1738,10 @@
           "evidence":[{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"presentationForRow","match":"if (p.kind === 'plan') events = presentationEvents(p.before, p.after, p.op, { action: p.action });"},{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"catalogueEventId","match":"const eventId = catalogueEventId(event), situation = eventId ? mediaSituationForEvent(eventId, event) : null;"}]},
         {"id":"outbox-channel","source":"outbox","target":"channel","kind":"WebSocket","label":"Bara publicFields per typ, plus speechTake/filmedTake","conditional":false,
           "explanation":"Filmstegsläsaren lägger på rummets standardklipp för repliken och profilens tagning för giv och vändning; kanalen släpper bara igenom kontraktets publika fält och aldrig privata egenskaper.",
-          "evidence":[{"path":"services/game/shared-room-channel.mjs","symbol":"eventShapes","match":"speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),"},{"path":"services/game/shared-room-filmed-steps.mjs","symbol":"withSpeechTakes","match":"return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"}]},
+          "evidence":[{"path":"services/game/shared-room/shared-room-channel.mjs","symbol":"eventShapes","match":"speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),"},{"path":"services/game/shared-room/shared-room-filmed-steps.mjs","symbol":"withSpeechTakes","match":"return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"}]},
         {"id":"channel-client","source":"channel","target":"client","kind":"WebSocket","label":"family, speechTake, filmedTake, filmedTransitions","conditional":true,
           "explanation":"Klienten spelar replikens speechTake direkt bara när paketets talläge är off; giv och vändning följer den filmade profilens tagning per nyckel target:posevariant. Ett klipp är inte spelat förrän kvittot finns.",
-          "evidence":[{"path":"services/game/public/local-presentation.mjs","match":"const ref = event.speechTake;"},{"path":"services/game/filmed-deal-selection.mjs","symbol":"filmedDealSelection","match":"return {video,filmedTake:{profileId,takeKey:step.takeKey},"}]},
+          "evidence":[{"path":"services/game/public/local-presentation.mjs","match":"const ref = event.speechTake;"},{"path":"services/game/presentation/filmed-deal-selection.mjs","symbol":"filmedDealSelection","match":"return {video,filmedTake:{profileId,takeKey:step.takeKey},"}]},
         {"id":"outbox-director","source":"outbox","target":"director","kind":"HTTP","label":"Sex typer, eventPaths, vilareaktioner","conditional":true,
           "explanation":"Director tar bara emot kontraktets typer och projicerar händelsen till eventPaths; en avräknad hand blir {box, outcome} och ett dolt kort null. En committad tur eller avräkning kan ge en vilareaktion i 30 s, bara i active och shadow.",
           "evidence":[{"path":"packages/director/engine.mjs","symbol":"SOURCE_TYPES","match":"export const SOURCE_TYPES = Object.freeze(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);"},{"path":"packages/presentation/server/idle-advice.mjs","symbol":"IDLE_GAME_EVENTS","match":"export const IDLE_GAME_EVENTS = Object.freeze(['turn', 'blackjack', 'dealer-bust', 'win-big', 'win-small', 'push', 'lose']);"}]},

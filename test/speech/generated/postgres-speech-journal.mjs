@@ -1,12 +1,13 @@
-import {createMovingDriftController} from '../../../services/game/moving-drift-controller.mjs';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { summarizeMovingWorkerHealth } from '../../../services/game/moving-speech-runpod.mjs';
+import { summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { speechMemoryPool as memoryPool } from '../../fixtures/speech-memory-pool.mjs';
-import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS, speechRequestKey } from '../../../services/game/postgres-speech-journal.mjs';
+import { loadPGlite } from '../../fixtures/pglite-pool.mjs';
+import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS, speechRequestKey } from '../../../services/game/speech/postgres-speech-journal.mjs';
 
 // Deterministic transaction fixture, not a substitute for real PostgreSQL DDL,
 // lock/constraint tests. No server, provider, env credential or Blob access.
@@ -332,13 +333,29 @@ test('a failed/uncertain durable submission mark never gives permission to call 
   assert.equal(providerCalls, 0); assert.equal(f.pool.state.reservations.size, 1);
 });
 
-test('SQL remains additive five tables/three indexes, bounded scopes and narrow PUBLIC revoke; no reset/refund/provider code', async () => {
-  const sql = await readFile(new URL('../../../ops/neon-studio/002-generation-journals.sql', import.meta.url), 'utf8');
-  const source = await readFile(new URL('../../../services/game/postgres-speech-journal.mjs', import.meta.url), 'utf8');
-  assert.equal((sql.match(/^CREATE TABLE /gm) ?? []).length, 5); assert.equal((sql.match(/^CREATE (?:UNIQUE )?INDEX /gm) ?? []).length, 3);
-  assert.doesNotMatch(sql, /\b(?:BEGIN|COMMIT|IF NOT EXISTS|DROP|TRUNCATE)\b/);
-  assert.match(sql, /PRIMARY KEY \(environment_id, request_key\)/); assert.match(sql, /WHERE released_at_ms IS NULL/); assert.match(sql, /REVOKE ALL ON croupier_studio\.speech_execution_leases/);
-  assert.doesNotMatch(source, /\b(?:fetch|process\.env|setInterval|setTimeout)\b|\bDELETE FROM\b|\bUPDATE croupier_studio\.gpu_reservations\b/);
+// The runner's own source check (ops/neon-studio/migrations.mjs) refuses transaction, DROP and
+// IF NOT EXISTS statements and pins the tables; this runs the reviewed DDL on real PostgreSQL.
+test('002 on PostgreSQL: PUBLIC gets nothing, one request per key, one open GPU session per environment', async t => {
+  const db = await (await loadPGlite()).create();
+  t.after(() => db.close());
+  // A permissive database: without 002's REVOKE every new journal table would be PUBLIC's.
+  await db.exec('CREATE SCHEMA croupier_studio; CREATE ROLE outsider; ALTER DEFAULT PRIVILEGES IN SCHEMA croupier_studio GRANT ALL ON TABLES TO PUBLIC;');
+  await db.exec(await readFile(new URL('../../../ops/neon-studio/002-generation-journals.sql', import.meta.url), 'utf8'));
+  const { rows: tables } = await db.query(`SELECT table_name AS name, has_table_privilege('outsider', 'croupier_studio.' || table_name,
+    'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') AS granted FROM information_schema.tables WHERE table_schema = 'croupier_studio'`);
+  assert.ok(['speech_requests', 'gpu_sessions', 'gpu_reservations'].every(name => tables.some(row => row.name === name)));
+  assert.deepEqual(tables.filter(row => row.granted).map(row => row.name), [], 'no journal table is readable or writable through PUBLIC');
+  await db.exec(`INSERT INTO croupier_studio.speech_execution_leases VALUES ('qa', 'stream-session', 'runtime-a', 1, 0, false)`);
+  const request = id => db.query(`INSERT INTO croupier_studio.speech_requests (environment_id, request_key, owner_hash, request_id, fingerprint, capability,
+    state, lease_resource, holder_id, lease_fence, created_at_ms, updated_at_ms) VALUES ('qa', $1, $1, $2, $1, 'stream', 'reserved', 'stream-session', 'runtime-a', 1, 0, 0)`, [ownerHash, id]);
+  await request('request-1');
+  await assert.rejects(request('request-2'), { code: '23505' }, 'one request row per request key');
+  const open = id => db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id, session_id, endpoint_id, worker_id, holder_id, lease_fence, state, created_at_ms)
+    VALUES ('qa', $1, 'endpoint-fixture', $2, 'runtime-a', 1, 'reserved', 0)`, [id, `croupier-${id}`]);
+  await open(sessionId);
+  await assert.rejects(open(sessionId2), { code: '23505' }, 'a second open GPU session in the environment is refused');
+  await db.query(`UPDATE croupier_studio.gpu_sessions SET state = 'terminal', terminal_status = 'COMPLETED', terminal_reason = 'provider', released_at_ms = 1 WHERE session_id = $1`, [sessionId]);
+  await open(sessionId2);
 });
 
 test('fullfile reservation requires explicit immutable policy and atomically rolls back with its request', async () => {

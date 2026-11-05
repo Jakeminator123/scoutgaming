@@ -182,7 +182,7 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
           }else player?.setRunning(false);
           if(scene.current)renderer.current?.render(scene.current,actor,assets,[],undefined);
           if(time-lastInfo>400){lastInfo=time;setMediaInfo([...assets.entries()].map(([role,asset])=>{const title=role==='dealer'?'Dealer':role==='table'?t('Bord','Table'):t('Bakgrund','Background');return asset.el instanceof HTMLVideoElement?title+': '+(asset.el.paused?t('pausad','paused'):t('spelar','playing'))+' · '+asset.el.currentTime.toFixed(2)+' / '+asset.el.duration.toFixed(2)+' s · '+asset.width+' × '+asset.height:title+t(': bild · ',': image · ')+asset.width+' × '+asset.height;}).join('\n'));}
-        }catch(cause){pause();if(active)setError(cause instanceof Error?cause.message:t('Miljön kunde inte visas.','The composition could not be displayed.'));return;}
+        }catch(cause){pause();if(active)setError(cause instanceof Error?cause.message:t('Miljön kunde inte visas.','The environment could not be displayed.'));return;}
         frame=requestAnimationFrame(render);
       }
       frame=requestAnimationFrame(render);
@@ -238,7 +238,7 @@ export function CompositionPreview({dealer,background,table,settings,layout,show
     {minimal?null:<p role="status">{status}</p>}{error?<p role="alert">{error}</p>:null}
     {!minimal&&backgroundStatus?<p role="status">{backgroundStatus}</p>:null}
     {!minimal&&tableStatus?<p role="status">{tableStatus}</p>:null}
-    {minimal?null:<><details><summary>{t('Avancerat · uppspelning','Advanced · playback')}</summary><button className="sg-btn sg-btn-secondary" disabled={!loaded||!sources.dealer?.contentType.startsWith('video/')} onClick={()=>void play(2)}>{t('Spela två gånger','Play twice')}</button><pre aria-live="off" style={{whiteSpace:'pre-wrap',fontSize:12}}>{mediaInfo}</pre></details>
-    <small>{Object.values(sources).filter(Boolean).map(media=>media!.label).join(' · ')}</small></>}
+    {minimal?null:<details><summary>{t('Avancerat · uppspelning','Advanced · playback')}</summary><button className="sg-btn sg-btn-secondary" disabled={!loaded||!sources.dealer?.contentType.startsWith('video/')} onClick={()=>void play(2)}>{t('Spela två gånger','Play twice')}</button><pre aria-live="off" style={{whiteSpace:'pre-wrap',fontSize:12}}>{mediaInfo}</pre>
+      <small>{t('Visas nu: ','Showing now: ')}{Object.values(sources).filter(Boolean).map(media=>media!.label).join(' · ')}</small></details>}
   </div>;
 }

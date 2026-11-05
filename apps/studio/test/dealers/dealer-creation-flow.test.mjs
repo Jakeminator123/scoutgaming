@@ -12,6 +12,8 @@ const text=raw=>{const node=expand(raw);return typeof node==='string'||typeof no
 const ui={Button:({children,...props})=>React.createElement('button',props,children),buttonVariants:()=>'',cn:()=>''};
 const dialogs={Dialog:({open,title,description,children,footer,onClose,busy})=>open?React.createElement('dialog',{'aria-busy':busy,onClose},title,description,children,footer):null,DialogSteps:()=>null};
 const hub={Card:({title,children})=>React.createElement('section',null,title,children),Chip:({children})=>children,Note:({children})=>children};
+// The kit's table parts (Miljö's technical checks) as plain table elements.
+const table=Object.fromEntries([['Table','table'],['TableHeader','thead'],['TableBody','tbody'],['TableRow','tr'],['TableHead','th'],['TableCell','td']].map(([name,tag])=>[name,({children,label,numeric,...props})=>React.createElement(tag,props,children)]));
 // `lib/admin-navigation.ts` re-exports the shared menu module; the vm harness cannot load TypeScript through require.
 const adminNavigation=await import('../../../../packages/navigation/admin-navigation.mjs');
 function harness(name,props,overrides={},globals={}) {
@@ -23,7 +25,7 @@ function harness(name,props,overrides={},globals={}) {
   const code=transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
   runInNewContext(code,{module,exports:module.exports,structuredClone,URL,URLSearchParams,AbortController,FormData,crypto:globalThis.crypto,window:new EventTarget(),...globals,require:dep=>{
     if(dep==='react')return hooks;if(dep==='lucide-react')return new Proxy({},{get:()=>()=>null});
-    if(dep==='../ui/kit')return ui;if(dep==='../ui/dialog')return dialogs;if(dep==='../ui/hub')return hub;
+    if(dep==='../ui/kit')return ui;if(dep==='../ui/dialog')return dialogs;if(dep==='../ui/hub')return hub;if(dep==='../ui/table')return table;
     if(dep==='../../lib/admin-navigation')return adminNavigation;
     if(Object.hasOwn(overrides,dep))return overrides[dep];return localRequire(dep);
   }});
@@ -101,7 +103,7 @@ test('failed intake keeps the confirmed dealer, and closing or opening clips can
 function intake({post,upload,dealerId='saga-2',readId=dealerId}={}) {
   const requests=[],uploads=[],saved=[],dirty=[];let state={dealer:{id:readId,label:'Saga'},revision:null,versions:[],materials:[]};
   const props={dealerId,workspace:null,intake:true,initialTitle:'Saga · underlag',onChanged(){},onDirtyChange:value=>dirty.push(value),onSaved:version=>saved.push(version)};
-  const h=harness('dealer-studio-v3',props,{'../../../runtime/navigation':{default:'a'},'./ai-background-dialog':{AiBackgroundDialog:()=>null},'./studio-material-intake':{StudioMaterialIntake:()=>null},
+  const h=harness('dealer-studio-v3',props,{'../../../runtime/navigation':{default:'a'},'./ai-background-dialog':{AiBackgroundDialog:()=>null},'./ai-chair-dialog':{AiChairDialog:()=>null},'./studio-material-intake':{StudioMaterialIntake:()=>null},
     '../../../../lib/upload-native-video.mjs':{uploadNativeVideo:async(file,metadata)=>{uploads.push({file,metadata});return upload?upload(file,metadata):{id:'11111111-1111-4111-8111-111111111111'};}}},
     {fetch:async(url,options={})=>{
       if(options.method!=='POST')return Response.json(state);

@@ -10,7 +10,7 @@ import {roomLimitProfiles} from '../../../lib/rooms/room-limit-profiles.mjs';
 
 export const QUICK_CREATE_STEPS = Object.freeze([['miljo','Materialval'],['matning','Godkända klipp'],['spelbord','Spelbord, tilldelning och spelinställningar']]);
 /** Utan dealer med hela klippbanken förväljs ingen: dialogen visar meningen och knappen är inaktiv. */
-export const QUICK_CREATE_NO_DEALER = 'Välj ett publicerat standardutseende under Bolag → Inställningar → Standard för nya spel innan du skapar ett nytt blackjackspel.';
+export const QUICK_CREATE_NO_DEALER = 'Välj ett publicerat standardmaterialval under Bolag → Inställningar → Standard för nya spel innan du skapar ett nytt blackjackspel.';
 /** Meningen när ingen miljö har dealern som standard: kedjan skapar en ny, utan vald bakgrund. */
 export const newLaneText = dealerLabel => `Ingen miljö har ${dealerLabel} som standard. En ny miljö skapas utan vald bakgrund: bakgrunden i dealerns klipp används.`;
 const GAMES = {blackjack:'Blackjack',roulette:'Roulette'};
@@ -125,9 +125,9 @@ export function stopView(code, {operatorId = '', dealerId = '', laneId = '', det
   }
   const retry = {action:'retry', label:'Försök igen'};
   switch (code) {
-    case 'standard_appearance_existing_games': return {text:'Standardutseendet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.'};
+    case 'standard_appearance_existing_games': return {text:'Standardmaterialvalet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.'};
     case 'standard_required':
-    case 'standard_appearance_unavailable': return {text:'Standardutseendet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardutseende'};
+    case 'standard_appearance_unavailable': return {text:'Standardmaterialvalet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardmaterialval'};
     case 'measure_failed': return {text:`${detail} kunde inte mätas.`, href:dealerHref(dealerId, 'klipp'), label:'Öppna Klippkartan'};
     case 'uncertain': return {text:'Svaret kom inte fram; försök igen så används samma spelbord.', ...retry};
     case 'aborted': return {text:'Avbrutet. Det som hann bli klart står kvar.', ...retry};
@@ -161,7 +161,7 @@ export async function runQuickCreate(choice, {operator, memo = {}, onStep = () =
       if(!retrying()&&(!sameStandard(project.standardAppearance,choice.standardAppearance)
         ||choice.laneId!==project.standardAppearance?.presentationLaneId))return stop('miljo','conflict');
       refs.laneId=memo.laneId=choice.laneId;
-      onStep('miljo','done','Det publicerade standardutseendet används.');return null;
+      onStep('miljo','done','Det publicerade standardmaterialvalet används.');return null;
     }
     // Miljön från ett tidigare försök används som den är: ingen ny kopia.
     const kept = !replan && memo.laneId && project.lanes?.find(row => row.id === memo.laneId);

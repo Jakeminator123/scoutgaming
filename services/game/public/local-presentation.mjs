@@ -32,7 +32,9 @@ const untilAborted = (work, signal) => !signal ? work : new Promise((resolve, re
 });
 
 export async function createLocalPresentation({ player, host, dealerId, version, receipt, onIdle, onBusy, onError = () => {}, onRecovered = () => {}, onGestureWait = () => {}, muted, composition = null, entry = null, transport = null, idlePhase = () => 'bets', idleConfigRead = true,
-  connection = globalThis.navigator?.connection ?? null }) {
+  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000] }) {
+  if (!Array.isArray(idleServerRetryMs) || idleServerRetryMs.length > 4 || !idleServerRetryMs.every(ms => Number.isSafeInteger(ms) && ms >= 0 && ms <= 5000))
+    throw new TypeError('Invalid idle retry policy');
   if (!isActiveDealerId(dealerId)) throw new Error('Invalid presentation dealer');
   if (typeof idleConfigRead !== 'boolean') throw new TypeError('Invalid idle configuration policy');
   const preview=Boolean(transport?.context);
@@ -213,11 +215,15 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // idle and the speech gate stayed shut ("väntar på ledigt bord") until a
   // reload. Retry the same clip shortly, and again when the tab is visible.
   const transientPlayback = error => /paused to save power|play\(\) request was interrupted/i.test(error?.message ?? '');
+  // Production 5 Nov 2026 (Vera): one 503 on the base loop left the dealer unshown until a reload. A server or
+  // gateway answer (502/503/504, not a missing or withdrawn file) is read again after the binding's waits
+  // (shared-room-app.mjs bindingRetryDelaysMs); its warning clears with the first frame.
+  const serverUnavailable = error => error?.code === 'local_film_unavailable' && error.retryable !== false && [502, 503, 504].includes(error.status);
   // Recovery belongs to this failure and these exact bytes. A different idle,
   // a later action or a newly published asset cannot clear its warning.
   let idleRecovery = null;
   const failedIdle = (error, video) => {
-    idleRecovery = transientPlayback(error) || ['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)
+    idleRecovery = transientPlayback(error) || serverUnavailable(error) || ['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)
       ? { error, id: video.id, sha256: video.sha256 } : null;
     onError(error);
   };
@@ -225,7 +231,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (!idleRecovery || !video.sha256 || idleRecovery.id !== video.id || idleRecovery.sha256 !== video.sha256) return;
     const { error } = idleRecovery; idleRecovery = null; onRecovered(error);
   };
-  let idleTransientRetries = 0;
+  let idleTransientRetries = 0, idleServerRetries = 0;
   const retryIdleSoon = () => { clearTimeout(idleRetryTimer); idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (closed || document.hidden) return; idleRun = 0; resumeIdle(); }, 700); };
   // The retry budget belongs to this configuration's exact idle, not a UI epoch.
   // Visibility/action changes must not turn a broken loop into endless retries.
@@ -260,9 +266,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   let adviceController = null, chatSequence = 0;
   let behaviourRequest = 0, lastBehaviour = '', settlementContinuation = null;
   const behaviourVersion = (value,type) => type==='settle' && settlementContinuation?.from===value ? settlementContinuation.to : value;
+  // The idle clips a turn or settlement may start, by each clip's own choice: Regler runs saved event rules;
+  // OpenClaw (active) runs them too, first, and only then OpenClaw's reaction; shadow only records OpenClaw's.
   // OpenClaw's reaction to a game event is answered only for a shared table (idleConfigRead=false);
-  // a single-player table in active/shadow sends no request.
-  const behaviourUse = value => value === 'rules' ? 'rules' : !preview && !idleConfigRead && ['active','shadow'].includes(value) ? 'openclaw' : null;
+  // a single-player table in active/shadow sends no OpenClaw request.
+  const behaviourUses = value => [...(['rules','active'].includes(value) ? ['rules'] : []),
+    ...(!preview && !idleConfigRead && ['active','shadow'].includes(value) ? ['openclaw'] : [])];
   async function observeEvents(events, {command,previousVersion,signal} = {}) {
     if(signal?.aborted)return;
     // Successful collection completes the same settled round. Carry only its
@@ -273,9 +282,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     }
     // A turn or settlement asks for an idle reaction: a saved rule in the mode Regler, OpenClaw
     // in active/shadow (shadow is only recorded). Other modes make no request.
-    const startedMode = mode, use = behaviourUse(startedMode);
-    if (!idle || !use || packageChanged || closed || document.hidden || !Array.isArray(events)
-      || !config.idlePolicy?.variants.some(item=>item.use===use)) return;
+    const startedMode = mode, uses = behaviourUses(startedMode);
+    if (!idle || !uses.length || packageChanged || closed || document.hidden || !Array.isArray(events)
+      || !config.idlePolicy?.variants.some(item=>uses.includes(item.use))) return;
     const event = events?.findLast(item => ['turn','settle'].includes(item.type));
     if (!event) return;
     const requestVersion=version(), key=JSON.stringify([requestVersion,event.type,event.box,event.handIndex]);
@@ -294,7 +303,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   }
   async function observeChat(text) {
     adviceController?.abort();
-    if (preview || !idle || !['active', 'shadow'].includes(mode)) return;
+    // No clip marked OpenClaw: no candidates, so no request and nothing to wait for.
+    if (preview || !idle || !['active', 'shadow'].includes(mode) || !config.idlePolicy?.variants.some(item => item.use === 'openclaw')) return;
     const controller = new AbortController(); adviceController = controller;
     const at = new Date().toISOString(), requestId = crypto.randomUUID(), revision = version();
     const startedMode = mode;
@@ -491,7 +501,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // A rule (idleRule) or OpenClaw's reaction to the game event (idleAdvice), bound to this
   // request's mode, version and package. Shadow advice is recorded and never played.
   function retainRule(result, requestVersion, sourceType) {
-    const use = behaviourUse(mode), rule = use === 'rules' ? result.idleRule : use === 'openclaw' ? result.idleAdvice : null;
+    // A matching saved rule goes first; OpenClaw's reaction only when no rule matched.
+    const uses = behaviourUses(mode), use = uses.includes('rules') && result.idleRule ? 'rules' : uses.includes('openclaw') && result.idleAdvice ? 'openclaw' : null;
+    const rule = use === 'rules' ? result.idleRule : use === 'openclaw' ? result.idleAdvice : null;
     if (!idle || !use || rule?.mode !== mode || rule.version !== requestVersion || rule.requestId !== result.decision?.requestId
       || JSON.stringify(rule.presentationContext) !== JSON.stringify(context)) return;
     if (use === 'openclaw') receipt({ event: 'idle-advice', state: 'selected', source: 'game-event', result: rule, projectRevision: result.projectRevision, configurationSource });
@@ -523,7 +535,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     void film(video, { kind: 'idle', details: { idleKind: 'standard', standardBase: true,
       reason: 'saved_exact_baseline', projectRevision: config.projectRevision || config.revision, configurationSource },
       onFrame: () => { if (epoch !== serial || closed) return;
-        idleTransientRetries = 0;
+        idleTransientRetries = 0; idleServerRetries = 0;
         if (idleError !== null && status.textContent === idleError) { status.textContent = ''; idleError = null; }
         recoveredIdle(video); seenDealer(); onIdle(); },
     }).then(() => { if (epoch !== serial || closed) return; idleRetries = 0; idleRun = 0; resumeOwnIdle(); })
@@ -533,6 +545,12 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         onBusy();
         idleError = `Idle: ${error.message}`; status.textContent = idleError; failedIdle(error, video);
         if (transientPlayback(error) && idleTransientRetries++ < 20) { idleRun = 0; retryIdleSoon(); return; }
+        if (serverUnavailable(error) && idleServerRetries < idleServerRetryMs.length) {
+          clearTimeout(idleRetryTimer);
+          idleRetryTimer = setTimeout(() => { idleRetryTimer = null; if (epoch !== serial || closed) return; idleRun = 0; resumeOwnIdle(); },
+            idleServerRetryMs[idleServerRetries++]);
+          return;
+        }
         if (!['local_film_no_presented_frame', 'local_film_stalled'].includes(error.code)) return;
         if (idleRetries >= 1) { idleFailed = true; return; }
         // Retry the same frozen idle once. Neither a timer nor 'playing' opens

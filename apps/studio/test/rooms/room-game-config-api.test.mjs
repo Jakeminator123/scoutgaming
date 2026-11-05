@@ -15,7 +15,7 @@ import {SPEECH_SLOT_IDS} from '../../../../packages/presentation/contracts/speec
 import {readRuntimeCatalogFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
-import {createSharedRoomAccess} from '../../../../services/game/shared-room-access.mjs';
+import {createSharedRoomAccess} from '../../../../services/game/shared-room/shared-room-access.mjs';
 import {EXTENDED_PRESENTATION_STORAGE_CHECKSUM} from '../../../../packages/presentation/server/presentation-storage.mjs';
 
 const scope={environment:'j08-test',workspaceId:'isolated'},actor={user:'j08-admin',role:'admin'};

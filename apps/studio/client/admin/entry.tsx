@@ -13,6 +13,7 @@ import { DemoBuilder } from './components/studio/demo-builder';
 import { DealerDirectory } from './components/studio/dealer-directory';
 import { DealerHub } from './components/studio/dealer-hub';
 import { DealerStudioV3 } from './components/studio/dealer-studio-v3';
+import type { DealerDraftControl, DealerVersionDraft } from './lib/dealer-release.mjs';
 import { ScenesPage } from './components/studio/scenes-page';
 import { MaterialPage } from './components/studio/material-page';
 import { CompaniesPage } from './components/studio/companies-page';
@@ -21,10 +22,11 @@ import { SystemPage } from './components/studio/system-page';
 import { AdminHelp } from './components/studio/admin-help';
 import {adminDocumentHref} from '../../../../packages/navigation/admin-workspace-routes.mjs';
 import {adminMenuLinks,adminPageLabels,adminTabId} from './lib/admin-navigation';
-import {Search} from 'lucide-react';
+import {Search,SearchX} from 'lucide-react';
 import {CommandPalette,openCommandPalette} from './components/ui/command';
 import {Toaster} from './components/ui/toast';
-import {Kbd,buttonVariants,cn,focusRing} from './components/ui/kit';
+import {HubPage} from './components/ui/hub';
+import {EmptyState,Kbd,buttonVariants,cn,focusRing} from './components/ui/kit';
 
 // Pages that stay mounted once visited so their drafts and native forms survive menu changes.
 const keepMounted=new Set(['dealers','scenes','material','companies','company','room','accounts','system']);
@@ -49,6 +51,9 @@ function App() {
   const [workspace,setWorkspace]=useState<{current:ClipMapWorkspace|null;saved:StudioProject|null}>({current:null,saved:null});
   const workspaceChanged=useCallback((current:ClipMapWorkspace|null,saved:StudioProject|null)=>setWorkspace({current,saved}),[]);
   const materialChanged=useCallback(()=>setStudioRefresh(value=>value+1),[]);
+  // The clip map's draft for the dealer page's Spara och publicera (dealer-release.tsx).
+  const [draftControl,setDraftControl]=useState<DealerDraftControl|null>(null);
+  const [versionDraft,setVersionDraft]=useState<DealerVersionDraft|null>(null);
   // The clip map is one instance under the dealer nav. Miljöer och material has its own environment editor.
   const dealerTab=route.page==='dealer'?adminTabId('dealer',query.get('flik')):'';
   const mapRoute=route.page==='dealer'?{kind:'dealer' as const,dealerId:route.id,base:'/admin/dealers/'+encodeURIComponent(route.id)}:null;
@@ -79,18 +84,19 @@ function App() {
       </select><button type="button" onClick={openCommandPalette} aria-label="Sök i Admin" className={cn(buttonVariants({size:'sm'}),'shrink-0')}><Search className="size-4" aria-hidden="true"/>Sök</button></div>
       {show('home')&&<AdminHome workspace={workspace.current}/>}
       {visited.includes('dealers')&&<div hidden={!show('dealers')}><DealerDirectory active={show('dealers')} blocked={studioDirty||importBusy} refreshKey={studioRefresh} onChanged={materialChanged}/></div>}
-      {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
-      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged}/>}
+      {show('dealer')&&<DealerHub part="head" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged} draft={draftControl} importBusy={importBusy} versionDraft={versionDraft}/>}
+      {show('dealer')&&dealerTab==='miljo'&&<DealerStudioV3 key={route.id} dealerId={route.id} workspace={workspace.current} onChanged={materialChanged} initialVersion={query.get('version')??''} onVersionControl={setVersionDraft}/>}
       {/* <main> is a viewport-high flex column: the map keeps its full height (shrink-0) so the tab's own
           content below starts after it instead of being painted under it. */}
       <div className="flex shrink-0 flex-col border-t border-sg-border [&[hidden]]:hidden" hidden={!mapShown}>
         {mapVisited&&lastMapRoute&&<Clips active={mapShown} dealerId={lastMapRoute.kind==='dealer'?lastMapRoute.dealerId:''} base={lastMapRoute.base} onImportBusyChange={setImportBusy} registrationBlocked={studioDirty} onRegistered={materialChanged}>
-          <ConnectedClipMap route={lastMapRoute} active={mapActive} onDirtyChange={setStudioDirty} onRevisionChange={setStudioRevision} onWorkspaceChange={workspaceChanged} refreshKey={studioRefresh}/>
+          <ConnectedClipMap route={lastMapRoute} active={mapActive} onDirtyChange={setStudioDirty} onRevisionChange={setStudioRevision} onWorkspaceChange={workspaceChanged} refreshKey={studioRefresh} onDraftControl={setDraftControl}/>
         </Clips>}
       </div>
       {show('dealer')&&<DealerHub part="tail" dealerId={route.id} tab={dealerTab} workspace={workspace.current} saved={workspace.saved} onMaterialChanged={materialChanged}/>}
       {visited.includes('scenes')&&<div hidden={!show('scenes')}><ScenesPage compositionId={route.page==='scenes'?query.get('composition')??'':''} game={route.page==='scenes'?query.get('game'):null}
         operator={route.page==='scenes'?query.get('operator'):null} table={route.page==='scenes'?query.get('table'):null}
+        dealer={route.page==='scenes'?query.get('dealer'):null} version={route.page==='scenes'?query.get('version'):null}
         visible={show('scenes')} blocked={studioDirty||importBusy} onChanged={materialChanged} refreshKey={studioRefresh+':'+studioRevision}/></div>}
       {visited.includes('material')&&<div hidden={!show('material')}><MaterialPage filter={route.page==='material'?query.get('filter'):null} game={route.page==='material'?query.get('game'):null}
         visible={show('material')} blocked={studioDirty||importBusy} onChanged={materialChanged} refreshKey={studioRefresh+':'+studioRevision}/></div>}
@@ -99,7 +105,11 @@ function App() {
       {visited.includes('system')&&<div hidden={!show('system')}><SystemPage active={show('system')} tab={adminTabId('system',query.get('flik'))}/></div>}
       {show('guide')&&<AdminHelp/>}
       {show('demo')&&<DemoBuilder/>}
-      {show('unknown')&&<section className="px-8 pb-16 pt-7" aria-labelledby="admin-missing-title"><h1 id="admin-missing-title" className="m-0 text-[26px] font-bold tracking-[-0.02em]">Sidan finns inte</h1><p className="mt-1.5 text-sg-muted">Adressen hör inte till någon av Admins sidor.</p><p className="mt-4"><Link className={buttonVariants()} href="/admin">Till översikten</Link></p></section>}
+      {show('unknown')&&<HubPage eyebrow="Okänd adress" title="Sidan finns inte" intro="Adressen hör inte till någon av Admins sidor.">
+        <EmptyState icon={<SearchX/>} title={<>Ingen sida på <code className="font-mono text-[13px] [overflow-wrap:anywhere]">{path}</code></>}
+          text={'Länken kan vara gammal eller felstavad. Välj en sida i menyn, sök med Ctrl K eller gå till översikten.'}
+          action={<Link className={buttonVariants()} href="/admin">Till översikten</Link>}/>
+      </HubPage>}
     </main>
     <CommandPalette/><Toaster/>
   </div>;

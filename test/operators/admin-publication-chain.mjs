@@ -47,7 +47,7 @@ function browserBundle() {
   plugins: [{name: 'fixture-image-metadata', setup(plugin) {
     plugin.onLoad({filter: /\.(?:png|jpg)$/}, () => ({contents: 'export default {src:"/fixture-image"}', loader: 'js'}));
   }}],
-  nodePaths: [resolve(root, 'apps/studio/node_modules'), resolve(root, 'apps/studio/client/node_modules')],
+  nodePaths: [resolve(root, 'apps/studio/node_modules')],
   alias: {'@/lib/catalog.mjs': resolve(root, 'apps/studio/client/runtime/public-lobby-catalog.mjs'),
     '@': resolve(root, 'apps/studio/client/lobby'),
     'react': resolve(root, 'apps/studio/node_modules/react'), 'react-dom': resolve(root, 'apps/studio/node_modules/react-dom'),

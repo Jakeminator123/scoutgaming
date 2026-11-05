@@ -11,11 +11,10 @@ import { tmpdir } from 'node:os';
 import { resolve, join, sep, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../../apps/web/tools/player-ui-build.mjs';
-import { decorateGameEntryHtml } from '../../services/game/public/game-entry-contract.mjs';
-import { withSharedRoomEntry } from '../../services/game/shared-room-entry.mjs';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
-import { handleSharedRoomHttp } from '../../services/game/shared-room-http.mjs';
-import { createSharedRoomChat } from '../../services/game/shared-room-chat.mjs';
+import { sharedRoomFixtureHtml } from './fixtures/shared-room-layout-page.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
+import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
+import { createSharedRoomChat } from '../../services/game/shared-room/shared-room-chat.mjs';
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const roomId = 'browser-room', actorId = 'browser-alice', cookie = 'fixture_session=isolated-browser';
@@ -106,10 +105,7 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
   const originalHtml = await readFile(new URL('../../services/game/public/index.html', import.meta.url), 'utf8');
   const selection = { lane: 'browser-lane', dealer: 'astrid', localDealer: 'astrid', presentation: 'local', operator: 'fixture',
     packageRevision: 1, branding: {}, roomId, registeredDealers: [{ id: 'astrid', label: 'Isolated Astrid' }] };
-  const html = withSharedRoomEntry(decorateGameEntryHtml(originalHtml, selection, { offline: true }), { enabled: true, selection })
-    .replace(/<link\b[^>]*href="https?:\/\/[^>]*>/g, '')
-    .replace('<script src="/studio/assistant-widget.js" defer></script>', '')
-    .replace('src="/shared-room-app.mjs"', 'src="/fixture.mjs"');
+  const html = sharedRoomFixtureHtml(originalHtml, selection);
   const stateFrame = () => JSON.stringify({ type: 'shared-room-state', roomId, snapshot, presentation });
   const broadcast = () => { snapshot.serverNow = Date.now(); for (const socket of sockets) socket.send(stateFrame()); };
   const nextRequest = () => { const wait = deferred(); requests.push(wait); return bounded(wait.promise); };

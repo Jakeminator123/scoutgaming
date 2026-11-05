@@ -3,10 +3,10 @@
 // Auth: X-Api-Key + X-Timestamp + X-Signature (HMAC-SHA256 hex of `${ts}.${method}.${path}.${body}` with the key's secret).
 // PostgreSQL preserves internal demo wallets; external wallet commands fail explicitly until recovery is verified.
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { presentationEvents } from '../partner-presentation.mjs';
+import { presentationEvents } from '../presentation/partner-presentation.mjs';
 
 import { normalizeDisplayName } from '../../../packages/studio-access/display-name.mjs';
-import { activeKeyOperator, keyOperator } from '../partner-operator.mjs';
+import { activeKeyOperator, keyOperator } from '../access/partner-operator.mjs';
 import { depositAmount } from './deposit-amount.mjs';
 
 function historyTimeBound(value, name) {

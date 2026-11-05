@@ -1,8 +1,9 @@
-import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, relative, dirname, join, sep } from 'node:path';
 import { presentationPublicModules, presentationPublicSource } from '../../../packages/presentation/public-modules.mjs';
+import { PLAYER_PAGE_ASSETS } from '../../../services/game/player/player-page-assets.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const publicRoot = join(repo, 'services', 'game', 'public');
@@ -93,6 +94,8 @@ async function writePreview(output) {
       }
     }
   }
+  // The sign-in page's design tokens and theme script, the same bytes the engine serves.
+  for (const [path, asset] of Object.entries(PLAYER_PAGE_ASSETS)) await writeFile(new URL(path.slice(1), output), asset.read());
   for (const [page, sourceName] of [['blackjack', 'blackjack-entry.html'], ['game', 'index.html']]) {
     const html = await readFile(join(publicRoot, sourceName), 'utf8');
     const target = join(fileURLToPath(output), previewRoot, page, 'index.html');
@@ -116,7 +119,9 @@ export async function build({ origin = process.env.CROUPIER_GAME_ORIGIN, local =
   const source = await readFile(new URL('./player-ui-landing.html', import.meta.url), 'utf8');
   await mkdir(output, { recursive: true });
   await writeFile(new URL('index.html', output), source.replace('{{BLACKJACK_URL}}', href));
-  await copyFile(new URL('../../../services/game/public/blackjack-entry.css', import.meta.url), new URL('style.css', output));
+  // The entry styles read the design tokens; the two-file landing carries them in the same sheet.
+  await writeFile(new URL('style.css', output), PLAYER_PAGE_ASSETS['/sg-tokens.css'].read() + '\n'
+    + await readFile(new URL('../../../services/game/public/blackjack-entry.css', import.meta.url), 'utf8'));
   if (frontendPreview) await writePreview(output);
   console.log('Statisk ingång byggd. Ingen deployment utförd.');
 }

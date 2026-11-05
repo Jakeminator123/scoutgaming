@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {createMovingDriftController} from '../../services/game/moving-drift-controller.mjs';
-import {createPostgresMovingDriftStore} from '../../services/game/postgres-moving-drift.mjs';
-import {createSpeechJournal,GPU_RESERVATION_WINDOW_MS} from '../../services/game/postgres-speech-journal.mjs';
+import {createMovingDriftController} from '../../services/game/speech/moving/moving-drift-controller.mjs';
+import {createPostgresMovingDriftStore} from '../../services/game/speech/moving/postgres-moving-drift.mjs';
+import {createSpeechJournal,GPU_RESERVATION_WINDOW_MS} from '../../services/game/speech/postgres-speech-journal.mjs';
 import {canonicalStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
 
 const profiles=Object.freeze([{id:'base',label:'SQL fixture',dealerId:'dragan',endpointId:'endpoint-fixture',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)}]);

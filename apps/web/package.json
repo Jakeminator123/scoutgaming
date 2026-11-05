@@ -13,11 +13,10 @@
   "dependencies": {
     "@croupier/server-transport": "file:../../packages/server-transport",
     "@radix-ui/react-slot": "1.1.1",
-    "@vercel/analytics": "1.3.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "0.454.0",
-    "next": "16.4.1",
+    "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tailwind-merge": "3.7.0"

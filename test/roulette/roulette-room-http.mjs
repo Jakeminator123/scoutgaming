@@ -288,8 +288,8 @@ test('private/source registrations and unavailable or corrupt roulette sources n
 test('player sign-in returns only to an exact roulette room start',async t=>{
   const original=new Map(['document','location','fetch'].map(key=>[key,globalThis[key]]));
   t.after(()=>{for(const [key,value] of original){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}});
-  const source=readFileSync(new URL('../../services/game/public/blackjack-entry.mjs',import.meta.url),'utf8')
-    .replace("'../../../packages/navigation/game-entry.mjs'",JSON.stringify(new URL('../../packages/navigation/game-entry.mjs',import.meta.url).href));
+  const entry=new URL('../../services/game/public/blackjack-entry.mjs',import.meta.url);
+  const source=readFileSync(entry,'utf8').replace(/\bfrom\s*(['"])(\.[^'"]+)\1/g,(_,quote,specifier)=>'from '+JSON.stringify(new URL(specifier,entry).href));
   const origin='https://game.example.invalid',room='/game?game=roulette&operator=north&table=room-one&dealer=astrid';
   for(const [returnTo,expected] of [[room,room],['/play/roulette?operator=north&table=room-one','/play/roulette?operator=north&table=room-one'],
     ['/game?game=blackjack&table=room-one'],['/game?table=room-one'],['/game?game=roulette&table=room-one&launch=a.b.c'],['/game?game=roulette&game=roulette&table=room-one'],

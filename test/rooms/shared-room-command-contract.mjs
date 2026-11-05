@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSharedRoomCommand, projectSharedRoomCommandResult } from '../../services/game/shared-room-command-contract.mjs';
+import { parseSharedRoomCommand, projectSharedRoomCommandResult } from '../../services/game/shared-room/shared-room-command-contract.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { fingerprint } from '../../services/game/games/blackjack/table/ports.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';

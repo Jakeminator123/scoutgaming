@@ -51,21 +51,29 @@ test('retained bank authority remains exclusively the existing server contract',
   }
 });
 
-test('the complete portable package validation import graph has no Node dependency or server-contract cycle',async()=>{
-  const {readFile}=await import('node:fs/promises');
-  const visited=new Set();
-  async function visit(url){
-    if(visited.has(url.href)||url.pathname.endsWith('.json'))return;
-    visited.add(url.href);const source=await readFile(url,'utf8');
-    assert.doesNotMatch(source,/\b(?:Buffer|process|require)\b/,'browser validator does not depend on Node globals');
-    for(const match of source.matchAll(/(?:import[\s\S]*?from|export[\s\S]*?from)\s*['"]([^'"]+)['"]/g)){
-      assert.ok(match[1].startsWith('.'),'portable imports are relative data/model modules');
-      assert.ok(!match[1].includes('storage/studio-contract'),'portable decoding must not create the Studio model/contract cycle');
-      await visit(new URL(match[1],url));
-    }
+test('the portable package validation bundles for the browser, runs without Node globals and has no import cycle',async()=>{
+  const {createRequire}=await import('node:module');const {existsSync}=await import('node:fs');const {fileURLToPath}=await import('node:url');const vm=await import('node:vm');
+  const esbuild=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('esbuild');
+  const root=new URL('../../',import.meta.url),entry='packages/presentation/contracts/presentation-layers.mjs';
+  // platform browser has no Node polyfills: a node: or package import fails the build.
+  const {outputFiles,metafile}=await esbuild.build({stdin:{contents:`export * from './${entry}';export {validateManagedStudioMedia} from './packages/studio-registry/server/managed-media-contract.mjs';`,
+    resolveDir:fileURLToPath(root),loader:'js'},absWorkingDir:fileURLToPath(root),bundle:true,platform:'browser',format:'iife',globalName:'portable',write:false,metafile:true,logLevel:'silent'});
+  // A browser-like realm: web APIs only, no process, Buffer, require or global.
+  const realm=vm.createContext({URL,TextEncoder,TextDecoder,structuredClone,crypto:globalThis.crypto,atob,btoa,console});
+  vm.runInContext(outputFiles[0].text,realm);
+  const validate=input=>vm.runInContext(`(()=>{try{return JSON.stringify(portable.validateManagedStudioMedia(JSON.parse(${JSON.stringify(JSON.stringify(input))})))}catch(error){return error.code}})()`,realm);
+  assert.equal(typeof vm.runInContext('portable.validatePresentationPackage',realm),'function');
+  const valid=record(),corrupt=record();corrupt.classification.role='unknown';
+  assert.equal(validate(valid),JSON.stringify(validateManagedStudioMedia(valid)),'the browser bundle validates like the server');
+  assert.equal(validate(corrupt),'studio_invalid_media');
+  // The import graph from the entry: package modules only, no cycle, never the server storage contract.
+  const inputs=metafile.inputs,seen=new Set(),open=new Set();
+  const walk=path=>{assert.ok(!open.has(path),`import cycle through ${path}`);if(seen.has(path))return;seen.add(path);open.add(path);for(const next of inputs[path].imports)walk(next.path);open.delete(path);};
+  walk(entry);
+  assert.ok(seen.size>=4&&[...seen].every(path=>path.startsWith('packages/')),'portable imports are package data/model modules');
+  for(const server of ['packages/studio-registry/server/storage-contract.mjs','packages/studio-registry/server/document-contract.mjs']){
+    assert.ok(existsSync(new URL(server,root)),server);assert.ok(!seen.has(server),`portable decoding must not reach ${server}`);
   }
-  await visit(new URL('../../packages/presentation/contracts/presentation-layers.mjs',import.meta.url));
-  assert.ok(visited.size>=4);
 });
 
 import {createHash} from 'node:crypto';

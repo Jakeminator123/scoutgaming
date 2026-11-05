@@ -58,7 +58,7 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
     [409,{error:'studio_conflict',code:'studio_conflict',step:'room_config_head'},/Spelinställningarna har publicerats från ett annat håll/],
     [409,{error:'studio_room_choices_draft_pending',code:'studio_room_choices_draft_pending'},/opublicerat utkast för materialval/],
     [422,{error:'studio_room_game_material_unavailable',code:'studio_room_game_material_unavailable',materialReason:'native_material_take_unrecognized'},/En replik saknar godkänt tal.*Inget publicerades/],
-    [422,{error:'studio_release_invalid',code:'studio_release_invalid',reason:'studio_release_unchanged'},'Inget skiljer sig från live.'],
+    [422,{error:'studio_release_invalid',code:'studio_release_invalid',reason:'studio_release_unchanged'},'Inget skiljer sig från den publicerade versionen.'],
     [404,{error:'studio_room_not_found',code:'studio_room_not_found'},/inte öppet hos bolaget/],
     [503,{error:'studio_room_config_storage_missing',code:'studio_room_config_storage_missing'},/saknar lagringen för spelinställningar/],
     [503,{error:'studio_presentation_runtime_update_required',code:'studio_presentation_runtime_update_required'},/Spelmotorn behöver uppdateras/],
@@ -79,9 +79,17 @@ test('the error contract becomes plain Swedish per code, and a failure is never 
   assert.equal(roomReleaseErrorMessage({status:409,code:'studio_conflict',step:'media'}),'Ett klipp har ändrats medan publiceringen förbereddes. Inget publicerades. Läs in igen.');
 });
 
+// A company version over the package limit (presentation-package.mjs) answers 413, also when only the comparison is
+// read; a refused comparison never says "Publiceringen gick inte igenom".
+test('413 names the company version as too large, and a refused comparison is no failed publication',()=>{
+  for(const phase of ['read','publish'])assert.match(roomReleaseErrorMessage({status:413,phase}),/^Bolagets publicerade version blir för stor med ändringarna..*Inget publicerades.$/);
+  assert.equal(roomReleaseErrorMessage({status:400,phase:'read'}),'Jämförelsen med den publicerade versionen kunde inte göras. Läs in igen.');
+  assert.equal(roomReleaseErrorMessage({status:400}),'Publiceringen gick inte igenom. Inget publicerades.');
+});
+
 test('nothing to publish disables the button; ready:false keeps Publicera nu inactive and sends nothing',async()=>{
   assert.deepEqual(roomReleaseButton({status:'ready',preview:preview({changed:false,ready:false,changes:[]})}),
-    {disabled:true,label:'Inget att publicera',hint:'Sparat läge är detsamma som live'});
+    {disabled:true,label:'Inget att publicera',hint:'Sparat läge är detsamma som den publicerade versionen'});
   assert.equal(roomReleaseButton({status:'loading'}).disabled,true);
   assert.equal(roomReleaseButton({status:'ready',preview:preview(),blockedBy:'Spara spelbordets ändringar först'}).disabled,true);
   const open=roomReleaseButton({status:'ready',preview:preview()});
@@ -209,7 +217,9 @@ test('the room_choices step and the draft_invalid reason have their own text, li
     {text:'Utkastet för materialval passar inte med de sparade miljöerna.',href:'/admin/rooms/north-a?flik=utseende',linkLabel:'Öppna Materialval',run:null,detail:'studio_release_invalid · studio_room_choices_draft_invalid'});
 });
 
-test('the Publicera button renders inactive before the comparison is read and for a room that cannot be published',async()=>{
+// R1 and R3 (docs/design/README.md): Publicera is the room's one primary and is only shown when it works; before the
+// comparison is read, and for a room that cannot be published, the row states why instead of an inactive button.
+test('the publication row offers no inactive Publicera before the comparison is read or for a room that cannot be published',async()=>{
   const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
   const tsx=path=>transformSync(readFileSync(new URL(path,import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
   const load=(path,extra={})=>{const module={exports:{}};
@@ -219,11 +229,13 @@ test('the Publicera button renders inactive before the comparison is read and fo
   const {RoomRelease}=load('../components/studio/room-release.tsx',{'../ui/kit':kit,'../ui/dialog':load('../components/ui/dialog.tsx',{'./kit':kit}),
     '../../../runtime/navigation':navigation,'../../lib/room-release.mjs':release,'../../lib/blocker-view.mjs':blockers});
   const html=props=>renderToStaticMarkup(React.createElement(RoomRelease,{operatorId:'north',roomId:'north-a',roomName:'Norr A',...props}));
-  for(const out of [html({eligible:true}),html({eligible:false})]){
-    const button=out.match(/<button[^>]*data-action="room-release"[^>]*>([^<]*)</);
-    assert.ok(button,out);assert.match(button[0],/\sdisabled=""/);assert.equal(button[1],'Publicera');
+  const waiting=html({eligible:true}),unavailable=html({eligible:false});
+  for(const out of [waiting,unavailable]){
+    assert.doesNotMatch(out,/data-action="room-release"/,out);assert.doesNotMatch(out,/<button[^>]*disabled=""/,out);
   }
-  assert.doesNotMatch(html({eligible:true}),/Publicera nu/,'the dialog is closed until the button is used');
+  assert.match(waiting,/data-release-state="loading"/);assert.match(waiting,/Jämför/);
+  assert.match(unavailable,/data-release-state="unavailable"/);assert.match(unavailable,/Kan inte publiceras/);
+  assert.doesNotMatch(waiting,/Publicera nu/,'the dialog is closed until the button is used');
 });
 
 test('a 5xx without a known code leaves the outcome open; only a known code refused before commit says Inget publicerades',async()=>{
@@ -236,7 +248,7 @@ test('a 5xx without a known code leaves the outcome open; only a known code refu
   assert.match(known.error,/Medieregistret svarar inte.*Inget publicerades/,'a known code refused before commit');
   // Förhandsvisningen publicerar inget: ett 5xx där säger bara att jämförelsen inte kunde läsas.
   const read=await readRoomRelease({operatorId:'north',roomId:'north-a',fetchImpl:recorder([{status:503,body:null}]).fetchImpl});
-  assert.equal(read.ok,false);assert.equal(read.error,'Jämförelsen med live kunde inte läsas. Läs in igen.');
+  assert.equal(read.ok,false);assert.equal(read.error,'Jämförelsen med den publicerade versionen kunde inte läsas. Läs in igen.');
 });
 
 test('an aborted read rejects instead of becoming an error message, and blockers stop ready:true',async()=>{
@@ -284,7 +296,7 @@ function mountRelease(props,responses){
   runInNewContext(transformSync(readFileSync(new URL('../components/studio/room-release.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
     {module,exports:module.exports,AbortController,require:name=>name==='react'?hooks.react:name==='../../lib/room-release.mjs'?lib
       :name==='../../lib/blocker-view.mjs'?{...blockers,runBlockerAction:(action,options)=>blockers.runBlockerAction(action,{...options,fetchImpl})}
-      :name==='../ui/kit'?{Button:stub,cn:(...names)=>names.filter(Boolean).join(' '),TechnicalDetails:stub}:name==='../ui/dialog'?{Dialog:stub}
+      :name==='../ui/kit'?{Badge:stub,Button:stub,cn:(...names)=>names.filter(Boolean).join(' '),TechnicalDetails:stub}:name==='../ui/dialog'?{Dialog:stub}
       :name==='../../../runtime/navigation'?{__esModule:true,default:stub}:require(name)});
   const busy=[],published=[],focused=[];
   const render=()=>{hooks.reset();const tree=module.exports.RoomRelease({operatorId:'north',roomId:'north-a',roomName:'Norr A',eligible:true,
@@ -297,7 +309,8 @@ function mountRelease(props,responses){
   // Som React: rendera om efter ett klick så att effekterna startar, vänta på svaren och rendera igen.
   const idle=async()=>{render();await settle();render();};
   return {render,find,idle,calls,busy,published,focused,responses,
-    dialog:()=>elements(render(),node=>node.props.title==='Det här ändras jämfört med live')[0],
+    dialog:()=>elements(render(),node=>node.props.title==='Det här ändras jämfört med det publicerade')[0],
+    row:()=>elements(render(),node=>node.props['data-release-state']!==undefined)[0],
     reloadButton:()=>elements(render(),node=>text(node.props.children)==='Läs in igen'&&typeof node.props.onClick==='function')[0],
     announced:()=>text(elements(render(),node=>node.props.role==='status'&&node.props.className==='sr-only')[0].props.children),
     receipt:()=>elements(render(),node=>node.props['data-release-receipt']==='')[0]};
@@ -310,7 +323,7 @@ test('Publicera nu sends one request for a double click, reports busy, and after
   assert.equal(h.announced(),'1 ändring ej publicerad');
   assert.equal(h.receipt().props.role,'status','the receipt region exists before any receipt');
   h.responses.push({status:200,body:preview()});h.find('room-release').props.onClick();
-  assert.equal(h.announced(),'1 ändring ej publicerad','a re-read does not announce Jämför med live…');
+  assert.equal(h.announced(),'1 ändring ej publicerad','a re-read does not announce the loading hint');
   await h.idle();assert.equal(h.dialog().props.open,true);
   h.responses.push(()=>new Promise(resolve=>{answer=resolve;}));
   const confirm=h.find('room-release-confirm');assert.equal(confirm.props.disabled,false);
@@ -330,7 +343,19 @@ test('Publicera nu sends one request for a double click, reports busy, and after
   assert.equal(h.published.length,1);assert.equal(h.dialog().props.open,false);
   assert.match(text(h.receipt().props.children),/^Publicerat · version 8/);assert.deepEqual(h.focused,[true],'focus moves to the receipt');
   await h.idle();assert.equal(h.calls.at(-1).method,'GET','the comparison is read again after the receipt');
-  assert.equal(h.announced(),'Sparat läge är detsamma som live');
+  assert.equal(h.announced(),roomReleaseButton({status:'ready',preview:preview({changed:false,changes:[]})}).hint,'the status region announces the button hint');
+});
+
+test('unsaved edits and nothing to publish leave the row without Publicera and say why',async()=>{
+  const waiting=mountRelease({blockedBy:'Spara spelbordets ändringar först'},[{status:200,body:preview()}]);
+  await waiting.idle();
+  assert.equal(waiting.find('room-release'),undefined,'no inactive primary while the editor holds unsaved edits');
+  assert.equal(waiting.row().props['data-release-state'],'waiting');assert.match(text(waiting.row()),/Kan inte publiceras än: spara spelbordets ändringar först/);
+  const same=mountRelease({},[{status:200,body:preview({changed:false,changes:[]})}]);
+  await same.idle();
+  assert.equal(same.find('room-release'),undefined);assert.match(text(same.row()),/^.*Inget att publicera: /);
+  const ready=mountRelease({},[{status:200,body:preview()}]);
+  await ready.idle();assert.equal(ready.row().props['data-release-state'],'ready');assert.ok(ready.find('room-release'));
 });
 
 test('the measurement blocker is a button that measures the dealer clips and reads the comparison again',async()=>{

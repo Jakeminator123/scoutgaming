@@ -15,8 +15,16 @@ import {SavedScenePreview} from './saved-scene-preview';
 import {ScenePreview} from './scene-preview';
 import {DealerTimingAction} from './clip-timing';
 import {DealerFilmedProfilePanel} from './dealer-filmed-profile';
+import {DeleteDialog} from './delete-dialog';
+import {deletionNotice} from '../../lib/deletion.mjs';
+import {DealerRelease} from './dealer-release';
+import {dealerUnsavedLabel,type DealerDraftControl,type DealerVersionDraft} from '../../lib/dealer-release.mjs';
 
-type Props={part:'head'|'tail';dealerId:string;tab:string;workspace:Workspace|null;saved:StudioProject|null;onMaterialChanged?:()=>void};
+type Props={part:'head'|'tail';dealerId:string;tab:string;workspace:Workspace|null;saved:StudioProject|null;onMaterialChanged?:()=>void;
+  /** The clip map's draft (connected-clip-map.tsx onDraftControl) for Spara och publicera; importBusy while Importera mapp runs. */
+  draft?:DealerDraftControl|null;importBusy?:boolean;
+  /** The Miljö tab's version form (dealer-studio-v3.tsx), while it is mounted. */
+  versionDraft?:DealerVersionDraft|null};
 const base=(dealerId:string)=>'/admin/dealers/'+encodeURIComponent(dealerId);
 type Coverage=ReturnType<typeof dealerCoverage>;
 function Meter({label,part}:{label:string;part:{bound:number;total:number}}) {
@@ -28,10 +36,12 @@ function Meter({label,part}:{label:string;part:{bound:number;total:number}}) {
 // The dealer nav: header with portrait, status and actions, Jakobs six steps, tabs. The clip map (Klipp,
 // Röst och persona, Inställningar) is mounted by entry.tsx between head and tail so one instance serves all three
 // tabs; Miljö mounts Dealer Studio (the V3 versions) there and gets the dealer's landings in the tail.
-export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:Props) {
+export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged,draft=null,importBusy=false,versionDraft=null}:Props) {
   const query=useSearchParams();
   // Svarsbiblioteket and Dialogtest keep their drafts across tab changes on this dealer.
   const [talVisited,setTalVisited]=useState(tab==='tal');
+  // Ta bort (Q7) opens the server's check here; the removed dealer's page leaves for the list.
+  const [removing,setRemoving]=useState(false),[removedNotice,setRemovedNotice]=useState('');
   useEffect(()=>{if(tab==='tal')setTalVisited(true);},[tab]);
   const dealer=workspace?.project.dealers.find(row=>row.id===dealerId);
   const coverage=workspace&&dealer?dealerCoverage(workspace.project,workspace.inventory,dealer.id):null;
@@ -52,22 +62,31 @@ export function DealerHub({part,dealerId,tab,workspace,saved,onMaterialChanged}:
     {label:adminDealerSteps[5],done:uses.rooms.some(room=>room.published),href:publishedRoom?`/admin/rooms/${encodeURIComponent(publishedRoom.id)}`:'/admin/companies?tab=spelbord'},
   ];
   const technical:[string,string][]=dealer?[['Dealer-id',dealer.id],['Lagringsmapp',`dealers/${dealer.id}/`],...templates.map(lane=>['Miljö '+lane.label,lane.id] as [string,string])]:[];
+  // One unsaved indicator for the dealer, beside the status chip: what is unsaved and where (the clip map's project
+  // draft, a changed version under Miljö). Spara och publicera saves both.
+  const unsaved=dealer?dealerUnsavedLabel({clipMap:Boolean(draft?.dealerId===dealer.id&&draft.unsaved),version:Boolean(versionDraft?.dirty)}):'';
   const usedBy=uses.operators.length?`Används av ${uses.operators.map(row=>row.name).join(', ')}`:'Inte tilldelad något bolag';
+  // The page template (R6): Crumbs as eyebrow, the title with its status chip, actions on the right, then Steps and
+  // the tab row in the header's tab slot. One primary (R1): Spara och publicera when an open table uses the dealer
+  // (secondary on Miljö, whose primary is Spara ny version). Without such a table it is not shown (R3) and the clip
+  // map's Spara utkast is the primary.
   if(part==='head')return <HubPage wide continued
     title={<span className="inline-flex items-center gap-4">{dealer?<DealerAvatar dealer={dealer} still={dealerStill(workspace!.project,workspace!.inventory,dealer.id)} size={60}/>:null}<span>{label}</span></span>}
-    chip={coverage?<Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'Redo för spel':'Klipp saknas'}</Chip>:trashed?<Chip tone="danger">I papperskorgen</Chip>:undefined}
+    chip={<>{coverage?<Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'Redo för spel':'Klipp saknas'}</Chip>:trashed?<Chip tone="off">arkiverad</Chip>:null}
+      {unsaved&&<span data-unsaved=""><Chip tone="warn" dot>{unsaved}</Chip></span>}</>}
     eyebrow={<Crumbs items={[{label:'Dealers',href:'/admin/dealers'},{label}]}/>}
-    intro={workspace?dealer?`${usedBy} · ${plural(uses.rooms.length,'spelbord','spelbord')} · tillåten i ${plural(templates.length,'miljö','miljöer')}`:trashed?'Dealern ligger i papperskorgen. Återställ den under Dealers.':'Dealern finns inte i registret.':'Läser register…'}
+    intro={workspace?dealer?`${usedBy} · ${plural(uses.rooms.length,'spelbord','spelbord')} · tillåten i ${plural(templates.length,'miljö','miljöer')}`:trashed?'Dealern arkiverades före Ta bort och kan bara tas bort, under Dealers.':removedNotice||'Dealern finns inte i registret.':'Läser register…'}
     actions={<>
-      {tab==='klipp'&&dealer&&<Link className={buttonVariants({variant:'primary'})} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
+      {dealer&&<DealerRelease dealerId={dealer.id} dealerName={label} workspace={workspace} control={draft} version={versionDraft} importBusy={importBusy} primary={tab!=='miljo'} onChanged={onMaterialChanged}/>}
+      {tab==='klipp'&&dealer&&<Link className={buttonVariants()} href={href('klipp',{panel:'intake'})}><Upload aria-hidden="true"/>Lägg till klipp</Link>}
       {dealer&&<ActionMenu name={label} actions={[
-        {id:'archive',label:'Arkivera',onSelect:()=>navigate(href('installningar'))},
-        {id:'delete',label:'Radera permanent',tone:'danger',onSelect:()=>navigate(href('installningar'))},
+        {id:'delete',label:'Ta bort',tone:'danger',disabled:workspace?undefined:'Vänta tills registret är läst',onSelect:()=>setRemoving(true)},
       ]}/>}
-    </>}>
-    {dealer&&<Steps steps={steps}/>}
-    <Tabs items={adminDealerTabs} active={tab} counts={coverage?{klipp:`${coverage.deal.bound+coverage.idle.bound+coverage.speech.bound}/${coverage.deal.total+coverage.idle.total+coverage.speech.total}`,miljo:templates.length,anvands:uses.rooms.length}:{}}/>
-    {tab==='klipp'&&coverage&&<div className="-mt-2 mb-1 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-sg-border bg-sg-surface px-4 py-3 shadow-sg">
+      {dealer&&workspace&&<DeleteDialog open={removing} kind="dealer" name={label} target={{dealerId:dealer.id,expectedRevision:workspace.project.revision,active:true}}
+        onClose={()=>setRemoving(false)} onDeleted={(receipt,check)=>{setRemoving(false);setRemovedNotice(deletionNotice(label,receipt,check));onMaterialChanged?.();navigate('/admin/dealers');}}/>}
+    </>}
+    tabs={<>{dealer&&<Steps steps={steps}/>}<Tabs items={adminDealerTabs} active={tab} counts={coverage?{klipp:`${coverage.deal.bound+coverage.idle.bound+coverage.speech.bound}/${coverage.deal.total+coverage.idle.total+coverage.speech.total}`,miljo:templates.length,anvands:uses.rooms.length}:{}}/></>}>
+    {tab==='klipp'&&coverage&&<div className="mb-1 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-[10px] border border-sg-border bg-sg-surface px-4 py-3">
       <span className="text-[12.5px] font-semibold text-sg-text">Krävs för spel</span>
       <Meter label="Giv" part={coverage.deal}/><Meter label="Tal" part={coverage.speech}/><Meter label="Vila" part={coverage.idle}/>
       <span className="text-xs text-sg-faint">Skoövergångar och {plural(coverage.optional.total,'replik','repliker')} är frivilliga.</span>
@@ -116,7 +135,7 @@ function ApprovalCard({coverage,templates}:{coverage:Coverage;templates:{id:stri
 function DealerPreview({dealerId,templates,saved,workspace}:{dealerId:string;templates:{id:string;label:string}[];saved:StudioProject|null;workspace:Workspace|null}) {
   const [open,setOpen]=useState(false),[laneId,setLaneId]=useState('');
   const lane=templates.find(row=>row.id===laneId)??templates[0];
-  return <PreviewFlyout title="Förhandsvisning · sparad scen" open={open} onOpenChange={setOpen}>
+  return <PreviewFlyout title="Förhandsvisning · sparad miljö" open={open} onOpenChange={setOpen}>
     {templates.length>1&&<label className="mb-3 grid gap-1.5 text-[13px] font-semibold">Miljö<select value={lane?.id??''} onChange={event=>setLaneId(event.target.value)} className="h-9 rounded-lg border border-sg-border bg-sg-surface px-2.5 font-normal text-sg-text">{templates.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>}
     {!templates.length&&<Empty chip={null} title="Ingen miljö tillåter dealern" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
     {lane&&<ScenePreview active={open} laneId={lane.id} dealerId={dealerId} game="blackjack" revision={saved?.revision} saved={workspace?{project:saved??workspace.project,inventory:workspace.inventory}:null}/>}
@@ -134,8 +153,8 @@ function DealerGeometry({dealerId,templates,saved,workspace,onSaved}:{dealerId:s
         <Footnote className="mb-3 mt-0">Profilen kopplar varje givklipp till kortets bana, landning och handens poser. Bordsgrafiken ritas efter dealern, inte tvärtom.</Footnote>
         <DealerFilmedProfilePanel key={dealerId} dealerId={dealerId} workspace={workspace} saved={saved} onSaved={onSaved}/>
       </Card>
-      <Card title="Så ser det ut i scenen" aside="Dator">
-        {templates.length?<><button type="button" className={buttonVariants()} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>{open?'Stäng förhandsvisningen':'Provspela sparad scen'}</button>{open&&<div className="mt-3"><SavedScenePreview active presentationLaneId={templates[0].id} revision={saved?.revision} dealerId={dealerId} game="blackjack"/></div>}</>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
+      <Card title="Så ser det ut i spelbilden" aside="Dator">
+        {templates.length?<><button type="button" className={buttonVariants()} onClick={()=>setOpen(value=>!value)} aria-expanded={open}>{open?'Stäng förhandsvisningen':'Provspela sparad miljö'}</button>{open&&<div className="mt-3"><SavedScenePreview active presentationLaneId={templates[0].id} revision={saved?.revision} dealerId={dealerId} game="blackjack"/></div>}</>:<Empty chip={null} title="Ingen miljö tillåter dealern ännu" action={<Link className={buttonVariants()} href={environmentHref()}>Till Miljöer</Link>}/>}
         <Footnote>Lagrens storlek och läge ändras i miljöns <Link href={templates[0]?environmentHref(templates[0].id,{dealer:dealerId})+'#lager':environmentHref()} className={textLinkClass}>Lager och placering</Link>.</Footnote>
       </Card>
     </div>

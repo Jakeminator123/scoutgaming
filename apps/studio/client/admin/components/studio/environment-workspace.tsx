@@ -11,7 +11,7 @@ export type EnvironmentWorkspace=ReturnType<typeof useEnvironmentWorkspace>;
 
 // The project draft behind Miljöer och material: one saved baseline and one draft, read once and kept while the
 // page stays mounted. Saving uses the project's revision (409 keeps the draft); "Jämför senaste revision" rebases
-// the draft on a newer save, as the clip map does. Registered material (uploads, a miljöbild) is merged in.
+// the draft on a newer save, as the clip map does. Registered material (uploads, a lobbybild) is merged in.
 export function useEnvironmentWorkspace({active,refreshKey,onChanged}:{active:boolean;refreshKey:string|number;onChanged:()=>void}) {
   const [data,setData]=useState<Workspace|null>(null),[base,setBase]=useState<StudioProject|null>(null);
   const [status,setStatus]=useState<'idle'|'loading'|'ready'|'error'>('idle');
@@ -58,7 +58,7 @@ export function useEnvironmentWorkspace({active,refreshKey,onChanged}:{active:bo
     if(!data||!base)return;
     await work(async signal=>{const remote=await client.load(signal);const result=rebaseProjectDraft(base,data.project,remote.project);
       setData({...remote,project:validateProject(result.project)});setBase(structuredClone(remote.project));setConflicts(result.conflicts);setStale(false);
-      setNotice('Senaste revisionen är jämförd; dina ändringar är kvar.');});
+      setNotice('Den senast sparade versionen är jämförd; dina ändringar är kvar.');});
   }
   function registered(remote:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',laneId:string,options:{select?:boolean}={}){
     try{

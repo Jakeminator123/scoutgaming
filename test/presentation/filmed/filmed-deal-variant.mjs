@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyProject, addDealer, addVariant } from '../../../packages/presentation/contracts/studio-model.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { selectPendingFilmedVariant } from '../../../services/game/filmed-deal-variant.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { nativeRoomFilmedVariantsFixture } from '../../fixtures/native-room-filmed-variants.mjs';
 
 function fixture() {
@@ -29,7 +29,9 @@ test('player text, absent playback facts and disabled rule selection retain the 
   const f=fixture();
   for(const context of [{},{chat:{playerPhrases:['Ulf Lundell']}},{chat:{playedDealerPhrases:['Other phrase']}}])
     assert.equal(selectPendingFilmedVariant({...f.args,context}),null);
-  for(const mode of ['off','shadow','random','active'])assert.equal(selectPendingFilmedVariant({...f.args,mode}),null);
+  for(const mode of ['off','shadow','random'])assert.equal(selectPendingFilmedVariant({...f.args,mode}),null);
+  // OpenClaw (active) is a superset of Regler: the same local rule evaluator, still without any provider call.
+  assert.deepEqual(selectPendingFilmedVariant({...f.args,mode:'active'}),[f.choice]);
   f.variant.selection.rules=false;
   assert.equal(selectPendingFilmedVariant(f.args),null);
 });

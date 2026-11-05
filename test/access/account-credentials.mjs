@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
-import { currentAdministratorAccount } from '../../services/game/administrator-session.mjs';
+import { currentAdministratorAccount } from '../../services/game/access/administrator-session.mjs';
 import { createAccountCredentialResolver, effectiveAccountRole } from '../../packages/studio-access/server/account-credentials.mjs';
 import { createPgliteStore } from '../fixtures/pglite-pool.mjs';
 

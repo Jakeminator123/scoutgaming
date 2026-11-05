@@ -8,7 +8,7 @@ import * as anchors from '../../../packages/presentation/runtime/composition-anc
 import * as overlay from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import * as profiles from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import * as cardView from '../../../packages/presentation/contracts/card-view.mjs';
-const require=createRequire(new URL('../client/package.json',import.meta.url)),React=require('react'),{transformSync}=require('esbuild');
+const require=createRequire(new URL('../package.json',import.meta.url)),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,p)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(n=>nodes(n,p)):[...(p(node)?[node]:[]),...nodes(node.props?.children,p)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
 function fixture(){
@@ -37,16 +37,16 @@ test('a small mobile preview keeps device-sized touch geometry and never invents
 });
 test('real editor rebinds without a jump, retains manual markers through follow-cards and resets only saved cards',()=>{
   const h=fixture(),before=structuredClone(h.props.value),frames=anchors.compositionAnchorFrames(h.props.scene.settings,'desktop',h.props.scene);let tree=h.render();
-  h.field(tree,'Korten följer').props.onChange({target:{value:'dealer'}});tree=h.render();
+  h.field(tree,'Landningarna följer').props.onChange({target:{value:'dealer'}});tree=h.render();
   const r=anchors.resolveAnchorRect(h.props.value.desktop.anchors.cards,frames);for(const k of Object.keys(r))assert.ok(Math.abs(r[k]-frames.table[k])<1e-8);
-  h.field(tree,'Markerna följer').props.onChange({target:{value:'scene'}});tree=h.render();
-  h.field(tree,'Marker grupp x').props.onChange({target:{valueAsNumber:15}});tree=h.render();
+  h.field(tree,'Insatserna följer').props.onChange({target:{value:'scene'}});tree=h.render();
+  h.field(tree,'Insatser grupp x').props.onChange({target:{valueAsNumber:15}});tree=h.render();
   const manual=structuredClone(h.props.value.desktop.anchors.bets);
-  h.field(tree,'Markerna följer korten').props.onChange({target:{checked:true}});tree=h.render();
-  assert.equal(h.field(tree,'Markerna följer').props.disabled,true);
-  h.field(tree,'Markerna följer korten').props.onChange({target:{checked:false}});tree=h.render();
+  h.field(tree,'Insatserna följer landningarna').props.onChange({target:{checked:true}});tree=h.render();
+  assert.equal(h.field(tree,'Insatserna följer').props.disabled,true);
+  h.field(tree,'Insatserna följer landningarna').props.onChange({target:{checked:false}});tree=h.render();
   assert.deepEqual(h.props.value.desktop.anchors.bets,manual);
-  h.button(tree,'Återställ sparade kort').props.onClick();assert.deepEqual(h.props.value.desktop.dealer,before.desktop.dealer);
+  h.button(tree,'Återställ sparade landningar').props.onClick();assert.deepEqual(h.props.value.desktop.dealer,before.desktop.dealer);
   assert.equal(h.props.value.desktop.anchors.cards,undefined);assert.deepEqual(h.props.value.desktop.anchors.bets,manual);assert.deepEqual(h.props.value.mobile,before.mobile);
 });
 test('drag callback and numeric editing change only the selected point; locked editor cannot stage changes',()=>{
@@ -55,7 +55,7 @@ test('drag callback and numeric editing change only the selected point; locked e
   scene.props.onPlace('card:2',{x:frames.table.x+frames.table.width*.7,y:frames.table.y+frames.table.height*.6});
   assert.deepEqual(h.props.value.desktop.seats[2].card,{x:.7,y:.6});assert.equal(h.props.value.desktop.seats[1].card.y,h.props.savedValue.desktop.seats[1].card.y);
   h.props.disabled=true;tree=h.render();const before=structuredClone(h.props.value);
-  h.field(tree,'Korten följer').props.onChange({target:{value:'scene'}});h.button(tree,'Ta bort bordets placering').props.onClick();assert.deepEqual(h.props.value,before);
+  h.field(tree,'Landningarna följer').props.onChange({target:{value:'scene'}});h.button(tree,'Ta bort bordets placering').props.onClick();assert.deepEqual(h.props.value,before);
 });
 const overlayMarks=h=>{const tree=h.render(),scene=nodes(tree,n=>typeof n.type==='function'&&n.type.name==='SceneOverlay')[0];
   return Object.fromEntries(nodes(scene.type(scene.props),n=>n.props?.['data-mark']).map(n=>[n.props['data-mark'],n.props.transform]));};
@@ -85,8 +85,8 @@ test('filmed landings and automatic chips are not dragged; the scene marks follo
   const followed=overlayMarks(h);h.props.scene.settings={...contract.defaultCompositionSettings(),blackjackTables:[h.props.value]};
   const still=overlayMarks(h);for(const id of ['dealer','card:3','bet:3'])assert.notEqual(followed[id],still[id]);
   const tree=h.render(),before=structuredClone(h.props.value);
-  assert.equal(nodes(tree,n=>n.type==='option'&&/· (kort|marker)$/.test(text(n))).length,0,'no manual point to move');
-  assert.equal(h.field(tree,'Korten följer').props.disabled,true);assert.equal(h.field(tree,'Markerna följer korten').props.disabled,true);
+  assert.equal(nodes(tree,n=>n.type==='option'&&/· (landning|insats)$/.test(text(n))).length,0,'no manual point to move');
+  assert.equal(h.field(tree,'Landningarna följer').props.disabled,true);assert.equal(h.field(tree,'Insatserna följer landningarna').props.disabled,true);
   const scene=nodes(tree,n=>typeof n.type==='function'&&n.type.name==='SceneOverlay')[0];
   scene.props.onPlace('card:2',{x:100,y:100});scene.props.onPlace('dealer',{x:100,y:100});scene.props.onPlace('bet:2',{x:100,y:100});
   assert.deepEqual(h.props.value,before);
@@ -122,4 +122,12 @@ test('Admin projects the same reference framing as the player and exposes unreso
  const dealer=nodes(rendered,n=>n.props?.['data-mark']==='dealer')[0];
  assert.equal(dealer.props.transform,'translate('+runtime.dealer.x+' '+runtime.dealer.y+')');
  assert.ok(runtime.geometryWarning);assert.equal(text(nodes(rendered,n=>n.props?.role==='status')[0]),runtime.geometryWarning);
+});
+test('Kort och marker names three layers per table graphic and format',()=>{
+  for(const layout of ['mobile','desktop']){
+    const h=fixture();h.props.layout=layout;const tree=h.render(),all=text(tree);
+    const list=nodes(tree,n=>n.type==='ul'&&n.props['aria-label']==='Tre lager per plats');assert.equal(list.length,1,layout);
+    assert.deepEqual(nodes(list[0],n=>n.type==='li').map(li=>text(li).split(' ')[0]),['Plats','Insats','Landning']);
+    assert.match(all,/sparas för den här bordsgrafiken och det här formatet/);assert.match(all,/ovanpå bordsgrafiken i spelvyn/);
+  }
 });

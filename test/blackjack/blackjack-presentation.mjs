@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import { newGame, step, publicView } from '../../services/game/games/blackjack/core.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createPresentationGate } from '../fixtures/blackjack/presentation-gate.mjs';
-import { presentationEvents } from '../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../services/game/presentation/partner-presentation.mjs';
 import { orderFilmedPresentationEvents } from '../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { presentationForRow, lineIdOf } from '../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 import { reconnectPresentation } from '../../packages/presentation/contracts/shared-room-replay.mjs';
 import { createLiveIdleController } from '../../packages/presentation/runtime/live-idle.mjs';
 import { createMovingSpeechFrameLayer } from '../../packages/presentation/runtime/moving-speech-frame-layer.mjs';
-import { prepareMovingSpeechPlan } from '../../services/game/moving-speech-plan.mjs';
+import { prepareMovingSpeechPlan } from '../../services/game/speech/moving/moving-speech-plan.mjs';
 import { createMemoryTableStore } from '../fixtures/blackjack/table-memory-store.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
 

@@ -38,7 +38,7 @@ export async function prepareAssistantAction(runtime,request,proposal,{services=
       body={id:targetId,sha256:row.sha256,expectedRevision:row.revision};
       const check=await assistantRead(await createStudioMediaApi(runtime).handle(assistantRequest(request,runtime,'/videos/delete-check','POST',body)));
       if(check.allowed!==true)fail('assistant_delete_blocked',409);
-      path='/videos/delete';impact={notice:'Raderar denna arkiverade fil permanent från lagringen. Kan inte ångras. Befintlig beroendekontroll måste godkänna den.',dealerId:row.classification.dealerId};
+      path='/videos/delete';impact={notice:'Tar bort klippet, även ett aktivt klipp, och raderar dess fil från lagringen när inget annat refererar den. Kan inte ångras. Serverns raderingskontroll måste godkänna det.',dealerId:row.classification.dealerId};
       mediaSignature=assistantDigest({id:row.id,sha256:row.sha256,pathname:row.pathname,classification:row.classification});
     }else if(action==='media.rename'){
       if(row.classification.familyId)fail('assistant_media_immutable',409);

@@ -6,7 +6,7 @@ import { registeredDealerIds } from '../../../../packages/presentation/contracts
 import { catalogEvents } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
-import { parseClipFilename, clipNamingGuide, CLIP_POSE_VARIANTS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
+import { parseClipFilename, clipNamingGuide, clipIdleBehaviour, CLIP_POSE_VARIANTS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 import { speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { frozenImportFileMatch, frozenImportProposal, frozenImportWarnings, frozenImportSourceForDealer } from './dealer-import-sources.mjs';
 import { SCENE_TRANSITION_CAPTIONS, SCENE_TRANSITION_COMPOSITING, isSceneTransitionEvent } from '../../../../packages/presentation/contracts/scene-transitions.mjs';
@@ -35,7 +35,7 @@ const SPEECH_EXPLANATIONS = { goodluck: 'Startfras när insatserna är klara.', 
 export function slotPresentation(slot) {
   const { eventId = '', situation = '', kind } = slot;
   if (kind === 'pose') return { group: 'pose', caption: `${situation || slot.pose || ''}`.toUpperCase() + ' · referensbild', explanation: 'Stillbild av dealerns pose. Sparas inte i klippbanken.' };
-  if (eventId === 'idle.ready') return { group: 'wait', caption: 'Basloop och beteendeklipp', explanation: 'Dealern väntar mellan spelhändelserna: andning, blickar, nickningar och andra tysta rörelser som återgår till vila.' };
+  if (eventId === 'idle.ready') return { group: 'wait', caption: 'Basloop och beteendeklipp', explanation: 'Dealern väntar mellan spelhändelserna. Basloopen (standard) andas bara och händerna ligger stilla; blickar, nickningar, rörda händer och andra tysta rörelser som återgår till vila är beteendeklipp och läggs som varianter.' };
   if (eventId === 'transition.shoe') return { group: 'ready', caption: situation === 'to-shoe' ? 'Till skon' : 'Från skon',
     explanation: situation === 'to-shoe' ? 'Dealern gör sig redo före första kortet (VILA → REDO).' : 'Dealern återgår till vila efter sista kortet (REDO → VILA).' };
   if (isSceneTransitionEvent(eventId)) return { group: 'stage', caption: SCENE_TRANSITION_CAPTIONS[situation] ?? situation,
@@ -317,13 +317,20 @@ export function finishDealerImportRows(rows, input, catalog) {
         ...(audio ? { mediaType: 'audio' } : { compositing: scene ? { ...SCENE_TRANSITION_COMPOSITING } : { ...DEFAULT_DEALER_COMPOSITING } }) }, { forWrite: true });
       if (named && advice.assumed) warnings.push('Ingen poskedja sparas: filnamnet saknar -i, -v eller -iv. Välj kedjan i raden om du vet var händerna är när klippet börjar och slutar.');
       if (slot.kind === 'speech') warnings.push('Kontrollera exakt manus, ljud, läppsynk och cue-data. Replik-ID eller filnamn bevisar inte att talet stämmer.');
-      if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bord inbakade i filen. Ingen friläggning; klippet ritas över hela scenen. Kontrollera att miljön i klippet stämmer med spelbordets.');
+      if (scene) warnings.push('Helscensklipp: 16:9 med bakgrund och bordsgrafik inbakade i filen. Ingen friläggning; klippet ritas över hela spelbilden. Kontrollera att miljön i klippet stämmer med spelbordets.');
       else if (!audio) warnings.push('Kontrollera grön bakgrund och mobilformat. Frilagda alfaklipp kan förhandsvisas men är spärrade för import tills assistentens kontroll och granskning är färdig. Ingen beskärning eller formatkonvertering utförs.');
       // Rest, deal, shoe and silent gesture clips get their klippassning measured right after the upload.
       if (!audio && !scene && slot.kind !== 'speech') warnings.push(DEALER_IMPORT_FIT_NOTE);
+      // The standard rest only breathes with the hands still (Jakob 2026-11-05): a rest
+      // take named after another movement (blick, kliar huvudet, rör händerna, a
+      // reaction) or lying in a behaviour folder is offered as a variant, never as
+      // the slot's standard, and leaves the standard to a plain rest take.
+      const behaviour = !audio && slot.eventId === 'idle.ready'
+        ? clipIdleBehaviour(file.name, { path: file.path ?? '', ignore: [input.dealerId, catalog.dealers.find(dealer => dealer.id === input.dealerId)?.label ?? ''] }) : null;
+      if (behaviour) warnings.push(`Beteendeklipp (${behaviour}): läggs som variant i Vila, aldrig som standard. Standardvilan andas bara och händerna ligger stilla.`);
       // The first video into a slot without a saved standard is offered as the
       // standard; the saved draft still decides when the person approves.
-      if (!audio) { role = standards[slot.id] || filled.has(slot.id) ? 'variant' : 'standard'; filled.add(slot.id); }
+      if (!audio) { role = behaviour || standards[slot.id] || filled.has(slot.id) ? 'variant' : 'standard'; if (!behaviour) filled.add(slot.id); }
     }
     if ((counts.get(row.slotId) ?? 0) > 1) warnings.push('Flera filer föreslås till samma fack. Granska varje alternativ; förslaget ersätter ingen standard.');
     const { poses: _poses, language: _language, take: _take, alternatives: _alternatives, ...base } = row;

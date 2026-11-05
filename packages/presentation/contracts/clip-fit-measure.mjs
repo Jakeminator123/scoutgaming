@@ -5,6 +5,8 @@
 //   R = s · C + t   (C = clip source pixel, R = reference pixel of the base loop's frame 0; s scale, t px)
 // Anchors: the table rail (where the table cuts the body) vertically and the neck centre horizontally.
 // Scale: the median of three body measures in VILA (crown→rail, head width, head height).
+// Noise: the body measures are whole source pixels, so each measurement point is the median over a few frames of
+// the same still pose, and a fit within the noise of identity is identity (FIT_DEAD_ZONE, fitFromMeasures).
 // The dealer's frame: the plane every clip is expressed in is the frame the deal clips were landed in
 // (VIDEO4: the deal clips' median frame). It is carried by the base loop's own saved fit, so a clip measured
 // against the base loop is composed with that frame before it is saved (`dealerFitFrame`, `composeFits`).
@@ -93,6 +95,85 @@ export function transformFor(ref, m, scale) {
   return roundFit({ s, tx, ty });
 }
 export const roundFit = f => ({ s: Math.round(f.s * 10000) / 10000, tx: Math.round(f.tx * 10) / 10, ty: Math.round(f.ty * 10) / 10 });
+
+// Measurement noise, measured on Vera's generated clips (2026-11-05): the clips hold still at their seams (head
+// within 3 px at rest, the rail at y 740 in every block), yet one frame per point gave s 0.9966–1.0183 and moved
+// her head up to 9 px. One pixel of a head about 222 px high is 0.45 % of scale, the scale is the median of three
+// such whole-pixel ratios, and the rail anchor sits about 470 px below the head, so a single frame's rounding is
+// enough. A measurement point therefore takes the median over a few frames of the same still pose, and a fit
+// inside the dead zone is noise, not a reframing: the clip is drawn in the base loop's own frame (identity).
+/** Frames per measurement point: the point's VILA frame and up to four neighbours of the same still pose. */
+export const FIT_MEASURE_WINDOW = 5;
+/** A neighbour is the same still pose while the quarter-resolution frame difference (frameDiff, 0–255) stays below
+ * this: resting generated frames differ by 0.2–1.3, a dealer still moving into VILA by 1.5–4, a hard cut by ≥ 6. */
+export const FIT_STILL_DIFF = 1.5;
+/**
+ * Dead zone. Scale: 2.5 % (about 5.5 px of head height). It was 2 %; the robot measurement of 2026-11-05
+ * (scoutgaming-recovery/2026-11-05/ny-dealer/klippgranser-matning.md) showed that one whole-pixel step of the head
+ * measures is about 0.44 % of scale, and that a head turn or glance alone reads as about 2.1 % (robot_vila_blick_01:
+ * s 1.0214 with the head 0.1 export px from idle), just over 2 %: scaled, such a clip gets seams of about 4 export px
+ * (7 source px) that the source never had. Shift: 6 px both
+ * where the head sits (the reference neck, which also carries a scale error's lever from the rail anchor) and where
+ * the table cuts the body (the rail row): twice the 3 px a still clip's head moves at rest (fitShift). A fit with
+ * |s − 1| below the scale and a shift below the pixels is identity; exactly on a threshold it is kept.
+ */
+export const FIT_DEAD_ZONE = Object.freeze({ scale: 0.025, shiftPx: 6 });
+
+/**
+ * The frames of one still pose next to a measured frame `at` in its segment [from, to]: from `at` into the segment
+ * (backwards from a segment's last frame, forwards otherwise), up to `size` frames, stopping where the picture
+ * moves. `diffs[i]` is frame i's difference to frame i − 1 (detectCuts' input); without one the window ends.
+ */
+export function stillWindow(diffs, at, [from, to], { size = FIT_MEASURE_WINDOW, still = FIT_STILL_DIFF } = {}) {
+  const step = at === to && at > from ? -1 : 1, frames = [at];
+  for (let index = at; frames.length < size;) {
+    const next = index + step;
+    if (next < from || next > to || !(diffs?.[step > 0 ? next : index] < still)) break;
+    frames.push(next); index = next;
+  }
+  return frames;
+}
+/** The median of several transforms, component by component: one deviating frame moves none of them. */
+export function medianFit(fits) {
+  return { s: median(fits.map(fit => fit.s)), tx: median(fits.map(fit => fit.tx)), ty: median(fits.map(fit => fit.ty)) };
+}
+/**
+ * How far a transform moves the dealer (reference px) for the dead zone: the larger of the displacement at the
+ * reference neck (the head) and the vertical displacement at the reference rail (the torso's cut without a rail),
+ * where the table cuts the body. Without either row, the neck alone.
+ */
+export function fitShift(fit, ref) {
+  const neck = Math.hypot((fit.s - 1) * ref.neckX + fit.tx, (fit.s - 1) * ref.neckY + fit.ty), table = ref.rail ?? ref.cut;
+  return Number.isFinite(table) ? Math.max(neck, Math.abs((fit.s - 1) * table + fit.ty)) : neck;
+}
+/** True when a transform is inside the dead zone: within the measurement noise of identity. */
+export function withinFitNoise(fit, ref, zone = FIT_DEAD_ZONE) {
+  return Math.abs(fit.s - 1) < zone.scale && fitShift(fit, ref) < zone.shiftPx;
+}
+const BODY_MEASURES = ['rail', 'crown', 'headWidth', 'headHeight', 'neckX', 'neckY', 'cut'];
+/**
+ * One measurement point from the body measures of its still frames (measureFrame results, `at` first): each frame's
+ * transform to the reference, the median of s, tx and ty, and identity when that median is inside the dead zone.
+ * Frames without a dealer or without a scale are left out; null when none is left. When the reference has a rail,
+ * frames that found one are used before frames anchored on the neck, so one point never mixes two anchors.
+ * `measured` is the median before the dead zone, `settled` whether the dead zone made it identity, `frames` how many
+ * frames were used and `body` their median body measures (for reports).
+ */
+export function fitFromMeasures(ref, measures, { zone = FIT_DEAD_ZONE } = {}) {
+  let rows = [];
+  for (const m of measures ?? []) {
+    if (!m?.ok || !(m.headWidth > 0)) continue;
+    const { scale, ratios } = scaleBetween(ref, m);
+    if (Number.isFinite(scale)) rows.push({ m, fit: transformFor(ref, m, scale), ratios });
+  }
+  if (ref.rail != null && rows.some(row => row.m.rail != null)) rows = rows.filter(row => row.m.rail != null);
+  if (!rows.length) return null;
+  const measured = roundFit(medianFit(rows.map(row => row.fit)));
+  const ratios = [0, 1, 2].map(i => Math.round(median(rows.map(row => row.ratios[i])) * 1000) / 1000);
+  const body = Object.fromEntries(BODY_MEASURES.map(key => { const value = median(rows.map(row => row.m[key])); return [key, Number.isFinite(value) ? value : null]; }));
+  const settled = withinFitNoise(measured, ref, zone);
+  return { fit: settled ? { ...IDENTITY_FIT } : measured, measured, ratios, frames: rows.length, body, settled };
+}
 /** How far a transform moves the dealer (reference px, measured at the neck and the rail): for reports. */
 export function fitMagnitude(fit, ref) {
   const px = (x, y) => [fit.s * x + fit.tx - x, fit.s * y + fit.ty - y];
@@ -122,7 +203,8 @@ export function dealerFitFrame(baseFit) {
 /**
  * Build one clip's saved fit from its measured segments. `segments[i].fit` is the segment's transform to the
  * base loop (null when the segment had no VILA frame to measure; a value borrowed from a sibling clip's matching
- * REDO frame is passed in already set, with `inherited`). A segment still without a measurement inherits the
+ * REDO frame is passed in already set, with `inherited`; a fit the dead zone made identity carries the dropped
+ * median as `noise`, which is reported and never saved). A segment still without a measurement inherits the
  * nearest measured segment of this clip (earlier first) except a skipped keyframe lead, which shows the base
  * loop's frame and never the block's; an impossible scale is replaced by the unchanged frame. Each such case is
  * a warning. Every fit is then composed with the dealer's frame so landings and cards stay where the deal clips
@@ -143,11 +225,11 @@ export function clipFitFromSegments({ plane, frames, lead = 0, cuts = [], segmen
     if (row.fit) continue;
     const donor = [...rows.slice(0, row.index).reverse(), ...rows.slice(row.index + 1)].find(other => other.own);
     if (donor) {
-      row.fit = { ...donor.fit }; row.source = `${row.source ?? 'REDO'}: ärvs från ruta ${donor.from}–${donor.to}`; row.inherited = true;
+      row.fit = { ...donor.fit }; row.source = `${row.source ?? 'REDO'}: ärvs från ruta ${donor.from}–${donor.to}`; row.inherited = true; if (donor.noise) row.noise = { ...donor.noise };
       if (cuts.length) warnings.push(`ruta ${row.from}–${row.to}: REDO efter en klippning utan syskonklipp i VILA, ärver ruta ${donor.from}–${donor.to}`);
     } else { row.fit = { ...IDENTITY_FIT }; row.source = `${row.source ?? 'omätt'}: oförändrad`; if (!asBase) warnings.push(`ruta ${row.from}–${row.to}: kunde inte mätas, oförändrad`); }
   }
-  const out = rows.map(row => ({ from: row.from, to: row.to, fit: roundFit(row.fit), frameFit: roundFit(composeFits(frame, row.fit)), source: row.source, ...(row.ratios ? { ratios: row.ratios } : {}), ...(row.inherited ? { inherited: true } : {}) }));
+  const out = rows.map(row => ({ from: row.from, to: row.to, fit: roundFit(row.fit), frameFit: roundFit(composeFits(frame, row.fit)), source: row.source, ...(row.ratios ? { ratios: row.ratios } : {}), ...(row.noise ? { noise: roundFit(row.noise) } : {}), ...(row.inherited ? { inherited: true } : {}) }));
   const sourceFit = { schemaVersion: 1, plane: { width: plane.width, height: plane.height, fps: plane.fps }, lead, cuts: [...cuts], fits: out.map(row => fitTriple(row.frameFit)) };
   if (!Number.isSafeInteger(frames) || frames < 1 || lead >= frames || cuts.some(cut => cut >= frames)) throw Error('clip_fit_frames_mismatch');
   return { sourceFit, segments: out, warnings, frame: roundFit(frame) };

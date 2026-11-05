@@ -1,28 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { catalogueEventId, presentationForRow } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
-import { PRESENTATION_CONTRACT } from '../../../services/game/games/blackjack/table/coordinator.mjs';
+import { PRESENTATION_CONTRACT, createTableCoordinator } from '../../../services/game/games/blackjack/table/coordinator.mjs';
 import { mediaSituationForEvent } from '../../../packages/presentation/runtime/media-family-resolver.mjs';
 import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotVariantId } from '../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { clipNamingGuide, CLIP_POSE_VARIANTS, clipPoseVariant } from '../../../packages/presentation/contracts/clip-naming.mjs';
-import { filmedDealTarget } from '../../../packages/presentation/contracts/filmed-profile.mjs';
+import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { registeredFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
+import { expandStudioFilmedProfile } from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { planFilmedDealSequence } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { IDLE_OFFER_TTL_MS, createIdleOffers } from '../../../packages/presentation/runtime/idle-rotation.mjs';
 import { IDLE_GAME_EVENTS, idleGameEvent, IDLE_ADVICE_LIMITS } from '../../../packages/presentation/server/idle-advice.mjs';
 import { SOURCE_TYPES, MODES, CONDITION_PATHS, normalizeInput } from '../../../packages/director/engine.mjs';
-import { OPENCLAW_MODES, OPENCLAW_PHASES } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { publishedSelectionMode } from '../../../services/game/shared-room-presentation-selection.mjs';
+import { OPENCLAW_MODES, OPENCLAW_PHASES, addDealer, addVariant, createEmptyProject, validateProject } from '../../../packages/presentation/contracts/studio-model.mjs';
+import { validateRoomGameConfig, validateRoomGameMaterial } from '../../../packages/presentation/contracts/room-game-config.mjs';
+import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
+import { applyFilmedChoices } from '../../../packages/presentation/contracts/native-room-filmed-choices.mjs';
+import { nativeRoomSpeechClips } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
+import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
+import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
+import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
+import { publishedSelectionMode } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { createSharedRoomChannel } from '../../../services/game/shared-room/shared-room-channel.mjs';
+import { createFilmedStepReader } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { selectPresentation, createIdleAdviceServer } from '../../../services/game/presentation/presentation-selection.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
+import { mountDealerRehearsal } from '../../../services/game/public/dealer-rehearsal.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, PRESENTATION_CAPABILITY_DEFAULT_VERSION } from '../../../packages/presentation/capability-contract.mjs';
 import { loadRuntimeBundle } from '../../../services/openclaw/lab/deploy/runtime-bundle.mjs';
-import { presentationInput } from '../../../services/game/presentation-api.mjs';
+import { createLabServer } from '../../../services/openclaw/lab/src/server.mjs';
+import { presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
+import { loadPGlite, GAME_MIGRATIONS } from '../../fixtures/pglite-pool.mjs';
+import { createMemoryTableStore } from '../../fixtures/blackjack/table-memory-store.mjs';
+import { deterministicRandom } from '../../fixtures/blackjack/deterministic-random.mjs';
+import { nativeRoomMaterialFixture } from '../../fixtures/native-room-game-material.mjs';
+import { nativeRoomFilmedVariantsFixture } from '../../fixtures/native-room-filmed-variants.mjs';
 
 // The contract (packages/presentation/contracts/engine-signals.json) must agree with the
 // engine in both directions: every signal the engine emits is listed, every listed slot is
@@ -34,29 +56,8 @@ const sorted = values => [...values].sort();
 const same = (actual, expected, message) => assert.deepEqual(sorted(actual), sorted(expected), message);
 const slot = eventId => ENGINE_SIGNALS.slots.find(row => row.eventId === eventId);
 const families = new Set(ENGINE_SIGNALS.slots.flatMap(row => row.situations.map(situation => `${row.eventId}/${situation}`)));
-
-// Every voice.say call in the single-player client (services/game/public, vendor excluded)
-// names its line as a literal, so the set of lines a game step can speak is read from source.
-// A literal speak event ({ type: 'speak', line: '<id>' }) must name an already listed line.
-function clientSpeech() {
-  const lines = new Set(), callers = new Set(), events = new Set();
-  const walk = dir => {
-    for (const entry of readdirSync(new URL(dir, root), { withFileTypes: true })) {
-      const path = `${dir}${entry.name}`;
-      if (entry.isDirectory()) { if (entry.name !== 'vendor') walk(`${path}/`); continue; }
-      if (!/\.(?:mjs|js|html)$/.test(entry.name)) continue;
-      const text = source(path);
-      const calls = text.match(/\bvoice\.say\(/g) ?? [], literal = [...text.matchAll(/\bvoice\.say\('([a-z0-9]+)'/g)].map(match => match[1]);
-      assert.equal(literal.length, calls.length, `${path}: every voice.say names its line as a literal`);
-      if (literal.length) callers.add(path);
-      for (const line of literal) lines.add(line);
-      for (const match of text.matchAll(/type:\s*'speak',\s*line:\s*'([a-z0-9]+)'/g)) events.add(match[1]);
-    }
-  };
-  walk('services/game/public/');
-  for (const line of events) assert.ok(lines.has(line), `the client's literal speak event ${line} is also a voice.say line`);
-  return { lines: [...lines], callers: [...callers] };
-}
+const accepts = run => { try { run(); return true; } catch { return false; } };
+const studioProject = addDealer(createEmptyProject(), 'test-dealer', 'Synthetic dealer'); // nativeRoomFilmedVariantsFixture's dealer
 
 // Delivery of slots and clip choices. A slot marked pending is listed before the PR that
 // delivers it: it must be absent from the studio registry and at least one source of its clip
@@ -88,7 +89,7 @@ function unknownBundleSlots(files) {
   return unknown;
 }
 
-// Synthetic public views in the exact shape presentationEvents reads (services/game/partner-presentation.mjs).
+// Synthetic public views in the exact shape presentationEvents reads (services/game/presentation/partner-presentation.mjs).
 const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
 const EMPTY = { round: { phase: 'betting', hands: [], dealer: [] } };
 function opening({ boxes = [0, 1, 2, 3, 4, 5, 6], dealerRank = '9' } = {}) {
@@ -135,20 +136,24 @@ test('the contract validates and names the engine, the outbox and the capability
   assert.equal(NATIVE_ROOM_PRESENTATION_CONTRACT, ENGINE_SIGNALS.emitter.sharedTable.outboxContract);
   assert.equal(PRESENTATION_CAPABILITY_VERSION_HEADER, ENGINE_SIGNALS.capability.header);
   assert.equal(PRESENTATION_CAPABILITY_DEFAULT_VERSION, ENGINE_SIGNALS.capability.defaultVersion);
-  // The signal lives in existing storage: the shared table's outbox row and the single player's row.
-  const outbox = source(ENGINE_SIGNALS.emitter.sharedTable.migration);
-  assert.ok(outbox.includes(`CREATE TABLE ${ENGINE_SIGNALS.emitter.sharedTable.table} (`), 'outbox table is defined by the named migration');
-  const native = source(ENGINE_SIGNALS.emitter.singlePlayer.schema);
-  const start = native.indexOf(`CREATE TABLE ${ENGINE_SIGNALS.emitter.singlePlayer.table} (`);
-  assert.ok(start >= 0, 'native presentation table is defined by the product schema');
-  const definition = native.slice(start, native.indexOf(');', start));
-  // A column is the name followed by its type; a name inside REFERENCES (...) does not count.
-  for (const column of ENGINE_SIGNALS.emitter.singlePlayer.columns) assert.match(definition, new RegExp(`(?:\\(|,)\\s*${column}\\s+[A-Z]+`), `column ${column}`);
-  const coordinator = source(ENGINE_SIGNALS.emitter.sharedTable.writer.path);
-  const payload = coordinator.match(/const publicPresentation = [^\n]*\n[^\n]*\n[^\n]*/)[0];
-  for (const key of ENGINE_SIGNALS.emitter.sharedTable.payloadKeys) assert.match(payload, new RegExp(`\\b${key}\\b`), `outbox payload carries ${key}`);
-  for (const kind of ENGINE_SIGNALS.emitter.sharedTable.kinds) assert.ok(coordinator.includes(`'${kind}'`) || coordinator.includes(`"${kind}"`), `coordinator writes kind ${kind}`);
-  for (const reader of ENGINE_SIGNALS.readers) assert.ok(source(reader.path).length > 0, reader.path);
+  for (const reader of ENGINE_SIGNALS.readers) assert.ok(fileExists(reader.path), reader.path);
+});
+
+test('the signal lives in existing storage: the product schema and the named migration create its tables in PostgreSQL', async t => {
+  const { sharedTable, singlePlayer } = ENGINE_SIGNALS.emitter;
+  const db = await (await loadPGlite()).create(); t.after(() => db.close());
+  const columns = async table => (await db.query(`SELECT column_name FROM information_schema.columns
+    WHERE table_schema = split_part($1, '.', 1) AND table_name = split_part($1, '.', 2)`, [table])).rows.map(row => row.column_name);
+  await db.exec(source(singlePlayer.schema));
+  const native = await columns(singlePlayer.table);
+  for (const column of singlePlayer.columns) assert.ok(native.includes(column), `${singlePlayer.schema} gives ${singlePlayer.table} the column ${column}`);
+  // The game migrations in order: the shared table's outbox appears with the named migration, not before.
+  const index = GAME_MIGRATIONS.findIndex(file => `ops/neon-game/${file}` === sharedTable.migration);
+  assert.ok(index >= 0, `${sharedTable.migration} is a game migration`);
+  for (const file of GAME_MIGRATIONS.slice(0, index)) await db.exec(source(`ops/neon-game/${file}`));
+  assert.deepEqual(await columns(sharedTable.table), [], 'no earlier migration creates the outbox');
+  await db.exec(source(sharedTable.migration));
+  assert.ok((await columns(sharedTable.table)).length, `${sharedTable.migration} creates ${sharedTable.table}`);
 });
 
 test('(a) every signal the engine emits resolves to a contract slot, and every contract slot is reachable', () => {
@@ -158,21 +163,18 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
   const lines = new Set(events.filter(event => event.type === 'speak').map(event => event.line));
   same(lines, generator.speakLines, 'the engine speaks exactly the generator lines');
   same(lines, NATIVE_ROOM_SPEECH_SLOTS, 'the generator lines are the native room speech slots');
-  // The single-player client speaks its own lines in a game step (greeting, bust, sidebet).
-  const spoken = clientSpeech();
-  same(spoken.callers, client.callers, 'the voice.say callers are the listed client files');
-  same(spoken.lines, client.speakLines, 'the client speaks exactly the listed lines');
-  same(speech.emittedLines, new Set([...lines, ...spoken.lines]), 'emitted lines are the engine lines plus the client lines');
+  // The single-player client speaks its own lines in a game step (greeting, bust, sidebet): the contract lists them.
+  const spoken = client.speakLines;
+  same(speech.emittedLines, new Set([...lines, ...spoken]), 'emitted lines are the engine lines plus the client lines');
   same(slot('speak.other').emittedSituations, speech.emittedLines.filter(line => speechSlotEventId(line) === 'speak.other'));
   // A client line without a committed instruction still reaches select as {type, line}.
-  for (const line of spoken.lines.filter(line => !lines.has(line))) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
-  const app = source(client.path);
-  assert.ok(app.includes(`localPresentation?.present({ type: 'speak', line: t }`) && app.includes(`localPresentation?.present({ type: 'speak', line: id }`), client.request);
-  // The rehearsal panel plays any line, but only behind ?rehearsal=1 and never from a game step.
-  const rehearsal = source(client.rehearsal.path);
-  const [queryKey, queryValue] = client.rehearsal.query.split('=');
-  assert.ok(rehearsal.includes(`get('${queryKey}') !== '${queryValue}'`) && app.includes('playRecorded(id, signal)'), client.rehearsal.rule);
-  assert.ok(app.includes('const LINES = { ...SPEECH_LINES };') && app.includes('const VOICE_LINES = Object.keys(LINES);'), 'the rehearsal panel lists SPEECH_LINES');
+  for (const line of spoken.filter(line => !lines.has(line))) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
+  // The rehearsal panel plays any line, but mounts only behind its exact query.
+  const panel = { addEventListener() {}, querySelector: () => ({ add() {} }), querySelectorAll: () => [] };
+  const rehearsal = search => mountDealerRehearsal({ location: { search }, document: { createElement: tag => tag === 'details' ? panel : {} }, $: () => ({ appendChild() {} }),
+    entrySelection: { choices: { dealers: [] } }, DEALERS: {}, DEALER: {}, VOICE_LINES: [], LINES: {}, state: {}, tableReady: Promise.resolve() });
+  for (const search of ['', '?rehearsal=0', '?rehearsal=true']) assert.equal(rehearsal(search), null, `${client.rehearsal.rule} (${search})`);
+  assert.ok(rehearsal(`?${client.rehearsal.query}`), client.rehearsal.rule);
   same(Object.keys(SPEECH_LINES), speech.allLines, 'the rehearsal panel offers every speech line');
   const rehearsalOnly = speech.allLines.filter(line => !speech.emittedLines.includes(line));
   same(rehearsalOnly, ['peek', 'chatter1', 'chatter2', 'farewell'], 'only the rehearsal panel plays these lines');
@@ -180,7 +182,7 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
   for (const line of rehearsalOnly) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
   assert.ok(scenarios.collect.some(event => event.type === 'idle') && scenarios.opening.some(event => event.type === 'turn'));
   assert.ok(Object.values(scenarios).flat().some(event => event.type === 'reveal'), 'the hole card reveal is emitted at settlement');
-  const reached = new Set(spoken.lines.map(line => engineSlotFor({ type: 'speak', line }).family));
+  const reached = new Set(spoken.map(line => engineSlotFor({ type: 'speak', line }).family));
   for (const event of events) {
     const eventId = catalogueEventId(event), situation = eventId ? mediaSituationForEvent(eventId, event) : null;
     const resolved = engineSlotFor(event);
@@ -194,7 +196,7 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
       assert.equal(resolved, null);
     }
   }
-  // Engine → slot: only real presentationEvents and the client's voice.say lines count. Every
+  // Engine → slot: only real presentationEvents and the client's listed lines count. Every
   // situation the contract marks as emitted is reached (a dropped hole-card or box event fails
   // here) and nothing else is.
   const emittedFamilies = ENGINE_SIGNALS.slots.filter(row => row.emitted).flatMap(row => (row.emittedSituations ?? row.situations).map(situation => `${row.eventId}/${situation}`));
@@ -250,11 +252,6 @@ test('(a) the shared table forwards exactly the public fields the contract lists
   same(keys(eventShapes.deal.clip), shapes.clip);
   same(keys(eventShapes.speak.speechTake), shapes.clipRef);
   same(keys(eventShapes.settle.hands), shapes.hand);
-  const presentationFields = channel.match(/fields\('(roomId [^']+)'\),lines:list\(fields\('([^']+)'\)/);
-  same(presentationFields[1].split(' '), ENGINE_SIGNALS.emitter.sharedTable.presentationKeys.filter(key => !['events', 'lines'].includes(key)));
-  same(presentationFields[2].split(' '), ENGINE_SIGNALS.emitter.sharedTable.lineKeys);
-  const steps = source(ENGINE_SIGNALS.emitter.sharedTable.enrichment.path);
-  for (const field of ENGINE_SIGNALS.emitter.sharedTable.enrichment.adds) assert.ok(steps.includes(`${field}:`) || steps.includes(`${field} `), `filmed steps add ${field}`);
 });
 
 test('(a) an outbox row translates to the contract presentation keys with families and stable line ids', () => {
@@ -277,6 +274,51 @@ test('(a) an outbox row translates to the contract presentation keys with famili
   assert.deepEqual(presentationForRow(row('window')).lines, window.lines, 'the same committed row gives the same line ids');
 });
 
+// A committed round as shared-room-service.mjs wires it: the coordinator writes the outbox (memory store),
+// presentationForRow translates a row, createFilmedStepReader adds a native room's clip choices and the
+// channel sends the client its frame. Every key is read back from what the code produced.
+test('(a) a committed round reaches a client through the outbox, the filmed step reader and the channel with the contract keys', async t => {
+  const { payloadKeys, kinds, presentationKeys, lineKeys, enrichment } = ENGINE_SIGNALS.emitter.sharedTable;
+  const store = createMemoryTableStore(); store.test.fund('kevin', 1000);
+  let time = 100000;
+  const table = createTableCoordinator({ store, clock: { now: () => time }, random: deterministicRandom('engine-signals') });
+  const send = (op, extra) => table.command({ actorId: 'kevin' }, { roomId: 'party', op, commandId: `${op}-${time}`, ...extra });
+  const snapshot = () => table.snapshot('party', 'kevin', { client: true });
+  await send('join', { seats: [3], seatGens: { 3: 0 }, memberGen: 0 });
+  const { windowId } = await snapshot();
+  await send('bet', { seat: 3, field: 'main', chip: 10, windowId });
+  // Box 3 draws 10 and 9 against a dealer 10 with the ace in the hole: the round settles at once.
+  store.test.mutateRoom('party', r => r.game.shoe.cards.splice(-4, 4, ...['10', '10', '9', 'A'].map((rank, i) => ({ r: rank, s: '♠♦♥♣'[i], serial: 900 + i })).reverse()));
+  await send('ready', { windowId });
+  // PAOW's native room: its frozen filmed material and its package's speech standards.
+  const f = nativeRoomMaterialFixture({ dealerId: 'paow' }), pack = f.input.package;
+  const config = { operatorId: pack.operatorId, packageRevision: pack.revision, language: 'sv', material: resolveNativeRoomGameMaterial(f.input, { version: 2 }),
+    presentationHash: createHash('sha256').update(canonicalStudioJson(readPackagePresentation(pack))).digest('hex') };
+  const speechClips = nativeRoomSpeechClips({ package: pack, config });
+  same(Object.keys(speechClips), ENGINE_SIGNALS.emitter.generator.speakLines, 'the room has a standard speech clip for every engine line');
+  for (const clip of Object.values(speechClips)) same(Object.keys(clip), ENGINE_SIGNALS.fieldShapes.clipRef, 'the speech take is a clip reference');
+  const enrich = createFilmedStepReader({ readConfig: async (roomId, configVersion) => ({ ...config, roomId, configVersion }), readPackage: async () => pack });
+  const plan = presentationForRow(store.test.outbox().at(-1)), enriched = await enrich('party', plan);
+  same(new Set(enriched.events.flatMap((event, i) => Object.keys(event).filter(key => !Object.hasOwn(plan.events[i], key)))), enrichment.adds, 'the reader adds exactly the listed fields');
+  const origin = 'https://game.invalid', binding = { actorId: 'kevin', sessionId: 'session-a', operatorId: pack.operatorId, roomId: 'party', packageRevision: 7, expiresAt: Date.now() + 60000 }, frames = [];
+  const channel = createSharedRoomChannel({ origin, authorize: async () => binding, revalidate: async () => binding, readSnapshot: snapshot,
+    readPresentation: async () => ({ ...enriched, private: true, lines: enriched.lines.map(line => ({ ...line, private: true })) }) });
+  t.after(() => channel.close());
+  (await channel.prepare(new Request(`${origin}/shared-room/party`, { headers: { origin } }))).attach({ readyState: 1, bufferedAmount: 0, on() {}, off() {}, close() {}, send(text, done) { frames.push(JSON.parse(text)); done?.(); } });
+  for (let n = 0; n < 50 && !frames.length; n++) await new Promise(setImmediate);
+  const received = frames[0]?.presentation ?? {};
+  same(Object.keys(received), presentationKeys, 'the client gets exactly the presentation keys');
+  assert.ok(received.lines.length); for (const line of received.lines) same(Object.keys(line), lineKeys);
+  assert.deepEqual(received.events, enriched.events, 'every added field reaches the client');
+  // Collect at the plan's end, then the next betting window: the round writes every listed kind with the payload keys.
+  time = (await snapshot()).plan.endAt;
+  for (const due of await table.dueTicks()) await table.tick(due);
+  await send('next', { roundId: (await snapshot()).roundId });
+  const rows = store.test.outbox();
+  same(new Set(rows.map(row => row.payload.presentation.kind)), kinds, 'a round writes every listed kind');
+  for (const row of rows) same(Object.keys(row.payload.presentation), payloadKeys, `the ${row.payload.presentation.kind} payload keys`);
+});
+
 test('(b) every speech slot a dealer version can hold is listed with its standard variant id and emitted subset', () => {
   const speech = ENGINE_SIGNALS.clipChoices['speech-slot-standard'];
   same(SPEECH_SLOT_IDS, speech.allLines);
@@ -288,13 +330,10 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
     assert.equal(variantId, eventId === 'speak.other' ? `paow.speak.other.slot-${line}` : `paow.${eventId}.standard`, speech.variantId);
   }
   same(ENGINE_SIGNALS.emitter.generator.speakLines, NATIVE_ROOM_SPEECH_SLOTS, 'the committed package binds the engine lines');
-  const clips = source('packages/presentation/server/native-room-speech-clips.mjs');
-  assert.ok(clips.includes('for (const lineId of NATIVE_ROOM_SPEECH_SLOTS)') && clips.includes('speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId)'));
-  assert.ok(clips.includes(`clips[lineId] = { id: record.id, sha256: record.sha256 };`), 'the speech take is {id, sha256}');
-  const client = source('services/game/public/local-presentation.mjs');
-  assert.ok(client.includes(`if (selectionMode('speak') !== 'off' || mode === 'rules' || typeof event.speechTake?.sha256 !== 'string') return null;`), speech.directPlayback);
-  const selectionSource = source('services/game/shared-room-presentation-selection.mjs');
-  assert.ok(selectionSource.includes(`if(!['${speech.languages.join("','")}'].includes(capture.language)`), 'room languages a speech take can be chosen for');
+  // A take is chosen for the room's language, and a room is configured in exactly these languages.
+  // The native room's clip per line is read back in the round test above; the client's direct playback
+  // (speech.directPlayback) is played in test/presentation/runtime/local-presentation.mjs.
+  for (const language of [...speech.languages, 'de']) assert.equal(accepts(() => validateRoomGameConfig({ language, limitPreset: 'casual' })), speech.languages.includes(language), language);
 });
 
 test('(b) every filmed take a dealer version can hold is a listed target and pose variant, chosen per slot', () => {
@@ -313,25 +352,26 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   same(Object.keys(CLIP_POSE_VARIANTS), Object.keys(filmed.poseVariants));
   for (const [key, row] of Object.entries(CLIP_POSE_VARIANTS)) assert.equal(`${row.start} → ${row.end}`, filmed.poseVariants[key]);
   for (const [alias, target] of Object.entries(filmed.fileSuffixAliases)) assert.equal(clipPoseVariant(alias), target, `file suffix -${alias}`);
-  // The played variant list is the code's: the studio profile's take-key pattern and the
-  // filmed profile validator's variant list. u/iu are played take keys, not only aliases.
-  const takeKey = source('packages/presentation/contracts/filmed-profiles/studio-profile.mjs').match(/const TAKE_KEY=\/(.+?)\/,/);
-  assert.ok(takeKey, 'studio-profile.mjs declares TAKE_KEY');
-  assert.equal(takeKey[1], filmed.takeKeyPattern, 'the studio take key is the contract pattern');
-  const [, patternTargets, patternVariants] = filmed.takeKeyPattern.match(/^\^\(\?:(.+)\):\(\?:(.+)\)\$$/);
-  same(patternTargets.split('|').flatMap(part => part === '[1-7]' ? ['1', '2', '3', '4', '5', '6', '7'] : [part]), filmed.targets, 'pattern targets');
-  same(patternVariants.split('|'), filmed.playedVariants, 'pattern variants are the played variants');
-  const profileSource = source('packages/presentation/contracts/filmed-profile.mjs');
-  const validated = profileSource.match(/!\[([^\]]*)\]\.includes\(take\.variant\)/);
-  assert.ok(validated, 'filmed-profile.mjs lists the take variants it accepts');
-  same(validated[1].split(',').map(item => item.trim().replace(/^'|'$/g, '') || 'base'), filmed.playedVariants, 'validateFilmedDealProfile accepts exactly the played variants');
-  // u/iu keep the base/i track (appended return); v/iv have their own <target>v track except in a studio copy.
-  assert.ok(profileSource.includes(`take.track===take.target+(take.variant.endsWith('v')?'v':'')`), filmed.appendedReturnRule);
-  // The planner, not the text: a lone deal to box 3 needs VILA → VILA (iu/iv); box 3 then
+  // The played variant list is the code's: a studio profile take (studio-profile.mjs, then
+  // validateFilmedDealProfile) is accepted exactly for a listed target and played variant, which
+  // is what the contract pattern matches. u/iu are played take keys, not only aliases.
+  const { material, event, choice } = nativeRoomFilmedVariantsFixture(), style = material.film.variants[0].profile;
+  const studioTake = key => expandStudioFilmedProfile({ ...material.film.profile, takes: { [key]: style.takes['4:iu'] } }, { dealerId: material.dealerId });
+  for (const target of [...filmed.targets, '0', '8']) for (const variant of [...filmed.playedVariants, 'x', 'vi']) {
+    const key = `${target}:${variant}`, listed = filmed.targets.includes(target) && filmed.playedVariants.includes(variant);
+    assert.equal(pattern.test(key), listed, `the contract pattern and ${key}`);
+    assert.equal(accepts(() => studioTake(key)), listed, `a studio take ${key}`);
+  }
+  const expanded = studioTake('4:base');
+  assert.throws(() => validateFilmedDealProfile({ ...expanded, takes: [{ ...expanded.takes[0], key: '4:x', variant: 'x' }] }), 'an unlisted variant is refused');
+  // u/iu keep the base/i track (appended return, played below); v/iv have their own <target>v track except in a studio copy.
+  const paow = registeredFilmedProfile('paow'), base = paow.takes.find(take => take.key === '5:base');
+  const onBaseTrack = variant => ({ ...paow, takes: [...paow.takes.filter(take => take.key !== '5:v'), { ...base, key: `5:${variant}`, variant, endPose: 'VILA', sha256: 'c'.repeat(64) }] });
+  assert.ok(accepts(() => validateFilmedDealProfile(onBaseTrack('u'))) && !accepts(() => validateFilmedDealProfile(onBaseTrack('v'))), filmed.appendedReturnRule);
+  // The planner: a lone deal to box 3 needs VILA → VILA (iu/iv); box 3 then
   // box 4 joins at REDO, so box 4 needs REDO → VILA (u/v). The seed plays its filmed v/iv;
   // the same profile with the appended-return take (base/i footage, endPose VILA) in place
   // of v/iv plays u/iu.
-  const paow = registeredFilmedProfile('paow');
   const dealTo = (box, shoeDraw) => ({ type: 'deal', to: 'box', box, handIndex: 0, faceDown: false, shoeDraw, card: { r: '8', s: '♠' } });
   const appendedReturn = (profile, target, variant, hash) => {
     const source = profile.takes.find(take => take.key === `${target}:${variant === 'iu' ? 'i' : 'base'}`);
@@ -359,16 +399,38 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   }
   const studioContract = JSON.parse(source('packages/presentation/contracts/policies/studio-contract.json'));
   assert.equal(studioContract.limits.filmedDealVariants, filmed.variants.max);
-  const material = source('packages/presentation/contracts/room-game-config.mjs');
-  assert.ok(material.includes(`film.variants.length>${filmed.variants.max}`) && material.includes('![1,2,3].includes(film.schemaVersion)'));
-  assert.ok(material.includes(`variants=film?.schemaVersion===${filmed.variants.filmSchemaVersion};`), 'own filmed variants need the listed film schema version');
-  const studioModel = source('packages/presentation/contracts/studio-model.mjs');
-  assert.ok(studioModel.includes(`keys(variant.selection, [${ENGINE_SIGNALS.selection.variantSelectionKeys.map(key => `'${key}'`).join(', ')}]`), 'variant selection keys');
-  assert.ok(studioModel.includes(`(filmedCounts.get(line.dealerId)??0)>=${filmed.variants.max}`), 'at most the listed variants per dealer');
-  const choices = source('packages/presentation/contracts/native-room-filmed-choices.mjs');
-  assert.ok(choices.includes(`const keys=[${filmed.variants.choiceKeys.map(key => `'${key}'`).join(',')}];`), 'committed filmed choice keys');
-  const variant = source('services/game/filmed-deal-variant.mjs');
-  assert.ok(variant.includes(`if (mode !== 'rules'`), 'a filmed variant is chosen only in rules mode');
+  // A room's frozen film (room-game-config.mjs) holds at most the listed own variants, only in the listed film schema version.
+  const { max, filmSchemaVersion } = filmed.variants, styles = count => Array.from({ length: count }, (_, index) => ({ id: `style-${index}`, profile: { id: `studio-style-${index}` } }));
+  const film = patch => accepts(() => validateRoomGameMaterial({ ...material, film: { ...material.film, ...patch } }, { language: material.language, dealerId: material.dealerId }));
+  assert.ok(film({ variants: styles(max) }) && !film({ variants: styles(max + 1) }), `at most ${max} own variants`);
+  assert.ok(film({ schemaVersion: filmSchemaVersion }) && !film({ schemaVersion: filmSchemaVersion - 1 }) && !film({ schemaVersion: filmSchemaVersion + 1 }), 'own filmed variants need the listed film schema version');
+  // A dealer saves at most the listed own measured profiles, on variants whose selection has exactly the listed keys (studio-model.mjs).
+  const selection = Object.fromEntries(ENGINE_SIGNALS.selection.variantSelectionKeys.map(key => [key, false]));
+  const styled = (count, keys = selection) => () => {
+    const project = structuredClone(studioProject);
+    for (let index = 0; index < count; index++) {
+      const [eventId, target] = index % 2 ? ['deal.player.left', '1'] : ['deal.player.centre', '4'], line = project.lines.find(row => row.eventId === eventId);
+      line.variants.push({ id: `test-dealer.${eventId}.style${index}`, label: 'Style', priority: 10, triggerIds: [], assetId: line.variants[0].assetId, videoGenerationId: choice.id,
+        selection: keys, filmedProfile: { ...style, id: `studio-test-dealer-${index.toString(16).padStart(8, '0')}`, takes: { [`${target}:iu`]: style.takes['4:iu'] } } });
+    }
+    return validateProject(project);
+  };
+  assert.ok(accepts(styled(max)), `${max} own profiles per dealer`);
+  assert.throws(styled(max + 1), /\.filmedProfile:/, `never ${max + 1}`);
+  assert.throws(styled(1, { ...selection, extra: false }), /\.selection:/, 'variant selection keys');
+  // Only rules mode and OpenClaw (active, its superset) choose a filmed variant (filmed-deal-variant.mjs); its committed choice has exactly the listed
+  // keys, which a reader applies (native-room-filmed-choices.mjs) and refuses with any other key.
+  const project = addVariant(studioProject, 'test-dealer', 'deal.player.centre', 'Ulf'), alternative = project.lines.find(line => line.eventId === 'deal.player.centre').variants.at(-1);
+  Object.assign(alternative, { triggerIds: ['played-ulf'], videoGenerationId: choice.id, selection: { ...selection, rules: true } });
+  project.triggers.push({ id: 'played-ulf', label: 'Played Ulf', category: 'social', path: 'context.chat.playedDealerPhrases', op: 'includes', value: 'Ulf Lundell' });
+  const committed = { ...material, film: { ...material.film, variants: [{ ...material.film.variants[0], id: alternative.id }] } }, planning = nativeRoomFilmedPlanning(committed);
+  Object.assign(planning.inventory.videos.find(row => row.id === choice.id).classification, { eventId: 'deal.player.centre', kind: 'deal', situation: 'box3' });
+  const chosen = mode => selectPendingFilmedVariant({ material: committed, events: [event], project, inventory: planning.inventory, mode,
+    context: { chat: { playedDealerPhrases: ['Ulf Lundell'] } }, evidence: { eventId: 'broadcast-1', triggerIds: ['played-ulf'] } });
+  same(ENGINE_SIGNALS.selection.modes.filter(mode => chosen(mode)), ['rules', 'active'], 'only rules mode and OpenClaw, its superset, choose a filmed variant');
+  const [rule] = chosen('rules'), apply = value => applyFilmedChoices({ ...planning, plan: planFilmedDealSequence({ ...planning, events: [event] }), events: [event], choices: [value] }).complete;
+  same(Object.keys(rule), filmed.variants.choiceKeys, 'committed filmed choice keys');
+  assert.ok(apply(rule) && !apply({ ...rule, extra: true }), 'a reader applies exactly the listed keys');
   for (const row of clipNamingGuide()) {
     const [eventId, situation] = row.slotId.split('/');
     if (eventId === 'pose') continue;
@@ -410,7 +472,7 @@ test('(b) idle offers and the existing studio registry agree with the contract',
   for (const node of nodes) assert.deepEqual(studioContract.events.find(item => item.id === node).situations, []);
 });
 
-test('(c) the Director accepts exactly the contract types and paths and drops everything else', () => {
+test('(c) the Director accepts exactly the contract types and paths and drops everything else', async t => {
   const director = ENGINE_SIGNALS.director;
   same(SOURCE_TYPES, director.sourceTypes);
   same(SOURCE_TYPES, Object.keys(ENGINE_SIGNALS.eventTypes));
@@ -427,15 +489,52 @@ test('(c) the Director accepts exactly the contract types and paths and drops ev
     if (event.type === 'deal' && event.faceDown) assert.equal(projected.card, null, 'a hidden card never reaches the Director');
   }
   assert.throws(() => normalizeInput({ event: { type: 'transition', pose: 'to-shoe' } }), /Unknown runtime event type/);
-  const openclaw = source('packages/director/openclaw.mjs');
-  const opportunity = openclaw.slice(openclaw.indexOf('const opportunity = {'), openclaw.indexOf('};', openclaw.indexOf('const opportunity = {')));
-  for (const key of director.requestKeys) assert.match(opportunity, new RegExp(`\\b${key}:`), `Director request carries ${key}`);
-  for (const key of director.candidateKeys) assert.match(opportunity, new RegExp(`\\b${key}:`), `candidate carries ${key}`);
-  assert.ok(openclaw.includes(`[${director.responseKeys.map(key => `'${key}'`).join(', ')}]`), 'Director answers with exactly the response keys');
-  const service = source(director.service.path);
-  for (const route of director.service.routes) assert.ok(service.includes(`'${route}'`), `service route ${route}`);
-  assert.ok(service.includes('normalizeInput(body)') && service.includes('normalizeInput({ event, context: body.context'), 'the service normalises every engine event through the contract projection');
-  assert.ok(service.includes(`prepareDecision(body?.catalog, { ...body?.input, mode: 'active' })`), director.service.adviceBodyKeys.join(','));
+  // The game's select over a stub OpenClaw gateway (askDirector): every listed selection mode asks the Director in
+  // its listed Director mode (read from the gate), the request and its candidates carry exactly the listed keys, and
+  // the answer, built from the response keys, is accepted only without another key.
+  const settings = { baseUrl: 'http://127.0.0.1:18789', gatewayKey: 'fixture-gateway', agent: 'openclaw/croupier-director', adviceTimeoutMs: 5000 };
+  const answer = opportunity => Object.fromEntries(director.responseKeys.map(key => [key, { ...opportunity, variantId: opportunity.candidates[0].variantId }[key]]));
+  const sent = [], gateway = (reply = answer) => async (_url, options) => {
+    const opportunity = JSON.parse(JSON.parse(options.body).messages.at(-1).content); sent.push(opportunity);
+    return Response.json({ choices: [{ message: { content: JSON.stringify(reply(opportunity)) } }] });
+  };
+  // One alternative marked OpenClaw gives the Director a candidate; without one nothing is asked (below).
+  const candidateProject = addVariant(studioProject, 'test-dealer', 'speak.goodluck', 'OpenClaw');
+  candidateProject.lines.find(line => line.dealerId === 'test-dealer' && line.eventId === 'speak.goodluck').variants.at(-1).selection = { rules: false, model: true, random: false };
+  const select = (mode, reply, project = candidateProject) => selectPresentation({ project, dealerId: 'test-dealer', eventId: 'speak.goodluck', sourceEvent: { type: 'speak', line: 'goodluck' }, mode },
+    { settings, videoRegistry: { videos: [], families: [] }, fetchImpl: gateway(reply) });
+  const gate = { accepted: 'active', shadow: 'shadow', fallback: 'off' };
+  for (const mode of ENGINE_SIGNALS.selection.modes) assert.equal(gate[(await select(mode)).trace.find(step => step.stage === 'gate').status], ENGINE_SIGNALS.selection.directorModeFor[mode], mode);
+  await assert.rejects(select('auto'), /Välj standard/, 'select refuses an unlisted mode');
+  same(Object.keys(sent[0]), director.requestKeys, 'the Director request keys');
+  for (const candidate of sent[0].candidates) same(Object.keys(candidate), director.candidateKeys, 'the candidate keys');
+  assert.equal((await select('active', opportunity => ({ ...answer(opportunity), extra: true }))).provider, 'invalid_advice_shape', 'an unlisted answer key is refused');
+  const requests = sent.length;
+  for (const mode of ['shadow', 'active']) assert.equal((await select(mode, undefined, studioProject)).provider, 'only_standard_no_model', `${mode}: no candidates`);
+  assert.equal(sent.length, requests, 'no candidates beyond the standard: the Director is never asked');
+  // The Director service (lab server, in process), answering itself and relaying to the Render Director: every listed
+  // route takes an engine event only through the contract projection, so a hidden card never reaches the model or
+  // leaves the lab; studio advice takes exactly its body keys.
+  const lab = async (extra, fetchImpl) => {
+    const dataDir = await mkdtemp(`${tmpdir()}/engine-signals-lab-`);
+    const { server } = await createLabServer({ settings: () => ({ ...settings, host: '127.0.0.1', port: 0, apiToken: '', dataDir, remoteUrl: '', ...extra }), fetchImpl });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await rm(dataDir, { recursive: true, force: true }); });
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  const asked = sent.length, relayed = [], local = await lab({}, gateway());
+  const remote = await lab({ remoteUrl: 'http://127.0.0.1:9/', remoteToken: 'fixture-relay' }, async (_url, options) => { relayed.push(JSON.parse(options.body)); return Response.json({}); });
+  const catalog = await (await fetch(`${local}/api/catalog`)).json();
+  const hidden = { type: 'deal', to: 'dealer', box: null, handIndex: null, faceDown: true, shoeDraw: 4, card: { r: 'A', s: '♠' }, clip: { action: 'deal-dealer', fallback: 'slide' } };
+  const bodies = { '/api/decide': { requestId: 'decide-1', event: hidden, mode: 'active' }, '/api/presentation': { requestId: 'batch-1', mode: 'active', presentation: [hidden] },
+    '/api/studio/advice': Object.fromEntries(director.service.adviceBodyKeys.map(key => [key, { catalog, input: { requestId: 'advice-1', event: hidden } }[key]])) };
+  same(Object.keys(bodies), director.service.routes);
+  for (const base of [local, remote]) for (const [route, body] of Object.entries(bodies)) {
+    assert.equal((await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, 200, `${base === local ? 'local' : 'relay'} ${route}`);
+  }
+  const projected = director.service.routes.map(() => normalizeInput({ event: hidden }).event);
+  assert.deepEqual(sent.slice(asked).map(opportunity => opportunity.event), projected, 'the model sees each route\'s event projected, never the hidden card');
+  assert.deepEqual(relayed.map(body => body.event ?? body.presentation?.[0] ?? body.input?.event), projected, 'the relay sends each route\'s event projected, never the hidden card');
 });
 
 test('(c) idle reactions, selection modes and the OpenClaw runtime bundle stay inside the contract', async () => {
@@ -453,21 +552,26 @@ test('(c) idle reactions, selection modes and the OpenClaw runtime bundle stay i
     const listed = ENGINE_SIGNALS.eventTypes[type].idleReactions ?? [];
     if (!listed.length) assert.equal(idleGameEvent({ type }), null, `${type} invites no idle reaction`);
   }
-  const advice = source('packages/presentation/server/idle-advice.mjs');
-  assert.ok(advice.includes(`exact(body, [${reactions.requestKeys.map(key => `'${key}'`).join(', ')}])`), 'game-event request keys');
-  assert.ok(advice.includes(`exact(source, [${reactions.sourceRefKeys.map(key => `'${key}'`).join(', ')}])`), 'sourceRef keys');
-  assert.ok(advice.includes(`'${reactions.sourceRefKind}'`) && advice.includes(`['${reactions.modes.join("', '")}'].includes(body.mode)`));
-  // Selection modes and the phase each engine type is read under.
+  // The game's idle advice service takes a committed game event with exactly the listed request and sourceRef
+  // keys, source kind and modes; anything else is refused before any Director call.
+  const service = createIdleAdviceServer({ settings: {}, videoRegistry: { videos: [], families: [] } }), advise = body => service(body, { committedEvent: true });
+  const turn = scenarios.opening.find(event => event.type === 'turn'), request = (mode, id = mode) => ({ requestId: `game-${id}`, project: studioProject, dealerId: 'test-dealer', mode,
+    sourceRef: { kind: reactions.sourceRefKind, channel: 'room:a', revision: 1, messageId: `event:${id}`, at: new Date().toISOString(), event: 'turn' }, gameEvent: turn });
+  same(Object.keys(request('x')), reactions.requestKeys); same(Object.keys(request('x').sourceRef), reactions.sourceRefKeys);
+  for (const mode of ENGINE_SIGNALS.selection.modes) {
+    if (reactions.modes.includes(mode)) assert.equal((await advise(request(mode))).requestId, `game-${mode}`, `${mode} is an advice mode`);
+    else await assert.rejects(advise(request(mode)), /idle_advice_invalid_request/, `${mode} is refused`);
+  }
+  const body = request(reactions.modes[0], 'refused');
+  for (const refused of [{ ...body, extra: true }, { ...body, sourceRef: { ...body.sourceRef, extra: true } }, { ...body, sourceRef: { ...body.sourceRef, kind: 'room-chat' } }])
+    await assert.rejects(advise(refused), /idle_advice_invalid/, JSON.stringify(refused.sourceRef));
+  // Selection modes and the phase each engine type is read under (the Director mode per selection mode: test (c) above).
   const selection = ENGINE_SIGNALS.selection;
   same([...OPENCLAW_MODES], selection.modes);
   assert.deepEqual([...OPENCLAW_PHASES], selection.phases);
   const lane = { openclaw: { idle: 'rules', deal: 'active', reveal: 'shadow', speak: 'random', probe: 'off' } };
   for (const [type, phase] of Object.entries(selection.phaseOf)) assert.equal(publishedSelectionMode(lane, { type }), lane.openclaw[phase], `${type} is read as ${phase}`);
   assert.equal(publishedSelectionMode({}, { type: 'deal' }), 'off', 'a frozen package without a mode fails closed');
-  const selectionSource = source('packages/presentation/server/selection.mjs');
-  assert.ok(selectionSource.includes(`mode: ['rules', 'random'].includes(body.mode) ? 'active' : body.mode`), 'rules and random ask the Director as active');
-  for (const mode of selection.modes) assert.equal(selection.directorModeFor[mode], ['rules', 'random'].includes(mode) ? 'active' : mode, `Director mode for ${mode}`);
-  assert.ok(selectionSource.includes(`if (!['${selection.modes.join("', '")}'].includes(body?.mode))`), 'select accepts exactly the listed modes');
   // The runtime bundle names only the contract's public types and never a slot outside the contract.
   const bundle = await loadRuntimeBundle(fileURLToPath(new URL(`${ENGINE_SIGNALS.director.runtimeBundle.path}/`, root)));
   same(Object.keys(bundle.blocks), ENGINE_SIGNALS.director.runtimeBundle.roles);

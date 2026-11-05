@@ -121,8 +121,38 @@ test('the committed public rows are exactly the media the game client requests',
  for(const url of requested)assert.ok(url.split('/').slice(1).every(part=>part&&part!=='.'&&part!=='..'),`${url} is not a canonical path`);
  for(const url of requested)assert.ok(resolvePublicMedia(url),url);
  const layout=JSON.parse(await readFile(join(source,'media/layout.json'),'utf8'));
- const registered=layout.files.filter(row=>row.access==='public').map(row=>row.publicUrl).sort();
+ const registered=layout.files.filter(row=>row.access==='public'&&row.path.startsWith('game/')).map(row=>row.publicUrl).sort();
  assert.deepEqual(registered,[...requested].sort(),'a public row without a client request is dead; one missing is a broken asset');
+});
+// The site's runtime media (docs/storage/BLOB-NEON.md#lobby--och-admin-media): lobby artwork, the four web
+// aliases and the roulette table. The checkout carries their rows so a fresh environment's additive import
+// (ops/neon-studio/runtime-media-import-run.mjs) restores them; their bytes live only in Blob.
+test('the committed site rows are exactly the lobby, web and roulette media a live consumer requests',async()=>{
+ const {readFile}=await import('node:fs/promises'),{execFileSync}=await import('node:child_process');
+ const {webMediaPath}=await import('../../packages/studio-registry/web-media-aliases.mjs');
+ const tracked=prefix=>execFileSync('git',['ls-files','-z','--',prefix],{cwd:source,encoding:'utf8'}).split('\0').filter(Boolean);
+ // The four unchanged web URLs (about/page.tsx, about-lounge.tsx, page.tsx, hero-card.tsx) and their aliases.
+ const requested=new Set(['/about/scout-lounge.png','/about/scout-lounge.mp4','/videos/ai-casino-demo.mp4','/videos/fantasy-card.mp4']
+  .map(url=>webMediaPath(url).slice('/media/'.length)));
+ // The lobby addresses its artwork as …/_assets/lobby/{images|videos}/… (literal or via an assets base).
+ const lobbySources=tracked('apps/studio/client/lobby').filter(path=>/\.(?:tsx?|mjs)$/.test(path)&&!/\.test\.|\.d\.mts$/.test(path));
+ for(const path of lobbySources)for(const match of (await readFile(join(source,path),'utf8')).matchAll(/(?<=['"`/}])((?:images|videos)\/(?:[\w-]+\/)*[\w-]+\.(?:png|jpe?g|webp|mp4))(?=['"`])/g))
+  requested.add('site/runtime/lobby/'+match[1]);
+ // The build still ships these two portraits from Git; they need no row.
+ for(const path of tracked('apps/studio/client/lobby/public'))requested.delete('site/runtime/lobby/'+path.slice('apps/studio/client/lobby/public/'.length));
+ for(const path of tracked('services/game').filter(path=>/\.m?js$/.test(path)&&!path.includes('/public/vendor/')))
+  for(const match of (await readFile(join(source,path),'utf8')).matchAll(/['"`]\/media\/(site\/runtime\/[\w./-]+\.(?:png|jpe?g|webp|mp4))['"`]/g))requested.add(match[1]);
+ assert.ok(requested.has('site/runtime/lobby/images/lobby/hero-table.png')&&requested.has('site/runtime/roulette/assets/roulette-bord.png'),'the scan finds the consumers');
+ const layout=JSON.parse(await readFile(join(source,'media/layout.json'),'utf8')),index=JSON.parse(await readFile(join(source,'media/blob-index.json'),'utf8'));
+ const site=layout.files.filter(row=>row.path.startsWith('site/'));
+ assert.deepEqual(site.map(row=>row.path).sort(),[...requested].sort(),'a site row without a consumer is dead; one missing is a broken page');
+ for(const row of site){
+  assert.equal(row.access,'public',row.path);
+  const blob=index.files.find(entry=>entry.logicalPath===row.path);
+  assert.ok(blob,`${row.path} has its Blob tuple`);
+  assert.deepEqual([blob.access,blob.sha256,blob.size,blob.storage.sha256,blob.storage.size],['public',row.sha256,row.size,row.sha256,row.size],row.path);
+  assert.equal(blob.storage.pathname,`croupier/media/${row.path.split('/').slice(0,-1).join('/')}/${blob.id}/${row.sha256}.${row.path.split('.').at(-1)}`,row.path);
+ }
 });
 test('the retired layered preview cannot return through a registry entry',async t=>{
  const {dealerVersionPath}=await import('../../services/game/public/dealer-version-switcher.mjs');

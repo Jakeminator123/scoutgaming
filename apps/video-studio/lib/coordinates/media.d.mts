@@ -1,0 +1,14 @@
+import type { MediaIndex, MediaIndexEntry } from './types.mjs';
+import type { SkapaStorage } from '../storage/index.mjs';
+export const CONTENT_TYPES: Readonly<Record<string, string>>;
+export function contentTypeFor(path: string): string;
+export function mediaBase(root?: string): string;
+export function resolveMediaPath(relative: unknown, options?: { root?: string }): string | null;
+export function resolveExistingMediaPath(relative: unknown, options?: { root?: string }): Promise<string | null>;
+export function parseRange(header: string | null | undefined, size: number): { start: number; end: number } | null | 'invalid';
+export function fileResponse(request: Request, file: { file: string; size: number; contentType: string; etag: string; head?: boolean }): Response;
+export function serveLocalMedia(request: Request, relative: string, options?: { root?: string; head?: boolean }): Promise<Response>;
+export function serveMedia(request: Request, relative: string, options?: { root?: string; storage?: SkapaStorage; head?: boolean }): Promise<Response>;
+export function readMediaIndex(options?: { root?: string; storage?: SkapaStorage }): Promise<MediaIndex | null>;
+export function writeMediaIndexEntries(entries: Record<string, MediaIndexEntry> | ((files: Record<string, MediaIndexEntry>) => Record<string, MediaIndexEntry>), options?: { root?: string; storage?: SkapaStorage; now?: () => Date }): Promise<{ index: MediaIndex; etag: string } | null>;
+export function readLocalMediaIndexFile(options?: { root?: string }): Promise<MediaIndex | null>;

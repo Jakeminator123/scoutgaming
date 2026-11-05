@@ -37,7 +37,8 @@ export async function readAssistantContext(runtime,request,{services=assistantSe
     monitoring:'Status läses när du öppnar eller frågar. Ingen bakgrundsövervakning är aktiverad.',
   };
   if(mode==='openclaw')return {observedAt:new Date(now()).toISOString(),architecture,coverage,openclaw,
-    limits:['Gatewaymodell kan ändras efter bekräftelse. Renderkontots inställningar, loggar, diskfiler och godtyckliga OpenClaw-verktyg är inte anslutna.']};
+    limits:['Gatewaymodell kan ändras efter bekräftelse. Renderkontots inställningar, loggar, diskfiler och godtyckliga OpenClaw-verktyg är inte anslutna.',
+      'Klippkartan och dealernas personlighet kan läsas med read (clips, dealers). Personligheten ändras i Admin under Dealers och gäller efter publicering; kommande klipp väljs av spelbordets körregler, inte av den här chatten.']};
   const [saved,lifecycle,database,shoes]=await Promise.all([
     read('studio',()=>runtime.repository.readDocument('project')),
     read('resources',()=>services.admin(request,'resource-lifecycle')),

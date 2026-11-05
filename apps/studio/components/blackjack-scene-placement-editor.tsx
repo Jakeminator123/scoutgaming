@@ -41,7 +41,7 @@ function SceneOverlay({dealerId,framing,value,layout,frames,selected,disabled,on
     if(!drag.current)return;const r=event.currentTarget.getBoundingClientRect(),fit=Math.min(r.width/frames.scene.width,r.height/frames.scene.height);
     onPlace(drag.current,{x:(event.clientX-r.left-(r.width-frames.scene.width*fit)/2)/fit,y:(event.clientY-r.top-(r.height-frames.scene.height*fit)/2)/fit});
   }
-  return <><svg ref={svg} className={styles.overlay} viewBox={`0 0 ${viewport.width} ${viewport.height}`} aria-label="Kort och marker i scenen"
+  return <><svg ref={svg} className={styles.overlay} viewBox={`0 0 ${viewport.width} ${viewport.height}`} aria-label="Kort och marker i spelbilden"
     onPointerDown={event=>{if(disabled)return;const id=(event.target as Element).closest('[data-mark]')?.getAttribute('data-mark');if(id&&!locked(value[layout],id)){onSelect(id);drag.current=id;event.currentTarget.setPointerCapture(event.pointerId);}}}
     onPointerMove={event=>{if(!disabled&&drag.current)place(event);}}
     onPointerUp={event=>{if(!disabled&&drag.current)place(event);drag.current=null;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);}}
@@ -57,8 +57,8 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
   const [target,setTarget]=useState('dealer'),[error,setError]=useState('');
   const geometry=value?.[layout],auto=geometry?.autoScale,followCards=geometry?.betMode==='under-cards'||!!auto?.chips,filmedCards=!!auto?.landing;
   const seatLabel=(i:number)=>`${layout==='mobile'?'Synlig plats':'Plats'} ${i+1}`;
-  const targets=[...(filmedCards?[]:[{id:'dealer',label:'Dealer · kort'}]),...Array.from({length:layout==='mobile'?3:7},(_,i)=>[
-    ...(filmedCards?[]:[{id:`card:${i}`,label:`${seatLabel(i)} · kort`}]),...(!followCards?[{id:`bet:${i}`,label:`${seatLabel(i)} · marker`}]:[])]).flat()];
+  const targets=[...(filmedCards?[]:[{id:'dealer',label:'Dealer · landning'}]),...Array.from({length:layout==='mobile'?3:7},(_,i)=>[
+    ...(filmedCards?[]:[{id:`card:${i}`,label:`${seatLabel(i)} · landning`}]),...(!followCards?[{id:`bet:${i}`,label:`${seatLabel(i)} · insats`}]:[])]).flat()];
   const selected=targets.find(row=>row.id===target)??targets[0],part=selected?.id.split(':')??[],seat=Number(part[1]);
   const point=geometry&&selected?(part[0]==='dealer'?geometry.dealer:geometry.seats[seat][part[0] as 'card'|'bet']):undefined;
   const adjustChips=(field:'dx'|'dy'|'scale',percent:number)=>{if(!value||!auto||!Number.isFinite(percent))return;
@@ -76,11 +76,16 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
     <div className={styles.preview}>{renderPreview(value?<SceneOverlay framing={scene.framing} dealerId={scene.dealerId} value={value} frames={frames} layout={layout} selected={selected?.id??''} disabled={disabled} onSelect={setTarget} onPlace={placeInScene}/>:undefined)}</div>
     <div className={styles.controls} hidden={!showControls}>{children}
     <fieldset disabled={disabled}><legend>Kort och marker · {layout==='mobile'?'mobil':'desktop'}</legend>
-    {!value?<><p>Ingen egen placering sparad för detta bord. Spelet använder tidigare placering.</p><button type="button" className="sg-btn sg-btn-secondary" onClick={()=>{
+    {!value?<><p>Den här bordsgrafiken har ingen egen placering av kort och marker än. Spelet använder den tidigare placeringen.</p><button type="button" className="sg-btn sg-btn-secondary" onClick={()=>{
       // New geometry starts with autoScale in both formats.
       const next=defaultBlackjackTableGeometry(tableId);for(const format of ['mobile','desktop'] as const)next[format].autoScale=defaultBlackjackAutoScale();update(next);
     }}>Placera på detta bord</button></>:geometry?<>
-      <p>{layout==='mobile'?'Mobil · tre synliga platser, här visas 3–5':'Desktop · sju platser'}. Placeringen hör till denna borddesign och detta format.</p>
+      <p>{layout==='mobile'?'Mobil · tre synliga platser, här visas plats 3–5':'Desktop · sju platser'}. Platser, insatser och landningar sparas för den här bordsgrafiken och det här formatet. Spelet ritar dem ovanpå bordsgrafiken i spelvyn.</p>
+      <ul className={styles.legend} aria-label="Tre lager per plats">
+        <li><strong>Plats</strong> – där spelaren sätter sig. I spelvyn står platsen där insatsen ligger och flyttas med Insats. Platsens nummer visas vid landningen.</li>
+        <li><strong>Insats</strong> – där markerna läggs. Gul oval med platsens nummer i spelbilden.</li>
+        <li><strong>Landning</strong> – där korten landar. Vit ruta med platsens nummer, D för dealerns kort.</li>
+      </ul>
       <label>Kortvisning<select aria-label="Kortvisning" value={geometry.cardView??'table'} onChange={event=>{const next=structuredClone(value);next[layout].cardView=event.target.value as 'table'|'raised';update(next);}}><option value="table">På bordet</option><option value="raised">Upplyfta</option></select></label>
       <label>Kortspridning · %<input aria-label="Kortspridning" type="number" min="25" max="150" step="5" value={Math.round((geometry.fanSpread??1)*100)} onChange={event=>{if(!Number.isFinite(event.target.valueAsNumber))return;const next=structuredClone(value);next[layout].fanSpread=event.target.valueAsNumber/100;update(next);}}/></label>
       <small>Spridningen ändrar avståndet mellan korten i handen. Det nya kortets landningspunkt ligger kvar. Stäng av ”Korten landar där filmen visar” för att flytta kortpunkterna fritt.</small>
@@ -95,29 +100,29 @@ export function BlackjackScenePlacementEditor({tableId,value,savedValue,layout,d
             {auto.chips&&([['dx','Marker vågrätt'],['dy','Marker lodrätt'],['scale','Markerstorlek']] as const).map(([field,label])=><label key={field}>{label} %<input type="number" step={field==='scale'?1:.5} min={field==='scale'?50:-50} max={field==='scale'?200:50}
               aria-label={`${label} ovanpå autoskalan`} value={Math.round((auto.adjust?.chips?.[field]??(field==='scale'?1:0))*10000)/100} onChange={event=>adjustChips(field,event.target.valueAsNumber)}/></label>)}
           </div>
-          <small>Kort och marker följer dealerns skala och läge. Landningen följer alltid filmen; bord, dealer och bakgrund justeras var för sig. Marker flyttas i % av dealerns bild.</small>
+          <small>Kort och marker följer dealerns skala och läge. Landningen följer alltid filmen; bordsgrafik, dealer och bakgrund justeras var för sig. Marker flyttas i % av dealerns bild.</small>
         </>:<small>Av: korten och markerna följer punkterna nedan, även när dealern flyttas.</small>}
       </fieldset>
       <div className={styles.groups}>{(['cards','bets'] as const).map(kind=>{
         const anchor=geometry.anchors?.[kind],rect=resolveAnchorRect(anchor,frames),linked=kind==='bets'?followCards:filmedCards;
-        return <fieldset key={kind} className={styles.group}><legend>{kind==='cards'?'Kort':'Marker'}</legend>
-          <label>Följer<select disabled={disabled||linked} aria-label={kind==='cards'?'Korten följer':'Markerna följer'} value={anchor?.target??'table'} onChange={event=>{const next=structuredClone(value);next[layout].anchors??={};next[layout].anchors![kind]=rebindAnchor(anchor,event.target.value as AnchorTarget,frames);update(next);}}>
-            <option value="table">Bordet</option><option value="dealer">Dealern</option><option value="scene">Ligg still i scenen</option>
+        return <fieldset key={kind} className={styles.group}><legend>{kind==='cards'?'Landning':'Insats'}</legend>
+          <label>Följer<select disabled={disabled||linked} aria-label={kind==='cards'?'Landningarna följer':'Insatserna följer'} value={anchor?.target??'table'} onChange={event=>{const next=structuredClone(value);next[layout].anchors??={};next[layout].anchors![kind]=rebindAnchor(anchor,event.target.value as AnchorTarget,frames);update(next);}}>
+            <option value="table">Bordsgrafiken</option><option value="dealer">Dealern</option><option value="scene">Ligg still i spelbilden</option>
           </select></label>
-          {linked?<small>{kind==='cards'?'Landar där filmen visar. De manuella punkterna sparas.':'Följer korten. Det manuella markerläget sparas.'}</small>:<div className={styles.numbers}>{(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Flytta grupp vågrätt':'Flytta grupp lodrätt'} %<input type="number" step="0.5" aria-label={`${kind==='cards'?'Kort':'Marker'} grupp ${axis}`} value={Math.round(rect[axis]/frames.scene[axis==='x'?'width':'height']*10000)/100} onChange={event=>{
+          {linked?<small>{kind==='cards'?'Landar där filmen visar. De manuella punkterna sparas.':'Följer landningarna. Den manuella insatsplatsen sparas.'}</small>:<div className={styles.numbers}>{(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Flytta grupp vågrätt':'Flytta grupp lodrätt'} %<input type="number" step="0.5" aria-label={`${kind==='cards'?'Landningar':'Insatser'} grupp ${axis}`} value={Math.round(rect[axis]/frames.scene[axis==='x'?'width':'height']*10000)/100} onChange={event=>{
             if(!Number.isFinite(event.target.valueAsNumber))return;const next=structuredClone(value),bound=rebindAnchor(anchor,anchor?.target??'table',frames),base=frames[bound.target],dimension=axis==='x'?'width':'height';
             bound.rect[axis]=(event.target.valueAsNumber/100*frames.scene[dimension]-base[axis])/base[dimension];next[layout].anchors??={};next[layout].anchors![kind]=bound;update(next);
           }}/></label>)}</div>}
-          <button type="button" className="sg-btn sg-btn-secondary" disabled={!savedValue} onClick={()=>{if(savedValue)update(restoreGeometryGroup(value,savedValue,layout,kind));}}>Återställ sparade {kind==='cards'?'kort':'marker'}</button>
+          <button type="button" className="sg-btn sg-btn-secondary" disabled={!savedValue} onClick={()=>{if(savedValue)update(restoreGeometryGroup(value,savedValue,layout,kind));}}>Återställ sparade {kind==='cards'?'landningar':'insatser'}</button>
         </fieldset>;
       })}</div>
-      <label className={styles.toggle}><input type="checkbox" aria-label="Markerna följer korten" disabled={!!auto?.chips} checked={!!followCards} onChange={event=>{const next=structuredClone(value);if(event.target.checked)next[layout].betMode='under-cards';else delete next[layout].betMode;update(next);}}/> Markerna följer korten</label>
+      <label className={styles.toggle}><input type="checkbox" aria-label="Insatserna följer landningarna" disabled={!!auto?.chips} checked={!!followCards} onChange={event=>{const next=structuredClone(value);if(event.target.checked)next[layout].betMode='under-cards';else delete next[layout].betMode;update(next);}}/> Insatserna följer landningarna</label>
       {selected&&point?<>
         <label>Flytta punkt<select value={selected.id} onChange={event=>setTarget(event.target.value)}>{targets.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
         <div className={styles.numbers}>{(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Punkt vågrätt':'Punkt lodrätt'} %<input type="number" min="0" max="100" step="0.5" value={Math.round(point[axis]*10000)/100} onChange={event=>{if(Number.isFinite(event.target.valueAsNumber))place(selected.id,{...point,[axis]:event.target.valueAsNumber/100});}}/></label>)}</div>
       </>:null}
       {auto?.cardSize?<p>Kortbredden följer dealerns rekvisitakort.</p>:<label>Kortbredd · % av kortramen<input type="range" min="2" max="15" step="0.1" value={geometry.cardWidth*100} onChange={event=>{const next=structuredClone(value);next[layout].cardWidth=Number(event.target.value)/100;update(next);}}/><output>{Math.round(geometry.cardWidth*1000)/10} %</output></label>}
-      <p>Dra en punkt i scenen eller använd procentfälten. Gruppens läge kan flyttas separat. Filmens handrörelse och kortspår ändras inte.</p>
+      <p>Dra en ruta eller oval i spelbilden, eller skriv procent i fälten. Gruppens läge flyttas separat. Filmens handrörelse och kortspår ändras inte.</p>
       <button type="button" className="sg-btn sg-btn-secondary" onClick={()=>update(undefined)}>Ta bort bordets placering</button>
     </>:null}
     {error&&<p role="alert">{error}</p>}

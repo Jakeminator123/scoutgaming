@@ -12,7 +12,8 @@ Användarsteg står i [användarguiden](docs/README.md). Admins **Hjälp**
   API:er. `/studio` är tjänstens tekniska basePath; API:erna ligger under
   `/studio/api/…`.
 - [`client/`](client/README.md) är Admin- och lobbyklienten med eget
-  React-/TypeScript-bygge till `design-preview-build/`.
+  React-/TypeScript-bygge till `design-preview-build/`. Den hör till Studios
+  npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/studio`.
 - Spelmotorn är `services/game` på Render `croupier-v3`. Neon är
   produktregistret och privat Blob lagrar mediebytes. Checkouten har inget
   lokalt produktregister och ingen diskreserv.
@@ -147,7 +148,7 @@ och dess blueprint ligger i `services/openclaw/lab/`;
   publicerade fakta.
 
 `node --test apps/studio/test/presentation/engine-compatibility.test.mjs` provar den
-riktiga presentationsfunktionen (`services/game/partner-presentation.mjs`) med
+riktiga presentationsfunktionen (`services/game/presentation/partner-presentation.mjs`) med
 syntetiska publika vyer. Det är inget spel- eller videotest.
 
 ## Partnerreferens (diagnostik)
@@ -171,8 +172,9 @@ npm --prefix apps/studio run build
   `sh .githooks/pre-commit-full <svit>`. Högst fyra testarbetare.
 - `node tools/check-orphan-tests.mjs` visar JS/TS-prov som ingen körlista tar
   med; `tools/orphan-tests-exceptions.json` namnger manuella prov med skäl.
-- Studio-kommandot och CI:s Studio-svit hittar `*.test.mjs` rekursivt under
-  `test/` och `components/`, med högst fyra testarbetare.
+- Studio-kommandot hittar `*.test.mjs` rekursivt under `test/` och
+  `components/`; CI kör samma filer i två parallella halvor per undermapp
+  (`studio-a`, `studio-b`), med högst fyra testarbetare.
 - Prov använder isolerade filer och simulerade modelltransporter, aldrig
   riktiga spelare eller modellnycklar. Lägg nya kontroller i ett befintligt
   beteendeprov när det räcker; behåll negativa prov för hemliga fält, åtkomst

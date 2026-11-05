@@ -12,6 +12,8 @@
 :is(.shell) > :not(.headerActions) { grid-column: 1 / -1; }
 :is(.shell) :global(.sg-page-head) { grid-column: 1; grid-row: 1; padding: 28px 16px 8px 0; }
 .headerActions { grid-column: 2; grid-row: 1; align-self: end; padding: 0 0 12px; }
+/* Embedded under System's page template: one quiet line on the reload button's row instead of a page heading. */
+:is(.shell) > .lead { grid-column: 1; grid-row: 1; align-self: end; margin: 0; padding: 0 16px 12px 0; color: var(--muted); font-size: 13px; }
 .advanced p { color: var(--muted); }
 .secondary { display: inline-flex; justify-content: center; align-items: center; min-height: 36px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-soft); color: var(--text); font-size: 12px; overflow-wrap: anywhere; text-align: center; white-space: normal; }
 .secondary:hover:not(:disabled) { background: var(--panel-hover); filter: none; }

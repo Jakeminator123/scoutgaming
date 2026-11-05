@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createSharedRoomAccess,ROOM_CONFIG_MISSING} from '../../services/game/shared-room-access.mjs';
-import {createSharedRoomChannel} from '../../services/game/shared-room-channel.mjs';
+import {createSharedRoomAccess,ROOM_CONFIG_MISSING} from '../../services/game/shared-room/shared-room-access.mjs';
+import {createSharedRoomChannel} from '../../services/game/shared-room/shared-room-channel.mjs';
 import {playerAuth} from '../../services/game/storage/async-player-auth.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
@@ -12,7 +12,7 @@ import {ROOM_LIMIT_PRESETS,ROOM_GAME_TIMERS} from '../../packages/presentation/c
 import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture,measuredFixtureRecord,capturePackagePresentation} from '../fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../packages/presentation/server/native-room-game-material.mjs';
-import {createActiveRoomPresentationContext} from '../../services/game/shared-room-presentation-context.mjs';
+import {createActiveRoomPresentationContext} from '../../services/game/shared-room/shared-room-presentation-context.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../apps/studio/lib/material-trash.mjs';
@@ -227,6 +227,27 @@ test('active package lookup cannot resurrect revoked sessions or rooms, foreign 
   const h=activeHistoryFixture(),binding=await h.read();
   await assert.rejects(h.readLocked(binding,h.state.configHistory.find(row=>row.roomId==='room-b').configVersion),denied);
   h.state.configHistory[0].operatorId='foreign';await assert.rejects(h.readLocked(binding,h.original.configVersion),denied);h.assertReleased();
+});
+
+test('the read grant lists exactly the clips and layers the active view serves, and no withdrawn layer',async()=>{
+  const h=activeHistoryFixture(),binding=await h.read(),captured=await h.readLocked(binding,h.original.configVersion);
+  const bytes=async record=>new Response('bytes',{headers:{etag:'"sha256-'+record.sha256+'"'}});
+  const view=createActiveRoomPresentationContext({...captured,privateMedia:bytes}),grant=await view.grantable();
+  assert.deepEqual(grant.context,captured.context);assert.ok(grant.media.length>0);assert.ok(grant.assets.length>0);
+  for(const row of grant.media){
+    assert.deepEqual(Object.keys(row).sort(),['contentType','id','pathname','sha256','size']);
+    assert.equal((await view.response(new Request('https://engine.invalid/api/presentation/room-video/north/room-a/1/dragan/'+row.id))).status,200);
+  }
+  for(const row of grant.assets)
+    assert.equal((await view.layerResponse(new Request('https://engine.invalid/api/presentation/room-layers/north/room-a/1/'+row.id))).status,200);
+  h.state.project=changeMaterialTrash(h.state.project,{id:h.assets[0].id,archived:true,replacementId:h.assets[1].id});
+  h.native.presentation=replacePresentationMaterial(h.native.presentation,h.assets[0],h.assets[1]);
+  h.state.pack.branding=capturePackagePresentation(replaceMaterialBranding(h.state.pack.branding,h.assets[0],h.assets[1]),h.native.presentation,{allowExtended:true});h.rebind();
+  h.state.project=changeMaterialTrash(h.state.project,{id:h.assets[0].id,archived:true});
+  const archived=await h.readLocked(binding,h.original.configVersion),fallback=createActiveRoomPresentationContext({...archived,privateMedia:bytes});
+  assert.equal((await fallback.layerResponse(new Request('https://engine.invalid/api/presentation/room-layers/north/room-a/1/'+h.assets[0].id))).status,410);
+  assert.equal((await fallback.grantable()).assets.some(row=>row.id===h.assets[0].id),false,'a withdrawn layer is never granted');
+  h.assertReleased();
 });
 
 test('late video and layer providers receive the lease signal and lose their unread body after abort',async()=>{

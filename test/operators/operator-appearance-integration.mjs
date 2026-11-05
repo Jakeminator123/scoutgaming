@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {createOperatorAppearanceApi} from '../../services/game/operator-appearance-api.mjs';
+import {createOperatorAppearanceApi} from '../../services/game/operators/operator-appearance-api.mjs';
 import {createOperatorPackageReader} from '../../services/game/storage/operator-package-reader.mjs';
 import {createOperatorAppearanceBoundary,preserveAppearanceBets,consumeAppearanceBets} from '../../services/game/public/operator-appearance-boundary.mjs';
 import {createBlackjackBetControls} from '../../services/game/public/blackjack-bet-controls.mjs';
 import {backendPlatformPath} from '../../packages/navigation/server/platform-routing.mjs';
-import {handleSharedRoomHttp} from '../../services/game/shared-room-http.mjs';
+import {handleSharedRoomHttp} from '../../services/game/shared-room/shared-room-http.mjs';
 
 const {parse}=createRequire(new URL('../../apps/studio/package.json',import.meta.url))('next/dist/compiled/acorn');
 const [serverSource,appSource]=await Promise.all(['../../services/game/server.mjs','../../services/game/public/app.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
@@ -38,7 +38,7 @@ async function serverFixture({authenticated=true,available=true}={}){
       return {status:200,selection:{operator:context.operator.slug,roomId:params.get('table'),packageRevision:context.package.revision}};
     },qaImport:async specifier=>{
       if(specifier==='./storage/operator-package-reader.mjs')return {createOperatorPackageReader};
-      if(specifier==='./operator-appearance-api.mjs')return {createOperatorAppearanceApi};
+      if(specifier==='./operators/operator-appearance-api.mjs')return {createOperatorAppearanceApi};
       throw Error('Unapproved fixture import '+specifier);
     }},`return (async()=>{${initializers};return {operatorAppearanceApi};})();`);
   const server=declaration(serverTree,'server').declarations.find(row=>row.id.name==='server');

@@ -9,9 +9,9 @@ import { createPgliteStore, WITH_API_KEY_OPERATOR } from '../fixtures/pglite-poo
 import { installPartnerApi } from '../../services/game/storage/async-partner-api.mjs';
 import { playerAuth } from '../../services/game/storage/async-player-auth.mjs';
 import { createSharedCommandAuth } from '../../services/game/storage/shared-command-auth.mjs';
-import { launchGameStart } from '../../services/game/game-start.mjs';
+import { launchGameStart } from '../../services/game/http/game-start.mjs';
 import { keyOperator, claimedOperator, partnerLaunchOperator, partnerRoomRefusal, partnerRefusalHtml,
-  PARTNER_ROOM_REFUSALS } from '../../services/game/partner-operator.mjs';
+  PARTNER_ROOM_REFUSALS } from '../../services/game/access/partner-operator.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
 import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-accounts.mjs';
 import { createStudioAdminData } from '../../apps/studio/lib/studio-admin-data.mjs';

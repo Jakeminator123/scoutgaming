@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "chair",
+  "id": "nordisk-rost-sn4-v1",
+  "label": "Fåtölj S-N4 · rostfärgad ull och ljus ek",
+  "media": {
+    "source": "nydealer:material/38-nordisk-stol/S-N4-stol-alfa.png",
+    "path": "chairs/nordisk-rost-sn4-v1.png",
+    "sha256": "6f9d83a22a6b78a14ad54172858cea2b2c4dbf1aa4acf7935f985e04476b7e09",
+    "width": 1088,
+    "height": 1456
+  },
+  "layouts": {
+    "desktop": {
+      "x": 0.432656,
+      "y": 0.96,
+      "width": 0.36
+    },
+    "mobile": {
+      "x": 0.28716,
+      "y": 0.96,
+      "width": 1.137778
+    }
+  },
+  "transform": null,
+  "calibrationId": null,
+  "placement": "Bakom dealerns axlar: ryggens övre del (bildens x 544–) centrerad på dealerns mitt x 960, alfans nederkant på y 0,92, bredd 0,36 som S1. Ryggens överkant hamnar på scenens y 209.6 (axelhöjd); benen och sitsen döljs av bordet. Mobil = samma läge och storlek i dealerplanet (dealern i identitet i båda vyerna).",
+  "origin": "Runway chair-image (gen4_image 1080:1440, seed 9214, task 41ef9621-36df-43c1-961d-5ebd45670f63, 8 credits) med en suddig grå siluett av S1 som vinkelreferens; frilagd lokalt (dealernyckelns formel + despill) och speglad så att ryggen står till höger som i S1. material/38-nordisk-stol/S-N4-stol-alfa.png. Vald av Jakob 2026-11-05."
+}

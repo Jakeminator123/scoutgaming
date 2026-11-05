@@ -3,7 +3,7 @@ import {Building2,LayoutGrid,Plus,Presentation,Table2,Upload,UserRound,Users} fr
 import {Bar,BarChart,CartesianGrid,XAxis,YAxis} from 'recharts';
 import Link from '../../../runtime/navigation';
 import {HubPage,Card,Chip,Row,Empty,AsideLink} from '../ui/hub';
-import {buttonVariants,cn,formatNumber,Loading,plural,Stat} from '../ui/kit';
+import {buttonVariants,cn,focusRing,formatNumber,Loading,plural,Stat} from '../ui/kit';
 import {ChartContainer,ChartTooltip,ChartTooltipContent} from '../ui/chart';
 import {createStudioClient,type Workspace} from '../../lib/connected-studio.mjs';
 import {dealerCoverage,dealerStill} from '../../lib/dealers/dealer-coverage.mjs';
@@ -77,12 +77,12 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
   const players=overview.status==='ready'?overview.value.players:null;
   const tx=overview.status==='ready'?overview.value.tx.filter(row=>row.n>0).sort((a,b)=>b.n-a.n).slice(0,8).map(row=>({...row,label:journalType(row.type)})):[];
   const firstDealer=dealers[0];
-  return <HubPage title="Översikt" intro="Det som väntar på Scoutgaming just nu. Varje rad leder till platsen där det åtgärdas.">
-    <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+  return <HubPage eyebrow="Scoutgaming Admin" title="Översikt" intro="Det som väntar på Scoutgaming just nu. Varje rad leder till platsen där det åtgärdas.">
+    <div className="mb-5 grid grid-cols-2 gap-3 max-sm:grid-cols-1 xl:grid-cols-4">
       <Stat label="Dealers redo för spel" value={data?`${ready.length}/${dealers.length}`:'–'} hint={data?(dealers.length-ready.length?`${plural(dealers.length-ready.length,'dealer saknar','dealers saknar')} klipp`:'Alla har sina klipp'):'Läser…'} icon={<Users/>} tone={data&&ready.length===dealers.length?'ok':'warn'}/>
       <Stat label="Öppna spelbord" value={registry?`${live.length}/${rooms.length}`:'–'} hint={registry?`${plural(rooms.length-live.length,'pausat','pausade')}`:'Läser…'} icon={<Table2/>} tone="info"/>
       <Stat label="Aktiva bolag" value={registry?activeOperators.length:'–'} hint={registry?`${plural(activeOperators.filter(row=>row.packageRevision!==null).length,'med publicerad tilldelning','med publicerad tilldelning')}`:'Läser…'} icon={<Building2/>} tone="accent"/>
-      <Stat label="Spelarkonton" value={players??'–'} hint={overview.status==='unavailable'?'Inte anslutet för din roll':players===null?'Läser…':'Alla bolag; per bolag kommer senare'} icon={<UserRound/>}/>
+      <Stat label="Spelarkonton" value={players??'–'} hint={overview.status==='unavailable'?'Inte anslutet för din roll':players===null?'Läser…':'Alla bolag tillsammans; spelarkonton bär inget bolag'} icon={<UserRound/>}/>
     </div>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] min-[1600px]:grid-cols-[minmax(0,1fr)_400px]">
       <div className="grid content-start gap-5">
@@ -93,11 +93,13 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
           {pending.length>0&&<div className="grid">{pending.map(row=><Row key={row.type+row.title} chip={<Chip tone={row.kind}>{row.type}</Chip>} title={row.title} text={row.text} href={row.href}/>)}</div>}
         </Card>
         {registry&&<Card title="Bolag och spelbord" aside={<AsideLink href="/admin/companies" label="Alla bolag">Alla</AsideLink>}>
-          {!activeOperators.length?<Empty chip={null} title="Inga aktiva bolag" action={<Link className={buttonVariants()} href="/admin/companies?view=create">Nytt bolag</Link>}/>:<div className="grid gap-3 md:grid-cols-2">
-            {activeOperators.map(operator=>{const mine=rooms.filter(room=>room.operatorId===operator.id);return <div key={operator.id} className="rounded-xl border border-sg-line-2 bg-sg-surface-2 p-4">
-              <div className="mb-2 flex items-center justify-between gap-2"><Link className="font-semibold text-sg-text no-underline hover:underline" href={`/admin/companies/${encodeURIComponent(operator.id)}`}>{operator.name}</Link><Chip>{operator.packageRevision===null?'ingen tilldelning':`version ${operator.packageRevision}`}</Chip></div>
-              {mine.length?<ul className="m-0 grid list-none gap-1.5 p-0">{mine.map(room=><li key={room.id} className="flex items-center justify-between gap-2 text-[13px]"><Link className="min-w-0 truncate text-sg-text no-underline hover:underline" href={`/admin/rooms/${encodeURIComponent(room.id)}`}>{room.name}<span className="text-sg-faint"> · {room.dealers.map(dealer=>dealer.name).join(', ')||'ingen dealer'}</span></Link><Chip tone={room.state==='live'?'ok':'warn'} dot>{room.state==='live'?'öppet':'pausat'}</Chip></li>)}</ul>:<p className="m-0 text-[13px] text-sg-muted">Inga spelbord</p>}
-            </div>;})}
+          {!activeOperators.length?<Empty chip={null} title="Inga aktiva bolag" text="Ett bolag visas här när det har skapats och är aktivt." action={<Link className={buttonVariants()} href="/admin/companies?view=create">Nytt bolag</Link>}/>:<div className="grid gap-3 md:grid-cols-2">
+            {activeOperators.map(operator=>{const mine=rooms.filter(room=>room.operatorId===operator.id);return <Card key={operator.id} as="article" inset titleAs="h3"
+              title={<Link className={cn('rounded text-sg-text no-underline hover:underline',focusRing)} href={`/admin/companies/${encodeURIComponent(operator.id)}`}>{operator.name}</Link>}
+              aside={<Chip>{operator.packageRevision===null?'ingen tilldelning':`version ${operator.packageRevision}`}</Chip>}>
+              {mine.length?<ul className="m-0 grid list-none gap-2 p-0">{mine.map(room=><li key={room.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px]"><Link className={cn('min-w-0 flex-1 rounded text-sg-text no-underline [overflow-wrap:anywhere] hover:underline',focusRing)} href={`/admin/rooms/${encodeURIComponent(room.id)}`}>{room.name}<span className="text-sg-muted"> · {room.dealers.map(dealer=>dealer.name).join(', ')||'ingen dealer'}</span></Link><Chip tone={room.state==='live'?'ok':'warn'} dot>{room.state==='live'?'öppet':'pausat'}</Chip></li>)}</ul>
+                :<p className="m-0 text-[13px] text-sg-muted">Inga spelbord. Ett spelbord skapas under bolaget, fliken Spelbord.</p>}
+            </Card>;})}
           </div>}
         </Card>}
       </div>
@@ -110,8 +112,8 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
           <Link className={cn(buttonVariants(),'justify-start')} href="/admin/demo"><Presentation aria-hidden="true"/>Skapa demo</Link>
         </div></Card>
         {data&&dealers.length>0&&<Card title="Dealers" aside={<AsideLink href="/admin/dealers" label="Alla dealers">Alla</AsideLink>}>
-          <ul className="m-0 grid list-none gap-2.5 p-0">{dealers.slice(0,5).map(dealer=>{const coverage=dealerCoverage(data.project,data.inventory,dealer.id);return <li key={dealer.id}><Link href={`/admin/dealers/${encodeURIComponent(dealer.id)}?flik=klipp`} className="flex items-center gap-3 rounded-lg text-sg-text no-underline hover:bg-sg-surface-2">
-            <DealerAvatar dealer={dealer} still={dealerStill(data.project,data.inventory,dealer.id)} size={36}/><span className="min-w-0 flex-1 truncate font-semibold">{dealer.label}</span><Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'redo':'klipp saknas'}</Chip></Link></li>;})}</ul>
+          <ul className="m-0 grid list-none gap-2.5 p-0">{dealers.slice(0,5).map(dealer=>{const coverage=dealerCoverage(data.project,data.inventory,dealer.id);return <li key={dealer.id}><Link href={`/admin/dealers/${encodeURIComponent(dealer.id)}?flik=klipp`} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg text-sg-text no-underline hover:bg-sg-surface-2',focusRing)}>
+            <DealerAvatar dealer={dealer} still={dealerStill(data.project,data.inventory,dealer.id)} size={36}/><span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{dealer.label}</span><Chip tone={coverage.complete?'ok':'warn'} dot>{coverage.complete?'redo':'klipp saknas'}</Chip></Link></li>;})}</ul>
         </Card>}
         <Card title="Spelhändelser" aside={<AsideLink href="/admin/system?flik=drift">Drift</AsideLink>}>
           {overview.status==='loading'&&<Loading label="Läser spelhändelser…" rows={4}/>}
@@ -122,7 +124,7 @@ export function AdminHome({workspace}:{workspace:Workspace|null}) {
               <YAxis type="category" dataKey="label" width={130} tickLine={false} axisLine={false} tick={{fontSize:11}}/>
               <ChartTooltip content={<ChartTooltipContent formatter={value=>`${typeof value==='number'?formatNumber(value):value} händelser`}/>}/><Bar dataKey="n" fill="var(--color-n)" radius={[0,4,4,0]} isAnimationActive={false}/>
             </BarChart>
-          </ChartContainer>:<p className="m-0 text-[13px] text-sg-muted">Inga spelhändelser registrerade ännu.</p>)}
+          </ChartContainer>:<p className="m-0 text-[13px] text-sg-muted">Journalen har inga spelhändelser. Insatser, utbetalningar och saldoändringar visas här när de har registrerats.</p>)}
         </Card>
       </div>
     </div>

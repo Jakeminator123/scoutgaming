@@ -107,7 +107,7 @@ test('createRequire-loaded packages resolve from a copied, locked installation',
   }
   // The shared table and the moving speech runtime load ws through createRequire.
   const wsImporters = required.filter(({ specifier }) => specifier === 'ws').map(({ importer }) => importer);
-  for (const importer of ['services/game/shared-room-upgrade.mjs', 'services/game/moving-speech-runtime.mjs'])
+  for (const importer of ['services/game/shared-room/shared-room-upgrade.mjs', 'services/game/speech/moving/moving-speech-runtime.mjs'])
     assert.ok(wsImporters.includes(importer), `${importer} loads ws through createRequire`);
 });
 

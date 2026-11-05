@@ -124,7 +124,10 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
   const source=readFileSync(new URL('../components/studio/registered-studio.tsx',import.meta.url),'utf8');
   const output=transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}),module={exports:{}},hooks=fakeHooks(React);
   runInNewContext(output.code,{module,exports:module.exports,URLSearchParams,URL,AbortController,location:locationState,confirm:()=>{confirms++;return allowLeave;},window:windowState,document:{addEventListener:()=>{},removeEventListener:()=>{},getElementById:()=>null},
-    fetch:customFetch??(async()=>Response.json(value)),require:name=>name==='react'?hooks.react:name==='../ui/kit'?{cn:(...names)=>names.filter(Boolean).join(' '),buttonVariants:()=>'button',TechnicalDetails:props=>React.createElement('details',null,React.createElement('summary',null,props.title),props.children)}
+    fetch:customFetch??(async()=>Response.json(value)),require:name=>name==='react'?hooks.react:name==='../ui/kit'?{cn:(...names)=>names.filter(Boolean).join(' '),buttonVariants:()=>'button',badgeVariants:()=>'badge',cardClass:'card',TechnicalDetails:props=>React.createElement('details',null,React.createElement('summary',null,props.title),props.children),
+      // The kit's panels keep their landmarks and roles: a card with its title, the empty state and loading as status.
+      Card:props=>React.createElement('section',{id:props.id},props.title&&React.createElement('h2',null,props.title),props.aside,props.children),
+      EmptyState:props=>React.createElement('div',{role:'status'},React.createElement('h3',null,props.title),props.text,props.action),Loading:props=>React.createElement('div',{role:'status'},props.label)}
       :name.includes('partner-appearance-loader.mjs')?{PartnerAppearanceLoader:props=>React.createElement('section',{'data-room-editor':props.roomId,'data-operator':props.operatorId,'data-room-layout':props.roomLayout,'data-admin-choices':String(Boolean(props.adminChoices)),'data-disabled':String(Boolean(props.disabled))},props.children)}:name==='../../../runtime/navigation'?{useSearchParams:()=>new URLSearchParams(currentSearch)}:name.endsWith('studio-history.mjs')?historyModule:name.includes('connected-studio.mjs')?{navigationKeepsStudioTab:()=>false}:name.includes('studio-resource-lifecycle.mjs')?lifecycle
       :name.endsWith('components/control-resource-lifecycle')?{ControlResourceLifecycle:stub('data-lifecycle',props=>props.kind)}:name.endsWith('components/room-game-config')?{RoomGameConfig:stub('data-game-config',props=>props.roomId)}
       :name==='./dealer-identity-portrait'?portraitStubs(React)
@@ -137,7 +140,7 @@ async function mountRegisteredStudio(props,{fetch:customFetch,hash='',...overrid
   return {render,listeners,allowLeave:value=>{allowLeave=value;},setProps(next){currentProps={...currentProps,...next};},
     get href(){return currentPath+currentSearch+currentHash;},get search(){return currentSearch;},get hash(){return currentHash;},get confirms(){return confirms;},get notifications(){return notifications;}};
 }
-// Portraits are presentation only (their own test is dealer-artwork.test.mjs); the names stay as text.
+// Portraits are presentation only; the names stay as text.
 const portraitStubs=React=>({DealerAvatar:()=>null,DealerFaces:props=>React.createElement('span',{'data-dealer-faces':''},props.dealers.map(row=>row.label).join(', ')||props.empty||'–')});
 async function registeredStudioHtml(props,options){return renderToStaticMarkupOf(await mountRegisteredStudio(props,options));}
 function renderToStaticMarkupOf(h){const {renderToStaticMarkup}=reactDomServer;return renderToStaticMarkup(h.render());}
@@ -150,10 +153,12 @@ async function companiesPageHtml({page,id,search='',previews=false,fetchImpl=nul
   const componentRequire=createRequire(new URL('../components/studio/companies-page.tsx',import.meta.url));
   const path=page==='companies'?'/admin/companies':page==='company'?'/admin/companies/'+id:'/admin/rooms/'+id;
   const navigation={__esModule:true,default:props=>React.createElement('a',props),usePathname:()=>path,useSearchParams:()=>new URLSearchParams(search),navigate:href=>{capture.href=href;}};
-  const adminNavigation=await import('../../../../../packages/navigation/admin-navigation.mjs');
+  const packageNavigation=await import('../../../../../packages/navigation/admin-navigation.mjs');
   const value=registry(overrides),hooks=fakeHooks(React);
   const compile=(file,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(new URL(file,import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
     {module,exports:module.exports,URLSearchParams,URL,AbortController,fetch:fetchImpl??(async()=>Response.json(value)),document:{addEventListener:()=>{},removeEventListener:()=>{}},require:resolve});return module.exports;};
+  // Admin's own navigation over the package: no Papperskorg tab (Ta bort, Q7).
+  const adminNavigation=compile('./admin-navigation.ts',name=>name.endsWith('packages/navigation/admin-navigation.mjs')?packageNavigation:require(name));
   const ui={},uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile('../components/ui/'+name.slice(2)+'.tsx',uiRequire)):require(name);
   // `previews` opens the preview panel and shows which revision each preview receives.
   const hub={...compile('../components/ui/hub.tsx',uiRequire),...(previews?{PreviewFlyout:props=>React.createElement('aside',{'data-flyout':props.title},props.children)}:{})};
@@ -165,7 +170,7 @@ async function companiesPageHtml({page,id,search='',previews=false,fetchImpl=nul
     :name.endsWith('/company-create')?{CompanyCreate:props=>{capture.create=props;return React.createElement('section',{'data-company-create':true});}}:name.endsWith('/company-team')?{CompanyTeam:props=>props.active?React.createElement('section',{'data-company-team':props.operatorId}):null}
     :name==='./saved-scene-preview'?{SavedScenePreview:preview('data-saved-scene')}:name==='./scene-preview'?{ScenePreview:preview('data-scene-preview')}
     :name.endsWith('control-resource-lifecycle')?{ControlResourceLifecycle:stub('data-lifecycle',props=>props.kind)}:name.endsWith('partner-journal-loader.mjs')?{PartnerJournal:stub('data-journal',props=>props.operatorId)}
-    :name==='./dealer-identity-portrait'?portraitStubs(React):name==='./room-picture'?{RoomPicture:()=>null}:name==='./permanent-delete'?{TrashPermanentDelete:()=>null}
+    :name==='./dealer-identity-portrait'?portraitStubs(React):name==='./room-picture'?{RoomPicture:()=>null}:name==='./delete-dialog'?{DeleteButton:props=>React.createElement('section',{'data-delete':[props.kind,props.target.id,props.target.operatorId].filter(Boolean).join(':')}),DeleteDialog:props=>props.open?React.createElement('section',{'data-delete-dialog':props.kind+':'+props.target.id}):null}
     :name==='./room-settings-warning'?compile('../components/studio/room-settings-warning.tsx',dep=>dep.endsWith('runtime/navigation')?navigation:dep.startsWith('../ui/')?uiRequire('./'+dep.slice('../ui/'.length)):require(dep))
     :name.startsWith('../ui/')?uiRequire('./'+name.slice('../ui/'.length)):name.startsWith('.')?componentRequire(name):require(name));
   // `dialog` renders Nytt spelbord itself (its hooks run in the fake renderer, as the page's do).
@@ -337,7 +342,7 @@ test('library context accepts only the explicitly selected room and its register
   }
 });
 
-// "Provspela sparad scen" needs the saved project revision; without it the button is always disabled.
+// "Provspela sparad miljö" needs the saved project revision; without it the button is always disabled.
 test('the room preview hands the saved project revision to the saved-scene preview',async()=>{
   const room=await companiesPageHtml({page:'room',id:'bj',search:'?flik=utseende',compositions,previews:true});
   assert.match(room,/data-(?:scene-preview|saved-scene)="[^"]+" data-revision="p1"/,'the room preview receives the catalog project revision');
@@ -408,7 +413,8 @@ async function deferredRoomDialog(){
     return Response.json(url.pathname==='/studio/api/project'?{project}:url.pathname==='/studio/api/videos'?{videos:[]}:value);
   };
   await companiesPageHtml({page:'company',id:'a',dialog,capture,fetchImpl});
-  const button=()=>walk(capture.render().props.footer,node=>node.props?.children==='Skapa och publicera')[0];
+  // Nytt spelbord is a side panel: its actions are the last row of the panel, not a dialog footer.
+  const button=()=>walk(capture.render(),node=>node.props?.children==='Skapa och publicera')[0];
   const select=label=>walk(capture.render(),node=>node.type==='label'&&node.props.children[0]===label)[0]?.props.children[1];
   const reply=(read,language)=>read.resolve(Response.json({ok:true,operatorId:read.operatorId,roomId:read.roomId,administrationRevision:'a1',packageRevision:1,draft:null,
     published:{configVersion:'v1',packageRevision:1,gameConfig:{language,limitPreset:'prive'},betMs:20000,actionMs:15000},publication:{ready:true}}));
@@ -451,51 +457,23 @@ test('late language reads from another company or a closed dialog cannot overwri
   assert.equal(h.select('Bordsspråk').props.value,'sv');
 });
 
-test('permanent-delete lists archived companies and keeps suspended companies outside the trash',async()=>{
-  const {createRequire}=await import('node:module'),{readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
-  const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild'),hooks=fakeHooks(React);
-  const data={operators:[{id:'active',name:'Aktivt',status:'active',archivedAt:null},{id:'suspended',name:'Avstängt',status:'suspended',archivedAt:null},
-    {id:'archived',name:'Arkiverat',status:'suspended',archivedAt:'2026-11-03T00:00:00.000Z'}],rooms:[]};
-  const module={exports:{}},ui=new Proxy({},{get:()=>()=>null});
-  const source=readFileSync(new URL('../components/studio/permanent-delete.tsx',import.meta.url),'utf8');
-  runInNewContext(transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,AbortController,
-    fetch:async()=>Response.json(data),require:name=>name==='react'?hooks.react:name.startsWith('../ui/')?ui:name.endsWith('standard-appearance.mjs')?{}:require(name)});
-  const render=()=>{hooks.reset();const tree=module.exports.TrashPermanentDelete({onChanged(){}});hooks.flush();return tree;};
-  render();await settle(6);
-  assert.deepEqual(walk(render(),node=>node.props?.text==='Bolag').map(node=>node.props.title),['Arkiverat']);
-});
-
-// Papperskorg (the kit's pilot, docs/plans/DESIGNSYSTEM.md): the tab names the state, so rows carry no trash
-// chip; an empty list is an empty state, not a table with only its header; a room is restored in the side
-// panel through the company's rooms lifecycle, never another company's.
-test('Papperskorg shows the archive date and count instead of a status chip, and an empty state instead of an empty table',async()=>{
+// Ta bort (Q7): no Papperskorg tab and no restore. A company archived before Ta bort is listed under Bolag, marked
+// arkiverat; archived rooms are listed apart, on the company's Spelbord too, and offer only Ta bort with its check.
+test('Bolag och spelbord has no Papperskorg: archived companies and rooms are listed apart and can only be removed',async()=>{
   const operators=[{id:'a',name:'Alfa',slug:'a',status:'active',archivedAt:null,packageRevision:1},{id:'z',name:'Zeta',slug:'z',status:'suspended',archivedAt:'2026-10-28T09:00:00Z',packageRevision:null}];
-  const html=await companiesPageHtml({page:'companies',search:'?tab=papperskorg',operators,rooms:[registryRoom(catalog.administration.rooms[0])],compositions});
-  assert.doesNotMatch(html.slice(html.indexOf('data-trash')),/>(?:i )?papperskorg(?:en)?</i,'no trash chip on a row under the Papperskorg tab');
-  assert.ok(shows(html,'Arkiverat 28 okt. 2026 · 0 spelbord'));
-  assert.match(html,/<a[^>]*href="\/admin\/companies\/z\?flik=installningar"[^>]*aria-label="Återställ Zeta"/,'a company is restored under its Inställningar');
-  assert.equal((html.match(/<table/g)??[]).length,1,'only the archived companies get a table');
-  assert.ok(shows(html,'Inga arkiverade spelbord'));assert.equal(roleCount(html,'status'),1,'the missing rooms are one empty state');
-  assert.doesNotMatch(html,/>Alla bolag</,'no lone filter between the sections');
-  const empty=await companiesPageHtml({page:'companies',search:'?tab=papperskorg',operators:[operators[0]],rooms:[registryRoom(catalog.administration.rooms[0])]});
-  assert.doesNotMatch(empty,/<table/);assert.ok(shows(empty,'Papperskorgen är tom'));assert.equal(roleCount(empty,'status'),1);
-});
-
-test('Papperskorg restores a room in the side panel of its own company and filters by company only with several owners',async()=>{
-  const rooms=[...catalog.administration.rooms.map(registryRoom),registryRoom({id:'old',name:'Gamla',operatorId:'b',state:'archived',game:'blackjack',compositionId:'one'})];
-  const html=await companiesPageHtml({page:'companies',search:'?tab=papperskorg',rooms,compositions});
-  assert.ok(hrefs(html).includes('/admin/companies?tab=papperskorg&restore=a')&&hrefs(html).includes('/admin/companies?tab=papperskorg&restore=b'));
-  assert.ok(hrefs(html).includes('/admin/companies?tab=papperskorg&operator=b'),'two owners: filter chips');
-  assert.doesNotMatch(html,/data-lifecycle=/,'the panel opens only on request');
-  const filtered=await companiesPageHtml({page:'companies',search:'?tab=papperskorg&operator=b&restore=b',rooms,compositions});
-  assert.match(filtered,/data-lifecycle="rooms"/);assert.ok(shows(filtered,'Återställ hos b'));
-  assert.ok(hrefs(filtered).includes('/admin/companies?tab=papperskorg&operator=b&restore=b'),'the filter stays when the panel opens');
-  assert.equal(hrefs(filtered).some(href=>href.includes('restore=a')),false,'the filtered list shows only the company\'s rooms');
-  const none=await companiesPageHtml({page:'companies',search:'?tab=papperskorg&operator=missing',rooms,compositions});
-  assert.equal((none.match(/<table/g)??[]).length,0,'a filter without rooms is an empty state, not a table of headers');assert.equal(roleCount(none,'status'),1);
-  assert.doesNotMatch(await companiesPageHtml({page:'companies',search:'?tab=papperskorg&restore=missing',rooms,compositions}),/data-lifecycle=/,'an unknown company opens no lifecycle');
-  const single=await companiesPageHtml({page:'companies',search:'?tab=papperskorg',rooms:[...catalog.administration.rooms.map(registryRoom)],compositions});
-  assert.equal(hrefs(single).some(href=>href.includes('operator=')),false,'one owner: no filter chips');
+  const rooms=[...catalog.administration.rooms.map(registryRoom),registryRoom({id:'old',name:'Gamla',operatorId:'a',state:'archived',game:'blackjack',compositionId:'one'})];
+  const list=await companiesPageHtml({page:'companies',search:'?tab=bolag',operators,rooms,compositions});
+  assert.ok(shows(list,'Zeta'),'an archived company stays listed');assert.ok(shows(list,'arkiverat'));
+  assert.doesNotMatch(list,/papperskorg|Återställ/i);
+  const old=await companiesPageHtml({page:'companies',search:'?tab=papperskorg',operators,rooms,compositions});
+  assert.ok(shows(old,'Zeta'),'an old Papperskorg address lands on Bolag');assert.doesNotMatch(old,/papperskorg|Återställ|data-lifecycle=/i);
+  const tables=await companiesPageHtml({page:'companies',search:'?tab=spelbord',operators,rooms,compositions});
+  assert.ok(shows(tables,'Arkiverade spelbord'));assert.match(tables,/data-delete="room:old:a"/);
+  assert.equal((tables.match(/data-delete="room:/g)??[]).length,rooms.filter(room=>room.state==='archived').length,'open and paused rooms are removed from their own page, not the list');
+  const company=await companiesPageHtml({page:'company',id:'a',search:'?flik=spelbord',operators,rooms,compositions});
+  assert.match(company,/data-delete="room:old:a"/);assert.doesNotMatch(company,/papperskorg|Återställ|data-lifecycle=/i);
+  const none=await companiesPageHtml({page:'company',id:'a',search:'?flik=spelbord',operators,rooms:catalog.administration.rooms.map(registryRoom).filter(room=>room.state!=='archived'),compositions});
+  assert.doesNotMatch(none,/Arkiverade spelbord|data-delete=/,'without archived rooms the card is not shown');
 });
 
 test('saved room bookmarks land on the room nav with their owner, room and fragment',()=>{
@@ -859,7 +837,7 @@ test('the company opens on Spelbord, publishes its assignment under Versioner an
   }
   // Inställningar: standard for new games reads one published blackjack room; several candidates need an explicit choice.
   const settings=await page('?flik=installningar');
-  assert.match(settings,/data-journal="a"/);assert.match(settings,/data-lifecycle="operator"/);
+  assert.match(settings,/data-journal="a"/);assert.match(settings,/data-delete="operator:a"/,'Inställningar has Ta bort bolaget');assert.doesNotMatch(settings,/data-lifecycle=/);
   assert.doesNotMatch(settings,/data-registered-studio=/,'the assignment no longer sits under Inställningar');
   const standard=await page('?flik=installningar&spel=bj');
   assert.match(standard,/data-standard-choice="a:bj"/);
@@ -893,4 +871,21 @@ test('Tilldelning publishes the selection and what the company may change with o
   assert.deepEqual(p.requests.slice(1).map(row=>[row.body.action,row.body.expectedPackageRevision]),[['publish-assignment',5]]);
   assert.ok(p.html().includes(escapeHtml(assignmentPublishError(409))));
   await p.publish();assert.equal(p.requests.length,2,'no new attempt before the readback');
+});
+
+// The page template (docs/design/README.md, R1 and R6): the tab row sits in the header's tab slot on the room and the
+// company page, the room's editor and publication row follow the header, and a tab's one primary stands in the header.
+test('room and company pages put their tab row in the header and keep one primary per view',async()=>{
+  const primaries=html=>(html.match(/(?<![:\w-])bg-sg-lime(?=[\s"])/g)??[]).length;
+  const header=html=>html.slice(0,html.indexOf('</header>'));
+  const room=await companiesPageHtml({page:'room',id:'bj',search:'?flik=utseende',compositions});
+  assert.match(header(room),/<nav[^>]*aria-label="Flikar"/,'the room tabs are in the header');
+  assert.ok(room.indexOf('</header>')<room.indexOf('data-registered-studio='),'the editor with its publication row follows the header');
+  assert.equal(primaries(room),0,'the page adds no primary beside the room publication');
+  const company=await companiesPageHtml({page:'company',id:'a',search:'?flik=spelbord',compositions});
+  assert.match(header(company),/<nav[^>]*aria-label="Flikar"/);
+  assert.equal(primaries(header(company)),1,'Nytt spelbord is the tab\'s primary, in the header');assert.equal(primaries(company),1);
+  const list=await companiesPageHtml({page:'companies',search:'?tab=spelbord',compositions});
+  assert.match(header(list),/role="group" aria-label="Filtrera på bolag"/,'the company filter sits in the header under the tab row');
+  assert.equal(primaries(list),1);
 });

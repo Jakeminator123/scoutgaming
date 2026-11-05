@@ -5,20 +5,30 @@
 | Del | Ansvar |
 | --- | --- |
 | [public/](public/README.md) | Spelklient, kortprojektion och appägda webbresurser |
-| [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar och publicerade presentationspaket |
+| [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar, publicerade presentationspaket och Blob-medieadaptrar |
 | `games/roulette/` | Rouletteregler, kommandon, åtkomst och lagring |
-| `generated-speech*`, `dealer-speech*`, `moving-speech-*`, `openclaw-chat.mjs` | Dealerchatt, tal och registrerade klipp |
-| [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen. En av tre `ws`-konsumenter i motorn; `shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad av adaptrarna ovan |
+| [shared-room/](shared-room/) | Delat bord: åtkomst, kanal, kommandon och kommandokontrakt, HTTP, WebSocket-uppgradering, ursprung, chatt, rummets presentation och rummets uppspelningsvillkor |
+| [chat/](chat/) | Dealerchatt via OpenClaw, svarsström, registrerad chattkontext, Director-inställningar och transkribering |
+| [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen, samt den delade taljournalen (`postgres-speech-journal.mjs`) och `dealer-speech-*`. Genererat tal ligger i `speech/generated/` och rörligt tal och driftväljaren i `speech/moving/`. En av tre `ws`-konsumenter i motorn; `shared-room/shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `speech/moving/moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad |
+| [presentation/](presentation/) | Presentations-API, kapabiliteter, urval, filmad giv, partnerpresentation, komposition, nativeobservationer och den läsande genereringsytan |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
 | `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
-| `player-*`, `postgres-native-table.mjs`, `shoe-game.mjs`, `preview-table.mjs` | Spelaridentitet, historik och kvarvarande native-/provspelsadaptrar |
+| `games/blackjack/native/` | Kvarvarande native-/provspelsadaptrar: `shoe-game.mjs`, `postgres-native-table.mjs`, `preview-table.mjs` |
+| [access/](access/) | Administratörs-, provspels- och Studio-labbsessioner samt partnernyckel till bolag |
+| [operators/](operators/) | Publika bolag, bolagets rum, förhandsvisning och utseende |
+| [player/](player/) | Spelarhistorik, profil, spelarytan och inloggningssidans designtokens och temaskript (`player-page-assets.mjs`) |
+| [studio/](studio/) | Motorns Admin-ytor: klippanpassning, spelkommandon, lobbymedia och Provspel |
+| [http/](http/) | Spelstart, WebSocket-dispatcher och pensionerade publika vägar |
+| `graceful-shutdown.mjs`, `moving-drift-diagnostics.mjs` | Ligger kvar i roten eftersom `ops/cloud` laddar dem direkt (avstängningsbudget och barnprocessens diagnostik) |
 
 Blackjack har en gemensam handregelklass men ännu olika kommando- och lagringsadaptrar. Nativeadaptern behövs bland annat av Admins Provspel och sparade rundor; den får inte raderas enbart för att det delade bordet är påslaget. [Blackjackguiden](../../docs/games/blackjack/README.md) beskriver gränsen, testerna och villkoren för fortsatt avveckling.
 
-`games/` är grupperad efter spel; den är inte en testmapp. Filerna direkt under `services/game/` innehåller också HTTP, sessioner, rum och presentationsadaptrar. Fortsatt funktionsgruppering ska flytta deras konsumenter, prov och dokumentankare tillsammans. Se [testguiden](../../test/README.md) för skillnaden mellan samlade beteendeprov och komponentnära testfiler.
+`games/` är grupperad efter spel; den är inte en testmapp. Direkt under `services/game/` ligger bara `server.mjs`, manifesten och de två filer som `ops/cloud` laddar. Modulerna i funktionsmapparna behåller tills vidare sina tidigare basnamn, eftersom pre-commit (`tools/precommit-checks.mjs`) parar en ändrad fil med prov som har samma basnamn; kortare namn inom mapparna kan införas senare tillsammans med provens namn. En flytt tar med konsumenter, prov och dokumentankare. Se [testguiden](../../test/README.md) för skillnaden mellan samlade beteendeprov och komponentnära testfiler.
 
-Spelarsessioner från den pensionerade BO-överlämningen (`bo:`) godtas inte längre; de kräver en ny inloggning. Aktuella konto-, lokala och partnerinloggningar behåller sina behörighetskontroller. [administrator-session.mjs](administrator-session.mjs) läser den aktuella administratörens signerade session för gemensam utloggning; den skapar inga spelarsessioner. Partnerportalens aktiva `lab_sessions` är en separat konsument och påverkas inte av denna avveckling.
+Spelarsessioner från den pensionerade BO-överlämningen (`bo:`) godtas inte längre; de kräver en ny inloggning. Aktuella konto-, lokala och partnerinloggningar behåller sina behörighetskontroller. [administrator-session.mjs](access/administrator-session.mjs) läser den aktuella administratörens signerade session för gemensam utloggning; den skapar inga spelarsessioner. Partnerportalens aktiva `lab_sessions` är en separat konsument och påverkas inte av denna avveckling.
+
+Egen registrering (`POST /api/auth/player/register`, formuläret på `/player-login`) följer reglerna i [player-account-rules.mjs](public/player-account-rules.mjs) och har en timbudget per klientnät i [async-player-auth.mjs](storage/async-player-auth.mjs): 20 nya konton och 60 anrop per IPv4-adress eller IPv6-/64; i molnet läses adressen ur Vercels `x-vercel-forwarded-for` bakom signerad ingress, och en okänd adress delar en tiofaldig budget. Inloggning och spel räknas aldrig.
 
 ## Vad som får ändras
 
@@ -32,7 +42,7 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 - `packages/studio-registry`: register-, medie- och dokumentkontrakt; `packages/storage`: transaktionskärnor; `packages/operators`: regler för bolag (operatörer).
 - `packages/presentation`: presentationskontrakt, uppspelning, urval och genererat tals serverkärnor.
 - `packages/navigation`: navigationskontrakt; `packages/shared`: bland annat kommandosignering och den rena sko-regeln.
-- `packages/director`: Director-kontrakt; game-adaptern `director-settings.mjs` väljer miljöfiler och datarot.
+- `packages/director`: Director-kontrakt; game-adaptern `chat/director-settings.mjs` väljer miljöfiler och datarot.
 
 Talreläets providerkällor, workerbindning och strömtransport ligger i [speech/](speech/) och `ws` är motorns eget låsta beroende.
 

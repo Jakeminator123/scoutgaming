@@ -11,6 +11,7 @@ SQLite-tvillingarna togs bort 27 oktober 2026. Mappen är inte ett äldre BO-dem
 | `studio-contract.mjs`, `studio-repository.mjs`, `studio-runtime.mjs` | Appkomposition för dokument/registret och Render-start; sparad spelpolicy finns i `packages/presentation/server/saved-game-policy.mjs`. |
 | `operator-package-reader.mjs`, `player-administration.mjs` | Appägda läsare och spelaradministration; operatörsstore, lifecycle och branding finns i `packages/operators`. |
 | `presentation-package.mjs`, `frozen-*`, `published-layer-assets.mjs` | Publicerade paket, låsta dealer-/presentationsreferenser och åtkomst till publicerade lager. |
+| `blob-media.mjs`, `media-blob-index.mjs`, `web-media.mjs` | Privat Blob-adapter, medieindex mot Blob och svar för webbens mediealias. |
 
 `postgres-store.mjs` använder `croupier_game` och `croupier_auth` och kräver
 en explicit spelanslutning med TLS, skild från zones-databasen.

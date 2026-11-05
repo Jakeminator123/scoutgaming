@@ -36,7 +36,7 @@ test('roulette rooms preserve their game and launch endpoint alongside blackjack
   assert.equal(selection.room.game, 'roulette');
   assert.equal(playUrlFor(selection), '/game?game=roulette&operator=alpha&table=roulette-room&dealer=anna');
   assert.equal(catalog.rooms[0].game, 'blackjack');
-  assert.equal(portraitFor(selection.dealer).id, 'anna');
+  assert.equal(portraitFor(selection.dealer), undefined, 'no hand-made portrait for a catalogue dealer');
   assert.equal('clips' in selection.dealer, false, 'lobby video never becomes gameplay configuration');
   assert.equal(playUrlFor({ ...selection, room: { ...selection.room, game: 'blackjack' } }), undefined,
     'the same dealer cannot change a roulette room into a blackjack launch');
@@ -164,77 +164,30 @@ test('catalog read carries session and cancellation, disables cache, and rejects
   await assert.rejects(loadLobbyCatalog({ fetchImpl: async () => Response.json({}) }));
 });
 
-// Artwork may show locked teasers, but never becomes a source of playable IDs.
-import { dealerCards, dealerPortraits, portraitFor } from './dealer-portraits.mjs';
+/// The lobby shows only the catalogue's dealers: no hand-made portraits and no locked teasers.
+import { portraitFor, portraitBackdrop } from './dealer-portraits.mjs';
+import { roomDealerLine } from './catalog.mjs';
 
-// Every lobby portrait, in artwork order; the list itself is artwork, not a rule.
-const TEASERS = dealerPortraits.map(portrait => portrait.id);
-
-test('locked portrait teasers fill an empty or unavailable catalog without granting access', () => {
-  const cards = dealerCards();
-  assert.ok(TEASERS.length > 0);
-  assert.equal(new Set(TEASERS).size, TEASERS.length);
-  assert.deepEqual(cards.map(row => row.id), TEASERS);
-  assert.ok(cards.every(row => row.available === false));
-  const catalog = parseLobbyCatalog(payload([]));
-  assert.deepEqual(dealerCards(catalog.dealers), cards);
-  for (const dealerId of TEASERS) assert.equal(lobbySelection(catalog, { dealerId }).dealer, null);
-  assert.equal(portraitFor({ id: 'unknown', name: 'Astrid' }), undefined);
-});
-
-test('a teaser cannot become a choice or launch link in a room that does not publish it', () => {
-  const catalog = parseLobbyCatalog(payload([publication('alpha', 'nora', 'Nora')]));
-  const room = { operatorId: 'alpha', roomKey: 'alpha:shared-table' };
-  const cards = dealerCards(lobbySelection(catalog, room).availableDealers);
-  assert.deepEqual(cards.map(row => [row.id, row.available]), [['nora', true], ...TEASERS.map(id => [id, false])]);
-  for (const dealerId of TEASERS) {
-    const selection = lobbySelection(catalog, { ...room, dealerId });
-    assert.equal(selection.dealer, null);
-    assert.equal(playUrlFor({ ...selection, dealer: { id: dealerId, name: dealerId } }), undefined);
+test('the lobby has no hand-made dealers: only the chosen room\'s published dealers, with catalogue media only', () => {
+  const empty = parseLobbyCatalog(payload([]));
+  for (const dealerId of ['marten', 'anna', 'paow', 'paow-v2', 'dragge']) {
+    assert.equal(lobbySelection(empty, { dealerId }).dealer, null);
+    assert.equal(portraitFor({ id: dealerId, name: dealerId }), undefined, dealerId);
   }
-});
-
-test('retired artwork adds no teaser or portrait while publication remains authoritative', () => {
-  const catalog = parseLobbyCatalog(payload([publication('alpha', 'dragan', 'Dragan')]));
-  const chosen = lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'dragan' });
-  assert.equal(portraitFor(chosen.dealer), undefined);
-  assert.equal(playUrlFor(chosen), '/game?game=blackjack&operator=alpha&table=shared-table&dealer=dragan');
-  assert.deepEqual(dealerCards(chosen.availableDealers).map(row => [row.id, row.available]),
-    [['dragan', true], ['marten', false], ['anna', false], ['paow', false]], 'no second, locked Dragge card');
-  assert.equal(portraitFor({ id: 'dragge', name: 'Dragge' }), undefined);
-  assert.equal(portraitFor({ id: 'dragan-2', name: 'Dragan' }), undefined);
-  assert.equal(portraitFor({ id: 'nora', name: 'Dragge' }), undefined);
-  assert.equal(lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'dragge' }).dealer, null);
-});
-
-test('PAOW keeps her published ID paow-v2 with her portrait and cannot be unlocked in another room', () => {
   const catalog = parseLobbyCatalog(payload([publication('alpha', 'paow-v2', 'PAOW'), publication('beta', 'nora', 'Nora')]));
   const chosen = lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'paow-v2' });
-  assert.deepEqual(dealerCards(chosen.availableDealers).filter(row => row.available).map(row => row.id), ['paow-v2']);
-  assert.ok(!dealerCards(chosen.availableDealers).some(row => row.id === 'paow'), 'no second, locked Paow card');
-  assert.equal(portraitFor(chosen.dealer).id, 'paow');
-  assert.equal(portraitFor({ id: 'paow-v3', name: 'PAOW' }), undefined);
+  assert.deepEqual(chosen.availableDealers.map(row => row.id), ['paow-v2']);
+  assert.equal(portraitFor(chosen.dealer), undefined, 'a published dealer without lobbymedia gets the name placeholder');
   assert.equal(playUrlFor(chosen), '/game?game=blackjack&operator=alpha&table=shared-table&dealer=paow-v2');
   assert.equal(lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'paow' }).dealer, null);
-  const other = lobbySelection(catalog, { operatorId: 'beta', roomKey: 'beta:shared-table', dealerId: 'paow-v2' });
-  assert.equal(other.dealer, null);
-  assert.deepEqual(dealerCards(other.availableDealers).map(row => [row.id, row.available]),
-    [['nora', true], ...TEASERS.map(id => [id, false])]);
-  assert.equal(portraitFor({ id: 'nora', name: 'PAOW' }), undefined);
+  assert.equal(lobbySelection(catalog, { operatorId: 'beta', roomKey: 'beta:shared-table', dealerId: 'paow-v2' }).dealer, null);
+  assert.equal(portraitBackdrop, '/admin/_assets/lobby/images/lobby/room-salongen.png');
 });
 
-test('registered choices come first in publication order, then only the unpublished teasers', () => {
-  const registered = [{ id: 'new-dealer', name: 'New' }, { id: 'anna', name: 'Anna' }, { id: 'paow', name: 'Paow' }, { id: 'dragge', name: 'Dragge' }, { id: 'dragan', name: 'Dragan' }];
-  const cards = dealerCards(registered);
-  assert.deepEqual(cards.map(row => [row.id, row.available]), [
-    ...registered.map(row => [row.id, true]), ['marten', false],
-  ]);
-  assert.equal(portraitFor(cards[0]), undefined);
-  assert.equal(portraitFor(cards[1]).id, 'anna');
-  assert.equal(portraitFor(cards[2]).id, 'paow');
-  assert.equal(portraitFor(cards[3]), undefined, 'a registered identity without artwork keeps the generic presentation');
-  assert.equal(portraitFor(cards[4]), undefined);
-  assert.equal(new Set(cards.map(row => row.id)).size, cards.length);
+test('a room card names its sole dealer and otherwise counts them', () => {
+  assert.equal(roomDealerLine([{ name: 'Mannen i blått' }]), 'Dealer: Mannen i blått');
+  assert.equal(roomDealerLine([{ name: 'Kevin' }, { name: 'Vera' }]), '2 dealers');
+  assert.equal(roomDealerLine([]), '0 dealers');
 });
 
 test('a dealer card reads only published dealer fields: its own portrait by exact ID, otherwise the name placeholder', () => {
@@ -256,14 +209,9 @@ test('a dealer card reads only published dealer fields: its own portrait by exac
     extra.rooms[0].dealers[0][key] = '/admin/_assets/lobby/images/dealers/marten.jpg';
     assert.throws(() => parseLobbyCatalog(payload([extra])), /Invalid operator rooms/, key);
   }
-  // The dealer's own portrait wins over the placeholder, and each portrait depicts only its own ID.
-  const own = lobbySelection(parseLobbyCatalog(payload([publication('alpha', 'marten', 'Mårten')])), { ...room, dealerId: 'marten' }).dealer;
-  assert.match(portraitFor(own).image, /\/images\/dealers\/marten\.jpg$/);
-  assert.equal(new Set(dealerPortraits.map(portrait => portrait.image)).size, dealerPortraits.length);
-  for (const portrait of dealerPortraits) {
-    assert.equal(portraitFor({ id: portrait.id, name: 'Annat namn' }), portrait);
-    for (const other of dealerPortraits) if (other !== portrait) assert.equal(portraitFor({ id: 'nora', name: other.name }), undefined);
-  }
+  // A former hand-made identity is an ordinary catalogue dealer: without lobbymedia, the name placeholder.
+  const former = lobbySelection(parseLobbyCatalog(payload([publication('alpha', 'marten', 'Mårten')])), { ...room, dealerId: 'marten' }).dealer;
+  assert.equal(portraitFor(former), undefined);
 });
 
 test('room URL context resolves exact published ownership without accepting table design IDs as rooms', () => {
@@ -299,7 +247,6 @@ test('a foreign or removed room URL never chooses an available room for its oper
 
 // Lobbymedia (capability v47): a room's `portraits` rows become `dealer.portrait`, only through roomDealerPortrait.
 import { validatePublicOperatorRooms } from '../../../../../packages/presentation/contracts/operator-rooms-contract.mjs';
-import { suppliedPortraitFor } from './dealer-portraits.mjs';
 
 const STILL = '44444444-4444-4444-8444-444444444444', LOOP = '55555555-5555-4555-8555-555555555555';
 const OTHER_STILL = '66666666-6666-4666-8666-666666666666';
@@ -329,7 +276,6 @@ test('a published portrait row gives exactly its dealer the lobby still and loop
   assert.equal(portraitFor(kevin), portraitFor(kevin), 'the same portrait object across renders');
   assert.deepEqual(portraitFor(nora).clips, []);
   assert.equal(portraitFor(elin), undefined);
-  assert.equal(suppliedPortraitFor(kevin), undefined);
   // Lobby artwork only: the launch link is unchanged.
   const selection = lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'kevin-v3' });
   assert.equal(playUrlFor(selection), '/game?game=blackjack&operator=alpha&table=shared-table&dealer=kevin-v3');
@@ -350,13 +296,11 @@ test('the dealer list keeps the first room name and takes a portrait from a late
   assert.deepEqual(catalog.dealers, [{ id: 'nora', name: 'Nora Studio', portrait: catalog.rooms[1].dealers[0].portrait }]);
 });
 
-test('PAOW as paow-v2 with catalogue media shows that media and still adds no locked Paow card', () => {
+test('PAOW as paow-v2 with catalogue media shows that media and nothing else', () => {
   const catalog = parseLobbyCatalog(payload([withPortraits('alpha', [['paow-v2', 'PAOW']], [{ id: 'paow-v2', still: STILL, loop: null }])]));
   const chosen = lobbySelection(catalog, { operatorId: 'alpha', roomKey: 'alpha:shared-table', dealerId: 'paow-v2' });
   assert.equal(portraitFor(chosen.dealer).image, `/api/presentation/layers/alpha/${STILL}`);
   assert.equal(portraitFor(chosen.dealer).id, 'paow-v2');
-  assert.equal(suppliedPortraitFor(chosen.dealer).id, 'paow');
-  const cards = dealerCards(chosen.availableDealers);
-  assert.deepEqual(cards.map(row => [row.id, row.available]), [['paow-v2', true], ['marten', false], ['anna', false]]);
-  assert.equal(cards[0].portrait.image, `/api/presentation/layers/alpha/${STILL}`, 'the card carries the media to the artwork');
+  assert.deepEqual(chosen.availableDealers.map(row => row.id), ['paow-v2']);
+  assert.equal(chosen.availableDealers[0].portrait.image, `/api/presentation/layers/alpha/${STILL}`, 'the card carries the media to the artwork');
 });

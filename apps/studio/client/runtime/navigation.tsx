@@ -28,7 +28,7 @@ export function useRouter() {
 }
 export function navigate(href: string, replace = false) {
   if(historyOwner().isRestoring())return false;
-  href=withAdminContext(previewHref(href),location.search);
+  href=withAdminContext(previewHref(href),location.search,location.pathname);
   if (!historyOwner().canNavigate(href)) return false;
   // Use document entries in both directions so Back/Forward also uses those guards.
   if(needsDocumentNavigation(location.pathname)!==needsDocumentNavigation(new URL(href,location.origin).pathname)){
@@ -37,8 +37,8 @@ export function navigate(href: string, replace = false) {
   return historyOwner().push(href, replace);
 }
 export default function Link({ href = '', onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
-  const search = useSearchParams();
-  const target = withAdminContext(previewHref(href), search.toString());
+  const search = useSearchParams(), path = usePathname();
+  const target = withAdminContext(previewHref(href), search.toString(), path);
   return <a {...props} href={target} data-studio-navigation={!props.target && target.startsWith('/admin') && isInternalAdminPathname(new URL(target,location.origin).pathname) ? 'true' : undefined} onClick={event => {
     onClick?.(event);
     if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey

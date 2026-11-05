@@ -5,7 +5,7 @@ import { gameLaneConfiguration } from '../../../packages/presentation/contracts/
 import {isPresentationRoom, roomGame} from '../../../packages/presentation/contracts/presentation-room.mjs';
 import {inspectPackageRooms} from '../../../packages/presentation/server/package-rooms.mjs';
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
-import { readOperatorLifecycle } from '../../../packages/operators/server/operator-lifecycle.mjs';
+import { readOperatorLifecycle, isDeletedOperatorLifecycle } from '../../../packages/operators/server/operator-lifecycle.mjs';
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { designPreviewHeaders } from './design-preview.mjs';
 import { adminAssignmentView } from './partner-assignment.mjs';
@@ -30,6 +30,8 @@ export async function registeredDesignCatalog({ store, policy, now = Date.now })
     seen.add(row.id);
     const pack = await store.getCurrentPackage(row.id);
     if (pack && pack.operatorId !== row.id) unavailable();
+    // A company removed with Ta bort is gone from Admin; its rows stay as history.
+    if (isDeletedOperatorLifecycle(readOperatorLifecycle(pack?.branding))) continue;
     packages.set(row.id, pack);
     // Bolagets öppna utseendeutkast (samma bedömning som publiceringen): Nytt spelbord startar inte då.
     const appearanceDraft = Boolean(pack && typeof store.getBrandingDraft === 'function' && await cleanBrandingDraft(await store.getBrandingDraft(row.id), pack, store));
@@ -104,7 +106,7 @@ export async function registeredDesignCatalog({ store, policy, now = Date.now })
       playUrl: playable?.playUrl ?? null,
       ...(publication&&!publication.materialsCompatible?{materialWarning:'catalog_game_material_mismatch'}:{}),
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
-      // head (services/game/shared-room-access.mjs room_config_missing); Admin warns until they are published.
+      // head (services/game/shared-room/shared-room-access.mjs room_config_missing); Admin warns until they are published.
       ...(published&&roomGame(row)==='blackjack'&&roomSettingsMissing(pack,row.id,heads.get(row.operatorId)??null)?{settingsMissing:true}:{}) };
   });
   const result = { schemaVersion: 1, source: 'registered', readAt: new Date(now()).toISOString(),

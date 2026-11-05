@@ -14,7 +14,7 @@ import { STANDARD_OPERATOR_ROLES } from '../../apps/studio/lib/operator-admin-ap
 import { createOperatorJournal } from '../../apps/studio/lib/operator-journal.mjs';
 import { createFrozenDealerContextReader } from '../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import { createGameEntrySelector } from '../../packages/presentation/server/game-entry-selector.mjs';
-import { createOperatorAppearanceApi } from '../../services/game/operator-appearance-api.mjs';
+import { createOperatorAppearanceApi } from '../../services/game/operators/operator-appearance-api.mjs';
 import { createOperatorAppearanceBoundary } from '../../services/game/public/operator-appearance-boundary.mjs';
 import { resolvePlayerSelection } from '../../packages/presentation/runtime/player-choices.mjs';
 import { defaultPresentationLane } from '../../packages/presentation/contracts/studio-model.mjs';

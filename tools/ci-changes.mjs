@@ -13,14 +13,17 @@ import { isDocumentationPath } from './documentation-paths.mjs';
 // the suites of .githooks/pre-commit-full (engine and container run separately).
 // Each leg installs the toolchain once: shared setup (ffmpeg, npm) costs
 // about as much as a small suite. Group by measured cost without freezing the count.
+// Studio's own tests outgrew one group's limit, so full CI runs their two halves
+// (studio-a, studio-b) as parallel legs; the hook's suite studio runs both in turn.
 export const REGRESSION_LEGS = Object.freeze([
-  { leg: 'studio', suites: 'studio' },
+  { leg: 'studio-a', suites: 'studio-a' },
+  { leg: 'studio-b', suites: 'studio-b' },
   { leg: 'database-admin-contracts', suites: 'database admin contracts', postgres: true, policy: true },
   { leg: 'access-presentation', suites: 'access presentation', build: true },
   { leg: 'speech-gameplay', suites: 'speech gameplay', speech_node: true },
 ].map(Object.freeze));
-// Full CI leaves Studio's long fixture tests on their own existing worker.
-// Narrow scopes retain their original suites and two-worker setup; moving
+// Full CI leaves Studio's long fixture tests on their own two legs.
+// Narrow scopes retain their original suites (studio: both halves) and two-worker setup; moving
 // database acceptance into those scopes would add unrelated work.
 const UI_REGRESSION_LEGS = Object.freeze([
   Object.freeze({ leg: 'studio-admin-contracts', suites: 'studio admin contracts', policy: true }),
@@ -144,16 +147,18 @@ export function movingWorkerRequired(changes) {
     || path === '.github/workflows/moving-gpu-build.yml');
 }
 
-// Browser client code: the game's static client, Studio/Admin SPA and shared Studio components.
+// Browser client code: the game's static client, Studio/Admin SPA and shared Studio components,
+// plus Studio's manifest and lockfile, which hold the Admin/lobby client's dependencies.
 // A ready full-scope or Admin stylesheet PR that changes any of these requires Chrome;
 // any other ready full-scope PR keeps it advisory. Deletions count (--no-renames), and
 // uncertain input stays strict.
 export const BROWSER_CLIENT_PREFIXES = Object.freeze(['services/game/public/', 'apps/studio/client/', 'apps/studio/components/']);
+export const BROWSER_CLIENT_FILES = Object.freeze(['apps/studio/package.json', 'apps/studio/package-lock.json']);
 
 export function browserAcceptanceRequired(changes) {
   return !changes.length || changes.some(({path}) =>
     !path || path.includes('\\') || path.split('/').some(part => ['', '.', '..'].includes(part))
-    || BROWSER_CLIENT_PREFIXES.some(prefix => path.startsWith(prefix)));
+    || BROWSER_CLIENT_PREFIXES.some(prefix => path.startsWith(prefix)) || BROWSER_CLIENT_FILES.includes(path));
 }
 
 export function gatewayContainerRequired(changes) {

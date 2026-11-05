@@ -24,7 +24,7 @@ import { ROLE_NAMES, loadRoleMatrix, parseRoleMatrix, readAppGrants } from '../.
 import { prepareApiKeyOperator } from '../../tools/prepare-api-key-operator.mjs';
 import { prepareLissabonRetirement } from '../../tools/prepare-lissabon-retirement.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
-import { createPostgresNativeTableCommand } from '../../services/game/postgres-native-table.mjs';
+import { createPostgresNativeTableCommand } from '../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
@@ -32,7 +32,7 @@ import { installPartnerApi } from '../../services/game/storage/async-partner-api
 import { createPlayerChatMemory } from '../../services/game/storage/async-player-chat-memory.mjs';
 import { createPlayerProbeStore } from '../../services/game/storage/async-player-probe-store.mjs';
 import { createDefaultProbePolicy } from '../../packages/presentation/contracts/probe-policy.mjs';
-import { command as shoeCommand, newGame } from '../../services/game/shoe-game.mjs';
+import { command as shoeCommand, newGame } from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { createPostgresTableStore } from '../../services/game/games/blackjack/table/postgres-store.mjs';
 import { createTableCoordinator } from '../../services/game/games/blackjack/table/coordinator.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
@@ -676,9 +676,6 @@ const RUNTIME = Object.freeze(['apps/studio', 'apps/web', 'apps/speech', 'packag
 const MIGRATOR_ONLY = new Set(['ops/neon-studio/migrations.mjs']);
 // Table names built at runtime: each list is the code's own array at that call site.
 const DYNAMIC = Object.freeze({
-  'apps/studio/lib/permanent-deletion-api.mjs': { DELETE: ['croupier_studio.operator_branding_drafts', 'croupier_studio.operator_audit_events',
-    'croupier_studio.operator_packages', 'croupier_studio.operator_memberships', 'croupier_studio.operator_roles',
-    'croupier_studio.operator_material_policies', 'croupier_studio.operator_ai_attempts'] },
   'packages/storage/server/player-administration.mjs': { DELETE: ['croupier_game.player_sessions', 'croupier_game.preview_sessions'] },
   'services/game/games/blackjack/presentation/postgres-receiver.mjs': { INSERT: ['croupier_game.shared_table_presentation_receiver'],
     UPDATE: ['croupier_game.shared_table_presentation_receiver'] },

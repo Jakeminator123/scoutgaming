@@ -1,4 +1,4 @@
-// Miljöbild: the material role `illustration` and "Exportera miljöbild" against real PostgreSQL SQL (PGlite)
+// Lobbybild: the material role `illustration` and "Exportera lobbybild" against real PostgreSQL SQL (PGlite)
 // with the Studio migrations, the native readiness gate and a private-Blob stand-in. Synthetic data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import {createSeedProject,defaultPresentationLane,validateProject} from '../../.
 import {defaultCompositionSettings} from '../../../../../packages/presentation/contracts/composition-settings.mjs';
 import {buildPresentationPackage,layerAssetPath,validateLayerAsset,validatePresentationPackage} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../../lib/material-trash.mjs';
-import {createSceneExportApi,illustrationLabel,validateSceneExportRequest} from '../../../lib/scene-export-api.mjs';
+import {createSceneExportApi,illustrationLabel,validateSceneExportRequest,renderSceneStill} from '../../../lib/scene-export-api.mjs';
 import {createStudioDocumentApi} from '../../../lib/studio-document-api.mjs';
 import {desktopSceneStill} from '../../../../../packages/presentation/runtime/scene-still.mjs';
 import {validatePrivateMedia} from '../../../../../packages/studio-registry/server/private-media-contract.mjs';
@@ -88,7 +88,7 @@ test('export renders the saved scene on a computer screen and saves a new illust
   const response=await f.api().handle(f.post({laneId:'studion',expectedRevision:before.revision,dealer:{videoId,frame}}));
   assert.equal(response.status,200);
   const body=await response.json();
-  assert.equal(body.label,'Studion · miljöbild v1');assert.deepEqual(body.skipped,[]);
+  assert.equal(body.label,'Studion · lobbybild v1');assert.deepEqual(body.skipped,[]);
   const saved=await f.raw.readDocument('project'),asset=saved.value.layerAssets.find(row=>row.id===body.id);
   assert.equal(validateLayerAsset(asset).role,'illustration');
   assert.deepEqual([asset.contentType,asset.width,asset.height],['image/webp',1920,1080]);
@@ -111,8 +111,8 @@ test('export renders the saved scene on a computer screen and saves a new illust
   const again=await f.api().handle(f.post({laneId:'studion',expectedRevision:saved.revision}));
   assert.equal(again.status,200);
   const second=await again.json(),after=await f.raw.readDocument('project');
-  assert.equal(second.label,'Studion · miljöbild v2');
-  assert.deepEqual(after.value.layerAssets.filter(row=>row.role==='illustration').map(row=>row.label),['Studion · miljöbild v2']);
+  assert.equal(second.label,'Studion · lobbybild v2');
+  assert.deepEqual(after.value.layerAssets.filter(row=>row.role==='illustration').map(row=>row.label),['Studion · lobbybild v2']);
   assert.deepEqual(after.value.layerAssetTrash.map(row=>row.asset),[asset]);
   assert.deepEqual(after.value.layerAssets.filter(row=>row.role!=='illustration'),saved.value.layerAssets.filter(row=>row.role!=='illustration'));
   await rejectUnmeasuredCopy(after,after.value.layerAssets.find(row=>row.id===second.id));
@@ -153,7 +153,7 @@ test('a miljöbild is chosen on the environment, travels in the package and can 
   assert.equal(Object.hasOwn(archived.lanes[0],'illustration'),false);
   assert.deepEqual(archived.lanes[0].layers,stored.value.lanes[0].layers);
   assert.equal(archived.layerAssetTrash[0].asset.id,id);
-  assert.equal(illustrationLabel('Studion',archived),'Studion · miljöbild v2','an archived picture keeps its version number');
+  assert.equal(illustrationLabel('Studion',archived),'Studion · lobbybild v2','an archived picture keeps its version number');
 });
 
 test('repeated exports keep the shown picture, archive the rest and never fill the shared library',async t=>{
@@ -165,12 +165,12 @@ test('repeated exports keep the shown picture, archive the rest and never fill t
     value:{...current.value,lanes:current.value.lanes.map(lane=>({...lane,illustration:first.id}))}});
   for(let n=0;n<5;n++)await export_();
   const after=await f.raw.readDocument('project'),pictures=after.value.layerAssets.filter(row=>row.role==='illustration');
-  assert.deepEqual(pictures.map(row=>row.label).sort(),['Annan miljö · miljöbild v1','Studion · miljöbild v1','Studion · miljöbild v6']);
-  assert.deepEqual(after.value.layerAssetTrash.map(row=>row.asset.label),['Studion · miljöbild v2','Studion · miljöbild v3','Studion · miljöbild v4','Studion · miljöbild v5']);
+  assert.deepEqual(pictures.map(row=>row.label).sort(),['Annan miljö · miljöbild v1','Studion · lobbybild v1','Studion · lobbybild v6']);
+  assert.deepEqual(after.value.layerAssetTrash.map(row=>row.asset.label),['Studion · lobbybild v2','Studion · lobbybild v3','Studion · lobbybild v4','Studion · lobbybild v5']);
   assert.equal(after.value.lanes[0].illustration,first.id);
   // An archived picture is restored like any material.
   const restored=changeMaterialTrash(after.value,{id:after.value.layerAssetTrash[0].asset.id,archived:false});
-  assert.equal(restored.layerAssets.at(-1).label,'Studion · miljöbild v2');
+  assert.equal(restored.layerAssets.at(-1).label,'Studion · lobbybild v2');
 });
 
 test('a save that loses the race removes the new object and keeps the project',async t=>{
@@ -219,11 +219,32 @@ test('an older game server, a stale editor and foreign or broken input store not
   assert.throws(()=>validateSceneExportRequest({laneId:'Studion',expectedRevision:current.revision}));
 });
 
+test('a dealerSplit still puts her body behind the table edge and her hands in front, like the game',async()=>{
+  const background={bytes:await solid(1920,1080,{r:220,g:30,b:30,alpha:1})},table={bytes:await solid(400,200,{r:20,g:40,b:230,alpha:1})};
+  // An opaque white actor plane: wherever the dealer is drawn over the table, the pixel is white.
+  const dealer={data:Buffer.alloc(1920*1080*4,255),info:{width:1920,height:1080,channels:4}};
+  const sizes={background:{width:1920,height:1080},table:{width:400,height:200},dealer:true};
+  const layers=desktopSceneStill({composition:defaultCompositionSettings(),...sizes}).layers;
+  const [tx,ty,tw,th]=layers.find(row=>row.role==='table').rect,[,dy,,dh]=layers.find(row=>row.role==='dealer').rect;
+  // The contact row through the middle of the table graphic, as a fraction of the actor plane.
+  const y=(ty+th/2-dy)/dh,x=Math.round(tx+tw/2),above=Math.round(ty+th/4),below=Math.round(ty+th*3/4);
+  assert.ok(y>0&&y<1);
+  const split=await renderSceneStill({composition:{...defaultCompositionSettings(),dealerSplit:{y}},background,table,dealer},{sharp});
+  const body=await pixel(split.bytes,x,above),hands=await pixel(split.bytes,x,below);
+  assert.ok(body[2]>180&&body[0]<80,'the table edge covers her body above the contact row: '+body);
+  assert.ok(hands.every(value=>value>220),'her hands below it stay in front: '+hands);
+  // Without the field the whole dealer stays in front of the table, as before.
+  const whole=await renderSceneStill({composition:defaultCompositionSettings(),background,table,dealer},{sharp});
+  for(const row of [above,below])assert.ok((await pixel(whole.bytes,x,row)).every(value=>value>220),'the dealer stays in front at row '+row);
+});
 test('labels stay within the material limit and count only this environment',()=>{
   const project={layerAssets:[{role:'illustration',label:'Studion · miljöbild v4'},{role:'illustration',label:'Studion 2 · miljöbild v9'},{role:'background',label:'Studion · miljöbild v7'}]};
-  assert.equal(illustrationLabel('Studion',project),'Studion · miljöbild v5');
-  assert.equal(illustrationLabel('Ny <miljö>',{}),'Ny miljö · miljöbild v1');
+  // Pictures saved as " · miljöbild v<n>" keep their labels and count toward the next Lobbybild number.
+  assert.equal(illustrationLabel('Studion',project),'Studion · lobbybild v5');
+  assert.equal(illustrationLabel('Studion',{layerAssets:[...project.layerAssets,{role:'illustration',label:'Studion · lobbybild v6'}]}),'Studion · lobbybild v7');
+  assert.equal(illustrationLabel('Ny <miljö>',{}),'Ny miljö · lobbybild v1');
   const long='x'.repeat(80),label=illustrationLabel(long,{});
-  assert.ok(label.length<=80);assert.match(label,/ · miljöbild v1$/);
+  assert.ok(label.length<=80);assert.match(label,/ · lobbybild v1$/);
   assert.equal(illustrationLabel(long,{layerAssets:[{role:'illustration',label}]}).endsWith('v2'),true);
+  assert.equal(illustrationLabel(long,{layerAssets:[{role:'illustration',label:label.replace('lobbybild','miljöbild')}]}).endsWith('lobbybild v2'),true);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
-import { createMovingSpeechRoomRelay } from '../../../services/game/moving-speech-room-relay.mjs';
+import { createMovingSpeechRoomRelay } from '../../../services/game/speech/moving/moving-speech-room-relay.mjs';
 
 // PR 4: one fake GPU session (chunks pushed by hand) feeds every listener at the table from one buffer.
 const { WebSocket, WebSocketServer } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
