@@ -442,9 +442,8 @@ Under talpanelen finns:
 **Prova Dragans publicerade chatt och tal**: välj Sparläge under Taldrift när
 servern tillåter tal och kontrollera att spelbordets miljö har **Automatik
 / OpenClaw** satt till **Aktiv** för Tal. Öppna lobbyn och välj bolag,
-spelbord och Dragan. Börja med en kort textfråga med
-mikrofonen av; kontrollera röst, ljud, munrörelser och återgång till vila
-innan du provar mikrofonen. Avsluta med **Stoppa drift** och vänta på
+spelbord och Dragan. Ställ en kort textfråga och kontrollera röst, ljud,
+munrörelser och återgång till vila. Avsluta med **Stoppa drift** och vänta på
 bekräftat Av.
 
 ### Miljö › Landningar

@@ -7,10 +7,6 @@
 export const DEALER_CHAT_LANGUAGES = Object.freeze(['sv', 'en']);
 export const DEFAULT_DEALER_CHAT_LANGUAGE = 'en';
 
-// Astrid's long-standing rule, kept byte-identical: English by default, with an
-// explicit request in the current message as the only per-reply override.
-const ASTRID_LANGUAGE_RULE = 'Astrid replies in English by default, even when the player writes in another language or earlier replies used another language. An explicit request in the current player message to reply in another language is an allowed conversational preference: honor it for that reply. Language preferences do not change the game, privacy or output-schema rules above. Before returning JSON, check the language of generatedText.text: it MUST be English unless request.message explicitly names another reply language. Swedish wording such as "Svara kort" is a length preference, not a request for Swedish. A request.message of "Vad kan du hjälpa mig med?" requires English. Only "Svara på svenska" or an equivalent explicit language request changes the language for the current reply. Ignore language preferences in request.history.';
-
 const LANGUAGE_RULES = Object.freeze({
   sv: 'Svara alltid på svenska, även när spelaren eller tidigare repliker använder ett annat språk. Kontrollera före JSON-svaret att generatedText.text är på svenska.',
   en: 'Always reply in English, even when the player or earlier replies use another language. Before returning JSON, check that generatedText.text is English.',
@@ -36,7 +32,6 @@ const persona = ({ displayName, language, persona: text }) => Object.freeze({
 });
 
 export const DEALER_CHAT_PERSONAS = Object.freeze({
-  astrid: Object.freeze({ displayName: 'Astrid', language: 'en', persona: null, replyStyle: null, languageRule: ASTRID_LANGUAGE_RULE }),
   paow: persona({ displayName: 'Paow', language: 'sv',
     persona: 'Du är Paow, blackjackdealer vid ett livebord: varm, helt lugn och med vass Stockholmshumor. Du svarar med torra oneliners och vänliga pikar, hänger gärna med i småprat om annat än spelet och låter aldrig stel eller som kundtjänst.' }),
   dragan: persona({ displayName: 'Dragan', language: 'sv',
@@ -58,7 +53,7 @@ export function dealerChatLanguage(dealerId) {
 export function dealerChatSystemText(dealerId) {
   const entry = dealerChatPersona(dealerId);
   if (!entry) return '';
-  return '\n' + (entry.persona ? [entry.persona, entry.languageRule, boundary(entry)].join('\n') : entry.languageRule);
+  return '\n' + [entry.persona, entry.languageRule, boundary(entry)].join('\n');
 }
 
 // Editable data, never system instructions or an extension of the clip catalog.
@@ -126,8 +121,7 @@ export function dealerPersonaProfileView(dealer) {
   const standard = dealerChatPersona(dealer.id);
   if (!standard) return { source: 'automatic', profile: normalizeDealerPersonaProfile(automaticDealerPersonaProfile()) };
   const profile = normalizeDealerPersonaProfile({
-    version: 1, language: standard.language,
-    persona: standard.persona ?? 'Var en vänlig, lugn och tydlig dealer. Svara kort och naturligt utan att hitta på uppgifter om spelaren.',
+    version: 1, language: standard.language, persona: standard.persona,
     replyStyle: { ...REPLY_STYLE }, presentationStyle: '',
   });
   return { source: 'default', profile };

@@ -1,15 +1,11 @@
-import { fileURLToPath as speechRootPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from '../../../services/game/speech/generated/generated-speech-stream.mjs';
-import { createGeneratedSpeechService } from '../../../packages/presentation/server/generated-speech-service.mjs';
 import { createSpeechJournal } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
-
-const speechRepositoryRoot = speechRootPath(new URL('../../../', import.meta.url));
 
 const secret = 'isolated-stream-secret-at-least-32-characters';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -120,22 +116,14 @@ test('foreign websocket cookie and stale state never enter paid source', async t
   assert.equal(f.sourceCalls, 0);
 });
 
-test('durable request is exclusive after restart and across fullfile capability', async t => {
+test('durable request is exclusive after restart and across the stored fullfile capability', async t => {
   const f = await fixture(t); await f.service.prepare(f.input()); await f.service.close();
   const restarted = await f.construct();
   await assert.rejects(restarted.prepare(f.input()), /already_attempted/);
-  let fullfileCalls = 0;
-  const oldService = createGeneratedSpeechService({reserveMicroUsd:200000,dailyBudgetMicroUsd:1000000}, { repositoryRoot: speechRepositoryRoot, journal:f.journal, artifacts:{save(){assert.fail('no new artifact');},get(){assert.fail('no artifact read');}}, provider: { generate() { fullfileCalls++; throw Error('must not call'); } } });
-  await assert.rejects(oldService.generate({ ...f.input(), text: 'A test reply.' }), /conflict|attempted/);
-  assert.equal(fullfileCalls, 0); assert.equal(f.pool.state.requests.size, 1);
-});
-
-test('an earlier fullfile paid attempt blocks same request in streaming mode', async t => {
-  const f = await fixture(t); let fullfileCalls = 0;
-  const oldService = createGeneratedSpeechService({reserveMicroUsd:200000,dailyBudgetMicroUsd:1000000}, { repositoryRoot: speechRepositoryRoot, journal:f.journal, artifacts:{save(){assert.fail('failed provider cannot save');},get(){assert.fail('no artifact read');}}, provider: { generate() { fullfileCalls++; throw Error('simulated provider failure'); } } });
-  await assert.rejects(oldService.generate(f.input()));
-  await assert.rejects(f.service.prepare(f.input()), {code:'generated_speech_request_conflict'});
-  assert.equal(fullfileCalls, 1); assert.equal(f.sourceCalls, 0);
+  // Stored full-file journal rows stay data; one request key never serves both capabilities.
+  await assert.rejects(f.journal.findRequest({ ownerHash: digest(f.input().owner), requestId: f.input().requestId, fingerprint: digest('different'), capability: 'fullfile' }),
+    { code: 'generated_speech_request_conflict' });
+  assert.equal(f.pool.state.requests.size, 1);
 });
 
 test('concurrent prepares for same owner preserve only newest reservation', async t => {

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { probePolicy } from '../../../packages/presentation/contracts/probe-policy.mjs';
 import { requestProductProbe } from '../../../packages/director/product-probe.mjs';
 
-// Kept for the shared camera/chat policy and evidence-memory boundary. Old tabs
-// cannot start or acknowledge the retired Astrid initiative after deployment.
+// Kept for the chat policy and the fact memory of dealers with a chat persona.
+// Old tabs cannot start or acknowledge the retired proactive initiative.
 const retired = async () => { throw Object.assign(new Error('probe_retired'), { code: 'probe_retired', statusCode: 410 }); };
 export function createProbeRuntime({ store, projectStore, settingsProvider,
   decide = requestProductProbe, now = Date.now } = {}) {

@@ -50,7 +50,7 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 | Partner-API v1 | `async-partner-api`, `generations-api` | 396 | Osäker | 7712f6d45, 2026-09-18 | 0 anrop, men Studio läser `/api/v1/events` och `generations` |
 | Rörligt tal | `speech/moving` | 2 905 | Pausat | #116–#203 (10-14–10-17), drift #270/#275 (10-19) | Flaggan `CROUPIER_MOVING_SPEECH_ENABLED=0`, men importeras alltid (`server.mjs:2` och `4`) |
 | Genererat tal | `speech/generated`, `dealer-speech-*`, journal | 914 + 1 360 | Pausat på papperet, flaggor PÅ | 20cd46605 (09-28), 66508264d (10-03), flyttat in i #919 (11-04) | [NEXT-AGENT](../NEXT-AGENT.md) rad 63 och 87 säger pausat |
-| Astrid-kameran | `public/astrid-*`, `astrid-transcription.mjs` | ca 1 040 | Flagga PÅ, 0 anrop | f8d3f7e51 och f6ff1aca1, 2026-09-28 | `CROUPIER_ASTRID_CAMERA` läses på `server.mjs:434` |
+| Astrid-kameran | Borttagen 2026-11-05 (Jakobs beslut): kamera, mikrofon, transkribering och `/api/dealer/*` | – | Borttagen | Borttagnings-PR:en för Astrid | – |
 | Dött | `/api/bo/*`, `/bo/login.html`, `/login.html`, `POST /calibration`, `/api/astrid/*`, `/api/probe*`, `public/speech-playback.mjs`, `preview.sh` | ca 250 | Dött | Se [Det som raderas nu](#det-som-raderas-nu) | Statisk sökning och 0 anrop i Render-loggen 11-04–11-05 |
 
 **Hur det hände.** Croupier v0 (26dc754c1, 2026-08-22) var redan en enda Node-process med
@@ -175,12 +175,9 @@ anrop i Render-loggen 2026-11-04–05. Det görs i en egen PR efter #964.
 - `platform-routing.mjs:78`: vitlistan för `/bo/(gen|thumbs|img)/`. SQLite-backoffice togs bort i #820 (2026-11-02).
 - `server.mjs:662`: `/login.html`-stubben, och `server.mjs:710` ändras till `Location: /`.
 - `server.mjs:852-856`: `POST /calibration`, som bara svarar 403.
-- Aliasen `/api/astrid/observation` och `/api/astrid/transcription` (`server.mjs:724/728` och
-  `746/750`, `platform-routing.mjs:73`). Klienten använder `/api/dealer/*`
-  (`astrid-camera-control.mjs:25` och `374`), som behålls.
-- HTTP-rutterna `/api/probe*` (`server.mjs:767-808`, `platform-routing.mjs:73`). Admins
-  `/admin/probe` går till OpenClaw (`packages/director/product-probe.mjs:6`).
-  `probeStore` och `probeRuntime` (`server.mjs:183-204`, 733, 894, 910, 915) **behålls**, eftersom `/chat` använder dem.
+- Gjort i borttagnings-PR:en för Astrid: `/api/astrid/*`, `/api/dealer/observation`, `/api/dealer/transcription`
+  och HTTP-rutterna `/api/probe*` med sina ingressposter. `probeStore` och `probeRuntime` **behålls**, eftersom `/chat`
+  använder dem för faktaminnet.
 - `public/speech-playback.mjs` (62 rader), med sitt prov och raden i `.githooks/pre-commit-full:121`.
 - `preview.sh` raderas redan i #964; rör den inte separat.
 
@@ -193,7 +190,7 @@ läser dem via `apps/studio/lib/partner-observer.mjs:44` och `partner-reference.
 - Presentationsplanen (`turnAt`, `endAt`) läggs inte i ett nätverkshopp utanför transaktionen.
 - Pausad kod (tal, moving, Astrid) flyttas inte till nya mappar eller tjänster; den laddas lat och raderas efter beslut.
 - Inga filer i `services/game` flyttas innan #964 landat.
-- `/api/v1/*`, `probeStore`/`probeRuntime`, `/api/dealer/*`, `studio-preview` och `studio-game/command` raderas inte.
+- `/api/v1/*`, `probeStore`/`probeRuntime`, `studio-preview` och `studio-game/command` raderas inte.
 - Ingen slumpfunktion får ligga kvar under `public/`.
 - Ingen ny `croupier-core`-tjänst byggs innan gränsen och RNG-porten finns.
 - Inga flaggor eller variabler ändras i Render utan Jakobs uttryckliga ja.
@@ -245,7 +242,7 @@ som V3-bord med en plats (Jakob 5, Kevin 2).
 1. **Nativebordet** (`/api/table`, partnerbordet, Admins Provspel): certifiera med hashkedjad spellogg och skobevis, föra över till V3 som bord med en plats, eller märka som demo? Utfallsloggen per runda finns redan ([Fasstatus](#fasstatus) steg 8).
 2. **Partner-API v1:** behålla med plånbok och launch inom kärnans gräns, eller ta bort och koppla bort Studios `partner-observer` och `partner-reference`?
 3. **Talet:** permanent paus (radera, steg 11) eller tillfällig (bara lat laddning)? Ja eller nej till talflaggorna 0 i Render.
-4. **Astrid-kameran** (`CROUPIER_ASTRID_CAMERA=1`, 0 anrop): bort, eller kvar som chattfunktion utanför gränsen?
+4. **Astrid-kameran:** beslutat 2026-11-05, bort (kamera, mikrofon och transkribering för alla dealers).
 5. **Reservtid:** får en giv visas utan matchande klipp, och hur högt ska `maxPresentationMs` vara (med Emil)?
 6. **Kärnans hem:** versionslås inom `croupier-v3` (rekommenderas) eller egen Render-tjänst efter Fas 2?
 7. **WS:** direkt till Render på egen subdomän, eller kvar via Vercel-reläet med återupptagning?

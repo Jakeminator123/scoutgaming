@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDealerChatVisibility, mountDealerVoiceControl } from '../../../services/game/public/dealer-chat-controls.mjs';
+import { createDealerChatVisibility } from '../../../services/game/public/dealer-chat-controls.mjs';
 
 function harness(studioPreview = null) {
   let open = false, layouts = 0;
@@ -30,25 +30,6 @@ test('Studio preview cannot expose chat through ordinary open or close controls'
     assert.equal(h.chatToggle.dataset.unread, '1');
   }
   assert.equal(h.layouts,0);
-});
-
-test('public dealer presentations prepare voice controls and wait for server readiness before changing the shell',()=>{
-  for(const dealer of ['vera','amira','mei','paow','dragge'])for(const preview of [null,{sessionId:'preview'}]){
-    let mounted; const classes=[],styles=[],chatStates=[];
-    const chatState={busy:false,speaking:false},identity=()=>({dealerId:dealer}),send=()=>{},container={};
-    const control=mountDealerVoiceControl({document:{body:{classList:{add:name=>classes.push(name)}},createElement:()=>({}),head:{append:node=>styles.push(node)},querySelector:()=>container},
-      setChatOpen:value=>chatStates.push(value),studioPreview:preview,dealer:{key:dealer,name:dealer.toUpperCase()},getChatState:()=>chatState,identity,send},
-      options=>{mounted=options;return {ready:Promise.resolve(false)};});
-    if(preview){assert.equal(control,null);assert.equal(mounted,undefined);continue;}
-    assert.deepEqual(classes,[]);assert.deepEqual(styles,[]);assert.deepEqual(chatStates,[]);
-    mounted.onReady();assert.deepEqual(classes,['astrid-voice-ui']);assert.equal(styles[0].href,'/astrid-voice-shell.css');assert.deepEqual(chatStates,[false]);
-    assert.equal(mounted.dealerName,dealer.toUpperCase());assert.ok(mounted.wakeNames.includes(dealer));
-    assert.equal(mounted.identity,identity);assert.equal(mounted.send,send);assert.equal(mounted.container,container);
-    assert.equal(mounted.canStart(),true);
-    chatState.busy=true;assert.equal(mounted.canStart(),false);
-    chatState.busy=false;chatState.speaking=true;assert.equal(mounted.canStart(),false);
-    chatState.speaking=false;assert.equal(mounted.canStart(),true);
-  }
 });
 
 test('incoming replies preserve open conversations and mark closed conversations unread',()=>{

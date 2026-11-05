@@ -91,14 +91,15 @@ test('blackjack publication is required on the same atomic snapshot, including a
 });
 
 
-test('registered dealer without an enabled stream stays text-only and never uses Astrid fullfile speech',async()=>{
+test('registered dealer without an enabled stream or full-file service stays text-only',async()=>{
   const f=fixture(),granted=await f.authorize({dealerId:'paow',presentationContext:context});
   const previews=[];
   const result=await completeChatWithSpeech({
     request:{requestId:'paow-text'},status:{dealerId:granted.dealerId},owner:'session',
     readOwner:async()=>'session',readStatus:granted.recheck,
     decide:async()=>({kind:'generatedText',exactText:'Hej från PAOW.'}),onDecision:text=>previews.push(text),
-    service:{generate:()=>assert.fail('Registered chat must not generate speech')},
+    // Full-file speech is passed only for a persona dealer while still-image speech runs (paused now).
+    service:null,
     // The server provides a stream only after private profile opt-in.
     streamService:null,
   });
