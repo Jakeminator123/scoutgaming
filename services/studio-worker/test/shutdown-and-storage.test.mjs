@@ -16,6 +16,7 @@ import { createBankReader } from '../lib/bank.mjs';
 import { createStudioWorker } from '../lib/runner.mjs';
 import { createStudioJobQueue, LOCK_TIMEOUT, STATEMENT_TIMEOUT } from '../lib/queue.mjs';
 import { workerPoolOptions } from '../lib/config.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 
 const code = expected => error => error?.code === expected;
 const ID = n => `6f1c2b3a-4d5e-4f60-8a71-${String(n).padStart(12, '0')}`;
@@ -125,7 +126,7 @@ test('(3) stop() during a claim hands the claimed job back to the queue instead 
 });
 
 test('(4) the pool sends no startup parameter Neon\'s pooler refuses; each queue statement sets its limits in its own transaction', async () => {
-  const options = workerPoolOptions({ connectionString: 'postgresql://u:p@ep-x-pooler.c-2.eu-central-1.aws.neon.tech/db?sslmode=verify-full' });
+  const options = workerPoolOptions({ connectionString: fixtureDatabaseUrl('postgresql://ep-x-pooler.c-2.eu-central-1.aws.neon.tech/db?sslmode=verify-full') });
   assert.deepEqual(Object.keys(options).sort(), ['connectionString', 'connectionTimeoutMillis', 'idleTimeoutMillis', 'max', 'query_timeout']);
   const statements = [], releases = [];
   const pool = {

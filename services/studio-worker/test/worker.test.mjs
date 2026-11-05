@@ -16,6 +16,7 @@ import { readWorkerConfig, workerId } from '../lib/config.mjs';
 import { createWorkerLog } from '../lib/log.mjs';
 import { packageText } from '../lib/journal.mjs';
 import { WORKER_KINDS } from '../kinds/index.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 
 const ID = n => `6f1c2b3a-4d5e-4f60-8a71-${String(n).padStart(12, '0')}`;
 const job = (n, extra = {}) => ({ id: ID(n), kind: 'echo', payload: { message: 'hej', steps: 2, delayMs: 0 }, attempt: 1, maxAttempts: 3, leaseSeconds: 300, createdBy: 'admin', ...extra });
@@ -202,7 +203,8 @@ test('HTTP: /healthz is open and minimal; /status and /wake need the worker toke
 });
 
 test('configuration: only the named variables, the worker role URL on Neon with TLS, and never the desktop Runway key', () => {
-  const env = { STUDIO_WORKER_DATABASE_URL: 'postgresql://scoutgaming_main_worker:pw@ep-x-pooler.c-2.eu-central-1.aws.neon.tech/scoutgaming_main?sslmode=verify-full',
+  // Inert fixture URL with a random password (test/fixtures/database-url.mjs); nothing connects.
+  const env = { STUDIO_WORKER_DATABASE_URL: fixtureDatabaseUrl('postgresql://ep-x-pooler.c-2.eu-central-1.aws.neon.tech/scoutgaming_main?sslmode=verify-full', 'scoutgaming_main_worker'),
     CROUPIER_STUDIO_ENVIRONMENT_ID: 'production', CROUPIER_STUDIO_WORKSPACE_ID: 'croupier', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_a_b',
     STUDIO_WORKER_TOKEN: 't'.repeat(43), RUNWAY_API_KEY: 'key_fixture', PORT: '10000', RENDER_GIT_COMMIT: 'b'.repeat(40) };
   const config = readWorkerConfig(env);
@@ -211,7 +213,7 @@ test('configuration: only the named variables, the worker role URL on Neon with 
   const refused = (change, code) => assert.throws(() => readWorkerConfig({ ...env, ...change }), error => error.code === code, code);
   refused({ RUNWAY_API_KEY_DESKTOP: 'desktop' }, 'studio_worker_desktop_key_refused');
   refused({ STUDIO_WORKER_DATABASE_URL: undefined }, 'studio_worker_database_url_missing');
-  refused({ STUDIO_WORKER_DATABASE_URL: 'postgresql://u:p@localhost/scoutgaming_main?sslmode=verify-full' }, 'studio_worker_database_url_invalid');
+  refused({ STUDIO_WORKER_DATABASE_URL: fixtureDatabaseUrl('postgresql://localhost/scoutgaming_main?sslmode=verify-full') }, 'studio_worker_database_url_invalid');
   refused({ STUDIO_WORKER_DATABASE_URL: env.STUDIO_WORKER_DATABASE_URL.replace('verify-full', 'disable') }, 'studio_worker_database_url_invalid');
   refused({ CROUPIER_STUDIO_ENVIRONMENT_ID: 'Prod' }, 'studio_worker_scope_invalid');
   refused({ BLOB_READ_WRITE_TOKEN: ' ' }, 'studio_worker_blob_token_missing');
