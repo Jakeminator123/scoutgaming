@@ -1210,6 +1210,37 @@
     },
     {
       "slot": "transition.scene/enter",
+      "path": "dealers/robot/clips/robot_scen_enter_full_02.mp4",
+      "source": "nydealer:robot/scen/robot_scen_enter_full_02.mp4",
+      "sha256": "5291fa494471b2972547cc661af03c1317980f010addfdc03c8d10513f385090",
+      "frames": 120,
+      "fps": 24,
+      "durationMs": 5000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "role": "standard",
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Roboten kommer in genom högra bildkanten bakom T2-bordet, sätter sig i fåtöljen och landar i VILA (andning_02 ruta 0). Helscen 1920×1080, opak, 120 rutor, utan ljud. Det är wan3 image_to_video auto_1080p (task 9ab7ec5f-b606-429b-8a53-05e6cad761c4, kandidat enter-a) med första och sista ruta ur studioscenen robot-orbit-t2 (S1 flyttad). Efterarbetet (skript/entre-utgang/finish.py --corridor-x 1300) gör 24 fps, ritar den tomma scenen pixelexakt utanför robotens rörelse och tonar 8 rutor i varje ände. Mätt (andel > 24/255): VILA-änden 0,647 % av robotrutan (rå 5,001 %), den tomma änden 0,57 %, utanför korridoren högst 0,743 % (rå 1,268 %).",
+      "sourceFit": null,
+      "fullScene": true,
+      "environment": {
+        "scene": "robot-orbit-t2",
+        "background": "palma-bod-1080-v1",
+        "table": "bord-3d-v2",
+        "chair": "s1-konjak-t2-v1"
+      },
+      "derivedFrom": {
+        "runwayTaskId": "9ab7ec5f-b606-429b-8a53-05e6cad761c4",
+        "model": "wan3",
+        "ratio": "auto_1080p",
+        "rawSha256": "4057b7bc74e97f665dc63a8b7720fa8b737f3f0cde11dcc550cdf1e10a0b3411"
+      }
+    },
+    {
+      "slot": "transition.scene/enter",
       "path": "dealers/robot/clips/robot_scen_enter_full_01.mp4",
       "source": "nydealer:robot/scen/robot_scen_enter_full_01.mp4",
       "sha256": "0f1191d393bb9ef3c0fe2188fdee3c13f33a79cfc0fa574918ad919459a46196",
@@ -1220,7 +1251,7 @@
       "width": 1920,
       "height": 1080,
       "variant": null,
-      "role": "standard",
+      "role": "variant",
       "poses": null,
       "confirmed": true,
       "evidence": "Helscen 1920×1080, opak, 120 rutor (5 s), utan ljud. Komponerad i studion (agent AG 2026-11-05) ur dealerplansklippet robot/scen/robot_scen_enter_01.mp4 med scenen robot-orbit: bakgrund palma-bod-1080-v1, olive-blackjack-orbit-v1 (Admin 127 %, y 18 %), stol s1-konjak-v1, roboten nycklad i identitet {1, 0, 0}. Första rutan tom scen (robotrutan lika utgångens sista ruta, 0,004 % pixlar > 24), sista rutan VILA (0,52 % av robotrutan > 24 mot robot-orbit ruta 0) = dealern kommer in. Roboten kommer in genom dealerplanets högra kant (scenens x 1264), inte genom bildkanten.",
@@ -1236,6 +1267,38 @@
         "source": "nydealer:robot/scen/robot_scen_enter_01.mp4",
         "sourceSha256": "228319084f20e4aa3e1b896e2c1a7d9cd335717a03f01dfd4ede3ea756cf4be1",
         "plane": "dealer 1080×1920 grönskärm"
+      },
+      "note": "Olivbordsscenens version (planskant). Produktionen och robot-orbit-t2 använder T2-versionen (_full_02, standard); den här väljs uttryckligen av scenen robot-orbit."
+    },
+    {
+      "slot": "transition.scene/exit",
+      "path": "dealers/robot/clips/robot_scen_exit_full_02.mp4",
+      "source": "nydealer:robot/scen/robot_scen_exit_full_02.mp4",
+      "sha256": "72e58df040aa2c09df38c6fe77defd82d80b1ef27e6574b25bf0414761b345a3",
+      "frames": 120,
+      "fps": 24,
+      "durationMs": 5000,
+      "hasAudio": false,
+      "width": 1920,
+      "height": 1080,
+      "variant": null,
+      "role": "standard",
+      "poses": null,
+      "confirmed": true,
+      "evidence": "Roboten reser sig, går bakom T2-bordet (benen syns under bordsskivan vid bordets högra sida) och ut genom högra bildkanten. Helscen 1920×1080, opak, 120 rutor, utan ljud. Det är wan3 image_to_video auto_1080p (task 1c187ae5-771e-4271-b2b5-662a0a1b6f05, kandidat exit-b) med första och sista ruta ur studioscenen robot-orbit-t2 (S1 flyttad). Efterarbetet (skript/entre-utgang/finish.py --corridor-x 1300) gör 24 fps, ritar den tomma scenen pixelexakt utanför robotens rörelse och tonar 8 rutor i varje ände. Mätt (andel > 24/255): VILA-änden 0,511 % av robotrutan (rå 0,809 %), den tomma änden 0,575 %, utanför korridoren högst 0,749 % (rå 1,248 %).",
+      "sourceFit": null,
+      "fullScene": true,
+      "environment": {
+        "scene": "robot-orbit-t2",
+        "background": "palma-bod-1080-v1",
+        "table": "bord-3d-v2",
+        "chair": "s1-konjak-t2-v1"
+      },
+      "derivedFrom": {
+        "runwayTaskId": "1c187ae5-771e-4271-b2b5-662a0a1b6f05",
+        "model": "wan3",
+        "ratio": "auto_1080p",
+        "rawSha256": "ad23ab53fe3307885dd8eabfb2f4c7957f96f7ce14bd3cef4f386864cb0451f7"
       }
     },
     {
@@ -1250,7 +1313,7 @@
       "width": 1920,
       "height": 1080,
       "variant": null,
-      "role": "standard",
+      "role": "variant",
       "poses": null,
       "confirmed": true,
       "evidence": "Helscen 1920×1080, opak, 120 rutor (5 s), utan ljud. Komponerad i studion (agent AG 2026-11-05) ur dealerplansklippet robot/scen/robot_scen_exit_01.mp4 med scenen robot-orbit: bakgrund palma-bod-1080-v1, olive-blackjack-orbit-v1 (Admin 127 %, y 18 %), stol s1-konjak-v1, roboten nycklad i identitet {1, 0, 0}. Första rutan VILA (0,45 % av robotrutan > 24 mot robot-orbit ruta 0), sista rutan tom scen = dealern går ut. Roboten lämnar genom dealerplanets högra kant (scenens x 1264).",
@@ -1266,7 +1329,8 @@
         "source": "nydealer:robot/scen/robot_scen_exit_01.mp4",
         "sourceSha256": "0818407490445a081e585163abb650e5f6fb22d68079527c27df18cb09947333",
         "plane": "dealer 1080×1920 grönskärm"
-      }
+      },
+      "note": "Olivbordsscenens version (planskant). Produktionen och robot-orbit-t2 använder T2-versionen (_full_02, standard); den här väljs uttryckligen av scenen robot-orbit."
     }
   ]
 }

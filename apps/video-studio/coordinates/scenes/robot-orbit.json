@@ -19,7 +19,8 @@
   },
   "sequence": [
     {
-      "slot": "transition.scene/enter"
+      "slot": "transition.scene/enter",
+      "clip": "dealers/robot/clips/robot_scen_enter_full_01.mp4"
     },
     {
       "slot": "idle.ready/",
@@ -83,7 +84,8 @@
       "holdMs": 8000
     },
     {
-      "slot": "transition.scene/exit"
+      "slot": "transition.scene/exit",
+      "clip": "dealers/robot/clips/robot_scen_exit_full_01.mp4"
     }
   ],
   "export": {
