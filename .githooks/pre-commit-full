@@ -5,7 +5,7 @@ set -eu
 suite=${1:-all}
 if [ "$#" -gt 1 ]; then echo 'Usage: pre-commit-full [suite]' >&2; exit 2; fi
 case "$suite" in
-  all|studio|admin|repository|contracts|database|presentation|access|speech|gameplay|engine|container) ;;
+  all|studio|studio-a|studio-b|admin|repository|contracts|database|presentation|access|speech|gameplay|engine|container) ;;
   *) echo "Unknown regression suite: $suite" >&2; exit 2 ;;
 esac
 run_check() {
@@ -13,7 +13,8 @@ run_check() {
   name=$2
   seconds=$3
   shift 3
-  if [ "$suite" = all ] || [ "$suite" = "$selected" ]; then
+  # studio is the local name for both Studio halves; CI runs studio-a and studio-b as parallel legs.
+  if [ "$suite" = all ] || [ "$suite" = "$selected" ] || { [ "$suite" = studio ] && case "$selected" in studio-a|studio-b) true ;; *) false ;; esac; }; then
     node tools/regression-group.mjs "$selected/$name" "$seconds" "$@"
   fi
 }
@@ -22,18 +23,21 @@ run_node_tests() {
   name=$2
   shift 2
   seconds=180
-  if [ "$selected" = studio ]; then seconds=360; fi
-  # The full Studio discovery takes 337-360s in CI with four workers.
-  if [ "$selected/$name" = studio/studio-tests ]; then seconds=600; fi
+  case "$selected" in studio-a|studio-b) seconds=360 ;; esac
+  # Each Studio half has its own limit; the undivided discovery reached 600s in CI with four workers.
+  case "$selected/$name" in studio-a/studio-tests-a|studio-b/studio-tests-b) seconds=600 ;; esac
   # The pinned-image Docker build and real process regression (900s test).
   if [ "$selected" = container ]; then seconds=960; fi
   run_check "$selected" "$name" "$seconds" node --test --test-concurrency=4 --test-reporter=spec "$@"
 }
 # Exact equivalent of the frontend package's non-incremental typecheck.
-run_check studio frontend-typecheck 180 node apps/web/node_modules/typescript/bin/tsc --project apps/web/tsconfig.json --noEmit --incremental false
-# Discover Studio tests once, without a second hand-maintained registry.
-run_node_tests studio studio-tests "apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"
-run_node_tests studio admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
+run_check studio-a frontend-typecheck 180 node apps/web/node_modules/typescript/bin/tsc --project apps/web/tsconfig.json --noEmit --incremental false
+# Studio's own tests in two halves by apps/studio/test subfolder, balanced by measured time per folder
+# (heaviest: media and operators in a; rooms, dealers and ai in b). Together they are exactly "apps/studio/test/**/*.test.mjs" "apps/studio/components/**/*.test.mjs";
+# test/delivery/regression-group.mjs fails when a test folder is missing from both or listed twice.
+run_node_tests studio-a studio-tests-a "apps/studio/test/delivery/**/*.test.mjs" "apps/studio/test/media/**/*.test.mjs" "apps/studio/test/navigation/**/*.test.mjs" "apps/studio/test/operators/**/*.test.mjs" "apps/studio/test/presentation/**/*.test.mjs" "apps/studio/test/storage/**/*.test.mjs"
+run_node_tests studio-b studio-tests-b "apps/studio/test/access/**/*.test.mjs" "apps/studio/test/admin/**/*.test.mjs" "apps/studio/test/ai/**/*.test.mjs" "apps/studio/test/composition/**/*.test.mjs" "apps/studio/test/dealers/**/*.test.mjs" "apps/studio/test/rooms/**/*.test.mjs" "apps/studio/components/**/*.test.mjs"
+run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
 run_node_tests admin clip-guide apps/studio/client/admin/lib/clip-guide.test.mjs
 run_node_tests admin dealer-filmed-profile-import apps/studio/client/admin/lib/dealers/dealer-filmed-profile.test.mjs
