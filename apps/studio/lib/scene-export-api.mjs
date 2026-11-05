@@ -18,6 +18,7 @@ import {layerAssetPath,validateLayerAsset} from '../../../packages/presentation/
 import {DEFAULT_DEALER_FRAMING,dealerFrameRect,keyGreenPixels,validateDealerFraming} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {effectiveDealerCompositing} from '../../../packages/presentation/contracts/dealer-compositing.mjs';
 import {SCENE_STILL_SIZE,desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
+import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 
 const HEADERS=Object.freeze({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
 // Vercel's request body ceiling is 4.5 MB; the browser sends one WebP or PNG frame well below it.
@@ -115,8 +116,9 @@ function band(part,[,y,,h],[from,to]) {
 }
 
 /** Background, table graphics and the keyed dealer on a 1920 x 1080 computer screen, as WebP.
- * `background` and `table` are {bytes} of an image or null; `dealer` is an actor plane or null. */
-export async function renderSceneStill({composition,background,table,dealer},{sharp}) {
+ * `background` and `table` are {bytes} of an image or null; `dealer` is an actor plane or null.
+ * `backgroundPan` is the background's enabled Panorering: the still shows its zoom at the centre, like the game at rest. */
+export async function renderSceneStill({composition,background,table,dealer,backgroundPan=null},{sharp}) {
   const size=async layer=>{
     if (!layer) return null;
     const metadata=await sharp(layer.bytes,{limitInputPixels:PIXEL_LIMIT}).metadata();
@@ -125,7 +127,7 @@ export async function renderSceneStill({composition,background,table,dealer},{sh
   };
   const backgroundSize=await size(background),tableSize=await size(table);
   if (!backgroundSize&&!tableSize&&!dealer) exportFail('scene_export_empty');
-  const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer)});
+  const still=desktopSceneStill({composition,background:backgroundSize,table:tableSize,dealer:Boolean(dealer),backgroundPan});
   const sources={background:background?.bytes,table:table?.bytes,dealer};
   const layers=[];let dealerPart;
   for (const layer of still.layers) {
@@ -209,7 +211,7 @@ export function createSceneExportApi({authorize,config,repository,mutationTransa
       }
       const [background,table]=await Promise.all([backgroundAsset,tableAsset].map(async asset=>asset?{bytes:await readImage(asset)}:null));
       let still;
-      try { still=await renderSceneStill({composition:lane.composition,background,table,dealer},{sharp}); }
+      try { still=await renderSceneStill({composition:lane.composition,background,table,dealer,backgroundPan:activeBackgroundPan(lane.backgroundExperience,backgroundAsset?.id)},{sharp}); }
       catch (error) { if (error instanceof SceneExportError) throw error;exportFail('scene_export_unavailable'); }
       const sha256=createHash('sha256').update(still.bytes).digest('hex');
       const draft={schemaVersion:1,id:newId(),role:'illustration',label:illustrationLabel(lane.label,project),sha256,size:still.bytes.length,

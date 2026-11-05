@@ -2,8 +2,13 @@
 // Port av Palma Lounges 2,5D-fotoscen (lounge-photo-scene.tsx och lounge-photo-features.tsx).
 // Generaliserad: rummet, ankarna och utseendet kommer ur bakgrundens koordinatfil, och allt som
 // rör sig räknas ur scenens tid (inga CSS-animationer, ingen väggklocka).
-import { useId } from 'react';
-import type { BackgroundDoc, InteractiveState, Point, Rect } from '../lib/coordinates/types.mjs';
+// Panorering (bakgrundsfilens `pan`, README §4): live dras bilden i sidled med spelets pekarhantering
+// (runtime/background-pan.mjs) och geometri (scene/pan.mjs); i fast tid och export står den i mitten.
+import { useEffect, useId, useRef, useState } from 'react';
+import type { BackgroundDoc, InteractiveState, Layout, Point, Rect } from '../lib/coordinates/types.mjs';
+import { createBackgroundPan } from '../../../packages/presentation/runtime/background-pan.mjs';
+import { sceneDims } from './geometry.mjs';
+import { activePan, panTransform, panTravel, type Look } from './pan.mjs';
 import type { SceneEvent } from './clock.mjs';
 import { chairSwayDegrees, chairMoving, projectorPhase } from './clock.mjs';
 import { envelope, guestMotion, legPose } from './motion.mjs';
@@ -14,13 +19,42 @@ type Props = {
   timeMs: number; clockDegrees: number; onInteract?: (action: InteractAction) => void; showGuides?: boolean;
   /** Ritas direkt över stillbilden och under effekterna: bakgrundsloopen (BackgroundLoop), om filen har en. */
   base?: React.ReactNode;
+  /** Scenens vy och läge: panoreringen följer vyns räckvidd och dras bara live. */
+  layout?: Layout; mode?: 'live' | 'fixed';
 };
+const CENTRE: Look = { lookX: 0, lookY: 0 };
 const degrees = (r: number) => r * 180 / Math.PI;
 const has = (e: SceneEvent | null, kind: string) => e?.kind === kind;
 const pulse = (e: SceneEvent | null, kind: string) => (e && e.kind === kind ? envelope(e.progress) : 0);
 
-export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base }: Props) {
+/** Dra i bilden (eller vänster-/högerpil när bakgrunden har fokus) för att panorera; Home centrerar. */
+function usePan(background: BackgroundDoc, layout: Layout, live: boolean) {
+  const pan = activePan(background), panKey = JSON.stringify(pan), host = useRef<SVGGElement>(null);
+  const [look, setLook] = useState<Look>(CENTRE);
+  const { width, height } = background.frame;
+  useEffect(() => {
+    const node = host.current;
+    if (!pan || !live || !node) return;
+    const control = createBackgroundPan(node, pan, {
+      travelPixels: () => {
+        const svg = node.closest('svg.vs-scene-svg'), box = svg?.getBoundingClientRect(), dims = sceneDims(layout);
+        const scale = box ? Math.min(box.width / dims[0], box.height / dims[1]) : 0, travel = panTravel({ width, height }, layout, pan);
+        return { x: travel.x * scale, y: travel.y * scale };
+      },
+      reducedMotion: () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+      onChange: setLook,
+    });
+    control.keyboard(node);
+    return () => { control.close(); setLook(CENTRE); };
+    // The pan's content and the frame decide the controller, not object identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panKey, live, layout, width, height]);
+  return { host, transform: panTransform(background.frame, layout, pan, live ? look : CENTRE)?.transform };
+}
+
+export function PhotoBackground({ background, src, event, interactive, timeMs, clockDegrees, onInteract, showGuides = false, base, layout = 'desktop', mode = 'live' }: Props) {
   const id = useId().replaceAll(':', '');
+  const view = usePan(background, layout, mode === 'live');
   const { width: W, height: H } = background.frame;
   // Palmas konstanter är satta i 1672 × 941; skalas till ramen.
   const kx = W / 1672, ky = H / 941;
@@ -38,7 +72,7 @@ export function PhotoBackground({ background, src, event, interactive, timeMs, c
   const tone = event?.id === 'moonlight' ? 'cool' : 'amber';
   const click = (action: InteractAction) => onInteract ? (e: React.MouseEvent) => { if (e.detail < 2) onInteract(action); } : undefined;
 
-  return <g data-layer="background" data-renderer="image">
+  return <g data-layer="background" data-renderer="image" ref={view.host}><g transform={view.transform}>
     <defs>
       {a.guestQuad && <clipPath id={`${id}-door`}><polygon points={a.guestQuad.map(point => point.join(',')).join(' ')} /></clipPath>}
       <radialGradient id={`${id}-amber`}><stop stopColor="#ffc76b" stopOpacity=".6" /><stop offset="1" stopColor="#efac4d" stopOpacity="0" /></radialGradient>
@@ -85,7 +119,7 @@ export function PhotoBackground({ background, src, event, interactive, timeMs, c
     {onInteract && a.musicHit && <Hotspot rect={a.musicHit} label={interactive.musicOn ? 'Släck skivspelaren' : 'Tänd skivspelaren'} pressed={interactive.musicOn} onClick={click('music')} />}
     {onInteract && a.lampHit && <Hotspot rect={a.lampHit} label={interactive.lampOn ? 'Släck lampan' : 'Tänd lampan'} pressed={interactive.lampOn} onClick={click('lamp')} />}
     {showGuides && <BackgroundGuides background={background} />}
-  </g>;
+  </g></g>;
 }
 
 function Hotspot({ rect, label, pressed, onClick }: { rect: Rect; label: string; pressed?: boolean; onClick?: (e: React.MouseEvent) => void }) {

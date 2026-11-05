@@ -553,6 +553,15 @@ du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobb
 och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
 efter att sidan laddats om).
 
+Avsnittet **Panorering** låter spelaren dra bakgrunden i sidled bakom bordet;
+bord, dealer och kort står still. Bocka i **Aktiverad**, ställ in **Räckvidd på
+dator** och **Räckvidd i mobil** (hur långt bilden flyttas åt varje håll, i
+procent av bredden; förval 5,5 % och 72 %) och **Återcentrering** i sekunder
+(förval 6; 0 betyder att bilden stannar där spelaren släppte den). Bilden
+förstoras 1,14 gånger så att den räcker till panoreringen; förhandsvisningen
+och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+(kapabilitet v49) innan miljön kan sparas.
+
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.
 Paus och dold flik fryser bakgrunden utan att köa missade händelser.

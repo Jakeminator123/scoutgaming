@@ -303,6 +303,8 @@ bakgrundseffekt lämnar grundbilden och blockerar aldrig dealer, tal eller spelu
 Ersatt grundbild återanvänder inte gamla zoner; borttaget material kopplas loss
 i en ny revision, och återställning aktiverar inte ljud eller spelbord.
 
+**Panorering (v49).** Profilversion 3 kan bära `experience.pan` (`{enabled, rangeDesktop 0–0,2, rangeMobile 0–0,8, recenterMs 0 eller 1000–30000, zoom 1–1,3}`, [kontraktet](../../packages/presentation/contracts/background-pan.mjs)); utan fältet står bakgrunden still och äldre profiler och granskningsnycklar är oförändrade. Kompositören förstorar bara bakgrunden runt spelbildens mitt och flyttar den med en blick i [−1, 1] (`backgroundRect` med vy i [geometry.js](../../packages/presentation/compositor/geometry.js), som Palma Lounges `cameraTravel`): högst räckvidden av bredden (i mobil visas bildens sidor), 5,5 % av höjden och aldrig så långt att spelbildens kant blir tom. Dealer, bord, kort, platser och overlay står still, och zonernas effekter följer bilden eftersom de ritas i bakgrundens egna pixlar. I spelet ([background-pan.mjs](../../packages/presentation/runtime/background-pan.mjs)) dras bilden med pekare eller finger efter en tröskel på 8 px från en yta utan kontroller, vänster-/högerpil flyttar och Home centrerar när den sammansatta filmen har fokus, och bilden återcentreras efter `recenterMs` utan input. Med reducerad rörelse rör sig inget av sig självt, men dragning fungerar. Lobbybilden och Admins förhandsvisning visar zoomen i mitten.
+
 Admins **Bakgrundens händelser** kan skapa zoner eller importera den exporterade
 profilen tillsammans med exakt V3-metadata. Vid omkodad produktionsbild används
 den återbundna `background-production-<sha12>.json` och motsvarande sidecar,
@@ -325,7 +327,7 @@ Ett klipp med ljudspår eller fel bildformat registreras inte.
 
 Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spelmotorns läsare är strikta: ett okänt fält i ett dokument eller en publicerad version gör att hela dokumentet nekas. Därför annonserar spelmotorn vilka format den läser (`packages/presentation/capability-contract.mjs`), och Admin skriver ett nytt fält först när kapabiliteten finns.
 
-- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v48). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
+- Förhandling sker med headern `X-Presentation-Capability-Version` (v1–v49). Utan header svarar endpointen med v2. En felaktig eller okänd version väljer aldrig tyst en annan.
 - Admins readiness (`apps/studio/lib/presentation-runtime-readiness.mjs`) kontrollerar kravet före SQL och igen under transaktionen; den gör inga provideranrop under SQL-lås och höjer inte generella startkrav.
 - Deploya kompatibla läsare före nya skrivningar. En äldre release som inte läser ett lagrat format är ingen giltig rollback när sådana poster eller publicerade versioner finns; då måste fältet först tas bort ur lagringen.
 
@@ -367,6 +369,7 @@ Vercel (Admin) och Render (spelmotorn) uppdateras vid olika tidpunkter, och spel
 | 46 | `sceneTransitions: 'full-scene-clips-v1'` (facket `transition.scene`, Dealer kommer in / går ut: helscensklipp i 16:9 med inbakad miljö, sparade som fackstandarder och projicerade som `sceneTransitions`) |
 | 47 | `lobbyMedia: 'dealer-portraits-v1'` (materialrollen `portrait` och dealerns `lobby`-bindning) |
 | 48 | `dealerSplit: 'contact-row-v1'` (kompositionens `dealerSplit`, dealerns kontaktrad, i aktiva, arkiverade och frysta miljöer) |
+| 49 | `backgroundPan: 'drag-look-v1'` (bakgrundsprofilens `experience.pan`, Panorering, i aktiva, arkiverade och frysta miljöer; en äldre motor nekar hela bakgrundsupplevelsen, så Admin sparar fältet först när motorn annonserar v49) |
 
 Chattvillkoren `context.chat.playerPhrases` och `context.chat.playedDealerPhrases`
 kräver v42 före sparning, även som oanvända villkor, i papperskorgen eller i en
