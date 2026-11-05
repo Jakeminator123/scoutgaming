@@ -10,8 +10,10 @@ import {layerAssetReferences} from '../../../lib/layer-asset-removal.mjs';
 import {materialLabel} from '../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetFitsGame,layerAssetPath} from '../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 const require=createRequire(import.meta.url),React=require('react');
-const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
-const text=node=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
+// The kit's library card (AssetCard) takes its parts as props; the helpers read those slots like children.
+const SLOTS=['thumbnail','meta','status','menu','children','usedBy'];
+const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...SLOTS.flatMap(key=>nodes(node.props?.[key],predicate))];
+const text=node=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(''):node?.props?SLOTS.map(key=>text(node.props[key])).join(''):'';
 async function harness(search='?tab=bordsgrafik&game=roulette',role='table',rooms=[]) {
   const project=createSeedProject();
   project.layerAssets=[['roulette','Roulette board','table'],['blackjack','Blackjack board','table'],[undefined,'Legacy board','table'],[undefined,'Shared background','background']].map(([game,label,role],index)=>{
@@ -26,7 +28,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
   const visibility=new Set(),doc={hidden:false,addEventListener:(name,fn)=>visibility.add(fn),removeEventListener:(name,fn)=>visibility.delete(fn)};
   const LayerLibrary=()=>null,LayerAssetManager=()=>null,AiBackgroundDialog=()=>null,module={exports:{}};
   // The kit's menu and dialogs stay unexpanded elements; tests read their props (actions, open, children).
-  const ActionMenu=()=>null,Dialog=()=>null,Sheet=()=>null,ConfirmDialog=()=>null,Badge=()=>null,Button=props=>React.createElement('button',props);
+  const ActionMenu=()=>null,Dialog=()=>null,Sheet=()=>null,ConfirmDialog=()=>null,Badge=()=>null,AssetCard=()=>null,Button=props=>React.createElement('button',props);
   const source=readFileSync(new URL('../components/studio/registered-material-library.tsx',import.meta.url),'utf8');
   runInNewContext(require('esbuild').transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,URLSearchParams,AbortController,document:doc,location:{search},window:{addEventListener(){},removeEventListener(){}},require:name=>{
     if(name==='react')return hooks;
@@ -42,7 +44,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     if(name==='./ai-background-dialog')return {AiBackgroundDialog};
     if(name==='../ui/hub')return {ActionMenu};
     if(name==='../ui/dialog')return {Dialog,Sheet,ConfirmDialog};
-    if(name==='../ui/kit')return {Badge,Button,buttonVariants:()=>'button',chipVariants:({selected})=>selected?'chip selected':'chip',cn:(...names)=>names.filter(Boolean).join(' '),plural:(count,one,many)=>`${count} ${count===1?one:many}`};
+    if(name==='../ui/kit')return {AssetCard,Badge,Button,buttonVariants:()=>'button',chipVariants:({selected})=>selected?'chip selected':'chip',cn:(...names)=>names.filter(Boolean).join(' '),plural:(count,one,many)=>`${count} ${count===1?one:many}`};
     if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(name.includes('connected-studio.mjs'))return {createStudioClient:()=>({load:async()=>({project,catalog:{administration:{rooms}}})})};
     return require(name);
@@ -58,7 +60,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     return renderWith(cards.get(asset.id),element.type,element.props);
   };
   render();await setImmediate();
-  return {project,props,render,visible,card,LayerLibrary,LayerAssetManager,AiBackgroundDialog,ActionMenu,Dialog,Sheet,ConfirmDialog,navigated,hide:value=>{doc.hidden=value;visibility.forEach(fn=>fn());},query:()=>search,navigate:value=>{search=value;},changed:()=>changed,close:()=>[parent,...cards.values()].forEach(store=>store.effects.forEach(effect=>effect?.cleanup?.()))};
+  return {project,props,render,visible,card,LayerLibrary,LayerAssetManager,AiBackgroundDialog,ActionMenu,Dialog,Sheet,ConfirmDialog,AssetCard,navigated,hide:value=>{doc.hidden=value;visibility.forEach(fn=>fn());},query:()=>search,navigate:value=>{search=value;},changed:()=>changed,close:()=>[parent,...cards.values()].forEach(store=>store.effects.forEach(effect=>effect?.cleanup?.()))};
 }
 
 test('real assets page scopes table upload and visible library to explicit game, with shared backgrounds',async()=>{
@@ -256,16 +258,16 @@ test('Ersätt names the environments, tables and companies the server checked an
   }finally{h.close();}
 });
 
-// The card pattern shared with the measured (V3) files: thumbnail, title, a mono line of facts, the Äldre (V2) mark and
-// status, "används av" and the ⋯ menu; the game switch uses the kit's 40 px chips.
-test('the older material card uses the shared card pattern and the game switch is a pair of kit chips',async()=>{
+// The kit's library card (AssetCard), as for the measured (V3) files: thumbnail, title, the file's facts in mono, the
+// Äldre (V2) mark and status, "används av" and the ⋯ menu; the game switch uses the kit's 40 px chips.
+test('the older material card is the kit\'s library card and the game switch is a pair of kit chips',async()=>{
   const h=await harness();try{
     const asset=h.project.layerAssets[0],lane=defaultPresentationLane(h.project.dealers[0].id);
     lane.layers.table={default:asset.id,allowed:[asset.id]};h.project.lanes=[{...lane,id:'scene-a',label:'Miljö A'}];
     const tree=h.card(asset);
-    assert.equal(nodes(tree,node=>node.type?.name==='MaterialMarks')[0].props.measured,false,'the older upload is marked Äldre (V2), not measured');
-    assert.match(text(nodes(tree,node=>typeof node.props?.className==='string'&&node.props.className.includes('font-mono'))[0]),/^PNG · 1920 × 1080 · /);
-    assert.match(text(tree),/Används av Miljö A/);
+    const card=nodes(tree,node=>node.type===h.AssetCard)[0];
+    assert.equal(card.props.standard,'v2','the older upload is marked Äldre (V2)');assert.match(card.props.meta,/^PNG · 1920 × 1080 · /);
+    assert.equal(card.props.usedBy,'Används av Miljö A');
     assert.equal(nodes(tree,node=>node.type===h.ActionMenu).length,1);
     assert.equal(nodes(tree,node=>node.type===h.Dialog).length,1,'only Ersätt is a dialog');assert.equal(nodes(tree,node=>node.type===h.Sheet).length,2);
     const pill=label=>nodes(h.render(),node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)===label)[0];

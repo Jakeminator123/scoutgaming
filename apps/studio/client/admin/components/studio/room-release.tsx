@@ -48,6 +48,9 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
   const lock=useRef(false),callbacks=useRef({onBusyChange,onPublished});
   callbacks.current={onBusyChange,onPublished};
   const receiptRef=useRef<HTMLDivElement>(null),announced=useRef('');
+  // Whether the last finished read offered Publicera: a re-read (after a save, or when the dialog opens) keeps the
+  // button in place, so it does not flicker away and the dialog can return focus to it.
+  const offeredBefore=useRef(false);
   // Efter en lyckad publicering flyttas fokus till kvittot (rutan har stängts).
   useEffect(()=>{if(receipt)receiptRef.current?.focus();},[receipt]);
 
@@ -97,9 +100,14 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
   // Statusregionen annonserar bara slutlägen och fel, inte "Jämför…" vid varje omläsning.
   if(status==='ready'||status==='error')announced.current=status==='error'?readError:button.hint;
   // Publicera is the view's one primary and is shown only when it opens the comparison; otherwise the row says why.
-  const loading=status==='loading'||status==='idle',offered=!button.disabled||publishing;
+  // While a re-read runs, the button stays if the last read offered it (or the dialog is open over it).
+  const loading=status==='loading'||status==='idle';
+  const offered=publishing||open||(loading?offeredBefore.current&&!blockedBy:!button.disabled);
+  if(!loading)offeredBefore.current=!button.disabled;
   const state=status==='error'?readError:offered||loading?button.hint
     :blockedBy?'Kan inte publiceras än: '+lower(blockedBy):button.label+': '+lower(button.hint);
+  // Nothing to publish can go stale (a save elsewhere, another publication): the row can read the comparison again.
+  const canReread=!offered&&!loading&&!blockedBy;
 
   return <section aria-label="Spelbordets publicering" className="mb-1 grid gap-3">
     <div className={rowClass} data-release-state={offered?'ready':loading?'loading':'waiting'}>
@@ -108,7 +116,8 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
         <p className="m-0 text-sg-muted" aria-hidden="true">{state}</p>
         <p role="status" className="sr-only">{announced.current}</p>
       </div>
-      {offered&&<Button variant="primary" data-action="room-release" disabled={publishing} onClick={openDialog}>{publishing?'Publicerar…':button.label}</Button>}
+      {offered&&<Button variant="primary" data-action="room-release" disabled={publishing} onClick={openDialog}>{publishing?'Publicerar…':'Publicera'}</Button>}
+      {canReread&&<Button variant="ghost" size="sm" data-action="room-release-reload" onClick={reload}>Läs in igen</Button>}
     </div>
     <div role="status" data-release-receipt="">{receipt&&<div ref={receiptRef} tabIndex={-1} className="grid gap-1 rounded-lg bg-sg-ok-bg px-3.5 py-2.5 text-[13px] text-sg-ok outline-none">
       <p className="m-0"><strong className="font-semibold">{roomReleaseReceiptText(receipt)}</strong></p>

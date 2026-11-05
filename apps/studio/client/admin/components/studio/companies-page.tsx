@@ -243,6 +243,10 @@ export function CreateRoomDialog({open,operators,initialOperator,fixedOperator=f
   const [choice,setChoice]=useState<QuickChoice|null>(null),[steps,setSteps]=useState<Partial<Record<QuickStepId,{status:QuickStepStatus;text:string}>>>({});
   const [result,setResult]=useState<QuickResult|null>(null),[busy,setBusy]=useState(false);
   const memo=useRef<QuickMemo>({}),abort=useRef<AbortController|null>(null),languageOwner=useRef('');
+  // The side panel leaves the page usable: a panel closed by navigation (open false) or unmounted with the page
+  // stops a running chain, as Avbryt does, instead of letting it publish unseen.
+  useEffect(()=>{if(!open)abort.current?.abort();},[open]);
+  useEffect(()=>()=>abort.current?.abort(),[]);
   // Ett nytt öppnande börjar om; Läs in igen läser bara om uppgifterna och behåller kedjans minne.
   useEffect(()=>{if(open){setOperatorId(initialOperator);setSteps({});setResult(null);setChoice(null);languageOwner.current='';memo.current={};}},[open,initialOperator]);
   useEffect(()=>{

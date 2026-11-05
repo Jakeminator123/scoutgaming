@@ -297,14 +297,16 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const statusText = busy ? t('Arbetar…','Working…') : notice || [t(`Publicerad version ${server.packageRevision}`, `Published version ${server.packageRevision}`),
     server.draft ? t('utkast sparat','draft saved') + (draftDate && Number.isFinite(draftDate.getTime()) ? ' ' + draftDate.toLocaleDateString(en ? 'en-GB' : 'sv-SE', {day:'numeric', month:'short', timeZone:'UTC'}) : '') : t('inget utkast','no draft'),
     unsaved ? t('osparade ändringar','unsaved changes') : null].filter(Boolean).join(' · ');
-  // One primary per view (docs/design R1): in Admin's open blackjack room the room's Publicera (RoomRelease, above the
-  // editor) is the primary, so Spara utkast and Publicera materialval stay secondary there. Partnerportalen and Admin's
-  // inline publisher keep their own primary: the save while edits wait, otherwise the review.
-  const ownPrimary = !(roomLayout && publication === 'room');
+  // One primary per view (docs/design R1): in Admin's open blackjack room the room's Publicera (RoomRelease, in the row
+  // under the tabs) is the primary. It steps aside while edits are unsaved, so Spara utkast is the primary then and
+  // secondary otherwise; Publicera materialval stays secondary. Partnerportalen and Admin's inline publisher keep their
+  // own pair: the save while edits wait, otherwise the review.
+  const roomPublication = roomLayout && publication === 'room';
   const primary = (on: boolean) => on ? ' sg-btn-primary' : '';
-  const saveButton = <button type="button" className={'sg-btn' + primary(ownPrimary && (unsaved || stale))} data-action="save-draft" disabled={!canSave || busy} onClick={() => command('save-draft')}>{t('Spara utkast','Save draft')}</button>;
+  const saveFirst = roomPublication ? unsaved : unsaved || stale;
+  const saveButton = <button type="button" className={'sg-btn' + primary(saveFirst)} data-action="save-draft" disabled={!canSave || busy} onClick={() => command('save-draft')}>{t('Spara utkast','Save draft')}</button>;
   const publishLabel = materialPublication ? t('Publicera materialval','Publish material choices') : pending ? t(`Publicera · ${pending} ${pending === 1 ? 'ändring' : 'ändringar'}`, `Publish · ${pending} ${pending === 1 ? 'change' : 'changes'}`) : t('Inget att publicera','Nothing to publish');
-  const reviewButton = <button type="button" className={'sg-btn' + primary(ownPrimary && !(unsaved || stale))} data-action="review" disabled={!canReview || !pending || busy} title={unsaved ? t('Spara utkastet först','Save the draft first') : undefined} onClick={() => command('review')}>{publishLabel}</button>;
+  const reviewButton = <button type="button" className={'sg-btn' + primary(!roomPublication && !saveFirst)} data-action="review" disabled={!canReview || !pending || busy} title={unsaved ? t('Spara utkastet först','Save the draft first') : undefined} onClick={() => command('review')}>{publishLabel}</button>;
   const more = <Dropdown.Root modal={false}>
     <Dropdown.Trigger asChild><button type="button" className={'sg-btn ' + styles.iconButton} aria-label={t('Fler åtgärder','More actions')}><MoreHorizontal size={16} aria-hidden="true"/></button></Dropdown.Trigger>
     <Dropdown.Portal container={portal ?? undefined}><Dropdown.Content className={styles.menu} align="end" sideOffset={6}>

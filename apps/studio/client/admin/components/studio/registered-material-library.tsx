@@ -6,7 +6,7 @@ import {LayerLibrary} from '../../../../components/layer-library';
 import {LayerAssetManager,type MaterialAssetActions,type MaterialReplacePlanView} from '../../../../components/layer-asset-manager';
 import {Play} from 'lucide-react';
 import {ActionMenu} from '../ui/hub';
-import {Badge,Button,buttonVariants,chipVariants,cn,focusRing,plural} from '../ui/kit';
+import {AssetCard,Badge,Button,buttonVariants,chipVariants,cn,focusRing,plural} from '../ui/kit';
 import {AiBackgroundDialog} from './ai-background-dialog';
 import {ConfirmDialog,Dialog,Sheet} from '../ui/dialog';
 import {layerAssetReferences} from '../../../../lib/layer-asset-removal.mjs';
@@ -111,22 +111,13 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
 }
 
 
-// The material card, the same for Material's older library and the measured files (v3-materials.tsx): thumbnail,
-// title, a mono line with the file's facts, the V3 or Äldre (V2) mark beside its status chip, "används av" and the
-// ⋯ menu. Var används and Tekniska detaljer open as side panels. When the kit has its own material card (PR A),
-// these pieces move there.
-export const materialTileClass='group grid min-w-0 content-start overflow-hidden rounded-[10px] border border-sg-border bg-sg-surface transition-colors hover:border-sg-strong';
-export const materialMediaClass='relative aspect-video overflow-hidden bg-sg-surface-2';
-export const materialMetaClass='m-0 truncate font-mono text-[11.5px] leading-5 text-sg-muted';
-/** Mark and status: a measured V3 file or an older (V2) upload without measurement. */
-export function MaterialMarks({measured}:{measured:boolean}){
-  return <span className="flex flex-wrap items-center gap-1.5">{measured?<><Badge>V3</Badge><Badge tone="ok" dot>Uppmätt</Badge></>:<><Badge>Äldre (V2)</Badge><Badge tone="off" dot>Ej uppmätt</Badge></>}</span>;
-}
-/** "Används av A, B och 2 till", or what it means that nothing uses the file. */
-export const usedBy=(names:string[],none:string)=>names.length?'Används av '+names.slice(0,2).join(', ')+(names.length>2?` och ${names.length-2} till`:''):none;
-export const megabytes=(size:number)=>size<1024*1024?Math.max(1,Math.round(size/1024)).toLocaleString('sv-SE')+' kB':(size/1024/1024).toLocaleString('sv-SE',{maximumFractionDigits:1})+' MB';
-
+/** "Används av A och B", "Används av A, B och 2 till", or what it means that nothing uses the file. */
+const usedBy=(names:string[],none:string)=>!names.length?none:'Används av '+(names.length<=2?names.join(' och '):names.slice(0,2).join(', ')+` och ${names.length-2} till`);
+const fileSize=(size:number)=>size<1024*1024?Math.max(1,Math.round(size/1024)).toLocaleString('sv-SE')+' kB':(size/1024/1024).toLocaleString('sv-SE',{maximumFractionDigits:1})+' MB';
 const checker={backgroundImage:'repeating-conic-gradient(var(--sg-hover) 0 25%, var(--sg-surface) 0 50%)',backgroundSize:'16px 16px'};
+// The kit's library card (AssetCard), as for the measured files (v3-materials.tsx): thumbnail, title, the file's
+// facts in mono, Äldre (V2) with its status, "används av" and the ⋯ menu. Var används and Tekniska detaljer open as
+// side panels; Ersätt stays a dialog with its own action.
 function MaterialCard({asset,references,replacements,standard,disabled,onReplace,onDelete}:{asset:LayerAsset;references:MaterialReference[];replacements:{id:string;label:string}[];standard:boolean}&MaterialAssetActions){
   const video=useRef<HTMLVideoElement>(null);
   const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
@@ -135,40 +126,35 @@ function MaterialCard({asset,references,replacements,standard,disabled,onReplace
   const isVideo=asset.contentType.startsWith('video/'),src='/studio/api/layer-assets/'+asset.id;
   const label=materialLabel(asset).replace(/_+/g,' ').replace(/\s+/g,' ').trim();
   const format=asset.contentType.split('/')[1]?.toUpperCase()||'FIL';
+  const uses=usedBy(references.map(row=>row.label),'Inte vald i någon miljö');
   async function play(){
     const element=video.current;if(!element)return;
     setPlayError('');setPlaying(true);element.muted=false;
     try{await element.play();}catch{setPlaying(false);setPlayError('Uppspelningen kunde inte starta. Försök igen.');}
   }
-  return <article className={materialTileClass} aria-label={label}>
-    <div className={materialMediaClass} style={checker}>
-      {isVideo?<video key={attempt} ref={video} src={src+'#t=0.1'} preload="metadata" playsInline controls={playing}
-        aria-label={'Förhandsvisning: '+label} onLoadedMetadata={()=>setState('ready')} onLoadedData={()=>setState('ready')} onError={()=>setState('error')}
-        onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>
-        :<img key={attempt} src={src} alt={label} loading="lazy" onLoad={()=>setState('ready')} onError={()=>setState('error')}
-          className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>}
-      {state==='loading'&&<span className="absolute inset-0 grid place-items-center text-xs font-semibold text-sg-muted" role="status"><span className="absolute inset-0 animate-pulse bg-sg-surface-2"/><span className="relative">Läser förhandsvisning…</span></span>}
-      {state==='error'&&<div className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-sg-surface-2 p-3 text-center"><p role="alert" className="m-0 text-[12.5px] text-sg-muted">Förhandsvisningen kunde inte läsas.</p>
-        <button type="button" className={buttonVariants({size:'sm'})} onClick={()=>{setState('loading');setPlaying(false);setAttempt(value=>value+1);}}>Försök igen</button></div>}
-      {/* Text and scrim on video use the media tokens (light in both modes), never a fixed colour. */}
-      {isVideo&&state==='ready'&&!playing&&<button type="button" aria-label={'Spela '+label+' med ljud'} onClick={()=>void play()} className={cn('absolute bottom-2.5 left-2.5 inline-flex h-10 items-center gap-1.5 rounded-full border-0 bg-sg-ink/75 px-3.5 text-xs font-semibold text-[var(--sg-media-text)] backdrop-blur hover:bg-sg-ink/90',focusRing)}><Play className="size-3.5" aria-hidden="true"/>Spela med ljud</button>}
-    </div>
-    <div className="grid gap-1.5 p-3.5">
-      <div className="flex items-start gap-2">
-        <h3 title={label} className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold leading-8 text-sg-text">{label}</h3>
-        <ActionMenu small name={label} actions={[
-          {id:'uses',label:'Visa var den används',onSelect:()=>setPanel('uses')},
-          {id:'details',label:'Tekniska detaljer',onSelect:()=>setPanel('details')},
-          {id:'replace',label:'Ersätt …',disabled:disabled?'Vänta tills den pågående ändringen är klar':!replacements.length&&!standard?'Det finns inget annat material att ersätta med':undefined,onSelect:()=>{setChoice('');setPanel('replace');}},
-          {id:'delete',label:'Ta bort',tone:'danger',disabled:disabled?'Vänta tills den pågående ändringen är klar':undefined,onSelect:onDelete},
-        ]}/>
-      </div>
-      <p className={materialMetaClass}>{format} · {asset.width} × {asset.height} · {megabytes(asset.size)}</p>
-      <MaterialMarks measured={false}/>
-      <p className="m-0 truncate text-[12.5px] text-sg-muted" title={references.map(row=>row.label).join(', ')||undefined}>{usedBy(references.map(row=>row.label),'Inte vald i någon miljö')}</p>
+  const thumbnail=<div className="relative aspect-video overflow-hidden" style={checker}>
+    {isVideo?<video key={attempt} ref={video} src={src+'#t=0.1'} preload="metadata" playsInline controls={playing}
+      aria-label={'Förhandsvisning: '+label} onLoadedMetadata={()=>setState('ready')} onLoadedData={()=>setState('ready')} onError={()=>setState('error')}
+      onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>
+      :<img key={attempt} src={src} alt={label} loading="lazy" onLoad={()=>setState('ready')} onError={()=>setState('error')}
+        className={cn('absolute inset-0 size-full object-contain transition-opacity',state==='ready'?'opacity-100':'opacity-0')}/>}
+    {state==='loading'&&<span className="absolute inset-0 grid place-items-center text-xs font-semibold text-sg-muted" role="status"><span className="absolute inset-0 animate-pulse bg-sg-surface-2"/><span className="relative">Läser förhandsvisning…</span></span>}
+    {state==='error'&&<div className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-sg-surface-2 p-3 text-center"><p role="alert" className="m-0 text-[12.5px] text-sg-muted">Förhandsvisningen kunde inte läsas.</p>
+      <button type="button" className={buttonVariants({size:'sm'})} onClick={()=>{setState('loading');setPlaying(false);setAttempt(value=>value+1);}}>Försök igen</button></div>}
+    {/* Text and scrim on video use the media tokens (light in both modes), never a fixed colour. */}
+    {isVideo&&state==='ready'&&!playing&&<button type="button" aria-label={'Spela '+label+' med ljud'} onClick={()=>void play()} className={cn('absolute bottom-2.5 left-2.5 inline-flex h-10 items-center gap-1.5 rounded-full border-0 bg-sg-ink/75 px-3.5 text-xs font-semibold text-[var(--sg-media-text)] backdrop-blur hover:bg-sg-ink/90',focusRing)}><Play className="size-3.5" aria-hidden="true"/>Spela med ljud</button>}
+  </div>;
+  return <div className="grid min-w-0">
+    <AssetCard title={label} thumbnail={thumbnail} meta={`${format} · ${asset.width} × ${asset.height} · ${fileSize(asset.size)}`} standard="v2" status={<Badge tone="off" dot>Ej uppmätt</Badge>} usedBy={uses}
+      menu={<ActionMenu small name={label} actions={[
+        {id:'uses',label:'Visa var den används',onSelect:()=>setPanel('uses')},
+        {id:'details',label:'Tekniska detaljer',onSelect:()=>setPanel('details')},
+        {id:'replace',label:'Ersätt …',disabled:disabled?'Vänta tills den pågående ändringen är klar':!replacements.length&&!standard?'Det finns inget annat material att ersätta med':undefined,onSelect:()=>{setChoice('');setPanel('replace');}},
+        {id:'delete',label:'Ta bort',tone:'danger',disabled:disabled?'Vänta tills den pågående ändringen är klar':undefined,onSelect:onDelete},
+      ]}/>}>
       {playError&&<p role="alert" className="m-0 text-[12.5px] text-sg-danger">{playError}</p>}
-    </div>
-    <Sheet open={panel==='uses'} title={'Var '+label+' används'} description={usedBy(references.map(row=>row.label),'Inte vald i någon miljö')} onClose={()=>setPanel('')}>
+    </AssetCard>
+    <Sheet open={panel==='uses'} title={'Var '+label+' används'} description={uses} onClose={()=>setPanel('')}>
       {references.length?<div className="grid gap-3 text-[13.5px]"><p className="m-0 text-sg-muted">Välj Ersätt för att flytta alla aktiva val till en annan fil, eller byt material i miljön och publicera berörda spelbord. Ta bort visar först vad som fortfarande påverkas.</p>
         <ul className="m-0 grid list-none gap-2 p-0">{references.map(row=><li key={row.id} className="rounded-lg bg-sg-surface-2 px-3 py-2">{row.href?<Link href={row.href} className="flex min-h-10 flex-wrap items-center justify-between gap-2 font-semibold text-inherit no-underline hover:underline"><span>{row.label}</span><span className="text-xs text-sg-accent-text">Byt material</span></Link>:<span>{row.label} · Arkiverad miljö</span>}</li>)}</ul></div>
         :<p className="m-0 text-[13.5px] text-sg-muted">Filen är inte vald i någon miljö. Ta bort visar först om ett publicerat spelbord fortfarande använder den.</p>}
@@ -183,10 +169,10 @@ function MaterialCard({asset,references,replacements,standard,disabled,onReplace
       <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-[13px]">
         <dt className="text-sg-muted">Filnamn</dt><dd className="m-0 break-all">{asset.label}</dd>
         <dt className="text-sg-muted">Format</dt><dd className="m-0">{format}</dd>
-        <dt className="text-sg-muted">Storlek</dt><dd className="m-0">{asset.width} × {asset.height} · {megabytes(asset.size)}</dd>
+        <dt className="text-sg-muted">Storlek</dt><dd className="m-0">{asset.width} × {asset.height} · {fileSize(asset.size)}</dd>
         <dt className="text-sg-muted">Material-id</dt><dd className="m-0 break-all font-mono text-xs">{asset.id}</dd>
         <dt className="text-sg-muted">SHA-256</dt><dd className="m-0 break-all font-mono text-xs">{asset.sha256}</dd>
       </dl>
     </Sheet>
-  </article>;
+  </div>;
 }
