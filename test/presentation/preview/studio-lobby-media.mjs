@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createStudioLobbyMedia, STUDIO_LOBBY_MEDIA_PATH} from '../../../services/game/studio-lobby-media.mjs';
+import {createStudioLobbyMedia, STUDIO_LOBBY_MEDIA_PATH} from '../../../services/game/studio/studio-lobby-media.mjs';
 import {addDealer, createEmptyProject} from '../../../packages/presentation/contracts/studio-model.mjs';
 
 // Lobbymedia (capability v47): the engine derives the lobby still and loop from the dealer's base loop only, answers

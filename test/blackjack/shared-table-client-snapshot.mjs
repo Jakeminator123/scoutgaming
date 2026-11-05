@@ -9,7 +9,7 @@ import { createStudioRepository } from '../../packages/studio-registry/server/do
 import { createMemoryTableStore, DEFAULT_CONFIG } from '../fixtures/blackjack/table-memory-store.mjs';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
 import { deterministicRandom } from '../fixtures/blackjack/deterministic-random.mjs';
-import { projectSharedRoomSnapshot } from '../../services/game/shared-room-channel.mjs';
+import { projectSharedRoomSnapshot } from '../../services/game/shared-room/shared-room-channel.mjs';
 
 const roomId = 'party', actorId = 'alice';
 const clock = { now: () => 100000 };

@@ -15,7 +15,7 @@ import {createPermanentDeletionApi} from '../../lib/permanent-deletion-api.mjs';
 import {createStandardAppearanceApi} from '../../lib/standard-appearance.mjs';
 import {readRuntimeCatalogFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogJson,runtimeCatalogRevision} from '../../../../packages/studio-registry/server/runtime-catalog.mjs';
-import {createSharedRoomAccess} from '../../../../services/game/shared-room-access.mjs';
+import {createSharedRoomAccess} from '../../../../services/game/shared-room/shared-room-access.mjs';
 
 const origin='https://fallback.invalid',settings={language:'sv',limitPreset:'prive'};
 let sequence=0;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareMovingDealPlan,createMovingDealReservations} from '../../../services/game/moving-speech-deal-plan.mjs';
+import {prepareMovingDealPlan,createMovingDealReservations} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {PAOW_KEVIN_PROFILE} from '../../../packages/presentation/contracts/filmed-profiles/kevin-paow-c7138759.mjs';
 import {expandStudioFilmedProfile} from '../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';

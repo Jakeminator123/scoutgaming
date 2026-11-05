@@ -4,11 +4,11 @@ import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {setTimeout as pause} from 'node:timers/promises';
-import {createPostgresNativeTableCommand} from '../../../services/game/postgres-native-table.mjs';
+import {createPostgresNativeTableCommand} from '../../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import {fakeNativeTablePool} from '../../fixtures/native-table-fake-pool.mjs';
-import {command as shoeCommand,newGame} from '../../../services/game/shoe-game.mjs';
-import {createMovingSpeechRuntime} from '../../../services/game/moving-speech-runtime.mjs';
-import {createMovingSpeechSourceSet} from '../../../services/game/moving-speech-bank.mjs';
+import {command as shoeCommand,newGame} from '../../../services/game/games/blackjack/native/shoe-game.mjs';
+import {createMovingSpeechRuntime} from '../../../services/game/speech/moving/moving-speech-runtime.mjs';
+import {createMovingSpeechSourceSet} from '../../../services/game/speech/moving/moving-speech-bank.mjs';
 import {DRAGAN_KEVIN_PROFILE as profile} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {validateMovingSpeechStream} from '../../../packages/presentation/runtime/moving-speech-player.mjs';
 

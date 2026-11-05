@@ -9,7 +9,7 @@ import { validateProject, normalizeProject } from '../../../packages/presentatio
 import { createStudioProjectBindings } from '../../../packages/presentation/server/studio-project-bindings.mjs';
 import { captureFrozenDealerPlayback } from '../../../packages/presentation/server/frozen-dealer-idle.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { selectPendingFilmedVariant } from '../../../services/game/filmed-deal-variant.mjs';
+import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { clipSlots } from '../../../apps/studio/client/admin/lib/connected-studio.mjs';
 import { applyStudioVariantPolicy } from '../../../apps/studio/client/admin/lib/studio-policy.mjs';
 

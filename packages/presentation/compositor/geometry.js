@@ -5,12 +5,34 @@ export function stageGeometry(scene) {
   return {dims,s,x:(dims[0]-1080*s)/2+t.x*dims[0],y:(dims[1]-1920*s)/2+t.y*dims[1]};
 }
 
-export function backgroundRect(scene,asset,dims) {
+// Panorering (a background profile's experience.pan): only the background is zoomed around the stage centre
+// and moved by a look in [-1, 1]; dealer, table, cards and overlay keep this reference plane. Like Palma
+// Lounge's cameraTravel (lounge-view-geometry.ts) the zoomed picture moves at most as far as it still covers
+// the stage, less one percent, and at most the pan's share of the width (mobile shows the picture's sides)
+// and BACKGROUND_PAN_VERTICAL of the height. Zones and effects are painted into the background's own pixels,
+// so they follow it. This file has no imports: it is served beside the compositor.
+export const BACKGROUND_PAN_VERTICAL=.055;
+export const clampLook=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
+const zoomed=([x,y,width,height],dims,zoom)=>[dims[0]/2+(x-dims[0]/2)*zoom,dims[1]/2+(y-dims[1]/2)*zoom,width*zoom,height*zoom];
+/** Scene units the background may move at |look| = 1, for its fitted rect (without view) and an enabled pan. */
+export function backgroundTravel(rect,dims,layout,pan) {
+  if(!pan?.enabled)return {x:0,y:0};
+  const [x,y,width,height]=zoomed(rect,dims,pan.zoom);
+  const room=(start,size,stage)=>Math.max(0,Math.min(-start,start+size-stage)-stage*.01);
+  return {x:Math.min(room(x,width,dims[0]),dims[0]*(layout==='mobile'?pan.rangeMobile:pan.rangeDesktop)),
+    y:Math.min(room(y,height,dims[1]),dims[1]*BACKGROUND_PAN_VERTICAL)};
+}
+
+/** view: {lookX, lookY, pan} or null. A look to the right (lookX > 0) moves the picture left. */
+export function backgroundRect(scene,asset,dims,view=scene.backgroundView) {
   const t=scene.backgroundTransform?.[scene.layout]||{scale:1,x:0,y:0};
   const fit=scene.backgroundFit==='contain'?Math.min:Math.max;
   const s=fit(dims[0]/asset.width,dims[1]/asset.height)*t.scale;
   const width=asset.width*s,height=asset.height*s;
-  return [(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
+  const rect=[(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
+  if(!view?.pan?.enabled)return rect;
+  const travel=backgroundTravel(rect,dims,scene.layout,view.pan),[x,y,w,h]=zoomed(rect,dims,view.pan.zoom);
+  return [x-clampLook(view.lookX)*travel.x,y-clampLook(view.lookY)*travel.y,w,h];
 }
 
 // Published compositions place the table independently of dealer framing.

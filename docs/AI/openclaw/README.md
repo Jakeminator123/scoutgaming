@@ -30,7 +30,7 @@ dokumentationen och ger inga nya verktyg.
 
 ### Spelarchatt och tysta reaktioner
 
-`services/game/shared-room-chat-reactions.mjs` skapar högst ett råd efter ett
+`services/game/shared-room/shared-room-chat-reactions.mjs` skapar högst ett råd efter ett
 validerat chattsvar, från spelbordets exakta publicerade version. Linnea och andra profiler
 får bara kandidater ur vald dealers `idlePolicy.variants` med `use: openclaw`
 och en beskrivning av **vad klippet visar och när det passar**, exempelvis
@@ -93,7 +93,7 @@ ger standardklippet. Versionsnamn eller filnamn skapar aldrig kompatibilitet.
 provkontrakt, operatörschatt och rena inställningar; Studio och
 spelmotorn importerar biblioteket direkt. Tjänstens `src/` äger HTTP,
 Gateway-RPC, signering, katalog-I/O och miljöläsning.
-`apps/studio/lib/director-settings.mjs` och `services/game/director-settings.mjs`
+`apps/studio/lib/director-settings.mjs` och `services/game/chat/director-settings.mjs`
 väljer fil och datarot med den gemensamma läsaren
 `packages/director/node/settings-reader.mjs`. Den pensionerade social-/companionkedjan
 är avvecklad; historiska social-policy-dokument valideras i

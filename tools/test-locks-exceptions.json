@@ -15,6 +15,11 @@
     "reason": "Readiness-provet kontrollerar att varje skrivväg kräver sin lägsta motorversion före SQL-skrivning. Grindens nummer är det prövade beteendet; höjs kravet ändras provet med koden."
   },
   {
+    "path": "test/presentation/layout/background-pan.mjs",
+    "categories": ["content-hash"],
+    "reason": "Panoreringen får inte ändra granskningsnyckeln för bakgrundsprofiler utan fältet: provet jämför SHA256 av nycklarna mot värdena före ändringen. Hashen är det prövade beteendet (äldre godkännanden gäller fortfarande)."
+  },
+  {
     "path": "test/storage/migration-ledgers.mjs",
     "categories": ["content-hash"],
     "reason": "Ledgerns checksumma per migrering är kontraktet: en ändrad SQL-fil måste ge en ny checksumma och nekas av readiness-kontrollen."

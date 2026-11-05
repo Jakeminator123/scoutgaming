@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, relative, dirname, join, sep } from 'node:path';
 import { presentationPublicModules, presentationPublicSource } from '../../../packages/presentation/public-modules.mjs';
-import { PLAYER_PAGE_ASSETS } from '../../../services/game/player-page-assets.mjs';
+import { PLAYER_PAGE_ASSETS } from '../../../services/game/player/player-page-assets.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const publicRoot = join(repo, 'services', 'game', 'public');

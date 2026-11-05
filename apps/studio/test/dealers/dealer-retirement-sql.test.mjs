@@ -5,7 +5,7 @@ import {dealerRetirementPlan,retireDealer} from '../../lib/dealers/dealer-retire
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
-import {createSharedRoomAccess} from '../../../../services/game/shared-room-access.mjs';
+import {createSharedRoomAccess} from '../../../../services/game/shared-room/shared-room-access.mjs';
 import {assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 

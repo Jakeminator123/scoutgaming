@@ -6,6 +6,8 @@ import {validateMediaStandardV3,type MediaStandardV3} from '../../../packages/pr
 import {validateBackgroundExperience,type BackgroundExperience} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {measureBackgroundAudio} from '../../../packages/presentation/contracts/background-audio.mjs';
 import {DEFAULT_SCENE_SCHEDULE} from '../../../packages/presentation/contracts/background-scene-schedule.mjs';
+import {backgroundPanFromFields,type BackgroundPanFields as PanFields} from '../../../packages/presentation/contracts/background-pan.mjs';
+import {BackgroundPanFields} from './background-pan-fields';
 import {uploadCompositionLayer} from '../lib/studio-composition.mjs';
 import {labUrl} from '../lib/lab-url.mjs';
 import {layerMediaInspectionMessage} from '../../../packages/presentation/contracts/layer-upload-errors.mjs';
@@ -77,6 +79,12 @@ export function BackgroundExperienceEditor(props:Props){
     editProfile({...profile,schemaVersion:3,zones:[...profile.zones,zone],effects:[...profile.effects,createBackgroundAnimationEffect('light-glow',id,id)]});setSelected(id);
   }
   function updateEffect(patch:Record<string,unknown>){if(profile&&effect)editProfile({...profile,schemaVersion:3,effects:profile.effects.map(row=>row.id===effect.id?{...row,...patch}:row)});}
+  // Panorering is version 3; turning it on the first time starts from the defaults.
+  function editPan(fields:Partial<Omit<PanFields,'zoom'>>){
+    if(!profile)return;
+    try{editProfile({...profile,schemaVersion:3,experience:{...profile.experience!,pan:backgroundPanFromFields(profile.experience?.pan,fields)}});}
+    catch(cause){setError((cause as Error).message);}
+  }
   function rectangle(index:number,percentage:number){
     if(!profile||!zone||!Number.isFinite(percentage))return;
     const rect=[...zone.rect] as [number,number,number,number];rect[index]=Math.max(index<2?0:.01,Math.min(1,percentage/100));
@@ -180,6 +188,7 @@ export function BackgroundExperienceEditor(props:Props){
           </>}
           <button type="button" className="studio-button" onClick={()=>editProfile({...profile!,zones:profile!.zones.filter(row=>row.id!==zone.id),effects:profile!.effects.filter(row=>row.zoneId!==zone.id)})}>Ta bort zon ur utkastet</button>
         </div>}
+        <BackgroundPanFields pan={profile!.experience?.pan} onChange={editPan}/>
         {required.map(row=><div key={row.kind+row.id}><strong>{row.label}</strong> · {matching(row)?'filen matchar':'fil saknas'}
           {!matching(row)&&<input aria-label={'Importera fil till '+row.label} type="file" accept={row.kind==='audio'?'audio/wav,.wav':'video/mp4'} onChange={event=>void importMedia(event.target.files?.[0],row)}/>}</div>)}
         {(profile!.experience?.audio??[]).map(track=><div className="flex flex-wrap gap-2" key={track.id}>

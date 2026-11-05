@@ -3,9 +3,9 @@
 Status: protocol reference only. The game engine (Render `croupier-v3`) imports nothing from this directory any more: the relay, ticket authentication, worker binding, Cartesia/ElevenLabs PCM adapters and the moving worker channel live in [`services/game/speech/`](../../game/speech/), where `ws` is the engine's own locked dependency, and their tests in `test/speech/generated/` (`relay.mjs`, `cartesia-source.mjs`, `elevenlabs-source.mjs`). This folder is retired separately with the rest of `services/astrid-gpu-worker`.
 
 The engine consumers are
-[`services/game/generated-speech-stream.mjs`](../../game/generated-speech-stream.mjs),
-[`services/game/dealer-speech-runtime.mjs`](../../game/dealer-speech-runtime.mjs) and
-[`services/game/speech-journal-runtime.mjs`](../../game/speech-journal-runtime.mjs).
+[`services/game/speech/generated/generated-speech-stream.mjs`](../../game/speech/generated/generated-speech-stream.mjs),
+[`services/game/speech/dealer-speech-runtime.mjs`](../../game/speech/dealer-speech-runtime.mjs) and
+[`services/game/speech/generated/speech-journal-runtime.mjs`](../../game/speech/generated/speech-journal-runtime.mjs).
 The shared player in `services/game/public` owns playback. `browser-player.mjs` and `server.mjs` here are protocol references that import the engine's modules; the standalone server is not a production service and launches no GPU worker. Playback rules are in the [runtime guide](../../../docs/media/PRESENTATION-RUNTIME.md).
 
 ## Standalone protocol checks

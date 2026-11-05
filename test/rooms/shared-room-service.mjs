@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomService } from '../../services/game/shared-room-service.mjs';
+import { createSharedRoomService } from '../../services/game/shared-room/shared-room-service.mjs';
 import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {dealerPersonaRevision} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {nativeRoomFilmedVariantPublicationFixture} from '../fixtures/native-room-filmed-variants.mjs';
-import {recordDealerPlaybackCondition} from '../../services/game/room-playback-condition.mjs';
+import {recordDealerPlaybackCondition} from '../../services/game/shared-room/room-playback-condition.mjs';
 
 test('chat uses the locked package persona, scoped by company, config, room and package revision',async t=>{
   const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});

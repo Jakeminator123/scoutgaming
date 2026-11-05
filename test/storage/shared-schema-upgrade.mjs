@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createPostgresStore } from '../../packages/storage/server/postgres-store.mjs';
-import { createPostgresNativeTableCommand } from '../../services/game/postgres-native-table.mjs';
+import { createPostgresNativeTableCommand } from '../../services/game/games/blackjack/native/postgres-native-table.mjs';
 import { prepareSharedSchema } from '../../tools/prepare-shared-schema.mjs';
 
 const PRODUCT_SHA256 = '831637c49f3fa2210c3c5804531b13807d2d8fb1feb2c324bc2a986493f7fb1a';

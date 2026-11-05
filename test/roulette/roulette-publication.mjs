@@ -5,7 +5,7 @@ import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-pr
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {createGameEntrySelector} from '../../packages/presentation/server/game-entry-selector.mjs';
 import {createRouletteRoomAccess,validateRoomContext} from '../../services/game/games/roulette/access.mjs';
-import {createPublicOperatorRooms} from '../../services/game/public-operator-rooms.mjs';
+import {createPublicOperatorRooms} from '../../services/game/operators/public-operator-rooms.mjs';
 import {isPresentationRoom, roomPlayPath} from '../../packages/presentation/contracts/presentation-room.mjs';
 import {validatePublicOperatorRooms} from '../../packages/presentation/contracts/operator-rooms-contract.mjs';
 import {createFrozenDealerContextReader} from '../../packages/presentation/server/frozen-dealer-presentation.mjs';

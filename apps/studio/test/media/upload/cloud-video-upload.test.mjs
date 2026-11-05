@@ -9,7 +9,7 @@ import { createSeedProject } from '../../../../../packages/presentation/contract
 import {seedLegacyVideo} from '../../fixtures/legacy-video.mjs';
 import {readUploads} from '../../../lib/video-local-readers.mjs';
 import { loadVideoRegistry, getVideoResponse, getLabVideoResponse } from '../../fixtures/local-video-registry.mjs';
-import { createPresentationApi } from '../../../../../services/game/presentation-api.mjs';
+import { createPresentationApi } from '../../../../../services/game/presentation/presentation-api.mjs';
 import { NextRequest } from '../../../node_modules/next/server.js';
 
 const bytes = Buffer.from('0000ftypisom00000private-video-fixture-exact-bytes');
