@@ -73,7 +73,7 @@ test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces 
         <TableBody><TableRow data-state="selected"><TableCell>Valt material</TableCell></TableRow></TableBody></Table>
     </Card>);
   ` }, bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
-    alias: { react: resolve(admin, '../node_modules/react'), 'react-dom': resolve(admin, '../node_modules/react-dom') },
+    alias: { react: resolve(admin, '../../node_modules/react'), 'react-dom': resolve(admin, '../../node_modules/react-dom') },
     define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
