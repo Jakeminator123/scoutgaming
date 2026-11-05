@@ -16,7 +16,9 @@ function writeMetadata(value) {
   try { return validateVideoMetadata(value,{forWrite:true}); }
   catch (error) { fail(error.code==='dealer_background_required'?'studio_dealer_background_required':'studio_invalid_media',422); }
 }
-export function createStudioMediaApi({repository, authorize, config, videoRegistry, videoResponse, uploads, mediaDeletion, layerDeletion, inspectMediaTiming, mutationTransaction, baseOverride} = {}) {
+// lobbyMediaAuto (lobbyMediaAutoScheduler, dealer-lobby-media-api.mjs): a classification that makes a clip a dealer's
+// idle.ready clip lets a dealer whose saved base loop it is get missing lobbymedia after the response.
+export function createStudioMediaApi({repository, authorize, config, videoRegistry, videoResponse, uploads, mediaDeletion, layerDeletion, inspectMediaTiming, mutationTransaction, baseOverride, lobbyMediaAuto} = {}) {
   if (typeof authorize !== 'function' || !config || !['/api/admin','/studio/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration');
   const scope = validateStudioScope(config.scope), prefix = config.apiBase === '/api/admin' ? '/api' : '/studio/api';
   if (baseOverride !== undefined && baseOverride !== `${prefix}/layer-assets`) fail('studio_invalid_configuration');
@@ -235,6 +237,8 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
             await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:writeMetadata(proposedMetadata),actor});
           }, {presentationMutation:{metadata:proposedMetadata}});
         }, {presentationMutation:{metadata:proposedMetadata}});
+        const lobbyDealer = lobbyMediaAuto?.classified(body.previous, proposedMetadata);
+        if (lobbyDealer) { try { lobbyMediaAuto.schedule({request, dealerIds:[lobbyDealer]}); } catch { /* The classification stands. */ } }
         return json(await videoRegistry());
       }
       if (request.method === 'POST' && path === base) fail('studio_media_upload_not_ready');
@@ -250,7 +254,9 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
     }
   }});
 }
-export async function handleNativeStudioMedia(request) {
-  try {return await createStudioMediaApi(await studioNativeRuntime()).handle(request);}
-  catch (error) {return nativeStudioErrorResponse(error);}
+export async function handleNativeStudioMedia(request, {lobbyMediaAuto} = {}) {
+  try {
+    const runtime = await studioNativeRuntime();
+    return await createStudioMediaApi(lobbyMediaAuto ? {...runtime, lobbyMediaAuto} : runtime).handle(request);
+  } catch (error) {return nativeStudioErrorResponse(error);}
 }
