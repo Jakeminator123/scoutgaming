@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDealer, createEmptyProject, defaultPresentationLane } from '../../../../../packages/presentation/contracts/studio-model.mjs';
-import { createLifecycleClient, lifecycleBank, lifecycleClipReferences, lifecycleFingerprint, clipLifecycleBlocker } from './studio-lifecycle.mjs';
-import {createRetainedStudioMedia,RETAINED_BANK_VARIANTS} from '../../../../../packages/studio-registry/server/document-contract.mjs';
+import { lifecycleBank, lifecycleClipReferences } from './studio-lifecycle.mjs';
 const a = '11111111-1111-4111-8111-111111111111', b = '22222222-2222-4222-8222-222222222222';
-const sha256 = 'a'.repeat(64), token = 'b'.repeat(64);
+const sha256 = 'a'.repeat(64);
 
 function fixture() {
   const project = addDealer(createEmptyProject(), 'paow-v2', 'PAOW');
@@ -31,99 +30,4 @@ test('exact usage includes another dealer, loops, policy and composition; same t
   f.project.mediaPolicy = [{ familyId: 'unrelated-family', variants: [{ videoId: a }] }];
   const lane = defaultPresentationLane('paow-v2'); lane.idle = { variants: [a] }; f.project.lanes = [lane];
   assert.deepEqual(lifecycleClipReferences(f.project, a).map(row => row.kind), ['line', 'idle', 'family', 'composition']);
-  assert.equal(clipLifecycleBlocker(f.project, f.video, 'paow-v2', 'archive'), 'studio_media_in_use');
-});
-test('batch preflight preserves every file if any selected clip belongs elsewhere or is protected', async () => {
-  for (const patch of [{ classification: { ...fixture().video.classification, dealerId: 'other' } }, { deletion: {state:'pending'} }, { bindingScope: 'shared-local' }, { revision: undefined }, { sha256: undefined }]) {
-    const f = fixture(); f.inventory.videos.push({ ...f.video, id: b, ...patch });
-    let calls = 0;
-    const client = createLifecycleClient({ fetchImpl: async () => { calls++; return Response.json({}); } });
-    await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a, b], archived: true }));
-    assert.equal(calls, 0);
-    assert.equal(f.video.classification.archived, undefined);
-  }
-});
-
-test('registered retained media uses exact client archive, restore and delete requests without changing original metadata',async()=>{
-  const project=addDealer(createEmptyProject(),'astrid','Astrid');
-  const record=createRetainedStudioMedia(RETAINED_BANK_VARIANTS[0].id);
-  const video={...record,retainedBank:true,revision:'studio.retained.1',bindingScope:'shared-local'},inventory={videos:[video]},calls=[];
-  const client=createLifecycleClient({fetchImpl:async(url,init)=>{
-    const body=JSON.parse(init.body);calls.push({url,body});
-    if(url.endsWith('/archive'))return Response.json({videos:[{...video,classification:{...video.classification,archived:body.archived}}]});
-    if(url.endsWith('/delete-check'))return Response.json({allowed:true});
-    return Response.json({project,inventory:{videos:[]}});
-  }});
-  for(const archived of [true,false,true]){
-    assert.deepEqual(await client.archiveClips({project,inventory,dealerId:'astrid',ids:[video.id],archived}),[video.id]);
-    assert.deepEqual(calls.at(-1).body,{id:record.id,sha256:record.sha256,previous:video.classification,archived});
-    video.classification={...record.classification,archived};
-  }
-  assert.equal((await client.checkClipDeletion(project,inventory,'astrid',video.id)).allowed,true);
-  await client.deleteClip(project,inventory,'astrid',video.id);
-  for(const call of calls.slice(-2))assert.deepEqual(call.body,{id:record.id,sha256:record.sha256,expectedRevision:video.revision});
-});
-test('duplicate media IDs and a speech reference fail closed before archive requests', async () => {
-  const f = fixture(); let calls = 0;
-  const client = createLifecycleClient({ fetchImpl: async () => { calls++; return Response.json({}); } });
-  f.inventory.videos.push(structuredClone(f.video));
-  await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a], archived: true }), /studio_media_snapshot_incomplete/);
-  f.inventory.videos.pop();
-  f.project.dealers[0].speechProfile = { reference: { videoId: a } };
-  assert.equal(lifecycleClipReferences(f.project, a)[0].kind, 'speech');
-  await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a], archived: true }), /studio_media_in_use/);
-  assert.equal(calls, 0);
-});
-test('archive sends exact previous metadata and hash; partial batch stops without repeating a write', async () => {
-  const f = fixture(); f.inventory.videos.push({ ...f.video, id: b });
-  const calls = [];
-  const client = createLifecycleClient({ fetchImpl: async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body), init });
-    if (calls.length === 2) return Response.json({ code: 'studio_media_published' }, { status: 409 });
-    return Response.json({ videos: [{ ...f.video, classification: { ...f.video.classification, archived: true } }] });
-  } });
-  await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a, b], archived: true }), error => {
-    assert.deepEqual(error.completed, [a]); return error.code === 'studio_media_published';
-  });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].url, '/studio/api/videos/archive');
-  assert.deepEqual(calls[0].body, { id: a, sha256, previous: f.video.classification, archived: true });
-  assert.equal(calls[0].init.redirect, 'error'); assert.equal(calls[0].init.credentials, 'same-origin');
-});
-test('changed selection/hash/revision invalidates review and stale actions make no request', async () => {
-  const f = fixture(), before = lifecycleFingerprint(f.project, f.inventory, 'paow-v2', [a]);
-  f.video.revision = 'studio.clip.2';
-  assert.notEqual(lifecycleFingerprint(f.project, f.inventory, 'paow-v2', [a]), before);
-  f.video.classification.archived = true;
-  let calls = 0;
-  const client = createLifecycleClient({ fetchImpl: async () => { calls++; return Response.json({}); } });
-  await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a], archived: false, stillCurrent: () => false }), /studio_conflict/);
-  await assert.rejects(client.deleteClip(f.project, f.inventory, 'paow-v2', a, () => false), /studio_conflict/);
-  assert.equal(calls, 0);
-});
-test('permanent clip deletion sends the exact id, hash and revision to delete-check and delete', async () => {
-  const f = fixture(); f.video.classification.archived = true;
-  const calls = [];
-  const client = createLifecycleClient({ fetchImpl: async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body) });
-    if (url.endsWith('/videos/delete-check')) return Response.json({ allowed: true });
-    return Response.json({ project: f.project, inventory: { videos: [{ ...f.video, deletion: { state: 'deleted' } }] } });
-  } });
-  assert.equal((await client.checkClipDeletion(f.project, f.inventory, 'paow-v2', a)).allowed, true);
-  await client.deleteClip(f.project, f.inventory, 'paow-v2', a);
-  assert.deepEqual(calls.map(call => call.url), ['/studio/api/videos/delete-check', '/studio/api/videos/delete']);
-  for (const call of calls) assert.deepEqual(call.body, { id: a, sha256, expectedRevision: 'studio.clip.1' });
-});
-test('archived dealer must be restored before individual media; archive drafts protect permanent deletion', () => {
-  const f = fixture(), dealer = f.project.dealers.pop();
-  f.video.classification.archived = true;
-  f.project.dealerTrash = [{ dealer, lines: [{ label: 'Archived speech', dealerId: dealer.id, variants: [{ label: 'Exact take', videoGenerationId: a }] }] }];
-  assert.equal(clipLifecycleBlocker(f.project, f.video, dealer.id, 'restore'), 'studio_dealer_not_registered');
-  assert.equal(clipLifecycleBlocker(f.project, f.video, dealer.id, 'delete'), 'studio_media_in_use');
-});
-test('unconfirmed response stays uncertain and is not counted as a completed clip', async () => {
-  const f = fixture(); let calls = 0;
-  const client = createLifecycleClient({ fetchImpl: async () => { calls++; return Response.json({ videos: [{ ...f.video, sha256: 'c'.repeat(64), classification: { ...f.video.classification, archived: true } }] }); } });
-  await assert.rejects(client.archiveClips({ ...f, dealerId: 'paow-v2', ids: [a], archived: true }), error => { assert.deepEqual(error.completed, []); return error.code === 'studio_lifecycle_response_invalid'; });
-  assert.equal(calls, 1);
 });

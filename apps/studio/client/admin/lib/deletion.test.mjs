@@ -153,3 +153,21 @@ test('the rendered dialog shows a server error in plain words and offers a new c
   assert.match(out,/role="alert"[^>]*>Uppgifterna har ändrats sedan kontrollen/);
   assert.match(out,/>Kontrollera igen</);assert.match(out,/>Stäng</);assert.equal(confirmButton(out),'');
 });
+
+test('a clip is offered Ta bort only with its registered hash and revision, and the dialog gets exactly those',()=>{
+  const opened=[];
+  const {ClipDeleteAction}=load('../components/studio/clip-delete-action.tsx',{'react':{...React,useState:initial=>[true,()=>{}]},
+    './delete-dialog':{DeleteDialog:props=>{opened.push(props);return null;}},'../../lib/deletion.mjs':deletion,'lucide-react':{Trash2:()=>null}});
+  const video={id:'11111111-1111-4111-8111-111111111111',label:'Vila 1',sha256,revision:'studio.clip.4',classification:{label:'Vila 1',dealerId:'paow'}};
+  const catalog={source:'registered',administration:{dealers:[{id:'paow',name:'PAOW'}]}};
+  const tree=props=>ClipDeleteAction({inventory:{videos:[video]},catalog,dealerId:'paow',videoId:video.id,...props});
+  const render=props=>{const out=tree(props);return out.props.children;};
+  const [button,dialog]=render();
+  assert.equal(button.props.disabled,false);assert.equal(dialog.props.kind,'clip');
+  assert.deepEqual({...dialog.props.target},{id:video.id,sha256,expectedRevision:'studio.clip.4'});
+  for(const change of [{deletion:{state:'pending'}},{revision:undefined},{classification:{label:'Vila 1',dealerId:'other'}}]){
+    Object.assign(video,change);const [blocked,none]=render();
+    assert.equal(blocked.props.disabled,true);assert.equal(none,false);
+    delete video.deletion;video.revision='studio.clip.4';video.classification={label:'Vila 1',dealerId:'paow'};
+  }
+});

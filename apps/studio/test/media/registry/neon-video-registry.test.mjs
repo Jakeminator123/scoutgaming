@@ -2,7 +2,6 @@ import test from 'node:test';
 import { seedSavedVideoProject } from '../../fixtures/video-dealer-project.mjs';
 import {RETAINED_BANK_VARIANTS,createRetainedStudioMedia} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import {loadVideoRegistry,getVideoResponse} from '../../fixtures/local-video-registry.mjs';
-import {clipLifecycleBlocker} from '../../../client/admin/lib/studio-lifecycle.mjs';
 import {resolveMediaFamilySelection} from '../../../../../packages/presentation/runtime/media-family-resolver.mjs';
 
 test('retained originals join exact families beside current bank bytes without replacing standards',async t=>{
@@ -37,7 +36,6 @@ test('live and captured retained records keep archive/tombstone states and never
   let row=(await f.repository.registerMedia(record,{actor:'explicit-original-import'})).media;
   const active=await f.registry.load(),video=active.videos.find(item=>item.id===record.id);
   assert.equal(video.bindingScope,'shared-local');
-  assert.equal(clipLifecycleBlocker((await f.repository.readDocument('project')).value,video,'astrid','archive'),'');
   for(const archived of [true,false,true]){
     row=await f.repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived},actor:'Admin'});
     for(const inventory of [await f.registry.load(),await f.registry.loadCaptured(await f.repository.readPresentationSnapshot())]){

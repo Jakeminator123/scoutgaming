@@ -1,9 +1,3 @@
-import { validateProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
-
-const text = value => typeof value === 'string' && value.trim().length > 0;
-const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
-const fail = code => { throw Object.assign(new Error(code), { code }); };
 const usesDealer = (lane, id) => lane.dealers?.includes(id) || lane.layers?.dealer?.default === id || lane.layers?.dealer?.allowed?.includes(id);
 
 // Relationship fields establish ownership. A filename, label or version-like ID
@@ -46,53 +40,30 @@ export function lifecycleClipReferences(project, videoId, { includeArchive = fal
   return result;
 }
 
-export function lifecycleFingerprint(project, inventory, dealerId, ids) {
-  return JSON.stringify({ dealerId, revision: project.revision, videos: [...new Set(ids)].sort().map(id => {
-    const row = inventory.videos.find(video => video.id === id);
-    return row ? { id, sha256: row.sha256, revision: row.revision, classification: row.classification, retainedBank: row.retainedBank, bindingScope: row.bindingScope, deletion: row.deletion } : { id, missing: true };
-  }) });
-}
-
-export function clipLifecycleBlocker(project, video, dealerId, operation) {
-  if (!video?.classification || video.classification.dealerId !== dealerId) return 'studio_media_ownership_unknown';
-  const archivedDealer = project.dealerTrash?.find(row => row.dealer.id === dealerId);
-  if (!project.dealers.some(row => row.id === dealerId) && !archivedDealer) return 'studio_dealer_not_registered';
-  if (archivedDealer?.deletion) return 'studio_dealer_delete_pending';
-  if (video.bindingScope === 'shared-local' && !video.retainedBank || !uuid(video.id)) return 'studio_media_ownership_unknown';
-  if (!hash(video.sha256) || !text(video.revision)) return 'studio_media_snapshot_incomplete';
-  if (video.deletion?.state === 'deleted') return 'studio_media_already_deleted';
-  if (operation !== 'delete' && video.deletion) return 'studio_media_deletion_pending';
-  if (operation === 'restore' && !project.dealers.some(row => row.id === dealerId)) return 'studio_dealer_not_registered';
-  if (operation === 'archive' && !project.dealers.some(row => row.id === dealerId)) return 'studio_dealer_archived';
-  if (operation === 'archive' && video.classification.archived || operation !== 'archive' && !video.classification.archived) return 'studio_conflict';
-  if (operation !== 'restore' && lifecycleClipReferences(project, video.id, { includeArchive: operation === 'delete' }).length) return 'studio_media_in_use';
-  return '';
-}
-
 export function lifecycleMessage(cause) {
   const code = typeof cause === 'string' ? cause : cause?.code ?? cause?.message;
   return ({
     studio_media_ownership_unknown: 'Filens exakta ägare saknas. Den kan inte ändras här.',
     studio_media_snapshot_incomplete: 'Filens hash eller revision saknas. Läs om registret.',
     studio_retained_media_immutable: 'Originalets identitet och klassificering kan inte ändras här.',
-    studio_dealer_not_registered: 'Återställ dealern innan du återställer enskilda klipp.',
-    studio_dealer_archived: 'Dealern är arkiverad. Använd dealerns återställning.',
+    studio_dealer_not_registered: 'Dealern finns inte i registret. Läs om listan.',
+    studio_dealer_archived: 'Dealern är arkiverad och kan bara tas bort, under Dealers.',
     studio_dealer_inactive: 'Den historiska dealeridentiteten kan inte återställas som aktiv.',
     studio_media_in_use: 'En sparad koppling, annan arbetsyta eller publicering behöver mediafilen. Den bevaras.',
-    studio_media_published: 'Ett publicerat bolagspaket behöver klippet. Det bevaras.',
-    studio_dealer_published: 'Ett publicerat bolagspaket behöver dealern eller klippen. De bevaras.',
+    studio_media_published: 'En publicerad version behöver klippet. Det bevaras.',
+    studio_dealer_published: 'En publicerad version behöver dealern eller klippen. De bevaras.',
     studio_dealer_in_use: 'En kategori, miljö eller ett spelbord behöver dealern. Koppla loss berörda referenser och spara först.',
     studio_dealer_set_invalid: 'Välj ett unikt kategorinamn/id under en registrerad dealer och exakta klipp.',
     studio_dealer_set_missing: 'Kategorin finns inte längre. Läs om innan du fortsätter.',
     studio_media_owned_elsewhere: 'Samma media används av en annan arbetsyta och bevaras.',
     studio_media_upload_grant_active: 'En uppladdningstillåtelse är fortfarande giltig. Kontrollera igen när den har löpt ut.',
     studio_dealer_restore_conflict: 'Arkivets klipp eller miljöer har ändrats. Återställningen stoppades.',
-    studio_media_deletion_pending: 'Permanent radering har påbörjats. Filen kan inte återställas.',
-    studio_dealer_delete_pending: 'Radering av dealern har påbörjats. Den kan inte återställas; läs om innan du slutför.',
+    studio_media_deletion_pending: 'Borttagningen har redan påbörjats. Läs om registret.',
+    studio_dealer_delete_pending: 'Borttagningen av dealern har påbörjats. Läs om innan du slutför den.',
     studio_media_delete_failed: 'Raderingen kunde inte bekräftas. Filen kan redan vara raderad; läs om innan du fortsätter.',
-    studio_media_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Permanent radering är spärrad.',
-    studio_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Permanent radering är spärrad.',
-    studio_dealer_archive_coverage_incomplete: 'Servern kunde inte kontrollera alla spelbord och publiceringar. Arkivering är spärrad.',
+    studio_media_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Borttagningen är spärrad.',
+    studio_delete_coverage_incomplete: 'Servern kan inte verifiera alla lagringsberoenden. Borttagningen är spärrad.',
+    studio_dealer_archive_coverage_incomplete: 'Servern kunde inte kontrollera alla spelbord och publiceringar. Borttagningen är spärrad.',
     studio_dealer_replacement_required: 'Välj en kompatibel ersättare för de berörda spelborden.',
     studio_dealer_replacement_profile_missing: 'Ersättaren saknar en registrerad filmprofil.',
     studio_dealer_replacement_incompatible: 'Ersättarens klipp täcker inte de berörda spelbordens behov.',
@@ -102,64 +73,12 @@ export function lifecycleMessage(cause) {
     studio_dealer_replacement_room_incompatible: 'Ersättaren passar inte de berörda spelborden.',
     studio_dealer_retirement_active_window: 'Dealern behövs fortfarande av ett pågående spel eller en återleverans. Kontrollera igen när det är avslutat.',
     studio_dealer_retirement_restore_confirmation: 'Bekräfta att de angivna spelbordens sparade återställning får släppas.',
-    studio_dealer_retirement_scope_conflict: 'En delad koppling kunde inte ändras säkert. Avvecklingen stoppades.',
+    studio_dealer_retirement_scope_conflict: 'En delad koppling kunde inte ändras säkert. Borttagningen stoppades.',
     studio_dealer_retirement_config_missing: 'Ett berört spelbord saknar den konfiguration som behövs för bytet.',
-    studio_dealer_retirement_standard_in_use: 'Dealern används som standard. Byt standard innan du avvecklar den.',
+    studio_dealer_retirement_standard_in_use: 'Dealern används som standard. Byt standard innan du tar bort den.',
     studio_conflict: 'Registret eller urvalet har ändrats. Läs om och granska åtgärden igen.',
     studio_lifecycle_response_invalid: 'Resultatet kunde inte bekräftas. Läs om innan du fortsätter.',
     studio_request_rejected: 'N1-behörigheten saknas eller har gått ut. Logga in igen.',
-    studio_presentation_runtime_update_required: 'Spelmotorn måste uppdateras innan livscykeländringen kan göras.',
+    studio_presentation_runtime_update_required: 'Spelmotorn måste uppdateras innan ändringen kan göras.',
   })[code] ?? 'Åtgärden kunde inte bekräftas. Läs om registret innan du fortsätter.';
-}
-
-export function createLifecycleClient({ fetchImpl = fetch } = {}) {
-  async function json(path, body) {
-    const response = await fetchImpl('/studio/api/' + path, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      headers: { 'Content-Type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result) fail(result?.code ?? (typeof result?.error === 'string' && result.error.startsWith('studio_') ? result.error : [401, 403].includes(response.status) ? 'studio_request_rejected' : response.status === 409 ? 'studio_conflict' : 'studio_lifecycle_response_invalid'));
-    return result;
-  }
-  function checkPlan(result) {
-    if (typeof result?.allowed !== 'boolean' || result.reason !== undefined && !text(result.reason)) fail('studio_lifecycle_response_invalid');
-    return result;
-  }
-  function targets(project, inventory, dealerId, ids, operation) {
-    if (!ids.length || new Set(ids).size !== ids.length) fail('studio_invalid_request');
-    return ids.map(id => {
-      if (inventory.videos.filter(row => row.id === id).length !== 1) fail('studio_media_snapshot_incomplete');
-      const video = inventory.videos.find(row => row.id === id);
-      const blocker = clipLifecycleBlocker(project, video, dealerId, operation);
-      if (blocker) fail(blocker);
-      return structuredClone(video);
-    });
-  }
-  return {
-    async archiveClips({ project, inventory, dealerId, ids, archived, stillCurrent = () => true }) {
-      const rows = targets(project, inventory, dealerId, ids, archived ? 'archive' : 'restore');
-      const completed = [];
-      try {
-        for (const row of rows) {
-          if (!stillCurrent()) fail('studio_conflict');
-          const result = await json('videos/archive', { id: row.id, sha256: row.sha256, previous: row.classification, archived });
-          const updated = result.videos?.find(video => video.id === row.id);
-          if (!updated || updated.sha256 !== row.sha256 || updated.classification?.dealerId !== dealerId || updated.classification.archived !== archived || updated.deletion) fail('studio_lifecycle_response_invalid');
-          completed.push(row.id);
-        }
-        return completed;
-      } catch (error) { error.completed = completed; throw error; }
-    },
-    async checkClipDeletion(project, inventory, dealerId, id) {
-      const [row] = targets(project, inventory, dealerId, [id], 'delete');
-      return checkPlan(await json('videos/delete-check', { id, sha256: row.sha256, expectedRevision: row.revision }));
-    },
-    async deleteClip(project, inventory, dealerId, id, stillCurrent = () => true) {
-      const [row] = targets(project, inventory, dealerId, [id], 'delete');
-      if (!stillCurrent()) fail('studio_conflict');
-      const result = await json('videos/delete', { id, sha256: row.sha256, expectedRevision: row.revision });
-      validateProject(result.project, { allowIncompatibleAnimations: true });
-      if (!Array.isArray(result.inventory?.videos) || result.inventory.videos.some(video => video.id === id && video.deletion?.state !== 'deleted')) fail('studio_lifecycle_response_invalid');
-      return result;
-    },
-  };
 }
