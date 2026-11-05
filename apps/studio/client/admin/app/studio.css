@@ -576,8 +576,9 @@
 .studio-logout-error{margin:4px 10px;color:var(--sg-warning);font-size:12px;line-height:1.4}
 .studio-portal-bar>.studio-mobile-logout{display:none}.studio-mobile-logout .studio-logout{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--sg-line-2);border-radius:5px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}.studio-mobile-logout .studio-logout:focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}.studio-mobile-logout .studio-logout-error{margin:4px 0}
 @media(max-width:600px){.studio-portal-bar>.studio-mobile-logout{display:flex;flex-direction:column;align-items:flex-end}}
-/* Split account pages: own header above the native reader, which reads and shows one section. */
-.preview-admin .admin-accounts-page .admin-system-page{padding:0}
+/* Konton and System: the page template owns heading, tabs and note; each tab's native tools are sections
+   under it, flush with the page instead of a second framed page. */
+.preview-admin .admin-tab-panel .admin-system-page{padding:0}
 
 /* Resource tabs share the clip workspace, without squeezing whole editors beside the map. */
 .studio-map-stage.is-resource-editor>.studio-canvas{display:none}

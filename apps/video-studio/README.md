@@ -59,7 +59,7 @@ Inte med: laptopdiffen `interactive-lounge-1030` (bygger på det äldre V2-spår
 apps/video-studio/
 ├── README.md                 den här filen
 ├── Starta.cmd                dubbelklick: Node 24, npm ci, mediaimport, dev-server, öppnar /skapa/scen
-├── package.json              Next 16.4.1, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny i Studios versioner
+├── package.json              Next 16.4.5, React 19.3.0, three, @react-three/fiber (repots versionsmatris); @vercel/blob, @neondatabase/serverless, mediabunny i Studios versioner
 ├── proxy.ts                  skyddet för varje sida och route (lib/request-guard.mjs)
 ├── app/                      sidorna och serverns routes
 │   ├── page.tsx              Ingång till studion
