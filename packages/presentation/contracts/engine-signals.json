@@ -17,7 +17,7 @@
         "path": "services/game/public/dealer-rehearsal.mjs",
         "query": "rehearsal=1",
         "linesFrom": { "path": "packages/presentation/contracts/speech-lines.mjs", "symbol": "SPEECH_LINES" },
-        "rule": "repetitionspanelen erbjuder varje replik ur SPEECH_LINES (alla allLines) genom samma present och POST select; inget spelsteg utlöser den. select godtar bara replik-ID som matchar ^[a-z]{2,40}$, så chatter1 och chatter2 avvisas i dag"
+        "rule": "repetitionspanelen erbjuder varje replik ur SPEECH_LINES (alla allLines) genom samma present och POST select; inget spelsteg utlöser den. select godtar replik-ID som matchar ^[a-z][a-z0-9]{1,39}$ (gemen bokstav, sedan bokstäver eller siffror), så även chatter1 och chatter2 når select som {type, line}"
       }
     },
     "sharedTable": {
@@ -41,7 +41,7 @@
       "schema": "ops/neon-game/product-schema.sql",
       "columns": ["player_id", "request_id", "version", "payload"],
       "writer": { "path": "services/game/postgres-native-table.mjs" },
-      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"], "speakRule": "speak godtas för varje replik-ID som matchar ^[a-z]{2,40}$: den committade repliken om motorn har den, annars {type, line}" }
+      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"], "speakRule": "speak godtas för varje replik-ID som matchar ^[a-z][a-z0-9]{1,39}$, även chatter1 och chatter2: den committade repliken om motorn har den, annars {type, line}" }
     }
   },
   "capability": {
