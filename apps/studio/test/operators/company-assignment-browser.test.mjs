@@ -104,7 +104,7 @@ test('one catalog refresh follows publishing and its lifecycle readback, with th
 
 test('failed publication readback still refreshes catalog and blocks stale writes until lifecycle retry',{skip:!browserModule},()=>withPage(async(page,state)=>{
   await ready(page);state.lifecycleStatus=503;await scene(page).check();await publish(page).click();
-  await page.getByRole('alert').filter({hasText:'Spelbord och arkiv kunde inte hämtas. Försök igen.'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Spelborden kunde inte hämtas. Försök igen.'}).waitFor();
   await page.waitForFunction(()=>document.body.textContent.includes('Tilldelning version 2'));
   assert.equal(state.reads,2);assert.equal(await publish(page).isDisabled(),true);
   state.lifecycleStatus=200;await update(page).click();await ready(page);
