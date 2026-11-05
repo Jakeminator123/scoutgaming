@@ -55,3 +55,12 @@ test('a linked build directory cannot redirect cleanup into other material', asy
   await assert.rejects(copyLobbyPublicAssets(source, join(linked, 'surface')), /must not traverse links/);
   assert.equal(await readFile(join(other, 'surface/images/preserve.jpg'), 'utf8'), 'other bytes');
 });
+
+test('without lobby public files a build only clears the old media copies', async t => {
+  const {source, output, put} = await fixture(t);
+  await put(join(output, 'images/dealers/marten.jpg'), 'retired portrait');
+  await rm(source, {recursive: true, force: true});
+  await copyLobbyPublicAssets(source, output);
+  await assert.rejects(readFile(join(output, 'images/dealers/marten.jpg')), {code: 'ENOENT'});
+  assert.equal(await readFile(join(output, 'app.js'), 'utf8'), 'current application');
+});

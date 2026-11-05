@@ -145,8 +145,8 @@ async function currentPlan(client,prepared,schema,{lock=false}={}) {
   // cannot erase an existing bank, including one imported after plan review.
   const {runtimeObjectRetirements,...currentActive}=current?.value??{};
   if(isEmptyRuntimeMediaCatalog(prepared.value)&&current&&!isEmptyRuntimeMediaCatalog(currentActive))fail('empty_target_required');
-  // Additive only. The checkout is no complete source: Neon alone holds rows such as the
-  // site/runtime lobby, web and roulette media. Removing or rebinding a stored entry is never an import.
+  // Additive only. A stored catalogue may hold rows the checkout lacks (an older environment's
+  // media or an explicit Neon-only row). Removing or rebinding a stored entry is never an import.
   if(current){
     const next=catalogRows(prepared.value),stored=[...catalogRows(currentActive)];
     if(stored.some(([key])=>!next.has(key)))fail('rows_would_be_removed');

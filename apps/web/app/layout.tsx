@@ -2,7 +2,6 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import Script from "next/script"
-import { Analytics } from "@vercel/analytics/next"
 import { themeModeBootstrap } from "../../../packages/ui/theme-mode.mjs"
 import "./globals.css"
 
@@ -56,7 +55,6 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased">
         {children}
-        <Analytics />
         <Script src="/studio/assistant-widget.js" strategy="afterInteractive" />
       </body>
     </html>
