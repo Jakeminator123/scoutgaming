@@ -17,7 +17,7 @@
 | `games/blackjack/native/` | Kvarvarande native-/provspelsadaptrar: `shoe-game.mjs`, `postgres-native-table.mjs`, `preview-table.mjs` |
 | [access/](access/) | Administratörs-, provspels- och Studio-labbsessioner samt partnernyckel till bolag |
 | [operators/](operators/) | Publika bolag, bolagets rum, förhandsvisning och utseende |
-| [player/](player/) | Spelarhistorik, profil och spelarytan |
+| [player/](player/) | Spelarhistorik, profil, spelarytan och inloggningssidans designtokens och temaskript (`player-page-assets.mjs`) |
 | [studio/](studio/) | Motorns Admin-ytor: klippanpassning, spelkommandon, lobbymedia och Provspel |
 | [http/](http/) | Spelstart, WebSocket-dispatcher och pensionerade publika vägar |
 | `graceful-shutdown.mjs`, `moving-drift-diagnostics.mjs` | Ligger kvar i roten eftersom `ops/cloud` laddar dem direkt (avstängningsbudget och barnprocessens diagnostik) |

@@ -15,7 +15,7 @@ import { isAdministratorRole } from '../../packages/studio-access/server/account
 // bytes in production; locally it serves whole files and ranges alike).
 // Listens on 0.0.0.0 so phones on the LAN can open the demo.
 import { playerAuth, playerPostOriginOk } from './storage/async-player-auth.mjs';
-import { playerPageAsset } from './player-page-assets.mjs';
+import { playerPageAsset } from './player/player-page-assets.mjs';
 import { craigIdentity } from '../../packages/studio-access/server/craig-identity.mjs';
 import { installBoAuthEpoch } from '../../packages/studio-access/server/bo-auth-epoch.mjs';
 import { readPlayerResults } from './storage/async-player-results.mjs';
