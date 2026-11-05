@@ -19,10 +19,10 @@ En daterad uppgift här är inte aktuell molnacceptans.
   Fas 4 (UI/UX och ord) pågår. Fas 5 är inte påbörjad: gamla `croupier_game` och
   `croupier-media-private` ligger kvar orörda; snapshot, spegling och kvitton finns i
   `<återställningsmappen>/2026-11-04/ren-produktion/`.
-- Motorn på Render `croupier-v3` kör `eeb518156` (#995) sedan deployen 15:27Z; deployen före den var
-  `34e0968a6` (#973) 12:42Z. **Deploy av senaste `main` väntar**: #984 (motorn) och #985 mergades
-  efter den. Orkestratorsessionen deployar `main` efter kvällens merges; läs `/__cloud/version` mot
-  `origin/main` före nästa deploy.
+- Motorn på Render `croupier-v3` kör `604fd98db` (#993, med #984 och #985) sedan deployen 15:43Z;
+  tidigare i dag `34e0968a6` (#973) 12:42Z och `eeb518156` (#995) 15:27Z. `origin/main` är `afc67a55c`
+  (#994, bara videostudion). **Deploy av senaste `main` väntar**; orkestratorsessionen deployar `main`
+  efter kvällens merges. Läs `/__cloud/version` mot `origin/main` före nästa deploy.
 - Arbetsfördelningen (Jakobs ord 2026-11-05) står i [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md):
   Jakob spelbackend och drift, Emil klipplogik, Kevin gränssnitt och allt annat.
 - `.env.local` på stationära har `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING`, `NEON_API_KEY` och
@@ -78,6 +78,8 @@ granskningen), #945 (småfix), #946 (repot följer omkopplingen), #948 (Nexts ag
 | #995 | CI: Studios prov i två parallella ben (`studio-a`, `studio-b`) |
 | #984 | Spelvy: planbudget efter innehåll, `select` inom läsrätten, öppna platser under placebets |
 | #985 | Admin nivå 2, PR B: dealerns Spara och publicera i ett steg, V3:s statusord på ett ställe |
+| #993 | Videostudion: nordisk miljö, och Vera i den (`nordisk-vera`) |
+| #994 | Videostudion: media strömmas direkt ur Blob |
 
 ## Öppna PR:er
 
@@ -88,12 +90,11 @@ Lästa kvällen 5 november. CI körs om på flera efter #995; läs färsk status
 | #964 | G: lösa moduler i `services/game`-roten till 13 funktionsmappar | Mergas efter #981 och #984 (mergad), som ändrar filer den flyttar; därefter `origin/main` in och ny CI |
 | #981 | OpenClaw som förval, inget AI-anrop utan kandidater, automatisk persona | Grön CI och merge före #964 |
 | #997 | Klippassning: skalans dödzon 2 % till 2,5 % | Grön CI och merge |
+| #999 | Standardbord per filmbank: bordets V3-manifest bär placeringen, Admin förifyller nya miljöer | Grön CI och merge |
 | #983 | Admin nivå 2, PR C: spelbord, bolag och material | Grön CI och merge |
 | #988 | Videostudion: Orbit i Jakobs bod, entré och utgång, Vera vid olivbordet, `bord-3d-v2` | Grön CI och merge; robotens entré och utgång syns vid dealerplanets kant, nya klipp är inte genererade |
 | #989 | Panorering av bakgrunden (kapabilitet v49) | Merge och deploy av motorn; Admin skriver `experience.pan` först när motorn annonserar v49 |
 | #990 | Videostudion: export till MP4 i webbläsaren | Ny CI med två studioben |
-| #993 | Videostudion: nordisk miljö, och Vera i den (`nordisk-vera`) | Grön CI och merge |
-| #994 | Videostudion: media strömmas direkt ur Blob | Grön CI och merge |
 | #996 | Dealerbyte i `/skapa` | Ny CI med två studioben |
 | #951 | Radera `services/astrid-gpu-worker` | Efter G (#964); ändrar `.github/workflows` och kräver `--allow-workflow-change`; jobbet `moving-worker / build` var rött |
 | #830 | Utkast (Codex): avslut av reservationer som aldrig skickats | Utkast; produktionsresolver och migrering saknas, ingen merge |
@@ -182,6 +183,10 @@ Underlaget ligger i Jakobs lokala leveransmapp.
   Det gav kvällens röda "Regression (studio)" med `timed-out 602.0s, fail 0, cancelled 57`; #982
   (lobbymediats timers) och Next 16.4.5 orsakade det inte. #995 (två ben) är åtgärden. Förslag: en
   `nproc`/`lscpu`-rad i benens loggar för att se variationen, och varje ben under cirka 400 s.
+- Kretsloppets miljökontroll 5 nov kväll: previewlagret `scoutgaming-preview-blob` saknar registrets
+  `game/runtime/assets/cardback.png` och `game/runtime/audio/ambience.mp3`, och `CROUPIER_PREVIEW_DATABASE_URL`
+  saknas i `.env.local`, så previewns migreringsledger hoppas över. Åtgärd: kopiera de två objekten till
+  previewlagret och lägg variabeln i `.env.local` på båda datorerna (`node tools/check-environments.mjs`).
 - #913, när kedjan slås på: isolation mot preview räknar mains hotfix-commits som dev-historik; `push-github-work` skapar kedjebranch via SHA, vilket pre-push vägrar.
 - v45: gest utan språk under Övriga filer, kvittot tagning→gest på två rader, förladdning av alla gester, intaget kontrollerar inte talfack. `native_material_source_fit_mismatch` är död kod.
 - #941 lämnade: kontraktstexten i `packages/presentation/contracts/engine-signals.json` (`rehearsal.rule`, `select.speakRule`) har kvar mönstret `^[a-z]{2,40}$`.
