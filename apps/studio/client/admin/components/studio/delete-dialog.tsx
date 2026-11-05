@@ -57,7 +57,8 @@ export function DeleteDialogView({open,kind,name,target,check,checking,error,cho
       {view.keepsText&&<p className="m-0 text-[12.5px] text-sg-muted" data-keeps="">{view.keepsText}</p>}
       {view.cleanupText&&<p className="m-0 text-[12.5px] text-sg-muted" data-cleanup="">{view.cleanupText}</p>}
     </div>}
-    {error&&!busy&&<p className="m-0"><Button size="sm" disabled={checking} onClick={onRetry}>Kontrollera igen</Button></p>}
+    {error&&!busy&&<p className="m-0 flex flex-wrap gap-2"><Button size="sm" disabled={checking} onClick={onRetry}>Kontrollera igen</Button>
+      {(choice.useStandard||choice.replacementDealerId)&&<Button size="sm" variant="ghost" disabled={checking} onClick={()=>onChoice({})}>Kontrollera utan ersättare</Button>}</p>}
   </ConfirmDialog>;
 }
 

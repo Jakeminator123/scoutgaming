@@ -68,7 +68,6 @@ export function RegisteredMaterialLibrary({role,base='/admin/material',disabled,
   const blocked=disabled||busy||loading||Boolean(error);
   function operation(key:string,value:boolean){if(value)active.current.add(key);else active.current.delete(key);busyRef.current=active.current.size>0;setBusy(busyRef.current);}
   function saved(remote:StudioProject){validateProject(remote);setProject(remote);setError('');onChanged();}
-  const noun=role==='background'?'bakgrunder':'bordsgrafik';
   const pendingCleanup=project?.layerAssetDeletions?.filter(row=>row.state==='pending'&&row.asset.role===role).length??0;
   const reference=(row:{id:string;label:string}):MaterialReference=>({...row,href:project?.lanes?.some(lane=>lane.id===row.id)?environmentHref(row.id,{game})+'#lager':null});
   // Upload and AI register through the same layer-asset commit; the returned project must hold the

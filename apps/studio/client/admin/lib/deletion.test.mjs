@@ -152,6 +152,11 @@ test('the rendered dialog shows a server error in plain words and offers a new c
   const out=html({error:deletionMessage('studio_conflict')});
   assert.match(out,/role="alert"[^>]*>Uppgifterna har ändrats sedan kontrollen/);
   assert.match(out,/>Kontrollera igen</);assert.match(out,/>Stäng</);assert.equal(confirmButton(out),'');
+  assert.doesNotMatch(out,/Kontrollera utan ersättare/);
+  // A refused replacement (the standard could not be scoped, for example) can be left without closing the dialog.
+  let choice=null;const refused=renderToStaticMarkup(React.createElement(DeleteDialogView,{open:true,kind:'composition',name:'Salong',target:{id:'lane-1'},check:null,checking:false,
+    error:deletionMessage('studio_scene_replacement_scope_conflict'),choice:{useStandard:true},busy:false,onChoice:value=>{choice=value;},onConfirm(){},onCancel(){},onRetry(){}}));
+  assert.match(refused,/avgränsas säkert/);assert.match(refused,/>Kontrollera utan ersättare</);
 });
 
 test('a clip is offered Ta bort only with its registered hash and revision, and the dialog gets exactly those',()=>{
