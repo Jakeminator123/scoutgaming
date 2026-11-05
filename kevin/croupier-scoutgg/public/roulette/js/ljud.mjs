@@ -9,6 +9,19 @@ const NYCKEL = "roulette.ljud";
 const LJUDBANK = "evian";                         // Emil 4 nov: Evian-inspelningens studsar
 const BANKNAMN = (new URLSearchParams(location.search).get("ljudbank") ?? LJUDBANK ?? "syntes").replace(/[^\w-]/g, "");
 const BANK = skapaBank({ url: BANKNAMN === "syntes" ? null : `/media/roulette/ljud/${BANKNAMN}/bank.json` });
+// vinstljudet (Emil 5 nov, "mer som chips eller pengar", valde R01 och R09): "marker" = en stapel marker som skjuts fram,
+// på varje vinststapel när den dyker upp (js/ui.mjs utbetala); "mynt" = mynt som spills, en gång när den första stapeln
+// kommer; "pling" = de gamla tre tonerna. ?vinstljud=<namn> lokalt, annars VINSTLJUD.
+const VINSTLJUD = "marker";
+const VINSTNAMN = ["marker", "mynt", "pling"].includes(new URLSearchParams(location.search).get("vinstljud")) ? new URLSearchParams(location.search).get("vinstljud") : VINSTLJUD;
+const VINST = { buf: null };
+VINST.klar = VINSTNAMN === "pling" ? Promise.resolve() : (async () => {
+  try {
+    const dek = new OfflineAudioContext(1, 48000, 48000);
+    VINST.buf = await dek.decodeAudioData(await (await fetch(`/media/roulette/ljud/vinst/${VINSTNAMN}.wav`)).arrayBuffer());
+  } catch (e) { console.warn("vinstljudet:", e.message); }
+})();
+const VINSTNIVA = { marker: 0.5, mynt: 0.55 };   // mot mastern
 const STOT = 0.4;                                 // stötarnas nivå mot mastern
 const LANDNING = 0.5;                             // den inspelade landningens nivå mot mastern
 const MASTER = 2.6;   // ca +7 dB mot första versionen (den låg på -31 dB i medel); limitern tar topparna
@@ -135,6 +148,13 @@ const ENGANG = {
   klonk(G, t) { ton(G, t, 150, 0.22, 0.16, "sine", 0.003); brusStot(G, t, 700, 2, 0.12, 0.08); ton(G, t + 0.004, 1900, 0.03, 0.05); },
   // vinst: tre mjuka toner (E-dur), klockliknande
   vinst(G, t) { [659.25, 830.61, 987.77].forEach((f, i) => { ton(G, t + i * 0.13, f, 0.07, 1.4, "triangle", 0.02); ton(G, t + i * 0.13, f * 2, 0.012, 0.9, "sine", 0.02); }); },
+  // det inspelade vinstljudet (marker eller mynt); g = styrka (1 = normal)
+  vinstljud(G, t, { g = 1 } = {}) {
+    if (!VINST.buf) return;
+    const { c } = G, s = c.createBufferSource(); s.buffer = VINST.buf;
+    const gn = c.createGain(); gn.gain.value = (VINSTNIVA[VINSTNAMN] ?? 0.5) * g;
+    s.connect(gn); gn.connect(G.master); s.start(t);
+  },
   // inga fler insatser: en dämpad ton
   stopp(G, t) { ton(G, t, 392, 0.035, 0.6, "triangle", 0.015); },
 };
@@ -167,7 +187,7 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
     // inspelningen: loggen börjar vid första bildrutan
     borjaLogg() { logg.length = 0; loggT0 = klocka(); },
     async renderaLogg(sek) {
-      await BANK.klar;
+      await BANK.klar; await VINST.klar;
       const sr = 48000, c = new OfflineAudioContext(2, Math.ceil(sek * sr), sr), O = bygg(c);
       O.master.gain.value = MASTER * 0.7;
       for (const [t, typ, d] of logg) {
@@ -179,6 +199,7 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
     },
     get logg() { return logg; },
     get bank() { return BANK.kalla; },
+    get vinstljud() { return VINSTNAMN; },
     get landning() { return BANK.landning?.korn ?? null; },
   };
   return api;

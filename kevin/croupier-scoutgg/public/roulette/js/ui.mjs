@@ -478,7 +478,11 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       U.insertAdjacentHTML("beforeend", `<div class="vstapel" data-bet="${id}" data-total="${ret}" data-vinst="${ret - b}" data-delar="${alla.join(",")}" style="left:${x}px;top:${y}px;--d:${d.toFixed(1)}px;z-index:${rakt ? 19 : 20}">${marker}
         <span class="plus" style="bottom:${((visa.length - 1) * tj + d * 0.5).toFixed(1)}px;animation-delay:${sista + 120}ms">+${kort(ret - b)}</span></div>`);
       etiketter.push({ id, x, y, topp, d, start, sista, ret, rakt: id === `straight-${n}` });
-      nar((t) => { if (t - t0 < start + 150) return false; pling("marker", { valor: Math.max(...vin) }); return true; });
+      // ljudet per stapel (Emil 5 nov): markervarianten spelar en inspelad stapel marker strax före den första markern; med
+      // myntvarianten är staplarna tysta (myntet spelas en gång, js/spel.mjs); med plinget det syntetiska markerklicket
+      const vl = ljud?.vinstljud ?? "pling";
+      if (vl === "marker") nar((t) => { if (t - t0 < start - 60) return false; pling("vinstljud", { g: i ? 0.8 : 1 }); return true; });
+      else if (vl === "pling") nar((t) => { if (t - t0 < start + 150) return false; pling("marker", { valor: Math.max(...vin) }); return true; });
     });
     // pjäsen lyfts upp på sin stapel (rakt nummer), som en croupier gör; totalen visas på en guldskylt bredvid.
     // Övriga staplar ritas framför pjäsen, så att deras belopp syns och pjäsens överdel sticker upp bakom.

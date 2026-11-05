@@ -708,7 +708,10 @@ function handelser(t) {
   if (!R.plan.stotar) en("klonk", R.plan.info.vilaMs, () => ljud.spela("klonk"));   // med fysikens stötar hörs landningen i dem
   en("vinst", T.tVinst, () => {
     const r = ui.vinst(R.mal, R.delad ? R.vinnare : null); console.log("avräkning", r); vila.lugn(false);
-    if (r.vinst > 0) ljud.spela("vinst");                               // reaktion på vinsten: vila.reagera(...) när Emil valt vilken
+    // vinstljudet (Emil 5 nov): plinget, eller myntet strax före den första stapeln (staplarna börjar 450 ms in, js/ui.mjs
+    // utbetala); markervarianten spelas av utbetala, en gång per stapel. Reaktion: vila.reagera(...) när Emil valt vilken
+    if (r.vinst > 0 && ljud.vinstljud === "pling") ljud.spela("vinst");
+    else if (r.vinst > 0 && ljud.vinstljud === "mynt") ljud.spela("vinstljud", { om: 0.2 });
   });
   en("klar", T.tKlar, () => {
     ui.klar();
