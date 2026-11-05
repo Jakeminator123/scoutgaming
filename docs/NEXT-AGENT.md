@@ -170,6 +170,11 @@ Underlaget ligger i Jakobs lokala leveransmapp.
   (`apps/studio/lib/rooms/room-release.mjs`, `presentation-room-api.mjs`). 30 KB-gränsen
   `EXTENDED_PRESENTATION_DATA_LIMIT` (`packages/presentation/server/presentation-package.mjs:34`)
   gäller fortfarande och stoppade tidigare Palmas vattenloop.
+- 30 KB-gränsen `EXTENDED_PRESENTATION_DATA_LIMIT` gäller fortfarande och stoppade tidigare Palmas
+  vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek och gräns, och nya eller
+  redigerade bakgrundsupplevelser fryses kompakt. En högre gräns kräver en ny Studio-migrering (CHECK 32 768 byte
+  på `branding`) och en ny kapabilitetsversion
+  ([runtimeguiden](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
 - Användarguidens punkt "Dealers i den gemensamma miljön" (`apps/studio/docs/README.md`, rad 462 när #968
   skrevs) byter namn till "Dealers som spelborden får välja".
 - Render-rotens omdirigering: `croupier-v3.onrender.com/` svarar 307 till www.scoutgaming.tech/game,

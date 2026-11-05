@@ -10,7 +10,7 @@ import { test } from 'node:test';
 // every package it loads (bare import or createRequire) must be a locked
 // dependency of a manifest that Dockerfile.game installs with `npm ci`. The
 // image installs exactly one manifest (services/game, where ws is locked) and
-// resolves nothing from the Astrid worker.
+// resolves nothing from other services, such as the GPU workers.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const dockerfile = readFileSync(resolve(root, 'ops/cloud/Dockerfile.game'), 'utf8');
 const copied = dockerfile.split('\n').filter(line => line.startsWith('COPY '))
@@ -111,15 +111,18 @@ test('createRequire-loaded packages resolve from a copied, locked installation',
     assert.ok(wsImporters.includes(importer), `${importer} loads ws through createRequire`);
 });
 
-test('Dockerfile.game includes the game launcher and excludes Studio, the Astrid worker and builds', () => {
+test('Dockerfile.game includes the game launcher and excludes Studio, other services and builds', () => {
   const instructions = dockerfile.split('\n').filter(line => line && !line.startsWith('#')).join('\n');
-  assert.doesNotMatch(instructions, /apps\/|next build|npm --prefix apps|astrid-gpu-worker/);
+  assert.doesNotMatch(instructions, /apps\/|next build|npm --prefix apps/);
+  assert.ok(copied.filter(source => source.startsWith('services/')).every(source => source === 'services/game' || source.startsWith('services/game/')),
+    'services/game is the only service copied into the image');
   assert.ok(copied.includes('ops/cloud') && copied.includes('services/game'));
   for (const manifest of manifests) assert.ok(inside(manifest), `${manifest} is installed but not copied`);
   assert.ok(copied.every(source => !source.startsWith('/') && !source.includes('..')));
   assert.match(dockerfile, /CMD \["node", "ops\/cloud\/container-entry\.mjs"\]/);
   const { files } = closure();
-  assert.deepEqual(files.filter(path => path.startsWith('services/astrid-gpu-worker/')), [], 'the engine no longer resolves anything from the Astrid worker');
+  assert.deepEqual(files.filter(path => path.startsWith('services/') && !path.startsWith('services/game/')), [],
+    'the engine resolves nothing from other services, such as the GPU workers');
   assert.ok(files.some(path => path.startsWith('services/game/speech/')), 'the speech transport is resolved from services/game/speech');
 });
 

@@ -2,7 +2,7 @@ import {isActiveDealerId} from '../contracts/dealer-identity.mjs';
 import {isPresentationRoom} from '../contracts/presentation-room.mjs';
 import { gameLaneConfiguration } from '../contracts/game-lanes.mjs';
 import {laneDealerSelection} from '../contracts/game-lanes.mjs';
-import {buildPresentationPackage} from '../contracts/presentation-layers.mjs';
+import {buildPresentationPackage,retainFrozenBackgroundExperiences} from '../contracts/presentation-layers.mjs';
 import {normalizeProject} from '../contracts/studio-model.mjs';
 import {captureFrozenRegisteredDealers, captureFrozenDealerPlayback, assertFrozenMediaPreconditions, resolveFrozenDealerIdle} from './frozen-dealer-idle.mjs';
 import {validateRevision, StudioStorageError} from '../../studio-registry/server/document-contract.mjs';
@@ -10,7 +10,9 @@ import {assertPresentationRoomMaterials} from '../contracts/presentation-materia
 import {isSceneTransitionEvent} from '../contracts/scene-transitions.mjs';
 
 const fail = () => { throw new StudioStorageError('studio_media_registry_unavailable'); };
-export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory, requiredIdleDealerIds = [], requiredRouletteIdleDealerIds = []} = {}) {
+// previous: the company's current frozen presentation, so an unchanged background experience
+// keeps its frozen bytes (retainFrozenBackgroundExperiences).
+export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory, requiredIdleDealerIds = [], requiredRouletteIdleDealerIds = [], previous = null} = {}) {
   const {projectDocument, administrationDocument, mediaRows} = snapshot ?? {};
   if (projectDocument?.kind !== 'project' || administrationDocument?.kind !== 'administration'
     || projectDocument.value?.revision !== projectDocument.revision) fail();
@@ -27,8 +29,8 @@ export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory,
   if (mediaPreconditions.some(({record}) => record.classification?.mediaType !== 'audio' && record.classification?.compositing?.mode === 'opaque'
     && !isSceneTransitionEvent(record.classification?.eventId)))
     throw new StudioStorageError('studio_dealer_background_required',422);
-  const presentation = buildPresentationPackage(source, selectedLaneIds, source.layerAssets ?? [],
-    events ? {registeredDealers:captured.registeredDealers, playback:events.playback} : {});
+  const presentation = retainFrozenBackgroundExperiences(buildPresentationPackage(source, selectedLaneIds, source.layerAssets ?? [],
+    events ? {registeredDealers:captured.registeredDealers, playback:events.playback} : {}), previous);
   const freeze = value => {
     if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
     return value;

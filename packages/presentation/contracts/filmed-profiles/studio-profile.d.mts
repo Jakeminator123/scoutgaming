@@ -16,3 +16,4 @@ export function expandStudioFilmedProfile(value:unknown,options:{dealerId:string
 export function studioFilmedVariant(variant:unknown,context:{dealerId:string;eventId:string;baselineVariantId:string}): {profile:RegisteredFilmedProfile;take:RegisteredFilmedProfile['takes'][number]}|null;
 export function assertStudioFilmedVariantMedia(variant:unknown,context:{dealerId:string;eventId:string;baselineVariantId:string},video:unknown):void;
 export function filmedProfileFor(dealerId:string,options?:{registeredDealers?:{id:string;filmedProfile?:unknown}[];project?:{dealers:{id:string;filmedProfile?:unknown}[]}}): RegisteredFilmedProfile|null;
+export function filmBankFor(dealerId:string,options?:{registeredDealers?:{id:string;filmedProfile?:unknown}[];project?:{dealers:{id:string;filmedProfile?:unknown}[]}}): string|null;

@@ -85,7 +85,6 @@ jobs:
             test/delivery/check-repo-limits.mjs
             apps/studio/package.json
             services/game/package.json
-            services/astrid-gpu-worker/gateway/package.json
             apps/speech/package.json
             apps/web/package.json
             apps/video-studio/package.json
@@ -193,9 +192,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
-    outputs:
-      # Only the lipsync leg runs this step; legs that skip it record no value.
-      lipsync_verified: ${{ steps.lipsync_contracts.outputs.verified }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -288,26 +284,6 @@ jobs:
         run: |
           npm --prefix apps/speech run build
           node --test --test-concurrency=4 apps/web/test/platform-websocket.mjs test/speech/generated/platform-native-websocket.mjs test/speech/moving/platform-moving-speech.mjs
-      - name: Select the worker Python without changing other checks
-        if: ${{ matrix.lipsync }}
-        id: lipsync_python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-          update-environment: false
-      - name: Verify lipsync worker contracts in the prepared regression VM
-        if: ${{ matrix.lipsync }}
-        id: lipsync_contracts
-        shell: bash
-        timeout-minutes: 15
-        env:
-          LIPSYNC_PYTHON: ${{ steps.lipsync_python.outputs['python-path'] }}
-        run: |
-          npm --prefix services/astrid-gpu-worker/gateway test
-          "$LIPSYNC_PYTHON" -m unittest discover -s services/astrid-gpu-worker/tests -v
-          "$LIPSYNC_PYTHON" -m compileall -q services/astrid-gpu-worker/workers services/astrid-gpu-worker/handler.py
-          bash -n services/astrid-gpu-worker/fetch/fetch-musetalk.sh
-          echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Game rules split check
         if: ${{ !cancelled() && matrix.policy }}
         run: node test/blackjack/split-rules.mjs
@@ -545,7 +521,6 @@ jobs:
           if (!['true', 'false'].includes(moving)
             || jobs['moving-worker']?.result !== (moving === 'true' ? 'success' : 'skipped')
             || jobs.targeted?.result !== 'skipped' || required.length === 0
-            || (legs.includes('speech-gameplay') && jobs['dealer-regression']?.outputs?.lipsync_verified !== 'true')
             || required.some(name => jobs[name]?.result !== 'success')) {
             fail('a required check failed, was cancelled, skipped, or was not reported.');
           }

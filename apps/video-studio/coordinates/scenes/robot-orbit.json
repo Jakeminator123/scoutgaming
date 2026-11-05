@@ -28,11 +28,11 @@
     },
     {
       "slot": "transition.shoe/to-shoe",
-      "clip": "dealers/robot/clips/robot_vila_till_redo.mp4"
+      "clip": "dealers/robot/clips/robot_vila_till_redo_v2.mp4"
     },
     {
       "slot": "deal.player.right/box5",
-      "clip": "dealers/robot/clips/robot_pos6.mp4"
+      "clip": "dealers/robot/clips/robot_pos6_v2.mp4"
     },
     {
       "slot": "deal.player.centre/box3",
@@ -40,15 +40,15 @@
     },
     {
       "slot": "deal.player.left/box1",
-      "clip": "dealers/robot/clips/robot_pos2.mp4"
+      "clip": "dealers/robot/clips/robot_pos2_v2.mp4"
     },
     {
       "slot": "deal.dealer/dealer-up",
-      "clip": "dealers/robot/clips/robot_posdealer.mp4"
+      "clip": "dealers/robot/clips/robot_posdealer_v2.mp4"
     },
     {
       "slot": "deal.player.right/box5",
-      "clip": "dealers/robot/clips/robot_pos6.mp4"
+      "clip": "dealers/robot/clips/robot_pos6_v2.mp4"
     },
     {
       "slot": "deal.player.centre/box3",
@@ -56,24 +56,24 @@
     },
     {
       "slot": "deal.player.left/box1",
-      "clip": "dealers/robot/clips/robot_pos2.mp4"
+      "clip": "dealers/robot/clips/robot_pos2_v2.mp4"
     },
     {
       "slot": "transition.shoe/from-shoe",
-      "clip": "dealers/robot/clips/robot_redo_till_vila.mp4"
+      "clip": "dealers/robot/clips/robot_redo_till_vila_v3.mp4"
     },
     {
       "slot": "deal.dealer/dealer-hole",
-      "clip": "dealers/robot/clips/robot_hole-i.mp4"
+      "clip": "dealers/robot/clips/robot_hole-i_v2.mp4"
     },
     {
       "slot": "idle.ready/",
-      "variant": "dealers/robot/clips/robot_vila_kliar-huvud_01.mp4",
+      "variant": "dealers/robot/clips/robot_vila_kliar-huvud_01_v2.mp4",
       "holdMs": 6500
     },
     {
       "slot": "reveal.dealer/dealer-hole",
-      "clip": "dealers/robot/clips/robot_flip.mp4"
+      "clip": "dealers/robot/clips/robot_flip_v2.mp4"
     },
     {
       "slot": "speak.other/win",

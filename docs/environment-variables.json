@@ -254,22 +254,6 @@
       ],
       "blocked": []
     },
-    "render-gpu-relay": {
-      "sources": [
-        "services/astrid-gpu-worker/gateway/server.mjs"
-      ],
-      "required": [
-        "WORKER_SECRET",
-        "TICKET_SECRET",
-        "ALLOWED_ORIGINS"
-      ],
-      "firstBoot": [],
-      "conditional": [],
-      "managed": [
-        "PORT"
-      ],
-      "blocked": []
-    },
     "render-studio-worker": {
       "sources": [
         "services/studio-worker/main.mjs",
@@ -402,9 +386,7 @@
       "required": [],
       "firstBoot": [],
       "conditional": [
-        "AVATAR_ID",
         "NVIDIA_DRIVER_CAPABILITIES",
-        "NVENC",
         "MOVING_CALLBACK_ORIGIN",
         "MOVING_BANK_STORE"
       ],

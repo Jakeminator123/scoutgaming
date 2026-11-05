@@ -26,6 +26,11 @@ test('every blocker code is one Swedish line with a button to the right place an
   // Nytt spelbord: utan spelbord öppnas bolagets journal för utkastet; tilldelningens stopp öppnar tilldelningen.
   assert.deepEqual(blockerView('studio_room_choices_draft_pending', {operatorId:'north'}).action, {label:'Öppna bolagets journal', href:'/admin/companies/north?flik=journal'});
   assert.equal(blockerView('studio_presentation_package_too_large', ctx).action.href, '/admin/companies/north?flik=versioner');
+  // 413: storleken och gränsen ur serverns details; utan details en allmän mening.
+  assert.equal(blockerView('studio_presentation_package_too_large', {...ctx, details:{size:30812, limit:30720, measure:'compressed'}}).text,
+    'Den publicerade versionen blir för stor: 30\u00a0812 av högst 30\u00a0720 tecken. Minska miljöernas innehåll eller bolagets urval av miljöer.');
+  assert.equal(blockerView('studio_presentation_package_too_large', {...ctx, details:{size:1, limit:2, measure:'compressed'}}).text,
+    'Tilldelningen blir för stor med det här spelbordet. Minska miljöernas innehåll eller bolagets urval av miljöer.');
   assert.equal(blockerView('native_material_profile_missing', ctx).text, 'Dealern saknar filmad profil (landningar). Välj Använd PAOW:s landningar för dealers från dealer-fabriken, eller mät.');
   for (const unknown of ['studio_secret_detail', '__proto__', undefined]) {
     const view = blockerView(unknown, ctx);

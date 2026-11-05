@@ -18,6 +18,7 @@ import { layerMeasurementAuthority } from '../../../../packages/studio-registry/
 import { createOperatorStore } from '../../../../packages/operators/server/operator-store.mjs';
 import { buildPresentationPackage, layerAssetPath } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import { encodePresentationPackage, readPackagePresentation, withPackagePresentation } from '../../../../packages/presentation/server/presentation-package.mjs';
+import { PRESENTATION_PACKAGE_TOO_LARGE, presentationPackageSize } from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {readRuntimeCatalogFixture} from '../../../../test/fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogRevision,createEmptyRuntimeMediaCatalog} from '../../../../packages/studio-registry/server/runtime-catalog.mjs';
@@ -391,12 +392,15 @@ test('room GET retains its published room when candidate encoding exceeds the pu
   assert.throws(() => encodePresentationPackage(candidate,{allowExtended:true}), status(413));
   assert.equal(response.status, 200); assert.equal(blocked.ready, false);
   assert.equal(blocked.reason, 'presentation_package_too_large'); assert.equal(blocked.capabilities, null);
+  // The read names the size and the limit it exceeded, so Admin can show both.
+  assert.deepEqual(presentationPackageSize(blocked.details), blocked.details);
   assert.deepEqual(blocked.rooms, valid.rooms); assert.equal(blocked.projectRevision, changed.revision);
   assert.equal(blocked.administrationRevision, valid.administrationRevision); assert.equal(blocked.packageRevision, valid.packageRevision);
   assert.doesNotMatch(JSON.stringify(blocked), /Isolated large candidate|pathname|sha256/);
   await assert.rejects(f.create({...original,idempotencyKey:'0ccc0000-1111-4222-8333-444444444444',
     expectedProjectRevision:blocked.projectRevision,expectedAdministrationRevision:blocked.administrationRevision,
-    expectedPackageRevision:blocked.packageRevision}), status(413));
+    expectedPackageRevision:blocked.packageRevision}), error => error.statusCode === 413 && error.code === PRESENTATION_PACKAGE_TOO_LARGE
+    && presentationPackageSize(error.details) !== null);
   const otherResponse = await read('other'); assert.equal(otherResponse.status, 200);
   assert.deepEqual((await otherResponse.json()).rooms, []);
   authorized = {...session,role:'partner'}; assert.equal((await read()).status, 403);

@@ -1,0 +1,116 @@
+// Standardbord (Jakob 2026-11-05): a film bank names its standard table graphic by its exact bytes
+// (filmed-profiles/registry.mjs) and that image's V3 manifest carries how it is placed for the bank
+// (media-standard-v3.mjs placements). Here the two meet the environment: which uploaded table graphic
+// (project.layerAssets, matched by sha256) is the standard, whether a manifest for exactly those bytes
+// has a placement for the dealer's bank, and the environment's composition-settings with that placement.
+// Pure and browser-safe: the server resolves the manifests, Admin applies the result to its own draft.
+import {checkMediaStandardV3,tablePlacementFor,validateMediaStandardV3} from './media-standard-v3.mjs';
+import {defaultCompositionSettings,validateCompositionSettings} from './composition-settings.mjs';
+import {layerAssetFitsGame} from './layer-asset-contract.mjs';
+import {filmBankLabel,registeredTableStandard} from './filmed-profiles/registry.mjs';
+import {filmBankFor} from './filmed-profiles/studio-profile.mjs';
+
+const LAYOUTS=['desktop','mobile'];
+const BYTES=['sha256','size','contentType','width','height'];
+const canonical=value=>Array.isArray(value)?`[${value.map(canonical).join(',')}]`
+  :value&&typeof value==='object'?`{${Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')}}`:JSON.stringify(value);
+
+/** The bank's standard first, then its alternatives, each with the uploaded table graphic of exactly those bytes. */
+function candidates(standard,assets) {
+  return [{...standard,alternative:false},...(standard.alternatives??[]).map(row=>({...row,alternative:true}))].map(row=>({
+    sha256:row.tableSha256,label:row.label,alternative:row.alternative,
+    asset:assets.find(asset=>asset?.role==='table'&&asset.sha256===row.tableSha256&&layerAssetFitsGame(asset,'blackjack'))??null}));
+}
+
+/** The placement for the bank in a manifest of the uploaded bytes: sha256, size, type and dimensions must all
+ * match what the server measured at upload, or the manifest describes another file. */
+function placementOf(asset,manifests,filmBank,label) {
+  const measured=Object.fromEntries(BYTES.map(key=>[key,asset[key]]));
+  for(const raw of manifests) {
+    let manifest;try{manifest=validateMediaStandardV3(raw);}catch{continue;}
+    if(manifest.kind!=='table'||manifest.sha256!==asset.sha256)continue;
+    const report=checkMediaStandardV3(manifest,measured,{filmBank,filmBankLabel:label});
+    if(BYTES.some(id=>report.checks.find(check=>check.id===id)?.status!=='passed'))continue;
+    const placement=tablePlacementFor(manifest,filmBank);
+    if(placement)return {placement,detail:report.checks.find(check=>check.id==='placement').detail};
+  }
+  return null;
+}
+
+/**
+ * The dealer's Standardbord, or null when the dealer has no film bank or the bank no standard.
+ * tableId: the table graphic in view; when it is the standard or an alternative its own placement is used,
+ * otherwise the standard's. status: 'table-missing' (no uploaded graphic has the bytes), 'placement-missing'
+ * (no manifest of those bytes has a placement for the bank) or 'ready' (with tableId and placement).
+ */
+export function tableStandardFor({dealerId,project,manifests=[],tableId}={}) {
+  const filmBank=filmBankFor(dealerId,{project}),standard=filmBank?registeredTableStandard(filmBank):null;
+  if(!standard)return null;
+  const label=filmBankLabel(filmBank),rows=candidates(standard,project?.layerAssets??[]);
+  const row=rows.find(item=>item.asset&&item.asset.id===tableId)??rows[0];
+  const base={filmBank,filmBankLabel:label,table:{sha256:row.sha256,label:row.label,alternative:row.alternative}};
+  if(!row.asset)return {...base,status:'table-missing'};
+  const found=placementOf(row.asset,Array.isArray(manifests)?manifests:[],filmBank,label);
+  if(!found)return {...base,status:'placement-missing',tableId:row.asset.id};
+  return {...base,status:'ready',tableId:row.asset.id,placement:structuredClone(found.placement),detail:found.detail};
+}
+
+/** The composition with the standard's dealer and table planes in both layouts and its blackjackTables row
+ * for tableId (other tables' rows, the background, gameUi and tableFront stay). dealerSplit only when the
+ * engine reads it (capability v48); otherwise the composition's own is kept. */
+export function applyTableStandard(composition,{tableId,placement},{dealerSplit=false}={}) {
+  const next=validateCompositionSettings(composition??defaultCompositionSettings());
+  for(const layout of LAYOUTS)next[layout]={...next[layout],dealer:{...placement[layout].dealer},table:{...placement[layout].table}};
+  next.blackjackTables=[...(next.blackjackTables??[]).filter(row=>row.tableId!==tableId),
+    {tableId,desktop:structuredClone(placement.geometry.desktop),mobile:structuredClone(placement.geometry.mobile)}];
+  if(dealerSplit&&placement.dealerSplit)next.dealerSplit={...placement.dealerSplit};
+  return validateCompositionSettings(next);
+}
+
+/** True when the composition already has the standard's planes and row (dealerSplit aside). */
+export function usesTableStandard(composition,standard) {
+  if(!composition||standard?.status!=='ready')return false;
+  try{return canonical(applyTableStandard(composition,standard))===canonical(validateCompositionSettings(composition));}catch{return false;}
+}
+
+/** An environment places its table by hand once its composition has a blackjackTables row or planes other
+ * than the defaults; one without composition-settings, or with the untouched defaults, has none of its own. */
+export function laneHasOwnPlacement(lane) {
+  const composition=lane?.composition;
+  if(!composition)return false;
+  if(composition.blackjackTables?.length)return true;
+  const defaults=defaultCompositionSettings();
+  return LAYOUTS.some(layout=>['dealer','table'].some(part=>canonical(composition[layout]?.[part])!==canonical(defaults[layout][part])));
+}
+
+/**
+ * The environment (lane) with the Standardbord: its composition-settings and, when the environment has no
+ * default table graphic, the standard allowed and chosen as default, so the spelbord's Materialval shows it.
+ * mode 'prefill' (a new environment for a dealer of the bank): only a measured placement ('uppmätt'), only
+ * when the environment has no placement of its own, and only when its default table graphic is empty or one
+ * of the bank's tables. mode 'reset' (Återställ till standarden): the standard for the table in view
+ * (tableId, else the default) whatever was placed before. The table and dealer planes are shared by every
+ * table graphic in the environment, so a standard always sets them for the whole environment.
+ * Returns {lane, changed, reason}: reason is null when the lane carries the standard, else why not.
+ */
+export function laneWithTableStandard({project,compositionId,dealerId,standard,mode='prefill',tableId,dealerSplit=false}={}) {
+  const lane=(project?.lanes??[]).find(row=>row?.id===compositionId);
+  const stop=reason=>({lane:lane?structuredClone(lane):null,changed:false,reason});
+  if(!lane)return stop('lane-missing');
+  if(!['prefill','reset'].includes(mode))return stop('invalid');
+  if(!lane.layers.dealer.allowed.includes(dealerId))return stop('dealer-not-allowed');
+  if(!standard)return stop('no-standard');
+  if(standard.status!=='ready')return stop(standard.status);
+  const target=mode==='reset'?tableId??lane.layers.table.default:lane.layers.table.default;
+  if(target&&target!==standard.tableId)return stop('other-table');
+  if(mode==='prefill'&&standard.placement.method!=='uppmätt')return stop('proposal');
+  if(mode==='prefill'&&laneHasOwnPlacement(lane))return stop('own-placement');
+  const next=structuredClone(lane),table=next.layers.table;
+  table.enabled=true;
+  if(!table.allowed.includes(standard.tableId))table.allowed=[...table.allowed,standard.tableId];
+  if(table.default===null||table.default===undefined)table.default=standard.tableId;
+  next.renderer='layered';
+  try{next.composition=validateCompositionSettings(applyTableStandard(lane.composition,standard,{dealerSplit}),{tableIds:table.allowed,assets:project.layerAssets??[]});}
+  catch{return stop('invalid');}
+  return {lane:next,changed:canonical(next)!==canonical(lane),reason:null};
+}

@@ -3,6 +3,7 @@
 // replace a newer selection. Shared by Spelbolag & rum and the older
 // publication page so both keep one publish contract.
 import {AI_TABLE_MISFIT_CODE,aiTableMisfitMessage} from './ai-image-contract.mjs';
+import {presentationPackageSizeText} from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 /** @typedef {{chosen:string[];baseline:string[];revision:number|null;message:string;error:string;needsRefresh:boolean}} PackageEditor */
 
@@ -46,7 +47,8 @@ export function packagePublishError(status, payload) {
   // A refused AI table graphic names the scene template and the fixed reason.
   if (payload?.code === AI_TABLE_MISFIT_CODE) return (typeof payload.compositionId === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(payload.compositionId) ? 'Miljön ' + payload.compositionId + ': ' : '')
     + aiTableMisfitMessage({code:payload.reason}) + ' Inget publicerades.';
-  if (status === 413) return 'Publiceringspaketet är för stort. Inget publicerades; dina sparade val finns kvar.';
+  // 413 names the size and limit when the server sends them (presentation-package-size.mjs).
+  if (status === 413) return presentationPackageSizeText(payload?.details) + ' Inget publicerades; dina sparade val finns kvar.';
   if (status === 422) return 'Kontrollera material, vald grundloop och tillåtna val. Spara miljön och försök igen.';
   if (status === 409) return 'Den publicerade versionen kunde inte uppdateras. Uppgifterna kan ha ändrats, eller så påverkar urvalet ett befintligt spelbord. Läs in bolagets publicerade version och behåll miljöer som används av spelbord.';
   // A fixed server code (never provider text) lets support find the failing layer.

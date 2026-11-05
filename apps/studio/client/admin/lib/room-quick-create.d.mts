@@ -18,7 +18,7 @@ export function defaultLanguage(input:{catalog:Catalog;operatorId:string},option
 export function laneEnvironmentFixed(project:StudioProject,lane:NonNullable<StudioProject['lanes']>[number]):boolean;
 export function planEnvironment(input:{catalog:Catalog;project:StudioProject;dealerId:string;laneId:string;operatorId?:string;dealerLabel?:string;roomLabel?:string;forceCopy?:boolean;newKey?:()=>string}):
   {action:'use'|'lock'|'copy'|'create';laneId:string;project:StudioProject|null}|{stop:string;laneId:string};
-export function stopView(code:string,refs?:{operatorId?:string;dealerId?:string;laneId?:string;detail?:string}):QuickStop;
+export function stopView(code:string,refs?:{operatorId?:string;dealerId?:string;laneId?:string;detail?:string;details?:{size:number;limit:number;measure:string}|null}):QuickStop;
 export function runQuickCreate(choice:QuickChoice,options:{operator:QuickOperator;memo?:QuickMemo;onStep?:(id:QuickStepId,status:QuickStepStatus,text:string)=>void;signal?:AbortSignal;fetchImpl?:typeof fetch;newKey?:()=>string;
   studio?:{load(signal?:AbortSignal):Promise<Workspace>;save(project:StudioProject,signal?:AbortSignal):Promise<StudioProject>};rooms?:unknown}):
   Promise<({ok:true;room:{id:string;name:string};playUrl:string;roomHref:string})|({ok:false;step:QuickStepId}&QuickStop)>;

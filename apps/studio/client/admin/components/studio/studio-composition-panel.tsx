@@ -1,5 +1,5 @@
 "use client"
-import { useState, useRef, type ReactNode } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import type { StudioProject, StudioLane } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import { validateProject } from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import { defaultCompositionSettings, validateCompositionSettings } from '../../../../../../packages/presentation/contracts/composition-settings.mjs';
@@ -17,6 +17,9 @@ import { effectiveDealerCompositing } from '../../../../../../packages/presentat
 import { useScenePreviewMedia } from '../../lib/scenes/scene-preview-media.mjs';
 import type { CompositionUse, Room, VideoInventory } from '../../lib/connected-studio.mjs';
 import { setTemplateDealers } from '../../lib/dealers/dealer-directory.mjs';
+import { laneWithTableStandard, usesTableStandard } from '../../../../../../packages/presentation/contracts/table-standard.mjs';
+import { tableStandardView } from '../../lib/scenes/table-standard-view.mjs';
+import { TableStandardRow, useTableStandard } from './table-standard-row';
 
 export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,localReferenceUrl,project,savedProject,inventory,room,compositionId,onSelect,game:requestedGame,dealerId,uses,roomChoicesPath,blocked,projectDirty,onEdit,onRegistered,onSaved,onBusyChange,inEnvironment=false}:{inEnvironment?:boolean;operatorId?:string;operatorSlug?:string;operatorName?:string;localReferenceUrl?:string;project:StudioProject;savedProject:StudioProject|null;inventory:VideoInventory;room?:Room;compositionId?:string;onSelect?:(id:string)=>void;game?:'blackjack'|'roulette';dealerId:string;uses:CompositionUse[];roomChoicesPath:string|null;blocked:boolean;projectDirty:boolean;onEdit:(project:StudioProject)=>void;onRegistered:(project:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',options?:{select?:boolean})=>void;onSaved:(project:StudioProject)=>void;onBusyChange:(busy:boolean)=>void}) {
   const [selectedLayout,setLayout]=useState<'mobile'|'desktop'>('mobile'),[error,setError]=useState('');
@@ -38,6 +41,16 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
   // Dealer idle, background and table graphics for the preview; shared with the dealer and room previews.
   const {dealerId:previewDealer,backgroundId:previewBackground,backgroundBases,tables:editableTables,tableAsset,video,media}=useScenePreviewMedia({project,inventory,lane,game,dealerId,choices});
   const selectPreview=(role:'table'|'background'|'dealer',id:string)=>setPreviewSelection({...choices,compositionId:lane?.id??'',[role]:id});
+  // Standardbord: the dealer's film bank names a table graphic with a measured placement. A new environment
+  // without placement of its own gets it in the draft when editing starts; Återställ till standarden sets it again.
+  const tableStandard=useTableStandard({dealerId:game==='blackjack'?previewDealer:'',compositionId:lane?.id,tableId:tableAsset?.id,refreshKey:savedProject?.revision}),standard=tableStandard?.standard??null;
+  const standardPlan=(mode:'prefill'|'reset')=>lane&&standard?laneWithTableStandard({project,compositionId:lane.id,dealerId:previewDealer,standard,mode,tableId:tableAsset?.id}):null;
+  const prefilled=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!editing||!lane||standard?.status!=='ready')return;
+    const key=lane.id+':'+standard.tableId;if(prefilled.current.has(key))return;prefilled.current.add(key);
+    const plan=standardPlan('prefill');if(plan?.reason===null&&plan.changed&&plan.lane)change(plan.lane);
+  },[editing,lane?.id,standard]);
   function change(next:StudioLane) { if(locked||!lane)return false;try{onEdit(validateProject({...project,lanes:project.lanes?.map(row=>row.id===lane.id?next:row)}));setError('');return true;}catch(cause){setError((cause as Error).message);return false;} }
   const copyChoices=editableTables.filter(row=>row.id!==tableAsset?.id&&settings.blackjackTables?.some(profile=>profile.tableId===row.id));
   const copySource=copyChoices.some(row=>row.id===copyTable)?copyTable:copyChoices[0]?.id??'';
@@ -88,6 +101,8 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
       <label className="studio-field">Dealer<select aria-label="Dealer att förhandsvisa" value={previewDealer} onChange={event=>selectPreview('dealer',event.target.value)}>{project.dealers.filter(dealer=>lane.layers.dealer.allowed.includes(dealer.id)).map(dealer=><option key={dealer.id} value={dealer.id}>{dealer.label}{dealer.id===lane.layers.dealer.default?' · förval':''}</option>)}</select></label>
       <label className="studio-field">Bordsgrafik<select aria-label="Bordsgrafik att placera kort på" value={tableAsset?.id??''} onChange={event=>selectPreview('table',event.target.value)}>{!tableAsset&&<option value="">Ingen bordsgrafik</option>}{editableTables.map(asset=><option key={asset.id} value={asset.id}>{asset.label}{asset.id===lane.layers.table.default?' · förval':''}</option>)}</select></label></div>
       <small>Kort och marker placeras för varje bordsgrafik och format. Dealer, bakgrund och bordsgrafikens storlek placeras en gång per format.</small>
+      {game==='blackjack'&&<TableStandardRow view={tableStandardView(standard,{reset:standardPlan('reset'),inUse:usesTableStandard(settings,standard),dealerSplit:tableStandard?.dealerSplit})}
+        disabled={locked} onReset={()=>{const plan=standardPlan('reset');if(plan?.reason===null&&plan.lane)change(plan.lane);}}/>}
       {game==='blackjack'&&tableAsset&&copyChoices.length>0&&<div className="flex flex-wrap items-end gap-2"><label className="studio-field">Hämta kort och marker från<select aria-label="Kopiera kortplacering från" disabled={locked} value={copySource} onChange={event=>setCopyTable(event.target.value)}>{copyChoices.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label><button className="studio-button" disabled={locked||!copySource} onClick={()=>{if(locked||!lane)return;const source=settings.blackjackTables?.find(row=>row.tableId===copySource);if(!source)return;change({...lane,composition:{...structuredClone(settings),blackjackTables:[...(settings.blackjackTables??[]).filter(row=>row.tableId!==tableAsset.id),{...structuredClone(source),tableId:tableAsset.id}]}});}}>Kopiera båda formaten till vald bordsgrafik</button><small>Ersätter kort och marker för den valda bordsgrafiken, i både mobil och desktop.</small></div>}
     </div>
     {game==='blackjack'&&tableAsset&&tableSizeKnown?<BlackjackScenePlacementEditor tableId={tableAsset.id} layout={layout} disabled={locked} showControls={editingCards}

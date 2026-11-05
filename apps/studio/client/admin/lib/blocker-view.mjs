@@ -1,5 +1,6 @@
 import {unmeasuredClips,measureClipsInOrder} from './media-timing.mjs';
 import {environmentHref} from '../../../../../packages/navigation/admin-navigation.mjs';
+import {presentationPackageSize,presentationPackageSizeText} from '../../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // Spärrarna i Admin som en mening på svenska och en knapp till rätt plats (enkel väg §3).
 // blockerView(code, ctx) → {title, text, tone, action:{label, href, run?}|null, detail}.
@@ -58,7 +59,9 @@ const views = {
   studio_operator_package_missing:ctx => ({title:'Tilldelning', text:'Bolaget har ingen publicerad tilldelning.', action:assignment(ctx)}),
   // Nytt spelbord (presentation-room-api.mjs och snabbskapandet, room-quick-create.mjs).
   studio_presentation_package_conflict:ctx => ({title:'Tilldelning', text:'Bolagets tilldelning behöver publiceras igen innan ett nytt spelbord kan läggas till.', action:assignment(ctx)}),
-  studio_presentation_package_too_large:ctx => ({title:'Tilldelning', text:'Tilldelningen blir för stor med det här spelbordet.', action:assignment(ctx)}),
+  // Storleken och gränsen kommer från serverns details (presentation-package-size.mjs) när de finns.
+  studio_presentation_package_too_large:ctx => ({title:'Tilldelning', text:(presentationPackageSize(ctx.details) ? presentationPackageSizeText(ctx.details)
+    : 'Tilldelningen blir för stor med det här spelbordet.') + ' Minska miljöernas innehåll eller bolagets urval av miljöer.', action:assignment(ctx)}),
   studio_presentation_lane_incompatible:ctx => ({title:'Miljö', text:'Miljön saknar en spelbar dealer eller bakgrund.', action:environment(ctx)}),
   environment_dealer:ctx => ({title:'Miljö', text:'Miljön har en annan dealer som standard.', action:environment(ctx)}),
   no_dealer:() => ({title:'Dealer', text:'Det finns ingen dealer att skapa spelbordet med.', action:{label:'Öppna Dealers', href:'/admin/dealers'}}),
@@ -114,7 +117,8 @@ export const BLOCKER_CODES = Object.freeze([...Object.keys(views), 'studio_room_
 /**
  * En spärr som titel, en mening och en knapp. ctx: roomId, operatorId, dealerId, dealerName,
  * compositionId, language, materialReason och reboundRoom {id, name} (för
- * studio_room_game_material_unavailable), reason (för studio_release_invalid).
+ * studio_room_game_material_unavailable), reason (för studio_release_invalid), details
+ * {size, limit, measure} (för studio_presentation_package_too_large).
  */
 export function blockerView(blockerCode, ctx = {}) {
   const detail = code(blockerCode) ? blockerCode : '';

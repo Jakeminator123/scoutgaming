@@ -191,6 +191,12 @@ och väljs i utkastet. Har utkastets bordsgrafik ett `tableId` binds stolen till
 samma bord. Placeringen är **Ej verifierad** tills den granskats. Utan filmad
 profil säger dialogen det i stället för att erbjuda en beställning.
 
+Ett bords V3-manifest kan bära en uppmätt placering per filmbank (dealers med
+samma Landningar, till exempel PAOW). Banken pekar ut sitt **Standardbord** med
+exakt bild; placeringen för banken visas då som **Uppmätt** (*Uppmätt placering
+för filmbanken PAOW (2026-11-05)*). Se [Standardbord per
+filmbank](../../../docs/media/PRESENTATION-RUNTIME.md#standardbord-per-filmbank).
+
 Bord och stol kan visas tillsammans enligt manifestens sparade placering på
 scenplanet. Om deras `tableId` skiljer sig visas avvikelsen. Utan placering visas
 en materialbild; ingen passning gissas. Dessa materialversioner är underlag i
@@ -536,6 +542,18 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   Ändringarna sparas med **Spara utkast** överst på sidan.
 - **Förhandsvisa och placera** växlar mellan tillåtet material utan att ändra
   förval eller spelbord.
+- **Standardbord**: när dealerns filmbank (till exempel PAOW) har ett
+  Standardbord visar en tyst rad läget, till exempel **Standard från
+  filmbanken PAOW (uppmätt 2026-11-05)**, **Standardbordet är inte uppladdat
+  än** eller **Standardbordet saknar uppmätt placering för den här
+  filmbanken**. En ny miljö utan egen placering får standarden i utkastet när
+  du väljer **Redigera gemensam miljö**: bordets och dealerns placering i båda
+  formaten, kort och marker för bordet och, om miljön saknar förvald
+  bordsgrafik, Standardbordet som förval, så att spelbordets Materialval visar
+  det. En miljö med egen placering rörs inte. **Återställ till standarden**
+  (sekundär) sätter standarden för bordsgrafiken i vyn igen; placeringen gäller
+  all bordsgrafik i miljön. Spara med **Spara utkast** som vanligt; placeringen
+  kan ändras efteråt. Kontaktraden sparas först när spelmotorn läser v48.
 - Välj **Mobil** eller **Desktop**. Kortpunkter, marker, kortstorlek,
   kortvisning och spridning sparas per bordsgrafik och format. Dealer,
   bakgrund och bordsgrafikens storlek placeras en gång per format.
@@ -604,7 +622,9 @@ basbilden.
 Under **Bakgrundens händelser** skapar du ljuszoner på en tillåten bakgrundsbild.
 Namnge zonen, beskriv händelsen och välj placering, effekt och styrka. Händelsen
 kan gå löpande, styras av ett klick eller återkomma med intervall, tidsvariation
-och sannolikhet. Dagsljus har ett eget tidsförlopp.
+och sannolikhet. Dagsljus har ett eget tidsförlopp. Med **Av/på** eller **Ett
+tillfälle** klickar spelaren direkt på zonen i spelet; zonens namn är knappens
+namn för skärmläsare.
 
 En exporterad animationsprofil kan importeras tillsammans med **Bakgrundens
 V3-metadata** och de rörelse- eller ljudfiler som saknas. Alla filer måste
@@ -623,6 +643,15 @@ visas jobbets id; jobbet kan synas i Runway-portalen, så beställ inte igen inn
 du kontrollerat där. Stänger du dialogen medan klippet skapas fortsätter jobbet,
 och klippet hämtas när du öppnar **Skapa bakgrundsloop** på samma zon igen (inte
 efter att sidan laddats om).
+
+Avsnittet **Panorering** låter spelaren dra bakgrunden i sidled bakom bordet;
+bord, dealer och kort står still. Bocka i **Aktiverad**, ställ in **Räckvidd på
+dator** och **Räckvidd i mobil** (hur långt bilden flyttas åt varje håll, i
+procent av bredden; förval 5,5 % och 72 %) och **Återcentrering** i sekunder
+(förval 6; 0 betyder att bilden stannar där spelaren släppte den). Bilden
+förstoras 1,14 gånger så att den räcker till panoreringen; förhandsvisningen
+och lobbybilden visar mitten. Panoreringen kräver att spelservern läser den
+(kapabilitet v49) innan miljön kan sparas.
 
 Välj **Använd i miljöutkast**, prova reglagen i förhandsvisningen och spara
 sedan miljöutkastet. Den publicerade miljöversionen låser både profil och filer.
