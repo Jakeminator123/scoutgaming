@@ -4,13 +4,16 @@
    mäts mot står i docs/design/README.md.
    Riktningen (Johns palett, översatt) står i docs/plans/VISUELL-RIKTNING.md.
    Mörkt läge är standard (steg H, beslut 2026-10-29). Ljust läge gäller när <html> har
-   klassen light; startskriptet i theme-mode.mjs (samma mapp) sätter dark eller light efter det
-   sparade valet (localStorage 'sg-theme'), aldrig efter operativsystemets läge.
-   Sidomenyn (--sg-side*) är mörk och likadan i båda lägena. Lime är bara knappfyllning; text i
-   accentfärg använder --sg-accent-text (lime i mörkt, olivgrön i ljust, minst 4,5:1). Statusar
-   använder pastellparen --sg-live-*, --sg-warn-*, --sg-info-*, --sg-danger-* och chip-paret.
-   Markeringar och fokusringar ska använda --sg-mark, som har minst 3:1 mot alla ytor i båda
-   lägena; Admins Tailwind-klasser gör det (focusRing i kit.tsx, ring-sg-mark) och ett källprov
+   klassen light; startskriptet i theme-mode.mjs (samma mapp) sätter dark, light eller skapa efter
+   det sparade valet (localStorage 'sg-theme'), aldrig efter operativsystemets läge.
+   Tillvalstemat skapa (klassen skapa, blocket längst ned) är videostudions mörkgröna yta med mässing
+   i stället för lime; det är ett val, inte standard.
+   Sidomenyn (--sg-side*) är mörk och likadan i mörkt och ljust läge (mörkgrön i skapa). Lime är
+   bara knappfyllning; text i accentfärg använder --sg-accent-text (lime i mörkt, olivgrön i ljust,
+   ljus mässing i skapa, minst 4,5:1). Statusar använder pastellparen --sg-live-*, --sg-warn-*,
+   --sg-info-*, --sg-danger-* och chip-paret.
+   Markeringar och fokusringar ska använda --sg-mark, som har minst 3:1 mot alla ytor i alla
+   lägen; Admins Tailwind-klasser gör det (focusRing i kit.tsx, ring-sg-mark) och ett källprov
    vaktar dem. Typsnitten läser --sg-next-*, som Next sätter med next/font och Admin med sina
    egna typsnittsfiler; tokenfilen laddar inga webbfonter, bara systemreserver. */
 :root {
@@ -111,4 +114,55 @@
   --sg-disabled-text: #8A8D88;
   --sg-shadow: 0 1px 2px rgba(10,11,13,.05), 0 8px 24px -16px rgba(10,11,13,.25);
   --sg-overlay: rgba(10, 11, 13, 0.4);
+}
+
+/* Tillvalstemat skapa: videostudions mörkgröna lounge med mässing (studions --vs-* i
+   apps/video-studio/scene/studio.css). Ett mörkt läge som standardläget: sidan, kort och sidomenyn är
+   studions tre panelnivåer, mässing ersätter lime som fyllning och som text i mörka ytor, och den ljusa
+   mässingen är markering, fokus och accenttext. Tokens utan motsvarighet i studion (skugga, toning
+   bakom dialoger, typsnitt) har inga värden här och är standardlägets. */
+:root.skapa {
+  color-scheme: dark;
+  --sg-bg: #0D1714;
+  --sg-side: #101C18;
+  --sg-side-2: #192B26;
+  --sg-side-line: #2A3D37;
+  --sg-side-text: #ECE7DC;
+  --sg-side-muted: #A3B3AB;
+  --sg-surface: #13211D;
+  --sg-surface-2: #192B26;
+  --sg-hover: #16241F;
+  --sg-border: #2A3D37;
+  --sg-line-2: #22332E;
+  --sg-field: #101C18;
+  --sg-field-line: #2A3D37;
+  --sg-strong: #3B554C;
+  --sg-text: #ECE7DC;
+  --sg-muted: #A3B3AB;
+  --sg-faint: #8A9C95;
+  --sg-ink: #0D1714;
+  --sg-lime: #D1AE6A;
+  --sg-lime-hover: #E6C98C;
+  --sg-mark: #E6C98C;
+  --sg-on-accent: #1A140A;
+  --sg-accent-text: #E6C98C;
+  --sg-accent-bg: #1F3A2F;
+  --sg-accent-line: #5C4D2E;
+  --sg-chip-text: #ECE7DC;
+  --sg-live-bg: #1F3A2A;
+  --sg-live-text: #A9D8B0;
+  --sg-ok: #7FB685;
+  --sg-ok-bg: #1F3A2A;
+  --sg-info: #9CC4E6;
+  --sg-info-bg: #1B3038;
+  --sg-info-text: #9CC4E6;
+  --sg-warning: #E6C98C;
+  --sg-warn-text: #E6C98C;
+  --sg-warn-bg: #3A3322;
+  --sg-danger-text: #F0A8A0;
+  --sg-danger-bg: #3A2626;
+  --sg-danger-line: #5A3A3A;
+  --sg-disabled-bg: #192B26;
+  --sg-disabled-text: #8A9C95;
+  --sg-media-text: #ECE7DC;
 }
