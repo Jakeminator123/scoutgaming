@@ -91,7 +91,9 @@ test('Admin Link follows accepted context updates and respects explicit rooms an
   const querySubscriber=h.observed.at(-1);
   h.api.navigate('/admin/dealers/nora?operator=alpha&table=room-c&composition=scene-c',true);
   assert.equal(querySubscriber.notifications,1,'a mounted link must rerender when its inherited context changes');
-  assert.equal(link('/admin/dealers/elin'),'/admin/dealers/elin?operator=alpha&table=room-c&composition=scene-c');
+  // The context follows the same dealer's tabs only; another dealer opens on its own (Jakob 2026-11-05).
+  assert.equal(link('/admin/dealers/nora?flik=tal'),'/admin/dealers/nora?flik=tal&operator=alpha&table=room-c&composition=scene-c');
+  assert.equal(link('/admin/dealers/elin'),'/admin/dealers/elin');
 });
 
 test('replaceContext keeps another consumer state and the index across a veto',()=>{
@@ -177,7 +179,7 @@ test('native service navigation canonicalizes account bookmarks into Konton and 
   }
   for(const source of ['/admin/accounts?flik=spelare','/studio/admin/accounts?flik=personal','/studio/admin/system?flik=integration']){
     const h=harness(source+'&operator=company&dealer=astrid');h.api.navigate('/admin/dealers/nora?flik=klipp&game=roulette#library');
-    assert.deepEqual(h.native,[{method:'assign',href:'/admin/dealers/nora?flik=klipp&game=roulette&operator=company#library',allowed:true}],'leaving the native forms keeps room context but never a query dealer');
+    assert.deepEqual(h.native,[{method:'assign',href:'/admin/dealers/nora?flik=klipp&game=roulette#library',allowed:true}],'leaving the native forms passes no room context to a dealer, and never a query dealer');
     const material=harness(source+'&operator=company&dealer=astrid');material.api.navigate('/admin/material?filter=bordsgrafik&game=roulette#library');
     assert.deepEqual(material.native,[{method:'assign',href:'/admin/material?filter=bordsgrafik&game=roulette#library',allowed:true}],'Material takes no room context');
   }
@@ -271,7 +273,7 @@ function mountDealerForm(file,exportName,fetch){
 
 // The clip map under the dealer nav. The environment (layers and placement) has its own editor under Miljöer since
 // 2026-11-04 (scenes-page.test.mjs); the map keeps the clip, speech and settings panels.
-async function mountClipMap(h,{forms=false,onDraftControl,lobby}={}){
+async function mountClipMap(h,{forms=false,onDraftControl,lobby,prepare}={}){
   const React=require('react'),componentUrl=new URL('../admin/components/studio/connected-clip-map.tsx',import.meta.url),componentRequire=createRequire(componentUrl);
   const {createSeedProject,defaultPresentationLane,addDealer}=componentRequire('../../../../../../packages/presentation/contracts/studio-model.mjs');
   const project=addDealer(createSeedProject(),'nora','Nora');
@@ -281,6 +283,9 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby}={}){
     rooms:['a','b'].map(id=>({id:'room-'+id,operatorId:id,name:id,game:id==='a'?'blackjack':'roulette',compositionId:'scene-'+id,state:'draft',published:false,dealerIds:['astrid','nora']})),
     dealers:[{id:'astrid'},{id:'nora'}],
   }}};
+  prepare?.(workspace);
+  // Each mounted map starts without remembered dealer contexts (dealers/dealer-map-context.mjs keeps them per session).
+  componentRequire('../../lib/dealers/dealer-map-context.mjs').clearDealerMapContexts();
   const slots=[],effects=[],cleanups=[],saveAttempts=[];let cursor=0,loadCount=0;
   const depsChanged=(before,next)=>!before||next.some((dep,j)=>!Object.is(dep,before[j]));
   const react={...React,useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
@@ -372,6 +377,10 @@ async function mountClipMap(h,{forms=false,onDraftControl,lobby}={}){
       await tab('klipp');
     },
     hasDraft:()=>nodes(node=>(node.type==='option'||node.type==='strong')&&node.props.children==='Nora draft').length>0,
+    note:()=>nodes(node=>node.type==='p'&&node.props.role==='note').map(node=>textWithoutControls(node)).filter(text=>/tillåten/.test(text)).join(' | '),
+    environment:()=>({option:textWithoutControls(one(nodes(node=>node.type==='select'&&node.props['aria-label']==='Miljö'),'Miljö').props.children[0]),
+      link:nodes(node=>typeof node.props?.href==='string'&&/^\/admin\/scenes/.test(node.props.href)).map(node=>textWithoutControls(node))}),
+    choose:async(label,value)=>{select(label).props.onChange({target:{value}});await settle();},
     unmount(){personaPanel?.unmount();speechPanel?.unmount();setPanel?.unmount();for(const cleanup of cleanups)cleanup?.();}};
 }
 
@@ -480,10 +489,41 @@ test('Spara och publicera waits for an open form and names it',async()=>{
   }finally{map.unmount();}
 });
 
+// Jakob 2026-11-05: Mannen i blått opened with Kevin V3's environment and table. The map's context belongs to its dealer.
+const allowNoraInB=workspace=>{workspace.project.lanes.find(lane=>lane.id==='scene-b').layers.dealer.allowed.push('nora');};
+test('a dealer opened after another gets its own environment and table, and its own choice comes back',async()=>{
+  const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h,{prepare:allowNoraInB});
+  try{
+    assert.deepEqual(pane.selection(),{operator:'a',game:'blackjack',room:'room-a',dealer:'astrid'},'Astrid opens where she is used');
+    await pane.dealer('nora');
+    assert.deepEqual(pane.selection(),{operator:'b',game:'roulette',room:'room-b',dealer:'nora'},'Nora gets her own table, not Astrid\'s');
+    assert.equal(pane.note(),'','no warning for a context nobody chose');
+    await pane.dealer('astrid');await pane.choose('Spelbord','');
+    assert.equal(pane.selection().room,'','Astrid\'s own choice');
+    await pane.dealer('nora');assert.equal(pane.selection().room,'room-b','Nora keeps her context');
+    await pane.dealer('astrid');assert.deepEqual(pane.selection(),{operator:'a',game:'blackjack',room:'',dealer:'astrid'},'Astrid\'s choice is kept for Astrid');
+  }finally{pane.unmount();}
+});
+
+test('a dealer without an environment says Ingen miljö än; only a chosen environment that does not allow the dealer warns',async()=>{
+  const h=harness('/admin/dealers/astrid?flik=klipp'),pane=await mountClipMap(h);
+  try{
+    await pane.dealer('nora');
+    assert.deepEqual(pane.selection(),{operator:'',game:'blackjack',room:'',dealer:'nora'});
+    assert.deepEqual(pane.environment(),{option:'Ingen miljö än',link:['Till Miljöer']});
+    assert.equal(pane.note(),'');
+    await pane.choose('Bolag','b');await pane.choose('Spelbord','room-b');
+    assert.match(pane.note(),/Dealern är ännu inte tillåten i det valda spelbordets miljö/,'the person chose it: the warning says so');
+  }finally{pane.unmount();}
+});
+
 test('mounted clip pane reactivation writes the retained full context before Back, Forward and reload',async()=>{
   const h=harness('/admin/dealers/astrid?flik=klipp&operator=b&table=room-b&game=roulette'),pane=await mountClipMap(h);
   try{
     await pane.dealer('nora');assert.equal(h.location.pathname,'/admin/dealers/nora');
+    // Nora is used nowhere that allows her: her map opens on her own (empty) context, never on Astrid's company and table.
+    assert.deepEqual(pane.selection(),{operator:'',game:'blackjack',room:'',dealer:'nora'});
+    h.api.navigate('/admin/dealers/nora?flik=klipp&operator=b&table=room-b&game=roulette');await pane.settle();
     await pane.editDraft();const selection=pane.selection();
     assert.deepEqual(selection,{operator:'b',game:'roulette',room:'room-b',dealer:'nora'});
     h.api.navigate('/admin');await pane.settle();assert.equal(h.location.search,'');assert.ok(pane.hasDraft());
