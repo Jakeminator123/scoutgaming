@@ -130,6 +130,8 @@ const KEEPS={journal:'journalen',ledger:'ledgern (saldon och spelomgångar)',pub
 const joined=values=>values.length<2?values.join(''):values.slice(0,-1).join(', ')+' och '+values.at(-1);
 const ROOM_STATE={live:'öppet',pending:'pausat',archived:'arkiverat'};
 const SUBJECT={dealer:'Dealern',material:'Materialet',composition:'Miljön',operator:'Bolaget',room:'Spelbordet',clip:'Klippet'};
+// A removed room or company gets a new version; for everything else the listed versions are history.
+const VERSION_NOTE={room:'En ny version publiceras utan spelbordet.',operator:''};
 
 function roomLine(room,operators){
   const company=room.operatorId?operators.find(row=>row.id===room.operatorId)?.name??'':'';
@@ -156,10 +158,10 @@ export function deletionView(kind,check,{choice={},target={}}={}){
   add('Spelbord',rooms.map(room=>roomLine(room,operators)),rooms.length?roomNote:'');
   if(kind!=='operator')add('Bolag',operators.map(row=>row.name+(row.deleted?' (borttaget)':'')));
   const versions=list(affects.versions).map(row=>versionLine(row,operators));
-  add('Publicerade versioner',versions,kind==='room'?'En ny version publiceras utan spelbordet.':kind==='operator'?'':'Versionerna är historik och ändras inte.');
+  add('Publicerade versioner',versions,VERSION_NOTE[kind]??'Versionerna är historik och ändras inte.');
   add('Miljöer',list(affects.compositions).map(row=>row.name),kind==='dealer'?'Miljöerna tas bort tillsammans med dealern.':'');
   if(kind==='clip'){add('Klippval',list(affects.lines).map(row=>row.name));add('Urvalsregler',list(affects.families).map(row=>row.name));}
-  if(kind==='dealer'&&Number.isSafeInteger(affects.clips)&&affects.clips>0)add('Klipp',[plural(affects.clips,'klipp','klipp')+' tas bort med dealern']);
+  if(kind==='dealer'&&Number.isSafeInteger(affects.clips)&&affects.clips)add('Klipp',[plural(affects.clips,'klipp','klipp')+' tas bort med dealern']);
   if(kind==='operator'){
     const rows=[];
     if(Number.isSafeInteger(affects.publishedVersions))rows.push(plural(affects.publishedVersions,'publicerad version','publicerade versioner'));
