@@ -37,6 +37,8 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
   const bord = new Map();
   const tab = (key) => bord.get(key) ?? bord.set(key, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, gjorda: new Set(), igang: false }).get(key);
 
+  // the slowest active player's time per mouth piece (ms, their pages measure it)
+  const styckMax = (key) => { const B = tab(key); return Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.styck ?? 0)); };
   async function sag(key, kind, facts, opt) {
     const B = tab(key);
     B.igang = true;
@@ -44,7 +46,7 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       const r = await chat.prat({ tableId: key, kind, facts, lang: opt.lang ?? "en" });
       // the slowest active player's time per mouth piece (slow internet): the lead is laid for them, so everyone hears it a
       // little later and all with the mouth in time
-      const styck = Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.styck ?? 0));
+      const styck = styckMax(key);
       if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null, styck });
     } catch (e) { log(`roulette prat: ${e.message}`); }
     finally { B.igang = false; }
@@ -65,6 +67,10 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
     },
     /** Someone chatted: her small talk waits. */
     chattat(key) { tab(key).chatt = now(); },
+    /** The shared chat (Emil 5 Nov, roulette-bordchatt.mjs): the names of the players at the table now, and the slowest
+     *  active page's time per mouth piece (her replies are laid for it, as her own lines). */
+    namn(key) { const B = bord.get(key), t = now(); return B ? [...B.sedda.values()].filter((v) => t - v.at < 12_000 && v.namn).map((v) => v.namn) : []; },
+    styckMax,
 
     /**
      * A player opened the game (Emil 3 Nov): a join counts as activity once (a worker is warmed by the caller; a tab left

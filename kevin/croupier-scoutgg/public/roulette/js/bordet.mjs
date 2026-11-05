@@ -4,7 +4,8 @@
 // /api/roulette/bets, hela listan varje gång) strax efter varje ändring.
 //   nu()            serverns klocka nu (ms)
 //   lokalt(t)       serverns tid t som performance.now()-tid
-//   lage            senaste svaret: { nu, period, lead, rundor: [förra, aktuella], historik }
+//   lage            senaste svaret: { nu, period, lead, rundor: [förra, aktuella], historik, kropp (bordets klippkedja, samma
+//                   för alla, Emil 5 nov), tal (hennes repliker till bordet), chatt (den delade chatten) }
 //   runda(nr)       en runda ur senaste svaret
 //   skicka(lista, stanger)   insatserna till den öppna rundan (efter 150 ms utan ny ändring)
 // styck(): ms den här spelaren behöver för att hämta och avkoda en munbit (segt internet), följer med varje fråga: servern
@@ -32,6 +33,8 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     let vanta = 1000;
     const t = nu();
     for (const r of lage?.rundor ?? []) for (const g of [r.beslutAt, r.stangerAt]) if (g + 60 > t && g + 60 - t < vanta) vanta = g + 60 - t;
+    // ett svar i den delade chatten är på väg (Emil 5 nov): var 300:e ms, så att alla sidor hinner få munnen till det
+    if (lage?.chatt?.snart) vanta = Math.min(vanta, 300);
     if (fel) vanta = Math.min(8000, 1000 * 2 ** Math.min(fel, 3));
     clearTimeout(timer);
     timer = setTimeout(() => hamta().catch(() => { fel++; }).finally(nasta), Math.max(200, vanta));

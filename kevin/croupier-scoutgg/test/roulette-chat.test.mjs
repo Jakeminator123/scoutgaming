@@ -105,3 +105,64 @@ test('the round line: the prompt says the number was already called, and a reply
   assert.equal(r.text, 'Congratulations Emil.');
   chat.close();
 });
+
+// the shared table chat (Emil 5 Nov): a fake Gemini that answers with what each test gives it
+function bord(svar) {
+  const sent = [];
+  const fetchImpl = async (_u, o) => { const b = JSON.parse(o.body); sent.push(b);
+    const out = typeof svar === 'function' ? svar(b) : svar;
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }) }; };
+  const chat = createRouletteChat({ personasDir: PERSONAS, memoryFile: path.join(mkdtempSync(path.join(tmpdir(), 'rchat-')), 'mem.sqlite'), apiKey: 'x', fetchImpl, random: () => 0.9 });
+  return { chat, sent };
+}
+const promptAv = (b) => b.contents[0].parts[0].text;
+
+test('the shared chat: one call checks the message and answers it, to the whole table, by name', async () => {
+  const { chat, sent } = bord({ flag: 'ok', say: 'Emil, the zero has a mind of its own.', memory: 'none', lore_used: 'none' });
+  const r = await chat.bordSvar({ tableId: 't', meddelanden: [{ guest, namn: 'Emil', text: 'why zero again??' }], spelare: ['Emil', 'Sara'], moderera: true });
+  assert.equal(r.flagga, 'ok'); assert.equal(r.text, 'Emil, the zero has a mind of its own.');
+  assert.equal(sent.length, 1, 'one call');
+  const p = promptAv(sent[0]);
+  assert.match(p, /THE CHAT IS SHARED/); assert.match(p, /Players at the table now: Emil, Sara/); assert.match(p, /say Emil's name/);
+  assert.match(p, /CHECK \(flag\)/); assert.deepEqual(sent[0].generationConfig.responseSchema.required, ['flag', 'say', 'memory', 'lore_used']);
+  // the next message sees it in the table's chat
+  await chat.bordSvar({ tableId: 't', meddelanden: [{ guest: 'b'.repeat(64), namn: 'Sara', text: 'hi!' }], spelare: ['Emil', 'Sara'], moderera: true });
+  assert.match(promptAv(sent[1]), /Emil: why zero again\?\?\nAstrid: Emil, the zero has a mind of its own\./);
+  chat.close();
+});
+
+test('the shared chat: a rough message is flagged and gets no reply; she may stay quiet when the players talk among themselves', async () => {
+  let n = 0;
+  const { chat } = bord(() => (++n === 1 ? { flag: 'grovt', say: 'whatever', memory: 'none', lore_used: 'none' } : { flag: 'ok', say: '', memory: 'none', lore_used: 'none' }));
+  const a = await chat.bordSvar({ tableId: 't', meddelanden: [{ guest, namn: 'X', text: 'something vile' }], moderera: true });
+  assert.deepEqual([a.flagga, a.text], ['grovt', null]);
+  const b = await chat.bordSvar({ tableId: 't', meddelanden: [{ guest, namn: 'Emil', text: 'Sara you owe me a beer' }], moderera: true });
+  assert.deepEqual([b.flagga, b.text], ['ok', null]);
+  assert.equal(n, 2, 'quiet is no reason to ask again');
+  chat.close();
+});
+
+test('the shared chat: messages that came while she talked get one short reply, naming each; more than three: the rest greeted together', async () => {
+  const { chat, sent } = bord({ say: 'Emil, red it was; Sara, welcome!', memory: 'none', lore_used: 'none' });
+  const r = await chat.bordSvar({ tableId: 't', meddelanden: [{ guest, namn: 'Emil', text: 'was that red?' }, { guest: 'b'.repeat(64), namn: 'Sara', text: 'hello Astrid' }] });
+  assert.equal(r.text, 'Emil, red it was; Sara, welcome!');
+  const p = promptAv(sent[0]);
+  assert.match(p, /MESSAGES THAT CAME WHILE YOU WERE TALKING \(oldest first\):\nEmil: was that red\?\nSara: hello Astrid/);
+  assert.match(p, /ONE reply to them all, at most two short sentences and 35 words/);
+  assert.doesNotMatch(p, /CHECK/, 'they were checked when they came');
+  await chat.bordSvar({ tableId: 'u', meddelanden: ['A', 'B', 'C', 'D'].map((n, i) => ({ guest: String(i).repeat(64), namn: n, text: `hi from ${n}` })) });
+  assert.match(promptAv(sent[1]), /greet the others together/);
+  chat.close();
+});
+
+test('a message that came while she talked is checked on its own, quickly; no answer in time: null (the word lists decide)', async () => {
+  const { chat, sent } = bord({ flag: 'personligt' });
+  assert.equal(await chat.moderera({ text: 'my number is in my bio' }), 'personligt');
+  assert.match(sent[0].systemInstruction.parts[0].text, /You check one chat message/);
+  const slow = createRouletteChat({ personasDir: PERSONAS, memoryFile: path.join(mkdtempSync(path.join(tmpdir(), 'rchat-')), 'mem.sqlite'), apiKey: 'x',
+    fetchImpl: (_u, o) => new Promise((_ok, no) => o.signal.addEventListener('abort', () => no(Object.assign(Error('aborted'), { name: 'AbortError' })))) });
+  const t0 = Date.now();
+  assert.equal(await slow.moderera({ text: 'hello', ms: 300 }), null);
+  assert.ok(Date.now() - t0 < 1500, 'no second try after the time is up');
+  chat.close(); slow.close();
+});

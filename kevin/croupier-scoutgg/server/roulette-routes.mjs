@@ -5,7 +5,7 @@
 //   POST /api/studio/roulette-table         builds a table (signed in, same origin, rate limited, like /api/studio/table)
 //   /t/<slug>                         302 to the game when the slug is a roulette table (blackjack tables are matched first)
 //   /roulette/                        the game page, behind the same demo gate as the blackjack page
-//   POST /api/roulette/chat           the dealer's chat reply (roulette-chat.mjs, when a chat is given), 8 messages/min per guest
+//   POST /api/roulette/chat           a message to the shared table chat (roulette-bordchatt.mjs), 8 messages/min per guest
 //   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history
 //   POST /api/roulette/bets           a guest's bets for the open round {table, namn, insatser: [{id, amount}], stanger}
 // The game page gets its own Content-Security-Policy: the global one plus the hash of its inline import map (three.js)
@@ -17,6 +17,8 @@ import { createRouletteTables } from "./roulette-tables.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { createRouletteLipsync } from "./roulette-lipsync.mjs";
 import { createRoulettePrat } from "./roulette-prat.mjs";
+import { kroppFranKatalog } from "./roulette-kropp.mjs";
+import { createBordchatt } from "./roulette-bordchatt.mjs";
 
 // the roulette's own lip-sync endpoint (Emil 2 Nov: the same worker image as the blackjack's, plus Astrid's roulette
 // avatar; not the PROD reserve). ROULETTE_RORLIG_ENDPOINT_ID overrides it. "STAGING rorlig rouletten (astrid2r)" on the
@@ -34,11 +36,15 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds(), lipsync = null }) {
   // the dealer's chat replies with lip sync (roulette-lipsync.mjs): lipsync = { on(), apiKey, publicBase(), voice(text, lang)
   // -> PCM s16le 24 kHz, endpointId? }; off (text only) without a key, a voice or an endpoint
+  const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
+  // one Astrid for everyone at a table (Emil 5 Nov, roulette-kropp.mjs): the table's chain of clips, the same on every page
+  let kropp = null;
+  try { kropp = kroppFranKatalog(katalog, publicDir); } catch (e) { console.error("roulette: the table's chain is off:", e.message); }
   let lip = null;
   try {
     if (lipsync) lip = createRouletteLipsync({ apiKey: typeof lipsync.apiKey === "function" ? lipsync.apiKey() : lipsync.apiKey,
       endpointId: process.env.ROULETTE_RORLIG_ENDPOINT_ID ?? lipsync.endpointId ?? ROULETTE_ENDPOINT, publicBase: lipsync.publicBase,
-      publicDir, katalog: JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8")), voice: lipsync.voice,
+      publicDir, katalog, voice: lipsync.voice, kropp: kropp ?? undefined,
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
   } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
   // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
@@ -46,8 +52,13 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   if (lip) lip.setRundor((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; });
   // the dealer talks on her own (roulette-prat.mjs): congratulates, comments on the action, small talk and questions
   const prat = chat && lip ? createRoulettePrat({ chat, lip, log: lipsync?.log ?? console.log }) : null;
-  const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   const tables = createRouletteTables(tablesFile, katalog, { reserved });
+  // the shared table chat (Emil 5 Nov, roulette-bordchatt.mjs): everyone at a table sees every message (rough ones never)
+  // and hears her replies, said to the whole table
+  const bord = createBordchatt({ chat, lip, log: lipsync?.log ?? console.log,
+    info: (key) => { const t = tables.get(key), d = t?.dealer ?? katalog.standard.dealer; return { dealer: d, lang: t?.lang ?? "en", namn: katalog.dealers[d]?.namn ?? "Astrid" }; },
+    spelare: (key) => prat?.namn(key) ?? [], styckMax: (key) => prat?.styckMax(key) ?? 0, chattat: (key) => prat?.chattat(key),
+    rundor: (key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; } });
   const index = path.join(publicDir, "roulette", "index.html");
   const hashes = [...readFileSync(index, "utf8").matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
     .map(m => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`).join(" ");
@@ -84,8 +95,13 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       // lead the slowest active player needs (roulette-lipsync.mjs forsprang)
       const styck = Math.max(0, Math.min(3000, Number(new URL(req.url, "http://x").searchParams.get("styck")) || 0));
       if (prat) { prat.sedd(key, g, styck); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
-      // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then)
-      json(res, 200, lip ? { ...s, tal: lip.bordTal(key) } : s); return true;
+      // the table's chain of clips (every page shows the same Astrid, Emil 5 Nov); a round decided otherwise than the chain
+      // assumed changes it from there, and her talk over it gets a new map
+      const kr = kropp ? kropp.kedja(key, s.rundor) : null;
+      if (lip && kr?.andrad != null) lip.omkarta(key, kr.andrad);
+      // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then), and the
+      // shared chat (the lines, whom she is answering, a reply on its way: the page polls faster)
+      json(res, 200, { ...s, ...(kr ? { kropp: kr.kedja } : {}), ...(lip ? { tal: lip.bordTal(key) } : {}), chatt: bord.lage(key, g) }); return true;
     }
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -104,49 +120,30 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     return true;
   }
 
-  // the dealer chat (text): POST /api/roulette/chat {table, text, name, lang, state} -> {text}; /forget clears what the dealer remembers
+  // the shared table chat (Emil 5 Nov, roulette-bordchatt.mjs): POST /api/roulette/chat {table, text, name, state} ->
+  // {status: 'ok', id} once checked (everyone at the table sees it, her reply comes with the round state), or {status:
+  // 'stoppad', orsak, notis} (shown to nobody else); /forget clears what the dealer remembers
   const chatTimes = new Map();
   async function chatApi(req, res, route) {
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
-    if (!chat) { json(res, 503, { error: "Chat is not available" }); return true; }
     const had = guest(req), g = guestOf(req, res);
     // the dealer remembers a guest by the blackjack's guest cookie
     const who = had ?? clientAddress(req), now = Date.now();   // without a cookie yet: limited by address
-    if (route === "roulette/chat/forget") { chat.forget(g); json(res, 200, { ok: true }); return true; }
+    if (route === "roulette/chat/forget") { chat?.forget(g); json(res, 200, { ok: true }); return true; }
     const times = (chatTimes.get(who) ?? []).filter((t) => now - t < 60000);
     if (times.length >= 8) { json(res, 429, { error: "Slow down a little" }); return true; }
     chatTimes.set(who, [...times, now]);
+    if (chatTimes.size > 5000) for (const [k, v] of chatTimes) if (now - v.at(-1) > 60000) chatTimes.delete(k);
     let input;
     try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
-    const t = tables.get(String(input?.table ?? "")), dealer = t?.dealer ?? katalog.standard.dealer;
-    if (prat) { const k = t ? t.slug : "demo"; prat.chattat(k); prat.aktiv(k, g, String(input?.name ?? "").slice(0, 18) || null); }
+    const [key] = roomOf(input?.table), namn = String(input?.name ?? "").slice(0, 18) || null;
+    prat?.aktiv(key, g, namn);
     lip?.warm();                                                           // a chat message is activity (a cold worker is ordered now)
-    // A (Emil 3 Nov evening, "slow replies must never come from our design"): the brain is told how long she can talk
-    // before the next span kept free (the throw's "No more bets", the landing), so the reply is said at once
-    let tid = null;
-    if (lip && input?.vila && lip.ready()) {
-      try { const [rkey] = roomOf(input?.table); tid = lip.tid(rkey, { styck: Math.max(0, Math.min(3000, Number(input.vila.styck) || 0)) }); } catch { tid = null; }
-    }
-    const r = await chat.reply({ dealer, guest: g, name: input?.name, text: input?.text, tableId: t ? t.slug : "demo", lang: t?.lang ?? "en", state: input?.state ?? {},
-      maxSek: tid?.maxMs ? tid.maxMs / 1000 : null });
-    if (!r) { json(res, 400, { error: "Empty message" }); return true; }
+    const r = await bord.skicka({ key, guest: g, namn, text: input?.text, state: input?.state ?? {} });
+    if (r.status === "tom") { json(res, 400, { error: "Empty message" }); return true; }
     onChat(req, r);
-    // with lip sync: the voice and the mouth on the guest's screen from talk.startAt (the page shows the text then);
-    // without (no worker, no voice, too slow): the text at once
-    let talk = null;
-    if (lip && input?.vila) {
-      try {
-        const [rkey, ropt] = roomOf(input?.table), cur = rounds.lage(rkey, g, ropt).rundor.at(-1);
-        const v = input.vila, sn = Number(v.startAt);
-        talk = await lip.svar({ text: r.text, lang: t?.lang ?? "en", key: rkey, round: cur,
-          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) },
-          styck: Math.max(0, Math.min(3000, Number(v.styck) || 0)), gast: g });
-      } catch (e) { console.error("roulette läppsynk:", e.message); talk = null; }
-    }
-    // E: a reply that got no voice and mouth at all (no worker up, or no time) is counted too (the page never reports it)
-    if (lip && input?.vila && !talk) rapport(g, t ? t.slug : "demo", { kind: "answer", rost: false, orsak: lip.ready() ? "ingen-tid" : "ingen-gpu" });
-    json(res, 200, talk ? { text: r.text, talk } : { text: r.text });
+    json(res, 200, r);
     return true;
   }
 
@@ -194,34 +191,16 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       rapport(g, roomOf(b.table)[0], b);
       json(res, 200, { ok: true }); return true;
     }
-    // a reply whose mouth was not there in time on a fast connection: the same voice laid again, a little later (Emil 3 Nov)
-    const om = /^roulette\/lip\/([0-9a-f-]{36})\/igen$/.exec(route);
-    if (om) {
-      if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
-      if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
-      const g = guestOf(req, res), now = Date.now(), tider = (rapTider.get("igen:" + g) ?? []).filter((t) => now - t < 60_000);
-      if (tider.length >= 6) { json(res, 429, { error: "Slow down a little" }); return true; }
-      rapTider.set("igen:" + g, [...tider, now]);
-      let b;
-      try { b = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
-      const [rkey, ropt] = roomOf(b?.table), v = b?.vila ?? {}, sn = Number(v.startAt);
-      let talk = null;
-      try {
-        talk = await lip.igen(om[1], { key: rkey, gast: g, round: rounds.lage(rkey, g, ropt).rundor.at(-1),
-          vila: { fil: String(v.fil ?? "").replace(/^.*\//, ""), startAt: Number.isFinite(sn) ? sn : Date.now(), lugn: Boolean(v.lugn) },
-          styck: Math.max(0, Math.min(3000, Number(v.styck) || 0)) });
-      } catch (e) { console.error("roulette läppsynk igen:", e.message); }
-      json(res, talk ? 200 : 404, talk ? { talk } : { error: "Not again" }); return true;
-    }
-    // a warm worker for a test (Emil 3 Nov): signed in to the back office only (it costs while it runs); {pa, minuter}
+    // a warm worker for a test (Emil 3 Nov): signed in to the back office only (it costs while it runs); {pa, minuter}, or
+    // {mer: minuter} for more time on the one running (Emil 5 Nov)
     if (route === "roulette/lip/varm") {
       if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
       if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
       if (!(await user(req))) { json(res, 401, { error: "Sign in required" }); return true; }
       let b = {};
       try { b = (await body(req)) ?? {}; } catch {}
-      try { json(res, 200, b.pa ? await lip.varmStart(b.minuter) : await lip.varmStopp()); }
-      catch (e) { json(res, 502, { error: e.message }); }
+      try { json(res, 200, b.mer != null ? lip.varmMer(b.mer) : b.pa ? await lip.varmStart(b.minuter) : await lip.varmStopp()); }
+      catch (e) { json(res, e.status ?? 502, { error: e.message }); }
       return true;
     }
     if (route === "roulette/lip/rapporter") { json(res, 200, { ...sammanfattning(), senaste: rapporter.slice(-40).reverse() }); return true; }

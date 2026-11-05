@@ -4,14 +4,13 @@
 // reserve), its own instance of RorligLipsync; the worker dials /lipsync-rorlig like the blackjack's, and server.mjs hands
 // the call to this one when the avatar is ours.
 //
-// A reply: its voice (Cartesia, as the blackjack's Astrid), then a talk on the guest's own screen:
-//   startAt = now + LEAD; the worker's map covers the clips the page will show while she talks: the clip playing now (the
-//   page sends it), then idle clips laid by js/kedja.mjs (seeded by the talk id), the round's throw if it comes during
-//   the reply (the round spins: decided, or bets on the table before the decision), after the throw only calm clips.
-//   The page plays exactly that chain, shows the text when the voice starts, and draws the mouth patches.
-// When the round's decision differs from what the chain assumed, the chain is laid again from the throw and the worker
-// gets a new version of the map from that frame (as the blackjack remaps an answer when the cards change).
-// No worker, no voice, or anything slow: the reply is text only (the page shows it at once).
+// Everything she says is said to the whole table (Emil 5 Nov: the chat is shared): a reply to the chat, her welcome, her
+// small talk and the round's line. Its voice (Cartesia, as the blackjack's Astrid), then a talk every page at the table
+// plays at the same moment: the worker's map covers the table's own chain of clips while she talks (roulette-kropp.mjs:
+// every page shows those clips, the throw where the round says, "No more bets"'s clip after it). The pages show the text
+// when the voice starts and draw the mouth patches. When a round is decided otherwise than the chain assumed, the table's
+// chain changes from there and the worker gets a new version of the map from that frame (omkarta, as the blackjack remaps an
+// answer when the cards change). No worker, no voice, or anything slow: the line is text only.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -21,6 +20,7 @@ import { RorligLipsync, LJUD_FORE } from "./rorlig-lipsync.mjs";
 import { createLandning } from "./roulette-landning.mjs";
 import { talSpann } from "../public/roulette/js/utrop.mjs";
 import { laggKedja, kartaAv, rutaVid, langd, FPS } from "../public/roulette/js/kedja.mjs";
+import { kroppFranKatalog } from "./roulette-kropp.mjs";
 
 export const AVATAR = "astrid2r";
 export { aac as _aac };   // (prov: verktyg/aac-prov.mjs)
@@ -89,9 +89,13 @@ export { koda as _koda };   // (prov)
 const LEAD = +(process.env.ROULETTE_LIP_LEAD_MS ?? 2500);
 const VOICE_MS = 6000;          // the voice must be made within this, otherwise text only
 const MAX_LEAD = 10_000;
-// a line to the whole table is said at least this long after it is made (Emil 3 Nov: the welcome had no mouth): every page
-// learns of it within a poll (1 s) and a gesture it is in (at most 5.9 s) ends before it starts, so all are in calm clips
-const BORD_LEAD = 6_500;        // longer than this nobody waits: the page shows the text (its rule: never the voice without the mouth)
+// Emil 5 Nov (one Astrid for everyone, roulette-kropp.mjs): every page already shows the table's clips, so a line to the
+// table no longer waits 6.5 s for the pages to settle in a calm clip (BORD_LEAD until then). It only needs the time for
+// every page to learn of it: a reply within a fast poll (js/bordet.mjs polls every 300 ms while a reply is on its way),
+// her own lines within an ordinary one (1 s)
+const UPPTACK_SVAR = 600, UPPTACK = 1100;
+/** ms from now to the voice of a line to the whole table: the lead for the slowest active page, and the time to learn of it */
+export const bordLead = (dur, styck = 0, svar = false) => Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck))) + (svar ? UPPTACK_SVAR : UPPTACK);
 
 /**
  * B (Emil 3 Nov): the lead a line needs on the slowest page, ms from now to its voice. The worker's first piece comes
@@ -117,7 +121,7 @@ export function forsprang(durS, styckMs = 0) {
 // ball leaves her hand ~2.2 s in, the throw glides into the clip of "No more bets" at 3.4 s and her voice comes at the
 // close (5 s): "No more bets." is over 6.3 s after kastAt and its mouth closed at 6.7 s. The span is now where its mouth
 // moves (utrop(U): ms after kastAt, from the variants' patches, js/utrop.mjs talSpann) with a small margin, not 3-7.1 s:
-// a reply may run on into the silence of that clip before the words (its chain has the clip, medUtrop) and start right
+// a reply may run on into the silence of that clip before the words (the table's chain has the clip) and start right
 // after them. utropFran/utropTill: only when the variants cannot be read
 export const FRI = { utropFran: 3000, utropTill: 7100, foreUtrop: 150, efterUtrop: 50, foreKontakt: 600, efterVila: 400, landFran: 8000, landTill: 12_300 };
 export function fonster(rundor, t, landning = () => null, utrop = () => null) {
@@ -187,8 +191,10 @@ export function bedom({ dc = null, ensam = false, recent = [], fore = null, info
   return { skal, matt: { rutorPerS: info?.rutor_per_s ?? null, forstaBitMs: info?.forsta_bit_ms ?? null, medianForsta: median, repliker: egna.length, timeouts } };
 }
 
-export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch }) {
+export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch, kropp = null }) {
   if (!apiKey || !endpointId || !voice) return null;
+  // the table's chain of clips, the same on every page (roulette-kropp.mjs; the routes share theirs)
+  kropp ??= kroppFranKatalog(katalog, publicDir);
   // a page waiting for a talk's next piece is answered the moment the worker sends it (no 400 ms polling at the start)
   const vantare = new Map();     // talk id -> [resolve]
   // lower quality pieces (NIVAER): talk id -> Map("del:ver:q" -> Promise<Buffer|null>); the levels some page of a talk
@@ -313,7 +319,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   // RunPod gives us tested (the test line above); a poor one is removed and RunPod starts another (workersMin keeps one),
   // at most three tries, then the best is kept with a warning. Off again when the time is up, by hand, and at every start
   // of this server (a warm worker never outlives a restart: nobody pays for one over the night by mistake).
-  const varm = { pa: false, tills: 0, status: "av", forsok: [], fel: null, timer: null };
+  const varm = { pa: false, fran: 0, tills: 0, status: "av", forsok: [], fel: null, timer: null };
+  const VARM_TAK = 240;                                             // minuter kvar som mest, även efter förlängningar
   const gql = (query) => rp("https://api.runpod.io/graphql", { method: "POST", body: JSON.stringify({ query }) });
   async function endpointConf() {
     const d = await gql("query { myself { endpoints { id name templateId gpuIds workersMin workersMax idleTimeout scalerType scalerValue executionTimeoutMs flashBootType locations networkVolumeId } } }");
@@ -386,18 +393,6 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   })();
   const senSpann = (U) => (U?.sen ? utropSen.get(String(kastFil[U.kast] ?? "").replace(/\.mp4$/, "")) ?? null : null);
   const utropVid = (U) => senSpann(U) ?? (utropTal ? [glid(U) + utropTal[0], glid(U) + utropTal[1]] : null);
-  const lugnaKlipp = d.idle.klipp.filter((f) => /_(vantar|lugn)_/.test(f));
-  // the chain after the throw as the page plays it: the throw clip glides into the clip of "No more bets" (js/spel.mjs
-  // vila.nastaBlir), so a talk over it has the mouth for that clip's frames; calm clips after it
-  function medUtrop(kedja, U, till, seed) {
-    if (!utropKlipp || senSpann(U)) return kedja;                    // a late throw: it is said in the throw clip
-    const i = kedja.findIndex((k) => /^kast_/.test(k.fil));
-    if (i < 0) return kedja;
-    const at = kedja[i].startAt + glid(U);
-    if (at >= kedja[i].endAt) return kedja;
-    const svans = laggKedja({ idle: lugnaKlipp, forst: { fil: utropKlipp, startAt: at }, till, seed: `${seed}#utrop` });
-    return [...kedja.slice(0, i), { ...kedja[i], endAt: at }, ...svans];
-  }
   const landning = createLandning({ fysik: path.join(publicDir, "roulette", "3d", "roulette-fysik.mjs"), kast: kastJson, log });
   const talks = new Map();      // id -> { talk, kedja, karta info, round: {key, nr, antog} }
 
@@ -408,7 +403,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   // still happen is kept free, the one 5 s before the close while bets can still come in time for it, and the late one just
   // after the close (roulette-rounds.mjs SEN_KAST) while nobody has bet in time
   // rundor(key): the table's rounds, the one spinning and the one open for bets (routes); a late throw (a bet in the last
-  // seconds) is rare: its time is not kept free in advance; a reply it would fall on is laid again by the page (igen)
+  // seconds) is rare: its time is not kept free in advance (a line it would fall on is text on the pages)
   let rundor = () => [];
   // Emil 3 Nov evening: the spans of every round (FRI): until then only the round open for bets counted, so from the
   // close on (the next round is open then) the spinning round's "No more bets" and landing were not kept free at all
@@ -417,9 +412,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     return fonster(round && !l.some((r) => r.nr === round.nr) ? [...l, round] : l, Date.now(), landning, utropVid);
   };
   const undvik = (key, startAt, dur, round = null) => forbi(spann(key, round), startAt, dur);
-  const kastFor = (U, antog) => (antog ? { at: U.kastAt, fil: kastFil[U.kast] ?? kastFil[0] } : null);
-  // the throw is in the chain when the round spins (decided), or before the decision when someone has bets
-  const antagande = (U) => (U.spelas === null ? U.spelare > 0 : U.spelas);
+  const rundorMed = (key, round) => { const l = rundor(key) ?? []; return round && !l.some((r) => r.nr === round.nr) ? [...l, round] : l; };
 
   // one talk track per table: a reply never starts over a line to the table, nor the reverse (ms when she is free again)
   const upptagen = new Map();
@@ -464,7 +457,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * per piece. Small talk that has not started does not count (a reply goes before it, avboka).
      */
     tid(key, { styck = 0, round = null } = {}) {
-      const now = Date.now(), lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(4, styck)));
+      const now = Date.now(), lead = bordLead(4, styck, true);
       const fri = ledigUtan(key, (t) => t.kind === "smaprat" && t.startAt > now + 300);
       return lucka(spann(key, round), Math.max(now + HJARNA_ROST_MS + lead, fri + 400));
     },
@@ -477,12 +470,14 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     ready: () => on() && rorlig.ready(AVATAR),
     status: () => ({ ...rorlig.status()[AVATAR], vakt: { pa: vaktPa, europa: [...EUROPA], grans: GRANS, fel: vakt.fel,
       arbetare: [...vakt.arbetare.values()].map(({ fore, ...a }) => a), bytta: vakt.logg },
-      varm: { pa: varm.pa, status: varm.status, kvarMin: varm.pa ? Math.max(0, Math.round((varm.tills - Date.now()) / 60000)) : 0, forsok: varm.forsok, fel: varm.fel } }),
+      varm: { pa: varm.pa, status: varm.status, kvarMin: varm.pa ? Math.max(0, Math.round((varm.tills - Date.now()) / 60000)) : 0,
+        kvarMs: varm.pa ? Math.max(0, varm.tills - Date.now()) : 0, totaltMs: varm.pa ? varm.tills - varm.fran : 0, takMin: VARM_TAK, forsok: varm.forsok, fel: varm.fel } }),
     /** A warm worker for `minuter` (1-240, Emil 3 Nov: for tests), tested and replaced when poor; again: a new end time. */
     async varmStart(minuter = 60) {
-      const m = Math.max(1, Math.min(240, Math.round(+minuter || 60)));
+      const m = Math.max(1, Math.min(VARM_TAK, Math.round(+minuter || 60)));
       varm.tills = Date.now() + m * 60_000; varm.fel = null;
       if (varm.pa) return this.status().varm;
+      varm.fran = Date.now();
       varm.pa = true; varm.status = "startar"; varm.forsok = [];
       try { await sattMin(1); } catch (e) { varm.pa = false; varm.status = "av"; varm.fel = e.message; throw e; }
       rorlig.activity(AVATAR);
@@ -490,101 +485,52 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       log(`roulette läppsynk varm: på i ${m} min`);
       return this.status().varm;
     },
+    /** Mer tid på den varma arbetaren som går (Emil 5 nov: "startar en för 30 min och vill lägga till 30 min"): `minuter`
+     *  läggs på sluttiden, arbetaren och dess prov rörs inte. Högst VARM_TAK minuter kvar; tak: true när det kapades. */
+    varmMer(minuter = 30) {
+      if (!varm.pa) { const e = Error("Ingen varm arbetare är på"); e.status = 409; throw e; }
+      const m = Math.max(1, Math.min(VARM_TAK, Math.round(+minuter || 30))), nu = Date.now();
+      const onskad = Math.max(varm.tills, nu) + m * 60_000, tills = Math.min(onskad, nu + VARM_TAK * 60_000);
+      const lagt = Math.max(0, Math.round((tills - varm.tills) / 60_000));
+      varm.tills = Math.max(varm.tills, tills);
+      log(`roulette läppsynk varm: +${lagt} min, ${Math.round((varm.tills - nu) / 60_000)} min kvar`);
+      return { ...this.status().varm, lagt, tak: onskad > tills };
+    },
     async varmStopp() { await varmStopp("stängd"); return this.status().varm; },
     _vakta: () => vakta(),   // (prov)
 
     /**
-     * A reply with lip sync, or null (text only). vila: what the page shows now, { fil, startAt (server ms), lugn }
-     * (lugn: during the spin only calm clips); round: the table's current round (roulette-rounds.mjs, public form).
+     * A line to the whole table (Emil 5 Nov: the chat is shared, so her replies are lines to the table too, kind "answer";
+     * her own lines come from roulette-prat.mjs): her voice from startAt, laid on the table's own chain of clips
+     * (roulette-kropp.mjs: every page shows the same clips at the same moment, so the mouth is made for exactly the frames
+     * everyone sees). startAt: once every page can have the mouth in time (bordLead: the slowest active player's internet,
+     * and the time for the pages to learn of it), never over another talk, clear of "No more bets" and the landing. A reply
+     * goes before small talk that has not started (avboka). Without a worker or a voice: a talk without lip sync (the pages
+     * show the text at startAt). → the talk, or null (she would have had to wait more than 25 s)
      */
-    // styck: the asker's page's time per piece (ms, measured): the lead is laid for its internet (forsprang)
-    // gast: who asked (a reply continues the chain of the asker's own reply still being said)
-    async svar({ text, lang = "en", vila, round, key, styck = 0, gast = null }) {
-      if (!on() || !rorlig.ready(AVATAR) || !vila?.fil || !/^(idle|kast|reak)_[a-z0-9_]+\.mp4$/.test(vila.fil)) return null;
-      rorlig.activity(AVATAR);
-      let pcm;
-      try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
-      catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }
-      return this.lagg({ pcm, text, lang, vila, round, key, styck, gast });
-    },
-
-    /**
-     * Emil 3 Nov ("she may wait with a reply, better than text only, unless the player's internet is slow"): the page had no
-     * mouth for a reply when its voice was due, on a fast connection (the worker was late or lost the job). The same voice
-     * is laid again from what the page shows now, a little later, as a new talk. Once per reply. → the new talk, or null
-     */
-    async igen(id, { vila, round, key, styck = 0, gast = null }) {
-      const v = talks.get(id), pcm = rorlig.talks?.get(id)?.pcm;
-      if (!v || v.igen || !pcm || v.key !== key || (v.gast && gast && v.gast !== gast) || !on() || !rorlig.ready(AVATAR)) return null;
-      if (!vila?.fil || !/^(idle|kast|reak)_[a-z0-9_]+\.mp4$/.test(vila.fil)) return null;
-      v.igen = true;
-      log(`roulette läppsynk: svaret ${id.slice(0, 8)} hade ingen mun i tid: läggs om`);
-      return this.lagg({ pcm, text: v.talk.text, lang: v.talk.lang, vila, round, key, styck, gast, omgjord: true });
-    },
-
-    // a reply's talk from its voice: when it is said (lead for the asker's internet, clear of her other lines and of No more
-    // bets), the chain of clips from what the page shows, the worker's job
-    async lagg({ pcm, text, lang, vila, round, key, styck, gast, omgjord = false }) {
-      avboka(key);
-      const dur = pcm.length / 48000, lead = Math.min(MAX_LEAD, Math.max(LEAD, forsprang(dur, styck)));
-      const now = Date.now(), startAt = undvik(key, Math.max(now + lead, ledig(key) + 400), dur, round), endAt = startAt + dur * 1000;
-      // Emil 3 Nov: she may wait with a reply rather than give text only (busy talking to the table, No more bets)
-      if (startAt - now > 25_000) return null;
-      boka(key, endAt);
-      const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
-      const antog = round && round.kastAt > Math.max(now, vila.startAt) && round.kastAt < endAt + 1000 ? antagande(round) : false;
-      // what she shows now, from its real start: the page's next clip starts where this one ends (also before the voice
-      // starts), so the chain is laid from there; the map only takes the frames from kartaStart on
-      let forst = { fil: vila.fil, startAt: Math.max(vila.startAt, now - 60_000) }, fore = [];
-      // a line still being said at this table (a welcome, small talk, the asker's own reply): the page follows its chain
-      // until it ends, so this reply's chain continues that one (the same clips), not the clip the page showed when it asked
-      // (Emil 3 Nov: a reply during the welcome got the wrong clips in its first second)
-      const pa = [...talks.values()].filter((v) => v.key === key && (v.talk.bord || (gast && v.gast === gast)) && v.talk.endAt > now && v.kedja?.length)
-        .sort((a, b) => b.talk.endAt - a.talk.endAt)[0];
-      if (pa) {
-        const i = pa.kedja.findIndex((k) => k.endAt > pa.talk.endAt);
-        if (i >= 0 && !pa.kedja.slice(0, i + 1).some((k) => /^kast_/.test(k.fil))) { fore = pa.kedja.slice(0, i); forst = { fil: pa.kedja[i].fil, startAt: pa.kedja[i].startAt }; }
-      }
-      // only calm clips after the one on screen (Emil 3 Nov: the mouth came a second into the replies): the page plays only
-      // calm clips while it waits for the reply, so it cuts over to this chain the moment it arrives, calm to calm
-      const kedja = [...fore, ...medUtrop(laggKedja({ idle: idle.filter((f) => /_(vantar|lugn)_/.test(f)), forst, till: endAt + 1500,
-        kast: round && antog ? kastFor(round, true) : null, seed: id }), round, endAt + 1500, id)];
-      const talk = { id, kind: "answer", event: "roulettesvar", text, lang, dur, startAt, endAt, kartaStart, ljud: `/api/roulette/lip/${id}/ljud`, omgjord };
-      talks.set(id, { talk, kedja, key, gast, idle: vila.lugn ? "lugn" : "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
-      for (const [k, v] of talks) if (now - v.at > 600_000) { talks.delete(k); lagre.delete(k); onskad.delete(k); }
-      rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
-        aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
-      return { ...talk, kedja };
-    },
-
-    /**
-     * A line to the whole table (roulette-prat.mjs): her voice from startAt (not before now + LEAD, never over another talk),
-     * the chain from a calm clip at startAt (every page cuts its calm clip there, or lets a gesture end and catches up).
-     * Without a worker or a voice: a talk without lip sync (the pages show the text at startAt). → the talk, or null.
-     */
-    // styck: the slowest active player's time per piece (ms, measured by their pages): the lead is laid for them
+    // styck: the slowest active player's time per piece (ms, measured by their pages)
     async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null, styck = 0 }) {
       if (!on()) return null;
-      const now0 = Date.now();
-      if (ledig(key) > now0 + 20_000) return null;
+      const svar = kind === "answer";
+      if (svar) avboka(key);
+      else if (ledig(key) > Date.now() + 20_000) return null;
       let pcm = null;
       if (rorlig.ready(AVATAR)) {                                        // (her own line: not activity, see warm)
         try { pcm = await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
         catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); pcm = null; }
       }
       const now = Date.now(), dur = pcm ? pcm.length / 48000 : Math.max(2, text.split(/\s+/).length / 2.6);
-      const startAt = undvik(key, Math.max(now + (pcm ? Math.min(MAX_LEAD, Math.max(LEAD + 700, BORD_LEAD, forsprang(dur, styck))) : 800), vill, ledig(key) + 400), dur, round), endAt = startAt + dur * 1000;
+      const startAt = undvik(key, Math.max(now + (pcm ? bordLead(dur, styck, svar) : 800), vill, ledig(key) + 400), dur, round), endAt = startAt + dur * 1000;
       if (startAt - now > 25_000) return null;
       boka(key, endAt);
       const id = randomUUID(), kartaStart = startAt - LJUD_FORE * 1000;
-      const lugna = idle.filter((f) => /_(vantar|lugn)_/.test(f)), forsta = lugna[Math.floor(Math.random() * lugna.length)];
-      const antog = round && round.kastAt > startAt - 3000 && round.kastAt < endAt + 1000 ? antagande(round) : false;
-      const kedja = medUtrop(laggKedja({ idle, forst: { fil: forsta, startAt: kartaStart - 300 }, till: endAt + 1500, kast: antog ? kastFor(round, true) : null, seed: id }), round, endAt + 1500, id);
+      const kedja = kropp.prata(key, kartaStart, endAt + 1500, rundorMed(key, round));
       const talk = { id, kind, bord: true, text, lang, dur, startAt, endAt, kartaStart, lapp: Boolean(pcm), ljud: pcm ? `/api/roulette/lip/${id}/ljud` : null, kedja };
       const lista = (bordTal.get(key) ?? []).filter((t) => t.endAt > now - 5000);
       lista.push(talk); bordTal.set(key, lista);
       if (pcm) {
-        talks.set(id, { talk, kedja, key, idle: "alla", round: round ? { key, nr: round.nr, antog, kastAt: round.kastAt, kast: round.kast } : null, at: now });
+        talks.set(id, { talk, kedja, key, at: now });
+        for (const [k, v] of talks) if (now - v.at > 600_000) { talks.delete(k); lagre.delete(k); onskad.delete(k); }
         rorlig.speak(AVATAR, key, talk, karta(talk, kedja), { pcm }).catch(() => {});
         aac(pcm).then((b) => { const v = talks.get(talk.id); if (v && b) v.aac = b; });   // the voice small, for the pages
       }
@@ -595,28 +541,21 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     bordTal: (key) => (bordTal.get(key) ?? []).filter((t) => t.endAt > Date.now() - 2000),
     ledig,
 
-    /** The round's decision came: a talk whose chain assumed otherwise is laid again from the throw (a new map version). */
-    beslut(key, U) {
-      if (U.spelas !== false) landning(U);                             // its landing planned from the first poll on
-      if (U.spelas === null) return;
+    /** A round seen on a poll: its landing planned from the first poll on (the spans kept free, FRI). */
+    beslut(key, U) { if (U.spelas !== false) landning(U); },
+    /**
+     * The table's chain changed from `andrad` on (a round was decided otherwise than assumed: a bet taken back, a late bet,
+     * roulette-kropp.mjs): a talk over it gets a new map from that frame (as the blackjack remaps an answer when the cards
+     * change); the pages follow the table's chain, so they show the new clips.
+     */
+    omkarta(key, andrad) {
       for (const v of talks.values()) {
-        const r = v.round;
-        if (!r || r.key !== key || r.nr !== U.nr || r.antog === U.spelas || Date.now() > v.talk.endAt) continue;
-        // Emil 3 Nov (a reply lost its mouth): a talk said before the throw keeps its chain (the page follows its own clips
-        // after the voice), and a late throw (just after the close) has its own time; a new map only when the throw falls
-        // while she speaks (her lines keep clear of it, so hardly ever)
-        if (U.kastAt != null) r.kastAt = U.kastAt;
-        if (r.kastAt >= v.talk.endAt) { r.antog = U.spelas; continue; }
-        r.antog = U.spelas;
-        // the clip that plays at the throw stays; from it the chain is laid again with (or without) the throw
-        const i = v.kedja.findIndex((k) => k.endAt > r.kastAt - 1);
-        if (i < 0) continue;                                           // the chain ends before the throw: nothing changes
-        const forst = v.kedja[i], fore = v.kedja.slice(0, i);
-        const ny = laggKedja({ idle: v.idle === "lugn" ? idle.filter((f) => /_(vantar|lugn)_/.test(f)) : idle, forst: { fil: forst.fil, startAt: forst.startAt },
-          till: v.talk.endAt + 1500, kast: U.spelas ? kastFor({ kastAt: r.kastAt, kast: r.kast }, true) : null, seed: v.talk.id + "#" + U.spelas });
-        v.kedja = [...fore, ...medUtrop(ny, { kast: r.kast, sen: U.sen }, v.talk.endAt + 1500, `${v.talk.id}#${U.spelas}`)];
-        const fran = Math.max(0, Math.floor(((Math.min(r.kastAt, forst.startAt) - v.talk.kartaStart) * FPS) / 1000) - 6);
-        log(`roulette läppsynk: rundan ${U.spelas ? "spelas" : "spelas inte"}, svaret ${v.talk.id.slice(0, 8)} får ny karta från ruta ${fran}`);
+        if (v.key !== key || Date.now() > v.talk.endAt || v.talk.endAt + 1500 <= andrad) continue;
+        const ny = kropp.over(key, v.talk.kartaStart - 1000, v.talk.endAt + 1500);
+        if (JSON.stringify(ny) === JSON.stringify(v.kedja)) continue;
+        v.kedja = ny; v.talk.kedja = ny;
+        const fran = Math.max(0, Math.floor(((andrad - v.talk.kartaStart) * FPS) / 1000) - 6);
+        log(`roulette läppsynk: bordets kedja ändrad, repliken ${v.talk.id.slice(0, 8)} får ny karta från ruta ${fran}`);
         rorlig.speak(AVATAR, key, v.talk, karta(v.talk, v.kedja), { fran }).catch(() => {});
       }
     },
@@ -662,6 +601,6 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const w = rorlig.wav(id);
       return w ? { data: w, type: "audio/wav" } : null;
     },
-    _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid, _medUtrop: medUtrop, _utropVid: utropVid, _senSpann: senSpann,   // (prov)
+    _rorlig: rorlig, _talks: talks, _rutaVid: rutaVid, _utropVid: utropVid, _senSpann: senSpann, _kropp: kropp,   // (prov)
   };
 }

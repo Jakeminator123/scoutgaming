@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRouletteLipsync, forsprang, _koda, NIVAER, bedom, fonster, forbi, lucka, FRI, MIN_LUCKA } from '../server/roulette-lipsync.mjs';
+import { createRouletteLipsync, bordLead, forsprang, _koda, NIVAER, bedom, fonster, forbi, lucka, FRI, MIN_LUCKA } from '../server/roulette-lipsync.mjs';
 import { createLandning } from '../server/roulette-landning.mjs';
 import { spawnSync } from 'node:child_process';
 import { splitAccessUnits } from '../public/roulette/js/lappar.mjs';
@@ -180,11 +180,10 @@ test('"No more bets": only the short variant, and only where its mouth moves is 
   assert.deepEqual(lip._utropVid(U), [3400 + 1208, 3400 + 3292]);    // the voice ~5 s in, the mouth closed 6.7 s in
   const f = fonster([U], K - 5000, () => null, lip._utropVid);
   assert.deepEqual(f[0], [K + 4608 - FRI.foreUtrop, K + 6692 + FRI.efterUtrop]);
-  // a chain over the throw: the throw clip until it glides over (3.4 s), then the clip of "No more bets", then calm clips
-  const kast = katalog.dealers.astrid2.kast.map((x) => JSON.parse(readFileSync(path.join(PUBLIC, x), 'utf8')).klipp);
-  const kedja = laggKedja({ idle: katalog.dealers.astrid2.idle.klipp.filter(lugn), forst: { fil: 'idle_lugn_f141_s33001_gron.mp4', startAt: K - 2000 }, till: K + 12_000, kast: { at: K, fil: kast[0] }, seed: 'x' });
-  const m = lip._medUtrop(kedja, U, K + 12_000, 'x'), i = m.findIndex((k) => /^kast_/.test(k.fil));
-  assert.equal(m[i].endAt, K + 3400);
+  // the table's chain over the throw (roulette-kropp.mjs): the throw clip until it glides over (3.4 s), then the clip of
+  // "No more bets", then calm clips
+  const m = lip._kropp.kedja('t1', [{ ...U, stangerAt: K + 5000 }], K - 5000).kedja, i = m.findIndex((k) => k.kast);
+  assert.equal(m[i].startAt, K); assert.equal(m[i].endAt, K + 3400);
   assert.deepEqual([m[i + 1].fil, m[i + 1].startAt], [u.klipp, K + 3400]);
   for (let j = 1; j < m.length; j++) assert.equal(m[j].startAt, m[j - 1].endAt, 'gapless');
   assert.ok(m.at(-1).endAt >= K + 12_000 && m.slice(i + 2).every((k) => lugn(k.fil)));
@@ -209,9 +208,72 @@ test('a late bet: "No more bets" is said while she throws, in the throw clip, it
   const sp = lip._utropVid(U);
   assert.ok(sp[0] < 500 && sp[1] < 2600, `late span ${sp}`);
   assert.ok(lip._utropVid({ ...U, sen: false })[0] > 4000, 'an ordinary round keeps the calm clip after the throw');
-  // a chain over a late throw keeps the throw clip to its end: no clip of "No more bets" after it
-  const kedja = laggKedja({ idle: d.idle.klipp.filter(lugn), forst: { fil: 'idle_lugn_f141_s33001_gron.mp4', startAt: K - 2000 }, till: K + 12_000, kast: { at: K, fil: kast[1].klipp }, seed: 'x' });
-  const m = lip._medUtrop(kedja, U, K + 12_000, 'x');
-  assert.deepEqual(m, kedja);
+  // the table's chain over a late throw keeps the throw clip to its end: no clip of "No more bets" after it
+  const m = lip._kropp.kedja('t2', [U], K - 3000).kedja, i = m.findIndex((k) => k.kast);
+  assert.deepEqual([m[i].fil, m[i].startAt, m[i].endAt], [kast[1].klipp, K, K + kast[1].kontrakt.durationMs]);
   assert.ok(!m.some((k) => k.fil === u.klipp && k.startAt === K + 3400));
+});
+
+test('the warm worker gets more time while it runs (Emil 5 Nov): added to the end, capped at 4 h left, refused when off', async () => {
+  mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 5_000_000 });
+  try {
+    const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+    const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8'));
+    let min = 0;
+    const fetchImpl = async (url, init) => {
+      const q = String(init?.body ?? '');
+      if (String(url).includes('graphql')) {
+        const m = q.match(/workersMin: (\d+)/);
+        if (m) { min = +m[1]; return { ok: true, json: async () => ({ data: { saveEndpoint: { id: 'e', workersMin: min } } }) }; }
+        return { ok: true, json: async () => ({ data: { myself: { endpoints: [{ id: 'e', name: 'e', templateId: 't', gpuIds: 'x', workersMin: min, workersMax: 3, idleTimeout: 5, scalerType: 'QUEUE_DELAY', scalerValue: 4, executionTimeoutMs: 1 }] } } }) };
+      }
+      return { ok: true, json: async () => ({}) };
+    };
+    const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0), log: () => {}, fetchImpl });
+    assert.throws(() => lip.varmMer(30), (e) => e.status === 409);
+    const v0 = await lip.varmStart(30);
+    assert.equal(v0.kvarMs, 30 * 60_000); assert.equal(min, 1);
+    mock.timers.tick(10 * 60_000);                                   // 20 min left
+    const v1 = lip.varmMer(30);
+    assert.equal(v1.kvarMs, 50 * 60_000); assert.equal(v1.lagt, 30); assert.equal(v1.tak, false); assert.equal(v1.totaltMs, 60 * 60_000);
+    assert.equal(min, 1, 'the worker itself is not touched');
+    const v2 = lip.varmMer(240);                                     // over the cap: 4 h left at most
+    assert.equal(v2.kvarMs, 240 * 60_000); assert.equal(v2.tak, true); assert.equal(v2.lagt, 190);
+    mock.timers.tick(240 * 60_000 + 6000);                           // the time runs out: off
+    await Promise.resolve(); await Promise.resolve();
+    assert.equal(lip.status().varm.pa, false);
+  } finally { mock.timers.reset(); }
+});
+
+test("a reply is a line to the whole table, on the table's own clips; a round decided otherwise gives it a new map from there (Emil 5 Nov)", async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 2_000_000 });
+  try {
+    const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+    const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8'));
+    const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog,
+      voice: async () => Buffer.alloc(48000 * 3), log: () => {}, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
+    const sagt = [];
+    lip._rorlig.ready = () => true; lip._rorlig.speak = async (...a) => { sagt.push(a); };
+    const now = Date.now(), K = now + 5000;
+    const U = { nr: 1, oppnarAt: K - 15_000, kastAt: K, beslutAt: K - 1500, stangerAt: K + 5000, spelas: null, sen: false, spelare: 1, kast: 0 };
+    lip.setRundor(() => [U]);
+    lip._kropp.kedja('demo', [U]);
+    const t = await lip.tal({ key: 'demo', text: 'Emil, the zero just likes you.', kind: 'answer' });
+    assert.ok(t.bord && t.kind === 'answer' && t.lapp, 'said to the whole table, with the mouth');
+    assert.equal(t.startAt - now, bordLead(3, 0, true), 'as soon as every page can have the mouth');
+    assert.deepEqual(t.kedja, lip._kropp.over('demo', t.kartaStart - 1000, t.endAt + 1500), "on the table's own clips");
+    assert.ok(t.kedja.some((e) => e.kast && e.startAt === K), 'the throw (bets on the table) while she talks');
+    assert.deepEqual(lip.bordTal('demo').map((x) => x.id), [t.id], 'in the round state for every page');
+    assert.equal(sagt.length, 1);
+    // the bet is taken back before the decision: no throw; the table's chain changes there and the talk gets a new map
+    U.spelare = 0;
+    const r = lip._kropp.kedja('demo', [U]);
+    assert.ok(r.andrad !== null && r.andrad <= K + 1);
+    lip.omkarta('demo', r.andrad);
+    assert.equal(sagt.length, 2);
+    assert.ok(!t.kedja.some((e) => e.kast), 'its chain without the throw');
+    assert.equal(sagt[1][4].fran, Math.max(0, Math.floor(((r.andrad - t.kartaStart) * 24) / 1000) - 6));
+    lip.omkarta('demo', r.andrad);
+    assert.equal(sagt.length, 2, 'nothing new: no new map');
+  } finally { mock.timers.reset(); }
 });

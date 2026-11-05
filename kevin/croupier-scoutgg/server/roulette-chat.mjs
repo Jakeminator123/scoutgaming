@@ -62,6 +62,13 @@ const OUT_SCHEMA = { type: 'OBJECT', properties: {
 }, required: ['say', 'memory', 'lore_used'] };
 
 const DEFAULT_NAME = /^(guest|visitor|player|friend|newcomer|regular)\s*\d+$/i;
+// Emil 5 Nov: she called 0 and 32 "black" (the prompt only had the numbers): every number goes with its colour
+const RODA = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const medFarg = (n) => (Number.isInteger(+n) && +n >= 0 && +n <= 36 ? `${+n} ${+n === 0 ? 'green' : RODA.has(+n) ? 'red' : 'black'}` : String(n));
+// The shared chat's check (Emil 5 Nov: "only the really rough things"): the model's judgement of a message before the other
+// players see it, next to the word lists (roulette-moderering.mjs)
+export const FLAGGOR = ['ok', 'grovt', 'personligt', 'stod'];
+const CHECK = `CHECK (flag) the newest message before the other players see it. "grovt" ONLY for hate or slurs against a group, explicit sexual content, a real threat, or a vicious personal attack on another player. Swearing, teasing, banter between friends, jokes, a playful "I'll kill you" and anger at the wheel are all fine: "ok". "personligt" for personal data (address, phone, e-mail, account or card numbers) or a link. "stod" for real distress about gambling: lost everything, cannot stop, debts, wants to stop. Otherwise "ok". When the flag is not "ok", say must be "".`;
 // Emil 3 Nov: she asked "are you usually up this late?" at 14:30. Her clock is Swedish time (the studio is in Sweden): the
 // weekday, the time and the part of the day go with every prompt, and the players may be anywhere (another time zone).
 export function klockan(nu = new Date()) {
@@ -127,21 +134,22 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
   }
 
   // the main model, and once the fallback model if the main one fails (quota, outage, a key without access)
-  async function ask(p, prompt, retry, m = model) {
-    const body = { systemInstruction: { parts: [{ text: p.system }] },
+  // o: { schema, system (instead of the persona's), maxTokens, ms (timeout) }
+  async function ask(p, prompt, retry, m = model, o = {}) {
+    const body = { systemInstruction: { parts: [{ text: o.system ?? p.system }] },
       contents: [{ role: 'user', parts: [{ text: prompt + (retry ? '\n\nSay it differently this time: no betting talk at all, just a light, warm joke.' : '') }] }],
-      generationConfig: { temperature, maxOutputTokens: 300, responseMimeType: 'application/json', responseSchema: OUT_SCHEMA,
+      generationConfig: { temperature, maxOutputTokens: o.maxTokens ?? 300, responseMimeType: 'application/json', responseSchema: o.schema ?? OUT_SCHEMA,
         ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), o.ms ?? timeoutMs);
     try {
       const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body), signal: ctl.signal });
       const j = await r.json();
-      if (r.status === 400 && thinkingOk && /thinking/i.test(j.error?.message ?? '')) { thinkingOk = false; return ask(p, prompt, retry, m); }
-      if (!r.ok) return fallbackModel && m !== fallbackModel ? ask(p, prompt, retry, fallbackModel) : { error: `${r.status} ${j.error?.message ?? ''}`.slice(0, 200) };
+      if (r.status === 400 && thinkingOk && /thinking/i.test(j.error?.message ?? '')) { thinkingOk = false; return ask(p, prompt, retry, m, o); }
+      if (!r.ok) return fallbackModel && m !== fallbackModel ? ask(p, prompt, retry, fallbackModel, o) : { error: `${r.status} ${j.error?.message ?? ''}`.slice(0, 200) };
       const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
       return { out: JSON.parse(raw), usage: j.usageMetadata ?? null };
-    } catch (e) { return fallbackModel && m !== fallbackModel && e.name !== 'SyntaxError' ? ask(p, prompt, retry, fallbackModel) : { error: String(e.message ?? e).slice(0, 200) }; } finally { clearTimeout(timer); }
+    } catch (e) { return fallbackModel && m !== fallbackModel && e.name !== 'SyntaxError' && !(o.ms && e.name === 'AbortError') ? ask(p, prompt, retry, fallbackModel, o) : { error: String(e.message ?? e).slice(0, 200) }; } finally { clearTimeout(timer); }
   }
 
   /** One player message -> the dealer's reply. state: { phase, last: [numbers], result: 'won'|'lost'|'none' } from the game. */
@@ -165,7 +173,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
 
     const notes = pickNotes(me.notes, said), lore = pickLore(p, t, said, me.heard);
     const phase = { satsa: 'bets are open', klar: 'bets are open', las: 'no more bets, the ball is spinning', landat: 'the ball just landed', vinst: 'the round was just settled' }[state.phase] ?? 'between rounds';
-    const last = (state.last ?? []).slice(0, 8).join(', ');
+    const last = (state.last ?? []).slice(0, 8).map(medFarg).join(', ');
     const days = me.row ? Math.round((Date.now() - me.row.last_seen) / 86400000) : null;
     const prompt = [
       `Language: ${LANGS[lang] ?? 'English'}.`,
@@ -192,6 +200,88 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     const used = lore.find((e) => e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;
     const note = /^none$/i.test(String(res.out.memory ?? '').trim()) ? null : res.out.memory;
     return done(say, { lore: used, note, usage });
+  }
+
+  // The shared table chat (Emil 5 Nov): every player reads every message and hears her reply, said to the whole table.
+  //   - one message when she is free: one call both checks it (flag, moderera: true; roulette-moderering.mjs says what is
+  //     stopped) and answers it, so the check costs nothing and makes nothing later
+  //   - several that came while she was talking: one reply to them all, short, naming each one she answers
+  //   - players talking among themselves: she may stay quiet (say "") or add a very short comment
+  // → { flagga: 'ok'|'grovt'|'personligt'|'stod', text: her line or null (quiet), ms, usage }, or null without a message
+  const clean = (s) => String(s ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 280);
+  const BORD_SCHEMA = (mod) => ({ type: 'OBJECT', properties: {
+    ...(mod ? { flag: { type: 'STRING', enum: FLAGGOR, description: 'The check of the newest message (see CHECK).' } } : {}),
+    say: { type: 'STRING', description: 'What you say out loud to the table, in character; "" to stay quiet.' },
+    memory: OUT_SCHEMA.properties.memory, lore_used: OUT_SCHEMA.properties.lore_used },
+    required: [...(mod ? ['flag'] : []), 'say', 'memory', 'lore_used'] });
+  async function bordSvar({ dealer = 'astrid2', tableId = 'default', lang = 'en', state = {}, maxSek = null, meddelanden = [], spelare = [], moderera: mod = false }) {
+    const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`);
+    const ms = meddelanden.map((m) => {
+      const said = clean(m.text), visitor = m.guest ? memory.key(m.guest) : null, me = player(visitor, dealer), asked = String(m.namn ?? m.name ?? '').trim().slice(0, 24);
+      const who = (!asked || DEFAULT_NAME.test(asked)) && me.row?.name && !DEFAULT_NAME.test(me.row.name) ? me.row.name : asked || 'Guest';
+      return { said, visitor, me, who };
+    }).filter((m) => m.said);
+    if (!ms.length) return null;
+    const ensam = ms.length === 1, m0 = ms[0], namn = [...new Set(spelare.filter((n) => n && !DEFAULT_NAME.test(n)))].slice(0, 8);
+    const notes = ensam ? pickNotes(m0.me.notes, m0.said) : [], lore = ensam ? pickLore(p, t, m0.said, m0.me.heard) : [];
+    const phase = { satsa: 'bets are open', klar: 'bets are open', las: 'no more bets, the ball is spinning', landat: 'the ball just landed', vinst: 'the round was just settled' }[state.phase] ?? 'between rounds';
+    const last = (state.last ?? []).slice(0, 8).map(medFarg).join(', ');
+    const om = (m) => { const days = m.me.row ? Math.round((Date.now() - m.me.row.last_seen) / 86400000) : null;
+      return `${m.who}: ${m.me.row ? `met before (${m.me.row.visits} visit(s), last ${days ? `${days} day(s) ago` : 'today'})` : 'first time you meet'}.`; };
+    const flera = ms.length > 3;
+    const prompt = [
+      `Language: ${LANGS[lang] ?? 'English'}.`,
+      klockan(),
+      `TABLE NOW: ${phase}.${last ? ` Last numbers (newest first): ${last}.` : ''}`,
+      `THE CHAT IS SHARED: everyone at the table reads every message and hears your reply out loud.${namn.length ? ` Players at the table now: ${namn.join(', ')}.` : ''}`,
+      ensam
+        ? `PLAYER: ${om(m0)}` + (notes.length ? ` You remember: ${notes.join('; ')}. Use only if it fits naturally.` : '') +
+          (m0.me.heard.length ? ` Stories this player already heard from you (never retell them): ${m0.me.heard.join(', ')}.` : '') +
+          (m0.me.lines.length ? `\nYour last exchanges with ${m0.who} (never repeat these answers; if they ask the same again, say so with a smile):\n${m0.me.lines.slice(-6).map((l) => `${l.who === 'player' ? m0.who : p.name}: ${l.text}`).join('\n')}` : '')
+        : `THE PLAYERS WHO SPOKE: ${[...new Map(ms.map((m) => [m.who, m])).values()].map(om).join(' ')}`,
+      lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : 'YOUR LIFE: nothing relevant now. Do not bring up your past.',
+      `RECENT CHAT AT THIS TABLE:\n${t.history.length ? t.history.map((h) => `${h.who}: ${h.text}`).join('\n') : '(quiet so far)'}`,
+      ensam ? `MESSAGE FROM ${m0.who}: ${m0.said}` : `MESSAGES THAT CAME WHILE YOU WERE TALKING (oldest first):\n${ms.map((m) => `${m.who}: ${m.said}`).join('\n')}`,
+      ensam
+        ? `HOW TO ANSWER: if the message is for you, a question, or invites you in, reply in one or two short sentences.${namn.length > 1 ? ` Several players are here: say ${m0.who}'s name so everyone knows whom you answer; now and then you may bring another player in.` : ''} If the players are only talking among themselves, stay quiet (say "") or add a very short, warm comment. Players tease each other: play along with a smile (a playful "I'll kill you" between friends is a joke), never lecture or scold.`
+        : `HOW TO ANSWER: ONE reply to them all, at most two short sentences and 35 words in all, naming each player you answer${flera ? '; answer the three most interesting messages and greet the others together in a few words' : ''}. Skip what was only chat between players. If nothing needs an answer, say "". Teasing between friends: play along, never scold.`,
+      ...(maxSek ? [kortTid(maxSek)] : []),
+      ...(mod ? [CHECK] : []),
+    ].join('\n\n');
+    const system = p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: {${mod ? '"flag": ..., ' : ''}"say": ..., "memory": ..., "lore_used": ...}.`);
+    const o = { schema: BORD_SCHEMA(mod), system };
+    const hord = () => { for (const m of ms) t.history.push({ who: m.who, text: m.said }); };
+    let res = await ask(p, prompt, false, model, o), usage = res.usage, say = null;
+    const flagga = mod && FLAGGOR.includes(res.out?.flag) ? res.out.flag : 'ok';
+    if (flagga !== 'ok') return { flagga, text: null, ms: Date.now() - t0, usage };
+    for (const retry of [false, true]) {
+      if (retry) { res = await ask(p, prompt, true, model, o); usage = res.usage ?? usage; }
+      const raw = String(res.out?.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim();
+      if (res.out && !raw) break;                                     // she stays quiet: the players talk among themselves
+      const s = raw ? guardReply(raw) : null;
+      if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) { say = s; break; }
+    }
+    hord();
+    if (!say) { t.history = t.history.slice(-12); return { flagga, text: null, ms: Date.now() - t0, usage, error: res.error ?? null }; }
+    t.history.push({ who: p.name, text: say }); t.history = t.history.slice(-12); t.turn++;
+    const used = lore.find((e) => e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;
+    const note = ensam && !/^none$/i.test(String(res.out.memory ?? '').trim()) ? res.out.memory : null;
+    for (const m of ms) if (m.visitor) memory.remember(m.visitor, dealer, { name: m.who, said: m.said, reply: say, note: m === m0 ? note : null });
+    if (m0.visitor && used) db.prepare('INSERT OR IGNORE INTO roulette_lore_heard (visitor, dealer, lore, at) VALUES (?,?,?,?)').run(m0.visitor, dealer, used, Date.now());
+    if (used) t.loreAt.set(used, t.turn);
+    return { flagga, text: say, lore: used, ms: Date.now() - t0, usage };
+  }
+  // A message that came while she was talking (Emil 5 Nov): checked on its own at once (the fallback model, small and quick),
+  // so the others see it within a second or two; she answers it with the others when she is free. → flag, or null (no
+  // answer in time: the word lists already passed it)
+  async function moderera({ text, dealer = 'astrid2', ms = 2500 }) {
+    const said = clean(text);
+    if (!said) return 'ok';
+    const p = persona(dealer);
+    const res = await ask(p, `MESSAGE: ${said}`, false, fallbackModel ?? model, { ms, maxTokens: 30,
+      system: `You check one chat message at a live roulette table before the other players see it.\n${CHECK}\nAnswer with JSON: {"flag": ...}.`,
+      schema: { type: 'OBJECT', properties: { flag: { type: 'STRING', enum: FLAGGOR } }, required: ['flag'] } });
+    return FLAGGOR.includes(res.out?.flag) ? res.out.flag : null;
   }
 
   // The dealer talks on her own (Emil 2 Nov): one line for the whole table, made by the model like a chat reply (the same
@@ -259,7 +349,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     return null;   // nothing safe to say: she stays quiet this time
   }
 
-  return { reply, prat, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
+  return { reply, bordSvar, moderera, prat, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
     forget(guest, dealer = 'astrid2') { if (!guest) return; const v = memory.key(guest);
       db.prepare('DELETE FROM dealer_memory WHERE visitor=? AND dealer=?').run(v, dealer); db.prepare('DELETE FROM roulette_lore_heard WHERE visitor=? AND dealer=?').run(v, dealer); },
     close() { memory.close(); db.close(); } };

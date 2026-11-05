@@ -127,7 +127,7 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       // pratar hon: klippet börjar där kedjan säger (kommer det sent spolas det fram, som blackjackens kedja)
       const e = kedjePost(cur.fil, nu), fore = e ? Math.max(0, (nu - e.start) / 1000) : 0;
       if (e) start = e.start;
-      if (!inspelning) { cur.video.currentTime = fore > 0.08 ? Math.min(fore, cur.video.duration - 0.05) : 0; spela(cur); }
+      if (!inspelning) { cur.video.playbackRate = 1; cur.video.currentTime = fore > 0.08 ? Math.min(fore, cur.video.duration - 0.05) : 0; spela(cur); }
       forbered();
       return cur;
     },
@@ -154,12 +154,15 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       // pratar hon och har klippet halkat efter kedjan (en långsam avkodare): ikapp, så att kroppsrutan är den munlappen gjordes för
       const e = !inspelning && !cur.tvingad && kedjePost(cur.fil, nu);
       if (e && !cur.video.seeking) {
-        const bor = (nu - e.start) / 1000;
-        if (bor - cur.video.currentTime > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
+        const bor = (nu - e.start) / 1000, efter = bor - cur.video.currentTime;
+        if (efter > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
         // före (Emil 3 nov: småpratet fick fel rutor): sidan spelade redan samma lugna klipp som kedjan börjar med, men längre
         // in; ett lugnt klipp spolas tillbaka till kedjans ruta (hon står nästan still i det, det syns inte)
-        else if (cur.video.currentTime - bor > 0.3 && bor >= 0 && LUGN.has(cur.handling)) cur.video.currentTime = bor;
-      }
+        else if (-efter > 0.3 && bor >= 0 && LUGN.has(cur.handling)) cur.video.currentTime = bor;
+        // Emil 5 nov (en Astrid för alla): ett klipp startar 50-150 ms efter bytet (avkodaren), och munnen följer bildrutan
+        // medan rösten följer klockan: under 0,3 s glider klippet ikapp i stället, 6 % fortare eller långsammare (syns inte)
+        else cur.video.playbackRate = efter > 0.04 ? 1.06 : efter < -0.04 ? 0.94 : 1;
+      } else if (cur.video.playbackRate !== 1) cur.video.playbackRate = 1;
       vakta(nu);
       return false;
     },
@@ -196,7 +199,12 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
     get foljer() { return Boolean(kedja); },
     // nästa klipp blir just det här (utropet "No more bets" efter kastet, Emil 3 nov)
     // (det går före en replik vars kedja säger annat: No more bets prioriteras, Emil 3 nov)
-    nastaBlir(fil) { if (!filer.includes(fil)) return; if (!(nasta?.fil === fil && !nasta.fel)) { slapp(nasta); senaste = fil; nasta = ladda(fil); } nasta.tvingad = true; },
+    // Emil 5 nov: alltid nyladdat, som innan bordets kedja fanns. Kedjan har utropets klipp som nästa, så det låg förladdat och
+    // pausat under hela kastet, och ett sådant klipp hackade när det startade: videon 0,34 s efter rösten, munnen sen
+    nastaBlir(fil) {
+      if (!filer.includes(fil) || (nasta?.fil === fil && nasta.tvingad && !nasta.fel)) return;
+      slapp(nasta); senaste = fil; nasta = ladda(fil); nasta.tvingad = true;
+    },
     // ett chattsvar väntas (ms, 0 släpper): bara lugna klipp tills dess, och ett köat gestklipp byts mot ett lugnt
     vantaSvar(ms) {
       lugnTill = ms > 0 ? performance.now() + ms : 0;

@@ -298,8 +298,9 @@ ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance
 // Som blackjackens rörliga läppsynk: servern gör rösten och beställer munlappar för exakt de klipp som visas medan Astrid
 // pratar (js/kedja.mjs); sidan följer kedjan, visar texten när rösten börjar och ritar lapparna i dealerns shader.
 // Har inga lappar kommit när rösten ska börja (arbetaren saknas eller är sen) visas bara texten, utan röst.
-// Talen (chattsvar till den som frågade, och hennes egna repliker till hela bordet, server/roulette-prat.mjs) ligger efter
-// varandra på bordets talspår; vilan följer alltid kedjan för det tal som pågår eller kommer härnäst.
+// Talen (svar i den delade chatten och hennes egna repliker, alla till hela bordet) ligger efter varandra på bordets talspår.
+// En Astrid för alla (Emil 5 nov): vilan följer bordets kedja från servern (server/roulette-kropp.mjs, rundans läge kropp),
+// samma klipp i samma stund på varje skärm, och varje tal är lagt på just de klippen. (Utan den: talets egen kedja.)
 const lips = DELAD ? createLipTracks({ base: "/api/roulette/lip", onIndex: (id, ix) => { const t = tal.get(id); if (ix.kedja && t) { t.kedja = ix.kedja; foljId = null; } } }) : null;
 lips?.setClock(() => bordet.nu());
 if (START_KBPS) { lips?.setBandbredd(START_KBPS); console.log(`nätet vid start: ${START_KBPS} kbit/s, munnens kvalitetsnivå ${lips?.niva()}`); }
@@ -325,8 +326,17 @@ function foljTal() {
     // fel klipp i början, sidan följde hälsningens kedja 1,5 s in i svaret); munnens svans efter rösten är tyst ändå
     if (t.lapp !== false && t.kedja && sn < t.endAt + 200 && (!nasta || t.startAt < nasta.startAt)) nasta = t;
   }
+  if (bordet.lage?.kropp) return;                                      // bordets kedja styr kroppen (styr)
   if (!nasta) { if (foljId) { foljId = null; vila.folj(null); } return; }
   if (nasta.id !== foljId) { foljId = nasta.id; foljKedja(nasta.kedja); }
+}
+// bordets kedja (Emil 5 nov): varje nytt läge från servern, i den här sidans tid
+let sistKropp = null;
+function foljKropp() {
+  const k = bordet.lage?.kropp;
+  if (!k || k === sistKropp) return;
+  sistKropp = k;
+  if (k.length) foljKedja(k);
 }
 // hennes repliker till hela bordet (rundans läge): texten i chatten när rösten börjar, för alla vid bordet
 const sedda = new Set(), bordKanda = new Map();
@@ -342,22 +352,10 @@ function bordetsTal(lista) {
     if (sedda.has(t.id)) continue;
     sedda.add(t.id); bordKanda.set(t.id, t);
     if (t.endAt < bordet.nu()) continue;
-    const visa = () => chatt?.dealerRad(t.text);
+    const visa = () => chatt?.dealerRad(t.text, t.id);
     if (t.lapp && t.ljud) medTal({ talk: t }, visa);
     else setTimeout(visa, Math.max(0, bordet.lokalt(t.startAt) - performance.now()));   // utan läppsynk: bara texten
   }
-}
-// det dealern visar nu, i serverns tid: kastklippet under kastet, annars idle-klippet (stillbilden: ingen läppsynk)
-function vilaNu() {
-  if (!DELAD) return null;
-  vila.vantaSvar(15000);                                              // (anropas när spelaren skickar: svaret väntas)
-  const sn = bordet.nu();
-  const styck = lips?.styck() ?? 0;                                   // segt internet: servern ger svaret större försprång
-  if (R && R.t0 !== null && R.t < KONTRAKT.durationMs && dealer.a === kast) return { fil: kastCfg.klipp, startAt: sn - R.t, lugn: true, styck };
-  if (!vila.fil || vila.startTid === null) return null;
-  // var i klippet hon faktiskt är (videons tid, inte när det startade: en långsam avkodare halkar efter)
-  const pos = vila.cur?.video ? vila.cur.video.currentTime * 1000 : performance.now() - vila.startTid;
-  return { fil: vila.fil, startAt: sn - pos, lugn: vila.baraLugna, styck };
 }
 // A (Emil 3 nov: "ljud ska aldrig spelas utan att munnen rör sig"): rösten börjar bara när munnen för HELA repliken redan
 // finns här, eller bevisligen hinner fram: minst 0,5 s mun före rösten, och munnen kommer i en takt (uppmätt under
@@ -405,24 +403,10 @@ async function medTal(j, visa) {
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
-    // Emil 3 nov: "hon kan vänta med chattsvar, det är bättre än bara text om det inte beror på segt internet": ett svar vars
-    // mun inte kom fast nätet är snabbt (arbetaren var sen eller tappade jobbet) läggs om en gång, samma röst, lite senare
-    // segt nät: uppmätt fart under 1,5 Mbit/s, eller munnen kom men för långsamt (förut lästes ~0,35 s per bit som segt,
-    // fast det mest är fasta fördröjningar: ett snabbt nät fick då text i stället för en omläggning)
-    const k = lips.bw(), segt = h.orsak === "for-langsam" || (k !== null && k < 1500);
-    // hennes egen replik till bordet som skulle falla på "No more bets" (ett sent kast): ingenting, den kommer inte som text
-    if (t.bord && h.orsak === "no-more-bets") { rapportera(rap); return; }
-    if (t.kind === "answer" && !t.omgjord && !segt) {
-      const ny = await fetch(`/api/roulette/lip/${t.id}/igen`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ table: Q.get("table") ?? "", vila: vilaNu() }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (ny?.talk) {
-        console.warn(`läppsynken hann inte (${h.orsak}, ${h.redo}/${h.behov} rutor): svaret läggs om ${((ny.talk.startAt - bordet.nu()) / 1000).toFixed(1)} s fram`);
-        rapportera({ ...rap, orsak: `${h.orsak}+omlagd` });
-        return medTal({ talk: { ...ny.talk, omgjord: true }, skickad: j.skickad }, visa);
-      }
-    }
-    console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): svaret visas som text`);
-    if (t.kind === "answer") vila.vantaSvar(0);
+    // hennes egen replik som skulle falla på "No more bets" (ett sent kast): ingenting, den kommer inte som text; ett svar i
+    // chatten visas som text. (Ett svar läggs inte om för en enda sida längre: det sägs till hela bordet, Emil 5 nov.)
+    if (t.bord && t.kind !== "answer" && h.orsak === "no-more-bets") { rapportera(rap); return; }
+    console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): repliken visas som text`);
     rapportera(rap); visa(); return;
   }
   console.log(`läppsynk: ${h.redo}/${h.behov} rutor mun klara när rösten börjar (${h.fore} s före, takt ${h.takt ?? "-"})`);
@@ -434,7 +418,6 @@ async function medTal(j, visa) {
   rost.play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
   rapNu = { t, rap };
   visa();
-  if (t.kind === "answer") vila.vantaSvar(0);                         // kedjan styr nu
   await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
   if (talNu === t) talNu = null;
   if (rapNu?.t === t) rapNu = null;
@@ -483,7 +466,7 @@ const valkommen = () => { if (!DELAD) return; varmVid = performance.now();
 
 if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
   lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
-  vila: vilaNu, medTal: DELAD ? medTal : null, aktiv: () => { varmVid = 0; varm(); } });
+  aktiv: () => { varmVid = 0; varm(); }, fraga: () => bordet?.fragaNu() });
 if (!INSPELNING) valkommen();
 await document.fonts.ready;
 ui.passa();
@@ -532,9 +515,12 @@ function nyttLage(s) {                                                 // server
   const h0 = s.historik[0], v = UPPHAMT - WHEEL.indexOf(h0) * STEG;
   if (((vilaRotor - v) % 360 + 360) % 360 > 0.01 && ((vilaRotor - v) % 360 + 360) % 360 < 359.99) vilaRotor = v;   // t.ex. en runda man inte såg
 }
+let sistChatt = null;
 function styr(nu) {
+  foljKropp();                                                         // en Astrid för alla: bordets kedja
   if (bordet.lage?.tal) bordetsTal(bordet.lage.tal);                  // hennes nya repliker till bordet
   foljTal();
+  if (bordet.lage?.chatt && bordet.lage.chatt !== sistChatt) { sistChatt = bordet.lage.chatt; chatt?.bord(sistChatt); }   // den delade chatten
   if (utropU) {
     // rösten på utropsklippets klocka, bara när det är just det klippet som kastet gled över i (utropOk)
     if (utrop.iKastet) {
