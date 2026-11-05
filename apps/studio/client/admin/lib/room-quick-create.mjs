@@ -127,7 +127,7 @@ export function stopView(code, {operatorId = '', dealerId = '', laneId = '', det
   switch (code) {
     case 'standard_appearance_existing_games': return {text:'Standardmaterialvalet skulle ändra bolagets befintliga spel. Skapandet är stoppat; ett sådant byte måste hanteras separat.'};
     case 'standard_required':
-    case 'standard_appearance_unavailable': return {text:'Standardmaterialvalet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardutseende'};
+    case 'standard_appearance_unavailable': return {text:'Standardmaterialvalet saknas eller behöver väljas om från ett publicerat spel.',href:'/admin/companies',label:'Välj standardmaterialval'};
     case 'measure_failed': return {text:`${detail} kunde inte mätas.`, href:dealerHref(dealerId, 'klipp'), label:'Öppna Klippkartan'};
     case 'uncertain': return {text:'Svaret kom inte fram; försök igen så används samma spelbord.', ...retry};
     case 'aborted': return {text:'Avbrutet. Det som hann bli klart står kvar.', ...retry};

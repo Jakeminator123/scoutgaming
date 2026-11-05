@@ -134,14 +134,13 @@ test('disposable runtime copy can load the native frozen-material and storage de
     assert.ok(basename(root).startsWith('croupier-runtime-import-'));
     await rm(root,{recursive:true,force:true});
   });
-  await copyOpenClawRuntime(root);
-  const load = file => import(pathToFileURL(join(root,file)).href);
-  const publication = await load('packages/presentation/server/presentation-package.mjs');
-  const material = await load('packages/presentation/server/native-room-game-material.mjs');
-  const budget = await load('packages/presentation/contracts/native-room-game-budget.mjs');
-  const standard = await load('packages/presentation/contracts/standard-appearance.mjs');
-  const storage = await load('packages/studio-registry/server/storage-contract.mjs');
-  const operators = await load('packages/operators/server/operator-store.mjs');
+  // The copy is the import closure of exactly these modules, so a new import needs no list edit.
+  const modules = {publication:'packages/presentation/server/presentation-package.mjs',material:'packages/presentation/server/native-room-game-material.mjs',
+    budget:'packages/presentation/contracts/native-room-game-budget.mjs',standard:'packages/presentation/contracts/standard-appearance.mjs',
+    storage:'packages/studio-registry/server/storage-contract.mjs',operators:'packages/operators/server/operator-store.mjs'};
+  await copyOpenClawRuntime(root,Object.values(modules));
+  const {publication,material,budget,standard,storage,operators}=Object.fromEntries(await Promise.all(Object.entries(modules)
+    .map(async ([name,file])=>[name,await import(pathToFileURL(join(root,file)).href)])));
   assert.equal(publication.readPackagePresentation({branding:{}}),null);
   assert.throws(()=>material.resolveNativeRoomGameMaterial({}),{code:'studio_room_game_material_unavailable'});
   assert.equal(typeof budget.assertNativeRoomSequenceBudget,'function');

@@ -329,7 +329,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
       const error = new Error(data?.error === 'studio_presentation_runtime_update_required' ? 'Spelmotorn behöver uppdateras för uppsättningskategorier innan de kan sparas. Ditt utkast finns kvar.'
-        : response.status === 409 ? 'En annan ändring har sparats. Ditt utkast finns kvar; läs in den nya revisionen innan du sparar igen.'
+        : response.status === 409 ? 'En annan ändring har sparats. Ditt utkast finns kvar; läs in den senast sparade versionen innan du sparar igen.'
         : [401, 403].includes(response.status) ? 'N1-behörigheten saknas eller har gått ut. Logga in igen.'
           : 'Riktiga Studio-data är otillgängliga. Försök igen.');
       error.statusCode = response.status; throw error;
@@ -342,7 +342,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
         json('/admin/_data/catalog', { signal }), json('/studio/api/project', { signal }), json('/studio/api/videos', { signal }),
       ]);
       if (catalog.source !== 'registered' || !saved.project || !Array.isArray(inventory.videos)
-        || catalog.administration?.revisions?.project !== saved.project.revision) throw Error('Registren ändrades under läsningen. Läs om för att få samma revision.');
+        || catalog.administration?.revisions?.project !== saved.project.revision) throw Error('Registren ändrades under läsningen. Läs om för att få samma sparade version.');
       validateProject(saved.project);
       const workspace = { catalog, project: saved.project, inventory };
       shareWorkspace(workspace);
@@ -351,7 +351,7 @@ export function createStudioClient({ fetchImpl = fetch, uploadImpl = uploadNativ
     async save(project, signal) {
       const submitted = validateProject(structuredClone(project));
       const result = await json('/studio/api/project', { method: 'PUT', body: JSON.stringify({ project: submitted, expectedRevision: submitted.revision }), signal });
-      if (!result.project) throw Error('Den sparade revisionen kunde inte verifieras. Behåll utkastet och läs om.');
+      if (!result.project) throw Error('Den sparade versionen kunde inte verifieras. Behåll utkastet och läs om.');
       const savedProject = validateProject(result.project);
       shareWorkspace({ project: savedProject });
       return savedProject;

@@ -404,13 +404,19 @@ Spelbord, bolag och miljöer som använder dealern, och **Alla kopplingar**
 ## Miljöer
 
 En miljö är en uppmätt uppsättning för en dealer: dealerversion, bakgrund,
-bordsgrafik och stol (standard V3). Sidan visar först **Uppmätta miljöer**, ett
-kort per sparad version med dealer, versionsnummer och V3-kontrollens sämsta
-del (**Uppmätt**, **Avvikelse** eller **Ej verifierad**); kortet öppnar
-dealerns flik **Miljö** med versionen vald. **Ny miljö** frågar efter dealer och
-öppnar dealerns Miljö, där **Nytt underlag** börjar versionen.
+bordsgrafik och stol (standard V3). Sidan visar först **Miljöer (V3,
+uppmätta)**, ett kort per sparad version, byggt som de äldre
+miljöernas kort: bild (versionens bakgrund och bordsgrafik, bordet på sin
+uppmätta placering), namnet utan titelns hash, chippen **Kandidat** och
+**Kontroll:** med V3-kontrollens sämsta del (**Uppmätt**, **Avvikelse** eller
+**Ej verifierad**), dealern och en rad med versionsnummer och hash. Ingen
+version är bunden till ett spelbord ännu, så kortet visar inget **Används
+av**. Kortet öppnar dealerns flik **Miljö** med versionen vald. **Ny miljö**
+frågar efter dealer och öppnar dealerns Miljö, där **Nytt underlag** börjar
+versionen.
 
-Under **Äldre miljöer** ligger de fritt placerade miljöerna (V2). En äldre
+Under **Äldre miljöer (V2, fritt placerade)** ligger de fritt placerade
+miljöerna. En äldre
 miljö placerar bakgrund, dealer och bordsgrafik för hand för dator och mobil
 och säger vilka dealers och vilket material den tillåter. Spelborden binds
 till äldre miljöer tills de flyttats till uppmätta, och flera spelbord kan dela

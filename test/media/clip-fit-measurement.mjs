@@ -72,6 +72,7 @@ test('a REDO→REDO take borrows the block frame from the sibling whose VILA-end
         { label: 'pos1-v', metadata: action('pos1-v', { startPose: 'REDO', endPose: 'VILA' }), timing: timing(5), path: async () => siblingPath }] });
     assert.deepEqual(measured.borrowed, [{ from: 0, to: 3, label: 'pos1-v', frame: 4 }], 'the stranger starts in another frame; the matching sibling lends its VILA end');
     assert.match(measured.segments[0].source, /ärvs från pos1-v ruta 4/);
+    assert.doesNotMatch(measured.segments[0].source, /median/, 'the sibling moves into VILA up to its last frame: only that frame is still');
     assert.ok(Math.abs(measured.segments[0].fit.s - 1) < 0.03, 'the sibling\'s VILA end is the rest frame, so the REDO take reads as the rest frame');
     assert.deepEqual(measured.warnings, []);
     // A keyframe-led -i take: the REDO segment after the cut shares its first frame with the -iv sibling's last segment.
@@ -87,6 +88,26 @@ test('a REDO→REDO take borrows the block frame from the sibling whose VILA-end
     const ownFirst = await measureClipFitFiles({ clipPath: iPath, referencePath: basePath, clip: { metadata: action('pos1-i', { startPose: 'VILA', endPose: 'REDO' }), timing: timing(5) } });
     assert.equal(ownFirst.lead, 1); assert.match(ownFirst.segments[1].source, /VILA ruta 1 \(blockets första ruta efter nyckelrutan\)/);
     assert.ok(Math.abs(ownFirst.segments[1].fit.s - 1 / BLOCK.s) < 0.04, `own block scale ${ownFirst.segments[1].fit.s}`); assert.deepEqual(ownFirst.warnings, []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a point is the median over its still frames; a take within the noise of the base loop is saved in the base loop\'s frame', { skip: !ffmpegAvailable && 'ffmpeg missing' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'clip-fit-'));
+  try {
+    const rest = syntheticDealer(), nudged = syntheticDealer({ shiftX: 3 }), small = syntheticDealer(BLOCK);
+    const basePath = await encode(dir, 'base', [rest, rest, rest, rest]);
+    const frame = { s: 0.9696, tx: 15.2, ty: 9.5 }, timing = frameCount => ({ fps: 24, frameCount });
+    // Framed 3 px to the side and otherwise still: measured on its first five frames, inside the dead zone.
+    const nudgedPath = await encode(dir, 'nudged', Array(7).fill(nudged));
+    const near = await measureClipFitFiles({ clipPath: nudgedPath, referencePath: basePath, frame, clip: { metadata: action('pos1-iv', { startPose: 'VILA', endPose: 'VILA' }), timing: timing(7) } });
+    assert.match(near.segments[0].source, /^VILA ruta 0 · median av 5 rutor 0–4 · inom mätbruset, som basloopen$/);
+    assert.deepEqual(near.segments[0].fit, { s: 1, tx: 0, ty: 0 }); assert.ok(Math.abs(near.segments[0].noise.tx + 3) <= 1 && Math.abs(near.segments[0].noise.s - 1) < 0.01, JSON.stringify(near.segments[0].noise));
+    assert.deepEqual(near.sourceFit.fits, [[0.9696, 15.2, 9.5]], 'saved as the base loop\'s own frame'); assert.deepEqual(near.warnings, []);
+    // A real reframing (25 % smaller) keeps its median fit.
+    const smallPath = await encode(dir, 'small', Array(7).fill(small));
+    const far = await measureClipFitFiles({ clipPath: smallPath, referencePath: basePath, frame, clip: { metadata: action('pos2-iv', { startPose: 'VILA', endPose: 'VILA' }), timing: timing(7) } });
+    assert.match(far.segments[0].source, /^VILA ruta 0 · median av 5 rutor 0–4$/); assert.equal(far.segments[0].noise, undefined);
+    assert.ok(Math.abs(far.segments[0].fit.s - 1 / BLOCK.s) < 0.04, `scale ${far.segments[0].fit.s}`);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

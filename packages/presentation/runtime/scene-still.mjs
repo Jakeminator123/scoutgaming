@@ -19,8 +19,13 @@ export function desktopSceneStill({composition, background = null, table = null,
   if (size(background)) layers.push({role:'background', rect:backgroundRect(scene, background, dims)});
   const tableLayer = size(table) ? {role:'table', rect:tableRect(scene, table, geometry)} : null;
   const dealerLayer = dealer ? {role:'dealer', rect:[(dims[0]-1920*s*DEALER_ASPECT)/2+scene.stage.desktop.x*dims[0], y, 1920*s*DEALER_ASPECT, 1920*s]} : null;
-  // tableFront draws the dealer first; otherwise the dealer's hands pass over the table.
-  for (const layer of scene.tableFront ? [dealerLayer, tableLayer] : [tableLayer, dealerLayer]) if (layer) layers.push(layer);
+  // tableFront draws the dealer first; otherwise the dealer's hands pass over the table. A saved dealerSplit
+  // splits her at the contact row like the compositor: `rows` is the band of her actor plane (fractions of its
+  // height from the top) in that layer, the body above it behind the table and the hands below it in front.
+  const split = dealerLayer && tableLayer && !scene.tableFront && scene.layerMode === 'split';
+  const order = scene.tableFront ? [dealerLayer, tableLayer]
+    : split ? [{...dealerLayer, rows:[0, scene.splitY]}, tableLayer, {...dealerLayer, rows:[scene.splitY, 1]}] : [tableLayer, dealerLayer];
+  for (const layer of order) if (layer) layers.push(layer);
   return {width:dims[0], height:dims[1], layers};
 }
 
