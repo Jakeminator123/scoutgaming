@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -242,11 +242,14 @@ test('the gateway image file set loads the starter and its versioned runtime bun
   // Run the COPY lines into a scratch root (build context services/openclaw/lab) and load from there.
   const image = await mkdtemp(path.join(os.tmpdir(), 'croupier-gateway-image-'));
   t.after(() => rm(image, { recursive: true, force: true }));
-  for (const [, args] of dockerfile.matchAll(/^COPY (.+)$/gm)) {
+  for (const [line, args] of dockerfile.matchAll(/^COPY (.+)$/gm)) {
+    assert.ok(!/\\\s*$|^\s*\[|[*?[]|--from=/.test(args), `unsupported COPY line: ${line}`);
     const words = args.trim().split(/\s+/).filter((word) => !word.startsWith('--')), destination = words.pop();
     for (const source of words) {
-      const target = source.endsWith('/') ? destination : destination.endsWith('/') ? destination + path.basename(source) : destination;
-      await cp(fileURLToPath(new URL(`../${source}`, import.meta.url)), path.join(image, target), { recursive: true });
+      // Docker copies a directory's contents into the destination, and a file into a destination ending in /.
+      const from = fileURLToPath(new URL(`../${source}`, import.meta.url));
+      const target = (await stat(from)).isDirectory() || !destination.endsWith('/') ? destination : destination + path.basename(source);
+      await cp(from, path.join(image, target), { recursive: true });
     }
   }
   const opt = (file) => pathToFileURL(path.join(image, 'opt/croupier-gateway', file)).href;

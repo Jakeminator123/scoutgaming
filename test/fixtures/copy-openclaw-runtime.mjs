@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 // Static and literal dynamic imports, and files a module opens through new URL('./x', import.meta.url)
-// (the technique of ops/cloud/test/game-image.test.mjs). Package imports stay outside the copy.
-const SPECIFIER = /(?:import\s*(?:[^'"]*?from\s*)?|export\s+[^'"]*?from\s*|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+// (the technique of ops/cloud/test/game-image.test.mjs). Package imports stay outside the copy. A specifier
+// that only looks like an import (a comment naming a removed file) fails loudly as a missing file.
+const SPECIFIER = /(?<![\w$.])(?:import\s*(?:[^'"]*?from\s*)?|export\s+[^'"]*?from\s*|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const FILE_URL = /new URL\(\s*['"](\.{1,2}\/[^'"]+\.[a-z0-9]+)['"]\s*,\s*import\.meta\.url\s*\)/gi;
 
 /** Repository-relative files of the import closure of `entries`, with the data files they open. */

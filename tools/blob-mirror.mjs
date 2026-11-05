@@ -56,7 +56,8 @@ export const USAGE = [
 
 // Every code the tool reports: refusals stop with exit 2, deviations give exit 1. The storage guide
 // (docs/storage/BLOB-NEON.md) names each one; add a new code here and there in the same change.
-// MirrorError and every deviation report refuse a code outside these lists.
+// MirrorError refuses a code outside REFUSAL_CODES (the run stops either way); the tests check every
+// deviation they reach against DEVIATION_CODES, so a finished mirror never fails on its summary.
 export const REFUSAL_CODES = Object.freeze(['invalid_arguments', 'env_file_unreadable', 'token_missing', 'token_invalid', 'token_other_store',
   'target_inside_checkout', 'target_unreadable', 'target_not_empty', 'target_other_store', 'disk_space', 'receipt_would_shrink',
   'blob_unauthorized', 'listing_http_failed', 'listing_too_many_pages', 'listing_cursor_repeated', 'listing_incomplete',
@@ -73,10 +74,6 @@ export class MirrorError extends Error {
     super(code); this.code = code; this.detail = detail;
   }
 }
-const knownDeviations = deviations => {
-  for (const { code } of deviations) if (!DEVIATION_CODES.includes(code)) throw new TypeError(`blob-mirror: unlisted deviation code ${code}`);
-  return deviations;
-};
 const fail = (code, detail) => { throw new MirrorError(code, detail); };
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 
@@ -362,7 +359,7 @@ export async function mirror(options, deps) {
   say(`store_${options.storeId}: ${listing.blobs.length} objekt, ${megabytes(listing.bytes)} på ${listing.pages} sidor; ${present.filter(Boolean).length} finns lokalt med rätt storlek`);
   if (options.dryRun) {
     const summary = { schema: SCHEMA, dryRun: true, store: `store_${options.storeId}`, listed: { objects: listing.blobs.length, bytes: listing.bytes, pages: listing.pages },
-      presentLocally: present.filter(Boolean).length, deviations: knownDeviations(plan.deviations) };
+      presentLocally: present.filter(Boolean).length, deviations: plan.deviations };
     for (const deviation of plan.deviations) say(`avvikelse ${deviation.code}: ${deviation.pathname}`);
     say(JSON.stringify(summary));
     return plan.deviations.length ? 1 : 0;
@@ -427,7 +424,7 @@ export async function mirror(options, deps) {
     listed: { objects: listing.blobs.length, bytes: listing.bytes, pages: listing.pages },
     mirrored: { objects: rows.length, bytes: rows.reduce((sum, row) => sum + row.size, 0), downloaded, skipped, folders },
     relisted: { objects: again.blobs.length, bytes: again.bytes },
-    receipt: RECEIPT, receiptSha256: sha256(receipt), deviations: knownDeviations(deviations),
+    receipt: RECEIPT, receiptSha256: sha256(receipt), deviations,
   };
   summary.ok = deviations.length === 0 && summary.mirrored.objects === summary.listed.objects && summary.relisted.objects === summary.listed.objects;
   await writeFile(join(target, SUMMARY), `${JSON.stringify(summary, null, 1)}\n`);
@@ -460,7 +457,7 @@ export async function verify(options, deps) {
     else bytes += actual.bytes;
   }
   for (const path of await untrackedFiles(target, new Set([...lines.values()].flatMap(row => row.folder ? [] : [row.path.toLowerCase()])))) deviations.push({ code: 'untracked_file', path });
-  for (const deviation of knownDeviations(deviations).slice(0, 50)) deps.log(`avvikelse ${deviation.code}: ${deviation.pathname ?? deviation.path ?? ''}`.trim());
+  for (const deviation of deviations.slice(0, 50)) deps.log(`avvikelse ${deviation.code}: ${deviation.pathname ?? deviation.path ?? ''}`.trim());
   deps.log(`${summary.store}: ${lines.size} poster i kvittot, ${megabytes(bytes)} kontrollerade; ${deviations.length} avvikelser${summary.ok === true ? '' : '; speglingens sammanfattning har ok: false'}`);
   return deviations.length === 0 && summary.ok === true ? 0 : 1;
 }

@@ -64,9 +64,12 @@ async function scratch(t) {
   return root;
 }
 
+// Every deviation a run reports (mirror, --dry-run and --verify all print `avvikelse <code>:`) is a listed code.
+const listedDeviation = line => { const code = /^avvikelse ([a-z_]+):/.exec(line)?.[1]; if (code) assert.ok(DEVIATION_CODES.includes(code), `unlisted deviation code ${code}`); };
+
 function deps(fetchImpl, root, extra = {}) {
   const logs = [];
-  return { logs, overrides: { fetchImpl, cwd: root, env: {}, sleep: async () => {}, log: line => logs.push(line), insideCheckout: async () => false,
+  return { logs, overrides: { fetchImpl, cwd: root, env: {}, sleep: async () => {}, log: line => { listedDeviation(line); logs.push(line); }, insideCheckout: async () => false,
     ignored: () => true, freeBytes: async () => null, ...extra } };
 }
 
@@ -450,7 +453,7 @@ test('the storage guide names every refusal and deviation code of the tool', asy
   const codes = [...REFUSAL_CODES, ...DEVIATION_CODES];
   assert.equal(new Set(codes).size, codes.length, 'a code is either a refusal or a deviation');
   assert.deepEqual(codes.filter(code => !mirrorSection.includes(`\`${code}\``)), [], 'every code is in the guide section as `code`');
-  // The lists are the tool's: a refusal outside them cannot be raised, so every refusal the other tests reach is listed.
+  // The lists are the tool's: a refusal outside them cannot be raised, and deps() checks every reported deviation.
   assert.throws(() => new MirrorError('unlisted_refusal'), /unlisted refusal code unlisted_refusal/);
 });
 

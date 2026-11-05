@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { prepareGatewayOwner, gatewayStartupFailure, runGatewayInit, runGatewayBootstrap } from './gateway-bootstrap.mjs';
 
 function fixture({ uid=0, gid=0, owner=0, group=1000, directory=true, groups=[0], env={}, failure }={}) {
@@ -98,23 +98,33 @@ test('ownership failures close the descriptor and privilege-drop failures stop s
 });
 
 // Owner and mode of each image path after the Dockerfile's RUN and COPY lines (the base image's paths are root:root 0755).
+// A line this reader does not model (continuation, JSON or glob COPY, --from, shell separators, symbolic chmod) fails.
+const isDirectory=source=>statSync(new URL(`../${source}`,import.meta.url),{throwIfNoEntry:false})?.isDirectory()??false;
+const octal=mode=>{assert.match(mode,/^[0-7]{3,4}$/,`octal mode ${mode}`);return mode;};
 function imagePaths(docker) {
-  const paths=new Map(),set=(path,change)=>paths.set(path,{owner:'root:root',mode:'0755',...paths.get(path),...change});
-  for(const [,op,args] of docker.matchAll(/^(RUN|COPY) (.+)$/gm)) {
+  const paths=new Map(),key=path=>path.replace(/(.)\/+$/,'$1'),set=(path,change)=>paths.set(key(path),{owner:'root:root',mode:'0755',...paths.get(key(path)),...change});
+  for(const [line,op,args] of docker.matchAll(/^(RUN|COPY) (.+)$/gm)) {
+    assert.ok(!/\\\s*$/.test(args)&&!(op==='COPY'?/^\s*\[|[*?[]|--from=/:/[;|`]|\$\(/).test(args),`unsupported Dockerfile line: ${line}`);
     if(op==='COPY') {
       const words=args.trim().split(/\s+/),flags=Object.fromEntries(words.filter(word=>word.startsWith('--')).map(word=>word.slice(2).split('=')));
-      const operands=words.filter(word=>!word.startsWith('--')),destination=operands.pop();
-      for(const source of operands)set(source.endsWith('/')||!destination.endsWith('/')?destination:destination+source.split('/').at(-1),{owner:flags.chown??'root:root',mode:flags.chmod??'0644'});
+      const operands=words.filter(word=>!word.startsWith('--')),destination=operands.pop(),owner=flags.chown??'root:root';
+      for(const source of operands) {
+        // Docker copies a directory's contents into the destination (a missing destination gets the --chown owner).
+        if(isDirectory(source)){if(!paths.has(key(destination)))set(destination,{owner});}
+        else set(destination.endsWith('/')?destination+source.split('/').at(-1):destination,{owner,mode:octal(flags.chmod??'0644')});
+      }
     } else for(const [command,...words] of args.split('&&').map(part=>part.trim().split(/\s+/))) {
       if(command==='mkdir')for(const path of words.filter(word=>word!=='-p'))set(path,{});
       else if(command==='chown'){assert.ok(!words.includes('-R'),'no recursive chown');for(const path of words.slice(1))set(path,{owner:words[0]});}
-      else if(command==='chmod')for(const path of words.slice(1))set(path,{mode:words[0]});
+      else if(command==='chmod')for(const path of words.slice(1))set(path,{mode:octal(words[0])});
       else assert.equal(command,'test','every other RUN command only checks');
     }
   }
   return paths;
 }
-const nodeWritable=({owner,mode})=>owner.startsWith('node:')||(owner.endsWith(':node')&&(parseInt(mode,8)&0o020)>0)||(parseInt(mode,8)&0o002)>0;
+// node is uid/gid 1000 in the pinned image; an owner can always chmod its own path.
+const NODE=new Set(['node','1000']);
+const nodeWritable=({owner,mode})=>{const [user,group=user]=owner.split(':'),bits=parseInt(mode,8);return NODE.has(user)||(NODE.has(group)&&(bits&0o020)>0)||(bits&0o002)>0;};
 
 test('Docker runs a root-owned bootstrap that the node user can neither rewrite nor replace',()=>{
   const docker=readFileSync(new URL('./Dockerfile.gateway',import.meta.url),'utf8');
