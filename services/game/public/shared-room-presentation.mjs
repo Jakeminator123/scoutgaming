@@ -1,6 +1,6 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {mountBackgroundExperienceControls} from '../../../packages/presentation/runtime/background-experience-controls.mjs';
-import { combineTimedAbortSignals } from './abort-signals.mjs';
+import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
 import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_HALF_PX, fallbackSeatLayout, seatPlaceOffset, seatWindow } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
@@ -42,6 +42,18 @@ function roomColor(document,color){
 const MAX_STEP_WAIT_MS = 5000, MAX_TIMER_MS = 2147483647;
 const stepLate = () => Object.assign(new DOMException('Step time is over', 'AbortError'), { late: true });
 const DEALER_LOADING = 'Dealern laddas…', DEALER_UNAVAILABLE = 'Dealern kunde inte visas.';
+// The room's configuration is read once per mount, and without it the dealer cannot be shown. Production 5 Nov
+// 2026 10:17Z: one 503 on Mannen i blått's config while the engine measured clips failed the whole mount until a
+// reload. Like the binding read (shared-room-app.mjs), a refused or dropped request, an attempt's 10 s limit or
+// a 502/503/504 is read again after these waits; 409 and every other answer stay one answer.
+const CONFIG_RETRY_MS = [250, 1000];
+const pauseUnlessAborted = (ms, signals) => new Promise((resolve, reject) => {
+  const stop = combineAbortSignals(signals);
+  if (stop.aborted) { reject(stop.reason); return; }
+  const abort = () => { clearTimeout(timer); reject(stop.reason); };
+  const timer = setTimeout(() => { stop.removeEventListener('abort', abort); resolve(); }, ms);
+  stop.addEventListener('abort', abort, { once: true });
+});
 // The dealer rests in its decide phase while a player decides (as app.mjs on the native table), else between hands.
 export const sharedIdlePhase = snapshot => snapshot?.phase === 'round' && ['decisions', 'insurance'].includes(snapshot.round?.phase) ? 'decide' : 'bets';
 // The player's sound choice for this tab. A republished package mounts the table anew, which started muted every
@@ -336,7 +348,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
 
 export async function mountSharedRoomPresentation({ document, window, selection, onReady, onError, onRecovered = () => {}, signal, transport = null,
   createComposition=createLayerComposition, loadAdapters=()=>Promise.all([import('./performance-player.mjs'),import('./local-presentation.mjs'),import('./local-card-overlay.mjs')]),
-  loadSpeechPlayer=()=>import('../../../packages/presentation/runtime/generated-speech-player.mjs') }) {
+  loadSpeechPlayer=()=>import('../../../packages/presentation/runtime/generated-speech-player.mjs'), configRetryDelaysMs = CONFIG_RETRY_MS }) {
+  if(!Array.isArray(configRetryDelaysMs)||configRetryDelaysMs.length>4||!configRetryDelaysMs.every(ms=>Number.isSafeInteger(ms)&&ms>=0&&ms<=5000))
+    throw new TypeError('shared_room_invalid_options');
   if(selection.presentation!=='local')throw new Error('shared_room_presentation_adapter_unavailable');
   const host=document.getElementById('scene');
   const dealer=selection.registeredDealers?.find(row=>row.id===selection.dealer);
@@ -361,8 +375,30 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   const paintSound=()=>{if(sound){sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-label',muted?'Slå på dealerljud':'Stäng av dealerljud');sound.setAttribute('aria-pressed',String(!muted));}};
   try {
     player=new PerformancePlayer({host});
+    const send=(url,options)=>{
+      const requestPort=transport?.request??window.fetch.bind(window);
+      return requestPort(url,{...options,credentials:'same-origin',mode:'same-origin',redirect:'error',
+        signal:combineTimedAbortSignals([signal,currentConnection,options.signal],10000)});
+    };
+    // The configuration is read again like the binding (shared-room-app.mjs read): see CONFIG_RETRY_MS.
+    // The owner's or the WS generation's abort, or another failure, stops it.
+    const readConfig=async(url,options)=>{
+      for(let attempt=0;;attempt++){
+        let response;
+        try{response=await send(url,options);}
+        catch(error){
+          if(attempt>=configRetryDelaysMs.length||signal?.aborted||options.signal?.aborted||!['TypeError','TimeoutError'].includes(error?.name))throw error;
+        }
+        if(response){
+          if(![502,503,504].includes(response.status)||attempt>=configRetryDelaysMs.length)return response;
+          try{await response.body?.cancel();}catch{}
+        }
+        await pauseUnlessAborted(configRetryDelaysMs[attempt],[signal,currentConnection,options.signal]);
+      }
+    };
     const request=(url,options={})=>{
-      if(url==='/api/presentation/config'||url.startsWith('/api/presentation/config?'))
+      const config=url==='/api/presentation/config'||url.startsWith('/api/presentation/config?');
+      if(config)
         url=url.replace('/api/presentation/config',`/api/presentation/shared-room/${selection.roomId}/config`);
       else if(url==='/api/presentation/idle-advice')url=`/api/presentation/shared-room/${selection.roomId}/idle-advice`;
       if(url==='/api/presentation/select'){
@@ -371,9 +407,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
         if(body.version!==currentPresentation.ver)throw new Error('shared_room_media_authority_unavailable');
         options={...options,body:JSON.stringify({...body,sharedRoom:{roomId:currentPresentation.roomId,ver:currentPresentation.ver,talkId:currentPresentation.talkId}})};
       }
-      const requestPort=transport?.request??window.fetch.bind(window);
-      return requestPort(url,{...options,credentials:'same-origin',mode:'same-origin',redirect:'error',
-        signal:combineTimedAbortSignals([signal,currentConnection,options.signal],10000)});
+      return config&&[undefined,'GET'].includes(options.method)?readConfig(url,options):send(url,options);
     };
     // K04 (comparison with Kevin's table, B4): the idle rotation learns when a player decides, as on the native table.
     // Its idle films skip the per-play package read (two passes through the engine's global lock per player and
