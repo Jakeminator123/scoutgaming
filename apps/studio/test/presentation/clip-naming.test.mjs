@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseClipFilename, clipNamingGuide, clipPosesForVariant, clipVariantForPoses, CLIP_POSE_VARIANTS, SPEECH_LINE_IDS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
+import { parseClipFilename, clipNamingGuide, clipIdleBehaviour, clipPosesForVariant, clipVariantForPoses, CLIP_POSE_VARIANTS, SPEECH_LINE_IDS } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 import { createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { dealerImportCatalog } from '../../lib/dealers/dealer-import-catalog.mjs';
 
@@ -73,6 +73,24 @@ test('the naming guide covers every importable blackjack slot of the saved proje
     const parsed = parseClipFilename(row.example, { type: row.example.endsWith('.png') ? 'image/png' : 'video/mp4' });
     assert.equal(parsed.slotId, row.slotId, `${row.example} should resolve to ${row.slotId}`);
   }
+});
+
+test('the standard rest only breathes: a rest take named after another movement names a behaviour', () => {
+  // Rest takes named as the rest itself (or breathing) name no behaviour and may be the standard.
+  for (const name of ['dragan_idle.mp4', 'robot_idle.mp4', 'vera_idle_v2.mp4', 'dragan_idle_andning.mp4', 'paow_andas.mp4', 'andasb.mp4', 'robot_vila_andning_02.mp4', 'kevin-v3_idle.mp4', 'grundloop.mp4']) {
+    assert.equal(clipIdleBehaviour(name), null, name);
+  }
+  // Dealer Factory's behaviour takes, Kevin's stems, hands and reactions name one.
+  for (const [name, behaviour] of [['robot_vila_kliar-huvud_01.mp4', 'klia'], ['robot_vila_ogon-lyser_01.mp4', 'ogon'], ['robot_vila_blick_01.mp4', 'blick'],
+    ['vera_vila_ror-handerna_01.mp4', 'hand'], ['dragan_idle_blink.mp4', 'blink'], ['axlar6101.mp4', 'axlar'], ['nick6105.mp4', 'nick'], ['djupandetag.mp4', 'djupandetag'],
+    ['dragan_settle_win.mp4', 'settle'], ['dragan_turn.mp4', 'turn']]) assert.equal(clipIdleBehaviour(name), behaviour, name);
+  // A behaviour folder counts; idle/ and vila/ may hold the standard too. The dealer's own name is no behaviour.
+  assert.equal(clipIdleBehaviour('take01.mp4', { path: 'paow/idle-v2/take01.mp4' }), 'idle-v2');
+  assert.equal(clipIdleBehaviour('robot_idle.mp4', { path: 'robot/vila/robot_idle.mp4' }), null);
+  assert.equal(clipIdleBehaviour('nicke_idle.mp4'), 'nick'); assert.equal(clipIdleBehaviour('nicke_idle.mp4', { ignore: ['nicke', 'Nicke'] }), null);
+  assert.equal(clipIdleBehaviour('mannen-i-blatt_idle.mp4', { ignore: ['photo-2b6f3f97bacb', 'Mannen i blått'] }), null);
+  // Every behaviour name above is still read as Vila by the slot parser.
+  for (const name of ['robot_vila_kliar-huvud_01.mp4', 'robot_vila_ogon-lyser_01.mp4', 'vera_vila_ror-handerna_01.mp4']) assert.equal(slot(name), 'idle.ready/', name);
 });
 
 test('Kevin behaviour stems and folder paths advise Vila, language and nothing more', () => {

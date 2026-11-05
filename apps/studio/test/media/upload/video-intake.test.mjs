@@ -79,6 +79,8 @@ test('blackjack action clips may declare a VILA/REDO pose chain; speech, idle, r
   assert.throws(() => validateVideoMetadata({ ...metadata, startPose: 'VILA' }), /både start- och slutpose/);
   assert.throws(() => validateVideoMetadata({ ...metadata, startPose: 'WHEEL', endPose: 'VILA' }), /Roulettens poser/);
   assert.throws(() => validateVideoMetadata({ ...metadata, startPose: 'unverified', endPose: 'VILA' }), /Roulettens poser/);
+  // A pose neither chain knows (an exporter's empty scene "TOM") is no roulette pose: the hand chain's own message.
+  assert.throws(() => validateVideoMetadata({ ...metadata, startPose: 'TOM', endPose: 'VILA' }), error => /VILA eller REDO/.test(error.message) && !/Roulett/.test(error.message));
   assert.throws(() => validateVideoMetadata({ ...metadata, eventId: 'speak.goodluck', kind: 'speech', situation: 'goodluck', startPose: 'VILA', endPose: 'VILA' }), /bara utdelnings/);
   assert.throws(() => validateVideoMetadata({ ...metadata, eventId: 'idle.ready', kind: 'idle', situation: '', startPose: 'VILA', endPose: 'VILA' }), /bara utdelnings/);
   assert.throws(() => validateVideoMetadata({ ...metadata, eventId: 'settle.win', kind: 'reaction', situation: '', startPose: 'VILA', endPose: 'VILA' }), /bara utdelnings/);

@@ -4,6 +4,7 @@ Den här mappen samlar produktens integrations- och beteendeprov samt deras SQL-
 
 - `blackjack/`: regler, sko, sidospel, serverauktoritet, delade bord och pengar.
 - `roulette/`: regler, publicerade rum, klient och PostgreSQL-avräkning.
+- `games/`: delade spelkärnemoduler; `rng/` provar slumppaketet `packages/game-rng` och labbverktyget `tools/rng-sample.mjs`.
 - `rooms/`: anslutning, behörighet, kommandon, återanslutning och presentation för delade rum.
 - `access/`: konton, autentisering, sessioner, behörighet och spelstart.
 - `operators/`: bolag, medlemskap, materialpaket, branding och publicering.

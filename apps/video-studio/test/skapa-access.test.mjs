@@ -8,7 +8,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 import { ADMIN_LOGIN_URL, SkapaAccessError, createAdminSession, loginRequired, skapaAdminConfiguration, unavailable } from '../lib/auth/admin-session.mjs';
 import { StudioRequestError, assertStudioRequest, proxyDecision } from '../lib/request-guard.mjs';
-import { handleJobs } from '../lib/runway/routes.mjs';
+import { handleJobs, handleSubmit } from '../lib/runway/routes.mjs';
 import { handleExportList } from '../lib/export/routes.mjs';
 import { handleCoordinatePut } from '../lib/coordinates/routes.mjs';
 import { handleUploadPrepare } from '../lib/media/uploads.mjs';
@@ -167,15 +167,31 @@ test('proxyn: lokalt bara lokala anrop; på webben Admin-session, 401 med sida e
   }
 });
 
-test('på webben svarar Runway och serverexporten 503 efter skyddet och rör aldrig journalen', async () => {
+test('på webben svarar Runway efter skyddet; skrivningar och betalda anrop prövar sessionen innan journalen rörs; serverexporten svarar 503', async () => {
   const saved = { ...process.env };
   try {
     Object.assign(process.env, WEB);
-    const studio = { list: async () => { throw Error('journalen ska inte läsas'); } };
+    const calls = [];
+    const studio = { list: async () => { calls.push('list'); return []; }, submit: async id => { calls.push(['submit', id]); return { status: 'submitted' }; }, status: async () => ({ mode: 'web' }) };
     const jobs = await handleJobs(page('/skapa/api/runway/jobs', { 'sec-fetch-site': 'same-origin' }), studio);
-    assert.deepEqual([jobs.status, (await jobs.json()).code], [503, 'runway_unavailable']);
+    assert.deepEqual([jobs.status, await jobs.json()], [200, { jobs: [] }]);
     const evil = await handleJobs(page('/skapa/api/runway/jobs', { origin: 'https://evil.example' }), studio);
     assert.equal(evil.status, 403);
+    const id = '20261105-100000-background-image-abcdef';
+    const body = JSON.stringify({ confirm: true, requestSha256: 'a'.repeat(64) });
+    const submit = (headers, session) => handleSubmit(page(`/skapa/api/runway/jobs/${id}/submit`, { 'content-type': 'application/json', ...headers }, { method: 'POST', body }), id, studio, { env: WEB, session });
+    const session = fakeSession();
+    for (const headers of [{}, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }, { origin: ORIGIN, 'sec-fetch-site': 'same-site' }]) {
+      assert.equal((await submit(headers, session)).status, 403, JSON.stringify(headers));
+    }
+    assert.equal(session.calls.length, 0, 'ett nekat betalt anrop når aldrig databasen');
+    const login = await submit({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, fakeSession({ outcome: loginRequired() }));
+    assert.deepEqual([login.status, (await login.json()).login], [401, ADMIN_LOGIN_URL]);
+    assert.deepEqual(calls, ['list'], 'inget betalt anrop utan session');
+    const sent = await submit({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, session);
+    assert.equal(sent.status, 200);
+    assert.equal(session.calls.length, 1, 'det betalda anropet prövar sessionen igen');
+    assert.deepEqual(calls.at(-1), ['submit', id]);
     const exports = await handleExportList(page('/skapa/api/export', { 'sec-fetch-site': 'same-origin' }), { root: '/finns-inte' });
     assert.deepEqual([exports.status, (await exports.json()).code], [503, 'export_server_unavailable']);
   } finally {
