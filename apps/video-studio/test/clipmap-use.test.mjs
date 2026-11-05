@@ -115,3 +115,13 @@ test('Använd mäter rutor med ffprobe på riktigt klipp (needs ffmpeg/ffprobe)'
   const [clip] = JSON.parse(await readFile(join(root, 'coordinates', 'dealers', 'prov-dealer.json'), 'utf8')).clips;
   assert.deepEqual([clip.frames, clip.fps, clip.width, clip.height], [30, 24, 108, 192]);
 });
+
+test('clipPlanFor: en reaktion i vilan blir variant med behaviour på båda vägarna; vanlig vila och giv får ingen roll', () => {
+  const planned = (slot, fields) => clipPlanFor({ request: { recipe: { id: 'dealer-clip-i2v' }, slot: { id: slot }, input: { fields: { dealer: 'prov-dealer', ...fields } } },
+    download: { media: { path: 'generated/dealer-video/x.mp4' } } });
+  const reaction = planned('idle.ready/', { reaction: 'turn.player' });
+  assert.deepEqual([reaction.role, reaction.behaviour, reaction.name], ['variant', true, 'prov-dealer_idle']);
+  for (const plain of [planned('idle.ready/', { reaction: '' }), planned('idle.ready/', {}), planned('deal.player.centre/box2', { variant: 'iv' })]) {
+    assert.equal(Object.hasOwn(plain, 'role'), false); assert.equal(Object.hasOwn(plain, 'behaviour'), false);
+  }
+});

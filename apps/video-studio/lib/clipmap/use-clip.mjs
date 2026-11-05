@@ -11,7 +11,12 @@
 // - Samma jobb två gånger ger samma klipp (ingen dubblett).
 // - En reaktion i vilan (receptets fält `reaction`, t.ex. settle.win) är ett beteende: klippet får
 //   role: 'variant' och behaviour: true och blir aldrig standardvila (Jakob 2026-11-05: standardvilan
-//   andas bara). Övriga klipp får ingen roll, alltså standard som förut.
+//   andas bara). Övriga klipp får ingen roll, alltså standard som förut. Gäller lokalt och på webben.
+//
+// På webben (lagret i Blob) är media oföränderliga per sha256: "kopian" är en post i medieindexet under
+// klippnamnet som pekar på samma objekt (croupier/skapa/media/<sha>.mp4). Mätningen är serverns egen från
+// hämtningen (download.json, mediabunny på exakt de byten). Dealerfilen sparas via lagret med sin etag
+// (If-Match), som sparningen i scenen; ändrades den under tiden läses den om och klippet läggs till igen.
 import { constants as fsConstants } from 'node:fs';
 import { copyFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,7 +25,12 @@ import { readJob } from '../runway/journal.mjs';
 import { RECIPES, clipFileName, variantPoses } from '../runway/recipes.mjs';
 import { readTools } from '../runway/tools.mjs';
 import { measureFile, sha256File } from '../v3/measure.mjs';
-import { loadCoordinate, saveCoordinate, studioRoot } from '../coordinates/store.mjs';
+import { loadCoordinate, readCoordinateEntry, saveCoordinate, saveCoordinateEntry, studioRoot } from '../coordinates/store.mjs';
+import { readMediaIndex, writeMediaIndexEntries } from '../coordinates/media.mjs';
+import { runsOnVercel } from '../platform.mjs';
+import { getStorage } from '../storage/index.mjs';
+import { mediaKey } from '../storage/keys.mjs';
+import { createStoreJournal, fromStorage } from '../runway/space-web.mjs';
 import { slotById } from './slots.mjs';
 
 const MAX_TAKES = 50;
@@ -92,11 +102,75 @@ async function indexClip(layout, path, measured, coordinate) {
   return true;
 }
 
+/** Webben: indexposten under klippnamnet, dealerfilen via lagret med etag. Inga bytes kopieras. */
+async function useDealerClipWeb(jobId, { root, storage, now }) {
+  jobDir(workspaceLayout(root), jobId);
+  const job = await createStoreJournal(storage).readJob(jobId);
+  if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
+  const plan = clipPlanFor(job);
+  const media = job.download.media;
+  const video = media.video;
+  const frames = video?.frames;
+  if (!Number.isSafeInteger(frames) || frames <= 0) fail('Antalet rutor kunde inte mätas.', 422, 'use_clip_frames');
+  if (!/\.mp4$/.test(media.path) || media.contentType !== 'video/mp4') fail('Bara MP4-klipp läggs i dealerfilen.', 409, 'use_clip_type');
+  const key = mediaKey(media.sha256, 'mp4');
+  const stored = await storage.headMedia(key).catch(error => { throw fromStorage(error); });
+  if (!stored || stored.size !== media.bytes) fail('Klippets fil saknas i lagret. Hämta jobbet igen.', 409, 'use_clip_missing');
+  return serial(plan.dealerId, async () => {
+    for (let attempt = 0; ; attempt += 1) {
+      let entry;
+      try { entry = await readCoordinateEntry('dealer', plan.dealerId, { root, storage }); } catch (error) { throw coordinateError(error); }
+      let doc = entry.doc;
+      const files = (await readMediaIndex({ storage }))?.files ?? {};
+      // Första tagningen vars namn är ledigt eller redan bär just det här klippet (i indexet och i dealerfilen).
+      let path = null;
+      for (let take = 1; take <= MAX_TAKES && !path; take += 1) {
+        const candidate = `dealers/${plan.dealerId}/clips/${clipFileName(plan.dealerId, plan.slotId, plan.variant ?? 'base', take)}.mp4`;
+        const indexed = Object.hasOwn(files, candidate) ? files[candidate] : null;
+        const indexedOther = Boolean(indexed?.sha256) && indexed.sha256 !== media.sha256;
+        const docOther = doc.clips.some(clip => clip.path === candidate && clip.sha256 !== media.sha256);
+        if (!indexedOther && !docOther) path = candidate;
+      }
+      if (!path) fail(`För många tagningar av ${plan.slotId} hos ${plan.dealerId}.`, 409, 'use_clip_takes');
+      const existing = doc.clips.findIndex(clip => clip.path === path && clip.sha256 === media.sha256);
+      const clipIndex = existing >= 0 ? existing : doc.clips.length;
+      if (existing < 0) {
+        const clip = {
+          slot: plan.slotId, path, sha256: media.sha256, frames, fps: video.fps ?? null, durationMs: video.durationMs ?? null, hasAudio: Boolean(video.hasAudio),
+          width: media.width ?? null, height: media.height ?? null, variant: plan.variant, poses: { ...plan.poses },
+          ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}),
+          confirmed: false, sourceFit: null,
+          runway: { jobId, recipe: plan.recipe.id, requestSha256: job.requestSha256, usedAt: now().toISOString() },
+        };
+        try { ({ doc } = await saveCoordinateEntry('dealer', plan.dealerId, { ...doc, clips: [...doc.clips, clip] }, { root, storage, ifMatch: entry.etag })); }
+        catch (error) { if (error?.statusCode === 409 && attempt < 2) continue; throw coordinateError(fromStorage(error)); }
+      }
+      await writeMediaIndexEntries(current => {
+        const previous = Object.hasOwn(current, path) ? current[path] : null;
+        if (previous?.status === 'ok' && previous.sha256 === media.sha256) return {};
+        if (previous?.sha256 && previous.sha256 !== media.sha256) fail('Klippnamnet pekar redan på ett annat klipp i lagret. Försök igen.', 409, 'use_clip_conflict');
+        return { [path]: {
+          sha256: media.sha256, expectedSha256: media.sha256, bytes: media.bytes, width: media.width ?? null, height: media.height ?? null,
+          fps: video.fps ?? null, frames, durationSec: video.durationMs ? video.durationMs / 1000 : null, hasAudio: Boolean(video.hasAudio),
+          measuredBy: media.measuredBy ?? 'mediabunny', source: null, status: 'ok', coordinates: [`dealers/${plan.dealerId}#clips[${clipIndex}]`],
+          contentType: 'video/mp4', key, runway: { jobId }, uploadedAt: now().toISOString(),
+        } };
+      }, { storage, now }).catch(error => { throw fromStorage(error); });
+      return {
+        id: plan.dealerId, file: `coordinates/dealers/${plan.dealerId}.json`, kind: 'dealer', slot: plan.slotId, path, clipIndex,
+        variant: plan.variant, poses: plan.poses, ...(plan.behaviour ? { role: plan.role, behaviour: true } : {}), sha256: media.sha256, frames, added: existing < 0,
+      };
+    }
+  });
+}
+
 /**
  * Lägger jobbets klipp i dealerfilen. Returnerar { id, file, kind: 'dealer', slot, path, clipIndex, variant, poses, sha256, frames, added }.
- * `measure` kan bytas i prov (standard: measureFile med ffprobe ur studio.local.json).
+ * `measure` kan bytas i prov (standard: measureFile med ffprobe ur studio.local.json). Med lagret i Blob
+ * (standard på Vercel, `storage` i prov) gäller webbens väg ovan.
  */
-export async function useDealerClip(jobId, { root = studioRoot(), workspace, measure, now = () => new Date() } = {}) {
+export async function useDealerClip(jobId, { root = studioRoot(), workspace, measure, now = () => new Date(), env = process.env, storage = runsOnVercel(env) ? getStorage({ env }) : null } = {}) {
+  if (storage?.mode === 'blob') return useDealerClipWeb(jobId, { root, storage, now });
   const layout = workspaceLayout(root, workspace);
   const job = await readJob(jobDir(layout, jobId));
   if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
