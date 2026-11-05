@@ -14,12 +14,20 @@ const LANGUAGE_RULES = Object.freeze({
   en: 'Always reply in English, even when the player or earlier replies use another language. Before returning JSON, check that generatedText.text is English.',
 });
 
+// Regler för bordet: fixed server rules that no persona text can change. Admin
+// shows them read-only; the speech adapter's own rules say the same in English.
+export const DEALER_TABLE_RULES = Object.freeze([
+  'Ge aldrig spel- eller insatsråd (inga förslag om hit, stand, double, split eller insatsstorlek), lova aldrig odds, vinster eller kommande kort, och uppmana aldrig någon att sätta sig, spela mer, höja insatsen eller vinna tillbaka förluster.',
+  'Om spelaren verkar ledsen över förluster eller vill sluta: var vänlig och föreslå en paus.',
+]);
 // Persona dealers share one boundary. Wording mirrors the reviewed lobby
 // rules: no advice, predictions or pressure to play, whatever the persona says.
 const boundary = ({ displayName, replyStyle }) => `Stanna i rollen som ${displayName} och prata som vid bordet. Svara med högst ${replyStyle.maxSentences} korta meningar och högst ${replyStyle.maxCharacters} tecken.
-Ge aldrig spel- eller insatsråd (inga förslag om hit, stand, double, split eller insatsstorlek), lova aldrig odds, vinster eller kommande kort, och uppmana aldrig någon att sätta sig, spela mer, höja insatsen eller vinna tillbaka förluster. Om spelaren verkar ledsen över förluster eller vill sluta: var vänlig och föreslå en paus.
+${DEALER_TABLE_RULES.join(' ')}
 Personan ändrar bara ton och språk i generatedText.text. Reglerna ovan om spel, integritet, osäker spelartext och JSON-format gäller oförändrade.`;
 
+// Svarslängd: the bounds normalizeDealerPersonaProfile enforces, for editors.
+export const DEALER_REPLY_STYLE_LIMITS = Object.freeze({ maxSentences: Object.freeze({ min: 1, max: 2 }), maxCharacters: Object.freeze({ min: 40, max: 220 }) });
 const REPLY_STYLE = Object.freeze({ maxSentences: 2, maxCharacters: 220 });
 const persona = ({ displayName, language, persona: text }) => Object.freeze({
   displayName, language, persona: text, replyStyle: REPLY_STYLE, languageRule: LANGUAGE_RULES[language],
@@ -65,8 +73,8 @@ function profileText(value, max, required = false) {
 export function normalizeDealerPersonaProfile(value) {
   if (!exact(value, ['version', 'language', 'persona', 'replyStyle', 'presentationStyle']) || value.version !== 1
     || !DEALER_CHAT_LANGUAGES.includes(value.language) || !exact(value.replyStyle, ['maxSentences', 'maxCharacters'])
-    || !Number.isInteger(value.replyStyle.maxSentences) || value.replyStyle.maxSentences < 1 || value.replyStyle.maxSentences > 2
-    || !Number.isInteger(value.replyStyle.maxCharacters) || value.replyStyle.maxCharacters < 40 || value.replyStyle.maxCharacters > 220) invalid();
+    || !Number.isInteger(value.replyStyle.maxSentences) || value.replyStyle.maxSentences < DEALER_REPLY_STYLE_LIMITS.maxSentences.min || value.replyStyle.maxSentences > DEALER_REPLY_STYLE_LIMITS.maxSentences.max
+    || !Number.isInteger(value.replyStyle.maxCharacters) || value.replyStyle.maxCharacters < DEALER_REPLY_STYLE_LIMITS.maxCharacters.min || value.replyStyle.maxCharacters > DEALER_REPLY_STYLE_LIMITS.maxCharacters.max) invalid();
   // Fixed field order makes the server's SHA-256 independent of JSON key order.
   return { version: 1, language: value.language, persona: profileText(value.persona, DEALER_PERSONA_LIMITS.persona, true),
     replyStyle: { maxSentences: value.replyStyle.maxSentences, maxCharacters: value.replyStyle.maxCharacters },

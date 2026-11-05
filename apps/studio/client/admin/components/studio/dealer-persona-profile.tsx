@@ -1,12 +1,12 @@
 "use client"
 
 import {useEffect,useRef,useState} from 'react'
-import {dealerPersonaProfileView,normalizeDealerPersonaProfile,DEALER_PERSONA_LIMITS,type DealerPersonaProfile as Profile} from '../../../../../../packages/presentation/contracts/dealer-chat-persona.mjs'
+import {dealerPersonaProfileView,normalizeDealerPersonaProfile,DEALER_PERSONA_LIMITS,DEALER_REPLY_STYLE_LIMITS,DEALER_TABLE_RULES,type DealerPersonaProfile as Profile} from '../../../../../../packages/presentation/contracts/dealer-chat-persona.mjs'
 import type {StudioProject} from '../../../../../../packages/presentation/contracts/studio-model.mjs'
 
 const errors:Record<string,string>={
   studio_conflict:'Projektet har ändrats. Läs om innan du sparar.',
-  studio_dealer_persona_invalid:'Kontrollera språk och personlighetens textlängd.',
+  studio_dealer_persona_invalid:'Kontrollera språk, svarslängd och personlighetens textlängd.',
   studio_dealer_missing:'Dealern finns inte längre i projektet.',
   studio_login_required:'Logga in igen.',
   studio_request_rejected:'Du saknar behörighet att ändra personligheten.',
@@ -43,14 +43,21 @@ export function DealerPersonaProfile({project,dealer,blocked=false,projectDirty=
   }
   return <section className="mt-4 space-y-2 rounded-lg border border-border p-3" aria-label="Personlighet och beteende">
     <p className="text-sm"><strong>Personlighet och beteende</strong> · {view.source==='saved'?'Sparad':'Standardförslag'}</p>
-    <p className="text-xs text-muted-foreground">Styr textchatt och val bland godkända reaktionsklipp i delade blackjackrum. Börjar gälla efter publicering.</p>
+    <p className="text-xs text-muted-foreground">Styr textchatt och val bland godkända reaktionsklipp i delade blackjackrum. OpenClaw får texten som dealerns personlighet, aldrig som regler. Börjar gälla efter publicering.</p>
     {projectDirty&&<p className="text-xs text-muted-foreground">Spara eller återställ utkastet först.</p>}
-    {!editing&&<><p className="text-sm whitespace-pre-wrap">{view.profile.persona}</p><button type="button" className="studio-button" disabled={disabled} onClick={open}>Ändra personlighet</button></>}
+    {!editing&&<><p className="text-xs text-muted-foreground">{view.profile.language==='sv'?'Svenska':'Engelska'} · högst {view.profile.replyStyle.maxSentences===1?'en mening':`${view.profile.replyStyle.maxSentences} meningar`} och {view.profile.replyStyle.maxCharacters} tecken</p><p className="text-sm whitespace-pre-wrap">{view.profile.persona}</p><button type="button" className="studio-button" disabled={disabled} onClick={open}>Ändra personlighet</button></>}
     {editing&&<form className="space-y-2" onSubmit={event=>{event.preventDefault();void save()}}>
       <label className="studio-field">Språk<select disabled={disabled} value={draft.language} onChange={event=>setDraft({...draft,language:event.target.value as Profile['language']})}><option value="sv">Svenska</option><option value="en">Engelska</option></select></label>
       <label className="studio-field">Ton och personlighet<textarea disabled={disabled} value={draft.persona} maxLength={DEALER_PERSONA_LIMITS.persona} rows={5} onChange={event=>setDraft({...draft,persona:event.target.value})}/></label>
       <label className="studio-field">Stil vid klippval (valfritt)<textarea disabled={disabled} value={draft.presentationStyle} maxLength={DEALER_PERSONA_LIMITS.presentationStyle} rows={3} onChange={event=>setDraft({...draft,presentationStyle:event.target.value})} placeholder="Till exempel lugna nickningar och försiktiga leenden"/></label>
-      <p className="text-xs text-muted-foreground">Svar hålls korta, högst två meningar. Ton och stil väljer bland tillåtna klipp. Exakta villkor ställs på klippen: vad spelaren skrev och vad dealern har sagt är olika händelser. Personligheten ändrar inga spelregler.</p>
+      <fieldset className="grid grid-cols-2 gap-2" disabled={disabled}><legend className="text-sm">Svarslängd i chatten</legend>
+        <label className="studio-field">Meningar<select value={draft.replyStyle.maxSentences} onChange={event=>setDraft({...draft,replyStyle:{...draft.replyStyle,maxSentences:Number(event.target.value)}})}>{Array.from({length:DEALER_REPLY_STYLE_LIMITS.maxSentences.max-DEALER_REPLY_STYLE_LIMITS.maxSentences.min+1},(_,i)=>DEALER_REPLY_STYLE_LIMITS.maxSentences.min+i).map(count=><option key={count} value={count}>{count===1?'Högst en':`Högst ${count}`}</option>)}</select></label>
+        <label className="studio-field">Tecken<input type="number" inputMode="numeric" min={DEALER_REPLY_STYLE_LIMITS.maxCharacters.min} max={DEALER_REPLY_STYLE_LIMITS.maxCharacters.max} step={10} value={draft.replyStyle.maxCharacters} onChange={event=>setDraft({...draft,replyStyle:{...draft.replyStyle,maxCharacters:Number(event.target.value)}})}/></label>
+      </fieldset>
+      <section aria-label="Regler för bordet" className="space-y-1 rounded border border-border p-2"><p className="text-sm"><strong>Regler för bordet</strong> · gäller alltid</p>
+        <ul className="list-disc pl-4 text-xs text-muted-foreground">{DEALER_TABLE_RULES.map(rule=><li key={rule}>{rule}</li>)}</ul>
+        <p className="text-xs text-muted-foreground">Reglerna ligger i servern och kan inte ändras här. Text i personligheten som säger emot dem följs inte.</p></section>
+      <p className="text-xs text-muted-foreground">Ton och stil väljer bland tillåtna klipp. Exakta villkor ställs på klippen: vad spelaren skrev och vad dealern har sagt är olika händelser. Personligheten ändrar inga spelregler.</p>
       <div className="flex flex-wrap gap-2"><button className="studio-button" type="submit" disabled={disabled||!draft.persona.trim()}>Spara personlighet</button><button className="studio-button" type="button" disabled={busy} onClick={()=>setEditing(false)}>Avbryt</button></div>
     </form>}
     {busy&&<p role="status" className="text-xs">Sparar personligheten…</p>}{notice&&<p role="status" className="text-xs">{notice}</p>}{error&&<p role="alert" className="text-xs text-red-400">{error}</p>}
