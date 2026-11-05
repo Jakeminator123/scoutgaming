@@ -4,7 +4,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import * as Tabs from '@radix-ui/react-tabs';
-import {CircleCheck, ExternalLink, History, MoreHorizontal, RefreshCw, RotateCcw, Trash2} from 'lucide-react';
+import {CircleCheck, ExternalLink, History, MoreHorizontal, Move, RefreshCw, RotateCcw, Trash2} from 'lucide-react';
 import styles from './partner-appearance.module.css';
 import {AppearanceChoices} from './appearance-choices';
 import type {PublicOperatorPreview} from '../../../packages/presentation/contracts/operator-preview-contract.mjs';
@@ -228,14 +228,15 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
 
   const preview = <div data-appearance-preview="frozen-composition" className={styles.previewBox}><PartnerAppearancePreview onMedia={setPreviewMedia} compact initiallyEnabled active={visible && (roomLayout || Boolean(TAB_LAYERS[tab]))} server={server} branding={branding}
     scope={room?.id ?? ''} operatorSlug={operatorSlug} language={language} onStale={() => {setReview(null);setReviewOpen(false);setBlocked(true);setProblem(t('Spelbordets version har ändrats. Din redigering finns kvar. Hämta senaste version och granska på nytt.','The table version has changed. Your edits remain here. Fetch the latest version and review again.'));}}/></div>;
-  const sceneLayoutLink = roomLayout && adminChoices && lane ? <a className={styles.linkButton} href={'/admin/scenes?'+new URLSearchParams({operator:server.operatorId,table:room?.id??'',composition:lane.id,game:room?.game??'blackjack'})}><ExternalLink size={13} aria-hidden="true"/>{t('Placering i miljön','Placement in the environment')}</a> : null;
+  // Admin: Placera opens the environment editor on the composition this room binds (its placement and geometry live there).
+  const sceneLayoutLink = roomLayout && adminChoices && lane ? <a className={styles.linkButton} href={'/admin/scenes?'+new URLSearchParams({operator:server.operatorId,table:room?.id??'',composition:lane.id,game:room?.game??'blackjack'})}><Move size={13} aria-hidden="true"/>{t('Placera','Place')}</a> : null;
 
   // One card grid per unlocked layer; a layer the company may not change is a quiet line, never a card.
   const anyPayload = previewMedia ?? Object.values(dealerMedia).find(Boolean) ?? null;
   const effectiveOf = (key: LayerKey) => selected[key] ?? inherited[key] ?? lane?.layers[key]?.default ?? undefined;
   const lockedText = (key: LayerKey) => key === 'background' && lane?.layers.background.mode === 'baked' ? t('inbakad i dealerfilmen', 'part of the dealer video')
     : key === 'dealer' && !dealerChoices.length ? t('ingen dealer är tilldelad det här spelet', 'no dealer is assigned to this game')
-    : roomLayout && !adminChoices ? t('låst i den publicerade versionen', 'locked in the published version') : roomLayout ? t('fast i miljön', 'fixed by the environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
+    : roomLayout && !adminChoices ? t('låst i den publicerade versionen', 'locked in the published version') : roomLayout ? t('fast i spelbordets miljö', 'fixed in the table environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
   const unlocked = LAYERS.filter(key => allowed.has(key));
   const locked = LAYERS.filter(key => !allowed.has(key) && (key !== 'background' || lane?.layers.background.enabled !== false) && (key !== 'table' || lane?.layers.table.enabled !== false));
   const layerChoices = (key: LayerKey) => {
@@ -287,8 +288,8 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
 
   const shownHistory = allHistory ? server.history ?? [] : (server.history ?? []).slice(0, HISTORY_SHOWN);
   const historyList = <div className={styles.historyList}>
-    <p className={styles.hint}>{t('Återställning skapar ett utkast; live ändras först när du publicerar. Spara egna ändringar först.','Restoring creates a draft; live changes only when you publish. Save your own edits first.')}</p>
-    <ul>{shownHistory.map(row => <li key={row.revision}><span><strong>{t('Version','Version')} {row.revision}</strong>{row.revision === server.packageRevision ? <em className={styles.liveTag}>{t('live nu','live now')}</em> : null}{row.publishedAt ? <small>{new Date(row.publishedAt).toLocaleString(en ? 'en-GB' : 'sv-SE', {timeZone:'UTC', day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})}</small> : null}</span>{row.revision!==server.packageRevision&&<button type="button" className="sg-btn" data-action={`restore-${row.revision}`} disabled={!editable || busy || dirty } onClick={() => command('restore',row.revision)}><RotateCcw size={14} aria-hidden="true"/>{t('Återställ till utkast','Restore to draft')}</button>}</li>)}</ul>
+    <p className={styles.hint}>{t('Återställning skapar ett utkast; den publicerade versionen ändras först när du publicerar. Spara egna ändringar först.','Restoring creates a draft; the published version changes only when you publish. Save your own edits first.')}</p>
+    <ul>{shownHistory.map(row => <li key={row.revision}><span><strong>{t('Version','Version')} {row.revision}</strong>{row.revision === server.packageRevision ? <em className={styles.liveTag}>{t('publicerad nu','published now')}</em> : null}{row.publishedAt ? <small>{new Date(row.publishedAt).toLocaleString(en ? 'en-GB' : 'sv-SE', {timeZone:'UTC', day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'})}</small> : null}</span>{row.revision!==server.packageRevision&&<button type="button" className="sg-btn" data-action={`restore-${row.revision}`} disabled={!editable || busy || dirty } onClick={() => command('restore',row.revision)}><RotateCcw size={14} aria-hidden="true"/>{t('Återställ till utkast','Restore to draft')}</button>}</li>)}</ul>
     {(server.history?.length ?? 0) > HISTORY_SHOWN ? <button type="button" className={styles.linkButton} onClick={() => setAllHistory(value => !value)}>{allHistory ? t('Visa färre','Show fewer') : t(`Visa alla (${server.history!.length})`,`Show all (${server.history!.length})`)}</button> : null}
   </div>;
 
@@ -296,9 +297,14 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const statusText = busy ? t('Arbetar…','Working…') : notice || [t(`Publicerad version ${server.packageRevision}`, `Published version ${server.packageRevision}`),
     server.draft ? t('utkast sparat','draft saved') + (draftDate && Number.isFinite(draftDate.getTime()) ? ' ' + draftDate.toLocaleDateString(en ? 'en-GB' : 'sv-SE', {day:'numeric', month:'short', timeZone:'UTC'}) : '') : t('inget utkast','no draft'),
     unsaved ? t('osparade ändringar','unsaved changes') : null].filter(Boolean).join(' · ');
-  const saveButton = <button type="button" className={'sg-btn' + (unsaved || stale ? ' sg-btn-primary' : '')} data-action="save-draft" disabled={!canSave || busy} onClick={() => command('save-draft')}>{t('Spara utkast','Save draft')}</button>;
+  // One primary per view (docs/design R1): in Admin's open blackjack room the room's Publicera (RoomRelease, above the
+  // editor) is the primary, so Spara utkast and Publicera materialval stay secondary there. Partnerportalen and Admin's
+  // inline publisher keep their own primary: the save while edits wait, otherwise the review.
+  const ownPrimary = !(roomLayout && publication === 'room');
+  const primary = (on: boolean) => on ? ' sg-btn-primary' : '';
+  const saveButton = <button type="button" className={'sg-btn' + primary(ownPrimary && (unsaved || stale))} data-action="save-draft" disabled={!canSave || busy} onClick={() => command('save-draft')}>{t('Spara utkast','Save draft')}</button>;
   const publishLabel = materialPublication ? t('Publicera materialval','Publish material choices') : pending ? t(`Publicera · ${pending} ${pending === 1 ? 'ändring' : 'ändringar'}`, `Publish · ${pending} ${pending === 1 ? 'change' : 'changes'}`) : t('Inget att publicera','Nothing to publish');
-  const reviewButton = <button type="button" className={'sg-btn' + (unsaved || stale ? '' : ' sg-btn-primary')} data-action="review" disabled={!canReview || !pending || busy} title={unsaved ? t('Spara utkastet först','Save the draft first') : undefined} onClick={() => command('review')}>{publishLabel}</button>;
+  const reviewButton = <button type="button" className={'sg-btn' + primary(ownPrimary && !(unsaved || stale))} data-action="review" disabled={!canReview || !pending || busy} title={unsaved ? t('Spara utkastet först','Save the draft first') : undefined} onClick={() => command('review')}>{publishLabel}</button>;
   const more = <Dropdown.Root modal={false}>
     <Dropdown.Trigger asChild><button type="button" className={'sg-btn ' + styles.iconButton} aria-label={t('Fler åtgärder','More actions')}><MoreHorizontal size={16} aria-hidden="true"/></button></Dropdown.Trigger>
     <Dropdown.Portal container={portal ?? undefined}><Dropdown.Content className={styles.menu} align="end" sideOffset={6}>
@@ -350,6 +356,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       <span className={styles.actions}><button type="button" className="sg-btn" data-action="keep-local" disabled={busy || latest.canConfigure !== true} onClick={() => adopt(true)}>{t('Behåll min redigering','Keep my edits')}</button><button type="button" className="sg-btn" data-action="load-latest" disabled={busy} onClick={() => adopt(false)}>{t('Ersätt med senaste sparade','Replace with latest saved')}</button></span>
     </aside> : null}
   </>;
+  // Admin's room: the choices beside the frozen preview, which carries its own heading "Så ser spelaren det".
   const workbench = <div className={styles.workbench}><div className={styles.workChoices}>{editor}</div><aside className={styles.workPreview}>{preview}</aside></div>;
 
   // Spelinställningar och Tillgänglighet: läsvyer tills partner-API:t kan ändra dem (steg C).
@@ -408,7 +415,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     {workbench}
     {publication==='room'&&<p className={styles.hint}>{materialPublication
       ?t('Spara och publicera materialvalen här. De gäller bara detta spelbord.','Save and publish the material choices here. They apply only to this table.')
-      :t('Spara dina val här. Publicera ovanför flikarna när spelbordet är klart.','Save your choices here. Publish above the tabs when the table is ready.')}</p>}
+      :t('Spara dina val här. Publicera spelbordet i raden under flikarna när det är klart.','Save your choices here. Publish the table in the row below the tabs when it is ready.')}</p>}
     <div className={styles.saveBar}><p className={styles.statusLine} role="status" aria-live="polite">{statusText}</p>{actions}</div>
     {children ? <details className={styles.gameSettings}><summary>{t('Spelinställningar','Game settings')}</summary>{children}</details> : null}
     <details className={styles.historyBox}><summary>{t('Versionshistorik','Version history')}</summary>{historyList}</details>

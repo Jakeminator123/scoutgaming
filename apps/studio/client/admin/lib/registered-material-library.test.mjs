@@ -26,7 +26,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
   const visibility=new Set(),doc={hidden:false,addEventListener:(name,fn)=>visibility.add(fn),removeEventListener:(name,fn)=>visibility.delete(fn)};
   const LayerLibrary=()=>null,LayerAssetManager=()=>null,AiBackgroundDialog=()=>null,module={exports:{}};
   // The kit's menu and dialogs stay unexpanded elements; tests read their props (actions, open, children).
-  const ActionMenu=()=>null,Dialog=()=>null,ConfirmDialog=()=>null,Button=props=>React.createElement('button',props);
+  const ActionMenu=()=>null,Dialog=()=>null,Sheet=()=>null,ConfirmDialog=()=>null,Badge=()=>null,Button=props=>React.createElement('button',props);
   const source=readFileSync(new URL('../components/studio/registered-material-library.tsx',import.meta.url),'utf8');
   runInNewContext(require('esbuild').transformSync(source,{loader:'tsx',format:'cjs',jsx:'automatic'}).code,{module,exports:module.exports,URLSearchParams,AbortController,document:doc,location:{search},window:{addEventListener(){},removeEventListener(){}},require:name=>{
     if(name==='react')return hooks;
@@ -41,8 +41,8 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     if(name.endsWith('/layer-asset-manager'))return {LayerAssetManager};
     if(name==='./ai-background-dialog')return {AiBackgroundDialog};
     if(name==='../ui/hub')return {ActionMenu};
-    if(name==='../ui/dialog')return {Dialog,ConfirmDialog};
-    if(name==='../ui/kit')return {Button,buttonVariants:()=>'button',cn:(...names)=>names.filter(Boolean).join(' '),plural:(count,one,many)=>`${count} ${count===1?one:many}`};
+    if(name==='../ui/dialog')return {Dialog,Sheet,ConfirmDialog};
+    if(name==='../ui/kit')return {Badge,Button,buttonVariants:()=>'button',chipVariants:({selected})=>selected?'chip selected':'chip',cn:(...names)=>names.filter(Boolean).join(' '),plural:(count,one,many)=>`${count} ${count===1?one:many}`};
     if(name==='lucide-react')return new Proxy({},{get:()=>()=>null});
     if(name.includes('connected-studio.mjs'))return {createStudioClient:()=>({load:async()=>({project,catalog:{administration:{rooms}}})})};
     return require(name);
@@ -58,7 +58,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
     return renderWith(cards.get(asset.id),element.type,element.props);
   };
   render();await setImmediate();
-  return {project,props,render,visible,card,LayerLibrary,LayerAssetManager,AiBackgroundDialog,ActionMenu,Dialog,ConfirmDialog,navigated,hide:value=>{doc.hidden=value;visibility.forEach(fn=>fn());},query:()=>search,navigate:value=>{search=value;},changed:()=>changed,close:()=>[parent,...cards.values()].forEach(store=>store.effects.forEach(effect=>effect?.cleanup?.()))};
+  return {project,props,render,visible,card,LayerLibrary,LayerAssetManager,AiBackgroundDialog,ActionMenu,Dialog,Sheet,ConfirmDialog,navigated,hide:value=>{doc.hidden=value;visibility.forEach(fn=>fn());},query:()=>search,navigate:value=>{search=value;},changed:()=>changed,close:()=>[parent,...cards.values()].forEach(store=>store.effects.forEach(effect=>effect?.cleanup?.()))};
 }
 
 test('real assets page scopes table upload and visible library to explicit game, with shared backgrounds',async()=>{
@@ -124,11 +124,12 @@ test('material card shows loading, failed media and a retry while keeping the ex
     assert.equal(img.key,'1');assert.equal(img.props.src,'/studio/api/layer-assets/'+asset.id);
     img.props.onLoad();tree=h.card(asset);
     assert.doesNotMatch(text(tree),/Läser förhandsvisning|Förhandsvisningen kunde inte läsas/);
-    const details=nodes(tree,node=>node.type===h.Dialog&&node.props.title==='Tekniska detaljer')[0];
+    // Var används and Tekniska detaljer are side panels (Sheet); Ersätt stays a dialog with its own action.
+    const details=nodes(tree,node=>node.type===h.Sheet&&node.props.title==='Tekniska detaljer')[0];
     assert.equal(details.props.open,false,'technical details stay folded behind the ⋯ menu');
     assert.match(text(details),/PNG/);assert.match(text(details),new RegExp(asset.sha256));
     nodes(tree,node=>node.type===h.ActionMenu)[0].props.actions.find(action=>action.id==='details').onSelect();
-    assert.equal(nodes(h.card(asset),node=>node.type===h.Dialog&&node.props.title==='Tekniska detaljer')[0].props.open,true);
+    assert.equal(nodes(h.card(asset),node=>node.type===h.Sheet&&node.props.title==='Tekniska detaljer')[0].props.open,true);
     assert.deepEqual(asset,original,'presentation never rewrites media identity');
   }finally{h.close();}
 });
@@ -232,7 +233,7 @@ test('material usage links use exact environment identities, keep the game and l
     let tree=h.card(asset);
     nodes(tree,node=>node.type===h.ActionMenu)[0].props.actions.find(action=>action.id==='uses').onSelect();
     tree=h.card(asset);
-    const dialog=nodes(tree,node=>node.type===h.Dialog&&node.props.open)[0],links=nodes(dialog,node=>node.type==='a');
+    const dialog=nodes(tree,node=>node.type===h.Sheet&&node.props.open)[0],links=nodes(dialog,node=>node.type==='a');
     assert.deepEqual(links.map(link=>link.props.href),['same-name-a','same-name-b'].map(id=>environmentHref(id,{game:'roulette'})+'#lager'));
     assert.match(text(dialog),/Arkiverad miljö/);assert.equal(links.some(link=>link.props.href.includes('archived-scene')),false);
     assert.equal(nodes(tree,node=>node.type===h.ActionMenu)[0].props.actions.some(action=>action.id==='rename'),false,'no action claims an unsupported rename');
@@ -252,5 +253,22 @@ test('Ersätt names the environments, tables and companies the server checked an
     assert.ok(dialog.props.consequences.some(value=>value.includes('Bord A · Bolag A')));assert.ok(dialog.props.consequences.some(value=>value.includes('Miljö A')));
     assert.equal(confirmed,0);assert.equal(h.changed(),0);
     dialog.props.onConfirm();assert.equal(confirmed,1);
+  }finally{h.close();}
+});
+
+// The card pattern shared with the measured (V3) files: thumbnail, title, a mono line of facts, the Äldre (V2) mark and
+// status, "används av" and the ⋯ menu; the game switch uses the kit's 40 px chips.
+test('the older material card uses the shared card pattern and the game switch is a pair of kit chips',async()=>{
+  const h=await harness();try{
+    const asset=h.project.layerAssets[0],lane=defaultPresentationLane(h.project.dealers[0].id);
+    lane.layers.table={default:asset.id,allowed:[asset.id]};h.project.lanes=[{...lane,id:'scene-a',label:'Miljö A'}];
+    const tree=h.card(asset);
+    assert.equal(nodes(tree,node=>node.type?.name==='MaterialMarks')[0].props.measured,false,'the older upload is marked Äldre (V2), not measured');
+    assert.match(text(nodes(tree,node=>typeof node.props?.className==='string'&&node.props.className.includes('font-mono'))[0]),/^PNG · 1920 × 1080 · /);
+    assert.match(text(tree),/Används av Miljö A/);
+    assert.equal(nodes(tree,node=>node.type===h.ActionMenu).length,1);
+    assert.equal(nodes(tree,node=>node.type===h.Dialog).length,1,'only Ersätt is a dialog');assert.equal(nodes(tree,node=>node.type===h.Sheet).length,2);
+    const pill=label=>nodes(h.render(),node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)===label)[0];
+    assert.match(pill('Roulette').props.className,/chip selected/);assert.doesNotMatch(pill('Blackjack').props.className,/selected/);
   }finally{h.close();}
 });

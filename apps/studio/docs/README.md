@@ -70,13 +70,15 @@ publicering.
 
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
-| **Publicera** → **Publicera nu** | Spelbord, ovanför alla flikar (öppet, publicerat blackjackbord) | Allt som skiljer sig från live: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
+| **Publicera** → **Publicera nu** | Spelbord, i publiceringsraden under flikarna (öppet, publicerat blackjackbord) | Allt som skiljer sig från det publicerade: tal, klipp, vila, placering, materialval och spelinställningar, som ny version |
 | **Publicera** | Bolag › Versioner › Tilldelning | Bolagets urval av miljöer och det bolaget får ändra själv |
 
 På öppna, publicerade blackjackbord sparar du materialvalet och
 spelinställningarna på respektive flik och använder sedan **Publicera**
-ovanför flikarna. Osparade ändringar måste sparas först. Roulette och
-pausade bord behåller materialvalets egen publicering.
+i publiceringsraden under flikarna. Raden visar publicerad version och,
+när knappen inte kan användas, varför (till exempel osparade ändringar
+eller inget att publicera). Roulette och pausade bord behåller
+materialvalets egen publicering.
 
 Riktade verktyg ligger avskilt: **Publicera igen** under Versioner › Tilldelning ›
 Felsökning fryser om ett oförändrat urval. **Publicera PAOWs viloklipp**
@@ -716,8 +718,8 @@ Rubriken visar spel, dealer, miljö, publicerad version och om ett utkast
 väntar. **Öppna i spelet** startar spelbordet.
 
 - **Materialval** (adressen `flik=utseende` behålls): välj bakgrund, dealer och bordsgrafik inom miljön och
-  **Spara utkast**. På öppna blackjackbord öppnar **Publicera** ovanför
-  flikarna jämförelsen med live och berörda spelbord; **Publicera nu**
+  **Spara utkast**. På öppna blackjackbord öppnar **Publicera** under
+  flikarna jämförelsen med det publicerade och berörda spelbord; **Publicera nu**
   publicerar det sparade läget. **Hämta senaste version**
   bevarar din redigering tills du väljer hur den ska läsas in. **Kasta
   bolagets utkast** tar bort bolagets utkast; publicerade spelbord ändras
@@ -729,11 +731,11 @@ väntar. **Öppna i spelet** startar spelbordet.
   måste ha publicerade spelinställningar. Andra spelbord och sparade
   miljöändringar behålls; ett pausat spelbord hindrar därför inte bytet.
   Om utkastet också ändrar dealer, bolagets standard eller ett annat
-  spelbord används den fullständiga publiceringen ovanför flikarna.
+  spelbord används den fullständiga publiceringen under flikarna.
 - **Dealer**: dealers i spelbordets miljö, med länk till dealerns sida.
   Dealern väljs under Materialval.
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. **Spara
-  spelinställningar** och sedan **Publicera** ovanför flikarna. Gäller
+  spelinställningar** och sedan **Publicera** under flikarna. Gäller
   öppna, publicerade Blackjack-spelbord.
 - **Tillgänglighet**: **Pausa spelbordet** gäller direkt; ett pausat
   spelbord syns inte i lobbyn och pågående rundor spelas klart. **Öppna

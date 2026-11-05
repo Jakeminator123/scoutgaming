@@ -519,3 +519,16 @@ test('Admin never offers material publication for mixed drafts, another room or 
     assert.equal(byAction(stateful(view,()=>assert.fail('no publish'),{publication:'room',...options}).render(),'review'),undefined);
   }
 });
+
+// R1 (docs/design/README.md): in Admin's open blackjack room the room's Publicera (RoomRelease) is the one primary, so
+// the editor's own buttons stay secondary; Partnerportalen and Admin's inline publisher keep their own primary.
+test('Admin room publication leaves the one primary to the room; Partnerportalen and the inline publisher keep theirs',()=>{
+  const primary=(tree,action)=>/sg-btn-primary/.test(byAction(tree,action)?.props.className??'');
+  const room=stateful(withDraft(),()=>assert.fail('render only'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room'}).render();
+  assert.equal(primary(room,'save-draft'),false);assert.equal(primary(room,'review'),false);
+  assert.ok(walk(room,node=>node.type==='a'&&textOf(node)==='Placera')[0],'Placera opens the environment the room binds');
+  const inline=stateful(withDraft(),()=>assert.fail('render only'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'inline'}).render();
+  assert.equal(primary(inline,'review'),true,'an inline publisher (roulette, paused) keeps its primary');
+  const portal=stateful(withDraft(),()=>assert.fail('render only'),{}).render();
+  assert.equal(primary(portal,'review'),true,'Partnerportalen keeps its own primary');
+});

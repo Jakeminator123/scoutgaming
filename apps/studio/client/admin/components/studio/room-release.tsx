@@ -1,16 +1,18 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight} from 'lucide-react';
+import {ExternalLink} from 'lucide-react';
 import Link from '../../../runtime/navigation';
-import {Button,cn,TechnicalDetails} from '../ui/kit';
+import {Badge,Button,cn,TechnicalDetails} from '../ui/kit';
 import {Dialog} from '../ui/dialog';
 import {publishRoomRelease,readRoomRelease,roomReleaseAreas,roomReleaseBlocker,roomReleaseButton,roomReleaseCanPublish,roomReleaseNotice,roomReleaseReceiptText,
   type RoomReleasePreview,type RoomReleaseReceipt} from '../../lib/room-release.mjs';
 import {runBlockerAction} from '../../lib/blocker-view.mjs';
 
-// Spelbordets enda publicering (ADMIN-FORENKLING §7): en primär knapp, rutan "Det här ändras
-// jämfört med live" och ett kvitto. Servern (lib/rooms/room-release.mjs) gör alla kontroller; här
-// skickas förhandsvisningens token och revisioner, och inget försök upprepas automatiskt.
-// Föräldern sätter `key` per bolag och spelbord, så kvitto, fel och ruta aldrig följer med till ett annat spelbord.
+// Spelbordets enda publicering (ADMIN-FORENKLING §7): en tyst statusrad under spelbordets flikar med vyns enda
+// primära knapp, rutan "Det här ändras jämfört med det publicerade" och ett kvitto. Kan publiceringen inte göras
+// säger raden varför i stället för att visa en inaktiv knapp (docs/design/README.md, R1 och R3). Servern
+// (lib/rooms/room-release.mjs) gör alla kontroller; här skickas förhandsvisningens token och revisioner, och inget
+// försök upprepas automatiskt. Föräldern sätter `key` per bolag och spelbord, så kvitto, fel och ruta aldrig följer
+// med till ett annat spelbord.
 type Status='idle'|'loading'|'ready'|'error';
 export type RoomReleaseProps={operatorId:string;roomId:string;roomName:string;
   /** Öppet, publicerat blackjack-spelbord; annars svarar servern 404 och inget läses. */
@@ -24,7 +26,10 @@ export type RoomReleaseProps={operatorId:string;roomId:string;roomName:string;
   dealerName?:(id:string)=>string;
   onBusyChange?:(busy:boolean)=>void;onPublished?:(receipt:RoomReleaseReceipt)=>void};
 
-const linkClass='inline-flex items-center gap-1 font-semibold text-sg-accent-text no-underline hover:underline';
+const linkClass='inline-flex items-center gap-1 font-semibold text-sg-accent-text no-underline hover:underline [&_svg]:size-3.5';
+// The quiet row under the tabs: what the room's publication state is, and Publicera only when it works.
+const rowClass='flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-sg-line-2 pb-3 text-[13px]';
+const lower=(text:string)=>text.charAt(0).toLowerCase()+text.slice(1);
 
 export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',refreshKey='',playUrl,rooms=[],dealerName,onBusyChange,onPublished}:RoomReleaseProps) {
   const [status,setStatus]=useState<Status>('idle');
@@ -58,9 +63,9 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
     return ()=>controller.abort();
   },[operatorId,roomId,eligible,refreshKey,reads]);
 
-  if(!eligible)return <section aria-label="Publicera spelbordet" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sg-border bg-sg-surface px-4 py-3 shadow-sg">
-    <p className="m-0 text-[13px] text-sg-muted">Spelbordet kan publiceras när det är öppet och ingår i bolagets publicerade tilldelning.</p>
-    <Button variant="primary" disabled data-action="room-release">Publicera</Button>
+  if(!eligible)return <section aria-label="Spelbordets publicering" data-release-state="unavailable" className={cn(rowClass,'mb-1')}>
+    <p className="m-0 flex flex-wrap items-center gap-2 text-sg-muted"><Badge tone="off" dot>Kan inte publiceras</Badge>
+      <span>Spelbordet publiceras här när det är öppet och ingår i bolagets publicerade tilldelning.</span></p>
   </section>;
 
   const button=roomReleaseButton({status,preview,blockedBy});
@@ -89,33 +94,37 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
   const areas=roomReleaseAreas(preview,{dealerName,rooms});
   const blockers=preview?.blockers??[];
   const canPublish=status==='ready'&&!mustReload&&!blockedBy&&!publishing&&roomReleaseCanPublish(preview);
-  // Statusregionen annonserar bara slutlägen och fel, inte "Jämför med live…" vid varje omläsning.
+  // Statusregionen annonserar bara slutlägen och fel, inte "Jämför…" vid varje omläsning.
   if(status==='ready'||status==='error')announced.current=status==='error'?readError:button.hint;
+  // Publicera is the view's one primary and is shown only when it opens the comparison; otherwise the row says why.
+  const loading=status==='loading'||status==='idle',offered=!button.disabled||publishing;
+  const state=status==='error'?readError:offered||loading?button.hint
+    :blockedBy?'Kan inte publiceras än: '+lower(blockedBy):button.label+': '+lower(button.hint);
 
-  return <section aria-label="Publicera spelbordet" className="grid gap-3">
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sg-border bg-sg-surface px-5 py-4 shadow-sg">
-      <div className="min-w-0">
-        <p className="m-0 text-[14px] font-semibold text-sg-text">Spelbordets publicering{preview&&<span className="ml-2 text-xs font-normal text-sg-muted">Live · version {preview.revisions.package}</span>}</p>
-        <p className="mb-0 mt-1 text-[13px] text-sg-muted" aria-hidden="true">{status==='error'?readError:button.hint}</p>
+  return <section aria-label="Spelbordets publicering" className="mb-1 grid gap-3">
+    <div className={rowClass} data-release-state={offered?'ready':loading?'loading':'waiting'}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {preview&&<Badge tone="live" dot>Publicerad version {preview.revisions.package}</Badge>}
+        <p className="m-0 text-sg-muted" aria-hidden="true">{state}</p>
         <p role="status" className="sr-only">{announced.current}</p>
       </div>
-      <Button variant="primary" data-action="room-release" disabled={button.disabled||publishing} onClick={openDialog}>{publishing?'Publicerar…':button.label}</Button>
+      {offered&&<Button variant="primary" data-action="room-release" disabled={publishing} onClick={openDialog}>{publishing?'Publicerar…':button.label}</Button>}
     </div>
     <div role="status" data-release-receipt="">{receipt&&<div ref={receiptRef} tabIndex={-1} className="grid gap-1 rounded-lg bg-sg-ok-bg px-3.5 py-2.5 text-[13px] text-sg-ok outline-none">
       <p className="m-0"><strong className="font-semibold">{roomReleaseReceiptText(receipt)}</strong></p>
-      {playUrl&&<p className="m-0"><a className={linkClass} href={playUrl} target="_blank" rel="noopener">Öppna spelbordet <ArrowUpRight size={13} aria-hidden="true"/></a></p>}
-      <TechnicalDetails className="mt-1" items={[['configVersion',receipt.configVersion],['Paketrevision före',String(receipt.previousPackageRevision)],
-        ['Paketrevision efter',String(receipt.packageRevision)],['Publicerat (UTC)',receipt.publishedAt],['Av',receipt.actor]]}/>
+      {playUrl&&<p className="m-0"><a className={linkClass} href={playUrl} target="_blank" rel="noopener">Öppna i spelet<ExternalLink aria-hidden="true"/></a></p>}
+      <TechnicalDetails className="mt-1" items={[['configVersion',receipt.configVersion],['Publicerad version före',String(receipt.previousPackageRevision)],
+        ['Publicerad version efter',String(receipt.packageRevision)],['Publicerat (UTC)',receipt.publishedAt],['Av',receipt.actor]]}/>
     </div>}</div>
     <Dialog open={open} size="lg" busy={publishing} ariaBusy={status==='loading'||publishing} onClose={()=>setOpen(false)}
-      title="Det här ändras jämfört med live"
-      description={`${roomName}${preview?` · live version ${preview.revisions.package}`:''}`}
+      title="Det här ändras jämfört med det publicerade"
+      description={`${roomName}${preview?` · publicerad version ${preview.revisions.package}`:''}`}
       footer={<>
         <Button onClick={()=>setOpen(false)} disabled={publishing}>Avbryt</Button>
         <Button onClick={reload} disabled={publishing||status==='loading'}>Läs in igen</Button>
         <Button variant="primary" data-action="room-release-confirm" disabled={!canPublish} onClick={()=>void publish()}>{publishing?'Publicerar…':'Publicera nu'}</Button>
       </>}>
-      {status==='loading'?<p role="status" className="m-0 text-sg-muted">Jämför sparat läge med live…</p>
+      {status==='loading'?<p role="status" className="m-0 text-sg-muted">Jämför sparat läge med det publicerade…</p>
         :status==='error'?<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-sg-danger">{readError}</p>
         :preview&&<div className="grid gap-4">
           {blockers.length>0&&<div role="alert" className="grid gap-1.5 rounded-lg border border-sg-danger-line bg-sg-danger-bg px-3.5 py-3 text-[13.5px] text-sg-danger">
@@ -123,10 +132,10 @@ export function RoomRelease({operatorId,roomId,roomName,eligible,blockedBy='',re
             <ul className="m-0 grid gap-1 pl-4">{blockers.map((blocker,index)=>{const view=roomReleaseBlocker(blocker,{roomId,dealerId,dealerName:dealerId&&dealerName?dealerName(dealerId):'',rooms,language:preview.gameConfig?.language});
               return <li key={index} data-blocker={blocker.code}>{view.text}{view.run==='measure'&&dealerId?<> <Button size="sm" data-action="blocker-measure" disabled={fixing.endsWith('…')||publishing} onClick={()=>void fix([dealerId])}>{view.linkLabel}</Button></>
                 :view.run==='reload'?<> <Button size="sm" onClick={reload} disabled={publishing}>{view.linkLabel}</Button></>
-                :view.href&&<> <Link className={cn(linkClass,'text-sg-danger')} href={view.href}>{view.linkLabel} →</Link></>}</li>;})}</ul>
+                :view.href&&<> <Link className={cn(linkClass,'text-sg-danger underline')} href={view.href}>{view.linkLabel}</Link></>}</li>;})}</ul>
             {fixing&&<p role="status" className="m-0 text-sg-text">{fixing}</p>}
           </div>}
-          {!preview.changed&&!blockers.length&&<p className="m-0 text-sg-muted">Sparat läge är detsamma som live. Inget att publicera.</p>}
+          {!preview.changed&&!blockers.length&&<p className="m-0 text-sg-muted">Sparat läge är detsamma som det publicerade. Inget att publicera.</p>}
           <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2.5">
             {areas.map(area=><div key={area.area} className="contents" data-area={area.area} data-changed={area.changed||undefined}>
               <dt className="font-semibold text-sg-text">{area.label}</dt>

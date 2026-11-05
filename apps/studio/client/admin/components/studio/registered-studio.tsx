@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, RefreshCw } from 'lucide-react';
-import { buttonVariants, cn, TechnicalDetails } from '../ui/kit';
+import { ArrowUpRight, ExternalLink, RefreshCw } from 'lucide-react';
+import { badgeVariants, buttonVariants, Card, cardClass, cn, EmptyState, Loading, TechnicalDetails } from '../ui/kit';
 import {lifecycleSnapshotKey, operatorLifecycleGroups} from '../../lib/studio-resource-lifecycle.mjs';
 import {PartnerAppearanceLoader} from '../../../../components/partner-appearance-loader.mjs';
 import type {AppearanceRoomStatus} from '../../../../components/partner-appearance';
@@ -25,15 +25,13 @@ type Room = { id: string; name: string; operatorId: string; game: string; state:
   environment?: { kind: string; fixed: boolean; label: string; image?: string } | null };
 type Registry = Catalog;
 type State = { status: 'loading' } | { status: 'error'; authentication: boolean } | { status: 'ready'; value: Registry };
-const linkClass = 'inline-flex items-center gap-1 text-[13px] font-semibold text-sg-accent-text no-underline hover:underline';
-const panelClass = 'rounded-xl border border-sg-border bg-sg-surface shadow-sg';
+const linkClass = 'inline-flex items-center gap-1 text-[13px] font-semibold text-sg-accent-text no-underline hover:underline [&_svg]:size-3.5';
+// Notes inside the editor; panels, chips and empty states come from the kit (Card, badgeVariants, EmptyState).
 const ui = {
   message: 'rounded-lg bg-sg-surface-2 px-3.5 py-2.5 text-[13px] text-sg-muted',
   problem: 'rounded-lg bg-sg-warn-bg px-3.5 py-2.5 text-[13px] text-sg-warn [&_button]:ml-2',
   receipt: 'rounded-lg bg-sg-ok-bg px-3.5 py-2.5 text-[13px] text-sg-ok',
-  unpublished: 'rounded-xl border border-dashed border-sg-border bg-sg-surface-2 px-5 py-6 text-center text-[13px] text-sg-muted [&_h3]:mb-1 [&_h3]:text-[14px] [&_h3]:font-semibold [&_h3]:text-sg-text',
-  card: 'grid min-w-0 gap-4',
-  choice: 'flex cursor-pointer items-start gap-3 rounded-xl border border-sg-border bg-sg-surface p-3.5 text-[13px] leading-snug transition-colors hover:bg-sg-surface-2 has-[:checked]:border-sg-text has-[:checked]:shadow-[0_0_0_2px_var(--sg-lime)] [&_input]:mt-0.5 [&_input]:size-4 [&_input]:accent-[var(--sg-ink)]',
+  choice: 'flex cursor-pointer items-start gap-3 rounded-[10px] border border-sg-border bg-sg-surface p-3.5 text-[13px] leading-snug transition-colors hover:bg-sg-surface-2 has-[:checked]:border-sg-text has-[:checked]:shadow-[0_0_0_2px_var(--sg-lime)] [&_input]:mt-0.5 [&_input]:size-4 [&_input]:accent-[var(--sg-ink)]',
   slot: 'empty:hidden',
 };
 const labels: Record<string, string> = { active: 'Aktivt', suspended: 'Avstängt', live: 'Öppet', preview: 'Förhandsvisning', pending: 'Pausat', draft: 'Utkast', archived: 'Arkiverat', blackjack: 'Blackjack', roulette: 'Roulette' };
@@ -42,13 +40,15 @@ const gameSettingsRoom = (room: Room) => room.published && room.state === 'live'
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 /** The company's package (mode package) and the room editor (mode room, one
- *  section per tab). The company and room come from the nav's path, never from a dealer-library query. */
-export type RegisteredStudioProps = { operatorId: string; roomId?: string; mode: 'package'|'room'; section?: 'appearance'|'game'|'state'|'details'; navigation?:ReactNode; children?:ReactNode; disabled?: boolean; onChanged?: () => void; onRoomStatus?: (status: AppearanceRoomStatus|null) => void;
+ *  section per tab). The company and room come from the nav's path, never from a dealer-library query.
+ *  The room's tab row belongs to the page header (companies-page.tsx); the publication row comes first here,
+ *  directly under it, then `children` (the page's own tab content) and the section. */
+export type RegisteredStudioProps = { operatorId: string; roomId?: string; mode: 'package'|'room'; section?: 'appearance'|'game'|'state'|'details'; children?:ReactNode; disabled?: boolean; onChanged?: () => void; onRoomStatus?: (status: AppearanceRoomStatus|null) => void;
   /** Package mode: what the company may change, with the catalog's package revision it was read at. */
   assignment?: AssignmentView | null; assignmentRevision?: number | null;
   /** The company page owns this live catalog and its reads. Room/standalone editors read their own. */
   catalog?: Catalog; onCatalogRefresh?: () => void };
-export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'appearance', navigation, children, disabled = false, onChanged, onRoomStatus, assignment, assignmentRevision = null, catalog, onCatalogRefresh }: RegisteredStudioProps) {
+export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'appearance', children, disabled = false, onChanged, onRoomStatus, assignment, assignmentRevision = null, catalog, onCatalogRefresh }: RegisteredStudioProps) {
   const [ownState, setState] = useState<State>({ status: 'loading' });
   const state:State=catalog?{status:'ready',value:catalog}:ownState;
   const sharedCatalog=Boolean(catalog),pendingCatalogChange=useRef(false),catalogReadWithLifecycle=useRef(false);
@@ -243,39 +243,47 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
       disabled={disabled||roomBusy||gameBusy||publishBusy||releaseBusy||anyDraft} onChanged={lifecycleChanged} onRefreshNeeded={lifecycleUncertain} onBusyChange={value=>lifecycleOperation('rooms',value)} navigation={lifecycleNavigation}/>
   </div> : null;
   const stateSection = mode === 'room' && section === 'state';
+  const companyVersions = '/admin/companies/' + encodeURIComponent(operator?.id ?? operatorId) + '?flik=versioner';
   return <>
     <section className="flex min-w-0 flex-1 flex-col gap-5" aria-live="polite">
-      {state.status === 'loading' ? <p role="status" className="text-sm text-sg-muted">Läser bolag, spelbord och dealers…</p>
-        : state.status === 'error' ? <div role="alert" className={cn(panelClass, 'p-6')}>
-          <h2 className="font-semibold">{state.authentication ? 'Inloggning krävs' : 'Uppgifterna kunde inte läsas'}</h2>
-          <p className="my-3 text-sm text-sg-muted">{state.authentication ? 'Din interna session saknas eller har gått ut. Öppna administrationen igen för att logga in.' : 'Kontrollera anslutningen till Studio. Inga exempeldata har ersatt de saknade uppgifterna.'}</p>
-          <a href="/admin" className={linkClass}>Öppna administrationen igen <ArrowUpRight size={13} /></a>
+      {state.status === 'loading' ? <Loading label="Läser bolag, spelbord och dealers…" rows={3}/>
+        : state.status === 'error' ? <div role="alert" className={cn(cardClass, 'grid gap-3')}>
+          <h2 className="m-0 text-[14px] font-semibold">{state.authentication ? 'Inloggning krävs' : 'Uppgifterna kunde inte läsas'}</h2>
+          <p className="m-0 text-[13px] text-sg-muted">{state.authentication ? 'Din interna session saknas eller har gått ut. Öppna administrationen igen för att logga in.' : 'Kontrollera anslutningen och läs in sidan igen. Inga exempeldata har ersatt de saknade uppgifterna.'}</p>
+          <a href="/admin" className={linkClass}>Öppna administrationen igen</a>
         </div> : data && !operator ? <p role="alert" className={ui.message}>Bolaget {operatorId} finns inte bland de aktiva bolagen.</p>
         : data && operator && <>
           {mode==='room' && <>
             {roomId&&!selectedRoom&&<p role="alert" className={ui.message}>Spelbordet finns inte hos detta aktiva bolag.</p>}
             {selectedRoom&&<>
-              {disabled&&<p role="status" className={ui.message}>Spara det pågående arbetet innan du ändrar spelbordets val.</p>}
+              {/* The quiet publication row sits directly under the header's tab row (R6) and holds the view's one primary (R1). */}
               <RoomRelease key={'release:'+operator.id+':'+selectedRoom.id} operatorId={operator.id} roomId={selectedRoom.id} roomName={selectedRoom.name} eligible={gameSettingsRoom(selectedRoom)}
                 blockedBy={disabled?'Spara det pågående arbetet först':roomDirty||gameDirty?'Spara spelbordets ändringar först':!editorsIdle?'Väntar på pågående åtgärd':''}
                 refreshKey={refresh+':'+lifecycleRefresh+':'+releaseTick} playUrl={selectedRoom.playUrl} rooms={operatorRooms.map(row=>({id:row.id,name:row.name}))} dealerName={dealerName}
                 onBusyChange={setReleaseBusy} onPublished={receipt=>{packageAdvanced(receipt.operatorId,receipt.packageRevision);reload();onChanged?.();}}/>
-              {navigation}
+              {disabled&&<p role="status" className={ui.message}>Spara det pågående arbetet innan du ändrar spelbordets val.</p>}
               {children}
+              {/* Materialval is the room's first page: in the spelbord you choose dealer, background and table graphics
+                  (Jakob 2026-11-05). The editor below shows the choices, "Så ser spelaren det" and Placera. */}
               {section==='appearance'&&<>
-                <header className="flex flex-wrap items-center justify-between gap-2"><h2 className="m-0 text-base font-semibold">Materialval</h2>
+                <header className="flex flex-wrap items-end justify-between gap-2"><div className="grid gap-1"><h2 className="m-0 text-base font-semibold">Spelbordets miljö</h2>
+                  <p className="m-0 text-[13px] text-sg-muted">Välj dealer, bakgrund och bordsgrafik för spelbordet.</p></div>
                   {gameSettingsRoom(selectedRoom)&&<a className={buttonVariants({variant:'ghost',size:'sm'})} href={materialHref('bordsgrafik',{operator:operator.id,room:selectedRoom.id})}>Skapa material med AI <ArrowUpRight aria-hidden="true"/></a>}
                 </header>
                 {selectedRoom.published ? <PartnerAppearanceLoader key={'layers:'+editorKey} apiBase="/studio/api/partner" operatorId={operator.id} operatorSlug={operator.slug} roomId={selectedRoom.id} roomLayout adminChoices publication={gameSettingsRoom(selectedRoom)?'room':'inline'} disabled={disabled||lifecycleBusy||gameBusy||gameDirty||publishBusy||releaseBusy} onDirtyChange={setRoomDirty} onBusyChange={setRoomBusy} onStatus={status=>onRoomStatus?.(status?.roomId===selectedRoom.id?status:null)} onSaved={(saved:{operatorId:string;packageRevision:number})=>{packageAdvanced(saved.operatorId,saved.packageRevision);onChanged?.();}}/>
-                  : <div className={ui.unpublished} role="status"><h3>Spelbordet saknar en publicerad tilldelning</h3><p>Materialvalet kan göras när bolagets miljöer är publicerade under Bolag › Versioner.</p></div>}
+                  : <EmptyState title="Spelbordet saknar en publicerad tilldelning" text="Dealer, bakgrund och bordsgrafik väljs här när bolagets tilldelning är publicerad på bolagets flik Versioner."
+                    action={<a className={buttonVariants()} href={companyVersions}>Öppna bolagets versioner</a>}/>}
               </>}
               {section==='game'&&(gameSettingsRoom(selectedRoom)?<RoomGameConfig key={'game:'+editorKey} operatorId={operator.id} roomId={selectedRoom.id} roomName={selectedRoom.name} dealers={selectedRoom.dealers}
                 disabled={disabled||lifecycleBusy||roomBusy||roomDirty||publishBusy||releaseBusy} onBusyChange={setGameBusy} onDirtyChange={setGameDirty}/>
-                :<div className={ui.unpublished} role="status"><h3>Spelinställningar kan sättas när spelbordet är öppet och publicerat</h3><p>Spelinställningar (språk, insatsprofil) gäller öppna, publicerade blackjack-spelbord. Öppna spelbordet under Tillgänglighet och publicera tilldelningen först.</p></div>)}
-              {section==='state'&&<div className={ui.slot}>
-                {selectedRoom.published&&<p className="m-0 flex flex-wrap items-center gap-3"><button type="button" className={buttonVariants({variant:selectedRoom.state==='live'?'secondary':'primary'})} disabled={disabled||anyBusy||anyDraft} onClick={()=>{setRoomRequest({kind:'state',roomId:selectedRoom.id});scrollTo('room-lifecycle');}}>{selectedRoom.state==='live'?'Pausa spelbordet':'Öppna spelbordet'}</button><span className="text-xs text-sg-muted">Pausa gäller direkt. Pågående rundor spelas klart.</span></p>}
+                :<EmptyState title="Spelinställningar kan sättas när spelbordet är öppet och publicerat" text="Spelinställningar (språk, insatsprofil) gäller öppna, publicerade blackjackspelbord. Öppna spelbordet under Tillgänglighet och publicera tilldelningen först."/>)}
+              {section==='state'&&<div className="grid gap-4">
+                <Card title="Tillgänglighet">
+                  <p className="m-0 max-w-[72ch] text-[13px] text-sg-muted">Pausa gäller direkt. Ett pausat spelbord syns inte i lobbyn och pågående rundor spelas klart.</p>
+                  {selectedRoom.published?<p className="mb-0 mt-4"><button type="button" className={buttonVariants()} disabled={disabled||anyBusy||anyDraft} onClick={()=>{setRoomRequest({kind:'state',roomId:selectedRoom.id});scrollTo('room-lifecycle');}}>{selectedRoom.state==='live'?'Pausa spelbordet':'Öppna spelbordet'}</button></p>
+                    :<p className="mb-0 mt-3 text-[13px] text-sg-muted">Spelbordet kan öppnas när bolagets tilldelning är publicerad på bolagets flik Versioner.</p>}
+                </Card>
                 {lifecycleReader}
-                {selectedRoom.playUrl&&<p><a href={selectedRoom.playUrl} target="_blank" rel="noopener" className={linkClass}>Öppna spelbordet i spelet <ArrowUpRight size={13} aria-hidden="true"/></a></p>}
                 {gameSettingsRoom(selectedRoom)&&selectedRoom.dealerIds.includes('paow')&&<TechnicalDetails title="Felsökning" className="mt-4">
                   <p className="m-0">Uppdatera bara PAOWs vila om den gemensamma publiceringen är blockerad. Övriga publicerade val och placeringar behålls.</p>
                   <p className="m-0"><button type="button" data-action="refresh-dealer-idle" className={buttonVariants({size:'sm'})} disabled={publishBlocked||selectionDirty} onClick={()=>void publishPaowIdle()}>{publishBusy?'Publicerar…':'Publicera PAOWs viloklipp'}</button></p>
@@ -285,9 +293,10 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
               {selectedRoom.materialWarning&&<p role="note" className={ui.problem}>Fryst spelåtkomst behålls. Granska materialets katalogtagg och spelets bordsgrafik före nästa publicering.</p>}
             </>}
           </>}
-          {mode==='package' && <section id="room-publication" className={cn(panelClass,ui.card,'p-5')} aria-label="Tilldelning">
+          {/* The company page wraps the assignment in its Tilldelning card; no second panel inside it. */}
+          {mode==='package' && <section id="room-publication" className="grid min-w-0 gap-4" aria-label="Tilldelning">
             <header className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="m-0 text-[15px] font-semibold">Miljöer som {operator.name} får använda</h3><p className="mb-0 mt-1 max-w-[70ch] text-[13px] text-sg-muted">Dealers, bakgrunder och bordsgrafik följer med via miljöerna. Varje publicering blir en ny version av bolagets tilldelning.</p></div>
-              <span className="whitespace-nowrap rounded-full border border-sg-border px-2.5 py-1 text-xs font-semibold text-sg-muted">{operator.packageRevision===null&&operatorPackage.revision===null?'Ingen publicering ännu':'Senast publicerat · version '+(operatorPackage.revision??operator.packageRevision)}</span></header>
+              <span className={badgeVariants({tone:operator.packageRevision===null&&operatorPackage.revision===null?'':'live'})}>{operator.packageRevision===null&&operatorPackage.revision===null?'Ingen publicering ännu':'Senast publicerat · version '+(operatorPackage.revision??operator.packageRevision)}</span></header>
             {operatorPackage.needsRefresh&&<p role="status" className={ui.problem}>Uppgifterna behöver kontrolleras. <button type="button" className={buttonVariants({size:'sm'})} disabled={anyBusy} onClick={reload}>Läs in aktuella uppgifter</button></p>}
             {!compositions.length&&<p role="status" className={ui.message}>Det finns inga sparade miljöer. <a className={linkClass} href={environmentHref()}>Skapa en miljö</a> innan du skapar ett spelbord.</p>}
             {!operatorPackage.chosen.length&&compositions.length>0&&<p role="status" className={ui.message}>Välj minst en miljö för att publicera. Stäng bolagets spel genom att pausa spelborden eller ta bort dem.</p>}
@@ -307,7 +316,7 @@ export function RegisteredStudio({ operatorId, roomId = '', mode, section = 'app
             </TechnicalDetails>
             {operatorPackage.error&&<p role="alert" className={ui.problem}>{operatorPackage.error}</p>}
             {operatorPackage.message&&<p role="status" className={ui.receipt}><strong className="font-semibold">Publiceringen är bekräftad.</strong> {operatorPackage.message}</p>}
-            <p className="m-0 flex flex-wrap items-center gap-3"><a href={'/partner/'+encodeURIComponent(operator.slug)+'/rooms'} className={linkClass}>Öppna Partnerportalen ↗</a> {reloadButton}</p>
+            <p className="m-0 flex flex-wrap items-center gap-3"><a href={'/partner/'+encodeURIComponent(operator.slug)+'/rooms'} className={linkClass}>Öppna Partnerportalen<ExternalLink aria-hidden="true"/></a> {reloadButton}</p>
           </section>}
           {!stateSection&&lifecycleReader}
         </>}
