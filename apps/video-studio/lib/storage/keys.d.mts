@@ -9,7 +9,8 @@ export type ParsedKey =
   | { type: 'media-index' }
   | { type: 'media'; sha256: string; ext: string; contentType: string }
   | { type: 'coordinate'; folder: string; kind: string; id: string }
-  | { type: 'runway'; date: string; jobId: string; file: string };
+  | { type: 'runway'; date: string; jobId: string; file: string }
+  | { type: 'runway-usage'; date: string };
 export function mediaExtension(path: unknown): string | null;
 export function mediaContentType(ext: string): string | null;
 export function mediaFamily(contentType: unknown): string | null;

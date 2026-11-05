@@ -134,6 +134,8 @@ run_node_tests gameplay generations-api test/media/generations-api.mjs
 run_node_tests gameplay native-partner-events test/presentation/runtime/native-partner-events.mjs test/presentation/runtime/native-observation-publisher.mjs
 run_node_tests gameplay native-observation test/presentation/runtime/native-observation.mjs test/blackjack/shoe-game.mjs test/access/partner-launch-route.mjs test/presentation/runtime/dealer-version-switcher.mjs
 run_node_tests gameplay roulette test/roulette/roulette.mjs test/roulette/roulette-room.mjs test/roulette/roulette-room-http.mjs test/roulette/roulette-wheel.mjs test/roulette/roulette-start-contract.mjs test/roulette/roulette-publication.mjs test/roulette/roulette-postgres.mjs
+# Slumppaketet packages/game-rng och labbverktyget tools/rng-sample.mjs (docs/games/RNG.md).
+run_node_tests gameplay game-rng test/games/rng/game-rng.mjs test/games/rng/rng-sample.mjs
 run_node_tests gameplay shared-blackjack test/blackjack/blackjack-core.mjs test/blackjack/blackjack-table.mjs test/blackjack/shared-table-command-authority.mjs test/blackjack/shared-table-runtime.mjs test/blackjack/shared-postgres-transaction.mjs test/blackjack/shared-table-client-snapshot.mjs test/blackjack/blackjack-presentation.mjs test/blackjack/table-player-actions.mjs test/blackjack/table-limit-profiles.mjs test/blackjack/table-state-recovery.mjs test/rooms/shared-room-overlap.mjs test/blackjack/shared-table-full.mjs test/blackjack/shared-table-settled.mjs test/rooms/shared-room-waiting.mjs
 run_node_tests gameplay fuzz-blackjack test/blackjack/fuzz-blackjack.mjs test/blackjack/blackjack-sidebets.mjs
 run_node_tests gameplay generation-media test/media/generation-media.mjs test/delivery/qa-process-guard.mjs

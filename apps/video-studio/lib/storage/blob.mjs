@@ -7,6 +7,8 @@
 // - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false). Servern hämtar hela filen,
 //   kontrollerar storlek och sha256 mot indexet och cachar den i /tmp innan den serverar ett intervall.
 // - Uppladdning går direkt webbläsare → Blob med en klienttoken för exakt nyckel, typ och storlek.
+// - Runway-journalen (lib/runway/space-web.mjs) är JSON under croupier/skapa/runway/; readJson ger också
+//   den exakta texten, så att request.json:s sha256 räknas på det som faktiskt ligger i lagret.
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, rename, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -92,7 +94,7 @@ export function createBlobStorage({
     const text = await readStreamText(result.stream, MAX_JSON);
     let value, invalid = false;
     try { value = JSON.parse(text); } catch { invalid = true; }
-    return { value, etag: result.blob.etag, invalid };
+    return { value, etag: result.blob.etag, invalid, text };
   }
 
   /** create: allowOverwrite false. ifMatch: bara över exakt den versionen. Utan villkor skrivs inget (428). */
@@ -290,6 +292,11 @@ export function createBlobStorage({
     return { clientToken };
   }
 
+  /** Hela filen ur den verifierade cachen (storlek och sha256 kontrollerade mot posten). Runway-referenser och resultat. */
+  async function readMedia(input) {
+    return readFile(await cachedFile(mediaRecord(input)));
+  }
+
   /** Läser tillbaka en uppladdad fil: hela filen hashas (cachen), de första byten och JSON-texten returneras. */
   async function inspectMedia(input) {
     const record = mediaRecord(input);
@@ -306,7 +313,7 @@ export function createBlobStorage({
 
   return Object.freeze({
     mode: 'blob', sharesDefaults: false,
-    readJson, writeJson, list, putImmutable, serveMedia, uploadGrant, inspectMedia,
+    readJson, writeJson, list, putImmutable, serveMedia, uploadGrant, inspectMedia, readMedia,
     headMedia: key => (parseKey(key)?.type === 'media' ? head(key) : Promise.reject(error('Ogiltig nyckel', 400, 'storage_key_invalid'))),
     invalidateIndex() { indexCache = null; },
   });

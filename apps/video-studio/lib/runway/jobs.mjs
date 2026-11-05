@@ -1,33 +1,37 @@
-// Runway jobs for the local studio: plan → submit → poll → download → V3, plus
-// link-task and "Använd" (coordinate draft). Server only.
+// Runway jobs for the studio: plan → submit → poll → download → V3, plus link-task and "Använd"
+// (coordinate draft). Server only. The flow is the same locally and on the web; where the journal,
+// the media and the tools live is the "space" (space-local.mjs: workspace/ and ffmpeg; space-web.mjs:
+// the private store and sharp/mediabunny).
 //
 // plan     writes request.json with every reference as {"$ref": {path, sha256, contentType, bytes}}; no network.
 // submit   needs {confirm: true, requestSha256} for exactly that request.json; references are re-read,
-//          re-hashed and only then turned into data URIs or uploads. One paid POST, never retried.
-// poll     writes task.json; download (after SUCCEEDED) writes output.<ext>, output.sha256,
-//          copies to workspace/media/generated/<kind>/<sha>.<ext>, measures with ffprobe and writes
-//          manifest.v3.json (checked with checkMediaStandardV3 against that measurement).
+//          re-hashed and only then turned into data URIs or uploads. One paid POST, never retried. On the
+//          web the day's usage is journalled first (budget.mjs; 429 runway_daily_budget when a cap is set).
+// poll     writes task.json; download (after SUCCEEDED) keeps the raw output, fits and masks it, publishes
+//          the result as generated/<kind>/<sha>.<ext>, measures it and writes manifest.v3.json (checked
+//          with checkMediaStandardV3 against that measurement) and download.json.
 import { randomInt, timingSafeEqual } from 'node:crypto';
-import { constants as fsConstants } from 'node:fs';
-import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
 import { RunwayError, TASK_ID, createRunwayClient } from '../../../studio/lib/runway-client.mjs';
-import { readRunwayKey, studioRoot } from '../env.mjs';
+import { studioRoot } from '../env.mjs';
+import { runsOnVercel } from '../platform.mjs';
+import { getStorage } from '../storage/index.mjs';
 import { buildManifestV3, checkManifestV3 } from '../v3/manifest.mjs';
-import { EXTENSION, factsFromProbe, ffprobeJson, measureFile, sha256Bytes, sha256File, sniffContentType } from '../v3/measure.mjs';
-import { FILES, RESUBMITTABLE, STATUS_LABELS, TERMINAL, collectRefs, effectiveStatus, listJobDirs, readJob, redactor } from './journal.mjs';
-import { StudioRunwayError, assertInside, ensureDir, fail, jobDir, jsonText, mediaPath, newJobId, readJson, workspaceLayout, writeAtomic } from './paths.mjs';
+import { EXTENSION, sha256Bytes, sniffContentType } from '../v3/measure.mjs';
+import { createBudget } from './budget.mjs';
+import { RESUBMITTABLE, STATUS_LABELS, TERMINAL, collectRefs, effectiveStatus, redactor } from './journal.mjs';
+import { JOB_ID, StudioRunwayError, fail, jsonText, newJobId, workspaceLayout } from './paths.mjs';
 import { COORDINATE_ID, DEALER_PLANE, RECIPES, buildPlan, derivationsFor, normalizePlanInput, recipeById } from './recipes.mjs';
-import { listCoordinateIds, listReferences } from './references.mjs';
 import { readCoordinateRaw } from '../coordinates/store.mjs';
 import { kindFromSegment } from '../coordinates/validate.mjs';
+import { createLocalSpace } from './space-local.mjs';
+import { createWebSpace } from './space-web.mjs';
 import { submitTask } from './submit.mjs';
-import { drawGuide, fitImage, maskImage, readTools } from './tools.mjs';
 
 const MB = 1024 * 1024;
 const MAX_REF_BYTES = Object.freeze({ image: 40 * MB, video: 512 * MB, audio: 64 * MB });
-const MAX_OUTPUT_BYTES = 1024 * MB;
 const MAX_LIST = 200;
+// The web panel shows at most 40 jobs; each job is up to five reads in the store.
+const MAX_LIST_WEB = 60;
 const ACTIVE = new Set(['sending', 'submitted', 'pending', 'throttled', 'running']);
 // Errors thrown before submitTask touches the network: nothing was sent.
 const NOT_SENT_CODES = new Set(['runway_bad_endpoint', 'runway_key_missing', 'runway_bad_body']);
@@ -42,43 +46,7 @@ async function withJobLock(jobId, kind, fn) {
   LOCKS.set(jobId, entry);
   try { entry.promise = fn(); return await entry.promise; } finally { if (LOCKS.get(jobId) === entry) LOCKS.delete(jobId); }
 }
-const isSending = jobId => LOCKS.get(jobId)?.kind === 'submit';
-
-// Cross-process claim for submit.json changes: an atomic mkdir, held only for local file work.
-async function claim(dir, fn) {
-  const lock = join(dir, 'submit.lock');
-  try { await mkdir(lock); }
-  catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
-    const info = await stat(lock).catch(() => null);
-    if (!info || Date.now() - info.mtimeMs < 120_000) fail('Jobbet hanteras redan. Försök igen om en stund.', 409, 'job_busy');
-    await rm(lock, { recursive: true, force: true });
-    await mkdir(lock);
-  }
-  try { return await fn(); } finally { await rm(lock, { recursive: true, force: true }); }
-}
-
-async function copyIfAbsent(source, target, sha256) {
-  try { await copyFile(source, target, fsConstants.COPYFILE_EXCL); }
-  catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
-    if ((await sha256File(target)) !== sha256) fail('En fil med samma namn men annat innehåll finns redan.', 409, 'media_conflict');
-  }
-}
-
-async function readHead(file) {
-  const handle = await open(file, 'r');
-  try { const buffer = Buffer.alloc(64); const { bytesRead } = await handle.read(buffer, 0, 64, 0); return buffer.subarray(0, bytesRead); }
-  finally { await handle.close(); }
-}
-
-function toolFailure(error) {
-  if (error instanceof StudioRunwayError || error instanceof RunwayError) return error;
-  if (/_missing$/.test(error?.code ?? '')) return new StudioRunwayError(error.message, 503, error.code);
-  if (error?.code === 'tool_failed') return new StudioRunwayError('ffmpeg eller ffprobe kunde inte behandla filen.', 422, 'tool_failed');
-  return error;
-}
-const tooling = async promise => { try { return await promise; } catch (error) { throw toolFailure(error); } };
+const checkJobId = jobId => { if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) fail('Ogiltigt jobb-id.', 400, 'studio_job_id_invalid'); return jobId; };
 
 function errorRecord(error, redact) {
   const known = error instanceof RunwayError || error instanceof StudioRunwayError;
@@ -123,21 +91,32 @@ function sanitizeTable(json, id) {
   return { id, media, layouts };
 }
 
+/**
+ * The studio. Locally (default without VERCEL) the journal and media are files under workspace/ and the
+ * tools are ffmpeg/ffprobe; with `storage` in blob mode (default on Vercel) they live in the private store.
+ */
 export function createRunwayStudio({
   root = studioRoot(), workspace, fetchImpl = globalThis.fetch, keyProvider, tools, now = () => new Date(), random = {}, timeoutMs = 90_000, minPollMs = 4000,
+  env = process.env, storage = runsOnVercel(env) ? getStorage({ env }) : null,
 } = {}) {
   const layout = workspaceLayout(root, workspace);
-  const getTools = () => tools ?? readTools(layout.localConfig);
-  const getKey = keyProvider ?? (() => readRunwayKey({ appDir: root }));
+  const web = storage?.mode === 'blob';
+  const space = web ? createWebSpace({ layout, storage, env, keyProvider, now }) : createLocalSpace({ layout, tools, keyProvider });
+  const budget = web ? createBudget({ storage, env, now }) : null;
   const clientFor = key => createRunwayClient({ env: { RUNWAY_API_KEY: key }, fetchImpl, timeoutMs });
   const stamp = () => now().toISOString();
+  const tooling = async promise => { try { return await promise; } catch (error) { throw space.toolFailure(error); } };
+
+  // "Sending" is this process's lock; on the web also a fresh "sending" written by another instance.
+  const isSending = (jobId, job) => LOCKS.get(jobId)?.kind === 'submit'
+    || (space.sendingGraceMs > 0 && job?.submit?.status === 'sending' && now().getTime() - Date.parse(job.submit.startedAt ?? 0) < space.sendingGraceMs);
 
   // Samma lager som scenen (lib/coordinates/store.mjs): lokalt repots fil, på webben lagret först.
   async function readCoordinate(dir, id) {
     if (!COORDINATE_ID.test(id)) fail('Ogiltigt id för koordinatfil.', 400, 'plan_coordinate_id');
     const missing = () => fail(`Koordinatfilen finns inte: coordinates/${dir}/${id}.json`, 404, 'plan_coordinate_missing');
     let entry;
-    try { entry = await readCoordinateRaw(kindFromSegment(dir), id, { root: layout.root }); }
+    try { entry = await readCoordinateRaw(kindFromSegment(dir), id, { root: layout.root, storage: space.storage }); }
     catch (error) { if (Number.isInteger(error?.statusCode) && error.statusCode < 500) missing(); throw error; }
     if (!entry) missing();
     if (entry.invalid) fail(`Koordinatfilen är inte giltig JSON: coordinates/${dir}/${id}.json`, 422, 'plan_coordinate_invalid');
@@ -145,34 +124,29 @@ export function createRunwayStudio({
   }
 
   async function resolveReference(path, rule, probe) {
-    const { file, path: clean } = mediaPath(layout, path);
-    const info = await stat(file);
-    if (!info.isFile() || info.size < 16) fail(`Referensen är ingen giltig fil: ${clean}`, 422, 'plan_reference_file');
-    const contentType = sniffContentType(await readHead(file));
-    if (!rule.types.includes(contentType)) fail(`Fel filtyp för ${rule.label.toLowerCase()}: ${clean}`, 422, 'plan_reference_type');
-    if (info.size > MAX_REF_BYTES[contentType.split('/')[0]]) fail(`Referensen är för stor: ${clean}`, 413, 'plan_reference_size');
-    const ref = { $ref: { path: clean, sha256: await sha256File(file), contentType, bytes: info.size } };
-    const facts = probe ? factsFromProbe(await tooling(ffprobeJson(file, getTools())), contentType) : null;
+    const found = await space.inspectReference(path);
+    if (!rule.types.includes(found.contentType)) fail(`Fel filtyp för ${rule.label.toLowerCase()}: ${found.path}`, 422, 'plan_reference_type');
+    if (found.size > MAX_REF_BYTES[found.contentType.split('/')[0]]) fail(`Referensen är för stor: ${found.path}`, 413, 'plan_reference_size');
+    const ref = { $ref: { path: found.path, sha256: await found.sha256(), contentType: found.contentType, bytes: found.size } };
+    const facts = probe ? await space.probe(found.handle, found.contentType) : null;
     return { ref, facts };
   }
 
-  async function makeGuide(spec, original, dir) {
+  async function makeGuide(spec, original, ctx) {
     const source = spec.source ? original[spec.source]?.[0]?.$ref : null;
     if (spec.source && !source) fail('Bilden att rita kortmålet på saknas.', 422, 'plan_guide_source');
-    const sourceFile = source ? mediaPath(layout, source.path).file : null;
-    const t = getTools();
+    const sourceHandle = source ? await space.refHandle(source) : null;
     let size = spec.canvas ? { width: spec.canvas.width, height: spec.canvas.height } : null;
-    if (sourceFile) {
-      const facts = factsFromProbe(await tooling(ffprobeJson(sourceFile, t)), source.contentType);
+    if (sourceHandle) {
+      const facts = await space.probe(sourceHandle, source.contentType);
       size = { width: facts.width, height: facts.height };
     }
     if (!size?.width || !size?.height) fail('Bildens mått kunde inte mätas.', 422, 'plan_guide_size');
-    const local = join(dir, `guide-${spec.as}.png`);
-    await tooling(drawGuide(t.ffmpeg, { source: sourceFile, size, canvas: spec.canvas ?? null, boxes: spec.boxes }, local));
-    const sha256 = await sha256File(local), bytes = (await stat(local)).size;
-    await ensureDir(join(layout.generated, 'guides'));
-    await copyIfAbsent(local, join(layout.generated, 'guides', `${sha256}.png`), sha256);
-    const path = `generated/guides/${sha256}.png`;
+    const guide = await space.drawGuide(ctx, spec.as, { source: sourceHandle, size, canvas: spec.canvas ?? null, boxes: spec.boxes });
+    const { sha256, size: bytes } = await space.hashOf(guide);
+    const published = await space.publish('guides', guide, { sha256, contentType: 'image/png' });
+    await space.finishPublish(published, { measured: { sha256, size: bytes, contentType: 'image/png', width: size.width, height: size.height }, measuredBy: 'sharp' });
+    const path = published.path;
     return {
       ref: { $ref: { path, sha256, contentType: 'image/png', bytes } },
       record: { kind: spec.kind, as: spec.as, from: source ?? null, path, sha256, size, boxes: spec.boxes, note: spec.note, journalFile: `guide-${spec.as}.png` },
@@ -202,15 +176,13 @@ export function createRunwayStudio({
       }
     }
     const jobId = newJobId(recipe.id, now(), random.id);
-    const dir = jobDir(layout, jobId);
-    await ensureDir(dirname(dir));
-    try { await mkdir(dir); } catch (error) { if (error?.code === 'EEXIST') fail('Jobb-id finns redan; försök igen.', 409, 'job_exists'); throw error; }
+    const ctx = await space.beginPlan(jobId);
     try {
       const original = structuredClone(refs);
       const sources = { ...original, ...(coordinates.table?.mediaRef ? { table: [coordinates.table.mediaRef] } : {}) };
       const derived = [];
       for (const spec of derivationsFor(input, { refs: original, facts, coordinates })) {
-        const guide = await makeGuide(spec, sources, dir);
+        const guide = await makeGuide(spec, sources, ctx);
         refs[spec.as] = [guide.ref];
         derived.push(guide.record);
       }
@@ -224,29 +196,20 @@ export function createRunwayStudio({
         createdAt: stamp(),
       };
       const text = jsonText(request);
-      await writeFile(join(dir, FILES.request), text, { flag: 'wx' });
+      await space.writeRequest(ctx, text);
       return { jobId, requestSha256: sha256Bytes(Buffer.from(text, 'utf8')), requestText: text, request, estimate: planned.estimate };
     } catch (error) {
-      await rm(dir, { recursive: true, force: true });
+      await space.abortPlan(ctx);
       throw error;
     }
   }
 
-  async function loadVerified(ref) {
-    const { file } = mediaPath(layout, ref.path);
-    const bytes = await readFile(file);
-    if (bytes.length !== ref.bytes || sha256Bytes(bytes) !== ref.sha256 || sniffContentType(bytes) !== ref.contentType) {
-      fail(`Referensen ${ref.path} har ändrats sedan planeringen. Planera om.`, 409, 'submit_reference_changed');
-    }
-    return bytes;
-  }
-
   async function activeCount(model, exceptJobId) {
     let count = 0;
-    for (const { jobId, dir } of await listJobDirs(layout)) {
+    for (const { jobId, hint } of await space.listJobs()) {
       if (jobId === exceptJobId) continue;
-      const job = await readJob(dir).catch(() => null);
-      if (job?.request?.model === model && ACTIVE.has(effectiveStatus(job, { sending: isSending(jobId) }))) count += 1;
+      const job = await space.readJob(jobId, hint).catch(() => null);
+      if (job?.request?.model === model && ACTIVE.has(effectiveStatus(job, { sending: isSending(jobId, job) }))) count += 1;
     }
     return count;
   }
@@ -254,9 +217,9 @@ export function createRunwayStudio({
   async function submit(jobId, body) {
     if (!plain(body) || body.confirm !== true) fail('Bekräfta kostnaden först.', 400, 'submit_unconfirmed');
     if (typeof body.requestSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(body.requestSha256)) fail('requestSha256 saknas eller är ogiltig.', 400, 'submit_sha_missing');
-    const dir = jobDir(layout, jobId);
+    checkJobId(jobId);
     return withJobLock(jobId, 'submit', async () => {
-      const job = await readJob(dir);
+      const job = await space.readJob(jobId);
       if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
       if (!timingSafeEqual(Buffer.from(job.requestSha256), Buffer.from(body.requestSha256))) fail('Godkännandet gäller inte exakt den här payloaden. Ladda om jobbet.', 409, 'submit_sha_mismatch');
       const request = job.request;
@@ -271,21 +234,21 @@ export function createRunwayStudio({
       }
       const payload = structuredClone(request.body);
       const loaded = [];
-      for (const item of collectRefs(payload)) loaded.push({ ...item, bytes: await loadVerified(item.ref) });
-      const { key } = getKey();
-      if (!key) fail('RUNWAY_API_KEY saknas (miljön, apps/video-studio/.env.local eller huvudcheckoutens .env.local).', 503, 'runway_key_missing');
+      for (const item of collectRefs(payload)) loaded.push({ ...item, bytes: await space.loadVerified(item.ref) });
+      const { key } = space.key();
+      if (!key) fail(space.keyMissingText, 503, 'runway_key_missing');
       const redact = redactor(key);
-      const submitFile = join(dir, FILES.submit);
       const startedAt = stamp();
-      let attempts = [];
-      await claim(dir, async () => {
-        const current = await readJson(submitFile);
-        if ((current?.status ?? null) !== (job.submit?.status ?? null) || (current && !RESUBMITTABLE.has(current.status))) fail('Jobbet ändrades under tiden. Ladda om.', 409, 'submit_changed');
-        if (current) { const { attempts: older = [], ...last } = current; attempts = [...older, last]; }
-        const sending = jsonText({ status: 'sending', requestSha256: job.requestSha256, startedAt, attempts });
-        if (current) await writeAtomic(submitFile, sending); else await writeFile(submitFile, sending, { flag: 'wx' });
-      });
-      const base = { requestSha256: job.requestSha256, startedAt, attempts };
+      // On the web: the day's usage first (429 runway_daily_budget over a set cap), released if the claim fails.
+      const reservation = budget ? await budget.reserve(jobId, request.estimate?.credits) : null;
+      let claim;
+      try {
+        claim = await space.claimSubmit(jobId, job, attempts => ({ status: 'sending', requestSha256: job.requestSha256, startedAt, attempts }), RESUBMITTABLE);
+      } catch (error) {
+        if (reservation) await budget.release(reservation).catch(() => {});
+        throw error;
+      }
+      const base = { requestSha256: job.requestSha256, startedAt, attempts: claim.attempts };
       let outcome;
       try {
         const runway = clientFor(key);
@@ -303,89 +266,70 @@ export function createRunwayStudio({
           outcome = { ...base, status, finishedAt: stamp(), error: errorRecord(error, redact) };
         }
       }
-      try { await writeAtomic(submitFile, jsonText(outcome)); }
+      // Best effort: a reservation that is not settled keeps counting (the cautious side).
+      if (reservation) await budget.settle(reservation, outcome).catch(() => {});
+      try { await space.finishSubmit(jobId, claim, outcome); }
       catch {
         fail(outcome.taskId ? `Jobbet skickades (task ${outcome.taskId}) men journalen kunde inte skrivas. Koppla task-ID.` : 'Journalen kunde inte skrivas; jobbet räknas som osäkert.', 500, 'journal_write_failed');
       }
-      return view(jobId, await readJob(dir));
+      return view(jobId, await space.readJob(jobId));
     });
   }
 
-  async function existingRaw(dir) {
-    let line;
-    try { line = (await readFile(join(dir, FILES.outputSha), 'utf8')).trim(); } catch { return null; }
-    const match = /^([a-f0-9]{64}) {2}(output\.(png|jpg|webp|mp4|webm))$/.exec(line);
-    if (!match) return null;
-    const file = join(dir, match[2]);
-    try {
-      const info = await stat(file);
-      if ((await sha256File(file)) !== match[1]) return null;
-      return { name: match[2], file, sha256: match[1], bytes: info.size, contentType: sniffContentType(await readHead(file)) };
-    } catch { return null; }
-  }
-
-  async function downloadResult(job, dir, task, runway) {
-    const request = job.request, recipe = recipeById(request.recipe.id), t = getTools();
+  async function downloadResult(jobId, job, task, runway) {
+    const request = job.request, recipe = recipeById(request.recipe.id);
     const url = task.output?.[0];
     if (typeof url !== 'string') fail('Runway angav inget resultat.', 502, 'download_no_output');
-    let raw = await existingRaw(dir);
+    let raw = await space.readRawOutput(jobId, job);
     if (!raw) {
       if (!runway) fail('RUNWAY_API_KEY saknas; resultatet kan inte hämtas.', 503, 'runway_key_missing');
-      const bytes = await runway.download(url, { maxBytes: MAX_OUTPUT_BYTES });
-      const contentType = sniffContentType(bytes);
       const video = recipe.output.media === 'video';
+      const bytes = await runway.download(url, { maxBytes: space.maxOutputBytes(video) });
+      const contentType = sniffContentType(bytes);
       if (!contentType || !EXTENSION[contentType] || (video ? !contentType.startsWith('video/') : !contentType.startsWith('image/'))) fail('Runway levererade en oväntad filtyp.', 502, 'download_type');
-      const name = `output.${EXTENSION[contentType]}`, sha256 = sha256Bytes(bytes);
-      await writeAtomic(join(dir, name), bytes);
-      await writeAtomic(join(dir, FILES.outputSha), `${sha256}  ${name}\n`);
-      raw = { name, file: join(dir, name), sha256, bytes: bytes.length, contentType };
+      raw = await space.saveRawOutput(jobId, bytes, contentType);
     }
     const steps = [];
-    let mediaFile = raw.file;
+    let media = raw;
     if (recipe.output.fit) {
-      const facts = factsFromProbe(await tooling(ffprobeJson(raw.file, t)), raw.contentType);
+      const facts = await space.probe(raw, raw.contentType);
       const { width, height } = recipe.output.fit;
       if (facts.width !== width || facts.height !== height) {
-        mediaFile = join(dir, 'output.fit.png');
-        await tooling(fitImage(t.ffmpeg, raw.file, mediaFile, { width, height }));
+        media = await space.fitImage(jobId, raw, { width, height });
         steps.push({ step: 'fit', file: 'output.fit.png', from: { width: facts.width, height: facts.height }, to: { width, height } });
       }
     }
     if (recipe.output.mask) {
-      const masked = join(dir, 'output.masked.png');
-      const result = await tooling(maskImage(t.ffmpeg, mediaFile, masked, { color: request.output?.maskColor ?? '#FF00FF' }));
-      steps.push({ step: 'mask', file: 'output.masked.png', ...result });
-      mediaFile = masked;
+      const masked = await space.maskImage(jobId, media, { color: request.output?.maskColor ?? '#FF00FF' });
+      steps.push({ step: 'mask', file: 'output.masked.png', ...masked.result });
+      media = masked.handle;
     }
-    const mediaSha = await sha256File(mediaFile);
-    const mediaType = sniffContentType(await readHead(mediaFile));
-    const kind = recipe.output.v3Kind, ext = EXTENSION[mediaType];
-    const path = `generated/${kind}/${mediaSha}.${ext}`;
-    const target = join(layout.generated, kind, `${mediaSha}.${ext}`);
-    await ensureDir(dirname(target));
-    await copyIfAbsent(mediaFile, target, mediaSha);
-    const { measured, facts } = await tooling(measureFile(target, t));
+    const kind = recipe.output.v3Kind;
+    const { sha256: mediaSha, contentType: mediaType } = await space.hashOf(media);
+    const published = await space.publish(kind, media, { sha256: mediaSha, contentType: mediaType });
+    const { measured, facts, measuredBy } = await space.measure(published.handle);
     let manifest;
     try {
       manifest = buildManifestV3({ kind, measured, assetVersion: `${recipe.id}-${mediaSha.slice(0, 12)}`,
         provenance: { recipeId: recipe.id, recipeVersion: recipe.version, sourceSha256: job.requestSha256 } });
     } catch { fail('Resultatet kunde inte beskrivas som V3 (mått saknas eller är ogiltiga).', 422, 'v3_invalid'); }
     const check = checkManifestV3(manifest, measured, { requireSilent: Boolean(recipe.output.requireSilent) });
-    await writeAtomic(join(dir, FILES.manifest), jsonText(manifest));
-    await writeAtomic(`${target}.v3.json`, jsonText(manifest));
-    await writeAtomic(join(dir, FILES.download), jsonText({
+    await space.writeManifest(jobId, manifest);
+    await space.finishPublish(published, { manifest, measured, facts, measuredBy, jobId });
+    await space.writeDownload(jobId, {
       downloadedAt: stamp(), taskId: task.taskId, slot: request.slot ?? null, steps,
       raw: { file: raw.name, sha256: raw.sha256, bytes: raw.bytes, contentType: raw.contentType },
-      media: { path, sha256: mediaSha, bytes: measured.size, contentType: measured.contentType, width: measured.width, height: measured.height, video: measured.video ?? null, seconds: facts.seconds },
+      media: { path: published.path, sha256: mediaSha, bytes: measured.size, contentType: measured.contentType, width: measured.width, height: measured.height, video: measured.video ?? null, seconds: facts.seconds,
+        ...(web ? { measuredBy } : {}) },
       v3: { kind, status: check.status, checks: check.checks },
-    }));
+    });
   }
 
   /** Poll once when due, then download a finished result. Returns a poll error text or null. */
-  async function refresh(jobId, dir) {
-    const job = await readJob(dir);
+  async function refresh(jobId) {
+    const job = await space.readJob(jobId);
     if (!job || job.download || job.submit?.status !== 'submitted' || !TASK_ID.test(job.submit.taskId ?? '')) return null;
-    const { key } = getKey();
+    const { key } = space.key();
     const redact = redactor(key);
     try {
       let task = job.task, runway = key ? clientFor(key) : null;
@@ -395,29 +339,28 @@ export function createRunwayStudio({
         const fresh = await runway.task(job.submit.taskId);
         task = { taskId: fresh.id, status: fresh.status, progress: fresh.progress, output: [...fresh.output], failure: fresh.failure,
           failureCode: fresh.failureCode, credits: fresh.credits, createdAt: fresh.createdAt, polledAt: stamp() };
-        await writeAtomic(join(dir, FILES.task), jsonText(task));
+        await space.writeTask(jobId, job, task);
       }
-      if (task.status === 'SUCCEEDED') await downloadResult(job, dir, task, runway);
+      if (task.status === 'SUCCEEDED') await downloadResult(jobId, job, task, runway);
       return null;
     } catch (error) {
-      return errorRecord(toolFailure(error), redact).message;
+      return errorRecord(space.toolFailure(error), redact).message;
     }
   }
 
   function view(jobId, job, extra = {}) {
     const request = job.request ?? {};
     const recipe = RECIPES[request.recipe?.id] ?? null;
-    const status = effectiveStatus(job, { sending: isSending(jobId) });
-    const [, y, m, d] = /^(\d{4})(\d{2})(\d{2})/.exec(jobId);
+    const status = effectiveStatus(job, { sending: isSending(jobId, job) });
     return {
-      jobId, journal: `workspace/runway/${y}-${m}-${d}/${jobId}/`, recipe: request.recipe ?? null, recipeLabel: recipe?.label ?? request.recipe?.id ?? '?',
+      jobId, journal: space.journalLabel(jobId), recipe: request.recipe ?? null, recipeLabel: recipe?.label ?? request.recipe?.id ?? '?',
       endpoint: request.endpoint ?? null, model: request.model ?? null, slot: request.slot ?? null, createdAt: request.createdAt ?? null,
       estimate: request.estimate ?? null, requestSha256: job.requestSha256, status, statusLabel: STATUS_LABELS[status] ?? status,
       canSubmit: ['planned', 'not_sent', 'rejected'].includes(status), canLink: status === 'unknown', canUse: status === 'done' && Boolean(recipe?.output?.use),
       submit: job.submit ? { status: job.submit.status, taskId: job.submit.taskId ?? null, error: job.submit.error ?? null, startedAt: job.submit.startedAt ?? null,
         finishedAt: job.submit.finishedAt ?? null, linkedAt: job.submit.linkedAt ?? null, estimatedCredits: job.submit.estimatedCredits ?? null, attempts: job.submit.attempts?.length ?? 0 } : null,
       task: job.task ? { status: job.task.status, progress: job.task.progress, failure: job.task.failure, failureCode: job.task.failureCode, credits: job.task.credits, polledAt: job.task.polledAt } : null,
-      result: job.download ? { path: job.download.media.path, file: `workspace/media/${job.download.media.path}`, contentType: job.download.media.contentType,
+      result: job.download ? { path: job.download.media.path, file: space.resultFile(job.download.media.path), contentType: job.download.media.contentType,
         width: job.download.media.width, height: job.download.media.height, video: job.download.media.video, v3: job.download.v3, steps: job.download.steps } : null,
       output: request.output ?? null, derived: request.derived ?? [],
       ...extra,
@@ -425,23 +368,23 @@ export function createRunwayStudio({
   }
 
   async function get(jobId, { poll = true } = {}) {
-    const dir = jobDir(layout, jobId);
+    checkJobId(jobId);
     let pollError = null;
     // A job being submitted is not polled; the panel sees "Skickas".
     if (poll && !LOCKS.has(jobId)) {
-      if (!(await readJob(dir))) fail('Jobbet finns inte.', 404, 'job_missing');
+      if (!(await space.readJob(jobId))) fail('Jobbet finns inte.', 404, 'job_missing');
       LOCKS.set(jobId, { kind: 'poll' });
-      try { pollError = await refresh(jobId, dir); } finally { LOCKS.delete(jobId); }
+      try { pollError = await refresh(jobId); } finally { LOCKS.delete(jobId); }
     }
-    const job = await readJob(dir);
+    const job = await space.readJob(jobId);
     if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
     return view(jobId, job, { requestText: job.requestText, pollError });
   }
 
   async function list() {
     const out = [];
-    for (const { jobId, dir } of (await listJobDirs(layout)).slice(0, MAX_LIST)) {
-      const job = await readJob(dir).catch(() => null);
+    for (const { jobId, hint } of (await space.listJobs()).slice(0, web ? MAX_LIST_WEB : MAX_LIST)) {
+      const job = await space.readJob(jobId, hint).catch(() => null);
       if (job) out.push(view(jobId, job));
     }
     return out;
@@ -450,24 +393,22 @@ export function createRunwayStudio({
   async function linkTask(jobId, body) {
     const taskId = typeof body?.taskId === 'string' ? body.taskId.trim() : '';
     if (!plain(body) || !TASK_ID.test(taskId)) fail('Ogiltigt task-ID.', 400, 'link_task_invalid');
-    const dir = jobDir(layout, jobId);
+    checkJobId(jobId);
     return withJobLock(jobId, 'link', async () => {
-      const job = await readJob(dir);
+      const job = await space.readJob(jobId);
       if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
-      if (effectiveStatus(job) !== 'unknown') fail(job.submit?.taskId ? 'Jobbet har redan ett task-ID.' : 'Bara jobb med okänt utfall kopplas till ett task-ID.', 409, 'link_task_state');
-      const submitFile = join(dir, FILES.submit);
-      await claim(dir, async () => {
-        const current = await readJson(submitFile);
+      if (effectiveStatus(job, { sending: isSending(jobId, job) }) !== 'unknown') fail(job.submit?.taskId ? 'Jobbet har redan ett task-ID.' : 'Bara jobb med okänt utfall kopplas till ett task-ID.', 409, 'link_task_state');
+      await space.linkSubmit(jobId, current => {
         if (!current || !['unknown', 'sending'].includes(current.status)) fail('Jobbet ändrades under tiden. Ladda om.', 409, 'link_task_changed');
-        await writeAtomic(submitFile, jsonText({ ...current, status: 'submitted', taskId, linkedAt: stamp(), linkedFrom: current.status }));
+        return { ...current, status: 'submitted', taskId, linkedAt: stamp(), linkedFrom: current.status };
       });
-      return view(jobId, await readJob(dir));
+      return view(jobId, await space.readJob(jobId));
     });
   }
 
   async function use(jobId, body = {}) {
-    const dir = jobDir(layout, jobId);
-    const job = await readJob(dir);
+    checkJobId(jobId);
+    const job = await space.readJob(jobId);
     if (!job) fail('Jobbet finns inte.', 404, 'job_missing');
     if (!job.download) fail('Resultatet är inte hämtat ännu.', 409, 'use_not_ready');
     const recipe = recipeById(job.request.recipe.id);
@@ -482,8 +423,7 @@ export function createRunwayStudio({
     if (folder === 'backgrounds' && recipe.id === 'background-loop') {
       const source = job.request.body?.promptImage?.[0]?.uri?.$ref;
       if (!source) fail('Loopens källbild saknas i request.json.', 409, 'use_loop_source');
-      const { file } = mediaPath(layout, source.path);
-      const facts = factsFromProbe(await tooling(ffprobeJson(file, getTools())), source.contentType);
+      const facts = await tooling(space.probe(await space.refHandle(source), source.contentType));
       draft = { schemaVersion: 1, kind: 'background', id, label, renderer: 'image', media: { path: source.path, sha256: source.sha256 }, frame: { width: facts.width, height: facts.height },
         anchors: {}, events: [], loop: { path: media.path, sha256: media.sha256, width: media.width, height: media.height, ...(media.video ?? {}) } };
     } else if (folder === 'backgrounds') {
@@ -497,22 +437,17 @@ export function createRunwayStudio({
       draft = { schemaVersion: 1, kind: 'chair', id, media: { path: media.path, sha256: media.sha256, width: media.width, height: media.height },
         layouts: { desktop: { x: 0.5, y: 0.42, width: 0.18 }, mobile: { x: 0.5, y: 0.47, width: 0.42 } }, transform: null, calibrationId: null };
     }
-    const file = join(layout.coordinates, folder, `${id}.json`);
-    assertInside(layout.coordinates, file);
-    await ensureDir(dirname(file));
-    try { await writeFile(file, jsonText(draft), { flag: 'wx' }); }
-    catch (error) { if (error?.code === 'EEXIST') fail(`Utkastet finns redan: coordinates/${folder}/${id}.json`, 409, 'use_exists'); throw error; }
+    await space.writeDraft(folder, id, draft);
     return { id, file: `coordinates/${folder}/${id}.json`, draft };
   }
 
-  function status() {
-    const { key, source } = getKey();
-    const t = getTools();
-    return { configured: Boolean(key), source: key ? source : null, tools: { ffmpeg: Boolean(t.ffmpeg), ffprobe: Boolean(t.ffprobe) } };
+  async function status() {
+    const { key, source } = space.key();
+    return { mode: space.mode, configured: Boolean(key), source: key ? source : null, tools: space.tools(), budget: budget ? await budget.summary().catch(() => null) : null };
   }
 
-  const references = async () => ({ references: await listReferences(layout), coordinates: await listCoordinateIds(layout) });
-  return Object.freeze({ layout, plan, submit, get, list, linkTask, use, status, references });
+  const references = () => space.references();
+  return Object.freeze({ layout, mode: space.mode, plan, submit, get, list, linkTask, use, status, references });
 }
 
 let shared = null;

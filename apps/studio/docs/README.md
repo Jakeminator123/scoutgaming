@@ -275,7 +275,11 @@ Intaget läser filnamnet och mappens namn. **Så namnger du filerna** visar
 mönster och exempel. Mönstret är
 `<dealer>_<fack>[_<poskedja>][_<språk>_<nr>]`, med `_` eller `-` som avdelare:
 
-- Vila: `dragan_idle_andning.mp4`. Övergångar: `dragan_vila_till_redo.mp4`
+- Vila: `dragan_idle.mp4` är standardvilan. Den andas bara och händerna ligger
+  stilla. Beteendeklipp heter `dragan_vila_<beteende>_<nr>`, till exempel
+  `dragan_vila_blick_01.mp4` eller `dragan_vila_ror-handerna_01.mp4`. Intaget
+  föreslår dem som **Variant**, aldrig som **Standard**, och varnar. Det gäller
+  också klipp i mappen `idle-v2/`. Övergångar: `dragan_vila_till_redo.mp4`
   (**Till skon**) och `dragan_redo_till_vila.mp4` (**Från skon**).
 - Utdelning: `pos1`–`pos7` är plats 1–7, `posdealer` dealerns öppna kort,
   `hole` dolt kort, `flip` vändning. Suffixet anger var händerna börjar och
@@ -286,11 +290,21 @@ mönster och exempel. Mönstret är
   aldrig använder (för `hole` och `flip` är de kopior av filen utan suffix
   respektive `-i`). Ladda inte upp dem.
 - Repliker: `<replik>_<språk>_<nr>`, till exempel `dragan_goodluck_sv_1.mp4`.
-- Reaktioner kräver prefix: `dragan_settle_win.mp4`, `dragan_turn.mp4`.
+- Dealer kommer in / går ut: `dragan-enter-palma.mp4` och `dragan-exit-palma.mp4`
+  (helscen 1920 × 1080). Dealer Factorys `dragan_scen_enter_01.mp4` tolkas likadant.
+  Bind bara helscensversionen, aldrig dealerplanets gröna källklipp.
+- Tysta reaktioner, till exempel `dragan_settle_win.mp4` och `dragan_turn.mp4`,
+  föreslås till **Vila** som beteendeklipp. Tur och resultat styr när klipp spelas
+  men är inga egna fack.
 
 Namnet föreslår; du granskar innehåll och fack innan du sparar.
 
 #### Vila och körregel
+
+Basloopen är standardvilan. Den andas bara: bröstet rör sig och händerna ligger
+stilla. Ett klipp som rör händerna, kliar sig, blinkar eller blickar är ett
+beteendeklipp och blir aldrig basloop. Basloopen är också källan till lobbymedia
+och ramen för passningen, så byts den ska klippen mätas om.
 
 Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
 redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
