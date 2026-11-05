@@ -12,10 +12,10 @@ import { resolve, join, sep, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../../apps/web/tools/player-ui-build.mjs';
 import { decorateGameEntryHtml } from '../../services/game/public/game-entry-contract.mjs';
-import { withSharedRoomEntry } from '../../services/game/shared-room-entry.mjs';
-import { createSharedRoomCommand } from '../../services/game/shared-room-command.mjs';
-import { handleSharedRoomHttp } from '../../services/game/shared-room-http.mjs';
-import { createSharedRoomChat } from '../../services/game/shared-room-chat.mjs';
+import { withSharedRoomEntry } from '../../services/game/shared-room/shared-room-entry.mjs';
+import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
+import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
+import { createSharedRoomChat } from '../../services/game/shared-room/shared-room-chat.mjs';
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const roomId = 'browser-room', actorId = 'browser-alice', cookie = 'fixture_session=isolated-browser';

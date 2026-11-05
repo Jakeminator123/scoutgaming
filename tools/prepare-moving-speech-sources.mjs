@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { assertMovingSpeechSource, createMovingSpeechSourceSet, movingSpeechHash } from '../services/game/moving-speech-bank.mjs';
+import { assertMovingSpeechSource, createMovingSpeechSourceSet, movingSpeechHash } from '../services/game/speech/moving/moving-speech-bank.mjs';
 
 const exec = promisify(execFile);
 const fail = code => { throw Error(code); };

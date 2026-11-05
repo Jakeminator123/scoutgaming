@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
-import { createSharedRoomPresentationAccess } from '../../services/game/shared-room-presentation-access.mjs';
+import { createSharedRoomPresentationAccess } from '../../services/game/shared-room/shared-room-presentation-access.mjs';
 import { createPostgresPresentationReceiver } from '../../services/game/games/blackjack/presentation/postgres-receiver.mjs';
 import { createPostgresTableRuntime } from '../../services/game/games/blackjack/table/postgres-runtime.mjs';
 import { createPostgresStore } from '../../packages/storage/server/postgres-store.mjs';

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { resolveNativeRoomGameMaterial } from '../../../packages/presentation/server/native-room-game-material.mjs';
 import { assertNativeRoomSequenceBudget, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { recordedSpeechIdentity } from '../../../packages/presentation/contracts/recorded-speech.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';
 import { canonicalStudioJson, validateStudioMedia } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { addDealer, createEmptyProject } from '../../../packages/presentation/contracts/studio-model.mjs';

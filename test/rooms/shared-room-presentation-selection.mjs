@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectSharedRoomPresentation} from '../../services/game/shared-room-presentation-selection.mjs';
+import {selectSharedRoomPresentation} from '../../services/game/shared-room/shared-room-presentation-selection.mjs';
 import {cloudPresentationFixture} from '../../apps/studio/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane,addVariant} from '../../packages/presentation/contracts/studio-model.mjs';
 import {frozenPlaybackProject} from '../../packages/presentation/contracts/frozen-dealer-playback.mjs';
-import {selectPresentation} from '../../services/game/presentation-selection.mjs';
+import {selectPresentation} from '../../services/game/presentation/presentation-selection.mjs';
 import {dealerPersonaReceipt,dealerPersonaRevision} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
-import {createActiveRoomPresentationContext} from '../../services/game/shared-room-presentation-context.mjs';
+import {createActiveRoomPresentationContext} from '../../services/game/shared-room/shared-room-presentation-context.mjs';
 import {withPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {cloneStudioJson} from '../../packages/studio-registry/server/document-contract.mjs';
 

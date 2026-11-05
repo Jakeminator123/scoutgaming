@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handlePlayerProfile, readPlayerProfile} from '../../services/game/player-profile.mjs';
+import {handlePlayerProfile, readPlayerProfile} from '../../services/game/player/player-profile.mjs';
 import {createStatementDb} from '../fixtures/statement-db.mjs';
 
 // Postgres-shaped players table. Without the profile columns, any statement that

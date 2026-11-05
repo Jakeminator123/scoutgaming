@@ -183,7 +183,7 @@ test('gesture waits pause only the selected pending startup and resume a fresh b
   navigating.navigate('/other',()=>{});assert.equal(navigating.waitForGesture('dragan',true),false);
 });
 test('the engine names the game on every /game return and never carries a launch credential',async () => {
-  const {publicGameStart} = await import('../../services/game/game-start.mjs');
+  const {publicGameStart} = await import('../../services/game/http/game-start.mjs');
   const channel = '00000000-0000-4000-8000-000000000001';
   assert.equal(publicGameStart('dealer=linnea&table=bj-1&launch=a.b.c&returnTo=https://evil.invalid',{origin}),'/game?game=blackjack&dealer=linnea&table=bj-1');
   assert.equal(publicGameStart('game=roulette&operator=north&table=r-1',{origin}),'/game?game=roulette&table=r-1&operator=north');

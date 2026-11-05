@@ -152,7 +152,7 @@ export function createPublicOperatorRooms({ store = null, policy = null } = {}) 
         return lobby && portraitAsset(lobby.still) ? [{ id, still: lobby.still, loop: portraitAsset(lobby.loop) ? lobby.loop : null }] : [];
       });
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
-      // head (services/game/shared-room-access.mjs room_config_missing): without them the room is being prepared.
+      // head (services/game/shared-room/shared-room-access.mjs room_config_missing): without them the room is being prepared.
       const preparing = game === 'blackjack' && roomSettingsMissing(pack, room.id, heads);
       result.rooms.push({ id: room.id, name: room.name, laneId: room.gameLaneId, ...(game === 'roulette' ? {game} : {}),
         ...(Object.hasOwn(ROOM_LIMIT_PRESETS, limitPreset ?? '') ? { limitPreset } : {}), ...(illustration ? { illustration } : {}), ...(portraits.length ? { portraits } : {}), ...(preparing ? { status: 'preparing' } : {}),

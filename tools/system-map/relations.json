@@ -25,7 +25,7 @@
           "evidence":[{"path":"apps/studio/lib/permanent-deletion-api.mjs","match":"for(const change of value.changes)await operators.publishPackage({...change,actor,audit});"},{"path":"packages/presentation/server/room-game-publication.mjs","symbol":"prepareRoomGamePublication","match":"body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});"}]},
         {"id":"head-access","source":"head","target":"access","kind":"Anrop","label":"Motorns configVersion väljer gamla bytes","conditional":true,
           "explanation":"Endast det låsta motorfönstret väljer gammal konfiguration. Det frysta källpaketet levererar scen/adapter; dagens bolag, rum och session äger fortsatt åtkomsten. Återkallad dealer, media eller lager nekas.",
-          "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
+          "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"readPresentationContextLocked","match":"await revalidateLocked(binding,{signal});aborted(signal);"},{"path":"packages/presentation/server/package-rooms.mjs","symbol":"packageRoomAuthority","match":"return source&&(source.game??'blackjack')===(current.game??'blackjack')?[{...source,state:current.state}]:[];"}]},
         {"id":"gate-plan","source":"gate","target":"plan","kind":"HTTP","label":"sceneRetirement: frozen-room-binding-v1","conditional":true,
           "explanation":"Förhandlad runtime v38 krävs innan ett scenbyte tillåts; en äldre läsare får inte ta emot de nya rumsbindningarna.",
           "evidence":[{"path":"apps/studio/lib/presentation-runtime-readiness.mjs","match":"const sceneRetirement=kind==='scene-retirement';"}]}
@@ -115,7 +115,7 @@
          "evidence":[{"path":"packages/presentation/server/game-entry-selector.mjs","symbol":"createGameEntrySelector","match":"const frozen = readPackagePresentation(current);"},{"path":"packages/presentation/server/presentation-package.mjs","symbol":"readPackagePresentation","match":"const presentation = decodePresentationPackage(pack.branding[PRESENTATION_PACKAGE_KEY]);"}]},
         {"id":"locked-package","source":"locked-room","target":"package","kind":"Anrop","label":"Läs exakt låst paketrevision","conditional":true,
          "explanation":"Rummets config.packageRevision kan peka på ett äldre paket än bolagets senaste. Läsaren hämtar just den revisionen och kontrollerar rummets versionsbindning. Senaste paketet eller dagens dealerdata får inte ersätta denna observation.",
-         "evidence":[{"path":"services/game/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});"}]},
+         "evidence":[{"path":"services/game/shared-room/shared-room-access.mjs","symbol":"createSharedRoomAccess / readPresentationContextLocked","match":"configMatches(config,{version,pack:source,room:sourceRoom,presentation:frozen,dealerId});"}]},
         {"id":"material-snapshot","source":"material","target":"snapshot","kind":"Anrop","label":"Läs material ur det valda paketet","conditional":true,
          "explanation":"Materialupplösaren läser den valda paketpresentationen och dess kontrakt. Det är en statisk konsumentväg, inte ett bevis för aktuellt rum eller godkänd klippsekvens.",
          "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const presentation = readPackagePresentation(pack);"}]},
@@ -124,7 +124,7 @@
          "evidence":[{"path":"packages/presentation/server/native-room-game-material.mjs","symbol":"resolveNativeRoomGameMaterial","match":"const media = records.map(({id,sha256}) => ({id,sha256})).sort((a,b) => a.id.localeCompare(b.id));"}]},
         {"id":"capability-negotiation","source":"capabilities","target":"contract","kind":"Anrop","label":"Header väljer kontraktsversion","conditional":true,
          "explanation":"Konsumentens header förhandlar ett kapabilitetskontrakt. Standardvärdet utan header är inte högsta stödda version. Inget av dessa nummer ger en version per person, klipp eller bakgrund.",
-         "evidence":[{"path":"services/game/presentation-capabilities.mjs","symbol":"presentationCapabilitiesResponse","match":"try { version = negotiatePresentationCapabilityVersion(request.headers.get(PRESENTATION_CAPABILITY_VERSION_HEADER)); }"},{"path":"packages/presentation/capability-contract.mjs","symbol":"negotiatePresentationCapabilityVersion","match":"if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;"}]}
+         "evidence":[{"path":"services/game/presentation/presentation-capabilities.mjs","symbol":"presentationCapabilitiesResponse","match":"try { version = negotiatePresentationCapabilityVersion(request.headers.get(PRESENTATION_CAPABILITY_VERSION_HEADER)); }"},{"path":"packages/presentation/capability-contract.mjs","symbol":"negotiatePresentationCapabilityVersion","match":"if (header === null || header === undefined) return PRESENTATION_CAPABILITY_DEFAULT_VERSION;"}]}
       ]
     },
     {
@@ -801,7 +801,7 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
+              "path": "services/game/storage/blob-media.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             },
             {
@@ -820,7 +820,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
+              "path": "services/game/chat/openclaw-chat.mjs",
               "match": "? await relayProductSpeech(envelope, settings, fetchImpl)"
             },
             {
@@ -862,7 +862,7 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
+              "path": "services/game/chat/openclaw-chat.mjs",
               "match": ": await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined);"
             },
             {
@@ -1306,11 +1306,11 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
-              "match": "import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';"
+              "path": "services/game/storage/blob-media.mjs",
+              "match": "import {createBlobMediaStore} from '../../../packages/studio-registry/server/blob-reader.mjs';"
             },
             {
-              "path": "services/game/blob-media.mjs",
+              "path": "services/game/storage/blob-media.mjs",
               "match": "const mediaStore=createBlobMediaStore({clientFactory:()=>import('@vercel/blob'),defaultCacheDir:join(tmpdir(),'croupier-private-media')});"
             }
           ]
@@ -1501,8 +1501,8 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/blob-media.mjs",
-              "match": "import {createBlobMediaStore} from '../../packages/studio-registry/server/blob-reader.mjs';"
+              "path": "services/game/storage/blob-media.mjs",
+              "match": "import {createBlobMediaStore} from '../../../packages/studio-registry/server/blob-reader.mjs';"
             }
           ]
         },
@@ -1531,8 +1531,8 @@
           "conditional": false,
           "evidence": [
             {
-              "path": "services/game/generated-speech-runtime.mjs",
-              "match": "import { acquireGeneratedSpeechRuntime } from '../../packages/presentation/server/generated-speech-runtime.mjs';"
+              "path": "services/game/speech/generated/generated-speech-runtime.mjs",
+              "match": "import { acquireGeneratedSpeechRuntime } from '../../../../packages/presentation/server/generated-speech-runtime.mjs';"
             }
           ]
         },
@@ -1546,8 +1546,8 @@
           "conditional": true,
           "evidence": [
             {
-              "path": "services/game/openclaw-chat.mjs",
-              "match": "const { decideProductSpeech, normalizeProductSpeechEnvelope, relayProductSpeech } = await import('../../packages/director/product-speech.mjs');"
+              "path": "services/game/chat/openclaw-chat.mjs",
+              "match": "const { decideProductSpeech, normalizeProductSpeechEnvelope, relayProductSpeech } = await import('../../../packages/director/product-speech.mjs');"
             }
           ]
         }
@@ -1689,10 +1689,10 @@
           "evidence":[{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"presentationForRow","match":"if (p.kind === 'plan') events = presentationEvents(p.before, p.after, p.op, { action: p.action });"},{"path":"services/game/games/blackjack/presentation/outbox-presentation.mjs","symbol":"catalogueEventId","match":"const eventId = catalogueEventId(event), situation = eventId ? mediaSituationForEvent(eventId, event) : null;"}]},
         {"id":"outbox-channel","source":"outbox","target":"channel","kind":"WebSocket","label":"Bara publicFields per typ, plus speechTake/filmedTake","conditional":false,
           "explanation":"Filmstegsläsaren lägger på rummets standardklipp för repliken och profilens tagning för giv och vändning; kanalen släpper bara igenom kontraktets publika fält och aldrig privata egenskaper.",
-          "evidence":[{"path":"services/game/shared-room-channel.mjs","symbol":"eventShapes","match":"speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),"},{"path":"services/game/shared-room-filmed-steps.mjs","symbol":"withSpeechTakes","match":"return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"}]},
+          "evidence":[{"path":"services/game/shared-room/shared-room-channel.mjs","symbol":"eventShapes","match":"speak:{...fields('type line blocking family'),speechTake:clipRef},idle:fields('type family'),"},{"path":"services/game/shared-room/shared-room-filmed-steps.mjs","symbol":"withSpeechTakes","match":"return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"}]},
         {"id":"channel-client","source":"channel","target":"client","kind":"WebSocket","label":"family, speechTake, filmedTake, filmedTransitions","conditional":true,
           "explanation":"Klienten spelar replikens speechTake direkt bara när paketets talläge är off; giv och vändning följer den filmade profilens tagning per nyckel target:posevariant. Ett klipp är inte spelat förrän kvittot finns.",
-          "evidence":[{"path":"services/game/public/local-presentation.mjs","match":"const ref = event.speechTake;"},{"path":"services/game/filmed-deal-selection.mjs","symbol":"filmedDealSelection","match":"return {video,filmedTake:{profileId,takeKey:step.takeKey},"}]},
+          "evidence":[{"path":"services/game/public/local-presentation.mjs","match":"const ref = event.speechTake;"},{"path":"services/game/presentation/filmed-deal-selection.mjs","symbol":"filmedDealSelection","match":"return {video,filmedTake:{profileId,takeKey:step.takeKey},"}]},
         {"id":"outbox-director","source":"outbox","target":"director","kind":"HTTP","label":"Sex typer, eventPaths, vilareaktioner","conditional":true,
           "explanation":"Director tar bara emot kontraktets typer och projicerar händelsen till eventPaths; en avräknad hand blir {box, outcome} och ett dolt kort null. En committad tur eller avräkning kan ge en vilareaktion i 30 s, bara i active och shadow.",
           "evidence":[{"path":"packages/director/engine.mjs","symbol":"SOURCE_TYPES","match":"export const SOURCE_TYPES = Object.freeze(['speak', 'deal', 'reveal', 'settle', 'turn', 'idle']);"},{"path":"packages/presentation/server/idle-advice.mjs","symbol":"IDLE_GAME_EVENTS","match":"export const IDLE_GAME_EVENTS = Object.freeze(['turn', 'blackjack', 'dealer-bust', 'win-big', 'win-small', 'push', 'lose']);"}]},

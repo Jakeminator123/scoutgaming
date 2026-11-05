@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ENGINE_SIGNALS, assertEngineSignalsContract, engineSlotFor, engineSignalFields } from '../../../packages/presentation/contracts/engine-signals.mjs';
-import { presentationEvents } from '../../../services/game/partner-presentation.mjs';
+import { presentationEvents } from '../../../services/game/presentation/partner-presentation.mjs';
 import { catalogueEventId, presentationForRow } from '../../../services/game/games/blackjack/presentation/outbox-presentation.mjs';
 import { PRESENTATION_CONTRACT } from '../../../services/game/games/blackjack/table/coordinator.mjs';
 import { mediaSituationForEvent } from '../../../packages/presentation/runtime/media-family-resolver.mjs';
@@ -18,10 +18,10 @@ import { IDLE_OFFER_TTL_MS, createIdleOffers } from '../../../packages/presentat
 import { IDLE_GAME_EVENTS, idleGameEvent, IDLE_ADVICE_LIMITS } from '../../../packages/presentation/server/idle-advice.mjs';
 import { SOURCE_TYPES, MODES, CONDITION_PATHS, normalizeInput } from '../../../packages/director/engine.mjs';
 import { OPENCLAW_MODES, OPENCLAW_PHASES } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { publishedSelectionMode } from '../../../services/game/shared-room-presentation-selection.mjs';
+import { publishedSelectionMode } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
 import { PRESENTATION_CAPABILITY_VERSION_HEADER, PRESENTATION_CAPABILITY_DEFAULT_VERSION } from '../../../packages/presentation/capability-contract.mjs';
 import { loadRuntimeBundle } from '../../../services/openclaw/lab/deploy/runtime-bundle.mjs';
-import { presentationInput } from '../../../services/game/presentation-api.mjs';
+import { presentationInput } from '../../../services/game/presentation/presentation-api.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 
 // The contract (packages/presentation/contracts/engine-signals.json) must agree with the
@@ -88,7 +88,7 @@ function unknownBundleSlots(files) {
   return unknown;
 }
 
-// Synthetic public views in the exact shape presentationEvents reads (services/game/partner-presentation.mjs).
+// Synthetic public views in the exact shape presentationEvents reads (services/game/presentation/partner-presentation.mjs).
 const card = (r, s, shoeDraw) => ({ r, s, shoeDraw });
 const EMPTY = { round: { phase: 'betting', hands: [], dealer: [] } };
 function opening({ boxes = [0, 1, 2, 3, 4, 5, 6], dealerRank = '9' } = {}) {
@@ -293,7 +293,7 @@ test('(b) every speech slot a dealer version can hold is listed with its standar
   assert.ok(clips.includes(`clips[lineId] = { id: record.id, sha256: record.sha256 };`), 'the speech take is {id, sha256}');
   const client = source('services/game/public/local-presentation.mjs');
   assert.ok(client.includes(`if (selectionMode('speak') !== 'off' || mode === 'rules' || typeof event.speechTake?.sha256 !== 'string') return null;`), speech.directPlayback);
-  const selectionSource = source('services/game/shared-room-presentation-selection.mjs');
+  const selectionSource = source('services/game/shared-room/shared-room-presentation-selection.mjs');
   assert.ok(selectionSource.includes(`if(!['${speech.languages.join("','")}'].includes(capture.language)`), 'room languages a speech take can be chosen for');
 });
 
@@ -367,7 +367,7 @@ test('(b) every filmed take a dealer version can hold is a listed target and pos
   assert.ok(studioModel.includes(`(filmedCounts.get(line.dealerId)??0)>=${filmed.variants.max}`), 'at most the listed variants per dealer');
   const choices = source('packages/presentation/contracts/native-room-filmed-choices.mjs');
   assert.ok(choices.includes(`const keys=[${filmed.variants.choiceKeys.map(key => `'${key}'`).join(',')}];`), 'committed filmed choice keys');
-  const variant = source('services/game/filmed-deal-variant.mjs');
+  const variant = source('services/game/presentation/filmed-deal-variant.mjs');
   assert.ok(variant.includes(`if (mode !== 'rules'`), 'a filmed variant is chosen only in rules mode');
   for (const row of clipNamingGuide()) {
     const [eventId, situation] = row.slotId.split('/');

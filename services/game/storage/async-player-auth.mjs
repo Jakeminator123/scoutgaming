@@ -1,7 +1,7 @@
 // PostgreSQL implementation; explicit schema is installed before service initialization.
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { createAccountCredentialResolver } from '../../../packages/studio-access/server/account-credentials.mjs';
-import { claimedOperator, keyOperator, partnerRefusal, PARTNER_OPERATOR_MISMATCH } from '../partner-operator.mjs';
+import { claimedOperator, keyOperator, partnerRefusal, PARTNER_OPERATOR_MISMATCH } from '../access/partner-operator.mjs';
 import { playerOperator } from '../../../packages/storage/server/player-operator.mjs';
 
 // Vercel's preview proxy is trusted only when the cloud launcher has supplied

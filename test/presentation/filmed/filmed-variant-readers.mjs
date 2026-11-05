@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nativeRoomFilmedVariantsFixture } from '../../fixtures/native-room-filmed-variants.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { withFilmedSteps } from '../../../services/game/shared-room-filmed-steps.mjs';
-import { filmedDealSelection } from '../../../services/game/filmed-deal-selection.mjs';
+import { withFilmedSteps } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { filmedDealSelection } from '../../../services/game/presentation/filmed-deal-selection.mjs';
 import { createCardCursor } from '../../../services/game/public/local-card-overlay.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from '../../../services/game/public/dealer-filmed-profiles.mjs';
 

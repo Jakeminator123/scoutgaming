@@ -661,7 +661,7 @@ test('F11 a mid-run read failure stops betting, drains only its fixture and sani
 });
 
 let sequence = 0;
-const fresh = () => import(`../../services/game/shared-room-qa-context.mjs?case=${++sequence}`);
+const fresh = () => import(`../../services/game/shared-room/shared-room-qa-context.mjs?case=${++sequence}`);
 const expected = () => ({ host: '127.0.0.1', port: 35432, database: 'croupier_qa_k04', role: 'studio_qa', systemIdentifier: '7561234567890123456' });
 const inert = () => assert.fail('Startup identity verification must not invoke policy, auth, media or database mutation ports');
 function fixture() {

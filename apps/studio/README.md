@@ -147,7 +147,7 @@ och dess blueprint ligger i `services/openclaw/lab/`;
   publicerade fakta.
 
 `node --test apps/studio/test/presentation/engine-compatibility.test.mjs` provar den
-riktiga presentationsfunktionen (`services/game/partner-presentation.mjs`) med
+riktiga presentationsfunktionen (`services/game/presentation/partner-presentation.mjs`) med
 syntetiska publika vyer. Det är inget spel- eller videotest.
 
 ## Partnerreferens (diagnostik)

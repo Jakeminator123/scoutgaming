@@ -11,9 +11,9 @@ import { readPackagePresentation } from '../../../packages/presentation/server/p
 import { createFrozenDealerPresentationContext } from '../../../packages/presentation/server/frozen-dealer-presentation.mjs';
 import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import { canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { withSpeechTakes } from '../../../services/game/shared-room-filmed-steps.mjs';
-import { selectSharedRoomPresentation } from '../../../services/game/shared-room-presentation-selection.mjs';
-import { selectPresentation } from '../../../services/game/presentation-selection.mjs';
+import { withSpeechTakes } from '../../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { selectSharedRoomPresentation } from '../../../services/game/shared-room/shared-room-presentation-selection.mjs';
+import { selectPresentation } from '../../../services/game/presentation/presentation-selection.mjs';
 import { nativeRoomMaterialFixture, measuredFixtureRecord } from '../../fixtures/native-room-game-material.mjs';
 
 // A silent gesture (capability v45) fills a blackjack speech slot: the dealer

@@ -71,7 +71,7 @@ Serverless endpoint `scoutgaming-moving-paow`: image ur steg 6 med registry-auth
 
 ## 8. Miljö och aktivering
 
-Render `scoutgaming-preview-engine`: `CROUPIER_MOVING_SPEECH_ENABLED=1`, `CROUPIER_MOVING_SPEECH_BANK_RECORDS={"paow":<manifestpost>}`, `CROUPIER_MOVING_SPEECH_IMAGE`, `_RELEASE_SHA256`, `_RUNPOD_API_KEY` (Kevins konto), `_TICKET_SECRET`, `_WORKER_ORIGIN=https://croupier-k06-k07-staging.onrender.com`, `ELEVENLABS_API_KEY` (Kevins konto), `CROUPIER_DEALER_SPEECH_PROFILES=1` (kräver streaming: `CROUPIER_GENERATED_SPEECH=1`, `CROUPIER_CLOUD_GENERATED_SPEECH=1`, `CROUPIER_GENERATED_SPEECH_STREAMING=1`; valfri talstart kan annars degraderas enligt `services/game/speech-startup.mjs`), `CROUPIER_STUDIO_MOVING_DRIFT_API=1` och
+Render `scoutgaming-preview-engine`: `CROUPIER_MOVING_SPEECH_ENABLED=1`, `CROUPIER_MOVING_SPEECH_BANK_RECORDS={"paow":<manifestpost>}`, `CROUPIER_MOVING_SPEECH_IMAGE`, `_RELEASE_SHA256`, `_RUNPOD_API_KEY` (Kevins konto), `_TICKET_SECRET`, `_WORKER_ORIGIN=https://croupier-k06-k07-staging.onrender.com`, `ELEVENLABS_API_KEY` (Kevins konto), `CROUPIER_DEALER_SPEECH_PROFILES=1` (kräver streaming: `CROUPIER_GENERATED_SPEECH=1`, `CROUPIER_CLOUD_GENERATED_SPEECH=1`, `CROUPIER_GENERATED_SPEECH_STREAMING=1`; valfri talstart kan annars degraderas enligt `services/game/speech/moving/speech-startup.mjs`), `CROUPIER_STUDIO_MOVING_DRIFT_API=1` och
 
 ```json
 [{"id":"paow","label":"Paow","dealerId":"paow","endpointId":"<endpoint>","releaseDigest":"<releaseSha256>","bankHash":"<archive.sha256>"}]

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from '../../../services/game/generated-speech-stream.mjs';
+import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from '../../../services/game/speech/generated/generated-speech-stream.mjs';
 import { createGeneratedSpeechService } from '../../../packages/presentation/server/generated-speech-service.mjs';
-import { createSpeechJournal } from '../../../services/game/postgres-speech-journal.mjs';
+import { createSpeechJournal } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
 
 const speechRepositoryRoot = speechRootPath(new URL('../../../', import.meta.url));

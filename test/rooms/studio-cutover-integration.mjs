@@ -26,17 +26,17 @@ import { createStudioAdminAccounts } from '../../apps/studio/lib/studio-admin-ac
 import { createStudioAdminApi } from '../../apps/studio/lib/studio-admin-api.mjs';
 import { createStudioDocumentApi } from '../../apps/studio/lib/studio-document-api.mjs';
 import { createStudioGameAuthority, studioCommandSignature } from '../../apps/studio/lib/studio-game-authority.mjs';
-import { createStudioGameCommandApi } from '../../services/game/studio-game-commands.mjs';
+import { createStudioGameCommandApi } from '../../services/game/studio/studio-game-commands.mjs';
 import { createPlayerAdministration } from '../../packages/storage/server/player-administration.mjs';
 import { createPlayerChatMemory } from '../../services/game/storage/async-player-chat-memory.mjs';
 import { createPlayerProbeStore } from '../../services/game/storage/async-player-probe-store.mjs';
 import { planStudioMigrations, loadStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
-import { createSpeechJournal } from '../../services/game/postgres-speech-journal.mjs';
-import { createSpeechSessionManager, SPEECH_SESSION_POLICY } from '../../services/game/generated-speech-session.mjs';
+import { createSpeechJournal } from '../../services/game/speech/postgres-speech-journal.mjs';
+import { createSpeechSessionManager, SPEECH_SESSION_POLICY } from '../../services/game/speech/generated/generated-speech-session.mjs';
 import { createGeneratedSpeechService } from '../../packages/presentation/server/generated-speech-service.mjs';
 import { GENERATED_SPEECH_DEFAULTS } from '../../packages/presentation/server/generated-speech-provider.mjs';
-import { createSpeechBlobArtifacts } from '../../services/game/speech-blob-artifacts.mjs';
-import {newGame} from '../../services/game/shoe-game.mjs';
+import { createSpeechBlobArtifacts } from '../../services/game/speech/generated/speech-blob-artifacts.mjs';
+import {newGame} from '../../services/game/games/blackjack/native/shoe-game.mjs';
 import { SHOE_RULES } from '../../packages/shared/blackjack-shoe-rules.mjs';
 
 const { createStudioGamePolicy } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });

@@ -4,7 +4,7 @@
   "revision": 1,
   "description": "Spelmotorns signaler till presentationen och OpenClaw/Director: händelsetyper med publika fält, klippfack (eventId/situation), hur ett klipp väljs per fack och dealerversion, vilareaktioner och Directorns läsgräns. Koden går före texten: test/presentation/runtime/engine-signals.mjs jämför varje identifierarlista och varje tal här med källan; fälten description, slotRule, situation, rule, chainRule, appendedReturnRule, fileSuffixRule, targetRule, profileSource, shape, selection, source, requires, directPlayback, carriedAs, pending, request, clientOnlyRule, speakRule, rehearsal.rule, neverSent och readers[].role är läsbar förklaring. Ett fack med pending finns i kontraktet före studioregistret och före klippvalets kod: provet kräver att registret saknar facket och att någon av klippvalets källfiler saknas, och faller när leveransen har landat tills pending tas bort. emittedLines och emittedSituations är det som motorn eller enspelarklienten utlöser i ett spelsteg; repetitionspanelen räknas inte. Läsguide: docs/games/SIGNALER.md.",
   "emitter": {
-    "generator": { "path": "services/game/partner-presentation.mjs", "symbol": "presentationEvents", "speakLines": ["blackjack", "dealerblackjack", "dealerbust", "double", "goodluck", "insurance", "lose", "placebets", "push", "win"] },
+    "generator": { "path": "services/game/presentation/partner-presentation.mjs", "symbol": "presentationEvents", "speakLines": ["blackjack", "dealerblackjack", "dealerbust", "double", "goodluck", "insurance", "lose", "placebets", "push", "win"] },
     "singlePlayerClient": {
       "name": "enspelarklienten",
       "path": "services/game/public/app.mjs",
@@ -33,15 +33,15 @@
       "optionalPresentationKeys": ["filmedChoices"],
       "statuses": ["ready", "legacy"],
       "lineKeys": ["index", "line", "lineId"],
-      "enrichment": { "path": "services/game/shared-room-filmed-steps.mjs", "symbol": "createFilmedStepReader", "adds": ["speechTake", "filmedTake", "filmedTransitions"] },
-      "channel": { "path": "services/game/shared-room-channel.mjs", "symbol": "projectSharedRoomSnapshot" }
+      "enrichment": { "path": "services/game/shared-room/shared-room-filmed-steps.mjs", "symbol": "createFilmedStepReader", "adds": ["speechTake", "filmedTake", "filmedTransitions"] },
+      "channel": { "path": "services/game/shared-room/shared-room-channel.mjs", "symbol": "projectSharedRoomSnapshot" }
     },
     "singlePlayer": {
       "table": "croupier_game.native_presentations",
       "schema": "ops/neon-game/product-schema.sql",
       "columns": ["player_id", "request_id", "version", "payload"],
-      "writer": { "path": "services/game/postgres-native-table.mjs" },
-      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"], "speakRule": "speak godtas för varje replik-ID som matchar ^[a-z][a-z0-9]{1,39}$, även chatter1 och chatter2: den committade repliken om motorn har den, annars {type, line}" }
+      "writer": { "path": "services/game/games/blackjack/native/postgres-native-table.mjs" },
+      "select": { "route": "POST /api/presentation/select", "path": "services/game/presentation/presentation-api.mjs", "symbol": "presentationInput", "committedTypes": ["deal", "reveal", "turn", "settle"], "speakRule": "speak godtas för varje replik-ID som matchar ^[a-z][a-z0-9]{1,39}$, även chatter1 och chatter2: den committade repliken om motorn har den, annars {type, line}" }
     }
   },
   "capability": {
@@ -49,7 +49,7 @@
     "defaultVersion": 2,
     "route": "GET /api/presentation/capabilities",
     "source": "packages/presentation/capability-contract.mjs",
-    "reader": "services/game/presentation-capabilities.mjs"
+    "reader": "services/game/presentation/presentation-capabilities.mjs"
   },
   "fieldShapes": {
     "card": ["r", "s", "shoeDraw"],
@@ -127,7 +127,7 @@
       "requires": "recordedSpeech för exakt dealerId, lineId (= situation) och rummets språk; godkänd AV-granskning för ordinarie uppspelning",
       "languages": ["en", "sv"],
       "directPlayback": "klienten spelar speechTake utan POST select bara när lane.openclaw.speak är off och vilan inte följer rules; annars väljer POST /api/presentation/select samma standard",
-      "sources": ["packages/presentation/contracts/speech-slot-bindings.mjs", "packages/presentation/server/native-room-speech-clips.mjs", "services/game/shared-room-filmed-steps.mjs", "packages/presentation/contracts/recorded-speech.mjs"]
+      "sources": ["packages/presentation/contracts/speech-slot-bindings.mjs", "packages/presentation/server/native-room-speech-clips.mjs", "services/game/shared-room/shared-room-filmed-steps.mjs", "packages/presentation/contracts/recorded-speech.mjs"]
     },
     "filmed-profile": {
       "description": "Giv och vändning spelar dealerversionens filmade profil: en tagning per nyckel <target>:<poseVariant>, bunden till exakt SHA-256. Sekvensplaneraren väljer posevarianten efter grannstegen; motorn bär valet som filmedTake {profileId, takeKey, id, sha256}.",
@@ -151,7 +151,7 @@
         "selection": "bara när lane.openclaw.deal är rules; selectPendingFilmedVariant inne i speltransaktionen förbrukar ett väntande dealerPlaybackCondition; committas som presentation.filmedChoices",
         "choiceKeys": ["eventIndex", "type", "shoeDraw", "box", "variantId", "profileId", "takeKey", "id", "sha256"]
       },
-      "sources": ["packages/presentation/contracts/filmed-profile.mjs", "packages/presentation/contracts/filmed-profiles/studio-profile.mjs", "packages/presentation/runtime/filmed-deal-sequence.mjs", "services/game/filmed-deal-selection.mjs", "services/game/filmed-deal-variant.mjs", "packages/presentation/contracts/native-room-filmed-choices.mjs"]
+      "sources": ["packages/presentation/contracts/filmed-profile.mjs", "packages/presentation/contracts/filmed-profiles/studio-profile.mjs", "packages/presentation/runtime/filmed-deal-sequence.mjs", "services/game/presentation/filmed-deal-selection.mjs", "services/game/presentation/filmed-deal-variant.mjs", "packages/presentation/contracts/native-room-filmed-choices.mjs"]
     },
     "idle-policy": {
       "description": "Vilan spelar dealerns idlePolicy: basklippet och en vilosekvens. Ett klipp med use openclaw eller rules kan föreslås en gång (högst 30 s giltighet) efter en committad tur eller avräkning eller ett chattsvar.",
@@ -164,7 +164,7 @@
     "shoe-transition": {
       "description": "Till skon (VILA → REDO) före en kedja som börjar i REDO och från skon (REDO → VILA) efter en kedja som slutar i REDO. Ingen egen motorhändelse; bärs som filmedTransitions på det omgivande giv-/vändsteget.",
       "field": "filmedTransitions",
-      "sources": ["packages/presentation/runtime/shoe-transitions.mjs", "services/game/filmed-deal-selection.mjs"]
+      "sources": ["packages/presentation/runtime/shoe-transitions.mjs", "services/game/presentation/filmed-deal-selection.mjs"]
     },
     "scene-transition": {
       "description": "Dealer kommer in (enter) och går ut (exit): helscensklipp i 16:9 med inbakad miljö, dealerns sparade fackstandard per riktning (variant-ID <dealerId>.transition.scene.slot.<situation>). Ingen motorhändelse; rummets konfiguration bär valet och ett tomt fack stoppar aldrig spelet.",
@@ -190,7 +190,7 @@
     "ttlMs": 30000,
     "sharedTableOnly": true,
     "neverSent": ["stake", "returned", "saldo", "spelaridentitet", "dolt kort"],
-    "sources": ["packages/presentation/server/idle-advice.mjs", "services/game/shared-room-presentation-selection.mjs"]
+    "sources": ["packages/presentation/server/idle-advice.mjs", "services/game/shared-room/shared-room-presentation-selection.mjs"]
   },
   "director": {
     "sourceTypes": ["speak", "deal", "reveal", "settle", "turn", "idle"],
@@ -213,9 +213,9 @@
   },
   "readers": [
     { "path": "services/game/public/local-presentation.mjs", "role": "spelarens klient: spelar family, speechTake, filmedTake och filmedTransitions; läser aldrig kort ur klippet" },
-    { "path": "services/game/shared-room-channel.mjs", "role": "delade bordets snapshotkanal: släpper bara igenom publicFields" },
-    { "path": "services/game/presentation-api.mjs", "role": "POST /api/presentation/select: matchar begäran mot committad instruktion" },
-    { "path": "services/game/shared-room-presentation-selection.mjs", "role": "publicerat urvalsläge per fas och vilareaktion till Director" },
+    { "path": "services/game/shared-room/shared-room-channel.mjs", "role": "delade bordets snapshotkanal: släpper bara igenom publicFields" },
+    { "path": "services/game/presentation/presentation-api.mjs", "role": "POST /api/presentation/select: matchar begäran mot committad instruktion" },
+    { "path": "services/game/shared-room/shared-room-presentation-selection.mjs", "role": "publicerat urvalsläge per fas och vilareaktion till Director" },
     { "path": "packages/director/engine.mjs", "role": "Director: projicerar händelsen till eventPaths, aldrig pengar eller dolt kort" },
     { "path": "services/openclaw/lab/src/server.mjs", "role": "Director-tjänsten: normaliserar varje inkommande händelse före modellanrop" }
   ]
