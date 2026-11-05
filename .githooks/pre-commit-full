@@ -83,6 +83,7 @@ run_node_tests database speech-journal-runtime test/speech/generated/speech-jour
 run_node_tests database pglite-pool test/storage/pglite-pool.mjs test/storage/db-snapshot.mjs test/storage/api-key-operator-migration.mjs test/storage/player-operator-migration.mjs test/operators/operator-materials-postgres.mjs test/operators/republish-rooms.mjs
 run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
 run_node_tests database database-roles test/storage/database-roles.mjs
+run_node_tests database seed-studio-registry test/delivery/seed-studio-registry.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs
 run_node_tests presentation engine-signals test/presentation/runtime/engine-signals.mjs
