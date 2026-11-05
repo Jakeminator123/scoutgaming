@@ -113,10 +113,24 @@ test('status: only blackjack rest, action and silent gesture clips are fitted; m
 const asFit = triple => fitFromTriple(triple);
 const veraRef = bodyMeasures(VERA.reference), kevinRef = { ...bodyMeasures(KEVIN.reference), cut: KEVIN.referenceCut }, mannenRef = bodyMeasures(MANNEN.reference);
 
-test('the noise thresholds are named: 2 % scale, 6 px at the neck, five still frames per point', () => {
-  assert.deepEqual(FIT_DEAD_ZONE, { scale: 0.02, shiftPx: 6 }); assert.equal(Object.isFrozen(FIT_DEAD_ZONE), true);
+test('the noise thresholds are named: 2.5 % scale, 6 px at the neck, five still frames per point', () => {
+  assert.deepEqual(FIT_DEAD_ZONE, { scale: 0.025, shiftPx: 6 }); assert.equal(Object.isFrozen(FIT_DEAD_ZONE), true);
   assert.equal(FIT_MEASURE_WINDOW, 5); assert.equal(FIT_STILL_DIFF, 1.5);
-  assert.ok(FIT_DEAD_ZONE.scale <= CLIP_FIT_DEVIATION.scale, 'nothing the status calls a deviation is ever dropped as noise');
+  // The scale zone (2.5 %) lies above the status's 2 % warning: a measured 2–2.5 % is saved as identity and never warns.
+  assert.ok(FIT_DEAD_ZONE.shiftPx <= CLIP_FIT_DEVIATION.shiftPx, 'no shift the status calls a deviation is ever dropped as noise');
+});
+
+test('scale dead zone at 2.5 %: a head turn with median 1.021 is identity, a real 1.03 is scaled', () => {
+  // A synthetic series of five still frames: the head measures alone read larger (a head turn changes head width and
+  // height in whole pixels), the neck and the rail stay put. Fits are scaled about the neck, so the shift is the rail's lever.
+  const ref = { ok: true, rail: null, crown: 140, crownToRail: null, headWidth: 200, headHeight: 228, neckX: 540, neckY: 368, cut: null };
+  const series = scales => scales.map(k => ({ ...ref, headWidth: ref.headWidth / k, headHeight: ref.headHeight / k }));
+  const turn = fitFromMeasures(ref, series([1.017, 1.021, 1.026, 1.019, 1.023]));
+  assert.equal(turn.frames, 5); assert.ok(Math.abs(turn.measured.s - 1.021) < 1e-4, `median ${turn.measured.s}`);
+  assert.ok(fitShift(turn.measured, ref) < 0.1, 'scaled about the neck (tx, ty rounded to 0.1 px)');
+  assert.equal(turn.settled, true, 'above the old 2 %, inside 2.5 %'); assert.deepEqual(turn.fit, IDENTITY_FIT);
+  const real = fitFromMeasures(ref, series([1.028, 1.03, 1.031, 1.03, 1.029]));
+  assert.ok(Math.abs(real.measured.s - 1.03) < 1e-4); assert.equal(real.settled, false); assert.deepEqual(real.fit, real.measured);
 });
 
 test('still window: the frames of one still pose next to the measured frame, inside its segment', () => {
@@ -157,9 +171,9 @@ test('median of a point: one deviating frame moves nothing (Vera posdealer-v and
 test('dead zone on its thresholds: just inside is identity, exactly on a threshold the fit is kept', () => {
   const ref = { neckX: 534.5, neckY: 380 };
   const scaled = s => ({ s, tx: -(s - 1) * ref.neckX, ty: -(s - 1) * ref.neckY }); // scaled about the neck: no shift there
-  assert.ok(fitShift(scaled(1.0199), ref) < 1e-9);
-  assert.equal(withinFitNoise(scaled(1.0199), ref), true); assert.equal(withinFitNoise(scaled(0.9801), ref), true);
-  assert.equal(withinFitNoise(scaled(1.02), ref), false); assert.equal(withinFitNoise(scaled(0.98), ref), false);
+  assert.ok(fitShift(scaled(1.0249), ref) < 1e-9);
+  assert.equal(withinFitNoise(scaled(1.0249), ref), true); assert.equal(withinFitNoise(scaled(0.9751), ref), true);
+  assert.equal(withinFitNoise(scaled(1.0251), ref), false); assert.equal(withinFitNoise(scaled(0.975), ref), false);
   assert.equal(withinFitNoise({ s: 1, tx: 5.9, ty: 0 }, ref), true); assert.equal(withinFitNoise({ s: 1, tx: 0, ty: -5.9 }, ref), true);
   assert.equal(withinFitNoise({ s: 1, tx: 6, ty: 0 }, ref), false); assert.equal(withinFitNoise({ s: 1, tx: 0, ty: -6 }, ref), false);
   assert.equal(withinFitNoise({ s: 1, tx: 4.3, ty: 4.3 }, ref), false, 'the shift is the distance, not each axis');

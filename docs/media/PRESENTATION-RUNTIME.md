@@ -476,10 +476,13 @@ krona→list, huvudbredd och huvudhöjd) och ankare (listen vertikalt, halsens m
 horisontellt) i varje VILA-ruta; skalor utanför 0,7–1,45 lämnas oförändrade.
 Kroppsmåtten är hela pixlar (1 px av en cirka 222 px hög huvudhöjd är 0,45 %
 skala), så en mätpunkt är medianen av s, tx och ty över upp till fem rutor i
-samma stilla pose (`stillWindow`, `fitFromMeasures`), och en passning under 2 %
+samma stilla pose (`stillWindow`, `fitFromMeasures`), och en passning under 2,5 %
 skala och 6 px förflyttning vid både halsen och bordskanten sparas som identitet
 mot basloopen (`FIT_DEAD_ZONE`, `fitShift`): en enda ruta gav Veras stilla klipp
-upp till 1,8 % skala och flyttade huvudet 9 px vid skarven. Ett
+upp till 1,8 % skala och flyttade huvudet 9 px vid skarven. Skalzonen höjdes
+från 2 % till 2,5 % (5 nov 2026): ett mätsteg är cirka 0,44 % skala, och en
+huvudvridning eller blick ger en falsk skala på cirka 2,1 % (robotens
+`vila_blick_01`). Med 2 % skalades sådana klipp och fick sömmar på cirka 4 exportpx. Ett
 REDO-segment har ingen egen ruta att mäta och lånar blockets ram av det
 syskonklipp (same fack först) som slutar i VILA och delar REDO-rutan vid sin
 segmentgräns (`borrowFromSiblings`); en överhoppad nyckelruta lånar aldrig ut

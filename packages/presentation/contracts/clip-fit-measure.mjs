@@ -108,12 +108,16 @@ export const FIT_MEASURE_WINDOW = 5;
  * this: resting generated frames differ by 0.2–1.3, a dealer still moving into VILA by 1.5–4, a hard cut by ≥ 6. */
 export const FIT_STILL_DIFF = 1.5;
 /**
- * Dead zone. Scale: 2 % (about 4.4 px of head height, the warning threshold of clip-fit-status). Shift: 6 px both
+ * Dead zone. Scale: 2.5 % (about 5.5 px of head height). It was 2 %; the robot measurement of 2026-11-05
+ * (scoutgaming-recovery/2026-11-05/ny-dealer/klippgranser-matning.md) showed that one whole-pixel step of the head
+ * measures is about 0.44 % of scale, and that a head turn or glance alone reads as about 2.1 % (robot_vila_blick_01:
+ * s 1.0214 with the head 0.1 export px from idle), just over 2 %: scaled, such a clip gets seams of about 4 export px
+ * (7 source px) that the source never had. Shift: 6 px both
  * where the head sits (the reference neck, which also carries a scale error's lever from the rail anchor) and where
  * the table cuts the body (the rail row): twice the 3 px a still clip's head moves at rest (fitShift). A fit with
  * |s − 1| below the scale and a shift below the pixels is identity; exactly on a threshold it is kept.
  */
-export const FIT_DEAD_ZONE = Object.freeze({ scale: 0.02, shiftPx: 6 });
+export const FIT_DEAD_ZONE = Object.freeze({ scale: 0.025, shiftPx: 6 });
 
 /**
  * The frames of one still pose next to a measured frame `at` in its segment [from, to]: from `at` into the segment
