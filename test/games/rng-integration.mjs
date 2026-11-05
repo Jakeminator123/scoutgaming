@@ -101,9 +101,10 @@ test('recorded words replay a secure shoe, native shoe and pocket to the same ou
   // Native: the stored words and receipt replay the same way.
   const g = newNativeGame();
   nativeCommand(g, { op: 'state' }, 0);
-  const native = replay(g.shoe.samples, rng => rng.shuffle(deck(false)));
+  const native = replay(g.shoe.samples, rng => rng.shuffle(deck()));
   assert.equal(native.entry.receipt, g.shoe.rng.receipt);
-  assert.deepEqual(native.result.slice(0, 415), g.shoe.cards);
+  assert.deepEqual(native.result.slice(0, 415).map(({ r, s }) => ({ r, s })), g.shoe.cards, 'saved native cards keep { r, s }');
+  assert.notEqual(replay(g.shoe.samples, rng => rng.shuffle(deck(false))).entry.receipt, g.shoe.rng.receipt, 'the receipt covers serial');
   // Roulette: the event carries its words.
   const event = createSpinResult({ operatorId: 'lab', roomId: 'r', roundId: 'round-1' });
   const spin = replay([...event.rng.samples], rng => rng.rouletteSpin(Array.from({ length: 37 }, (_, n) => n)));
@@ -205,7 +206,7 @@ test('the native table logs every settled round and every closed shoe so a lab c
   // The lab's replay: the closed shoe's words from the ledger, the open shoe's from the table state.
   const words = new Map([...shoes.map(shoe => [shoe.shoeId, shoe]), [g.shoe.id, { rng: g.shoe.rng, samples: g.shoe.samples }]]);
   for (const [shoeId, { rng, samples }] of words) {
-    const order = replayShuffle(samples).map(({ r, s }) => ({ r, s })); // order[position - 1]
+    const order = replayShuffle(samples); // order[position - 1], with serial as replayed
     assert.equal(verifyJournal([{ ...rng, outcome: [...order].reverse() }]).verified, true, `receipt of ${shoeId}`);
     const own = rounds.filter(round => round.shoeId === shoeId);
     assert.ok(own.length > 0);
@@ -215,7 +216,7 @@ test('the native table logs every settled round and every closed shoe so a lab c
       assert.ok(!('samples' in round) && !('samples' in round.rng), 'a round row never carries the words');
       round.draws.forEach((draw, i) => {
         assert.equal(draw.position, round.draws[0].position + i, 'a round draws contiguous positions');
-        assert.deepEqual({ r: draw.r, s: draw.s }, order[draw.position - 1], `${round.roundId} position ${draw.position}`);
+        assert.deepEqual({ r: draw.r, s: draw.s }, { r: order[draw.position - 1].r, s: order[draw.position - 1].s }, `${round.roundId} position ${draw.position}`);
       });
       const positions = new Set(round.draws.map(draw => draw.position));
       assert.ok([...round.hands.flatMap(hand => hand.cards), ...round.dealer].every(position => positions.has(position)));
@@ -230,6 +231,20 @@ test('the native table logs every settled round and every closed shoe so a lab c
   // A state read or an idempotent replay of the last request logs nothing.
   assert.deepEqual(nativeCommand(g, { op: 'state' }, balance, { random }).log, []);
   assert.deepEqual(nativeCommand(g, JSON.parse(g.last.input), balance, { random }).log, []);
+});
+
+test('verifyJournal over a replayed native shoe matches its receipt: receipt and replay cover { r, s, serial }', () => {
+  for (const random of [secureRandom(), seededRandom('native-replay')]) {
+    const g = newNativeGame();
+    nativeCommand(g, { op: 'state' }, 0, { random });
+    const outcome = [...replayShuffle(g.shoe.samples)].reverse();
+    assert.ok(outcome.every(card => Object.keys(card).sort().join() === 'r,s,serial'));
+    assert.deepEqual(verifyJournal([{ ...g.shoe.rng, outcome }]), { verified: true, entries: 1, receipt: g.shoe.rng.chain, problems: [] }, g.shoe.rng.mode);
+    // The same order without serial, or with two cards swapped, is not what the receipt covers.
+    assert.equal(verifyJournal([{ ...g.shoe.rng, outcome: outcome.map(({ r, s }) => ({ r, s })) }]).verified, false);
+    const swapped = [...outcome]; [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    assert.equal(verifyJournal([{ ...g.shoe.rng, outcome: swapped }]).verified, false);
+  }
 });
 
 test('production refuses deterministic generators even when one is wired in', t => {

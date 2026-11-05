@@ -136,9 +136,11 @@ test('native shoe is one journaled game-rng shuffle: eight decks, unchanged card
   assert.equal(counts.size, 52);
   assert.ok([...counts.values()].every(count => count === 7 || count === 8));
   // Replay: the stored words rebuild the order, and the order reproduces receipt and chain.
-  const order = replayShuffle(samples).reverse().map(({ r, s }) => ({ r, s }));
-  assert.deepEqual(order.slice(0, 415), cards);
+  // The receipt covers the replayed physical cards { r, s, serial }, exactly as replayShuffle gives them.
+  const order = replayShuffle(samples).reverse();
+  assert.deepEqual(order.slice(0, 415).map(({ r, s }) => ({ r, s })), cards);
   assert.equal(verifyJournal([{ ...rng, outcome: order }]).verified, true);
+  assert.equal(verifyJournal([{ ...rng, outcome: order.map(({ r, s }) => ({ r, s })) }]).verified, false);
   assert.equal(verifyJournal([{ ...rng, outcome: [...order].reverse() }]).verified, false);
   const explicit = shoe(['8♠', '6♦', '8♥', '9♣']);
   assert.equal(new RuleRound([10], explicit).shoe, explicit);

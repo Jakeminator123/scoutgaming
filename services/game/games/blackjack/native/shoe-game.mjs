@@ -44,12 +44,19 @@ function roundSettled(g, r) {
 
 export function newGame() { return { version: 0, shoe: null, round: null, paid: false, last: null }; }
 function shuffle(g, random) {
+  // The same physical deck as V3 and replayShuffle ({ r, s, serial }), so the receipt covers
+  // exactly the order a lab replays: verifyJournal([{ ...rng, outcome: replayShuffle(samples).reverse() }]).
   const deck = [];
-  for (let d = 0; d < SHOE_RULES.decks; d++) for (const s of SUITS) for (const r of RANKS) deck.push({ r, s });
-  const { result: cards, entry } = journaledDraw(random, rng => rng.shuffle(deck));
+  for (let d = 0; d < SHOE_RULES.decks; d++) for (const s of SUITS) for (const r of RANKS) deck.push({ r, s, serial: deck.length + 1 });
+  const { result: shuffled, entry } = journaledDraw(random, rng => rng.shuffle(deck));
   // The shoe proof's independent replay rebuilds the same order from the recorded words.
   const replayed = replayShuffle(entry.samples).reverse();
-  if (replayed.some((card, i) => card.r !== cards[i].r || card.s !== cards[i].s)) throw new Error('Shuffle does not replay from its samples');
+  if (replayed.some((card, i) => card.r !== shuffled[i].r || card.s !== shuffled[i].s || card.serial !== shuffled[i].serial)) {
+    throw new Error('Shuffle does not replay from its samples');
+  }
+  // Native saved hands and views keep their { r, s } cards; the serial is
+  // replayShuffle(samples)[position - 1].serial for any logged position.
+  const cards = shuffled.map(({ r, s }) => ({ r, s }));
   cards.pop(); // one face-down burn, excluded from playable cards
   g.shoe = { id: random.uuid(), cards, dealt: 1, cutReached: false, policy: SHOE_RESERVE_POLICY,
     rng: rngReceipt(entry), samples: [...entry.samples] };
