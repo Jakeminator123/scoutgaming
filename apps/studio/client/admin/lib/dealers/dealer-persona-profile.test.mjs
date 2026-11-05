@@ -31,6 +31,22 @@ test('profile editor preserves its starting revision and posts the bounded profi
   assert.deepEqual(h.calls[0].body,{dealerId:'paow',expectedRevision:'r1',personaProfile:{...persona.dealerPersonaProfileView(h.props.dealer).profile,persona:'Vänlig och kortfattad.',presentationStyle:'Föredra en lugn nickning.'}});
   assert.equal(h.saved.length,1);assert.match(h.text(h.render()),/Publicera som vanligt/);
 });
+test('reply length is edited within the contract bounds and the table rules stay read-only',async()=>{
+  const h=harness();let tree=h.render();assert.match(h.text(tree),/Svenska · högst/);
+  h.button(tree,'Ändra personlighet').props.onClick();tree=h.render();
+  assert.ok(persona.DEALER_TABLE_RULES.length>0&&persona.DEALER_TABLE_RULES.every(rule=>h.text(tree).includes(rule)),'fixed rules are shown');
+  assert.equal(h.find(tree,'textarea').length,2,'the rules are not an editable field');
+  h.find(tree,'select')[1].props.onChange({target:{value:'1'}});tree=h.render();
+  h.find(tree,'input')[0].props.onChange({target:{value:'120'}});tree=h.render();
+  h.find(tree,'form')[0].props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(h.calls.length,1);assert.deepEqual(h.calls[0].body.personaProfile.replyStyle,{maxSentences:1,maxCharacters:120});
+  for(const value of ['500','39','']){
+    const g=harness();g.button(g.render(),'Ändra personlighet').props.onClick();
+    g.find(g.render(),'input')[0].props.onChange({target:{value}});
+    g.find(g.render(),'form')[0].props.onSubmit({preventDefault(){}});await settle();
+    assert.equal(g.calls.length,0,`${value||'empty'} is never posted`);assert.match(g.text(g.render()),/svarslängd/);
+  }
+});
 test('dirty project blocks saving and CAS errors retain the editable draft',async()=>{
   let h=harness({projectDirty:true});assert.equal(h.button(h.render(),'Ändra personlighet').props.disabled,true);
   h=harness({respond:async()=>({ok:false,json:async()=>({code:'studio_conflict'})})});

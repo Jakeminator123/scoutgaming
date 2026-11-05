@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createProductSpeechService, relayProductSpeech, PRODUCT_SPEECH_SYSTEM } from '../../../../packages/director/product-speech.mjs';
 import { DEALER_CHAT_LANGUAGES, DEALER_CHAT_PERSONAS, dealerChatLanguage, dealerChatPersona, dealerChatSystemText } from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { isActiveDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
-import {dealerPersonaProfileView,normalizeDealerPersonaProfile} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
+import {dealerPersonaProfileView,normalizeDealerPersonaProfile,DEALER_TABLE_RULES} from '../../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {createDealerPersonaContext,dealerPersonaReceipt,dealerPersonaRevision} from '../../../../packages/director/engine.mjs';
 import {validateProductSpeechChoice} from '../../../../packages/director/product-speech.mjs';
 
@@ -112,6 +112,20 @@ test('registered Swedish dealers answer in character inside the shared safety ru
     assert.equal(Object.hasOwn(data, 'replyLanguagePolicy'), false);
   }
   assert.notEqual(dealerChatSystemText('paow'), dealerChatSystemText('dragan'));
+});
+
+test('Admin reply length and the fixed table rules reach the speech adapter unchanged', async () => {
+  // Svarslängd edited in Admin travels in the saved profile and bounds the model's text.
+  const profile = { ...dealerPersonaProfileView({ id: 'paow' }).profile, replyStyle: { maxSentences: 1, maxCharacters: 60 } };
+  const input = envelope('paow');
+  input.status.persona = createDealerPersonaContext({ label: 'Paow', personaProfile: profile }, ['company', 'room', 'package', 1]);
+  assert.deepEqual(input.status.persona.profile.replyStyle, { maxSentences: 1, maxCharacters: 60 });
+  const reply = text => createProductSpeechService({ settingsProvider: () => settings(),
+    completeImpl: async () => JSON.stringify({ ...silence(input), kind: 'generatedText', text }) }).handle(input);
+  assert.equal((await reply('Kort svar.')).text, 'Kort svar.');
+  await assert.rejects(reply('x'.repeat(61)), { code: 'invalid_openclaw_speech_choice' });
+  // Regler för bordet shown in Admin are the exact sentences of the registered prompt.
+  for (const rule of DEALER_TABLE_RULES) assert.ok(dealerChatSystemText('paow').includes(rule), rule);
 });
 
 test('the game-to-Director relay carries no persona text and keeps its transport', async () => {

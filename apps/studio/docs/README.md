@@ -342,6 +342,13 @@ Referensen ska vara ett av bankens klipp. Referenstypen kan inte
 bytas medan AI-tal är begärt. Paows körning:
 [PAOW-BANK-KORNING](../../../docs/media/PAOW-BANK-KORNING.md).
 
+**Personlighet och beteende** styr dealerns textchatt och OpenClaws val
+bland godkända reaktionsklipp. **Ändra personlighet** öppnar språk, ton och
+personlighet, stil vid klippval och svarslängd (högst en eller två meningar,
+40–220 tecken). **Regler för bordet** står under formuläret och gäller alltid;
+de kan inte ändras här. **Spara personlighet** sparar i projektutkastet med
+revisionskontroll. Publicera spelbordet för att använda den.
+
 Under talpanelen finns:
 
 - **Taldrift**: talets GPU-läge. Välj Av, Sparläge eller Varm och en

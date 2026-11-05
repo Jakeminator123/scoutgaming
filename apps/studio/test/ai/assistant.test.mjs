@@ -209,6 +209,25 @@ test('revocation during a scoped read prevents a second model call and private r
  let h,calls=0;h=fixture({ask:async()=>{calls++;return {reply:'Läser',proposal:null,read:{source:'media',query:'',offset:0}};},readData:async()=>{h.state.actor=null;return {private:'SECRET'};}});
  const response=await h.post(chat());assert.equal(response.status,403);assert.equal(calls,1);assert.ok(!(await response.text()).includes('SECRET'));
 });
+test('OpenClaw mode reads the clip map and dealers but never media, company or room data',async()=>{
+ const reads=[];let calls=0;
+ const h=fixture({ask:async args=>{calls++;if(calls===1)return {reply:'Läser',proposal:null,read:{source:'clips',query:'lugn',offset:0}};
+  assert.equal(args.context.requestedData[0].source,'clips');return {reply:'Två lugna klipp finns.',proposal:null};},
+  readData:async(_native,_request,read)=>{reads.push(read);return {source:read.source,total:1,complete:true,items:[{id:'clip'}]};}});
+ const result=await h.post(chat('openclaw'));assert.equal(result.status,200);assert.deepEqual(reads,[{source:'clips',query:'lugn',offset:0}]);
+ assert.deepEqual((await result.json()).reads,[{source:'clips',total:1,complete:true}]);assert.equal(h.state.executions,0);
+ for(const source of ['media','companies','rooms']){
+  const denied=fixture({ask:async()=>({reply:'Läser',proposal:null,read:{source,query:'',offset:0}}),readData:async()=>{throw Error('must not read');}});
+  assert.equal((await denied.post(chat('openclaw'))).status,503,source);
+ }
+});
+test('model adapter lets the OpenClaw mode request only clip map and dealer reads',async()=>{
+ const answer=read=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'Läser',proposal:null,read,navigation:null})}]}]});
+ const ask=(mode,read)=>askAssistant({configuration:{api:'openai-responses',endpoint:'https://model.invalid/responses',apiKey:'fixture'},mode,message:'test',history:[],context:{},fetchImpl:async()=>Response.json(answer(read))});
+ for(const source of ['clips','dealers'])assert.deepEqual((await ask('openclaw',{source,query:'lugn',offset:0})).read,{source,query:'lugn',offset:0});
+ await assert.rejects(ask('openclaw',{source:'media',query:'',offset:0}),{code:'assistant_invalid_response'});
+ await assert.rejects(ask('help',{source:'clips',query:'',offset:0}),{code:'assistant_invalid_response'});
+});
 test('read loops are bounded and failed coverage is not reported as an empty database',async()=>{
  let calls=0;const endless=fixture({ask:async()=>{calls++;return {reply:'Läser',proposal:null,read:{source:'media',query:'',offset:0}};},readData:async()=>({items:[]})});
  assert.equal((await endless.post(chat())).status,503);assert.equal(calls,4);
