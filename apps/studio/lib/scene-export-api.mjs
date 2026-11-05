@@ -1,6 +1,6 @@
-// "Exportera miljöbild": one staff-only route that renders an environment's real scene on a computer screen
+// "Exportera lobbybild": one staff-only route that renders an environment's real scene on a computer screen
 // (1920 x 1080: background, table graphics and the dealer at their saved placement, with the compositor's
-// geometry) and saves it as a new material with the role `illustration` ("<Miljö> · miljöbild v<n>").
+// geometry) and saves it as a new material with the role `illustration` ("<Miljö> · lobbybild v<n>").
 // The server renders from the saved project; the browser only supplies one frame of the dealer's idle clip,
 // because this server has no video decoder. The frame is keyed here with the clip's own registered settings.
 // The new picture replaces this environment's earlier ones that no saved environment shows: they move to the
@@ -54,15 +54,16 @@ export function validateSceneExportRequest(body) {
   return Object.freeze({laneId:body.laneId,expectedRevision:body.expectedRevision,dealer});
 }
 
-// "<Miljö> · miljöbild v<n>" for this environment's label: the version, or 0 for another label.
+// "<Miljö> · lobbybild v<n>" for this environment's label: the version, or 0 for another label. Pictures saved
+// before the word Lobbybild end in " · miljöbild v<n>"; they keep their labels and still count toward the next number.
 function pictureVersion(laneLabel,label) {
   const clean=String(laneLabel).replace(/[\u0000-\u001f\u007f-\u009f<>]/gu,'').replace(/\s+/g,' ').trim()||'Miljö';
-  const suffix=n=>` · miljöbild v${n}`,named=n=>clean.slice(0,LABEL_MAX-suffix(n).length).trim()+suffix(n);
-  const match=typeof label==='string'?/ · miljöbild v(\d{1,6})$/.exec(label):null;
-  return {version:match&&label===named(Number(match[1]))?Number(match[1]):0,named};
+  const suffix=(n,word='lobbybild')=>` · ${word} v${n}`,named=(n,word)=>clean.slice(0,LABEL_MAX-suffix(n,word).length).trim()+suffix(n,word);
+  const match=typeof label==='string'?/ · (lobbybild|miljöbild) v(\d{1,6})$/.exec(label):null;
+  return {version:match&&label===named(Number(match[2]),match[1])?Number(match[2]):0,named:n=>named(n)};
 }
 
-/** "<Miljö> · miljöbild v<n>", one past the highest version of this environment's pictures, including archived ones. */
+/** "<Miljö> · lobbybild v<n>", one past the highest version of this environment's pictures, including archived ones. */
 export function illustrationLabel(laneLabel,project) {
   const used=[...(project.layerAssets??[]),...(project.layerAssetTrash??[]).map(row=>row.asset)].filter(row=>row?.role==='illustration')
     .map(row=>pictureVersion(laneLabel,row.label).version);

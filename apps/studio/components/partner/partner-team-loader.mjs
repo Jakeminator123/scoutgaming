@@ -41,7 +41,7 @@ export function partnerTeamMessage(action, status, reason, language = 'sv') {
   if (language === 'en') {
     if (status === 200) return ({ invite: 'Invitation registered.', suspend: 'Member suspended.', reactivate: 'Member reactivated.' })[action] || 'Role saved.';
     if (status === 429) return 'Too many invitations this hour. Try again later.';
-    if (status === 409) return reason === 'member' ? 'This account is already a member.' : reason === 'last-admin' ? 'The operator must retain an active administrator.' : 'Another person changed this membership. The list has been refreshed; try again.';
+    if (status === 409) return reason === 'member' ? 'This account is already a member.' : reason === 'last-admin' ? 'The company must keep an active administrator.' : 'Another person changed this membership. The list has been refreshed; try again.';
     if (status === 401) return 'Your session has expired. Sign in again.';
     if (status === 403) return 'You do not have permission for this change.';
     if (status === 404) return 'This member is no longer in the team.';
@@ -52,7 +52,7 @@ export function partnerTeamMessage(action, status, reason, language = 'sv') {
   if (status === 429) return 'För många inbjudningar den här timmen. Försök igen om en stund.';
   if (status === 409) {
     if (reason === 'member') return 'Kontot är redan medlem i teamet.';
-    if (reason === 'last-admin') return 'Ändringen skulle lämna operatören utan administratör.';
+    if (reason === 'last-admin') return 'Ändringen skulle lämna bolaget utan administratör.';
     return 'Medlemskapet ändrades av någon annan. Listan är uppdaterad; försök igen.';
   }
   if (status === 422) return action === 'invite' ? 'Det finns inget partnerkonto med den e-postadressen.' : 'Rollprofilen finns inte.';

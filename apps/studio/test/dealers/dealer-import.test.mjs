@@ -606,7 +606,7 @@ test('frozen source evidence overrides model advice and the API reports recognis
     assert.equal(known.slotId, 'deal.player.centre/box3'); assert.equal(known.confidence, 'high'); assert.equal(known.evidence.source, 'kevin-paow-c7138759');
     assert.deepEqual(known.poses, { start: 'VILA', end: 'VILA' });
     assert.equal(other.slotId, state === 'ai' ? 'idle.ready/' : null); assert.equal(other.evidence, undefined);
-    assert.ok(result.warnings.some(note => /1 av 2 filer känns igen/.test(note) && /1 fick fack automatiskt/.test(note) && /ingen operatörs- eller rumstilldelning/.test(note)));
+    assert.ok(result.warnings.some(note => /1 av 2 filer känns igen/.test(note) && /1 fick fack automatiskt/.test(note) && /importen tilldelar inte dealern något bolag eller spelbord/.test(note)));
     assert.ok(result.warnings.includes(DEALER_IMPORT_STORAGE_WARNING));
   }
 });
