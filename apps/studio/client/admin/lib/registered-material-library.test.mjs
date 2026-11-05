@@ -52,7 +52,7 @@ async function harness(search='?tab=bordsgrafik&game=roulette',role='table',room
   const render=()=>renderWith(parent,module.exports.RegisteredMaterialLibrary,props);
   const manager=tree=>nodes(tree,node=>node.type===LayerAssetManager)[0];
   const visible=tree=>{const {role,filterAsset}=manager(tree).props;return project.layerAssets.filter(asset=>asset.role===role&&filterAsset(asset));};
-  const card=(asset,actions={disabled:false,onTrash(){}})=>{
+  const card=(asset,actions={disabled:false,onReplace(){},onDelete(){}})=>{
     const element=manager(render()).props.renderAsset(asset,actions);
     if(!cards.has(asset.id))cards.set(asset.id,newStore());
     return renderWith(cards.get(asset.id),element.type,element.props);
@@ -69,7 +69,6 @@ test('real assets page scopes table upload and visible library to explicit game,
     assert.equal(nodes(tree,node=>node.type==='li').length,0,'no duplicate gallery beside the lifecycle cards');
     assert.equal(nodes(tree,node=>node.type===h.LayerAssetManager)[0].props.project,h.project,'lifecycle manager retains complete dependency graph');
     assert.equal(nodes(tree,node=>node.props?.role==='tablist'||node.type==='h1').length,0,'the Scenes page owns the heading and the role tabs');
-    assert.equal(nodes(tree,node=>node.type===h.LayerAssetManager)[0].props.view,'library','the trash lives only on the Papperskorg tab');
     const pill=(tree,label)=>nodes(tree,node=>node.type==='button'&&node.props['aria-pressed']!==undefined&&text(node)===label)[0];
     assert.equal(pill(tree,'Roulette').props['aria-pressed'],true);
     pill(tree,'Blackjack').props.onClick();tree=h.render();
@@ -107,7 +106,7 @@ test('Skapa med AI sits beside the upload with the project dealers and scene tem
     ai().props.onRegistered(h.project,'10000000-0000-4000-8000-0000000000ff');assert.equal(h.changed(),0,'an id missing from the returned project is refused');
     ai().props.onRegistered(h.project,h.project.layerAssets[0].id);assert.equal(h.changed(),1,'the Roulette table is accepted');
     ai().props.onBusyChange(true);
-    assert.equal(nodes(h.render(),node=>node.type===h.LayerLibrary)[0].props.disabled,true,'a running AI request blocks upload and trash');
+    assert.equal(nodes(h.render(),node=>node.type===h.LayerLibrary)[0].props.disabled,true,'a running AI request blocks upload, Ersätt and Ta bort');
     ai().props.onBusyChange(false);
   } finally{h.close();}
 });
@@ -154,21 +153,22 @@ test('video card waits for an explicit play with sound and lets the user recover
   }finally{h.close();}
 });
 
-test('material card delegates trash to the guarded lifecycle action and respects its disabled state',async()=>{
+test('the material card offers Ta bort and Ersätt through the guarded actions and says why they wait',async()=>{
   const h=await harness();try{
-    let requested=0;const asset=h.project.layerAssets[0],actions={disabled:true,onTrash:()=>requested++};
-    const trash=tree=>nodes(tree,node=>node.type===h.ActionMenu)[0].props.actions.find(action=>action.id==='trash');
+    let deletes=0,replaced=[];const asset=h.project.layerAssets[0],actions={disabled:true,onDelete:()=>deletes++,onReplace:id=>replaced.push(id)};
+    const entry=(tree,id)=>nodes(tree,node=>node.type===h.ActionMenu)[0].props.actions.find(action=>action.id===id);
     let tree=h.card(asset,actions);
-    assert.ok(trash(tree).disabled,'a running change disables the trash entry and says why');assert.equal(requested,0);
-    actions.disabled=false;tree=h.card(asset,actions);assert.equal(trash(tree).disabled,undefined);
-    trash(tree).onSelect();assert.equal(requested,1);
+    assert.equal(entry(tree,'trash'),undefined,'there is no trash entry');
+    assert.ok(entry(tree,'delete').disabled,'a running change disables Ta bort and says why');assert.ok(entry(tree,'replace').disabled);
+    actions.disabled=false;tree=h.card(asset,actions);assert.equal(entry(tree,'delete').disabled,undefined);
+    entry(tree,'delete').onSelect();assert.equal(deletes,1,'Ta bort opens the dialog in the manager');
   }finally{h.close();}
 });
-test('the trash tab shows only the archived files of the role, without upload',async()=>{
-  const h=await harness('?tab=papperskorg');try{
-    h.props.trashOnly=true;const tree=h.render();
-    assert.equal(nodes(tree,node=>node.type===h.LayerLibrary).length,0);
-    assert.equal(nodes(tree,node=>node.type===h.LayerAssetManager)[0].props.view,'trash');
+test('the library is the same for every filter: no trash view, no restore',async()=>{
+  const h=await harness();try{
+    const tree=h.render(),manager=nodes(tree,node=>node.type===h.LayerAssetManager)[0];
+    assert.equal(manager.props.view,undefined);assert.equal(h.props.trashOnly,undefined);
+    assert.equal(nodes(tree,node=>node.type===h.LayerLibrary).length,1,'upload stays on the library');
   }finally{h.close();}
 });
 
@@ -240,17 +240,17 @@ test('material usage links use exact environment identities, keep the game and l
   }finally{h.close();}
 });
 
-test('material deletion names affected rooms and permits direct confirmation with an optional editor link',async()=>{
+test('Ersätt names the environments, tables and companies the server checked and confirms only that plan',async()=>{
   const h=await harness();try{
     const asset=h.project.layerAssets[0],lane={...defaultPresentationLane(h.project.dealers[0].id),id:'scene-a',label:'Miljö A'};
     h.project.lanes=[lane];let confirmed=0;
     const manager=nodes(h.render(),node=>node.type===h.LayerAssetManager)[0];
-    const plan={impact:{archived:true,label:asset.label,compositions:[{id:lane.id,label:lane.label}],rooms:[{id:'room-a',name:'Bord A',operatorId:'company-a'}],operators:[{id:'company-a',name:'Bolag A'}]},busy:false,onConfirm:()=>confirmed++,onCancel(){}};
+    const plan={impact:{archived:false,label:asset.label,replacement:{id:'other',label:'Annan filt'},compositions:[{id:lane.id,label:lane.label}],rooms:[{id:'room-a',name:'Bord A',operatorId:'company-a'}],operators:[{id:'company-a',name:'Bolag A'}]},busy:false,onConfirm:()=>confirmed++,onCancel(){},replacementControl:null};
     const dialog=manager.props.renderPlan(plan);
-    assert.notEqual(dialog.props.confirmDisabled,true);
-    assert.ok(dialog.props.consequences.some(value=>value.includes('Bord A · Bolag A')));
-    assert.equal(nodes(dialog,node=>node.type==='a')[0].props.href,environmentHref(lane.id,{game:'roulette'})+'#lager');
+    assert.equal(dialog.props.confirmLabel,'Ersätt');assert.equal(dialog.props.danger,false);assert.notEqual(dialog.props.confirmDisabled,true);
+    assert.match(dialog.props.description,/Annan filt/);assert.match(dialog.props.description,/Originalet finns kvar/);
+    assert.ok(dialog.props.consequences.some(value=>value.includes('Bord A · Bolag A')));assert.ok(dialog.props.consequences.some(value=>value.includes('Miljö A')));
     assert.equal(confirmed,0);assert.equal(h.changed(),0);
-    assert.equal(nodes(manager.props.renderPlan({...plan,busy:true}),node=>node.type==='a').length,0,'replacement cannot interrupt a running write');
+    dialog.props.onConfirm();assert.equal(confirmed,1);
   }finally{h.close();}
 });

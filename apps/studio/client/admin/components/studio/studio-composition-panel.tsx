@@ -113,8 +113,8 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
     <fieldset disabled={locked} className="space-y-4">{(['background','table'] as const).map(role=><div key={role} className="space-y-3">
       <LayerAssetSelect role={role} lane={lane} assets={assets} game={game} permissions onChange={change}/>
       <LayerLibrary role={role} game={game} disabled={locked} onBusyChange={value=>uploading(role,value)} onRegistered={(remote,id)=>onRegistered(remote,id,role)}/>
-      {projectDirty&&<p>Spara eller lös ditt utkast innan du använder papperskorgen.</p>}
-      <div className="studio-material-controls"><LayerAssetManager project={project} role={role} disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('trash-'+role,value)}/></div>
+      {projectDirty&&<p>Spara eller lös ditt utkast innan du tar bort eller ersätter material.</p>}
+      <div className="studio-material-controls"><LayerAssetManager project={project} role={role} disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('material-'+role,value)}/></div>
     </div>)}</fieldset>
 
     <BackgroundPlaybackEditor policy={lane.backgroundPlayback} assets={assets} allowed={lane.layers.background.allowed} baseSelected={lane.layers.background.enabled&&Boolean(lane.layers.background.default)} disabled={locked} onChange={policy=>{const next=structuredClone(lane);if(policy)next.backgroundPlayback=policy;else delete next.backgroundPlayback;change(next);}} onPreview={id=>{selectPreview('background',lane.layers.background.default??'');setBackgroundPreview(current=>({id,request:current.request+1}));}}/>
@@ -122,7 +122,7 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
     <BackgroundExperienceEditor value={lane.backgroundExperience} assets={assets} allowed={lane.layers.background.allowed} defaultId={previewBackground??null} disabled={blocked||!editing}
       onBusyChange={value=>uploading('background-experience',value)} onRegistered={onRegistered}
       onChange={value=>{const next=structuredClone(lane);if(value)next.backgroundExperience=value;else delete next.backgroundExperience;if(!change(next))throw Error('Händelserna kunde inte läggas in. Kontrollera miljöutkastet och försök igen.');if(value)selectPreview('background',value.backgroundId);}}/>
-    <LayerAssetManager project={project} role="background-audio" disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('trash-background-audio',value)}/>
+    <LayerAssetManager project={project} role="background-audio" disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('material-background-audio',value)}/>
     <details><summary>Automatik / OpenClaw</summary><fieldset disabled={locked} className="grid grid-cols-2 gap-3">{(['idle','deal','reveal','speak','probe'] as const).map(phase=><label key={phase} className="studio-field">{({idle:'Vänta',deal:'Deal',reveal:'Visa',speak:'Tal',probe:'Bildgranskning'})[phase]}<select value={lane.openclaw[phase]} onChange={event=>change({...lane,openclaw:{...lane.openclaw,[phase]:event.target.value}})}>{[['off','Av'],['rules','Regler'],['random','Slump'],['shadow','Skuggläge'],['active','Aktiv']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>)}</fieldset></details>
     {error&&<p role="alert">{error}</p>}
   </section>;

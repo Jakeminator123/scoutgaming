@@ -17,16 +17,18 @@ const require=createRequire(import.meta.url),React=require('react'),{renderToSta
 const h=React.createElement;
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
+// Admin's own navigation (lib/admin-navigation.ts) over the navigation package: it leaves out the Arkiverat filter.
+const clientNavigation=compile(new URL('../admin-navigation.ts',import.meta.url),name=>name.endsWith('packages/navigation/admin-navigation.mjs')?adminNavigation:require(name));
 function page({search='',workspace,pathname='/admin/scenes'}){
   const query=new URLSearchParams(search),navigated=[];
   const navigation={__esModule:true,default:({href,children,className,...rest})=>h('a',{href,className,'aria-current':rest['aria-current'],role:rest.role},children),
     navigate:(href)=>navigated.push(href),usePathname:()=>pathname,useSearchParams:()=>query};
   const ui={},uiUrl=name=>new URL('../../components/ui/'+name+'.tsx',import.meta.url);
-  const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('lib/admin-navigation')?adminNavigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
+  const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('lib/admin-navigation')?clientNavigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
   const stub=tag=>props=>h('section',{[tag]:JSON.stringify(Object.fromEntries(Object.entries(props).filter(([,value])=>typeof value!=='function'&&typeof value!=='object'||Array.isArray(value)&&value.every(item=>typeof item==='string'))))});
   const panels=[],hookCalls=[],deletes=[];
   const shared=name=>name==='react'||name.startsWith('react/')?require(name):name.endsWith('runtime/navigation')?navigation:name.startsWith('../ui/')?uiRequire('./'+name.slice(6))
-    :name==='../../lib/admin-navigation'?adminNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses,readSharedWorkspace:()=>workspace.data??null,subscribeSharedWorkspace:()=>()=>{}}
+    :name==='../../lib/admin-navigation'?clientNavigation:name==='../../lib/environment-workspace.mjs'?environmentWorkspace:name==='../../lib/connected-studio.mjs'?{compositionUses,readSharedWorkspace:()=>workspace.data??null,subscribeSharedWorkspace:()=>()=>{}}
     :name==='./environment-workspace'?{useEnvironmentWorkspace:args=>{hookCalls.push(args);return workspace;}}
     :name==='../../lib/scenes/v3-environments.mjs'?v3Environments
     :name==='./v3-environments'?{V3EnvironmentList:props=>h('section',{'data-v3-environments':props.dealers.map(row=>row.id).join(','),'data-active':String(props.active)}),
@@ -92,25 +94,26 @@ test('Miljöer lists cards that open each environment in its editor and links to
   for(const canonical of ['/admin/scenes','/admin/scenes?composition=studion','/admin/material?filter=bordsgrafik&game=roulette'])assert.equal(adminDocumentHref(canonical),canonical,canonical);
 });
 
-test('Material filters Bakgrund, Bordsgrafik and Arkiverat over the existing libraries, with counts from the shared register',()=>{
-  for(const [filter,roles,trash] of [[null,['background'],false],['bakgrund',['background'],false],['bordsgrafik',['table'],false],['arkiverat',['background','table'],true]]){
+test('Material filters Bakgrund and Bordsgrafik over the existing libraries, with counts from the shared register and no Arkiverat',()=>{
+  // Ta bort is one step (Q7): an old filter=arkiverat address lands on Bakgrund, and no library is a trash view.
+  for(const [filter,roles] of [[null,['background']],['bakgrund',['background']],['bordsgrafik',['table']],['arkiverat',['background']]]){
     const {html}=page({pathname:'/admin/material',search:filter?'filter='+filter:'',workspace:fixture()});
     assert.match(html,/<h1[^>]*>Material<\/h1>/);
     const chips=[...html.matchAll(/<a href="([^"]+)"[^>]*aria-current="page"[^>]*>(Bakgrund|Bordsgrafik|Arkiverat)/g)];
-    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',arkiverat:'Arkiverat'}[filter??'bakgrund']);
+    assert.equal(chips.length,1);assert.equal(chips[0][2],{bakgrund:'Bakgrund',bordsgrafik:'Bordsgrafik',arkiverat:'Bakgrund'}[filter??'bakgrund']);
     const libraries=[...html.matchAll(/data-library="([^"]+)"/g)].map(match=>JSON.parse(match[1].replaceAll('&quot;','"')));
     assert.deepEqual(libraries.map(row=>row.role),roles);
-    // Measured material (V3) first, the older library under Äldre material; Arkiverat is only the older trash.
+    // Measured material (V3) first, the older library under Äldre material.
     const measured=[...html.matchAll(/data-v3-material="([^"]+)"/g)].map(match=>match[1]);
-    assert.deepEqual(measured,trash?[]:roles);
-    if(!trash){assert.match(html,/data-dealers="astrid,nora"/);assert.ok(html.indexOf('data-v3-material')<html.indexOf('>Äldre material')&&html.indexOf('>Äldre material')<html.indexOf('data-library'));
-      assert.match(html,/>Äldre \(V2\)</);}
-    assert.ok(libraries.every(row=>Boolean(row.trashOnly)===trash&&row.base==='/admin/material'));
-    assert.doesNotMatch(html,/ingen papperskorg|Miljöer och material/);
+    assert.deepEqual(measured,roles);
+    assert.match(html,/data-dealers="astrid,nora"/);assert.ok(html.indexOf('data-v3-material')<html.indexOf('>Äldre material')&&html.indexOf('>Äldre material')<html.indexOf('data-library'));
+    assert.match(html,/>Äldre \(V2\)</);
+    assert.ok(libraries.every(row=>row.trashOnly===undefined&&row.base==='/admin/material'));
+    assert.doesNotMatch(html,/>Arkiverat<|papperskorg|Miljöer och material/i);
   }
-  const {html}=page({pathname:'/admin/material',search:'filter=arkiverat',workspace:fixture()});
+  const {html}=page({pathname:'/admin/material',search:'filter=bakgrund',workspace:fixture()});
   assert.ok(hrefs(html).includes('/admin/material?filter=bordsgrafik'));
-  assert.match(html,/>Arkiverat<span[^>]*>1</);assert.match(html,/>Bakgrund<span[^>]*>2</);
+  assert.match(html,/>Bakgrund<span[^>]*>2</);
   // A roulette game choice follows the filter links and is said out loud; a clip-map draft locks the libraries.
   const roulette=page({pathname:'/admin/material',search:'filter=bakgrund&game=roulette',workspace:fixture()}).html;
   assert.ok(hrefs(roulette).includes('/admin/material?filter=bordsgrafik&game=roulette'));assert.match(roulette,/passar roulette/);
